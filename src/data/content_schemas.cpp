@@ -13,6 +13,7 @@
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/marriage_schemas.hpp"
 #include "pat/data/names_schemas.hpp"
+#include "pat/data/scenario_schemas.hpp"
 
 namespace pat::data {
 
@@ -44,6 +45,8 @@ SchemaSet content_schemas() {
     add_credits_schemas(set);
     // E17-T06: opt-in AI data; AiRules owns its compatibility hash (T19).
     add_ai_schemas(set);
+    // E30-T04: the scenario loader selects manifest files explicitly.
+    add_scenario_schemas(set);
     return set;
 }
 

@@ -1,0 +1,9 @@
+format_version = 1
+house "crown" {
+    dynasty = dynasty:crown
+    people { p "peter" { born = 1697.01.01 head = yes traits = [ trait:missing ] } }
+}
+house "test" {
+    dynasty = dynasty:house
+    people { p "heir" { born = 1704.01.01 } }
+}

@@ -1,0 +1,16 @@
+format_version = 1
+
+# Manifest for the procedural M1 integration fixture. The legacy scenario has no people.
+scenario "m1_demo" {
+    name_key = "scen.m1_demo.name"
+    desc_key = "scen.m1_demo.desc"
+    start_date = 1703.01.01
+    legacy_demo = yes
+    playable = [ dynasty:golitsyn dynasty:sheremetev dynasty:menshikov ]
+    custom_house = yes
+    foundable_provinces = [ province:p0017 province:p0018 province:p0019 ]
+    goal_presets = [ goal:survive goal:office goal:score goal:throne goal:sandbox ]
+    default_goal = goal:survive
+    scored = [ dynasty:golitsyn dynasty:menshikov dynasty:naryshkin dynasty:sheremetev ]
+    includes = [ "houses.pd" "goals.pd" ]
+}

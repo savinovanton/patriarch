@@ -39,6 +39,7 @@ using DefinitionsResult = core::Result<M1Definitions>;
 
 // The staged military setup is validated by the explicit Army loader and contentlint.
 // Ordinary M1 definitions must not depend on its references before E16-T20 installs Army.
+// Manifest-scoped E30 files are also excluded by the default data::load_content options.
 class M1Source final : public data::ContentSource {
 public:
     explicit M1Source(const data::ContentSource& source) : source_(source) {}

@@ -92,7 +92,7 @@ core::Result<std::vector<std::string>, std::string> DirectorySource::list_files(
     while (it != end) {
         const fs::directory_entry& entry = *it;
         std::error_code type_ec;
-        if (entry.is_regular_file(type_ec) && !type_ec) {
+        if (fs::is_regular_file(entry.symlink_status(type_ec)) && !type_ec) {
             paths.push_back(core::path_to_utf8(entry.path().lexically_relative(directory_)));
         }
         it.increment(ec);

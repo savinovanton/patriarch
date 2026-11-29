@@ -27,7 +27,7 @@ struct Finding {
     std::string file;
     std::uint32_t line = 0;  // 0 = no position
     std::uint32_t column = 0;
-    std::string code;  // PD0xx / PD1xx (data), LC0xx (localisation), CL0xx (this tool)
+    std::string code;  // PDxxx (data), SCxx (scenario), LCxxx (localisation), CLxxx (this tool)
     std::string message;
 
     /// `file:line:column: error[CODE]: message` (position and file omitted when unknown).

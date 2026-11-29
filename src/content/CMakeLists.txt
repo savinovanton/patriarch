@@ -17,6 +17,7 @@ add_library(patriarch_content STATIC
     include/pat/content/m1_economy_content.hpp
     include/pat/content/m1_hot_reload.hpp
     include/pat/content/m1_scenario.hpp
+    include/pat/content/scenario_content.hpp
     include/pat/content/marriage_content.hpp
     include/pat/content/names_content.hpp
     include/pat/content/province_bindings.hpp
@@ -35,6 +36,7 @@ add_library(patriarch_content STATIC
     m1_economy_content.cpp
     m1_hot_reload.cpp
     m1_scenario.cpp
+    scenario_content.cpp
     marriage_content.cpp
     names_content.cpp
     province_bindings.cpp
