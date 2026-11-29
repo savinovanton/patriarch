@@ -25,6 +25,9 @@ class FaithPolicy;
 namespace economy {
 struct EconomyRules;
 }
+namespace events {
+struct EventSettings;
+}
 
 /// Stable numeric tags: these values are written to replay files and must never change. They are
 /// NOT the position of the command in CommandPayload: the table in command.cpp maps each payload
@@ -80,6 +83,9 @@ enum class CommandType : std::uint16_t {
     OpenSuccessionDispute = 79,        // E8-T16
     Succeed = 80,                      // E8-T16
     SettleWidowhood = 81,              // E8-T10
+    ChooseEventOption = 96,            // E11-T12
+    DeferEvent = 97,                   // E11-T12
+    SetEventSettings = 99,             // E11-T12
     PostEventMoney = 103,              // E11-T10
     AdjustSkill = 104,                 // E11-T09
     AdjustHealth = 105,                // E11-T09
@@ -592,6 +598,40 @@ struct AdjustGroupMood {
     [[nodiscard]] bool operator==(const AdjustGroupMood&) const = default;
 };
 
+/// The answer to an event waiting in the queue of the player (E11-T12, docs/dev/event-engine.md sections
+/// 8.4, 10.1): the instance becomes Chosen and the system events.dispatch applies the option exactly once on
+/// this tick, after checking its conditions again. The actor is the recipient of the instance or the system
+/// (NotAuthorized otherwise); refused for an instance that is gone (UnknownEntity: already resolved, a stale
+/// window), one that does not wait for a choice (InvalidState: chosen or deferred) and an option outside
+/// its mask of available options (InvalidArgument).
+struct ChooseEventOption {
+    events::InstanceId instance = 0;
+    std::uint8_t option = 0;  // index of the option in the event (EventDef::options)
+    [[nodiscard]] bool operator==(const ChooseEventOption&) const = default;
+};
+
+/// "Later" in the window of an event (section 10.2): the instance waits `defer_days` and comes back,
+/// at most `defer_max` times (EventSettings; the defaults without them). Same actor and instance rules as
+/// ChooseEventOption; InvalidState when the deferrals are used up.
+struct DeferEvent {
+    events::InstanceId instance = 0;
+    [[nodiscard]] bool operator==(const DeferEvent&) const = default;
+};
+
+/// The settings of the event engine in the meta record (section 9.1): frequency, historical anchors and
+/// the houses of the players. The system sets anything valid; a house of a player may change the frequency
+/// and the anchors, not the list of players (NotAuthorized). Refused: a frequency outside
+/// 1...events::kMaxFrequencyPermille or not among EventSettings::frequency_choices (when the simulation has
+/// them), anchors other than 0/1, more than events::kMaxPlayers players, an unknown or repeated house, a
+/// filled slot past `player_count` (InvalidArgument / UnknownEntity).
+struct SetEventSettings {
+    std::uint16_t frequency_permille = events::kDefaultFrequencyPermille;
+    std::uint8_t anchors_enabled = 1;
+    std::uint8_t player_count = 0;
+    std::array<DynastyId, events::kMaxPlayers> players{};
+    [[nodiscard]] bool operator==(const SetEventSettings&) const = default;
+};
+
 }  // namespace cmd
 
 using CommandPayload = std::variant<cmd::SetProvinceOwner,
@@ -647,7 +687,10 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::PostEventMoney,
                                     cmd::AdjustProvinceUnrest,
                                     cmd::AdjustProvinceControl,
-                                    cmd::AdjustGroupMood>;
+                                    cmd::AdjustGroupMood,
+                                    cmd::ChooseEventOption,
+                                    cmd::DeferEvent,
+                                    cmd::SetEventSettings>;
 
 /// A command with its issuer. `actor` is the dynasty on whose behalf the command is issued; an
 /// invalid actor means "the system" (scenario setup, game rules), which may do anything valid.
@@ -697,6 +740,8 @@ struct CommandContent {
     const MarriageRules* marriage = nullptr;
     const SuccessionRules* succession = nullptr;
     const FaithPolicy* faith = nullptr;
+    /// The settings of the event engine (DeferEvent, SetEventSettings); null uses their defaults.
+    const events::EventSettings* events = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>

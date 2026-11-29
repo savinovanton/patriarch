@@ -39,6 +39,9 @@ struct SimulationConfig {
     /// Immutable command content and optional law policy. Null policy preserves E7 succession.
     std::shared_ptr<const SuccessionRules> succession_rules = {};
     std::shared_ptr<const SuccessionPolicy> succession_policy = {};
+    /// The settings of the event engine (DeferEvent, SetEventSettings, E11-T12); install_event_systems
+    /// sets them. Null uses the defaults.
+    std::shared_ptr<const events::EventSettings> event_settings = {};
 };
 
 struct SystemRun {
@@ -105,6 +108,11 @@ public:
                                 std::shared_ptr<const SuccessionPolicy> policy) {
         config_.succession_rules = std::move(rules);
         config_.succession_policy = std::move(policy);
+    }
+
+    /// Shares the settings of the event engine with its commands. Call before the first tick.
+    void set_event_settings(std::shared_ptr<const events::EventSettings> settings) {
+        config_.event_settings = std::move(settings);
     }
 
     /// Diagnostic observer, independent of World/save/replay. Enable after registering systems;

@@ -223,6 +223,16 @@ struct Meta {
     [[nodiscard]] bool operator==(const Meta&) const = default;
 };
 
+/// Is the house one of the players of the meta record?
+[[nodiscard]] inline bool is_player(const Meta& meta, DynastyId who) noexcept {
+    for (std::size_t i = 0; i < meta.player_count && i < meta.players.size(); ++i) {
+        if (meta.players[i] == who) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// Primary state only; the per-scope row counters are derived by World.
 struct State {
     Meta meta;

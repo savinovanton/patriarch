@@ -27,6 +27,11 @@ struct RunnerConfig {
     std::array<double, kSpeedCount> days_per_second = {0.0, 1.0, 3.0, 8.0, 20.0, 40.0, 0.0};
     /// Upper bound for published snapshots (the UI does not need more than its frame rate).
     double max_snapshots_per_second = 60.0;
+    /// The game setting "pause on events" (docs/dev/event-engine.md section 10.5): after a tick that left an
+    /// event waiting for a player with its autopause bit (events::autopause_pending), the speed becomes
+    /// Paused at the tick boundary, so the window appears in the very snapshot of the event. A setting of
+    /// the runner, not of the world: it never enters saves, hashes or replays.
+    bool pause_on_events = false;
 };
 
 /// Runs a Simulation on its own thread and publishes immutable snapshots for the UI (ADR-0001/0002).

@@ -7,6 +7,7 @@
 #include "pat/sim/economy/recruits.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/unrest.hpp"
+#include "pat/sim/events/event_set.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_godparents.hpp"
 #include "pat/sim/marriage_negotiations.hpp"
@@ -131,6 +132,7 @@ struct Validator {
     const MarriageRules* marriage;
     const FaithPolicy* faith;
     const SuccessionRules* succession;
+    const events::EventSettings* events;
 
     Result<void, CommandError> operator()(const cmd::SendMarriageEnvoy& c) const {
         if (c.dispensation > 1) {
@@ -928,6 +930,86 @@ struct Validator {
         return accept();
     }
 
+    // ---- the queue of the player (E11-T12) ----
+    [[nodiscard]] const events::EventSettings& event_settings() const {
+        static const events::EventSettings kDefaults{};
+        return events != nullptr ? *events : kDefaults;
+    }
+    /// The instance waits for the answer of the actor: it exists, belongs to the actor, is Pending.
+    Result<void, CommandError> waiting_instance(events::InstanceId id) const {
+        const events::Instance* row = world.find_event_instance(id);
+        if (row == nullptr) {
+            return reject(Rejection::UnknownEntity, "unknown or already resolved event");
+        }
+        if (!may_act_for(actor, row->recipient)) {
+            return reject(Rejection::NotAuthorized, "the event is addressed to another house");
+        }
+        if (row->state != events::InstanceState::Pending) {
+            return reject(Rejection::InvalidState, "the event does not wait for a choice");
+        }
+        return accept();
+    }
+    Result<void, CommandError> operator()(const cmd::ChooseEventOption& c) const {
+        auto verdict = waiting_instance(c.instance);
+        if (!verdict.has_value()) {
+            return verdict;
+        }
+        const events::Instance* row = world.find_event_instance(c.instance);
+        if (c.option >= 8 || (row->avail_mask & (1U << c.option)) == 0) {
+            return reject(Rejection::InvalidArgument, "the option is not available");
+        }
+        return accept();
+    }
+    Result<void, CommandError> operator()(const cmd::DeferEvent& c) const {
+        auto verdict = waiting_instance(c.instance);
+        if (!verdict.has_value()) {
+            return verdict;
+        }
+        const events::EventSettings& settings = event_settings();
+        if (settings.defer_days <= 0 ||
+            world.find_event_instance(c.instance)->defer_count >= std::min(settings.defer_max, 255)) {
+            return reject(Rejection::InvalidState, "the event cannot be deferred again");
+        }
+        return accept();
+    }
+    Result<void, CommandError> operator()(const cmd::SetEventSettings& c) const {
+        if (c.frequency_permille == 0 || c.frequency_permille > events::kMaxFrequencyPermille) {
+            return reject(Rejection::InvalidArgument, "the frequency is out of range");
+        }
+        if (events != nullptr && !events->frequency_choices.empty() &&
+            std::ranges::find(events->frequency_choices, std::int32_t{c.frequency_permille}) ==
+                events->frequency_choices.end()) {
+            return reject(Rejection::InvalidArgument, "the frequency is not one of the choices");
+        }
+        if (c.anchors_enabled > 1 || c.player_count > events::kMaxPlayers) {
+            return reject(Rejection::InvalidArgument, "anchors must be 0 or 1, at most four players");
+        }
+        for (std::size_t i = 0; i < c.players.size(); ++i) {
+            if (i >= c.player_count) {
+                if (c.players[i].valid()) {
+                    return reject(Rejection::InvalidArgument, "a player past the count");
+                }
+                continue;
+            }
+            if (!world.exists(c.players[i])) {
+                return reject(Rejection::UnknownEntity, "unknown house of a player");
+            }
+            for (std::size_t j = 0; j < i; ++j) {
+                if (c.players[j] == c.players[i]) {
+                    return reject(Rejection::InvalidArgument, "a house is a player twice");
+                }
+            }
+        }
+        if (actor.valid()) {
+            const events::Meta& meta = world.event_state().meta;
+            if (!events::is_player(meta, actor) || c.player_count != meta.player_count ||
+                c.players != meta.players) {
+                return reject(Rejection::NotAuthorized, "only the system may change the players");
+            }
+        }
+        return accept();
+    }
+
     Result<void, CommandError> operator()(const cmd::AdjustHonor& c) const {
         if (actor.valid()) {
             return reject(Rejection::NotAuthorized, "only the system may adjust honor directly");
@@ -947,6 +1029,7 @@ struct Applier {
     const MarriageRules* marriage;
     const FaithPolicy* faith;
     const SuccessionRules* succession;
+    const events::EventSettings* events;
 
     void operator()(const cmd::SendMarriageEnvoy& c) const {
         (void)send_marriage_envoy(
@@ -1106,6 +1189,29 @@ struct Applier {
     }
     void operator()(const cmd::AdjustGroupMood& c) const {
         (void)economy::shift_group_mood(world, c.province, static_cast<economy::Group>(c.group), c.delta);
+    }
+    void operator()(const cmd::ChooseEventOption& c) const {
+        events::Instance row = *world.find_event_instance(c.instance);
+        row.state = events::InstanceState::Chosen;
+        row.option = c.option;
+        (void)world.update_event_instance(row);
+    }
+    void operator()(const cmd::DeferEvent& c) const {
+        static const events::EventSettings kDefaults{};
+        const events::EventSettings& settings = events != nullptr ? *events : kDefaults;
+        events::Instance row = *world.find_event_instance(c.instance);
+        row.state = events::InstanceState::Deferred;
+        row.defer_until = world.today() + settings.defer_days;
+        ++row.defer_count;
+        (void)world.update_event_instance(row);
+    }
+    void operator()(const cmd::SetEventSettings& c) const {
+        events::Meta meta = world.event_state().meta;
+        meta.frequency_permille = c.frequency_permille;
+        meta.anchors_enabled = c.anchors_enabled;
+        meta.player_count = c.player_count;
+        meta.players = c.players;
+        (void)world.set_event_meta(meta);
     }
     void operator()(const cmd::AssignProvinceAdministrator& c) const {
         (void)world.set_province_administrator(c.province, c.administrator);
@@ -1369,6 +1475,18 @@ template <>
 struct CommandTag<cmd::AdjustGroupMood> {
     static constexpr CommandType value = CommandType::AdjustGroupMood;
 };
+template <>
+struct CommandTag<cmd::ChooseEventOption> {
+    static constexpr CommandType value = CommandType::ChooseEventOption;
+};
+template <>
+struct CommandTag<cmd::DeferEvent> {
+    static constexpr CommandType value = CommandType::DeferEvent;
+};
+template <>
+struct CommandTag<cmd::SetEventSettings> {
+    static constexpr CommandType value = CommandType::SetEventSettings;
+};
 
 template <class Variant>
 struct TagTable;
@@ -1507,6 +1625,12 @@ std::string_view to_string(CommandType type) noexcept {
             return "AdjustProvinceControl";
         case CommandType::AdjustGroupMood:
             return "AdjustGroupMood";
+        case CommandType::ChooseEventOption:
+            return "ChooseEventOption";
+        case CommandType::DeferEvent:
+            return "DeferEvent";
+        case CommandType::SetEventSettings:
+            return "SetEventSettings";
         case CommandType::AdjustUnity:
             return "AdjustUnity";
         case CommandType::AdjustPrestige:
@@ -1557,7 +1681,8 @@ validate(const World& world, const Command& command, const CommandContent& conte
                                 content.economy,
                                 content.marriage,
                                 content.faith,
-                                content.succession},
+                                content.succession,
+                                content.events},
                       command.payload);
 }
 
@@ -1575,7 +1700,8 @@ void apply(World& world, const Command& command, const CommandContent& content) 
                        content.economy,
                        content.marriage,
                        content.faith,
-                       content.succession},
+                       content.succession,
+                       content.events},
                command.payload);
 }
 

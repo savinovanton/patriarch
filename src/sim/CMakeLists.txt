@@ -150,6 +150,7 @@ add_library(patriarch_sim STATIC
     events/effects.cpp
     events/event_set.cpp
     events/event_systems.cpp
+    events/player_queue.cpp
     events/program.cpp
     events/realm_effects.cpp
     events/realm_triggers.cpp
