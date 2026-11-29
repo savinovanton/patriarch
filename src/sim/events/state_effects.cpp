@@ -13,11 +13,11 @@ namespace {
 constexpr Scope kGlobal{ScopeKind::Realm, 0};
 
 [[nodiscard]] EventKey key_arg(std::span<const Word> args, std::size_t i) noexcept {
-    return i < args.size() ? static_cast<EventKey>(args[i]) : 0;
+    return static_cast<EventKey>(effect_arg(args, i));
 }
 
 [[nodiscard]] core::Fixed64 number_arg(std::span<const Word> args, std::size_t i) noexcept {
-    return i < args.size() ? fixed_from_word(args[i]) : core::Fixed64{};
+    return fixed_from_word(effect_arg(args, i));
 }
 
 [[nodiscard]] std::int64_t whole_days(core::Fixed64 v) noexcept {
@@ -113,7 +113,7 @@ EffectStatus apply_state_op(const StateOpContext& context,
             if (def == nullptr) {
                 return EffectStatus::BadArgument;
             }
-            const Word scope_word = args.size() > 4 ? args[4] : 0;
+            const Word scope_word = effect_arg(args, 4);
             const Scope scope = scope_word != 0 ? Scope::from_word(scope_word) : target;
             if (scope.empty()) {
                 return EffectStatus::BadScope;
@@ -123,8 +123,8 @@ EffectStatus apply_state_op(const StateOpContext& context,
                 ChainStart start;
                 start.event = key;
                 start.scope = scope;
-                start.force = args.size() > 5 && args[5] != 0;
-                start.respect_cooldown = args.size() > 6 && args[6] != 0;
+                start.force = effect_arg(args, 5) != 0;
+                start.respect_cooldown = effect_arg(args, 6) != 0;
                 report.chained.push_back(start);
                 return EffectStatus::Issued;
             }
@@ -262,8 +262,8 @@ EffectStatus apply_state_op(const StateOpContext& context,
             entry.urgency =
                 static_cast<std::uint8_t>(std::clamp<std::int64_t>(number_arg(args, 3).to_int(), 0, 2));
             entry.key = key_arg(args, 0);
-            entry.a = args.size() > 1 ? scope_id_or_none(args[1]) : -1;
-            entry.b = args.size() > 2 ? scope_id_or_none(args[2]) : -1;
+            entry.a = scope_id_or_none(effect_arg(args, 1));
+            entry.b = scope_id_or_none(effect_arg(args, 2));
             if (!world.append_event_journal(entry)) {
                 return EffectStatus::BadArgument;
             }
