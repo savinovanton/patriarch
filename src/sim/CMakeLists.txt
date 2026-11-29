@@ -66,6 +66,7 @@ add_library(patriarch_sim STATIC
     include/pat/sim/education.hpp
     include/pat/sim/health.hpp
     include/pat/sim/court_rules.hpp
+    include/pat/sim/court/eligibility.hpp
     include/pat/sim/court/invariants.hpp
     include/pat/sim/court/portfolio.hpp
     include/pat/sim/court/tables.hpp
@@ -188,6 +189,7 @@ add_library(patriarch_sim STATIC
     world_court_io.cpp
     world_court.cpp
     court_invariants.cpp
+    court_eligibility.cpp
     world_family.cpp
     world_family_io.cpp
     world_economy.cpp

@@ -1,5 +1,6 @@
 // Rule-dependent court invariants (E10-T02, docs/dev/court-model.md section 12); see court/invariants.hpp.
 
+#include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/invariants.hpp"
 #include "pat/sim/court/portfolio.hpp"
 #include "pat/sim/court/tables.hpp"
@@ -14,12 +15,9 @@
 #include <vector>
 
 namespace pat::sim {
-namespace {
 
-/// Why a seat (type, locus) cannot exist under the rules, or nullptr. `province_seat` is the flag of
-/// the office row (vacancies and portfolios have none: their seat rule alone decides).
 const char*
-seat_problem(const World& world, const OfficeDef& def, std::uint32_t locus, const bool* province_seat) {
+court_seat_problem(const World& world, const OfficeDef& def, std::uint32_t locus, const bool* province_seat) {
     if (def.seats.rule == SeatRule::Fixed) {
         if (province_seat != nullptr && *province_seat) {
             return "a fixed seat is flagged as a province seat";
@@ -47,8 +45,6 @@ seat_problem(const World& world, const OfficeDef& def, std::uint32_t locus, cons
     return nullptr;
 }
 
-}  // namespace
-
 std::vector<std::string> check_court_invariants(const World& world, const CourtRules& rules) {
     std::vector<std::string> bad;
     const auto fail = [&bad](std::string message) { bad.push_back(std::move(message)); };
@@ -65,7 +61,7 @@ std::vector<std::string> check_court_invariants(const World& world, const CourtR
             continue;
         }
         const bool province_seat = (row.flags & court::kOfficeProvinceSeat) != 0;
-        if (const char* problem = seat_problem(world, *def, row.locus, &province_seat)) {
+        if (const char* problem = court_seat_problem(world, *def, row.locus, &province_seat)) {
             fail(std::format("C-2: office {}: {}", row.id, problem));
         }
         ++per_type[row.type];
@@ -84,6 +80,27 @@ std::vector<std::string> check_court_invariants(const World& world, const CourtR
         }
     }
 
+    // C-3: a living holder meets the hard requirements of his type (age, sex, forbidden traits) unless
+    // he holds the seat "in exceptional order" or by the system. Status reasons (tonsure, disgrace,
+    // death) are the business of court.holders, which may lag a day (D10).
+    for (const court::Office& row : c.offices) {
+        if ((row.flags & (court::kOfficeExceptional | court::kOfficeBySystem)) != 0 ||
+            rules.find_office(row.type) == nullptr || !world.is_alive(row.holder)) {
+            continue;
+        }
+        OfficeEligibilityContext context;
+        context.recheck_office = row.id;
+        for (const OfficeDenial& denial :
+             check_office_eligibility(world, rules, row.type, row.locus, row.holder, context)) {
+            if (denial.code == CourtDenial::TooYoung || denial.code == CourtDenial::SexNotAllowed ||
+                denial.code == CourtDenial::ForbiddenTrait) {
+                fail(std::format("C-3: office {}: the holder fails a hard requirement (denial {})",
+                                 row.id,
+                                 static_cast<int>(denial.code)));
+            }
+        }
+    }
+
     // C-4: vacancies.
     for (const court::Vacancy& row : c.vacancies) {
         const OfficeDef* def = rules.find_office(row.type);
@@ -91,7 +108,7 @@ std::vector<std::string> check_court_invariants(const World& world, const CourtR
             fail(std::format("C-4: vacancy {} has an unknown type {}", row.id, row.type));
             continue;
         }
-        if (const char* problem = seat_problem(world, *def, row.locus, nullptr)) {
+        if (const char* problem = court_seat_problem(world, *def, row.locus, nullptr)) {
             fail(std::format("C-4: vacancy {}: {}", row.id, problem));
         }
         if (row.postponed > balance.max_postponements) {
