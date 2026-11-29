@@ -511,6 +511,38 @@ TEST_CASE("fixtures: the lake pair has a water body whose level is not sea_level
     REQUIRE(built.has_value());
     CHECK(loaded.value() == built.value());
     CHECK(loaded.value().province_list.size() == 8);
+
+    // The lake is not at sea_level, so the map carries the water mask (#801): every lake pixel is water
+    // and shows its surface level, the seas keep their beds, and is_land follows the mask.
+    const MapData& map = loaded.value();
+    REQUIRE(map.has_water_mask());
+    CHECK(map.water_body == expected.physical.water_body);
+    REQUIRE(map.water_surfaces.size() == 3);
+    CHECK(map.water_surfaces[0] == WaterSurface{false, map.sea_level});
+    CHECK(map.water_surfaces[2] == WaterSurface{true, lake.surface_level});
+    std::size_t lake_pixels = 0;
+    for (std::size_t i = 0; i < map.pixel_count(); ++i) {
+        CHECK(map.is_land(i) == (map.water_body[i] == 0));
+        if (map.water_body[i] == 3) {
+            ++lake_pixels;
+            CHECK(map.surface_height(i) == std::max(map.heights[i], lake.surface_level));
+        } else {
+            CHECK(map.surface_height(i) == map.heights[i]);
+        }
+    }
+    CHECK(lake_pixels == 9);
+}
+
+TEST_CASE("migration: a map whose water follows sea_level loads without a water mask") {
+    // PMD1 and its migration describe water by the heights alone: no mask, so the MapData is the same
+    // as before and the PMD1 round trip stays bit for bit.
+    auto loaded = load_map(maps_dir() / "v2_migrated" / kPhysicalFileName, {true, 1});
+    REQUIRE_MESSAGE(loaded.has_value(), error_text(loaded));
+    CHECK_FALSE(loaded.value().has_water_mask());
+    CHECK(loaded.value().water_surfaces.empty());
+    auto v1 = read_map_file(maps_dir() / "v1_tiny.pmd");
+    REQUIRE(v1.has_value());
+    CHECK_FALSE(v1.value().has_water_mask());
 }
 
 TEST_CASE("compatibility: unknown optional chunk and a newer minor are read, the chunk is kept on re-save") {

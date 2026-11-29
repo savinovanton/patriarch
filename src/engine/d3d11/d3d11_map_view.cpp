@@ -26,6 +26,7 @@ constexpr const char* kTerrainShaderFile = "terrain.hlsl";
 constexpr std::size_t kMaxNodes = 4096;
 constexpr std::size_t kMaxLevels = 16;
 constexpr std::uint32_t kPaletteWidth = 256;
+constexpr UINT kTerrainSrvCount = 6;  // t0..t5 of terrain.hlsl
 
 // Must match FrameConstants in terrain.hlsl (all members are float4-aligned).
 struct FrameCB {
@@ -46,6 +47,7 @@ struct FrameCB {
     float paint_info[4];   // x = painterly strength, y, z = wind direction (unit, x east, y south), w = focus
                            // distance
     float farm_info[4];    // x = farmland strips strength
+    float water_info[4];   // x = 1 when the water comes from the water texture (map with a water mask, #801)
 };
 static_assert(sizeof(FrameCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -277,6 +279,7 @@ public:
             cb.paint_info[3] = focus_distance(frame);
         }
         cb.farm_info[0] = std::clamp(frame.style.farmland, 0.0f, 1.0f);
+        cb.water_info[0] = water_srv_ ? 1.0f : 0.0f;
         {
             const bool known = shared_.target_size != nullptr;
             const float w = known ? static_cast<float>(std::max(shared_.target_size->w, 1)) : 1.0f;
@@ -304,13 +307,14 @@ public:
         ID3D11Buffer* cbs[2] = {frame_cb_.Get(), material_cb_.Get()};
         ctx->VSSetConstantBuffers(0, 2, cbs);
         ctx->PSSetConstantBuffers(0, 2, cbs);
-        ID3D11ShaderResourceView* srvs[5] = {height_srv_.Get(),
-                                             normal_srv_.Get(),
-                                             province_srv_.Get(),
-                                             material_srv_.Get(),
-                                             palette_srv_.Get()};
-        ctx->VSSetShaderResources(0, 5, srvs);
-        ctx->PSSetShaderResources(0, 5, srvs);
+        ID3D11ShaderResourceView* srvs[kTerrainSrvCount] = {height_srv_.Get(),
+                                                            normal_srv_.Get(),
+                                                            province_srv_.Get(),
+                                                            material_srv_.Get(),
+                                                            palette_srv_.Get(),
+                                                            water_srv_.Get()};
+        ctx->VSSetShaderResources(0, kTerrainSrvCount, srvs);
+        ctx->PSSetShaderResources(0, kTerrainSrvCount, srvs);
         ID3D11SamplerState* samplers[1] = {sampler_.Get()};
         ctx->VSSetSamplers(0, 1, samplers);
         ctx->PSSetSamplers(0, 1, samplers);
@@ -326,9 +330,9 @@ public:
         }
 
         // Leave no terrain resources bound (the quad pass and later passes expect a clean slate).
-        ID3D11ShaderResourceView* none[5] = {};
-        ctx->VSSetShaderResources(0, 5, none);
-        ctx->PSSetShaderResources(0, 5, none);
+        ID3D11ShaderResourceView* none[kTerrainSrvCount] = {};
+        ctx->VSSetShaderResources(0, kTerrainSrvCount, none);
+        ctx->PSSetShaderResources(0, kTerrainSrvCount, none);
         if (shared_.invalidate_pipeline != nullptr) {
             *shared_.invalidate_pipeline = true;
         }
@@ -427,13 +431,23 @@ private:
     }
 
     [[nodiscard]] core::Result<void> create_textures() {
+        // Lakes are drawn at their mirror (#801); without a water mask these are the map's heights.
+        const std::vector<std::uint16_t> lifted = display_heights(*map_);
         if (auto r = make_texture<std::uint16_t>(DXGI_FORMAT_R16_UNORM,
-                                                 map_->heights.data(),
+                                                 lifted.empty() ? map_->heights.data() : lifted.data(),
                                                  2,
                                                  height_srv_,
                                                  "height texture creation failed");
             !r) {
             return r;
+        }
+        // Water mask (#801): only maps that have one; the shader otherwise uses "height <= sea_level".
+        if (const std::vector<std::uint8_t> codes = water_codes(*map_); !codes.empty()) {
+            if (auto r = make_texture<std::uint8_t>(
+                    DXGI_FORMAT_R8_UNORM, codes.data(), 1, water_srv_, "water texture creation failed");
+                !r) {
+                return r;
+            }
         }
         if (auto r = make_texture<std::uint16_t>(DXGI_FORMAT_R16_UINT,
                                                  map_->provinces.data(),
@@ -678,6 +692,7 @@ private:
     ComPtr<ID3D11ShaderResourceView> normal_srv_;
     ComPtr<ID3D11ShaderResourceView> province_srv_;
     ComPtr<ID3D11ShaderResourceView> material_srv_;
+    ComPtr<ID3D11ShaderResourceView> water_srv_;  ///< Null when the map has no water mask.
     ComPtr<ID3D11Texture2D> palette_tex_;
     ComPtr<ID3D11ShaderResourceView> palette_srv_;
     ComPtr<ID3D11Buffer> grid_vb_;

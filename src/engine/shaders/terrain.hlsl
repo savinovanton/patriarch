@@ -26,6 +26,7 @@ cbuffer FrameConstants : register(b0) {
     float4 season_info;   // x = autumn tint (0..1)
     float4 paint_info;    // x = painterly strength (0..1), y, z = wind direction (unit, x east, y south), w = focus distance
     float4 farm_info;     // x = farmland strips strength (0..1)
+    float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801)
 };
 
 cbuffer MaterialConstants : register(b1) {
@@ -37,6 +38,8 @@ Texture2D<float2> normals : register(t1);
 Texture2D<uint> provinces : register(t2);
 Texture2D<uint> materials : register(t3);
 Texture2D<float4> palette : register(t4);
+// Water codes (#801, only bound when water_info.x is set): 0 land, 0.5 lake or inland sea, 1 sea.
+Texture2D<float> water_mask : register(t5);
 SamplerState linear_clamp : register(s0);
 
 struct VsIn {
@@ -373,8 +376,8 @@ float wave_height(float2 p, float time) {
            value_noise(p * 0.13 + float2(-time * 0.11, time * 0.17)) * 0.9;
 }
 
-float3 water_color(float3 world, float2 uv, float raw) {
-    const float depth = saturate((map_info.w - raw) / 0.18);
+// `depth` (0 shallow .. 1 deep) picks the colour, `shore` (0..1) the foam.
+float3 water_color(float3 world, float depth, float shore) {
     float3 deep = lerp(float3(0.17, 0.36, 0.50), float3(0.04, 0.12, 0.26), sqrt(depth));
     deep = lerp(deep, float3(0.20, 0.25, 0.28) * lerp(1.6, 1.0, sqrt(depth)), style_info.x * 0.75);  // cold steel water
 
@@ -399,8 +402,7 @@ float3 water_color(float3 world, float2 uv, float raw) {
     const float3 h = normalize(sun_dir.xyz + v);
     const float glint = pow(saturate(dot(n, h)), 220.0) * 1.6 * calm;
 
-    const float shore = saturate(1.0 - (map_info.w - raw) / 0.02);
-    const float foam = shore * (0.55 + 0.45 * value_noise(p * 0.9 + time * 0.8));
+    const float foam = shore *(0.55 + 0.45 * value_noise(p * 0.9 + time * 0.8));
     color = lerp(color, float3(0.90, 0.95, 0.97), foam * 0.7 * calm);
     // Daylight reaches the water mostly through the sky: follow it down at dusk and at night (the glint below
     // carries the sunlight itself).
@@ -523,11 +525,35 @@ float4 ps_main(VsOut input) : SV_Target {
     const float2 texf = input.uv * map_info.xy;
     const int2 texel = clamp(int2(floor(texf)), int2(0, 0), size - 1);
     const float raw = heights.SampleLevel(linear_clamp, input.uv, 0);
-    const bool water = raw <= map_info.w;
+
+    // Where the water is (#801). A map with a water mask takes it from the mask - its land may lie below sea
+    // level (the Caspian lowland) and its lakes above it - other maps from "height <= sea level" as before.
+    // The mask is blended bilinearly from one Gather of the 2x2 texels around the pixel, so the shore is the
+    // 0.5 iso-line of the blend, as smooth as the iso-line of the heights.
+    bool water;
+    float lake = 0.0;   // share of lake water in the water around the pixel (0 = sea)
+    float cover = 1.0;  // bilinear water coverage, 0.5 on the shore
+    if (water_info.x > 0.5) {
+        const float2 f = texf - 0.5;
+        const float2 t = frac(f);
+        const float4 g = water_mask.GatherRed(linear_clamp, (floor(f) + 1.0) / map_info.xy);
+        // Gather order: texels (0, 1), (1, 1), (1, 0), (0, 0) of the 2x2 block.
+        const float4 weights = float4((1.0 - t.x) * t.y, t.x * t.y, t.x * (1.0 - t.y), (1.0 - t.x) * (1.0 - t.y));
+        const float4 is_water = step(0.25, g);
+        cover = dot(is_water, weights);
+        lake = dot(is_water * step(g, 0.75), weights) / max(cover, 1e-4);
+        water = cover >= 0.5;
+    } else {
+        water = raw <= map_info.w;
+    }
 
     float3 color;
     if (water) {
-        color = water_color(input.world, input.uv, raw);
+        const float sea_depth = saturate((map_info.w - raw) / 0.18);
+        const float sea_shore = saturate(1.0 - (map_info.w - raw) / 0.02);
+        // A lake bed is flat at the mirror (no depth data): a fixed middle depth, foam only along the shore.
+        const float lake_shore = saturate((1.0 - cover) * 2.0) * 0.6;
+        color = water_color(input.world, lerp(sea_depth, 0.4, lake), lerp(sea_shore, lake_shore, lake));
         return finish(color, input.world, input.pos.xy);
     }
 

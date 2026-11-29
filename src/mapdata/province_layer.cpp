@@ -723,9 +723,32 @@ Result<ProvinceTable, Error> load_province_table(const std::filesystem::path& pa
 
 namespace {
 
+/// True when "water <=> height <= sea_level" with every body at sea_level describes the water of the
+/// layer exactly (PMD1 and maps migrated from it); then MapData needs no water mask.
+bool water_follows_sea_level(const PhysicalLayer& physical) {
+    for (const WaterBody& b : physical.water_bodies) {
+        if (b.kind != WaterKind::sea || b.surface_level != physical.sea_level) {
+            return false;
+        }
+    }
+    for (std::size_t i = 0; i < physical.water_body.size(); ++i) {
+        if ((physical.water_body[i] != 0) != (physical.heights[i] <= physical.sea_level)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// Moves the (already validated) layers into a MapData and recomputes mean_height.
 MapData assemble(PhysicalLayer&& physical, ProvinceLayer&& provinces) {
     MapData map;
+    if (!water_follows_sea_level(physical)) {
+        map.water_surfaces.reserve(physical.water_bodies.size());
+        for (const WaterBody& b : physical.water_bodies) {
+            map.water_surfaces.push_back(WaterSurface{b.kind != WaterKind::sea, b.surface_level});
+        }
+        map.water_body = std::move(physical.water_body);
+    }
     map.width = physical.width;
     map.height = physical.height;
     map.sea_level = physical.sea_level;

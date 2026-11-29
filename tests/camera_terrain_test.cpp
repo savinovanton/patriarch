@@ -322,6 +322,59 @@ TEST_CASE("picker: rays hit a flat map at the right place and misses return noth
     CHECK(picker.province_at(256.0f, 10.0f) == 0);
 }
 
+TEST_CASE(
+    "water mask: codes, lake mirrors and picking follow the mask, maps without one are unchanged (#801)") {
+    // Without a mask nothing changes: no water texture, the heights are drawn as they are.
+    mapdata::MapData plain = flat_map(64, 32, 5000);
+    CHECK(water_codes(plain).empty());
+    CHECK(display_heights(plain).empty());
+
+    // Land below sea level in the west, a sea strip in the north, a lake whose bed lies under its mirror.
+    mapdata::MapData m = flat_map(64, 32, 5000);
+    m.water_surfaces = {{false, m.sea_level}, {true, 6000}};
+    m.water_body.assign(m.heights.size(), 0);
+    for (std::uint32_t x = 0; x < 64; ++x) {
+        m.water_body[m.index(x, 0)] = 1;
+        m.heights[m.index(x, 0)] = 400;
+    }
+    for (std::uint32_t y = 10; y < 20; ++y) {
+        for (std::uint32_t x = 30; x < 40; ++x) {
+            m.water_body[m.index(x, y)] = 2;
+            m.heights[m.index(x, y)] = 5500;
+        }
+    }
+    m.heights[m.index(2, 16)] = 900;  // below sea level, still land
+
+    const std::vector<std::uint8_t> codes = water_codes(m);
+    REQUIRE(codes.size() == m.pixel_count());
+    CHECK(codes[m.index(5, 0)] == kWaterCodeSea);
+    CHECK(codes[m.index(35, 15)] == kWaterCodeLake);
+    CHECK(codes[m.index(2, 16)] == kWaterCodeLand);
+    CHECK(m.is_land(m.index(2, 16)));
+
+    const std::vector<std::uint16_t> shown = display_heights(m);
+    REQUIRE(shown.size() == m.pixel_count());
+    CHECK(shown[m.index(35, 15)] == 6000);  // the lake at its mirror
+    CHECK(shown[m.index(5, 0)] == 400);     // the sea bed is kept (the shader clamps it to the waterline)
+    CHECK(shown[m.index(2, 16)] == 900);
+    CHECK(shown[m.index(50, 25)] == 5000);
+
+    const TerrainGeometry g = TerrainGeometry::from_map(m);
+    const HeightfieldPicker picker(m, g);
+    CHECK(near(picker.height_at(35.0f, 15.0f), g.world_z(6000.0f), 0.01f));
+    auto hit = picker.raycast({35.0f, 15.0f, 500.0f}, {0, 0, -1}, 2000.0f);
+    REQUIRE(hit.hit);
+    CHECK(near(hit.point.z, g.world_z(6000.0f), 0.05f));
+
+    // A lake already at its mirror (as `mapgen --import` builds them) needs no copy of the heights.
+    for (std::size_t i = 0; i < m.pixel_count(); ++i) {
+        if (m.water_body[i] == 2) {
+            m.heights[i] = 6000;
+        }
+    }
+    CHECK(display_heights(m).empty());
+}
+
 TEST_CASE("picker: skipping empty blocks gives the same answers as brute-force marching") {
     mapdata::GenParams params;
     params.width = 512;
