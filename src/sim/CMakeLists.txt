@@ -13,6 +13,10 @@ add_library(patriarch_sim STATIC
     include/pat/sim/diplomacy/rules.hpp
     include/pat/sim/diplomacy/text.hpp
     diplomacy/rules.cpp
+    include/pat/sim/religion/rules.hpp
+    include/pat/sim/religion/text.hpp
+    include/pat/sim/text_key.hpp
+    religion/rules.cpp
     include/pat/sim/calendar.hpp
     include/pat/sim/command.hpp
     include/pat/sim/command_log.hpp

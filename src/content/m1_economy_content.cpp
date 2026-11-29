@@ -27,9 +27,6 @@ using data::TypedBlock;
 using data::TypedMap;
 using data::TypedValue;
 
-constexpr std::array<std::string_view, kGroupCount> kGroupNames{
-    "nobility", "clergy", "townsfolk", "peasants", "cossacks", "natives"};
-
 std::int64_t integer(const TypedBlock& block, std::string_view key) {
     const auto* value = block.find(key);
     const auto* number = value != nullptr ? value->get_if<std::int64_t>() : nullptr;

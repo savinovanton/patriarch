@@ -391,7 +391,7 @@ cost      = 40
 
 ### 14.3 `ReligionDenial` — коды отказа (`u16`, стабильны)
 
-1 `Disabled`, 2 `NoHouse`, 3 `NotAuthorized`, 4 `SameStance`, 5 `TransitionPending`, 6 `Cooldown`, 7 `StanceReserved`, 8 `NoMoney`, 9 `DonationCooldown`, 10 `DonationTooSmall`, 11 `NoCouncil`, 12 `Locked`, 13 `UnknownFaith`, 14 `BadValue`, 15 `InternalOnly`; ключи `religion.denial.<имя>`.
+1 `Disabled`, 2 `NoHouse`, 3 `NotAuthorized`, 4 `SameStance`, 5 `TransitionPending`, 6 `Cooldown`, 7 `StanceReserved`, 8 `NoMoney`, 9 `DonationCooldown`, 10 `DonationTooSmall`, 11 `NoCouncil`, 12 `Locked`, 13 `UnknownFaith`, 14 `BadValue`, 15 `InternalOnly`; ключи `rel.denial.<имя>` (E31-T04: все ключи религии — `rel.*` и `ui.rel.*`, таблицы `pat/sim/religion/text.hpp`).
 
 ## 15. `Breakdown` — разложения (блок 21000…21999)
 
@@ -469,7 +469,7 @@ cost      = 40
 
 ## 17. Данные
 
-`data/balance/religion.pd` (все числа `[предл.]`): `church { inertia_pm = 50, targets {…}, agenda { hold_bonus = 10, min_months = 12, … }, policy { lock_months = 24, crisis_overrides_lock = no, … }, conflict {…} }`, `council { threshold = 200, grace_months = 24, duration_days = 90, cooldown_months = 36, lapse_days = 180, patriarch_favor_cost = 2, ai_donation_rub = 50, ai_piety_min = 70, outcomes {…} }`, `emperor_consent { patriarch {…}, synod {…} }`, `stance { transition_months = 6, cooldown_years = 5, cancel_cooldown_months = 12, schism_start_favor = -20, costs { schism {…}, support {…} } }`, `favor { baseline_support = 50, baseline_schism = 0, schism_cap = 30, inertia_pm = 100, piety_k_pm = 40, donation { min_rub = 10, per_rub_pm = 40, cap = 10, cooldown_days = 30 }, bands = [30, 70] }`, `shares { owner_pull_micro = 1000, diffusion_pm = 5, persecution_micro = 1000, floor_pm = 20, dominance_pm = 500 }`, `effects { mismatch_w, persecution_w, … }`, `ai { cost = 40, threshold = 20, period_months = 6, … }`, `marriage { mixed_penalty = 20, mixed_favor = -5 }`, `blessing { head_mult {…}, soften_min = 40 }`, `heads = [locum, patriarch_elected, synod]`. `data/religion/faiths.pd`: две `faith { id, key, family, status, cohesion, tax_factor_pm = [..], mixed_marriage, tenets = {…} }`. Сценарный `data/scenarios/m1/faiths.pd` (E31-T05/E30-T08): Церковь, позиции и вера родов, доли в ~20 провинциях (`[проверить]`). `ReligionRules::hash()` — ключ сводки 27. Черты E7 получают ключ `ai_hint faith_schism` (данные T04).
+`data/balance/religion.pd` (все числа `[предл.]`, E31-T04; вид `religion_balance "main"`): `church { inertia_pm = 50, crisis_phase = 2, targets {…}, agenda { hold_bonus = 10, min_months = 12, … }, policy { lock_months = 24, crisis_overrides_lock = no, … }, conflict {…} }`, `heads { locum, patriarch, synod }` (слагаемые целей §5.1 по форме главы и `blessing_pm` 700/1000/850 §11.3), `council { threshold = 200, grace_months = 24, duration_days = 90, vacancy_delay_days = 30, lapse_days = 180, cooldown_months = 36, lapse_cooldown_months = 12, pressure_decay_pm = 500, patriarch_favor_cost = 2, support_x100_per_rub = 10, ai_donation_rub = 50, ai_piety_min = 70, ai_reserve_mult = 6, pressure {…}, outcomes { elected, synod_established, veto_patriarch, veto_synod } }`, `emperor_consent { patriarch {…}, synod {…} }` (у Синода `piety_one_sided = yes`), `stance { transition_months = 6, cooldown_years = 5, cancel_cooldown_months = 12, schism_start_favor = -20, costs { schism {…, faith = old_believers}, support {…, faith = orthodox} } }` (вера — идентификатор, сверяется с реестром вер загрузчиком), `favor { baseline_support = 50, baseline_schism = 0, schism_cap = 30, inertia_pm = 100, piety_k_pm = 40, piety_pivot = 50, band_low = 30, band_high = 70, donation { min_rub = 10, per_rub_pm = 40, cap = 10, cooldown_days = 30 } }`, `shares { owner_pull_micro = 1000, diffusion_pm = 5, persecution_micro = 1000, floor_pm = 20, minority_pm = 100, dominance_pm = 500 }`, `effects { conflict_min = -10, conflict_max = 30, <группа E9> { mismatch, persecution = [п0 п1 п2], taxed } }`, `ai { period_months = 6, threshold = 20, cost = 40, …, trait_hints { devout = 10, freethinker = -40 } }` (рвение `faith_schism` по чертам E7 — здесь, а не в `data/traits`, чтобы хеш контента M1 не сдвигался; черты «Раскольник» в E7 пока нет), `marriage { mixed_penalty = 20, mixed_favor = -5 }`, `blessing { soften_min = 40 }`, `limits { faiths_max = 16, share_slots = 4, log_entries = 64 }`. `data/religion/faiths.pd`: две `faith "<key>" { id, family, status, cohesion, tax_factor_pm = [..], mixed_marriage }` (ключ веры — идентификатор объекта; догматы `tenets` — M2). Загрузчик `content::load_religion_content` → `sim::religion::ReligionRules` (`defaults()` = файлы, `validate` с полем ошибки и позицией); оба вида исключены из хеша контента M1 до E31-T17. Сценарный `data/scenarios/m1/faiths.pd` (E31-T05/E30-T08): Церковь, позиции и вера родов, доли в ~20 провинциях (`[проверить]`). `ReligionRules::hash()` — ключ сводки 27. Тон 16+: `data/lint/content_rating.pd` (группы `forbidden`, `review`; начальный набор E31-T04, полный список и `EL215` — E11-T15), тест `religion_content_test` проверяет авторские тексты `rel.*`/`ui.rel.*`.
 
 ## 18. Инварианты (`check_invariants`, T02…T08)
 
@@ -520,7 +520,7 @@ T02…T16: **ни одно** закреплённое значение не ме
 
 | Эпик / задача | Что обязан выставить или поменять | Почему |
 |---|---|---|
-| **E7** | ничего в коде; черты получают ключ `ai_hint faith_schism` (данные E31-T04); `piety`, `AdjustHonorWithReason` (21), `AdjustUnity` (17) — как есть | §7.2, §12.1 |
+| **E7** | ничего в коде; рвение `faith_schism` по чертам — блок `ai.trait_hints` в `religion.pd` (E31-T04; данные черт не меняются); `piety`, `AdjustHonorWithReason` (21), `AdjustUnity` (17) — как есть | §7.2, §12.1 |
 | **E8** (E31-T10) | `SimulationConfig` принимает `ChurchFaithPolicy` вместо заглушки при включённой религии (интерфейс `FaithPolicy` не меняется); `MatchContextSource` (E15-T09) получает поле `faith_penalty` — кто сливается первым, заводит структуру с обоими полями; хуков в `Wed`/`Tonsure` нет (журнал) | §11.1 |
 | **E9** (E31-T09) | интерфейс `ReligionEffectSource` (указатель, `nullptr` = 0/1000) в F8 (узел 2005) и F6 (новый узел **1009 `kTaxFaith`** после `kTaxLaw`); код 107 — одиночная проводка; новых колонок и схемы экономики нет | §10, F2, F3 |
 | **E10-T05** ([#385](https://github.com/savinovanton/patriarch/issues/385)) | признак `faith_required` у вида должности; проверка `religion::house_barred_from_office` → `FaithMismatch`; держатели не снимаются | §11.2 |
@@ -604,7 +604,7 @@ T02…T16: **ни одно** закреплённое значение не ме
 |---|---|---|
 | T02 | разреженные таблицы §4 с умолчаниями, поля Собора, инварианты §18 | 2,5 → 2,5 |
 | T03 | разделы 120…123, `ExtPart` 63, ключ 27; ждёт E16-T03 | 2,5 → 2,5 |
-| T04 | + блоки `council`, `emperor_consent`, `heads`; `ai_hint faith_schism` в чертах | 3,5 → 3,5 |
+| T04 | + блоки `council`, `emperor_consent`, `heads`; `faith_schism` — `ai.trait_hints` в `religion.pd` (✅ #726) | 3,5 → 3,5 |
 | T05 | — | 2,5 → 2,5 |
 | T06 | 1‰/5‰, линия господства, пол (F7) | 4 → 4 |
 | T07 | **+ Собор (§6): давление, созыв, согласие государя, бросок, исходы, `AdvanceChurchHead` 223** | 4 → **5,5** |

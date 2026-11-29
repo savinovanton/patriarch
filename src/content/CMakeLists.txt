@@ -5,6 +5,8 @@ add_library(patriarch_content STATIC
     army_content.cpp
     include/pat/content/diplomacy_content.hpp
     diplomacy_content.cpp
+    include/pat/content/religion_content.hpp
+    religion_content.cpp
     include/pat/content/court_content.hpp
     include/pat/content/credits_content.hpp
     include/pat/content/crisis_content.hpp

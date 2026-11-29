@@ -37,8 +37,6 @@ using namespace sim::economy;
 // Names of the enumerations in `.pd` files. The numeric values are the stable enum values of
 // pat/sim/economy/types.hpp; a test (tests/economy_content_test.cpp) loads the shipped files and
 // compares them with EconomyRules::defaults(), so a name that drifts from its enum is caught.
-constexpr std::array<std::string_view, kGroupCount> kGroupNames{
-    "nobility", "clergy", "townsfolk", "peasants", "cossacks", "natives"};
 constexpr std::array<std::string_view, kProvinceKindCount> kProvinceKindNames{
     "rural", "city", "border", "industrial", "port", "steppe", "northern", "simplified"};
 

@@ -1,0 +1,221 @@
+format_version = 1
+
+# Правила религии и Церкви M1 (religion-model.md, ADR-0015). Все числа [предл.]: они продублированы
+# в sim::religion::ReligionRules::defaults() (списки PAT_RELIGION_*_FIELDS), тест следит за совпадением;
+# калибровка — E31-T16. Загружается отдельно и входит в хеш совместимости только при включении систем
+# религии (E31-T17). Веры — data/religion/faiths.pd.
+# Суффиксы: _pm — промилле (1000 = ×1,0); _micro — 1/1000 ‰; _k — множитель на пункт; _pivot — опорное
+# значение формулы; _rub — рубли; _days / _months / _years — календарные величины. Показатели — пункты 0…100.
+
+religion_balance "main" {
+    # Церковь (§5): инерция показателей к целям, фаза кризиса E12, с которой действуют кризисные слагаемые.
+    church = {
+        inertia_pm = 50
+        crisis_phase = 2
+        # Цели (§5.1): T_auth = base + unity_pm·единство + dependence_pm·зависимость;
+        # T_unity = base + ob_k·доля_старообрядцев/1000; T_dep = base + emperor_pm·(A_emp − pivot) + crisis.
+        # Слагаемые формы главы — в блоке heads.
+        targets = {
+            authority_base = 50
+            authority_unity_pm = 300
+            authority_dependence_pm = -200
+            unity_base = 60
+            unity_ob_k = -50
+            dependence_base = 45
+            dependence_emperor_pm = 400
+            dependence_emperor_pivot = 50
+            dependence_crisis = -10
+        }
+        # Повестка из трёх целей с гистерезисом (§5.2).
+        agenda = {
+            hold_bonus = 10
+            min_months = 12
+            authority_pivot = 40
+            unity_pivot = 40
+            dependence_pivot = 50
+            restore_base = 40
+            restore_authority_pm = 500
+            restore_unity_pm = 300
+            restore_dependence_pm = -300
+            resist_dependence_pm = 800
+            resist_pivot = 40
+            resist_synod = -15
+            suppress_ob_pm = 200
+            suppress_per_house = 15
+            suppress_house_cap = 2
+            suppress_authority_pm = 200
+            suppress_dependence_pm = 300
+        }
+        # Политика гонения 0/1/2 (§5.3, #719 A): замок соблюдается и в кризисе.
+        policy = {
+            lock_months = 24
+            crisis_overrides_lock = no
+            tolerance_authority_below = 25
+            persecution_authority_min = 40
+            persecution_dependence_min = 50
+        }
+        # Церковный конфликт для E12 (§5.4).
+        conflict = {
+            dependence_pm = 500
+            dependence_pivot = 50
+            persecution = 10
+            ob_divisor = 20
+            veto_decay = 2
+        }
+    }
+
+    # Форма главы Церкви: слагаемые целей (§5.1) и множитель благословения ‰ (§11.3).
+    heads = {
+        locum = { authority = -10 unity = -15 dependence = 10 blessing_pm = 700 }
+        patriarch = { authority = 0 unity = 0 dependence = -10 blessing_pm = 1000 }
+        synod = { authority = 0 unity = -10 dependence = 25 blessing_pm = 850 }
+    }
+
+    # Собор (§6, #721 B): давление, созыв, срок, вето, ветка ИИ.
+    council = {
+        threshold = 200
+        grace_months = 24
+        duration_days = 90
+        vacancy_delay_days = 30
+        lapse_days = 180
+        cooldown_months = 36
+        lapse_cooldown_months = 12
+        pressure_decay_pm = 500
+        patriarch_favor_cost = 2
+        support_x100_per_rub = 10
+        ai_donation_rub = 50
+        ai_piety_min = 70
+        ai_reserve_mult = 6
+        # D_p = (авторитет − pivot) + unity_pm·(единство − pivot) + dependence_pm·(зависимость − pivot) + agenda;
+        # D_s = (зависимость − pivot) + authority_pm·(pivot − авторитет) + emperor_pm·(A_emp − pivot) (§6.1).
+        pressure = {
+            patriarch_authority_pivot = 50
+            patriarch_unity_pm = 500
+            patriarch_unity_pivot = 45
+            patriarch_dependence_pm = -500
+            patriarch_dependence_pivot = 50
+            patriarch_agenda = 10
+            synod_dependence_pivot = 60
+            synod_authority_pm = 500
+            synod_authority_pivot = 50
+            synod_emperor_pm = 500
+            synod_emperor_pivot = 60
+        }
+        outcomes = {
+            elected = { authority = 10 unity = 10 dependence = -10 veto_heat = 0 }
+            synod_established = { authority = -5 unity = -10 dependence = 15 veto_heat = 0 }
+            veto_patriarch = { authority = -5 unity = -3 dependence = 0 veto_heat = 20 }
+            veto_synod = { authority = -3 unity = 3 dependence = 0 veto_heat = 10 }
+        }
+    }
+
+    # Согласие государя, ‰ (§6.3): base + emperor_k·(A_emp − pivot) + piety_k·(благочестие − pivot) + crisis
+    # + authority_k·(авторитет Церкви − pivot) + min(support_cap, support_k·S), зажим min_pm…max_pm.
+    emperor_consent = {
+        patriarch = {
+            base = 250
+            emperor_k = -10
+            emperor_pivot = 50
+            piety_k = 8
+            piety_pivot = 50
+            piety_one_sided = no
+            crisis = 150
+            authority_k = 5
+            authority_pivot = 50
+            support_k = 2
+            support_cap = 200
+            min_pm = 20
+            max_pm = 950
+        }
+        synod = {
+            base = 800
+            emperor_k = 5
+            emperor_pivot = 50
+            piety_k = -8
+            piety_pivot = 60
+            piety_one_sided = yes
+            crisis = -150
+            authority_k = 0
+            authority_pivot = 50
+            support_k = 1
+            support_cap = 100
+            min_pm = 20
+            max_pm = 980
+        }
+    }
+
+    # Позиция рода (§7, #717 A): переход, охлаждение, цена; возврат в поддержку вдвое мягче.
+    stance = {
+        transition_months = 6
+        cooldown_years = 5
+        cancel_cooldown_months = 12
+        schism_start_favor = -20
+        costs = {
+            schism = { favor = 0 emperor_favor = -25 honor = -40 unity = -10 faith = old_believers }
+            support = { favor = 20 emperor_favor = -12 honor = -20 unity = -5 faith = orthodox }
+        }
+    }
+
+    # Благосклонность Церкви (§8): дрейф к базе позиции, благочестие главы, полосы журнала, пожертвования.
+    favor = {
+        baseline_support = 50
+        baseline_schism = 0
+        schism_cap = 30
+        inertia_pm = 100
+        piety_k_pm = 40
+        piety_pivot = 50
+        band_low = 30
+        band_high = 70
+        donation = { min_rub = 10 per_rub_pm = 40 cap = 10 cooldown_days = 30 }
+    }
+
+    # Доли вер (§9): давление владельца, диффузия, гонение, пол общины, пороги меньшинства и господства.
+    shares = {
+        owner_pull_micro = 1000
+        diffusion_pm = 5
+        persecution_micro = 1000
+        floor_pm = 20
+        minority_pm = 100
+        dominance_pm = 500
+    }
+
+    # Хозяйство (§10, #720 A): вес несоответствия веры, вес гонимой веры по уровням политики 0/1/2,
+    # применяется ли множитель подати; зажим конфликта в пунктах.
+    effects = {
+        conflict_min = -10
+        conflict_max = 30
+        nobility = { mismatch = 2 persecution = [0 0 2] taxed = no }
+        clergy = { mismatch = 8 persecution = [0 0 -4] taxed = no }
+        townsfolk = { mismatch = 5 persecution = [0 2 8] taxed = yes }
+        peasants = { mismatch = 6 persecution = [0 2 10] taxed = yes }
+        cossacks = { mismatch = 4 persecution = [0 2 10] taxed = yes }
+        natives = { mismatch = 0 persecution = [0 0 0] taxed = no }
+    }
+
+    # ИИ рода без агента (§12.1): U = рвение + обида + вотчины − давление − cost, переход при |U| ≥ threshold.
+    ai = {
+        period_months = 6
+        threshold = 20
+        cost = 40
+        grievance_pm = 300
+        grievance_pivot = 50
+        disgrace = 10
+        estates_divisor = 20
+        pressure_emperor_pm = 300
+        pressure_persecution = 10
+        # Рвение faith_schism по чертам E7 (ai_hint); «Раскольник» (+80) появится с чертой E7.
+        trait_hints = {
+            devout = 10
+            freethinker = -40
+        }
+    }
+
+    # Смешанные браки одной семьи вер (§11.1, #718 A).
+    marriage = { mixed_penalty = 20 mixed_favor = -5 }
+
+    # Благословение претензии (§11.3): смягчение E12 «Церковь» от этого значения.
+    blessing = { soften_min = 40 }
+
+    # Пределы формата (§4): вер не больше 16, слотов долей 4, журнал 64 записи.
+    limits = { faiths_max = 16 share_slots = 4 log_entries = 64 }
+}

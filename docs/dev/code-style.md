@@ -108,6 +108,7 @@ core  ←  engine  ←  ui  ←  game
 | Запись и чтение файла целиком | `pat/core/file_io.hpp` | `write_file_atomic` (.tmp + rename), `read_file_bytes`, `read_file_text`; ошибка — `FileIoStage` (open/size/write/rename/read), тексты и коды формирует вызывающий; для сохранений есть обёртка `sim::write_file_atomic`/`read_file` |
 | Карта: контейнер и слои | `pat/mapdata/pmd2_container.hpp`, `physical_layer.hpp`, `province_layer.hpp`, `map_format.hpp` | `Pmd2Writer`/`Pmd2Reader`, `encode_*`/`decode_*`, `validate_*` |
 | Данные `.pd`, схемы, хеш контента | `pat/data/pd_parser.hpp`, `schema.hpp`, `content_registry.hpp`, `content_source.hpp` | парсер с позициями, `validate_object/file`, `ContentRegistry::content_hash()`, `MemorySource`/`DirectorySource` |
+| Ключи локализации по стабильным кодам; имена групп населения | `pat/sim/text_key.hpp`; `pat/sim/economy/types.hpp` | `sim::TextKey`, `sim::text_key` (отказы, причины, узлы `Breakdown`; E15, E31); `economy::kGroupNames` (имена групп в `.pd`, событиях и окнах) |
 | Сообщения об ошибках загрузки контента | `pat/content/load_errors.hpp` | `format_errors` |
 | Локализация и числа в тексте | `pat/loc/localizer.hpp`, `message.hpp`, `plural.hpp`; UI — `pat/ui/text.hpp` | `Localizer::format`, `format_integer`; `ui::format_number`, `format_delta`, `upper_text` |
 | UTF-8: проверка, регистр, пути | `pat/core/utf8.hpp`, `pat/core/path_utf8.hpp` | `utf8_sequence_length` (строгая), `to_upper_cp`/`to_upper_utf8` (латиница и кириллица, ё → Ё), `path_to_utf8`/`path_from_utf8` |

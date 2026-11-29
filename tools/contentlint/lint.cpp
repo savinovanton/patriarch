@@ -13,12 +13,14 @@
 #include "pat/content/m1_economy_content.hpp"
 #include "pat/content/marriage_content.hpp"
 #include "pat/content/names_content.hpp"
+#include "pat/content/religion_content.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/traits_content.hpp"
 #include "pat/data/army_schemas.hpp"
 #include "pat/data/content_loader.hpp"
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/diplomacy_schemas.hpp"
+#include "pat/data/religion_schemas.hpp"
 #include "pat/loc/localizer.hpp"
 
 #include <algorithm>
@@ -335,6 +337,17 @@ Report lint(std::span<const data::ContentSource* const> roots,
                     for (const auto& error : diplomacy.error()) {
                         findings.push_back(from_load_error(error));
                     }
+                }
+            }
+            const bool has_religion = std::ranges::any_of(data::kReligionKinds, [&](auto kind) {
+                const auto* table = loaded.registry.table(kind);
+                return table != nullptr && !table->empty();
+            });
+            if (has_religion) {
+                const auto religion = content::build_religion_rules(loaded.registry);
+                if (!religion) {
+                    for (const auto& error : religion.error())
+                        findings.push_back(from_load_error(error));
                 }
             }
             const content::NamePoolsResult names = content::build_name_pools(loaded.registry);

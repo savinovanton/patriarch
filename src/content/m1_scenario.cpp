@@ -18,6 +18,7 @@
 #include "pat/data/event_schemas.hpp"
 #include "pat/data/graph_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
+#include "pat/data/religion_schemas.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_validate.hpp"
 #include "pat/sim/economy/invariants.hpp"
@@ -232,6 +233,8 @@ load_m1_scenario(const std::filesystem::path& root, const mapdata::MapData& map,
         excluded_kinds.push_back(kind);
     }
     excluded_kinds.insert(excluded_kinds.end(), data::kDiplomacyKinds.begin(), data::kDiplomacyKinds.end());
+    // Religion has its own ReligionRules::hash() (key 27) until E31-T17 installs its systems.
+    excluded_kinds.insert(excluded_kinds.end(), data::kReligionKinds.begin(), data::kReligionKinds.end());
     const std::uint64_t content_hash = definitions.registry.content_hash_excluding(excluded_kinds);
     world.set_economy_rules_hash(content_hash);
 
