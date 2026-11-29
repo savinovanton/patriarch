@@ -69,6 +69,8 @@ inline constexpr std::uint16_t kBankruptcy = 22;
 inline constexpr std::uint16_t kLoanOverdue = 23;
 inline constexpr std::uint16_t kQuotaShort = 24;
 inline constexpr std::uint16_t kBuildingCompleted = 25;
+inline constexpr std::uint16_t kSuccession = 55;
+inline constexpr std::uint16_t kSuccessionDispute = 56;
 }  // namespace action
 
 /// A subscription in the index: the event (index in EventSet::events) and the role of the action it runs on.

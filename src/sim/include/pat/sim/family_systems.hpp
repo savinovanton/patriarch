@@ -12,6 +12,7 @@ namespace pat::sim {
 class FaithPolicy;
 struct MarriageRules;
 class Simulation;
+struct SuccessionRules;
 
 inline constexpr std::string_view kMarriageNegotiationsSystemName = "marriage.negotiations";
 inline constexpr std::string_view kMarriageWeddingsSystemName = "marriage.weddings";
@@ -52,9 +53,11 @@ make_marriage_weddings_system(std::shared_ptr<const MarriageRules> rules,
 
 /// Registers E8 systems separately from dynasty.v1, after dynasty.* and before economy.*. The same
 /// rules and faith owners are retained by the system and the simulation's command context.
-/// Null rules use MarriageRules::defaults(). Call before the first tick.
+/// Null marriage rules use defaults. Pass succession rules to enable the E8 law policy and disputes.
+/// Call before the first tick.
 void install_family_systems(Simulation& simulation,
                             std::shared_ptr<const MarriageRules> rules,
-                            std::shared_ptr<const FaithPolicy> faith = {});
+                            std::shared_ptr<const FaithPolicy> faith = {},
+                            std::shared_ptr<const SuccessionRules> succession = {});
 
 }  // namespace pat::sim

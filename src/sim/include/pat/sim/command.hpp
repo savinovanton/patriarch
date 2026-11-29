@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/core/result.hpp"
+#include "pat/sim/succession.hpp"
 #include "pat/sim/world.hpp"
 
 #include <array>
@@ -70,8 +71,11 @@ enum class CommandType : std::uint16_t {
     SetHeir = 70,                      // E8-T15
     ChangeSuccessionLaw = 71,          // E8-T15
     Disown = 72,                       // E8-T15
+    ResolveSuccessionDispute = 75,     // E8-T16
     AssignGodparents = 77,             // E8-T13
     Wed = 78,                          // E8-T10
+    OpenSuccessionDispute = 79,        // E8-T16
+    Succeed = 80,                      // E8-T16
     SettleWidowhood = 81,              // E8-T10
     PostEventMoney = 103,              // E11-T10
     AdjustSkill = 104,                 // E11-T09
@@ -432,6 +436,27 @@ struct Disown {
     [[nodiscard]] bool operator==(const Disown&) const = default;
 };
 
+/// Internal succession steps. Scores and order are frozen when a dispute opens.
+struct OpenSuccessionDispute {
+    DynastyId dynasty;
+    CharacterId predecessor;
+    family::DisputeReason reason = family::DisputeReason::CloseScores;
+    std::vector<family::DisputeClaimant> claimants;
+    [[nodiscard]] bool operator==(const OpenSuccessionDispute&) const = default;
+};
+struct Succeed {
+    DynastyId dynasty;
+    CharacterId successor;
+    HeirReason reason = HeirReason::Kin;
+    [[nodiscard]] bool operator==(const Succeed&) const = default;
+};
+struct ResolveSuccessionDispute {
+    DynastyId dynasty;
+    CharacterId winner;  // Invalid only when every saved claimant has died or become ineligible.
+    std::uint8_t intervention = 0;
+    [[nodiscard]] bool operator==(const ResolveSuccessionDispute&) const = default;
+};
+
 /// Applies a due wedding and its accounting. System only.
 struct Wed {
     family::BetrothalId betrothal = 0;
@@ -573,6 +598,9 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SetHeir,
                                     cmd::ChangeSuccessionLaw,
                                     cmd::Disown,
+                                    cmd::OpenSuccessionDispute,
+                                    cmd::Succeed,
+                                    cmd::ResolveSuccessionDispute,
                                     cmd::AdjustSkill,
                                     cmd::AdjustHealth,
                                     cmd::AdjustStress,

@@ -34,6 +34,10 @@ enum class HeirReason : std::uint8_t {
     Kin = 10,
 };
 
+[[nodiscard]] constexpr bool is_heir_reason(HeirReason reason) noexcept {
+    return reason >= HeirReason::EldestSon && reason <= HeirReason::Kin;
+}
+
 namespace succession_term {
 inline constexpr std::uint16_t kCouncilScore = 11000;
 inline constexpr std::uint16_t kSkills = 11001;
@@ -118,6 +122,9 @@ struct SuccessionResult {
                                                  const SuccessionRules& rules,
                                                  DynastyId dynasty,
                                                  CharacterId predecessor = {});
+
+/// Most recent archived head found in the dynasty chronicle.
+[[nodiscard]] CharacterId succession_predecessor(const World& world, DynastyId dynasty);
 
 /// The same resolver with hypothetical law/designation, for reform previews without copying World.
 [[nodiscard]] SuccessionResult resolve_successor(const World& world,

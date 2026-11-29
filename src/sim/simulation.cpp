@@ -3,6 +3,7 @@
 #include "pat/core/assert.hpp"
 #include "pat/core/profile.hpp"
 #include "pat/sim/succession.hpp"
+#include "pat/sim/succession_disputes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -151,7 +152,18 @@ const TickReport& Simulation::tick() {
 
     // Resolve against the final membership, after deaths and explicit appointments in both batches.
     for (const auto& [dynasty, predecessor] : departed_heads) {
-        if (world_.dynasties().head[dynasty.index()].valid()) {
+        if (world_.dynasties().head[dynasty.index()].valid() || world_.family_dispute(dynasty) != nullptr) {
+            continue;
+        }
+        if (config_.succession_policy) {
+            const auto command = succession_step(
+                world_, dynasty, config_.succession_policy->resolve(world_, dynasty, predecessor));
+            if (command) {
+                const auto result =
+                    process_commands(world_, {&*command, 1}, CommandSource::Internal, log_, content);
+                report_.internal_commands.applied += result.applied;
+                report_.internal_commands.rejected += result.rejected;
+            }
             continue;
         }
         const CharacterId successor = fallback_successor(world_, dynasty, predecessor);

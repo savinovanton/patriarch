@@ -260,6 +260,22 @@ void Dispatcher::collect_occurrences(World& world, std::span<const LoggedCommand
     std::vector<const family::Marriage*> weddings;  // marriages made today, built when a Wed is met
     bool weddings_built = false;
     std::size_t wedding_next = 0;
+    const auto emit_succession = [&](DynastyId dynasty, CharacterId successor) {
+        if (!successor.valid()) {
+            return;
+        }
+        const auto history = world.chronicle(dynasty);
+        for (auto it = history.rbegin(); it != history.rend() && it->date == today; ++it) {
+            if (it->kind == ChronicleKind::HeadChanged && it->b == successor) {
+                add_occurrence(occurrences_,
+                               action::kSuccession,
+                               it->param,
+                               {dynasty_scope(dynasty)},
+                               {character_scope(it->a), character_scope(successor)});
+                return;
+            }
+        }
+    };
     const auto visitor = Overloaded{
         [&](const cmd::Die& c) {
             const DynastyId house = house_of(world, c.character);
@@ -360,6 +376,17 @@ void Dispatcher::collect_occurrences(World& world, std::span<const LoggedCommand
                            action::kComingOfAge,
                            0,
                            {character_scope(c.character), dynasty_scope(house_of(world, c.character))});
+        },
+        [&](const cmd::Succeed& c) { emit_succession(c.dynasty, c.successor); },
+        [&](const cmd::ResolveSuccessionDispute& c) { emit_succession(c.dynasty, c.winner); },
+        [&](const cmd::OpenSuccessionDispute& c) {
+            if (!c.claimants.empty()) {
+                add_occurrence(occurrences_,
+                               action::kSuccessionDispute,
+                               static_cast<std::int32_t>(c.reason),
+                               {dynasty_scope(c.dynasty)},
+                               {character_scope(c.claimants.front().character)});
+            }
         },
         [&](const cmd::GrantTrait& c) {
             add_occurrence(occurrences_, action::kTraitGained, c.trait, {character_scope(c.character)});
