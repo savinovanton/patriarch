@@ -1,0 +1,62 @@
+#include "pat/data/scenario_schemas.hpp"
+
+#include "pat/data/court_schemas.hpp"
+
+#include <limits>
+#include <string>
+#include <utility>
+
+namespace pat::data {
+
+void add_scenario_schemas(SchemaSet& schemas) {
+    ObjectSchema scenario{std::string(kScenarioKind)};
+    scenario.intern_last().describe_kind(
+        "Конверт сценария E30: состав родов, список файлов, доступные цели и провинции своего рода. "
+        "Загрузка определения не создаёт World; люди и стартовые команды относятся к T05/T06.");
+    scenario.required("name_key", Type::string());
+    scenario.required("desc_key", Type::string());
+    scenario.required("start_date", Type::date());
+    scenario.optional("crown", Type::reference("dynasty"));
+    scenario.optional("emperor", Type::rules())
+        .describe("Ссылка person:род.ключ на человека из включённого файла рода.");
+    scenario.optional("legacy_demo", Type::boolean())
+        .describe("Временный профиль только для m1_demo, у которого нет персонажей.");
+    scenario.required("playable", Type::list(Type::reference("dynasty")));
+    scenario.required("custom_house", Type::boolean());
+    scenario.required("foundable_provinces", Type::list(Type::reference("province")));
+    scenario.required("goal_presets", Type::list(Type::reference("goal")));
+    scenario.required("default_goal", Type::reference("goal"));
+    scenario.required("scored", Type::list(Type::reference("dynasty")));
+    scenario.required("includes", Type::list(Type::string()));
+    scenario.optional("flags", Type::map(Type::integer()));
+    scenario.optional("start_events", Type::list(Type::reference("event")));
+    schemas.add(std::move(scenario));
+
+    ObjectSchema house{std::string(kScenarioHouseKind)};
+    house.intern_last().describe_kind(
+        "Род сценария: ссылка на пул определений, стартовые шкалы и исходное описание людей (T05).");
+    house.required("dynasty", Type::reference("dynasty"));
+    house.optional("honor", Type::integer(-1000, 10000));
+    house.optional("prestige", Type::integer());
+    house.optional("unity", Type::integer(0, 100));
+    house.optional("influence", Type::integer());
+    house.optional("succession_law", Type::identifier());
+    house.optional("treasury_rub", Type::integer(0, std::numeric_limits<std::int64_t>::max()));
+    house.optional("party", Type::reference(std::string(kCourtPartyKind)))
+        .describe("Стартовая придворная партия. Ссылка court_party:идентификатор.");
+    ObjectSchema card("card");
+    card.required("blurb_key", Type::string());
+    house.optional("card", Type::block(std::move(card)));
+    house.optional("people", Type::rules());
+    schemas.add(std::move(house));
+
+    ObjectSchema goal{std::string(kScenarioGoalPresetKind)};
+    goal.intern_last().describe_kind(
+        "Пресет цели сценария: тип и ключи текста. Параметры выполнения целей вводит E30-T11.");
+    goal.required("type", Type::enumeration({"survive", "office", "score", "throne", "sandbox"}));
+    goal.required("name_key", Type::string());
+    goal.required("desc_key", Type::string());
+    schemas.add(std::move(goal));
+}
+
+}  // namespace pat::data

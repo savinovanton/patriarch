@@ -1,5 +1,7 @@
 #include "pat/data/content_loader.hpp"
 
+#include "pat/data/scenario_schemas.hpp"
+
 #include <algorithm>
 #include <format>
 #include <iterator>
@@ -59,8 +61,30 @@ public:
     LoadResult run() {
         for (const ContentSource* root : roots_)
             root_names_.push_back(root->name());
-        for (std::size_t r = 0; r < roots_.size(); ++r)
-            load_root(static_cast<std::uint32_t>(r));
+        std::vector<std::vector<std::string>> files(roots_.size());
+        std::set<std::string, std::less<>> scenarios;
+        for (std::size_t r = 0; r < roots_.size(); ++r) {
+            auto listed = roots_[r]->list_files();
+            if (!listed) {
+                report(static_cast<std::uint32_t>(r),
+                       {},
+                       {},
+                       ErrorCode::UnreadableSource,
+                       "cannot read the content root: " + listed.error());
+                continue;
+            }
+            files[r] = std::move(listed).value();
+            if (!options_.include_scenario_files) {
+                for (const auto& path : files[r]) {
+                    if (const auto id = scenario_id_from_manifest(path); !id.empty()) {
+                        scenarios.emplace(id);
+                    }
+                }
+            }
+        }
+        for (std::size_t r = 0; r < roots_.size(); ++r) {
+            load_root(static_cast<std::uint32_t>(r), std::move(files[r]), scenarios);
+        }
 
         std::vector<std::string> kinds;
         std::vector<std::string> last_kinds;
@@ -92,19 +116,13 @@ private:
         errors_.push_back(LoadError{root, root_names_[root], file, Diagnostic{pos, code, std::move(text)}});
     }
 
-    void load_root(std::uint32_t root) {
+    void load_root(std::uint32_t root,
+                   std::vector<std::string> files,
+                   const std::set<std::string, std::less<>>& scenarios) {
         const ContentSource& source = *roots_[root];
-        auto listed = source.list_files();
-        if (!listed) {
-            report(
-                root, {}, {}, ErrorCode::UnreadableSource, "cannot read the content root: " + listed.error());
-            return;
-        }
-        std::vector<std::string> files;
-        for (std::string& path : listed.value()) {
-            if (is_pd_file(path))
-                files.push_back(std::move(path));
-        }
+        std::erase_if(files, [&](const std::string& path) {
+            return !is_pd_file(path) || scenarios.contains(scenario_id_from_path(path));
+        });
         // Bytewise (unsigned) order of the full relative path; independent of how the source lists.
         std::sort(files.begin(), files.end());
         files.erase(std::unique(files.begin(), files.end()), files.end());

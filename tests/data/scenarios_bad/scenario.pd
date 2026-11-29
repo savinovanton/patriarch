@@ -1,0 +1,16 @@
+format_version = 1
+scenario "fixture" {
+    name_key = "scen.fixture.name"
+    desc_key = "scen.fixture.desc"
+    start_date = 1703.01.01
+    crown = dynasty:crown
+    emperor = person:crown.peter
+    legacy_demo = yes
+    playable = [ dynasty:crown dynasty:outsider ]
+    custom_house = yes
+    foundable_provinces = [ province:estate ]
+    goal_presets = [ goal:survive ]
+    default_goal = goal:sandbox
+    scored = [ dynasty:house ]
+    includes = [ "houses.pd" "goals.pd" "holdings.pd" "../other.pd" "missing.pd" "houses.pd" ]
+}

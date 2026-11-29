@@ -1,0 +1,13 @@
+format_version = 1
+trade_node "node" { slot = 1 name_key = "node.name" }
+holding "estate" {
+    province = province:estate
+    kind = province_kind:rural
+    owner_kind = dynasty
+    owner = dynasty:outsider
+    trade_node = trade_node:node
+    development = 1
+    slots_total = 1
+    population = {}
+    capacity = {}
+}

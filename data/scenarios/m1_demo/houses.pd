@@ -1,0 +1,6 @@
+format_version = 1
+
+house "golitsyn" { dynasty = dynasty:golitsyn }
+house "menshikov" { dynasty = dynasty:menshikov }
+house "naryshkin" { dynasty = dynasty:naryshkin }
+house "sheremetev" { dynasty = dynasty:sheremetev }
