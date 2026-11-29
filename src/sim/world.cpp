@@ -126,6 +126,8 @@ std::string ext_part_name(std::size_t number) {
             return "court_servant";
         case ExtPart::CourtFavor:
             return "court_favor";
+        case ExtPart::Feud:
+            return "feud";
         case ExtPart::CourtPortfolio:
             return "court_portfolio";
         case ExtPart::Influence:
@@ -699,6 +701,7 @@ bool World::die(CharacterId id, CauseOfDeath cause) {
     const bool retired = characters_.ids.retire(id);
     PAT_ASSERT(retired, "die: retire failed");
     erase_opinion_holder(id);
+    erase_feud_pairs_of(id);  // R-8: no pair with the dead (E7-T26)
     family_on_death(id);
     archive_sum_ += archive_row_hash(i);
     if (retired && dynasty.valid()) {
@@ -817,6 +820,7 @@ void World::set_character_dynasty(CharacterId id, DynastyId dynasty) {
     const auto destination = exists(dynasty) ? dynasty : DynastyId();
     if (current != destination) {
         cancel_family_negotiations(id, 83);  // MarriageDenial::HouseChanged (E8-T09).
+        erase_feud_pairs_of(id);             // R-3: a feud lives inside one house (E7-T26)
     }
     if (current.valid()) {
         member_remove(current, id);
@@ -1370,7 +1374,7 @@ WorldHash World::compute_hash() const {
         out.ext[static_cast<std::size_t>(ExtPart::EventFlagsVars) + part] = event_parts[part];
     }
 
-    // E10-T03: parts 32..39 of the court (38 is E7-T25's and stays as it is) and part 40 of the influence.
+    // E10-T03: parts 32..39 of the court (38 is E7-T26's, set below) and part 40 of the influence.
     const auto court_parts = court_hash_parts();
     for (std::size_t part = 0; part < court_parts.size(); ++part) {
         if (court_parts[part] != 0) {
@@ -1378,6 +1382,7 @@ WorldHash World::compute_hash() const {
         }
     }
     out.ext[static_cast<std::size_t>(ExtPart::Influence)] = influence_hash_part();
+    out.ext[static_cast<std::size_t>(ExtPart::Feud)] = feud_hash_part();  // E7-T26
 
     core::HashStream total;
     total.u64(out.calendar);
@@ -2021,6 +2026,7 @@ std::vector<std::string> World::check_invariants() const {
     check_event_invariants(bad);
     check_court_tables(bad);
     check_influence_invariants(bad);
+    check_feud_invariants(bad);
     return bad;
 }
 

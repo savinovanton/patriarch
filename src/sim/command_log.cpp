@@ -229,6 +229,23 @@ struct Writer {
         out.i32(c.delta.raw());
         out.u16(c.reason);
     }
+    void operator()(const cmd::SetFeudLevel& c) const {
+        out.u32(c.holder.value());
+        out.u32(c.target.value());
+        out.u8(static_cast<std::uint8_t>(c.level));
+        out.u8(static_cast<std::uint8_t>(c.reason));
+    }
+    void operator()(const cmd::MediateFeud& c) const {
+        out.u32(c.a.value());
+        out.u32(c.b.value());
+        out.u8(static_cast<std::uint8_t>(c.mode));
+        out.u8(static_cast<std::uint8_t>(c.pay));
+    }
+    void operator()(const cmd::GiftToMember& c) const {
+        out.u32(c.recipient.value());
+        out.u8(static_cast<std::uint8_t>(c.pay));
+        out.i64(c.amount);
+    }
     void standing_change(DynastyId dynasty, std::int32_t delta, StandingReason reason) const {
         out.u32(dynasty.value());
         out.i32(delta);
@@ -635,6 +652,48 @@ bool read_command(core::ByteReader& in, Command& out) {
         case CommandType::AdjustOpinion: {
             out.payload = cmd::AdjustOpinion{
                 CharacterId(in.u32()), CharacterId(in.u32()), core::Fixed32::from_raw(in.i32()), in.u16()};
+            break;
+        }
+        case CommandType::SetFeudLevel: {
+            cmd::SetFeudLevel c;
+            c.holder = CharacterId(in.u32());
+            c.target = CharacterId(in.u32());
+            const std::uint8_t level = in.u8();
+            const std::uint8_t reason = in.u8();
+            if (!is_known_feud_level(level) || !is_known_feud_change(reason)) {
+                return false;
+            }
+            c.level = static_cast<FeudLevel>(level);
+            c.reason = static_cast<FeudChange>(reason);
+            out.payload = c;
+            break;
+        }
+        case CommandType::MediateFeud: {
+            cmd::MediateFeud c;
+            c.a = CharacterId(in.u32());
+            c.b = CharacterId(in.u32());
+            const std::uint8_t mode = in.u8();
+            const std::uint8_t pay = in.u8();
+            if (mode < static_cast<std::uint8_t>(FeudMediationMode::Soften) ||
+                mode > static_cast<std::uint8_t>(FeudMediationMode::Reconcile) ||
+                pay > static_cast<std::uint8_t>(FeudPayment::Influence)) {
+                return false;
+            }
+            c.mode = static_cast<FeudMediationMode>(mode);
+            c.pay = static_cast<FeudPayment>(pay);
+            out.payload = c;
+            break;
+        }
+        case CommandType::GiftToMember: {
+            cmd::GiftToMember c;
+            c.recipient = CharacterId(in.u32());
+            const std::uint8_t pay = in.u8();
+            if (pay > static_cast<std::uint8_t>(FeudPayment::Influence)) {
+                return false;
+            }
+            c.pay = static_cast<FeudPayment>(pay);
+            c.amount = in.i64();
+            out.payload = c;
             break;
         }
         case CommandType::AssignProvinceAdministrator: {

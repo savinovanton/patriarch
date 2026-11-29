@@ -13,7 +13,7 @@
 | Формат | Магия / слово | Версия сейчас | Что хранит | Где определён | Читается |
 |---|---|---|---|---|---|
 | Контейнер сохранения | `PSV1` + `u16 format_version` | **2** (`kSaveFormatVersion`, с T02; версия 1 — `kSaveFormatVersionLegacy`) | сжатая полезная нагрузка + (v2) сводка | `src/sim/save.cpp` | всеми версиями ≥ 1 навсегда |
-| Состояние мира | слово `u32 schema` в начале полезной нагрузки | **14** (`World::kStateSchema`) | ядро + блок разделов | `src/sim/world_io.cpp`, `world_economy_io.cpp`, `world_family_io.cpp`, `world_events_io.cpp`, `world_court_io.cpp` | всеми схемами 1…текущая |
+| Состояние мира | слово `u32 schema` в начале полезной нагрузки | **15** (`World::kStateSchema`) | ядро + блок разделов | `src/sim/world_io.cpp`, `world_economy_io.cpp`, `world_family_io.cpp`, `world_events_io.cpp`, `world_court_io.cpp`, `world_feud_io.cpp` | всеми схемами 1…текущая |
 | Раздел блока расширения | `u16 id`, `u16 version` | по таблице §5 | часть состояния мира | читатель каждого раздела | версиями из таблицы §5 |
 | Реплей | `PRP1` + `u16 version` | **1** (`kReplayFormatVersion`) | входные команды и контрольные хеши | `src/sim/replay.cpp` | версия 1 |
 | Журнал команд | `PCL1` + `u16 version` | **1** (`CommandLog::kFormatVersion`) | принятые/отклонённые команды | `src/sim/command_log.cpp` | версия 1 |
@@ -140,7 +140,7 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 
 Правила читателя (подробно — ADR-0006 D6): каждый раздел читается отдельным `ByteReader` на `byte_length` байт и **обязан быть израсходован полностью**; неизвестный `id`, неподдерживаемая `version`, раздел с `min_schema` больше схемы файла, нарушение порядка, `schema > kStateSchema` — **ошибки загрузки, не падения**; отсутствие раздела = состояние по умолчанию; «пустое не пишется». Каждый счётчик и ссылка проверяются до выделения памяти (`plausible`, `id < capacity`, перечисления в известных значениях). После чтения — `rebuild_derived_indexes()` и `check_invariants()`; непустой отчёт — ошибка. Производные данные (список живых, дети, очередь жизненных событий, накопитель архива) **не хранятся**.
 
-### 3.1 История схем (`kStateSchema` = 14)
+### 3.1 История схем (`kStateSchema` = 15)
 
 | Схема | Задача | Что изменилось в байтах | Миграция в `load_state` | Фикстура |
 |---:|---|---|---|---|
@@ -157,7 +157,8 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 | 11 | E7-T12 | раздел 4 `pregnancy` | беременностей нет | `dynasty_v11_pregnancy.psv`, `dynasty_v11_e8_economy.psv` |
 | 12 | E8-T03 | разделы 16…23, статьи ведомости 16/112 | E8 по умолчанию, отсутствующие строки ведомости нулевые; прежний хеш сохранён | `dynasty_v12_e8.psv` |
 | 13 | E11-T03 | разделы 48…57 (таблицы событий), части хеша 24…29 | событий нет; прежний хеш сохранён | `dynasty_v13_court.psv` (сделана кодом `main` 7a359af, генератор `generate_dynasty_v13_court.cpp`) |
-| 14 | E10-T03 | разделы 64…71 (двор), 10 (влияние), части хеша 32…37, 39, 40 | двора и влияния нет: таблицы пусты, счётчики 1, `market_month = −1`; прежний хеш сохранён | **нет** (текущая; round-trip проверяет `tests/court_save_test.cpp`) |
+| 14 | E10-T03 | разделы 64…71 (двор), 10 (влияние), части хеша 32…37, 39, 40 | двора и влияния нет: таблицы пусты, счётчики 1, `market_month = −1`; прежний хеш сохранён | `dynasty_v14_feud.psv` (сделана кодом `main` 85f03d3, генератор `generate_dynasty_v14_feud.cpp`) |
+| 15 | E7-T26 | раздел 8 `feud_pairs`, часть хеша 38 | вражды нет: таблица пуста; прежний хеш сохранён | **нет** (текущая; round-trip проверяет `tests/feud_save_test.cpp`) |
 
 Пробел «нет фикстуры» для схем 5…10 закрывает **T12** (цепочка фикстур): пока эти схемы покрыты только неявно, их регрессии незаметны. Номер схемы — следующий свободный **на момент слияния**, а не заранее назначенный (ADR-0006).
 
@@ -182,7 +183,7 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 | 5 | `chronicle` | E7-T16 | 6 | 1 | в коде |
 | 6 | `opinion` | E7-T17 | 7 | 1 | в коде |
 | 7 | `standing` | E7-T14 | 8 | 1 | в коде |
-| 8 | `feud_pairs` | E7-T26 ([house-relations-model.md](house-relations-model.md) §16: пары членов рода, уровни вражды, перемирие, кулдаун посредничества; 24 Б на строку) | схема E7-T26 | 1 | **выдан** спецификацией E7-T25 |
+| 8 | `feud_pairs` | E7-T26 ([house-relations-model.md](house-relations-model.md) §16: пары членов рода, уровни вражды, перемирие, кулдаун посредничества; 24 Б на строку; часть хеша `ExtPart` 38) | 15 | 1 | в коде |
 | 9 | — | **E7** | | | резерв (`feud_meta`, если понадобится) |
 | 10 | `influence` | E7-T38 ([influence-model.md](influence-model.md) §17: запас влияния по родам, 8 Б на строку, и кольцо трат на 64 записи; объявляет E10-T02, сохраняет E10-T03 тем же подъёмом схемы; часть хеша `ExtPart` 40) | 14 | 1 | в коде |
 | 11…15 | — | **E7** | | | резерв (5 id) |
@@ -297,7 +298,7 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 | 16…23 | E9 | 16 `Economy` (одна часть: FNV от девяти подхешей), 17…23 резерв |
 | 24…31 | E11 | 24…29 события, 30…31 резерв |
 | 32…37, 39 | E10 | 32 `CourtMeta`, 33 `CourtOffice`, 34 `CourtVacancy`, 35 `CourtPetition`, 36 `CourtServant`, 37 `CourtFavor`, 39 `CourtPortfolio` (разделы 70 и 71) — в коде (E10-T03) |
-| 38, 40, 41 | E7 | 38 `Feud`, 40 `Influence` (в коде, E10-T03), 41 резерв |
+| 38, 40, 41 | E7 | 38 `Feud` (в коде, E7-T26), 40 `Influence` (в коде, E10-T03), 41 резерв |
 | 42…49 | E12 | 42…48 кризис, 49 резерв |
 | **50…57** | **E16** | **50…56 армии (разделы 96…102), 57 резерв** |
 | 58…61 | E17 | 58 `AiAgents` (разделы 104, 105), 59 `AiGoals` (106, 108), 60 `AiFrames` (107), 61 `AiLog` (109) ([ai-model.md](ai-model.md) §15.2) |
@@ -313,7 +314,7 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 | Теги | Эпик | Сейчас занято | Свободно |
 |---|---|---|---|
 | 1…5 | E1 | 1…5 (`SetProvinceOwner`, `CreateCharacter`, `KillCharacter`, `SetDynastyHead`, `AdjustHonor`) | — |
-| 6…31 | E7 | 6 `Die`, 7 `Marry`, 8 `EndMarriage`, 9 `CreatePerson`, **10 `Birth`, 11 `Conceive`, 12 `SetEducation`, 13 `ComeOfAge`**, 14 `GrantTrait`, 15 `RevokeTrait`, 16 `PlanDeath`, 17 `AdjustUnity`, 18 `RecordChronicle`, 19 `AdjustOpinion`, 20 `AdjustPrestige`, 21 `AdjustHonorWithReason`; выпущены спецификацией E7-T25 ([house-relations-model.md](house-relations-model.md) §10): 22 `SetFeudLevel`, 23 `MediateFeud`, 24 `GiftToMember` (в коде пока нет), 25…27 резерв M2; выпущен спецификацией E7-T38 ([influence-model.md](influence-model.md) §9): 28 `AdjustInfluence` (в коде пока нет) | 29…31 |
+| 6…31 | E7 | 6 `Die`, 7 `Marry`, 8 `EndMarriage`, 9 `CreatePerson`, **10 `Birth`, 11 `Conceive`, 12 `SetEducation`, 13 `ComeOfAge`**, 14 `GrantTrait`, 15 `RevokeTrait`, 16 `PlanDeath`, 17 `AdjustUnity`, 18 `RecordChronicle`, 19 `AdjustOpinion`, 20 `AdjustPrestige`, 21 `AdjustHonorWithReason`; выпущены спецификацией E7-T25 ([house-relations-model.md](house-relations-model.md) §10): 22 `SetFeudLevel`, 23 `MediateFeud`, 24 `GiftToMember` (в коде с E7-T26 структурами и байтами; `validate` отклоняет их до правил E7-T28/E7-T31), 25…27 резерв M2; выпущен спецификацией E7-T38 ([influence-model.md](influence-model.md) §9): 28 `AdjustInfluence` (в коде пока нет) | 29…31 |
 | 32…63 | E9 | 32 `SetTaxPolicy`, 33 `SetRecruitPolicy`, 34 `ConscriptRecruits`, 35 `AssignProvinceAdministrator`, 36 `StartConstruction`, 37 `CancelConstruction`, 38 `TakeLoan`, 39 `RepayLoan` | 40…63 |
 | 64…95 | E8 | выпущены спецификацией E8-T01 ([marriage-succession-model.md](marriage-succession-model.md) §7.1): 64 `SendMarriageEnvoy`, 65 `WithdrawMarriageEnvoy`, 66 `RespondMarriage`, 67 `Betroth`, 68 `BreakBetrothal`, 69 `Tonsure`, 70 `SetHeir`, 71 `ChangeSuccessionLaw`, 72 `Disown`, 73 `AssignRegent`, 74 `DismissRegent`, 75 `ResolveSuccessionDispute`, 76 `GrantLand`, 77 `AssignGodparents`, 78 `Wed`, 79 `OpenSuccessionDispute`, 80 `Succeed`, 81 `SettleWidowhood`, 82 `RegencyCheck`, 83 `PartitionEstate` (в коде пока нет) | 84…95 |
 | 96…127 | E11 | выпущены спецификацией E11-T01 ([event-engine.md](event-engine.md) §8.4): 96 `ChooseEventOption`, 97 `DeferEvent`, 98 `AcknowledgeJournal`, 99 `SetEventSettings`, 100 `FireEvent`, 101 `SetEventFlag`, 102 `SetEventVariable`, 103 `PostEventMoney`, 104 `AdjustSkill`, 105 `AdjustHealth`, 106 `AdjustStress` (104…106 в коде, E11-T09), 107 `AdjustProvinceUnrest`, 108 `AdjustProvinceControl`, 109 `AdjustGroupMood` (103, 107…109 в коде, E11-T10; остальные в коде пока нет) | 110…127 |

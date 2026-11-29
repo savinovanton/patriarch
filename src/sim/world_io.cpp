@@ -69,6 +69,9 @@
 // (world_court_io.cpp, court-model.md section 13.1, influence-model.md section 17). Empty tables are not
 // written; a file of an older schema has none and migrates to an empty court and no influence.
 //
+// Schema 15 (E7-T26) adds the feud table as section 8 (world_feud_io.cpp, house-relations-model.md
+// section 16). An empty table is not written; a file of an older schema has none and migrates to no feuds.
+//
 // Derived data (the list of the living, the child lists, the life-event queue, the running hash of the
 // archive) is never stored; it is rebuilt after loading and checked together with all other invariants.
 
@@ -120,6 +123,7 @@ constexpr SectionInfo kSections[] = {
     {kSectionChronicle, 1, 6},
     {kSectionOpinion, 1, 7},
     {kSectionStanding, 1, 8},
+    {detail::kSectionFeudPairs, 1, 15},
     {detail::kSectionInfluence, 1, 14},
     {detail::kSectionFamilyCounters, 1, 12},
     {detail::kSectionNegotiations, 1, 12},
@@ -470,6 +474,7 @@ void World::save_state(core::ByteWriter& out) const {
         }
     }
 
+    feud_write_section(sections);       // id 8, after the sections of E7 above
     influence_write_section(sections);  // id 10, after the sections of E7
     family_write_sections(sections);    // ids 16..23, after E7 and before the economy
     economy_write_sections(sections);   // ids 32..40, after the sections above
@@ -910,6 +915,10 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in) {
                 if (const char* problem = world.family_read_section(id, sr)) {
                     return fail(problem);
                 }
+            } else if (id == detail::kSectionFeudPairs) {
+                if (const char* problem = world.feud_read_section(sr)) {
+                    return fail(problem);
+                }
             } else if (id == detail::kSectionInfluence) {
                 if (const char* problem = world.influence_read_section(sr)) {
                     return fail(problem);
@@ -992,6 +1001,11 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in) {
         // start at 1 and there is no servant market yet.
         world.court_ = court::State{};
         world.influence_ = InfluenceState{};
+    }
+    if (schema < 15) {
+        // 14 -> 15 (E7-T26): no feud table existed; it starts empty and the levels are derived from the
+        // opinions by the rules of E7-T28.
+        world.feuds_.clear();
     }
     world.rebuild_derived_indexes();
     world.rebuild_event_indexes();

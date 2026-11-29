@@ -2,7 +2,10 @@
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdlib>
+#include <span>
 #include <tuple>
 #include <utility>
 
@@ -18,6 +21,39 @@ void pack_sources(OpinionEntry& entry) {
     });
 }
 
+/// Every slot is taken and `reason` is not among them; all the values share the sign of `value` (see
+/// change_sources). The new source competes with the named ones: the weakest by magnitude (tie: the smaller
+/// code) go into "other" until the rest fit beside it, so the main cause of a feud is never the one hidden
+/// (house-relations-model.md F1, E7-T26).
+void fold_into_other(OpinionEntry& entry, OpinionReason reason, Fixed32 value) {
+    Fixed32 other;
+    std::array<OpinionSource, kMaxOpinionSources + 1> named{};
+    std::size_t count = 0;
+    const auto take = [&](OpinionSource source) {
+        if (source.reason == kOtherOpinionReason) {
+            other += source.value;
+        } else {
+            named[count++] = source;
+        }
+    };
+    for (const OpinionSource& source : entry.sources) {
+        take(source);
+    }
+    take({reason, value});
+    const std::span<OpinionSource> candidates(named.data(), count);
+    std::ranges::sort(candidates, {}, [](const OpinionSource& source) {
+        return std::pair{std::abs(source.value.raw()), source.reason};
+    });
+    constexpr std::size_t kNamedSlots = kMaxOpinionSources - 1;  // one slot holds "other"
+    const std::size_t folded = count > kNamedSlots ? count - kNamedSlots : 0;
+    for (std::size_t i = 0; i < folded; ++i) {
+        other += candidates[i].value;
+    }
+    entry.sources = {};
+    entry.sources.front() = {kOtherOpinionReason, other};
+    std::ranges::copy(candidates.subspan(folded), entry.sources.begin() + 1);
+}
+
 void add_source(OpinionEntry& entry, OpinionReason reason, Fixed32 value) {
     auto& sources = entry.sources;
     auto slot = std::ranges::find_if(sources, [reason](const OpinionSource& source) {
@@ -31,9 +67,7 @@ void add_source(OpinionEntry& entry, OpinionReason reason, Fixed32 value) {
     if (slot != sources.end()) {
         *slot = {reason, value};
     } else {
-        // Reason zero sorts first. If it is absent, fold the first named source into it.
-        sources.front().reason = kOtherOpinionReason;
-        sources.front().value += value;
+        fold_into_other(entry, reason, value);
     }
     pack_sources(entry);
 }

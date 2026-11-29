@@ -19,6 +19,7 @@
 #include "pat/sim/entity_table.hpp"
 #include "pat/sim/events/state.hpp"
 #include "pat/sim/family/tables.hpp"
+#include "pat/sim/feud.hpp"
 #include "pat/sim/influence.hpp"
 #include "pat/sim/scheduled_queue.hpp"
 
@@ -444,6 +445,7 @@ enum class ExtPart : std::uint8_t {
     CourtPetition = 35,   // section 67
     CourtServant = 36,    // section 68
     CourtFavor = 37,      // section 69
+    Feud = 38,            // E7-T26 for house-relations-model.md (block 38..39 of E7): section 8
     CourtPortfolio = 39,  // sections 70 and 71: portfolios and the ring of orders
     Influence = 40,       // E10-T03 for influence-model.md (block 40..41): section 10
 };
@@ -593,6 +595,35 @@ public:
     [[nodiscard]] std::span<const OpinionEntry> opinions_from(CharacterId holder) const;
     /// Process this day's monthly slot and return the number of relations visited for WU accounting.
     std::size_t decay_opinions(Date date);
+
+    // ---- feuds inside a house (E7-T26, house-relations-model.md section 3.2) ----
+    // A pair is two different living members of the same house (dynasty mode). The writers below are the
+    // only way to change the table; they keep R-1...R-5 and drop a row that became empty (FeudRow::empty).
+    // die() and a change of house erase the rows of the person (R-8). The rules that call them are
+    // E7-T28...E7-T31; the levels are derived from the opinions there.
+    /// Every pair, ascending (lo, hi).
+    [[nodiscard]] std::span<const FeudRow> feud_rows() const noexcept { return feuds_; }
+    /// The row of the pair, given in either order; nullptr when the pair has none.
+    [[nodiscard]] const FeudRow* feud_pair(CharacterId a, CharacterId b) const;
+    /// Directed level of `holder` toward `target`; None without a row.
+    [[nodiscard]] FeudLevel feud_level(CharacterId holder, CharacterId target) const;
+    /// The larger of the two directed levels of the pair.
+    [[nodiscard]] FeudLevel feud_effective_level(CharacterId a, CharacterId b) const;
+    /// Sets the directed level (SetFeudLevel.apply, E7-T28), creating or dropping the row. When the effective
+    /// level rises, `since` becomes `today`; `peak` keeps the highest effective level of the episode. A full
+    /// table evicts its weakest row (lowest effective level, tie: the smallest pair) unless the new row
+    /// would be the weakest itself. False (nothing changed) for an invalid pair or level, or such a refusal.
+    bool set_feud_level(CharacterId holder, CharacterId target, FeudLevel level, Date today);
+    /// Sets the end of the truce of the pair (kNoDate clears it). The date lies within 1700-01-01 and
+    /// today + 5 years (R-5). False (nothing changed) for an invalid pair or date, or a full table.
+    bool begin_truce(CharacterId a, CharacterId b, Date until);
+    /// Sets the first day of the next mediation of the pair (kNoDate: allowed now). Same rules as
+    /// begin_truce.
+    bool set_mediation_ready(CharacterId a, CharacterId b, Date ready);
+    /// Marks the pair for recomputation tomorrow (pass A, section 5.2), creating the row when needed.
+    bool mark_feud_dirty(CharacterId a, CharacterId b);
+    /// Clears the mark of mark_feud_dirty; the row goes when nothing else keeps it.
+    bool clear_feud_dirty(CharacterId a, CharacterId b);
     /// Number of rows in the archive.
     [[nodiscard]] std::size_t archived_count() const noexcept { return characters_.ids.retired_count(); }
     /// True when another character can be created now.
@@ -1078,7 +1109,8 @@ public:
     ///  12  + sections 16..23 (E8 family), coded ledger additions 16 and 112
     ///  13  + sections 48..57 (E11 event tables); older files start without event state
     ///  14  + sections 64..71 (E10 court) and 10 (influence); older files start without court and influence
-    static constexpr std::uint32_t kStateSchema = 14;
+    ///  15  + section 8 "feud_pairs" (E7-T26); older files start without feuds
+    static constexpr std::uint32_t kStateSchema = 15;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1184,6 +1216,22 @@ private:
     [[nodiscard]] const char* influence_read_section(core::ByteReader& in);
     /// Part 40; 0 without balances and log.
     [[nodiscard]] std::uint64_t influence_hash_part() const;
+    // Feuds (world_feud.cpp, world_feud_io.cpp).
+    /// Two different living members of one house, dynasty mode.
+    [[nodiscard]] bool feud_pair_ok(CharacterId a, CharacterId b) const;
+    /// The row of a valid pair, inserted (with the effective level `level` it is about to get) when absent;
+    /// nullptr when a full table refuses it.
+    [[nodiscard]] FeudRow* feud_row_for_write(CharacterId a, CharacterId b, FeudLevel level);
+    /// Drops the row at `row` when it became empty.
+    void drop_feud_row_if_empty(const FeudRow* row);
+    /// Removes every pair of the character (death, change of house).
+    void erase_feud_pairs_of(CharacterId character);
+    void check_feud_invariants(std::vector<std::string>& bad) const;
+    /// Appends section 8 when the table has rows.
+    void feud_write_section(std::vector<StateSection>& sections) const;
+    [[nodiscard]] const char* feud_read_section(core::ByteReader& in);
+    /// Part 38; 0 without rows.
+    [[nodiscard]] std::uint64_t feud_hash_part() const;
     /// Appends the sections of the economy (nothing when it is off), ascending by id.
     void economy_write_sections(std::vector<StateSection>& sections) const;
     /// Reads one economy section into the tables. `closed_months` etc. come from the section 32 read
@@ -1236,6 +1284,7 @@ private:
     court::State court_;                             // E10-T02: sparse court tables, empty without a court
     court::Indexes court_index_;                     // E10-T02: derived, never saved, hashed or compared
     InfluenceState influence_;                       // E10-T02: influence balances and log (influence-model)
+    std::vector<FeudRow> feuds_;                     // E7-T26: pairs of members, ascending (lo, hi)
     economy::EconomyState economy_;                  // E9-T02: empty unless enable_economy() was called
     economy::ModifierCache modifier_cache_;          // E9-T17: derived, never saved, hashed or compared
 };

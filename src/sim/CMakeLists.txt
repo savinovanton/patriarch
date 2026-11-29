@@ -194,6 +194,8 @@ add_library(patriarch_sim STATIC
     world_family_io.cpp
     world_economy.cpp
     world_economy_io.cpp
+    world_feud.cpp
+    world_feud_io.cpp
     world_io.cpp
     world_opinion.cpp
     world_pregnancy.cpp)

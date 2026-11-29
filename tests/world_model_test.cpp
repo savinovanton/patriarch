@@ -897,6 +897,10 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::AdjustProvinceUnrest& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::AdjustProvinceControl& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::AdjustGroupMood& /*c*/) { return false; }
+    // The feud commands are structures only until E7-T28 and E7-T31; validation rejects them.
+    bool apply(DynastyId /*actor*/, const cmd::SetFeudLevel& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::MediateFeud& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::GiftToMember& /*c*/) { return false; }
     // Family commands have dedicated acceptance tests; this generator never emits them.
     template <class FamilyCommand>
         requires(std::is_same_v<FamilyCommand, cmd::SendMarriageEnvoy> ||
