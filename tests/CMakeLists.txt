@@ -52,8 +52,10 @@ add_executable(patriarch_tests
     event_dispatch_test.cpp
     event_save_test.cpp
     event_state_test.cpp
+    event_state_logic_test.cpp
     court_state_test.cpp
     court_save_test.cpp
+    court_eligibility_test.cpp
     family_state_test.cpp
     family_save_test.cpp
     golden_test.cpp
@@ -65,6 +67,9 @@ add_executable(patriarch_tests
     kinship_test.cpp
     localization_test.cpp
     log_test.cpp
+    geo_projection_test.cpp
+    json_reader_test.cpp
+    map_import_test.cpp
     map_migrate_test.cpp
     mapdata_parallel_test.cpp
     mapdata_test.cpp
@@ -75,6 +80,7 @@ add_executable(patriarch_tests
     m1_content_test.cpp
     m1_definitions_test.cpp
     m1_economy_content_test.cpp
+    scenario_content_test.cpp
     m1_hot_reload_test.cpp
     conception_test.cpp
     education_test.cpp

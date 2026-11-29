@@ -40,6 +40,9 @@ struct LoadOptions {
     /// The format version the schemas and the rest of the engine understand.
     std::int64_t current_version = kCurrentFormatVersion;
     MigrationRegistry migrations;
+    /// Normally, directories with scenarios/<id>/scenario.pd are reserved for the scenario loader.
+    /// Opt in only when the caller supplies the manifest and its selected files for one scenario.
+    bool include_scenario_files = false;
 };
 
 /// A problem found while loading, with the root and file it belongs to.

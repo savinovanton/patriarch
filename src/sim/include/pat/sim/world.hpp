@@ -498,7 +498,10 @@ public:
     }
     [[nodiscard]] const DynastyTable& dynasties() const noexcept { return dynasties_; }
     /// Head must be alive and a member of the dynasty (or invalid). Returns false otherwise.
-    bool set_dynasty_head(DynastyId dynasty, CharacterId head);
+    bool set_dynasty_head(DynastyId dynasty,
+                          CharacterId head,
+                          std::uint16_t param = 0,
+                          CharacterId predecessor = {});
     /// Adds `delta` to honor, clamped to [kMinHonor, kMaxHonor].
     void add_honor(DynastyId dynasty, std::int32_t delta, StandingReason reason = kStandingReasonUnspecified);
     /// Sets the unity, clamped to 0..100.
@@ -850,6 +853,7 @@ public:
     bool clear_family_succession(DynastyId dynasty);
     bool set_family_regency(const family::Regency& row);
     bool clear_family_regency(DynastyId dynasty);
+    [[nodiscard]] bool can_open_family_dispute(const family::Dispute& row) const;
     bool set_family_dispute(const family::Dispute& row);
     bool clear_family_dispute(DynastyId dynasty);
     /// With economy enabled, the holder must already be the province administrator.

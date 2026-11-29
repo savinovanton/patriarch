@@ -59,6 +59,8 @@ std::string_view ref_name(const Value& ref) noexcept {
 
 std::string error_code_name(ErrorCode code) {
     const auto number = static_cast<unsigned>(code);
+    if (number >= 2000)
+        return std::format("SC{:02}", number - 2000);
     if (number >= 1100)
         return std::format("EV{}", number - 1000);
     return std::format("PD{:03}", number);

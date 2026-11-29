@@ -62,7 +62,7 @@ private:
 };
 
 /// A directory on disk. Subdirectories are traversed recursively (symbolic links to directories are
-/// not followed); only regular files are listed; paths are relative to the directory and use '/'.
+/// not followed); only regular files are listed, excluding symlinks; paths use relative '/' separators.
 class DirectorySource final : public ContentSource {
 public:
     explicit DirectorySource(std::filesystem::path directory) : directory_(std::move(directory)) {}

@@ -154,6 +154,26 @@ struct Writer {
         out.u8(static_cast<std::uint8_t>(c.law));
         out.u32(c.heir.value());
     }
+    void operator()(const cmd::Succeed& c) const {
+        out.u32(c.dynasty.value());
+        out.u32(c.successor.value());
+        out.u8(static_cast<std::uint8_t>(c.reason));
+    }
+    void operator()(const cmd::ResolveSuccessionDispute& c) const {
+        out.u32(c.dynasty.value());
+        out.u32(c.winner.value());
+        out.u8(c.intervention);
+    }
+    void operator()(const cmd::OpenSuccessionDispute& c) const {
+        out.u32(c.dynasty.value());
+        out.u32(c.predecessor.value());
+        out.u8(static_cast<std::uint8_t>(c.reason));
+        out.u8(static_cast<std::uint8_t>(c.claimants.size()));
+        for (const auto& claimant : c.claimants) {
+            out.u32(claimant.character.value());
+            out.i32(claimant.score);
+        }
+    }
     void operator()(const cmd::Disown& c) const { out.u32(c.character.value()); }
     void operator()(const cmd::Tonsure& c) const { out.u32(c.character.value()); }
     void operator()(const cmd::SettleWidowhood& c) const { out.u32(c.deceased.value()); }
@@ -543,6 +563,41 @@ bool read_command(core::ByteReader& in, Command& out) {
                 return false;
             }
             out.payload = cmd::ChangeSuccessionLaw{law, CharacterId(in.u32())};
+            break;
+        }
+        case CommandType::Succeed: {
+            const DynastyId dynasty(in.u32());
+            const CharacterId successor(in.u32());
+            const auto reason = static_cast<HeirReason>(in.u8());
+            if (!is_heir_reason(reason))
+                return false;
+            out.payload = cmd::Succeed{dynasty, successor, reason};
+            break;
+        }
+        case CommandType::ResolveSuccessionDispute: {
+            const DynastyId dynasty(in.u32());
+            const CharacterId winner(in.u32());
+            const auto intervention = in.u8();
+            if (intervention > 1)
+                return false;
+            out.payload = cmd::ResolveSuccessionDispute{dynasty, winner, intervention};
+            break;
+        }
+        case CommandType::OpenSuccessionDispute: {
+            cmd::OpenSuccessionDispute c;
+            c.dynasty = DynastyId(in.u32());
+            c.predecessor = CharacterId(in.u32());
+            c.reason = static_cast<family::DisputeReason>(in.u8());
+            const auto count = in.u8();
+            if (count < 2 || count > family::kMaxDisputeClaimants ||
+                c.reason < family::DisputeReason::CloseScores ||
+                c.reason > family::DisputeReason::NoAppointment)
+                return false;
+            for (std::uint8_t i = 0; i < count; ++i) {
+                const CharacterId character(in.u32());
+                c.claimants.push_back({character, in.i32()});
+            }
+            out.payload = std::move(c);
             break;
         }
         case CommandType::Disown:

@@ -311,8 +311,8 @@ constexpr OnSpec kOnActions[] = {
     {52, "on_betrothal_broken", "groom_house:d bride_house:d", "groom:c bride:c", true},
     {53, "on_tonsure", "character:c house:d", "spouse:c tonsuring_house:d", true},
     {54, "on_widowed", "widow:c house:d", "deceased_spouse:c", true},
-    {55, "on_succession", "dynasty:d", "predecessor:c successor:c", true},
-    {56, "on_succession_dispute", "dynasty:d", "claimant:c", true},
+    {55, "on_succession", "dynasty:d", "predecessor:c successor:c", false},
+    {56, "on_succession_dispute", "dynasty:d", "claimant:c", false},
     {57, "on_regent_usurpation", "dynasty:d regent:c", "regent:c ward:c", true},
     {58, "on_regency_started", "dynasty:d", "regent:c ward:c", true},
     {59, "on_regency_ended", "dynasty:d", "ward:c", true},
@@ -421,15 +421,18 @@ void add_value(Catalog& c,
     c.add(std::move(e));
 }
 
-void add_effect(Catalog& c,
-                std::uint16_t code,
-                std::string name,
-                ScopeMask from,
-                std::string example,
-                std::vector<ArgSpec> args,
-                std::string stub) {
+namespace {
+
+void add_write(Catalog& c,
+               NameSpace space,
+               std::uint16_t code,
+               std::string name,
+               ScopeMask from,
+               std::string example,
+               std::vector<ArgSpec> args,
+               std::string stub) {
     CatalogEntry e;
-    e.space = NameSpace::Effect;
+    e.space = space;
     e.code = code;
     e.name = std::move(name);
     e.from = from;
@@ -437,6 +440,34 @@ void add_effect(Catalog& c,
     e.example = std::move(example);
     e.stub = std::move(stub);
     c.add(std::move(e));
+}
+
+}  // namespace
+
+void add_effect(Catalog& c,
+                std::uint16_t code,
+                std::string name,
+                ScopeMask from,
+                std::string example,
+                std::vector<ArgSpec> args,
+                std::string stub) {
+    add_write(c,
+              NameSpace::Effect,
+              code,
+              std::move(name),
+              from,
+              std::move(example),
+              std::move(args),
+              std::move(stub));
+}
+
+void add_state_op(Catalog& c,
+                  std::uint16_t code,
+                  std::string name,
+                  ScopeMask from,
+                  std::string example,
+                  std::vector<ArgSpec> args) {
+    add_write(c, NameSpace::StateOp, code, std::move(name), from, std::move(example), std::move(args), {});
 }
 
 Catalog Catalog::engine() {

@@ -909,7 +909,10 @@ private:
                  std::is_same_v<FamilyCommand, cmd::SettleWidowhood> ||
                  std::is_same_v<FamilyCommand, cmd::Tonsure> || std::is_same_v<FamilyCommand, cmd::SetHeir> ||
                  std::is_same_v<FamilyCommand, cmd::ChangeSuccessionLaw> ||
-                 std::is_same_v<FamilyCommand, cmd::Disown>)
+                 std::is_same_v<FamilyCommand, cmd::Disown> ||
+                 std::is_same_v<FamilyCommand, cmd::OpenSuccessionDispute> ||
+                 std::is_same_v<FamilyCommand, cmd::Succeed> ||
+                 std::is_same_v<FamilyCommand, cmd::ResolveSuccessionDispute>)
     bool apply(DynastyId /*actor*/, const FamilyCommand& /*c*/) {
         FAIL_CHECK("the legacy model generator emitted an unmodeled family command");
         return false;

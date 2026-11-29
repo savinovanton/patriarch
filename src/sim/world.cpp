@@ -3,6 +3,7 @@
 #include "pat/core/assert.hpp"
 #include "pat/core/hash_stream.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/succession.hpp"
 
 #include <algorithm>
 #include <format>
@@ -178,19 +179,32 @@ DynastyId World::create_dynasty(core::StringId name) {
     return id;
 }
 
-bool World::set_dynasty_head(DynastyId dynasty, CharacterId head) {
+bool World::set_dynasty_head(DynastyId dynasty,
+                             CharacterId head,
+                             std::uint16_t param,
+                             CharacterId predecessor) {
     if (!exists(dynasty)) {
         return false;
     }
     if (head.valid()) {
-        if (!is_alive(head) || is_tonsured(head) || characters_.dynasty[head.index()] != dynasty) {
+        if (!is_alive(head) || is_tonsured(head) || characters_.dynasty[head.index()] != dynasty ||
+            family_dispute(dynasty) != nullptr) {
             return false;
         }
     }
     const CharacterId previous = dynasties_.head[dynasty.index()];
+    if (param != 0 && (!head.valid() || param > static_cast<std::uint16_t>(HeirReason::Kin))) {
+        return false;
+    }
+    if (predecessor.valid() && (param == 0 || previous.valid() || !is_archived(predecessor) ||
+                                characters_.dynasty[predecessor.index()] != dynasty)) {
+        return false;
+    }
     dynasties_.head[dynasty.index()] = head;
     if (dynasty_mode() && is_sane_date(today()) && previous != head) {
-        append_chronicle(dynasty, {today(), ChronicleKind::HeadChanged, previous, head, 0});
+        append_chronicle(
+            dynasty,
+            {today(), ChronicleKind::HeadChanged, predecessor.valid() ? predecessor : previous, head, param});
     }
     return true;
 }
@@ -1690,7 +1704,9 @@ std::vector<std::string> World::check_invariants() const {
                     }
                     break;
                 case ChronicleKind::HeadChanged:
-                    if (entry.a == entry.b || entry.param != 0) {
+                    if (entry.a == entry.b || entry.param < 0 ||
+                        entry.param > static_cast<std::int32_t>(HeirReason::Kin) ||
+                        (entry.param != 0 && !entry.b.valid())) {
                         fail("invalid head change chronicle entry");
                     }
                     break;

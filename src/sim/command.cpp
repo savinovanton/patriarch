@@ -13,6 +13,7 @@
 #include "pat/sim/marriage_tonsure.hpp"
 #include "pat/sim/marriage_weddings.hpp"
 #include "pat/sim/succession_commands.hpp"
+#include "pat/sim/succession_disputes.hpp"
 #include "pat/sim/traits.hpp"
 
 #include <algorithm>
@@ -162,6 +163,21 @@ struct Validator {
     }
     Result<void, CommandError> operator()(const cmd::ChangeSuccessionLaw& c) const {
         return validate_succession_command(world, succession_or_default(succession), actor, c);
+    }
+    Result<void, CommandError> operator()(const cmd::OpenSuccessionDispute& c) const {
+        if (actor.valid())
+            return reject(Rejection::NotAuthorized, "succession step is system only");
+        return validate_succession_step(world, succession_or_default(succession), c);
+    }
+    Result<void, CommandError> operator()(const cmd::Succeed& c) const {
+        if (actor.valid())
+            return reject(Rejection::NotAuthorized, "succession step is system only");
+        return validate_succession_step(world, succession_or_default(succession), c);
+    }
+    Result<void, CommandError> operator()(const cmd::ResolveSuccessionDispute& c) const {
+        if (actor.valid())
+            return reject(Rejection::NotAuthorized, "succession step is system only");
+        return validate_succession_step(world, succession_or_default(succession), c);
     }
     Result<void, CommandError> operator()(const cmd::Disown& c) const {
         return validate_succession_command(world, succession_or_default(succession), actor, c);
@@ -779,6 +795,9 @@ struct Validator {
             return reject(Rejection::NotAuthorized, "the actor may not change another dynasty's head");
         }
         if (c.head.valid()) {
+            if (world.family_dispute(c.dynasty) != nullptr) {
+                return reject(Rejection::InvalidState, "an open dispute already governs this vacancy");
+            }
             if (!world.is_alive(c.head)) {
                 return reject(Rejection::UnknownEntity, "unknown or dead character");
             }
@@ -938,6 +957,15 @@ struct Applier {
     }
     void operator()(const cmd::ChangeSuccessionLaw& c) const {
         apply_succession_command(world, succession_or_default(succession), actor, c);
+    }
+    void operator()(const cmd::OpenSuccessionDispute& c) const {
+        apply_succession_step(world, succession_or_default(succession), c);
+    }
+    void operator()(const cmd::Succeed& c) const {
+        apply_succession_step(world, succession_or_default(succession), c);
+    }
+    void operator()(const cmd::ResolveSuccessionDispute& c) const {
+        apply_succession_step(world, succession_or_default(succession), c);
     }
     void operator()(const cmd::Disown& c) const {
         apply_succession_command(world, succession_or_default(succession), actor, c);
@@ -1255,6 +1283,18 @@ struct CommandTag<cmd::ChangeSuccessionLaw> {
     static constexpr CommandType value = CommandType::ChangeSuccessionLaw;
 };
 template <>
+struct CommandTag<cmd::OpenSuccessionDispute> {
+    static constexpr CommandType value = CommandType::OpenSuccessionDispute;
+};
+template <>
+struct CommandTag<cmd::Succeed> {
+    static constexpr CommandType value = CommandType::Succeed;
+};
+template <>
+struct CommandTag<cmd::ResolveSuccessionDispute> {
+    static constexpr CommandType value = CommandType::ResolveSuccessionDispute;
+};
+template <>
 struct CommandTag<cmd::Disown> {
     static constexpr CommandType value = CommandType::Disown;
 };
@@ -1404,6 +1444,12 @@ std::string_view to_string(CommandType type) noexcept {
             return "SetHeir";
         case CommandType::ChangeSuccessionLaw:
             return "ChangeSuccessionLaw";
+        case CommandType::OpenSuccessionDispute:
+            return "OpenSuccessionDispute";
+        case CommandType::Succeed:
+            return "Succeed";
+        case CommandType::ResolveSuccessionDispute:
+            return "ResolveSuccessionDispute";
         case CommandType::Disown:
             return "Disown";
         case CommandType::Tonsure:
@@ -1518,7 +1564,13 @@ ApplyStats process_commands(World& world,
                             std::vector<DepartedHead>* departed_heads) {
     ApplyStats stats;
     for (const Command& command : commands) {
-        const Result<void, CommandError> verdict = validate(world, command, content);
+        const bool internal_step = std::holds_alternative<cmd::Succeed>(command.payload) ||
+                                   std::holds_alternative<cmd::OpenSuccessionDispute>(command.payload) ||
+                                   std::holds_alternative<cmd::ResolveSuccessionDispute>(command.payload);
+        const Result<void, CommandError> verdict =
+            source == CommandSource::External && internal_step
+                ? reject(Rejection::NotAuthorized, "succession step is internal only")
+                : validate(world, command, content);
         LoggedCommand entry;
         entry.date = world.today();
         entry.source = source;

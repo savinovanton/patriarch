@@ -14,6 +14,7 @@
 #include "pat/content/marriage_content.hpp"
 #include "pat/content/names_content.hpp"
 #include "pat/content/religion_content.hpp"
+#include "pat/content/scenario_content.hpp"
 #include "pat/content/traits_content.hpp"
 #include "pat/data/army_schemas.hpp"
 #include "pat/data/content_loader.hpp"
@@ -260,6 +261,10 @@ Report lint(std::span<const data::ContentSource* const> roots,
     for (const data::LoadError& error : loaded.errors)
         findings.push_back(from_load_error(error));
     report.content_objects = loaded.registry.object_count();
+    if (loaded.ok()) {
+        for (const data::LoadError& error : content::lint_scenarios(roots, options.run_rules))
+            findings.push_back(from_load_error(error));
+    }
     if (options.run_rules) {
         if (loaded.ok()) {
             const content::EconomyRulesResult economy = content::build_economy_rules(loaded.registry);

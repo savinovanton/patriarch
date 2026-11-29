@@ -51,6 +51,13 @@ struct SuccessionRules {
     std::int32_t lawful_bonus = 10;
     std::int32_t appointment_bonus = 20;
 
+    std::int32_t dispute_days = 180;
+    std::int32_t dispute_monthly_unity = 2;
+    std::int32_t dispute_resolution_unity = 5;
+    std::int32_t dispute_loser_opinion = 20;
+    std::int32_t dispute_loser_loyalty = 10;
+    std::uint16_t imperial_intervention_permille = 0;
+
     [[nodiscard]] static SuccessionRules defaults() noexcept { return {}; }
     [[nodiscard]] bool operator==(const SuccessionRules&) const = default;
 };

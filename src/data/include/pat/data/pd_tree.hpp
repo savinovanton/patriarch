@@ -133,6 +133,13 @@ enum class ErrorCode : std::uint16_t {
     EventUnknownEntry = 1112,
     EventBadConstant = 1113,
     EventRetired = 1114,
+
+    // Scenario integrity (E30-T04, docs/dev/game-start-model.md section 4.4).
+    ScenarioReference = 2001,
+    ScenarioOwnership = 2002,
+    ScenarioHead = 2003,
+    ScenarioSelection = 2006,
+    ScenarioDate = 2009,
 };
 
 /// "PD001" style name of an error code.
