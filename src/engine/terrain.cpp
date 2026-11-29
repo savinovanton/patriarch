@@ -19,6 +19,40 @@ TerrainGeometry TerrainGeometry::from_map(const mapdata::MapData& map, float rel
     return g;
 }
 
+std::vector<std::uint8_t> water_codes(const mapdata::MapData& map) {
+    std::vector<std::uint8_t> codes;
+    if (!map.has_water_mask()) {
+        return codes;
+    }
+    codes.resize(map.water_body.size(), kWaterCodeLand);
+    for (std::size_t i = 0; i < codes.size(); ++i) {
+        const std::uint16_t body = map.water_body[i];
+        if (body != 0) {
+            codes[i] = map.water_surfaces[static_cast<std::size_t>(body) - 1].own_level ? kWaterCodeLake
+                                                                                        : kWaterCodeSea;
+        }
+    }
+    return codes;
+}
+
+std::vector<std::uint16_t> display_heights(const mapdata::MapData& map) {
+    std::vector<std::uint16_t> out;
+    if (!map.has_water_mask()) {
+        return out;
+    }
+    for (std::size_t i = 0; i < map.heights.size(); ++i) {
+        if (map.surface_height(i) != map.heights[i]) {
+            out.resize(map.heights.size());
+            std::copy_n(map.heights.begin(), i, out.begin());
+            for (std::size_t j = i; j < map.heights.size(); ++j) {
+                out[j] = map.surface_height(j);
+            }
+            break;
+        }
+    }
+    return out;
+}
+
 int TerrainGeometry::root_count_x() const noexcept {
     return std::max(1, static_cast<int>(std::ceil(width / root_size)));
 }
@@ -124,9 +158,9 @@ HeightfieldPicker::HeightfieldPicker(const mapdata::MapData& map,
             const int x1 = std::min(w - 1, (bx + 1) * block_);
             for (int y = y0; y <= y1; ++y) {
                 for (int x = x0; x <= x1; ++x) {
-                    best = std::max<int>(
-                        best,
-                        map.heights[static_cast<std::size_t>(y) * map.width + static_cast<std::size_t>(x)]);
+                    best = std::max<int>(best,
+                                         map.surface_height(static_cast<std::size_t>(y) * map.width +
+                                                            static_cast<std::size_t>(x)));
                 }
             }
             block_max_[static_cast<std::size_t>(by) * static_cast<std::size_t>(blocks_x_) +
@@ -139,7 +173,7 @@ float HeightfieldPicker::raw_height(int x, int y) const noexcept {
     x = std::clamp(x, 0, static_cast<int>(map_->width) - 1);
     y = std::clamp(y, 0, static_cast<int>(map_->height) - 1);
     return static_cast<float>(
-        map_->heights[static_cast<std::size_t>(y) * map_->width + static_cast<std::size_t>(x)]);
+        map_->surface_height(static_cast<std::size_t>(y) * map_->width + static_cast<std::size_t>(x)));
 }
 
 float HeightfieldPicker::block_max_z(int bx, int by) const noexcept {

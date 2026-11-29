@@ -12,7 +12,8 @@
 // everything is testable without a GPU.
 //
 // World units: one unit is one height-map texel horizontally. World z (up) of a height value h is
-// max(h - sea_level, 0) / 65535 * relief; water is a flat plane at z = 0.
+// max(h - sea_level, 0) / 65535 * relief; the sea is a flat plane at z = 0, a lake of a map with a water
+// mask lies at its own surface level (h = MapData::surface_height).
 
 namespace pat::engine {
 
@@ -72,6 +73,19 @@ void select_terrain_nodes(const TerrainGeometry& geometry,
                           const Frustum* frustum,
                           const LodSettings& lod,
                           std::vector<TerrainNode>& out);
+
+/// Water codes of the renderer's water texture (#801), stored as R8_UNORM so one Gather reads a 2x2 block.
+inline constexpr std::uint8_t kWaterCodeLand = 0;
+inline constexpr std::uint8_t kWaterCodeLake = 128;  ///< Lake or inland sea: its own surface level.
+inline constexpr std::uint8_t kWaterCodeSea = 255;
+
+/// One water code per texel from the map's water mask; empty when the map has none (procedural maps and
+/// PMD1: the shader then takes the water from the heights, "height <= sea_level", as before).
+[[nodiscard]] std::vector<std::uint8_t> water_codes(const mapdata::MapData& map);
+
+/// Heights as drawn, MapData::surface_height of every texel (lakes at their mirror); empty when they are
+/// the heights themselves, so the common case uploads the map's own array without a copy.
+[[nodiscard]] std::vector<std::uint16_t> display_heights(const mapdata::MapData& map);
 
 /// Ray casts against the (sea clamped) height field; also answers province lookups.
 class HeightfieldPicker {

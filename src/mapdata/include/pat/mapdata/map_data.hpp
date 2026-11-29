@@ -8,8 +8,11 @@
 //
 // The map is a set of equally sized raster layers (row-major, top row first, one entry per pixel):
 //   heights    u16  elevation; the waterline is exactly `sea_level` (land iff height > sea_level)
+//                   unless the map has a water mask
 //   provinces  u16  0 = water / no province, 1..N = province id
 //   materials  u8   surface material (Material enum), used to texture the terrain
+//   water_body u16  optional water mask of PMD2 maps (see MapData::water_body); when it is present it,
+//                   not the heights, says where water is
 // plus a table with one record per province (colour, centroid, area, neighbours with border lengths).
 // Normals are derived data: see compute_normals() in normals.hpp.
 
@@ -55,6 +58,14 @@ struct Province {
     [[nodiscard]] bool operator==(const Province&) const = default;
 };
 
+/// One water body of a map with a water mask (the part of a PMD2 WTBL record that drawing needs).
+struct WaterSurface {
+    /// The surface is the body's own level (lake, inland sea) rather than sea_level (sea).
+    bool own_level = false;
+    std::uint16_t level = 0;  ///< Water surface in height units (sea_level for a sea).
+    [[nodiscard]] bool operator==(const WaterSurface&) const = default;
+};
+
 struct MapData {
     std::uint32_t width = 0;
     std::uint32_t height = 0;
@@ -68,13 +79,33 @@ struct MapData {
     std::vector<std::uint8_t> materials;
     std::vector<Province> province_list;
 
+    /// Water mask of a PMD2 map (WBOD + the surfaces of WTBL, ADR-0007 section 3.2): 0 = land, k = body
+    /// water_surfaces[k - 1]. Empty when the water is exactly "height <= sea_level" with every body at
+    /// sea_level (procedural maps, PMD1, maps migrated from PMD1); then the heights define the water.
+    /// Real maps need it: land below sea level (the Caspian lowland) and lakes above it (#801).
+    std::vector<std::uint16_t> water_body;
+    std::vector<WaterSurface> water_surfaces;
+
     [[nodiscard]] std::size_t pixel_count() const noexcept {
         return static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     }
     [[nodiscard]] std::size_t index(std::uint32_t x, std::uint32_t y) const noexcept {
         return static_cast<std::size_t>(y) * width + x;
     }
-    [[nodiscard]] bool is_land(std::size_t pixel) const noexcept { return heights[pixel] > sea_level; }
+    [[nodiscard]] bool has_water_mask() const noexcept { return !water_body.empty(); }
+    [[nodiscard]] bool is_land(std::size_t pixel) const noexcept {
+        return water_body.empty() ? heights[pixel] > sea_level : water_body[pixel] == 0;
+    }
+    /// Height of the visible surface: the mirror of a lake or inland sea above its bed, otherwise the
+    /// height itself (a sea bed stays as it is; drawing clamps it to the waterline).
+    [[nodiscard]] std::uint16_t surface_height(std::size_t pixel) const noexcept {
+        const std::uint16_t h = heights[pixel];
+        if (water_body.empty() || water_body[pixel] == 0) {
+            return h;
+        }
+        const WaterSurface& w = water_surfaces[static_cast<std::size_t>(water_body[pixel]) - 1];
+        return (w.own_level && w.level > h) ? w.level : h;
+    }
     [[nodiscard]] const Province* province(std::uint16_t id) const noexcept {
         return (id == 0 || id > province_list.size()) ? nullptr
                                                       : &province_list[static_cast<std::size_t>(id) - 1];

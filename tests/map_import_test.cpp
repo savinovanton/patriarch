@@ -231,6 +231,40 @@ TEST_CASE("import: the written set loads back through load_map") {
     }
 }
 
+TEST_CASE("import: the map carries the water mask for land below sea level and lakes above it") {
+    Stage1Data in = synthetic();
+    for (std::uint32_t y = 20; y <= 21; ++y) {  // a depression below sea level (the Caspian lowland)
+        for (std::uint32_t x = 20; x <= 21; ++x) {
+            in.height_m[at(x, y)] = -20;
+        }
+    }
+    const auto built = import_stage1(in, params(1));
+    REQUIRE(built.has_value());
+    const auto map = build_map_data(built.value().layers.physical, built.value().layers.provinces);
+    REQUIRE(map.has_value());
+    const MapData& m = map.value();
+    REQUIRE(m.has_water_mask());
+
+    const std::size_t low = at(20, 20);
+    CHECK(m.heights[low] < m.sea_level);
+    CHECK(m.is_land(low));
+    CHECK(m.provinces[low] != 0);
+    CHECK(m.surface_height(low) == m.heights[low]);
+
+    const std::size_t lake = at(31, 11);
+    CHECK_FALSE(m.is_land(lake));
+    const WaterSurface& surface = m.water_surfaces[static_cast<std::size_t>(m.water_body[lake]) - 1];
+    CHECK(surface.own_level);
+    CHECK(surface.level > m.sea_level);
+    CHECK(m.surface_height(lake) == surface.level);
+
+    const std::size_t sea = at(1, 1);
+    CHECK_FALSE(m.is_land(sea));
+    CHECK(m.water_surfaces[static_cast<std::size_t>(m.water_body[sea]) - 1] ==
+          WaterSurface{false, m.sea_level});
+    CHECK(m.surface_height(sea) == m.heights[sea]);
+}
+
 TEST_CASE("import: invalid inputs are errors") {
     {
         Stage1Data d = synthetic();
