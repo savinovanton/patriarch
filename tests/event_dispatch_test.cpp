@@ -10,6 +10,7 @@
 #include "pat/sim/events/event_set.hpp"
 #include "pat/sim/events/event_systems.hpp"
 #include "pat/sim/simulation.hpp"
+#include "pat/sim/succession.hpp"
 #include "pat/sim/world.hpp"
 
 #include <doctest/doctest.h>
@@ -440,6 +441,65 @@ TEST_CASE("event dispatch: the commands of the tick are the on-actions") {
     }
     // a dead character is a legal scope of on_death only
     CHECK(!sim.world().is_alive(dead));
+}
+
+TEST_CASE("event dispatch: succession steps publish the recorded predecessor and claimant") {
+    const Date today = Date::from_ymd(1703, 1, 31);
+    auto s = make_setup(today);
+    const DynastyId direct{0};
+    const DynastyId disputed{1};
+    const auto heir = s.people[2];
+    const auto winner = s.people[32];
+    const auto first = s.people[34];
+    REQUIRE(s.world.set_dynasty_head(direct, heir, static_cast<std::uint16_t>(HeirReason::EldestSon)));
+    REQUIRE(
+        s.world.set_dynasty_head(disputed, winner, static_cast<std::uint16_t>(HeirReason::CouncilChoice)));
+
+    const std::array<LoggedCommand, 4> commands{{
+        {today,
+         CommandSource::Internal,
+         Rejection::None,
+         {{}, cmd::Succeed{direct, heir, HeirReason::EldestSon}}},
+        {today,
+         CommandSource::Internal,
+         Rejection::None,
+         {{},
+          cmd::OpenSuccessionDispute{
+              disputed, s.people[30], family::DisputeReason::CloseScores, {{first, 40}, {winner, 35}}}}},
+        {today,
+         CommandSource::Internal,
+         Rejection::None,
+         {{}, cmd::ResolveSuccessionDispute{disputed, winner, 0}}},
+        {today,
+         CommandSource::Internal,
+         Rejection::None,
+         {{}, cmd::ResolveSuccessionDispute{DynastyId{2}, {}, 0}}},
+    }};
+    Dispatcher dispatcher(make_set({}), test_catalog());
+    dispatcher.begin(s.world);
+    dispatcher.collect_occurrences(s.world, commands);
+
+    std::vector<const Occurrence*> succession;
+    for (const auto& occurrence : dispatcher.occurrences()) {
+        if (occurrence.action == action::kSuccession || occurrence.action == action::kSuccessionDispute) {
+            succession.push_back(&occurrence);
+        }
+    }
+    REQUIRE(succession.size() == 3);
+    CHECK(succession[0]->action == action::kSuccession);
+    CHECK(succession[0]->roots[0] == dynasty(0));
+    CHECK(succession[0]->provided[0] == character(s.people[0]));
+    CHECK(succession[0]->provided[1] == character(heir));
+    CHECK(succession[0]->param == static_cast<std::int32_t>(HeirReason::EldestSon));
+    CHECK(succession[1]->action == action::kSuccessionDispute);
+    CHECK(succession[1]->roots[0] == dynasty(1));
+    CHECK(succession[1]->provided[0] == character(first));
+    CHECK(succession[1]->param == static_cast<std::int32_t>(family::DisputeReason::CloseScores));
+    CHECK(succession[2]->action == action::kSuccession);
+    CHECK(succession[2]->roots[0] == dynasty(1));
+    CHECK(succession[2]->provided[0] == character(s.people[30]));
+    CHECK(succession[2]->provided[1] == character(winner));
+    CHECK(succession[2]->param == static_cast<std::int32_t>(HeirReason::CouncilChoice));
 }
 
 TEST_CASE("event dispatch: the incident log and the chronicle are producers") {

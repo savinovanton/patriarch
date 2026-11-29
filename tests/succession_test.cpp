@@ -1,7 +1,10 @@
+#include "pat/sim/family_systems.hpp"
+#include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/succession.hpp"
+#include "pat/sim/succession_disputes.hpp"
 
 #include <doctest/doctest.h>
 
@@ -9,6 +12,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <numeric>
 #include <utility>
 #include <variant>
@@ -269,6 +273,237 @@ TEST_CASE("succession: unrelated and rejected deaths leave the head, an explicit
     CHECK(without_head.world().is_alive(other_member));
     CHECK_FALSE(without_head.world().dynasties().head[headless.dynasty.index()].valid());
     CHECK(successor_commands(without_head) == 0);
+}
+
+TEST_CASE("succession runtime: E8 appoints by law and records the predecessor and reason") {
+    Family f;
+    const auto head = f.person(60);
+    bool appointment = false;
+    SUBCASE("the adult daughter receives the female-head honor cost") {}
+    SUBCASE("a vacant appointment with one claimant succeeds directly") {
+        appointment = true;
+    }
+    const auto successor = f.person(20, appointment ? Sex::Male : Sex::Female, head);
+    if (appointment) {
+        f.law(SuccessionLaw::Appointment);
+    }
+    REQUIRE(f.world.set_dynasty_head(f.dynasty, head));
+    const auto honor = f.world.dynasties().honor[f.dynasty.index()];
+    Simulation sim(std::move(f.world));
+    install_family_systems(sim, {}, {}, std::make_shared<const SuccessionRules>(f.rules));
+    REQUIRE(sim.submit(die(head)));
+    CHECK(sim.tick().internal_commands.applied == 1);
+    CHECK(sim.world().dynasties().head[f.dynasty.index()] == successor);
+    CHECK(sim.world().family_dispute(f.dynasty) == nullptr);
+    CHECK(sim.world().dynasties().honor[f.dynasty.index()] ==
+          honor + (appointment ? 0 : f.rules.female_head_honor));
+    const auto reason = appointment ? HeirReason::EldestSon : HeirReason::Daughter;
+    const auto& entry = sim.command_log().entries().back();
+    CHECK(entry.command.payload == CommandPayload{cmd::Succeed{f.dynasty, successor, reason}});
+    const auto history =
+        sim.world().query_chronicle(f.dynasty, kStart, sim.world().today(), ChronicleKind::HeadChanged);
+    REQUIRE(history.size() == 2);
+    CHECK(history.back().a == head);
+    CHECK(history.back().b == successor);
+    CHECK(history.back().param == static_cast<std::int32_t>(reason));
+    CHECK(sim.world().check_invariants().empty());
+}
+
+TEST_CASE("succession runtime: dispute authority, saved weights, penalties, save and replay") {
+    using pat::core::Fixed32;
+    const auto defaults = SuccessionRules::defaults();
+    CHECK(defaults.dispute_days == 180);
+    CHECK(defaults.dispute_loser_loyalty == 10);
+    Family f;
+    f.rules = neutral_council_rules();
+    f.rules.lawful_bonus = 0;
+    f.rules.dispute_days = 2;
+    f.rules.dispute_loser_loyalty = 7;
+    const auto head = f.person(60);
+    const auto first_adult = f.person(30);
+    const auto second_adult = f.person(24);
+    const auto minor = f.person(13);
+    f.skill_points(first_adult, 10);
+    f.skill_points(second_adult, 8);
+    f.skill_points(minor, 15);
+    f.law(SuccessionLaw::FamilyCouncil);
+    f.world.set_dynasty_unity(f.dynasty, Fixed32::from_int(80));
+    REQUIRE(f.world.set_dynasty_head(f.dynasty, head));
+    const auto rules = std::make_shared<const SuccessionRules>(f.rules);
+    Simulation sim(f.world);
+    install_succession_systems(sim, rules);
+    ReplayRecorder recorder(311, kSeed, kStart, 1);
+
+    REQUIRE(sim.submit(die(head)));
+    (void)sim.tick();
+    recorder.after_tick(sim);
+    const auto* opened = sim.world().family_dispute(f.dynasty);
+    REQUIRE(opened != nullptr);
+    const auto snapshot = *opened;
+    CHECK(snapshot.predecessor == head);
+    CHECK(snapshot.resolve_by == snapshot.opened + rules->dispute_days);
+    CHECK(snapshot.claimants_n == 3);
+    CHECK(snapshot.claimants[0] == family::DisputeClaimant{minor, 15});
+    CHECK(snapshot.claimants[1] == family::DisputeClaimant{first_adult, 10});
+    CHECK(snapshot.claimants[2] == family::DisputeClaimant{second_adult, 8});
+    CHECK_FALSE(sim.world().dynasties().head[f.dynasty.index()].valid());
+    CHECK(family_acting_head(sim.world(), f.dynasty) == first_adult);
+
+    REQUIRE(sim.submit(die(first_adult)));
+    REQUIRE(sim.submit(Command{{}, cmd::SetDynastyHead{f.dynasty, second_adult}}));
+    REQUIRE(sim.submit(Command{{}, cmd::Succeed{f.dynasty, second_adult, HeirReason::CouncilChoice}}));
+    (void)sim.tick();
+    recorder.after_tick(sim);
+    CHECK(sim.last_report().external_commands.rejected == 2);
+    REQUIRE(sim.world().family_dispute(f.dynasty) != nullptr);
+    CHECK(*sim.world().family_dispute(f.dynasty) == snapshot);
+    CHECK(family_acting_head(sim.world(), f.dynasty) == second_adult);
+    CHECK_FALSE(sim.world().dynasties().head[f.dynasty.index()].valid());
+
+    auto mid_save = deserialize_save(serialize_save(sim.world(), sim.pending_internal()));
+    REQUIRE(mid_save.has_value());
+    Simulation resumed(f.world);
+    install_succession_systems(resumed, rules);
+    resumed.restore_state(std::move(mid_save.value().world), std::move(mid_save.value().pending_internal));
+    const auto month = Date::from_ymd(1703, 2, 1);
+    while (sim.world().today() < month) {
+        (void)sim.tick();
+        (void)resumed.tick();
+        recorder.after_tick(sim);
+        CHECK(sim.world().compute_hash() == resumed.world().compute_hash());
+    }
+    CHECK_FALSE(sim.world().dynasties().head[f.dynasty.index()].valid());
+    CHECK(sim.world().dynasties().unity[f.dynasty.index()] == Fixed32::from_int(80));
+    REQUIRE(sim.pending_internal().size() == 2);
+    const auto& choice = std::get<cmd::ResolveSuccessionDispute>(sim.pending_internal()[1].payload);
+    auto expected_streams = f.world.rng();
+    auto& expected = expected_streams.stream("dynasty.dispute");
+    (void)expected.bounded(1000);
+    const auto winner = expected.bounded(23) < 15 ? minor : second_adult;
+    const auto loser = winner == minor ? second_adult : minor;
+    CHECK(choice.winner == winner);
+    CHECK(choice.intervention == 0);
+    CHECK(sim.world().rng().save() == expected_streams.save());
+
+    auto queued = deserialize_save(serialize_save(sim.world(), sim.pending_internal()));
+    REQUIRE(queued.has_value());
+    REQUIRE(queued.value().pending_internal.size() == 2);
+    CHECK(queued.value().pending_internal[1] == sim.pending_internal()[1]);
+    Simulation pending(f.world);
+    install_succession_systems(pending, rules);
+    pending.restore_state(std::move(queued.value().world), std::move(queued.value().pending_internal));
+    (void)sim.tick();
+    (void)resumed.tick();
+    (void)pending.tick();
+    recorder.after_tick(sim);
+    CHECK(sim.world().compute_hash() == resumed.world().compute_hash());
+    CHECK(sim.world().compute_hash() == pending.world().compute_hash());
+    CHECK(sim.world().rng().save() == expected_streams.save());
+    CHECK(sim.world().family_dispute(f.dynasty) == nullptr);
+    CHECK(sim.world().dynasties().head[f.dynasty.index()] == winner);
+    CHECK(sim.world().get_opinion(loser, winner) == Fixed32::from_int(-rules->dispute_loser_opinion));
+    CHECK(sim.world().characters().loyalty_head[loser.index()] ==
+          f.world.characters().loyalty_head[loser.index()] - Fixed32::from_int(rules->dispute_loser_loyalty));
+    CHECK(sim.world().dynasties().unity[f.dynasty.index()] ==
+          Fixed32::from_int(80 - rules->dispute_monthly_unity - rules->dispute_resolution_unity));
+    const auto standing = sim.world().standing_changes(f.dynasty);
+    REQUIRE(standing.size() >= 2);
+    CHECK(standing[standing.size() - 2].reason == kStandingReasonDisputeMonthly);
+    CHECK(standing.back().reason == kStandingReasonDisputeResolved);
+    CHECK(sim.world().check_invariants().empty());
+
+    const auto log = CommandLog::deserialize(sim.command_log().serialize());
+    REQUIRE(log.has_value());
+    CHECK(log.value() == sim.command_log());
+    const auto replay = deserialize_replay(serialize_replay(recorder.finish(sim)));
+    REQUIRE(replay.has_value());
+    Simulation playback(f.world);
+    install_succession_systems(playback, rules);
+    CHECK(play_replay(playback, replay.value()).ok);
+    CHECK(playback.world().compute_hash() == sim.world().compute_hash());
+}
+
+TEST_CASE("succession runtime: an exhausted dispute closes and preserves dynasty extinction") {
+    Family f;
+    const auto head = f.person(60);
+    const auto adult = f.person(25);
+    const auto minor = f.person(13);
+    f.law(SuccessionLaw::Appointment);
+    f.rules.dispute_days = 1;
+    f.rules.dispute_margin = 1000;
+    REQUIRE(f.world.set_dynasty_head(f.dynasty, head));
+    Simulation sim(f.world);
+    install_succession_systems(sim, std::make_shared<const SuccessionRules>(f.rules));
+    REQUIRE(sim.submit(die(head)));
+    (void)sim.tick();
+    REQUIRE(sim.world().family_dispute(f.dynasty) != nullptr);
+    CHECK(family_acting_head(sim.world(), f.dynasty) == adult);
+    REQUIRE(sim.submit(die(adult)));
+    (void)sim.tick();
+    CHECK(sim.world().family_caretaker(f.dynasty) == minor);
+    CHECK_FALSE(sim.world().dynasties().head[f.dynasty.index()].valid());
+    REQUIRE(sim.submit(die(minor)));
+    sim.run_days(Date::from_ymd(1703, 2, 1) - sim.world().today());
+    REQUIRE(sim.pending_internal().size() == 2);
+    const auto& choice = std::get<cmd::ResolveSuccessionDispute>(sim.pending_internal().back().payload);
+    CHECK_FALSE(choice.winner.valid());
+    auto expected_streams = f.world.rng();
+    auto& expected = expected_streams.stream("dynasty.dispute");
+    (void)expected.bounded(1000);
+    (void)expected.bounded(1);
+    CHECK(sim.world().rng().save() == expected_streams.save());
+    (void)sim.tick();
+    CHECK(sim.world().dynasty_extinct(f.dynasty));
+    CHECK(sim.world().family_dispute(f.dynasty) == nullptr);
+    CHECK_FALSE(sim.world().dynasties().head[f.dynasty.index()].valid());
+    const auto extinctions =
+        sim.world().query_chronicle(f.dynasty, kStart, sim.world().today(), ChronicleKind::Extinction);
+    REQUIRE(extinctions.size() == 1);
+    CHECK(extinctions.front().a == minor);
+    CHECK(sim.world().check_invariants().empty());
+}
+
+TEST_CASE("succession runtime: signed weights are shifted uniformly and a departed claimant is skipped") {
+    Family f;
+    const auto head = f.person(60);
+    const auto leader = f.person(25);
+    const auto runner_up = f.person(23);
+    const auto departed = f.person(30);
+    REQUIRE(f.world.set_dynasty_head(f.dynasty, head));
+    f.retire(head);
+    family::Dispute dispute;
+    dispute.dynasty = f.dynasty;
+    dispute.predecessor = head;
+    dispute.opened = kStart;
+    dispute.resolve_by = kStart;
+    dispute.claimants_n = 3;
+    dispute.claimants[0] = {departed, 5};
+    dispute.claimants[1] = {leader, 0};
+    dispute.claimants[2] = {runner_up, -3};
+    REQUIRE(f.world.set_family_dispute(dispute));
+    const auto other_house = f.world.create_dynasty(pat::core::StringId(2));
+    f.world.set_character_dynasty(departed, other_house);
+    REQUIRE(f.world.set_dynasty_head(other_house, departed));
+    CHECK(f.world.family_caretaker(f.dynasty) == leader);
+    CHECK(f.world.check_invariants().empty());
+
+    f.rules.imperial_intervention_permille = 1000;
+    Simulation sim(f.world);
+    install_succession_systems(sim, std::make_shared<const SuccessionRules>(f.rules));
+    sim.run_days(Date::from_ymd(1703, 2, 1) - kStart);
+    REQUIRE(sim.pending_internal().size() == 2);
+    const auto& choice = std::get<cmd::ResolveSuccessionDispute>(sim.pending_internal().back().payload);
+    auto expected_streams = f.world.rng();
+    auto& expected = expected_streams.stream("dynasty.dispute");
+    (void)expected.bounded(1000);
+    const auto winner = expected.bounded(5) < 4 ? leader : runner_up;
+    CHECK(choice.winner == winner);
+    CHECK(choice.intervention == 1);
+    CHECK(sim.world().rng().save() == expected_streams.save());
+    (void)sim.tick();
+    CHECK(sim.world().dynasties().head[f.dynasty.index()] == winner);
+    CHECK(sim.world().get_opinion(departed, winner) == pat::core::Fixed32{});
+    CHECK(sim.world().check_invariants().empty());
 }
 
 TEST_CASE("succession laws: majorat admits the eldest son at seventeen and a minor needs a regent") {

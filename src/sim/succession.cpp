@@ -105,24 +105,6 @@ bool adult(const World& world, const SuccessionRules& rules, CharacterId id) {
     return age_years(world.characters().birth_date[id.index()], world.today()) >= rules.adult_age;
 }
 
-CharacterId lineage_anchor(const World& world, DynastyId dynasty, CharacterId predecessor) {
-    if (predecessor.valid()) {
-        return predecessor;
-    }
-    const auto history = world.chronicle(dynasty);
-    for (auto it = history.rbegin(); it != history.rend(); ++it) {
-        if (it->kind != ChronicleKind::HeadChanged) {
-            continue;
-        }
-        for (const CharacterId id : {it->b, it->a}) {
-            if (world.exists(id) && !world.is_alive(id)) {
-                return id;
-            }
-        }
-    }
-    return {};
-}
-
 /// Direct relation classes are authoritative for both the score and the lineage roots. The
 /// traversal below additionally labels represented descendants by the branch they represent.
 struct Relations {
@@ -406,6 +388,21 @@ SuccessionDispute propose_dispute(const World& world,
 
 }  // namespace
 
+CharacterId succession_predecessor(const World& world, DynastyId dynasty) {
+    const auto history = world.chronicle(dynasty);
+    for (auto it = history.rbegin(); it != history.rend(); ++it) {
+        if (it->kind != ChronicleKind::HeadChanged) {
+            continue;
+        }
+        for (const CharacterId id : {it->b, it->a}) {
+            if (world.is_archived(id) && world.characters().dynasty[id.index()] == dynasty) {
+                return id;
+            }
+        }
+    }
+    return {};
+}
+
 CouncilScore council_score(const World& world,
                            const SuccessionRules& rules,
                            DynastyId dynasty,
@@ -415,7 +412,8 @@ CouncilScore council_score(const World& world,
     CouncilScore score;
     if (world.dynasty_mode() && world.exists(dynasty) && world.is_alive(candidate) &&
         world.characters().dynasty[candidate.index()] == dynasty) {
-        const Relations relations(world, lineage_anchor(world, dynasty, predecessor));
+        const Relations relations(world,
+                                  predecessor.valid() ? predecessor : succession_predecessor(world, dynasty));
         const CouncilOpinions opinions(world, rules, dynasty);
         score = score_candidate(world, rules, relations, candidate, opinions.mean(world, rules, candidate));
     }
@@ -463,7 +461,7 @@ SuccessionResult resolve_successor(const World& world,
         (predecessor.valid() && !world.exists(predecessor))) {
         return result;
     }
-    result.predecessor = lineage_anchor(world, dynasty, predecessor);
+    result.predecessor = predecessor.valid() ? predecessor : succession_predecessor(world, dynasty);
     const auto& t = world.characters();
     const auto members = world.members_of(dynasty);
     const bool has_adult_male = std::ranges::any_of(members, [&](CharacterId id) {

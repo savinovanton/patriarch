@@ -235,7 +235,7 @@ CharacterId caretaker_of(const World& world, const family::Dispute& dispute) {
     CharacterId minor;
     for (std::size_t i = 0; i < dispute.claimants_n && i < dispute.claimants.size(); ++i) {
         const auto candidate = dispute.claimants[i].character;
-        if (world.is_alive(candidate)) {
+        if (world.is_alive(candidate) && world.characters().dynasty[candidate.index()] == dispute.dynasty) {
             if (age_years(world.characters().birth_date[candidate.index()], world.today()) >= 16) {
                 return candidate;
             }
@@ -277,7 +277,7 @@ bool valid_regency(const World& world, const family::Regency& row, bool pending_
     return world.characters().dynasty[row.regent.index()] == row.dynasty;
 }
 
-bool valid_dispute(const World& world, const family::Dispute& row, bool pending_death) {
+bool valid_dispute(const World& world, const family::Dispute& row, bool saved_snapshot) {
     if (!world.dynasty_mode() || !world.exists(row.dynasty) ||
         world.dynasties().head[row.dynasty.index()].valid() || !world.is_archived(row.predecessor) ||
         world.characters().dynasty[row.predecessor.index()] != row.dynasty ||
@@ -296,10 +296,10 @@ bool valid_dispute(const World& world, const family::Dispute& row, bool pending_
             continue;
         }
         if (!world.exists(candidate.character) || candidate.character == row.predecessor ||
-            (!pending_death && !world.is_alive(candidate.character)) ||
-            world.characters().dynasty[candidate.character.index()] != row.dynasty ||
-            (!pending_death &&
-             blocked(world, candidate.character, family::kPersonTonsured | family::kPersonDisowned))) {
+            (!saved_snapshot &&
+             (!world.is_alive(candidate.character) ||
+              world.characters().dynasty[candidate.character.index()] != row.dynasty ||
+              blocked(world, candidate.character, family::kPersonTonsured | family::kPersonDisowned)))) {
             return false;
         }
         for (std::size_t j = 0; j < i; ++j) {
@@ -606,6 +606,11 @@ bool World::set_family_regency(const family::Regency& row) {
 
 bool World::clear_family_regency(DynastyId dynasty) {
     return erase_row(family_.regencies, dynasty, &family::Regency::dynasty);
+}
+
+bool World::can_open_family_dispute(const family::Dispute& row) const {
+    return family_dispute(row.dynasty) == nullptr && family_regency(row.dynasty) == nullptr &&
+           valid_dispute(*this, row, false);
 }
 
 bool World::set_family_dispute(const family::Dispute& row) {

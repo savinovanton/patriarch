@@ -5,6 +5,7 @@
 #include "pat/sim/marriage_rules.hpp"
 #include "pat/sim/marriage_weddings.hpp"
 #include "pat/sim/simulation.hpp"
+#include "pat/sim/succession_disputes.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -146,12 +147,16 @@ std::unique_ptr<System> make_marriage_weddings_system(std::shared_ptr<const Marr
 
 void install_family_systems(Simulation& simulation,
                             std::shared_ptr<const MarriageRules> rules,
-                            std::shared_ptr<const FaithPolicy> faith) {
+                            std::shared_ptr<const FaithPolicy> faith,
+                            std::shared_ptr<const SuccessionRules> succession) {
     rules = ensure_rules(std::move(rules));
     simulation.set_family_content(rules, faith);
     simulation.add_system(make_marriage_negotiations_system(rules, faith));
     simulation.add_system(make_marriage_weddings_system(std::move(rules), std::move(faith)));
     simulation.add_system(make_marriage_godparents_system());
+    if (succession) {
+        install_succession_systems(simulation, std::move(succession));
+    }
 }
 
 std::unique_ptr<System> make_marriage_godparents_system() {

@@ -174,6 +174,8 @@ add_library(patriarch_sim STATIC
     save.cpp
     sim.cpp
     simulation.cpp
+    succession_disputes.cpp
+    include/pat/sim/succession_disputes.hpp
     succession_commands.cpp
     succession.cpp
     traits.cpp

@@ -36,8 +36,9 @@ struct SimulationConfig {
     std::shared_ptr<const MarriageRules> marriage_rules = {};
     /// Owns the policy object only: any borrowed house-faith table and strings must outlive its use.
     std::shared_ptr<const FaithPolicy> faith_policy = {};
-    /// Immutable command content; the succession tick policy is installed separately in T16.
+    /// Immutable command content and optional law policy. Null policy preserves E7 succession.
     std::shared_ptr<const SuccessionRules> succession_rules = {};
+    std::shared_ptr<const SuccessionPolicy> succession_policy = {};
 };
 
 struct SystemRun {
@@ -97,6 +98,13 @@ public:
                             std::shared_ptr<const FaithPolicy> faith = {}) {
         config_.marriage_rules = std::move(rules);
         config_.faith_policy = std::move(faith);
+    }
+
+    /// Shares the law policy and command rules with the installed succession system.
+    void set_succession_content(std::shared_ptr<const SuccessionRules> rules,
+                                std::shared_ptr<const SuccessionPolicy> policy) {
+        config_.succession_rules = std::move(rules);
+        config_.succession_policy = std::move(policy);
     }
 
     /// Diagnostic observer, independent of World/save/replay. Enable after registering systems;
