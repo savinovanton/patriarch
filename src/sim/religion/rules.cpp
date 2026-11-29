@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <format>
 #include <span>
+#include <utility>
 
 namespace pat::sim::religion {
 namespace {
@@ -155,7 +156,7 @@ core::Result<void, ReligionRulesError> validate(const ReligionRules& r) {
     for (std::size_t i = 0; i < r.faiths.size(); ++i) {
         const auto& f = r.faiths[i];
         const auto prefix = std::format("faiths.{}.", f.key);
-        if (f.id != i + 1)
+        if (static_cast<std::size_t>(f.id) != i + 1)
             return fail<E>(std::format("faith IDs must be 1...{} without gaps", r.faiths.size()),
                            prefix + "id");
         if (f.family.empty())
@@ -179,7 +180,7 @@ core::Result<void, ReligionRulesError> validate(const ReligionRules& r) {
 #define PAT_REL_CHECK(name, lo, hi) PAT_RULES_CHECK(in_range<E>(prefix + #name, cost.name, lo, hi));
         PAT_RELIGION_STANCE_COST_FIELDS(PAT_REL_CHECK)
 #undef PAT_REL_CHECK
-        if (cost.faith == 0 || cost.faith > r.faiths.size())
+        if (cost.faith == 0 || static_cast<std::size_t>(cost.faith) > r.faiths.size())
             return fail<E>("unknown faith", prefix + "faith");
         const auto& faith = r.faiths[cost.faith - 1U];
         const bool schism = i == 0;
