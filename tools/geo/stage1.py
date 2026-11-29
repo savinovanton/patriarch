@@ -17,6 +17,7 @@ Commands:
     tiles         print manifest `files` entries for the Copernicus GLO-90 tiles of the
                   map area (no download; optionally filtered by the bucket tile list)
     frame         project reference points and report whether they fit the canvas (GDAL)
+    distortion    area/shape distortion and rotation of north over the covered territory (GDAL)
     run           build the intermediate files for one or more projections (GDAL);
                   `--dry-run` prints the commands without running them
     validate      check a directory of intermediate files (no GDAL needed)
@@ -177,10 +178,10 @@ class ProjectionSpec:
 
 
 # Map area used to select source data (ADR-0004 section 4: Russia to the Pacific plus the
-# neighbouring powers of 1703 as background). [предл.] — confirmed by the projection spike (Geo-5).
+# neighbouring powers of 1703 as background). Confirmed by the projection spike (Geo-5, ADR-0004 4.1).
 MAP_AREA = GeoBox(west_udeg=15 * UDEG, south_udeg=28 * UDEG, east_udeg=195 * UDEG, north_udeg=82 * UDEG)
 
-# Candidate projections for Geo-5 (#81). All parameters are proposals [предл.]: central meridian
+# Projections compared by Geo-5 (#81); albers is the chosen one (DEFAULT_PROJECTION). Central meridian
 # 100 E keeps Chukotka about +90 degrees from the centre (ADR-0007 3.3), standard parallels by the
 # 1/6 rule over roughly 42-75 N; the canvas centre is shifted north because the conic "banana"
 # of Russia rises towards Kaliningrad and Chukotka. Pixel size 1.3 km (8192 px = 10 650 km).
@@ -218,8 +219,26 @@ PROJECTIONS: dict[str, ProjectionSpec] = {
             lon_central_udeg=100 * UDEG,
             canvas=Canvas(center_y_mm=300_000_000),
         ),
+        # North-up reference for the Geo-5 comparison (meridians vertical, parallels horizontal,
+        # like the world maps of grand strategy games). lat_ts 60 is the smallest round value at
+        # which Cape Dezhnev (+90.3 degrees from lon_0) still fits the 10 650 km canvas width.
+        # lat_0 must stay 0: the ENVI header stores eqc as ESRI Equidistant_Cylindrical, which has
+        # no latitude of origin, and gdal_rasterize would then shift the vectors by the lost offset.
+        # The canvas centre is 20 km north of 58 N instead (meridian arc to 58 N = 6 431 283 m).
+        ProjectionSpec(
+            id="eqc",
+            title="Equidistant cylindrical, north-up (comparison)",
+            geor_code=4,
+            proj_name="eqc",
+            lat_origin_udeg=0,
+            lon_central_udeg=100 * UDEG,
+            lat_std1_udeg=60 * UDEG,
+            canvas=Canvas(center_y_mm=6_451_300_000),
+        ),
     )
 }
+# Default projection of `run` (decision of the Geo-5 spike, ADR-0004 section 4).
+DEFAULT_PROJECTION = "albers"
 
 
 def udeg_text(value: int) -> str:
@@ -246,6 +265,8 @@ def proj_string(spec: ProjectionSpec) -> str:
     parts.append(f"+lon_0={udeg_text(spec.lon_central_udeg)}")
     if spec.is_conic:
         parts += [f"+lat_1={udeg_text(spec.lat_std1_udeg)}", f"+lat_2={udeg_text(spec.lat_std2_udeg)}"]
+    elif spec.proj_name == "eqc":
+        parts.append(f"+lat_ts={udeg_text(spec.lat_std1_udeg)}")
     parts += ["+x_0=0", "+y_0=0", "+datum=WGS84", "+units=m", "+no_defs", "+type=crs"]
     return " ".join(parts)
 
@@ -1100,16 +1121,144 @@ def frame_report(projected: Sequence[tuple[float, float]], canvas: Canvas) -> li
     return result
 
 
-def project_points(tools: Tools, spec: ProjectionSpec) -> list[tuple[float, float]]:
-    stdin = "".join(f"{lon} {lat}\n" for _, lon, lat, _ in FRAME_POINTS)
+def transform_lonlat(
+    tools: Tools, spec: ProjectionSpec, lonlat: Sequence[tuple[float, float]]
+) -> list[tuple[float, float]]:
+    """Project WGS84 (lon, lat) degrees to (x, y) metres of `spec` with gdaltransform."""
+    stdin = "".join(f"{lon!r} {lat!r}\n" for lon, lat in lonlat)
     argv = [tools.exe("gdaltransform"), "-s_srs", WGS84_LONLAT, "-t_srs", proj_string(spec), "-output_xy"]
     result = subprocess.run(argv, input=stdin, capture_output=True, text=True, check=False, env=tools.env)
     if result.returncode != 0:
         raise Stage1Error(f"gdaltransform failed: {result.stderr.strip()}")
     points = [tuple(float(v) for v in line.split()[:2]) for line in result.stdout.splitlines() if line.strip()]
-    if len(points) != len(FRAME_POINTS):
+    if len(points) != len(lonlat):
         raise Stage1Error("gdaltransform returned an unexpected number of points")
     return points  # type: ignore[return-value]
+
+
+def project_points(tools: Tools, spec: ProjectionSpec) -> list[tuple[float, float]]:
+    return transform_lonlat(tools, spec, [(lon, lat) for _, lon, lat, _ in FRAME_POINTS])
+
+
+# --------------------------------------------------------------------------------------
+# Distortion (Geo-5): Tissot indicatrix from finite differences of the projection
+# --------------------------------------------------------------------------------------
+
+WGS84_A = 6_378_137.0
+WGS84_E2 = 0.00669437999014  # first eccentricity squared
+DISTORTION_STEP_DEG = 0.01  # half-step of the central differences (about 1 km)
+
+# Control points of the covered territory (approximate coordinates; east of 180 written as > 180).
+DISTORTION_POINTS = [
+    ("kaliningrad", 20.5, 54.7),
+    ("st-petersburg", 30.3, 59.95),
+    ("moscow", 37.6, 55.75),
+    ("astrakhan", 48.0, 46.35),
+    ("arkhangelsk", 40.5, 64.55),
+    ("yekaterinburg", 60.6, 56.85),
+    ("tobolsk", 68.25, 58.2),
+    ("irkutsk", 104.3, 52.3),
+    ("yakutsk", 129.7, 62.0),
+    ("cape-chelyuskin", 104.3, 77.7),
+    ("petropavlovsk", 158.65, 53.0),
+    ("anadyr", 177.5, 64.7),
+    ("cape-dezhnev", 190.3, 66.1),
+]
+
+# Regions of the covered territory as lon/lat boxes (degrees, east may exceed 180), sampled
+# every DISTORTION_GRID_DEG. Seas inside the boxes are included: distortion depends only on
+# the position, and the boxes are an approximation of the land anyway.
+DISTORTION_REGIONS = [
+    ("european-russia", 27.0, 44.0, 60.0, 70.0),
+    ("urals", 55.0, 50.0, 66.0, 68.0),
+    ("west-siberia", 60.0, 50.0, 90.0, 73.0),
+    ("east-siberia", 90.0, 50.0, 140.0, 75.0),
+    ("kamchatka", 155.0, 51.0, 165.0, 62.0),
+    ("chukotka", 165.0, 62.0, 190.0, 71.0),
+    ("russia-1703", 20.0, 42.0, 190.0, 78.0),
+    ("map-area", 15.0, 28.0, 195.0, 82.0),
+]
+DISTORTION_GRID_DEG = 1.0
+
+
+@dataclass(frozen=True)
+class Tissot:
+    """Local distortion at one point: scales are relative to the nominal 1:1 of the projection."""
+
+    h: float  # scale along the meridian
+    k: float  # scale along the parallel
+    area: float  # areal scale (1 for equal-area projections)
+    a: float  # maximum linear scale
+    b: float  # minimum linear scale
+    omega_deg: float  # maximum angular deformation (0 for conformal projections)
+    convergence_deg: float  # angle from grid north (canvas up) to true north; > 0: north leans east
+
+
+def tissot_from_differences(
+    lat_deg: float, step_deg: float, east: tuple[tuple[float, float], tuple[float, float]],
+    north: tuple[tuple[float, float], tuple[float, float]],
+) -> Tissot:  # fmt: skip
+    """Tissot indicatrix from projected points at (lon -/+ step, lat) and (lon, lat -/+ step), WGS84."""
+    phi = math.radians(lat_deg)
+    d = 2.0 * math.radians(step_deg)
+    sin2 = math.sin(phi) ** 2
+    m_radius = WGS84_A * (1.0 - WGS84_E2) / (1.0 - WGS84_E2 * sin2) ** 1.5
+    n_radius = WGS84_A / math.sqrt(1.0 - WGS84_E2 * sin2)
+    parallel_radius = n_radius * math.cos(phi)
+    x_lam, y_lam = ((east[1][0] - east[0][0]) / d, (east[1][1] - east[0][1]) / d)
+    x_phi, y_phi = ((north[1][0] - north[0][0]) / d, (north[1][1] - north[0][1]) / d)
+    h = math.hypot(x_phi, y_phi) / m_radius
+    k = math.hypot(x_lam, y_lam) / parallel_radius
+    area = abs(x_phi * y_lam - x_lam * y_phi) / (m_radius * parallel_radius)
+    a_plus_b = math.sqrt(max(h * h + k * k + 2.0 * area, 0.0))
+    a_minus_b = math.sqrt(max(h * h + k * k - 2.0 * area, 0.0))
+    a, b = (a_plus_b + a_minus_b) / 2.0, (a_plus_b - a_minus_b) / 2.0
+    omega = 2.0 * math.degrees(math.asin(min(a_minus_b / a_plus_b, 1.0)))
+    return Tissot(h, k, area, a, b, omega, math.degrees(math.atan2(x_phi, y_phi)))
+
+
+def _stencil(lon: float, lat: float, step: float = DISTORTION_STEP_DEG) -> list[tuple[float, float]]:
+    return [(lon - step, lat), (lon + step, lat), (lon, lat - step), (lon, lat + step)]
+
+
+def distortion_at(tools: Tools, spec: ProjectionSpec, points: Sequence[tuple[float, float]]) -> list[Tissot]:
+    """Tissot indicatrix at each (lon, lat); one gdaltransform call for all points."""
+    stencil = [p for lon, lat in points for p in _stencil(lon, lat)]
+    xy = transform_lonlat(tools, spec, stencil)
+    return [
+        tissot_from_differences(lat, DISTORTION_STEP_DEG, (xy[4 * i], xy[4 * i + 1]), (xy[4 * i + 2], xy[4 * i + 3]))
+        for i, (_, lat) in enumerate(points)
+    ]
+
+
+def region_grid(west: float, south: float, east: float, north: float, step: float = DISTORTION_GRID_DEG):
+    """Grid points of a lon/lat box, including its edges."""
+    lons = [west + i * step for i in range(int(round((east - west) / step)) + 1)]
+    lats = [south + j * step for j in range(int(round((north - south) / step)) + 1)]
+    return [(lon, lat) for lat in lats for lon in lons]
+
+
+@dataclass(frozen=True)
+class RegionDistortion:
+    area_min: float
+    area_max: float
+    scale_min: float  # min over points of b
+    scale_max: float  # max over points of a
+    omega_max_deg: float
+    convergence_min_deg: float
+    convergence_max_deg: float
+
+
+def summarize(values: Sequence[Tissot]) -> RegionDistortion:
+    return RegionDistortion(
+        min(t.area for t in values),
+        max(t.area for t in values),
+        min(t.b for t in values),
+        max(t.a for t in values),
+        max(t.omega_deg for t in values),
+        min(t.convergence_deg for t in values),
+        max(t.convergence_deg for t in values),
+    )
 
 
 # --------------------------------------------------------------------------------------
@@ -1169,8 +1318,30 @@ def cmd_frame(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_distortion(args: argparse.Namespace) -> int:
+    tools = find_tools(args.gdal_bin, args.allow_other_gdal)
+    for spec in _select_projections(args.projection):
+        pixel_km = spec.canvas.pixel_size_mm / 1_000_000
+        print(f"{spec.id}: {proj_string(spec)}")
+        print(f"  {'point':16} {'area':>6} {'h':>6} {'k':>6} {'omega':>6} {'north':>7} {'km/px':>6}")
+        points = [(lon, lat) for _, lon, lat in DISTORTION_POINTS]
+        for (name, _, _), t in zip(DISTORTION_POINTS, distortion_at(tools, spec, points)):
+            print(
+                f"  {name:16} {t.area:6.3f} {t.h:6.3f} {t.k:6.3f} {t.omega_deg:5.1f}° {t.convergence_deg:+6.1f}° "
+                f"{pixel_km / math.sqrt(t.area):6.2f}"
+            )
+        print(f"  {'region':16} {'area min..max':>15} {'scale min..max':>15} {'omega max':>9} {'north min..max':>16}")
+        for name, west, south, east, north in DISTORTION_REGIONS:
+            r = summarize(distortion_at(tools, spec, region_grid(west, south, east, north)))
+            print(
+                f"  {name:16} {r.area_min:6.3f}..{r.area_max:6.3f} {r.scale_min:6.3f}..{r.scale_max:6.3f} "
+                f"{r.omega_max_deg:8.1f}° {r.convergence_min_deg:+6.1f}..{r.convergence_max_deg:+6.1f}°"
+            )
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
-    specs = _select_projections(args.projection)
+    specs = _select_projections(args.projection or [DEFAULT_PROJECTION])
     cache = fetch.resolve_cache(args.cache)
     work = fetch.resolve_cache(args.work, env_name=WORK_ENV, default_name="geodata-work", what="work")
     manifest, errors = geo_manifest.load_manifest(Path(args.manifest))
@@ -1245,9 +1416,14 @@ def build_parser() -> argparse.ArgumentParser:
     proj_opt(p)
     p.set_defaults(func=cmd_frame)
 
-    p = sub.add_parser("run", help="build intermediate files")
+    p = sub.add_parser("distortion", help="area/shape distortion and north rotation at control points and regions")
     gdal_opts(p)
     proj_opt(p)
+    p.set_defaults(func=cmd_distortion)
+
+    p = sub.add_parser("run", help="build intermediate files")
+    gdal_opts(p)
+    p.add_argument("--projection", action="append", help=f"{', '.join(PROJECTIONS)} or all (default: {DEFAULT_PROJECTION})")
     p.add_argument("--manifest", default=str(geo_manifest.DEFAULT_MANIFEST))
     p.add_argument("--cache", help=f"source cache (default: {fetch.CACHE_ENV} or ~/.patriarch/geodata-cache)")
     p.add_argument("--work", help=f"output directory (default: {WORK_ENV} or ~/.patriarch/geodata-work)")
