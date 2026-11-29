@@ -1,0 +1,24 @@
+format_version = 1
+
+# Веры M1 (religion-model.md §4, §17; GDD 05 §3). Идентификатор id — стабильный код 1…16 (u8 в сейве),
+# ровно одна вера официальная. tax_factor_pm — множитель подати ‰ при политике Церкви 0, 1, 2 (§10).
+# cohesion — верность общины, пункты настроения верующих. Числа [предл.]; ветви (поповцы, беспоповцы)
+# и прочие веры — M2.
+
+faith "orthodox" {
+    id = 1
+    family = orthodox
+    status = official
+    cohesion = 0
+    tax_factor_pm = [1000 1000 1000]
+    mixed_marriage = yes
+}
+
+faith "old_believers" {
+    id = 2
+    family = orthodox
+    status = persecuted
+    cohesion = 5
+    tax_factor_pm = [1000 1000 2000]
+    mixed_marriage = yes
+}

@@ -17,9 +17,6 @@ namespace {
 
 using loc::Arg;
 
-constexpr std::array<std::string_view, kGroupCount> kGroupNames{
-    "nobility", "clergy", "townsfolk", "peasants", "cossacks", "natives"};
-
 std::string group_name(const loc::Localizer& loc, std::size_t group) {
     return loc.format("economy.unrest." + std::string(kGroupNames[group]));
 }

@@ -13,6 +13,7 @@
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/marriage_schemas.hpp"
 #include "pat/data/names_schemas.hpp"
+#include "pat/data/religion_schemas.hpp"
 
 namespace pat::data {
 
@@ -34,6 +35,8 @@ SchemaSet content_schemas() {
     add_army_schemas(set);
     // E15-T04: diplomacy is installed later with its own rules hash.
     add_diplomacy_schemas(set);
+    // E31-T04: religion is installed later with its own rules hash (E31-T17).
+    add_religion_schemas(set);
     // E11-T06: the event kinds (data/events/, data/balance/events.pd); outside the simulation hash.
     add_event_schemas(set);
     // E16-T04: the province graph (data/scenarios/<id>/graph.pd); outside the M1 hash until E16-T20.

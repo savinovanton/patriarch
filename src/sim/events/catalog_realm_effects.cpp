@@ -1,3 +1,4 @@
+#include "pat/sim/economy/types.hpp"
 #include "pat/sim/events/realm_effects.hpp"
 
 #include <string>
@@ -16,7 +17,7 @@ constexpr ScopeMask kD = scope_bit(ScopeKind::Dynasty);
 constexpr ScopeMask kP = scope_bit(ScopeKind::Province);
 
 std::vector<std::string> group_names() {
-    return {"nobility", "clergy", "townsfolk", "peasants", "cossacks", "natives"};  // economy::Group
+    return {economy::kGroupNames.begin(), economy::kGroupNames.end()};
 }
 
 }  // namespace

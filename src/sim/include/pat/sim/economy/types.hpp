@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 // Small shared vocabulary of the economy (E9, docs/dev/economy-model.md sections 3-4): enumerations
 // whose numeric values are stable (they end up in saves) and the fixed sizes of the economy tables.
@@ -20,6 +22,9 @@ enum class Group : std::uint8_t {
     Natives = 5,  ///< reserve slot: size is 0 in M1
 };
 inline constexpr std::size_t kGroupCount = 6;
+/// Data names of the groups, indexed by `Group` (shared by `.pd` files, events and windows).
+inline constexpr std::array<std::string_view, kGroupCount> kGroupNames{
+    "nobility", "clergy", "townsfolk", "peasants", "cossacks", "natives"};
 
 /// Province kinds (GDD 03 section 2). Numeric values are stable.
 enum class ProvinceKind : std::uint8_t {

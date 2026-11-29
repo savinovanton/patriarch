@@ -5,6 +5,8 @@ add_library(patriarch_data STATIC
     army_schemas.cpp
     include/pat/data/diplomacy_schemas.hpp
     diplomacy_schemas.cpp
+    include/pat/data/religion_schemas.hpp
+    religion_schemas.cpp
     include/pat/data/content_loader.hpp
     include/pat/data/content_registry.hpp
     include/pat/data/content_schemas.hpp

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "pat/sim/text_key.hpp"
+
 #include <array>
 #include <cstdint>
 #include <span>
@@ -7,10 +9,8 @@
 
 namespace pat::sim::diplomacy {
 
-struct TextKey {
-    std::uint16_t code;
-    std::string_view key;
-};
+using sim::text_key;
+using sim::TextKey;
 
 // Stable codes are reserved by diplomacy-model.md §§3, 7, 10, 12 and 14.
 inline constexpr std::array<TextKey, 4> kTreatyTexts{{
@@ -92,15 +92,6 @@ inline constexpr std::array<TextKey, 13> kAiReasonTexts{{
     {461, "ai.reason.code_461"},
     {462, "ai.reason.code_462"},
 }};
-
-[[nodiscard]] constexpr std::string_view text_key(std::span<const TextKey> entries,
-                                                  std::uint16_t code) noexcept {
-    for (const auto& entry : entries) {
-        if (entry.code == code)
-            return entry.key;
-    }
-    return {};
-}
 
 inline constexpr std::string_view kUiDiplomacyKey = "ui.dipl.title";
 inline constexpr std::string_view kUiRelationsKey = "ui.dipl.relations";
