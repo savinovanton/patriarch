@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import math
 import sys
 import tempfile
 import unittest
@@ -32,8 +33,15 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(stage1.mm_text(-1500), "-1.5")
 
     def test_candidates_match_geor_codes_of_mapdata(self):
-        # pat::mapdata::Projection: albers = 1, lambert_conformal = 2, lambert_azimuthal = 3
-        self.assertEqual({k: v.geor_code for k, v in stage1.PROJECTIONS.items()}, {"albers": 1, "lcc": 2, "laea": 3})
+        # pat::mapdata::Projection: albers = 1, lambert_conformal = 2, lambert_azimuthal = 3, equirectangular = 4
+        self.assertEqual(
+            {k: v.geor_code for k, v in stage1.PROJECTIONS.items()}, {"albers": 1, "lcc": 2, "laea": 3, "eqc": 4}
+        )
+
+    def test_default_projection_is_albers(self):
+        # Geo-5 decision (ADR-0004 section 4); `run` without --projection builds only this one.
+        self.assertEqual(stage1.DEFAULT_PROJECTION, "albers")
+        self.assertIsNone(stage1.build_parser().parse_args(["run"]).projection)
 
     def test_proj_strings(self):
         self.assertEqual(
@@ -43,6 +51,12 @@ class ProjectionTests(unittest.TestCase):
         laea = stage1.proj_string(stage1.PROJECTIONS["laea"])
         self.assertIn("+proj=laea", laea)
         self.assertNotIn("+lat_1", laea)
+        eqc = stage1.proj_string(stage1.PROJECTIONS["eqc"])
+        self.assertIn("+proj=eqc", eqc)
+        self.assertIn("+lat_ts=60", eqc)
+        # ENVI headers (ESRI Equidistant_Cylindrical) drop lat_0; a non-zero value shifted the water mask.
+        self.assertIn("+lat_0=0 ", eqc)
+        self.assertNotIn("+lat_1", eqc)
 
     def test_canvas_extent_and_origin(self):
         canvas = stage1.Canvas(width=8192, height=4096, pixel_size_mm=1_300_000, center_y_mm=680_000_000)
@@ -106,6 +120,66 @@ def _fnv1a64(data: bytes) -> int:
     for byte in data:
         value = ((value ^ byte) * 0x100000001B3) % (1 << 64)
     return value
+
+
+class DistortionTests(unittest.TestCase):
+    @staticmethod
+    def stencil_xy(lat, scale_east, scale_north, rotation_deg=0.0, step=stage1.DISTORTION_STEP_DEG):
+        """Projected stencil of a linear map: local metres east/north scaled, then rotated clockwise."""
+        phi = math.radians(lat)
+        e2 = stage1.WGS84_E2
+        m_radius = stage1.WGS84_A * (1 - e2) / (1 - e2 * math.sin(phi) ** 2) ** 1.5
+        n_radius = stage1.WGS84_A / math.sqrt(1 - e2 * math.sin(phi) ** 2)
+        d = math.radians(step)
+        rot = math.radians(rotation_deg)
+
+        def point(east_m, north_m):
+            x, y = east_m * scale_east, north_m * scale_north
+            return (x * math.cos(rot) + y * math.sin(rot), -x * math.sin(rot) + y * math.cos(rot))
+
+        dx = n_radius * math.cos(phi) * d
+        dy = m_radius * d
+        return (point(-dx, 0), point(dx, 0)), (point(0, -dy), point(0, dy))
+
+    def tissot(self, lat, *args, **kwargs):
+        east, north = self.stencil_xy(lat, *args, **kwargs)
+        return stage1.tissot_from_differences(lat, stage1.DISTORTION_STEP_DEG, east, north)
+
+    def test_conformal_uniform_scale(self):
+        t = self.tissot(55.0, 2.0, 2.0)
+        for value in (t.h, t.k, t.a, t.b):
+            self.assertAlmostEqual(value, 2.0, places=9)
+        self.assertAlmostEqual(t.area, 4.0, places=9)
+        self.assertAlmostEqual(t.omega_deg, 0.0, places=6)
+        self.assertAlmostEqual(t.convergence_deg, 0.0, places=9)
+
+    def test_equal_area_shear(self):
+        # h = 2, k = 0.5: areal scale 1, a/b = 2/0.5, omega = 2 asin((a - b) / (a + b)).
+        t = self.tissot(70.0, 0.5, 2.0)
+        self.assertAlmostEqual(t.area, 1.0, places=9)
+        self.assertAlmostEqual(t.a, 2.0, places=9)
+        self.assertAlmostEqual(t.b, 0.5, places=9)
+        self.assertAlmostEqual(t.omega_deg, 2 * math.degrees(math.asin(1.5 / 2.5)), places=6)
+
+    def test_convergence_sign(self):
+        # Meridian turned clockwise on the canvas: north leans east, as west of lon_0 in a conic projection.
+        self.assertAlmostEqual(self.tissot(60.0, 1.0, 1.0, rotation_deg=30.0).convergence_deg, 30.0, places=9)
+        self.assertAlmostEqual(self.tissot(60.0, 1.0, 1.0, rotation_deg=-75.0).convergence_deg, -75.0, places=9)
+
+    def test_region_grid_includes_edges_and_crosses_180(self):
+        grid = stage1.region_grid(178.0, 60.0, 181.0, 61.0)
+        self.assertEqual(len(grid), 4 * 2)
+        self.assertEqual(grid[0], (178.0, 60.0))
+        self.assertEqual(grid[-1], (181.0, 61.0))
+
+    def test_summary(self):
+        values = [self.tissot(50.0, 1.0, 1.0, rotation_deg=10.0), self.tissot(50.0, 0.5, 2.0, rotation_deg=-20.0)]
+        r = stage1.summarize(values)
+        self.assertAlmostEqual(r.area_min, 1.0, places=9)
+        self.assertAlmostEqual(r.scale_min, 0.5, places=9)
+        self.assertAlmostEqual(r.scale_max, 2.0, places=9)
+        self.assertAlmostEqual(r.convergence_min_deg, -20.0, places=9)
+        self.assertAlmostEqual(r.convergence_max_deg, 10.0, places=9)
 
 
 class TileTests(unittest.TestCase):

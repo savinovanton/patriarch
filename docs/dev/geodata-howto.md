@@ -64,8 +64,8 @@ curl -o tileList.txt https://copernicus-dem-90m.s3.amazonaws.com/tileList.txt
 python tools\geo\stage1.py tiles --tile-list tileList.txt > tiles.json        # 6468 тайлов
 #   вставить tiles.json в files записи copernicus-dem-glo90 копии манифеста
 python tools\geo\fetch.py --manifest <копия> --only copernicus-dem-glo90 --allow-unverified
-python tools\geo\stage1.py run --projection lcc --manifest <копия> --allow-unverified
-mapgen --import %USERPROFILE%\.patriarch\geodata-work\lcc <каталог карты> --preview карта.png
+python tools\geo\stage1.py run --manifest <копия> --allow-unverified
+mapgen --import %USERPROFILE%\.patriarch\geodata-work\albers <каталог карты> --preview карта.png
 patriarch_spike --map <каталог карты>\physical.pmd [--season winter|summer] [--shot снимок.png]
 ```
 
