@@ -175,7 +175,8 @@ core::Result<GeoProjection, core::Error> GeoProjection::create(const GeoRef& g) 
             const double beta1 = std::asin(q_of(p.lat0_) / p.qp_);
             p.sin_b1_ = std::sin(beta1);
             p.cos_b1_ = std::cos(beta1);
-            if (p.cos_b1_ < 1e-12) {
+            if (std::abs(p.lat0_) >
+                kPi / 2.0 - 1e-9) {  // by the angle: cos(beta1) rounds differently per platform
                 return bad("polar aspect of the azimuthal projection is not supported");
             }
             p.d_ = kA * m_of(p.lat0_) / (p.rq_ * p.cos_b1_);
