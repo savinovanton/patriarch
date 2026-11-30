@@ -29,6 +29,6 @@ void apply_succession_step(World& world,
                            const SuccessionRules& rules,
                            const cmd::ResolveSuccessionDispute& command);
 
-/// Installs the E8 law policy and monthly system. Call before the first tick.
+/// Installs the E8 law policy, daily regency checks and monthly disputes. Call before the first tick.
 void install_succession_systems(Simulation& simulation, std::shared_ptr<const SuccessionRules> rules = {});
 }  // namespace pat::sim

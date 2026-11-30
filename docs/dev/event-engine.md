@@ -555,9 +555,9 @@ struct VmHost {
 | 54 | `on_widowed` | `widow → character`, `house → dynasty` | `deceased_spouse` | — | журнал: `SettleWidowhood` | E8-T11 | после T11 |
 | 55 | `on_succession` | `dynasty` | `predecessor`, `successor` | `HeirReason` | журнал: `Succeed`, `ResolveSuccessionDispute` | E8-T16 | после T16 |
 | 56 | `on_succession_dispute` | `dynasty` | `claimant` (первый) | причина | журнал: `OpenSuccessionDispute` | E8-T16 | после T16 |
-| 57 | `on_regent_usurpation` | `dynasty` (управляемый), `regent → character` | `regent`, `ward` | `foreign` 0/1, риск ‰ | журнал: `RegencyCheck` с `usurp = 1` (§8.6) | E8-T17 | после T17 |
-| 58 | `on_regency_started` | `dynasty` | `regent`, `ward` | `RegentKind` | журнал: `AssignRegent` | E8-T17 | после T17 |
-| 59 | `on_regency_ended` | `dynasty` | `ward` | причина | журнал: `DismissRegent` и естественный конец | E8-T17 | после T17 |
+| 57 | `on_regent_usurpation` | `dynasty` (управляемый), `regent → character` | `regent`, `ward` | риск ‰ в младших 16 битах, `foreign` в бите 16 | журнал: `RegencyCheck` с `usurp = 1` (§8.6) | E8-T17 | в коде |
+| 58 | `on_regency_started` | `dynasty` | `regent`, `ward` | `RegentKind` | журнал: `AssignRegent` | E8-T17 | в коде |
+| 59 | `on_regency_ended` | `dynasty` | `ward` | `RegencyEndReason` (коды 1…7) | журнал: `DismissRegent`, смерть подопечного, захват главенства | E8-T17 | в коде |
 | 60 | `on_heir_designated` | `dynasty` | `heir` | — | журнал: `SetHeir` | E8-T15 | после T15 |
 | 61 | `on_disowned` | `character`, `house → dynasty` | — | — | журнал: `Disown` | E8-T15 | после T15 |
 | 62 | `on_law_changed` | `dynasty` | — | новый `SuccessionLaw` | журнал: `ChangeSuccessionLaw` | E8-T15 | после T15 |
@@ -817,7 +817,7 @@ struct VmHost {
 
 Решение владельца #491: попытка захвата власти регентом-матерью **другого рода** запускает **отдельное событие**; исход выбирает движок событий, контент пишется отдельно; прямой `SetDynastyHead` для неё не выполняется. Следствия для E11:
 
-1. `on_regent_usurpation` — живое после E8-T17; `param.foreign = 1`, когда дом регента ≠ управляемому дому. E8 для `foreign = 1` **не** применяет захват сама, а лишь выдаёт запись `RegencyCheck{usurp = 1}` с этим флагом (уточнение E8-T17, #312).
+1. `on_regent_usurpation` получает `RegencyCheck{usurp = 1}`. Младшие 16 битов `param` несут риск в промилле, бит 16 выставлен, если род регента отличается от управляемого. Диспетчер передаёт эти данные вместе с фактическими `scope:regent` и `scope:ward`. Встроенные функции `regent_usurpation_risk` и `regent_usurpation_foreign` читают соответствующие значения. Языковой доступ `param.foreign` для фильтра C02 потребует поддержки в E11Script.
 2. Исходы события выбирают **команды E8** (`assign_regent`, `dismiss_regent`, `resolve_succession_dispute`, `grant_land`, `disown`) и штрафы/мнения (`change_unity`, `change_opinion`). Какого «исхода захвата» команда не существует (E8 запретил прямой перенос главенства): если пакет C02 решит, что «регент закрепляется», E8-T17 обязана предоставить для этого команду или оставить исход как «регентство продлено» (решает ревью пакета).
 3. Событие — контент пакета C02 (`family.foreign_regent_power_grab`, варианты: совет рода решает, скандал, вмешательство короны (E12; до неё — недоступно)); область — `dynasty`, `speaker = scope:regent`.
 

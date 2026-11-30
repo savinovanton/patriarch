@@ -1,4 +1,5 @@
 #include "pat/sim/marriage_text.hpp"
+#include "pat/sim/succession_regency.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -236,7 +237,7 @@ CharacterId caretaker_of(const World& world, const family::Dispute& dispute) {
     for (std::size_t i = 0; i < dispute.claimants_n && i < dispute.claimants.size(); ++i) {
         const auto candidate = dispute.claimants[i].character;
         if (world.is_alive(candidate) && world.characters().dynasty[candidate.index()] == dispute.dynasty) {
-            if (age_years(world.characters().birth_date[candidate.index()], world.today()) >= 16) {
+            if (world.today() >= adulthood_date(world.characters().birth_date[candidate.index()])) {
                 return candidate;
             }
             if (!minor.valid()) {
@@ -250,7 +251,7 @@ CharacterId caretaker_of(const World& world, const family::Dispute& dispute) {
 bool valid_regency(const World& world, const family::Regency& row, bool pending_death) {
     if (!world.dynasty_mode() || !world.exists(row.dynasty) || !world.is_alive(row.ward) ||
         world.characters().dynasty[row.ward.index()] != row.dynasty ||
-        age_years(world.characters().birth_date[row.ward.index()], world.today()) >= 16 ||
+        world.today() >= adulthood_date(world.characters().birth_date[row.ward.index()]) ||
         !past_date(world, row.started) || row.last_risk_permille > 1000 ||
         row.kind < family::RegencyKind::Mother || row.kind > family::RegencyKind::Imperial ||
         (row.excluded.valid() && !world.exists(row.excluded))) {
@@ -266,7 +267,7 @@ bool valid_regency(const World& world, const family::Regency& row, bool pending_
     }
     if ((!world.is_alive(row.regent) && !(pending_death && dead_today(world, row.regent))) ||
         row.regent == row.ward || row.regent == row.excluded ||
-        age_years(world.characters().birth_date[row.regent.index()], world.today()) < 16 ||
+        world.today() < adulthood_date(world.characters().birth_date[row.regent.index()]) ||
         blocked(world, row.regent, family::kPersonTonsured | family::kPersonDisowned)) {
         return false;
     }
@@ -596,8 +597,12 @@ bool World::clear_family_succession(DynastyId dynasty) {
     return erase_row(family_.succession, dynasty, &family::SuccessionState::dynasty);
 }
 
+bool World::can_set_family_regency(const family::Regency& row) const {
+    return valid_regency(*this, row, false);
+}
+
 bool World::set_family_regency(const family::Regency& row) {
-    if (!valid_regency(*this, row, false)) {
+    if (!can_set_family_regency(row)) {
         return false;
     }
     replace_row(family_.regencies, row, &family::Regency::dynasty);
@@ -676,28 +681,40 @@ void World::cancel_family_engagements(CharacterId character, std::uint16_t reaso
     }
 }
 
-void World::family_on_death(CharacterId character) {
+void World::family_on_death(CharacterId character, CharacterId unrecorded_widow) {
     cancel_family_negotiations(character, 1);  // MarriageDenial::NotAlive (E8-T04).
     if (const auto* engagement = family_betrothal_of(character)) {
         (void)break_family_betrothal(engagement->id, family::BetrothalBreakReason::PartyDied);
     }
     // Block a second wedding during the interval before the queued settlement is applied.
-    // Scenario marriages have no E8 row and retain their existing behaviour.
+    const auto mark_widowed = [&](CharacterId survivor) {
+        if (is_alive(survivor) && former_pair(*this, character, survivor)) {
+            const auto* existing = family_status(survivor);
+            auto status = existing != nullptr ? *existing : family::PersonStatus{};
+            status.character = survivor;
+            status.widowed_on = today();
+            (void)set_family_status(status);
+        }
+    };
+    // An E7 scenario marriage has no E8 row. The opt-in succession policy also needs its
+    // widowhood date to distinguish the predecessor's widow from a former spouse.
+    if (unrecorded_widow.valid()) {
+        mark_widowed(unrecorded_widow);
+    }
     for (const auto& marriage : family_.marriages) {
         if (marriage.state != family::MarriageState::Active ||
             (marriage.groom != character && marriage.bride != character)) {
             continue;
         }
         const auto survivor = marriage.groom == character ? marriage.bride : marriage.groom;
-        if (is_alive(survivor) && former_pair(*this, character, survivor)) {
-            auto status =
-                family_status(survivor) != nullptr ? *family_status(survivor) : family::PersonStatus{};
-            status.character = survivor;
-            status.widowed_on = today();
-            (void)set_family_status(status);
+        if (survivor != unrecorded_widow) {
+            mark_widowed(survivor);
         }
     }
-    std::erase_if(family_.regencies, [&](const auto& row) { return row.ward == character; });
+    const auto dynasty = characters_.dynasty[character.index()];
+    if (const auto* row = family_regency(dynasty); row != nullptr && row->ward == character) {
+        end_regency(*this, *row, kNoteRegencyWardDied);
+    }
     const auto position = row_position(family_.person_statuses, character, &family::PersonStatus::character);
     if (position != family_.person_statuses.end() && position->character == character) {
         position->widowed_on = kNoDate;

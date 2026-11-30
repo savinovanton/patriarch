@@ -77,12 +77,15 @@ enum class CommandType : std::uint16_t {
     SetHeir = 70,                      // E8-T15
     ChangeSuccessionLaw = 71,          // E8-T15
     Disown = 72,                       // E8-T15
+    AssignRegent = 73,                 // E8-T17
+    DismissRegent = 74,                // E8-T17
     ResolveSuccessionDispute = 75,     // E8-T16
     AssignGodparents = 77,             // E8-T13
     Wed = 78,                          // E8-T10
     OpenSuccessionDispute = 79,        // E8-T16
     Succeed = 80,                      // E8-T16
     SettleWidowhood = 81,              // E8-T10
+    RegencyCheck = 82,                 // E8-T17
     ChooseEventOption = 96,            // E11-T12
     DeferEvent = 97,                   // E11-T12
     SetEventSettings = 99,             // E11-T12
@@ -499,6 +502,43 @@ struct ResolveSuccessionDispute {
     std::uint8_t intervention = 0;
     [[nodiscard]] bool operator==(const ResolveSuccessionDispute&) const = default;
 };
+struct AssignRegent {
+    DynastyId dynasty;
+    CharacterId ward;
+    CharacterId regent;
+    family::RegencyKind kind = family::RegencyKind::Imperial;
+    CharacterId excluded{};
+    [[nodiscard]] bool operator==(const AssignRegent&) const = default;
+};
+
+enum class RegencyEndReason : std::uint8_t {
+    Majority = 1,
+    Dismissed = 2,
+    RegentDied = 3,
+    WardChanged = 4,
+    WardDied = 5,
+    DisputeResolved = 6,
+    Usurped = 7,
+};
+
+struct DismissRegent {
+    DynastyId dynasty;
+    RegencyEndReason reason = RegencyEndReason::Dismissed;
+    // The processor records the actual ward on an accepted command for replay and on-actions.
+    CharacterId ward{};
+    [[nodiscard]] bool operator==(const DismissRegent&) const = default;
+};
+
+struct RegencyCheck {
+    DynastyId dynasty;
+    std::uint16_t risk_permille = 0;
+    std::uint8_t usurp = 0;
+    CharacterId regent;
+    CharacterId ward;
+    std::uint8_t foreign = 0;
+    std::uint8_t checks_done = 0;
+    [[nodiscard]] bool operator==(const RegencyCheck&) const = default;
+};
 
 /// Applies a due wedding and its accounting. System only.
 struct Wed {
@@ -681,6 +721,9 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::OpenSuccessionDispute,
                                     cmd::Succeed,
                                     cmd::ResolveSuccessionDispute,
+                                    cmd::AssignRegent,
+                                    cmd::DismissRegent,
+                                    cmd::RegencyCheck,
                                     cmd::AdjustSkill,
                                     cmd::AdjustHealth,
                                     cmd::AdjustStress,
@@ -790,6 +833,7 @@ ApplyStats process_commands(World& world,
                             CommandSource source,
                             CommandLog& log,
                             const CommandContent& content,
-                            std::vector<DepartedHead>* departed_heads = nullptr);
+                            std::vector<DepartedHead>* departed_heads = nullptr,
+                            ApplyStats* internal_followups = nullptr);
 
 }  // namespace pat::sim

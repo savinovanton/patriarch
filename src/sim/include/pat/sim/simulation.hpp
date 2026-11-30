@@ -115,6 +115,10 @@ public:
         config_.event_settings = std::move(settings);
     }
 
+    [[nodiscard]] const std::shared_ptr<const TraitCatalog>& trait_catalog() const noexcept {
+        return config_.traits;
+    }
+
     /// Diagnostic observer, independent of World/save/replay. Enable after registering systems;
     /// add_system() disables it, restore_state() clears its window. Simulation thread, between ticks.
     [[nodiscard]] core::Result<void> enable_telemetry(std::size_t window = 1024);

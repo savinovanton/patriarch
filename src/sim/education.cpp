@@ -43,10 +43,18 @@ private:
                        : world.characters().skills[id.index()][static_cast<std::size_t>(skill)];
     }
 
-    /// The effective skill of the tutor in `skill`; 0 for no tutor, a dead one or one who is not of age.
-    [[nodiscard]] Fixed32 tutor_skill(const World& world, CharacterId tutor, Skill skill, Date today) const {
-        if (!tutor.valid() || !world.is_alive(tutor) ||
-            age_years(world.characters().birth_date[tutor.index()], today) < kComingOfAgeYears) {
+    /// The regent can teach a ward until a living tutor is assigned.
+    [[nodiscard]] Fixed32
+    tutor_skill(const World& world, CharacterId pupil, CharacterId tutor, Skill skill, Date today) const {
+        const auto& people = world.characters();
+        if (!world.is_alive(tutor)) {
+            const auto* regency = world.family_regency(people.dynasty[pupil.index()]);
+            if (regency == nullptr || regency->ward != pupil || !world.is_alive(regency->regent)) {
+                return Fixed32::zero();
+            }
+            tutor = regency->regent;
+        }
+        if (age_years(people.birth_date[tutor.index()], today) < kComingOfAgeYears) {
             return Fixed32::zero();
         }
         return skill_of(world, tutor, skill);
@@ -80,7 +88,7 @@ private:
         }
         const int level = people.education_level[index];
         const int gain = education_monthly_gain(
-            rules_, tutor_skill(world, tutor, static_cast<Skill>(focus - 1), context.date));
+            rules_, tutor_skill(world, id, tutor, static_cast<Skill>(focus - 1), context.date));
         (void)world.set_character_education(
             id,
             Education{
@@ -130,7 +138,7 @@ private:
             const EducationOutcome outcome =
                 education_outcome(rules_,
                                   people.education_level[index],
-                                  tutor_skill(world, people.education_tutor[index], skill, context.date));
+                                  tutor_skill(world, id, people.education_tutor[index], skill, context.date));
             bonus = outcome.bonus;
             if (outcome.earns_trait && traits_) {
                 const std::uint16_t candidate = education_trait_for(*traits_, skill);

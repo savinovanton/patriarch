@@ -920,7 +920,10 @@ private:
                  std::is_same_v<FamilyCommand, cmd::Disown> ||
                  std::is_same_v<FamilyCommand, cmd::OpenSuccessionDispute> ||
                  std::is_same_v<FamilyCommand, cmd::Succeed> ||
-                 std::is_same_v<FamilyCommand, cmd::ResolveSuccessionDispute>)
+                 std::is_same_v<FamilyCommand, cmd::ResolveSuccessionDispute> ||
+                 std::is_same_v<FamilyCommand, cmd::AssignRegent> ||
+                 std::is_same_v<FamilyCommand, cmd::DismissRegent> ||
+                 std::is_same_v<FamilyCommand, cmd::RegencyCheck>)
     bool apply(DynastyId /*actor*/, const FamilyCommand& /*c*/) {
         FAIL_CHECK("the legacy model generator emitted an unmodeled family command");
         return false;

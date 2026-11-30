@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/simulation.hpp"
+#include "pat/sim/succession_regency.hpp"
 
 #include <algorithm>
 #include <array>
@@ -238,7 +239,9 @@ void apply_succession_step(World& world,
                            const SuccessionRules& rules,
                            const cmd::ResolveSuccessionDispute& command) {
     const auto dispute = *world.family_dispute(command.dynasty);
-    (void)world.clear_family_regency(command.dynasty);
+    if (const auto* row = world.family_regency(command.dynasty)) {
+        end_regency(world, *row);
+    }
     PAT_VERIFY(world.clear_family_dispute(command.dynasty));
     if (command.winner.valid()) {
         const auto result = resolve_successor(world, rules, command.dynasty, dispute.predecessor);
@@ -274,6 +277,7 @@ void install_succession_systems(Simulation& simulation, std::shared_ptr<const Su
     }
     auto policy = std::make_shared<const LawSuccessionPolicy>(*rules);
     simulation.set_succession_content(rules, policy);
+    simulation.add_system(make_regency_system(rules, simulation.trait_catalog()));
     simulation.add_system(std::make_unique<SuccessionDisputeSystem>(std::move(rules), std::move(policy)));
 }
 
