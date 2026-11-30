@@ -37,9 +37,19 @@ credit "source_hydrolakes" {
     text = "HydroLAKES © Messager et al. 2016, CC BY 4.0. Messager, M.L., Lehner, B., Grill, G., Nedeva, I., Schmitt, O. (2016), Nature Communications 7: 13603."
 }
 
-credit "source_hydrosheds_v1_family" {
+credit "source_esa_cci_landcover_v207" {
     section = data
     order = 140
+    source = "esa-cci-landcover-v207"
+    name = "ESA Land Cover CCI: Global Land Cover Maps v2.0.7 (LCCS classes, 300 m), epoch 2015"
+    provider = "ESA Climate Change Initiative, Land Cover CCI project (UCLouvain, P. Defourny et al.); distributed by CEDA"
+    license = "LicenseRef-ESA-CCI-LandCover"
+    text = "Contains ESA Climate Change Initiative Land Cover data: ESA Land Cover CCI project team; Defourny, P. (2019): ESA Land Cover Climate Change Initiative (Land_Cover_cci): Global Land Cover Maps, Version 2.0.7. Centre for Environmental Data Analysis. https://catalogue.ceda.ac.uk/uuid/b382ebe6679d44b8b0e68ea4ef4b701c"
+}
+
+credit "source_hydrosheds_v1_family" {
+    section = data
+    order = 150
     source = "hydrosheds-v1-family"
     name = "HydroSHEDS v1 / HydroRIVERS / HydroBASINS"
     provider = "WWF (HydroSHEDS)"

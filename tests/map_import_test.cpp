@@ -2,6 +2,7 @@
 
 #include "pat/mapdata/map_import.hpp"
 #include "pat/mapdata/map_migrate.hpp"
+#include "pat/mapdata/nature_layer.hpp"
 #include "pat/mapdata/province_layer.hpp"
 
 #include <doctest/doctest.h>
@@ -320,6 +321,104 @@ TEST_CASE("import: the stage-1 descriptor") {
     std::string big = descriptor();
     big.replace(big.find("\"datum\": 1"), 10, "\"datum\": 300");
     CHECK(code_of(parse_stage1_descriptor(big)) == import_error::kBadDescriptor);
+}
+
+namespace {
+
+/// The descriptor with files.vegetation of the given type.
+std::string descriptor_with_vegetation(const char* type = "uint8x4") {
+    std::string d = descriptor();
+    const std::string water = R"("water": {"path": "water.u8", "type": "uint8"})";
+    d.replace(d.find(water),
+              water.size(),
+              water + R"(, "vegetation": {"path": "vegetation.u8", "type": ")" + type + "\"}");
+    return d;
+}
+
+/// Land-cover planes for synthetic(): conifer 120 in the west half of the land, farmland 100 and bog
+/// 200 in the east half (300 > 255, so stage 2 scales it down).
+std::vector<std::uint8_t> synthetic_vegetation() {
+    const std::size_t n = static_cast<std::size_t>(kW) * kH;
+    std::vector<std::uint8_t> planes(n * kVegetationCount, 0);
+    for (std::uint32_t y = 0; y < kH; ++y) {
+        for (std::uint32_t x = 0; x < kW; ++x) {
+            const std::size_t i = at(x, y);
+            if (x < 36) {
+                planes[i] = 120;  // conifer (on the sea too: water must clear it)
+            } else {
+                planes[2 * n + i] = 100;  // farmland
+                planes[3 * n + i] = 200;  // bog
+            }
+        }
+    }
+    return planes;
+}
+
+}  // namespace
+
+TEST_CASE("import: stage-1 vegetation becomes the vegetation layer, pooled on land") {
+    Stage1Data in = synthetic();
+    const auto without = import_stage1(in, params(1));
+    REQUIRE(without.has_value());
+    CHECK(without.value().layers.vegetation.empty());
+    CHECK_FALSE(without.value().report.vegetation);
+
+    in.vegetation = synthetic_vegetation();
+    const auto built = import_stage1(in, params(1));
+    REQUIRE_MESSAGE(built.has_value(), (built.has_value() ? "" : built.error().message));
+    const VegetationLayer& v = built.value().layers.vegetation;
+    CHECK(built.value().report.vegetation);
+    REQUIRE(validate_vegetation(v, kW, kH).has_value());
+    CHECK(v.shift == 1);
+    const std::uint32_t cw = kW / 2;
+    const auto cell = [&](Vegetation t, std::uint32_t x, std::uint32_t y) {
+        return v.density[static_cast<std::size_t>(t)][static_cast<std::size_t>(y / 2) * cw + x / 2];
+    };
+    CHECK(cell(Vegetation::Conifer, 0, 0) == 0);      // open sea
+    CHECK(cell(Vegetation::Conifer, 20, 0) == 120);   // land in the west
+    CHECK(cell(Vegetation::Conifer, 30, 12) == 60);   // the top half of the cell is the lake
+    CHECK(cell(Vegetation::Farmland, 40, 20) == 85);  // 100 * 255 / 300
+    CHECK(cell(Vegetation::Bog, 40, 20) == 170);      // 200 * 255 / 300
+    auto threaded = params(3);
+    CHECK(import_stage1(in, threaded).value().layers.vegetation == v);
+
+    // The written set loads back with the densities.
+    pat::test::TempDir dir("map_import_vegetation");
+    REQUIRE(write_map_set(dir.path(), built.value().layers).has_value());
+    const auto back = load_map(dir.path() / kPhysicalFileName);
+    REQUIRE_MESSAGE(back.has_value(), (back.has_value() ? "" : back.error().message));
+    CHECK(back.value().vegetation == v);
+
+    in.vegetation.pop_back();
+    CHECK(code_of(import_stage1(in, params(1))) == import_error::kRasterSize);
+}
+
+TEST_CASE("import: files.vegetation of the descriptor and read_stage1") {
+    const auto d = parse_stage1_descriptor(descriptor_with_vegetation());
+    REQUIRE_MESSAGE(d.has_value(), (d.has_value() ? "" : d.error().message));
+    CHECK(d.value().vegetation_file == "vegetation.u8");
+    CHECK(parse_stage1_descriptor(descriptor()).value().vegetation_file.empty());
+    CHECK(code_of(parse_stage1_descriptor(descriptor_with_vegetation("uint8"))) ==
+          import_error::kBadDescriptor);
+
+    const Stage1Data in = synthetic();
+    const std::vector<std::uint8_t> planes = synthetic_vegetation();
+    pat::test::TempDir dir("stage1_vegetation");
+    dir.write("stage1.json", descriptor_with_vegetation());
+    write_rasters(dir.path(), in);
+    {
+        std::ofstream v(dir.path() / "vegetation.u8", std::ios::binary);
+        v.write(reinterpret_cast<const char*>(planes.data()), static_cast<std::streamsize>(planes.size()));
+    }
+    const auto read = read_stage1(dir.path());
+    REQUIRE_MESSAGE(read.has_value(), (read.has_value() ? "" : read.error().message));
+    CHECK(read.value().vegetation == planes);
+    {
+        std::ofstream cut(dir.path() / "vegetation.u8", std::ios::binary);
+        cut.write(reinterpret_cast<const char*>(planes.data()),
+                  static_cast<std::streamsize>(planes.size() / 2));
+    }
+    CHECK(code_of(read_stage1(dir.path())) == import_error::kRasterSize);
 }
 
 TEST_CASE("import: read_stage1 reads the descriptor and the rasters") {

@@ -59,7 +59,7 @@ NONCOMMERCIAL_OR_NODERIVS = re.compile(r"(^|-)(NC|ND)(-|$)", re.IGNORECASE)
 CC_BY_FAMILY = re.compile(r"^CC-BY(-SA)?-\d")
 
 STATUSES = {"unverified", "ready", "blocked-on-owner", "rejected"}
-LAYERS = {"terrain", "coastline", "hydrography", "lakes", "historical"}
+LAYERS = {"terrain", "coastline", "hydrography", "lakes", "landcover", "historical"}
 DERIVATIVES = {"yes", "no", "conditional", "unknown"}
 
 ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")

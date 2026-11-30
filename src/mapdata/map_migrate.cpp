@@ -3,6 +3,7 @@
 #include "pat/core/hash_stream.hpp"
 #include "pat/mapdata/map_format.hpp"
 #include "pat/mapdata/map_validate.hpp"
+#include "pat/mapdata/nature_layer.hpp"
 
 #include <array>
 #include <cstdio>
@@ -127,8 +128,18 @@ Result<void, Error> write_map_set(const std::filesystem::path& directory,
     if (ec) {
         return R::err(codec::make_error(migrate_error::kIo, "cannot create " + directory.string()));
     }
-    if (auto ok = write_physical_file(directory / kPhysicalFileName, layers.physical, options); !ok) {
-        return ok;
+    if (layers.vegetation.empty()) {
+        if (auto ok = write_physical_file(directory / kPhysicalFileName, layers.physical, options); !ok) {
+            return ok;
+        }
+    } else {
+        NatureLayer nature;
+        nature.vegetation = layers.vegetation;
+        if (auto ok = write_physical_with_nature_file(
+                directory / kPhysicalFileName, layers.physical, nature, options);
+            !ok) {
+            return ok;
+        }
     }
     return write_provinces_file(directory / kProvincesFileName, layers.provinces, options);
 }

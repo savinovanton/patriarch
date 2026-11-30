@@ -156,6 +156,42 @@
       "components": []
     },
     {
+      "id": "esa-cci-landcover-v207",
+      "name": "ESA Land Cover CCI: Global Land Cover Maps v2.0.7 (LCCS classes, 300 m), epoch 2015",
+      "provider": "ESA Climate Change Initiative, Land Cover CCI project (UCLouvain, P. Defourny et al.); distributed by CEDA",
+      "layer": "landcover",
+      "status": "unverified",
+      "version": "2.0.7",
+      "version_date": "2019-11-29",
+      "source_page": "https://catalogue.ceda.ac.uk/uuid/b382ebe6679d44b8b0e68ea4ef4b701c",
+      "files": [
+        {
+          "path": "ESACCI-LC-L4-LCCS-Map-300m-P1Y-2015-v2.0.7.tif",
+          "url": "https://dap.ceda.ac.uk/neodc/esacci/land_cover/data/land_cover_maps/v2.0.7/ESACCI-LC-L4-LCCS-Map-300m-P1Y-2015-v2.0.7.tif",
+          "sha256": null,
+          "size": 312727481
+        }
+      ],
+      "license": "LicenseRef-ESA-CCI-LandCover",
+      "license_url": "https://artefacts.ceda.ac.uk/licences/specific_licences/esacci_landcover_terms_and_conditions.pdf",
+      "attribution": {
+        "required": true,
+        "text": "Contains ESA Climate Change Initiative Land Cover data: ESA Land Cover CCI project team; Defourny, P. (2019): ESA Land Cover Climate Change Initiative (Land_Cover_cci): Global Land Cover Maps, Version 2.0.7. Centre for Environmental Data Analysis. https://catalogue.ceda.ac.uk/uuid/b382ebe6679d44b8b0e68ea4ef4b701c"
+      },
+      "checked_on": "2026-11-30",
+      "distribution": {
+        "may_commit_raw": false,
+        "may_distribute_derivatives": "conditional"
+      },
+      "transformations": [
+        "map every LCCS class to shares of conifer, birch/deciduous, farmland and bog (lookup table LCCS_VEGETATION in tools/geo/stage1.py)",
+        "mosaic with a copy shifted by +360 degrees (antimeridian), reproject to the map projection and average into the base raster (vegetation.u8)",
+        "stage 2 (mapgen --import): pool into cells of 2 x 2 pixels, clear water, store as the VCON/VBIR/VFRM/VBOG chunks of physical.pmd (E5-A7)"
+      ],
+      "notes": "Verdict: allowed with attribution (docs/dev/geodata-sources.md, section 4a). Terms (PDF at license_url, read 2026-11-30): the CCI datasets 'may be used by any user for any purpose'; users must acknowledge the ESA Climate Change Initiative and the Land Cover CCI project and cite the dataset; IPR stays with the producers; no warranty, liability excluded. The terms do not mention redistribution of derived products explicitly, hence 'conditional': ship only processed densities (never the class raster) with the attribution text above; legal review before a commercial release. Size: the 2015 GeoTIFF is 312,727,481 bytes (CEDA directory listing 2026-11-30); the sha256 is recorded on first download (tools/geo/fetch.py). Data describe 2015 (cropland of the modern era, not of 1703): stylisation and historical corrections are a later step. Zenodo and the Copernicus 100 m land cover were considered and not used: their pages refuse automated access and the VITO mirror is gone. Used by stage 1 only with `stage1.py run --vegetation`.",
+      "components": []
+    },
+    {
       "id": "hydrosheds-v1-family",
       "name": "HydroSHEDS v1 / HydroRIVERS / HydroBASINS",
       "provider": "WWF (HydroSHEDS)",

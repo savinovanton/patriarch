@@ -49,9 +49,9 @@ python tools\geo\stage1.py check-tools      # "GDAL 3.13.3 and PROJ 9.9.0: OK" �
 1. **Записать файлы в манифест** (`data-sources/geodata.manifest.json`, правила — [geodata-howto.md](geodata-howto.md) §5).
    - Natural Earth: пять архивов `ne_10m_{ocean,minor_islands,lakes,coastline,rivers_lake_centerlines}.zip` (уже записаны с SHA-256, см. §9).
    - DEM: список тайлов GLO-90 для области карты печатает `python tools\geo\stage1.py tiles --tile-list tileList.txt > tiles.json`. Здесь `tileList.txt` — перечень существующих тайлов из корня бакета `copernicus-dem-90m`; без него в список попадут и морские ячейки, которых нет. Вставьте массив в `files` записи `copernicus-dem-glo90`.
-2. **Скачать:** `python tools\geo\fetch.py --only copernicus-dem-glo90 --only natural-earth-10m-physical --allow-unverified` (первый раз печатает SHA-256 и размеры для записи в манифест).
+2. **Скачать:** `python tools\geo\fetch.py --only copernicus-dem-glo90 --only natural-earth-10m-physical --allow-unverified` (первый раз печатает SHA-256 и размеры для записи в манифест). Для плотностей растительности (E5-A7) — ещё `--only esa-cci-landcover-v207` (один GeoTIFF 312 727 481 байт).
 3. **Проверить рамку** (данных не нужно): `python tools\geo\stage1.py frame` — проецирует опорные точки (Калининград, мыс Дежнёва, о. Рудольфа, мыс Лопатка, Владивосток …) и соседей-фон (Стокгольм, Стамбул, Исфахан, Пекин) и печатает запас до края холста в пикселях; код 1, если обязательная точка вне холста.
-4. **Построить:** `python tools\geo\stage1.py run [--projection albers|lcc|laea|all]` (по умолчанию все три; пока источники не помечены `ready` — с `--allow-unverified`). `--dry-run` печатает команды GDAL, ничего не запуская и не записывая. Одна проекция на полном наборе строится за минуты, на пробном — за ≈ 50 с.
+4. **Построить:** `python tools\geo\stage1.py run [--projection albers|lcc|laea|all]` (по умолчанию все три; пока источники не помечены `ready` — с `--allow-unverified`). `--dry-run` печатает команды GDAL, ничего не запуская и не записывая. `--vegetation` добавляет `vegetation.u8` (§6.6). Одна проекция на полном наборе строится за минуты, на пробном — за ≈ 50 с.
 5. **Проверить:** `run` сам вызывает проверку; отдельно — `python tools\geo\stage1.py validate <work>\albers` (`--no-hashes` — без пересчёта SHA-256).
 
 Список параметров проекций: `python tools\geo\stage1.py projections`.
@@ -106,7 +106,9 @@ python tools\geo\stage1.py check-tools      # "GDAL 3.13.3 and PROJ 9.9.0: OK" �
     "height":    {"path": "height.i16",    "sha256": "…", "size": 67108864, "type": "int16le", "unit": "m", "nodata": -32768},
     "water":     {"path": "water.u8",      "sha256": "…", "size": 33554432, "type": "uint8", "codes": {"0": "land", "1": "sea", "2": "lake"}},
     "coastline": {"path": "coastline.pgl", "sha256": "…", "size": …, "type": "pgl1"},
-    "rivers":    {"path": "rivers.pgl",    "sha256": "…", "size": …, "type": "pgl1"}
+    "rivers":    {"path": "rivers.pgl",    "sha256": "…", "size": …, "type": "pgl1"},
+    "vegetation": {"path": "vegetation.u8", "sha256": "…", "size": 134217728, "type": "uint8x4",
+                   "bands": ["conifer", "birch", "farmland", "bog"], "unit": "1/255 of the pixel"}
   }
 }
 ```
@@ -149,6 +151,19 @@ L <n> <rank> <points> <key>                          n = 1..count по поря�
 | `coastline.pgl` | проверка согласования берега и маски | стадия 2 |
 | `stage1.json` → `georef` | `GEOR` | копируется без изменений |
 | `stage1.json` → `provenance` | `PROV` | дополняется `builder` |
+| `vegetation.u8` (необязателен) | `VCON`, `VBIR`, `VFRM`, `VBOG` (ADR-0007 §3.7) | стадия 2: клетки 2×2, вода → 0 |
+
+### 6.6. `vegetation.u8` — доли растительности (E5-A7, необязателен)
+
+Пишется только с `run --vegetation`; без него `files.vegetation` нет, и формат v1 прежний (стадия 2 читает поле, если оно есть). Четыре плоскости `uint8` по `width × height` подряд (BSQ) в порядке `bands`: хвойный лес, березняк/лиственный лес, пашня, болото; значение — доля пикселя в 1/255.
+
+Источник — ESA CCI Land Cover v2.0.7, эпоха 2015 (`esa-cci-landcover-v207` в манифесте; лицензия и атрибуция — [geodata-sources.md](geodata-sources.md) §4a). Шаг `vegetation:esa-cci-lc-lccs-v1`:
+
+1. глобальный GeoTIFF классов LCCS (1/360°, ≈ 300 м) складывается в VRT с копией, сдвинутой на +360° (как DEM: Чукотка восточнее 180° рядом с остальной картой);
+2. VRT с четырьмя полосами переводит класс в доли типов таблицей `<LUT>` (`LCCS_VEGETATION` в `stage1.py`, **[предл.]**: настройка вида карты, а не статистика землепользования): например, 70/71 (хвойный вечнозелёный) → хвойный 217/230, 80 (лиственница) → хвойный, 60/61 (лиственный листопадный) → березняк, 90 (смешанный) → поровну, 10/11/20 (пашня) → пашня 255, 30/40 (мозаики) → пашня 179/77 с деревьями, 160 (затопляемый лес) → лес и болото, 180 (затопляемые травы и кустарники) → болото 230; вода, луга, тундровые лишайники, город, снег — 0. В таблице перечислены все 256 кодов, поэтому GDAL не интерполирует между соседними классами;
+3. `gdalwarp -r average` в сетку холста (как высоты), `-srcnodata None`: доля — среднее по ≈ 16 исходным пикселям; сумма четырёх долей пикселя может из-за округления чуть превысить 255 — стадия 2 масштабирует такой пиксель.
+
+`validate` проверяет тип, порядок полос и размер (`4 × width × height`) и печатает среднюю долю каждой полосы. Данные описывают 2015 год (пашня современная): исторические поправки к 1703 году — отдельный шаг (Geo-6).
 
 ## 7. Антимеридиан
 
@@ -215,6 +230,8 @@ mapgen --import <work>\albers <выход> [--provinces 400 --seed 1 --threads 0
 | Провинции | **заглушка** до оцифровки границ (Geo-7, #83): разбиение суши тем же алгоритмом, что у процедурной карты (`partition_provinces`, `--provinces`, `--seed`), плюс по провинции на каждую массу суши, куда не попало ни одного зерна (острова); ключи `p0001`…, `PROV` шаг `provinces:placeholder-v1` |
 
 Острова: граф провинций реальной карты несвязен, поэтому для карт с привязкой (`GEOR projection ≠ none`) связность графа больше не требуется (`validate_province_graph` — только для процедурных карт); ❓ решение владельца — #786.
+
+Растительность (E5-A7): если в `stage1.json` есть `files.vegetation`, доли на суше сводятся в клетки 2×2 пикселя (`vegetation_from_planes`; вода считается нулём, переполненный пиксель масштабируется) и пишутся чанками `VCON`/`VBIR`/`VFRM`/`VBOG` (ADR-0007 §3.7); `--vegetation-shift 0..3` меняет клетку. Без файла набор пишется без растительности, процедурные плотности добавляет `mapgen --vegetation <выход>/physical.pmd`. `--vegetation-preview покров.png` рисует плотности (отладочная картинка, по пикселю на клетку).
 
 Не входит в Geo-3 (следующие задачи): русла из DEM (решение #96), сверка `coastline.pgl` с маской, регионы `NREG`, стилизация рельефа и очистка DSM от леса, исторические поправки (Geo-6).
 

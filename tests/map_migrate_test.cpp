@@ -553,6 +553,8 @@ TEST_CASE("compatibility: unknown optional chunk and a newer minor are read, the
     inspect.inspect = true;
     auto reader = Pmd2Reader::open(file, inspect);
     REQUIRE_MESSAGE(reader.has_value(), error_text(reader));
+    // The fixture was written as "a newer minor" when the reader knew 0; since PMD2 minor 1 (E5-A7)
+    // it is the current minor, and pmd2_container_test covers a minor above the known one.
     CHECK(reader.value().header().minor == 1);
     const Pmd2ChunkInfo* extra = reader.value().find(kXopt);
     REQUIRE(extra != nullptr);

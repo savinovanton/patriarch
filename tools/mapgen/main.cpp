@@ -3,9 +3,16 @@
 //   mapgen --out map.pmd [--width 8192 --height 4096 --seed 1 --provinces 400 --threads 0]
 //          [--preview map.png] [--no-validate]
 //   mapgen --info map.pmd [--preview map.png]      (PMD1, or one file of a PMD2 set)
-//   mapgen --migrate in.pmd outdir                 (PMD1 -> outdir/physical.pmd + provinces.pmd)
+//   mapgen --migrate in.pmd outdir                 (PMD1 -> outdir/physical.pmd + provinces.pmd,
+//                                                   with procedural vegetation densities)
 //   mapgen --import stage1dir outdir [--provinces 400 --seed 1 --threads 0 --zstd-level 3]
 //          [--preview map.png]                     (stage-1 geodata -> PMD2 set, Geo-3)
+//   mapgen --vegetation physical.pmd [--seed N]    (add or replace procedural vegetation densities
+//                                                   in a PMD2 set, e.g. one written before E5-A7)
+//
+// --vegetation-shift N (0..3, default 1) sets the cell of the vegetation rasters (E5-A7);
+// --vegetation-preview FILE.png draws them (conifer dark green, birch light green, farmland ochre,
+// bog blue-grey) for any loaded or written map that has them.
 //
 // With --out or --info, `--export-graph graph.pd --metres-per-px N [--graph-id m1]` also writes the
 // province graph for the simulation (E16-T04, docs/dev/army-model.md section 5). The M1 graph:
@@ -25,6 +32,7 @@
 #include "pat/mapdata/map_validate.hpp"
 #include "pat/mapdata/nature_layer.hpp"
 #include "pat/mapdata/rivers.hpp"
+#include "pat/mapdata/vegetation.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -51,6 +59,9 @@ struct Options {
     std::string migrate_out;
     std::string import_in;
     std::string import_out;
+    std::string vegetation;
+    std::string vegetation_preview;
+    std::uint8_t vegetation_shift = kDefaultVegetationShift;
     int zstd_level = 3;
     std::string preview;
     std::string export_graph;
@@ -93,6 +104,14 @@ bool parse(int argc, char** argv, Options& o) {
                 return false;
             }
             o.import_out = dir;
+        } else if (a == "--vegetation" && (v = next()) != nullptr) {
+            o.vegetation = v;
+        } else if (a == "--vegetation-preview" && (v = next()) != nullptr) {
+            o.vegetation_preview = v;
+        } else if (a == "--vegetation-shift" && (v = next()) != nullptr) {
+            if (!parse_number(v, o.vegetation_shift) || o.vegetation_shift > 3) {
+                return false;
+            }
         } else if (a == "--zstd-level" && (v = next()) != nullptr) {
             std::uint32_t level = 0;
             if (!parse_number(v, level) || level < 1 || level > 22) {
@@ -139,12 +158,14 @@ bool parse(int argc, char** argv, Options& o) {
     const bool inspecting = !o.info.empty();
     const bool migrating = !o.migrate_in.empty();
     const bool importing = !o.import_in.empty();
+    const bool vegetating = !o.vegetation.empty();
     if (static_cast<int>(generating) + static_cast<int>(inspecting) + static_cast<int>(migrating) +
-            static_cast<int>(importing) !=
+            static_cast<int>(importing) + static_cast<int>(vegetating) !=
         1) {
         return false;  // exactly one mode
     }
-    if (!o.export_graph.empty() && (migrating || importing || o.metres_per_px == 0 || o.graph_id.empty())) {
+    if (!o.export_graph.empty() &&
+        (migrating || importing || vegetating || o.metres_per_px == 0 || o.graph_id.empty())) {
         return false;  // the graph needs a map and a scale
     }
     return o.gen.width >= 64 && o.gen.height >= 32 && o.gen.width <= 16384 && o.gen.height <= 16384 &&
@@ -160,7 +181,9 @@ void usage() {
         "       (--out / --info) --export-graph GRAPH.pd --metres-per-px N [--graph-id ID]\n"
         "       mapgen --migrate IN.pmd OUTDIR\n"
         "       mapgen --import STAGE1DIR OUTDIR [--provinces N --seed N --threads N --zstd-level N]\n"
-        "              [--preview FILE.png]\n");
+        "              [--preview FILE.png]\n"
+        "       mapgen --vegetation PHYSICAL.pmd [--seed N --threads N --zstd-level N]\n"
+        "       (any mode) [--vegetation-shift 0..3] [--vegetation-preview FILE.png]\n");
 }
 
 void print_stats(const MapData& map) {
@@ -197,6 +220,79 @@ void print_stats(const MapData& map) {
                     static_cast<double>(edges) / static_cast<double>(areas.size()),
                     reachable_province_count(map));
     }
+}
+
+/// Vegetation summary (E5-A7): cell size and the mean density of each type over the cells.
+void print_vegetation(const MapData& map) {
+    if (map.vegetation.empty()) {
+        std::printf("vegetation   : none\n");
+        return;
+    }
+    static constexpr const char* kNames[kVegetationCount] = {"conifer", "birch", "farmland", "bog"};
+    const unsigned cell = 1U << map.vegetation.shift;
+    std::printf("vegetation   : cell %ux%u px, mean density", cell, cell);
+    for (std::size_t t = 0; t < kVegetationCount; ++t) {
+        std::uint64_t sum = 0;
+        for (const std::uint8_t d : map.vegetation.density[t]) {
+            sum += d;
+        }
+        std::printf(" %s %.1f",
+                    kNames[t],
+                    static_cast<double>(sum) / static_cast<double>(map.vegetation.density[t].size()));
+    }
+    std::printf(" (of 255)\n");
+}
+
+/// Debug picture of the vegetation densities: one pixel per cell, colours mixed by density over a
+/// pale ground, water dark.
+bool write_vegetation_preview(const MapData& map, const std::string& path) {
+    const VegetationLayer& v = map.vegetation;
+    const std::uint32_t cw = region_raster_extent(map.width, v.shift);
+    const std::uint32_t ch = region_raster_extent(map.height, v.shift);
+    static constexpr float kColor[kVegetationCount][3] = {
+        {0.08f, 0.30f, 0.14f}, {0.55f, 0.78f, 0.35f}, {0.86f, 0.70f, 0.30f}, {0.35f, 0.45f, 0.62f}};
+    std::vector<std::uint8_t> rgb(static_cast<std::size_t>(cw) * ch * 3);
+    for (std::uint32_t y = 0; y < ch; ++y) {
+        for (std::uint32_t x = 0; x < cw; ++x) {
+            const std::size_t cell = static_cast<std::size_t>(y) * cw + x;
+            const std::size_t px =
+                map.index(std::min(map.width - 1, x << v.shift), std::min(map.height - 1, y << v.shift));
+            const bool land = map.is_land(px);
+            const float ground[3] = {land ? 0.93f : 0.12f, land ? 0.91f : 0.16f, land ? 0.85f : 0.24f};
+            float rest = 1.0f;
+            float mix[3] = {0.0f, 0.0f, 0.0f};
+            for (std::size_t t = 0; t < kVegetationCount; ++t) {
+                const float share = static_cast<float>(v.density[t][cell]) / 255.0f;
+                rest -= share;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    mix[k] += share * kColor[t][k];
+                }
+            }
+            for (std::size_t k = 0; k < 3; ++k) {
+                const float value = mix[k] + std::max(rest, 0.0f) * ground[k];
+                rgb[cell * 3 + k] = static_cast<std::uint8_t>(std::clamp(value, 0.0f, 1.0f) * 255.0f);
+            }
+        }
+    }
+    return pat::core::write_png_rgb(path, cw, ch, rgb);
+}
+
+/// The vegetation summary and --vegetation-preview once a map is at hand; 0 or a failure exit code.
+int vegetation_outputs(const std::string& preview, const MapData& map) {
+    print_vegetation(map);
+    if (preview.empty()) {
+        return 0;
+    }
+    if (map.vegetation.empty()) {
+        std::fprintf(stderr, "error: the map has no vegetation densities to preview\n");
+        return 1;
+    }
+    if (!write_vegetation_preview(map, preview)) {
+        std::fprintf(stderr, "error: cannot write preview %s\n", preview.c_str());
+        return 1;
+    }
+    std::printf("vegetation preview: %s\n", preview.c_str());
+    return 0;
 }
 
 struct Rgb {
@@ -305,12 +401,19 @@ int migrate(const Options& opt) {
         std::fprintf(stderr, "error: %s\n", loaded.error().message.c_str());
         return 1;
     }
-    const MapData& map = loaded.value();
+    MapData map = std::move(loaded).value();
     auto layers = migrate_pmd1(map);
     if (!layers) {
         std::fprintf(stderr, "error: %s\n", layers.error().message.c_str());
         return layers.error().code == migrate_error::kInvalidSource ? 3 : 1;
     }
+    // PMD1 has no vegetation: the set gets the procedural densities of the map (E5-A7).
+    VegetationParams vp;
+    vp.shift = opt.vegetation_shift;
+    vp.seed = map.seed;
+    vp.threads = opt.gen.threads;
+    map.vegetation = generate_vegetation(map, vp);
+    layers.value().vegetation = map.vegetation;
     auto written = write_map_set(opt.migrate_out, layers.value());
     if (!written) {
         std::fprintf(stderr, "error: %s\n", written.error().message.c_str());
@@ -339,8 +442,8 @@ int migrate(const Options& opt) {
         std::fprintf(stderr, "ROUND TRIP FAILED: the migrated set does not load back to the original\n");
         return 3;
     }
-    std::printf("round trip   : OK (the set loads back to the original map)\n");
-    return 0;
+    std::printf("round trip   : OK (the set loads back to the original map with its vegetation)\n");
+    return vegetation_outputs(opt.vegetation_preview, back.value());
 }
 
 /// Writes the province graph (E16-T04, docs/dev/army-model.md section 5).
@@ -462,6 +565,9 @@ int import_geodata(const Options& opt) {
                 opt.zstd_level);
 
     auto expected = build_map_data(layers.physical, layers.provinces);
+    if (expected) {
+        expected.value().vegetation = layers.vegetation;
+    }
     ProvinceReadOptions ro;
     ro.threads = opt.gen.threads;
     t = std::chrono::steady_clock::now();
@@ -486,6 +592,12 @@ int import_geodata(const Options& opt) {
         }
     }
     print_stats(back.value());
+    if (!r.vegetation) {
+        std::printf("vegetation   : stage 1 has no vegetation.u8; procedural densities: --vegetation\n");
+    }
+    if (const int code = vegetation_outputs(opt.vegetation_preview, back.value()); code != 0) {
+        return code;
+    }
     if (!opt.preview.empty()) {
         if (!write_preview(back.value(), opt.preview)) {
             std::fprintf(stderr, "error: cannot write preview %s\n", opt.preview.c_str());
@@ -494,6 +606,62 @@ int import_geodata(const Options& opt) {
         std::printf("preview      : %s\n", opt.preview.c_str());
     }
     return 0;
+}
+
+/// Adds (or replaces) procedural vegetation densities in the physical file of a PMD2 set: every other
+/// chunk is copied byte for byte and the coast key is kept, so provinces.pmd stays valid (E5-A7). This
+/// is the migration of sets written before PMD2 minor 1.
+int add_vegetation(const Options& opt) {
+    const auto t = std::chrono::steady_clock::now();
+    if (is_pmd1_file(opt.vegetation)) {
+        std::fprintf(stderr, "error: %s is PMD1; run --migrate first\n", opt.vegetation.c_str());
+        return 2;
+    }
+    ProvinceReadOptions ro;
+    ro.threads = opt.gen.threads;
+    auto loaded = load_map(opt.vegetation, ro);
+    if (!loaded) {
+        std::fprintf(stderr, "error: %s\n", loaded.error().message.c_str());
+        return 1;
+    }
+    MapData map = std::move(loaded).value();
+    const std::filesystem::path physical_path =
+        std::filesystem::path(opt.vegetation).parent_path() / kPhysicalFileName;
+    auto bytes = pat::core::read_file_bytes(physical_path);
+    if (!bytes) {
+        std::fprintf(stderr, "error: cannot read %s\n", physical_path.string().c_str());
+        return 1;
+    }
+    VegetationParams vp;
+    vp.shift = opt.vegetation_shift;
+    vp.seed = opt.gen.seed;
+    vp.threads = opt.gen.threads;
+    NatureLayer nature;
+    nature.vegetation = generate_vegetation(map, vp);
+    Pmd2WriterOptions wo;
+    wo.zstd_level = opt.zstd_level;
+    wo.threads = opt.gen.threads;
+    auto attached = attach_nature(bytes.value(), nature, wo);
+    if (!attached) {
+        std::fprintf(stderr, "error: %s\n", attached.error().message.c_str());
+        return 1;
+    }
+    if (!pat::core::write_file_atomic(physical_path, std::span<const std::uint8_t>(attached.value()))) {
+        std::fprintf(stderr, "error: cannot write %s\n", physical_path.string().c_str());
+        return 1;
+    }
+    std::printf("vegetation   : %s rewritten in %.2f s (%.2f MiB)\n",
+                physical_path.string().c_str(),
+                seconds_since(t),
+                static_cast<double>(attached.value().size()) / (1024.0 * 1024.0));
+    map.vegetation = std::move(*nature.vegetation);
+    auto back = load_map(opt.vegetation, ro);
+    if (!back || !(back.value() == map)) {
+        std::fprintf(stderr, "ROUND TRIP FAILED: the set does not load back with the new vegetation\n");
+        return 3;
+    }
+    std::printf("round trip   : OK\n");
+    return vegetation_outputs(opt.vegetation_preview, back.value());
 }
 
 }  // namespace
@@ -510,6 +678,9 @@ int main(int argc, char** argv) {
     }
     if (!opt.import_in.empty()) {
         return import_geodata(opt);
+    }
+    if (!opt.vegetation.empty()) {
+        return add_vegetation(opt);
     }
 
     MapData map;
@@ -558,6 +729,11 @@ int main(int argc, char** argv) {
             return 1;
         }
         std::printf("preview      : %s\n", opt.preview.c_str());
+    }
+    if (!opt.info.empty()) {
+        if (const int code = vegetation_outputs(opt.vegetation_preview, map); code != 0) {
+            return code;
+        }
     }
     if (!opt.export_graph.empty()) {
         return export_graph(opt, map);

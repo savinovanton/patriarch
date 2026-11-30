@@ -402,7 +402,7 @@ Result<std::vector<std::uint8_t>, Error> Pmd2Writer::finish() const {
 
     core::ByteWriter head;
     head.bytes(kMagic);
-    head.u16(0);  // minor of the files this writer produces
+    head.u16(kPmd2KnownMinor);  // minor of the files this writer produces
     head.u16(static_cast<std::uint16_t>(kind_));
     head.u32(0);  // flags
     head.u32(width_);
