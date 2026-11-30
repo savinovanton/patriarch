@@ -105,6 +105,9 @@ void check_number(const EconomyNumber& value) {
         case EconomyUnit::Ppm:
             canonical = game::format_breakdown_value(loc, Unit::Ppm, value.value, false);
             break;
+        case EconomyUnit::Hundredths:
+            canonical = game::format_breakdown_value(loc, Unit::Hundredths, value.value, false);
+            break;
         case EconomyUnit::Count:
             canonical = std::to_string(value.value);
             break;
