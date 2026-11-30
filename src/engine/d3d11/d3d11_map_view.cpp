@@ -2,6 +2,7 @@
 
 #include "pat/core/log.hpp"
 #include "pat/engine/camera.hpp"
+#include "pat/engine/river_mesh.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/mapdata/map_validate.hpp"
 
@@ -47,7 +48,8 @@ struct FrameCB {
     float paint_info[4];   // x = painterly strength, y, z = wind direction (unit, x east, y south), w = focus
                            // distance
     float farm_info[4];    // x = farmland strips strength
-    float water_info[4];   // x = 1 when the water comes from the water texture (map with a water mask, #801)
+    float water_info[4];   // x = 1 when the water comes from the water texture (map with a water mask, #801),
+                           // y = rivers and ice strength (E5-A10)
 };
 static_assert(sizeof(FrameCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -159,6 +161,9 @@ public:
             return r;
         }
         if (auto r = create_mesh(); !r) {
+            return r;
+        }
+        if (auto r = create_rivers(); !r) {
             return r;
         }
         if (auto r = create_state(); !r) {
@@ -280,6 +285,7 @@ public:
         }
         cb.farm_info[0] = std::clamp(frame.style.farmland, 0.0f, 1.0f);
         cb.water_info[0] = water_srv_ ? 1.0f : 0.0f;
+        cb.water_info[1] = std::clamp(frame.style.rivers, 0.0f, 1.0f);
         {
             const bool known = shared_.target_size != nullptr;
             const float w = known ? static_cast<float>(std::max(shared_.target_size->w, 1)) : 1.0f;
@@ -325,6 +331,10 @@ public:
 
         ctx->DrawIndexedInstanced(index_count_, static_cast<UINT>(nodes_.size()), 0, 0, 0);
 
+        if (river_index_count_ > 0 && cb.water_info[1] > 0.0f) {
+            draw_rivers(ctx);
+        }
+
         if (frame.light.sky) {
             draw_sky(frame, ctx);
         }
@@ -362,7 +372,63 @@ private:
         ComPtr<ID3D11InputLayout> layout;
         ComPtr<ID3D11VertexShader> sky_vs;
         ComPtr<ID3D11PixelShader> sky_ps;
+        ComPtr<ID3D11VertexShader> river_vs;
+        ComPtr<ID3D11PixelShader> river_ps;
+        ComPtr<ID3D11InputLayout> river_layout;
     };
+
+    /// River ribbons (E5-A10) over the terrain just drawn: same constants and textures, alpha blended (soft
+    /// edges, thin far rivers fade instead of breaking up), depth tested but not written.
+    void draw_rivers(ID3D11DeviceContext* ctx) {
+        const UINT stride = sizeof(RiverVertex);
+        const UINT offset = 0;
+        ID3D11Buffer* vb = river_vb_.Get();
+        ctx->IASetInputLayout(shaders_.river_layout.Get());
+        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+        ctx->IASetIndexBuffer(river_ib_.Get(), DXGI_FORMAT_R32_UINT, 0);
+        ctx->VSSetShader(shaders_.river_vs.Get(), nullptr, 0);
+        ctx->PSSetShader(shaders_.river_ps.Get(), nullptr, 0);
+        const float blend_factor[4] = {0, 0, 0, 0};
+        ctx->OMSetBlendState(blend_alpha_.Get(), blend_factor, 0xFFFFFFFFu);
+        ctx->OMSetDepthStencilState(depth_test_only_.Get(), 0);
+        ctx->DrawIndexed(river_index_count_, 0, 0);
+        ctx->OMSetBlendState(nullptr, blend_factor, 0xFFFFFFFFu);
+        ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
+    }
+
+    [[nodiscard]] core::Result<void> create_rivers() {
+        const RiverMesh mesh = build_river_mesh(desc_.rivers);
+        desc_.rivers = {};  // not kept: the caller's storage may go away after the view is created
+        if (mesh.indices.empty()) {
+            return core::Result<void>::ok();
+        }
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = static_cast<UINT>(mesh.vertices.size() * sizeof(RiverVertex));
+        bd.Usage = D3D11_USAGE_IMMUTABLE;
+        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        D3D11_SUBRESOURCE_DATA init{};
+        init.pSysMem = mesh.vertices.data();
+        HRESULT hr = shared_.device->CreateBuffer(&bd, &init, &river_vb_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(58, "river vertex buffer creation failed", hr));
+        }
+        bd.ByteWidth = static_cast<UINT>(mesh.indices.size() * sizeof(std::uint32_t));
+        bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+        init.pSysMem = mesh.indices.data();
+        hr = shared_.device->CreateBuffer(&bd, &init, &river_ib_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(59, "river index buffer creation failed", hr));
+        }
+        river_index_count_ = static_cast<UINT>(mesh.indices.size());
+        PAT_LOG_INFO(kLogCat,
+                     "rivers: {} vertices, {} triangles ({:.1f} MiB)",
+                     mesh.vertices.size(),
+                     mesh.indices.size() / 3,
+                     static_cast<double>(mesh.vertices.size() * sizeof(RiverVertex) +
+                                         mesh.indices.size() * sizeof(std::uint32_t)) /
+                         (1024.0 * 1024.0));
+        return core::Result<void>::ok();
+    }
 
     /// The sky behind the map (E5-A5): one fullscreen triangle at the far plane, drawn after the terrain with
     /// the same depth test, so only the pixels the landscape left empty are shaded (the covered ones fail
@@ -619,6 +685,25 @@ private:
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(51, "depth state creation failed", hr));
         }
+        dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+        hr = shared_.device->CreateDepthStencilState(&dd, &depth_test_only_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(51, "depth state creation failed", hr));
+        }
+
+        D3D11_BLEND_DESC blend{};
+        blend.RenderTarget[0].BlendEnable = TRUE;
+        blend.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+        blend.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        blend.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+        blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
+        blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+        blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        hr = shared_.device->CreateBlendState(&blend, &blend_alpha_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(61, "river blend state creation failed", hr));
+        }
         return core::Result<void>::ok();
     }
 
@@ -669,6 +754,41 @@ private:
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(57, "sky pixel shader creation failed", hr));
         }
+        auto river_vs_blob = compile_hlsl(source.value(), kTerrainShaderFile, "vs_river", "vs_5_0");
+        if (!river_vs_blob) {
+            return core::Result<void>::err(river_vs_blob.error());
+        }
+        auto river_ps_blob = compile_hlsl(source.value(), kTerrainShaderFile, "ps_river", "ps_5_0");
+        if (!river_ps_blob) {
+            return core::Result<void>::err(river_ps_blob.error());
+        }
+        hr = shared_.device->CreateVertexShader(river_vs_blob.value()->GetBufferPointer(),
+                                                river_vs_blob.value()->GetBufferSize(),
+                                                nullptr,
+                                                &next.river_vs);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(62, "river vertex shader creation failed", hr));
+        }
+        hr = shared_.device->CreatePixelShader(river_ps_blob.value()->GetBufferPointer(),
+                                               river_ps_blob.value()->GetBufferSize(),
+                                               nullptr,
+                                               &next.river_ps);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(63, "river pixel shader creation failed", hr));
+        }
+        const D3D11_INPUT_ELEMENT_DESC river_elements[] = {
+            {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"TANGENT", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        };
+        hr = shared_.device->CreateInputLayout(river_elements,
+                                               3,
+                                               river_vs_blob.value()->GetBufferPointer(),
+                                               river_vs_blob.value()->GetBufferSize(),
+                                               &next.river_layout);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(64, "river input layout creation failed", hr));
+        }
         const D3D11_INPUT_ELEMENT_DESC elements[] = {
             {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
             {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
@@ -704,6 +824,11 @@ private:
     ComPtr<ID3D11SamplerState> sampler_;
     ComPtr<ID3D11RasterizerState> raster_;
     ComPtr<ID3D11DepthStencilState> depth_on_;
+    ComPtr<ID3D11DepthStencilState> depth_test_only_;  ///< Rivers: tested against the terrain, not written.
+    ComPtr<ID3D11BlendState> blend_alpha_;
+    ComPtr<ID3D11Buffer> river_vb_;
+    ComPtr<ID3D11Buffer> river_ib_;
+    UINT river_index_count_ = 0;
     ShaderSet shaders_;
 
     std::array<std::vector<std::uint32_t>, static_cast<std::size_t>(MapMode::Count)> palettes_;

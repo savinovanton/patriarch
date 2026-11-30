@@ -26,7 +26,7 @@ cbuffer FrameConstants : register(b0) {
     float4 season_info;   // x = autumn tint (0..1)
     float4 paint_info;    // x = painterly strength (0..1), y, z = wind direction (unit, x east, y south), w = focus distance
     float4 farm_info;     // x = farmland strips strength (0..1)
-    float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801)
+    float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801), y = rivers and ice (E5-A10)
 };
 
 cbuffer MaterialConstants : register(b1) {
@@ -520,6 +520,53 @@ float4 border_overlay(float own_distance, float selected_distance, float inner_d
     return layer;
 }
 
+// Bilinear water coverage around `texf` from the water mask (#801): one Gather of the 2x2 texels around the pixel,
+// 0.5 on the shore. `lake` is the share of lake water in it (0 = sea).
+float mask_cover(float2 texf, out float lake) {
+    const float2 f = texf - 0.5;
+    const float2 t = frac(f);
+    const float4 g = water_mask.GatherRed(linear_clamp, (floor(f) + 1.0) / map_info.xy);
+    // Gather order: texels (0, 1), (1, 1), (1, 0), (0, 0) of the 2x2 block.
+    const float4 weights = float4((1.0 - t.x) * t.y, t.x * t.y, t.x * (1.0 - t.y), (1.0 - t.x) * (1.0 - t.y));
+    const float4 is_water = step(0.25, g);
+    const float cover = dot(is_water, weights);
+    lake = dot(is_water * step(g, 0.75), weights) / max(cover, 1e-4);
+    return cover;
+}
+
+// Rivers and ice (E5-A10, docs/dev/map-art-direction.md section 13). Albedos before the light and the grading,
+// matched so that the winter style shows the concept's colours: open river water #6e7069 (steel grey, no blue)
+// and lake ice #9b9b95 (almost the colour of the snow). Summer water keeps a little green-blue.
+static const float3 kRiverWinter = float3(0.30, 0.33, 0.32);
+static const float3 kRiverSummer = float3(0.20, 0.32, 0.40);
+static const float3 kIce = float3(0.47, 0.51, 0.51);
+
+// Light of a flat open surface (river water, ice), as the terrain gets it with an upward normal.
+float3 flat_light(float shadow) {
+    const float3 sky_light = lerp(float3(0.40, 0.47, 0.58), float3(0.46, 0.47, 0.50), style_info.x);
+    return sky_light * 0.9 * ambient_mul.rgb + sun_color.rgb * (saturate(sun_dir.z) * shadow * 0.95);
+}
+
+// Ice under a thin snow: the wind-swept strokes of the snow, a few fine cracks near the camera.
+float3 ice_surface(float2 p, float footprint) {
+    float2 warp;
+    const float s = snow_strokes(p, 0.0, footprint, warp);
+    const float near = saturate(1.6 - footprint * 0.5);
+    const float crack = 1.0 - smoothstep(0.0, 0.015, abs(value_noise(p * 0.11 + 7.3) - 0.5));
+    return kIce * (1.0 + s * 0.22) * (1.0 - 0.07 * crack * near);
+}
+
+// Share of a lake pixel that is ice: while the winter factor rises the lakes freeze patch by patch, the shore
+// first, and thaw the same way back; in full winter they are frozen over. Seas stay open (the sea look of P3a).
+float lake_ice(float2 texf, float lake, float cover) {
+    const float winter = style_info.x * water_info.y;
+    if (winter <= 0.0 || lake <= 0.0) {
+        return 0.0;
+    }
+    const float patches = value_noise(texf * 0.03);
+    return lake * smoothstep(-0.01, 0.01, winter - 0.25 - 0.45 * patches + 0.3 * (1.0 - cover));
+}
+
 float4 ps_main(VsOut input) : SV_Target {
     const int2 size = int2(map_info.xy);
     const float2 texf = input.uv * map_info.xy;
@@ -534,14 +581,7 @@ float4 ps_main(VsOut input) : SV_Target {
     float lake = 0.0;   // share of lake water in the water around the pixel (0 = sea)
     float cover = 1.0;  // bilinear water coverage, 0.5 on the shore
     if (water_info.x > 0.5) {
-        const float2 f = texf - 0.5;
-        const float2 t = frac(f);
-        const float4 g = water_mask.GatherRed(linear_clamp, (floor(f) + 1.0) / map_info.xy);
-        // Gather order: texels (0, 1), (1, 1), (1, 0), (0, 0) of the 2x2 block.
-        const float4 weights = float4((1.0 - t.x) * t.y, t.x * t.y, t.x * (1.0 - t.y), (1.0 - t.x) * (1.0 - t.y));
-        const float4 is_water = step(0.25, g);
-        cover = dot(is_water, weights);
-        lake = dot(is_water * step(g, 0.75), weights) / max(cover, 1e-4);
+        cover = mask_cover(texf, lake);
         water = cover >= 0.5;
     } else {
         water = raw <= map_info.w;
@@ -554,6 +594,11 @@ float4 ps_main(VsOut input) : SV_Target {
         // A lake bed is flat at the mirror (no depth data): a fixed middle depth, foam only along the shore.
         const float lake_shore = saturate((1.0 - cover) * 2.0) * 0.6;
         color = water_color(input.world, lerp(sea_depth, 0.4, lake), lerp(sea_shore, lake_shore, lake));
+        const float ice = lake_ice(texf, lake, cover);
+        if (ice > 0.0) {
+            const float footprint = max(length(ddx(texf)), length(ddy(texf)));
+            color = lerp(color, ice_surface(texf, footprint) * flat_light(1.0), ice);
+        }
         return finish(color, input.world, input.pos.xy);
     }
 
@@ -709,6 +754,98 @@ float4 ps_main(VsOut input) : SV_Target {
         }
     }
     return finish(color, input.world, input.pos.xy);
+}
+
+// River ribbons (E5-A10). The strip of build_river_mesh (two vertices per point) is laid on the terrain here:
+// each vertex takes the height under it (the centre's, if the bank is lower), is moved out to the half width -
+// but at least about 0.6 px, so a far river stays a thin line that fades (alpha) instead of breaking up - plus
+// one pixel of margin for the soft edge, and is lifted towards the eye, because the coarse terrain levels far
+// away fill the valleys the rivers run in. The pixel shader draws open water, floes and ice, lit and graded like
+// the terrain, and leaves out lakes and the sea (the line runs on through them).
+struct RiverIn {
+    float2 pos : POSITION;     // centre, texels
+    float2 tangent : TANGENT;  // unit, downstream
+    float4 info : TEXCOORD0;   // x = half width (texels), y = distance from the source, z = side (-1, +1), w = seed
+};
+
+struct RiverOut {
+    float4 pos : SV_Position;
+    float3 ground : TEXCOORD0;  // the surface point before the lift
+    float4 strip : TEXCOORD1;   // x = signed distance from the centre (texels), y = drawn half width, z = true half width,
+                                // w = pixels per texel across the river
+    float2 flow : TEXCOORD2;    // x = distance from the source (texels), y = seed
+};
+
+float2 screen_px(float4 clip) {
+    return clip.xy / max(clip.w, 1e-4) * 0.5 * view_info.xy;
+}
+
+RiverOut vs_river(RiverIn v) {
+    const float2 n = float2(-v.tangent.y, v.tangent.x);
+    const float zc = surface_z(v.pos);
+    const float px = max(length(screen_px(mul(view_proj, float4(v.pos + n, zc, 1.0))) -
+                                screen_px(mul(view_proj, float4(v.pos, zc, 1.0)))), 1e-4);
+    const float drawn = max(v.info.x, 0.6 / px);
+    const float offset = v.info.z * (drawn + 1.0 / px);
+    const float2 xy = v.pos + n * offset;
+    const float3 ground = float3(xy, max(surface_z(xy), zc));
+    const float3 to_eye = eye_zoom.xyz - ground;
+    const float dist = length(to_eye);
+    const float3 lifted = ground + to_eye / max(dist, 1e-3) * (0.3 + 0.003 * dist);
+    RiverOut o;
+    o.pos = mul(view_proj, float4(lifted, 1.0));
+    o.ground = ground;
+    o.strip = float4(offset, drawn, v.info.x, px);
+    o.flow = v.info.yw;
+    return o;
+}
+
+float4 ps_river(RiverOut input) : SV_Target {
+    const float px = input.strip.w;
+    const float drawn = input.strip.y;
+    const float across = input.strip.x / drawn;  // -1 left bank .. 1 right bank (beyond: the soft edge)
+    const float u = saturate(abs(across));
+    float alpha = saturate((drawn - abs(input.strip.x)) * px + 0.5) * saturate(input.strip.z / drawn) * water_info.y;
+
+    // No ribbon over open water: the lakes on the river's way and the sea at its mouth.
+    const float2 texf = input.ground.xy;
+    float lake;
+    const float cover = water_info.x > 0.5
+                            ? mask_cover(texf, lake)
+                            : saturate((map_info.w - heights.SampleLevel(linear_clamp, texf / map_info.xy, 0)) * 4000.0 + 0.5);
+    alpha *= 1.0 - smoothstep(0.3, 0.6, cover);
+    if (alpha <= 0.002) {
+        discard;
+    }
+
+    const float footprint = 1.0 / px;  // texels per pixel
+    const float near = saturate(1.6 - footprint * 0.5);
+    const float winter = style_info.x;
+    const float along = input.flow.x;
+    const float seed = input.flow.y;
+
+    // Open water: steel grey in winter, a little green-blue in summer, darker over the deep middle and lighter
+    // over the shallows; near the camera faint streaks drift downstream.
+    float3 water = lerp(kRiverSummer, kRiverWinter, winter) * lerp(0.88, 1.10, u * u);
+    const float streak = value_noise(float2(along * 0.30 - select_info.w * 0.5, across * 2.2 + seed * 37.0));
+    water *= 1.0 + (streak - 0.5) * 0.14 * near;
+
+    // Ice. While the winter factor rises the floes gather along the banks (a ragged band growing towards the
+    // middle), then the river freezes over stretch by stretch; the thaw runs the same way back. A frozen
+    // river keeps a faint trace of its channel.
+    const float stretch = value_noise(float2(along * 0.012 + seed * 91.0, seed * 13.0));
+    const float frozen = smoothstep(-0.04, 0.04, winter - 0.55 - 0.3 * stretch);
+    const float band = smoothstep(0.05, 0.55, winter) * 0.7;
+    const float floes = value_noise(float2(along * 1.3, across * 2.0 + seed * 53.0));
+    const float shore = smoothstep(-0.04, 0.04, u - (1.0 - band) + (floes - 0.5) * 0.9 * band) * smoothstep(0.0, 0.1, band);
+    const float ice = max(frozen, shore);
+    float3 color = water;
+    if (ice > 0.0) {
+        const float3 ice_color = lerp(ice_surface(texf, footprint), water, 0.18 * (1.0 - u) * frozen);
+        color = lerp(water, ice_color, ice);
+    }
+    color *= flat_light(sun_shadow(float3(input.ground.xy, input.ground.z + 0.2)));
+    return float4(finish(color, input.ground, input.pos.xy).rgb, alpha);
 }
 
 // Sky behind the map (E5-A5, docs/dev/map-art-direction.md section 9): a fullscreen triangle drawn after the

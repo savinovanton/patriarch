@@ -7,6 +7,7 @@
 #include "pat/engine/sky.hpp"
 #include "pat/engine/terrain.hpp"
 #include "pat/mapdata/map_data.hpp"
+#include "pat/mapdata/nature_layer.hpp"
 
 #include <RmlUi/Core/RenderInterface.h>
 
@@ -64,6 +65,9 @@ struct MapViewDesc {
     /// World height of a full-scale height value as a fraction of the map width (vertical exaggeration).
     float relief_fraction = 0.03f;
     LodSettings lod;
+    /// Rivers drawn as ribbons (E5-A10): the RVEC of the map file or mapdata::trace_rivers. Read while the
+    /// view is created (the mesh is built then), not kept.
+    std::span<const mapdata::River> rivers;
 };
 
 /// Per-frame inputs of the map renderer.
@@ -127,6 +131,10 @@ struct MapStyle {
     /// on the plains, ploughed in strips along a hash of the patch or the contour lines; green and yellow in
     /// summer, stubble and ploughland in autumn, a faint ochre trace of the furrows under the snow.
     float farmland = 0.0f;
+    /// Rivers and ice (E5-A10), 0 = none .. 1 = full: river ribbons (steel-grey water, flow streaks near the
+    /// camera); with the winter factor ice floes along the banks, then rivers and lakes frozen over and fast
+    /// ice along northern coasts.
+    float rivers = 0.0f;
 };
 
 /// The reference look of the new design (winter terrain concept of board 01): everything on.
@@ -138,6 +146,7 @@ struct MapStyle {
     style.borders = true;
     style.painterly = 1.0f;
     style.farmland = 1.0f;
+    style.rivers = 1.0f;
     return style;
 }
 

@@ -15,6 +15,7 @@ add_library(patriarch_mapdata STATIC
     include/pat/mapdata/physical_layer.hpp
     include/pat/mapdata/pmd2_container.hpp
     include/pat/mapdata/province_layer.hpp
+    include/pat/mapdata/rivers.hpp
     map_format.cpp
     geo_projection.cpp
     map_gen.cpp
@@ -24,7 +25,8 @@ add_library(patriarch_mapdata STATIC
     nature_layer.cpp
     physical_layer.cpp
     pmd2_container.cpp
-    province_layer.cpp)
+    province_layer.cpp
+    rivers.cpp)
 add_library(patriarch::mapdata ALIAS patriarch_mapdata)
 
 target_include_directories(patriarch_mapdata PUBLIC

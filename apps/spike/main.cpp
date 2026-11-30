@@ -27,6 +27,7 @@
 #include "pat/engine/window.hpp"
 #include "pat/mapdata/map_format.hpp"
 #include "pat/mapdata/map_migrate.hpp"
+#include "pat/mapdata/rivers.hpp"
 #include "pat/game/credits_view.hpp"
 #include "pat/game/hud_view.hpp"
 #include "pat/game/map_overview.hpp"
@@ -136,7 +137,7 @@ struct Options {
     pat::engine::MapLighting golden_light;  // the golden hour preset with the explicit --sun/--shadows/--haze applied
     int lighting_mode = 0;                  // 0 = by style (golden with the winter look), 1 = default, 2 = golden hour
     bool sun_set = false, shadows_set = false, haze_set = false;  // explicit flags win over the golden-hour preset
-    pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style off|winter|auto  --grade X  --vignette X  --borders on|off  --painterly on|off|X  --wind DEG  --farmland on|off|X
+    pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style off|winter|auto  --grade X  --vignette X  --borders on|off  --painterly on|off|X  --wind DEG  --farmland on|off|X  --rivers on|off|X
     bool season_follows_date = true;  // palette and grading follow the date (E5-A4); off with --style off
     bool date_set = false;            // --date YYYY-MM-DD / --season NAME: a fixed date instead of the simulation's
     pat::sim::Date date_override;     // (screenshots; also drives the season badge and the sun's day of the year)
@@ -276,6 +277,9 @@ bool parse_options(int argc, char** argv, Options& out) {
         } else if (arg == "--painterly" && i + 1 < argc) {
             const std::string_view value = argv[++i];
             out.style.painterly = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+        } else if (arg == "--rivers" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            out.style.rivers = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
         } else if (arg == "--farmland" && i + 1 < argc) {
             const std::string_view value = argv[++i];
             out.style.farmland = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
@@ -355,7 +359,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event]\n");
             return false;
         }
@@ -592,7 +596,32 @@ int main(int argc, char** argv) {
 
     const float gpu_mb_before = renderer->gpu_memory_mb();
     const auto t_view = std::chrono::steady_clock::now();
-    auto view_result = renderer->create_map_view(map, {});
+    // Rivers (E5-A10): the RVEC of the map file; maps without one (procedural, PMD1, older imports) get rivers
+    // traced from their heights.
+    std::vector<mapdata::River> rivers;
+    {
+        const auto t_rivers = std::chrono::steady_clock::now();
+        if (!opt.map_file.empty()) {
+            auto read = mapdata::read_map_rivers(opt.map_file);
+            if (read) {
+                rivers = std::move(read).value();
+            } else {
+                PAT_LOG_WARN("spike", "rivers of the map file not read: {}", read.error().message);
+            }
+        }
+        const bool traced = rivers.empty();
+        if (traced) {
+            rivers = mapdata::trace_rivers(map);
+        }
+        PAT_LOG_INFO("spike",
+                     "rivers: {} ({}) in {:.0f} ms",
+                     rivers.size(),
+                     traced ? "traced from the heights" : "map file",
+                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_rivers).count());
+    }
+    MapViewDesc view_desc;
+    view_desc.rivers = rivers;
+    auto view_result = renderer->create_map_view(map, view_desc);
     if (!view_result) {
         PAT_LOG_ERROR("spike", "map view: {}", view_result.error().message);
         return 1;

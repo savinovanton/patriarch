@@ -6,6 +6,7 @@
 #include "pat/engine/renderer.hpp"
 #include "pat/game/season.hpp"
 #include "pat/mapdata/map_gen.hpp"
+#include "pat/mapdata/rivers.hpp"
 
 #include <doctest/doctest.h>
 
@@ -560,6 +561,47 @@ TEST_CASE("Map view: farmland strips - only up close, by strength and season, fa
     const std::uint64_t winter_change = total_difference(render(1.0f, 0.0f, 0.0f), render(1.0f, 0.0f, 1.0f));
     CHECK(winter_change > 0);
     CHECK(winter_change * 3 < full);
+}
+
+TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the frame, frozen in winter") {
+    MapFixture fx;
+    const std::vector<pat::mapdata::River> rivers = pat::mapdata::trace_rivers(fx.map);
+    REQUIRE_FALSE(rivers.empty());
+    pat::engine::MapViewDesc desc;
+    desc.rivers = rivers;
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    std::unique_ptr<pat::engine::IMapView> with_rivers = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    with_rivers->set_mode(pat::engine::MapMode::Terrain);
+    CHECK(pat::engine::winter_style_1703().rivers > 0.0f);  // the reference look has them
+    CHECK(pat::engine::MapStyle{}.rivers == 0.0f);
+
+    const auto render = [&fx](pat::engine::IMapView& view, float winter, float strength) {
+        pat::engine::MapFrame f = fx.frame();
+        f.style = pat::engine::seasonal_style(winter, 0.0f);
+        f.style.rivers = strength;
+        REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
+        view.draw(f);
+        auto px = fx.renderer->capture();
+        fx.renderer->end_frame();
+        return px;
+    };
+    fx.camera.set_distance(120.0f);
+    const auto plain = render(*fx.view, 0.0f, 1.0f);
+    CHECK(differing_pixels(plain, render(*with_rivers, 0.0f, 0.0f)) == 0);  // off: the frame is untouched
+    const auto summer = render(*with_rivers, 0.0f, 1.0f);
+    CHECK(differing_pixels(summer, render(*with_rivers, 0.0f, 1.0f)) == 0);  // stable
+    const std::size_t river_px = differing_pixels(plain, summer);
+    CHECK(river_px > 300);
+    CHECK(river_px < 640U * 360U / 5U);  // lines, not areas
+    CHECK(total_difference(plain, render(*with_rivers, 0.0f, 0.5f)) < total_difference(plain, summer));
+
+    // Winter ice is another colour than the open summer water, on the same ribbons.
+    const auto winter_plain = render(*fx.view, 1.0f, 1.0f);
+    const auto winter = render(*with_rivers, 1.0f, 1.0f);
+    CHECK(differing_pixels(winter_plain, winter) > 300);
+    CHECK(total_difference(winter_plain, winter) != total_difference(plain, summer));
 }
 
 TEST_CASE("Map view: painted borders - thin ink lines, soft gold contour and fill of the selected province") {

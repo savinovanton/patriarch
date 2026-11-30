@@ -1,0 +1,60 @@
+// River ribbons (E5-A10): the CPU strip that vs_river lays on the terrain.
+
+#include "pat/engine/river_mesh.hpp"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <vector>
+
+using namespace pat::engine;
+using pat::mapdata::River;
+using pat::mapdata::RiverPoint;
+
+TEST_CASE("build_river_mesh: a strip of two vertices per point, smoothed and split, widths by class") {
+    River r;
+    r.id = 1;
+    r.rank = 20;
+    r.key = "test";
+    // Three points, 16 texels apart, turning by 90 degrees; 1/16 pixel units.
+    r.points = {RiverPoint{0, 0, 10}, RiverPoint{16 * 16, 0, 20}, RiverPoint{16 * 16, 16 * 16, 20}};
+    const RiverMesh mesh = build_river_mesh(std::vector<River>{r});
+    REQUIRE(mesh.vertices.size() % 2 == 0);
+    const std::size_t points = mesh.vertices.size() / 2;
+    CHECK(points == 16);  // Chaikin: 4 points; the 12, 5.7 and 12 texel segments split into 6 + 3 + 6
+    CHECK(mesh.indices.size() == (points - 1) * 6);
+    for (const std::uint32_t i : mesh.indices) {
+        CHECK(i < mesh.vertices.size());
+    }
+
+    const RiverVertex& first = mesh.vertices.front();
+    const RiverVertex& last = mesh.vertices.back();
+    CHECK(first.x == doctest::Approx(0.0f));  // the ends stay
+    CHECK(first.y == doctest::Approx(0.0f));
+    CHECK(last.x == doctest::Approx(16.0f));
+    CHECK(last.y == doctest::Approx(16.0f));
+    CHECK(first.side == -1.0f);
+    CHECK(mesh.vertices[1].side == 1.0f);
+    CHECK(first.half_width == doctest::Approx(0.5f * river_width_texels(10)));
+    CHECK(last.half_width == doctest::Approx(0.5f * river_width_texels(20)));
+    CHECK(first.tx == doctest::Approx(1.0f));  // downstream tangent at the source ...
+    CHECK(last.ty == doctest::Approx(1.0f));   // ... and at the mouth
+    CHECK(first.along == 0.0f);
+    CHECK(last.along > 16.0f);  // the corner is cut, but the length stays close to 32
+    CHECK(last.along < 32.0f);
+
+    float previous = -1.0f;
+    for (std::size_t k = 0; k < points; ++k) {
+        const RiverVertex& v = mesh.vertices[2 * k];
+        CHECK(v.along >= previous);
+        CHECK(std::hypot(v.tx, v.ty) == doctest::Approx(1.0f));
+        if (k > 0) {
+            const RiverVertex& u = mesh.vertices[2 * (k - 1)];
+            CHECK(std::hypot(v.x - u.x, v.y - u.y) <= kRiverMaxSegment + 1e-4f);
+        }
+        previous = v.along;
+    }
+
+    CHECK(build_river_mesh({}).vertices.empty());
+    CHECK(river_width_texels(27) == doctest::Approx(3.0f));
+}
