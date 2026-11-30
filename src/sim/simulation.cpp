@@ -123,7 +123,8 @@ const TickReport& Simulation::tick() {
                                  config_.economy_rules.get(),
                                  config_.marriage_rules.get(),
                                  config_.succession_rules.get(),
-                                 config_.faith_policy.get()};
+                                 config_.faith_policy.get(),
+                                 config_.event_settings.get()};
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();

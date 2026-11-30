@@ -289,6 +289,20 @@ struct Writer {
         out.u8(c.group);
         out.i32(c.delta.raw());
     }
+    void operator()(const cmd::ChooseEventOption& c) const {
+        out.u32(c.instance);
+        out.u8(c.option);
+    }
+    void operator()(const cmd::DeferEvent& c) const { out.u32(c.instance); }
+    void operator()(const cmd::SetEventSettings& c) const {
+        // docs/dev/event-engine.md section 8.4: exactly `player_count` houses follow
+        out.u16(c.frequency_permille);
+        out.u8(c.anchors_enabled);
+        out.u8(c.player_count);
+        for (std::size_t i = 0; i < c.player_count && i < c.players.size(); ++i) {
+            out.u32(c.players[i].value());
+        }
+    }
 };
 
 // Reads the layout written by write_init; false for a value the type cannot hold.
@@ -772,6 +786,30 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.province = ProvinceId(in.u32());
             c.group = in.u8();
             c.delta = core::Fixed32::from_raw(in.i32());
+            out.payload = c;
+            break;
+        }
+        case CommandType::ChooseEventOption: {
+            cmd::ChooseEventOption c;
+            c.instance = in.u32();
+            c.option = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::DeferEvent:
+            out.payload = cmd::DeferEvent{in.u32()};
+            break;
+        case CommandType::SetEventSettings: {
+            cmd::SetEventSettings c;
+            c.frequency_permille = in.u16();
+            c.anchors_enabled = in.u8();
+            c.player_count = in.u8();
+            if (c.player_count > events::kMaxPlayers) {
+                return false;
+            }
+            for (std::size_t i = 0; i < c.player_count; ++i) {
+                c.players[i] = DynastyId(in.u32());
+            }
             out.payload = c;
             break;
         }

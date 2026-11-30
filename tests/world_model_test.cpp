@@ -901,6 +901,10 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::SetFeudLevel& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::MediateFeud& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::GiftToMember& /*c*/) { return false; }
+    // The queue of the player (E11-T12) has its own tests; the model has no events.
+    bool apply(DynastyId /*actor*/, const cmd::ChooseEventOption& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::DeferEvent& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SetEventSettings& /*c*/) { return false; }
     // Family commands have dedicated acceptance tests; this generator never emits them.
     template <class FamilyCommand>
         requires(std::is_same_v<FamilyCommand, cmd::SendMarriageEnvoy> ||

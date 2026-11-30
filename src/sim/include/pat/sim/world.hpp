@@ -958,6 +958,8 @@ public:
     // Rings: `seq` is assigned here; a full ring drops its oldest entry.
     [[nodiscard]] std::optional<std::uint32_t> append_event_history(events::HistoryEntry entry);
     [[nodiscard]] std::optional<std::uint32_t> append_event_journal(events::JournalEntry entry);
+    /// Replaces the journal entry with the same seq and recipient (the grouping of notifications, E11-T12).
+    bool update_event_journal(const events::JournalEntry& entry);
     /// Removes every row that names `scope` (flags, variables, cooldowns, chains, modifiers, timers);
     /// with `cancel_instances` also the Pending and Deferred queue rows rooted there, each leaving a
     /// HistoryOutcome::Cancelled entry. A Chosen row is never removed (it is applied first). Returns

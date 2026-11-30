@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/core/rng.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/events/catalog.hpp"
@@ -15,6 +16,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <vector>
@@ -39,7 +41,16 @@
 //   6. the clean-up: the rows of the dead, and on the monthly slot of each scope the expired flags,
 //   modifiers,
 //      cooldowns and the rows of extinct houses (sections 9.5, 11.3).
-// What a launch does next (the queue of the player, the choice, the effects of the option) is E11-T12.
+// What a launch does next (E11-T12, sections 10.1...10.3): an event without options resolves at once; a
+// hidden or silent one, or one whose recipient is not a player, gets an option chosen by `ai_chance`
+// (stream `events.ai`, one draw per decision) and resolves at once; a notification of a player resolves its
+// default option and writes the journal; a modal event of a player waits for the end of the pass, where the
+// queue takes it in the order (urgency, priority descending, launch) under the monthly limit of windows
+// (the excess is demoted to an AI choice, or deferred to the next month). To resolve is to run the effects
+// of the option and then `after`, committing each run like `immediate` (apply_state_ops and the commands),
+// and to record `Fired` with the option. Before all that, a pass first resolves the Chosen instances (the
+// answers of ChooseEventOption: the conditions of the option are checked again) and brings the deferred
+// ones back (the stage `events.resolve` of section 12.3).
 //
 // The index is a pure optimisation: Mode::FullScan walks every event and every action and produces exactly
 // the same candidates in the same order (the proof of "index = full scan", tests/event_dispatch_test.cpp).
@@ -80,11 +91,10 @@ inline constexpr std::uint16_t kSuccession = 55;
 inline constexpr std::uint16_t kSuccessionDispute = 56;
 }  // namespace action
 
-/// The house an event on this scope is addressed to: the house of a living person, the house itself, the
-/// owner of a province; none for the realm, a dead person or an unknown row.
+/// The house an event on this scope is addressed to: the house of a person (alive or archived: the house
+/// of the deceased answers its on_death), the house itself, the owner of a province; none for the realm
+/// or an unknown row.
 [[nodiscard]] DynastyId recipient_of(const World& world, Scope scope);
-/// Is the house one of the players of the meta record?
-[[nodiscard]] bool is_player(const Meta& meta, DynastyId who) noexcept;
 
 /// A subscription in the index: the event (index in EventSet::events) and the role of the action it runs on.
 struct Subscriber {
@@ -181,11 +191,52 @@ struct DispatchStats {
     std::uint32_t chained = 0;    // launches of an immediate `trigger_event`
     std::uint32_t chain_cut = 0;  // immediate starts cut at max_chain_depth
     std::uint32_t launches = 0;
+    std::uint32_t resolved = 0;    // options applied (with `after`), Chosen instances included
+    std::uint32_t ai_choices = 0;  // decisions of the chooser
+    std::uint32_t queued = 0;      // instances put into the queue of a player (Pending or Deferred)
+    std::uint32_t demoted = 0;     // modal events over the limit or the size of the queue
+    std::uint32_t cancelled = 0;   // no option available
     std::uint64_t wu = 0;
 
     [[nodiscard]] friend constexpr bool operator==(const DispatchStats&,
                                                    const DispatchStats&) noexcept = default;
 };
+
+/// The most options an event has (the compiler refuses more, EV109).
+inline constexpr std::size_t kMaxEventOptions = 4;
+
+/// One decision over the options of an event (section 10.3): which may be chosen and their weights.
+struct OptionChoice {
+    std::uint8_t count = 0;       // options of the event
+    std::uint8_t avail_mask = 0;  // bit i: option i is shown (show_if) and available (trigger)
+    /// max(0, ai_chance) in 1/256 of a unit (the default weight 10 when the option has none); 0 for an
+    /// option that is not available.
+    std::array<std::uint32_t, kMaxEventOptions> weight{};
+
+    [[nodiscard]] friend constexpr bool operator==(const OptionChoice&,
+                                                   const OptionChoice&) noexcept = default;
+};
+
+/// The weighted choice of section 10.3: exactly one draw `rng.bounded(sum)` per decision (a draw of
+/// `bounded(1)` when every weight is 0, and then the first available option wins). Returns kNoOption when
+/// no option is available (no draw then).
+[[nodiscard]] std::uint8_t choose_by_ai_chance(const OptionChoice& choice, core::Pcg32& rng);
+
+/// The point where the utility AI of E17 replaces the choice: it returns an available option of `choice`
+/// (anything else falls back to choose_by_ai_chance). It must be deterministic and draw only from `rng`
+/// (the stream `events.ai` of the event).
+using EventChooser = std::function<std::uint8_t(const World& world,
+                                                const EventDef& event,
+                                                Scope scope,
+                                                DynastyId recipient,
+                                                const OptionChoice& choice,
+                                                core::Pcg32& rng)>;
+
+/// The Pending instances of a house in the order of the queue (section 10.2): urgency (critical first),
+/// priority descending, instance ascending. The window shows the first.
+[[nodiscard]] std::vector<InstanceId> player_queue(const World& world, DynastyId recipient);
+/// Section 10.5: a Pending instance with the autopause bit waits for a player (derived, never saved).
+[[nodiscard]] bool autopause_pending(const World& world) noexcept;
 
 enum class DispatchMode : std::uint8_t {
     Indexed,   // the index of section 12.1 (the game)
@@ -201,6 +252,8 @@ struct DispatchConfig {
     std::vector<std::uint8_t> building_slots;
     /// The economy rules (`unrest_state` needs the thresholds); empty: `unrest_state` has no data.
     std::shared_ptr<const economy::EconomyRules> economy;
+    /// The choice of the AI (E17); empty: choose_by_ai_chance.
+    EventChooser chooser;
 
     /// What the evaluators of the catalog read (character_triggers.hpp).
     [[nodiscard]] TriggerEnv trigger_env(const World& world) const {
@@ -247,6 +300,10 @@ public:
     void gate(World& world);                                                         // stage 3
     void fire(World& world);                                                         // stages 4 and 5
     void finish(World& world);                                                       // cursors, owners
+    /// Stage -1 (`events.resolve`, before stage 0): the Chosen instances are resolved, in instance order,
+    /// after their option is checked again (a refused one waits again with a new mask); the deferred ones
+    /// whose day came are back in the queue (under the monthly limit when they were deferred by it).
+    void resolve_chosen(World& world);
 
     [[nodiscard]] const DispatchIndex& index() const noexcept { return index_; }
     [[nodiscard]] const EventSet& set() const noexcept { return *set_; }
@@ -285,10 +342,63 @@ private:
         SavedScopes saved{};
     };
 
+    /// A modal event of a player waiting for the queue at the end of the pass (section 10.2).
+    struct Presentation {
+        Launch launch;
+        DynastyId recipient;
+        std::uint32_t order = 0;  // launch order in the pass
+    };
+
+    /// Where one resolution starts (section 10.1).
+    struct Resolution {
+        Scope scope;
+        SavedSlots saved{};
+        std::uint8_t depth = 0;
+        std::uint8_t tick_depth = 0;
+        std::uint8_t option = kNoOption;
+        HistoryOutcome outcome = HistoryOutcome::Fired;  // Demoted for a window over the limit
+    };
+
     /// launch_now() and then the immediate starts it caused, breadth first.
     void launch_with_chains(World& world, const EventDef& def, const Launch& launch);
     void launch_now(World& world, const EventDef& def, Launch launch);
     void start_chain(World& world, const PendingChain& pending);
+    void drain_chains(World& world);
+
+    // ---- E11-T12 (player_queue.cpp) ----
+    /// Runs an effect program (`immediate`, an option, `after`) in Run mode.
+    [[nodiscard]] RunResult run_effect(
+        World& world, const EventDef& def, const Program& program, Scope scope, const SavedSlots& saved);
+    /// Commits a successful effect run: its state operations, its commands, its immediate starts.
+    void commit(
+        World& world, const EventDef& def, const RunResult& r, std::uint8_t depth, std::uint8_t tick_depth);
+    /// A rolled-back run: the history row and the rest of the event on the scope (section 11.2).
+    void
+    record_abort(World& world, const EventDef& def, Scope scope, std::uint16_t reason, std::uint8_t option);
+    /// After `immediate`: the AI, a notification, or the queue (section 10.1).
+    void route(World& world, const EventDef& def, const Launch& launch);
+    /// The options shown and available on the scope; with `weights`, their `ai_chance` too.
+    [[nodiscard]] OptionChoice
+    evaluate_options(World& world, const EventDef& def, Scope scope, const SavedSlots& saved, bool weights);
+    /// The chooser over `choice`; kNoOption when nothing is available.
+    [[nodiscard]] std::uint8_t ai_choose(
+        World& world, const EventDef& def, Scope scope, DynastyId recipient, const OptionChoice& choice);
+    /// AI choice and resolution; Cancelled without an available option. Returns the option (or kNoOption).
+    std::uint8_t ai_resolve(
+        World& world, const EventDef& def, const Launch& launch, DynastyId recipient, HistoryOutcome outcome);
+    /// The effects of the option, then `after`; the history row.
+    void resolve(World& world, const EventDef& def, const Resolution& resolution);
+    void journal(World& world,
+                 const EventDef& def,
+                 Scope scope,
+                 DynastyId recipient,
+                 JournalKind kind,
+                 std::uint8_t option);
+    /// The queue: the presentations of the pass in order, under the monthly limit.
+    void present(World& world);
+    /// The deferred instance comes back: Pending, or deferred again by the limit, or cancelled.
+    void bring_back(World& world, Instance row);
+    void cancel(World& world, const EventDef& def, Scope scope);
     [[nodiscard]] bool
     trigger_passes(World& world, const EventDef& def, Scope scope, const SavedSlots& saved);
     void prune(World& world);
@@ -310,6 +420,8 @@ private:
     std::vector<Launch> launches_;
     std::vector<Command> commands_;
     std::vector<PendingChain> chain_queue_;
+    std::vector<Presentation> presentations_;
+    std::uint32_t presentation_seq_ = 0;
     DispatchStats stats_;
     bool state_full_ = false;
     Clock clock_ = nullptr;

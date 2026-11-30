@@ -1,6 +1,7 @@
 #include "pat/sim/runner.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/events/dispatch.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -118,6 +119,9 @@ void SimulationRunner::publish(bool force) {
 
 void SimulationRunner::tick_once() {
     (void)simulation_.tick();
+    if (config_.pause_on_events && events::autopause_pending(simulation_.world())) {
+        speed_.store(Speed::Paused);
+    }
     {
         // Updating the counter under the mutex pairs with the waiters in wait_for_ticks().
         std::lock_guard lock(mutex_);

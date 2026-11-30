@@ -198,6 +198,7 @@ void Dispatcher::rebaseline(const World& world) {
 
 void Dispatcher::run(World& world, std::span<const LoggedCommand> applied, WorkBudget* budget) {
     begin(world);
+    resolve_chosen(world);
     fire_timers(world);
     collect_occurrences(world, applied);
     collect_candidates(world);
@@ -217,6 +218,8 @@ void Dispatcher::begin(World& world) {
     launches_.clear();
     commands_.clear();
     chain_queue_.clear();
+    presentations_.clear();
+    presentation_seq_ = 0;
     state_full_ = false;
     vm_ns_ = 0;
     if (!baselined_) {
@@ -721,7 +724,7 @@ saved_of(const EventDef& def, const Occurrence* occ, const OnActionEntry* action
 DynastyId recipient_of(const World& world, Scope scope) {
     switch (scope.kind) {
         case ScopeKind::Character:
-            return world.is_alive(CharacterId{scope.id}) ? world.characters().dynasty[scope.id] : DynastyId{};
+            return house_of(world, CharacterId{scope.id});  // the house of the deceased reads its on_death
         case ScopeKind::Dynasty:
             return DynastyId{scope.id};
         case ScopeKind::Province:
@@ -729,15 +732,6 @@ DynastyId recipient_of(const World& world, Scope scope) {
         default:
             return {};
     }
-}
-
-bool is_player(const Meta& meta, DynastyId who) noexcept {
-    for (std::size_t i = 0; i < meta.player_count && i < meta.players.size(); ++i) {
-        if (meta.players[i] == who) {
-            return true;
-        }
-    }
-    return false;
 }
 
 void Dispatcher::gate(World& world) {
@@ -859,12 +853,6 @@ void Dispatcher::gate(World& world) {
 
 void Dispatcher::launch_now(World& world, const EventDef& def, Launch launch) {
     const Date today = world.today();
-    const EventSettings& settings = set_->settings;
-    HistoryEntry history;
-    history.date = today;
-    history.event_key = def.key;
-    history.outcome = HistoryOutcome::Fired;
-    history.scope = launch.scope;
     const auto put = [&](Scope scope, EventKey key, Date until) {
         if (!world.set_event_cooldown(Cooldown{scope, key, until})) {
             state_full_ = true;
@@ -874,63 +862,16 @@ void Dispatcher::launch_now(World& world, const EventDef& def, Launch launch) {
     // `immediate` runs at the launch (section 10.1); its state operations are committed now, so the
     // timers, flags and immediate starts it makes are seen by the rest of the pass (section 7.6)
     if (def.immediate) {
-        const TriggerEnv env = config_.trigger_env(world);
-        WorldVmHost host(world, catalog_, env);
-        core::Pcg32& rng = world.rng().stream("events.run", def.key);
-        host.set_rng(&rng);
-        RunOptions options;
-        options.kind = Kind::Effect;
-        options.root = launch.scope;
-        options.saved = launch.saved;
-        options.max_instr = settings.max_effect_instr;
-        options.max_commands = settings.max_commands;
-        options.max_state_ops = settings.max_state_ops;
-        const RunResult r = vm_.run(*def.immediate, host, options);
-        ++stats_.vm_runs;
-        stats_.wu += r.wu;
+        const RunResult r = run_effect(world, def, *def.immediate, launch.scope, launch.saved);
         if (!r.ok) {
             // a rolled-back start: recorded, and the event rests on this scope (section 11.2)
-            ++stats_.vm_aborts;
-            history.outcome = HistoryOutcome::Aborted;
-            history.detail = static_cast<std::uint16_t>(r.reason);
-            if (!world.append_event_history(history)) {
-                state_full_ = true;
-            }
-            const std::int64_t rest = std::int64_t{settings.abort_disable_months} * settings.pulse_month_days;
-            if (rest > 0) {
-                put(launch.scope, def.key, today + static_cast<std::int32_t>(std::min(rest, kMaxStateDays)));
-            }
+            record_abort(world, def, launch.scope, static_cast<std::uint16_t>(r.reason), kNoOption);
             return;
         }
         launch.saved = r.saved;
-        StateOpContext context;
-        context.world = &world;
-        context.set = set_.get();
-        context.event = &def;
-        context.depth = launch.depth;
-        context.saved = launch.saved;
-        StateOpReport report;
-        apply_state_ops(context, r.state_ops, report);
-        if (report.state_full) {
-            state_full_ = true;
-        }
-        EffectEnv effects;
-        effects.triggers = config_.trigger_env(world);
-        effects.rng = &rng;
-        (void)effects_to_commands(effects, r.commands, commands_);
-        for (const ChainStart& start : report.chained) {
-            PendingChain pending;
-            pending.start = start;
-            pending.depth = static_cast<std::uint8_t>(std::min(launch.depth + 1, 255));
-            pending.tick_depth = static_cast<std::uint8_t>(std::min(launch.tick_depth + 1, 255));
-            pending.saved_count = pack_saved(def, launch.saved, pending.saved);
-            chain_queue_.push_back(pending);
-        }
+        commit(world, def, r, launch.depth, launch.tick_depth);
     }
 
-    if (!world.append_event_history(history)) {
-        state_full_ = true;
-    }
     if (!launch.from_timer && !launch.chained) {
         // the pause starts with the launch (section 11.2); `once` is written last so that it wins; a chain
         // (a timer, an immediate start) is a continuation and leaves the pauses alone (section 11.1)
@@ -949,10 +890,16 @@ void Dispatcher::launch_now(World& world, const EventDef& def, Launch launch) {
     }
     launches_.push_back(launch);
     ++stats_.launches;
+    // the AI, a notification or the queue of a player (E11-T12); `Fired` is written when it resolves
+    route(world, def, launch);
 }
 
 void Dispatcher::launch_with_chains(World& world, const EventDef& def, const Launch& launch) {
     launch_now(world, def, launch);
+    drain_chains(world);
+}
+
+void Dispatcher::drain_chains(World& world) {
     // breadth first: the queue grows while it is walked, every start is one level deeper than its parent
     for (std::size_t i = 0; i < chain_queue_.size(); ++i) {
         const PendingChain pending = chain_queue_[i];
@@ -1190,6 +1137,7 @@ void Dispatcher::fire(World& world) {
         launch.param = occ != nullptr ? occ->param : 0;
         launch_with_chains(world, def, launch);
     }
+    present(world);  // the windows of the players, in the order of the queue (E11-T12)
     if (state_full_) {
         HistoryEntry history;
         history.date = today;

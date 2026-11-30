@@ -469,6 +469,16 @@ std::optional<std::uint32_t> World::append_event_journal(events::JournalEntry en
     return append_ring(events_.journal, events::kJournalRingSize, events_.meta.next_journal_seq, entry);
 }
 
+bool World::update_event_journal(const events::JournalEntry& entry) {
+    const auto position = std::ranges::find(events_.journal, entry.seq, &events::JournalEntry::seq);
+    if (position == events_.journal.end() || position->recipient != entry.recipient ||
+        !journal_shape(entry)) {
+        return false;
+    }
+    *position = entry;
+    return true;
+}
+
 // ---- clean-up -------------------------------------------------------------------------------------------
 
 std::size_t World::clear_event_scope(Scope scope, bool cancel_instances) {

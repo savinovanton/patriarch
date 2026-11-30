@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <set>
 #include <string>
@@ -380,10 +381,18 @@ TEST_CASE("event state: on_game_start sets global flags and variables; modifiers
 
     r.sim.run_days(30);  // both have had their monthly slot
     const World& w = r.sim.world();
-    CHECK(outcomes(w, "t.mark", HistoryOutcome::Fired) == 2);
-    // the journal is the player's: one entry for house 0, none for house 1
-    REQUIRE(w.event_state().journal.size() == 1);
-    const JournalEntry& note = w.event_state().journal.front();
+    // the AI's house resolved its window at once; the player's waits in the queue (E11-T12: `Fired` is
+    // written when the option is applied)
+    CHECK(outcomes(w, "t.mark", HistoryOutcome::Fired) == 1);
+    CHECK(w.event_state().queue.size() == 1);
+    // the journal is the player's: one `notify` entry for house 0, none for house 1 (the other row is the
+    // notification of the imperial t.start)
+    std::vector<JournalEntry> notes;
+    std::ranges::copy_if(w.event_state().journal, std::back_inserter(notes), [](const JournalEntry& e) {
+        return e.key == event_key("marked");
+    });
+    REQUIRE(notes.size() == 1);
+    const JournalEntry& note = notes.front();
     CHECK(note.recipient == DynastyId(0));
     CHECK(note.key == event_key("marked"));
     CHECK(note.a == static_cast<std::int32_t>(marked.value()));

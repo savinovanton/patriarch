@@ -53,6 +53,7 @@ add_executable(patriarch_tests
     event_save_test.cpp
     event_state_test.cpp
     event_state_logic_test.cpp
+    event_player_queue_test.cpp
     court_state_test.cpp
     court_save_test.cpp
     court_eligibility_test.cpp
