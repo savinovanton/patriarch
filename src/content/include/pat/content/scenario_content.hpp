@@ -4,10 +4,18 @@
 #include "pat/data/content_loader.hpp"
 #include "pat/data/content_registry.hpp"
 #include "pat/data/content_source.hpp"
-#include "pat/sim/date.hpp"
+#include "pat/sim/command.hpp"
+#include "pat/sim/demography.hpp"
+#include "pat/sim/marriage_rules.hpp"
+#include "pat/sim/names.hpp"
+#include "pat/sim/succession_rules.hpp"
+#include "pat/sim/traits.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
+#include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -16,12 +24,54 @@
 
 namespace pat::content {
 
+struct ScenarioPersonLink {
+    std::string key;  // Fully qualified house.person key.
+    data::SourcePos pos;
+};
+
+struct ScenarioPerson {
+    std::string key;
+    data::SourcePos pos;
+    sim::Date born = sim::kNoDate;
+    sim::Sex sex = sim::Sex::Male;
+    std::string name;  // Empty means automatic.
+    std::string father_name;
+    std::optional<ScenarioPersonLink> father;
+    std::optional<ScenarioPersonLink> mother;
+    std::optional<ScenarioPersonLink> spouse;
+    std::optional<sim::Date> married;
+    data::SourcePos marriage_pos;
+    data::SourcePos heir_pos;
+    sim::Legitimacy status = sim::Legitimacy::Legitimate;
+    std::optional<std::array<core::Fixed32, sim::kSkillCount>> skills;
+    std::optional<std::array<std::uint16_t, sim::kTraitSlots>> traits;
+    sim::Education education;
+    bool head = false;
+    bool heir = false;
+    bool historical = false;
+};
+
 struct ScenarioHouse {
     std::string key;
     std::string dynasty;
     std::string file;
     data::SourcePos pos;
-    data::TypedBlock fields;  // Positioned input for the T05 people and T06 domain builders.
+    data::TypedBlock fields;  // Positioned input for T06 domain builders.
+    std::uint32_t root = 0;
+    std::string source;
+    core::StringId dynasty_name;
+    sim::SuccessionLaw succession_law = sim::SuccessionLaw::Majorat;
+    std::vector<ScenarioPerson> people;
+};
+
+struct ScenarioPeopleRules {
+    sim::NamePools names;
+    std::vector<core::StringId> name_ids;  // Indexed like names.given_names.
+    sim::TraitCatalog traits;
+    sim::DemographyRules demography = sim::kDefaultDemography;
+    sim::MarriageRules marriage = sim::MarriageRules::defaults();
+    std::vector<std::string> faith_by_house;  // Indexed in manifest house order.
+    sim::SuccessionRules succession = sim::SuccessionRules::defaults();
 };
 
 struct ScenarioGoalPreset {
@@ -57,13 +107,29 @@ struct ScenarioDefinition {
     std::vector<ScenarioDomainObject> domain_objects;  // Included domain objects, in manifest order.
     std::vector<std::pair<std::string, std::int64_t>> flags;
     std::vector<std::string> start_events;
+    std::optional<ScenarioPeopleRules> people_rules;
 };
 
 using ScenarioResult = core::Result<ScenarioDefinition, std::vector<data::LoadError>>;
 
-/// Loads the manifest and its included files with the shared content definitions. No World is built.
+/// Loads the manifest and included files. Checks the roster in a local World and returns typed data.
 [[nodiscard]] ScenarioResult load_scenario(const data::ContentSource& source, std::string_view id);
 [[nodiscard]] ScenarioResult load_scenario(const std::filesystem::path& root, std::string_view id);
+
+using ScenarioBuildLog = std::vector<sim::Command>;
+
+struct ScenarioPeopleSetup {
+    sim::World world;
+    std::map<std::string, sim::DynastyId, std::less<>> dynasties;  // By referenced dynasty definition.
+    std::map<std::string, sim::CharacterId, std::less<>> people;   // By fully qualified person key.
+    ScenarioBuildLog log;
+};
+
+using ScenarioPeopleResult = core::Result<ScenarioPeopleSetup, std::vector<data::LoadError>>;
+
+/// Builds the houses and their living people in a new dynasty-mode world. Requires a loaded
+/// non-legacy definition. A rejection discards the local world and its setup journal.
+[[nodiscard]] ScenarioPeopleResult build_people(const ScenarioDefinition& definition, std::uint64_t seed);
 
 /// Applies scenario loading to every manifest in the ordered roots for contentlint.
 [[nodiscard]] std::vector<data::LoadError> lint_scenarios(std::span<const data::ContentSource* const> roots,

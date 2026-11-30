@@ -30,6 +30,10 @@ void ErrorSink::fail(const data::ContentObject& object,
                                       data::Diagnostic{pos, code, std::move(message)}});
 }
 
+void ErrorSink::add(data::LoadError error) {
+    errors_.push_back(std::move(error));
+}
+
 void ErrorSink::fail_general(std::string message) {
     errors_.push_back(data::LoadError{
         0,

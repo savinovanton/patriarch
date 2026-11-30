@@ -162,8 +162,10 @@ private:
                         : Sex::Female;
         const bool father_alive = world.is_alive(father);
         auto& genetics_rng = world.rng().stream(kGeneticsStream);
-        child.skills = inherit_skills(people, mother, father_alive ? father : CharacterId(), genetics_rng);
-        child.traits = inherit_traits(people, mother, father_alive ? father : CharacterId(), genetics_rng);
+        child.skills =
+            inherit_skills(rules_, people, mother, father_alive ? father : CharacterId(), genetics_rng);
+        child.traits = inherit_traits(
+            traits_.get(), people, mother, father_alive ? father : CharacterId(), genetics_rng);
         if (names_) {
             auto& names_rng = world.rng().stream(kNamesStream);
             const std::size_t name_index =
@@ -188,72 +190,6 @@ private:
             // After the Birth, in the same batch: a death like any other (the contract of cmd::Die).
             context.emit({DynastyId{}, cmd::Die{mother, CauseOfDeath::Childbirth}});
         }
-    }
-
-    /// 0.3 x the average of the skills of the living parents, plus a spread (GDD 01 section 3.4). The
-    /// dead keep no skills (the archive resets them), so a father who died during the pregnancy does not
-    /// count. One draw per skill.
-    [[nodiscard]] std::array<Fixed32, kSkillCount> inherit_skills(const CharacterTable& people,
-                                                                  CharacterId mother,
-                                                                  CharacterId father,
-                                                                  core::Pcg32& rng) const {
-        std::array<Fixed32, kSkillCount> skills{};
-        const std::int64_t parents = father.valid() ? 2 : 1;
-        const std::int64_t spread_raw = static_cast<std::int64_t>(rules_.skill_spread) * Fixed32::one_raw;
-        for (std::size_t s = 0; s < kSkillCount; ++s) {
-            const std::uint32_t draw = rng.next_u32();
-            std::int64_t sum = people.skills[mother.index()][s].raw();
-            if (father.valid()) {
-                sum += people.skills[father.index()][s].raw();
-            }
-            const std::int64_t inherited = sum / parents * rules_.skill_inherit_permille / kPermilleOne;
-            // Uniform in [-spread, +spread) points, at the resolution of a Fixed32.
-            const std::int64_t spread =
-                static_cast<std::int64_t>(
-                    (static_cast<std::uint64_t>(draw) * static_cast<std::uint64_t>(2 * spread_raw)) >> 32) -
-                spread_raw;
-            skills[s] = std::clamp(
-                Fixed32::from_raw(static_cast<std::int32_t>(inherited + spread)), Fixed32::zero(), kSkillMax);
-        }
-        return skills;
-    }
-
-    /// Every heritable trait of the catalogue (inherit_chance > 0, ascending id) is passed on with the
-    /// chance of its definition for each parent who has it (two parents: 1 - (1 - c)^2), as long as the
-    /// set stays legal (slots, opposites, at most three congenital traits). One draw per heritable trait.
-    [[nodiscard]] std::array<std::uint16_t, kTraitSlots> inherit_traits(const CharacterTable& people,
-                                                                        CharacterId mother,
-                                                                        CharacterId father,
-                                                                        core::Pcg32& rng) const {
-        std::array<std::uint16_t, kTraitSlots> result{};
-        if (!traits_) {
-            return result;
-        }
-        std::size_t count = 0;
-        for (const TraitDef& def : traits_->definitions) {
-            if (def.inherit_chance <= Fixed32::zero()) {
-                continue;
-            }
-            const std::uint32_t draw = rng.next_u32();
-            const int carriers = (has_trait(people.traits[mother.index()], def.id) ? 1 : 0) +
-                                 (father.valid() && has_trait(people.traits[father.index()], def.id) ? 1 : 0);
-            if (carriers == 0 || count == kTraitSlots) {
-                continue;
-            }
-            const Fixed32 chance = carriers == 1 ? def.inherit_chance
-                                                 : def.inherit_chance + def.inherit_chance -
-                                                       def.inherit_chance * def.inherit_chance;
-            if ((draw >> 16) >= static_cast<std::uint32_t>(std::max(chance.raw(), 0))) {
-                continue;
-            }
-            auto trial = result;
-            trial[count] = def.id;
-            if (check_trait_set(*traits_, trial) == TraitStatus::Ok) {
-                result = trial;
-                ++count;
-            }
-        }
-        return sanitize_traits(result);
     }
 
     // ---- names ------------------------------------------------------------------------------------
@@ -310,6 +246,76 @@ private:
 };
 
 }  // namespace
+
+/// The configured share of the average skills of the living parents, plus a spread (GDD 01 section 3.4). The
+/// dead keep no skills (the archive resets them), so a father who died during the pregnancy does not
+/// count. One draw per skill.
+[[nodiscard]] std::array<Fixed32, kSkillCount> inherit_skills(const DemographyRules& rules,
+                                                              const CharacterTable& people,
+                                                              CharacterId mother,
+                                                              CharacterId father,
+                                                              core::Pcg32& rng) {
+    std::array<Fixed32, kSkillCount> skills{};
+    const auto parents =
+        static_cast<std::int64_t>(father.valid()) + static_cast<std::int64_t>(mother.valid());
+    const std::int64_t spread_raw = static_cast<std::int64_t>(rules.skill_spread) * Fixed32::one_raw;
+    for (std::size_t s = 0; s < kSkillCount; ++s) {
+        const std::uint32_t draw = rng.next_u32();
+        std::int64_t sum = mother.valid() ? people.skills[mother.index()][s].raw() : 0;
+        if (father.valid()) {
+            sum += people.skills[father.index()][s].raw();
+        }
+        const std::int64_t inherited =
+            parents == 0 ? 0 : sum / parents * rules.skill_inherit_permille / kPermilleOne;
+        // Uniform in [-spread, +spread) points, at the resolution of a Fixed32.
+        const std::int64_t spread =
+            static_cast<std::int64_t>(
+                (static_cast<std::uint64_t>(draw) * static_cast<std::uint64_t>(2 * spread_raw)) >> 32) -
+            spread_raw;
+        skills[s] = std::clamp(
+            Fixed32::from_raw(static_cast<std::int32_t>(inherited + spread)), Fixed32::zero(), kSkillMax);
+    }
+    return skills;
+}
+
+/// Every heritable trait of the catalogue (inherit_chance > 0, ascending id) is passed on with the
+/// chance of its definition for each parent who has it (two parents: 1 - (1 - c)^2), as long as the
+/// set stays legal (slots, opposites, at most three congenital traits). One draw per heritable trait.
+[[nodiscard]] std::array<std::uint16_t, kTraitSlots> inherit_traits(const TraitCatalog* traits,
+                                                                    const CharacterTable& people,
+                                                                    CharacterId mother,
+                                                                    CharacterId father,
+                                                                    core::Pcg32& rng) {
+    std::array<std::uint16_t, kTraitSlots> result{};
+    if (!traits) {
+        return result;
+    }
+    std::size_t count = 0;
+    for (const TraitDef& def : traits->definitions) {
+        if (def.inherit_chance <= Fixed32::zero()) {
+            continue;
+        }
+        const std::uint32_t draw = rng.next_u32();
+        const int carriers = (mother.valid() && has_trait(people.traits[mother.index()], def.id) ? 1 : 0) +
+                             (father.valid() && has_trait(people.traits[father.index()], def.id) ? 1 : 0);
+        if (carriers == 0 || count == kTraitSlots) {
+            continue;
+        }
+        const Fixed32 chance =
+            carriers == 1 ? def.inherit_chance
+                          : def.inherit_chance + def.inherit_chance - def.inherit_chance * def.inherit_chance;
+        if ((draw >> 16) >= static_cast<std::uint32_t>(std::max(chance.raw(), 0))) {
+            continue;
+        }
+        auto trial = result;
+        trial[count] = def.id;
+        if (check_trait_set(*traits, trial) == TraitStatus::Ok) {
+            result = trial;
+            ++count;
+        }
+    }
+    return sanitize_traits(result);
+}
 
 std::vector<core::StringId> intern_given_names(const NamePools& pools, core::StringInterner& interner) {
     std::vector<core::StringId> ids;

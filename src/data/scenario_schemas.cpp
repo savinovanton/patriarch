@@ -12,7 +12,7 @@ void add_scenario_schemas(SchemaSet& schemas) {
     ObjectSchema scenario{std::string(kScenarioKind)};
     scenario.intern_last().describe_kind(
         "Конверт сценария E30: состав родов, список файлов, доступные цели и провинции своего рода. "
-        "Загрузка определения не создаёт World; люди и стартовые команды относятся к T05/T06.");
+        "Родство, браки и главы проверяются при загрузке. Хозяйство и назначения относятся к T06.");
     scenario.required("name_key", Type::string());
     scenario.required("desc_key", Type::string());
     scenario.required("start_date", Type::date());
@@ -34,7 +34,7 @@ void add_scenario_schemas(SchemaSet& schemas) {
 
     ObjectSchema house{std::string(kScenarioHouseKind)};
     house.intern_last().describe_kind(
-        "Род сценария: ссылка на пул определений, стартовые шкалы и исходное описание людей (T05).");
+        "Род сценария: ссылка на определение династии, стартовые шкалы и живые люди.");
     house.required("dynasty", Type::reference("dynasty"));
     house.optional("honor", Type::integer(-1000, 10000));
     house.optional("prestige", Type::integer());
@@ -47,7 +47,9 @@ void add_scenario_schemas(SchemaSet& schemas) {
     ObjectSchema card("card");
     card.required("blurb_key", Type::string());
     house.optional("card", Type::block(std::move(card)));
-    house.optional("people", Type::rules());
+    house.optional("people", Type::rules())
+        .describe("Блок записей p \"ключ\" { ... }. Люди, связи, даты, имена и наследование описаны "
+                  "в docs/dev/game-start-model.md §4.3.");
     schemas.add(std::move(house));
 
     ObjectSchema goal{std::string(kScenarioGoalPresetKind)};

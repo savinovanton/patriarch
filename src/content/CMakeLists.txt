@@ -39,12 +39,13 @@ add_library(patriarch_content STATIC
     m1_hot_reload.cpp
     m1_scenario.cpp
     scenario_content.cpp
+    scenario_people.cpp
     marriage_content.cpp
     names_content.cpp
     province_bindings.cpp
     session_assembly.cpp
     traits_content.cpp)
-target_sources(patriarch_content PRIVATE typed_accessors.hpp event_compiler.hpp)
+target_sources(patriarch_content PRIVATE typed_accessors.hpp event_compiler.hpp scenario_people.hpp)
 add_library(patriarch::content ALIAS patriarch_content)
 
 target_include_directories(patriarch_content PUBLIC

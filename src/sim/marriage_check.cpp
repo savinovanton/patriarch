@@ -46,7 +46,8 @@ void append_person_denials(const World& world,
     const auto& eligibility = rules.eligibility;
     const auto index = person.index();
     const bool male = people.sex[index] == Sex::Male;
-    const int age = cached_age ? *cached_age : age_years(people.birth_date[index], world.today());
+    const auto date = options.wedding_date.value_or(world.today());
+    const int age = cached_age ? *cached_age : age_years(people.birth_date[index], date);
     if (options.as_betrothal) {
         if (age < eligibility.min_betrothal_age) {
             add(MarriageDenial::TooYoungToBetroth);
@@ -85,7 +86,7 @@ void append_person_denials(const World& world,
         }
         const auto mourning_days = male ? eligibility.mourning_days_male : eligibility.mourning_days_female;
         if (status->widowed_on != kNoDate &&
-            static_cast<std::int64_t>(world.today().days()) - status->widowed_on.days() < mourning_days) {
+            static_cast<std::int64_t>(date.days()) - status->widowed_on.days() < mourning_days) {
             add(MarriageDenial::Mourning);
         }
     }
