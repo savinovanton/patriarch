@@ -320,7 +320,7 @@ section_count × { u16 id (строго по возрастанию) | u16 versi
 | 4 `pregnancy` | T12 | беременности по матери: отец, зачатие, срок | 1 |
 | 5 `chronicle` | T16 | записи по родам, с ограничением объёма | 1 |
 | 6 `opinion` | T17 | мнения: держатель, цель, значение, причина, срок | 1 |
-| 8 `feud_pairs` | E7-T26 (выдан спецификацией E7-T25, [house-relations-model.md](../dev/house-relations-model.md) §16) | пары членов рода: уровни вражды, перемирие, кулдаун посредничества; часть хеша `ExtPart` 38 (блок 38…39 выдан E7-T25) | 1 |
+| 8 `feud_pairs` | E7-T26 (выдан спецификацией E7-T25, [house-relations-model.md](../dev/house-relations-model.md) §16; в коде с E7-T26, схема 15) | пары членов рода: уровни вражды, перемирие, кулдаун посредничества; часть хеша `ExtPart` 38 (блок 38…39 выдан E7-T25) | 1 |
 | 10 `influence` | E7-T38 (выдан спецификацией, [influence-model.md](../dev/influence-model.md) §17; объявляет E10-T02, сохраняет E10-T03 тем же подъёмом схемы; в коде с E10-T03, схема 14) | запас влияния по родам (8 Б на строку) и кольцо трат (64 записи); часть хеша `ExtPart` 40 (блок 40…41 выдан E7-T38) | 1 |
 | 9, 11…15 | резерв E7 | | |
 | 16…31 | E8 (подтверждено E8-T01: выпущены 16…23 `family_counters`, `negotiations`, `betrothals`, `marriages`, `person_status`, `succession`, `regency`, `dispute`; 24…31 резерв — [marriage-succession-model.md](../dev/marriage-succession-model.md) §13.1; части хеша `ExtPart` 8…14) | | |
@@ -456,7 +456,10 @@ section_count × { u16 id (строго по возрастанию) | u16 versi
 | 16 | `economy` — FNV от девяти под-хешей таблиц экономики (`World::economy_hash_parts()`); 0 и вне `total` при выключенной экономике | E9-T03 |
 | 17…23 | резерв E9 | |
 | 24…31 | E11: `event_flags_vars` 24, `event_timers_cooldowns` 25, `event_chains_modifiers` 26, `event_queue` 27, `event_history_journal` 28, `event_meta` 29, 30…31 резерв (E11-T01, [event-engine.md](../dev/event-engine.md) §9.2) | | |
-| 32…63 | остальные эпики блоками | | |
+| 32…37, 39 | E10: двор (E10-T03, [court-model.md](../dev/court-model.md) §13.2) | | |
+| 38 | `feud` | пары вражды раздела 8 по возрастанию `(lo, hi)`, 24 Б на строку как в файле; 0 и вне `total` без строк ([house-relations-model.md](../dev/house-relations-model.md) §16) | E7-T26 |
+| 40 | `influence` | запасы и кольцо раздела 10 ([influence-model.md](../dev/influence-model.md) §17) | E10-T03 |
+| 41…63 | остальные эпики блоками ([save-format.md](../dev/save-format.md) §5.3) | | |
 
 **Правило пустоты.** Часть, у которой нет содержимого (нет отличающихся от умолчания строк, нет записей), равна `0`; если хеш случайно вышел `0`, он заменяется на `1`. Хеш строится **по содержимому**, поэтому «строка с умолчаниями» и «нет строки» неразличимы — это одно и то же состояние (само существование строки покрывает часть `characters`).
 

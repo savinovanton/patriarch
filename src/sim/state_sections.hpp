@@ -12,10 +12,12 @@
 // Ids of the sections of the extension block of the world state (ADR-0006 D6) and the helpers that
 // the readers share. Internal to src/sim: the layout itself is documented at the top of world_io.cpp
 // (sections 1..7), world_family_io.cpp (sections 16..23), world_economy_io.cpp (sections 32..40),
-// world_events_io.cpp (sections 48..57) and world_court_io.cpp (sections 10 and 64..71).
+// world_events_io.cpp (sections 48..57), world_court_io.cpp (sections 10 and 64..71) and
+// world_feud_io.cpp (section 8).
 //
-// Ids are stable forever and are only ever added. Blocks: 1..15 E7 (10: influence, E10-T03), 16..31 E8
-// (E8 uses 16..23), 32..47 E9, 48..63 E11 (event tables, 48..57 used by E11-T03), 64..71 E10 (court).
+// Ids are stable forever and are only ever added. Blocks: 1..15 E7 (8: feuds, E7-T26; 10: influence,
+// E10-T03), 16..31 E8 (E8 uses 16..23), 32..47 E9, 48..63 E11 (event tables, 48..57 used by E11-T03), 64..71
+// E10 (court).
 
 namespace pat::sim::detail {
 
@@ -26,6 +28,8 @@ inline constexpr std::uint16_t kSectionPregnancy = 4;
 inline constexpr std::uint16_t kSectionChronicle = 5;
 inline constexpr std::uint16_t kSectionOpinion = 6;
 inline constexpr std::uint16_t kSectionStanding = 7;
+/// E7-T26 (schema >= 15): pairs of the feud table (house-relations-model.md section 16); omitted when empty.
+inline constexpr std::uint16_t kSectionFeudPairs = 8;
 /// E10-T03 (schema >= 14): influence balances and log (influence-model.md section 17); omitted when empty.
 inline constexpr std::uint16_t kSectionInfluence = 10;
 
@@ -81,7 +85,8 @@ inline constexpr std::uint16_t kSectionCourtOrders = 71;  ///< the ring of portf
 /// Reads `u32 count | count rows` into `rows`: the count is checked against `limit` and against what
 /// the rest of the section can hold (`min_row_bytes` per row) before any memory is reserved, and the keys
 /// of `projection` must strictly ascend. `read_row(in, row)` fills one row and returns false when the row is
-/// malformed. Shared by the sections of the family (E8-T03), the events (E11-T03) and the court (E10-T03).
+/// malformed. Shared by the sections of the family (E8-T03), the events (E11-T03), the court (E10-T03) and
+/// the feuds (E7-T26).
 template <class Rows, class Projection, class ReadRow>
 bool read_ordered_rows(core::ByteReader& in,
                        Rows& rows,

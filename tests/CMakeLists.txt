@@ -56,6 +56,8 @@ add_executable(patriarch_tests
     court_state_test.cpp
     court_save_test.cpp
     court_eligibility_test.cpp
+    feud_state_test.cpp
+    feud_save_test.cpp
     family_state_test.cpp
     family_save_test.cpp
     golden_test.cpp

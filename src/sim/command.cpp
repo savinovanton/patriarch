@@ -605,6 +605,17 @@ struct Validator {
         return accept();
     }
 
+    // E7-T26 declares the feud commands; their rules arrive with E7-T28 (SetFeudLevel) and E7-T31.
+    Result<void, CommandError> operator()(const cmd::SetFeudLevel& /*c*/) const {
+        return reject(Rejection::InvalidState, "feud levels are not simulated yet (E7-T28)");
+    }
+    Result<void, CommandError> operator()(const cmd::MediateFeud& /*c*/) const {
+        return reject(Rejection::InvalidState, "mediation is not available yet (E7-T31)");
+    }
+    Result<void, CommandError> operator()(const cmd::GiftToMember& /*c*/) const {
+        return reject(Rejection::InvalidState, "gifts to members are not available yet (E7-T31)");
+    }
+
     Result<void, CommandError> operator()(const cmd::AssignProvinceAdministrator& c) const {
         if (!world.economy_present()) {
             return reject(Rejection::InvalidState, "the world has no economy");
@@ -1060,6 +1071,10 @@ struct Applier {
     void operator()(const cmd::AdjustOpinion& c) const {
         (void)world.add_opinion(c.from, c.to, c.delta, c.reason);
     }
+    // Never reached: validation rejects the feud commands until their rules exist (E7-T28, E7-T31).
+    void operator()(const cmd::SetFeudLevel& /*c*/) const {}
+    void operator()(const cmd::MediateFeud& /*c*/) const {}
+    void operator()(const cmd::GiftToMember& /*c*/) const {}
     void operator()(const cmd::AdjustSkill& c) const {
         const auto skill = static_cast<Skill>(c.skill);
         world.set_character_skill(
@@ -1206,6 +1221,18 @@ struct CommandTag<cmd::RecordChronicle> {
 template <>
 struct CommandTag<cmd::AdjustOpinion> {
     static constexpr CommandType value = CommandType::AdjustOpinion;
+};
+template <>
+struct CommandTag<cmd::SetFeudLevel> {
+    static constexpr CommandType value = CommandType::SetFeudLevel;
+};
+template <>
+struct CommandTag<cmd::MediateFeud> {
+    static constexpr CommandType value = CommandType::MediateFeud;
+};
+template <>
+struct CommandTag<cmd::GiftToMember> {
+    static constexpr CommandType value = CommandType::GiftToMember;
 };
 template <>
 struct CommandTag<cmd::AdjustUnity> {
@@ -1414,6 +1441,12 @@ std::string_view to_string(CommandType type) noexcept {
             return "RecordChronicle";
         case CommandType::AdjustOpinion:
             return "AdjustOpinion";
+        case CommandType::SetFeudLevel:
+            return "SetFeudLevel";
+        case CommandType::MediateFeud:
+            return "MediateFeud";
+        case CommandType::GiftToMember:
+            return "GiftToMember";
         case CommandType::AssignProvinceAdministrator:
             return "AssignProvinceAdministrator";
         case CommandType::SetTaxPolicy:

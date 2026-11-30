@@ -309,8 +309,8 @@ TEST_CASE("court save: a world without a court writes nothing and hashes as befo
     CHECK(loaded.value().compute_hash() == hash);
     CHECK(loaded.value().court() == State{});
     CHECK(loaded.value().influence_state() == InfluenceState{});
-    CHECK(state_bytes(loaded.value()) == bytes);  // saved again: schema 14, nothing else changes
-    CHECK(World::kStateSchema == 14);
+    CHECK(state_bytes(loaded.value()) == bytes);  // saved again: the current schema, nothing else changes
+    CHECK(World::kStateSchema >= 14);
 }
 
 TEST_CASE("court save: every table round-trips with its hash and derived indexes") {
@@ -346,7 +346,7 @@ TEST_CASE("court save: every table round-trips with its hash and derived indexes
     const auto file = serialize_save(f.world);
     auto from_file = deserialize_save(file);
     REQUIRE(from_file.has_value());
-    CHECK(from_file.value().summary.state_schema == 14);
+    CHECK(from_file.value().summary.state_schema == World::kStateSchema);
     require_same_court(from_file.value().world, f.world);
     CHECK(serialize_save(from_file.value().world) == file);
 }
@@ -421,11 +421,12 @@ TEST_CASE("court save: the schema-13 fixture still loads with the same hash and 
         CHECK(hash.ext[part] == 0);
     }
     pat::test::require_valid(world);
-    // Saved again it is a schema-14 file with the same state; its round-trip is stable byte for byte.
+    // Saved again it is a file of the current schema with the same state; its round-trip is stable byte for
+    // byte.
     const auto saved = serialize_save(world);
     const auto again = deserialize_save(saved);
     REQUIRE(again.has_value());
-    CHECK(again.value().summary.state_schema == 14);
+    CHECK(again.value().summary.state_schema == World::kStateSchema);
     CHECK(again.value().world.compute_hash() == hash);
     CHECK(serialize_save(again.value().world) == saved);
 }
