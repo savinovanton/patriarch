@@ -180,16 +180,16 @@ public:
                 rules.name_ids.push_back(registry_.find(data::kGivenNameKind, name.id)->id);
             }
         } else {
-            for (auto& error : names.error()) {
-                errors_.add(std::move(error));
+            for (const auto& error : names.error()) {
+                errors_.add(error);
             }
         }
         const auto take_rules = [&](auto loaded, auto& target) {
             if (loaded) {
                 target = std::move(loaded).value();
             } else {
-                for (auto& error : loaded.error()) {
-                    errors_.add(std::move(error));
+                for (const auto& error : loaded.error()) {
+                    errors_.add(error);
                 }
             }
         };
@@ -946,8 +946,8 @@ void detail::read_scenario_people(const data::ContentRegistry& registry,
     if (definition.people_rules && errors.empty()) {
         auto built = build_people(definition, 0);
         if (!built) {
-            for (auto& error : built.error()) {
-                errors.add(std::move(error));
+            for (const auto& error : built.error()) {
+                errors.add(error);
             }
         }
     }
