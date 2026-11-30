@@ -22,6 +22,8 @@ ui::EconomyUnit snapshot_unit(sim::economy::Unit unit) {
             return ui::EconomyUnit::Permille;
         case Unit::Ppm:
             return ui::EconomyUnit::Ppm;
+        case Unit::Hundredths:
+            return ui::EconomyUnit::Hundredths;
     }
     return ui::EconomyUnit::Count;
 }
@@ -41,6 +43,8 @@ std::string value_text(const loc::Localizer& loc, ui::EconomyUnit unit, std::int
             return format_breakdown_value(loc, Unit::Permille, value, with_sign);
         case ui::EconomyUnit::Ppm:
             return format_breakdown_value(loc, Unit::Ppm, value, with_sign);
+        case ui::EconomyUnit::Hundredths:
+            return format_breakdown_value(loc, Unit::Hundredths, value, with_sign);
         case ui::EconomyUnit::Count:
             return (with_sign && value > 0 ? "+" : "") + std::to_string(value);
     }

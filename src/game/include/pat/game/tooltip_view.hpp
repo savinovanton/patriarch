@@ -21,7 +21,8 @@ namespace pat::game {
 format_money(const loc::Localizer& loc, std::int64_t kopecks, bool with_sign = false);
 
 /// A value of a Breakdown node in its unit: kopecks as money, people as "N чел.", points and pieces
-/// (Fixed32 raw) with one decimal, per-mille and ppm as percent. `with_sign` as in format_money.
+/// (Fixed32 raw) and hundredths with one decimal, per-mille and ppm as percent. `with_sign` as in
+/// format_money.
 [[nodiscard]] std::string format_breakdown_value(const loc::Localizer& loc,
                                                  sim::economy::Unit unit,
                                                  std::int64_t value,

@@ -41,6 +41,8 @@ TEST_CASE("tooltip view: every unit of a Breakdown node has a format") {
     CHECK(format_breakdown_value(loc, Unit::People, 12000, false).find("чел.") != std::string::npos);
     CHECK(format_breakdown_value(loc, Unit::Points, 65536 * 7 / 2, true) == "+3,5");
     CHECK(format_breakdown_value(loc, Unit::Points, -65536, true) == kMinus + "1,0");
+    CHECK(format_breakdown_value(loc, Unit::Hundredths, 372, true) == "+3,7");
+    CHECK(format_breakdown_value(loc, Unit::Hundredths, -5, true) == kMinus + "0,1");
     CHECK(format_breakdown_value(loc, Unit::Permille, 350, false) == "35,0 %");
     CHECK(format_breakdown_value(loc, Unit::Permille, -125, true) == kMinus + "12,5 %");
     CHECK(format_breakdown_value(loc, Unit::Ppm, 12000, true) == "+1,2 % в год");

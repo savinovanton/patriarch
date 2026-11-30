@@ -17,6 +17,7 @@
 #include "pat/data/diplomacy_schemas.hpp"
 #include "pat/data/event_schemas.hpp"
 #include "pat/data/graph_schemas.hpp"
+#include "pat/data/influence_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/religion_schemas.hpp"
 #include "pat/loc/localizer.hpp"
@@ -210,6 +211,7 @@ load_m1_scenario(const std::filesystem::path& root, const mapdata::MapData& map,
     // until their systems are installed in the scenario (E10-T20, court-model.md section 13.2; E12-T22).
     std::vector<std::string_view> excluded_kinds;
     excluded_kinds.push_back(data::kHonorRankKind);
+    excluded_kinds.push_back(data::kInfluenceRulesKind);
     for (const std::string_view kind : data::kCourtKinds) {
         excluded_kinds.push_back(kind);
     }

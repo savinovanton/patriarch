@@ -1,7 +1,9 @@
 #include "pat/core/rng.hpp"
+#include "pat/sim/court_rules.hpp"
 #include "pat/sim/economy/breakdown.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/economy/rules.hpp"
+#include "pat/sim/influence_rules.hpp"
 
 #include <doctest/doctest.h>
 
@@ -572,6 +574,8 @@ TEST_CASE("economy breakdown: the unit is inherited and building twice gives equ
 TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty localisation keys") {
     const std::size_t count = term_code_count();
     REQUIRE(count > 50);
+    namespace influence = pat::sim::influence_term;
+    const auto court = pat::sim::CourtRules::defaults();
     std::vector<std::string> keys;
     for (std::size_t i = 0; i < count; ++i) {
         const std::uint16_t code = term_code_at(i);
@@ -580,7 +584,17 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
         }
         const std::string key(term_key(code));
         CHECK_FALSE(key.empty());
-        CHECK(key.rfind("economy.", 0) == 0);
+        if (code >= influence::kOfficeFirst && code < influence::kOtherOffices) {
+            const auto* office =
+                court.find_office(static_cast<std::uint8_t>(code - influence::kOfficeFirst + 1));
+            REQUIRE(office != nullptr);
+            CHECK(key == office->name_key);
+        } else if ((code >= influence::kIncome && code <= influence::kBalanceFloor) ||
+                   (code >= influence::kCap && code <= influence::kCapOffices)) {
+            CHECK(key == "influence.term.code_" + std::to_string(code));
+        } else {
+            CHECK(key.starts_with("economy."));
+        }
         for (const std::string& seen : keys) {
             CHECK(seen != key);
         }

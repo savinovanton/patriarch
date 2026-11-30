@@ -10,6 +10,7 @@
 #include "pat/data/economy_schemas.hpp"
 #include "pat/data/event_schemas.hpp"
 #include "pat/data/graph_schemas.hpp"
+#include "pat/data/influence_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/marriage_schemas.hpp"
 #include "pat/data/names_schemas.hpp"
@@ -50,6 +51,8 @@ SchemaSet content_schemas() {
     add_ai_schemas(set);
     // E30-T04: the scenario loader selects manifest files explicitly.
     add_scenario_schemas(set);
+    // E7-T40: influence balance; simulation installation follows in E7-T45.
+    add_influence_schemas(set);
     return set;
 }
 

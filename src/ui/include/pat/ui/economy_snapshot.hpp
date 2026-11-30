@@ -10,7 +10,7 @@
 namespace pat::ui {
 
 /// Raw units of an economic value; Points/Pieces use Q16.16. No simulation types cross this boundary.
-enum class EconomyUnit : std::uint8_t { Kopecks, People, Points, Pieces, Permille, Ppm, Count };
+enum class EconomyUnit : std::uint8_t { Kopecks, People, Points, Pieces, Permille, Ppm, Count, Hundredths };
 
 struct EconomyNumber {
     std::int64_t value = 0;
