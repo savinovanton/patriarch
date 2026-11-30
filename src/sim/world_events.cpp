@@ -84,10 +84,6 @@ std::size_t erase_scope_rows(Rows& rows, Scope scope) {
 
 // ---- value checks -------------------------------------------------------------------------------------
 
-bool date_or_none(Date date) {
-    return date == kNoDate || is_sane_date(date);
-}
-
 bool saved_scopes_shape(const events::SavedScopes& saved, std::uint8_t count) {
     if (count > saved.size()) {
         return false;
@@ -204,7 +200,7 @@ bool World::set_event_meta(const events::Meta& meta) {
 // --------------------------------------------------------
 
 bool World::set_event_flag(Scope scope, events::EventKey key, Date expires) {
-    if (key == 0 || !event_scope_ok(scope, false) || !date_or_none(expires) ||
+    if (key == 0 || !event_scope_ok(scope, false) || !is_sane_date_or_none(expires) ||
         (expires != kNoDate && expires < today())) {
         return false;
     }
@@ -238,7 +234,7 @@ bool World::has_event_flag(Scope scope, events::EventKey key) const {
 
 bool World::set_event_modifier(const events::Modifier& row) {
     if (row.key == 0 || !event_scope_ok(row.scope, false) || !is_sane_date(row.added) ||
-        row.added > today() || !date_or_none(row.expires) ||
+        row.added > today() || !is_sane_date_or_none(row.expires) ||
         (row.expires != kNoDate && row.expires < row.added)) {
         return false;
     }
@@ -586,7 +582,7 @@ void World::check_event_invariants(std::vector<std::string>& bad) const {
     };
     for (const auto& row : events_.flags) {
         check_scope("event flag", row.scope, false);
-        if (row.key == 0 || !date_or_none(row.expires)) {
+        if (row.key == 0 || !is_sane_date_or_none(row.expires)) {
             fail("event flag row: bad key or date");
         }
     }
@@ -613,7 +609,7 @@ void World::check_event_invariants(std::vector<std::string>& bad) const {
     }
     for (const auto& row : events_.modifiers) {
         check_scope("event modifier", row.scope, false);
-        if (row.key == 0 || !is_sane_date(row.added) || !date_or_none(row.expires) ||
+        if (row.key == 0 || !is_sane_date(row.added) || !is_sane_date_or_none(row.expires) ||
             (row.expires != kNoDate && row.expires < row.added)) {
             fail("event modifier row: bad key or dates");
         }

@@ -8,8 +8,8 @@
 #include <optional>
 
 // Helpers for the sparse World tables that keep their rows in ascending key order (family tables,
-// E8-T02; event tables, E11-T02; court tables, E10-T02). Internal to src/sim. `projection` maps a row to its
-// key; the key must be totally ordered (an integer or a std::pair of them).
+// E8-T02; event tables, E11-T02; court tables, E10-T02; crisis tables, E12-T02). Internal to src/sim.
+// `projection` maps a row to its key; the key must be totally ordered (an integer or a std::pair of them).
 
 namespace pat::sim::detail {
 
@@ -45,12 +45,34 @@ bool erase_row(Rows& rows, const Key& key, Projection projection) {
     return true;
 }
 
+/// Inserts a value into a sorted vector of plain values (a derived index of pairs).
+template <class Values, class Value>
+void insert_sorted(Values& values, const Value& value) {
+    values.insert(std::ranges::lower_bound(values, value), value);
+}
+
+/// Erases one value equal to `value` from a sorted vector of plain values, if present.
+template <class Values, class Value>
+void erase_sorted(Values& values, const Value& value) {
+    const auto position = std::ranges::lower_bound(values, value);
+    if (position != values.end() && *position == value) {
+        values.erase(position);
+    }
+}
+
 /// True when the keys strictly ascend (ordered and without repeats).
 template <class Rows, class Projection>
 bool ordered_unique(const Rows& rows, Projection projection) {
     return std::adjacent_find(rows.begin(), rows.end(), [&](const auto& a, const auto& b) {
                return std::invoke(projection, a) >= std::invoke(projection, b);
            }) == rows.end();
+}
+
+/// True when the raw value of a one-byte enumeration lies in [first, last].
+template <class Enum>
+bool enum_in(Enum value, std::uint8_t first, std::uint8_t last) {
+    const auto raw = static_cast<std::uint8_t>(value);
+    return raw >= first && raw <= last;
 }
 
 /// The last value of a monotone u32 counter; a counter that reached it hands out nothing more.

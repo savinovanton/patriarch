@@ -10,6 +10,7 @@
 #include "pat/sim/calendar.hpp"
 #include "pat/sim/court/portfolio.hpp"
 #include "pat/sim/court/tables.hpp"
+#include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/date.hpp"
 #include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/economy/modifiers.hpp"
@@ -93,6 +94,11 @@ inline constexpr std::int32_t kSaneDateLimit = 1'000'000;
 
 [[nodiscard]] constexpr bool is_sane_date(Date d) noexcept {
     return d.days() >= -kSaneDateLimit && d.days() <= kSaneDateLimit;
+}
+
+/// An optional date of a table row: absent (kNoDate) or sane.
+[[nodiscard]] constexpr bool is_sane_date_or_none(Date d) noexcept {
+    return d == kNoDate || is_sane_date(d);
 }
 
 /// A planned death is either absent or lies between the birth and kMaxLifeSpanDays after it.
@@ -1052,6 +1058,69 @@ public:
     std::optional<std::int32_t>
     add_influence(DynastyId dynasty, std::int32_t delta_x100, InfluenceReason reason);
 
+    // ---- throne crisis tables (E12-T02, docs/dev/throne-crisis-model.md section 4; persistence: E12-T03) --
+    // Storage only, dynasty mode only, and the tables only while Realm::enabled. Every writer checks
+    // structure (bounds, known enumerations, sane dates, existing references, unique keys) and returns
+    // false or nullopt with nothing changed when it refuses; ids come from the counters of the Realm and
+    // are never reused. Rules (bounds of the balance, the stability formula) are checked by the commands
+    // of E12-T05 and later and by check_crisis_invariants. A death or an extinction changes nothing here:
+    // the system crisis.holders reacts to the state (section 6.3); a dead reference is allowed for a day.
+    [[nodiscard]] const crisis::State& crisis() const noexcept { return crisis_; }
+    /// Writes the Realm row except its id counters, which World keeps. Enabling needs an existing throne
+    /// and line house and either a living emperor of the throne house or an interregnum in phase 3.
+    /// Disabling (enabled = 0) needs every other field default and every table empty, and resets the
+    /// counters: the world is then the world without a crisis.
+    bool set_crisis_realm(const crisis::Realm& row);
+    /// Writes the suspicion of a dynasty; a row with value 0 and band 0 is removed.
+    bool set_crisis_suspicion(const crisis::Suspicion& row);
+    [[nodiscard]] const crisis::Suspicion* crisis_suspicion_row(DynastyId dynasty) const;
+    /// Suspicion of a dynasty in hundredths of a point; 0 without a row.
+    [[nodiscard]] std::int32_t crisis_suspicion_x100(DynastyId dynasty) const;
+    /// Inserts or replaces the claim of a living claimant (keyed by the claimant).
+    bool set_crisis_claim(const crisis::Claim& row);
+    bool remove_crisis_claim(CharacterId claimant);
+    [[nodiscard]] const crisis::Claim* find_crisis_claim(CharacterId claimant) const;
+    /// Claimants of a house, ascending id.
+    [[nodiscard]] std::vector<CharacterId> crisis_claims_of(DynastyId house) const;
+    /// Inserts or replaces the one support row of a house.
+    bool set_crisis_claim_support(const crisis::ClaimSupport& row);
+    bool remove_crisis_claim_support(DynastyId house);
+    [[nodiscard]] const crisis::ClaimSupport* find_crisis_claim_support(DynastyId house) const;
+    /// Starts a plot; `row.id` is ignored. The organizer is a living member of `row.organizer` outside any
+    /// plot, the house organizes no other plot; the plot starts Forming without a decision. The organizer
+    /// becomes the first member (role Organizer, joined on `row.created`, no contributions).
+    [[nodiscard]] std::optional<crisis::PlotId> add_crisis_plot(crisis::Plot row);
+    /// Replaces a plot of the same id; kind, organizer, organizer_char and created do not change.
+    bool update_crisis_plot(const crisis::Plot& row);
+    /// Ends a plot: the row and all its members leave the tables.
+    bool remove_crisis_plot(crisis::PlotId id);
+    [[nodiscard]] const crisis::Plot* find_crisis_plot(crisis::PlotId id) const;
+    /// Adds a member (role Member): a living member of `row.dynasty` outside any plot, below the bounds.
+    bool add_crisis_plot_member(const crisis::PlotMember& row);
+    /// Replaces the contributions of an existing member (the other fields do not change).
+    bool update_crisis_plot_member(const crisis::PlotMember& row);
+    /// Removes a member; the organizer leaves only with the plot (remove_crisis_plot).
+    bool remove_crisis_plot_member(crisis::PlotId plot, CharacterId character);
+    [[nodiscard]] const crisis::PlotMember* find_crisis_plot_member(crisis::PlotId plot,
+                                                                    CharacterId character) const;
+    /// Members of a plot, ascending character id.
+    [[nodiscard]] std::span<const crisis::PlotMember> crisis_plot_members(crisis::PlotId plot) const;
+    /// The plot a character belongs to; 0 when none.
+    [[nodiscard]] crisis::PlotId crisis_plot_of(CharacterId character) const;
+    /// Files a denunciation; `row.id` is ignored. Two distinct existing houses, no unresolved one of the
+    /// same pair, `resolve_on >= filed`, the plot 0 or an id handed out before.
+    [[nodiscard]] std::optional<crisis::DenunciationId> add_crisis_denunciation(crisis::Denunciation row);
+    bool remove_crisis_denunciation(crisis::DenunciationId id);
+    [[nodiscard]] const crisis::Denunciation* find_crisis_denunciation(crisis::DenunciationId id) const;
+    /// Inserts or replaces the stance of a house (Loyalist, Opportunist or Plotter in M1).
+    bool set_crisis_stance(const crisis::StanceRow& row);
+    bool remove_crisis_stance(DynastyId dynasty);
+    [[nodiscard]] const crisis::StanceRow* find_crisis_stance(DynastyId dynasty) const;
+    /// Appends an outcome to the ring; `row.seq` is assigned. At most one entry per plot.
+    [[nodiscard]] std::optional<crisis::CoupLogSeq> append_crisis_coup_log(crisis::CoupLogEntry row);
+    /// Rebuilds the derived crisis indexes from the tables (used after a load).
+    void rebuild_crisis_indexes();
+
     // ---- pregnancies (E7-T12) ----
     /// Pregnancies by ascending mother id. Dynasty mode only (empty otherwise).
     [[nodiscard]] std::span<const Pregnancy> pregnancies() const noexcept { return pregnancies_; }
@@ -1181,6 +1250,15 @@ private:
     [[nodiscard]] bool event_instance_ok(const events::Instance& row) const noexcept;
     void check_court_tables(std::vector<std::string>& bad) const;
     void check_influence_invariants(std::vector<std::string>& bad) const;
+    void check_crisis_tables(std::vector<std::string>& bad) const;
+    /// A character a table row refers to as a living person: alive, or dead not more than a day ago (the
+    /// daily systems react to a death on the next day; court D10, crisis section 6.3).
+    [[nodiscard]] bool living_or_just_dead(CharacterId id) const noexcept;
+    /// Shape and references of crisis rows (world_crisis.cpp), shared by the writers and the invariants.
+    [[nodiscard]] const char* crisis_realm_problem(const crisis::Realm& row) const;
+    [[nodiscard]] bool crisis_plot_ok(const crisis::Plot& row) const;
+    [[nodiscard]] bool crisis_member_ok(const crisis::PlotMember& row) const;
+    [[nodiscard]] bool crisis_tables_writable() const noexcept;
     /// Shape and references of a row a court writer is given (world_court.cpp).
     [[nodiscard]] bool court_vacancy_ok(const court::Vacancy& row) const;
     [[nodiscard]] bool court_servant_ok(const court::Servant& row) const;
@@ -1287,6 +1365,8 @@ private:
     court::State court_;                             // E10-T02: sparse court tables, empty without a court
     court::Indexes court_index_;                     // E10-T02: derived, never saved, hashed or compared
     InfluenceState influence_;                       // E10-T02: influence balances and log (influence-model)
+    crisis::State crisis_;                           // E12-T02: Realm and sparse crisis tables
+    crisis::Indexes crisis_index_;                   // E12-T02: derived, never saved, hashed or compared
     std::vector<FeudRow> feuds_;                     // E7-T26: pairs of members, ascending (lo, hi)
     economy::EconomyState economy_;                  // E9-T02: empty unless enable_economy() was called
     economy::ModifierCache modifier_cache_;          // E9-T17: derived, never saved, hashed or compared

@@ -74,6 +74,8 @@ add_library(patriarch_sim STATIC
     include/pat/sim/court/invariants.hpp
     include/pat/sim/court/portfolio.hpp
     include/pat/sim/court/tables.hpp
+    include/pat/sim/crisis/invariants.hpp
+    include/pat/sim/crisis/tables.hpp
     include/pat/sim/influence.hpp
     include/pat/sim/court_text.hpp
     include/pat/sim/crisis_rules.hpp
@@ -196,6 +198,8 @@ add_library(patriarch_sim STATIC
     world_court_io.cpp
     world_court.cpp
     court_invariants.cpp
+    world_crisis.cpp
+    crisis_invariants.cpp
     court_eligibility.cpp
     world_family.cpp
     world_family_io.cpp
