@@ -1,11 +1,20 @@
 #pragma once
 
+#include "pat/sim/family/tables.hpp"
+
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 namespace pat::sim {
 
 enum class FemaleSuccession : std::uint8_t { Never, IfNoAdultMale, Always };
+
+struct RegentTraitRisk {
+    std::string_view trait;
+    std::int32_t permille = 0;
+    [[nodiscard]] bool operator==(const RegentTraitRisk&) const = default;
+};
 
 /// Content, not World state. Defaults follow marriage-succession-model sections 8.5 and 17.3;
 /// E8-T19 loads the same fields from data. Weights are per-mille, scores are whole points.
@@ -57,6 +66,27 @@ struct SuccessionRules {
     std::int32_t dispute_loser_opinion = 20;
     std::int32_t dispute_loser_loyalty = 10;
     std::uint16_t imperial_intervention_permille = 0;
+
+    std::array<family::RegencyKind, 5> regent_priority{family::RegencyKind::Mother,
+                                                       family::RegencyKind::Guardian,
+                                                       family::RegencyKind::Uncle,
+                                                       family::RegencyKind::Council,
+                                                       family::RegencyKind::Imperial};
+    std::int32_t regency_base_permille = 15;
+    std::int32_t regency_divisor = 2500;
+    std::int32_t regency_unity_weight = 2;
+    std::uint16_t regency_cap = 600;
+    std::array<RegentTraitRisk, 2> regency_trait_risk{{{"ambitious", 40}, {"loyal", -30}}};
+    std::int32_t usurpation_unity = 15;
+    std::int32_t usurpation_honor = 20;
+    std::int32_t usurpation_opinion = 30;
+    std::int32_t dismiss_support_threshold = 60;
+    std::uint16_t dismiss_risk_threshold = 100;
+    std::int32_t dismiss_opinion_weight_permille = 500;
+    std::int32_t dismiss_loyalty_weight_permille = 100;
+    std::int32_t dismiss_unity = 5;
+    std::int32_t dismiss_honor = 10;
+    std::int32_t dismiss_opinion = 30;
 
     [[nodiscard]] static SuccessionRules defaults() noexcept { return {}; }
     [[nodiscard]] bool operator==(const SuccessionRules&) const = default;

@@ -248,10 +248,20 @@ TEST_CASE("education progress: a point a month, faster with a tutor, capped, onl
     const CharacterId taught = person(world, Date::from_ymd(1704, 6, 1), house);  // 7
     const CharacterId infant = person(world, Date::from_ymd(1709, 6, 1), house);  // 2
     const CharacterId tutor = person(world, Date::from_ymd(1670, 1, 1), house);
+    const CharacterId ward = person(world, Date::from_ymd(1704, 6, 1), house);
     world.set_character_skill(tutor, Skill::Learning, points(10));
     REQUIRE(world.set_character_education(alone, Education{kLearning, {}, 0}));
     REQUIRE(world.set_character_education(taught, Education{kLearning, tutor, 0}));
     REQUIRE(world.set_character_education(infant, Education{kLearning, {}, 0}));
+    REQUIRE(world.set_character_education(ward, Education{kLearning, {}, 0}));
+    REQUIRE(world.set_dynasty_head(house, ward));
+    family::Regency regency;
+    regency.dynasty = house;
+    regency.ward = ward;
+    regency.regent = tutor;
+    regency.kind = family::RegencyKind::Council;
+    regency.started = world.today();
+    REQUIRE(world.set_family_regency(regency));
 
     Simulation sim = make_sim(std::move(world), {house});  // a player house: no automatic choice
     run_days(sim, 120);                                    // four monthly slots at least
@@ -262,6 +272,9 @@ TEST_CASE("education progress: a point a month, faster with a tutor, capped, onl
     CHECK(table.education_level[taught.index()] <= 15);
     CHECK(table.education_level[taught.index()] > table.education_level[alone.index()]);
     CHECK(table.education_level[infant.index()] == 0);  // under 7 nothing yet
+    CHECK(table.education_level[ward.index()] >= 9);
+    CHECK(table.education_level[ward.index()] <= 15);
+    CHECK_FALSE(table.education_tutor[ward.index()].valid());
 
     run_days(sim, 365 * 4);
     CHECK(sim.world().characters().education_level[taught.index()] == kMaxEducationLevel);

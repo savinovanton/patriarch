@@ -5,6 +5,7 @@
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/succession_disputes.hpp"
+#include "pat/sim/succession_regency.hpp"
 
 #include <doctest/doctest.h>
 
@@ -35,9 +36,13 @@ struct Family {
         dynasty = world.create_dynasty(pat::core::StringId(1));
     }
 
-    CharacterId person(int age, Sex sex = Sex::Male, CharacterId father = {}, CharacterId mother = {}) {
+    CharacterId person(int age,
+                       Sex sex = Sex::Male,
+                       CharacterId father = {},
+                       CharacterId mother = {},
+                       DynastyId house = {}) {
         CharacterInit init;
-        init.dynasty = dynasty;
+        init.dynasty = house.valid() ? house : dynasty;
         init.birth_date = Date::from_ymd(kStart.year() - age, 1, 1);
         init.sex = sex;
         init.father = father;
@@ -504,6 +509,259 @@ TEST_CASE("succession runtime: signed weights are shifted uniformly and a depart
     CHECK(sim.world().dynasties().head[f.dynasty.index()] == winner);
     CHECK(sim.world().get_opinion(departed, winner) == pat::core::Fixed32{});
     CHECK(sim.world().check_invariants().empty());
+}
+
+TEST_CASE("regency: accession chooses a widow, guardian, eldest paternal uncle, council or crown") {
+    Family f;
+    const auto foreign_house = f.world.create_dynasty(pat::core::StringId(2));
+    const auto grandfather = f.person(70);
+    const auto predecessor = f.person(45, Sex::Male, grandfather);
+    const auto widow = f.person(40, Sex::Female, {}, {}, foreign_house);
+    const auto elder_uncle = f.person(42, Sex::Male, grandfather);
+    const auto younger_uncle = f.person(38, Sex::Male, grandfather);
+    const auto guardian = f.person(35);
+    const auto council = f.person(34);
+    const auto ward = f.person(10, Sex::Male, predecessor, widow);
+    REQUIRE(f.world.marry(predecessor, widow));
+    REQUIRE(f.world.set_dynasty_head(f.dynasty, predecessor));
+    REQUIRE(f.world.set_family_succession({f.dynasty, {}, guardian}));
+    f.rules.unpopular_dispute_enabled = false;
+
+    auto expected = widow;
+    auto kind = family::RegencyKind::Mother;
+    SUBCASE("the widow keeps her birth house") {}
+    SUBCASE("a former spouse is ineligible and the testamentary guardian takes office") {
+        REQUIRE(f.world.end_marriage(predecessor));
+        expected = guardian;
+        kind = family::RegencyKind::Guardian;
+    }
+    SUBCASE("a dead guardian yields to the older paternal uncle") {
+        f.retire(widow);
+        f.retire(guardian);
+        expected = elder_uncle;
+        kind = family::RegencyKind::Uncle;
+    }
+    SUBCASE("council chooses the highest existing council score") {
+        f.retire(widow);
+        f.retire(guardian);
+        f.retire(elder_uncle);
+        f.retire(younger_uncle);
+        f.rules = neutral_council_rules();
+        f.skill_points(council, 15);
+        expected = council;
+        kind = family::RegencyKind::Council;
+    }
+    SUBCASE("without adults the crown leaves the ward as the acting head") {
+        f.retire(widow);
+        f.retire(guardian);
+        f.retire(elder_uncle);
+        f.retire(younger_uncle);
+        f.retire(council);
+        f.retire(grandfather);
+        expected = {};
+        kind = family::RegencyKind::Imperial;
+    }
+
+    Simulation sim(f.world);
+    install_succession_systems(sim, std::make_shared<const SuccessionRules>(f.rules));
+    REQUIRE(sim.submit(die(predecessor)));
+    (void)sim.tick();
+    CHECK(sim.world().dynasties().head[f.dynasty.index()] == ward);
+    const auto* row = sim.world().family_regency(f.dynasty);
+    REQUIRE(row != nullptr);
+    CHECK(row->ward == ward);
+    CHECK(row->regent == expected);
+    CHECK(row->kind == kind);
+    CHECK(row->started == sim.world().today());
+    CHECK(family_acting_head(sim.world(), f.dynasty) == (expected.valid() ? expected : ward));
+    CHECK(sim.world().characters().dynasty[widow.index()] == foreign_house);
+    CHECK(sim.command_log().entries().back().command.payload ==
+          CommandPayload{cmd::AssignRegent{f.dynasty, ward, expected, kind}});
+    CHECK(sim.world().check_invariants().empty());
+}
+
+TEST_CASE("regency: unauthorized dismissal fails and replacements never restore dismissed regents") {
+    using pat::core::Fixed32;
+    Family f;
+    const auto ward = f.person(10);
+    const auto regent = f.person(60);
+    const auto replacement = f.person(40);
+    const auto last = f.person(20);
+    const auto foreign_house = f.world.create_dynasty(pat::core::StringId(2));
+    REQUIRE(f.world.set_dynasty_head(f.dynasty, ward));
+    family::Regency row;
+    row.dynasty = f.dynasty;
+    row.ward = ward;
+    row.regent = regent;
+    row.kind = family::RegencyKind::Council;
+    row.started = kStart;
+    REQUIRE(f.world.set_family_regency(row));
+    f.rules.dismiss_support_threshold = 0;
+    auto rules = std::make_shared<const SuccessionRules>(f.rules);
+    Simulation sim(f.world);
+    install_succession_systems(sim, rules);
+
+    const cmd::DismissRegent dismiss{f.dynasty};
+    REQUIRE(sim.submit({foreign_house, dismiss}));
+    REQUIRE(sim.submit({{}, dismiss}));
+    CHECK(sim.tick().external_commands.rejected == 2);
+    CHECK(family_acting_head(sim.world(), f.dynasty) == regent);
+    REQUIRE(sim.submit({f.dynasty, dismiss}));
+    CHECK(sim.tick().external_commands.applied == 1);
+    CHECK(family_acting_head(sim.world(), f.dynasty) == replacement);
+    CHECK(sim.world().get_opinion(regent, ward) == Fixed32::from_int(-f.rules.dismiss_opinion));
+    CHECK(sim.world().dynasties().honor[f.dynasty.index()] ==
+          f.world.dynasties().honor[f.dynasty.index()] - f.rules.dismiss_honor);
+    REQUIRE(sim.submit({f.dynasty, dismiss}));
+    (void)sim.tick();
+    CHECK(family_acting_head(sim.world(), f.dynasty) == last);
+    REQUIRE(sim.submit(die(last)));
+    (void)sim.tick();
+    REQUIRE(sim.world().family_regency(f.dynasty) != nullptr);
+    CHECK(sim.world().family_regency(f.dynasty)->kind == family::RegencyKind::Imperial);
+    CHECK(family_acting_head(sim.world(), f.dynasty) == ward);
+    CHECK(sim.world().check_invariants().empty());
+}
+
+TEST_CASE("regency: dispute uses a minor caretaker until majority without transferring the title") {
+    Family f;
+    const auto predecessor = f.person(55);
+    const auto ward = f.person(15);
+    const auto younger = f.person(12);
+    const auto regent = f.person(30);
+    REQUIRE(f.world.set_dynasty_head(f.dynasty, predecessor));
+    f.retire(predecessor);
+    family::Dispute dispute;
+    dispute.dynasty = f.dynasty;
+    dispute.predecessor = predecessor;
+    dispute.opened = kStart;
+    dispute.resolve_by = kStart + 400;
+    dispute.claimants_n = 2;
+    dispute.claimants[0] = {ward, 60};
+    dispute.claimants[1] = {younger, 50};
+    REQUIRE(f.world.set_family_dispute(dispute));
+    Simulation sim(f.world);
+    install_succession_systems(sim);
+    (void)sim.tick();
+    const auto* row = sim.world().family_regency(f.dynasty);
+    REQUIRE(row != nullptr);
+    CHECK(row->ward == ward);
+    CHECK(family_acting_head(sim.world(), f.dynasty) == regent);
+    CHECK_FALSE(sim.world().dynasties().head[f.dynasty.index()].valid());
+
+    const Date birthday = adulthood_date(f.world.characters().birth_date[ward.index()]);
+    sim.run_days(birthday - sim.world().today());
+    CHECK(sim.world().family_regency(f.dynasty) == nullptr);
+    CHECK(sim.world().family_dispute(f.dynasty) != nullptr);
+    CHECK(family_acting_head(sim.world(), f.dynasty) == ward);
+    CHECK_FALSE(sim.world().dynasties().head[f.dynasty.index()].valid());
+    (void)sim.tick();
+    const auto history = sim.world().chronicle(f.dynasty);
+    CHECK(std::ranges::count_if(history, [&](const auto& note) {
+              return note.kind == ChronicleKind::Note && note.param == kNoteRegencyEnded &&
+                     note.date == birthday && note.a == ward && note.b == regent;
+          }) == 1);
+    CHECK(sim.world().check_invariants().empty());
+}
+
+TEST_CASE("regency: queued yearly check consumes one draw, survives save and obeys foreign usurpation rule") {
+    using pat::core::Fixed32;
+    Family f;
+    auto house = f.dynasty;
+    bool foreign = false;
+    auto base = 1000;
+    SUBCASE("a domestic regent takes the title") {}
+    SUBCASE("a foreign mother keeps her house and leaves the title with the ward") {
+        foreign = true;
+        house = f.world.create_dynasty(pat::core::StringId(2));
+    }
+    SUBCASE("zero risk still consumes a draw") {
+        base = 0;
+    }
+    const auto predecessor = f.person(45);
+    const auto mother = f.person(40, Sex::Female, {}, {}, house);
+    const auto ward = f.person(10, Sex::Male, predecessor, mother);
+    REQUIRE(f.world.marry(predecessor, mother));
+    REQUIRE(f.world.set_dynasty_head(f.dynasty, predecessor));
+    f.rules.regency_base_permille = base;
+    f.rules.regency_cap = 1000;
+    const auto rules = std::make_shared<const SuccessionRules>(f.rules);
+    f.world.set_dynasty_unity(f.dynasty, Fixed32::from_int(50));
+    Simulation sim(f.world);
+    install_succession_systems(sim, rules);
+    REQUIRE(sim.submit(die(predecessor)));
+    (void)sim.tick();
+    const auto* row = sim.world().family_regency(f.dynasty);
+    REQUIRE(row != nullptr);
+    const auto anniversary = anniversary_in_year(row->started, row->started.year() + 1);
+    economy::Breakdown explain;
+    CHECK(regent_risk(sim.world(), *rules, *row, nullptr, &explain) == base);
+    CHECK(explain.is_consistent());
+    auto expected_rng = sim.world().rng();
+    (void)expected_rng.stream("dynasty.regency").bounded(1000);
+    sim.run_days(anniversary - sim.world().today());
+    CHECK(sim.world().rng().save() == expected_rng.save());
+    REQUIRE(sim.pending_internal().size() == 1);
+    const auto& check = std::get<cmd::RegencyCheck>(sim.pending_internal().front().payload);
+    CHECK(check.risk_permille == base);
+    CHECK(check.regent == mother);
+    CHECK(check.ward == ward);
+    CHECK(check.foreign == static_cast<std::uint8_t>(foreign));
+    CHECK(check.usurp == static_cast<std::uint8_t>(base != 0));
+
+    auto saved = deserialize_save(serialize_save(sim.world(), sim.pending_internal()));
+    REQUIRE(saved.has_value());
+    REQUIRE(saved.value().pending_internal.size() == 1);
+    CHECK(saved.value().pending_internal.front() == sim.pending_internal().front());
+    Simulation resumed(f.world);
+    install_succession_systems(resumed, rules);
+    resumed.restore_state(std::move(saved.value().world), std::move(saved.value().pending_internal));
+    (void)sim.tick();
+    (void)resumed.tick();
+    CHECK(resumed.world().compute_hash() == sim.world().compute_hash());
+    CHECK(sim.world().rng().save() == expected_rng.save());
+    CHECK(sim.world().characters().dynasty[mother.index()] == house);
+    if (!foreign && base != 0) {
+        CHECK(sim.world().dynasties().head[f.dynasty.index()] == mother);
+        CHECK(sim.world().family_regency(f.dynasty) == nullptr);
+    } else {
+        CHECK(sim.world().dynasties().head[f.dynasty.index()] == ward);
+        const auto* next = sim.world().family_regency(f.dynasty);
+        REQUIRE(next != nullptr);
+        CHECK(next->last_risk_permille == base);
+        CHECK(next->checks_done == 1);
+    }
+    CHECK(sim.world().check_invariants().empty());
+}
+
+TEST_CASE("regency: risk uses directed ward opinion until the ward becomes the regent's own house head") {
+    using pat::core::Fixed32;
+    Family f;
+    const auto ward = f.person(8);
+    const auto other_house = f.world.create_dynasty(pat::core::StringId(2));
+    auto regent_house = f.dynasty;
+    SUBCASE("same-house dispute caretaker") {}
+    SUBCASE("foreign mother") {
+        regent_house = other_house;
+    }
+    const auto regent = f.person(30, Sex::Female, {}, {}, regent_house);
+    f.world.set_dynasty_unity(f.dynasty, Fixed32::from_int(50));
+    f.world.set_character_ambition(regent, Fixed32::from_int(100));
+    f.world.set_character_loyalty_head(regent, Fixed32::from_int(100));
+    family::Regency row;
+    row.dynasty = f.dynasty;
+    row.ward = ward;
+    row.regent = regent;
+    row.kind = regent_house == f.dynasty ? family::RegencyKind::Council : family::RegencyKind::Mother;
+    row.started = kStart;
+    const auto base = f.rules.regency_base_permille;
+    CHECK(regent_risk(f.world, f.rules, row) == base + 80);
+    REQUIRE(f.world.add_opinion(ward, regent, Fixed32::from_int(50), 1));
+    CHECK(regent_risk(f.world, f.rules, row) == base + 80);
+    REQUIRE(f.world.add_opinion(regent, ward, Fixed32::from_int(-50), 1));
+    CHECK(regent_risk(f.world, f.rules, row) == base + 120);
+    REQUIRE(f.world.set_dynasty_head(f.dynasty, ward));
+    CHECK(regent_risk(f.world, f.rules, row) == (regent_house == f.dynasty ? base : base + 120));
 }
 
 TEST_CASE("succession laws: majorat admits the eldest son at seventeen and a minor needs a regent") {

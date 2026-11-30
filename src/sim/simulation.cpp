@@ -4,6 +4,7 @@
 #include "pat/core/profile.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/succession_disputes.hpp"
+#include "pat/sim/succession_regency.hpp"
 
 #include <algorithm>
 #include <array>
@@ -128,12 +129,33 @@ const TickReport& Simulation::tick() {
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();
+    report_.internal_commands = {};
+    const auto apply_internal = [&](std::span<const Command> commands,
+                                    std::vector<DepartedHead>* deaths = nullptr) {
+        const auto result =
+            process_commands(world_, commands, CommandSource::Internal, log_, content, deaths);
+        report_.internal_commands.applied += result.applied;
+        report_.internal_commands.rejected += result.rejected;
+    };
+    const auto end_due_regencies = [&] {
+        if (content.succession == nullptr) {
+            return;
+        }
+        std::vector<Command> changes;
+        for (const auto& row : world_.family().regencies) {
+            if (const auto reason = regency_end_due(world_, row)) {
+                changes.push_back({{}, cmd::DismissRegent{row.dynasty, *reason, row.ward}});
+            }
+        }
+        apply_internal(changes);
+    };
     {
         PAT_SCOPED_TIMER(telemetry_.get(), telemetry_metrics_.internal, "sim.commands.internal");
+        // A ward comes of age on this date, before the queued commands can use a regent's authority.
+        end_due_regencies();
         batch_ = std::move(pending_internal_);
         pending_internal_.clear();
-        report_.internal_commands =
-            process_commands(world_, batch_, CommandSource::Internal, log_, content, vacancies);
+        apply_internal(batch_, vacancies);
     }
 
     // 3. commands submitted from outside (bounded by what is queued right now, so a fast producer
@@ -147,8 +169,8 @@ const TickReport& Simulation::tick() {
             batch_.push_back(command);
             --remaining;
         }
-        report_.external_commands =
-            process_commands(world_, batch_, CommandSource::External, log_, content, vacancies);
+        report_.external_commands = process_commands(
+            world_, batch_, CommandSource::External, log_, content, vacancies, &report_.internal_commands);
     }
 
     // Resolve against the final membership, after deaths and explicit appointments in both batches.
@@ -160,20 +182,25 @@ const TickReport& Simulation::tick() {
             const auto command = succession_step(
                 world_, dynasty, config_.succession_policy->resolve(world_, dynasty, predecessor));
             if (command) {
-                const auto result =
-                    process_commands(world_, {&*command, 1}, CommandSource::Internal, log_, content);
-                report_.internal_commands.applied += result.applied;
-                report_.internal_commands.rejected += result.rejected;
+                apply_internal({&*command, 1});
             }
             continue;
         }
         const CharacterId successor = fallback_successor(world_, dynasty, predecessor);
         if (successor.valid()) {
             const Command appointment{{}, cmd::SetDynastyHead{dynasty, successor}};
-            const auto result =
-                process_commands(world_, {&appointment, 1}, CommandSource::Internal, log_, content);
-            report_.internal_commands.applied += result.applied;
-            report_.internal_commands.rejected += result.rejected;
+            apply_internal({&appointment, 1});
+        }
+    }
+
+    // Deaths can remove or change a dispute caretaker, or invalidate an unrelated dynasty's regent.
+    if (content.succession != nullptr) {
+        end_due_regencies();
+        for (const auto& dispute : world_.family().disputes) {
+            if (const auto appointment = choose_regent(world_, *content.succession, dispute.dynasty)) {
+                const Command command{{}, *appointment};
+                apply_internal({&command, 1});
+            }
         }
     }
 

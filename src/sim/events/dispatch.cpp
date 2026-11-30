@@ -8,6 +8,7 @@
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/health.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/succession_regency.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -266,6 +267,13 @@ void Dispatcher::collect_occurrences(World& world, std::span<const LoggedCommand
     std::vector<const family::Marriage*> weddings;  // marriages made today, built when a Wed is met
     bool weddings_built = false;
     std::size_t wedding_next = 0;
+    const auto emit_regency_end = [&](DynastyId dynasty, CharacterId ward, cmd::RegencyEndReason reason) {
+        add_occurrence(occurrences_,
+                       action::kRegencyEnded,
+                       static_cast<std::int32_t>(reason),
+                       {dynasty_scope(dynasty)},
+                       {character_scope(ward)});
+    };
     const auto emit_succession = [&](DynastyId dynasty, CharacterId successor) {
         if (!successor.valid()) {
             return;
@@ -289,6 +297,13 @@ void Dispatcher::collect_occurrences(World& world, std::span<const LoggedCommand
                            action::kDeath,
                            static_cast<std::int32_t>(c.cause),
                            {character_scope(c.character), dynasty_scope(house)});
+            const auto history = world.chronicle(house);
+            if (std::ranges::any_of(history, [&](const auto& note) {
+                    return note.date == today && note.kind == ChronicleKind::Note &&
+                           note.param == kNoteRegencyWardDied && note.a == c.character;
+                })) {
+                emit_regency_end(house, c.character, cmd::RegencyEndReason::WardDied);
+            }
         },
         [&](const cmd::Birth& c) {
             const bool live = c.outcome == BirthOutcome::Live;
@@ -385,6 +400,27 @@ void Dispatcher::collect_occurrences(World& world, std::span<const LoggedCommand
         },
         [&](const cmd::Succeed& c) { emit_succession(c.dynasty, c.successor); },
         [&](const cmd::ResolveSuccessionDispute& c) { emit_succession(c.dynasty, c.winner); },
+        [&](const cmd::AssignRegent& c) {
+            add_occurrence(occurrences_,
+                           action::kRegencyStarted,
+                           static_cast<std::int32_t>(c.kind),
+                           {dynasty_scope(c.dynasty)},
+                           {character_scope(c.regent), character_scope(c.ward)});
+        },
+        [&](const cmd::DismissRegent& c) { emit_regency_end(c.dynasty, c.ward, c.reason); },
+        [&](const cmd::RegencyCheck& c) {
+            if (c.usurp == 0) {
+                return;
+            }
+            add_occurrence(occurrences_,
+                           action::kRegentUsurpation,
+                           regent_usurpation_param(c.risk_permille, c.foreign != 0),
+                           {dynasty_scope(c.dynasty), character_scope(c.regent)},
+                           {character_scope(c.regent), character_scope(c.ward)});
+            if (c.foreign == 0) {
+                emit_regency_end(c.dynasty, c.ward, cmd::RegencyEndReason::Usurped);
+            }
+        },
         [&](const cmd::OpenSuccessionDispute& c) {
             if (!c.claimants.empty()) {
                 add_occurrence(occurrences_,

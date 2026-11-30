@@ -564,7 +564,7 @@ public:
     /// Identity, parents, children and marriages stay: they are facts of the family tree. Dynasty
     /// mode only. False (nothing changed) when the character is not alive, the cause is None or
     /// unknown, or the person is not born yet.
-    bool die(CharacterId id, CauseOfDeath cause);
+    bool die(CharacterId id, CauseOfDeath cause, bool track_unrecorded_widow = false);
     [[nodiscard]] bool is_alive(CharacterId id) const noexcept { return characters_.ids.is_alive(id); }
     /// True when the character is dead and its row sits in the archive (dynasty mode).
     [[nodiscard]] bool is_archived(CharacterId id) const noexcept {
@@ -882,6 +882,7 @@ public:
     void cancel_family_engagements(CharacterId character, std::uint16_t reason);
     bool set_family_succession(const family::SuccessionState& row);
     bool clear_family_succession(DynastyId dynasty);
+    [[nodiscard]] bool can_set_family_regency(const family::Regency& row) const;
     bool set_family_regency(const family::Regency& row);
     bool clear_family_regency(DynastyId dynasty);
     [[nodiscard]] bool can_open_family_dispute(const family::Dispute& row) const;
@@ -1168,7 +1169,7 @@ private:
     void check_kinship_invariants(std::vector<std::string>& bad) const;
     void check_pregnancy_invariants(std::vector<std::string>& bad) const;
     [[nodiscard]] std::uint64_t pregnancy_hash() const;
-    void family_on_death(CharacterId character);
+    void family_on_death(CharacterId character, CharacterId unrecorded_widow);
     void cancel_family_negotiations(CharacterId character, std::uint16_t reason);
     void family_on_marriage(CharacterId a, CharacterId b);
     void check_family_invariants(std::vector<std::string>& bad) const;

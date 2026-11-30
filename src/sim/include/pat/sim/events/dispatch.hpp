@@ -89,7 +89,23 @@ inline constexpr std::uint16_t kQuotaShort = 24;
 inline constexpr std::uint16_t kBuildingCompleted = 25;
 inline constexpr std::uint16_t kSuccession = 55;
 inline constexpr std::uint16_t kSuccessionDispute = 56;
+inline constexpr std::uint16_t kRegentUsurpation = 57;
+inline constexpr std::uint16_t kRegencyStarted = 58;
+inline constexpr std::uint16_t kRegencyEnded = 59;
 }  // namespace action
+
+/// on_regent_usurpation keeps the risk and foreign flag in the existing signed action parameter.
+[[nodiscard]] constexpr std::int32_t regent_usurpation_param(std::uint16_t risk, bool foreign) noexcept {
+    return risk | (foreign ? (1 << 16) : 0);
+}
+
+[[nodiscard]] constexpr std::uint16_t regent_usurpation_risk(std::int32_t param) noexcept {
+    return static_cast<std::uint16_t>(param & 0xffff);
+}
+
+[[nodiscard]] constexpr bool regent_usurpation_foreign(std::int32_t param) noexcept {
+    return (param & (1 << 16)) != 0;
+}
 
 /// The house an event on this scope is addressed to: the house of a person (alive or archived: the house
 /// of the deceased answers its on_death), the house itself, the owner of a province; none for the realm

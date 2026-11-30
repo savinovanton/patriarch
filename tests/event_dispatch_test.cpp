@@ -155,6 +155,59 @@ std::size_t history_count(const World& world, const EventDef& def) {
 
 }  // namespace
 
+TEST_CASE("event dispatch: regency keeps ward, regent and foreign risk through the launch") {
+    auto s = make_setup(Date::from_ymd(1703, 1, 1));
+    const auto house = DynastyId(1);
+    const auto regent = s.people[2];
+    const auto ward = s.people[34];
+    auto grab = make_event("t.regent_grab", ScopeKind::Dynasty, {on(action::kRegentUsurpation)});
+    grab.saved_names = {"regent", "ward"};
+    grab.provided_saved = 2;
+    Dispatcher dispatcher(make_set({grab}), test_catalog());
+    const auto today = s.world.today();
+    const std::array<LoggedCommand, 3> commands{{
+        {today,
+         CommandSource::Internal,
+         Rejection::None,
+         {{}, cmd::AssignRegent{house, ward, regent, family::RegencyKind::Mother}}},
+        {today,
+         CommandSource::Internal,
+         Rejection::None,
+         {{}, cmd::RegencyCheck{house, 321, 1, regent, ward, 1}}},
+        {today,
+         CommandSource::Internal,
+         Rejection::None,
+         {{}, cmd::DismissRegent{house, cmd::RegencyEndReason::Majority, ward}}},
+    }};
+    dispatcher.run(s.world, commands);
+
+    std::vector<const Occurrence*> regency;
+    for (const auto& occurrence : dispatcher.occurrences()) {
+        if (occurrence.action >= action::kRegentUsurpation && occurrence.action <= action::kRegencyEnded) {
+            regency.push_back(&occurrence);
+        }
+    }
+    REQUIRE(regency.size() == 3);
+    CHECK(regency[0]->action == action::kRegencyStarted);
+    CHECK(regency[0]->param == static_cast<std::int32_t>(family::RegencyKind::Mother));
+    CHECK(regency[1]->action == action::kRegentUsurpation);
+    CHECK(regency[1]->roots[0] == dynasty(house.value()));
+    CHECK(regency[1]->roots[1] == character(regent));
+    CHECK(regency[1]->provided[0] == character(regent));
+    CHECK(regency[1]->provided[1] == character(ward));
+    CHECK(regent_usurpation_risk(regency[1]->param) == 321);
+    CHECK(regent_usurpation_foreign(regency[1]->param));
+    CHECK(regency[2]->action == action::kRegencyEnded);
+    CHECK(regency[2]->provided[0] == character(ward));
+    CHECK(regency[2]->param == static_cast<std::int32_t>(cmd::RegencyEndReason::Majority));
+
+    const auto& launches = dispatcher.launches();
+    REQUIRE(launches.size() == 1);
+    CHECK(launches[0].saved[0] == character(regent));
+    CHECK(launches[0].saved[1] == character(ward));
+    CHECK(launches[0].param == regency[1]->param);
+}
+
 TEST_CASE("event dispatch: the index lists events by priority and key, per scope and action") {
     std::vector<EventDef> defs;
     defs.push_back(make_event("a.low", ScopeKind::Character, {on(8)}, 10));

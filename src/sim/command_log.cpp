@@ -164,6 +164,27 @@ struct Writer {
         out.u32(c.winner.value());
         out.u8(c.intervention);
     }
+    void operator()(const cmd::AssignRegent& c) const {
+        out.u32(c.dynasty.value());
+        out.u32(c.ward.value());
+        out.u32(c.regent.value());
+        out.u8(static_cast<std::uint8_t>(c.kind));
+        out.u32(c.excluded.value());
+    }
+    void operator()(const cmd::DismissRegent& c) const {
+        out.u32(c.dynasty.value());
+        out.u8(static_cast<std::uint8_t>(c.reason));
+        out.u32(c.ward.value());
+    }
+    void operator()(const cmd::RegencyCheck& c) const {
+        out.u32(c.dynasty.value());
+        out.u16(c.risk_permille);
+        out.u8(c.usurp);
+        out.u32(c.regent.value());
+        out.u32(c.ward.value());
+        out.u8(c.foreign);
+        out.u8(c.checks_done);
+    }
     void operator()(const cmd::OpenSuccessionDispute& c) const {
         out.u32(c.dynasty.value());
         out.u32(c.predecessor.value());
@@ -612,6 +633,42 @@ bool read_command(core::ByteReader& in, Command& out) {
             if (intervention > 1)
                 return false;
             out.payload = cmd::ResolveSuccessionDispute{dynasty, winner, intervention};
+            break;
+        }
+        case CommandType::AssignRegent: {
+            const DynastyId dynasty(in.u32());
+            const CharacterId ward(in.u32());
+            const CharacterId regent(in.u32());
+            const auto kind = static_cast<family::RegencyKind>(in.u8());
+            if (kind < family::RegencyKind::Mother || kind > family::RegencyKind::Imperial) {
+                return false;
+            }
+            out.payload = cmd::AssignRegent{dynasty, ward, regent, kind, CharacterId(in.u32())};
+            break;
+        }
+        case CommandType::DismissRegent: {
+            const DynastyId dynasty(in.u32());
+            const auto reason = static_cast<cmd::RegencyEndReason>(in.u8());
+            if (reason < cmd::RegencyEndReason::Majority || reason > cmd::RegencyEndReason::DisputeResolved ||
+                reason == cmd::RegencyEndReason::WardDied) {
+                return false;
+            }
+            out.payload = cmd::DismissRegent{dynasty, reason, CharacterId(in.u32())};
+            break;
+        }
+        case CommandType::RegencyCheck: {
+            cmd::RegencyCheck c;
+            c.dynasty = DynastyId(in.u32());
+            c.risk_permille = in.u16();
+            c.usurp = in.u8();
+            c.regent = CharacterId(in.u32());
+            c.ward = CharacterId(in.u32());
+            c.foreign = in.u8();
+            c.checks_done = in.u8();
+            if (c.risk_permille > 1000 || c.usurp > 1 || c.foreign > 1) {
+                return false;
+            }
+            out.payload = c;
             break;
         }
         case CommandType::OpenSuccessionDispute: {

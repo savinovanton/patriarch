@@ -15,6 +15,7 @@
 #include "pat/sim/marriage_weddings.hpp"
 #include "pat/sim/succession_commands.hpp"
 #include "pat/sim/succession_disputes.hpp"
+#include "pat/sim/succession_regency.hpp"
 #include "pat/sim/traits.hpp"
 
 #include <algorithm>
@@ -180,6 +181,15 @@ struct Validator {
         if (actor.valid())
             return reject(Rejection::NotAuthorized, "succession step is system only");
         return validate_succession_step(world, succession_or_default(succession), c);
+    }
+    Result<void, CommandError> operator()(const cmd::AssignRegent& c) const {
+        return validate_regency_command(world, succession_or_default(succession), actor, c);
+    }
+    Result<void, CommandError> operator()(const cmd::DismissRegent& c) const {
+        return validate_regency_command(world, succession_or_default(succession), actor, c);
+    }
+    Result<void, CommandError> operator()(const cmd::RegencyCheck& c) const {
+        return validate_regency_command(world, succession_or_default(succession), actor, c);
     }
     Result<void, CommandError> operator()(const cmd::Disown& c) const {
         return validate_succession_command(world, succession_or_default(succession), actor, c);
@@ -807,6 +817,10 @@ struct Validator {
         if (!may_act_for(actor, c.dynasty)) {
             return reject(Rejection::NotAuthorized, "the actor may not change another dynasty's head");
         }
+        if (world.family_regency(c.dynasty) != nullptr &&
+            c.head != world.dynasties().head[c.dynasty.index()]) {
+            return reject(Rejection::InvalidState, "an active regency already governs this dynasty");
+        }
         if (c.head.valid()) {
             if (world.family_dispute(c.dynasty) != nullptr) {
                 return reject(Rejection::InvalidState, "an open dispute already governs this vacancy");
@@ -1061,6 +1075,15 @@ struct Applier {
     void operator()(const cmd::ResolveSuccessionDispute& c) const {
         apply_succession_step(world, succession_or_default(succession), c);
     }
+    void operator()(const cmd::AssignRegent& c) const {
+        apply_regency_command(world, succession_or_default(succession), c);
+    }
+    void operator()(const cmd::DismissRegent& c) const {
+        apply_regency_command(world, succession_or_default(succession), c);
+    }
+    void operator()(const cmd::RegencyCheck& c) const {
+        apply_regency_command(world, succession_or_default(succession), c);
+    }
     void operator()(const cmd::Disown& c) const {
         apply_succession_command(world, succession_or_default(succession), actor, c);
     }
@@ -1144,7 +1167,7 @@ struct Applier {
             (void)world.record_chronicle_note(dynasty, c.character, CharacterId(), kNoteComeOfAge);
         }
     }
-    void operator()(const cmd::Die& c) const { (void)world.die(c.character, c.cause); }
+    void operator()(const cmd::Die& c) const { (void)world.die(c.character, c.cause, succession != nullptr); }
     void operator()(const cmd::PlanDeath& c) const {
         (void)world.set_character_planned_death(c.character, c.date);
     }
@@ -1428,6 +1451,18 @@ struct CommandTag<cmd::ResolveSuccessionDispute> {
     static constexpr CommandType value = CommandType::ResolveSuccessionDispute;
 };
 template <>
+struct CommandTag<cmd::AssignRegent> {
+    static constexpr CommandType value = CommandType::AssignRegent;
+};
+template <>
+struct CommandTag<cmd::DismissRegent> {
+    static constexpr CommandType value = CommandType::DismissRegent;
+};
+template <>
+struct CommandTag<cmd::RegencyCheck> {
+    static constexpr CommandType value = CommandType::RegencyCheck;
+};
+template <>
 struct CommandTag<cmd::Disown> {
     static constexpr CommandType value = CommandType::Disown;
 };
@@ -1601,6 +1636,12 @@ std::string_view to_string(CommandType type) noexcept {
             return "Succeed";
         case CommandType::ResolveSuccessionDispute:
             return "ResolveSuccessionDispute";
+        case CommandType::AssignRegent:
+            return "AssignRegent";
+        case CommandType::DismissRegent:
+            return "DismissRegent";
+        case CommandType::RegencyCheck:
+            return "RegencyCheck";
         case CommandType::Disown:
             return "Disown";
         case CommandType::Tonsure:
@@ -1720,12 +1761,27 @@ ApplyStats process_commands(World& world,
                             CommandSource source,
                             CommandLog& log,
                             const CommandContent& content,
-                            std::vector<DepartedHead>* departed_heads) {
+                            std::vector<DepartedHead>* departed_heads,
+                            ApplyStats* internal_followups) {
     ApplyStats stats;
+    const auto internal = [&](const Command& next) {
+        const auto result = process_commands(world, {&next, 1}, CommandSource::Internal, log, content);
+        if (source == CommandSource::Internal || internal_followups != nullptr) {
+            auto& target = source == CommandSource::Internal ? stats : *internal_followups;
+            target.applied += result.applied;
+            target.rejected += result.rejected;
+        }
+    };
     for (const Command& command : commands) {
-        const bool internal_step = std::holds_alternative<cmd::Succeed>(command.payload) ||
-                                   std::holds_alternative<cmd::OpenSuccessionDispute>(command.payload) ||
-                                   std::holds_alternative<cmd::ResolveSuccessionDispute>(command.payload);
+        const auto* dismissal = std::get_if<cmd::DismissRegent>(&command.payload);
+        const bool internal_step =
+            std::holds_alternative<cmd::Succeed>(command.payload) ||
+            std::holds_alternative<cmd::OpenSuccessionDispute>(command.payload) ||
+            std::holds_alternative<cmd::ResolveSuccessionDispute>(command.payload) ||
+            std::holds_alternative<cmd::AssignRegent>(command.payload) ||
+            std::holds_alternative<cmd::RegencyCheck>(command.payload) ||
+            (dismissal != nullptr &&
+             (!command.actor.valid() || dismissal->reason != cmd::RegencyEndReason::Dismissed));
         const Result<void, CommandError> verdict =
             source == CommandSource::External && internal_step
                 ? reject(Rejection::NotAuthorized, "succession step is internal only")
@@ -1734,7 +1790,39 @@ ApplyStats process_commands(World& world,
         entry.date = world.today();
         entry.source = source;
         entry.command = command;
+        DynastyId next_regency;
+        CharacterId excluded;
         if (verdict.has_value()) {
+            if (dismissal != nullptr) {
+                const auto& row = *world.family_regency(dismissal->dynasty);
+                std::get<cmd::DismissRegent>(entry.command.payload).ward = row.ward;
+                if (dismissal->reason == cmd::RegencyEndReason::Dismissed ||
+                    dismissal->reason == cmd::RegencyEndReason::RegentDied ||
+                    dismissal->reason == cmd::RegencyEndReason::WardChanged) {
+                    next_regency = row.dynasty;
+                    if (dismissal->reason == cmd::RegencyEndReason::Dismissed) {
+                        excluded = row.regent;
+                    } else if (dismissal->reason == cmd::RegencyEndReason::RegentDied) {
+                        excluded = row.excluded;
+                    }
+                }
+            } else if (content.succession != nullptr) {
+                if (const auto* accession = std::get_if<cmd::Succeed>(&command.payload)) {
+                    next_regency = accession->dynasty;
+                } else if (const auto* opening = std::get_if<cmd::OpenSuccessionDispute>(&command.payload)) {
+                    next_regency = opening->dynasty;
+                } else if (const auto* resolution =
+                               std::get_if<cmd::ResolveSuccessionDispute>(&command.payload)) {
+                    next_regency = resolution->dynasty;
+                    if (const auto* row = world.family_regency(next_regency)) {
+                        internal({{},
+                                  cmd::DismissRegent{
+                                      next_regency, cmd::RegencyEndReason::DisputeResolved, row->ward}});
+                    }
+                } else if (const auto* appointment = std::get_if<cmd::SetDynastyHead>(&command.payload)) {
+                    next_regency = appointment->dynasty;
+                }
+            }
             if (departed_heads != nullptr) {
                 if (const auto* death = std::get_if<cmd::Die>(&command.payload)) {
                     const DynastyId dynasty = world.characters().dynasty[death->character.index()];
@@ -1756,6 +1844,12 @@ ApplyStats process_commands(World& world,
             ++stats.rejected;
         }
         log.append(entry);
+        if (next_regency.valid()) {
+            if (const auto appointment =
+                    choose_regent(world, succession_or_default(content.succession), next_regency, excluded)) {
+                internal({{}, *appointment});
+            }
+        }
     }
     return stats;
 }

@@ -660,7 +660,7 @@ bool World::living_state_is_default(std::size_t i) const {
            !c.education_tutor[i].valid() && c.education_level[i] == 0 && c.planned_death[i] == kNoDate;
 }
 
-bool World::die(CharacterId id, CauseOfDeath cause) {
+bool World::die(CharacterId id, CauseOfDeath cause, bool track_unrecorded_widow) {
     if (!dynasty_mode() || !is_alive(id) || cause == CauseOfDeath::None ||
         static_cast<std::uint8_t>(cause) >= kCauseOfDeathCount) {
         return false;
@@ -672,6 +672,7 @@ bool World::die(CharacterId id, CauseOfDeath cause) {
 
     // 1. Widowhood: both partners lose `spouse` and list each other as a former spouse. Done first,
     //    while the dead one still counts as alive for end_marriage().
+    const auto spouse = track_unrecorded_widow ? characters_.spouse[i] : CharacterId{};
     (void)end_marriage(id);
     PAT_ASSERT(!characters_.spouse[i].valid(), "die: the marriage did not end");
 
@@ -702,7 +703,7 @@ bool World::die(CharacterId id, CauseOfDeath cause) {
     PAT_ASSERT(retired, "die: retire failed");
     erase_opinion_holder(id);
     erase_feud_pairs_of(id);  // R-8: no pair with the dead (E7-T26)
-    family_on_death(id);
+    family_on_death(id, spouse);
     archive_sum_ += archive_row_hash(i);
     if (retired && dynasty.valid()) {
         append_chronicle(dynasty, {today(), ChronicleKind::Death, id, {}, static_cast<std::int32_t>(cause)});
