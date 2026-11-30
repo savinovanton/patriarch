@@ -71,12 +71,6 @@ double seg_length(Pt a, Pt b) {
     return std::hypot(static_cast<double>(b.x - a.x), static_cast<double>(b.y - a.y));
 }
 
-void push_unique(std::vector<Pt>& pts, Pt p) {
-    if (pts.empty() || !(pts.back() == p)) {
-        pts.push_back(p);
-    }
-}
-
 std::vector<std::uint8_t> salt_ids(const PhysicalLayer& physical) {
     std::vector<std::uint8_t> salt(physical.water_bodies.size() + 1, 0);
     for (const WaterBody& b : physical.water_bodies) {
