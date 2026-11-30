@@ -32,7 +32,9 @@ target_include_directories(patriarch_mapdata PUBLIC
 # Map data depends on core only: it is shared by the offline tools and the game, never by sim.
 # The generator (map_gen.cpp) and the stage-2 geodata import (map_import.cpp) are offline tooling and
 # use floating point and threads; geo_projection.cpp is floating point for tools and the UI; the PMD2
-# container (pmd2_container.cpp) uses threads for optional parallel tile coding, nothing else.
+# container (pmd2_container.cpp) uses threads for optional parallel tile coding, and the layer checks
+# of loading (physical_layer.cpp, province_layer.cpp) for row bands whose result does not depend on
+# the thread count (Geo-18); nothing else.
 target_link_libraries(patriarch_mapdata PUBLIC patriarch::core PRIVATE Threads::Threads)
 
 patriarch_set_target_options(patriarch_mapdata)

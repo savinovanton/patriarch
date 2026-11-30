@@ -677,7 +677,7 @@ Result<ImportedMap, Error> import_stage1(const Stage1Data& in, const ImportParam
         prov.steps.push_back({kImportStepId, hs.value()});
         l.provenance = std::move(prov);
     }
-    if (auto ok = validate_physical(l); !ok) {
+    if (auto ok = validate_physical(l, threads); !ok) {
         return R::err(ok.error());
     }
 
@@ -720,7 +720,7 @@ Result<ImportedMap, Error> import_stage1(const Stage1Data& in, const ImportParam
         }
     }
     const std::size_t total = rep.placeholder_provinces + rep.island_provinces;
-    p.entries = compute_province_geometry(w, h, p.province_id, total, sea_mask(l));
+    p.entries = compute_province_geometry(w, h, p.province_id, total, sea_mask(l, threads), threads);
     std::set<std::uint32_t> colors;
     for (ProvinceEntry& e : p.entries) {
         e.key = generated_province_key(e.id);
@@ -739,7 +739,7 @@ Result<ImportedMap, Error> import_stage1(const Stage1Data& in, const ImportParam
         prov.steps.push_back({kProvinceStepId, hs.value()});
         p.provenance = std::move(prov);
     }
-    if (auto ok = validate_provinces(l, p); !ok) {
+    if (auto ok = validate_provinces(l, p, threads); !ok) {
         return R::err(ok.error());
     }
     return R::ok(std::move(out));

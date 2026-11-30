@@ -797,3 +797,89 @@ TEST_CASE("provinces: a PMD1-generated map split into two layers loads back equa
         }
     }
 }
+
+TEST_CASE("provinces: checks and geometry do not depend on the number of threads (Geo-18)") {
+    GenParams gp;
+    gp.width = 256;
+    gp.height = 128;
+    gp.seed = 5;
+    gp.province_count = 20;
+    gp.threads = 1;
+    const MapData original = generate_map(gp);
+    const auto [physical, provinces] = split(original);
+    const std::vector<std::uint8_t> sea = sea_mask(physical);
+    const auto geometry = compute_province_geometry(
+        physical.width, physical.height, provinces.province_id, provinces.entries.size(), sea, 1);
+    const std::vector<std::uint8_t> physical_bytes = bytes_of(physical);
+    const std::vector<std::uint8_t> province_bytes = bytes_of(provinces);
+    const auto reference = load_map_set(physical_bytes, province_bytes, {false, 1});
+    REQUIRE_MESSAGE(reference.has_value(), error_text(reference));
+
+    // Damage: a stray pixel of province 1 far from it, a pixel of a sea cut off inside the land, and a
+    // province pixel on water further down. Each check must report the same error for any split.
+    ProvinceLayer split_province = provinces;
+    PhysicalLayer split_water = physical;
+    ProvinceLayer bad_mask = provinces;
+    // The last land pixel whose 4 neighbours are land outside province 1: neither province 1 nor
+    // sea 1 touches it, so marking it with either splits that region.
+    const std::size_t w = physical.width;
+    const auto interior = [&](std::size_t i) {
+        const std::size_t x = i % w;
+        if (x == 0 || x + 1 == w || i < w || i + w >= physical.pixel_count()) {
+            return false;
+        }
+        for (const std::size_t j : {i, i - 1, i + 1, i - w, i + w}) {
+            if (physical.water_body[j] != 0 || provinces.province_id[j] == 1) {
+                return false;
+            }
+        }
+        return true;
+    };
+    std::size_t far_land = 0;
+    for (std::size_t i = physical.pixel_count(); i-- > 0;) {
+        if (interior(i)) {
+            far_land = i;
+            break;
+        }
+    }
+    REQUIRE(far_land != 0);
+    split_province.province_id[far_land] = 1;
+    split_water.water_body[far_land] = 1;
+    split_water.heights[far_land] = 0;
+    ++split_water.water_bodies[0].area_px;
+    std::size_t water = 0;
+    for (std::size_t i = physical.pixel_count(); i-- > 0;) {
+        if (physical.water_body[i] != 0) {
+            water = i;
+            break;
+        }
+    }
+    bad_mask.province_id[water] = 1;
+    bad_mask.province_id[far_land] = 0;
+
+    const auto province_error_ref = error_text(validate_province_layer(split_province, 1));
+    const auto water_error_ref = error_text(validate_physical(split_water, 1));
+    const auto mask_error_ref = error_text(validate_provinces(physical, bad_mask, 1));
+    CHECK(province_error_ref.find("split") != std::string::npos);
+    CHECK(water_error_ref.find("not connected") != std::string::npos);
+    CHECK(mask_error_ref.find("pixel " + std::to_string(std::min(water, far_land))) != std::string::npos);
+
+    for (const unsigned threads : {2U, 3U, 7U, 16U, 200U}) {
+        CAPTURE(threads);
+        CHECK(compute_province_geometry(physical.width,
+                                        physical.height,
+                                        provinces.province_id,
+                                        provinces.entries.size(),
+                                        sea,
+                                        threads) == geometry);
+        CHECK(sea_mask(physical, threads) == sea);
+        CHECK(validate_physical(physical, threads).has_value());
+        CHECK(validate_provinces(physical, provinces, threads).has_value());
+        const auto map = load_map_set(physical_bytes, province_bytes, {false, threads});
+        REQUIRE_MESSAGE(map.has_value(), error_text(map));
+        CHECK(map.value() == reference.value());
+        CHECK(error_text(validate_province_layer(split_province, threads)) == province_error_ref);
+        CHECK(error_text(validate_physical(split_water, threads)) == water_error_ref);
+        CHECK(error_text(validate_provinces(physical, bad_mask, threads)) == mask_error_ref);
+    }
+}

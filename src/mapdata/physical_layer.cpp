@@ -9,6 +9,9 @@
 #include <utility>
 
 #include "layer_codec.hpp"
+#include "layer_load.hpp"
+#include "parallel.hpp"
+#include "raster_label.hpp"
 
 namespace pat::mapdata {
 
@@ -419,51 +422,12 @@ Result<void, Error> validate_provenance(const Provenance& p) {
 
 namespace {
 
-/// True if every water body is one 4-connected region; on failure `bad_id` is the first split body.
-bool water_connected(const PhysicalLayer& l, std::uint16_t& bad_id) {
-    const std::size_t n = l.pixel_count();
-    std::vector<std::uint8_t> visited(n, 0);
-    std::vector<std::uint8_t> seen(l.water_bodies.size() + 1, 0);
-    std::vector<std::uint32_t> stack;
-    const std::uint32_t w = l.width;
-    for (std::size_t start = 0; start < n; ++start) {
-        const std::uint16_t id = l.water_body[start];
-        if (id == 0 || visited[start] != 0) {
-            continue;
-        }
-        if (seen[id] != 0) {
-            bad_id = id;
-            return false;
-        }
-        seen[id] = 1;
-        visited[start] = 1;
-        stack.push_back(static_cast<std::uint32_t>(start));
-        while (!stack.empty()) {
-            const std::uint32_t i = stack.back();
-            stack.pop_back();
-            const std::uint32_t x = i % w;
-            const auto visit = [&](std::uint32_t j) {
-                if (visited[j] == 0 && l.water_body[j] == id) {
-                    visited[j] = 1;
-                    stack.push_back(j);
-                }
-            };
-            if (x > 0) {
-                visit(i - 1);
-            }
-            if (x + 1 < w) {
-                visit(i + 1);
-            }
-            if (i >= w) {
-                visit(i - w);
-            }
-            if (static_cast<std::size_t>(i) + w < n) {
-                visit(i + w);
-            }
-        }
-    }
-    return true;
-}
+/// Per-band result of the WBOD/MATL pixel pass of validate_physical.
+struct PixelBand {
+    std::vector<std::uint32_t> area;  ///< pixels per water body (index id - 1)
+    bool bad_material = false;
+    int water_error = 0;
+};
 
 }  // namespace
 
@@ -477,7 +441,7 @@ std::vector<std::uint32_t> count_water_area(std::span<const std::uint16_t> water
     return area;
 }
 
-Result<void, Error> validate_physical(const PhysicalLayer& l) {
+Result<void, Error> validate_physical(const PhysicalLayer& l, unsigned threads) {
     using R = Result<void, Error>;
     const auto fail = [](int code, std::string m) { return R::err(codec::make_error(code, std::move(m))); };
 
@@ -494,11 +458,6 @@ Result<void, Error> validate_physical(const PhysicalLayer& l) {
     }
     if (l.material_version != kMaterialSetVersion) {
         return fail(physical_error::kBadGrid, "unsupported material set version");
-    }
-    for (const std::uint8_t m : l.materials) {
-        if (m >= kMaterialCount) {
-            return fail(physical_error::kBadMaterial, "material out of range");
-        }
     }
 
     // Water table: dense ids, known kinds, reserved flags, unique keys, seas at sea level.
@@ -528,29 +487,73 @@ Result<void, Error> validate_physical(const PhysicalLayer& l) {
         return fail(physical_error::kBadWaterTable, "duplicate water body key");
     }
 
-    // WBOD: ids known, bed not above the surface, areas match.
-    std::vector<std::uint32_t> area(l.water_bodies.size(), 0);
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::uint16_t id = l.water_body[i];
-        if (id == 0) {
-            continue;
+    // MATL in range; WBOD: ids known, bed not above the surface, areas match. One pass over row bands;
+    // the reported error is the one a sequential scan finds first (any material error, then the
+    // lowest bad WBOD pixel), whatever the number of threads.
+    const std::size_t bodies = l.water_bodies.size();
+    std::vector<std::uint16_t> surface(bodies + 1, 0);
+    for (std::size_t i = 0; i < bodies; ++i) {
+        surface[i + 1] = l.water_bodies[i].surface_level;
+    }
+    threads = parallel::resolve_threads(threads);
+    std::vector<PixelBand> bands(parallel::band_count(l.height, threads));
+    parallel::parallel_bands(l.height, threads, [&](unsigned b, std::uint32_t y0, std::uint32_t y1) {
+        PixelBand& band = bands[b];
+        band.area.assign(bodies, 0);
+        const std::size_t begin = static_cast<std::size_t>(y0) * l.width;
+        const std::size_t end = static_cast<std::size_t>(y1) * l.width;
+        for (std::size_t i = begin; i < end; ++i) {
+            if (l.materials[i] >= kMaterialCount) {
+                band.bad_material = true;
+                break;
+            }
         }
-        if (id > l.water_bodies.size()) {
+        for (std::size_t i = begin; i < end; ++i) {
+            const std::uint16_t id = l.water_body[i];
+            if (id == 0) {
+                continue;
+            }
+            if (id > bodies) {
+                band.water_error = physical_error::kBadWaterId;
+                return;
+            }
+            if (l.heights[i] > surface[id]) {
+                band.water_error = physical_error::kBedAboveSurface;
+                return;
+            }
+            ++band.area[static_cast<std::size_t>(id) - 1];
+        }
+    });
+    for (const PixelBand& band : bands) {
+        if (band.bad_material) {
+            return fail(physical_error::kBadMaterial, "material out of range");
+        }
+    }
+    for (const PixelBand& band : bands) {  // bands in row order: the first error is the lowest pixel
+        if (band.water_error == physical_error::kBadWaterId) {
             return fail(physical_error::kBadWaterId, "WBOD id has no table entry");
         }
-        if (l.heights[i] > l.water_bodies[static_cast<std::size_t>(id) - 1].surface_level) {
+        if (band.water_error == physical_error::kBedAboveSurface) {
             return fail(physical_error::kBedAboveSurface, "water bed is above the water surface");
         }
-        ++area[static_cast<std::size_t>(id) - 1];
     }
-    for (std::size_t i = 0; i < area.size(); ++i) {
-        if (area[i] == 0 || area[i] != l.water_bodies[i].area_px) {
+    for (std::size_t i = 0; i < bodies; ++i) {
+        std::uint32_t area = 0;
+        for (const PixelBand& band : bands) {
+            area += band.area[i];
+        }
+        if (area == 0 || area != l.water_bodies[i].area_px) {
             return fail(physical_error::kWaterArea, "water body area does not match the raster");
         }
     }
-    std::uint16_t split = 0;
-    if (!water_connected(l, split)) {
-        return fail(physical_error::kWaterSplit, "water body " + std::to_string(split) + " is not connected");
+    // Every body is one 4-connected region; the lowest split id is reported.
+    const std::vector<std::uint32_t> regions =
+        raster::count_regions(l.width, l.height, l.water_body, bodies, threads);
+    for (std::size_t id = 1; id <= bodies; ++id) {
+        if (regions[id] != 1) {
+            return fail(physical_error::kWaterSplit,
+                        "water body " + std::to_string(id) + " is not connected");
+        }
     }
 
     if (auto ok = validate_georef(l.georef, l.width, l.height); !ok) {
@@ -680,7 +683,8 @@ require_raster16(const Pmd2Reader& reader, Pmd2ChunkId id, unsigned threads) {
     return reader.read_raster_u16(id, 0, threads);
 }
 
-Result<PhysicalLayer, Error> read_from(const Pmd2Reader& reader, const PhysicalReadOptions& options) {
+Result<PhysicalLayer, Error>
+read_from(const Pmd2Reader& reader, const PhysicalReadOptions& options, std::uint64_t& coast) {
     using R = Result<PhysicalLayer, Error>;
     const Pmd2Header& head = reader.header();
     if (head.kind != Pmd2Kind::physical) {
@@ -773,10 +777,16 @@ Result<PhysicalLayer, Error> read_from(const Pmd2Reader& reader, const PhysicalR
         layer.provenance = std::move(decoded.value());
     }
 
-    if (auto ok = validate_physical(layer); !ok) {
-        return R::err(ok.error());
+    // The coast key (one sequential hash over WBOD) is computed beside the parallel checks.
+    Result<void, Error> valid = Result<void, Error>::ok();
+    parallel::run_pair(
+        parallel::resolve_threads(options.threads),
+        [&] { valid = validate_physical(layer, options.threads); },
+        [&] { coast = coast_key(layer); });
+    if (!valid) {
+        return R::err(valid.error());
     }
-    if (head.bind_key != coast_key(layer)) {
+    if (head.bind_key != coast) {
         return R::err(
             codec::make_error(physical_error::kBindKey, "header bind_key differs from the coast key"));
     }
@@ -785,24 +795,42 @@ Result<PhysicalLayer, Error> read_from(const Pmd2Reader& reader, const PhysicalR
 
 }  // namespace
 
-Result<PhysicalLayer, Error> read_physical(std::span<const std::uint8_t> bytes,
-                                           const PhysicalReadOptions& options) {
+namespace detail {
+
+Result<PhysicalLayer, Error> read_physical_keyed(std::span<const std::uint8_t> bytes,
+                                                 const PhysicalReadOptions& options,
+                                                 std::uint64_t& coast) {
     using R = Result<PhysicalLayer, Error>;
     auto reader = Pmd2Reader::open(bytes, open_options(options));
     if (!reader) {
         return R::err(reader.error());
     }
-    return read_from(reader.value(), options);
+    return read_from(reader.value(), options, coast);
 }
 
-Result<PhysicalLayer, Error> read_physical_file(const std::filesystem::path& path,
-                                                const PhysicalReadOptions& options) {
+Result<PhysicalLayer, Error> read_physical_file_keyed(const std::filesystem::path& path,
+                                                      const PhysicalReadOptions& options,
+                                                      std::uint64_t& coast) {
     using R = Result<PhysicalLayer, Error>;
     auto reader = Pmd2Reader::open_file(path, open_options(options));
     if (!reader) {
         return R::err(reader.error());
     }
-    return read_from(reader.value(), options);
+    return read_from(reader.value(), options, coast);
+}
+
+}  // namespace detail
+
+Result<PhysicalLayer, Error> read_physical(std::span<const std::uint8_t> bytes,
+                                           const PhysicalReadOptions& options) {
+    std::uint64_t coast = 0;
+    return detail::read_physical_keyed(bytes, options, coast);
+}
+
+Result<PhysicalLayer, Error> read_physical_file(const std::filesystem::path& path,
+                                                const PhysicalReadOptions& options) {
+    std::uint64_t coast = 0;
+    return detail::read_physical_file_keyed(path, options, coast);
 }
 
 }  // namespace pat::mapdata

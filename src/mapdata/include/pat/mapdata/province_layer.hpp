@@ -98,16 +98,18 @@ struct ProvinceTable {
 /// neighbours with border lengths for provinces 1..count. Keys and colours are left empty/zero.
 /// `sea_mask` (empty = none) has one byte per pixel, non-zero where the pixel is a sea; a province is
 /// coastal if one of its pixels has a 4-neighbour in the mask (the map edge is not water). Ids above
-/// `count` in the raster are ignored.
+/// `count` in the raster are ignored. Rows are split over `threads` workers (0 = hardware
+/// concurrency); the output does not depend on it.
 [[nodiscard]] std::vector<ProvinceEntry>
 compute_province_geometry(std::uint32_t width,
                           std::uint32_t height,
                           std::span<const std::uint16_t> province_id,
                           std::size_t count,
-                          std::span<const std::uint8_t> sea_mask = {});
+                          std::span<const std::uint8_t> sea_mask = {},
+                          unsigned threads = 1);
 
 /// Sea mask of a physical layer (WBOD of bodies with kind sea).
-[[nodiscard]] std::vector<std::uint8_t> sea_mask(const PhysicalLayer& physical);
+[[nodiscard]] std::vector<std::uint8_t> sea_mask(const PhysicalLayer& physical, unsigned threads = 1);
 
 /// PTBL blob codec (ADR-0007 section 4): u16 count, then per record
 ///   u16 id | str key | u32 color_rgb | u32 area_px | u16 min_x, min_y, max_x, max_y |
@@ -130,16 +132,19 @@ validate_province_table(std::span<const ProvinceEntry> entries, std::uint32_t wi
 
 /// Everything checkable without the physical layer: sizes, ids within 1..N, the table, every record
 /// against the pixels (all but the coastal flag, which needs WBOD), every province one 4-connected
-/// region, unique colours. Returns the first violation (province_error code).
-[[nodiscard]] core::Result<void, core::Error> validate_province_layer(const ProvinceLayer& layer);
+/// region, unique colours. Returns the first violation (province_error code). The pixel checks and
+/// the geometry run over row bands on `threads` workers (0 = hardware concurrency); neither the result
+/// nor the reported error depends on it (a split or empty province: the lowest such id).
+[[nodiscard]] core::Result<void, core::Error> validate_province_layer(const ProvinceLayer& layer,
+                                                                      unsigned threads = 1);
 
 /// validate_province_layer plus the pairing with a physical layer (ADR-0007 section 4): same size,
 /// bind_key == coast_key(physical), province != 0 exactly where WBOD == 0, coastal flags against the
 /// sea bodies. A different coast is province_error::kBindKey. A map without a georeference (GEOR
 /// projection none, one landmass) must also have a connected graph (validate_province_graph); a
 /// georeferenced map may have islands, and the graph of each landmass is connected by construction.
-[[nodiscard]] core::Result<void, core::Error> validate_provinces(const PhysicalLayer& physical,
-                                                                 const ProvinceLayer& provinces);
+[[nodiscard]] core::Result<void, core::Error>
+validate_provinces(const PhysicalLayer& physical, const ProvinceLayer& provinces, unsigned threads = 1);
 
 struct ProvinceReadOptions {
     bool verify_raw = false;  ///< Strict mode: also compare every chunk's raw_hash.

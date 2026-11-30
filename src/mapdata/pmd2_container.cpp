@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstring>
 #include <fstream>
 #include <system_error>
@@ -859,9 +860,17 @@ Pmd2Reader::read_tile(Pmd2ChunkId id, std::uint32_t tile_index, std::uint8_t ins
 Result<std::vector<std::uint8_t>, Error> Pmd2Reader::read_raster_at(std::size_t chunk_index,
                                                                     unsigned threads) const {
     using R = Result<std::vector<std::uint8_t>, Error>;
-    const Pmd2ChunkInfo& c = chunks_[chunk_index];
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(chunks_[chunk_index].raw_size));
+    if (auto ok = read_raster_into(chunk_index, threads, out.data()); !ok) {
+        return R::err(ok.error());
+    }
+    return R::ok(std::move(out));
+}
+
+Result<void, Error>
+Pmd2Reader::read_raster_into(std::size_t chunk_index, unsigned threads, std::uint8_t* out) const {
+    using R = Result<void, Error>;
     const Pmd2RasterInfo& info = layouts_[chunk_index]->info;
-    std::vector<std::uint8_t> out(static_cast<std::size_t>(c.raw_size));
     const std::uint32_t tile_count = info.tile_count();
     std::vector<std::optional<Error>> errors(tile_count);
     parallel_for(tile_count, threads, [&](std::size_t t) {
@@ -873,8 +882,7 @@ Result<std::vector<std::uint8_t>, Error> Pmd2Reader::read_raster_at(std::size_t 
         const Pmd2TileRect r = info.tile_rect(static_cast<std::uint32_t>(t));
         const std::size_t row_bytes = static_cast<std::size_t>(r.w) * info.elem_bytes;
         for (std::uint32_t row = 0; row < r.h; ++row) {
-            std::memcpy(out.data() +
-                            ((static_cast<std::size_t>(r.y + row) * info.width) + r.x) * info.elem_bytes,
+            std::memcpy(out + ((static_cast<std::size_t>(r.y + row) * info.width) + r.x) * info.elem_bytes,
                         tile.value().data() + row * row_bytes,
                         row_bytes);
         }
@@ -884,7 +892,7 @@ Result<std::vector<std::uint8_t>, Error> Pmd2Reader::read_raster_at(std::size_t 
             return R::err(*e);
         }
     }
-    return R::ok(std::move(out));
+    return R::ok();
 }
 
 Result<std::vector<std::uint8_t>, Error>
@@ -917,15 +925,24 @@ Pmd2Reader::read_raster_u16(Pmd2ChunkId id, std::uint8_t instance, unsigned thre
         return R::err(
             codec::make_error(pmd2_error::kNotFound, "no 16-bit raster chunk " + pmd2_chunk_id_string(id)));
     }
-    auto bytes = read_raster_at(*index, threads);
-    if (!bytes) {
-        return R::err(bytes.error());
+    if constexpr (std::endian::native == std::endian::little) {
+        // The canonical bytes are little-endian: decode straight into the u16 buffer.
+        std::vector<std::uint16_t> out(static_cast<std::size_t>(chunks_[*index].raw_size / 2));
+        if (auto ok = read_raster_into(*index, threads, reinterpret_cast<std::uint8_t*>(out.data())); !ok) {
+            return R::err(ok.error());
+        }
+        return R::ok(std::move(out));
+    } else {
+        auto bytes = read_raster_at(*index, threads);
+        if (!bytes) {
+            return R::err(bytes.error());
+        }
+        std::vector<std::uint16_t> out(bytes.value().size() / 2);
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            out[i] = static_cast<std::uint16_t>(bytes.value()[2 * i] | (bytes.value()[2 * i + 1] << 8U));
+        }
+        return R::ok(std::move(out));
     }
-    std::vector<std::uint16_t> out(bytes.value().size() / 2);
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        out[i] = static_cast<std::uint16_t>(bytes.value()[2 * i] | (bytes.value()[2 * i + 1] << 8U));
-    }
-    return R::ok(std::move(out));
 }
 
 Result<void, Error> Pmd2Reader::verify_chunk_raw(std::size_t chunk_index, unsigned threads) const {
