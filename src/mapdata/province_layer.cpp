@@ -7,6 +7,9 @@
 #include <utility>
 
 #include "layer_codec.hpp"
+#include "layer_load.hpp"
+#include "parallel.hpp"
+#include "raster_label.hpp"
 
 namespace pat::mapdata {
 
@@ -38,82 +41,164 @@ bool valid_province_key(const std::string& key) {
 
 // ---- geometry ------------------------------------------------------------------------------------
 
-std::vector<ProvinceEntry> compute_province_geometry(std::uint32_t width,
-                                                     std::uint32_t height,
-                                                     std::span<const std::uint16_t> province_id,
-                                                     std::size_t count,
-                                                     std::span<const std::uint8_t> sea) {
-    std::vector<ProvinceEntry> out(count);
-    std::vector<std::uint64_t> sum_x(count, 0);
-    std::vector<std::uint64_t> sum_y(count, 0);
-    std::vector<std::uint64_t> edges;  // (low id << 16 | high id) once per shared pixel edge
-    for (std::size_t i = 0; i < count; ++i) {
-        out[i].id = static_cast<std::uint16_t>(i + 1);
-        out[i].min_x = 0xFFFF;
-        out[i].min_y = 0xFFFF;
+namespace {
+
+/// Per-band sums of compute_province_geometry, combined in band order.
+struct GeometryAcc {
+    std::uint32_t area = 0;
+    std::uint16_t min_x = 0xFFFF;
+    std::uint16_t min_y = 0xFFFF;
+    std::uint16_t max_x = 0;
+    std::uint16_t max_y = 0;
+    bool coastal = false;
+    std::uint64_t sum_x = 0;
+    std::uint64_t sum_y = 0;
+};
+
+struct GeometryBand {
+    std::vector<GeometryAcc> acc;
+    /// (low id << 16 | high id, shared pixel edges) sorted by the pair.
+    std::vector<std::pair<std::uint64_t, std::uint32_t>> borders;
+};
+
+using WeightedPairs = std::vector<std::pair<std::uint64_t, std::uint32_t>>;
+
+/// Sorts (pair, count) entries by pair and sums the counts of equal pairs.
+void merge_pairs(WeightedPairs& pairs) {
+    std::sort(pairs.begin(), pairs.end());
+    std::size_t out = 0;
+    for (std::size_t k = 0; k < pairs.size();) {
+        std::uint32_t len = 0;
+        std::size_t e = k;
+        while (e < pairs.size() && pairs[e].first == pairs[k].first) {
+            len += pairs[e].second;
+            ++e;
+        }
+        pairs[out++] = {pairs[k].first, len};
+        k = e;
     }
+    pairs.resize(out);
+}
+
+/// compute_province_geometry over a sea predicate is_sea(pixel) (used only if `has_sea`). Each row
+/// is walked as runs of one province: area, sums and the bounding box per run, a horizontal border at
+/// each run end, the coastal test only until the province is known to be coastal.
+template <class IsSea>
+std::vector<ProvinceEntry> geometry(std::uint32_t width,
+                                    std::uint32_t height,
+                                    std::span<const std::uint16_t> province_id,
+                                    std::size_t count,
+                                    bool has_sea,
+                                    IsSea&& is_sea,
+                                    unsigned threads) {
     const std::size_t w = width;
-    const bool has_sea = !sea.empty();
-    const auto is_sea = [&](std::size_t i) { return has_sea && sea[i] != 0; };
     const auto in_set = [&](std::uint16_t id) { return id != 0 && id <= count; };
 
-    for (std::uint32_t y = 0; y < height; ++y) {
-        const std::size_t row = static_cast<std::size_t>(y) * w;
-        for (std::uint32_t x = 0; x < width; ++x) {
-            const std::size_t i = row + x;
-            const std::uint16_t p = province_id[i];
-            if (!in_set(p)) {
-                continue;
+    // Each band owns its rows and the edges from them to the row below; sums, minima, maxima and
+    // edge counts combine to the same totals in any split, so the output does not depend on threads.
+    threads = parallel::resolve_threads(threads);
+    std::vector<GeometryBand> bands(parallel::band_count(height, threads));
+    parallel::parallel_bands(height, threads, [&](unsigned b, std::uint32_t y0, std::uint32_t y1) {
+        std::vector<GeometryAcc>& acc = bands[b].acc;
+        acc.assign(count, GeometryAcc{});
+        WeightedPairs& edges = bands[b].borders;  // (low id << 16 | high id, shared pixel edges)
+        const auto add_edge = [&edges](std::uint64_t key) {
+            if (!edges.empty() && edges.back().first == key) {
+                ++edges.back().second;
+            } else {
+                edges.emplace_back(key, 1U);
             }
-            ProvinceEntry& e = out[static_cast<std::size_t>(p) - 1];
-            ++e.area_px;
-            sum_x[p - 1] += x;
-            sum_y[p - 1] += y;
-            e.min_x = std::min<std::uint16_t>(e.min_x, static_cast<std::uint16_t>(x));
-            e.min_y = std::min<std::uint16_t>(e.min_y, static_cast<std::uint16_t>(y));
-            e.max_x = std::max<std::uint16_t>(e.max_x, static_cast<std::uint16_t>(x));
-            e.max_y = std::max<std::uint16_t>(e.max_y, static_cast<std::uint16_t>(y));
-            if ((x > 0 && is_sea(i - 1)) || (y > 0 && is_sea(i - w)) || (x + 1 < width && is_sea(i + 1)) ||
-                (y + 1 < height && is_sea(i + w))) {
-                e.coastal = true;
-            }
-            if (x + 1 < width) {
-                const std::uint16_t q = province_id[i + 1];
-                if (in_set(q) && q != p) {
-                    edges.push_back(pack_pair(p, q));
+        };
+        for (std::uint32_t y = y0; y < y1; ++y) {
+            const std::size_t base = static_cast<std::size_t>(y) * w;
+            const std::uint16_t* row = province_id.data() + base;
+            std::uint32_t x = 0;
+            while (x < width) {
+                const std::uint16_t p = row[x];
+                const std::uint32_t start = x;
+                while (x < width && row[x] == p) {
+                    ++x;
+                }
+                if (!in_set(p)) {
+                    continue;
+                }
+                const std::uint32_t len = x - start;
+                const std::uint32_t last = x - 1;
+                GeometryAcc& e = acc[static_cast<std::size_t>(p) - 1];
+                e.area += len;
+                e.sum_x += (static_cast<std::uint64_t>(start) + last) * len / 2;  // start + ... + last
+                e.sum_y += static_cast<std::uint64_t>(y) * len;
+                e.min_x = std::min<std::uint16_t>(e.min_x, static_cast<std::uint16_t>(start));
+                e.max_x = std::max<std::uint16_t>(e.max_x, static_cast<std::uint16_t>(last));
+                e.min_y = std::min<std::uint16_t>(e.min_y, static_cast<std::uint16_t>(y));
+                e.max_y = std::max<std::uint16_t>(e.max_y, static_cast<std::uint16_t>(y));
+                if (x < width && in_set(row[x])) {
+                    add_edge(pack_pair(p, row[x]));
+                }
+                if (has_sea && !e.coastal) {
+                    bool coastal = (start > 0 && is_sea(base + start - 1)) || (x < width && is_sea(base + x));
+                    for (std::size_t i = base + start; !coastal && i < base + x; ++i) {
+                        coastal = (y > 0 && is_sea(i - w)) || (y + 1 < height && is_sea(i + w));
+                    }
+                    e.coastal = coastal;
                 }
             }
             if (y + 1 < height) {
-                const std::uint16_t q = province_id[i + w];
-                if (in_set(q) && q != p) {
-                    edges.push_back(pack_pair(p, q));
+                const std::uint16_t* below = row + w;
+                for (std::uint32_t i = 0; i < width; ++i) {
+                    const std::uint16_t p = row[i];
+                    const std::uint16_t q = below[i];
+                    if (p != q && in_set(p) && in_set(q)) {
+                        add_edge(pack_pair(p, q));
+                    }
                 }
             }
         }
-    }
+        merge_pairs(edges);
+    });
 
+    std::vector<ProvinceEntry> out(count);
     for (std::size_t i = 0; i < count; ++i) {
-        ProvinceEntry& e = out[i];
-        if (e.area_px == 0) {
-            e.min_x = e.min_y = 0;
-            continue;
+        GeometryAcc total;
+        for (const GeometryBand& band : bands) {
+            const GeometryAcc& a = band.acc[i];
+            total.area += a.area;
+            total.sum_x += a.sum_x;
+            total.sum_y += a.sum_y;
+            total.min_x = std::min(total.min_x, a.min_x);
+            total.min_y = std::min(total.min_y, a.min_y);
+            total.max_x = std::max(total.max_x, a.max_x);
+            total.max_y = std::max(total.max_y, a.max_y);
+            total.coastal = total.coastal || a.coastal;
         }
-        e.centroid_x = static_cast<std::uint16_t>(sum_x[i] / e.area_px);
-        e.centroid_y = static_cast<std::uint16_t>(sum_y[i] / e.area_px);
+        ProvinceEntry& e = out[i];
+        e.id = static_cast<std::uint16_t>(i + 1);
+        e.area_px = total.area;
+        e.coastal = total.coastal;
+        if (total.area == 0) {
+            continue;  // min/max/centroid stay 0
+        }
+        e.min_x = total.min_x;
+        e.min_y = total.min_y;
+        e.max_x = total.max_x;
+        e.max_y = total.max_y;
+        e.centroid_x = static_cast<std::uint16_t>(total.sum_x / total.area);
+        e.centroid_y = static_cast<std::uint16_t>(total.sum_y / total.area);
     }
 
-    std::sort(edges.begin(), edges.end());
-    for (std::size_t k = 0; k < edges.size();) {
-        std::size_t e = k;
-        while (e < edges.size() && edges[e] == edges[k]) {
-            ++e;
-        }
-        const auto a = static_cast<std::uint16_t>(edges[k] >> 16U);
-        const auto b = static_cast<std::uint16_t>(edges[k] & 0xFFFFU);
-        const auto len = static_cast<std::uint32_t>(e - k);
+    // Border lengths: the per-band counts merged by pair (pair order, so the lists come out sorted
+    // for the lower id and are sorted below for the higher one).
+    WeightedPairs borders;
+    for (GeometryBand& band : bands) {
+        borders.insert(borders.end(), band.borders.begin(), band.borders.end());
+        band.borders = {};
+    }
+    merge_pairs(borders);
+    for (const auto& [pair, len] : borders) {
+        const auto a = static_cast<std::uint16_t>(pair >> 16U);
+        const auto b = static_cast<std::uint16_t>(pair & 0xFFFFU);
         out[a - 1].neighbors.push_back({b, len});
         out[b - 1].neighbors.push_back({a, len});
-        k = e;
     }
     for (ProvinceEntry& e : out) {
         std::sort(e.neighbors.begin(), e.neighbors.end(), [](const Border& l, const Border& r) {
@@ -123,18 +208,64 @@ std::vector<ProvinceEntry> compute_province_geometry(std::uint32_t width,
     return out;
 }
 
-std::vector<std::uint8_t> sea_mask(const PhysicalLayer& physical) {
-    std::vector<std::uint8_t> mask(physical.water_body.size(), 0);
+/// is_sea[id] != 0 for the WBOD ids of bodies of kind sea (index 0 = land).
+std::vector<std::uint8_t> sea_ids(const PhysicalLayer& physical) {
     std::vector<std::uint8_t> is_sea(physical.water_bodies.size() + 1, 0);
     for (const WaterBody& b : physical.water_bodies) {
         if (b.id >= 1 && b.id < is_sea.size() && b.kind == WaterKind::sea) {
             is_sea[b.id] = 1;
         }
     }
-    for (std::size_t i = 0; i < mask.size(); ++i) {
-        const std::uint16_t id = physical.water_body[i];
-        mask[i] = (id < is_sea.size() && is_sea[id] != 0) ? 1 : 0;
-    }
+    return is_sea;
+}
+
+/// Geometry with the coastal flags against the sea bodies of `physical`, read straight from WBOD
+/// (no sea mask is built; the layers are the same size and WBOD ids are in the table).
+std::vector<ProvinceEntry> geometry_against(const PhysicalLayer& physical,
+                                            std::span<const std::uint16_t> province_id,
+                                            std::size_t count,
+                                            unsigned threads) {
+    const std::vector<std::uint8_t> is_sea = sea_ids(physical);
+    const std::uint16_t* water = physical.water_body.data();
+    const std::size_t ids = is_sea.size();
+    return geometry(
+        physical.width,
+        physical.height,
+        province_id,
+        count,
+        true,
+        [&](std::size_t i) {
+            const std::uint16_t id = water[i];
+            return id < ids && is_sea[id] != 0;
+        },
+        threads);
+}
+
+}  // namespace
+
+std::vector<ProvinceEntry> compute_province_geometry(std::uint32_t width,
+                                                     std::uint32_t height,
+                                                     std::span<const std::uint16_t> province_id,
+                                                     std::size_t count,
+                                                     std::span<const std::uint8_t> sea,
+                                                     unsigned threads) {
+    return geometry(
+        width, height, province_id, count, !sea.empty(), [&](std::size_t i) { return sea[i] != 0; }, threads);
+}
+
+std::vector<std::uint8_t> sea_mask(const PhysicalLayer& physical, unsigned threads) {
+    std::vector<std::uint8_t> mask(physical.water_body.size(), 0);
+    const std::vector<std::uint8_t> is_sea = sea_ids(physical);
+    const std::size_t w = physical.width;
+    const std::uint32_t rows = w == 0 ? 0U : static_cast<std::uint32_t>((mask.size() + w - 1) / w);
+    parallel::parallel_rows(
+        rows, parallel::resolve_threads(threads), [&](std::uint32_t y0, std::uint32_t y1) {
+            const std::size_t end = std::min(y1 * w, mask.size());
+            for (std::size_t i = y0 * w; i < end; ++i) {
+                const std::uint16_t id = physical.water_body[i];
+                mask[i] = (id < is_sea.size() && is_sea[id] != 0) ? 1 : 0;
+            }
+        });
     return mask;
 }
 
@@ -329,59 +460,27 @@ Result<void, Error> validate_province_graph(std::span<const ProvinceEntry> entri
 
 namespace {
 
-/// Each province must be one 4-connected region (and non-empty). Returns the bad id or 0.
-std::uint16_t first_bad_region(const ProvinceLayer& l, bool& empty) {
-    const std::size_t pixels = l.pixel_count();
+/// Each province must be one 4-connected region (and non-empty). Returns the lowest bad id or 0.
+std::uint16_t first_bad_region(const ProvinceLayer& l, bool& empty, unsigned threads) {
     const std::size_t n = l.entries.size();
-    const std::size_t w = l.width;
-    std::vector<std::uint8_t> visited(pixels, 0);
-    std::vector<std::uint8_t> regions(n + 1, 0);
-    std::vector<std::uint32_t> stack;
-    for (std::size_t start = 0; start < pixels; ++start) {
-        const std::uint16_t p = l.province_id[start];
-        if (p == 0 || visited[start] != 0) {
-            continue;
-        }
-        if (++regions[p] > 1) {
-            empty = false;
-            return p;
-        }
-        visited[start] = 1;
-        stack.push_back(static_cast<std::uint32_t>(start));
-        while (!stack.empty()) {
-            const std::size_t i = stack.back();
-            stack.pop_back();
-            const std::size_t x = i % w;
-            const auto visit = [&](std::size_t j) {
-                if (visited[j] == 0 && l.province_id[j] == p) {
-                    visited[j] = 1;
-                    stack.push_back(static_cast<std::uint32_t>(j));
-                }
-            };
-            if (x > 0) {
-                visit(i - 1);
-            }
-            if (x + 1 < w) {
-                visit(i + 1);
-            }
-            if (i >= w) {
-                visit(i - w);
-            }
-            if (i + w < pixels) {
-                visit(i + w);
-            }
-        }
-    }
+    const std::vector<std::uint32_t> regions =
+        raster::count_regions(l.width, l.height, l.province_id, n, threads);
     for (std::size_t p = 1; p <= n; ++p) {
-        if (regions[p] == 0) {
-            empty = true;
+        if (regions[p] != 1) {
+            empty = regions[p] == 0;
             return static_cast<std::uint16_t>(p);
         }
     }
     return 0;
 }
 
-Result<void, Error> check_layer(const ProvinceLayer& l, const PhysicalLayer* physical) {
+/// First pixel (in raster order) of a band that breaks the PIDX rules, and which rule.
+struct PixelFault {
+    std::size_t pixel = 0;
+    int code = 0;  ///< 0 = none, else province_error::kBadId or kLandMask
+};
+
+Result<void, Error> check_layer(const ProvinceLayer& l, const PhysicalLayer* physical, unsigned threads) {
     using R = Result<void, Error>;
     if (l.width == 0 || l.height == 0 || l.width > kPmd2MaxDimension || l.height > kPmd2MaxDimension ||
         static_cast<std::uint64_t>(l.width) * l.height > kPmd2MaxPixels) {
@@ -400,30 +499,42 @@ Result<void, Error> check_layer(const ProvinceLayer& l, const PhysicalLayer* phy
         }
     }
     const std::size_t n = l.entries.size();
-    for (std::size_t i = 0; i < l.province_id.size(); ++i) {
-        const std::uint16_t p = l.province_id[i];
-        if (p > n) {
+    threads = parallel::resolve_threads(threads);
+    std::vector<PixelFault> faults(parallel::band_count(l.height, threads));
+    parallel::parallel_bands(l.height, threads, [&](unsigned b, std::uint32_t y0, std::uint32_t y1) {
+        const std::size_t end = static_cast<std::size_t>(y1) * l.width;
+        for (std::size_t i = static_cast<std::size_t>(y0) * l.width; i < end; ++i) {
+            const std::uint16_t p = l.province_id[i];
+            if (p > n) {
+                faults[b] = {i, province_error::kBadId};
+                return;
+            }
+            if (physical != nullptr && (p != 0) != (physical->water_body[i] == 0)) {
+                faults[b] = {i, province_error::kLandMask};
+                return;
+            }
+        }
+    });
+    for (const PixelFault& f : faults) {  // bands in row order: the first fault is the lowest pixel
+        if (f.code == province_error::kBadId) {
             return R::err(
                 codec::make_error(province_error::kBadId, "PIDX holds an id above the province count"));
         }
-        if (physical != nullptr && (p != 0) != (physical->water_body[i] == 0)) {
+        if (f.code == province_error::kLandMask) {
             return R::err(codec::make_error(province_error::kLandMask,
                                             "province must be non-zero exactly where WBOD is 0 (pixel " +
-                                                std::to_string(i) + ")"));
+                                                std::to_string(f.pixel) + ")"));
         }
     }
     bool empty = false;
-    if (const std::uint16_t bad = first_bad_region(l, empty); bad != 0) {
+    if (const std::uint16_t bad = first_bad_region(l, empty, threads); bad != 0) {
         return R::err(codec::make_error(province_error::kProvinceShape,
                                         "province " + std::to_string(bad) +
                                             (empty ? " has no pixels" : " is split into several regions")));
     }
-    std::vector<std::uint8_t> mask;
-    if (physical != nullptr) {
-        mask = sea_mask(*physical);
-    }
     const std::vector<ProvinceEntry> expected =
-        compute_province_geometry(l.width, l.height, l.province_id, n, mask);
+        physical != nullptr ? geometry_against(*physical, l.province_id, n, threads)
+                            : compute_province_geometry(l.width, l.height, l.province_id, n, {}, threads);
     for (std::size_t i = 0; i < n; ++i) {
         const ProvinceEntry& a = expected[i];
         const ProvinceEntry& b = l.entries[i];
@@ -442,22 +553,36 @@ Result<void, Error> check_layer(const ProvinceLayer& l, const PhysicalLayer* phy
 
 }  // namespace
 
-Result<void, Error> validate_province_layer(const ProvinceLayer& layer) {
-    return check_layer(layer, nullptr);
+Result<void, Error> validate_province_layer(const ProvinceLayer& layer, unsigned threads) {
+    return check_layer(layer, nullptr, threads);
 }
 
-Result<void, Error> validate_provinces(const PhysicalLayer& physical, const ProvinceLayer& provinces) {
+Result<void, Error>
+validate_provinces(const PhysicalLayer& physical, const ProvinceLayer& provinces, unsigned threads) {
     using R = Result<void, Error>;
     if (provinces.width != physical.width || provinces.height != physical.height ||
         physical.water_body.size() != physical.pixel_count()) {
         return R::err(
             codec::make_error(province_error::kLayerSize, "province and physical layers differ in size"));
     }
-    if (provinces.bind_key != coast_key(physical)) {
+    return detail::validate_provinces_keyed(physical, provinces, coast_key(physical), threads);
+}
+
+Result<void, Error> detail::validate_provinces_keyed(const PhysicalLayer& physical,
+                                                     const ProvinceLayer& provinces,
+                                                     std::uint64_t coast,
+                                                     unsigned threads) {
+    using R = Result<void, Error>;
+    if (provinces.width != physical.width || provinces.height != physical.height ||
+        physical.water_body.size() != physical.pixel_count()) {
+        return R::err(
+            codec::make_error(province_error::kLayerSize, "province and physical layers differ in size"));
+    }
+    if (provinces.bind_key != coast) {
         return R::err(
             codec::make_error(province_error::kBindKey, "province borders were built for another coast"));
     }
-    if (auto ok = check_layer(provinces, &physical); !ok) {
+    if (auto ok = check_layer(provinces, &physical, threads); !ok) {
         return ok;
     }
     // A procedural map is one landmass, so its graph must be connected. A georeferenced map has
@@ -649,7 +774,7 @@ Result<ProvinceLayer, Error> read_from(const Pmd2Reader& reader, const ProvinceR
     if (!layer) {
         return layer;
     }
-    if (auto ok = validate_province_layer(layer.value()); !ok) {
+    if (auto ok = validate_province_layer(layer.value(), options.threads); !ok) {
         return R::err(ok.error());
     }
     return layer;
@@ -739,8 +864,9 @@ bool water_follows_sea_level(const PhysicalLayer& physical) {
     return true;
 }
 
-/// Moves the (already validated) layers into a MapData and recomputes mean_height.
-MapData assemble(PhysicalLayer&& physical, ProvinceLayer&& provinces) {
+/// Moves the (already validated) layers into a MapData and recomputes mean_height (per-band sums
+/// over `threads` workers, the same totals in any split).
+MapData assemble(PhysicalLayer&& physical, ProvinceLayer&& provinces, unsigned threads) {
     MapData map;
     if (!water_follows_sea_level(physical)) {
         map.water_surfaces.reserve(physical.water_bodies.size());
@@ -758,11 +884,24 @@ MapData assemble(PhysicalLayer&& physical, ProvinceLayer&& provinces) {
     map.materials = std::move(physical.materials);
     map.provinces = std::move(provinces.province_id);
 
-    std::vector<std::uint64_t> sum(provinces.entries.size(), 0);
-    for (std::size_t i = 0; i < map.provinces.size(); ++i) {
-        const std::uint16_t p = map.provinces[i];
-        if (p != 0) {
-            sum[static_cast<std::size_t>(p) - 1] += map.heights[i];
+    const std::size_t count = provinces.entries.size();
+    threads = parallel::resolve_threads(threads);
+    std::vector<std::vector<std::uint64_t>> band_sums(parallel::band_count(map.height, threads));
+    parallel::parallel_bands(map.height, threads, [&](unsigned b, std::uint32_t y0, std::uint32_t y1) {
+        std::vector<std::uint64_t>& s = band_sums[b];
+        s.assign(count, 0);
+        const std::size_t end = static_cast<std::size_t>(y1) * map.width;
+        for (std::size_t i = static_cast<std::size_t>(y0) * map.width; i < end; ++i) {
+            const std::uint16_t p = map.provinces[i];
+            if (p != 0) {
+                s[static_cast<std::size_t>(p) - 1] += map.heights[i];
+            }
+        }
+    });
+    std::vector<std::uint64_t> sum(count, 0);
+    for (const std::vector<std::uint64_t>& s : band_sums) {
+        for (std::size_t i = 0; i < count; ++i) {
+            sum[i] += s[i];
         }
     }
     map.province_list.reserve(provinces.entries.size());
@@ -786,8 +925,11 @@ MapData assemble(PhysicalLayer&& physical, ProvinceLayer&& provinces) {
     return map;
 }
 
-Result<MapData, Error>
-load_set(const Pmd2Reader& province_reader, PhysicalLayer&& physical, const ProvinceReadOptions& options) {
+/// `coast` is coast_key(physical), already computed by the physical reader.
+Result<MapData, Error> load_set(const Pmd2Reader& province_reader,
+                                PhysicalLayer&& physical,
+                                std::uint64_t coast,
+                                const ProvinceReadOptions& options) {
     using R = Result<MapData, Error>;
     if (auto ok = check_kind(province_reader); !ok) {
         return R::err(ok.error());
@@ -798,7 +940,7 @@ load_set(const Pmd2Reader& province_reader, PhysicalLayer&& physical, const Prov
         return R::err(
             codec::make_error(province_error::kLayerSize, "province and physical layers differ in size"));
     }
-    if (head.bind_key != coast_key(physical)) {
+    if (head.bind_key != coast) {
         return R::err(
             codec::make_error(province_error::kBindKey, "province borders were built for another coast"));
     }
@@ -806,10 +948,10 @@ load_set(const Pmd2Reader& province_reader, PhysicalLayer&& physical, const Prov
     if (!layer) {
         return R::err(layer.error());
     }
-    if (auto ok = validate_provinces(physical, layer.value()); !ok) {
+    if (auto ok = detail::validate_provinces_keyed(physical, layer.value(), coast, options.threads); !ok) {
         return R::err(ok.error());
     }
-    return R::ok(assemble(std::move(physical), std::move(layer.value())));
+    return R::ok(assemble(std::move(physical), std::move(layer.value()), options.threads));
 }
 
 }  // namespace
@@ -819,7 +961,7 @@ Result<MapData, Error> build_map_data(const PhysicalLayer& physical, const Provi
     if (auto ok = validate_provinces(physical, provinces); !ok) {
         return R::err(ok.error());
     }
-    return R::ok(assemble(PhysicalLayer(physical), ProvinceLayer(provinces)));
+    return R::ok(assemble(PhysicalLayer(physical), ProvinceLayer(provinces), 1));
 }
 
 Result<MapData, Error> load_map_set(std::span<const std::uint8_t> physical_bytes,
@@ -829,7 +971,8 @@ Result<MapData, Error> load_map_set(std::span<const std::uint8_t> physical_bytes
     PhysicalReadOptions po;
     po.verify_raw = options.verify_raw;
     po.threads = options.threads;
-    auto physical = read_physical(physical_bytes, po);
+    std::uint64_t coast = 0;
+    auto physical = detail::read_physical_keyed(physical_bytes, po, coast);
     if (!physical) {
         return R::err(physical.error());
     }
@@ -837,7 +980,7 @@ Result<MapData, Error> load_map_set(std::span<const std::uint8_t> physical_bytes
     if (!reader) {
         return R::err(reader.error());
     }
-    return load_set(reader.value(), std::move(physical.value()), options);
+    return load_set(reader.value(), std::move(physical.value()), coast, options);
 }
 
 Result<MapData, Error> load_map_set(const std::filesystem::path& physical_path,
@@ -847,7 +990,8 @@ Result<MapData, Error> load_map_set(const std::filesystem::path& physical_path,
     PhysicalReadOptions po;
     po.verify_raw = options.verify_raw;
     po.threads = options.threads;
-    auto physical = read_physical_file(physical_path, po);
+    std::uint64_t coast = 0;
+    auto physical = detail::read_physical_file_keyed(physical_path, po, coast);
     if (!physical) {
         return R::err(physical.error());
     }
@@ -855,7 +999,7 @@ Result<MapData, Error> load_map_set(const std::filesystem::path& physical_path,
     if (!reader) {
         return R::err(reader.error());
     }
-    return load_set(reader.value(), std::move(physical.value()), options);
+    return load_set(reader.value(), std::move(physical.value()), coast, options);
 }
 
 }  // namespace pat::mapdata

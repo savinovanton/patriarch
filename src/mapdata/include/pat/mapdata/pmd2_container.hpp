@@ -300,6 +300,9 @@ private:
                                                                                    std::uint32_t tile) const;
     [[nodiscard]] core::Result<std::vector<std::uint8_t>, core::Error> read_raster_at(std::size_t chunk_index,
                                                                                       unsigned threads) const;
+    /// Decodes the raster into `out` (raw_size canonical little-endian bytes).
+    [[nodiscard]] core::Result<void, core::Error>
+    read_raster_into(std::size_t chunk_index, unsigned threads, std::uint8_t* out) const;
     [[nodiscard]] core::Result<void, core::Error> verify_chunk_raw(std::size_t chunk_index,
                                                                    unsigned threads) const;
 

@@ -158,8 +158,11 @@ struct PhysicalLayer {
 /// Checks every invariant of the physical layer (like validate_map for PMD1): sizes, materials, GRID
 /// scale, the water table (dense ids, kinds, keys), WBOD ids and areas, every body 4-connected, bed
 /// not above the surface, seas at sea_level, GEOR consistent with the dimensions, PROV sane.
-/// Returns the first violation found (physical_error code).
-[[nodiscard]] core::Result<void, core::Error> validate_physical(const PhysicalLayer& layer);
+/// Returns the first violation found (physical_error code). The pixel checks run over row bands on
+/// `threads` workers (0 = hardware concurrency); the result, including which error is reported,
+/// does not depend on it.
+[[nodiscard]] core::Result<void, core::Error> validate_physical(const PhysicalLayer& layer,
+                                                                unsigned threads = 1);
 
 /// GEOR alone: projection "none" must be all zero; real projections need a datum, positive pixel
 /// sizes, in-range angles and a non-empty bounding box whose extent fits the dimensions.
