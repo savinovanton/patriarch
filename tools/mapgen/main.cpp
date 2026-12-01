@@ -7,6 +7,7 @@
 //                                                   with procedural vegetation densities)
 //   mapgen --import stage1dir outdir [--provinces 400 --seed 1 --threads 0 --zstd-level 3]
 //          [--preview map.png]                     (stage-1 geodata -> PMD2 set, Geo-3)
+//          [--zones zones.json]                    (provinces from the zones of 1703, Geo-7)
 //   mapgen --vegetation physical.pmd [--seed N]    (add or replace procedural vegetation densities
 //                                                   in a PMD2 set, e.g. one written before E5-A7)
 //
@@ -62,6 +63,7 @@ struct Options {
     std::string vegetation;
     std::string vegetation_preview;
     std::uint8_t vegetation_shift = kDefaultVegetationShift;
+    std::string zones;
     int zstd_level = 3;
     std::string preview;
     std::string export_graph;
@@ -112,6 +114,8 @@ bool parse(int argc, char** argv, Options& o) {
             if (!parse_number(v, o.vegetation_shift) || o.vegetation_shift > 3) {
                 return false;
             }
+        } else if (a == "--zones" && (v = next()) != nullptr) {
+            o.zones = v;
         } else if (a == "--zstd-level" && (v = next()) != nullptr) {
             std::uint32_t level = 0;
             if (!parse_number(v, level) || level < 1 || level > 22) {
@@ -168,6 +172,9 @@ bool parse(int argc, char** argv, Options& o) {
         (migrating || importing || vegetating || o.metres_per_px == 0 || o.graph_id.empty())) {
         return false;  // the graph needs a map and a scale
     }
+    if (!o.zones.empty() && !importing) {
+        return false;  // zones only feed the import
+    }
     return o.gen.width >= 64 && o.gen.height >= 32 && o.gen.width <= 16384 && o.gen.height <= 16384 &&
            o.gen.province_count >= 1;
 }
@@ -181,7 +188,7 @@ void usage() {
         "       (--out / --info) --export-graph GRAPH.pd --metres-per-px N [--graph-id ID]\n"
         "       mapgen --migrate IN.pmd OUTDIR\n"
         "       mapgen --import STAGE1DIR OUTDIR [--provinces N --seed N --threads N --zstd-level N]\n"
-        "              [--preview FILE.png]\n"
+        "              [--preview FILE.png] [--zones ZONES.json]\n"
         "       mapgen --vegetation PHYSICAL.pmd [--seed N --threads N --zstd-level N]\n"
         "       (any mode) [--vegetation-shift 0..3] [--vegetation-preview FILE.png]\n");
 }
@@ -497,6 +504,20 @@ int import_geodata(const Options& opt) {
     params.province_count = opt.gen.province_count;
     params.seed = opt.gen.seed;
     params.threads = opt.gen.threads;
+    ZoneSet zones;
+    if (!opt.zones.empty()) {
+        auto read = read_zones(opt.zones);
+        if (!read) {
+            std::fprintf(stderr, "error: %s\n", read.error().message.c_str());
+            return 1;
+        }
+        zones = std::move(read).value();
+        params.zones = &zones;
+        std::printf("zones        : %zu zones, %zu seeds from %s\n",
+                    zones.zones.size(),
+                    zones.seeds.size(),
+                    opt.zones.c_str());
+    }
     t = std::chrono::steady_clock::now();
     auto built = import_stage1(in, params);
     if (!built) {
@@ -511,8 +532,15 @@ int import_geodata(const Options& opt) {
                 r.nodata_filled_px,
                 r.clamped_px);
     std::printf("water        : %zu seas, %zu lakes\n", r.seas, r.lakes);
-    std::printf(
-        "provinces    : %zu placeholder + %zu islands\n", r.placeholder_provinces, r.island_provinces);
+    if (params.zones != nullptr) {
+        std::printf("provinces    : %zu from seeds (%zu snapped onto land) + %zu unseeded pieces of land\n",
+                    r.zone_seeded_provinces,
+                    r.zone_snapped_seeds,
+                    r.zone_leftover_provinces);
+    } else {
+        std::printf(
+            "provinces    : %zu placeholder + %zu islands\n", r.placeholder_provinces, r.island_provinces);
+    }
 
     // Rivers (E5-A10): the Natural Earth lines of stage 1 become RIVR/RVEC of physical.pmd.
     NatureLayer nature;

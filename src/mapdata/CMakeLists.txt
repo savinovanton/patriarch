@@ -27,6 +27,7 @@ add_library(patriarch_mapdata STATIC
     physical_layer.cpp
     pmd2_container.cpp
     province_layer.cpp
+    province_zones.cpp
     rivers.cpp
     vegetation.cpp)
 add_library(patriarch::mapdata ALIAS patriarch_mapdata)

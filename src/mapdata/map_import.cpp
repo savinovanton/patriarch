@@ -38,6 +38,7 @@ constexpr std::int32_t kDeepWaterUnits = 2400;  ///< Deeper than this is DeepWat
 constexpr std::int32_t kNoDataLandMetres = 1;   ///< Land with no DEM anywhere on its landmass.
 constexpr const char* kImportStepId = "import:stage2-v1";
 constexpr const char* kProvinceStepId = "provinces:placeholder-v1";
+constexpr const char* kZoneProvinceStepId = "provinces:zones-v1";
 constexpr const char* kBuilder = "mapgen import";
 
 Error descriptor_error(const std::string& what) {
@@ -705,7 +706,29 @@ Result<ImportedMap, Error> import_stage1(const Stage1Data& in, const ImportParam
     p.width = w;
     p.height = h;
     p.bind_key = coast_key(l);
-    {
+    std::vector<std::string> zone_keys;
+    std::vector<std::uint32_t> zone_colors;
+    if (params.zones != nullptr) {
+        if (params.zones->width != w || params.zones->height != h) {
+            return R::err(
+                codec::make_error(import_error::kBadZones, "zones: the canvas differs from stage1.json"));
+        }
+        std::vector<std::uint8_t> zone_land(n, 0);
+        for (std::size_t i = 0; i < n; ++i) {
+            zone_land[i] = l.water_body[i] == 0 ? 1 : 0;
+        }
+        auto zp = zone_provinces(*params.zones, zone_land);
+        if (!zp) {
+            return R::err(zp.error());
+        }
+        ZoneProvinces& z = zp.value();
+        rep.zone_seeded_provinces = z.seeded;
+        rep.zone_leftover_provinces = z.leftover;
+        rep.zone_snapped_seeds = z.snapped;
+        p.province_id = std::move(z.province_id);
+        zone_keys = std::move(z.keys);
+        zone_colors = std::move(z.colors);
+    } else {
         MapData mask;
         mask.width = w;
         mask.height = h;
@@ -737,12 +760,14 @@ Result<ImportedMap, Error> import_stage1(const Stage1Data& in, const ImportParam
             }
         }
     }
-    const std::size_t total = rep.placeholder_provinces + rep.island_provinces;
+    const std::size_t total =
+        params.zones != nullptr ? zone_keys.size() : rep.placeholder_provinces + rep.island_provinces;
     p.entries = compute_province_geometry(w, h, p.province_id, total, sea_mask(l, threads), threads);
     std::set<std::uint32_t> colors;
     for (ProvinceEntry& e : p.entries) {
-        e.key = generated_province_key(e.id);
-        std::uint32_t c = generated_province_color(e.id) & 0xFFFFFFU;
+        const bool zoned = params.zones != nullptr;
+        e.key = zoned ? zone_keys[e.id - 1U] : generated_province_key(e.id);
+        std::uint32_t c = (zoned ? zone_colors[e.id - 1U] : generated_province_color(e.id)) & 0xFFFFFFU;
         while (!colors.insert(c).second) {
             c = (c * 2654435761U + 0x9E3779B9U) & 0xFFFFFFU;  // deterministic re-roll of a repeated colour
         }
@@ -751,10 +776,14 @@ Result<ImportedMap, Error> import_stage1(const Stage1Data& in, const ImportParam
     {
         Provenance prov;
         prov.builder = kBuilder;
-        core::HashStream hs;
-        hs.u32(params.province_count);
-        hs.u64(params.seed);
-        prov.steps.push_back({kProvinceStepId, hs.value()});
+        if (params.zones != nullptr) {
+            prov.steps.push_back({kZoneProvinceStepId, zones_hash(*params.zones)});
+        } else {
+            core::HashStream hs;
+            hs.u32(params.province_count);
+            hs.u64(params.seed);
+            prov.steps.push_back({kProvinceStepId, hs.value()});
+        }
         p.provenance = std::move(prov);
     }
     if (auto ok = validate_provinces(l, p, threads); !ok) {

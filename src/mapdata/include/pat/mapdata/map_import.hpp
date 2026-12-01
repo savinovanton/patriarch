@@ -3,6 +3,7 @@
 #include "pat/core/result.hpp"
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/physical_layer.hpp"
+#include "pat/mapdata/province_zones.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -75,6 +76,9 @@ struct ImportParams {
     std::uint64_t seed = 1;              ///< Seed of the placeholder province split.
     unsigned threads = 0;                ///< 0 = hardware concurrency; the output does not depend on it.
     std::uint8_t vegetation_shift = 1;   ///< Cell size of the vegetation rasters (kDefaultVegetationShift).
+    /// Historical zones and province seats (Geo-7, province_zones.hpp); when set, they replace the
+    /// placeholder split (`province_count` and `seed` are then unused). Must match the map size.
+    const ZoneSet* zones = nullptr;
 };
 
 /// What the import had to make up or clamp; printed by mapgen and recorded in the docs.
@@ -87,6 +91,9 @@ struct ImportReport {
     std::size_t placeholder_provinces = 0;  ///< From the seeded split of the land.
     std::size_t island_provinces = 0;       ///< One per landmass the split did not reach.
     bool vegetation = false;                ///< Vegetation densities came from stage 1 (vegetation.u8).
+    std::size_t zone_seeded_provinces = 0;    ///< With zones: grown from seeds.
+    std::size_t zone_leftover_provinces = 0;  ///< With zones: land no seed reached (one per piece).
+    std::size_t zone_snapped_seeds = 0;       ///< With zones: seeds moved onto land of their zone.
 };
 
 struct ImportedMap {
@@ -103,6 +110,8 @@ struct ImportedMap {
 ///  - GEOR copied from the descriptor, PROV = stage-1 provenance + the step "import:stage2-v1";
 ///  - provinces: the generate_map split of the land (`province_count`) plus one province per island
 ///    it did not reach; keys "p0001", ...; PROV step "provinces:placeholder-v1";
+///    with `params.zones`: zone_provinces() instead (seeded provinces inside the zones of the start
+///    date, keys from the seeds and "<zone>-<n>"); PROV step "provinces:zones-v1";
 ///  - vegetation (only with vegetation.u8): the stage-1 densities on land pooled into cells of
 ///    2^vegetation_shift pixels (vegetation_from_planes); water counts as no vegetation.
 [[nodiscard]] core::Result<ImportedMap, core::Error> import_stage1(const Stage1Data& input,

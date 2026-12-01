@@ -1,0 +1,49 @@
+format_version = 1
+
+# Названия исторической основы на 1703 год (Geo-7, data/history/1703/*.pd, docs/dev/history-1703.md).
+# Исторические названия держав и единиц на дату старта; «Украины» как государства в 1703 году нет.
+
+# ---- Державы и автономии ----------------------------------------------------------------------
+
+history.polity.russia.name = "Русское царство"
+history.polity.hetmanate.name = "Гетманщина"
+history.polity.zaporozhian_host.name = "Войско Запорожское Низовое"
+history.polity.kalmyk_khanate.name = "Калмыцкое ханство"
+history.polity.sweden.name = "Шведское королевство"
+history.polity.poland_lithuania.name = "Речь Посполитая"
+history.polity.courland.name = "Герцогство Курляндское"
+history.polity.denmark_norway.name = "Дания-Норвегия"
+history.polity.holy_roman_empire.name = "Священная Римская империя"
+history.polity.ottoman.name = "Османская империя"
+history.polity.wallachia.name = "Валахия"
+history.polity.crimea.name = "Крымское ханство"
+history.polity.circassia.name = "Черкесия"
+history.polity.persia.name = "Персия"
+history.polity.kazakh.name = "Казахское ханство"
+history.polity.khiva.name = "Хивинское ханство"
+history.polity.bukhara.name = "Бухарское ханство"
+history.polity.dzungar.name = "Джунгарское ханство"
+history.polity.qing.name = "Цинская империя"
+history.polity.mughal.name = "Империя Великих Моголов"
+history.polity.joseon.name = "Чосон"
+history.polity.japan.name = "Япония"
+
+# ---- Административные единицы -----------------------------------------------------------------
+
+history.unit.moskovsky_uezd.name = "Московский уезд"
+history.unit.sloboda_ukraine.name = "Слободская Украина"
+history.unit.kharkov_polk.name = "Харьковский полк"
+history.unit.akhtyrka_polk.name = "Ахтырский полк"
+history.unit.sumy_polk.name = "Сумской полк"
+history.unit.izyum_polk.name = "Изюмский полк"
+history.unit.ostrogozhsk_polk.name = "Острогожский полк"
+history.unit.kiev_polk.name = "Киевский полк"
+history.unit.chernigov_polk.name = "Черниговский полк"
+history.unit.starodub_polk.name = "Стародубский полк"
+history.unit.nezhin_polk.name = "Нежинский полк"
+history.unit.pereyaslav_polk.name = "Переяславский полк"
+history.unit.priluki_polk.name = "Прилуцкий полк"
+history.unit.lubny_polk.name = "Лубенский полк"
+history.unit.gadyach_polk.name = "Гадячский полк"
+history.unit.mirgorod_polk.name = "Миргородский полк"
+history.unit.poltava_polk.name = "Полтавский полк"
