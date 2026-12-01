@@ -24,6 +24,12 @@ Type Type::integer(std::optional<std::int64_t> min, std::optional<std::int64_t> 
     return t;
 }
 
+Type Type::hundredths() {
+    Type t;
+    t.kind = TypeKind::Hundredths;
+    return t;
+}
+
 Type Type::fixed32(std::optional<core::Fixed64> min, std::optional<core::Fixed64> max) {
     Type t;
     t.kind = TypeKind::Fixed32;
@@ -108,6 +114,8 @@ std::string describe_type(const Type& type) {
         case TypeKind::Fixed32:
         case TypeKind::Fixed64:
             return "number";
+        case TypeKind::Hundredths:
+            return "decimal in hundredths";
         case TypeKind::Bool:
             return "bool (yes/no)";
         case TypeKind::Enum:
@@ -245,13 +253,18 @@ bool is_valid_julian_date(std::int32_t year, std::int32_t month, std::int32_t da
 
 namespace {
 
+std::int64_t power_of_ten(unsigned exponent) noexcept {
+    std::int64_t result = 1;
+    for (unsigned i = 0; i < exponent; ++i)
+        result *= 10;
+    return result;
+}
+
 template <class F>
 bool decimal_to_fixed_impl(std::int64_t mantissa, unsigned scale, F& out) noexcept {
     if (scale > 18)
         return false;
-    std::uint64_t divisor = 1;
-    for (unsigned i = 0; i < scale; ++i)
-        divisor *= 10;
+    const auto divisor = static_cast<std::uint64_t>(power_of_ten(scale));
 
     const bool negative = mantissa < 0;
     const std::uint64_t magnitude =
@@ -512,6 +525,39 @@ private:
         return out;
     }
 
+    std::optional<TypedValue> check_hundredths(const Type& type, const Value& value) {
+        if (value.kind != ValueKind::Int && value.kind != ValueKind::Decimal) {
+            mismatch(type, value);
+            return std::nullopt;
+        }
+        const unsigned scale = value.kind == ValueKind::Decimal ? value.scale : 0U;
+        constexpr std::int64_t min = std::numeric_limits<std::int32_t>::min();
+        constexpr std::int64_t max = std::numeric_limits<std::int32_t>::max();
+        std::int64_t hundredths = value.integer;
+        if (scale > 2) {
+            const auto divisor = power_of_ten(scale - 2);
+            if (hundredths % divisor != 0) {
+                report(value.pos, ErrorCode::ValueOutOfRange, "value is not an exact multiple of 0.01");
+                return std::nullopt;
+            }
+            hundredths /= divisor;
+        } else {
+            const auto multiplier = power_of_ten(2 - scale);
+            if (hundredths >= min / multiplier && hundredths <= max / multiplier)
+                hundredths *= multiplier;
+            else
+                hundredths = max + 1;
+        }
+        if (hundredths < min || hundredths > max) {
+            report(
+                value.pos, ErrorCode::ValueOutOfRange, "value is out of range (-21474836.48..21474836.47)");
+            return std::nullopt;
+        }
+        auto out = TypedValue::of(hundredths);
+        out.pos = value.pos;
+        return out;
+    }
+
     std::optional<TypedValue> check_value(const Type& type, const Value& value, const std::string& path) {
         std::optional<TypedValue> out;
         switch (type.kind) {
@@ -543,6 +589,8 @@ private:
                 out = TypedValue::of(value.integer);
                 break;
             }
+            case TypeKind::Hundredths:
+                return check_hundredths(type, value);
             case TypeKind::Fixed32:
                 return check_fixed<core::Fixed32>(type, value);
             case TypeKind::Fixed64:

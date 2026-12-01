@@ -77,6 +77,7 @@ add_library(patriarch_sim STATIC
     include/pat/sim/crisis/invariants.hpp
     include/pat/sim/crisis/tables.hpp
     include/pat/sim/influence.hpp
+    include/pat/sim/influence_rules.hpp
     include/pat/sim/court_text.hpp
     include/pat/sim/crisis_rules.hpp
     include/pat/sim/crisis_text.hpp
@@ -162,6 +163,7 @@ add_library(patriarch_sim STATIC
     events/world_host.cpp
     health.cpp
     court_rules.cpp
+    influence_rules.cpp
     court_text.cpp
     crisis_rules.cpp
     crisis_text.cpp

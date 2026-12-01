@@ -1,0 +1,39 @@
+format_version = 1
+
+# Правила влияния рода (E7-T40). Умолчания совпадают с InfluenceRules::defaults().
+# Деноминация — очки с точностью до сотой, кроме start_x100 (сотые очка).
+influence_rules "main" {
+    start_x100 = 3000
+    income = {
+        house = 1.0
+        rank = [0 0.25 0.5 1.0 1.5]
+        favor_permille = 20
+        unity_per_point = 0.01
+        disgrace = 0.5
+        disgrace_cap = 2.0
+        arrears = 1.0
+        monthly_min = -2.0
+        monthly_max = 8.0
+        office_cap = 5.0
+        office = {
+            bedchamberman = 0.4
+            orderly = 0.2
+            tsarevich_tutor = 1.0
+            court_steward = 0.8
+            voivode = 0.3
+            governor = 0.8
+            fortress_commandant = 0.2
+            guards_colonel = 0.6
+            general = 1.0
+            ambassadorial_chief = 1.2
+            treasurer = 1.5
+            duma_boyar = 1.2
+            favourite = 2.5
+        }
+    }
+    cap = { base = 60 per_rank = 5 per_office = 3 max = 150 over_cap_decay_permille = 150 }
+    mediation = { soften_per_level = 3.0 reconcile_per_level = 6.0 head_party_permille = 1500 }
+    gift = { min = 1.0 points_per_point = 2 max_per_gift = 10 }
+    petition = { points_per_utility = 2.0 max_utility = 15 }
+    ai = { reserve = 10.0 }
+}

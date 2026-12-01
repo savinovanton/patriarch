@@ -9,6 +9,7 @@
 #include "pat/content/diplomacy_content.hpp"
 #include "pat/content/economy_content.hpp"
 #include "pat/content/graph_content.hpp"
+#include "pat/content/influence_content.hpp"
 #include "pat/content/m1_content.hpp"
 #include "pat/content/m1_economy_content.hpp"
 #include "pat/content/marriage_content.hpp"
@@ -20,6 +21,7 @@
 #include "pat/data/content_loader.hpp"
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/diplomacy_schemas.hpp"
+#include "pat/data/influence_schemas.hpp"
 #include "pat/data/religion_schemas.hpp"
 #include "pat/loc/localizer.hpp"
 
@@ -293,6 +295,14 @@ Report lint(std::span<const data::ContentSource* const> roots,
             if (!court) {
                 for (const data::LoadError& error : court.error())
                     findings.push_back(from_load_error(error));
+            }
+            if (const auto* table = loaded.registry.table(data::kInfluenceRulesKind);
+                table && !table->empty()) {
+                const auto influence = content::build_influence_rules(loaded.registry);
+                if (!influence) {
+                    for (const auto& error : influence.error())
+                        findings.push_back(from_load_error(error));
+                }
             }
             // AI definitions are optional in older/mod fixture roots; validate them when present.
             if (const auto* table = loaded.registry.table("ai_rules"); table != nullptr && !table->empty()) {

@@ -74,6 +74,9 @@ std::string format_breakdown_value(const loc::Localizer& loc,
         case Unit::Points:  // Fixed32 raw, Q16.16
             text = decimal_text(loc, round_div(abs_v * 10, 65536), 1);
             break;
+        case Unit::Hundredths:
+            text = decimal_text(loc, round_div(abs_v, 10), 1);
+            break;
         case Unit::Pieces:
             text = loc.format("ui.fmt.pieces",
                               {Arg("value", decimal_text(loc, round_div(abs_v * 10, 65536), 1))});
@@ -97,11 +100,25 @@ std::string format_factor(const loc::Localizer& loc, std::int32_t factor_permill
 namespace {
 
 std::int64_t displayed_units(Unit unit, std::int64_t value) {
-    return unit == Unit::Ppm ? round_div(value, 1000) : round_div(value * 10, 65536);
+    switch (unit) {
+        case Unit::Ppm:
+            return round_div(value, 1000);
+        case Unit::Hundredths:
+            return round_div(value, 10);
+        default:
+            return round_div(value * 10, 65536);
+    }
 }
 
 std::int64_t display_adjustment_raw(Unit unit, std::int64_t value) {
-    return unit == Unit::Ppm ? value * 1000 : value * 65536 / 10;
+    switch (unit) {
+        case Unit::Ppm:
+            return value * 1000;
+        case Unit::Hundredths:
+            return value * 10;
+        default:
+            return value * 65536 / 10;
+    }
 }
 
 ui::Explanation
@@ -120,7 +137,8 @@ node_explanation(const loc::Localizer& loc, const Breakdown& b, NodeIndex index,
         }
     }
     if (!e.terms.empty() &&
-        (node.unit == Unit::Points || node.unit == Unit::Pieces || node.unit == Unit::Ppm) &&
+        (node.unit == Unit::Points || node.unit == Unit::Pieces || node.unit == Unit::Ppm ||
+         node.unit == Unit::Hundredths) &&
         b.children_sum(index) == node.value) {
         std::int64_t displayed_sum = 0;
         for (std::size_t i = 1; i < b.size(); ++i) {

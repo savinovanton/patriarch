@@ -1,5 +1,7 @@
 #include "pat/sim/economy/breakdown.hpp"
 
+#include "pat/sim/influence_rules.hpp"
+
 #include <algorithm>
 
 namespace pat::sim::economy {
@@ -113,6 +115,38 @@ constexpr std::array kTermKeys{
     TermKey{term::kUnrestEvents, "economy.unrest.events"},
     TermKey{term::kUnrestLimit, "economy.unrest.limit"},
     TermKey{term::kUnrestTarget, "economy.unrest.target"},
+
+    TermKey{influence_term::kIncome, "influence.term.code_15300"},
+    TermKey{influence_term::kHouse, "influence.term.code_15301"},
+    TermKey{influence_term::kRank, "influence.term.code_15302"},
+    TermKey{influence_term::kOffices, "influence.term.code_15303"},
+    TermKey{influence_term::kFavor, "influence.term.code_15304"},
+    TermKey{influence_term::kUnity, "influence.term.code_15305"},
+    TermKey{influence_term::kDisgrace, "influence.term.code_15306"},
+    TermKey{influence_term::kArrears, "influence.term.code_15307"},
+    TermKey{influence_term::kClamp, "influence.term.code_15308"},
+    TermKey{influence_term::kLostOverCap, "influence.term.code_15309"},
+    TermKey{influence_term::kOverCapDecay, "influence.term.code_15310"},
+    TermKey{influence_term::kOfficeFirst + 0, "office.bedchamberman.name"},
+    TermKey{influence_term::kOfficeFirst + 1, "office.orderly.name"},
+    TermKey{influence_term::kOfficeFirst + 2, "office.tsarevich_tutor.name"},
+    TermKey{influence_term::kOfficeFirst + 3, "office.court_steward.name"},
+    TermKey{influence_term::kOfficeFirst + 4, "office.voivode.name"},
+    TermKey{influence_term::kOfficeFirst + 5, "office.governor.name"},
+    TermKey{influence_term::kOfficeFirst + 6, "office.fortress_commandant.name"},
+    TermKey{influence_term::kOfficeFirst + 7, "office.guards_colonel.name"},
+    TermKey{influence_term::kOfficeFirst + 8, "office.general.name"},
+    TermKey{influence_term::kOfficeFirst + 9, "office.ambassadorial_chief.name"},
+    TermKey{influence_term::kOfficeFirst + 10, "office.treasurer.name"},
+    TermKey{influence_term::kOfficeFirst + 11, "office.duma_boyar.name"},
+    TermKey{influence_term::kOfficeFirst + 12, "office.favourite.name"},
+    TermKey{influence_term::kOtherOffices, "influence.term.code_15324"},
+    TermKey{influence_term::kOfficeClamp, "influence.term.code_15325"},
+    TermKey{influence_term::kBalanceFloor, "influence.term.code_15326"},
+    TermKey{influence_term::kCap, "influence.term.code_15360"},
+    TermKey{influence_term::kCapBase, "influence.term.code_15361"},
+    TermKey{influence_term::kCapRank, "influence.term.code_15362"},
+    TermKey{influence_term::kCapOffices, "influence.term.code_15363"},
 };
 
 static_assert(is_sorted_term_table(kTermKeys));

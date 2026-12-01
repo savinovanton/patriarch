@@ -34,10 +34,11 @@ inline constexpr std::size_t kBreakdownMaxDepth = 3;
 enum class Unit : std::uint8_t {
     Kopecks = 0,
     People = 1,
-    Points = 2,    ///< Fixed32 raw value (mood, control, unrest, wealth)
-    Permille = 3,  ///< per-mille (ratios, probabilities)
-    Pieces = 4,    ///< units of goods, as Fixed32 raw (Q16.16: value / 65536 = units)
-    Ppm = 5,       ///< parts per million (yearly growth rates)
+    Points = 2,      ///< Fixed32 raw value (mood, control, unrest, wealth)
+    Permille = 3,    ///< per-mille (ratios, probabilities)
+    Pieces = 4,      ///< units of goods, as Fixed32 raw (Q16.16: value / 65536 = units)
+    Ppm = 5,         ///< parts per million (yearly growth rates)
+    Hundredths = 6,  ///< decimal points (influence)
 };
 
 using NodeIndex = std::uint8_t;

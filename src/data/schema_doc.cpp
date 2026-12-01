@@ -78,6 +78,8 @@ std::string doc_type(const Type& type) {
             return "string";
         case TypeKind::Int:
             return "int";
+        case TypeKind::Hundredths:
+            return "decimal (0.01)";
         case TypeKind::Fixed32:
             return "fixed32";
         case TypeKind::Fixed64:
@@ -139,6 +141,8 @@ std::string leaf_constraints(const Type& type) {
             const std::string r = range_text(lo, hi);
             return r.empty() ? r : "диапазон " + r;
         }
+        case TypeKind::Hundredths:
+            return "кратное 0.01";
         case TypeKind::Enum: {
             std::string out = "значения: ";
             for (std::size_t i = 0; i < type.enum_values.size(); ++i) {

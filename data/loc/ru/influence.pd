@@ -1,0 +1,21 @@
+format_version = 1
+
+# Слагаемые месячного дохода и предела влияния (E7-T40).
+influence.term.code_15300 = "Изменение влияния за месяц"
+influence.term.code_15301 = "Имя рода"
+influence.term.code_15302 = "Положение"
+influence.term.code_15303 = "Должности родни"
+influence.term.code_15304 = "Милость государя"
+influence.term.code_15305 = "Единство рода"
+influence.term.code_15306 = "Опала"
+influence.term.code_15307 = "Долги"
+influence.term.code_15308 = "Ограничение месячного дохода"
+influence.term.code_15309 = "Потеряно сверх предела"
+influence.term.code_15310 = "Затухание сверх предела"
+influence.term.code_15324 = "Прочие должности"
+influence.term.code_15325 = "Предел дохода от должностей"
+influence.term.code_15326 = "Нижняя граница запаса"
+influence.term.code_15360 = "Предел влияния"
+influence.term.code_15361 = "Базовый предел"
+influence.term.code_15362 = "Положение"
+influence.term.code_15363 = "Должности родни"

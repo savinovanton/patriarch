@@ -43,6 +43,7 @@ enum class TypeKind : std::uint8_t {
     Map,
     Rules,
     Identifier,
+    Hundredths,
 };
 
 /// Type of one field value. Build with the static factory functions.
@@ -63,6 +64,8 @@ struct Type {
     [[nodiscard]] static Type identifier();
     [[nodiscard]] static Type integer(std::optional<std::int64_t> min = {},
                                       std::optional<std::int64_t> max = {});
+    /// Exact decimal points stored as an int64 holding a signed int32 count of hundredths.
+    [[nodiscard]] static Type hundredths();
     [[nodiscard]] static Type fixed32(std::optional<core::Fixed64> min = {},
                                       std::optional<core::Fixed64> max = {});
     [[nodiscard]] static Type fixed64(std::optional<core::Fixed64> min = {},
