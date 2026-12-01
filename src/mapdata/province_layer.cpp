@@ -1010,7 +1010,8 @@ Result<MapData, Error> load_map_set(std::span<const std::uint8_t> physical_bytes
         return R::err(reader.error());
     }
     PhysicalParts& parts = physical.value();
-    return load_set(reader.value(), std::move(parts.physical), parts.coast, std::move(parts.vegetation), options);
+    return load_set(
+        reader.value(), std::move(parts.physical), parts.coast, std::move(parts.vegetation), options);
 }
 
 Result<MapData, Error> load_map_set(const std::filesystem::path& physical_path,
@@ -1031,7 +1032,8 @@ Result<MapData, Error> load_map_set(const std::filesystem::path& physical_path,
         return R::err(reader.error());
     }
     PhysicalParts& parts = physical.value();
-    return load_set(reader.value(), std::move(parts.physical), parts.coast, std::move(parts.vegetation), options);
+    return load_set(
+        reader.value(), std::move(parts.physical), parts.coast, std::move(parts.vegetation), options);
 }
 
 }  // namespace pat::mapdata

@@ -547,6 +547,9 @@ int import_geodata(const Options& opt) {
     const std::filesystem::path dir = opt.import_out;
     auto written = write_map_set(opt.import_out, layers, wo);
     if (written && nature.rivers) {
+        if (!layers.vegetation.empty()) {
+            nature.vegetation = layers.vegetation;  // rewritten with the rivers, kept (E5-A7)
+        }
         written = write_physical_with_nature_file(dir / kPhysicalFileName, layers.physical, nature, wo);
     }
     if (!written) {
