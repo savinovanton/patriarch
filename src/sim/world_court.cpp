@@ -26,7 +26,10 @@ namespace pat::sim {
 namespace {
 
 using detail::append_ring;
+using detail::enum_in;
+using detail::erase_sorted;
 using detail::find_row;
+using detail::insert_sorted;
 using detail::kMaxCounter;
 using detail::ordered_unique;
 using detail::row_position;
@@ -37,18 +40,8 @@ Seat seat_of(const court::Office& row) {
     return {row.type, row.locus};
 }
 
-bool date_or_none(Date date) {
-    return date == kNoDate || is_sane_date(date);
-}
-
 bool type_ok(court::OfficeTypeId type) {
     return type >= 1 && type <= court::kMaxOfficeTypeSlot;
-}
-
-template <class Enum>
-bool enum_in(Enum value, std::uint8_t first, std::uint8_t last) {
-    const auto raw = static_cast<std::uint8_t>(value);
-    return raw >= first && raw <= last;
 }
 
 bool decision_shape(const court::Decision& row) {
@@ -82,21 +75,22 @@ bool order_shape(const court::PortfolioOrder& row) {
 }
 
 bool portfolio_shape(const court::Portfolio& row) {
-    if (!type_ok(row.type) || row.course >= court::kMaxCourses || !date_or_none(row.course_since) ||
-        !enum_in(row.state, 1, court::kLastPortfolioState) || !date_or_none(row.next_step) ||
+    if (!type_ok(row.type) || row.course >= court::kMaxCourses || !is_sane_date_or_none(row.course_since) ||
+        !enum_in(row.state, 1, court::kLastPortfolioState) || !is_sane_date_or_none(row.next_step) ||
         (row.flags & ~court::kPortfolioFlagMask) != 0) {
         return false;
     }
     if ((row.next_step == kNoDate) != (row.state == court::PortfolioState::Active)) {
         return false;
     }
-    return std::ranges::all_of(row.order_ready, date_or_none);
+    return std::ranges::all_of(row.order_ready, is_sane_date_or_none);
 }
 
 bool favor_shape(const court::Favor& row) {
     return row.favor_x100 >= court::kMinFavorX100 && row.favor_x100 <= court::kMaxFavorX100 &&
-           static_cast<std::uint8_t>(row.party) <= court::kLastParty && date_or_none(row.party_support_on) &&
-           row.gift_month >= -1 && row.gift_points_x100 >= 0 && row.pressure_band <= court::kMaxPressureBand;
+           static_cast<std::uint8_t>(row.party) <= court::kLastParty &&
+           is_sane_date_or_none(row.party_support_on) && row.gift_month >= -1 && row.gift_points_x100 >= 0 &&
+           row.pressure_band <= court::kMaxPressureBand;
 }
 
 std::pair<court::OfficeTypeId, std::uint32_t> portfolio_key(const court::Portfolio& row) {
@@ -121,19 +115,6 @@ court::Indexes build_indexes(const court::State& state) {
     std::ranges::sort(index.offices_by_province);
     std::ranges::sort(index.servant_by_role);
     return index;
-}
-
-template <class Pairs, class Value>
-void insert_sorted(Pairs& pairs, const Value& value) {
-    pairs.insert(std::ranges::lower_bound(pairs, value), value);
-}
-
-template <class Pairs, class Value>
-void erase_sorted(Pairs& pairs, const Value& value) {
-    const auto position = std::ranges::lower_bound(pairs, value);
-    if (position != pairs.end() && *position == value) {
-        pairs.erase(position);
-    }
 }
 
 /// Office ids of the pairs whose first element equals `key` (the pairs are sorted).
@@ -598,12 +579,6 @@ void World::check_court_tables(std::vector<std::string>& bad) const {
         (!c.servants.empty() && c.servants.id.back() >= meta.next_servant_id)) {
         fail("C-1: a court id is not below its counter");
     }
-
-    // A character a row refers to as a living person: alive, or dead not more than a day ago (the daily
-    // court.holders reacts to the death on the next day, D10).
-    const auto living_or_just_dead = [&](CharacterId id) {
-        return exists(id) && (is_alive(id) || characters_.death_date[id.index()] >= today() - 1);
-    };
 
     // C-2: offices.
     std::map<CharacterId, std::size_t> held;

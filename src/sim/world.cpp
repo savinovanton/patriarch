@@ -2028,7 +2028,12 @@ std::vector<std::string> World::check_invariants() const {
     check_court_tables(bad);
     check_influence_invariants(bad);
     check_feud_invariants(bad);
+    check_crisis_tables(bad);
     return bad;
+}
+
+bool World::living_or_just_dead(CharacterId id) const noexcept {
+    return exists(id) && (is_alive(id) || characters_.death_date[id.index()] >= today() - 1);
 }
 
 }  // namespace pat::sim
