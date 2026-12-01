@@ -168,7 +168,7 @@
         {
           "path": "ESACCI-LC-L4-LCCS-Map-300m-P1Y-2015-v2.0.7.tif",
           "url": "https://dap.ceda.ac.uk/neodc/esacci/land_cover/data/land_cover_maps/v2.0.7/ESACCI-LC-L4-LCCS-Map-300m-P1Y-2015-v2.0.7.tif",
-          "sha256": null,
+          "sha256": "5f0030bb0645acae41f7bbc4787e815d57e8034e6d102a458edbf77f568e98e8",
           "size": 312727481
         }
       ],
@@ -188,7 +188,7 @@
         "mosaic with a copy shifted by +360 degrees (antimeridian), reproject to the map projection and average into the base raster (vegetation.u8)",
         "stage 2 (mapgen --import): pool into cells of 2 x 2 pixels, clear water, store as the VCON/VBIR/VFRM/VBOG chunks of physical.pmd (E5-A7)"
       ],
-      "notes": "Verdict: allowed with attribution (docs/dev/geodata-sources.md, section 4a). Terms (PDF at license_url, read 2026-11-30): the CCI datasets 'may be used by any user for any purpose'; users must acknowledge the ESA Climate Change Initiative and the Land Cover CCI project and cite the dataset; IPR stays with the producers; no warranty, liability excluded. The terms do not mention redistribution of derived products explicitly, hence 'conditional': ship only processed densities (never the class raster) with the attribution text above; legal review before a commercial release. Size: the 2015 GeoTIFF is 312,727,481 bytes (CEDA directory listing 2026-11-30); the sha256 is recorded on first download (tools/geo/fetch.py). Data describe 2015 (cropland of the modern era, not of 1703): stylisation and historical corrections are a later step. Zenodo and the Copernicus 100 m land cover were considered and not used: their pages refuse automated access and the VITO mirror is gone. Used by stage 1 only with `stage1.py run --vegetation`.",
+      "notes": "Verdict: allowed with attribution (docs/dev/geodata-sources.md, section 4a). Terms (PDF at license_url, read 2026-11-30): the CCI datasets 'may be used by any user for any purpose'; users must acknowledge the ESA Climate Change Initiative and the Land Cover CCI project and cite the dataset; IPR stays with the producers; no warranty, liability excluded. The terms do not mention redistribution of derived products explicitly, hence 'conditional': ship only processed densities (never the class raster) with the attribution text above; legal review before a commercial release. Size: the 2015 GeoTIFF is 312,727,481 bytes (CEDA directory listing 2026-11-30); sha256 recorded from the first download through tools/geo/fetch.py on 2026-11-30. Data describe 2015 (cropland of the modern era, not of 1703): stylisation and historical corrections are a later step. Zenodo and the Copernicus 100 m land cover were considered and not used: their pages refuse automated access and the VITO mirror is gone. Used by stage 1 only with `stage1.py run --vegetation`.",
       "components": []
     },
     {
