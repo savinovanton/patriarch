@@ -24,6 +24,9 @@ public:
     /// The same with an explicit code (for example the EV1xx codes of the event compiler).
     void
     fail(const data::ContentObject& object, data::SourcePos pos, data::ErrorCode code, std::string message);
+    /// Adds an error from a nested validator with its original source location.
+    void add(data::LoadError error);
+
     /// A problem that belongs to no object (an object is missing).
     void fail_general(std::string message);
 

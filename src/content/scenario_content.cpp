@@ -1,12 +1,10 @@
 #include "pat/content/scenario_content.hpp"
 
 #include "pat/content/load_errors.hpp"
-#include "pat/core/hash_stream.hpp"
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/court_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/scenario_schemas.hpp"
-#include "pat/sim/succession_rules.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,6 +15,7 @@
 #include <tuple>
 #include <utility>
 
+#include "scenario_people.hpp"
 #include "typed_accessors.hpp"
 
 namespace pat::content {
@@ -38,7 +37,6 @@ using detail::list_of;
 using detail::text_of;
 using detail::value_of;
 
-constexpr int kFirstScenarioYear = 1600;
 constexpr std::array<std::string_view, 4> kLegacyDemoDomains{
     "scenarios/m1/holdings.pd",
     "scenarios/m1/economy_start.pd",
@@ -166,29 +164,6 @@ select_includes(const ContentSource& source, std::string_view manifest_path, std
     return selection;
 }
 
-std::optional<sim::Date> person_date(const Value& raw,
-                                     sim::Date start,
-                                     std::string_view scenario,
-                                     std::string_view house,
-                                     std::string_view person) {
-    if (raw.kind == ValueKind::Date && raw.year >= kFirstScenarioYear &&
-        data::is_valid_julian_date(raw.year, raw.month, raw.day)) {
-        const auto date = sim::Date::from_ymd(raw.year, raw.month, raw.day);
-        return date <= start ? std::optional(date) : std::nullopt;
-    }
-    if (raw.kind != ValueKind::Int || raw.integer < kFirstScenarioYear || raw.integer > start.year()) {
-        return std::nullopt;
-    }
-    core::HashStream hash;
-    for (const auto part : {scenario, house, person}) {
-        hash.u64(part.size());
-        hash.bytes({reinterpret_cast<const unsigned char*>(part.data()), part.size()});
-    }
-    const auto day_offset = static_cast<std::int32_t>(static_cast<std::uint32_t>(hash.value()) % 365U);
-    const auto date = sim::Date::from_ymd(static_cast<int>(raw.integer), 1, 1) + day_offset;
-    return date <= start ? std::optional(date) : std::nullopt;
-}
-
 class ScenarioBuilder {
 public:
     ScenarioBuilder(const data::ContentRegistry& registry,
@@ -206,7 +181,7 @@ public:
         out_.desc_key = text_of(manifest_, "desc_key");
         const auto* start = value_of<data::DateValue>(body, "start_date");
         out_.start_date = sim::Date::from_ymd(start->year, start->month, start->day);
-        if (start->year < kFirstScenarioYear) {
+        if (start->year < detail::kFirstScenarioYear) {
             errors_.fail(manifest_,
                          field_pos(manifest_, "start_date"),
                          ErrorCode::ScenarioDate,
@@ -250,7 +225,7 @@ public:
         if (run_rules) {
             check_selection();
             check_provinces();
-            check_people();
+            detail::read_scenario_people(registry_, manifest_, houses_, out_, errors_);
         }
         if (!errors_.empty()) {
             return ScenarioResult::err(errors_.take());
@@ -350,7 +325,17 @@ private:
                              std::format("dynasty '{}' is declared by more than one house", dynasty));
             }
             houses_.push_back(&object);
-            out_.houses.push_back({entry.id, std::string(dynasty), object.file, entry.pos, entry.body});
+            const auto* definition = registry_.find("dynasty", dynasty);
+            out_.houses.push_back({entry.id,
+                                   std::string(dynasty),
+                                   object.file,
+                                   entry.pos,
+                                   entry.body,
+                                   object.root,
+                                   registry_.root_name(object.root),
+                                   definition == nullptr ? core::StringId{} : definition->id,
+                                   sim::SuccessionLaw::Majorat,
+                                   {}});
         } else if (entry.kind == data::kScenarioGoalPresetKind) {
             goals_.insert(entry.id);
         } else if (entry.kind == data::kScenarioKind) {
@@ -469,157 +454,6 @@ private:
                              ErrorCode::ScenarioSelection,
                              std::format("foundable province '{}' must be held by the crown", key));
             }
-        }
-    }
-
-    struct Person {
-        const ContentObject* house;
-        const data::Entry* entry;
-    };
-
-    void check_people() {
-        if (out_.legacy_demo) {
-            for (const ContentObject* house : houses_) {
-                if (detail::has_field(*house, "people")) {
-                    errors_.fail(*house,
-                                 field_pos(*house, "people"),
-                                 ErrorCode::ScenarioHead,
-                                 "the legacy demo must have no people");
-                }
-            }
-            return;
-        }
-        std::map<std::string, Person, std::less<>> people;
-        for (const ContentObject* house : houses_) {
-            read_people(*house, people);
-        }
-        const auto emperor = people.find(out_.emperor);
-        if (emperor == people.end() || ref_id(emperor->second.house->object.body, "dynasty") != out_.crown) {
-            errors_.fail(manifest_,
-                         field_pos(manifest_, "emperor"),
-                         ErrorCode::ScenarioReference,
-                         "emperor must refer to a person in the crown's house");
-        }
-        for (const auto& item : people) {
-            const auto& person = item.second;
-            const auto& entry = *person.entry;
-            for (const auto field : {"father", "mother", "spouse"}) {
-                const auto* target = raw_field(entry.value.entries, field);
-                if (target == nullptr) {
-                    continue;
-                }
-                const auto target_key = target->text.find('.') != std::string::npos
-                                            ? target->text
-                                            : person.house->object.id + "." + target->text;
-                if (target->kind != ValueKind::Ident || !people.contains(target_key)) {
-                    errors_.fail(*person.house,
-                                 target->pos,
-                                 ErrorCode::ScenarioReference,
-                                 std::format("unknown person '{}' in {}", target->text, field));
-                }
-            }
-            for (const auto& field : entry.value.entries) {
-                check_person_references(*person.house, field.value);
-            }
-        }
-    }
-
-    void read_people(const ContentObject& house, std::map<std::string, Person, std::less<>>& people) {
-        const auto* block = value_of<data::RulesValue>(house.object.body, "people");
-        if (block == nullptr || block->value.kind != ValueKind::Block || block->value.entries.empty()) {
-            errors_.fail(house,
-                         field_pos(house, "people"),
-                         ErrorCode::ScenarioHead,
-                         "house must have at least one living member and exactly one adult head");
-            return;
-        }
-        int heads = 0;
-        for (const auto& entry : block->value.entries) {
-            if (entry.key != "p" || !entry.label || entry.label->empty() ||
-                entry.label->find('.') != std::string::npos || entry.op != data::Op::Eq ||
-                entry.value.kind != ValueKind::Block) {
-                errors_.fail(house, entry.pos, ErrorCode::ScenarioReference, "expected p \"key\" { ... }");
-                continue;
-            }
-            const auto key = house.object.id + "." + *entry.label;
-            if (!people.try_emplace(key, Person{&house, &entry}).second) {
-                errors_.fail(house,
-                             entry.pos,
-                             ErrorCode::ScenarioReference,
-                             std::format("duplicate person '{}'", key));
-                continue;
-            }
-            const auto* head = raw_field(entry.value.entries, "head");
-            if (head != nullptr && head->kind != ValueKind::Bool) {
-                errors_.fail(house, head->pos, ErrorCode::ScenarioHead, "head must be yes or no");
-            }
-            const bool is_head = head != nullptr && head->kind == ValueKind::Bool && head->integer != 0;
-            if (is_head) {
-                ++heads;
-            }
-            if (const auto* alive = raw_field(entry.value.entries, "alive");
-                alive != nullptr && (alive->kind != ValueKind::Bool || alive->integer == 0)) {
-                errors_.fail(house,
-                             alive->pos,
-                             ErrorCode::ScenarioHead,
-                             "scenario people must be alive at the start date");
-            }
-            const auto born = checked_date(house, entry, "born");
-            const auto married = raw_field(entry.value.entries, "married");
-            if (married != nullptr) {
-                const auto marriage = checked_date(house, entry, "married");
-                if (born && marriage && sim::age_years(*born, *marriage) < 15) {
-                    errors_.fail(house,
-                                 married->pos,
-                                 ErrorCode::ScenarioDate,
-                                 "married must be at least 15 years after born");
-                }
-            }
-            if (is_head && born &&
-                sim::age_years(*born, out_.start_date) < sim::SuccessionRules::defaults().adult_age) {
-                errors_.fail(
-                    house, head->pos, ErrorCode::ScenarioHead, "head must be adult at the start date");
-            }
-        }
-        if (heads != 1) {
-            errors_.fail(
-                house, block->value.pos, ErrorCode::ScenarioHead, "house must have exactly one head = yes");
-        }
-    }
-
-    std::optional<sim::Date>
-    checked_date(const ContentObject& house, const data::Entry& person, std::string_view field) {
-        const auto* raw = raw_field(person.value.entries, field);
-        const auto date = raw == nullptr
-                              ? std::nullopt
-                              : person_date(*raw, out_.start_date, out_.key, house.object.id, *person.label);
-        if (!date) {
-            errors_.fail(house,
-                         raw == nullptr ? person.pos : raw->pos,
-                         ErrorCode::ScenarioDate,
-                         std::format("{} must be a Julian date or year in [1600-01-01, start_date]", field));
-        }
-        return date;
-    }
-
-    void check_person_references(const ContentObject& house, const Value& value) {
-        if (value.kind == ValueKind::Ref) {
-            const auto prefix = data::ref_prefix(value);
-            const auto kind = prefix == "party" ? data::kCourtPartyKind : prefix;
-            if ((kind == "trait" || kind == data::kOfficeKind || kind == data::kCourtPartyKind ||
-                 kind == "event" || kind == "province" || kind == "dynasty") &&
-                registry_.find(kind, data::ref_name(value)) == nullptr) {
-                errors_.fail(house,
-                             value.pos,
-                             ErrorCode::ScenarioReference,
-                             std::format("unknown scenario reference '{}'", value.text));
-            }
-        }
-        for (const auto& item : value.items) {
-            check_person_references(house, item);
-        }
-        for (const auto& entry : value.entries) {
-            check_person_references(house, entry.value);
         }
     }
 

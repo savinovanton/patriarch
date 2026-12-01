@@ -81,6 +81,9 @@ struct MarriageCheckOptions {
     family::NegotiationId ignore_negotiation = 0;
     /// A wedding rechecks its own participants while retaining other engagement denials.
     family::BetrothalId ignore_betrothal = 0;
+    /// A start scenario checks ages at the declared wedding date, using the family as assembled
+    /// so far. Gameplay uses today.
+    std::optional<Date> wedding_date = std::nullopt;
 };
 
 /// Reuses the fixed member's eligibility and bounded kinship facts across a read-only request.

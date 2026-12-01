@@ -53,6 +53,19 @@ struct BirthContent {
     std::vector<core::StringId> given_name_ids;
 };
 
+/// Initial skills and congenital traits used by births and scenario people. A missing parent
+/// contributes no inherited value. Any valid parent id must identify a living row in people.
+[[nodiscard]] std::array<core::Fixed32, kSkillCount> inherit_skills(const DemographyRules& rules,
+                                                                    const CharacterTable& people,
+                                                                    CharacterId mother,
+                                                                    CharacterId father,
+                                                                    core::Pcg32& rng);
+[[nodiscard]] std::array<std::uint16_t, kTraitSlots> inherit_traits(const TraitCatalog* traits,
+                                                                    const CharacterTable& people,
+                                                                    CharacterId mother,
+                                                                    CharacterId father,
+                                                                    core::Pcg32& rng);
+
 /// Interns the ids of the given names of the pools; the result is `BirthContent::given_name_ids`.
 /// Setup time only (the interner is changed): the world refers to these ids afterwards.
 [[nodiscard]] std::vector<core::StringId> intern_given_names(const NamePools& pools,

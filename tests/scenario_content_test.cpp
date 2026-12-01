@@ -3,11 +3,13 @@
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/scenario_schemas.hpp"
+#include "pat/sim/kinship.hpp"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -35,14 +37,67 @@ scenario "fixture" {
 constexpr auto kHouses = R"PD(format_version = 1
 house "crown" {
     dynasty = dynasty:crown
-    people { p "peter" { born = 1672.05.30 head = yes } }
+    people { p "peter" { born = 1672.05.30 head = yes father_name = name:male } }
 }
 house "test" {
     dynasty = dynasty:house
-    people { p "head" { born = 1655 head = yes }
+    people { p "head" { born = 1655 head = yes father_name = name:male }
              p "heir" { born = 1695 father = head } }
 }
 )PD";
+
+constexpr auto kGenerations = R"PD(format_version = 1
+house "crown" {
+    dynasty = dynasty:crown
+    people {
+        p "ward" { born = 1690.01.01 father = test.eldest mother = wife }
+        p "wife" { born = 1665.01.01 sex = female father = peter spouse = test.eldest married = 1687 }
+        p "peter" { born = 1640.01.01 name = name:male father_name = name:male head = yes historical = yes }
+    }
+}
+house "test" {
+    dynasty = dynasty:house
+    succession_law = appointment
+    people {
+        p "grandchild" { age = 9 father = youngest status = illegitimate }
+        p "youngest" { born = 1671.01.01 father = founder }
+        p "eldest" { born = 1661.01.01 father = founder spouse = crown.wife married = 1687 heir = yes
+                     skills = { diplomacy = 14.5 } traits = [ trait:careful ]
+                     education = { focus = skill:diplomacy level = 65 } }
+        p "founder" { born = 1630.01.01 father_name = name:male head = yes }
+    }
+}
+)PD";
+
+std::string names_fixture() {
+    std::string out = R"PD(format_version = 1
+naming_rules "main" { parent_bonus = 10 grandparent_bonus = 5 }
+given_name "male" {
+    sex = male weight = 10 name_key = "name.male"
+    patronymic_son_key = "name.son" patronymic_daughter_key = "name.daughter"
+}
+given_name "female" { sex = female weight = 10 name_key = "name.female" }
+)PD";
+    for (const auto* house : {"crown", "house", "outsider"}) {
+        out += std::format("surname \"{}\" {{ dynasty = dynasty:{} male_key = \"surname.m\" "
+                           "female_key = \"surname.f\" }}\n",
+                           house,
+                           house);
+    }
+    unsigned id = 0;
+    for (const auto* sex : {"male", "female"}) {
+        for (const auto* stage : {"child", "adolescent", "prime", "mature", "elder"}) {
+            ++id;
+            out += std::format("portrait \"{}-{}\" {{ sex = {} stage = {} portrait_id = {} }}\n",
+                               sex,
+                               stage,
+                               sex,
+                               stage,
+                               id);
+        }
+    }
+    return out;
+}
 
 data::MemorySource scenario_source() {
     data::MemorySource source("scenario fixture");
@@ -55,6 +110,7 @@ dynasty "outsider" { name_key = "dynasty.outsider.name" }
 province "estate" { name_key = "province.estate.name" kind = province_kind:rural }
 province_kind "rural" { owner_share_permille = 200 }
 )PD");
+    source.add("names/fixture.pd", names_fixture());
     source.add("scenarios/fixture/scenario.pd", kManifest);
     source.add("scenarios/fixture/houses.pd", kHouses);
     source.add("scenarios/fixture/goals.pd", R"PD(format_version = 1
@@ -89,7 +145,7 @@ bool has_error(const std::vector<data::LoadError>& errors,
 
 }  // namespace
 
-TEST_CASE("scenario: load selected files in manifest order and preserve people input") {
+TEST_CASE("scenario: load selected files in manifest order and type people input") {
     auto source = scenario_source();
     source.add("scenarios/fixture/unlisted.pd", "unused bytes");
     source.add("scenarios/other/scenario.pd", "another scenario with a malformed manifest");
@@ -106,12 +162,11 @@ TEST_CASE("scenario: load selected files in manifest order and preserve people i
     REQUIRE(definition.houses.size() == 2);
     CHECK(definition.houses[0].key == "crown");
     CHECK(definition.houses[1].key == "test");
-    const auto* raw = definition.houses[1].fields.find("people");
-    REQUIRE(raw != nullptr);
-    const auto* people = raw->get_if<data::RulesValue>();
-    REQUIRE(people != nullptr);
-    REQUIRE(people->value.entries.size() == 2);
-    CHECK(people->value.entries[1].pos.line > definition.houses[1].pos.line);
+    const auto& people = definition.houses[1].people;
+    REQUIRE(people.size() == 2);
+    CHECK(people[1].pos.line > definition.houses[1].pos.line);
+    REQUIRE(people[1].father.has_value());
+    CHECK(people[1].father->key == "test.head");
     REQUIRE(definition.goal_presets.size() == 1);
     CHECK(definition.goal_presets[0].key == "survive");
     REQUIRE(definition.includes.size() == 3);
@@ -202,4 +257,136 @@ TEST_CASE("scenario: shipped m1_demo represents the legacy map and four houses")
     CHECK(std::ranges::count_if(demo.domain_objects, [](const auto& domain) {
               return domain.object.kind == data::kHoldingKind;
           }) == 20);
+}
+
+TEST_CASE("scenario people: build three generations across houses with stable setup IDs and hash") {
+    auto source = scenario_source();
+    source.add("scenarios/fixture/houses.pd", kGenerations);
+    source.add("skills/fixture.pd",
+               "format_version = 1\nskill \"diplomacy\" { slot = 1 name_key = \"skill.diplomacy\" desc_key = "
+               "\"skill.diplomacy.desc\" }");
+    source.add("traits/fixture.pd",
+               "format_version = 1\ntrait \"careful\" { slot = 1 name_key = \"trait.careful\" "
+               "desc_key = \"trait.careful.desc\" category = personality }");
+    const auto loaded = content::load_scenario(source, "fixture");
+    if (!loaded) {
+        INFO(content::format_errors(loaded.error()));
+        REQUIRE(loaded.has_value());
+    }
+    const auto& definition = loaded.value();
+    CHECK(definition.houses[0].people.back().historical);
+    CHECK(definition.houses[0].people.back().father_name == "male");
+    const auto built = content::build_people(definition, 927);
+    REQUIRE(built.has_value());
+    const auto& setup = built.value();
+    auto reordered = definition;
+    for (auto& house : reordered.houses) {
+        std::ranges::reverse(house.people);
+    }
+    const auto rebuilt = content::build_people(reordered, 927);
+    REQUIRE(rebuilt.has_value());
+    CHECK(setup.people == rebuilt.value().people);
+    CHECK(setup.log == rebuilt.value().log);
+    CHECK(setup.world.compute_hash() == rebuilt.value().world.compute_hash());
+    CHECK(setup.world.check_invariants().empty());
+
+    const auto& world = setup.world;
+    const auto& characters = world.characters();
+    const auto crown = setup.dynasties.at("crown");
+    const auto test = setup.dynasties.at("house");
+    const auto id = [&](const char* key) { return setup.people.at(key); };
+    const auto founder = id("test.founder");
+    const auto eldest = id("test.eldest");
+    const auto youngest = id("test.youngest");
+    const auto wife = id("crown.wife");
+    const auto ward = id("crown.ward");
+    const auto grandchild = id("test.grandchild");
+    CHECK(crown.value() == 0);
+    CHECK(test.value() == 1);
+    CHECK(eldest.value() == 3);
+    CHECK(ward.value() == 4);
+    CHECK(characters.father[ward.index()] == eldest);
+    CHECK(characters.mother[ward.index()] == wife);
+    const std::vector expected_children{eldest, youngest};
+    CHECK(sim::kin::children_of(world, founder) == expected_children);
+    CHECK(sim::kin::blood_degree(world, ward, grandchild) == 4);
+    CHECK(characters.spouse[eldest.index()] == wife);
+    CHECK(characters.spouse[wife.index()] == eldest);
+    REQUIRE(world.family().marriages.size() == 1);
+    CHECK(world.family().marriages.front().wedding.year() == 1687);
+    CHECK(world.family().marriages.front().groom == eldest);
+    CHECK(world.dynasties().head[test.index()] == founder);
+    const auto expected_opinion =
+        core::Fixed32::from_int(definition.people_rules->marriage.consequences.married_into_opinion);
+    CHECK(world.get_opinion(founder, id("crown.peter")) == expected_opinion);
+    CHECK(world.get_opinion(id("crown.peter"), founder) == expected_opinion);
+    REQUIRE(world.family_succession(test) != nullptr);
+    CHECK(world.family_succession(test)->designated_heir == eldest);
+    CHECK(characters.name[eldest.index()].valid());
+    CHECK(characters.portrait[eldest.index()] != 0);
+    CHECK(characters.skills[eldest.index()][static_cast<std::size_t>(sim::Skill::Diplomacy)] ==
+          core::Fixed32::from_ratio(29, 2));
+    CHECK(characters.traits[eldest.index()][0] == 1);
+    CHECK(characters.education_focus[eldest.index()] == 2);
+    CHECK(characters.education_level[eldest.index()] == 65);
+    CHECK(characters.legitimacy[grandchild.index()] == sim::Legitimacy::Illegitimate);
+    CHECK(characters.birth_date[grandchild.index()] == sim::Date::from_ymd(1694, 1, 1));
+}
+
+TEST_CASE("scenario people: aggregate parent age, parent sex, name and date errors with source positions") {
+    auto source = scenario_source();
+    source.add("scenarios/fixture/houses.pd", R"PD(format_version = 1
+house "crown" {
+    dynasty = dynasty:crown
+    people { p "peter" { born = 1640.01.01 head = yes father_name = name:male } }
+}
+house "test" {
+    dynasty = dynasty:house
+    people {
+        p "head" { born = 1669.01.01 head = yes father_name = name:male }
+        p "young" { born = 1680.01.01 sex = female father = head name = name:male }
+        p "child" { born = 1688.01.01 father = young mother = crown.peter }
+        p "future" { born = 1704.01.01 father = head }
+        p "orphan" { born = 1690.01.01 spouse = young }
+    }
+}
+)PD");
+    const auto invalid = content::load_scenario(source, "fixture");
+    REQUIRE_FALSE(invalid.has_value());
+    const auto& errors = invalid.error();
+    constexpr auto file = "scenarios/fixture/houses.pd";
+    CHECK(has_error(errors, data::ErrorCode::ScenarioParent, file, "at least 15"));
+    CHECK(has_error(errors, data::ErrorCode::ScenarioParent, file, "wrong sex"));
+    CHECK(has_error(errors, data::ErrorCode::ScenarioName, file, "wrong sex"));
+    CHECK(has_error(errors, data::ErrorCode::ScenarioName, file, "father_name"));
+    CHECK(has_error(errors, data::ErrorCode::ScenarioDate, file, "born"));
+    CHECK(has_error(errors, data::ErrorCode::ScenarioMarriage, file, "specified together"));
+}
+
+TEST_CASE("scenario people: check blood kinship and historical wedding age with ordinary E8 rules") {
+    auto source = scenario_source();
+    source.add("scenarios/fixture/houses.pd", R"PD(format_version = 1
+house "crown" {
+    dynasty = dynasty:crown
+    people {
+        p "peter" { born = 1635.01.01 head = yes father_name = name:male }
+        p "bride" { born = 1660.01.01 sex = female father = peter }
+        p "youth" { born = 1676.01.01 father = peter spouse = test.spouse married = 1691.01.01 }
+    }
+}
+house "test" {
+    dynasty = dynasty:house
+    people {
+        p "brother" { born = 1660.01.01 head = yes father = crown.peter
+                      spouse = crown.bride married = 1690.01.01 }
+        p "spouse" { born = 1663.01.01 sex = female father_name = name:male }
+    }
+}
+)PD");
+    const auto invalid = content::load_scenario(source, "fixture");
+    REQUIRE_FALSE(invalid.has_value());
+    const auto& errors = invalid.error();
+    constexpr auto file = "scenarios/fixture/houses.pd";
+    CHECK(has_error(errors, data::ErrorCode::ScenarioMarriage, file, "blood_kinship"));
+    CHECK(has_error(errors, data::ErrorCode::ScenarioMarriage, file, "groom_too_young"));
 }
