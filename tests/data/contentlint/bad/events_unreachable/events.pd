@@ -1,0 +1,7 @@
+format_version = 1
+event "lint.dead" {
+    scope = character
+    type = hidden
+    category = general
+    review = reviewed
+}

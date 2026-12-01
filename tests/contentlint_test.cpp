@@ -1,3 +1,4 @@
+#include "pat/core/log.hpp"
 #include "pat/data/content_source.hpp"
 
 #include <doctest/doctest.h>
@@ -9,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "army_fixture.hpp"
@@ -79,7 +81,262 @@ Options plain_options() {
     return options;
 }
 
+MemorySource event_source(std::string events, std::string texts = {}) {
+    MemorySource source("events");
+    source.add("events/test.pd", "format_version = 1\n" + events);
+    if (!texts.empty())
+        source.add("loc/ru/test.pd", "format_version = 1\n" + texts);
+    return source;
+}
+
+std::string hidden_event(std::string_view id, std::string_view body) {
+    return "event \"" + std::string(id) +
+           "\" { scope = character type = hidden category = general review = reviewed " + std::string(body) +
+           " }\n";
+}
+
+std::string modal_event(std::string_view fields, std::string_view options) {
+    return "event \"test.modal\" { scope = character type = personal category = general "
+           "review = reviewed on = monthly_pulse " +
+           std::string(fields) + " " + std::string(options) + " }\n";
+}
+
+constexpr std::string_view kEventTexts = R"(
+evt.test.modal.title = "An event"
+evt.test.modal.desc = "The event description."
+evt.test.modal.opt.a = "Choose A"
+evt.test.modal.opt.b = "Choose B"
+evt.test.modal.opt.c = "Choose C"
+evt.test.modal.opt.d = "Choose D"
+)";
+
 }  // namespace
+
+TEST_CASE("contentlint: events compile against the standard catalog with positioned errors") {
+    for (const auto& [body, code] : std::vector<std::pair<std::string, std::string>>{
+             {"immediate { add_trait = missing_trait }", "EV104"},
+             {"immediate { trigger_event = missing_event }", "EV104"},
+             {"trigger { has_office = missing_office }", "EV104"},
+             {"trigger { unknown_condition = yes }", "EV101"},
+             {"immediate { change_honor = 1 }", "EV102"}}) {
+        INFO(body);
+        const auto report = lint_memory(
+            event_source(hidden_event("test.error", "on = monthly_pulse " + body)), plain_options());
+        CHECK(has_code(report, code));
+        for (const auto& finding : report.findings) {
+            CHECK(finding.file == "events/events/test.pd");
+            CHECK(finding.line > 0);
+            CHECK(finding.column > 0);
+        }
+    }
+}
+
+TEST_CASE("contentlint: events require localization and an M1 image category") {
+    auto source = event_source(modal_event("image = missing_pool", "option \"a\" { neutral = yes }"));
+    const auto report = lint_memory(source, plain_options());
+    CHECK(has_code(report, "EV104"));
+    CHECK(has_code(report, "EV111"));
+}
+
+TEST_CASE("contentlint: events need a producer reachable from an on-action") {
+    const auto source = event_source(
+        hidden_event("test.root", "on = monthly_pulse immediate { trigger_event = test.child }") +
+        hidden_event("test.child", "on = on_widowed") + hidden_event("test.dead", "") +
+        hidden_event("test.dormant", "on = on_widowed") +
+        hidden_event("test.isolated_a", "immediate { trigger_event = test.isolated_b }") +
+        hidden_event("test.isolated_b", "immediate { trigger_event = test.isolated_a }"));
+    const auto report = lint_memory(source, plain_options());
+    CHECK(count_code(report, "EL201") == 4);
+    CHECK(std::ranges::any_of(report.findings, [](const Finding& f) {
+        return f.code == "EL201" && f.message.find("test.dormant") != std::string::npos;
+    }));
+    CHECK(count_code(report, "EL203") == 2);
+}
+
+TEST_CASE("contentlint: events detect immediate and closed delayed cycles") {
+    SUBCASE("an immediate self-loop is rejected even with once") {
+        const auto source = event_source(hidden_event("test.loop",
+                                                      "on = monthly_pulse once = scope "
+                                                      "immediate { trigger_event = test.loop }"));
+        CHECK(has_code(lint_memory(source, plain_options()), "EL203"));
+    }
+    SUBCASE("a fractional day truncates to an immediate start") {
+        const auto source = event_source(hidden_event(
+            "test.loop",
+            "on = monthly_pulse once = scope immediate { trigger_event = { id = test.loop days = 0.5 } }"));
+        CHECK(has_code(lint_memory(source, plain_options()), "EL203"));
+    }
+    SUBCASE("delayed strongly connected component without an exit") {
+        const auto source = event_source(
+            hidden_event("test.a",
+                         "on = monthly_pulse immediate { trigger_event = { id = test.b days = 1 } }") +
+            hidden_event("test.b", "immediate { trigger_event = { id = test.a days = 1 } }"));
+        CHECK(count_code(lint_memory(source, plain_options()), "EL203") == 2);
+    }
+    SUBCASE("an additional terminating target does not stop a mandatory delayed loop") {
+        const auto source = event_source(
+            hidden_event("test.a",
+                         "on = monthly_pulse immediate { trigger_event = { id = test.a days = 1 } "
+                         "trigger_event = test.end }") +
+            hidden_event("test.end", ""));
+        CHECK(count_code(lint_memory(source, plain_options()), "EL203") == 1);
+    }
+    SUBCASE("a choice can end a delayed loop through another event") {
+        const auto source = event_source(modal_event("", R"(
+            option "a" { effect { trigger_event = { id = test.modal days = 1 } } }
+            option "b" { effect { trigger_event = test.end } }
+        )") + hidden_event("test.end", ""),
+                                         std::string(kEventTexts));
+        CHECK(lint_memory(source, plain_options()).exit_code() == 0);
+    }
+    SUBCASE("documented cooldown and consumed flag authoring exits") {
+        for (const auto body :
+             {"cooldown = { days = 3 } immediate { trigger_event = { id = test.a days = 1 } }",
+              "trigger { has_flag = active } immediate { remove_flag = active "
+              "trigger_event = { id = test.a days = 1 } }",
+              "trigger { not = { has_flag = finished } } immediate { set_flag = finished "
+              "trigger_event = { id = test.a days = 1 } }"}) {
+            const auto source =
+                event_source(hidden_event("test.a", std::string("on = monthly_pulse ") + body));
+            CHECK(lint_memory(source, plain_options()).exit_code() == 0);
+        }
+    }
+}
+
+TEST_CASE("contentlint: events enforce modal choices and explicit neutral options") {
+    SUBCASE("one choice requires single_option") {
+        CHECK(has_code(lint_memory(event_source(modal_event("", "option \"a\" { neutral = yes }"),
+                                                std::string(kEventTexts)),
+                                   plain_options()),
+                       "EL204"));
+        CHECK(lint_memory(event_source(modal_event("single_option = yes", "option \"a\" { neutral = yes }"),
+                                       std::string(kEventTexts)),
+                          plain_options())
+                  .exit_code() == 0);
+    }
+    SUBCASE("four modal choices violate owner decision 498") {
+        const auto report = lint_memory(event_source(modal_event("", R"(
+            option "a" { neutral = yes } option "b" { neutral = yes }
+            option "c" { neutral = yes } option "d" { neutral = yes }
+        )"),
+                                                     std::string(kEventTexts)),
+                                        plain_options());
+        CHECK(has_code(report, "EL206"));
+    }
+    SUBCASE("empty compiled effect is not a consequence") {
+        auto source = event_source(modal_event("", R"(
+            option "a" { effect { } } option "b" { neutral = yes }
+        )"),
+                                   std::string(kEventTexts));
+        const auto report = lint_memory(source, plain_options());
+        CHECK(count_code(report, "EL205") == 1);
+        CHECK(report.exit_code() == 0);
+        auto strict = plain_options();
+        strict.strict = true;
+        CHECK(lint_memory(source, strict).exit_code() == 1);
+    }
+}
+
+TEST_CASE("contentlint: events reuse domain spans and check duplicate keys and empty texts") {
+    auto source = event_source(hidden_event("test.balance",
+                                            "on = monthly_pulse immediate { "
+                                            "dynasty { change_honor = 12000 change_unity = -100.01 } "
+                                            "change_opinion = { target = root value = 201 } }"));
+    const auto report = lint_memory(source, plain_options());
+    CHECK(count_code(report, "EL207") == 3);
+
+    source = event_source(modal_event("title = \"shared.title\"", R"(
+        option "a" { neutral = yes } option "b" { neutral = yes }
+    )") + R"(event "test.other" {
+        scope = character type = imperial category = general review = reviewed
+        on = monthly_pulse title = "shared.title" desc = "shared.empty"
+    })",
+                          std::string(kEventTexts) + "shared.title = \"Shared\"\nshared.empty = \"   \"\n");
+    const auto texts = lint_memory(source, plain_options());
+    CHECK(has_code(texts, "EL208"));
+    CHECK(has_code(texts, "EL209"));
+}
+
+TEST_CASE("contentlint: events count implicit localization keys as used") {
+    auto options = plain_options();
+    options.check_unused = true;
+    options.strict = true;
+    const auto source =
+        event_source(modal_event("single_option = yes", "option \"a\" { neutral = yes }"),
+                     "evt.test.modal.title = \"Title\"\nevt.test.modal.desc = \"Description\"\n"
+                     "evt.test.modal.opt.a = \"Continue\"\n");
+    CHECK(lint_memory(source, options).exit_code() == 0);
+}
+
+TEST_CASE("contentlint: event texts use fallback parameters and locate bad option texts") {
+    SUBCASE("a parameterized fallback is not formatted and a blank fallback is an error") {
+        auto options = plain_options();
+        options.fallback = {"en"};
+        auto source = event_source(modal_event("title = \"fallback.title\"", R"(
+            option "a" { neutral = yes }
+            option "b" {
+                text = "fallback.empty"
+                neutral = yes
+            }
+        )"),
+                                   std::string(kEventTexts));
+        source.add("loc/en/test.pd",
+                   "format_version = 1\nfallback.title = \"{name}\"\nfallback.empty = \"   \"\n");
+        pat::core::ScopedLogCapture capture;
+        const auto report = lint_memory(source, options);
+        CHECK_FALSE(has_code(report, "EV111"));
+        CHECK_FALSE(capture.sink().contains("localisation message 'fallback.title' got a missing"));
+        CHECK(count_code(report, "EL209") == 1);
+        const auto empty_text = std::ranges::find_if(report.findings, [](const Finding& f) {
+            return f.code == "EL209" && f.message.find("fallback.empty") != std::string::npos;
+        });
+        REQUIRE(empty_text != report.findings.end());
+        CHECK(empty_text->line == 5);
+        CHECK(empty_text->column == 17);
+    }
+    SUBCASE("an explicitly empty option key is diagnosed by the compiler") {
+        const auto source =
+            event_source(modal_event("single_option = yes", "option \"a\" { text = \"\" neutral = yes }"),
+                         std::string(kEventTexts));
+        CHECK(count_code(lint_memory(source, plain_options()), "EV111") == 1);
+    }
+}
+
+TEST_CASE("contentlint: events draft is a warning normally and an error in release") {
+    const auto source = event_source("event \"test.draft\" { scope = character type = hidden "
+                                     "category = general on = monthly_pulse }");
+    auto options = plain_options();
+    const auto normal = lint_memory(source, options);
+    CHECK(normal.exit_code() == 0);
+    CHECK(count_code(normal, "EL211") == 1);
+    options.release = true;
+    CHECK(lint_memory(source, options).exit_code() == 1);
+    CHECK(
+        lint_memory(event_source(hidden_event("test.reviewed", "on = monthly_pulse")), options).exit_code() ==
+        0);
+}
+
+TEST_CASE("contentlint: event invalid corpora fail with positioned diagnostics") {
+    for (const auto& [name, code] :
+         std::vector<std::pair<std::string, std::string>>{{"events_unreachable", "EL201"},
+                                                          {"events_cycle", "EL203"},
+                                                          {"events_options", "EL204"},
+                                                          {"events_refs", "EV104"},
+                                                          {"events_version", "PD021"}}) {
+        INFO(name);
+        const auto result = run({"--root", corpus("bad/" + name), "--no-rules", "--no-unused"});
+        CHECK(result.code == 1);
+        CHECK(result.out.find(code) != std::string::npos);
+        CHECK(result.out.find("events.pd:") != std::string::npos);
+    }
+    const auto normal = run({"--root", corpus("bad/events_draft"), "--no-rules", "--no-unused"});
+    CHECK(normal.code == 0);
+    const auto release =
+        run({"--root", corpus("bad/events_draft"), "--no-rules", "--no-unused", "--release"});
+    CHECK(release.code == 1);
+    CHECK(release.out.find("EL211") != std::string::npos);
+    CHECK(run({"--release=yes"}).code == 2);
+}
 
 TEST_CASE("contentlint: the good corpus is clean even with --strict") {
     const CliRun r = run({"--root", corpus("good"), "--no-rules", "--strict"});

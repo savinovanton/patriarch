@@ -1,0 +1,8 @@
+format_version = 1
+event "lint.draft" {
+    scope = character
+    type = hidden
+    category = general
+    review = draft
+    on = monthly_pulse
+}

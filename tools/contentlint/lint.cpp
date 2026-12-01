@@ -33,6 +33,8 @@
 #include <tuple>
 #include <utility>
 
+#include "event_lint.hpp"
+
 namespace pat::contentlint {
 
 namespace {
@@ -400,6 +402,13 @@ Report lint(std::span<const data::ContentSource* const> roots,
     for (const loc::LocError& error : localized.errors)
         findings.push_back(from_loc_error(error));
     const loc::Localizer& localizer = localized.localizer;
+    std::set<std::string> event_used_keys;
+    if (loaded.ok()) {
+        std::vector<data::LoadError> event_errors;
+        lint_events(loaded.registry, localizer, options, findings, event_errors, event_used_keys);
+        for (const auto& error : event_errors)
+            findings.push_back(from_load_error(error));
+    }
     const std::string& def = options.default_language;
 
     const std::vector<std::string> present = localizer.languages();
@@ -505,6 +514,7 @@ Report lint(std::span<const data::ContentSource* const> roots,
             std::format("scanned {} file(s) for references to {} localisation key(s)", files, known.size()));
 
         std::set<std::string> used(scan.keys.begin(), scan.keys.end());
+        used.insert(event_used_keys.begin(), event_used_keys.end());
         for (const UsedKey& entry : options.used_keys)
             used.insert(entry.key);
         const std::vector<std::string_view> used_views(used.begin(), used.end());

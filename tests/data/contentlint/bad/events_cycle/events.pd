@@ -1,0 +1,9 @@
+format_version = 1
+event "lint.loop" {
+    scope = character
+    type = hidden
+    category = general
+    review = reviewed
+    on = monthly_pulse
+    immediate { trigger_event = { id = lint.loop days = 1 } }
+}

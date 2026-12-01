@@ -1,0 +1,416 @@
+#include "event_lint.hpp"
+
+#include "pat/content/event_content.hpp"
+#include "pat/sim/world.hpp"
+
+#include <algorithm>
+#include <format>
+#include <iterator>
+#include <map>
+#include <set>
+#include <utility>
+
+namespace pat::contentlint {
+namespace {
+
+namespace ev = sim::events;
+using Graph = std::vector<std::vector<std::size_t>>;
+
+struct Route {
+    std::size_t event;
+    std::size_t remaining;
+};
+
+// Iterative Kosaraju: a long author-supplied chain must not consume the C++ call stack.
+std::vector<std::vector<std::size_t>> components(const Graph& graph) {
+    Graph reverse(graph.size());
+    for (std::size_t i = 0; i < graph.size(); ++i)
+        for (const auto next : graph[i])
+            reverse[next].push_back(i);
+    std::vector<bool> seen(graph.size());
+    std::vector<std::size_t> order;
+    for (std::size_t i = 0; i < graph.size(); ++i) {
+        if (seen[i])
+            continue;
+        std::vector<std::pair<std::size_t, std::size_t>> stack{{i, 0}};
+        seen[i] = true;
+        while (!stack.empty()) {
+            auto& [node, edge] = stack.back();
+            if (edge == graph[node].size()) {
+                order.push_back(node);
+                stack.pop_back();
+            } else {
+                const auto next = graph[node][edge++];
+                if (!seen[next]) {
+                    seen[next] = true;
+                    stack.emplace_back(next, 0);
+                }
+            }
+        }
+    }
+    std::fill(seen.begin(), seen.end(), false);
+    std::vector<std::vector<std::size_t>> result;
+    for (auto it = order.rbegin(); it != order.rend(); ++it) {
+        if (seen[*it])
+            continue;
+        auto& group = result.emplace_back();
+        std::vector<std::size_t> stack{*it};
+        seen[*it] = true;
+        while (!stack.empty()) {
+            const auto node = stack.back();
+            stack.pop_back();
+            group.push_back(node);
+            for (const auto next : reverse[node]) {
+                if (!seen[next]) {
+                    seen[next] = true;
+                    stack.push_back(next);
+                }
+            }
+        }
+    }
+    return result;
+}
+
+bool changes_state(const std::optional<ev::Program>& program) {
+    return program && std::ranges::any_of(program->code, [](const auto& instruction) {
+               return instruction.op == static_cast<std::uint16_t>(ev::Op::kEmit) ||
+                      instruction.op == static_cast<std::uint16_t>(ev::Op::kState);
+           });
+}
+
+const data::Value* entry_value(const data::Value& block, std::string_view key) {
+    for (const auto& entry : block.entries)
+        if (entry.key == key)
+            return &entry.value;
+    return nullptr;
+}
+
+// Type checking, reference resolution and numeric conversion remain the compiler's responsibility.
+// This traversal only preserves the structure and positions of already compiled rules.
+template <class Visitor>
+void visit_rules(const data::Value& root, Visitor&& visitor) {
+    std::vector<const data::Value*> stack{&root};
+    while (!stack.empty()) {
+        const auto* value = stack.back();
+        stack.pop_back();
+        for (const auto& entry : value->entries) {
+            visitor(entry, value == &root);
+            stack.push_back(&entry.value);
+        }
+        for (const auto& item : value->items)
+            stack.push_back(&item);
+    }
+}
+
+data::SourcePos
+field_position(const data::TypedBlock& block, std::string_view name, data::SourcePos fallback) {
+    for (const auto& field : block.fields)
+        if (field.name == name)
+            return field.pos;
+    return fallback;
+}
+
+}  // namespace
+
+void lint_events(const data::ContentRegistry& registry,
+                 const loc::Localizer& localizer,
+                 const Options& options,
+                 std::vector<Finding>& findings,
+                 std::vector<data::LoadError>& errors,
+                 std::set<std::string>& used_keys) {
+    const auto* table = registry.table("event");
+    const auto* modifiers = registry.table("event_modifier");
+    const auto* settings = registry.table("event_settings");
+    if ((!table || table->empty()) && (!modifiers || modifiers->empty()) && (!settings || settings->empty()))
+        return;
+
+    ev::Catalog catalog = ev::Catalog::standard();
+    content::EventBuildOptions build_options;
+    build_options.has_loc_key = [&](std::string_view key) {
+        used_keys.emplace(key);
+        return localizer.resolves(key);
+    };
+    build_options.has_image = [&](std::string_view pool) {
+        // E26 image pools are not present in M1: the category is the image pool contract.
+        constexpr std::string_view categories[]{
+            "court", "war", "church", "crisis", "death", "finance", "family", "economy", "general"};
+        const auto key = std::format("ui.event.category.{}", pool);
+        const bool localized = localizer.resolves(key);
+        if (localized)
+            used_keys.insert(key);
+        return std::ranges::find(categories, pool) != std::end(categories) || localized;
+    };
+    auto compiled = content::build_event_set(registry, catalog, build_options);
+    if (!compiled) {
+        errors = std::move(compiled.error());
+        return;
+    }
+    const auto& events = compiled.value().events;
+    Graph graph(events.size()), immediate(events.size());
+    std::map<std::string, std::size_t, std::less<>> indices;
+    for (std::size_t i = 0; i < events.size(); ++i)
+        indices.emplace(events[i].id, i);
+    std::vector<bool> terminal(events.size());
+    std::vector<Route> routes;
+    Graph waiters(events.size());
+    const auto languages = localizer.chain();
+    std::map<std::string, std::string, std::less<>> text_owners;
+
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        const auto& event = events[i];
+        const auto category_key = std::format("ui.event.category.{}", event.category);
+        if (localizer.resolves(category_key))
+            used_keys.insert(category_key);
+        const auto& object = *registry.find("event", event.id);
+        const auto& body = object.object.body;
+        const auto object_pos = object.object.pos;
+        auto emit = [&](std::string code,
+                        std::string message,
+                        data::SourcePos pos,
+                        Severity severity = Severity::Error) {
+            std::string file = registry.root_name(object.root);
+            if (!file.empty() && file.back() != '/' && file.back() != '\\')
+                file += '/';
+            file += object.file;
+            std::ranges::replace(file, '\\', '/');
+            findings.push_back({severity,
+                                std::move(file),
+                                pos.line,
+                                pos.column,
+                                std::move(code),
+                                std::format("event '{}': {}", event.id, message)});
+        };
+        if (event.display == ev::Display::Modal && event.type != ev::EventType::Hidden) {
+            if (event.options.size() < 2 && !event.single_option)
+                emit("EL204", "a modal event needs two options or single_option = yes", object_pos);
+            if (event.options.size() > 3)
+                emit("EL206", "a modal event has at most three options (#498)", object_pos);
+        }
+        if (event.review == ev::ReviewStatus::Draft)
+            emit("EL211",
+                 "review = draft; only the owner may mark texts reviewed",
+                 field_position(body, "review", object_pos),
+                 options.release ? Severity::Error : Severity::Warning);
+        terminal[i] = event.once != ev::OnceMode::None || event.cooldown_days > 0;
+
+        std::set<std::string> required_flags;
+        std::set<std::string> absent_flags;
+        if (const auto* trigger = body.find("trigger")) {
+            if (const auto* rules = trigger->get_if<data::RulesValue>()) {
+                for (const auto& entry : rules->value.entries) {
+                    if (entry.key == "has_flag")
+                        required_flags.insert(entry.value.text);
+                    else if (entry.key == "not" && entry.value.entries.size() == 1 &&
+                             entry.value.entries.front().key == "has_flag")
+                        absent_flags.insert(entry.value.entries.front().value.text);
+                }
+            }
+        }
+
+        auto inspect_rule = [&](const data::RulesValue& rules, std::vector<std::size_t>& required) {
+            visit_rules(rules.value, [&](const data::Entry& entry, bool direct) {
+                // A direct change to a required flag in this scope is an authoring exit.
+                if (direct && (entry.key == "remove_flag" || entry.key == "set_flag")) {
+                    const auto* name = entry.value.kind == data::ValueKind::Block
+                                           ? entry_value(entry.value, "name")
+                                           : &entry.value;
+                    const auto& flags = entry.key == "remove_flag" ? required_flags : absent_flags;
+                    if (name && flags.contains(name->text))
+                        terminal[i] = true;
+                }
+                std::int64_t limit = 0;
+                if (entry.key == "change_honor")
+                    limit = sim::kMaxHonor - sim::kMinHonor;
+                else if (entry.key == "change_unity")
+                    limit = sim::kScaleMax.to_int();
+                else if (entry.key == "change_opinion")
+                    limit = sim::kSignedScaleMax.to_int() * 2;
+                if (limit != 0) {
+                    const auto* value = &entry.value;
+                    if (value->kind == data::ValueKind::Block)
+                        value = entry_value(*value, "value");
+                    core::Fixed64 number;
+                    if (value &&
+                        (value->kind == data::ValueKind::Int || value->kind == data::ValueKind::Decimal) &&
+                        data::decimal_to_fixed(value->integer, value->scale, number) &&
+                        (number > core::Fixed64::from_int(limit) || number < core::Fixed64::from_int(-limit)))
+                        emit("EL207",
+                             std::format("{} literal delta exceeds the domain span {}", entry.key, limit),
+                             entry.pos,
+                             Severity::Warning);
+                }
+                if (entry.key != "trigger_event")
+                    return;
+                const auto* id = entry.value.kind == data::ValueKind::Block ? entry_value(entry.value, "id")
+                                                                            : &entry.value;
+                if (!id)
+                    return;
+                const auto found = indices.find(id->text);
+                if (found == indices.end())
+                    return;
+                graph[i].push_back(found->second);
+                if (direct)
+                    required.push_back(found->second);
+                bool delayed = false;
+                for (const auto name : {"days", "months", "years"}) {
+                    const auto* duration = entry_value(entry.value, name);
+                    if (!duration)
+                        continue;
+                    // A computed duration may be positive. Literal days are truncated as in the VM.
+                    core::Fixed64 number;
+                    if ((duration->kind != data::ValueKind::Int &&
+                         duration->kind != data::ValueKind::Decimal) ||
+                        (data::decimal_to_fixed(duration->integer, duration->scale, number) &&
+                         number.to_int() > 0)) {
+                        delayed = true;
+                        break;
+                    }
+                }
+                if (!delayed)
+                    immediate[i].push_back(found->second);
+            });
+        };
+        std::vector<std::size_t> common_targets;
+        for (const auto& field : body.fields) {
+            if (field.name == "immediate" || field.name == "after") {
+                if (const auto* rules = field.value.get_if<data::RulesValue>())
+                    inspect_rule(*rules, common_targets);
+            }
+        }
+        auto add_route = [&](const std::vector<std::size_t>& option_targets) {
+            const auto remaining = common_targets.size() + option_targets.size();
+            if (remaining == 0) {
+                terminal[i] = true;
+                return;
+            }
+            const auto route = routes.size();
+            routes.push_back({i, remaining});
+            for (const auto target : common_targets)
+                waiters[target].push_back(route);
+            for (const auto target : option_targets)
+                waiters[target].push_back(route);
+        };
+        if (event.options.empty())
+            add_route({});
+
+        auto check_text = [&](const std::string& key, data::SourcePos pos) {
+            if (key.empty()) {
+                emit("EL209", "empty localization key", pos);
+                return;
+            }
+            const auto [it, inserted] = text_owners.emplace(key, event.id);
+            if (!inserted && it->second != event.id)
+                emit("EL208",
+                     std::format("localization key '{}' also belongs to event '{}'", key, it->second),
+                     pos,
+                     Severity::Warning);
+            // Avoid formatting parameterized messages without arguments.
+            const auto language = std::ranges::find_if(
+                languages, [&](const auto& candidate) { return localizer.contains(candidate, key); });
+            if (language != languages.end() && localizer.parameters(*language, key).empty()) {
+                const auto text = localizer.format(key);
+                if (text.find_first_not_of(" \t\r\n") == std::string::npos)
+                    emit("EL209", std::format("localization key '{}' has empty text", key), pos);
+            }
+        };
+        if (event.type != ev::EventType::Hidden && event.display != ev::Display::Silent) {
+            check_text(event.title_key, field_position(body, "title", object_pos));
+            check_text(event.desc_key, field_position(body, "desc", object_pos));
+        }
+        for (const auto& field : body.fields) {
+            if (field.name != "option")
+                continue;
+            const auto* block = field.value.get_if<data::TypedBlock>();
+            if (!block)
+                continue;
+            std::vector<std::size_t> option_targets;
+            if (const auto* effect = block->find("effect")) {
+                if (const auto* rules = effect->get_if<data::RulesValue>())
+                    inspect_rule(*rules, option_targets);
+            }
+            add_route(option_targets);
+            const auto option = std::ranges::find(event.options, field.label, &ev::OptionDef::name);
+            if (option == event.options.end())
+                continue;
+            if (!option->neutral && !changes_state(option->effect))
+                emit("EL205",
+                     std::format("option '{}' has no effects; use neutral = yes explicitly", field.label),
+                     field.pos,
+                     Severity::Warning);
+            check_text(option->text_key, field_position(*block, "text", field.pos));
+        }
+    }
+
+    auto graph_finding = [&](std::size_t index, std::string code, std::string message) {
+        const auto& object = *registry.find("event", events[index].id);
+        std::string file = registry.root_name(object.root) + "/" + object.file;
+        std::ranges::replace(file, '\\', '/');
+        findings.push_back({Severity::Error,
+                            std::move(file),
+                            object.object.pos.line,
+                            object.object.pos.column,
+                            std::move(code),
+                            std::format("event '{}': {}", events[index].id, message)});
+    };
+    std::set<std::uint16_t> active_actions;
+    for (const auto& action : catalog.on_actions())
+        if (!action.dormant && !action.reserved)
+            active_actions.insert(action.code);
+    std::vector<bool> reachable(events.size());
+    std::vector<std::size_t> pending;
+    for (std::size_t i = 0; i < events.size(); ++i)
+        if (std::ranges::any_of(events[i].on,
+                                [&](const auto& sub) { return active_actions.contains(sub.action); })) {
+            reachable[i] = true;
+            pending.push_back(i);
+        }
+    while (!pending.empty()) {
+        const auto node = pending.back();
+        pending.pop_back();
+        for (const auto next : graph[node])
+            if (!reachable[next]) {
+                reachable[next] = true;
+                pending.push_back(next);
+            }
+    }
+    for (std::size_t i = 0; i < events.size(); ++i)
+        if (!reachable[i])
+            graph_finding(i, "EL201", "unreachable from on-actions or pulses through trigger_event");
+
+    std::vector<bool> cycle_reported(events.size());
+    for (const auto& group : components(immediate)) {
+        const auto node = group.front();
+        if (group.size() > 1 || std::ranges::find(immediate[node], node) != immediate[node].end())
+            for (const auto member : group) {
+                graph_finding(member, "EL203", "trigger_event cycle without a delay");
+                cycle_reported[member] = true;
+            }
+    }
+    // Any option can provide an exit, but every required target along that route must terminate.
+    for (std::size_t i = 0; i < graph.size(); ++i)
+        if (terminal[i])
+            pending.push_back(i);
+    while (!pending.empty()) {
+        const auto node = pending.back();
+        pending.pop_back();
+        for (const auto index : waiters[node]) {
+            auto& route = routes[index];
+            if (--route.remaining == 0 && !terminal[route.event]) {
+                terminal[route.event] = true;
+                pending.push_back(route.event);
+            }
+        }
+    }
+    for (const auto& group : components(graph)) {
+        const auto node = group.front();
+        const bool cyclic = group.size() > 1 || std::ranges::find(graph[node], node) != graph[node].end();
+        if (cyclic)
+            for (const auto member : group)
+                if (!terminal[member] && !cycle_reported[member])
+                    graph_finding(member,
+                                  "EL203",
+                                  "closed delayed trigger_event cycle without an exit, once or cooldown");
+    }
+}
+
+}  // namespace pat::contentlint

@@ -28,6 +28,7 @@ constexpr const char* kUsage =
     "  --lang CODE          language the strings are authored in (coverage reference), default: ru\n"
     "  --fallback CODE[,..] further languages that must have tables (repeatable), e.g. en\n"
     "  --strict             warnings (coverage, unused keys, ...) fail the run like errors\n"
+    "  --release            reject event texts whose review status is draft\n"
     "  --format text|github plain `file:line:column: error[CODE]: message` lines (default) or GitHub\n"
     "                       Actions annotations\n"
     "  --used-keys FILE     keys referenced by code or data, one per line (repeatable; '#' comments)\n"
@@ -134,6 +135,8 @@ std::string parse_args(std::span<const std::string_view> args, Cli& cli) {
             }
         } else if (name == "strict") {
             problem = flag(cli.options.strict);
+        } else if (name == "release") {
+            problem = flag(cli.options.release);
         } else if (name == "no-scan") {
             problem = flag(cli.no_scan);
         } else if (name == "no-unused") {

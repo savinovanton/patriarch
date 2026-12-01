@@ -1,6 +1,6 @@
 # contentlint (E4-T08): checks content roots and localisation tables. The library part is separate so
 # that tests/contentlint_test.cpp can drive it with in-memory corpora. No engine dependency.
-add_library(patriarch_contentlint STATIC lint.hpp lint.cpp cli.cpp)
+add_library(patriarch_contentlint STATIC lint.hpp lint.cpp cli.cpp event_lint.hpp event_lint.cpp)
 add_library(patriarch::contentlint ALIAS patriarch_contentlint)
 target_include_directories(patriarch_contentlint PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(patriarch_contentlint PUBLIC patriarch::data patriarch::loc patriarch::content patriarch::core)
@@ -25,7 +25,8 @@ if(PATRIARCH_BUILD_TESTS)
     set_tests_properties(contentlint_data_clean contentlint_good_corpus PROPERTIES TIMEOUT 60)
 
     # Each error corpus must make the linter exit with 1 (the doctest suite checks the exact codes).
-    foreach(bad IN ITEMS schema reference loc_duplicate loc_plural)
+    foreach(bad IN ITEMS schema reference loc_duplicate loc_plural events_unreachable events_cycle
+                         events_options events_refs events_version events_draft)
         add_test(NAME contentlint_detects_${bad}
             COMMAND contentlint --root "${CL_CORPUS}/bad/${bad}" --no-rules --strict)
         set_tests_properties(contentlint_detects_${bad} PROPERTIES WILL_FAIL TRUE TIMEOUT 60)
