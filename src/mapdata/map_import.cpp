@@ -5,7 +5,9 @@
 #include "pat/core/json_reader.hpp"
 #include "pat/mapdata/geo_projection.hpp"
 #include "pat/mapdata/map_gen.hpp"
+#include "pat/mapdata/nature_layer.hpp"
 #include "pat/mapdata/province_layer.hpp"
+#include "pat/mapdata/vegetation.hpp"
 
 #include <algorithm>
 #include <array>
@@ -400,12 +402,20 @@ Result<Stage1Data, Error> parse_stage1_descriptor(std::string_view json) {
     const JsonValue* water = files != nullptr ? files->find("water") : nullptr;
     std::string height_type;
     std::string water_type;
+    std::string vegetation_type;
     if (height == nullptr || water == nullptr || !get_string(*height, "path", d.height_file) ||
         !get_string(*water, "path", d.water_file) || !get_string(*height, "type", height_type) ||
         !get_string(*water, "type", water_type) || height_type != "int16le" || water_type != "uint8" ||
         !plain_file_name(d.height_file) || !plain_file_name(d.water_file)) {
         return R::err(
             descriptor_error("files.height (int16le) and files.water (uint8) with plain names needed"));
+    }
+    if (const JsonValue* vegetation = files->find("vegetation"); vegetation != nullptr) {
+        if (!get_string(*vegetation, "path", d.vegetation_file) ||
+            !get_string(*vegetation, "type", vegetation_type) || vegetation_type != "uint8x4" ||
+            !plain_file_name(d.vegetation_file)) {
+            return R::err(descriptor_error("files.vegetation needs type uint8x4 and a plain name"));
+        }
     }
     return R::ok(std::move(d));
 }
@@ -438,6 +448,13 @@ Result<Stage1Data, Error> read_stage1(const std::filesystem::path& dir) {
             static_cast<std::int16_t>(static_cast<std::uint16_t>(raw[2 * i] | (raw[2 * i + 1] << 8U)));
     }
     d.water = std::move(wb).value();
+    if (!d.vegetation_file.empty()) {
+        auto vb = read_raster(dir, d.vegetation_file, n * kVegetationCount);
+        if (!vb) {
+            return R::err(vb.error());
+        }
+        d.vegetation = std::move(vb).value();
+    }
     return R::ok(std::move(d));
 }
 
@@ -449,7 +466,8 @@ Result<ImportedMap, Error> import_stage1(const Stage1Data& in, const ImportParam
     const std::uint32_t w = in.width;
     const std::uint32_t h = in.height;
     const std::size_t n = static_cast<std::size_t>(w) * h;
-    if (w == 0 || h == 0 || in.height_m.size() != n || in.water.size() != n) {
+    if (w == 0 || h == 0 || in.height_m.size() != n || in.water.size() != n ||
+        (!in.vegetation.empty() && in.vegetation.size() != n * kVegetationCount)) {
         return R::err(codec::make_error(import_error::kRasterSize, "rasters do not match width x height"));
     }
     for (std::size_t i = 0; i < n; ++i) {
@@ -741,6 +759,18 @@ Result<ImportedMap, Error> import_stage1(const Stage1Data& in, const ImportParam
     }
     if (auto ok = validate_provinces(l, p, threads); !ok) {
         return R::err(ok.error());
+    }
+    if (!in.vegetation.empty()) {
+        std::vector<std::uint8_t> on_land(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            on_land[i] = l.water_body[i] == 0 ? 1 : 0;
+        }
+        out.layers.vegetation =
+            vegetation_from_planes(w, h, in.vegetation, on_land, params.vegetation_shift, threads);
+        if (auto ok = validate_vegetation(out.layers.vegetation, w, h); !ok) {
+            return R::err(ok.error());
+        }
+        rep.vegetation = true;
     }
     return R::ok(std::move(out));
 }

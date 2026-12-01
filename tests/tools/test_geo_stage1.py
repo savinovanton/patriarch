@@ -10,6 +10,7 @@ import math
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from decimal import Decimal
 from pathlib import Path
 
@@ -294,6 +295,41 @@ class ManifestTests(unittest.TestCase):
             stage1.ne_dataset(ne, "ne_10m_coastline")
 
 
+class VegetationTests(unittest.TestCase):
+    def test_lookup_table_shares(self):
+        for code, shares in stage1.LCCS_VEGETATION.items():
+            self.assertTrue(0 <= code <= 255)
+            self.assertEqual(len(shares), len(stage1.VEGETATION_BANDS))
+            self.assertLessEqual(sum(shares), 255, code)  # shares of one pixel
+        self.assertEqual(stage1.LCCS_VEGETATION[70][0], 217)  # needleleaved evergreen -> conifer
+        self.assertEqual(stage1.LCCS_VEGETATION[60][1], 217)  # broadleaved deciduous -> birch
+        self.assertEqual(stage1.LCCS_VEGETATION[10][2], 255)  # cropland -> farmland
+        self.assertEqual(stage1.LCCS_VEGETATION[180][3], 230)  # flooded herbaceous -> bog
+        self.assertNotIn(210, stage1.LCCS_VEGETATION)  # water carries nothing
+        self.assertEqual(stage1.VEGETATION_BANDS, ("conifer", "birch", "farmland", "bog"))
+
+    def test_lut_lists_every_class(self):
+        for band in range(len(stage1.VEGETATION_BANDS)):
+            pairs = [item.split(":") for item in stage1.landcover_lut(band).split(",")]
+            self.assertEqual([int(k) for k, _ in pairs], list(range(256)))  # no interpolation between codes
+            table = {int(k): int(v) for k, v in pairs}
+            for code in range(256):
+                self.assertEqual(table[code], stage1.LCCS_VEGETATION.get(code, (0, 0, 0, 0))[band])
+
+    def test_vrt_has_four_lut_bands(self):
+        info = {"size": [720, 180], "geoTransform": [-180.0, 1.0, 0.0, 90.0, 0.0, -1.0],
+                "coordinateSystem": {"wkt": 'GEOGCRS["WGS 84"]'}}  # fmt: skip
+        text = stage1.vegetation_vrt("C:/cache/a&b/mosaic.vrt", info)
+        root = ET.fromstring(text)
+        self.assertEqual(root.get("rasterXSize"), "720")
+        bands = root.findall("VRTRasterBand")
+        self.assertEqual([b.findtext("Description") for b in bands], list(stage1.VEGETATION_BANDS))
+        for band, element in enumerate(bands):
+            self.assertEqual(element.findtext("ComplexSource/LUT"), stage1.landcover_lut(band))
+            self.assertEqual(element.findtext("ComplexSource/SourceFilename"), "C:/cache/a&b/mosaic.vrt")
+        self.assertEqual(root.findtext("SRS"), 'GEOGCRS["WGS 84"]')
+
+
 class PolylineTests(unittest.TestCase):
     def test_slug_key(self):
         self.assertEqual(stage1.slug_key("Volga"), "volga")
@@ -350,8 +386,8 @@ class PolylineTests(unittest.TestCase):
                 stage1.parse_pgl(bad)
 
 
-def _write_output(directory: Path, heights, water, *, width=8, height=4, tamper=None) -> None:
-    """Write a tiny but complete stage-1 output directory."""
+def _write_output(directory: Path, heights, water, *, width=8, height=4, tamper=None, vegetation=None) -> None:
+    """Write a tiny but complete stage-1 output directory (with vegetation.u8 when given)."""
     h = array.array("h", heights)
     if sys.byteorder != "little":
         h.byteswap()
@@ -365,6 +401,15 @@ def _write_output(directory: Path, heights, water, *, width=8, height=4, tamper=
     for role, name in (("height", "height.i16"), ("water", "water.u8"), ("coastline", "coastline.pgl"), ("rivers", "rivers.pgl")):
         data = (directory / name).read_bytes()
         files[role] = {"path": name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+    if vegetation is not None:
+        (directory / stage1.VEGETATION_FILE).write_bytes(bytes(vegetation))
+        files["vegetation"] = {
+            "path": stage1.VEGETATION_FILE,
+            "sha256": hashlib.sha256(bytes(vegetation)).hexdigest(),
+            "size": len(vegetation),
+            "type": stage1.VEGETATION_TYPE,
+            "bands": list(stage1.VEGETATION_BANDS),
+        }
     meta = {
         "format": stage1.FORMAT_NAME,
         "format_version": stage1.FORMAT_VERSION,
@@ -436,6 +481,28 @@ class ValidateTests(unittest.TestCase):
         (self.dir / stage1.METADATA_FILE).unlink()
         self.assertTrue(stage1.validate_dir(self.dir).errors)
 
+    def test_vegetation_file(self):
+        pixels = 32
+        planes = [10] * pixels + [0] * pixels + [255] * (pixels // 2) + [0] * (pixels // 2) + [4] * pixels
+        _write_output(self.dir, self.heights(), self.water(), vegetation=planes)
+        report = stage1.validate_dir(self.dir)
+        self.assertEqual(report.errors, [])
+        self.assertEqual(report.stats["vegetation_conifer_mean"], 10)
+        self.assertEqual(report.stats["vegetation_birch_mean"], 0)
+        self.assertEqual(report.stats["vegetation_farmland_mean"], 127.5)
+        self.assertEqual(report.stats["vegetation_bog_mean"], 4)
+
+        _write_output(self.dir, self.heights(), self.water(), vegetation=planes[:-1])
+        self.assertTrue(any("expected 128 bytes" in e for e in stage1.validate_dir(self.dir).errors))
+        _write_output(
+            self.dir,
+            self.heights(),
+            self.water(),
+            vegetation=planes,
+            tamper=lambda m: m["files"]["vegetation"].update(bands=["birch", "conifer", "farmland", "bog"]),
+        )
+        self.assertTrue(any("bands" in e for e in stage1.validate_dir(self.dir).errors))
+
     def test_envi_byte_order(self):
         _write_output(self.dir, self.heights(), self.water())
         (self.dir / "height.hdr").write_text("ENVI\nbyte order = 1\n", encoding="ascii")
@@ -493,6 +560,16 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(out.count("gdal_rasterize"), 4)
             self.assertIn("area_wgs84.geojson", out)  # the densified clip box
             self.assertFalse((root / "work").exists())  # a dry run writes nothing
+
+            self.assertNotIn("landcover", out)  # vegetation only on request
+
+            code, out, err = self.run_main(*args, "--vegetation")
+            self.assertEqual(code, 0, err)
+            self.assertIn(stage1.LANDCOVER_FILE, out)
+            self.assertIn("landcover_shares.vrt", out)
+            self.assertIn("INTERLEAVE=BSQ", out)
+            self.assertEqual(out.count("gdalwarp"), 2)  # DEM and land cover
+            self.assertFalse((root / "work").exists())
 
             code, _, err = self.run_main(*args[:2], *args[3:])
             self.assertEqual(code, 2)

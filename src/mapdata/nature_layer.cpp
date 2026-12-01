@@ -22,6 +22,17 @@ constexpr Pmd2ChunkId kRivr = pmd2_chunk_id('R', 'I', 'V', 'R');
 constexpr Pmd2ChunkId kRvec = pmd2_chunk_id('R', 'V', 'E', 'C');
 constexpr Pmd2ChunkId kNreg = pmd2_chunk_id('N', 'R', 'E', 'G');
 constexpr Pmd2ChunkId kNrtb = pmd2_chunk_id('N', 'R', 'T', 'B');
+/// Vegetation chunks in the order of the Vegetation enum.
+constexpr std::array<Pmd2ChunkId, kVegetationCount> kVegetationChunks = {
+    pmd2_chunk_id('V', 'C', 'O', 'N'),
+    pmd2_chunk_id('V', 'B', 'I', 'R'),
+    pmd2_chunk_id('V', 'F', 'R', 'M'),
+    pmd2_chunk_id('V', 'B', 'O', 'G'),
+};
+
+bool is_vegetation_chunk(Pmd2ChunkId id) {
+    return std::find(kVegetationChunks.begin(), kVegetationChunks.end(), id) != kVegetationChunks.end();
+}
 
 constexpr std::size_t kPointBytes = 9;  // i32 x, i32 y, u8 width class
 constexpr std::uint8_t kMaxShift = 3;
@@ -178,6 +189,35 @@ Result<void, Error> validate_regions(const RegionLayer& regions, const PhysicalL
     return R::ok();
 }
 
+Result<void, Error>
+validate_vegetation(const VegetationLayer& vegetation, std::uint32_t width, std::uint32_t height) {
+    using R = Result<void, Error>;
+    if (vegetation.shift > kMaxShift) {
+        return R::err(codec::make_error(nature_error::kBadVegetationRaster, "vegetation: shift above 3"));
+    }
+    const std::size_t expected = static_cast<std::size_t>(region_raster_extent(width, vegetation.shift)) *
+                                 region_raster_extent(height, vegetation.shift);
+    for (const std::vector<std::uint8_t>& d : vegetation.density) {
+        if (d.size() != expected) {
+            return R::err(
+                codec::make_error(nature_error::kBadVegetationRaster,
+                                  "vegetation: a raster does not match the grid size for its shift"));
+        }
+    }
+    for (std::size_t i = 0; i < expected; ++i) {
+        unsigned sum = 0;
+        for (const std::vector<std::uint8_t>& d : vegetation.density) {
+            sum += d[i];
+        }
+        if (sum > 255U) {
+            return R::err(codec::make_error(nature_error::kVegetationOverflow,
+                                            "vegetation: densities of cell " + std::to_string(i) +
+                                                " add up to " + std::to_string(sum)));
+        }
+    }
+    return R::ok();
+}
+
 Result<void, Error> validate_nature(const NatureLayer& nature, const PhysicalLayer& physical) {
     if (nature.rivers) {
         if (auto ok = validate_rivers(*nature.rivers, physical); !ok) {
@@ -186,6 +226,11 @@ Result<void, Error> validate_nature(const NatureLayer& nature, const PhysicalLay
     }
     if (nature.regions) {
         if (auto ok = validate_regions(*nature.regions, physical); !ok) {
+            return ok;
+        }
+    }
+    if (nature.vegetation) {
+        if (auto ok = validate_vegetation(*nature.vegetation, physical.width, physical.height); !ok) {
             return ok;
         }
     }
@@ -290,7 +335,7 @@ namespace {
 
 bool is_nature_chunk(Pmd2ChunkId id, const NatureLayer& nature) {
     return (nature.rivers && (id == kRivr || id == kRvec)) ||
-           (nature.regions && (id == kNreg || id == kNrtb));
+           (nature.regions && (id == kNreg || id == kNrtb)) || (nature.vegetation && is_vegetation_chunk(id));
 }
 
 Result<Pmd2Writer, Error> build_attached(std::span<const std::uint8_t> physical_bytes,
@@ -353,6 +398,19 @@ Result<Pmd2Writer, Error> build_attached(std::span<const std::uint8_t> physical_
             return R::err(ok.error());
         }
     }
+    if (nature.vegetation) {
+        Pmd2RasterParams coarse;
+        coarse.shift = nature.vegetation->shift;
+        spec.version = kVegetationChunkVersion;
+        for (std::size_t t = 0; t < kVegetationCount; ++t) {
+            spec.id = kVegetationChunks[t];
+            if (auto ok = writer.add_raster(
+                    spec, coarse, std::span<const std::uint8_t>(nature.vegetation->density[t]));
+                !ok) {
+                return R::err(ok.error());
+            }
+        }
+    }
     return R::ok(std::move(writer));
 }
 
@@ -404,6 +462,44 @@ namespace {
 const Pmd2ChunkInfo* usable(const Pmd2Reader& reader, Pmd2ChunkId id) {
     const Pmd2ChunkInfo* info = reader.find(id);
     return (info != nullptr && info->version <= 1) ? info : nullptr;
+}
+
+/// The four vegetation chunks: all absent (nullopt), or all present as u8 rasters of one shift.
+Result<std::optional<VegetationLayer>, Error>
+read_vegetation_from(const Pmd2Reader& reader, const PhysicalLayer& physical, unsigned threads) {
+    using R = Result<std::optional<VegetationLayer>, Error>;
+    std::size_t present = 0;
+    for (const Pmd2ChunkId id : kVegetationChunks) {
+        present += usable(reader, id) != nullptr ? 1U : 0U;
+    }
+    if (present == 0) {
+        return R::ok(std::nullopt);
+    }
+    if (present != kVegetationCount) {
+        return R::err(
+            codec::make_error(nature_error::kMissingChunk, "VCON, VBIR, VFRM and VBOG must come together"));
+    }
+    VegetationLayer vegetation;
+    for (std::size_t t = 0; t < kVegetationCount; ++t) {
+        auto info = reader.raster_info(kVegetationChunks[t]);
+        if (!info) {
+            return R::err(info.error());
+        }
+        if (info.value().elem_bytes != 1 || (t > 0 && info.value().shift != vegetation.shift)) {
+            return R::err(codec::make_error(nature_error::kBadVegetationRaster,
+                                            "vegetation: rasters must be u8 with one shift"));
+        }
+        vegetation.shift = info.value().shift;
+        auto raster = reader.read_raster_u8(kVegetationChunks[t], 0, threads);
+        if (!raster) {
+            return R::err(raster.error());
+        }
+        vegetation.density[t] = std::move(raster.value());
+    }
+    if (auto ok = validate_vegetation(vegetation, physical.width, physical.height); !ok) {
+        return R::err(ok.error());
+    }
+    return R::ok(std::optional<VegetationLayer>(std::move(vegetation)));
 }
 
 Result<NatureLayer, Error>
@@ -481,6 +577,12 @@ read_from(const Pmd2Reader& reader, const PhysicalLayer& physical, const Physica
         nature.regions = std::move(regions);
     }
 
+    auto vegetation = read_vegetation_from(reader, physical, options.threads);
+    if (!vegetation) {
+        return R::err(vegetation.error());
+    }
+    nature.vegetation = std::move(vegetation.value());
+
     if (auto ok = validate_nature(nature, physical); !ok) {
         return R::err(ok.error());
     }
@@ -506,6 +608,24 @@ Result<NatureLayer, Error> read_nature(std::span<const std::uint8_t> physical_by
         return R::err(reader.error());
     }
     return read_from(reader.value(), physical, options);
+}
+
+Result<VegetationLayer, Error> read_vegetation(std::span<const std::uint8_t> physical_bytes,
+                                               const PhysicalLayer& physical,
+                                               const PhysicalReadOptions& options) {
+    using R = Result<VegetationLayer, Error>;
+    auto reader = Pmd2Reader::open(physical_bytes, open_options(options));
+    if (!reader) {
+        return R::err(reader.error());
+    }
+    if (reader.value().header().kind != Pmd2Kind::physical) {
+        return R::err(codec::make_error(nature_error::kWrongKind, "not a physical PMD2 container"));
+    }
+    auto vegetation = read_vegetation_from(reader.value(), physical, options.threads);
+    if (!vegetation) {
+        return R::err(vegetation.error());
+    }
+    return R::ok(vegetation.value() ? std::move(*vegetation.value()) : VegetationLayer{});
 }
 
 Result<NatureLayer, Error> read_nature_file(const std::filesystem::path& path,

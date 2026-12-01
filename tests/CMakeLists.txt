@@ -80,6 +80,7 @@ add_executable(patriarch_tests
     mapdata_test.cpp
     nature_layer_test.cpp
     rivers_test.cpp
+    vegetation_test.cpp
     physical_layer_test.cpp
     pmd2_container_test.cpp
     province_layer_test.cpp

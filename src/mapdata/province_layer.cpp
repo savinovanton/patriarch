@@ -1,6 +1,8 @@
 #include "pat/mapdata/province_layer.hpp"
 
 #include "pat/core/bytes.hpp"
+#include "pat/core/file_io.hpp"
+#include "pat/mapdata/nature_layer.hpp"
 
 #include <algorithm>
 #include <string_view>
@@ -929,6 +931,7 @@ MapData assemble(PhysicalLayer&& physical, ProvinceLayer&& provinces, unsigned t
 Result<MapData, Error> load_set(const Pmd2Reader& province_reader,
                                 PhysicalLayer&& physical,
                                 std::uint64_t coast,
+                                VegetationLayer&& vegetation,
                                 const ProvinceReadOptions& options) {
     using R = Result<MapData, Error>;
     if (auto ok = check_kind(province_reader); !ok) {
@@ -951,7 +954,37 @@ Result<MapData, Error> load_set(const Pmd2Reader& province_reader,
     if (auto ok = detail::validate_provinces_keyed(physical, layer.value(), coast, options.threads); !ok) {
         return R::err(ok.error());
     }
-    return R::ok(assemble(std::move(physical), std::move(layer.value()), options.threads));
+    MapData map = assemble(std::move(physical), std::move(layer.value()), options.threads);
+    map.vegetation = std::move(vegetation);
+    return R::ok(std::move(map));
+}
+
+/// The physical layer (with its coast key) and its vegetation densities (E5-A7) from one physical
+/// file image.
+struct PhysicalParts {
+    PhysicalLayer physical;
+    VegetationLayer vegetation;
+    std::uint64_t coast = 0;
+};
+
+Result<PhysicalParts, Error> read_physical_parts(std::span<const std::uint8_t> physical_bytes,
+                                                 const ProvinceReadOptions& options) {
+    using R = Result<PhysicalParts, Error>;
+    PhysicalReadOptions po;
+    po.verify_raw = options.verify_raw;
+    po.threads = options.threads;
+    PhysicalParts parts;
+    auto physical = detail::read_physical_keyed(physical_bytes, po, parts.coast);
+    if (!physical) {
+        return R::err(physical.error());
+    }
+    auto vegetation = read_vegetation(physical_bytes, physical.value(), po);
+    if (!vegetation) {
+        return R::err(vegetation.error());
+    }
+    parts.physical = std::move(physical.value());
+    parts.vegetation = std::move(vegetation.value());
+    return R::ok(std::move(parts));
 }
 
 }  // namespace
@@ -968,11 +1001,7 @@ Result<MapData, Error> load_map_set(std::span<const std::uint8_t> physical_bytes
                                     std::span<const std::uint8_t> province_bytes,
                                     const ProvinceReadOptions& options) {
     using R = Result<MapData, Error>;
-    PhysicalReadOptions po;
-    po.verify_raw = options.verify_raw;
-    po.threads = options.threads;
-    std::uint64_t coast = 0;
-    auto physical = detail::read_physical_keyed(physical_bytes, po, coast);
+    auto physical = read_physical_parts(physical_bytes, options);
     if (!physical) {
         return R::err(physical.error());
     }
@@ -980,18 +1009,21 @@ Result<MapData, Error> load_map_set(std::span<const std::uint8_t> physical_bytes
     if (!reader) {
         return R::err(reader.error());
     }
-    return load_set(reader.value(), std::move(physical.value()), coast, options);
+    PhysicalParts& parts = physical.value();
+    return load_set(
+        reader.value(), std::move(parts.physical), parts.coast, std::move(parts.vegetation), options);
 }
 
 Result<MapData, Error> load_map_set(const std::filesystem::path& physical_path,
                                     const std::filesystem::path& provinces_path,
                                     const ProvinceReadOptions& options) {
     using R = Result<MapData, Error>;
-    PhysicalReadOptions po;
-    po.verify_raw = options.verify_raw;
-    po.threads = options.threads;
-    std::uint64_t coast = 0;
-    auto physical = detail::read_physical_file_keyed(physical_path, po, coast);
+    // One read of the file for both the physical chunks and the vegetation chunks.
+    auto bytes = core::read_file_bytes(physical_path);
+    if (!bytes) {
+        return R::err(codec::make_error(pmd2_error::kIo, "cannot read " + physical_path.string()));
+    }
+    auto physical = read_physical_parts(bytes.value(), options);
     if (!physical) {
         return R::err(physical.error());
     }
@@ -999,7 +1031,9 @@ Result<MapData, Error> load_map_set(const std::filesystem::path& physical_path,
     if (!reader) {
         return R::err(reader.error());
     }
-    return load_set(reader.value(), std::move(physical.value()), coast, options);
+    PhysicalParts& parts = physical.value();
+    return load_set(
+        reader.value(), std::move(parts.physical), parts.coast, std::move(parts.vegetation), options);
 }
 
 }  // namespace pat::mapdata

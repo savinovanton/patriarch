@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/core/result.hpp"
+#include "pat/mapdata/map_data.hpp"
 #include "pat/mapdata/physical_layer.hpp"
 #include "pat/mapdata/pmd2_container.hpp"
 
@@ -12,14 +13,16 @@
 #include <string>
 #include <vector>
 
-// Optional chunks of the PMD2 physical container (ADR-0007 sections 3.4 and 3.5, Geo-14): rivers
-// (RIVR raster of ranks + RVEC vector channels for the ribbon meshes) and natural regions (NREG raster,
-// possibly coarser than the grid, + NRTB table). All integers; no floating point.
+// Optional chunks of the PMD2 physical container (ADR-0007 sections 3.4, 3.5 and 3.7, Geo-14, E5-A7):
+// rivers (RIVR raster of ranks + RVEC vector channels for the ribbon meshes), natural regions (NREG
+// raster, possibly coarser than the grid, + NRTB table) and vegetation densities (VCON, VBIR, VFRM,
+// VBOG: one u8 raster per type, all four with the same shift; added in PMD2 minor 1). All integers;
+// no floating point.
 //
 // These chunks are optional: read_physical skips them, and a file without them stays valid. They live
 // beside the physical chunks, so they are attached to / read from an existing kind = 1 container
 // (attach_nature / read_nature) without touching the physical layer code. RIVR and RVEC go together,
-// as do NREG and NRTB: a half pair is an error.
+// as do NREG and NRTB and the four vegetation chunks: a partial set is an error.
 
 namespace pat::mapdata {
 
@@ -44,7 +47,15 @@ inline constexpr int kBadRegionId = 177;       ///< NREG id without an entry, or
 inline constexpr int kBadChunk = 178;          ///< A blob is truncated, malformed or has trailing bytes.
 inline constexpr int kMissingChunk = 179;      ///< Half of a RIVR/RVEC or NREG/NRTB pair is absent.
 inline constexpr int kWrongKind = 180;         ///< The container is not a physical one.
+inline constexpr int kBadVegetationRaster = 181;  ///< A vegetation raster: wrong size, shift or element size.
+inline constexpr int kVegetationOverflow = 182;   ///< The densities of a cell add up to more than 255.
 }  // namespace nature_error
+
+/// Version of the VCON/VBIR/VFRM/VBOG chunk layout (a tiled u8 raster each).
+inline constexpr std::uint16_t kVegetationChunkVersion = 1;
+/// Shift of the vegetation rasters written by the tools [предл.]: 2 x 2 pixels per cell, so the four
+/// rasters of an 8192 x 4096 map take 4 x 8 MiB in memory (budget of map-art-direction.md, A7).
+inline constexpr std::uint8_t kDefaultVegetationShift = 1;
 
 struct RiverPoint {
     std::int32_t x = 0;  ///< 1/16 pixel, 0 .. width * 16 - 1.
@@ -87,10 +98,11 @@ struct RegionLayer {
     [[nodiscard]] bool operator==(const RegionLayer&) const = default;
 };
 
-/// What attach_nature adds to a physical container; either part may be absent.
+/// What attach_nature adds to a physical container; any part may be absent.
 struct NatureLayer {
     std::optional<RiverLayer> rivers;
     std::optional<RegionLayer> regions;
+    std::optional<VegetationLayer> vegetation;
     [[nodiscard]] bool operator==(const NatureLayer&) const = default;
 };
 
@@ -106,6 +118,10 @@ struct NatureLayer {
 /// entry and every entry is used.
 [[nodiscard]] core::Result<void, core::Error> validate_regions(const RegionLayer& regions,
                                                                const PhysicalLayer& physical);
+/// Vegetation against the grid size: shift 0..3, every raster of the size for the shift, the
+/// densities of each cell add up to at most 255. Water is not checked: drawing masks it anyway.
+[[nodiscard]] core::Result<void, core::Error>
+validate_vegetation(const VegetationLayer& vegetation, std::uint32_t width, std::uint32_t height);
 [[nodiscard]] core::Result<void, core::Error> validate_nature(const NatureLayer& nature,
                                                               const PhysicalLayer& physical);
 
@@ -140,6 +156,12 @@ write_physical_with_nature_file(const std::filesystem::path& path,
 [[nodiscard]] core::Result<NatureLayer, core::Error> read_nature(std::span<const std::uint8_t> physical_bytes,
                                                                  const PhysicalLayer& physical,
                                                                  const PhysicalReadOptions& options = {});
+/// Only the vegetation chunks (the loader puts them into MapData; rivers and regions are not decoded).
+/// An empty layer when the file has none (PMD2 minor 0 files, maps built without vegetation).
+[[nodiscard]] core::Result<VegetationLayer, core::Error>
+read_vegetation(std::span<const std::uint8_t> physical_bytes,
+                const PhysicalLayer& physical,
+                const PhysicalReadOptions& options = {});
 [[nodiscard]] core::Result<NatureLayer, core::Error>
 read_nature_file(const std::filesystem::path& path,
                  const PhysicalLayer& physical,

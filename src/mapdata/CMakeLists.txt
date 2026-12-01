@@ -16,6 +16,7 @@ add_library(patriarch_mapdata STATIC
     include/pat/mapdata/pmd2_container.hpp
     include/pat/mapdata/province_layer.hpp
     include/pat/mapdata/rivers.hpp
+    include/pat/mapdata/vegetation.hpp
     map_format.cpp
     geo_projection.cpp
     map_gen.cpp
@@ -26,14 +27,16 @@ add_library(patriarch_mapdata STATIC
     physical_layer.cpp
     pmd2_container.cpp
     province_layer.cpp
-    rivers.cpp)
+    rivers.cpp
+    vegetation.cpp)
 add_library(patriarch::mapdata ALIAS patriarch_mapdata)
 
 target_include_directories(patriarch_mapdata PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 # Map data depends on core only: it is shared by the offline tools and the game, never by sim.
 # The generator (map_gen.cpp) and the stage-2 geodata import (map_import.cpp) are offline tooling and
-# use floating point and threads; geo_projection.cpp is floating point for tools and the UI; the PMD2
+# use floating point and threads, as does the vegetation generator (vegetation.cpp); geo_projection.cpp
+# is floating point for tools and the UI; the PMD2
 # container (pmd2_container.cpp) uses threads for optional parallel tile coding, and the layer checks
 # of loading (physical_layer.cpp, province_layer.cpp) for row bands whose result does not depend on
 # the thread count (Geo-18); nothing else.

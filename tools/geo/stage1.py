@@ -19,7 +19,8 @@ Commands:
     frame         project reference points and report whether they fit the canvas (GDAL)
     distortion    area/shape distortion and rotation of north over the covered territory (GDAL)
     run           build the intermediate files for one or more projections (GDAL);
-                  `--dry-run` prints the commands without running them
+                  `--dry-run` prints the commands without running them; `--vegetation` also
+                  builds the land-cover densities vegetation.u8 (E5-A7) from ESA CCI Land Cover
     validate      check a directory of intermediate files (no GDAL needed)
 
 Exit code: 0 on success, 1 on validation problems, 2 on usage/environment errors.
@@ -90,6 +91,43 @@ NE_LAYERS = {
     "coastline": "ne_10m_coastline",
     "rivers": "ne_10m_rivers_lake_centerlines",
 }
+
+# Vegetation densities (E5-A7): ESA CCI Land Cover v2.0.7, one global GeoTIFF of LCCS classes at
+# 1/360 degree (about 300 m). Every class becomes the shares of the four vegetation types (in 1/255 of
+# the pixel) through a lookup table, gdalwarp averages the shares into the base grid. Shares [предл.]:
+# a tuning table for the look of the map, not a land-use statistic.
+LANDCOVER_SOURCE = "esa-cci-landcover-v207"
+LANDCOVER_FILE = "ESACCI-LC-L4-LCCS-Map-300m-P1Y-2015-v2.0.7.tif"
+VEGETATION_FILE = "vegetation.u8"
+VEGETATION_TYPE = "uint8x4"
+VEGETATION_BANDS = ("conifer", "birch", "farmland", "bog")  # order of pat::mapdata::Vegetation
+LCCS_VEGETATION: dict[int, tuple[int, int, int, int]] = {
+    10: (0, 0, 255, 0),  # cropland, rainfed
+    11: (0, 0, 255, 0),  # herbaceous cover
+    12: (0, 51, 153, 0),  # tree or shrub cover
+    20: (0, 0, 255, 0),  # cropland, irrigated
+    30: (13, 26, 179, 0),  # mosaic cropland (>50%) / natural vegetation
+    40: (38, 64, 77, 0),  # mosaic natural vegetation (>50%) / cropland
+    50: (0, 204, 0, 0),  # tree cover, broadleaved, evergreen
+    60: (0, 217, 0, 0),  # tree cover, broadleaved, deciduous
+    61: (0, 230, 0, 0),  # ... closed
+    62: (0, 128, 0, 0),  # ... open
+    70: (217, 0, 0, 0),  # tree cover, needleleaved, evergreen
+    71: (230, 0, 0, 0),
+    72: (128, 0, 0, 0),
+    80: (217, 0, 0, 0),  # tree cover, needleleaved, deciduous (larch)
+    81: (230, 0, 0, 0),
+    82: (128, 0, 0, 0),
+    90: (115, 115, 0, 0),  # tree cover, mixed leaf type
+    100: (64, 64, 0, 0),  # mosaic tree and shrub (>50%) / herbaceous
+    110: (26, 38, 0, 0),  # mosaic herbaceous (>50%) / tree and shrub
+    120: (0, 26, 0, 0),  # shrubland
+    121: (0, 26, 0, 0),
+    122: (0, 26, 0, 0),
+    160: (64, 64, 0, 102),  # tree cover, flooded, fresh or brackish water (swamp forest)
+    170: (0, 51, 0, 128),  # tree cover, flooded, saline water
+    180: (0, 0, 0, 230),  # shrub or herbaceous cover, flooded (bogs, fens, marshes)
+}  # every other class (grassland, lichens, sparse, urban, bare, water, snow, no data): no vegetation
 
 GLO90_BUCKET = "https://copernicus-dem-90m.s3.amazonaws.com"
 TILE_NAME = re.compile(r"Copernicus_DSM_COG_(\d\d)_([NS])(\d\d)_00_([EW])(\d\d\d)_00_DEM")
@@ -730,6 +768,22 @@ def _check_envi_header(path: Path, report: Report) -> None:
             report.errors.append(f"{header.name}: byte order must be 0 (little endian)")
 
 
+def _check_vegetation(path: Path, item: Mapping[str, object], pixels: int, report: Report) -> None:
+    """vegetation.u8: four planes of `pixels` bytes in the order of VEGETATION_BANDS (mean per band in
+    the stats; a pixel whose shares add up to a bit more than 255 from rounding is scaled by stage 2)."""
+    if item.get("type") != VEGETATION_TYPE or list(item.get("bands", [])) != list(VEGETATION_BANDS):
+        report.errors.append(f"vegetation: type must be {VEGETATION_TYPE} with bands {', '.join(VEGETATION_BANDS)}")
+        return
+    if path.stat().st_size != pixels * len(VEGETATION_BANDS):
+        report.errors.append(f"vegetation: expected {pixels * len(VEGETATION_BANDS)} bytes (4 x uint8 planes)")
+        return
+    _check_envi_header(path, report)
+    data = path.read_bytes()
+    for band, name in enumerate(VEGETATION_BANDS):
+        plane = memoryview(data)[band * pixels : (band + 1) * pixels]
+        report.stats[f"vegetation_{name}_mean"] = round(sum(plane) / pixels, 2)
+
+
 def validate_dir(out_dir: Path, check_hashes: bool = True) -> Report:
     """Check a stage-1 output directory against stage1.json (format, sizes, hashes, value ranges)."""
     report = Report()
@@ -821,6 +875,9 @@ def validate_dir(out_dir: Path, check_hashes: bool = True) -> Report:
             "land_holes_px": holes,
         }
     )
+
+    if "vegetation" in files:
+        _check_vegetation(out_dir / files["vegetation"]["path"], files["vegetation"], pixels, report)
 
     for role, kind in (("coastline", "coastline"), ("rivers", "river")):
         try:
@@ -965,6 +1022,79 @@ def area_geojson(area: GeoBox = MAP_AREA) -> str:
     return json.dumps({"type": "FeatureCollection", "features": [feature]})
 
 
+def landcover_lut(band: int) -> str:
+    """GDAL VRT <LUT> mapping every LCCS class 0..255 to the share of vegetation type `band`.
+
+    GDAL interpolates linearly between listed entries, so every integer is listed: classes map
+    exactly, with no blending between neighbouring class codes.
+    """
+    return ",".join(f"{code}:{LCCS_VEGETATION.get(code, (0, 0, 0, 0))[band]}" for code in range(256))
+
+
+def vegetation_vrt(source: str, info: Mapping[str, object]) -> str:
+    """A 4-band VRT over the land-cover mosaic `source` whose bands are the shares of VEGETATION_BANDS.
+
+    `info` is the `gdalinfo -json` output of the mosaic (size, geoTransform, coordinateSystem).
+    """
+    xsize, ysize = info["size"]
+    transform = ", ".join(repr(float(v)) for v in info["geoTransform"])
+    wkt = info.get("coordinateSystem", {}).get("wkt", "")
+    rect = f'xOff="0" yOff="0" xSize="{xsize}" ySize="{ysize}"'
+    bands = []
+    for band, name in enumerate(VEGETATION_BANDS):
+        bands.append(
+            f"""  <VRTRasterBand dataType="Byte" band="{band + 1}">
+    <Description>{name}</Description>
+    <ComplexSource>
+      <SourceFilename relativeToVRT="0">{escape_xml(source)}</SourceFilename>
+      <SourceBand>1</SourceBand>
+      <SrcRect {rect}/>
+      <DstRect {rect}/>
+      <LUT>{landcover_lut(band)}</LUT>
+    </ComplexSource>
+  </VRTRasterBand>"""
+        )
+    return (
+        f'<VRTDataset rasterXSize="{xsize}" rasterYSize="{ysize}">\n'
+        f"  <SRS>{escape_xml(wkt)}</SRS>\n"
+        f"  <GeoTransform>{transform}</GeoTransform>\n" + "\n".join(bands) + "\n</VRTDataset>\n"
+    )
+
+
+def escape_xml(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def build_vegetation(runner: Runner, landcover: SourceFiles, spec: ProjectionSpec, tmp: Path, out: Path) -> None:
+    """Land-cover classes -> four bands of shares (VRT LUT) -> averaged into the canvas (vegetation.u8).
+
+    The global file is mosaicked with a copy shifted by +360 degrees, like the DEM, so the warp sees
+    Chukotka east of 180 next to the rest of the map.
+    """
+    files = [local for manifest_path, _, local in landcover.files if manifest_path == LANDCOVER_FILE]
+    if not files:
+        raise Stage1Error(f"source '{landcover.id}' does not list {LANDCOVER_FILE}")
+    source = str(files[0])
+    shifted = tmp / "landcover_east360.vrt"
+    runner.run("gdal_translate", "-of", "VRT", "-a_ullr", "180", "90", "540", "-90", source, str(shifted))
+    mosaic = tmp / "landcover_mosaic.vrt"
+    runner.run("gdalbuildvrt", "-overwrite", str(mosaic), source, str(shifted))
+    info = runner.run("gdalinfo", "-json", str(mosaic))
+    shares = tmp / "landcover_shares.vrt"
+    if not runner.dry_run:
+        shares.write_text(vegetation_vrt(str(mosaic), json.loads(info)), encoding="utf-8")
+    xmin, ymin, xmax, ymax = (mm_text(v) for v in spec.canvas.extent_mm())
+    _remove(runner, out)
+    runner.run(
+        "gdalwarp", "-overwrite", "-of", "ENVI", "-co", "INTERLEAVE=BSQ", "-ot", "Byte",
+        "-s_srs", WGS84_LONLAT_WRAP, "-t_srs", proj_string(spec),
+        "-te", xmin, ymin, xmax, ymax, "-ts", str(spec.canvas.width), str(spec.canvas.height),
+        "-r", "average", "-et", "0", "-wo", "SAMPLE_GRID=YES", "-srcnodata", "None", "-dstnodata", "None",
+        "-multi", "-wo", "NUM_THREADS=ALL_CPUS",
+        str(shares), str(out),
+    )  # fmt: skip
+
+
 def build_water(runner: Runner, spec: ProjectionSpec, vectors: Mapping[str, Path], out: Path) -> None:
     """Rasterize the water mask: everything starts as sea, the map area becomes land, then the
     ocean = 1 (clipped to the area), minor islands back to land, lakes = 2.
@@ -997,6 +1127,7 @@ def run_projection(
     ne: SourceFiles,
     work: Path,
     manifest_version: int,
+    landcover: SourceFiles | None = None,
 ) -> Path:
     out_dir = work / spec.id
     tmp = out_dir / "tmp"
@@ -1022,6 +1153,8 @@ def run_projection(
         "ogr2ogr", "-f", "GPKG", "-nln", "area", "-t_srs", proj_string(spec), str(vectors["area"]), str(area_src),
     )  # fmt: skip
     build_water(runner, spec, vectors, out_dir / "water.u8")
+    if landcover is not None:
+        build_vegetation(runner, landcover, spec, tmp, out_dir / VEGETATION_FILE)
     if runner.dry_run:
         return out_dir
 
@@ -1030,19 +1163,29 @@ def run_projection(
         lines = geojson_polylines(data, spec.canvas)
         (out_dir / name).write_text(format_pgl(kind, spec.canvas, lines), encoding="ascii", newline="\n")
 
-    meta = build_metadata(spec, dem, ne, manifest_version, runner.tools.versions() if runner.tools else {})
+    tool_versions = runner.tools.versions() if runner.tools else {}
+    meta = build_metadata(spec, dem, ne, manifest_version, tool_versions, landcover)
     meta["files"] = {
         "height": _file_record(out_dir / "height.i16", type="int16le", unit="m", nodata=HEIGHT_NODATA),
         "water": _file_record(out_dir / "water.u8", type="uint8", codes={str(k): v for k, v in WATER_CODES.items()}),
         "coastline": _file_record(out_dir / "coastline.pgl", type="pgl1"),
         "rivers": _file_record(out_dir / "rivers.pgl", type="pgl1"),
     }
+    if landcover is not None:
+        meta["files"]["vegetation"] = _file_record(
+            out_dir / VEGETATION_FILE, type=VEGETATION_TYPE, bands=list(VEGETATION_BANDS), unit="1/255 of the pixel"
+        )
     (out_dir / METADATA_FILE).write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return out_dir
 
 
 def build_metadata(
-    spec: ProjectionSpec, dem: SourceFiles, ne: SourceFiles, manifest_version: int, tools: Mapping[str, object]
+    spec: ProjectionSpec,
+    dem: SourceFiles,
+    ne: SourceFiles,
+    manifest_version: int,
+    tools: Mapping[str, object],
+    landcover: SourceFiles | None = None,
 ) -> dict:
     canvas = spec.canvas
     steps = [
@@ -1061,6 +1204,20 @@ def build_metadata(
         ),
         ("lines:pgl1-v1", {"subpixel": SUBPIXEL, "coordinate_precision_m": 1}),
     ]  # fmt: skip
+    sources = [dem, ne]
+    if landcover is not None:
+        sources.append(landcover)
+        steps.append(
+            (
+                "vegetation:esa-cci-lc-lccs-v1",
+                {
+                    "bands": list(VEGETATION_BANDS),
+                    "lut": {str(k): list(v) for k, v in sorted(LCCS_VEGETATION.items())},
+                    "antimeridian_shift_deg": 360,
+                    "resampling": "average",
+                },
+            )
+        )
     return {
         "format": FORMAT_NAME,
         "format_version": FORMAT_VERSION,
@@ -1079,7 +1236,7 @@ def build_metadata(
             "manifest_version": manifest_version,
             "sources": [
                 {"id": s.id, "version": s.version, "files": [{"path": p, "sha256": h} for p, h, _ in s.files]}
-                for s in (dem, ne)
+                for s in sources
             ],
             "steps": [{"id": step_id, "params_hash": params_hash(params)} for step_id, params in steps],
             "tools": dict(tools),
@@ -1352,8 +1509,10 @@ def cmd_run(args: argparse.Namespace) -> int:
         raise Stage1Error("manifest is invalid: " + "; ".join(errors[:5]))
     dem = source_files(manifest, DEM_SOURCE, cache, args.allow_unverified)
     ne = source_files(manifest, NE_SOURCE, cache, args.allow_unverified)
+    landcover = source_files(manifest, LANDCOVER_SOURCE, cache, args.allow_unverified) if args.vegetation else None
+    sources = [s for s in (dem, ne, landcover) if s is not None]
     if not args.dry_run:
-        missing = [str(local) for s in (dem, ne) for _, _, local in s.files if not local.is_file()]
+        missing = [str(local) for s in sources for _, _, local in s.files if not local.is_file()]
         if missing:
             raise Stage1Error(
                 f"{len(missing)} source file(s) are not in the cache, e.g. {missing[0]}; run tools/geo/fetch.py first"
@@ -1362,7 +1521,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     runner = Runner(tools, args.dry_run)
     status = 0
     for spec in specs:
-        out_dir = run_projection(runner, spec, dem, ne, work, manifest["manifest_version"])
+        out_dir = run_projection(runner, spec, dem, ne, work, manifest["manifest_version"], landcover)
         if args.dry_run:
             continue
         report = validate_dir(out_dir)
@@ -1429,6 +1588,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--work", help=f"output directory (default: {WORK_ENV} or ~/.patriarch/geodata-work)")
     p.add_argument("--allow-unverified", action="store_true", help="use sources that are not marked ready (trial runs)")
     p.add_argument("--dry-run", action="store_true", help="print the commands without running them")
+    p.add_argument(
+        "--vegetation", action="store_true", help=f"also build {VEGETATION_FILE} from the {LANDCOVER_SOURCE} source"
+    )
     p.set_defaults(func=cmd_run)
 
     p = sub.add_parser("validate", help="check a directory of intermediate files")

@@ -48,7 +48,9 @@ namespace pat::mapdata {
 inline constexpr std::size_t kPmd2HeaderSize = 64;
 inline constexpr std::size_t kPmd2ChunkEntrySize = 56;
 inline constexpr std::uint32_t kPmd2MaxChunks = 64;
-inline constexpr std::uint16_t kPmd2KnownMinor = 0;  ///< Highest minor this reader understands.
+/// Highest minor this reader understands; the writer produces it. 1: the optional vegetation chunks
+/// VCON/VBIR/VFRM/VBOG of the physical container (E5-A7, ADR-0007 section 3.7).
+inline constexpr std::uint16_t kPmd2KnownMinor = 1;
 inline constexpr std::uint8_t kPmd2MinTileLog2 = 6;
 inline constexpr std::uint8_t kPmd2MaxTileLog2 = 12;
 inline constexpr std::uint8_t kPmd2DefaultTileLog2 = 10;

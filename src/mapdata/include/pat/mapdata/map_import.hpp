@@ -13,8 +13,9 @@
 
 // Stage 2 of the geodata pipeline (Geo-3, ADR-0004 section 3): `mapgen import` turns the stage-1
 // files of tools/geo/stage1.py (docs/dev/geodata-pipeline.md section 6, format v1) into a PMD2 map
-// set: physical.pmd (heights, water bodies, materials, GEOR, PROV) and provinces.pmd (placeholder
-// provinces until real borders are digitised). No GDAL: the inputs are plain rasters and JSON.
+// set: physical.pmd (heights, water bodies, materials, GEOR, PROV and, when stage 1 made the optional
+// vegetation.u8, the vegetation densities of E5-A7) and provinces.pmd (placeholder provinces until
+// real borders are digitised). No GDAL: the inputs are plain rasters and JSON.
 //
 // Offline tooling (like map_gen): floating point and threads are allowed; the output is the same
 // bit for bit for the same input and parameters, whatever the number of threads.
@@ -55,8 +56,12 @@ struct Stage1Data {
     std::size_t unverified_files = 0;    ///< Source files listed without a SHA-256.
     std::string height_file;             ///< files.height.path (a plain name in the directory).
     std::string water_file;              ///< files.water.path.
+    std::string vegetation_file;         ///< files.vegetation.path; empty when stage 1 made none.
     std::vector<std::int16_t> height_m;  ///< Metres above EGM2008, kStage1NoData where unknown.
     std::vector<std::uint8_t> water;     ///< Stage1Water codes.
+    /// vegetation.u8 (type "uint8x4"): kVegetationCount planes of width x height land-cover densities
+    /// 0..255, one after another in the order of the Vegetation enum; empty without the file.
+    std::vector<std::uint8_t> vegetation;
 };
 
 /// Parses stage1.json (fields only: the rasters are left empty).
@@ -69,6 +74,7 @@ struct ImportParams {
     std::uint32_t province_count = 400;  ///< Placeholder provinces on land (islands get one each).
     std::uint64_t seed = 1;              ///< Seed of the placeholder province split.
     unsigned threads = 0;                ///< 0 = hardware concurrency; the output does not depend on it.
+    std::uint8_t vegetation_shift = 1;   ///< Cell size of the vegetation rasters (kDefaultVegetationShift).
 };
 
 /// What the import had to make up or clamp; printed by mapgen and recorded in the docs.
@@ -80,6 +86,7 @@ struct ImportReport {
     std::size_t lakes = 0;                  ///< Lake bodies (components of code 2).
     std::size_t placeholder_provinces = 0;  ///< From the seeded split of the land.
     std::size_t island_provinces = 0;       ///< One per landmass the split did not reach.
+    bool vegetation = false;                ///< Vegetation densities came from stage 1 (vegetation.u8).
 };
 
 struct ImportedMap {
@@ -95,7 +102,9 @@ struct ImportedMap {
 ///  - MATL: by depth, elevation, slope and latitude (inverse projection of GEOR);
 ///  - GEOR copied from the descriptor, PROV = stage-1 provenance + the step "import:stage2-v1";
 ///  - provinces: the generate_map split of the land (`province_count`) plus one province per island
-///    it did not reach; keys "p0001", ...; PROV step "provinces:placeholder-v1".
+///    it did not reach; keys "p0001", ...; PROV step "provinces:placeholder-v1";
+///  - vegetation (only with vegetation.u8): the stage-1 densities on land pooled into cells of
+///    2^vegetation_shift pixels (vegetation_from_planes); water counts as no vegetation.
 [[nodiscard]] core::Result<ImportedMap, core::Error> import_stage1(const Stage1Data& input,
                                                                    const ImportParams& params = {});
 

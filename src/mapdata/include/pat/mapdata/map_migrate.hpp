@@ -39,6 +39,9 @@ inline constexpr const char* kMigrationStepId = "migrated-from-pmd1";
 struct MigratedMap {
     PhysicalLayer physical;
     ProvinceLayer provinces;
+    /// Optional vegetation densities (E5-A7): written by write_map_set as the VCON/VBIR/VFRM/VBOG chunks
+    /// of physical.pmd when not empty. migrate_pmd1 leaves it empty (PMD1 has no vegetation).
+    VegetationLayer vegetation;
 };
 
 /// Splits a valid PMD1 map into a physical and a provinces layer:

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -34,6 +35,40 @@ enum class Material : std::uint8_t {
 };
 
 inline constexpr std::size_t kMaterialCount = static_cast<std::size_t>(Material::Count);
+
+/// Vegetation types of the density layer (E5-A7, ADR-0007 section 3.7). The order is the order of the
+/// arrays in VegetationLayer and of the planes of the stage-1 file vegetation.u8.
+enum class Vegetation : std::uint8_t {
+    Conifer = 0,  ///< Coniferous forest (pine, spruce, fir, larch).
+    Birch,        ///< Birch and other deciduous forest.
+    Farmland,     ///< Arable land.
+    Bog,          ///< Bog, fen, flooded vegetation.
+    Count
+};
+
+inline constexpr std::size_t kVegetationCount = static_cast<std::size_t>(Vegetation::Count);
+
+/// Vegetation densities: per type a u8 raster, 0 = none, 255 = the whole cell. A cell is
+/// 2^shift x 2^shift pixels of the base grid; the rasters are ceil(width / 2^shift) x
+/// ceil(height / 2^shift). The densities of one cell add up to at most 255 (shares of one area).
+/// Empty (all rasters empty) when the map has no vegetation layer.
+struct VegetationLayer {
+    std::uint8_t shift = 0;
+    std::array<std::vector<std::uint8_t>, kVegetationCount> density;
+
+    [[nodiscard]] bool empty() const noexcept { return density[0].empty(); }
+    /// Density of `type` at pixel (x, y) of the base grid (nearest cell); 0 without a layer.
+    [[nodiscard]] std::uint8_t
+    at(Vegetation type, std::uint32_t x, std::uint32_t y, std::uint32_t grid_width) const noexcept {
+        const std::vector<std::uint8_t>& d = density[static_cast<std::size_t>(type)];
+        if (d.empty()) {
+            return 0;
+        }
+        const std::uint32_t cells_x = ((grid_width - 1U) >> shift) + 1U;
+        return d[static_cast<std::size_t>(y >> shift) * cells_x + (x >> shift)];
+    }
+    [[nodiscard]] bool operator==(const VegetationLayer&) const = default;
+};
 
 /// Shared border between two provinces.
 struct Border {
@@ -85,6 +120,10 @@ struct MapData {
     /// Real maps need it: land below sea level (the Caspian lowland) and lakes above it (#801).
     std::vector<std::uint16_t> water_body;
     std::vector<WaterSurface> water_surfaces;
+
+    /// Vegetation densities of a PMD2 map with the optional VCON/VBIR/VFRM/VBOG chunks (E5-A7); empty
+    /// for PMD1 and for PMD2 files without them.
+    VegetationLayer vegetation;
 
     [[nodiscard]] std::size_t pixel_count() const noexcept {
         return static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
