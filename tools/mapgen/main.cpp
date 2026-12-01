@@ -23,6 +23,8 @@
 #include "pat/mapdata/map_import.hpp"
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/map_validate.hpp"
+#include "pat/mapdata/nature_layer.hpp"
+#include "pat/mapdata/rivers.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -409,15 +411,45 @@ int import_geodata(const Options& opt) {
     std::printf(
         "provinces    : %zu placeholder + %zu islands\n", r.placeholder_provinces, r.island_provinces);
 
+    // Rivers (E5-A10): the Natural Earth lines of stage 1 become RIVR/RVEC of physical.pmd.
+    NatureLayer nature;
+    const std::filesystem::path pgl_path = std::filesystem::path(opt.import_in) / kStage1RiversName;
+    if (std::error_code ec; std::filesystem::is_regular_file(pgl_path, ec)) {
+        auto pgl = read_pgl_file(pgl_path);
+        RiverImportReport rr;
+        auto rivers = pgl ? rivers_from_polylines(pgl.value(), layers.physical, &rr)
+                          : pat::core::Result<RiverLayer, pat::core::Error>::err(pgl.error());
+        if (!rivers) {
+            std::fprintf(stderr, "error: %s\n", rivers.error().message.c_str());
+            return 1;
+        }
+        nature.rivers = std::move(rivers.value());
+        std::printf("rivers       : %zu lines, %zu chains -> %zu rivers (%zu reversed, %zu sources, %zu "
+                    "dropped), %zu points, "
+                    "%zu RIVR px\n",
+                    rr.lines,
+                    rr.chains,
+                    rr.rivers,
+                    rr.reversed,
+                    rr.sources,
+                    rr.dropped,
+                    rr.points,
+                    rr.pixels);
+    }
+
     Pmd2WriterOptions wo;
     wo.zstd_level = opt.zstd_level;
     wo.threads = opt.gen.threads;
     t = std::chrono::steady_clock::now();
-    if (auto written = write_map_set(opt.import_out, layers, wo); !written) {
+    const std::filesystem::path dir = opt.import_out;
+    auto written = write_map_set(opt.import_out, layers, wo);
+    if (written && nature.rivers) {
+        written = write_physical_with_nature_file(dir / kPhysicalFileName, layers.physical, nature, wo);
+    }
+    if (!written) {
         std::fprintf(stderr, "error: %s\n", written.error().message.c_str());
         return 1;
     }
-    const std::filesystem::path dir = opt.import_out;
     const auto megabytes = [&](const char* name) {
         return static_cast<double>(std::filesystem::file_size(dir / name)) / (1024.0 * 1024.0);
     };
@@ -446,6 +478,13 @@ int import_geodata(const Options& opt) {
         return 3;
     }
     std::printf("round trip   : OK, load_map %.3f s\n", load_s);
+    if (nature.rivers) {
+        auto rivers_back = read_map_rivers(dir / kPhysicalFileName);
+        if (!rivers_back || rivers_back.value() != nature.rivers->rivers) {
+            std::fprintf(stderr, "ROUND TRIP FAILED: the rivers do not load back\n");
+            return 3;
+        }
+    }
     print_stats(back.value());
     if (!opt.preview.empty()) {
         if (!write_preview(back.value(), opt.preview)) {
