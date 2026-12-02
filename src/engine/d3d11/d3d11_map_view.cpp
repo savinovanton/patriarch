@@ -2,6 +2,7 @@
 
 #include "pat/core/log.hpp"
 #include "pat/engine/camera.hpp"
+#include "pat/engine/forest.hpp"
 #include "pat/engine/river_mesh.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/mapdata/map_validate.hpp"
@@ -27,7 +28,11 @@ constexpr const char* kTerrainShaderFile = "terrain.hlsl";
 constexpr std::size_t kMaxNodes = 4096;
 constexpr std::size_t kMaxLevels = 16;
 constexpr std::uint32_t kPaletteWidth = 256;
-constexpr UINT kTerrainSrvCount = 6;  // t0..t5 of terrain.hlsl
+constexpr UINT kTerrainSrvCount = 7;  // t0..t6 of terrain.hlsl
+constexpr UINT kTreeSrvSlot = 7;      // t7: the tree instances (E5-A8)
+constexpr UINT kArgsPerDraw = 5;      // D3D11_DRAW_INDEXED_INSTANCED_INDIRECT_ARGS
+constexpr UINT kTreeArgsBytes = static_cast<UINT>(kTreeMeshCount) * kArgsPerDraw * 4U;
+constexpr std::size_t kTreeStatsLag = 3;  // staging copies of the draw arguments in flight
 
 // Must match FrameConstants in terrain.hlsl (all members are float4-aligned).
 struct FrameCB {
@@ -50,12 +55,25 @@ struct FrameCB {
     float farm_info[4];    // x = farmland strips strength
     float water_info[4];   // x = 1 when the water comes from the water texture (map with a water mask, #801),
                            // y = rivers and ice strength (E5-A10)
+    float forest_info[4];  // x = forest strength (E5-A8), y = trees start to shrink, z = trees gone, w =
+                           // vegetation bound
+    float forest_uv[4];    // xy = texel to vegetation uv, z = distance of the simple tree models
 };
 static_assert(sizeof(FrameCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
 struct MaterialCB {
     float colors[16][4];
 };
+
+// Must match ForestConstants in terrain.hlsl (E5-A8).
+struct ForestCB {
+    float frustum[6][4];
+    float
+        grid[4];  // x = tile edge, y = candidate places per tile edge, z = tree height, w = capacity per mesh
+    float lod[4];  // x = tile count
+    float tiles[kMaxForestTiles][4];
+};
+static_assert(sizeof(ForestCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
 // Must match SkyConstants in terrain.hlsl (E5-A5).
 struct SkyCB {
@@ -163,8 +181,15 @@ public:
         if (auto r = create_mesh(); !r) {
             return r;
         }
-        if (auto r = create_rivers(); !r) {
-            return r;
+        {
+            const RiverMesh rivers = build_river_mesh(desc_.rivers);
+            desc_.rivers = {};  // not kept: the caller's storage may go away after the view is created
+            if (auto r = create_rivers(rivers); !r) {
+                return r;
+            }
+            if (auto r = create_forest(rivers); !r) {
+                return r;
+            }
         }
         if (auto r = create_state(); !r) {
             return r;
@@ -295,6 +320,26 @@ public:
             cb.view_info[2] = 1.0f / w;
             cb.view_info[3] = 1.0f / h;
         }
+        // Forest (E5-A8): ranges from the projection, tiles around the camera.
+        forest_tiles_.clear();
+        if (vegetation_srv_) {
+            const float strength = std::clamp(frame.style.forest, 0.0f, 1.0f);
+            const ForestRange range =
+                forest_range(pixels_per_unit(frame.view_proj, cb.view_info[1]), frame.style.forest_range);
+            cb.farm_info[1] = 1.0f;  // farmland strips take the farmland density (A9)
+            cb.forest_info[0] = strength;
+            cb.forest_info[1] = range.fade;
+            cb.forest_info[2] = range.end;
+            cb.forest_info[3] = 1.0f;
+            cb.forest_uv[0] = forest_uv_scale_[0];
+            cb.forest_uv[1] = forest_uv_scale_[1];
+            cb.forest_uv[2] = range.lod;
+            if (strength > 0.0f) {
+                select_forest_tiles(geometry_, frame.eye, frustum, range.end, forest_tiles_);
+            }
+        }
+        last_forest_tiles_ = forest_tiles_.size();
+
         if (SUCCEEDED(ctx->Map(frame_cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
             std::memcpy(mapped.pData, &cb, sizeof(cb));
             ctx->Unmap(frame_cb_.Get(), 0);
@@ -318,7 +363,8 @@ public:
                                                             province_srv_.Get(),
                                                             material_srv_.Get(),
                                                             palette_srv_.Get(),
-                                                            water_srv_.Get()};
+                                                            water_srv_.Get(),
+                                                            vegetation_srv_.Get()};
         ctx->VSSetShaderResources(0, kTerrainSrvCount, srvs);
         ctx->PSSetShaderResources(0, kTerrainSrvCount, srvs);
         ID3D11SamplerState* samplers[1] = {sampler_.Get()};
@@ -330,6 +376,10 @@ public:
         ctx->RSSetState(raster_.Get());
 
         ctx->DrawIndexedInstanced(index_count_, static_cast<UINT>(nodes_.size()), 0, 0, 0);
+
+        if (!forest_tiles_.empty() && shaders_.tree_cs) {
+            draw_forest(frustum, ctx, srvs);
+        }
 
         if (river_index_count_ > 0 && cb.water_info[1] > 0.0f) {
             draw_rivers(ctx);
@@ -350,6 +400,13 @@ public:
 
     [[nodiscard]] const TerrainGeometry& geometry() const override { return geometry_; }
     [[nodiscard]] std::size_t last_node_count() const override { return last_nodes_; }
+    [[nodiscard]] std::size_t last_forest_tile_count() const override { return last_forest_tiles_; }
+    [[nodiscard]] std::size_t last_tree_count() const override {
+        if (last_forest_tiles_ > 0) {
+            poll_tree_stats();
+        }
+        return last_trees_ * (last_forest_tiles_ > 0 ? 1U : 0U);
+    }
 
     bool reload_shaders_if_changed() override {
         if (!source_.changed()) {
@@ -375,6 +432,10 @@ private:
         ComPtr<ID3D11VertexShader> river_vs;
         ComPtr<ID3D11PixelShader> river_ps;
         ComPtr<ID3D11InputLayout> river_layout;
+        ComPtr<ID3D11ComputeShader> tree_cs;
+        ComPtr<ID3D11VertexShader> tree_vs;
+        ComPtr<ID3D11PixelShader> tree_ps;
+        ComPtr<ID3D11InputLayout> tree_layout;
     };
 
     /// River ribbons (E5-A10) over the terrain just drawn: same constants and textures, alpha blended (soft
@@ -396,9 +457,7 @@ private:
         ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
     }
 
-    [[nodiscard]] core::Result<void> create_rivers() {
-        const RiverMesh mesh = build_river_mesh(desc_.rivers);
-        desc_.rivers = {};  // not kept: the caller's storage may go away after the view is created
+    [[nodiscard]] core::Result<void> create_rivers(const RiverMesh& mesh) {
         if (mesh.indices.empty()) {
             return core::Result<void>::ok();
         }
@@ -428,6 +487,239 @@ private:
                                          mesh.indices.size() * sizeof(std::uint32_t)) /
                          (1024.0 * 1024.0));
         return core::Result<void>::ok();
+    }
+
+    /// Forest resources (E5-A8), only for a map with a vegetation layer: the density texture (rivers
+    /// cleared), the tree models, the instance buffer written by cs_trees (one region per mesh) and the
+    /// indirect draw arguments it counts into, with staging copies to read the tree count back without
+    /// waiting.
+    [[nodiscard]] core::Result<void> create_forest(const RiverMesh& rivers) {
+        const ForestTexture tex = build_forest_texture(*map_, rivers.vertices);
+        if (tex.empty()) {
+            return core::Result<void>::ok();
+        }
+        if (auto r = make_texture<std::uint32_t>(DXGI_FORMAT_R8G8B8A8_UNORM,
+                                                 tex.texels.data(),
+                                                 4,
+                                                 vegetation_srv_,
+                                                 "vegetation texture creation failed",
+                                                 tex.width,
+                                                 tex.height);
+            !r) {
+            return r;
+        }
+        forest_uv_scale_[0] = 1.0f / static_cast<float>(tex.width * tex.cell);
+        forest_uv_scale_[1] = 1.0f / static_cast<float>(tex.height * tex.cell);
+
+        const TreeMeshes meshes = build_tree_meshes();
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = static_cast<UINT>(meshes.vertices.size() * sizeof(TreeVertex));
+        bd.Usage = D3D11_USAGE_IMMUTABLE;
+        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        D3D11_SUBRESOURCE_DATA init{};
+        init.pSysMem = meshes.vertices.data();
+        HRESULT hr = shared_.device->CreateBuffer(&bd, &init, &tree_vb_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(65, "tree vertex buffer creation failed", hr));
+        }
+        bd.ByteWidth = static_cast<UINT>(meshes.indices.size() * sizeof(std::uint16_t));
+        bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+        init.pSysMem = meshes.indices.data();
+        hr = shared_.device->CreateBuffer(&bd, &init, &tree_ib_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(66, "tree index buffer creation failed", hr));
+        }
+        for (std::size_t m = 0; m < kTreeMeshCount; ++m) {
+            const TreeMeshRange& range = meshes.meshes[m];
+            UINT* args = &tree_args_init_[m * kArgsPerDraw];
+            args[0] = range.index_count;
+            args[1] = 0;  // instance count: counted by cs_trees
+            args[2] = range.first_index;
+            args[3] = static_cast<UINT>(range.base_vertex);
+            args[4] = 0;
+        }
+
+        // Instances: one region of kTreeCapacityPerMesh per mesh; one view per region for the draws.
+        constexpr UINT total = kTreeCapacityPerMesh * static_cast<UINT>(kTreeMeshCount);
+        bd = {};
+        bd.ByteWidth = static_cast<UINT>(kTreeInstanceBytes) * total;
+        bd.Usage = D3D11_USAGE_DEFAULT;
+        bd.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+        bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+        bd.StructureByteStride = static_cast<UINT>(kTreeInstanceBytes);
+        hr = shared_.device->CreateBuffer(&bd, nullptr, &tree_instances_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(67, "tree instance buffer creation failed", hr));
+        }
+        D3D11_UNORDERED_ACCESS_VIEW_DESC ud{};
+        ud.Format = DXGI_FORMAT_UNKNOWN;
+        ud.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+        ud.Buffer.NumElements = total;
+        hr = shared_.device->CreateUnorderedAccessView(tree_instances_.Get(), &ud, &tree_uav_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(68, "tree instance view creation failed", hr));
+        }
+        for (std::size_t m = 0; m < kTreeMeshCount; ++m) {
+            D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
+            sd.Format = DXGI_FORMAT_UNKNOWN;
+            sd.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+            sd.Buffer.FirstElement = static_cast<UINT>(m) * kTreeCapacityPerMesh;
+            sd.Buffer.NumElements = kTreeCapacityPerMesh;
+            hr = shared_.device->CreateShaderResourceView(tree_instances_.Get(), &sd, &tree_srvs_[m]);
+            if (FAILED(hr)) {
+                return core::Result<void>::err(make_error(68, "tree instance view creation failed", hr));
+            }
+        }
+
+        bd = {};
+        bd.ByteWidth = kTreeArgsBytes;
+        bd.Usage = D3D11_USAGE_DEFAULT;
+        bd.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+        bd.MiscFlags = D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS | D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
+        hr = shared_.device->CreateBuffer(&bd, nullptr, &tree_args_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(69, "tree argument buffer creation failed", hr));
+        }
+        ud = {};
+        ud.Format = DXGI_FORMAT_R32_TYPELESS;
+        ud.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+        ud.Buffer.NumElements = kTreeArgsBytes / 4U;
+        ud.Buffer.Flags = D3D11_BUFFER_UAV_FLAG_RAW;
+        hr = shared_.device->CreateUnorderedAccessView(tree_args_.Get(), &ud, &tree_args_uav_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(69, "tree argument view creation failed", hr));
+        }
+        bd = {};
+        bd.ByteWidth = kTreeArgsBytes;
+        bd.Usage = D3D11_USAGE_STAGING;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        for (ComPtr<ID3D11Buffer>& staging : tree_stats_) {
+            hr = shared_.device->CreateBuffer(&bd, nullptr, &staging);
+            if (FAILED(hr)) {
+                return core::Result<void>::err(make_error(69, "tree statistics buffer creation failed", hr));
+            }
+        }
+        bd = {};
+        bd.ByteWidth = sizeof(ForestCB);
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        hr = shared_.device->CreateBuffer(&bd, nullptr, &forest_cb_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(70, "forest constant buffer creation failed", hr));
+        }
+        PAT_LOG_INFO(kLogCat,
+                     "forest: vegetation {}x{} cells, {} tree vertices, {:.1f} MiB",
+                     tex.width,
+                     tex.height,
+                     meshes.vertices.size(),
+                     static_cast<double>(tex.texels.size() * 4U + kTreeInstanceBytes * total) /
+                         (1024.0 * 1024.0));
+        return core::Result<void>::ok();
+    }
+
+    /// Trees (E5-A8): cs_trees fills the instance regions of the selected tiles and counts them into the draw
+    /// arguments, then one indirect draw per mesh. Opaque, depth tested and written, after the terrain.
+    void draw_forest(const Frustum& frustum,
+                     ID3D11DeviceContext* ctx,
+                     ID3D11ShaderResourceView* const* terrain_srvs) {
+        ForestCB fc{};
+        for (std::size_t i = 0; i < 6; ++i) {
+            fc.frustum[i][0] = frustum.planes[i].x;
+            fc.frustum[i][1] = frustum.planes[i].y;
+            fc.frustum[i][2] = frustum.planes[i].z;
+            fc.frustum[i][3] = frustum.planes[i].w;
+        }
+        fc.grid[0] = kForestTileTexels;
+        fc.grid[1] = static_cast<float>(kForestSlotsPerTile);
+        fc.grid[2] = kTreeHeightTexels;
+        fc.grid[3] = static_cast<float>(kTreeCapacityPerMesh);
+        fc.lod[0] = static_cast<float>(forest_tiles_.size());
+        for (std::size_t i = 0; i < forest_tiles_.size(); ++i) {
+            fc.tiles[i][0] = static_cast<float>(forest_tiles_[i].x);
+            fc.tiles[i][1] = static_cast<float>(forest_tiles_[i].y);
+        }
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(ctx->Map(forest_cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+            return;
+        }
+        std::memcpy(mapped.pData, &fc, sizeof(fc));
+        ctx->Unmap(forest_cb_.Get(), 0);
+        ctx->UpdateSubresource(tree_args_.Get(), 0, nullptr, tree_args_init_.data(), 0, 0);
+
+        // Placement.
+        ID3D11Buffer* cbs[4] = {frame_cb_.Get(), material_cb_.Get(), nullptr, forest_cb_.Get()};
+        ctx->CSSetConstantBuffers(0, 4, cbs);
+        ctx->CSSetShaderResources(0, kTerrainSrvCount, terrain_srvs);
+        ID3D11SamplerState* samplers[1] = {sampler_.Get()};
+        ctx->CSSetSamplers(0, 1, samplers);
+        ID3D11UnorderedAccessView* uavs[2] = {tree_uav_.Get(), tree_args_uav_.Get()};
+        ctx->CSSetUnorderedAccessViews(0, 2, uavs, nullptr);
+        ctx->CSSetShader(shaders_.tree_cs.Get(), nullptr, 0);
+        const UINT groups = (kForestSlotsPerTile + 7U) / 8U;
+        ctx->Dispatch(groups, groups, static_cast<UINT>(forest_tiles_.size()));
+        ID3D11UnorderedAccessView* no_uavs[2] = {};
+        ctx->CSSetUnorderedAccessViews(0, 2, no_uavs, nullptr);
+        ID3D11ShaderResourceView* no_srvs[kTerrainSrvCount] = {};
+        ctx->CSSetShaderResources(0, kTerrainSrvCount, no_srvs);
+        ctx->CSSetShader(nullptr, nullptr, 0);
+
+        // Drawing: the terrain's constants and textures are still bound to the vertex and pixel stages.
+        const UINT stride = sizeof(TreeVertex);
+        const UINT offset = 0;
+        ID3D11Buffer* vb = tree_vb_.Get();
+        ctx->IASetInputLayout(shaders_.tree_layout.Get());
+        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+        ctx->IASetIndexBuffer(tree_ib_.Get(), DXGI_FORMAT_R16_UINT, 0);
+        ctx->VSSetShader(shaders_.tree_vs.Get(), nullptr, 0);
+        ctx->PSSetShader(shaders_.tree_ps.Get(), nullptr, 0);
+        for (std::size_t m = 0; m < kTreeMeshCount; ++m) {
+            ID3D11ShaderResourceView* srv = tree_srvs_[m].Get();
+            ctx->VSSetShaderResources(kTreeSrvSlot, 1, &srv);
+            ctx->DrawIndexedInstancedIndirect(tree_args_.Get(), static_cast<UINT>(m) * kArgsPerDraw * 4U);
+        }
+        ID3D11ShaderResourceView* none = nullptr;
+        ctx->VSSetShaderResources(kTreeSrvSlot, 1, &none);
+
+        // Keep the draw arguments of this frame for the tree count (read in last_tree_count(), never
+        // waiting).
+        ctx->CopyResource(tree_stats_[stats_frame_ % kTreeStatsLag].Get(), tree_args_.Get());
+        stats_filled_[stats_frame_ % kTreeStatsLag] = true;
+        stats_age_[stats_frame_ % kTreeStatsLag] = stats_frame_;
+        ++stats_frame_;
+    }
+
+    /// Reads the newest copy of the draw arguments that the GPU has finished (never waits).
+    void poll_tree_stats() const {
+        std::size_t best = kTreeStatsLag;
+        for (std::size_t i = 0; i < kTreeStatsLag; ++i) {
+            if (stats_filled_[i] && (best == kTreeStatsLag || stats_age_[i] > stats_age_[best])) {
+                best = i;
+            }
+        }
+        for (std::size_t tries = 0; tries < kTreeStatsLag && best != kTreeStatsLag; ++tries) {
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (SUCCEEDED(shared_.context->Map(
+                    tree_stats_[best].Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) {
+                const auto* args = static_cast<const UINT*>(mapped.pData);
+                std::size_t trees = 0;
+                for (std::size_t m = 0; m < kTreeMeshCount; ++m) {
+                    trees += args[m * kArgsPerDraw + 1];
+                }
+                shared_.context->Unmap(tree_stats_[best].Get(), 0);
+                last_trees_ = trees;
+                return;
+            }
+            // Still drawing: try the next older copy.
+            std::size_t older = kTreeStatsLag;
+            for (std::size_t i = 0; i < kTreeStatsLag; ++i) {
+                if (stats_filled_[i] && stats_age_[i] < stats_age_[best] &&
+                    (older == kTreeStatsLag || stats_age_[i] > stats_age_[older])) {
+                    older = i;
+                }
+            }
+            best = older;
+        }
     }
 
     /// The sky behind the map (E5-A5): one fullscreen triangle at the far plane, drawn after the terrain with
@@ -466,10 +758,14 @@ private:
                                                   const void* data,
                                                   std::uint32_t bytes_per_texel,
                                                   ComPtr<ID3D11ShaderResourceView>& srv,
-                                                  const char* what) {
+                                                  const char* what,
+                                                  std::uint32_t width = 0,  // 0: the map size
+                                                  std::uint32_t height = 0) {
+        width = width == 0 ? map_->width : width;
+        height = height == 0 ? map_->height : height;
         D3D11_TEXTURE2D_DESC td{};
-        td.Width = map_->width;
-        td.Height = map_->height;
+        td.Width = width;
+        td.Height = height;
         td.MipLevels = 1;
         td.ArraySize = 1;
         td.Format = format;
@@ -478,7 +774,7 @@ private:
         td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
         D3D11_SUBRESOURCE_DATA init{};
         init.pSysMem = data;
-        init.SysMemPitch = map_->width * bytes_per_texel;
+        init.SysMemPitch = width * bytes_per_texel;
         ComPtr<ID3D11Texture2D> tex;
         HRESULT hr = shared_.device->CreateTexture2D(&td, &init, &tex);
         if (FAILED(hr)) {
@@ -789,6 +1085,11 @@ private:
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(64, "river input layout creation failed", hr));
         }
+        if (vegetation_srv_) {  // only maps with a vegetation layer have a forest to draw
+            if (auto r = build_tree_shaders(source.value(), next); !r) {
+                return r;
+            }
+        }
         const D3D11_INPUT_ELEMENT_DESC elements[] = {
             {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
             {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
@@ -799,6 +1100,51 @@ private:
             return core::Result<void>::err(make_error(54, "terrain input layout creation failed", hr));
         }
         shaders_ = std::move(next);
+        return core::Result<void>::ok();
+    }
+
+    /// Placement compute shader and the tree vertex and pixel shaders (E5-A8).
+    [[nodiscard]] core::Result<void> build_tree_shaders(const std::string& source, ShaderSet& next) {
+        auto cs_blob = compile_hlsl(source, kTerrainShaderFile, "cs_trees", "cs_5_0");
+        if (!cs_blob) {
+            return core::Result<void>::err(cs_blob.error());
+        }
+        auto vs_blob = compile_hlsl(source, kTerrainShaderFile, "vs_tree", "vs_5_0");
+        if (!vs_blob) {
+            return core::Result<void>::err(vs_blob.error());
+        }
+        auto ps_blob = compile_hlsl(source, kTerrainShaderFile, "ps_tree", "ps_5_0");
+        if (!ps_blob) {
+            return core::Result<void>::err(ps_blob.error());
+        }
+        HRESULT hr = shared_.device->CreateComputeShader(
+            cs_blob.value()->GetBufferPointer(), cs_blob.value()->GetBufferSize(), nullptr, &next.tree_cs);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(71, "tree placement shader creation failed", hr));
+        }
+        hr = shared_.device->CreateVertexShader(
+            vs_blob.value()->GetBufferPointer(), vs_blob.value()->GetBufferSize(), nullptr, &next.tree_vs);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(72, "tree vertex shader creation failed", hr));
+        }
+        hr = shared_.device->CreatePixelShader(
+            ps_blob.value()->GetBufferPointer(), ps_blob.value()->GetBufferSize(), nullptr, &next.tree_ps);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(73, "tree pixel shader creation failed", hr));
+        }
+        const D3D11_INPUT_ELEMENT_DESC elements[] = {
+            {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0},
+            {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0},
+        };
+        hr = shared_.device->CreateInputLayout(elements,
+                                               3,
+                                               vs_blob.value()->GetBufferPointer(),
+                                               vs_blob.value()->GetBufferSize(),
+                                               &next.tree_layout);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(74, "tree input layout creation failed", hr));
+        }
         return core::Result<void>::ok();
     }
 
@@ -829,6 +1175,25 @@ private:
     ComPtr<ID3D11Buffer> river_vb_;
     ComPtr<ID3D11Buffer> river_ib_;
     UINT river_index_count_ = 0;
+    // Forest (E5-A8); all null without a vegetation layer.
+    ComPtr<ID3D11ShaderResourceView> vegetation_srv_;
+    ComPtr<ID3D11Buffer> tree_vb_;
+    ComPtr<ID3D11Buffer> tree_ib_;
+    ComPtr<ID3D11Buffer> tree_instances_;
+    ComPtr<ID3D11UnorderedAccessView> tree_uav_;
+    std::array<ComPtr<ID3D11ShaderResourceView>, kTreeMeshCount> tree_srvs_;
+    ComPtr<ID3D11Buffer> tree_args_;
+    ComPtr<ID3D11UnorderedAccessView> tree_args_uav_;
+    std::array<UINT, kTreeMeshCount * kArgsPerDraw> tree_args_init_{};
+    std::array<ComPtr<ID3D11Buffer>, kTreeStatsLag> tree_stats_;
+    std::array<bool, kTreeStatsLag> stats_filled_{};
+    std::array<std::size_t, kTreeStatsLag> stats_age_{};
+    std::size_t stats_frame_ = 0;
+    ComPtr<ID3D11Buffer> forest_cb_;
+    float forest_uv_scale_[2] = {0.0f, 0.0f};
+    std::vector<ForestTile> forest_tiles_;
+    std::size_t last_forest_tiles_ = 0;
+    mutable std::size_t last_trees_ = 0;
     ShaderSet shaders_;
 
     std::array<std::vector<std::uint32_t>, static_cast<std::size_t>(MapMode::Count)> palettes_;

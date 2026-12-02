@@ -6,6 +6,7 @@ add_library(patriarch_engine STATIC
     include/pat/engine/camera.hpp
     include/pat/engine/dpi.hpp
     include/pat/engine/events.hpp
+    include/pat/engine/forest.hpp
     include/pat/engine/frame_clock.hpp
     include/pat/engine/label_layout.hpp
     include/pat/engine/map_labels.hpp
@@ -21,6 +22,7 @@ add_library(patriarch_engine STATIC
     shaders/text.hlsl
     shaders/ui.hlsl
     camera.cpp
+    forest.cpp
     frame_clock.cpp
     label_layout.cpp
     map_labels.cpp

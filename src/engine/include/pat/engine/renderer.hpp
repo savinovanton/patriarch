@@ -135,6 +135,14 @@ struct MapStyle {
     /// camera); with the winter factor ice floes along the banks, then rivers and lakes frozen over and fast
     /// ice along northern coasts.
     float rivers = 0.0f;
+    /// Forest (E5-A8), 0 = none .. 1 = full: instanced spruces, pines and birches by the densities of the
+    /// vegetation layer near the camera, painted as a forest colour further away; birches turn gold in autumn
+    /// and bare in winter, snow lies on the conifers. Needs a map with a vegetation layer
+    /// (MapData::vegetation).
+    float forest = 0.0f;
+    /// Draw distance of the trees, 1 = default (they end where they would be about 5 px high); below 1 fewer
+    /// trees and less GPU time (quality presets), above 1 more.
+    float forest_range = 1.0f;
 };
 
 /// The reference look of the new design (winter terrain concept of board 01): everything on.
@@ -147,6 +155,7 @@ struct MapStyle {
     style.painterly = 1.0f;
     style.farmland = 1.0f;
     style.rivers = 1.0f;
+    style.forest = 1.0f;
     return style;
 }
 
@@ -191,6 +200,11 @@ public:
     [[nodiscard]] virtual const TerrainGeometry& geometry() const = 0;
     /// Number of terrain nodes drawn by the last draw() call.
     [[nodiscard]] virtual std::size_t last_node_count() const = 0;
+    /// Forest tiles (E5-A8) the last draw() call filled with trees (0 without forest).
+    [[nodiscard]] virtual std::size_t last_forest_tile_count() const { return 0; }
+    /// Trees drawn in a recent frame (read back from the GPU a few frames late, without waiting); 0 while
+    /// unknown or without forest.
+    [[nodiscard]] virtual std::size_t last_tree_count() const { return 0; }
     /// Rebuilds the terrain shader if its source changed on disk (development hot reload).
     virtual bool reload_shaders_if_changed() = 0;
 };

@@ -167,6 +167,7 @@ if(PATRIARCH_BUILD_ENGINE)
     target_sources(patriarch_tests PRIVATE
         camera_terrain_test.cpp
         river_mesh_test.cpp
+        forest_test.cpp
         character_window_test.cpp
         credits_window_test.cpp
         frame_clock_test.cpp

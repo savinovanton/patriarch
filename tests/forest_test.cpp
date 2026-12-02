@@ -1,0 +1,167 @@
+// Forest (E5-A8): the CPU side of the tree instancing - models, the density texture, ranges and tiles.
+
+#include "pat/engine/forest.hpp"
+#include "pat/engine/math.hpp"
+#include "pat/engine/terrain.hpp"
+#include "pat/mapdata/map_gen.hpp"
+#include "pat/mapdata/vegetation.hpp"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <set>
+#include <vector>
+
+using namespace pat::engine;
+
+namespace {
+
+Mat4 view_proj_looking_at(Vec3 eye, Vec3 target) {
+    return perspective(0.8f, 16.0f / 9.0f, 1.0f, 10000.0f) * look_at(eye, target, {0.0f, 0.0f, 1.0f});
+}
+
+}  // namespace
+
+TEST_CASE("build_tree_meshes: three kinds, a full and a simple model each, inside the unit tree") {
+    const TreeMeshes meshes = build_tree_meshes();
+    REQUIRE_FALSE(meshes.vertices.empty());
+    for (std::size_t m = 0; m < kTreeMeshCount; ++m) {
+        const TreeMeshRange& r = meshes.meshes[m];
+        CAPTURE(m);
+        REQUIRE(r.index_count > 0);
+        CHECK(r.index_count % 3 == 0);
+        REQUIRE(r.first_index + r.index_count <= meshes.indices.size());
+        float top = 0.0f;
+        bool has_crown = false;
+        for (std::uint32_t i = r.first_index; i < r.first_index + r.index_count; ++i) {
+            const auto v = static_cast<std::size_t>(r.base_vertex) + meshes.indices[i];
+            REQUIRE(v < meshes.vertices.size());
+            const TreeVertex& tv = meshes.vertices[v];
+            CHECK(tv.z >= -0.06f);
+            CHECK(tv.z <= 1.0f);
+            CHECK(std::hypot(tv.x, tv.y) <= 0.4f);  // narrow: the trees stand close
+            CHECK(std::abs(std::hypot(tv.nx, tv.ny, tv.nz) - 1.0f) < 1e-4f);
+            CHECK(tv.shade > 0.0f);
+            CHECK(tv.shade <= 1.0f);
+            top = std::max(top, tv.z);
+            has_crown = has_crown || tv.crown > 0.5f;
+        }
+        CHECK(top == doctest::Approx(1.0f));  // every model is one tree height high
+        CHECK(has_crown);
+    }
+    for (std::size_t k = 0; k < kTreeKindCount; ++k) {
+        CAPTURE(k);
+        // The simple model of a kind has far fewer triangles than the full one.
+        CHECK(meshes.meshes[k * kTreeLodCount + 1].index_count * 2 <=
+              meshes.meshes[k * kTreeLodCount].index_count);
+    }
+    CHECK(kMaxTreesPerTile <= 3000);  // #456: at most 3000 trees per tile
+}
+
+TEST_CASE("build_forest_texture: one RGBA texel per vegetation cell, river banks cleared") {
+    pat::mapdata::GenParams gp;
+    gp.width = 256;
+    gp.height = 128;
+    gp.province_count = 20;
+    pat::mapdata::MapData map = pat::mapdata::generate_map(gp);
+    CHECK(build_forest_texture(map, {}).empty());  // no vegetation layer, no forest
+
+    map.vegetation = pat::mapdata::generate_vegetation(map);
+    const ForestTexture tex = build_forest_texture(map, {});
+    REQUIRE_FALSE(tex.empty());
+    CHECK(tex.cell == 2U);
+    CHECK(tex.width == 128U);
+    CHECK(tex.height == 64U);
+    REQUIRE(tex.texels.size() == 128U * 64U);
+    std::size_t forest = 0;
+    for (std::size_t i = 0; i < tex.texels.size(); ++i) {
+        const std::uint32_t t = tex.texels[i];
+        CHECK((t & 0xFFU) == map.vegetation.density[0][i]);
+        CHECK(((t >> 8U) & 0xFFU) == map.vegetation.density[1][i]);
+        CHECK(((t >> 16U) & 0xFFU) == map.vegetation.density[3][i]);  // bog
+        CHECK((t >> 24U) == map.vegetation.density[2][i]);            // farmland
+        forest += (t & 0xFFFFU) != 0U ? 1U : 0U;
+    }
+    REQUIRE(forest > 100);
+
+    // A river point in the middle of a forested cell clears the cells around it (not the farmland).
+    std::size_t cell_index = 0;
+    for (std::size_t i = 0; i < tex.texels.size(); ++i) {
+        const std::uint32_t x = static_cast<std::uint32_t>(i % tex.width);
+        const std::uint32_t y = static_cast<std::uint32_t>(i / tex.width);
+        if ((tex.texels[i] & 0xFFFFU) != 0U && x > 4 && y > 4 && x + 4 < tex.width && y + 4 < tex.height) {
+            cell_index = i;
+            break;
+        }
+    }
+    REQUIRE(cell_index != 0);
+    RiverVertex v;
+    v.x = static_cast<float>(cell_index % tex.width) * 2.0f + 1.0f;
+    v.y = static_cast<float>(cell_index / tex.width) * 2.0f + 1.0f;
+    v.half_width = 0.5f;
+    const ForestTexture cleared = build_forest_texture(map, std::vector<RiverVertex>{v});
+    CHECK((cleared.texels[cell_index] & 0x00FFFFFFU) == 0U);
+    CHECK((cleared.texels[cell_index] >> 24U) == (tex.texels[cell_index] >> 24U));
+    const std::size_t distant = cell_index + 4;  // 8 texels away: untouched
+    CHECK(cleared.texels[distant] == tex.texels[distant]);
+}
+
+TEST_CASE("forest_range: trees end at a few pixels, simple models before that, scaled by the quality") {
+    const Mat4 vp = view_proj_looking_at({100.0f, 300.0f, 100.0f}, {100.0f, 200.0f, 0.0f});
+    const float ppu = pixels_per_unit(vp, 1080.0f);
+    CHECK(ppu == doctest::Approx(0.5f * 1080.0f / std::tan(0.4f)).epsilon(1e-3));
+    const ForestRange r = forest_range(ppu, 1.0f);
+    // At the far distance a tree is kTreeFadePixels high on screen.
+    CHECK(kTreeHeightTexels * ppu / r.end == doctest::Approx(kTreeFadePixels));
+    CHECK(r.lod > 0.0f);
+    CHECK(r.lod < r.fade);
+    CHECK(r.fade < r.end);
+    const ForestRange half = forest_range(ppu, 0.5f);
+    CHECK(half.end == doctest::Approx(0.5f * r.end));
+    CHECK(forest_range(ppu, 0.0f).end == 0.0f);
+    // A taller target sees the trees further.
+    CHECK(forest_range(pixels_per_unit(vp, 2160.0f), 1.0f).end == doctest::Approx(2.0f * r.end));
+}
+
+TEST_CASE("select_forest_tiles: near the eye, in the frustum, nearest first, bounded, deterministic") {
+    TerrainGeometry g;
+    g.width = 4096.0f;
+    g.height = 2048.0f;
+    g.relief = 120.0f;
+    const Vec3 eye{1000.0f, 1100.0f, 80.0f};
+    const Mat4 vp = view_proj_looking_at(eye, {1000.0f, 300.0f, 0.0f});  // looking north, almost level
+    const Frustum frustum = Frustum::from_view_proj(vp);
+
+    std::vector<ForestTile> tiles;
+    select_forest_tiles(g, eye, frustum, 300.0f, tiles);
+    REQUIRE_FALSE(tiles.empty());
+    CHECK(tiles.size() <= kMaxForestTiles);
+    std::set<std::pair<int, int>> unique;
+    for (const ForestTile& t : tiles) {
+        unique.insert({t.x, t.y});
+        const float cx = (static_cast<float>(t.x) + 0.5f) * kForestTileTexels;
+        const float cy = (static_cast<float>(t.y) + 0.5f) * kForestTileTexels;
+        CHECK(std::hypot(cx - eye.x, cy - eye.y) <= 300.0f + kForestTileTexels);
+        CHECK(cy <=
+              eye.y + 2.0f * kForestTileTexels);  // nothing behind the camera (the box test is conservative)
+    }
+    CHECK(unique.size() == tiles.size());
+    // Nearest first: the first tile holds the point under the camera's view or is next to it.
+    CHECK(std::hypot((static_cast<float>(tiles.front().x) + 0.5f) * kForestTileTexels - eye.x,
+                     (static_cast<float>(tiles.front().y) + 0.5f) * kForestTileTexels - eye.y) <
+          std::hypot((static_cast<float>(tiles.back().x) + 0.5f) * kForestTileTexels - eye.x,
+                     (static_cast<float>(tiles.back().y) + 0.5f) * kForestTileTexels - eye.y));
+
+    std::vector<ForestTile> again;
+    select_forest_tiles(g, eye, frustum, 300.0f, again);
+    CHECK(again == tiles);
+
+    // A shorter range selects a subset; none at all without a range; a huge one is capped.
+    std::vector<ForestTile> closer;
+    select_forest_tiles(g, eye, frustum, 120.0f, closer);
+    CHECK(closer.size() < tiles.size());
+    select_forest_tiles(g, eye, frustum, 0.0f, closer);
+    CHECK(closer.empty());
+    select_forest_tiles(g, eye, frustum, 5000.0f, closer);
+    CHECK(closer.size() == kMaxForestTiles);
+}
