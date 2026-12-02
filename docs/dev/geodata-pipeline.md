@@ -51,14 +51,14 @@ python tools\geo\stage1.py check-tools      # "GDAL 3.13.3 and PROJ 9.9.0: OK" �
    - DEM: список тайлов GLO-90 для области карты печатает `python tools\geo\stage1.py tiles --tile-list tileList.txt > tiles.json`. Здесь `tileList.txt` — перечень существующих тайлов из корня бакета `copernicus-dem-90m`; без него в список попадут и морские ячейки, которых нет. Вставьте массив в `files` записи `copernicus-dem-glo90`.
 2. **Скачать:** `python tools\geo\fetch.py --only copernicus-dem-glo90 --only natural-earth-10m-physical --allow-unverified` (первый раз печатает SHA-256 и размеры для записи в манифест). Для плотностей растительности (E5-A7) — ещё `--only esa-cci-landcover-v207` (один GeoTIFF 312 727 481 байт).
 3. **Проверить рамку** (данных не нужно): `python tools\geo\stage1.py frame` — проецирует опорные точки (Калининград, мыс Дежнёва, о. Рудольфа, мыс Лопатка, Владивосток …) и соседей-фон (Стокгольм, Стамбул, Исфахан, Пекин) и печатает запас до края холста в пикселях; код 1, если обязательная точка вне холста.
-4. **Построить:** `python tools\geo\stage1.py run [--projection albers|lcc|laea|all]` (по умолчанию все три; пока источники не помечены `ready` — с `--allow-unverified`). `--dry-run` печатает команды GDAL, ничего не запуская и не записывая. `--vegetation` добавляет `vegetation.u8` (§6.6). Одна проекция на полном наборе строится за минуты, на пробном — за ≈ 50 с.
+4. **Построить:** `python tools\geo\stage1.py run [--projection eqc|albers|lcc|laea|all]` (по умолчанию `eqc`; пока источники не помечены `ready` — с `--allow-unverified`). `--dry-run` печатает команды GDAL, ничего не запуская и не записывая. `--vegetation` добавляет `vegetation.u8` (§6.6). Одна проекция на полном наборе строится за минуты, на пробном — за ≈ 50 с.
 5. **Проверить:** `run` сам вызывает проверку; отдельно — `python tools\geo\stage1.py validate <work>\albers` (`--no-hashes` — без пересчёта SHA-256).
 
 Список параметров проекций: `python tools\geo\stage1.py projections`.
 
 ## 5. Проекции
 
-**Выбор Geo-5 (#81, 2026-11-29): `albers`** — проекция по умолчанию у `stage1.py run` (другие — `--projection lcc|laea|eqc|all`); остальные оставлены для сравнения. Замеры искажений, разрешения и 180-го меридиана — [ADR-0004](../adr/0004-geodata-pipeline.md) §4.1–4.2; таблица искажений воспроизводится командой `python tools\geo\stage1.py distortion` (индикатриса Тиссо по конечным разностям `gdaltransform` в контрольных точках и регионах). Эллипсоид WGS84, `x_0 = y_0 = 0`, холст 8192×4096, пиксель 1300 м (10 650 × 5 325 км). Центральный меридиан 100° в. д. ставит Чукотку примерно на +90° от центра, так что «склейки» по X не нужно (ADR-0007 §3.3). Холст сдвинут на север, потому что «банан» России в конических проекциях поднимается к Калининграду и Чукотке.
+**Решение владельца [#802](https://github.com/savinovanton/patriarch/issues/802) (2026-12-02): `eqc`, «север вверх»** — проекция по умолчанию у `stage1.py run` (другие — `--projection albers|lcc|laea|all`, выбор Geo-5 был `albers`); остальные оставлены для сравнения. `eqc` не равновелика: площади для геймплея — `province_areas_km2` (`pat/mapdata/geo_projection.hpp`, площадь пикселя на эллипсоиде через аутентичную широту), `mapgen --import` печатает реальную площадь суши и крупнейшей провинции. Замеры искажений, разрешения и 180-го меридиана — [ADR-0004](../adr/0004-geodata-pipeline.md) §4.1–4.2; таблица искажений воспроизводится командой `python tools\geo\stage1.py distortion` (индикатриса Тиссо по конечным разностям `gdaltransform` в контрольных точках и регионах). Эллипсоид WGS84, `x_0 = y_0 = 0`, холст 8192×4096, пиксель 1300 м (10 650 × 5 325 км). Центральный меридиан 100° в. д. ставит Чукотку примерно на +90° от центра, так что «склейки» по X не нужно (ADR-0007 §3.3). Холст сдвинут на север, потому что «банан» России в конических проекциях поднимается к Калининграду и Чукотке.
 
 | id | Проекция | PROJ | Центр холста | GEOR `projection` |
 |---|---|---|---|---|
@@ -210,7 +210,7 @@ L <n> <rank> <points> <key>                          n = 1..count по поря�
 ## 11. Стадия 2: `mapgen --import` (Geo-3)
 
 ```powershell
-mapgen --import <work>\albers <выход> [--provinces 400 --seed 1 --threads 0 --zstd-level 3] [--preview карта.png]
+mapgen --import <work>\eqc <выход> [--provinces 400 --seed 1 --threads 0 --zstd-level 3] [--preview карта.png]
 ```
 
 Читает `stage1.json`, `height.i16`, `water.u8` (`read_stage1`, `src/mapdata/map_import.*`; JSON разбирает строгий `pat/core/json_reader.hpp`), строит пару слоёв (`import_stage1`), записывает `physical.pmd` и `provinces.pmd` (`write_map_set`), загружает их обратно через `load_map` и сверяет с построенной картой (код 3 при расхождении). Процедурный режим и `PMD1` по умолчанию не изменились (`mapgen --out`). GDAL не нужен. Результат бит-в-бит одинаков при любом числе потоков (тест `import: the result does not depend on the number of threads`).

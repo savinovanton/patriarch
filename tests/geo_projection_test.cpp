@@ -3,8 +3,11 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <numbers>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 using namespace pat::mapdata;
 
@@ -127,4 +130,42 @@ TEST_CASE("geo projection: degenerate parameters are rejected") {
     g = georef("laea");
     g.lat_origin_udeg = 90'000'000;
     CHECK_FALSE(GeoProjection::create(g).has_value());
+}
+
+// ---- Real areas (#802: the north-up projection is not equal-area, gameplay uses km^2) ------------
+
+TEST_CASE("geo projection: pixel areas are real square metres on the ellipsoid") {
+    // Albers is equal-area: every pixel is 1.3 km x 1.3 km = 1.69 km^2, wherever it lies.
+    auto albers = GeoProjection::create(georef("albers"));
+    REQUIRE(albers.has_value());
+    for (const auto [x, y] : {std::pair{100U, 100U}, std::pair{4096U, 2048U}, std::pair{8000U, 4000U}}) {
+        CHECK(albers.value().pixel_area_m2(x, y) == doctest::Approx(1.69e6).epsilon(1e-6));
+    }
+    CHECK_FALSE(albers.value().area_depends_on_row_only());
+
+    // Equirectangular: a pixel is a lon/lat rectangle, so its area depends on the row only.
+    GeoRef g = georef("eqc");
+    auto eqc = GeoProjection::create(g);
+    REQUIRE(eqc.has_value());
+    const GeoProjection& p = eqc.value();
+    CHECK(p.area_depends_on_row_only());
+    // The area of a row shrinks with the cosine of its latitude (up to the ellipsoid's small correction).
+    const double lat_top = p.pixel_lonlat(0, 0).lat_deg;
+    const double lat_bottom = p.pixel_lonlat(0, 4095).lat_deg;
+    REQUIRE(lat_top > lat_bottom + 10.0);
+    const double ratio = p.pixel_area_m2(0, 0) / p.pixel_area_m2(0, 4095);
+    const double cosines =
+        std::cos(lat_top * std::numbers::pi / 180.0) / std::cos(lat_bottom * std::numbers::pi / 180.0);
+    CHECK(ratio == doctest::Approx(cosines).epsilon(0.01));
+    CHECK(p.pixel_area_m2(0, 100) == doctest::Approx(p.pixel_area_m2(7000, 100)).epsilon(1e-9));
+
+    // province_areas_km2 sums the pixels of each province.
+    const std::uint32_t w = 4;
+    const std::uint32_t h = 2;
+    const std::vector<std::uint16_t> ids{1, 1, 2, 0, 1, 2, 2, 0};
+    const std::vector<double> km2 = province_areas_km2(albers.value(), w, h, ids, 2);
+    REQUIRE(km2.size() == 3);
+    CHECK(km2[0] == 0.0);
+    CHECK(km2[1] == doctest::Approx(3 * 1.69).epsilon(1e-6));
+    CHECK(km2[2] == doctest::Approx(3 * 1.69).epsilon(1e-6));
 }

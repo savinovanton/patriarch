@@ -219,7 +219,8 @@ class ProjectionSpec:
 # neighbouring powers of 1703 as background). Confirmed by the projection spike (Geo-5, ADR-0004 4.1).
 MAP_AREA = GeoBox(west_udeg=15 * UDEG, south_udeg=28 * UDEG, east_udeg=195 * UDEG, north_udeg=82 * UDEG)
 
-# Projections compared by Geo-5 (#81); albers is the chosen one (DEFAULT_PROJECTION). Central meridian
+# Projections compared by Geo-5 (#81). The owner chose the north-up view (#802, 2026-12-02): eqc is the
+# default (DEFAULT_PROJECTION); albers, lcc and laea stay for comparison. Central meridian
 # 100 E keeps Chukotka about +90 degrees from the centre (ADR-0007 3.3), standard parallels by the
 # 1/6 rule over roughly 42-75 N; the canvas centre is shifted north because the conic "banana"
 # of Russia rises towards Kaliningrad and Chukotka. Pixel size 1.3 km (8192 px = 10 650 km).
@@ -276,7 +277,7 @@ PROJECTIONS: dict[str, ProjectionSpec] = {
     )
 }
 # Default projection of `run` (decision of the Geo-5 spike, ADR-0004 section 4).
-DEFAULT_PROJECTION = "albers"
+DEFAULT_PROJECTION = "eqc"
 
 
 def udeg_text(value: int) -> str:

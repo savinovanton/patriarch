@@ -84,7 +84,7 @@ data/history/1703/zones.json (рецепт) + corrections.geojson (свои по
   → history.py fetch      Overpass OHM → <кэш>/openhistoricalmap/rel-N.osm, places-city-town.json
   → history.py build      GDAL: OSM → GeoPackage (по порядку рецепта, -makevalid) → gdal_rasterize
                           → <work>/<проекция>/zones.u16 + zones.json (зоны, центры, провенанс)
-  → mapgen --import <work>/albers <выход> --zones <work>/albers/zones.json
+  → mapgen --import <work>/eqc <выход> --zones <work>/eqc/zones.json
                           → provinces.pmd: провинции растут от центров внутри своей зоны
   → проверки: validate_provinces (связность, соседство, суша), contentlint --strict,
               missing_province_keys, history.py check
@@ -107,7 +107,7 @@ data/history/1703/zones.json (рецепт) + corrections.geojson (свои по
 
 ## 8. Прототип (2026-12-02)
 
-Реальная карта Geo-3 (Альберс, 8192×4096, 1,3 км/пиксель), GDAL 3.13.3 / PROJ 9.9.0:
+Реальная карта Geo-3 (Альберс, 8192×4096, 1,3 км/пиксель — прогон до решения [#802](https://github.com/savinovanton/patriarch/issues/802)), GDAL 3.13.3 / PROJ 9.9.0; на проекции «север вверх» (`eqc`) та же цепочка даёт 53 провинции от центров и 2059 фоновых частей суши, круговая загрузка OK, без правок кода:
 
 | Зона | Пиксели | Центры |
 |---|---|---|

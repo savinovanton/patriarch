@@ -25,6 +25,7 @@
 #include "pat/core/file_io.hpp"
 #include "pat/core/log.hpp"
 #include "pat/core/png_writer.hpp"
+#include "pat/mapdata/geo_projection.hpp"
 #include "pat/mapdata/graph_export.hpp"
 #include "pat/mapdata/map_format.hpp"
 #include "pat/mapdata/map_gen.hpp"
@@ -615,6 +616,20 @@ int import_geodata(const Options& opt) {
         return 3;
     }
     std::printf("round trip   : OK, load_map %.3f s\n", load_s);
+    // Real areas (#802): the north-up projection is not equal-area, gameplay uses km^2, not pixels.
+    if (auto projection = GeoProjection::create(layers.physical.georef); projection) {
+        const ProvinceLayer& pl = layers.provinces;
+        const std::vector<double> km2 =
+            province_areas_km2(projection.value(), pl.width, pl.height, pl.province_id, pl.entries.size());
+        double land = 0.0;
+        double largest = 0.0;
+        for (const double a : km2) {
+            land += a;
+            largest = std::max(largest, a);
+        }
+        std::printf(
+            "real area    : %.0f km2 of land in provinces, largest province %.0f km2\n", land, largest);
+    }
     if (nature.rivers) {
         auto rivers_back = read_map_rivers(dir / kPhysicalFileName);
         if (!rivers_back || rivers_back.value() != nature.rivers->rivers) {
