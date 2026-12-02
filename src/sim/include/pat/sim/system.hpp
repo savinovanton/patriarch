@@ -20,6 +20,9 @@ class Telemetry;
 
 namespace pat::sim {
 
+struct OfficeChange;
+struct ServantChange;
+
 /// How often a system runs (ADR-0002 P2). Heavy per-entity work inside a periodic system should
 /// still be spread with the stagger helpers of calendar.hpp.
 enum class Cadence : std::uint8_t { Daily, Weekly, Monthly, Quarterly, Yearly };
@@ -55,6 +58,8 @@ struct TickContext {
     std::span<const LoggedCommand> applied_commands{};
     /// Office metadata for E11 whose command indices refer to applied_commands.
     std::span<const OfficeChange> office_changes{};
+    /// Servant metadata for E11 whose command indices refer to applied_commands.
+    std::span<const ServantChange> servant_changes{};
 
     /// Queues a command (for example from AI). It is validated and applied at the start of the next
     /// tick, before any system runs, and recorded in the command log as Internal.

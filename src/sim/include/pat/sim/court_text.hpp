@@ -68,7 +68,8 @@ enum class CourtReasonKind : std::uint8_t { Vacancy, Resign, Dismiss, Withdraw, 
 /// `court.reason.<kind>.<name>`; reasons count from 1.
 [[nodiscard]] std::string_view court_reason_key(CourtReasonKind kind, std::uint8_t reason) noexcept;
 
-/// `chronicle.court.<name>` for ChronicleKind::Note param `3000 + 100 * kind + office slot`.
+/// `chronicle.court.<name>` for ChronicleKind::Note param `3000 + 100 * kind + slot` (office or servant
+/// role).
 [[nodiscard]] std::string_view court_chronicle_key(std::uint16_t param) noexcept;
 
 }  // namespace pat::sim

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <format>
+#include <limits>
 #include <string_view>
 #include <utility>
 
@@ -293,6 +294,10 @@ Check check_servants(const std::vector<ServantRoleDef>& roles) {
             in_range(path("servant_role", r.id, "wage_base_kop"), r.wage_base_kop, 0, 10'000'000));
         PAT_COURT_CHECK(
             in_range(path("servant_role", r.id, "wage_per_skill_kop"), r.wage_per_skill_kop, 0, 1'000'000));
+        if (r.wage_kop(r.skill_max) > std::numeric_limits<std::uint16_t>::max()) {
+            return fail("monthly wages must fit the servant row (65535 kopecks)",
+                        path("servant_role", r.id, "wage_base_kop"));
+        }
         PAT_COURT_CHECK(in_range(path("servant_role", r.id, "fee_months"), r.fee_months, 0, 120));
     }
     return Check::ok();

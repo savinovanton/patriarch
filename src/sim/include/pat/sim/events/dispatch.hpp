@@ -57,7 +57,9 @@
 
 namespace pat::sim {
 class World;
-}
+struct OfficeChange;
+struct ServantChange;
+}  // namespace pat::sim
 
 namespace pat::sim::events {
 
@@ -94,6 +96,8 @@ inline constexpr std::uint16_t kRegencyStarted = 58;
 inline constexpr std::uint16_t kRegencyEnded = 59;
 inline constexpr std::uint16_t kOfficeAssigned = 100;
 inline constexpr std::uint16_t kOfficeRemoved = 101;
+inline constexpr std::uint16_t kServantHired = 104;
+inline constexpr std::uint16_t kServantLeft = 105;
 }  // namespace action
 
 /// on_regent_usurpation keeps the risk and foreign flag in the existing signed action parameter.
@@ -311,18 +315,20 @@ public:
     void run(World& world,
              std::span<const LoggedCommand> applied,
              WorkBudget* budget = nullptr,
-             std::span<const OfficeChange> office_changes = {});
+             std::span<const OfficeChange> office_changes = {},
+             std::span<const ServantChange> servant_changes = {});
 
     // The stages of run(), public for the benchmark and the tests (call in this order).
     void begin(World& world);        // resets the pass
     void fire_timers(World& world);  // stage 0
     void collect_occurrences(World& world,
                              std::span<const LoggedCommand> applied,
-                             std::span<const OfficeChange> office_changes = {});  // stage 1
-    void collect_candidates(World& world);                                        // stage 2 (rolls)
-    void gate(World& world);                                                      // stage 3
-    void fire(World& world);                                                      // stages 4 and 5
-    void finish(World& world);                                                    // cursors, owners
+                             std::span<const OfficeChange> office_changes = {},
+                             std::span<const ServantChange> servant_changes = {});  // stage 1
+    void collect_candidates(World& world);                                          // stage 2 (rolls)
+    void gate(World& world);                                                        // stage 3
+    void fire(World& world);                                                        // stages 4 and 5
+    void finish(World& world);                                                      // cursors, owners
     /// Stage -1 (`events.resolve`, before stage 0): the Chosen instances are resolved, in instance order,
     /// after their option is checked again (a refused one waits again with a new mask); the deferred ones
     /// whose day came are back in the queue (under the monthly limit when they were deferred by it).

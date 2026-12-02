@@ -141,6 +141,10 @@ inline constexpr std::size_t kNoName = static_cast<std::size_t>(-1);
 [[nodiscard]] std::size_t
 choose_given_name(const NamePools& pools, core::Pcg32& rng, const NamingContext& context);
 
+/// The same weighted selection from a precomputed sample.
+[[nodiscard]] std::size_t
+choose_given_name(const NamePools& pools, std::uint32_t draw, const NamingContext& context);
+
 /// Picks a portrait id for a character of this sex and life stage: uniformly among the portraits of
 /// exactly that sex and stage; if there are none, among the ones of the same sex and the nearest
 /// stage (the younger of two equally near); 0 ("no portrait") if there are none of that sex.
@@ -148,6 +152,10 @@ choose_given_name(const NamePools& pools, core::Pcg32& rng, const NamingContext&
 /// character moves to another life stage.
 [[nodiscard]] std::uint16_t
 choose_portrait(const NamePools& pools, core::Pcg32& rng, Sex sex, LifeStage stage);
+
+/// The same portrait selection from a precomputed sample.
+[[nodiscard]] std::uint16_t
+choose_portrait(const NamePools& pools, std::uint32_t draw, Sex sex, LifeStage stage);
 
 // ---- composing a name --------------------------------------------------------------------------
 

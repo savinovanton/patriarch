@@ -326,6 +326,18 @@ struct Writer {
         out.u8(static_cast<std::uint8_t>(c.reason));
         out.u16(c.disgrace_days);
     }
+    void operator()(const cmd::HireServant& c) const {
+        out.u8(static_cast<std::uint8_t>(c.role));
+        out.u8(c.index);
+    }
+    void operator()(const cmd::FireServant& c) const {
+        out.u32(c.servant);
+        out.u8(static_cast<std::uint8_t>(c.reason));
+    }
+    void operator()(const cmd::SetServantMarket& c) const {
+        out.i32(c.month);
+        out.u64(c.seed);
+    }
     void operator()(const cmd::ChooseEventOption& c) const {
         out.u32(c.instance);
         out.u8(c.option);
@@ -881,6 +893,15 @@ bool read_command(core::ByteReader& in, Command& out) {
             out.payload = cmd::DismissOffice{office, reason, in.u16()};
             break;
         }
+        case CommandType::HireServant:
+            out.payload = cmd::HireServant{static_cast<court::ServantRole>(in.u8()), in.u8()};
+            break;
+        case CommandType::FireServant:
+            out.payload = cmd::FireServant{in.u32(), static_cast<cmd::ServantFireReason>(in.u8())};
+            break;
+        case CommandType::SetServantMarket:
+            out.payload = cmd::SetServantMarket{in.i32(), in.u64()};
+            break;
         case CommandType::ChooseEventOption: {
             cmd::ChooseEventOption c;
             c.instance = in.u32();
