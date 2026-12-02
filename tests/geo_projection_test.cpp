@@ -138,7 +138,7 @@ TEST_CASE("geo projection: pixel areas are real square metres on the ellipsoid")
     // Albers is equal-area: every pixel is 1.3 km x 1.3 km = 1.69 km^2, wherever it lies.
     auto albers = GeoProjection::create(georef("albers"));
     REQUIRE(albers.has_value());
-    for (const auto [x, y] : {std::pair{100U, 100U}, std::pair{4096U, 2048U}, std::pair{8000U, 4000U}}) {
+    for (const auto& [x, y] : {std::pair{100U, 100U}, std::pair{4096U, 2048U}, std::pair{8000U, 4000U}}) {
         CHECK(albers.value().pixel_area_m2(x, y) == doctest::Approx(1.69e6).epsilon(1e-6));
     }
     CHECK_FALSE(albers.value().area_depends_on_row_only());
