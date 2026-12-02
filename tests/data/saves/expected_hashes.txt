@@ -1,0 +1,15 @@
+# Schema, expected post-migration world hash (hex), path relative to tests/data/saves.
+# PSV v1 has no stored hash. PSV v2 only needs a row if an intentional migration changes its hash.
+1 e9822290b7ce3cc3 e1_demo_v1.psv
+2 3aa123d9ea55bb03 dynasty_v2.psv
+3 d11a46b2f4fc2641 dynasty_v3.psv
+4 0ab1c575c79b7467 dynasty_v4_archive.psv
+4 b10331b93ac1a93f dynasty_v4_provinces.psv
+4 11402051e903e28d e1_demo_v4.psv
+5 cf52a9a413135d0e 5/dynasty_seed7_day0.psv
+6 f05fd6ada51242f7 6/dynasty_seed7_day0.psv
+7 f05fd6ada51242f7 7/dynasty_seed7_day0.psv
+8 70155422a8fdb06f 8/dynasty_seed7_day0.psv
+9 70155422a8fdb06f 9/dynasty_seed7_day0.psv
+10 70155422a8fdb06f 10/dynasty_seed7_day0.psv
+11 7651320496cd2380 dynasty_v11_pregnancy.psv

@@ -1,5 +1,5 @@
 add_executable(simcli simcli/main.cpp)
-target_link_libraries(simcli PRIVATE patriarch::sim patriarch::content)
+target_link_libraries(simcli PRIVATE patriarch::sim patriarch::content patriarch_stress)
 target_compile_definitions(simcli PRIVATE PATRIARCH_M1_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
 target_include_directories(simcli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/common)
 patriarch_set_target_options(simcli)
@@ -11,6 +11,12 @@ if(PATRIARCH_BUILD_TESTS)
     # and a replay must all agree. Fails the test run on any mismatch.
     add_test(NAME simcli_determinism COMMAND simcli --verify-determinism --days 800 --seed 7)
     set_tests_properties(simcli_determinism PROPERTIES TIMEOUT 120)
+    foreach(scenario IN ITEMS demo dynasty m1)
+        add_test(NAME save_resume_matrix_${scenario} COMMAND simcli
+            --verify-save-resume --scenario ${scenario} --seed 7 --days 400
+            --save-day 1 --save-day 15 --save-day 30 --save-day 365)
+        set_tests_properties(save_resume_matrix_${scenario} PROPERTIES LABELS save_resume_matrix TIMEOUT 120)
+    endforeach()
 endif()
 
 add_executable(mapgen mapgen/main.cpp)
