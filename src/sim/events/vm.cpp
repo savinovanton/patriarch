@@ -213,7 +213,7 @@ struct Exec {
         std::vector<PendingOr> pending_or;
     };
     struct NoTrace {};
-    [[no_unique_address]] std::conditional_t<M == Mode::Trace, TraceState, NoTrace> trace;
+    std::conditional_t<M == Mode::Trace, TraceState, NoTrace> trace;
 
     int hidden = 0;
     std::uint32_t emitted = 0;
