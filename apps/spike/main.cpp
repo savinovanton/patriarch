@@ -10,6 +10,8 @@
 
 #include "pat/content/capture_content.hpp"
 #include "pat/content/credits_content.hpp"
+#include "pat/content/history_map.hpp"
+#include "pat/content/load_errors.hpp"
 #include "pat/content/m1_hot_reload.hpp"
 #include "pat/content/m1_scenario.hpp"
 #include "pat/sim/economy/systems.hpp"
@@ -155,6 +157,7 @@ struct Options {
     int menu = 0;                  // --menu: start menu over everything (1 with demo saves, 2 --menu-first, 3 --menu-overview)
     std::string menu_screen;       // --menu-screen NAME: the screen the menu opens at (screenshots; see open_menu_screen)
     bool no_labels = false;        // no map labels
+    bool polities = true;          // --polities on|off: neighbours of 1703 as a background (E5-A15, zoned maps)
     int offscreen_w = 0;           // --offscreen WxH: render to an offscreen target on the real GPU (measurements)
     int offscreen_h = 0;
     bool no_sim = false;           // do not run the simulation thread
@@ -332,6 +335,13 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.no_hud = true;
         } else if (arg == "--no-labels") {
             out.no_labels = true;
+        } else if (arg == "--polities" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            if (value != "on" && value != "off") {
+                std::fprintf(stderr, "--polities must be on or off\n");
+                return false;
+            }
+            out.polities = value == "on";
         } else if (arg == "--no-ui") {
             out.no_ui = true;
         } else if (arg == "--bench") {
@@ -416,7 +426,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C]\n"
@@ -757,6 +767,30 @@ int main(int argc, char** argv) {
         map = mapdata::generate_map(gp);
     }
 
+    // Polities of 1703 (E5-A15): on a zoned real map (mapgen --import --zones) Russia is the game and the
+    // neighbours are a background without interaction. Maps without zones keep every province interactive.
+    pat::content::PolityLayer polities;
+    if (!opt.map_file.empty() && opt.polities) {
+        auto keys = mapdata::load_map_province_keys(opt.map_file);
+        const pat::data::DirectorySource history_source(opt.data_root / "history");
+        auto atlas = pat::content::load_history_content(history_source);
+        auto recipe = pat::content::read_zone_recipe(opt.data_root / "history" / "1703" / "zones.json");
+        if (!keys || !atlas || !recipe) {
+            PAT_LOG_WARN("spike", "polities: not available ({})",
+                         !keys ? keys.error().message
+                               : (!atlas ? pat::content::format_errors(atlas.error()) : recipe.error().message));
+        } else if (auto layer = pat::content::build_polity_layer(atlas.value(), recipe.value(), keys.value());
+                   !layer) {
+            PAT_LOG_WARN("spike", "polities: {}", layer.error().message);
+        } else {
+            polities = std::move(layer).value();
+            PAT_LOG_INFO("spike", "polities: {} provinces in {} polities", polities.matched_provinces,
+                         polities.polities.size());
+        }
+    }
+    // Hover and selection see only provinces of the game (the background polities have no inspector).
+    const auto interactive = [&](std::uint16_t id) -> std::uint16_t { return polities.interactive(id) ? id : 0; };
+
     std::optional<pat::content::M1Scenario> m1;
     if (opt.scenario == ScenarioKind::M1) {
         auto loaded = pat::content::load_m1_scenario(opt.data_root, map, kSimulationSeed);
@@ -872,6 +906,9 @@ int main(int argc, char** argv) {
                  std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_view).count(),
                  map.width, map.height, map.province_list.size());
 
+    if (polities.active()) {
+        view->set_backdrop(pat::content::backdrop_colors(polities));
+    }
     const TerrainGeometry geometry = view->geometry();
     const HeightfieldPicker picker(map, geometry);
 
@@ -904,6 +941,15 @@ int main(int argc, char** argv) {
     std::int64_t last_title_frame_count = 0;
     std::int64_t last_frame_ns = now_ns();
 
+    // String tables of the windows (data/loc/<language>/ui.pd). Declared before `ui`, so it outlives the
+    // windows that read it; a reload in --dev mode replaces the object in place.
+    pat::data::DirectorySource ui_loc_source(opt.data_root);
+    pat::loc::LocLoadResult ui_loc_load = pat::loc::load_localization(ui_loc_source);
+    for (const pat::loc::LocError& e : ui_loc_load.errors) {
+        PAT_LOG_WARN("spike", "localisation: {}", e.format());
+    }
+    pat::loc::Localizer& ui_loc = ui_loc_load.localizer;
+
     // ---- UI overlay (RmlUi) and map labels use the game fonts from assets/fonts (PT Serif, PT Sans Caption; OFL-1.1).
     const std::filesystem::path font_dir = PATRIARCH_SPIKE_FONT_DIR;
     // ---- map labels: SDF text from PT Serif (Regular with the winter style, Bold without)
@@ -932,8 +978,19 @@ int main(int argc, char** argv) {
                 PAT_LOG_WARN("spike", "labels: {}", atlas.error().message);
                 break;
             }
-            MapLabelSet set = m1 ? make_province_labels(map, picker, atlas.value(), m1_province_names())
-                                 : make_test_map_labels(map, geometry, picker, atlas.value());
+            MapLabelSet set;
+            if (m1) {
+                set = make_province_labels(map, picker, atlas.value(), m1_province_names());
+            } else if (polities.active()) {
+                // Names of the polities of 1703 from the string tables (data/loc/<language>/history.pd).
+                std::vector<std::string> names(polities.polities.size() + 1);
+                for (std::size_t k = 0; k < polities.polities.size(); ++k) {
+                    names[k + 1] = ui_loc.format(polities.polities[k].name_key);
+                }
+                set = make_region_labels(map, picker, atlas.value(), polities.province_polity, names);
+            } else {
+                set = make_test_map_labels(map, geometry, picker, atlas.value());
+            }
             PAT_LOG_INFO("spike", "labels: {} provinces + {} regions", set.province_labels, set.region_labels);
             auto created_labels = MapLabelRenderer::create(*renderer, std::move(atlas).value(), std::move(set));
             if (created_labels) {
@@ -976,15 +1033,6 @@ int main(int argc, char** argv) {
     std::vector<std::uint32_t> last_development_palette;
     pat::sim::CharacterId shown_character;
     float character_refresh = 1.0e9f;  // refresh the window on the first frame
-
-    // String tables of the windows (data/loc/<language>/ui.pd). Declared before `ui`, so it outlives the
-    // windows that read it; a reload in --dev mode replaces the object in place.
-    pat::data::DirectorySource ui_loc_source(opt.data_root);
-    pat::loc::LocLoadResult ui_loc_load = pat::loc::load_localization(ui_loc_source);
-    for (const pat::loc::LocError& e : ui_loc_load.errors) {
-        PAT_LOG_WARN("spike", "localisation: {}", e.format());
-    }
-    pat::loc::Localizer& ui_loc = ui_loc_load.localizer;
 
     std::unique_ptr<UiContext> ui;
     bool character_visible = true;
@@ -1416,7 +1464,7 @@ int main(int argc, char** argv) {
     float press_y = 0.0f;
     bool dragged = false;
     std::uint16_t hovered = 0;
-    std::uint16_t selected = static_cast<std::uint16_t>(std::clamp(opt.select_id, 0, 65535));
+    std::uint16_t selected = interactive(static_cast<std::uint16_t>(std::clamp(opt.select_id, 0, 65535)));
     bool key_w = false, key_a = false, key_s = false, key_d = false, key_q = false, key_e = false;
 
     // ---- capture mode (E5-A14): the look of a preset on top of the command line, and the position in the work
@@ -1450,7 +1498,8 @@ int main(int argc, char** argv) {
         sun_by_time = preset.time_hour.has_value() || base_sun_by_time;
         solar_hour = preset.time_hour.value_or(base_solar_hour);
         view->set_mode(static_cast<MapMode>(preset.mode));
-        selected = preset.select != 0 ? static_cast<std::uint16_t>(std::clamp(preset.select, 0, 65535)) : base_selected;
+        selected = preset.select != 0 ? interactive(static_cast<std::uint16_t>(std::clamp(preset.select, 0, 65535)))
+                                      : base_selected;
         labels_on = preset.labels.value_or(base_labels_on);
         opt.style.borders = preset.borders.value_or(base_borders);
     };
@@ -1727,7 +1776,7 @@ int main(int argc, char** argv) {
                         if (map_press && !dragged) {
                             // A click: select the province under the cursor (clicking water deselects).
                             Vec3 p;
-                            selected = ground_at(button->x, button->y, p) ? picker.province_at(p.x, p.y) : 0;
+                            selected = ground_at(button->x, button->y, p) ? interactive(picker.province_at(p.x, p.y)) : 0;
                             province_open = selected != 0;
                             province_dirty = true;
                             if (province) {
@@ -1957,7 +2006,7 @@ int main(int argc, char** argv) {
         if (cursor_x >= 0.0f && cursor_x < width_px && cursor_y >= 0.0f && cursor_y < height_px) {
             Vec3 p;
             if (ground_at(cursor_x, cursor_y, p)) {
-                hovered = picker.province_at(p.x, p.y);
+                hovered = interactive(picker.province_at(p.x, p.y));
             }
         }
 

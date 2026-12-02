@@ -30,6 +30,7 @@ cbuffer FrameConstants : register(b0) {
     float4 forest_info;   // x = forest strength (E5-A8), y = distance where the trees start to shrink away, z = where they
                           // are gone, w = 1 when the vegetation texture is bound
     float4 forest_uv;     // xy = texel position to vegetation uv, z = distance beyond which the simple tree models are drawn
+    float4 backdrop_info; // x = 1 when background polities are set (E5-A15), y = first palette row of the backdrop
 };
 
 cbuffer MaterialConstants : register(b1) {
@@ -142,6 +143,45 @@ float3 material_at(int2 texel, int2 size) {
 
 float3 palette_color(uint province) {
     return palette.Load(int3(province & 255, province >> 8, 0)).rgb;
+}
+
+// Background polities (E5-A15, IMapView::set_backdrop): rows from backdrop_info.y of the palette texture hold
+// one texel per province, alpha 0 for a province of the game, alpha k/255 for a province of background polity k
+// (rgb its colour). A polity is drawn as one muted area: no province borders inside it, a state border around it.
+float4 backdrop_at(uint province) {
+    return palette.Load(int3(province & 255, (province >> 8) + (uint)backdrop_info.y, 0));
+}
+
+// 0 for a province of the game (and for water or without backdrop), else the background polity's number.
+uint backdrop_group(uint province) {
+    if (backdrop_info.x < 0.5 || province == 0) {
+        return 0;
+    }
+    return (uint)(backdrop_at(province).a * 255.0 + 0.5);
+}
+
+// The area a border is drawn around: the province itself, or the whole background polity it belongs to.
+uint border_area(uint province, uint group) {
+    return group == 0 ? province : 0x10000u + group;
+}
+
+// Colour of the political layer: the palette of the map mode, for a background province its polity's colour
+// muted towards grey (the neighbours stay in the background).
+float3 political_color(uint province, uint group) {
+    if (group == 0) {
+        return palette_color(province);
+    }
+    const float3 c = backdrop_at(province).rgb;
+    return lerp(dot(c, float3(0.2126, 0.7152, 0.0722)).xxx, c, 0.55) * 0.9 + 0.08;
+}
+
+// Background land in every map mode: desaturated and lifted a little towards the haze, so Russia stands out.
+float3 backdrop_fade(float3 albedo, uint group) {
+    if (group == 0) {
+        return albedo;
+    }
+    const float luma = dot(albedo, float3(0.2126, 0.7152, 0.0722));
+    return lerp(albedo, luma.xxx * 1.08 + 0.03, 0.45);
 }
 
 uint province_at(int2 texel, int2 size) {
@@ -471,7 +511,12 @@ float distance_to_edge(float field[9], float3 wx, float3 dwx, float3 wy, float3 
 // Signed distances in pixels to the edge of the pixel's own province (sea counts as inside) and to the edge
 // of the selected province (large negative when nothing is selected), from one set of 3x3 id taps.
 void border_distances(float2 texf, int2 size, uint own_id, uint selected, float stride, float2 dtex_dx,
-                      float2 dtex_dy, out float own_distance, out float selected_distance) {
+                      float2 dtex_dy, out float own_distance, out float selected_distance, out float state_distance) {
+    // With background polities the "own" field is the pixel's area (its province, or its whole background
+    // polity), and a third field marks the state the pixel belongs to (0 = the game's own country).
+    const uint own_group = backdrop_group(own_id);
+    const uint own_area = border_area(own_id, own_group);
+    const bool states = backdrop_info.x > 0.5;
     const float2 grid = texf / stride - 0.5;
     const float2 node = floor(grid + 0.5);
     const float2 d = grid - node;
@@ -485,35 +530,47 @@ void border_distances(float2 texf, int2 size, uint own_id, uint selected, float 
     // constant, which is much cheaper than loading all nine and evaluating the spline.
     float own[9];
     float sel[9];
+    float state[9];
     [unroll] for (int k = 0; k < 9; ++k) {
         own[k] = 0.0;
         sel[k] = 0.0;
+        state[k] = 0.0;
     }
     float own_sum = 0.0;
     float sel_sum = 0.0;
+    float state_sum = 0.0;
     [unroll] for (int t = 0; t < 5; ++t) {
         const int i = t < 4 ? (t & 1) * 2 : 1;
         const int j = t < 4 ? (t >> 1) * 2 : 1;
         const uint id = province_at(int2(floor((node + float2(i - 1, j - 1) + 0.5) * stride)), size);
-        own[j * 3 + i] = (id == own_id || id == 0) ? 1.0 : 0.0;
+        const uint group = states ? backdrop_group(id) : 0;
+        own[j * 3 + i] = (id == 0 || border_area(id, group) == own_area) ? 1.0 : 0.0;
         sel[j * 3 + i] = (selected != 0 && id == selected) ? 1.0 : 0.0;
+        state[j * 3 + i] = (id == 0 || group == own_group) ? 1.0 : 0.0;
         own_sum += own[j * 3 + i];
         sel_sum += sel[j * 3 + i];
+        state_sum += state[j * 3 + i];
     }
     if (own_sum > 4.5 && (sel_sum < 0.5 || sel_sum > 4.5)) {
         own_distance = kFarFromBorder;
         selected_distance = sel_sum > 4.5 ? kFarFromBorder : -kFarFromBorder;
+        state_distance = kFarFromBorder;
         return;
     }
     [unroll] for (int e = 0; e < 4; ++e) {
         const int i = e < 2 ? e * 2 : 1;
         const int j = e < 2 ? 1 : (e - 2) * 2;
         const uint id = province_at(int2(floor((node + float2(i - 1, j - 1) + 0.5) * stride)), size);
-        own[j * 3 + i] = (id == own_id || id == 0) ? 1.0 : 0.0;
+        const uint group = states ? backdrop_group(id) : 0;
+        own[j * 3 + i] = (id == 0 || border_area(id, group) == own_area) ? 1.0 : 0.0;
         sel[j * 3 + i] = (selected != 0 && id == selected) ? 1.0 : 0.0;
+        state[j * 3 + i] = (id == 0 || group == own_group) ? 1.0 : 0.0;
+        state_sum += state[j * 3 + i];
     }
     own_distance = distance_to_edge(own, wx, dwx, wy, dwy, stride, dtex_dx, dtex_dy);
     selected_distance = distance_to_edge(sel, wx, dwx, wy, dwy, stride, dtex_dx, dtex_dy);
+    // The state field only changes where two states meet; elsewhere it is constant (no spline needed).
+    state_distance = state_sum > 8.5 ? kFarFromBorder : distance_to_edge(state, wx, dwx, wy, dwy, stride, dtex_dx, dtex_dy);
 }
 
 // "Over" compositing of a colour with coverage onto a layer (rgb + coverage, not premultiplied).
@@ -529,10 +586,16 @@ float4 layer_over(float4 dst, float3 rgb, float coverage) {
 // border, which is why the field of the selected province is used rather than the pixel's own (half of the
 // contour lies on the neighbour's side). `inner` is the same distance from a coarser grid, which can see
 // far enough inside for the inner line.
-float4 border_overlay(float own_distance, float selected_distance, float inner_distance, bool has_selection,
-                      float scale) {
+// A state border (E5-A15: the game's country against a background polity, or two background polities) is the
+// same ink, wider (2 px) and darker, and stays strong when zoomed out.
+float4 border_overlay(float own_distance, float selected_distance, float inner_distance, float state_distance,
+                      bool has_selection, float scale) {
     float4 layer = float4(0.141, 0.180, 0.161,
                           lerp(0.56, 0.36, eye_zoom.w) * saturate(0.5 * scale + 0.5 - abs(own_distance)));
+    if (state_distance < kFarFromBorder) {
+        layer = layer_over(layer, float3(0.141, 0.180, 0.161),
+                           lerp(0.85, 0.70, eye_zoom.w) * saturate(1.0 * scale + 0.5 - abs(state_distance)));
+    }
     if (has_selection) {
         layer = layer_over(layer, float3(0.212, 0.345, 0.278), 0.12 * saturate(selected_distance + 0.5));
         layer = layer_over(layer, float3(0.933, 0.898, 0.824),
@@ -771,9 +834,11 @@ float4 ps_main(VsOut input) : SV_Target {
     const uint prov = provinces.Load(int3(texel, 0));
     const uint hovered = (uint)(select_info.x + 0.5);
     const uint selected = (uint)(select_info.y + 0.5);
+    const uint group = backdrop_group(prov);
+    color = backdrop_fade(color, group);
     if (select_info.z > 0.5 && prov != 0) {
         const float strength = lerp(0.35, 0.78, eye_zoom.w);
-        color = lerp(color, palette_color(prov), strength);
+        color = lerp(color, political_color(prov, group), strength);
     }
 
     // Lighting: warm sun with relief shadows plus a sky/ground ambient.
@@ -808,16 +873,20 @@ float4 ps_main(VsOut input) : SV_Target {
         const bool has_selection = selected != 0;
         float own_distance;
         float selected_distance;
-        border_distances(texf, size, prov, selected, stride, dtex_dx, dtex_dy, own_distance, selected_distance);
+        float state_distance;
+        border_distances(texf, size, prov, selected, stride, dtex_dx, dtex_dy, own_distance, selected_distance,
+                         state_distance);
         float inner_distance = selected_distance;
         if (has_selection && prov == selected) {
             // Coarser grid (about 3 px per cell) for the inner line, which lies deeper than the fine one sees.
             float ignored;
+            float ignored_state;
             border_distances(texf, size, prov, selected, ceil(max(stride, 3.0 * scale * footprint)), dtex_dx, dtex_dy,
-                             ignored, inner_distance);
+                             ignored, inner_distance, ignored_state);
         }
         return finish(color, input.world, input.pos.xy,
-                      border_overlay(own_distance, selected_distance, inner_distance, has_selection, scale));
+                      border_overlay(own_distance, selected_distance, inner_distance, state_distance, has_selection,
+                                     scale));
     }
 
     // Province borders with constant width in screen pixels: the sample offset follows the texel footprint.
@@ -832,8 +901,9 @@ float4 ps_main(VsOut input) : SV_Target {
         ids[3] = province_at(texel - int2(0, o), size);
         bool border = false;
         bool selected_border = false;
+        const uint area = border_area(prov, group);
         [unroll] for (int i = 0; i < 4; ++i) {
-            const bool other = ids[i] != 0 && ids[i] != prov;
+            const bool other = ids[i] != 0 && border_area(ids[i], backdrop_group(ids[i])) != area;
             border = border || other;
             selected_border = selected_border || (other && (ids[i] == selected || prov == selected));
         }
@@ -1115,11 +1185,14 @@ TreeOut vs_tree(TreeVertexIn v, uint instance : SV_InstanceID) {
         snow = 0.7 * style_info.x;
     }
     albedo *= 0.85 + 0.3 * frac(t.seed * 13.7);
-    // Political tint of the province the tree stands in, as on the ground under it.
-    if (select_info.z > 0.5) {
+    // Political tint of the province the tree stands in, as on the ground under it (and the fade of the
+    // background polities, E5-A15).
+    if (select_info.z > 0.5 || backdrop_info.x > 0.5) {
         const uint prov = provinces.Load(int3(clamp(int2(t.base.xy), int2(0, 0), int2(map_info.xy) - 1), 0));
-        if (prov != 0) {
-            albedo = lerp(albedo, palette_color(prov), lerp(0.35, 0.78, eye_zoom.w));
+        const uint group = backdrop_group(prov);
+        albedo = backdrop_fade(albedo, group);
+        if (prov != 0 && select_info.z > 0.5) {
+            albedo = lerp(albedo, political_color(prov, group), lerp(0.35, 0.78, eye_zoom.w));
         }
     }
 

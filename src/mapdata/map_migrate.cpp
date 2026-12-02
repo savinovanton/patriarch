@@ -144,8 +144,18 @@ Result<void, Error> write_map_set(const std::filesystem::path& directory,
     return write_provinces_file(directory / kProvincesFileName, layers.provinces, options);
 }
 
-Result<MapData, Error> load_map(const std::filesystem::path& path, const ProvinceReadOptions& options) {
-    using R = Result<MapData, Error>;
+namespace {
+
+/// The files of a map: a PMD1 file on its own, or the two files of a PMD2 set.
+struct MapFiles {
+    bool pmd1 = false;
+    std::filesystem::path physical;   ///< PMD1: the file itself.
+    std::filesystem::path provinces;  ///< Empty for PMD1.
+};
+
+/// Detects the format by the first bytes of `path` and finds the other file of a PMD2 set.
+Result<MapFiles, Error> map_files(const std::filesystem::path& path) {
+    using R = Result<MapFiles, Error>;
     // magic (4) | u16 minor | u16 kind: all that is needed to choose the path.
     std::array<std::uint8_t, 8> head{};
     std::size_t got = 0;
@@ -162,8 +172,11 @@ Result<MapData, Error> load_map(const std::filesystem::path& path, const Provinc
                head[1] == static_cast<std::uint8_t>(m[1]) && head[2] == static_cast<std::uint8_t>(m[2]) &&
                head[3] == static_cast<std::uint8_t>(m[3]);
     };
+    MapFiles files;
     if (is_magic("PMD1")) {
-        return read_map_file(path);
+        files.pmd1 = true;
+        files.physical = path;
+        return R::ok(std::move(files));
     }
     if (!is_magic("PMD2") || got < head.size()) {
         return R::err(
@@ -171,27 +184,60 @@ Result<MapData, Error> load_map(const std::filesystem::path& path, const Provinc
     }
     const auto kind = static_cast<std::uint16_t>(head[6] | (head[7] << 8U));
     const std::filesystem::path dir = path.parent_path();
-    std::filesystem::path physical;
-    std::filesystem::path provinces;
     if (kind == static_cast<std::uint16_t>(Pmd2Kind::physical)) {
-        physical = path;
-        provinces = dir / kProvincesFileName;
+        files.physical = path;
+        files.provinces = dir / kProvincesFileName;
     } else if (kind == static_cast<std::uint16_t>(Pmd2Kind::provinces)) {
-        physical = dir / kPhysicalFileName;
-        provinces = path;
+        files.physical = dir / kPhysicalFileName;
+        files.provinces = path;
     } else {
         return R::err(codec::make_error(migrate_error::kUnsupportedKind,
                                         "a PMD2 file of kind " + std::to_string(kind) +
                                             " is not a map layer: " + path.string()));
     }
-    for (const std::filesystem::path* file : {&physical, &provinces}) {
+    for (const std::filesystem::path* file : {&files.physical, &files.provinces}) {
         std::error_code ec;
         if (!std::filesystem::is_regular_file(*file, ec)) {
             return R::err(codec::make_error(migrate_error::kMissingSibling,
                                             "the map set needs " + file->string() + " next to the file"));
         }
     }
-    return load_map_set(physical, provinces, options);
+    return R::ok(std::move(files));
+}
+
+}  // namespace
+
+Result<MapData, Error> load_map(const std::filesystem::path& path, const ProvinceReadOptions& options) {
+    using R = Result<MapData, Error>;
+    auto files = map_files(path);
+    if (!files) {
+        return R::err(files.error());
+    }
+    if (files.value().pmd1) {
+        return read_map_file(path);
+    }
+    return load_map_set(files.value().physical, files.value().provinces, options);
+}
+
+Result<std::vector<std::string>, Error> load_map_province_keys(const std::filesystem::path& path) {
+    using R = Result<std::vector<std::string>, Error>;
+    auto files = map_files(path);
+    if (!files) {
+        return R::err(files.error());
+    }
+    std::vector<std::string> keys;
+    if (files.value().pmd1) {
+        return R::ok(std::move(keys));
+    }
+    auto table = load_province_table(files.value().provinces);
+    if (!table) {
+        return R::err(table.error());
+    }
+    keys.reserve(table.value().entries.size());
+    for (const ProvinceEntry& entry : table.value().entries) {
+        keys.push_back(entry.key);
+    }
+    return R::ok(std::move(keys));
 }
 
 }  // namespace pat::mapdata

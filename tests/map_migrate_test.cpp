@@ -300,6 +300,9 @@ TEST_CASE("PMD1: v1_tiny.pmd is read unchanged, load_map takes the old path") {
     CHECK(map.province_list.size() == 8);
     CHECK(validate_map(map).has_value());
 
+    auto pmd1_keys = load_map_province_keys(file);
+    REQUIRE(pmd1_keys.has_value());
+    CHECK(pmd1_keys.value().empty());  // PMD1 has no province keys
     auto detected = load_map(file);
     REQUIRE_MESSAGE(detected.has_value(), error_text(detected));
     CHECK(detected.value() == map);
@@ -436,6 +439,13 @@ TEST_CASE("migration: PMD1 -> PMD2 -> MapData is bit for bit the original") {
             auto from_file = load_map(set_dir / name, {true, 1});
             REQUIRE_MESSAGE(from_file.has_value(), error_text(from_file));
             CHECK(from_file.value() == original);
+            // The keys of PTBL in id order, from either file of the set (E5-A15).
+            auto keys = load_map_province_keys(set_dir / name);
+            REQUIRE_MESSAGE(keys.has_value(), error_text(keys));
+            REQUIRE(keys.value().size() == m.provinces.entries.size());
+            for (std::size_t i = 0; i < keys.value().size(); ++i) {
+                CHECK(keys.value()[i] == m.provinces.entries[i].key);
+            }
         }
         ++index;
     }

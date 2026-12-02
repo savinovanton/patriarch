@@ -195,6 +195,14 @@ public:
     /// entries unchanged. The new colours show immediately if `mode` is the current one.
     virtual void set_palette(MapMode mode, std::span<const std::uint32_t> colors) = 0;
 
+    /// Background polities (E5-A15, ADR-0004 section 4): `colors[id]` is RGBA8 per province (red in the
+    /// lowest byte, index 0 unused). Alpha 0 is a province of the game (the default); alpha k > 0 makes the
+    /// province part of background polity k with the colour rgb: every map mode fades it, the political modes
+    /// tint it with that colour muted, and the borders run around the whole polity (a state border, none
+    /// between its provinces). The caller keeps such provinces out of hover and selection. Shorter spans
+    /// leave the rest 0.
+    virtual void set_backdrop(std::span<const std::uint32_t> colors) { (void)colors; }
+
     virtual void draw(const MapFrame& frame) = 0;
 
     [[nodiscard]] virtual const TerrainGeometry& geometry() const = 0;

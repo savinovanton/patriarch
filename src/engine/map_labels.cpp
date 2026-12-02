@@ -216,6 +216,42 @@ MapLabelSet make_province_labels(const mapdata::MapData& map,
     return set;
 }
 
+MapLabelSet make_region_labels(const mapdata::MapData& map,
+                               const HeightfieldPicker& picker,
+                               const SdfAtlas& atlas,
+                               std::span<const std::uint16_t> region_of,
+                               std::span<const std::string> names) {
+    MapLabelSet set;
+    std::vector<double> area(names.size(), 0.0);
+    std::vector<const mapdata::Province*> largest(names.size(), nullptr);
+    for (const mapdata::Province& p : map.province_list) {
+        const std::size_t g = p.id < region_of.size() ? region_of[p.id] : 0U;
+        if (g == 0 || g >= names.size()) {
+            continue;
+        }
+        area[g] += p.area_px;
+        if (largest[g] == nullptr || p.area_px > largest[g]->area_px) {
+            largest[g] = &p;
+        }
+    }
+    for (std::size_t g = 1; g < names.size(); ++g) {
+        if (largest[g] == nullptr || names[g].empty()) {
+            continue;
+        }
+        const Anchor anchor = anchor_pixel(map, *largest[g]);
+        MapLabel label;
+        label.id = static_cast<std::uint32_t>(200000 + g);
+        label.kind = LabelKind::Region;
+        label.text = to_upper(utf8_to_utf32(names[g]));
+        label.anchor = {anchor.x, anchor.y, picker.height_at(anchor.x, anchor.y) + 2.0f};
+        label.world_extent = static_cast<float>(std::sqrt(area[g]));
+        label.width_per_px = measure_text(atlas, label.text, 1.0f);
+        set.labels.push_back(std::move(label));
+        ++set.region_labels;
+    }
+    return set;
+}
+
 core::Result<std::unique_ptr<MapLabelRenderer>>
 MapLabelRenderer::create(IRenderer& renderer, SdfAtlas atlas, MapLabelSet labels) {
     using R = core::Result<std::unique_ptr<MapLabelRenderer>>;
