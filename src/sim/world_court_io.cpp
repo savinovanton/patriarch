@@ -47,6 +47,10 @@
 namespace pat::sim {
 namespace {
 
+using detail::read_date;
+using detail::read_i16;
+using detail::write_i16;
+
 constexpr std::size_t kOfficeRowBytes = 4 + 1 + 4 + 4 + 4 + 4 + 4 + 1;
 constexpr std::size_t kDisgraceRowBytes = 4 + 4 + 1;
 constexpr std::size_t kVacancyRowBytes = 4 + 1 + 4 + 4 + 4 + 1 + 4 + 1;
@@ -65,11 +69,6 @@ static_assert(kServantRowBytes == 24, "court-model.md section 4.7: 24 bytes per 
 static_assert(kPortfolioRowBytes == 44, "court-model.md section 20.13: 44 bytes per portfolio");
 
 // ---- writers (file and hash) --------------------------------------------------------------------------
-
-template <class Sink>
-void write_i16(Sink& out, std::int16_t value) {
-    out.u16(static_cast<std::uint16_t>(value));
-}
 
 template <class Sink>
 void write_row(Sink& out, const court::Office& row) {
@@ -281,14 +280,6 @@ void write_influence(Sink& out, const InfluenceState& state) {
 }
 
 // ---- readers ------------------------------------------------------------------------------------------
-
-Date read_date(core::ByteReader& in) {
-    return Date::from_days(in.i32());
-}
-
-std::int16_t read_i16(core::ByteReader& in) {
-    return static_cast<std::int16_t>(in.u16());
-}
 
 bool read_row(core::ByteReader& in, court::Office& row) {
     row.id = in.u32();

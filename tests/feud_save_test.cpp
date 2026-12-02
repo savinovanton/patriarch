@@ -139,7 +139,7 @@ TEST_CASE("feud save: a world without feuds writes nothing and hashes as before"
     CHECK(loaded.value().compute_hash() == hash);
     CHECK(loaded.value().feud_rows().empty());
     CHECK(state_bytes(loaded.value()) == bytes);  // saved again: the current schema, nothing else changes
-    CHECK(World::kStateSchema == 15);
+    CHECK(World::kStateSchema >= 15);
 }
 
 TEST_CASE("feud save: a non-empty table round-trips with its hash, also through the container") {

@@ -454,6 +454,13 @@ enum class ExtPart : std::uint8_t {
     Feud = 38,            // E7-T26 for house-relations-model.md (block 38..39 of E7): section 8
     CourtPortfolio = 39,  // sections 70 and 71: portfolios and the ring of orders
     Influence = 40,       // E10-T03 for influence-model.md (block 40..41): section 10
+    Realm = 42,           // E12-T03 (numbers 42..49 are E12's, 49 reserved): section 72
+    Suspicion = 43,       // section 73
+    Throne = 44,          // section 74: claims and their support
+    Plots = 45,           // section 75: plots and their members
+    Denunciation = 46,    // section 76
+    Stance = 47,          // section 77
+    CoupLog = 48,         // section 78
 };
 inline constexpr std::size_t kExtPartCount = 64;
 
@@ -1058,7 +1065,7 @@ public:
     std::optional<std::int32_t>
     add_influence(DynastyId dynasty, std::int32_t delta_x100, InfluenceReason reason);
 
-    // ---- throne crisis tables (E12-T02, docs/dev/throne-crisis-model.md section 4; persistence: E12-T03) --
+    // ---- throne crisis tables (E12-T02, docs/dev/throne-crisis-model.md section 4; saved by E12-T03) ----
     // Storage only, dynasty mode only, and the tables only while Realm::enabled. Every writer checks
     // structure (bounds, known enumerations, sane dates, existing references, unique keys) and returns
     // false or nullopt with nothing changed when it refuses; ids come from the counters of the Realm and
@@ -1182,7 +1189,8 @@ public:
     ///  13  + sections 48..57 (E11 event tables); older files start without event state
     ///  14  + sections 64..71 (E10 court) and 10 (influence); older files start without court and influence
     ///  15  + section 8 "feud_pairs" (E7-T26); older files start without feuds
-    static constexpr std::uint32_t kStateSchema = 15;
+    ///  16  + sections 72..78 (E12 throne crisis); older files start without a crisis
+    static constexpr std::uint32_t kStateSchema = 16;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1313,6 +1321,14 @@ private:
     [[nodiscard]] const char* feud_read_section(core::ByteReader& in);
     /// Part 38; 0 without rows.
     [[nodiscard]] std::uint64_t feud_hash_part() const;
+    // Throne crisis sections 72..78 (world_crisis_io.cpp).
+    [[nodiscard]] bool crisis_section_present(std::uint16_t id) const;
+    /// Appends the non-default crisis sections 72..78 in ascending order.
+    void crisis_write_sections(std::vector<StateSection>& sections) const;
+    /// Reads raw rows of one crisis section; the caller checks the invariants after the whole load.
+    [[nodiscard]] const char* crisis_read_section(std::uint16_t id, core::ByteReader& in);
+    /// Parts 42..48 in order; default content yields zero, outside the total.
+    [[nodiscard]] std::array<std::uint64_t, 7> crisis_hash_parts() const;
     /// Appends the sections of the economy (nothing when it is off), ascending by id.
     void economy_write_sections(std::vector<StateSection>& sections) const;
     /// Reads one economy section into the tables. `closed_months` etc. come from the section 32 read
