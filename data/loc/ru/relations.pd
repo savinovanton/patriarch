@@ -1,0 +1,15 @@
+format_version = 1
+
+# Слагаемые посредничества и месячного изменения единства рода (E7-T27).
+relations.term.code_15000 = "Мощность посредничества"
+relations.term.code_15001 = "Основа"
+relations.term.code_15002 = "Дипломатия главы"
+relations.term.code_15003 = "Уважение к главе"
+relations.term.code_15004 = "Черты главы"
+relations.term.code_15005 = "Недавнее обострение"
+relations.term.code_15006 = "Глубина ссоры"
+relations.term.code_15100 = "Изменение единства за месяц"
+relations.term.code_15101 = "Движение к обычному единству"
+relations.term.code_15102 = "Охлаждение и соперничество"
+relations.term.code_15103 = "Вражда"
+relations.term.code_15104 = "Месячный предел давления"

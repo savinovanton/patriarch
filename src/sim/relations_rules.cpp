@@ -1,0 +1,161 @@
+#include "pat/sim/relations_rules.hpp"
+
+#include "pat/sim/dynasty_standing.hpp"
+#include "pat/sim/economy/breakdown.hpp"
+#include "pat/sim/world.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+
+namespace pat::sim {
+
+namespace {
+
+using core::Fixed32;
+
+// Stable slots declared by the shipped trait catalogue (data/traits/m1.pd).
+enum TraitSlot : std::uint16_t {
+    Ambitious = 1,
+    Cautious = 2,
+    Cruel = 3,
+    Merciful = 4,
+    Generous = 5,
+    Greedy = 6,
+    Devout = 7,
+    Freethinker = 8,
+    Proud = 9,
+    Lazy = 10,
+    Scholar = 11,
+    Warrior = 12,
+    Steward = 13,
+    Courtier = 14,
+    Diplomat = 15,
+};
+
+constexpr auto kClashCap = Fixed32::from_int(20);
+constexpr auto kKindredCap = Fixed32::from_int(15);
+constexpr auto kKindredPressure = Fixed32::from_ratio(3, 2);
+constexpr auto kClashStrong = Fixed32::from_int(-2);
+constexpr auto kClashMedium = Fixed32::from_ratio(-3, 2);
+constexpr auto kClashMild = Fixed32::from_int(-1);
+
+constexpr auto kindred(TraitSlot trait) noexcept {
+    return RelationTraitPair{trait, trait, kKindredPressure, kKindredPressure, kKindredCap};
+}
+
+constexpr std::array kMediationCodes{
+    relations_term::kMediationBase,
+    relations_term::kMediationDiplomacy,
+    relations_term::kMediationRespect,
+    relations_term::kMediationTraits,
+    relations_term::kMediationFreshness,
+    relations_term::kMediationDepth,
+};
+
+}  // namespace
+
+RelationsRules RelationsRules::defaults() {
+    RelationsRules rules;
+    rules.mediation.trait_bonuses = {{Cruel, -3}, {Merciful, 2}, {Proud, -2}, {Courtier, 2}, {Diplomat, 4}};
+    rules.trait_pairs = {
+        {Ambitious, Cautious, kClashStrong, kClashMedium, kClashCap},
+        {Cruel, Merciful, kClashMedium, kClashStrong, kClashCap},
+        kindred(Merciful),
+        kindred(Generous),
+        {Generous, Greedy, kClashMedium, kClashMedium, kClashCap},
+        kindred(Devout),
+        {Devout, Freethinker, kClashStrong, kClashStrong, kClashCap},
+        kindred(Freethinker),
+        {Proud, Proud, kClashStrong, kClashStrong, kClashCap},
+        {Lazy, Steward, kClashMild, kClashMedium, kClashCap},
+        kindred(Scholar),
+        kindred(Warrior),
+    };
+    return rules;
+}
+
+FeudLevel feud_level_for(Fixed32 opinion, FeudLevel current, const RelationsRules& rules) noexcept {
+    for (std::size_t index = rules.enter.size(); index > 0; --index) {
+        const auto level = static_cast<FeudLevel>(index);
+        const auto enter = rules.enter[index - 1];
+        const auto threshold = level <= current ? enter + rules.hysteresis : enter;
+        if (opinion <= threshold)
+            return level;
+    }
+    return FeudLevel::None;
+}
+
+Fixed32 mediation_power(const RelationsRules& rules,
+                        const MediationInput& input,
+                        economy::Breakdown* explain) noexcept {
+    const auto& mediation = rules.mediation;
+    std::int32_t traits = 0;
+    for (const auto& bonus : mediation.trait_bonuses) {
+        if (std::ranges::find(input.head_traits, bonus.slot) != input.head_traits.end())
+            traits += bonus.points;
+    }
+    const auto age = static_cast<std::int64_t>(input.today.days()) - input.since.days();
+    const bool fresh = input.level != FeudLevel::None && input.today != kNoDate && input.since != kNoDate &&
+                       age >= 0 && age < mediation.fresh_days;
+    const auto depth = std::max(0, static_cast<int>(input.level) - 1);
+    const auto respect = (std::clamp(input.opinion_a_to_head, -kOpinionLimit, kOpinionLimit) +
+                          std::clamp(input.opinion_b_to_head, -kOpinionLimit, kOpinionLimit)) /
+                         20;
+    const std::array terms{
+        Fixed32::from_int(mediation.base),
+        std::clamp(input.diplomacy, Fixed32{}, kSkillMax),
+        respect,
+        Fixed32::from_int(traits),
+        Fixed32::from_int(fresh ? -mediation.fresh_penalty : 0),
+        Fixed32::from_int(-mediation.depth_penalty * depth),
+    };
+
+    const auto factor = input.head_is_party ? mediation.head_party_power_permille : 1000;
+    Fixed32 subtotal;
+    if (explain != nullptr)
+        explain->begin(relations_term::kMediationPower, economy::Unit::Points, 0);
+    for (std::size_t i = 0; i < terms.size(); ++i) {
+        if (explain != nullptr) {
+            // Difference of scaled subtotals preserves additivity after fixed-point truncation.
+            explain->add_step(economy::kRootNode,
+                              kMediationCodes[i],
+                              subtotal.mul_permille(factor).raw(),
+                              (subtotal + terms[i]).mul_permille(factor).raw());
+        }
+        subtotal += terms[i];
+    }
+    const auto power = subtotal.mul_permille(factor);
+    if (explain != nullptr)
+        explain->set_total(power.raw());
+    return power;
+}
+
+Fixed32 mediation_delta(const RelationsRules& rules, Fixed32 power) noexcept {
+    return std::clamp(power / 2,
+                      Fixed32::from_int(rules.mediation.mediate_min),
+                      Fixed32::from_int(rules.mediation.mediate_max));
+}
+
+Fixed32 relation_unity_pressure(const RelationsRules& rules,
+                                const RelationUnityPairs& pairs,
+                                Fixed32 current_unity,
+                                economy::Breakdown* explain) noexcept {
+    const auto& unity = rules.unity_per_month;
+    const auto tension = static_cast<std::int64_t>(pairs.cooling) * unity.cooling.raw() +
+                         static_cast<std::int64_t>(pairs.rivalry) * unity.rivalry.raw();
+    const auto feud = static_cast<std::int64_t>(pairs.feud) * unity.feud.raw() +
+                      static_cast<std::int64_t>(pairs.mutual_feud) * unity.feud_mutual.raw();
+    const auto pressure = std::min<std::int64_t>(tension + feud, unity.cap.raw());
+    if (explain != nullptr) {
+        const auto drift = monthly_unity_drift(current_unity).raw();
+        explain->begin(relations_term::kUnity, economy::Unit::Points, drift - pressure);
+        explain->add_term(economy::kRootNode, relations_term::kUnityDrift, drift);
+        explain->add_term(economy::kRootNode, relations_term::kUnityTension, -tension);
+        explain->add_term(economy::kRootNode, relations_term::kUnityFeud, -feud);
+        explain->add_step(economy::kRootNode, relations_term::kUnityCap, -tension - feud, -pressure);
+    }
+    return Fixed32::from_raw(static_cast<std::int32_t>(-pressure));
+}
+
+}  // namespace pat::sim

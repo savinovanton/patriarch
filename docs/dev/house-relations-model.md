@@ -241,7 +241,7 @@ enum class FeudLevel : u8 { None = 0, Cooling = 1, Rivalry = 2, Feud = 3 };
 
 ### 6.2 Единство
 
-Система `dynasty.relations.unity` раз в месяц: по строкам таблицы суммирует давление по родам; `AdjustUnity{dynasty, −min(Σ, cap), reason = kStandingReasonHouseConflict (10)}` (только ненулевые). Дрейф E7-T14 (+1/мес к 50) остаётся: охлаждение (−0,5) его не перебивает, соперничество на одной паре снижает единство на ≈ 0,5 в месяц, вражда на одной паре — на ≈ 2 в месяц. Примирение возвращает единство `+2` разово (`reason = 11 Reconciliation`).
+Система `dynasty.relations.unity` раз в месяц: по строкам таблицы суммирует давление по родам; `AdjustUnity{dynasty, −min(Σ, cap), reason = kStandingReasonHouseConflict (10)}` (только ненулевые). В разложении единства показаны дрейф (15101), давление охлаждения и соперничества (15102), давление вражды (15103) и поправка от потолка (15104). Дрейф E7-T14 (+1/мес к 50) остаётся: охлаждение (−0,5) его не перебивает, соперничество на одной паре снижает единство на ≈ 0,5 в месяц, вражда на одной паре — на ≈ 2 в месяц. Примирение возвращает единство `+2` разово (`reason = 11 Reconciliation`).
 
 ### 6.3 Функция `cooperation`
 
@@ -422,14 +422,17 @@ relations_rules "main" {
     mediation = { base = 10 mediate_min = 3 mediate_max = 20 fresh_days = 90 fresh_penalty = 8
                   depth_penalty = 4 cooldown_days = 180 reconcile_cooldown_days = 365
                   cost_kop = 3000 reconcile_cost_kop = 8000 reconcile_floor = -10
-                  head_party_power_permille = 500 head_party_cost_permille = 1500 }
+                  head_party_power_permille = 500 head_party_cost_permille = 1500
+                  trait_bonuses = { diplomat = 4 courtier = 2 merciful = 2 cruel = -3 proud = -2 } }
     truce_months = 24
     reconcile_unity = 2
     gift = { min_kop = 1000 points_per_1000_kop = 2 max_per_gift = 10 reason_cap = 30 }
     causes = { heir_passed_over = 12 heir_rivalry_close = 3 heir_rivalry_dispute = 4 ... }
     kindred_enabled = yes
+    trait_pairs = {
+        trait_pair { a = "ambitious" b = "cautious" ab = -2.0 ba = -1.5 cap = 20 }
+    }
 }
-trait_pair { a = "ambitious" b = "cautious" ab = -2.0 ba = -1.5 cap = 20 }
 ```
 
 Хеш правил — в хеше совместимости контента (как у E8, [marriage-succession-model.md](marriage-succession-model.md) D14).
@@ -474,7 +477,7 @@ trait_pair { a = "ambitious" b = "cautious" ab = -2.0 ba = -1.5 cap = 20 }
 - **Раздел 9** `feud_meta` — резерв (если понадобятся счётчики); 10…15 — резерв E7.
 - **Часть хеша** `ExtPart` **38** `Feud` (хеш строк; пусто = 0 и вне `total`, ADR-0006 D7); 39 — резерв. Блок 38…39 — по правилу ADR-0011 §5.2 п. 3 («следующий свободный блок»); блок выдан этой спецификацией (строки в [save-format.md](save-format.md) §5 и ADR-0006 D6); E7-T26 меняет статус на «в коде» и записывает часть 38 в ADR-0006 D7 и `ExtPart`.
 - **Теги** 22…24 — таблица [save-format.md](save-format.md) §6 и `TagTable` (`static_assert` уникальности).
-- **Политика golden:** таблица пуста во всех существующих сценариях, поэтому `demo.v1`, `dynasty.v1`, `PRP1` и `kExpectedSaveBytesHash` не меняются (D15). **Закреплённые хеши `simcli_m1` меняются** ровно в двух задачах: E7-T27 (новый файл данных попадает в хеш контента) и E7-T37 (подключение систем) — обе помечены «G» и идут по одной ([README эпиков](../epics/README.md)). F1 (свёртка по модулю) меняет хеш мнений только в мирах с ≥ 4 причинами в одной записи.
+- **Политика golden:** таблица пуста во всех существующих сценариях. Golden `demo.v1`, `dynasty.v1` и форматы `PRP1`/`PSV1` прежние (D15). E7-T27 меняет хеш совместимости M1 через новый файл данных. Сами хеши состояния в `simcli_m1` закреплены до подключения систем в E7-T37. Обе задачи помечены «G» и идут по одной ([README эпиков](../epics/README.md)). F1 (свёртка по модулю) меняет хеш мнений только в мирах с ≥ 4 причинами в одной записи.
 - **Фикстуры:** `tests/data/saves/dynasty_v<N-1>.psv` (создаётся на `main` до правок), round-trip с непустой таблицей и перемирием, корпус порчи (усечения, раздутые счётчики, неупорядоченные и «пустые» строки).
 
 ## 17. Окна и борды Penpot

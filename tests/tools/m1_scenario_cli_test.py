@@ -24,6 +24,13 @@ def expect_hash(expected, *args):
     assert actual == expected, (args, expected, actual)
 
 
+def expect_stale_content(data_dir, save, replay):
+    stale_save = run("--load", save, "--days", 0, data_dir=data_dir, exit_code=4)
+    assert "content hash" in stale_save.stderr, stale_save.stderr
+    stale_replay = run("--replay", replay, data_dir=data_dir, exit_code=1)
+    assert "different scenario or M1 content" in stale_replay.stderr, stale_replay.stderr
+
+
 with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
     root = Path(directory)
     replay = root / "m1.prp"
@@ -82,7 +89,16 @@ with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
     holdings.write_text(original_holdings.replace(old_control, "control = 79", 1), encoding="utf-8")
     changed = run("--seed", seed, "--days", 0, data_dir=changed_data)
     assert changed.stdout.strip() != start_hash, changed.stdout
-    stale_save = run("--load", save, "--days", 0, data_dir=changed_data, exit_code=4)
-    assert "content hash" in stale_save.stderr, stale_save.stderr
-    stale_replay = run("--replay", replay, data_dir=changed_data, exit_code=1)
-    assert "different scenario or M1 content" in stale_replay.stderr, stale_replay.stderr
+    expect_stale_content(changed_data, save, replay)
+
+    # Relations participate in compatibility before their simulation systems are installed.
+    holdings.write_text(original_holdings, encoding="utf-8")
+    relations = changed_data / "balance" / "relations.pd"
+    original_relations = relations.read_text(encoding="utf-8")
+    original_hysteresis = "hysteresis = 8"
+    assert original_relations.count(original_hysteresis) == 1
+    relations.write_text(original_relations.replace(original_hysteresis, "hysteresis = 9"),
+                         encoding="utf-8")
+    changed = run("--seed", seed, "--days", 0, data_dir=changed_data)
+    assert changed.stdout.strip() == start_hash, changed.stdout
+    expect_stale_content(changed_data, save, replay)

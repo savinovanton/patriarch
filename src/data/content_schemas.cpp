@@ -14,6 +14,7 @@
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/marriage_schemas.hpp"
 #include "pat/data/names_schemas.hpp"
+#include "pat/data/relations_schemas.hpp"
 #include "pat/data/religion_schemas.hpp"
 #include "pat/data/scenario_schemas.hpp"
 
@@ -51,6 +52,8 @@ SchemaSet content_schemas() {
     add_ai_schemas(set);
     // E30-T04: the scenario loader selects manifest files explicitly.
     add_scenario_schemas(set);
+    // E7-T27: relation thresholds, pressure and mediation balance (data/balance/relations.pd).
+    add_relations_schemas(set);
     // E7-T40: influence balance; simulation installation follows in E7-T45.
     add_influence_schemas(set);
     return set;

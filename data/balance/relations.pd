@@ -1,0 +1,75 @@
+format_version = 1
+
+# Начальный баланс отношений внутри рода, docs/dev/house-relations-model.md §13.
+relations_rules "main" {
+    thresholds = { cooling = -20 rivalry = -40 feud = -65 }
+    hysteresis = 8
+    unity_per_month = { cooling = 0.5 rivalry = 1.5 feud = 3.0 feud_mutual = 4.0 cap = 6 }
+    cooperation = { rivalry_permille = 750 }
+    council = { rival_penalty = 5 rival_cap = 15 enemy_penalty = 10 enemy_cap = 30 }
+    mediation = {
+        base = 10
+        mediate_min = 3
+        mediate_max = 20
+        fresh_days = 90
+        fresh_penalty = 8
+        depth_penalty = 4
+        cooldown_days = 180
+        reconcile_cooldown_days = 365
+        cost_kop = 3000
+        reconcile_cost_kop = 8000
+        reconcile_floor = -10
+        head_party_power_permille = 500
+        head_party_cost_permille = 1500
+        trait_bonuses = { diplomat = 4 courtier = 2 merciful = 2 cruel = -3 proud = -2 }
+    }
+    truce_months = 24
+    reconcile_unity = 2
+    gift = { min_kop = 1000 points_per_1000_kop = 2 max_per_gift = 10 reason_cap = 30 }
+    causes = {
+        heir_passed_over = 12
+        heir_passed_over_cap = 30
+        heir_rivalry_close = 3
+        heir_rivalry_close_cap = 30
+        heir_rivalry_dispute = 4
+        heir_rivalry_dispute_cap = 40
+        office_passed_over = 8
+        office_passed_over_head = 4
+        office_passed_over_cap = 24
+        favouritism_head = 5
+        favouritism_member = 2
+        favouritism_head_cap = 20
+        favouritism_member_cap = 8
+        favouritism_max_members = 4
+        favouritism_full_gift_kop = 10000
+        favouritism_small_gift_permille = 500
+        unwanted_match_per_sign = 4
+        unwanted_match_cap = 16
+        defied_head = 25
+        defied_head_cap = 40
+        shamed_house_head = 8
+        shamed_house_member = 3
+        shamed_house_cap = 24
+        shamed_house_max_members = 4
+        compensated_head = 10
+        compensated_enemy = 5
+        compensated_cap = 15
+        event_grievance_cap = 40
+        event_amends_cap = 40
+    }
+    kindred_enabled = yes
+    trait_pairs = {
+        trait_pair { a = "ambitious" b = "cautious" ab = -2 ba = -1.5 cap = 20 }
+        trait_pair { a = "merciful" b = "cruel" ab = -2 ba = -1.5 cap = 20 }
+        trait_pair { a = "proud" b = "proud" ab = -2 ba = -2 cap = 20 }
+        trait_pair { a = "generous" b = "greedy" ab = -1.5 ba = -1.5 cap = 20 }
+        trait_pair { a = "devout" b = "freethinker" ab = -2 ba = -2 cap = 20 }
+        trait_pair { a = "steward" b = "lazy" ab = -1.5 ba = -1 cap = 20 }
+        trait_pair { a = "devout" b = "devout" ab = 1.5 ba = 1.5 cap = 15 }
+        trait_pair { a = "merciful" b = "merciful" ab = 1.5 ba = 1.5 cap = 15 }
+        trait_pair { a = "generous" b = "generous" ab = 1.5 ba = 1.5 cap = 15 }
+        trait_pair { a = "scholar" b = "scholar" ab = 1.5 ba = 1.5 cap = 15 }
+        trait_pair { a = "warrior" b = "warrior" ab = 1.5 ba = 1.5 cap = 15 }
+        trait_pair { a = "freethinker" b = "freethinker" ab = 1.5 ba = 1.5 cap = 15 }
+    }
+}

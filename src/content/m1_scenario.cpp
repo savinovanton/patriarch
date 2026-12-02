@@ -6,6 +6,7 @@
 #include "pat/content/m1_content.hpp"
 #include "pat/content/m1_economy_content.hpp"
 #include "pat/content/province_bindings.hpp"
+#include "pat/content/relations_content.hpp"
 #include "pat/content/traits_content.hpp"
 #include "pat/core/hash_stream.hpp"
 #include "pat/data/ai_schemas.hpp"
@@ -19,6 +20,7 @@
 #include "pat/data/graph_schemas.hpp"
 #include "pat/data/influence_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
+#include "pat/data/relations_schemas.hpp"
 #include "pat/data/religion_schemas.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_validate.hpp"
@@ -102,6 +104,11 @@ DefinitionsResult load_m1_definitions(const data::ContentSource& source, const m
     auto traits = build_trait_catalog(loaded.registry);
     if (!traits) {
         return fail_definition(format_errors(traits.error()));
+    }
+    if (const auto* table = loaded.registry.table(data::kRelationsRulesKind); table && !table->empty()) {
+        const auto relations = build_relations_rules(loaded.registry);
+        if (!relations)
+            return fail_definition(format_errors(relations.error()));
     }
     auto bindings = bind_pmd1_provinces(loaded.registry, map);
     if (!bindings) {
@@ -237,6 +244,7 @@ load_m1_scenario(const std::filesystem::path& root, const mapdata::MapData& map,
     excluded_kinds.insert(excluded_kinds.end(), data::kDiplomacyKinds.begin(), data::kDiplomacyKinds.end());
     // Religion has its own ReligionRules::hash() (key 27) until E31-T17 installs its systems.
     excluded_kinds.insert(excluded_kinds.end(), data::kReligionKinds.begin(), data::kReligionKinds.end());
+    // Relations balance already participates in compatibility (E7-T27, house-relations-model.md section 16).
     const std::uint64_t content_hash = definitions.registry.content_hash_excluding(excluded_kinds);
     world.set_economy_rules_hash(content_hash);
 

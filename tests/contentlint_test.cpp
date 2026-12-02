@@ -364,6 +364,24 @@ TEST_CASE("contentlint: influence rules report invalid assembled balance") {
     }));
 }
 
+TEST_CASE("contentlint: relations rules report invalid assembled balance") {
+    auto root = pat::court_fixture::shipped_source();
+    const std::string path = "balance/relations.pd";
+    auto balance = pat::court_fixture::shipped_text(path);
+    pat::court_fixture::replace_once(balance, "mediate_min = 3", "mediate_min = 21");
+    const auto pos = pat::court_fixture::position_after(balance, "mediation = {", "mediate_min");
+    root.add(path, std::move(balance));
+    Options options = plain_options();
+    options.run_rules = true;
+    const auto report = lint_memory(root, options);
+    const auto file = root.name() + "/" + path;
+    CHECK(std::ranges::any_of(report.findings, [&](const Finding& finding) {
+        return finding.code == "PD115" && finding.file == file && finding.line == pos.line &&
+               finding.column == pos.column &&
+               finding.message == "minimum mediation delta must not exceed maximum";
+    }));
+}
+
 TEST_CASE("contentlint: the real data/ is clean with --strict") {
     // Every ui.* key is read by the UI (docs/dev/localization.md), so nothing is exempt from the
     // unused-key check; cross-object rules for the economy, demography and M1 definitions run too.

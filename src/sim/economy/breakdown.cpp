@@ -1,6 +1,7 @@
 #include "pat/sim/economy/breakdown.hpp"
 
 #include "pat/sim/influence_rules.hpp"
+#include "pat/sim/relations_rules.hpp"
 
 #include <algorithm>
 
@@ -115,6 +116,19 @@ constexpr std::array kTermKeys{
     TermKey{term::kUnrestEvents, "economy.unrest.events"},
     TermKey{term::kUnrestLimit, "economy.unrest.limit"},
     TermKey{term::kUnrestTarget, "economy.unrest.target"},
+
+    TermKey{relations_term::kMediationPower, "relations.term.code_15000"},
+    TermKey{relations_term::kMediationBase, "relations.term.code_15001"},
+    TermKey{relations_term::kMediationDiplomacy, "relations.term.code_15002"},
+    TermKey{relations_term::kMediationRespect, "relations.term.code_15003"},
+    TermKey{relations_term::kMediationTraits, "relations.term.code_15004"},
+    TermKey{relations_term::kMediationFreshness, "relations.term.code_15005"},
+    TermKey{relations_term::kMediationDepth, "relations.term.code_15006"},
+    TermKey{relations_term::kUnity, "relations.term.code_15100"},
+    TermKey{relations_term::kUnityDrift, "relations.term.code_15101"},
+    TermKey{relations_term::kUnityTension, "relations.term.code_15102"},
+    TermKey{relations_term::kUnityFeud, "relations.term.code_15103"},
+    TermKey{relations_term::kUnityCap, "relations.term.code_15104"},
 
     TermKey{influence_term::kIncome, "influence.term.code_15300"},
     TermKey{influence_term::kHouse, "influence.term.code_15301"},
