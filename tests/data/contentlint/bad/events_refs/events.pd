@@ -1,0 +1,9 @@
+format_version = 1
+event "lint.reference" {
+    scope = character
+    type = hidden
+    category = general
+    review = reviewed
+    on = monthly_pulse
+    immediate { add_trait = missing_trait }
+}

@@ -1,0 +1,4 @@
+format_version = 1
+evt.lint.options.title = "One choice"
+evt.lint.options.desc = "A modal event needs an explicit single_option marker."
+evt.lint.options.opt.ok = "Continue"

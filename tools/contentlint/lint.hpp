@@ -60,6 +60,8 @@ struct Options {
     std::vector<std::string> fallback;
     /// Warnings become errors.
     bool strict = false;
+    /// Reject event text drafts (Q11.1).
+    bool release = false;
     /// Run cross-object validation. Off for a mod linted alone.
     bool run_rules = true;
     /// Report localisation keys nobody references.
