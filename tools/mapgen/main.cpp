@@ -15,6 +15,9 @@
 // --vegetation-preview FILE.png draws them (conifer dark green, birch light green, farmland ochre,
 // bog blue-grey) for any loaded or written map that has them.
 //
+// --preview-crop X0 Y0 X1 Y1 limits --preview to that pixel rectangle of the map (x1, y1 exclusive),
+// drawn at full resolution up to 2048 px wide: a close view of one region (Geo-19 snapshots).
+//
 // With --out or --info, `--export-graph graph.pd --metres-per-px N [--graph-id m1]` also writes the
 // province graph for the simulation (E16-T04, docs/dev/army-model.md section 5). The M1 graph:
 //   mapgen --out m1.pmd --width 256 --height 128 --seed 7 --provinces 20 --threads 1
@@ -67,6 +70,7 @@ struct Options {
     std::string zones;
     int zstd_level = 3;
     std::string preview;
+    std::uint32_t crop[4] = {0, 0, 0, 0};  // --preview-crop x0 y0 x1 y1; x1 == 0: the whole map
     std::string export_graph;
     std::string graph_id = "m1";
     std::uint32_t metres_per_px = 0;
@@ -125,6 +129,15 @@ bool parse(int argc, char** argv, Options& o) {
             o.zstd_level = static_cast<int>(level);
         } else if (a == "--preview" && (v = next()) != nullptr) {
             o.preview = v;
+        } else if (a == "--preview-crop") {
+            for (std::uint32_t& c : o.crop) {
+                if ((v = next()) == nullptr || !parse_number(v, c)) {
+                    return false;
+                }
+            }
+            if (o.crop[2] <= o.crop[0] || o.crop[3] <= o.crop[1]) {
+                return false;
+            }
         } else if (a == "--width" && (v = next()) != nullptr) {
             if (!parse_number(v, o.gen.width)) {
                 return false;
@@ -186,6 +199,7 @@ void usage() {
         "usage: mapgen --out FILE [--width N --height N --seed N --provinces N --threads N]\n"
         "              [--preview FILE.png] [--no-validate]\n"
         "       mapgen --info FILE [--preview FILE.png]\n"
+        "       (with --preview) [--preview-crop X0 Y0 X1 Y1]\n"
         "       (--out / --info) --export-graph GRAPH.pd --metres-per-px N [--graph-id ID]\n"
         "       mapgen --migrate IN.pmd OUTDIR\n"
         "       mapgen --import STAGE1DIR OUTDIR [--provinces N --seed N --threads N --zstd-level N]\n"
@@ -335,11 +349,20 @@ Rgb material_color(Material m) {
 }
 
 /// Writes a shaded preview: terrain materials with a hill-shade, province borders drawn on top.
-bool write_preview(const MapData& map, const std::string& path) {
-    const std::uint32_t pw = std::min<std::uint32_t>(map.width, 2048);
-    const std::uint32_t ph = std::max<std::uint32_t>(
-        1, static_cast<std::uint32_t>(static_cast<std::uint64_t>(map.height) * pw / map.width));
-    const double step = static_cast<double>(map.width) / pw;
+/// `crop` (x0, y0, x1, y1; x1 == 0 for the whole map) limits it to a rectangle of the map.
+bool write_preview(const MapData& map, const std::string& path, const std::uint32_t (&crop)[4]) {
+    const bool cropped = crop[2] != 0;
+    const std::uint32_t x0 = cropped ? std::min(crop[0], map.width - 1U) : 0U;
+    const std::uint32_t y0 = cropped ? std::min(crop[1], map.height - 1U) : 0U;
+    const std::uint32_t cw = (cropped ? std::min(crop[2], map.width) : map.width) - x0;
+    const std::uint32_t ch = (cropped ? std::min(crop[3], map.height) : map.height) - y0;
+    if (cw == 0 || ch == 0) {
+        return false;
+    }
+    const std::uint32_t pw = std::min<std::uint32_t>(cw, 2048);
+    const std::uint32_t ph =
+        std::max<std::uint32_t>(1, static_cast<std::uint32_t>(static_cast<std::uint64_t>(ch) * pw / cw));
+    const double step = static_cast<double>(cw) / pw;
     std::vector<std::uint8_t> rgb(static_cast<std::size_t>(pw) * ph * 3);
 
     const auto sample = [&](std::int64_t x, std::int64_t y) {
@@ -351,8 +374,8 @@ bool write_preview(const MapData& map, const std::string& path) {
 
     for (std::uint32_t py = 0; py < ph; ++py) {
         for (std::uint32_t px = 0; px < pw; ++px) {
-            const auto sx = static_cast<std::int64_t>((px + 0.5) * step);
-            const auto sy = static_cast<std::int64_t>((py + 0.5) * step);
+            const auto sx = static_cast<std::int64_t>(x0 + (px + 0.5) * step);
+            const auto sy = static_cast<std::int64_t>(y0 + (py + 0.5) * step);
             const std::size_t i = sample(sx, sy);
             const auto istep = static_cast<std::int64_t>(std::max(1.0, step));
             const double dzdx = (static_cast<double>(map.heights[sample(sx + istep, sy)]) -
@@ -645,7 +668,7 @@ int import_geodata(const Options& opt) {
         return code;
     }
     if (!opt.preview.empty()) {
-        if (!write_preview(back.value(), opt.preview)) {
+        if (!write_preview(back.value(), opt.preview, opt.crop)) {
             std::fprintf(stderr, "error: cannot write preview %s\n", opt.preview.c_str());
             return 1;
         }
@@ -770,7 +793,7 @@ int main(int argc, char** argv) {
         std::printf("validation   : OK (%.2f s)\n", seconds_since(t));
     }
     if (!opt.preview.empty()) {
-        if (!write_preview(map, opt.preview)) {
+        if (!write_preview(map, opt.preview, opt.crop)) {
             std::fprintf(stderr, "error: cannot write preview %s\n", opt.preview.c_str());
             return 1;
         }
