@@ -28,6 +28,7 @@
 #include "pat/mapdata/map_format.hpp"
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/rivers.hpp"
+#include "pat/mapdata/vegetation.hpp"
 #include "pat/game/credits_view.hpp"
 #include "pat/game/hud_view.hpp"
 #include "pat/game/map_overview.hpp"
@@ -137,7 +138,7 @@ struct Options {
     pat::engine::MapLighting golden_light;  // the golden hour preset with the explicit --sun/--shadows/--haze applied
     int lighting_mode = 0;                  // 0 = by style (golden with the winter look), 1 = default, 2 = golden hour
     bool sun_set = false, shadows_set = false, haze_set = false;  // explicit flags win over the golden-hour preset
-    pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style off|winter|auto  --grade X  --vignette X  --borders on|off  --painterly on|off|X  --wind DEG  --farmland on|off|X  --rivers on|off|X
+    pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style off|winter|auto  --grade X  --vignette X  --borders on|off  --painterly on|off|X  --wind DEG  --farmland on|off|X  --rivers on|off|X  --forest on|off|X  --forest-range X
     bool season_follows_date = true;  // palette and grading follow the date (E5-A4); off with --style off
     bool date_set = false;            // --date YYYY-MM-DD / --season NAME: a fixed date instead of the simulation's
     pat::sim::Date date_override;     // (screenshots; also drives the season badge and the sun's day of the year)
@@ -283,6 +284,11 @@ bool parse_options(int argc, char** argv, Options& out) {
         } else if (arg == "--farmland" && i + 1 < argc) {
             const std::string_view value = argv[++i];
             out.style.farmland = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+        } else if (arg == "--forest" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            out.style.forest = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+        } else if (arg == "--forest-range" && i + 1 < argc) {
+            out.style.forest_range = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--wind" && i + 1 < argc) {
             out.style.wind_azimuth_deg = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--select" && i + 1 < argc) {
@@ -359,7 +365,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event]\n");
             return false;
         }
@@ -618,6 +624,16 @@ int main(int argc, char** argv) {
                      rivers.size(),
                      traced ? "traced from the heights" : "map file",
                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_rivers).count());
+    }
+    // Forest (E5-A8): the vegetation layer of the map file; maps without one (procedural, PMD1, older imports)
+    // get procedural densities from their materials and heights.
+    if (map.vegetation.empty()) {
+        const auto t_vegetation = std::chrono::steady_clock::now();
+        map.vegetation = mapdata::generate_vegetation(map);
+        PAT_LOG_INFO(
+            "spike",
+            "vegetation: generated in {:.0f} ms (the map has no vegetation layer)",
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_vegetation).count());
     }
     MapViewDesc view_desc;
     view_desc.rivers = rivers;
@@ -1236,6 +1252,9 @@ int main(int argc, char** argv) {
     std::vector<double> ui_render_ms;
     std::size_t min_nodes = ~static_cast<std::size_t>(0);
     std::size_t max_nodes = 0;
+    std::size_t min_trees = ~static_cast<std::size_t>(0);  // E5-A8
+    std::size_t max_trees = 0;
+    std::size_t max_forest_tiles = 0;
     double max_mode_switch_ms = 0.0;
     std::int64_t bench_frame = 0;
 
@@ -1824,9 +1843,13 @@ int main(int argc, char** argv) {
                 const bool ok = pat::core::write_png_rgb(opt.shot_file, static_cast<std::uint32_t>(size.w),
                                                          static_cast<std::uint32_t>(size.h), rgb);
                 PAT_LOG_INFO("spike", "screenshot {}: {}", opt.shot_file, ok ? "saved" : "FAILED");
+                PAT_LOG_INFO("spike", "forest: {} tiles, {} trees", view->last_forest_tile_count(), view->last_tree_count());
                 running = false;
             }
             renderer->end_frame();
+            min_trees = std::min(min_trees, view->last_tree_count());
+            max_trees = std::max(max_trees, view->last_tree_count());
+            max_forest_tiles = std::max(max_forest_tiles, view->last_forest_tile_count());
             min_nodes = std::min(min_nodes, view->last_node_count());
             max_nodes = std::max(max_nodes, view->last_node_count());
         } else {
@@ -1942,6 +1965,8 @@ int main(int argc, char** argv) {
         }
 #endif
         std::printf("bench: terrain nodes per frame  min %zu  max %zu\n", min_nodes, max_nodes);
+        std::printf("bench: trees per frame  min %zu  max %zu  (forest tiles max %zu)\n",
+                    min_trees == ~static_cast<std::size_t>(0) ? 0 : min_trees, max_trees, max_forest_tiles);
         std::printf("bench: map mode switch (CPU) max %.3f ms\n", max_mode_switch_ms);
         if (runner) {
             std::printf("bench: simulation at speed %d: %lld ticks (days) done, %llu snapshots published\n", opt.sim_speed,

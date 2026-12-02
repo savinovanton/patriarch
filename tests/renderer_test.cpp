@@ -3,10 +3,12 @@
 
 #include "pat/core/hash_stream.hpp"
 #include "pat/engine/camera.hpp"
+#include "pat/engine/forest.hpp"
 #include "pat/engine/renderer.hpp"
 #include "pat/game/season.hpp"
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/mapdata/rivers.hpp"
+#include "pat/mapdata/vegetation.hpp"
 
 #include <doctest/doctest.h>
 
@@ -602,6 +604,59 @@ TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the f
     const auto winter = render(*with_rivers, 1.0f, 1.0f);
     CHECK(differing_pixels(winter_plain, winter) > 300);
     CHECK(total_difference(winter_plain, winter) != total_difference(plain, summer));
+}
+
+TEST_CASE("Map view: forest - trees near the camera, the forest colour further away, only with a vegetation "
+          "layer") {
+    MapFixture fx;
+    pat::mapdata::MapData wooded = fx.map;
+    wooded.vegetation = pat::mapdata::generate_vegetation(wooded);
+    auto created = fx.renderer->create_map_view(wooded, {});
+    REQUIRE(created.has_value());
+    std::unique_ptr<pat::engine::IMapView> forest = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    forest->set_mode(pat::engine::MapMode::Terrain);
+    CHECK(pat::engine::winter_style_1703().forest > 0.0f);  // the reference look has it
+    CHECK(pat::engine::MapStyle{}.forest == 0.0f);
+
+    const auto render = [&fx](pat::engine::IMapView& view, float winter, float strength) {
+        pat::engine::MapFrame f = fx.frame();
+        f.style = pat::engine::seasonal_style(winter, 0.0f);
+        f.style.farmland = 0.0f;  // the fields take the farmland density of the layer: not part of this test
+        f.style.forest = strength;
+        REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
+        view.draw(f);
+        auto px = fx.renderer->capture();
+        fx.renderer->end_frame();
+        return px;
+    };
+
+    fx.camera.set_distance(30.0f);
+    const auto plain = render(*fx.view, 0.0f, 1.0f);
+    CHECK(fx.view->last_forest_tile_count() == 0);                     // no layer, no forest
+    CHECK(differing_pixels(plain, render(*forest, 0.0f, 0.0f)) == 0);  // off: the frame is untouched
+    CHECK(forest->last_forest_tile_count() == 0);
+    const auto summer = render(*forest, 0.0f, 1.0f);
+    CHECK(forest->last_forest_tile_count() > 0);
+    CHECK(differing_pixels(summer, render(*forest, 0.0f, 1.0f)) == 0);  // the same trees in every frame
+    CHECK(differing_pixels(plain, summer) > 640U * 360U / 20U);
+    for (int i = 0; i < 4; ++i) {
+        (void)render(*forest, 0.0f, 1.0f);  // the tree count is read back a few frames late
+    }
+    CHECK(forest->last_tree_count() > 100);
+    CHECK(forest->last_tree_count() <= forest->last_forest_tile_count() * pat::engine::kMaxTreesPerTile);
+
+    // Winter: snow on the conifers, bare birches, snow between the trees.
+    const auto winter = render(*forest, 1.0f, 1.0f);
+    CHECK(total_difference(render(*fx.view, 1.0f, 1.0f), winter) > 0);
+    CHECK(total_difference(summer, winter) > total_difference(plain, summer) / 4);
+
+    // Far away no trees are drawn, but the forest is still there as a colour.
+    fx.camera.set_distance(480.0f);
+    const auto far_plain = render(*fx.view, 0.0f, 1.0f);
+    const auto far_forest = render(*forest, 0.0f, 1.0f);
+    CHECK(forest->last_forest_tile_count() == 0);
+    CHECK(differing_pixels(far_plain, far_forest) > 1000);
 }
 
 TEST_CASE("Map view: painted borders - thin ink lines, soft gold contour and fill of the selected province") {

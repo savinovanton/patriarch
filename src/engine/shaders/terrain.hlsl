@@ -27,6 +27,9 @@ cbuffer FrameConstants : register(b0) {
     float4 paint_info;    // x = painterly strength (0..1), y, z = wind direction (unit, x east, y south), w = focus distance
     float4 farm_info;     // x = farmland strips strength (0..1)
     float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801), y = rivers and ice (E5-A10)
+    float4 forest_info;   // x = forest strength (E5-A8), y = distance where the trees start to shrink away, z = where they
+                          // are gone, w = 1 when the vegetation texture is bound
+    float4 forest_uv;     // xy = texel position to vegetation uv, z = distance beyond which the simple tree models are drawn
 };
 
 cbuffer MaterialConstants : register(b1) {
@@ -40,6 +43,8 @@ Texture2D<uint> materials : register(t3);
 Texture2D<float4> palette : register(t4);
 // Water codes (#801, only bound when water_info.x is set): 0 land, 0.5 lake or inland sea, 1 sea.
 Texture2D<float> water_mask : register(t5);
+// Vegetation densities (E5-A7/A8, only bound when forest_info.w is set): r = conifer, g = birch, b = bog, a = farmland.
+Texture2D<float4> vegetation : register(t6);
 SamplerState linear_clamp : register(s0);
 
 struct VsIn {
@@ -118,11 +123,21 @@ static const float3 autumn_colors[10] = {
 };
 
 // Colour of a material through the year: the summer palette, tinted towards autumn, blended into the winter one.
+float3 season_material(uint m) {
+    const float3 summer = lerp(material_colors[m].rgb, autumn_colors[min(m, 9u)], season_info.x);
+    return lerp(summer, winter_colors[min(m, 9u)], style_info.x);
+}
+
 float3 material_at(int2 texel, int2 size) {
     texel = clamp(texel, int2(0, 0), size - 1);
     const uint m = materials.Load(int3(texel, 0)) & 15;
-    const float3 summer = lerp(material_colors[m].rgb, autumn_colors[min(m, 9u)], season_info.x);
-    return lerp(summer, winter_colors[min(m, 9u)], style_info.x);
+    // With the forest of the vegetation layer (E5-A8) the forest material is open ground: the forest is painted
+    // from the densities instead (forest_ground), so a guessed material does not leave dark forest where the
+    // land-cover data has fields.
+    if (m == 5 && forest_info.x * forest_info.w > 0.0) {
+        return lerp(season_material(m), season_material(3), forest_info.x);
+    }
+    return season_material(m);
 }
 
 float3 palette_color(uint province) {
@@ -207,14 +222,22 @@ static const float3 kFieldAutumn[3] = {float3(0.78, 0.69, 0.47), float3(0.70, 0.
 
 // `color` with the fields painted over it; `amount` = strength x nearness.
 float3 farmland(float3 color, float2 texf, int2 size, float footprint, float amount) {
-    // Plains only, blended over the texel edges like the material colour. Tested first: the same four texels
-    // the material blend has just loaded (cached), so forest, hills and steppe leave at once.
-    const float2 f = texf - 0.5;
-    const int2 b = int2(floor(f));
-    const float2 t = frac(f);
-    const float4 p = float4(material_id(b, size) == 3, material_id(b + int2(1, 0), size) == 3,
-                            material_id(b + int2(0, 1), size) == 3, material_id(b + int2(1, 1), size) == 3);
-    const float mask = smoothstep(0.35, 0.65, lerp(lerp(p.x, p.y, t.x), lerp(p.z, p.w, t.x), t.y));
+    // Where: the farmland density of the vegetation layer (A7) when the map has one, otherwise the plains,
+    // blended over the texel edges like the material colour. Tested first: the same four texels the material
+    // blend has just loaded (cached), so forest, hills and steppe leave at once.
+    float mask;
+    float villages = 0.6;  // share of the village cells with fields around them
+    if (farm_info.y > 0.5) {
+        mask = smoothstep(0.08, 0.35, vegetation.SampleLevel(linear_clamp, texf * forest_uv.xy, 0).a);
+        villages = 0.9;  // the data already says where the fields are
+    } else {
+        const float2 f = texf - 0.5;
+        const int2 b = int2(floor(f));
+        const float2 t = frac(f);
+        const float4 p = float4(material_id(b, size) == 3, material_id(b + int2(1, 0), size) == 3,
+                                material_id(b + int2(0, 1), size) == 3, material_id(b + int2(1, 1), size) == 3);
+        mask = smoothstep(0.35, 0.65, lerp(lerp(p.x, p.y, t.x), lerp(p.z, p.w, t.x), t.y));
+    }
     if (mask <= 0.0) {
         return color;
     }
@@ -224,7 +247,7 @@ float3 farmland(float3 color, float2 texf, int2 size, float footprint, float amo
     const float2 qv = texf / kVillageCell + warp * 0.35;
     const float2 village = floor(qv);
     const float hv = hash21(village + 0.37);
-    if (hv >= 0.6) {
+    if (hv >= villages) {
         return color;  // no village lands here: meadow, waste
     }
 
@@ -567,6 +590,68 @@ float lake_ice(float2 texf, float lake, float cover) {
     return lake * smoothstep(-0.01, 0.01, winter - 0.25 - 0.45 * patches + 0.3 * (1.0 - cover));
 }
 
+// Forest (E5-A8, docs/dev/map-art-direction.md section 14). Albedos before the light and the grading, like the
+// material colours: dark spruce, lighter and yellower pine, birch light green in summer, gold in autumn and bare
+// grey-violet twigs in winter; the forest floor is dark in summer and shaded snow in winter.
+static const float3 kSpruceSummer = float3(0.060, 0.115, 0.065);
+static const float3 kSpruceWinter = float3(0.080, 0.100, 0.080);
+static const float3 kPineSummer = float3(0.115, 0.165, 0.075);
+static const float3 kPineWinter = float3(0.105, 0.120, 0.085);
+static const float3 kBogPine = float3(0.20, 0.20, 0.10);
+static const float3 kBirchSummer = float3(0.26, 0.40, 0.13);
+static const float3 kBirchAutumn = float3(0.70, 0.50, 0.11);
+static const float3 kBirchWinter = float3(0.36, 0.31, 0.30);
+static const float3 kTrunk = float3(0.22, 0.16, 0.11);
+static const float3 kPineTrunk = float3(0.42, 0.27, 0.17);
+static const float3 kBirchTrunk = float3(0.80, 0.78, 0.72);
+static const float3 kTreeSnow = float3(0.86, 0.86, 0.84);
+static const float3 kFloorSummer = float3(0.12, 0.16, 0.08);
+static const float3 kFloorWinter = float3(0.64, 0.64, 0.63);
+static const float3 kBogSummer = float3(0.34, 0.36, 0.22);
+static const float3 kBogAutumn = float3(0.46, 0.37, 0.21);
+static const float3 kBogWinter = float3(0.78, 0.77, 0.72);
+
+float3 forest_floor() {
+    return lerp(kFloorSummer, kFloorWinter, style_info.x);
+}
+
+// Crowns of the conifers and of the birches through the year (winter: snow on the conifers, bare birches over snow).
+float3 conifer_crown(float pine) {
+    const float3 summer = lerp(kSpruceSummer, kPineSummer, pine);
+    const float3 winter = lerp(kSpruceWinter, kPineWinter, pine);
+    return lerp(summer, winter, style_info.x);
+}
+
+float3 birch_crown() {
+    return lerp(lerp(kBirchSummer, kBirchAutumn, season_info.x), kBirchWinter, style_info.x);
+}
+
+// 1 where the trees are drawn in full, 0 where they are gone (the forest is a colour beyond).
+float tree_visibility(float d) {
+    return saturate((forest_info.z - d) / max(forest_info.z - forest_info.y, 1.0e-3));
+}
+
+// The ground of the forest: far away the "cap" - the crowns seen from above (snow on the conifers in winter, the
+// floor showing through bare birches) - near the camera, where the trees stand as models, the floor between them.
+// Bogs are olive-brown in summer and a flat snow field in winter.
+float3 forest_ground(float3 color, float2 texf, float3 world) {
+    const float4 v = vegetation.SampleLevel(linear_clamp, texf * forest_uv.xy, 0);
+    const float amount = forest_info.x;
+    const float3 bog = lerp(lerp(kBogSummer, kBogAutumn, season_info.x), kBogWinter, style_info.x);
+    color = lerp(color, bog, saturate(v.b * 1.5) * 0.55 * amount);
+    const float trees = saturate(v.r + v.g);
+    if (trees <= 0.0) {
+        return color;
+    }
+    const float3 floor_color = forest_floor();
+    const float3 conifer = lerp(conifer_crown(0.3), kTreeSnow, 0.22 * style_info.x);
+    const float3 birch = lerp(birch_crown(), floor_color, 0.45 * style_info.x);
+    const float3 crowns = lerp(birch, conifer, v.r / max(v.r + v.g, 1.0e-4));
+    const float3 cap = lerp(floor_color, crowns, 0.8);
+    const float3 ground = lerp(cap, floor_color, tree_visibility(distance(eye_zoom.xyz, world)));
+    return lerp(color, ground, smoothstep(0.0, 0.6, trees) * amount);
+}
+
 float4 ps_main(VsOut input) : SV_Target {
     const int2 size = int2(map_info.xy);
     const float2 texf = input.uv * map_info.xy;
@@ -649,6 +734,11 @@ float4 ps_main(VsOut input) : SV_Target {
         if (amount > 0.0) {
             color = farmland(color, texf, size, footprint, amount);
         }
+    }
+
+    // Forest of the vegetation layer (E5-A8): the floor under the trees near the camera, the cap further away.
+    if (forest_info.x > 0.0 && forest_info.w > 0.5) {
+        color = forest_ground(color, texf, input.world);
     }
 
     // Albedo variation fades out with distance (it would alias), rock on steep slopes, snow on high ground.
@@ -846,6 +936,214 @@ float4 ps_river(RiverOut input) : SV_Target {
     }
     color *= flat_light(sun_shadow(float3(input.ground.xy, input.ground.z + 0.2)));
     return float4(finish(color, input.ground, input.pos.xy).rgb, alpha);
+}
+
+// Trees (E5-A8, src/engine/forest.hpp). cs_trees visits a fixed grid of candidate places in each forest tile
+// around the camera; a hash of the global candidate cell jitters the place and decides against the vegetation
+// densities whether a tree stands there and of which kind, so the forest is the same in every frame. Middling
+// densities gather into groves (a slow noise moves the threshold), bogs get a few stunted pines; no trees on
+// water, steep slopes or high snow. Between forest_info.y and z each tree shrinks away at its own distance (the
+// forest colour of the terrain takes over). The survivors inside the frustum are appended to the region of their
+// mesh (kind x level of detail) with the relief shadow at their foot; the counts are the instance counts of the
+// indirect draws.
+cbuffer ForestConstants : register(b3) {
+    float4 frustum_planes[6];  // (n, d): inside when dot(n, p) + d >= 0
+    float4 forest_grid;        // x = tile edge (texels), y = candidate places per tile edge, z = tree height, w = capacity per mesh
+    float4 forest_lod;         // x = tile count
+    float4 forest_tiles[256];  // xy = tile column and row
+};
+
+struct TreeInstance {
+    float3 base;    // foot of the tree on the surface (world)
+    float height;   // world units
+    float shadow;   // relief shadow at the foot (1 = lit)
+    float seed;     // 0..1 per tree
+    float kind;     // TreeKind
+    float bog;      // 1 for a stunted bog tree
+};
+
+RWStructuredBuffer<TreeInstance> tree_out : register(u0);
+RWByteAddressBuffer tree_args : register(u1);  // 6 x DrawIndexedInstancedIndirect arguments (5 uints each)
+StructuredBuffer<TreeInstance> tree_instances : register(t7);
+
+static const uint kTreeLods = 2;
+static const uint kArgsStride = 20;  // bytes per draw
+static const uint kArgsInstanceCount = 4;
+
+// pcg2d (Jarzynski and Olano 2020): a well mixed hash of the candidate cell, then a PCG step per random number.
+uint tree_hash(uint2 p) {
+    uint2 v = p * 1664525u + 1013904223u;
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v ^= v >> 16u;
+    v.x += v.y * 1664525u;
+    v.y += v.x * 1664525u;
+    v ^= v >> 16u;
+    return v.x;
+}
+
+float next_unit(inout uint state) {
+    state = state * 747796405u + 2891336453u;
+    uint w = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    w = (w >> 22u) ^ w;
+    return (float)(w >> 8) * (1.0 / 16777216.0);
+}
+
+[numthreads(8, 8, 1)]
+void cs_trees(uint3 id : SV_DispatchThreadID) {
+    const uint slots = (uint)forest_grid.y;
+    if (id.x >= slots || id.y >= slots || id.z >= (uint)forest_lod.x) {
+        return;
+    }
+    const uint2 cell = (uint2)forest_tiles[id.z].xy * slots + id.xy;
+    uint h = tree_hash(cell);
+    const float spacing = forest_grid.x / forest_grid.y;
+    const float2 jitter = float2(next_unit(h), next_unit(h));
+    const float2 xy = (float2(cell) + 0.1 + 0.8 * jitter) * spacing;
+    if (xy.x >= map_info.x || xy.y >= map_info.y) {
+        return;
+    }
+
+    // Which tree, if any: the densities of the cell, the threshold moved by the groves.
+    const float4 v = vegetation.SampleLevel(linear_clamp, xy * forest_uv.xy, 0);
+    const float p = v.r + v.g + v.b * 0.12;
+    if (p <= 0.004) {
+        return;
+    }
+    const float clump = value_noise(xy * 0.16) - 0.5;
+    const float p_grove = saturate(p + clump * 2.4 * p * (1.0 - saturate(p)));
+    const float u = next_unit(h);
+    if (u >= p_grove) {
+        return;
+    }
+    const float k = u / p_grove * p;  // back into [0, p): the shares of the kinds
+    const float pick = next_unit(h);
+    uint kind = 2;  // birch
+    float bog = 0.0;
+    if (k < v.r) {
+        kind = pick < 0.68 ? 0u : 1u;  // spruce or pine
+    } else if (k >= v.r + v.g) {
+        kind = 1;
+        bog = 1.0;
+    }
+
+    // Not on water, steep slopes or high snow.
+    const float2 uv = xy / map_info.xy;
+    const float raw = heights.SampleLevel(linear_clamp, uv, 0);
+    if (water_info.x > 0.5) {
+        float lake;
+        if (mask_cover(xy, lake) > 0.2) {
+            return;
+        }
+    } else if (raw <= map_info.w + 0.0004) {
+        return;
+    }
+    const float2 n2 = normals.SampleLevel(linear_clamp, uv, 0);
+    if (dot(n2, n2) > 0.36 || (raw - map_info.w) / max(1.0 - map_info.w, 0.001) > 0.6) {
+        return;
+    }
+
+    const float3 base = float3(xy, surface_z(xy));
+    const float d = distance(eye_zoom.xyz, base);
+    const float grow = saturate(tree_visibility(d) * 1.6 - next_unit(h) * 0.6);
+    const float size = next_unit(h);
+    if (grow <= 0.0) {
+        return;
+    }
+    const float height = forest_grid.z * grow * (0.75 + 0.5 * size) * (kind == 2u ? 0.9 : 1.0) * (bog > 0.0 ? 0.55 : 1.0);
+    const float3 centre = base + float3(0.0, 0.0, 0.5 * height);
+    [unroll] for (int i = 0; i < 6; ++i) {
+        if (dot(frustum_planes[i].xyz, centre) + frustum_planes[i].w < -0.6 * height) {
+            return;
+        }
+    }
+
+    const uint mesh = kind * kTreeLods + (d > forest_uv.z ? 1u : 0u);
+    const uint capacity = (uint)forest_grid.w;
+    uint slot;
+    tree_args.InterlockedAdd(mesh * kArgsStride + kArgsInstanceCount, 1u, slot);
+    if (slot >= capacity) {
+        uint ignored;
+        tree_args.InterlockedAdd(mesh * kArgsStride + kArgsInstanceCount, 0xFFFFFFFFu, ignored);  // full: give it back
+        return;
+    }
+    TreeInstance t;
+    t.base = base;
+    t.height = height;
+    t.shadow = sun_dir.z > 0.0 ? sun_shadow(float3(xy, base.z + 0.2)) : 0.0;
+    t.seed = next_unit(h);
+    t.kind = (float)kind;
+    t.bog = bog;
+    tree_out[mesh * capacity + slot] = t;
+}
+
+struct TreeVertexIn {
+    float3 pos : POSITION;    // model space, units of the tree height
+    float3 normal : NORMAL;
+    float2 part : TEXCOORD0;  // x = crown (0 trunk, 1 crown), y = self shading
+};
+
+struct TreeOut {
+    float4 pos : SV_Position;
+    float3 world : TEXCOORD0;
+    float3 normal : TEXCOORD1;
+    float3 albedo : TEXCOORD2;
+    float4 info : TEXCOORD3;  // x = relief shadow, y = snow on the crown, z = self shading
+};
+
+TreeOut vs_tree(TreeVertexIn v, uint instance : SV_InstanceID) {
+    const TreeInstance t = tree_instances[instance];
+    const uint kind = (uint)(t.kind + 0.5);
+    // Every tree turned and a little wider or narrower by its seed.
+    const float turn = t.seed * 6.2831853;
+    const float2 cs = float2(cos(turn), sin(turn));
+    const float width = 0.85 + 0.3 * frac(t.seed * 7.31);
+    const float2 p = float2(v.pos.x * cs.x - v.pos.y * cs.y, v.pos.x * cs.y + v.pos.y * cs.x) * width;
+    const float2 n = float2(v.normal.x * cs.x - v.normal.y * cs.y, v.normal.x * cs.y + v.normal.y * cs.x);
+    const float3 world = t.base + float3(p, v.pos.z) * t.height;
+
+    const bool crown = v.part.x > 0.5;
+    float3 albedo;
+    float snow = 0.0;
+    if (kind == 2u) {
+        albedo = crown ? birch_crown() : kBirchTrunk;
+        snow = 0.25 * style_info.x;  // a little on the bare twigs
+    } else {
+        const float pine = kind == 1u ? 1.0 : 0.0;
+        albedo = crown ? lerp(conifer_crown(pine), kBogPine * lerp(1.0, 0.8, style_info.x), t.bog)
+                       : lerp(kTrunk, kPineTrunk, pine);
+        snow = 0.7 * style_info.x;
+    }
+    albedo *= 0.85 + 0.3 * frac(t.seed * 13.7);
+    // Political tint of the province the tree stands in, as on the ground under it.
+    if (select_info.z > 0.5) {
+        const uint prov = provinces.Load(int3(clamp(int2(t.base.xy), int2(0, 0), int2(map_info.xy) - 1), 0));
+        if (prov != 0) {
+            albedo = lerp(albedo, palette_color(prov), lerp(0.35, 0.78, eye_zoom.w));
+        }
+    }
+
+    TreeOut o;
+    o.pos = mul(view_proj, float4(world, 1.0));
+    o.world = world;
+    o.normal = float3(n, v.normal.z);
+    o.albedo = albedo;
+    o.info = float4(t.shadow, crown ? snow : 0.0, v.part.y, 0.0);
+    return o;
+}
+
+float4 ps_tree(TreeOut input) : SV_Target {
+    const float3 n = normalize(input.normal);
+    const float3 albedo = lerp(input.albedo, kTreeSnow, input.info.y * smoothstep(0.55, 0.97, n.z));
+    // Foliage takes the light softly (wrapped diffuse); the relief shadow at the foot shades the whole tree.
+    const float diffuse = saturate(dot(n, sun_dir.xyz) * 0.7 + 0.3) * saturate(sun_dir.z * 8.0);
+    const float3 ground_light = lerp(float3(0.30, 0.28, 0.25), float3(0.38, 0.36, 0.33), style_info.x);
+    const float3 sky_light = lerp(float3(0.40, 0.47, 0.58), float3(0.46, 0.47, 0.50), style_info.x);
+    const float3 ambient = lerp(ground_light, sky_light, n.z * 0.5 + 0.5) * 0.9;
+    const float self = input.info.z;
+    const float3 color =
+        albedo * (ambient * ambient_mul.rgb * self + sun_color.rgb * (diffuse * input.info.x * 0.95 * lerp(0.6, 1.0, self)));
+    return finish(color, input.world, input.pos.xy);
 }
 
 // Sky behind the map (E5-A5, docs/dev/map-art-direction.md section 9): a fullscreen triangle drawn after the
