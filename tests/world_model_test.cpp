@@ -905,6 +905,10 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::ChooseEventOption& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::DeferEvent& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetEventSettings& /*c*/) { return false; }
+    // The court is opt-in and has its own model coverage in court_commands_test.cpp.
+    bool apply(DynastyId /*actor*/, const cmd::AssignOffice& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::ResignOffice& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::DismissOffice& /*c*/) { return false; }
     // Family commands have dedicated acceptance tests; this generator never emits them.
     template <class FamilyCommand>
         requires(std::is_same_v<FamilyCommand, cmd::SendMarriageEnvoy> ||

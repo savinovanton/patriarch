@@ -54,6 +54,7 @@ std::vector<std::string> check_court_invariants(const World& world, const CourtR
     // C-2: offices.
     std::map<court::OfficeTypeId, std::int32_t> per_type;
     std::map<CharacterId, std::int32_t> per_holder;
+    std::map<CharacterId, std::int32_t> favourites;
     for (const court::Office& row : c.offices) {
         const OfficeDef* def = rules.find_office(row.type);
         if (def == nullptr) {
@@ -65,7 +66,8 @@ std::vector<std::string> check_court_invariants(const World& world, const CourtR
             fail(std::format("C-2: office {}: {}", row.id, problem));
         }
         ++per_type[row.type];
-        ++per_holder[row.holder];
+        auto& counts = def->group == OfficeGroup::Favourite ? favourites : per_holder;
+        ++counts[row.holder];
     }
     for (const auto& [type, count] : per_type) {
         const OfficeDef* def = rules.find_office(type);
@@ -77,6 +79,11 @@ std::vector<std::string> check_court_invariants(const World& world, const CourtR
     for (const auto& [holder, count] : per_holder) {
         if (count > balance.max_offices_per_person) {
             fail(std::format("C-2: character {} holds more than max_offices_per_person", holder.value()));
+        }
+    }
+    for (const auto& [holder, count] : favourites) {
+        if (count > 1) {
+            fail(std::format("C-2: character {} holds more than one favourite seat", holder.value()));
         }
     }
 

@@ -56,6 +56,9 @@ struct OfficeEligibilityContext {
 /// A petition never passes `exceptional` (section 7.4); only the system or the emperor may.
 [[nodiscard]] bool office_denials_block(const OfficeDenials& denials, bool exceptional) noexcept;
 
+/// Date-window denial for the given day, or None when the type is open.
+[[nodiscard]] OfficeDenial office_date_denial(const OfficeDef& definition, Date on) noexcept;
+
 /// The reasons `candidate` cannot hold seat (`type`, `locus`), all of them, ascending by (code, a):
 ///   * person (1...13): NotAlive; TooYoung {age, min_age}; SexNotAllowed; RankTooLow {honor, min_honor};
 ///     SkillTooLow {Skill, level} per skill; ForbiddenTrait {trait} per trait; Tonsured; Disowned;

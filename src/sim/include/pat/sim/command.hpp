@@ -21,7 +21,11 @@ namespace pat::sim {
 struct TraitCatalog;
 struct MarriageRules;
 struct SuccessionRules;
+struct CourtRules;
 class FaithPolicy;
+class EmperorSource;
+struct OfficeChange;
+struct OfficeJournal;
 namespace economy {
 struct EconomyRules;
 }
@@ -96,13 +100,46 @@ enum class CommandType : std::uint16_t {
     AdjustProvinceUnrest = 107,        // E11-T10
     AdjustProvinceControl = 108,       // E11-T10
     AdjustGroupMood = 109,             // E11-T10
+    AssignOffice = 128,                // E10-T06
+    ResignOffice = 129,                // E10-T06
+    DismissOffice = 130,               // E10-T06
 };
+
+static_assert(static_cast<std::uint16_t>(CommandType::AssignOffice) == 128);
+static_assert(static_cast<std::uint16_t>(CommandType::ResignOffice) == 129);
+static_assert(static_cast<std::uint16_t>(CommandType::DismissOffice) == 130);
 
 /// Why a marriage is ended by cmd::EndMarriage. Death is not a reason: Die ends the marriage itself.
 enum class MarriageEnd : std::uint8_t { Annulment, Tonsure };
 inline constexpr std::uint8_t kMarriageEndCount = 2;
 
 namespace cmd {
+
+struct AssignOffice {
+    court::OfficeTypeId type = 0;
+    std::uint32_t locus = 0;
+    CharacterId character;
+    std::uint8_t flags = 0;  ///< Only court::kOfficeExceptional is a wire flag.
+    CharacterId patron;
+    [[nodiscard]] bool operator==(const AssignOffice&) const = default;
+};
+
+enum class OfficeResignReason : std::uint8_t { Voluntary = 1, Died, Tonsured, Ineligible, SeatClosed };
+
+struct ResignOffice {
+    court::OfficeId office = 0;
+    OfficeResignReason reason = OfficeResignReason::Voluntary;
+    [[nodiscard]] bool operator==(const ResignOffice&) const = default;
+};
+
+enum class OfficeDismissReason : std::uint8_t { Sovereign = 1, Investigation, Purge, Event };
+
+struct DismissOffice {
+    court::OfficeId office = 0;
+    OfficeDismissReason reason = OfficeDismissReason::Sovereign;
+    std::uint16_t disgrace_days = 0;
+    [[nodiscard]] bool operator==(const DismissOffice&) const = default;
+};
 
 struct GrantTrait {
     CharacterId character;
@@ -733,7 +770,10 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::AdjustGroupMood,
                                     cmd::ChooseEventOption,
                                     cmd::DeferEvent,
-                                    cmd::SetEventSettings>;
+                                    cmd::SetEventSettings,
+                                    cmd::AssignOffice,
+                                    cmd::ResignOffice,
+                                    cmd::DismissOffice>;
 
 /// A command with its issuer. `actor` is the dynasty on whose behalf the command is issued; an
 /// invalid actor means "the system" (scenario setup, game rules), which may do anything valid.
@@ -785,6 +825,8 @@ struct CommandContent {
     const FaithPolicy* faith = nullptr;
     /// The settings of the event engine (DeferEvent, SetEventSettings); null uses their defaults.
     const events::EventSettings* events = nullptr;
+    const CourtRules* court = nullptr;
+    const EmperorSource* emperor = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>
@@ -834,6 +876,7 @@ ApplyStats process_commands(World& world,
                             CommandLog& log,
                             const CommandContent& content,
                             std::vector<DepartedHead>* departed_heads = nullptr,
-                            ApplyStats* internal_followups = nullptr);
+                            ApplyStats* internal_followups = nullptr,
+                            OfficeJournal* office_journal = nullptr);
 
 }  // namespace pat::sim

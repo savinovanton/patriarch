@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/core/profile.hpp"
+#include "pat/sim/court/commands.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/succession_disputes.hpp"
 #include "pat/sim/succession_regency.hpp"
@@ -125,15 +126,18 @@ const TickReport& Simulation::tick() {
                                  config_.marriage_rules.get(),
                                  config_.succession_rules.get(),
                                  config_.faith_policy.get(),
-                                 config_.event_settings.get()};
+                                 config_.event_settings.get(),
+                                 config_.court_rules.get(),
+                                 config_.emperor_source.get()};
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();
+    OfficeJournal office_journal{log_begin};
     report_.internal_commands = {};
     const auto apply_internal = [&](std::span<const Command> commands,
                                     std::vector<DepartedHead>* deaths = nullptr) {
-        const auto result =
-            process_commands(world_, commands, CommandSource::Internal, log_, content, deaths);
+        const auto result = process_commands(
+            world_, commands, CommandSource::Internal, log_, content, deaths, nullptr, &office_journal);
         report_.internal_commands.applied += result.applied;
         report_.internal_commands.rejected += result.rejected;
     };
@@ -169,8 +173,14 @@ const TickReport& Simulation::tick() {
             batch_.push_back(command);
             --remaining;
         }
-        report_.external_commands = process_commands(
-            world_, batch_, CommandSource::External, log_, content, vacancies, &report_.internal_commands);
+        report_.external_commands = process_commands(world_,
+                                                     batch_,
+                                                     CommandSource::External,
+                                                     log_,
+                                                     content,
+                                                     vacancies,
+                                                     &report_.internal_commands,
+                                                     &office_journal);
     }
 
     // Resolve against the final membership, after deaths and explicit appointments in both batches.
@@ -204,6 +214,11 @@ const TickReport& Simulation::tick() {
         }
     }
 
+    // court.holders checks the final state of the command boundary before the economy and event systems.
+    if (content.court != nullptr) {
+        apply_internal(due_office_releases(world_, *content.court));
+    }
+
     // 4. systems
     report_.systems.clear();
     TickContext context{world_.today(),
@@ -214,7 +229,8 @@ const TickReport& Simulation::tick() {
                         *executor_,
                         pending_internal_,
                         telemetry_.get(),
-                        log_.entries().subspan(log_begin)};
+                        log_.entries().subspan(log_begin),
+                        office_journal.changes};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

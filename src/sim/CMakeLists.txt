@@ -205,6 +205,8 @@ add_library(patriarch_sim STATIC
     world_crisis.cpp
     crisis_invariants.cpp
     court_eligibility.cpp
+    include/pat/sim/court/commands.hpp
+    court_commands.cpp
     world_family.cpp
     world_family_io.cpp
     world_economy.cpp
