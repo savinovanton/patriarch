@@ -203,6 +203,7 @@ add_library(patriarch_sim STATIC
     world_court.cpp
     court_invariants.cpp
     world_crisis.cpp
+    world_crisis_io.cpp
     crisis_invariants.cpp
     court_eligibility.cpp
     include/pat/sim/court/commands.hpp

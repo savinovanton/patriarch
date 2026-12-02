@@ -132,6 +132,20 @@ std::string ext_part_name(std::size_t number) {
             return "court_portfolio";
         case ExtPart::Influence:
             return "influence";
+        case ExtPart::Realm:
+            return "realm";
+        case ExtPart::Suspicion:
+            return "suspicion";
+        case ExtPart::Throne:
+            return "throne";
+        case ExtPart::Plots:
+            return "plots";
+        case ExtPart::Denunciation:
+            return "denunciation";
+        case ExtPart::Stance:
+            return "stance";
+        case ExtPart::CoupLog:
+            return "coup_log";
     }
     return std::format("ext[{}]", number);
 }
@@ -1384,6 +1398,11 @@ WorldHash World::compute_hash() const {
     }
     out.ext[static_cast<std::size_t>(ExtPart::Influence)] = influence_hash_part();
     out.ext[static_cast<std::size_t>(ExtPart::Feud)] = feud_hash_part();  // E7-T26
+
+    const auto crisis_parts = crisis_hash_parts();  // E12-T03: parts 42..48
+    for (std::size_t part = 0; part < crisis_parts.size(); ++part) {
+        out.ext[static_cast<std::size_t>(ExtPart::Realm) + part] = crisis_parts[part];
+    }
 
     core::HashStream total;
     total.u64(out.calendar);

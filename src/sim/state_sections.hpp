@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/core/bytes.hpp"
+#include "pat/sim/date.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -12,12 +13,12 @@
 // Ids of the sections of the extension block of the world state (ADR-0006 D6) and the helpers that
 // the readers share. Internal to src/sim: the layout itself is documented at the top of world_io.cpp
 // (sections 1..7), world_family_io.cpp (sections 16..23), world_economy_io.cpp (sections 32..40),
-// world_events_io.cpp (sections 48..57), world_court_io.cpp (sections 10 and 64..71) and
-// world_feud_io.cpp (section 8).
+// world_events_io.cpp (sections 48..57), world_court_io.cpp (sections 10 and 64..71), world_feud_io.cpp
+// (section 8) and world_crisis_io.cpp (sections 72..78).
 //
 // Ids are stable forever and are only ever added. Blocks: 1..15 E7 (8: feuds, E7-T26; 10: influence,
 // E10-T03), 16..31 E8 (E8 uses 16..23), 32..47 E9, 48..63 E11 (event tables, 48..57 used by E11-T03), 64..71
-// E10 (court).
+// E10 (court), 72..83 E12 (throne crisis; 72..78 used by E12-T03).
 
 namespace pat::sim::detail {
 
@@ -77,16 +78,49 @@ inline constexpr std::uint16_t kSectionCourtFavor = 69;
 inline constexpr std::uint16_t kSectionCourtPortfolio = 70;
 inline constexpr std::uint16_t kSectionCourtOrders = 71;  ///< the ring of portfolio orders
 
+// ---- E12-T03: the throne crisis (schema >= 16). Default (empty) sections are omitted. ----
+inline constexpr std::uint16_t kSectionRealm = 72;
+inline constexpr std::uint16_t kSectionSuspicion = 73;
+inline constexpr std::uint16_t kSectionThrone = 74;  ///< claims, then their support
+inline constexpr std::uint16_t kSectionPlots = 75;   ///< plots, then their members
+inline constexpr std::uint16_t kSectionDenunciations = 76;
+inline constexpr std::uint16_t kSectionStances = 77;
+inline constexpr std::uint16_t kSectionCoupLog = 78;  ///< the ring of coup outcomes
+
 /// A part of the hash that has content is never 0 (0 means "absent" and stays out of `total`).
 [[nodiscard]] constexpr std::uint64_t nonzero(std::uint64_t hash) noexcept {
     return hash == 0 ? 1 : hash;
+}
+
+// Fields without a primitive of core::ByteWriter / core::HashStream / core::ByteReader, shared by the
+// section writers (the same emitter feeds the file and the hash) and readers.
+template <class Sink>
+void write_i8(Sink& out, std::int8_t value) {
+    out.u8(static_cast<std::uint8_t>(value));
+}
+
+template <class Sink>
+void write_i16(Sink& out, std::int16_t value) {
+    out.u16(static_cast<std::uint16_t>(value));
+}
+
+inline std::int8_t read_i8(core::ByteReader& in) {
+    return static_cast<std::int8_t>(in.u8());
+}
+
+inline std::int16_t read_i16(core::ByteReader& in) {
+    return static_cast<std::int16_t>(in.u16());
+}
+
+inline Date read_date(core::ByteReader& in) {
+    return Date::from_days(in.i32());
 }
 
 /// Reads `u32 count | count rows` into `rows`: the count is checked against `limit` and against what
 /// the rest of the section can hold (`min_row_bytes` per row) before any memory is reserved, and the keys
 /// of `projection` must strictly ascend. `read_row(in, row)` fills one row and returns false when the row is
 /// malformed. Shared by the sections of the family (E8-T03), the events (E11-T03), the court (E10-T03) and
-/// the feuds (E7-T26).
+/// the feuds (E7-T26) and the throne crisis (E12-T03).
 template <class Rows, class Projection, class ReadRow>
 bool read_ordered_rows(core::ByteReader& in,
                        Rows& rows,

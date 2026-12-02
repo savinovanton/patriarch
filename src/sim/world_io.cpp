@@ -72,6 +72,10 @@
 // Schema 15 (E7-T26) adds the feud table as section 8 (world_feud_io.cpp, house-relations-model.md
 // section 16). An empty table is not written; a file of an older schema has none and migrates to no feuds.
 //
+// Schema 16 (E12-T03) adds the throne crisis as sections 72..78 (world_crisis_io.cpp, throne-crisis-model.md
+// section 13.1). Default sections are not written; a file of an older schema has none and migrates to the
+// world without a crisis (Realm disabled, empty tables, counters at 1).
+//
 // Derived data (the list of the living, the child lists, the life-event queue, the running hash of the
 // archive) is never stored; it is rebuilt after loading and checked together with all other invariants.
 
@@ -160,6 +164,13 @@ constexpr SectionInfo kSections[] = {
     {detail::kSectionCourtFavor, 1, 14},
     {detail::kSectionCourtPortfolio, 1, 14},
     {detail::kSectionCourtOrders, 1, 14},
+    {detail::kSectionRealm, 1, 16},
+    {detail::kSectionSuspicion, 1, 16},
+    {detail::kSectionThrone, 1, 16},
+    {detail::kSectionPlots, 1, 16},
+    {detail::kSectionDenunciations, 1, 16},
+    {detail::kSectionStances, 1, 16},
+    {detail::kSectionCoupLog, 1, 16},
 };
 
 constexpr bool section_ids_fit_the_limit() {
@@ -480,6 +491,7 @@ void World::save_state(core::ByteWriter& out) const {
     economy_write_sections(sections);   // ids 32..40, after the sections above
     events_write_sections(sections);    // ids 48..57, after the economy
     court_write_sections(sections);     // ids 64..71, after the events
+    crisis_write_sections(sections);    // ids 72..78, after the court
     for (std::uint16_t i = 0; i < g_test_sections.count; ++i) {  // test-only, ids above 40
         Section section{static_cast<std::uint16_t>(g_test_sections.first_id + i), 1, {}};
         section.body.u32(section.id);
@@ -927,6 +939,10 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in) {
                 if (const char* problem = world.court_read_section(id, sr)) {
                     return fail(problem);
                 }
+            } else if (id >= detail::kSectionRealm && id <= detail::kSectionCoupLog) {
+                if (const char* problem = world.crisis_read_section(id, sr)) {
+                    return fail(problem);
+                }
             } else if (id >= detail::kSectionEventsMeta && id <= detail::kSectionEventJournal) {
                 if (const char* problem = world.events_read_section(id, sr)) {
                     return fail(problem);
@@ -1007,10 +1023,15 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in) {
         // opinions by the rules of E7-T28.
         world.feuds_.clear();
     }
+    if (schema < 16) {
+        // 15 -> 16 (E12-T03): the crisis tables were not saved; the world has no crisis (the Realm is
+        // disabled, every table is empty and the counters start at 1). Only a scenario enables it.
+        world.crisis_ = crisis::State{};
+    }
     world.rebuild_derived_indexes();
     world.rebuild_event_indexes();
     world.rebuild_court_indexes();
-    world.rebuild_crisis_indexes();  // E12-T02: empty until the crisis tables are saved (E12-T03)
+    world.rebuild_crisis_indexes();
     const std::vector<std::string> problems = world.check_invariants();
     if (!problems.empty()) {
         return R::err(core::Error{10, "world state violates invariants: " + problems.front()});

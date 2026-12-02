@@ -1,7 +1,7 @@
 // E12-T02: the throne crisis tables of the World (docs/dev/throne-crisis-model.md sections 4 and 12):
 // storage API, bounds, derived indexes, the structural invariants, the rule-dependent
 // check_crisis_invariants() and a model test of random sequences of writes against a simplified model.
-// Saving and hashing are E12-T03.
+// Saving and hashing: crisis_save_test.cpp (E12-T03).
 
 #include "pat/core/fixed.hpp"
 #include "pat/core/rng.hpp"
@@ -13,6 +13,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <map>
@@ -175,8 +176,13 @@ TEST_CASE("crisis: a world without a crisis has the default state and keeps its 
     suspicion.value_x100 = 4200;
     suspicion.since = today();
     REQUIRE(world.set_crisis_suspicion(suspicion));
-    // E12-T03 saves and hashes the tables; until then the hash does not see them (golden unchanged).
-    CHECK(world.compute_hash() == before);
+    // E12-T03 hashes the tables in parts 42 (Realm), 43 (suspicion) and 45 (plots) only.
+    const WorldHash after = world.compute_hash();
+    CHECK_FALSE(after.total == before.total);
+    for (std::size_t part = 0; part < kExtPartCount; ++part) {
+        CAPTURE(part);
+        CHECK((after.ext[part] != before.ext[part]) == (part == 42 || part == 43 || part == 45));
+    }
     pat::test::require_valid(world);
 }
 
