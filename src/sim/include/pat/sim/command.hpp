@@ -24,8 +24,8 @@ struct SuccessionRules;
 struct CourtRules;
 class FaithPolicy;
 class EmperorSource;
-struct OfficeChange;
-struct OfficeJournal;
+struct CourtJournal;
+struct ServantNames;
 namespace economy {
 struct EconomyRules;
 }
@@ -103,6 +103,9 @@ enum class CommandType : std::uint16_t {
     AssignOffice = 128,                // E10-T06
     ResignOffice = 129,                // E10-T06
     DismissOffice = 130,               // E10-T06
+    HireServant = 134,                 // E10-T12
+    FireServant = 135,                 // E10-T12
+    SetServantMarket = 142,            // E10-T12
 };
 
 static_assert(static_cast<std::uint16_t>(CommandType::AssignOffice) == 128);
@@ -139,6 +142,26 @@ struct DismissOffice {
     OfficeDismissReason reason = OfficeDismissReason::Sovereign;
     std::uint16_t disgrace_days = 0;
     [[nodiscard]] bool operator==(const DismissOffice&) const = default;
+};
+
+struct HireServant {
+    court::ServantRole role = court::ServantRole::Steward;
+    std::uint8_t index = 0;
+    [[nodiscard]] bool operator==(const HireServant&) const = default;
+};
+
+enum class ServantFireReason : std::uint8_t { Dismissed = 1, Quit, DynastyExtinct, Betrayed, Retired };
+
+struct FireServant {
+    court::ServantId servant = 0;
+    ServantFireReason reason = ServantFireReason::Dismissed;
+    [[nodiscard]] bool operator==(const FireServant&) const = default;
+};
+
+struct SetServantMarket {
+    std::int32_t month = 0;
+    std::uint64_t seed = 0;
+    [[nodiscard]] bool operator==(const SetServantMarket&) const = default;
 };
 
 struct GrantTrait {
@@ -773,7 +796,10 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SetEventSettings,
                                     cmd::AssignOffice,
                                     cmd::ResignOffice,
-                                    cmd::DismissOffice>;
+                                    cmd::DismissOffice,
+                                    cmd::HireServant,
+                                    cmd::FireServant,
+                                    cmd::SetServantMarket>;
 
 /// A command with its issuer. `actor` is the dynasty on whose behalf the command is issued; an
 /// invalid actor means "the system" (scenario setup, game rules), which may do anything valid.
@@ -827,6 +853,7 @@ struct CommandContent {
     const events::EventSettings* events = nullptr;
     const CourtRules* court = nullptr;
     const EmperorSource* emperor = nullptr;
+    const ServantNames* servant_names = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>
@@ -877,6 +904,6 @@ ApplyStats process_commands(World& world,
                             const CommandContent& content,
                             std::vector<DepartedHead>* departed_heads = nullptr,
                             ApplyStats* internal_followups = nullptr,
-                            OfficeJournal* office_journal = nullptr);
+                            CourtJournal* court_journal = nullptr);
 
 }  // namespace pat::sim

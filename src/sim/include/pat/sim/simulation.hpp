@@ -45,6 +45,7 @@ struct SimulationConfig {
     /// Enables court commands and the court.holders boundary pass. No rules means the court is off.
     std::shared_ptr<const CourtRules> court_rules = {};
     std::shared_ptr<const EmperorSource> emperor_source = {};
+    std::shared_ptr<const ServantNames> servant_names = {};
 };
 
 struct SystemRun {
@@ -119,11 +120,13 @@ public:
         config_.event_settings = std::move(settings);
     }
 
-    /// Shares court rules and the optional emperor source. Call before the first tick.
+    /// Shares court rules, the optional emperor source and E7 name pools. Call before the first tick.
     void set_court_content(std::shared_ptr<const CourtRules> rules,
-                           std::shared_ptr<const EmperorSource> emperor = {}) {
+                           std::shared_ptr<const EmperorSource> emperor = {},
+                           std::shared_ptr<const ServantNames> names = {}) {
         config_.court_rules = std::move(rules);
         config_.emperor_source = std::move(emperor);
+        config_.servant_names = std::move(names);
     }
 
     [[nodiscard]] const std::shared_ptr<const TraitCatalog>& trait_catalog() const noexcept {

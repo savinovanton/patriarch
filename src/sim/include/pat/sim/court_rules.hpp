@@ -114,6 +114,10 @@ struct ServantRoleDef {
     economy::Kopecks wage_per_skill_kop = 0;
     std::int32_t fee_months = 0;
 
+    [[nodiscard]] economy::Kopecks wage_kop(std::int32_t level) const noexcept {
+        return wage_base_kop + level * wage_per_skill_kop;
+    }
+
     [[nodiscard]] bool operator==(const ServantRoleDef&) const = default;
 };
 

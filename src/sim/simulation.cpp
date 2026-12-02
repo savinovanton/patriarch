@@ -128,16 +128,17 @@ const TickReport& Simulation::tick() {
                                  config_.faith_policy.get(),
                                  config_.event_settings.get(),
                                  config_.court_rules.get(),
-                                 config_.emperor_source.get()};
+                                 config_.emperor_source.get(),
+                                 config_.servant_names.get()};
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();
-    OfficeJournal office_journal{log_begin};
+    CourtJournal court_journal{log_begin};
     report_.internal_commands = {};
     const auto apply_internal = [&](std::span<const Command> commands,
                                     std::vector<DepartedHead>* deaths = nullptr) {
         const auto result = process_commands(
-            world_, commands, CommandSource::Internal, log_, content, deaths, nullptr, &office_journal);
+            world_, commands, CommandSource::Internal, log_, content, deaths, nullptr, &court_journal);
         report_.internal_commands.applied += result.applied;
         report_.internal_commands.rejected += result.rejected;
     };
@@ -180,7 +181,7 @@ const TickReport& Simulation::tick() {
                                                      content,
                                                      vacancies,
                                                      &report_.internal_commands,
-                                                     &office_journal);
+                                                     &court_journal);
     }
 
     // Resolve against the final membership, after deaths and explicit appointments in both batches.
@@ -217,6 +218,7 @@ const TickReport& Simulation::tick() {
     // court.holders checks the final state of the command boundary before the economy and event systems.
     if (content.court != nullptr) {
         apply_internal(due_office_releases(world_, *content.court));
+        apply_internal(due_servant_releases(world_, *content.court));
     }
 
     // 4. systems
@@ -230,7 +232,8 @@ const TickReport& Simulation::tick() {
                         pending_internal_,
                         telemetry_.get(),
                         log_.entries().subspan(log_begin),
-                        office_journal.changes};
+                        court_journal.offices,
+                        court_journal.servants};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

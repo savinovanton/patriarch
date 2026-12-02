@@ -18,10 +18,11 @@ public:
     [[nodiscard]] virtual CharacterId current(const World& world) const;
 };
 
-/// Installs the immutable content and the same-tick court.holders boundary pass (E10-T06).
+/// Installs court content, the court.holders boundary pass and the monthly servant market.
 void install_court_systems(Simulation& simulation,
                            std::shared_ptr<const CourtRules> rules,
-                           std::shared_ptr<const EmperorSource> emperor = {});
+                           std::shared_ptr<const EmperorSource> emperor = {},
+                           std::shared_ptr<const ServantNames> names = {});
 
 /// Metadata of an applied office command that E11 needs even after the seat has changed again.
 /// The index is relative to the beginning of the tick's command journal.
@@ -37,10 +38,20 @@ struct OfficeChange {
     std::uint8_t end_reason = 0;
 };
 
+/// Metadata of an applied hire or release that E11 needs even after the row is gone.
+struct ServantChange {
+    std::size_t command_index = 0;
+    DynastyId dynasty;
+    court::ServantRole role;
+    /// 0 = hire, 1..5 = release (cmd::ServantFireReason).
+    std::uint8_t end_reason = 0;
+};
+
 /// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
-struct OfficeJournal {
+struct CourtJournal {
     std::size_t begin = 0;
-    std::vector<OfficeChange> changes = {};
+    std::vector<OfficeChange> offices = {};
+    std::vector<ServantChange> servants = {};
 };
 
 [[nodiscard]] core::Result<void, CommandError> validate_office_command(const World& world,
@@ -70,5 +81,26 @@ struct OfficeJournal {
 
 /// Returns only the internal office releases due on this boundary, in OfficeId order (D10).
 [[nodiscard]] std::vector<Command> due_office_releases(const World& world, const CourtRules& rules);
+
+[[nodiscard]] core::Result<void, CommandError> validate_servant_command(const World& world,
+                                                                        DynastyId actor,
+                                                                        const cmd::HireServant& command,
+                                                                        const CommandContent& content);
+[[nodiscard]] core::Result<void, CommandError> validate_servant_command(const World& world,
+                                                                        DynastyId actor,
+                                                                        const cmd::FireServant& command,
+                                                                        const CommandContent& content);
+[[nodiscard]] core::Result<void, CommandError> validate_servant_command(const World& world,
+                                                                        DynastyId actor,
+                                                                        const cmd::SetServantMarket& command,
+                                                                        const CommandContent& content);
+[[nodiscard]] ServantChange apply_servant_command(World& world,
+                                                  DynastyId actor,
+                                                  const cmd::HireServant& command,
+                                                  const CommandContent& content);
+[[nodiscard]] ServantChange apply_servant_command(World& world, const cmd::FireServant& command);
+
+/// Returns internal releases for extinct houses or retirement, in ServantId order.
+[[nodiscard]] std::vector<Command> due_servant_releases(const World& world, const CourtRules& rules);
 
 }  // namespace pat::sim

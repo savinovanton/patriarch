@@ -909,6 +909,9 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::AssignOffice& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::ResignOffice& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::DismissOffice& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::HireServant& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::FireServant& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SetServantMarket& /*c*/) { return false; }
     // Family commands have dedicated acceptance tests; this generator never emits them.
     template <class FamilyCommand>
         requires(std::is_same_v<FamilyCommand, cmd::SendMarriageEnvoy> ||

@@ -190,11 +190,12 @@ void Dispatcher::rebaseline(const World& world) {
 void Dispatcher::run(World& world,
                      std::span<const LoggedCommand> applied,
                      WorkBudget* budget,
-                     std::span<const OfficeChange> office_changes) {
+                     std::span<const OfficeChange> office_changes,
+                     std::span<const ServantChange> servant_changes) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
-    collect_occurrences(world, applied, office_changes);
+    collect_occurrences(world, applied, office_changes, servant_changes);
     collect_candidates(world);
     gate(world);
     fire(world);
@@ -248,7 +249,8 @@ void add_occurrence(std::vector<Occurrence>& out,
 
 void Dispatcher::collect_occurrences(World& world,
                                      std::span<const LoggedCommand> applied,
-                                     std::span<const OfficeChange> office_changes) {
+                                     std::span<const OfficeChange> office_changes,
+                                     std::span<const ServantChange> servant_changes) {
     const Date today = world.today();
     const State& state = world.event_state();
     const CharacterTable& chars = world.characters();
@@ -466,6 +468,14 @@ void Dispatcher::collect_occurrences(World& world,
                                    {province_scope(office.province), character_scope(office.appointer)});
                 }
                 office_changes = office_changes.subspan(1);
+            }
+            if (!servant_changes.empty() && servant_changes.front().command_index == index) {
+                const auto& servant = servant_changes.front();
+                add_occurrence(occurrences_,
+                               servant.end_reason == 0 ? action::kServantHired : action::kServantLeft,
+                               static_cast<std::int32_t>(servant.role) + 256 * servant.end_reason,
+                               {dynasty_scope(servant.dynasty)});
+                servant_changes = servant_changes.subspan(1);
             }
         }
     }

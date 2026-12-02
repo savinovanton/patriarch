@@ -2,6 +2,7 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/invariants.hpp"
+#include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/traits.hpp"
@@ -16,11 +17,27 @@ namespace {
 
 using OfficeResult = core::Result<void, CommandError>;
 using cmd::OfficeResignReason;
+using cmd::ServantFireReason;
 
 constexpr StandingReason kOfficeAssigned = 301;
 constexpr std::int32_t kOfficeAssignedNote = 3100;
 constexpr std::int32_t kOfficeResignedNote = 3200;
 constexpr std::int32_t kOfficeDismissedNote = 3300;
+constexpr std::int32_t kServantHiredNote = 3900;
+constexpr std::int32_t kServantLeftNote = 4000;
+
+class ServantMarketSystem final : public System {
+public:
+    [[nodiscard]] std::string_view name() const override { return kServantMarketStream; }
+    [[nodiscard]] Cadence cadence() const override { return Cadence::Monthly; }
+    void run(World& world, TickContext& context) override {
+        const auto month = court_month(world.today());
+        if (world.dynasty_mode() && month >= 0 && month > world.court().meta.market_month) {
+            context.emit(
+                {{}, cmd::SetServantMarket{month, world.rng().stream(kServantMarketStream).next_u64()}});
+        }
+    }
+};
 
 OfficeResult reject(Rejection rejection, const char* detail) {
     return OfficeResult::err({rejection, detail});
@@ -188,8 +205,12 @@ CharacterId EmperorSource::current(const World& world) const {
 
 void install_court_systems(Simulation& simulation,
                            std::shared_ptr<const CourtRules> rules,
-                           std::shared_ptr<const EmperorSource> emperor) {
-    simulation.set_court_content(std::move(rules), std::move(emperor));
+                           std::shared_ptr<const EmperorSource> emperor,
+                           std::shared_ptr<const ServantNames> names) {
+    if (rules != nullptr) {
+        simulation.add_system(std::make_unique<ServantMarketSystem>());
+    }
+    simulation.set_court_content(std::move(rules), std::move(emperor), std::move(names));
 }
 
 OfficeResult validate_office_command(const World& world,
@@ -406,6 +427,129 @@ std::vector<Command> due_office_releases(const World& world, const CourtRules& r
             if (const auto reason = release_reason(world, rules, row)) {
                 commands.push_back({{}, cmd::ResignOffice{row.id, *reason}});
             }
+        }
+    }
+    return commands;
+}
+
+OfficeResult validate_servant_command(const World& world,
+                                      DynastyId actor,
+                                      const cmd::HireServant& command,
+                                      const CommandContent& content) {
+    const auto available = court_available(world, content);
+    if (!available) {
+        return available;
+    }
+    if (!world.exists(actor) || world.dynasty_extinct(actor)) {
+        return reject(Rejection::NotAuthorized, "hiring requires a living dynasty");
+    }
+    const auto check =
+        check_hire(world, *content.court, content.servant_names, actor, command.role, command.index);
+    if (!check.denials.empty()) {
+        const auto reason = check.denials.front().code;
+        return deny(reason,
+                    (reason == CourtDenial::NoSuchRole || reason == CourtDenial::MarketIndexInvalid)
+                        ? Rejection::InvalidArgument
+                        : Rejection::InvalidState);
+    }
+    const auto months = court_month(world.today());
+    if (!check.candidate || months < 0 || months > std::numeric_limits<std::uint16_t>::max()) {
+        return reject(Rejection::InvalidState, "the servant market is unavailable");
+    }
+    return OfficeResult::ok();
+}
+
+OfficeResult validate_servant_command(const World& world,
+                                      DynastyId actor,
+                                      const cmd::FireServant& command,
+                                      const CommandContent& content) {
+    const auto available = court_available(world, content);
+    if (!available) {
+        return available;
+    }
+    const auto servant = world.find_court_servant(command.servant);
+    if (!servant) {
+        return deny(CourtDenial::ServantNotFound, Rejection::UnknownEntity);
+    }
+    if (command.reason < ServantFireReason::Dismissed || command.reason > ServantFireReason::Retired) {
+        return reject(Rejection::InvalidArgument, "unknown servant release reason");
+    }
+    if (command.reason == ServantFireReason::Dismissed) {
+        if (actor != servant->dynasty) {
+            return deny(CourtDenial::NotYourServant, Rejection::NotAuthorized);
+        }
+    } else if (actor.valid()) {
+        return deny(CourtDenial::InternalOnly, Rejection::NotAuthorized);
+    }
+    return OfficeResult::ok();
+}
+
+OfficeResult validate_servant_command(const World& world,
+                                      DynastyId actor,
+                                      const cmd::SetServantMarket& command,
+                                      const CommandContent& content) {
+    const auto available = court_available(world, content);
+    if (!available) {
+        return available;
+    }
+    if (actor.valid()) {
+        return deny(CourtDenial::InternalOnly, Rejection::NotAuthorized);
+    }
+    if (command.month < 0 || command.month < world.court().meta.market_month) {
+        return reject(Rejection::InvalidArgument, "the servant market cannot move to an earlier month");
+    }
+    return OfficeResult::ok();
+}
+
+ServantChange apply_servant_command(World& world,
+                                    DynastyId actor,
+                                    const cmd::HireServant& command,
+                                    const CommandContent& content) {
+    const auto role = static_cast<std::uint8_t>(command.role);
+    const auto& definition = *content.court->find_servant_role(role);
+    const auto candidate =
+        *market_candidate(world.court().meta, actor, definition, command.index, *content.servant_names);
+    PAT_VERIFY(world
+                   .add_court_servant({.dynasty = actor,
+                                       .name = candidate.name,
+                                       .birth_year = candidate.birth_year,
+                                       .hired_month = static_cast<std::uint16_t>(court_month(world.today())),
+                                       .role = command.role,
+                                       .sex = static_cast<std::uint8_t>(candidate.sex),
+                                       .skill = candidate.skill,
+                                       .loyalty = candidate.loyalty,
+                                       .wage_kop = candidate.wage_kop,
+                                       .portrait = candidate.portrait})
+                   .has_value());
+    PAT_VERIFY(world.post_money(economy::AccountRef::of(actor),
+                                economy::LedgerCode::CourtUpkeep,
+                                -candidate.fee_kop) == -candidate.fee_kop);
+    PAT_VERIFY(world.record_chronicle_note(actor, {}, {}, kServantHiredNote + role));
+    return {.dynasty = actor, .role = command.role};
+}
+
+ServantChange apply_servant_command(World& world, const cmd::FireServant& command) {
+    const auto servant = *world.find_court_servant(command.servant);
+    PAT_VERIFY(world.remove_court_servant(command.servant));
+    PAT_VERIFY(world.record_chronicle_note(
+        servant.dynasty, {}, {}, kServantLeftNote + static_cast<std::uint8_t>(servant.role)));
+    return {.dynasty = servant.dynasty,
+            .role = servant.role,
+            .end_reason = static_cast<std::uint8_t>(command.reason)};
+}
+
+std::vector<Command> due_servant_releases(const World& world, const CourtRules& rules) {
+    std::vector<Command> commands;
+    if (!world.dynasty_mode()) {
+        return commands;
+    }
+    const int year = world.today().year();
+    const auto& servants = world.court().servants;
+    for (std::size_t row = 0; row < servants.size(); ++row) {
+        if (world.dynasty_extinct(servants.dynasty[row])) {
+            commands.push_back({{}, cmd::FireServant{servants.id[row], ServantFireReason::DynastyExtinct}});
+        } else if (year - servants.birth_year[row] > rules.balance.retire_age) {
+            commands.push_back({{}, cmd::FireServant{servants.id[row], ServantFireReason::Retired}});
         }
     }
     return commands;

@@ -35,6 +35,9 @@ template <class C>
 concept OfficeCommand = std::same_as<C, cmd::AssignOffice> || std::same_as<C, cmd::ResignOffice> ||
                         std::same_as<C, cmd::DismissOffice>;
 
+template <class C>
+concept ServantChangeCommand = std::same_as<C, cmd::HireServant> || std::same_as<C, cmd::FireServant>;
+
 constexpr core::Fixed32 kZeroFixed = core::Fixed32::zero();
 
 [[nodiscard]] Result<void, CommandError> reject(Rejection reason, const char* detail) {
@@ -145,6 +148,12 @@ struct Validator {
 
     Result<void, CommandError> operator()(const OfficeCommand auto& c) const {
         return validate_office_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const ServantChangeCommand auto& c) const {
+        return validate_servant_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::SetServantMarket& c) const {
+        return validate_servant_command(world, actor, c, content);
     }
 
     Result<void, CommandError> operator()(const cmd::SendMarriageEnvoy& c) const {
@@ -1057,15 +1066,27 @@ struct Applier {
     const SuccessionRules* succession;
     const events::EventSettings* events;
     const CommandContent& content;
-    OfficeJournal* office_journal;
+    CourtJournal* court_journal;
     std::size_t command_index;
 
-    void operator()(const OfficeCommand auto& c) const {
-        auto change = apply_office_command(world, actor, c, content);
-        if (office_journal != nullptr) {
-            change.command_index = command_index - office_journal->begin;
-            office_journal->changes.push_back(change);
+    template <class Change>
+    void record(Change change, std::vector<Change> CourtJournal::* journal) const {
+        if (court_journal != nullptr) {
+            change.command_index = command_index - court_journal->begin;
+            (court_journal->*journal).push_back(change);
         }
+    }
+    void operator()(const OfficeCommand auto& c) const {
+        record(apply_office_command(world, actor, c, content), &CourtJournal::offices);
+    }
+    void operator()(const cmd::HireServant& c) const {
+        record(apply_servant_command(world, actor, c, content), &CourtJournal::servants);
+    }
+    void operator()(const cmd::FireServant& c) const {
+        record(apply_servant_command(world, c), &CourtJournal::servants);
+    }
+    void operator()(const cmd::SetServantMarket& c) const {
+        PAT_VERIFY(world.set_court_market(c.month, c.seed));
     }
 
     void operator()(const cmd::SendMarriageEnvoy& c) const {
@@ -1557,6 +1578,18 @@ template <>
 struct CommandTag<cmd::DismissOffice> {
     static constexpr CommandType value = CommandType::DismissOffice;
 };
+template <>
+struct CommandTag<cmd::HireServant> {
+    static constexpr CommandType value = CommandType::HireServant;
+};
+template <>
+struct CommandTag<cmd::FireServant> {
+    static constexpr CommandType value = CommandType::FireServant;
+};
+template <>
+struct CommandTag<cmd::SetServantMarket> {
+    static constexpr CommandType value = CommandType::SetServantMarket;
+};
 
 template <class Variant>
 struct TagTable;
@@ -1707,6 +1740,12 @@ std::string_view to_string(CommandType type) noexcept {
             return "ResignOffice";
         case CommandType::DismissOffice:
             return "DismissOffice";
+        case CommandType::HireServant:
+            return "HireServant";
+        case CommandType::FireServant:
+            return "FireServant";
+        case CommandType::SetServantMarket:
+            return "SetServantMarket";
         case CommandType::ChooseEventOption:
             return "ChooseEventOption";
         case CommandType::DeferEvent:
@@ -1774,7 +1813,7 @@ namespace {
 void apply_command(World& world,
                    const Command& command,
                    const CommandContent& content,
-                   OfficeJournal* office_journal,
+                   CourtJournal* court_journal,
                    std::size_t command_index) {
     std::visit(Applier{world,
                        command.actor,
@@ -1785,7 +1824,7 @@ void apply_command(World& world,
                        content.succession,
                        content.events,
                        content,
-                       office_journal,
+                       court_journal,
                        command_index},
                command.payload);
 }
@@ -1820,11 +1859,11 @@ ApplyStats process_commands(World& world,
                             const CommandContent& content,
                             std::vector<DepartedHead>* departed_heads,
                             ApplyStats* internal_followups,
-                            OfficeJournal* office_journal) {
+                            CourtJournal* court_journal) {
     ApplyStats stats;
     const auto internal = [&](const Command& next) {
         const auto result = process_commands(
-            world, {&next, 1}, CommandSource::Internal, log, content, nullptr, nullptr, office_journal);
+            world, {&next, 1}, CommandSource::Internal, log, content, nullptr, nullptr, court_journal);
         if (source == CommandSource::Internal || internal_followups != nullptr) {
             auto& target = source == CommandSource::Internal ? stats : *internal_followups;
             target.applied += result.applied;
@@ -1837,6 +1876,10 @@ ApplyStats process_commands(World& world,
         const bool holder_release = resignation != nullptr &&
                                     resignation->reason >= cmd::OfficeResignReason::Died &&
                                     resignation->reason <= cmd::OfficeResignReason::SeatClosed;
+        const auto* fire = std::get_if<cmd::FireServant>(&command.payload);
+        const bool internal_court = holder_release ||
+                                    (fire != nullptr && fire->reason != cmd::ServantFireReason::Dismissed) ||
+                                    std::holds_alternative<cmd::SetServantMarket>(command.payload);
         const bool internal_step =
             std::holds_alternative<cmd::Succeed>(command.payload) ||
             std::holds_alternative<cmd::OpenSuccessionDispute>(command.payload) ||
@@ -1848,7 +1891,7 @@ ApplyStats process_commands(World& world,
         auto verdict = source == CommandSource::External && internal_step
                            ? reject(Rejection::NotAuthorized, "succession step is internal only")
                            : validate(world, command, content);
-        if (verdict && source == CommandSource::External && holder_release) {
+        if (verdict && source == CommandSource::External && internal_court) {
             constexpr auto code = CourtDenial::InternalOnly;
             verdict = Result<void, CommandError>::err(
                 {Rejection::NotAuthorized, court_denial_key(code).data(), static_cast<std::uint16_t>(code)});
@@ -1904,7 +1947,7 @@ ApplyStats process_commands(World& world,
                     }
                 }
             }
-            apply_command(world, command, content, office_journal, log.size());
+            apply_command(world, command, content, court_journal, log.size());
             ++stats.applied;
         } else {
             entry.outcome = verdict.error().reason;

@@ -16,7 +16,11 @@ public:
     [[nodiscard]] std::string_view name() const override { return "events.dispatch"; }
     [[nodiscard]] Cadence cadence() const override { return Cadence::Daily; }
     void run(World& world, TickContext& context) override {
-        dispatcher_->run(world, context.applied_commands, &context.budget, context.office_changes);
+        dispatcher_->run(world,
+                         context.applied_commands,
+                         &context.budget,
+                         context.office_changes,
+                         context.servant_changes);
         for (const Command& command : dispatcher_->commands()) {
             context.emit(command);  // the effects of `immediate`, applied at the next tick boundary
         }

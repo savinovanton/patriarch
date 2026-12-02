@@ -152,8 +152,10 @@ core::Result<void, NamesError> validate(const NamePools& pools) {
 // ---- choosing ----------------------------------------------------------------------------------
 
 std::size_t choose_given_name(const NamePools& pools, core::Pcg32& rng, const NamingContext& context) {
-    const std::uint32_t draw = rng.next_u32();  // the one and only draw, whatever happens below
+    return choose_given_name(pools, rng.next_u32(), context);
+}
 
+std::size_t choose_given_name(const NamePools& pools, std::uint32_t draw, const NamingContext& context) {
     for (const bool respect_siblings : {true, false}) {
         std::uint64_t total = 0;
         for (const GivenName& name : pools.given_names) {
@@ -182,8 +184,10 @@ std::size_t choose_given_name(const NamePools& pools, core::Pcg32& rng, const Na
 }
 
 std::uint16_t choose_portrait(const NamePools& pools, core::Pcg32& rng, Sex sex, LifeStage stage) {
-    const std::uint32_t draw = rng.next_u32();  // the one and only draw
+    return choose_portrait(pools, rng.next_u32(), sex, stage);
+}
 
+std::uint16_t choose_portrait(const NamePools& pools, std::uint32_t draw, Sex sex, LifeStage stage) {
     // Nearest stage that has a portrait of this sex; on a tie the younger one.
     const auto stage_index = static_cast<int>(stage);
     int best_distance = -1;
