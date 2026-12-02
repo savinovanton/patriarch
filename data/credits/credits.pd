@@ -33,3 +33,12 @@ credit "natural_earth" {
     name_key = "credits.natural_earth.name"
     text_key = "credits.natural_earth.text"
 }
+
+# OpenHistoricalMap — CC0, атрибуция не обязательна; благодарность участникам (Geo-7).
+credit "openhistoricalmap" {
+    section = data
+    order = 30
+    source = "openhistoricalmap"
+    name_key = "credits.openhistoricalmap.name"
+    text_key = "credits.openhistoricalmap.text"
+}

@@ -1,0 +1,28 @@
+{
+  "format": "patriarch-history-zones-recipe",
+  "format_version": 1,
+  "about": "Zones of the start date for mapgen --zones (Geo-7, docs/dev/history-1703.md section 6). OpenHistoricalMap relations (CC0) valid on the date, burnt in this order (a later zone wins where polygons overlap: vassals after suzerains, Russia last), then the own corrections of corrections.geojson. Zones with seed_prefix get provinces from dated towns; other zones are background (one province per piece of land). polity is the hist_polity of data/history/1703/polities.pd.",
+  "date": "1703-01-12",
+  "date_note": "1703-01-01 in the Julian calendar of the game; OpenHistoricalMap dates are Gregorian.",
+  "corrections": "corrections.geojson",
+  "zones": [
+    {"key": "holy-roman-empire", "polity": "holy_roman_empire", "relation": 2831111, "version": 134, "color": "#8c8577"},
+    {"key": "denmark-norway", "polity": "denmark_norway", "relation": 2859885, "version": 20, "color": "#b5654f"},
+    {"key": "sweden", "polity": "sweden", "relation": 2851858, "version": 49, "color": "#4a72a8"},
+    {"key": "poland-lithuania", "polity": "poland_lithuania", "relation": 2961392, "version": 2, "color": "#b04a5a"},
+    {"key": "courland", "polity": "courland", "relation": 2692531, "version": 44, "color": "#c27a85"},
+    {"key": "ottoman", "polity": "ottoman", "relation": 2692555, "version": 180, "color": "#b89a3a"},
+    {"key": "wallachia", "polity": "wallachia", "relation": 2929116, "version": 7, "color": "#c9b25e"},
+    {"key": "crimea", "polity": "crimea", "relation": 2849499, "version": 24, "color": "#d0843a"},
+    {"key": "circassia", "polity": "circassia", "relation": 2965979, "version": 2, "color": "#9c7b5b"},
+    {"key": "mughal", "polity": "mughal", "relation": 2922303, "version": 13, "color": "#7d6aa0"},
+    {"key": "qing", "polity": "qing", "relation": 2889978, "version": 24, "color": "#d4b85a"},
+    {"key": "dzungar", "polity": "dzungar", "relation": 2890040, "version": 5, "color": "#8a6e9e"},
+    {"key": "kazakh", "polity": "kazakh", "relation": 2849532, "version": 14, "color": "#c7b07a"},
+    {"key": "khiva", "polity": "khiva", "relation": 2851349, "version": 5, "color": "#b9876a"},
+    {"key": "bukhara", "polity": "bukhara", "relation": 2851362, "version": 10, "color": "#a8936d"},
+    {"key": "joseon", "polity": "joseon", "relation": 2694486, "version": 47, "color": "#6fa3a0"},
+    {"key": "japan", "polity": "japan", "relation": 2889893, "version": 12, "color": "#c06a6a"},
+    {"key": "russia", "polity": "russia", "relation": 2851289, "version": 48, "color": "#4e7d3a", "seed_prefix": "ru"}
+  ]
+}

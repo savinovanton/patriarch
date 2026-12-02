@@ -1,0 +1,37 @@
+{
+  "type": "FeatureCollection",
+  "name": "corrections_1703",
+  "about": "Own corrections of the OpenHistoricalMap zones on 1703-01-01 (Julian), Geo-7. Each feature: zone it belongs to, confidence of the geometry (documented / reconstructed / approximate), the source of the fact, since when, and a note. Own work of the project; not third-party data.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "azov-1700",
+        "zone": "russia",
+        "confidence": "approximate",
+        "from": "1696-07-19",
+        "source": "Azov taken by Russia 19 (29) July 1696; kept by the Treaty of Constantinople of 3 (14) July 1700, lost by the Treaty of the Prut in 1711 [проверить по тексту договора 1700 г.]",
+        "note": "OHM relation 2692555/2849499 (v180/v24) draws Azov and Taganrog Ottoman/Crimean for 1699-1715. The fact (Russian Azov and Taganrog in 1703) is documented; the outline of the district (lower Don below Cherkassk, the Taganrog shore to the Mius) is an approximate sketch to be redrawn from Delisle 1706 (decision issue Geo-7)."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[38.55, 47.10], [39.10, 46.98], [39.75, 46.95], [40.05, 47.10], [40.05, 47.30], [39.60, 47.40], [39.00, 47.40], [38.55, 47.35], [38.55, 47.10]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "shlisselburg-1702",
+        "zone": "russia",
+        "confidence": "approximate",
+        "from": "1702-10-11",
+        "source": "Noteborg (Oreshek) taken 11 (22) October 1702 and renamed Shlisselburg; Swedish Ingria de jure until the Treaty of Nystad (1721)",
+        "note": "Occupation at the start date: the fortress at the source of the Neva and its surroundings, not the whole of Ingria. Nyenschanz falls only on 1 (12) May 1703. Outline approximate (about 15 x 13 km); whether the start shows occupied land at all is decision issue Geo-7."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[30.95, 59.90], [31.20, 59.90], [31.20, 60.02], [30.95, 60.02], [30.95, 59.90]]]
+      }
+    }
+  ]
+}

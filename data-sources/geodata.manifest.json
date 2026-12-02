@@ -243,6 +243,111 @@
       ],
       "notes": "Owner decision (2026-11-08, issue #97): the information from the National Library of Russia may be used freely; the source is credited as 'Российская национальная библиотека' on a separate tab of the in-game menu (credits). The agent did not read the terms itself (the site was unreachable from the agent environment), so: no scans are committed to the repository (only own digitisation of borders and names with source, period and confidence); before any scan or derived raster is distributed the exact item and its terms must be recorded here. Originals of the 17th-18th centuries are public domain by age. Candidate sources besides the NLR: Remezov, Ludolf, Homann and Kirilov atlases held by other libraries (each must be checked). Do not substitute the 1708 guberniya division for the 1703 start state.",
       "components": []
+    },
+    {
+      "id": "openhistoricalmap",
+      "name": "OpenHistoricalMap: state boundaries and dated towns valid on 1703-01-01 (Julian)",
+      "provider": "OpenHistoricalMap contributors",
+      "layer": "historical",
+      "status": "unverified",
+      "version": null,
+      "version_date": "2026-11-30",
+      "source_page": "https://www.openhistoricalmap.org/",
+      "files": [],
+      "license": "CC0-1.0",
+      "license_url": "https://wiki.openstreetmap.org/wiki/Open_Historical_Map/Copyright",
+      "attribution": {
+        "required": false,
+        "text": "Historical boundaries: OpenHistoricalMap contributors (CC0)."
+      },
+      "checked_on": "2026-11-30",
+      "distribution": {
+        "may_commit_raw": false,
+        "may_distribute_derivatives": "yes"
+      },
+      "transformations": [
+        "relations valid on 1703-01-12 (Gregorian = 1703-01-01 Julian) converted with the GDAL OSM driver, clipped to the map area, reprojected and rasterized in recipe order (tools/geo/history.py build)",
+        "own corrections of data/history/1703/corrections.geojson burnt over them",
+        "city and town nodes valid on the date become the seats of provinces (seeds of mapgen --zones)"
+      ],
+      "notes": "Owner decision (#83, 2026-11-26): OHM is the first source of the 1703 borders. Data are CC0 (public domain dedication; credit is courteous, not required). The Overpass answers contain a timestamp, so their SHA-256 changes on every download: no files are listed here (fetch.py refuses files without a hash): `tools/geo/history.py fetch` downloads the Overpass queries of the recipe data/history/1703/zones.json into <cache>/openhistoricalmap/, the recipe pins the version of every relation (history.py build refuses another version unless --allow-version-drift) and zones.json records the SHA-256 of the files used. The main OHM site and API refuse automated clients (Cloudflare), Overpass works. Known errors on 1703 found by Geo-7: Azov and Taganrog are drawn Ottoman/Crimean although Russian since 1696/1700 (corrected), Noteborg is Swedish although taken on 1702-10-11 (corrected); no Safavid Persia, Kalmyk Khanate, Georgian kingdoms or Left-bank Hetmanate polygons for 1703 (docs/dev/history-1703.md section 2).",
+      "components": [
+        "holy-roman-empire: relation 2831111 v134",
+        "denmark-norway: relation 2859885 v20",
+        "sweden: relation 2851858 v49",
+        "poland-lithuania: relation 2961392 v2",
+        "courland: relation 2692531 v44",
+        "ottoman: relation 2692555 v180",
+        "wallachia: relation 2929116 v7",
+        "crimea: relation 2849499 v24",
+        "circassia: relation 2965979 v2",
+        "mughal: relation 2922303 v13",
+        "qing: relation 2889978 v24",
+        "dzungar: relation 2890040 v5",
+        "kazakh: relation 2849532 v14",
+        "khiva: relation 2851349 v5",
+        "bukhara: relation 2851362 v10",
+        "joseon: relation 2694486 v47",
+        "japan: relation 2889893 v12",
+        "russia: relation 2851289 v48"
+      ]
+    },
+    {
+      "id": "rusmap-org",
+      "name": "Historical map of Russia (rusmap.org): borders, lands 1132-1708, places with years, source registry",
+      "provider": "A. D. Volkov, rusmap.org",
+      "layer": "historical",
+      "status": "unverified",
+      "version": null,
+      "version_date": "2026-11-26",
+      "source_page": "https://rusmap.org/data/",
+      "files": [
+        {
+          "path": "regions-kn-1132.geojson",
+          "url": "https://rusmap.org/data/regions-kn-1132.geojson",
+          "sha256": "1610222aeebfeab33a5d6fe97b44928d24c2dd7e788f18c4ee5c70a717db5949",
+          "size": 3300007
+        },
+        {
+          "path": "places.geojson",
+          "url": "https://rusmap.org/data/places.geojson",
+          "sha256": "da8ce2cfb94935d4540a6482b7340b14088477f131ff58847d2ca2bcf52a3af0",
+          "size": 1030588
+        },
+        {
+          "path": "state-muscovy.geojson",
+          "url": "https://rusmap.org/data/state-muscovy.geojson",
+          "sha256": "389b0ad0697281e50b430368dbcae9946b00efba0ba791995c2890c4b56691aa",
+          "size": 445414
+        },
+        {
+          "path": "sources.json",
+          "url": "https://rusmap.org/data/sources.json",
+          "sha256": "7273f800443034ef90bcb0f2fe1ff44979a286142c060f10faf478c5c6dc9b75",
+          "size": 34570
+        }
+      ],
+      "license": "LicenseRef-ODbL-1.0",
+      "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+      "attribution": {
+        "required": true,
+        "text": "Историческая карта России, rusmap.org (ODbL 1.0)"
+      },
+      "checked_on": "2026-11-30",
+      "distribution": {
+        "may_commit_raw": false,
+        "may_distribute_derivatives": "conditional"
+      },
+      "transformations": [
+        "none in the game data yet: cross-check of the OHM borders and of the seats, bibliography (sources.json)"
+      ],
+      "notes": "Owner decision (#83, 2026-11-26, after a legal consultation): the ODbL layers may be used with attribution, and a derived database is published under ODbL separately from the game (the game itself is a Produced Work). Data ODbL 1.0, descriptions CC BY-SA 4.0, code AGPL-3.0; versions with the source ohm:relation/... come from OpenHistoricalMap (CC0) and are taken from OHM directly. Geo-7 uses rusmap only to cross-check (it shows the Hetmanate as 'гетманство в составе Русского государства', 1667-1708, schematic, disputed) and as a bibliography; nothing derived from it is committed. Where a derived database would go: docs/dev/history-1703.md section 7.",
+      "components": [
+        "regions-kn-1132 (lands 1132-1708)",
+        "places (1728 towns with years)",
+        "state-muscovy",
+        "sources.json (registry of sources)"
+      ]
     }
   ]
 }

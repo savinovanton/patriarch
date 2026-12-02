@@ -439,3 +439,168 @@ TEST_CASE("import: read_stage1 reads the descriptor and the rasters") {
     pat::test::TempDir empty("stage1_empty");
     CHECK(code_of(read_stage1(empty.path())) == import_error::kIo);
 }
+
+// ---- Geo-7: provinces from the zones of 1703 (province_zones.hpp) --------------------------------
+
+namespace {
+
+/// Two zones split at column 36 (a state border), each with two seeds; zone 2 also covers the island
+/// in the western sea, which no seed of zone 2 can reach over water. A seed in the sea pocket is snapped.
+ZoneSet two_zones() {
+    ZoneSet z;
+    z.width = kW;
+    z.height = kH;
+    z.projection_id = "lcc";
+    z.raster_file = "zones.u16";
+    z.zones = {{1, "russia", 0x30A040}, {2, "sweden", 0x2040C0}};
+    z.seeds = {{"ru-a", 1, 12, 8}, {"ru-b", 1, 20, 28}, {"se-a", 2, 50, 10}, {"se-b", 2, 50, 25}};
+    z.zone.assign(static_cast<std::size_t>(kW) * kH, 0);
+    for (std::uint32_t y = 0; y < kH; ++y) {
+        for (std::uint32_t x = 0; x < kW; ++x) {
+            z.zone[at(x, y)] = x < 36 ? 1 : 2;
+        }
+    }
+    for (std::uint32_t y = 5; y <= 6; ++y) {
+        for (std::uint32_t x = 3; x <= 4; ++x) {
+            z.zone[at(x, y)] = 2;  // the island belongs to the second zone
+        }
+    }
+    return z;
+}
+
+std::vector<std::uint8_t> land_of(const Stage1Data& d) {
+    std::vector<std::uint8_t> land(d.water.size());
+    for (std::size_t i = 0; i < land.size(); ++i) {
+        land[i] = d.water[i] == 0 ? 1 : 0;
+    }
+    return land;
+}
+
+std::string zones_json() {
+    return R"({"format": "patriarch-geo-zones", "format_version": 1, "width": 64, "height": 32,
+  "projection_id": "lcc", "raster": {"path": "zones.u16", "type": "uint16le", "sha256": null},
+  "zones": [{"id": 1, "key": "russia", "color_rgb": 3186752}, {"id": 2, "key": "sweden", "color_rgb": 2113728}],
+  "seeds": [{"key": "ru-a", "zone": 1, "x": 12, "y": 8}, {"key": "ru-b", "zone": 1, "x": 20, "y": 28},
+            {"key": "se-a", "zone": 2, "x": 50, "y": 10}, {"key": "se-b", "zone": 2, "x": 50, "y": 25}]})";
+}
+
+}  // namespace
+
+TEST_CASE("zones: provinces grow from seeds and never cross a zone border") {
+    const Stage1Data d = synthetic();
+    const ZoneSet z = two_zones();
+    const auto got = zone_provinces(z, land_of(d));
+    REQUIRE_MESSAGE(got.has_value(), (got.has_value() ? "" : got.error().message));
+    const ZoneProvinces& p = got.value();
+    CHECK(p.seeded == 4);
+    CHECK(p.snapped == 1);  // se-b stands in the sea pocket and is moved onto the land next to it
+    // The island of zone 2 cannot be reached over water: it gets its own province.
+    CHECK(p.leftover == 1);
+    REQUIRE(p.keys.size() == 5);
+    CHECK(p.keys[4] == "sweden-1");
+    CHECK(p.province_id[at(3, 5)] == 5);
+    for (std::size_t i = 0; i < p.province_id.size(); ++i) {
+        const std::uint16_t id = p.province_id[i];
+        if (d.water[i] != 0) {
+            CHECK(id == 0);
+            continue;
+        }
+        REQUIRE(id != 0);
+        const bool east = i % kW >= 36;
+        if (id == 1 || id == 2) {
+            CHECK_FALSE(east);
+        } else {
+            CHECK((east || id == 5));
+        }
+    }
+    // Same input, same output.
+    const auto again = zone_provinces(z, land_of(d));
+    REQUIRE(again.has_value());
+    CHECK(again.value().province_id == p.province_id);
+    CHECK(again.value().colors == p.colors);
+}
+
+TEST_CASE("zones: the import uses the zones instead of the placeholder split") {
+    const Stage1Data d = synthetic();
+    const ZoneSet z = two_zones();
+    ImportParams ip = params(2);
+    ip.zones = &z;
+    const auto built = import_stage1(d, ip);
+    REQUIRE_MESSAGE(built.has_value(), (built.has_value() ? "" : built.error().message));
+    const ProvinceLayer& p = built.value().layers.provinces;
+    REQUIRE(p.entries.size() == 5);
+    CHECK(p.entries[0].key == "ru-a");
+    CHECK(p.entries[4].key == "sweden-1");
+    CHECK(built.value().report.zone_seeded_provinces == 4);
+    CHECK(built.value().report.zone_leftover_provinces == 1);
+    REQUIRE(p.provenance.has_value());
+    CHECK(p.provenance->steps.at(0).step_id == "provinces:zones-v1");
+    ip.threads = 1;
+    const auto single = import_stage1(d, ip);
+    REQUIRE(single.has_value());
+    CHECK(single.value().layers.provinces.province_id == p.province_id);
+}
+
+TEST_CASE("zones: bad seeds and descriptors are errors") {
+    const Stage1Data d = synthetic();
+    ZoneSet far = two_zones();
+    far.seeds[3].x = 0;  // zone 2 then starts at column 36: farther than kZoneSeedSnapRadius
+    far.seeds[3].y = 0;
+    for (std::uint32_t y = 0; y < kH; ++y) {
+        for (std::uint32_t x = 0; x < kW; ++x) {
+            if (far.zone[at(x, y)] == 2 && x < 36) {
+                far.zone[at(x, y)] = 1;  // zone 2 keeps only land east of column 36
+            }
+        }
+    }
+    CHECK(code_of(zone_provinces(far, land_of(d))) == import_error::kBadZones);
+
+    ZoneSet twin = two_zones();
+    twin.seeds[1].x = 12;
+    twin.seeds[1].y = 8;
+    CHECK(code_of(zone_provinces(twin, land_of(d))) == import_error::kBadZones);
+
+    ZoneSet clash = two_zones();
+    clash.seeds[2].key = "sweden-1";  // repeats the generated key of the island
+    CHECK(code_of(zone_provinces(clash, land_of(d))) == import_error::kBadZones);
+
+    ZoneSet small = two_zones();
+    small.width = 32;
+    ImportParams ip = params(1);
+    ip.zones = &small;
+    CHECK(code_of(import_stage1(d, ip)) == import_error::kBadZones);
+
+    CHECK(parse_zones_descriptor(zones_json()).has_value());
+    std::string text = zones_json();
+    text.replace(text.find("\"ru-b\""), 6, "\"ru-a\"");
+    CHECK(code_of(parse_zones_descriptor(text)) == import_error::kBadZones);
+    text = zones_json();
+    text.replace(text.find("\"zone\": 2, \"x\": 50"), 9, "\"zone\": 3");
+    CHECK(code_of(parse_zones_descriptor(text)) == import_error::kBadZones);
+    text = zones_json();
+    text.replace(text.find("\"id\": 2"), 7, "\"id\": 3");
+    CHECK(code_of(parse_zones_descriptor(text)) == import_error::kBadZones);
+}
+
+TEST_CASE("zones: read_zones reads the descriptor and the raster") {
+    const ZoneSet z = two_zones();
+    pat::test::TempDir dir("zones");
+    dir.write("zones.json", zones_json());
+    {
+        std::ofstream out(dir.path() / "zones.u16", std::ios::binary);
+        for (const std::uint16_t v : z.zone) {
+            out.put(static_cast<char>(v & 0xFFU));
+            out.put(static_cast<char>(v >> 8U));
+        }
+    }
+    const auto read = read_zones(dir.path() / "zones.json");
+    REQUIRE_MESSAGE(read.has_value(), (read.has_value() ? "" : read.error().message));
+    CHECK(read.value().zone == z.zone);
+    CHECK(read.value().seeds.size() == 4);
+    CHECK(zones_hash(read.value()) == zones_hash(z));
+    {
+        std::ofstream out(dir.path() / "zones.u16", std::ios::binary);
+        out.put(9);  // zone 9 is not listed, and the size is wrong
+    }
+    CHECK(code_of(read_zones(dir.path() / "zones.json")) == import_error::kRasterSize);
+}

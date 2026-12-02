@@ -16,6 +16,8 @@ credits.rnb.text = "Исторические карты и сведения, п�
 
 credits.natural_earth.name = "Natural Earth"
 credits.natural_earth.text = "Береговая линия и контуры суши. Made with Natural Earth: данные общественного достояния."
+credits.openhistoricalmap.name = "OpenHistoricalMap"
+credits.openhistoricalmap.text = "Государственные границы на 1703 год и поселения с датами: OpenHistoricalMap contributors, данные CC0."
 
 # ---- Разделы и подписи окна --------------------------------------------------------------------
 

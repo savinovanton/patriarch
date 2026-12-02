@@ -1,0 +1,90 @@
+format_version = 1
+
+# Источники исторической основы на 1703 год (Geo-7, docs/dev/history-1703.md §2). Наборы данных
+# ссылаются на записи манифеста data-sources/geodata.manifest.json; библиографические записи —
+# для сверки и ссылок из hist_polity / hist_unit / hist_border. Названия не переводятся.
+
+hist_source "ohm" {
+    kind = dataset
+    title = "OpenHistoricalMap"
+    url = "https://www.openhistoricalmap.org/"
+    manifest = "openhistoricalmap"
+    note = "CC0. Границы держав на 1703 год — отношения из data/history/1703/zones.json; поселения с датами — центры провинций v0."
+}
+
+hist_source "rusmap" {
+    kind = dataset
+    title = "Историческая карта России, rusmap.org"
+    url = "https://rusmap.org/data/"
+    manifest = "rusmap-org"
+    note = "ODbL 1.0: только сверка и библиография (реестр sources.json); производные в репозиторий не входят (history-1703.md §7)."
+}
+
+hist_source "delisle_1706" {
+    kind = map
+    title = "Guillaume Delisle. Carte de Moscovie"
+    edition = "Paris, 1706"
+    url = "https://commons.wikimedia.org/wiki/File:Guillaume_Delisle,_Carte_de_Moscovie_(FL36378986_2605913).jpg"
+    note = "Ближайшая к 1703 году общая карта России; оригинал в общественном достоянии. Основа для перерисовки приблизительных контуров."
+}
+
+hist_source "zamyslovsky_1869" {
+    kind = map
+    title = "Е. Е. Замысловский. Учебный атлас по русской истории"
+    edition = "СПб., 1869"
+    note = "Карты административного деления конца XVII — начала XVIII в. [проверить листы]."
+}
+
+hist_source "gotye_1906" {
+    kind = monograph
+    title = "Ю. В. Готье. Замосковный край в XVII веке"
+    edition = "М., 1906"
+    note = "Уезды центра России в XVII в.: состав и границы."
+}
+
+hist_source "gotye_1913" {
+    kind = monograph
+    title = "Ю. В. Готье. История областного управления в России от Петра I до Екатерины II"
+    edition = "Т. 1. М., 1913"
+    note = "Деление до и после реформы 1708 года; губернии 1708 года на старте НЕ используются."
+}
+
+hist_source "vodarsky_1977" {
+    kind = monograph
+    title = "Я. Е. Водарский. Население России за 400 лет (XVI — начало XX в.)"
+    edition = "М., 1977"
+}
+
+hist_source "eternal_peace_1686" {
+    kind = treaty
+    title = "Вечный мир между Русским царством и Речью Посполитой"
+    edition = "Москва, 26 апреля (6 мая) 1686 г."
+    note = "Киев и Левобережье за Россией; Запорожье под рукой царя."
+}
+
+hist_source "treaty_cardis_1661" {
+    kind = treaty
+    title = "Кардисский мирный договор между Русским царством и Швецией"
+    edition = "Кардис, 21 июня (1 июля) 1661 г."
+    note = "Граница со Швецией (Ингрия, Карелия, Лифляндия) до Северной войны."
+}
+
+hist_source "treaty_nerchinsk_1689" {
+    kind = treaty
+    title = "Нерчинский договор между Русским царством и Цинской империей"
+    edition = "Нерчинск, 27 августа (6 сентября) 1689 г."
+    note = "Граница по Аргуни и Горбице; земли между Удой и Становым хребтом остались неразграниченными."
+}
+
+hist_source "treaty_constantinople_1700" {
+    kind = treaty
+    title = "Константинопольский мирный договор между Русским царством и Османской империей"
+    edition = "Константинополь, 3 (14) июля 1700 г."
+    note = "Азов с окрестностями и Таганрог за Россией [проверить статьи о границе]."
+}
+
+hist_source "geo7_reconstruction" {
+    kind = own
+    title = "Реконструкция проекта «Патриарх» (Geo-7)"
+    note = "Собственные контуры и сведения агента; приблизительно, сверить по Delisle 1706 и атласу Замысловского."
+}

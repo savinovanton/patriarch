@@ -10,6 +10,7 @@
 #include "pat/data/economy_schemas.hpp"
 #include "pat/data/event_schemas.hpp"
 #include "pat/data/graph_schemas.hpp"
+#include "pat/data/history_schemas.hpp"
 #include "pat/data/influence_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/marriage_schemas.hpp"
@@ -56,6 +57,8 @@ SchemaSet content_schemas() {
     add_relations_schemas(set);
     // E7-T40: influence balance; simulation installation follows in E7-T45.
     add_influence_schemas(set);
+    // Geo-7: historical metadata of the start date (data/history/); outside the simulation hash.
+    add_history_schemas(set);
     return set;
 }
 

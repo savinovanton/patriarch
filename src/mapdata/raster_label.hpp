@@ -16,17 +16,19 @@ namespace pat::mapdata::raster {
 /// Labels the 4-connected components of pixels with equal non-zero `klass` (pixels of different
 /// classes never join) in raster order of their first pixel: label[i] = 1..N, 0 where klass is 0.
 /// Returns N; `overflow` is set (and labelling stops) if there are more than a u16 can number.
-inline std::size_t label_components(std::size_t width,
-                                    std::span<const std::uint8_t> klass,
-                                    std::vector<std::uint16_t>& label,
-                                    bool& overflow) {
+/// `K` is std::uint8_t (masks) or std::uint16_t (zone ids of the historical layer, Geo-7).
+template <class K>
+std::size_t label_components_of(std::size_t width,
+                                std::span<const K> klass,
+                                std::vector<std::uint16_t>& label,
+                                bool& overflow) {
     const std::size_t n = klass.size();
     label.assign(n, 0);
     overflow = false;
     std::size_t count = 0;
     std::vector<std::size_t> stack;
     for (std::size_t start = 0; start < n; ++start) {
-        const std::uint8_t k = klass[start];
+        const K k = klass[start];
         if (k == 0 || label[start] != 0) {
             continue;
         }
@@ -62,6 +64,20 @@ inline std::size_t label_components(std::size_t width,
         }
     }
     return count;
+}
+
+inline std::size_t label_components(std::size_t width,
+                                    std::span<const std::uint8_t> klass,
+                                    std::vector<std::uint16_t>& label,
+                                    bool& overflow) {
+    return label_components_of(width, klass, label, overflow);
+}
+
+inline std::size_t label_components(std::size_t width,
+                                    std::span<const std::uint16_t> klass,
+                                    std::vector<std::uint16_t>& label,
+                                    bool& overflow) {
+    return label_components_of(width, klass, label, overflow);
 }
 
 namespace detail {

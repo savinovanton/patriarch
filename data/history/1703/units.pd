@@ -1,0 +1,221 @@
+format_version = 1
+
+# Административные единицы на дату старта (Geo-7, docs/dev/history-1703.md §3). Пилот модели:
+# Московский уезд, полки Левобережной Гетманщины и Слободской Украины, Запорожье. По решению
+# владельца #815 C всё это — обычные провинции России; полки и края — единицы деления. Губернии 1708 года здесь
+# НЕ используются (ADR-0004 §1). provinces / seat — ключи провинций карты v0 (центры — поселения
+# OpenHistoricalMap, `mapgen --zones`); пока у полков нет своих контуров, ключи покрывают только
+# провинции с центром в полковом или сотенном городе. Состав полков — [проверить] по Delisle 1706 и
+# атласу Замысловского.
+
+hist_unit "moskovsky_uezd" {
+    name_key = "history.unit.moskovsky_uezd.name"
+    level = uezd
+    polity = russia
+    seat = "ru-moskva"
+    provinces = [ "ru-moskva" ]
+    period = { from = 1600.01.01 to = 1708.12.18 }
+    sources = [ gotye_1906 ]
+    confidence = documented
+    note = "Период — заведомо покрывающий дату старта (уезд старше 1600 г.); конец — губернская реформа 18 декабря 1708 г."
+}
+
+# ---- Слободская Украина: полки в составе России (Белгородский разряд) -------------------------
+
+hist_unit "sloboda_ukraine" {
+    name_key = "history.unit.sloboda_ukraine.name"
+    level = land
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, rusmap ]
+    confidence = reconstructed
+    note = "Пять слободских полков; военно-административно подчинены Белгородскому разряду [проверить]. rusmap — только сверка (ODbL)."
+}
+
+hist_unit "kharkov_polk" {
+    name_key = "history.unit.kharkov_polk.name"
+    level = polk
+    polity = russia
+    parent = sloboda_ukraine
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+    note = "Центр — Харьков: в OHM на 1703 г. нет датированного узла, провинции нет."
+}
+
+hist_unit "akhtyrka_polk" {
+    name_key = "history.unit.akhtyrka_polk.name"
+    level = polk
+    polity = russia
+    parent = sloboda_ukraine
+    seat = "ru-akhtyrka"
+    provinces = [ "ru-akhtyrka", "ru-bogodukhov" ]
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, ohm ]
+    confidence = reconstructed
+}
+
+hist_unit "sumy_polk" {
+    name_key = "history.unit.sumy_polk.name"
+    level = polk
+    polity = russia
+    parent = sloboda_ukraine
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+}
+
+hist_unit "izyum_polk" {
+    name_key = "history.unit.izyum_polk.name"
+    level = polk
+    polity = russia
+    parent = sloboda_ukraine
+    provinces = [ "ru-barvenkovo" ]
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, ohm ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Южная граница полка с землями Войска Донского и Бахмутом спорна (Бахмутский конфликт 1704–1705)."
+}
+
+hist_unit "ostrogozhsk_polk" {
+    name_key = "history.unit.ostrogozhsk_polk.name"
+    level = polk
+    polity = russia
+    parent = sloboda_ukraine
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+}
+
+# ---- Левобережная Гетманщина: десять полков -----------------------------------------------------
+
+hist_unit "left_bank" {
+    name_key = "history.unit.left_bank.name"
+    level = land
+    polity = russia
+    period = { from = 1667.01.30 }
+    sources = [ eternal_peace_1686, zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+    note = "Левобережная Гетманщина: край России из десяти полков (решение #815 C — без отдельной державы и автономии). Контур — после оцифровки по Delisle 1706."
+}
+
+hist_unit "kiev_polk" {
+    name_key = "history.unit.kiev_polk.name"
+    level = polk
+    polity = russia
+    parent = left_bank
+    seat = "ru-kiev"
+    provinces = [ "ru-kiev", "ru-kozelets" ]
+    period = { from = 1703.01.01 }
+    sources = [ eternal_peace_1686, zamyslovsky_1869, ohm ]
+    confidence = reconstructed
+    note = "Киев с округой за Россией по Вечному миру 1686 г.; полк на левом берегу. Провинции v0 — в зоне russia, как и весь край (#815 C)."
+}
+
+hist_unit "chernigov_polk" {
+    name_key = "history.unit.chernigov_polk.name"
+    level = polk
+    polity = russia
+    parent = left_bank
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+}
+
+hist_unit "starodub_polk" {
+    name_key = "history.unit.starodub_polk.name"
+    level = polk
+    polity = russia
+    parent = left_bank
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+}
+
+hist_unit "nezhin_polk" {
+    name_key = "history.unit.nezhin_polk.name"
+    level = polk
+    polity = russia
+    parent = left_bank
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+}
+
+hist_unit "pereyaslav_polk" {
+    name_key = "history.unit.pereyaslav_polk.name"
+    level = polk
+    polity = russia
+    parent = left_bank
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+}
+
+hist_unit "priluki_polk" {
+    name_key = "history.unit.priluki_polk.name"
+    level = polk
+    polity = russia
+    parent = left_bank
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+}
+
+hist_unit "lubny_polk" {
+    name_key = "history.unit.lubny_polk.name"
+    level = polk
+    polity = russia
+    parent = left_bank
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+}
+
+hist_unit "gadyach_polk" {
+    name_key = "history.unit.gadyach_polk.name"
+    level = polk
+    polity = russia
+    parent = left_bank
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+}
+
+hist_unit "mirgorod_polk" {
+    name_key = "history.unit.mirgorod_polk.name"
+    level = polk
+    polity = russia
+    parent = left_bank
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+}
+
+hist_unit "poltava_polk" {
+    name_key = "history.unit.poltava_polk.name"
+    level = polk
+    polity = russia
+    parent = left_bank
+    seat = "ru-poltava"
+    provinces = [ "ru-poltava" ]
+    period = { from = 1703.01.01 }
+    sources = [ zamyslovsky_1869, ohm ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Южные сотни полка граничат с Запорожьем; граница условна."
+}
+
+# ---- Запорожье --------------------------------------------------------------------------------
+
+hist_unit "zaporozhye" {
+    name_key = "history.unit.zaporozhye.name"
+    level = land
+    polity = russia
+    period = { from = 1686.04.26 }
+    sources = [ ohm, eternal_peace_1686 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Войско Запорожское Низовое (Сечь): под рукой царя по Вечному миру 1686 г.; по решению #815 C — обычные провинции России. Контур OHM 2692681 приблизителен и служит только сверке."
+}

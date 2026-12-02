@@ -1,0 +1,70 @@
+format_version = 1
+
+# Участки государственной границы России на дату старта (Geo-7, docs/dev/history-1703.md §4):
+# чем установлены, насколько точно известны и спорны ли. Геометрия — общий край зон в
+# data/history/1703/zones.json; disputed = yes — места, которые проверяет владелец.
+
+hist_border "russia_sweden" {
+    between = [ russia, sweden ]
+    by = treaty_cardis_1661
+    period = { from = 1661.06.21 }
+    sources = [ ohm, treaty_cardis_1661 ]
+    confidence = documented
+    disputed = yes
+    note = "Идёт Северная война: Нотебург (Шлиссельбург) взят 11 октября 1702 г. и на старте занят Россией (поправка shlisselburg-1702), остальная Ингрия — шведская де-юре. Ниеншанц падёт 1 мая 1703 г."
+}
+
+hist_border "russia_poland_lithuania" {
+    between = [ russia, poland_lithuania ]
+    by = eternal_peace_1686
+    period = { from = 1686.04.26 }
+    sources = [ ohm, eternal_peace_1686 ]
+    confidence = documented
+    disputed = yes
+    note = "Киев за Россией; Правобережье — Речь Посполитая, там восстание Палия (1702–1704)."
+}
+
+hist_border "russia_ottoman" {
+    between = [ russia, ottoman ]
+    by = treaty_constantinople_1700
+    period = { from = 1700.07.03 }
+    sources = [ treaty_constantinople_1700, geo7_reconstruction ]
+    confidence = documented
+    disputed = yes
+    note = "OHM отдаёт Азов и Таганрог Османам/Крыму; исправлено поправкой azov-1700, контур Азовского округа приблизителен."
+}
+
+hist_border "russia_crimea" {
+    between = [ russia, crimea ]
+    period = { from = 1703.01.01 }
+    sources = [ ohm, delisle_1706 ]
+    confidence = approximate
+    note = "Степная граница (Дикое поле) без демаркации."
+}
+
+hist_border "russia_qing" {
+    between = [ russia, qing ]
+    by = treaty_nerchinsk_1689
+    period = { from = 1689.08.27 }
+    sources = [ ohm, treaty_nerchinsk_1689 ]
+    confidence = documented
+    disputed = yes
+    note = "Земли между Удой и Становым хребтом оставлены неразграниченными."
+}
+
+hist_border "russia_kazakh" {
+    between = [ russia, kazakh ]
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = approximate
+    note = "Кочевая граница, условна."
+}
+
+hist_border "russia_dzungar" {
+    between = [ russia, dzungar ]
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = approximate
+    disputed = yes
+    note = "Верхний Иртыш и Алтай: споры о ясачных землях."
+}

@@ -57,6 +57,16 @@ credit "source_hydrosheds_v1_family" {
     text = "This product [name] incorporates data from the HydroSHEDS version 1 database which is © World Wildlife Fund, Inc. (2006-2022) and has been used herein under license. WWF has not evaluated the data as altered and incorporated within [name] ... (excerpt of appendix B of the licence: the full text, third-party rights list and the Lehner, Verdin, Jarvis (2008) Eos 89(10): 93-94 citation must be taken from the licence if the owner accepts it)"
 }
 
+credit "source_rusmap_org" {
+    section = data
+    order = 180
+    source = "rusmap-org"
+    name = "Historical map of Russia (rusmap.org): borders, lands 1132-1708, places with years, source registry"
+    provider = "A. D. Volkov, rusmap.org"
+    license = "LicenseRef-ODbL-1.0"
+    text = "Историческая карта России, rusmap.org (ODbL 1.0)"
+}
+
 credit "asset_fonts_pt_serif_pt_serif_web_regular_ttf" {
     section = assets
     order = 560

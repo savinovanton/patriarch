@@ -1,0 +1,200 @@
+format_version = 1
+
+# Державы и автономии на дату старта (Geo-7, docs/dev/history-1703.md §4). Только исторические
+# державы 1703 года (ADR-0004 §4): «Украины» как государства нет. Левобережная Гетманщина,
+# Слобожанщина и Запорожье — обычные провинции России (решение владельца #815 C, 2026-12-02);
+# их полки — единицы деления в units.pd.
+# Соседи — неигровой фон. zone = ключ зоны в data/history/1703/zones.json (геометрия OHM).
+# Период фона: «действует на дату старта» (from = 1703.01.01); сроки существования держав — в OHM.
+
+hist_polity "russia" {
+    name_key = "history.polity.russia.name"
+    role = playable
+    zone = "russia"
+    period = { from = 1547.01.16 to = 1721.10.22 }
+    sources = [ ohm, delisle_1706 ]
+    confidence = documented
+    note = "Русское царство (Россия до провозглашения империи). Контур OHM 2851289 (с Левобережьем, Слобожанщиной и Запорожьем) + поправки Азов и Шлиссельбург (corrections.geojson)."
+}
+
+hist_polity "kalmyk_khanate" {
+    name_key = "history.polity.kalmyk_khanate.name"
+    role = autonomous
+    overlord = russia
+    period = { from = 1703.01.01 }
+    sources = [ delisle_1706, geo7_reconstruction ]
+    confidence = approximate
+    disputed = yes
+    note = "Калмыцкое ханство (хан Аюка) в низовьях Волги, шертные договоры с Россией. В OHM на 1703 г. контура нет: кочевья входят в зону russia. Нужна оцифровка и решение о роли."
+}
+
+hist_polity "sweden" {
+    name_key = "history.polity.sweden.name"
+    role = background
+    zone = "sweden"
+    period = { from = 1703.01.01 }
+    sources = [ ohm, treaty_cardis_1661 ]
+    confidence = documented
+    note = "Шведская держава с Финляндией, Ингрией, Эстляндией и Лифляндией (OHM 2851858). Идёт Северная война."
+}
+
+hist_polity "poland_lithuania" {
+    name_key = "history.polity.poland_lithuania.name"
+    role = background
+    zone = "poland-lithuania"
+    period = { from = 1703.01.01 }
+    sources = [ ohm, eternal_peace_1686 ]
+    confidence = documented
+    note = "Речь Посполитая с Правобережной Украиной (OHM 2961392). На Правобережье — восстание Палия (1702–1704)."
+}
+
+hist_polity "courland" {
+    name_key = "history.polity.courland.name"
+    role = background
+    overlord = poland_lithuania
+    zone = "courland"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = documented
+}
+
+hist_polity "denmark_norway" {
+    name_key = "history.polity.denmark_norway.name"
+    role = background
+    zone = "denmark-norway"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = documented
+}
+
+hist_polity "holy_roman_empire" {
+    name_key = "history.polity.holy_roman_empire.name"
+    role = background
+    zone = "holy-roman-empire"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = documented
+    note = "Только край холста (запад 15° в. д.); владения Габсбургов вне Империи (Венгрия) в OHM — составное отношение, пока не собрано (unclaimed)."
+}
+
+hist_polity "ottoman" {
+    name_key = "history.polity.ottoman.name"
+    role = background
+    zone = "ottoman"
+    period = { from = 1703.01.01 }
+    sources = [ ohm, treaty_constantinople_1700 ]
+    confidence = documented
+}
+
+hist_polity "wallachia" {
+    name_key = "history.polity.wallachia.name"
+    role = background
+    overlord = ottoman
+    zone = "wallachia"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = documented
+}
+
+hist_polity "crimea" {
+    name_key = "history.polity.crimea.name"
+    role = background
+    overlord = ottoman
+    zone = "crimea"
+    period = { from = 1703.01.01 }
+    sources = [ ohm, treaty_constantinople_1700 ]
+    confidence = reconstructed
+    note = "Крымское ханство с ногайскими кочевьями (OHM 2849499); степная граница условна."
+}
+
+hist_polity "circassia" {
+    name_key = "history.polity.circassia.name"
+    role = background
+    zone = "circassia"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = approximate
+}
+
+hist_polity "persia" {
+    name_key = "history.polity.persia.name"
+    role = background
+    period = { from = 1703.01.01 }
+    sources = [ delisle_1706 ]
+    confidence = approximate
+    note = "Сефевидская Персия. В OHM на 1703 г. контура нет (есть с 1736 г.): земля пока unclaimed. Нужен источник контура."
+}
+
+hist_polity "kazakh" {
+    name_key = "history.polity.kazakh.name"
+    role = background
+    zone = "kazakh"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = approximate
+    note = "Казахское ханство и жузы (OHM 2849532), кочевая граница условна."
+}
+
+hist_polity "khiva" {
+    name_key = "history.polity.khiva.name"
+    role = background
+    zone = "khiva"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = approximate
+}
+
+hist_polity "bukhara" {
+    name_key = "history.polity.bukhara.name"
+    role = background
+    zone = "bukhara"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = approximate
+}
+
+hist_polity "dzungar" {
+    name_key = "history.polity.dzungar.name"
+    role = background
+    zone = "dzungar"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = approximate
+}
+
+hist_polity "qing" {
+    name_key = "history.polity.qing.name"
+    role = background
+    zone = "qing"
+    period = { from = 1703.01.01 }
+    sources = [ ohm, treaty_nerchinsk_1689 ]
+    confidence = documented
+}
+
+hist_polity "mughal" {
+    name_key = "history.polity.mughal.name"
+    role = background
+    zone = "mughal"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = documented
+    note = "Только южный край холста."
+}
+
+hist_polity "joseon" {
+    name_key = "history.polity.joseon.name"
+    role = background
+    zone = "joseon"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = documented
+}
+
+hist_polity "japan" {
+    name_key = "history.polity.japan.name"
+    role = background
+    zone = "japan"
+    period = { from = 1703.01.01 }
+    sources = [ ohm ]
+    confidence = documented
+}

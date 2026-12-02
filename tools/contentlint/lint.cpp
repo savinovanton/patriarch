@@ -9,6 +9,7 @@
 #include "pat/content/diplomacy_content.hpp"
 #include "pat/content/economy_content.hpp"
 #include "pat/content/graph_content.hpp"
+#include "pat/content/history_content.hpp"
 #include "pat/content/influence_content.hpp"
 #include "pat/content/m1_content.hpp"
 #include "pat/content/m1_economy_content.hpp"
@@ -379,6 +380,12 @@ Report lint(std::span<const data::ContentSource* const> roots,
             const content::CreditEntriesResult credits = content::build_credits(loaded.registry);
             if (!credits) {
                 for (const data::LoadError& error : credits.error())
+                    findings.push_back(from_load_error(error));
+            }
+            // Geo-7: historical metadata of the start date (data/history/).
+            const content::HistoryAtlasResult history = content::build_history(loaded.registry);
+            if (!history) {
+                for (const data::LoadError& error : history.error())
                     findings.push_back(from_load_error(error));
             }
             for (const data::LoadError& error : content::validate_province_graphs(loaded.registry))
