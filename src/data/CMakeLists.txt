@@ -7,6 +7,7 @@ add_library(patriarch_data STATIC
     diplomacy_schemas.cpp
     include/pat/data/religion_schemas.hpp
     religion_schemas.cpp
+    include/pat/data/capture_schemas.hpp
     include/pat/data/content_loader.hpp
     include/pat/data/content_registry.hpp
     include/pat/data/content_schemas.hpp
@@ -30,6 +31,7 @@ add_library(patriarch_data STATIC
     include/pat/data/pd_tree.hpp
     include/pat/data/schema.hpp
     include/pat/data/schema_doc.hpp
+    capture_schemas.cpp
     content_loader.cpp
     content_registry.cpp
     content_schemas.cpp

@@ -1,0 +1,91 @@
+#pragma once
+
+#include "pat/content/load_errors.hpp"
+#include "pat/core/result.hpp"
+#include "pat/data/content_loader.hpp"
+#include "pat/data/content_registry.hpp"
+#include "pat/data/content_source.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Presets of the capture mode (E5-A14, docs/dev/capture-howto.md): turns the `capture_preset` and
+// `capture_flythrough` objects of data/capture/*.pd into plain structs for the spike. Only data is
+// assembled here; the camera maths of a flight is pat::game (capture_path), the frame loop is the spike.
+// Every problem is a pat::data::LoadError with `[root] file:line:column`; bad data never crashes.
+
+namespace pat::content {
+
+/// Camera pose of a shot. Positions are fractions of the map, so a preset fits any map size.
+struct CapturePose {
+    float focus_x = 0.5f;    ///< Look-at point, 0..1 of the map width.
+    float focus_y = 0.5f;    ///< 0..1 of the map height (north at 0).
+    float distance = 0.62f;  ///< Eye to point, in map widths (0.62 shows the whole map).
+    float yaw_deg = 0.0f;    ///< Rotation around the point, degrees (0 looks north).
+    float tilt_deg = 0.0f;   ///< Tilt over the automatic pitch, degrees (negative: towards the horizon).
+
+    [[nodiscard]] bool operator==(const CapturePose&) const = default;
+};
+
+/// A Julian date given by a preset.
+struct CaptureDate {
+    std::int32_t year = 0;
+    std::int32_t month = 1;
+    std::int32_t day = 1;
+
+    [[nodiscard]] bool operator==(const CaptureDate&) const = default;
+};
+
+enum class CaptureSeason : std::uint8_t { Auto, Winter, Spring, Summer, Autumn };
+enum class CaptureLighting : std::uint8_t { Auto, Default, Golden };
+/// The values match pat::engine::MapMode.
+enum class CaptureMode : std::uint8_t { Terrain, Owners, Mood, Random };
+
+struct CapturePreset {
+    std::string id;
+    std::string title;
+    CapturePose pose;
+    std::optional<CaptureDate> date;  ///< Wins over `season`.
+    CaptureSeason season = CaptureSeason::Auto;
+    CaptureLighting lighting = CaptureLighting::Auto;
+    std::optional<float> time_hour;  ///< Solar hour 0..24 for the sun, when set.
+    CaptureMode mode = CaptureMode::Terrain;
+    std::int32_t select = 0;  ///< Selected province of the map, 0 = none.
+    std::optional<bool> labels;
+    std::optional<bool> borders;
+};
+
+struct CaptureFlythrough {
+    std::string id;
+    std::string title;
+    std::vector<std::string> poses;  ///< Preset ids, at least two.
+    float seconds = 10.0f;
+    bool loop = false;
+};
+
+/// Presets and flights sorted by id.
+struct CaptureSet {
+    std::vector<CapturePreset> presets;
+    std::vector<CaptureFlythrough> flythroughs;
+
+    [[nodiscard]] const CapturePreset* find_preset(std::string_view id) const noexcept;
+    [[nodiscard]] const CaptureFlythrough* find_flythrough(std::string_view id) const noexcept;
+};
+
+using CaptureSetResult = core::Result<CaptureSet, std::vector<data::LoadError>>;
+
+/// Builds the set from an already loaded registry (which must come from a load without errors).
+[[nodiscard]] CaptureSetResult build_capture_set(const data::ContentRegistry& registry);
+
+/// Loads `roots` (the folder data/capture of the base game, then mods) with content_schemas() and builds
+/// the set. Errors of both stages come back in one list.
+[[nodiscard]] CaptureSetResult load_capture_content(std::span<const data::ContentSource* const> roots);
+
+/// Convenience for a single root.
+[[nodiscard]] CaptureSetResult load_capture_content(const data::ContentSource& root);
+
+}  // namespace pat::content

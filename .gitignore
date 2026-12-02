@@ -37,3 +37,6 @@ geodata-work/
 # Python script caches
 __pycache__/
 *.py[cod]
+
+# Capture mode output (E5-A14): master frames and PNG sequences are not committed
+/capture/

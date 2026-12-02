@@ -11,6 +11,7 @@ add_library(patriarch_engine STATIC
     include/pat/engine/label_layout.hpp
     include/pat/engine/map_labels.hpp
     include/pat/engine/math.hpp
+    include/pat/engine/png_file.hpp
     include/pat/engine/renderer.hpp
     include/pat/engine/river_mesh.hpp
     include/pat/engine/sdf_font.hpp
@@ -26,6 +27,7 @@ add_library(patriarch_engine STATIC
     frame_clock.cpp
     label_layout.cpp
     map_labels.cpp
+    png_file.cpp
     river_mesh.cpp
     sdf_font.cpp
     terrain.cpp

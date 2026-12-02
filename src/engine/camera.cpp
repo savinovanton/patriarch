@@ -106,6 +106,10 @@ void OrbitCamera::rotate(float delta_yaw, float delta_tilt) {
     tilt_bias_ = std::clamp(tilt_bias_, -1.0f, 1.0f);
 }
 
+void OrbitCamera::set_tilt_bias(float tilt) noexcept {
+    tilt_bias_ = std::clamp(tilt, -1.0f, 1.0f);
+}
+
 void OrbitCamera::zoom_towards(Vec3 ground_point, float steps) {
     const float old_distance = distance_;
     distance_ =

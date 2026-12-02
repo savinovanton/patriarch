@@ -354,8 +354,8 @@
 | Кабинет EGS | нет | ждёт решения [#477](https://github.com/savinovanton/patriarch/issues/477) |
 | Арт и иконки (Penpot) | со слов владельца готовы; в репозитории их нет, размеры мы не сверяли | сверить с таблицами §1.3, §2.3, §3.2; проверить требования: логотип = название (VK), без текста на фоне 1544×380, Hero без слов |
 | ИИ-арт в `assets/ui/patriarch/art/` | это заглушки UI ([#254](https://github.com/savinovanton/patriarch/issues/254)) | не использовать как арт магазина без решения [#481](https://github.com/savinovanton/patriarch/issues/481) |
-| Скриншоты | нет | режим съёмки [#473](https://github.com/savinovanton/patriarch/issues/473) (заблокирован, ждёт E5-A4/E5-A8) |
-| Трейлер | нет | пролёт камеры из #473; Steam требует для релиза |
+| Скриншоты | нет | режим съёмки готов ([capture-howto.md](capture-howto.md), [#473](https://github.com/savinovanton/patriarch/issues/473)); нужны сами кадры с реальной картой и интерфейсом M1 |
+| Трейлер | нет | пролёт камеры из [#473](https://github.com/savinovanton/patriarch/issues/473) (PNG-последовательность и сборка mp4: [capture-howto.md](capture-howto.md) §5); Steam требует для релиза |
 | Описания RU/EN, теги | нет | после M1; лимиты в §4.1 |
 | Возрастные ответы | нет | [#480](https://github.com/savinovanton/patriarch/issues/480) |
 | Цена и модель | не решено (допущение 17) | [#479](https://github.com/savinovanton/patriarch/issues/479) |

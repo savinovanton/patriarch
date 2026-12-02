@@ -1,0 +1,175 @@
+// Presets of the capture mode (E5-A14, docs/dev/capture-howto.md): the schemas `capture_preset` and
+// `capture_flythrough`, the file data/capture/presets.pd and the builder of pat::content::CaptureSet.
+// The camera path and the frames are tested in capture_path_test.cpp and renderer_test.cpp (engine build).
+
+#include "pat/content/capture_content.hpp"
+#include "pat/data/content_source.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace pat;
+using pat::content::CaptureLighting;
+using pat::content::CaptureMode;
+using pat::content::CaptureSeason;
+using pat::content::CaptureSetResult;
+using pat::data::DirectorySource;
+using pat::data::MemorySource;
+
+namespace {
+
+CaptureSetResult load_text(const std::string& text) {
+    MemorySource source("capture");
+    source.add("capture/test.pd", "format_version = 1\n" + text);
+    return content::load_capture_content(source);
+}
+
+content::CaptureSet shipped_presets() {
+    const DirectorySource dir{std::string(PATRIARCH_DATA_DIR) + "/capture"};
+    const CaptureSetResult result = content::load_capture_content(dir);
+    INFO((result.has_value() ? std::string() : content::format_errors(result.error())));
+    REQUIRE(result.has_value());
+    return result.value();
+}
+
+}  // namespace
+
+TEST_CASE("Capture presets: a preset is read with its look and defaults") {
+    const CaptureSetResult result = load_text(R"(
+capture_preset "full" {
+    title = "Полный"
+    focus_x = 0.25
+    focus_y = 0.75
+    distance = 0.0125
+    yaw = -35
+    tilt = -12.5
+    date = 1703.02.05
+    lighting = golden
+    time = 16.5
+    mode = owners
+    select = 7
+    labels = no
+    borders = yes
+}
+capture_preset "plain" {
+}
+capture_preset "summer" {
+    season = summer
+}
+)");
+    INFO((result.has_value() ? std::string() : content::format_errors(result.error())));
+    REQUIRE(result.has_value());
+    const content::CaptureSet& set = result.value();
+    REQUIRE(set.presets.size() == 3);
+
+    const content::CapturePreset* full = set.find_preset("full");
+    REQUIRE(full != nullptr);
+    CHECK(full->title == "Полный");
+    CHECK(full->pose.focus_x == doctest::Approx(0.25f));
+    CHECK(full->pose.focus_y == doctest::Approx(0.75f));
+    CHECK(full->pose.distance == doctest::Approx(0.0125f).epsilon(0.001));
+    CHECK(full->pose.yaw_deg == doctest::Approx(-35.0f));
+    CHECK(full->pose.tilt_deg == doctest::Approx(-12.5f));
+    REQUIRE(full->date.has_value());
+    CHECK(*full->date == content::CaptureDate{1703, 2, 5});
+    CHECK(full->lighting == CaptureLighting::Golden);
+    REQUIRE(full->time_hour.has_value());
+    CHECK(*full->time_hour == doctest::Approx(16.5f));
+    CHECK(full->mode == CaptureMode::Owners);
+    CHECK(full->select == 7);
+    CHECK(full->labels == std::optional<bool>(false));
+    CHECK(full->borders == std::optional<bool>(true));
+
+    // Nothing given: the camera looks at the middle of the whole map, the look is left to the command line.
+    const content::CapturePreset* plain = set.find_preset("plain");
+    REQUIRE(plain != nullptr);
+    CHECK(plain->pose == content::CapturePose{});
+    CHECK_FALSE(plain->date.has_value());
+    CHECK(plain->season == CaptureSeason::Auto);
+    CHECK(plain->lighting == CaptureLighting::Auto);
+    CHECK_FALSE(plain->time_hour.has_value());
+    CHECK(plain->mode == CaptureMode::Terrain);
+    CHECK(plain->select == 0);
+    CHECK_FALSE(plain->labels.has_value());
+    CHECK_FALSE(plain->borders.has_value());
+
+    CHECK(set.find_preset("summer")->season == CaptureSeason::Summer);
+    CHECK(set.find_preset("missing") == nullptr);
+}
+
+TEST_CASE("Capture presets: flythroughs name their poses, bad data is an error with a position") {
+    const CaptureSetResult ok = load_text(R"(
+capture_preset "a" {
+}
+capture_preset "b" {
+    focus_x = 0.9
+}
+capture_flythrough "ab" {
+    poses = [ a, b, a ]
+    seconds = 12.5
+    loop = yes
+}
+)");
+    INFO((ok.has_value() ? std::string() : content::format_errors(ok.error())));
+    REQUIRE(ok.has_value());
+    const content::CaptureFlythrough* flight = ok.value().find_flythrough("ab");
+    REQUIRE(flight != nullptr);
+    CHECK(flight->poses == std::vector<std::string>{"a", "b", "a"});
+    CHECK(flight->seconds == doctest::Approx(12.5f));
+    CHECK(flight->loop);
+
+    const auto fails_with = [](const std::string& text, std::string_view needle) {
+        const CaptureSetResult result = load_text(text);
+        REQUIRE_FALSE(result.has_value());
+        const std::string messages = content::format_errors(result.error());
+        INFO(messages);
+        CHECK(messages.find(needle) != std::string::npos);
+    };
+    fails_with("capture_preset \"a\" {}\ncapture_flythrough \"f\" { poses = [ a ] }\n", "at least two poses");
+    fails_with("capture_preset \"a\" {}\ncapture_flythrough \"f\" { poses = [ a, nowhere ] }\n", "nowhere");
+    fails_with("capture_preset \"a\" { focus_x = 1.5 }\n", "out of range");
+    fails_with("capture_preset \"a\" { mode = fog }\n", "unknown value");
+    fails_with("capture_preset \"a\" { date = 1703.02.30 }\n", "Julian calendar");
+    fails_with("capture_preset \"a\" { time = 25 }\n", "out of range");
+}
+
+TEST_CASE("Capture presets: the shipped file has the shots of the store pages and sound flights") {
+    const content::CaptureSet set = shipped_presets();
+    for (const char* name : {"winter_overview",
+                             "golden_moscow",
+                             "golden_volga",
+                             "far_panorama",
+                             "taiga",
+                             "frozen_river",
+                             "baikal",
+                             "caucasus",
+                             "kamchatka"}) {
+        INFO(name);
+        CHECK(set.find_preset(name) != nullptr);
+    }
+    CHECK(set.presets.size() >= 9);
+    CHECK(std::ranges::is_sorted(set.presets, {}, &content::CapturePreset::id));
+    for (const content::CapturePreset& preset : set.presets) {
+        INFO(preset.id);
+        CHECK_FALSE(preset.title.empty());
+        CHECK(preset.pose.focus_x >= 0.0f);
+        CHECK(preset.pose.focus_x <= 1.0f);
+        CHECK(preset.pose.focus_y >= 0.0f);
+        CHECK(preset.pose.focus_y <= 1.0f);
+        CHECK(preset.pose.distance > 0.0f);
+    }
+    REQUIRE_FALSE(set.flythroughs.empty());
+    for (const content::CaptureFlythrough& flight : set.flythroughs) {
+        INFO(flight.id);
+        CHECK(flight.poses.size() >= 2);
+        for (const std::string& pose : flight.poses) {
+            CHECK(set.find_preset(pose) != nullptr);
+        }
+        CHECK(flight.seconds > 0.0f);
+    }
+}
