@@ -1,0 +1,449 @@
+#include "pat/core/bytes.hpp"
+#include "pat/sim/court/commands.hpp"
+#include "pat/sim/court/eligibility.hpp"
+#include "pat/sim/court/invariants.hpp"
+#include "pat/sim/events/event_systems.hpp"
+#include "pat/sim/replay.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <iterator>
+#include <memory>
+#include <span>
+
+#include "world_fixture.hpp"
+
+using namespace pat::sim;
+using pat::core::Fixed32;
+using pat::core::StringId;
+
+namespace {
+
+constexpr auto kStart = Date::from_ymd(1703, 5, 20);
+constexpr std::uint64_t kSeed = 386;
+constexpr DynastyId kCrown(0);
+constexpr DynastyId kHouse(1);
+constexpr DynastyId kLastHouse(2);
+constexpr ProvinceId kProvince(0);
+constexpr court::OfficeTypeId kBedchamberman = 1;
+constexpr court::OfficeTypeId kSteward = 4;
+constexpr court::OfficeTypeId kVoivode = 5;
+constexpr court::OfficeTypeId kGovernor = 6;
+constexpr court::OfficeTypeId kFavourite = 13;
+
+struct Scene {
+    World world{kStart, kSeed};
+    std::shared_ptr<CourtRules> rules = std::make_shared<CourtRules>(CourtRules::defaults());
+    std::shared_ptr<TraitCatalog> traits = std::make_shared<TraitCatalog>();
+    CharacterId emperor;
+    CharacterId head;
+    CharacterId holder;
+    CharacterId last;
+
+    Scene() {
+        REQUIRE(world.enable_dynasty_mode());
+        for (const DynastyId house : {kCrown, kHouse, kLastHouse}) {
+            REQUIRE(world.create_dynasty(StringId(1 + house.value())) == house);
+            world.add_honor(house, 300);
+        }
+        emperor = person(kCrown);
+        head = person();
+        holder = person();
+        last = person(kLastHouse);
+        REQUIRE(world.set_dynasty_head(kCrown, emperor));
+        REQUIRE(world.set_dynasty_head(kHouse, head));
+        REQUIRE(world.set_dynasty_head(kLastHouse, last));
+        REQUIRE(world.enable_economy(kCrown));
+        REQUIRE(world.create_province(StringId(10), {}, Fixed32::from_int(100)) == kProvince);
+        REQUIRE(world.set_province_owner_kind(kProvince, economy::OwnerKind::Crown));
+        TraitDef trait;
+        trait.id = rules->find_office(kFavourite)->grants_trait;
+        traits->definitions.push_back(trait);
+    }
+
+    CharacterId person(DynastyId house = kHouse,
+                       Sex sex = Sex::Male,
+                       Date born = Date::from_ymd(1670, 1, 1),
+                       std::int32_t skill = 15) {
+        CharacterInit init;
+        init.dynasty = house;
+        init.sex = sex;
+        init.birth_date = born;
+        init.skills.fill(Fixed32::from_int(skill));
+        const CharacterId character = world.create_character(init);
+        REQUIRE(character.valid());
+        return character;
+    }
+
+    CommandContent content() const { return {.traits = traits.get(), .court = rules.get()}; }
+
+    Simulation simulation() const {
+        Simulation result(world, {.traits = traits});
+        install_court_systems(result, rules);
+        return result;
+    }
+};
+
+Command assign(court::OfficeTypeId type,
+               CharacterId candidate,
+               std::uint32_t locus = 0,
+               DynastyId actor = kCrown,
+               std::uint8_t flags = 0,
+               CharacterId patron = {}) {
+    return {actor, cmd::AssignOffice{type, locus, candidate, flags, patron}};
+}
+
+void check_rejection(const World& world,
+                     const Command& command,
+                     const CommandContent& content,
+                     Rejection reason,
+                     CourtDenial code = CourtDenial::None) {
+    const auto verdict = validate(world, command, content);
+    REQUIRE_FALSE(verdict.has_value());
+    CHECK(verdict.error().reason == reason);
+    CHECK(verdict.error().code == static_cast<std::uint16_t>(code));
+    CHECK_FALSE(std::string_view(verdict.error().detail).empty());
+}
+
+void execute(Scene& scene, const Command& command) {
+    REQUIRE(validate(scene.world, command, scene.content()).has_value());
+    apply(scene.world, command, scene.content());
+}
+
+std::vector<events::Occurrence> office_events(const events::Dispatcher& dispatcher) {
+    std::vector<events::Occurrence> office;
+    std::ranges::copy_if(dispatcher.occurrences(), std::back_inserter(office), [](const auto& event) {
+        return event.action == events::action::kOfficeAssigned ||
+               event.action == events::action::kOfficeRemoved;
+    });
+    return office;
+}
+
+}  // namespace
+
+TEST_CASE("court commands: appointment validates the seat, appointer and first blocking eligibility reason") {
+    Scene s;
+    const auto command = assign(kSteward, s.holder);
+    check_rejection(World(kStart, kSeed),
+                    assign(kSteward, s.holder, 0, {}),
+                    s.content(),
+                    Rejection::InvalidState,
+                    CourtDenial::NotInDynastyMode);
+    check_rejection(s.world, command, {}, Rejection::InvalidState, CourtDenial::NoCourtRules);
+    const auto reject =
+        [&](const Command& candidate, Rejection reason, CourtDenial code = CourtDenial::None) {
+            check_rejection(s.world, candidate, s.content(), reason, code);
+        };
+    reject(assign(0, s.holder), Rejection::InvalidArgument, CourtDenial::NoSuchOfficeType);
+    reject(assign(kSteward, s.holder, 1), Rejection::UnknownEntity, CourtDenial::NoSuchSeat);
+    reject(assign(kGovernor, s.holder), Rejection::InvalidState, CourtDenial::DateWindowClosed);
+    reject(assign(kSteward, s.holder, 0, kHouse), Rejection::NotAuthorized, CourtDenial::NotAppointer);
+
+    SUBCASE("crown without an acting head, system appointments and unsupported appointer kinds") {
+        REQUIRE(s.world.set_dynasty_head(kCrown, {}));
+        reject(command, Rejection::InvalidState, CourtDenial::NoEmperor);
+        CHECK(validate(s.world, assign(kSteward, s.holder, 0, {}), s.content()).has_value());
+        for (const auto kind :
+             {OfficeAppointer::Council, OfficeAppointer::DynastyHead, OfficeAppointer::Church}) {
+            s.rules->offices[kSteward - 1].appointer = kind;
+            reject(
+                assign(kSteward, s.holder, 0, {}), Rejection::InvalidState, CourtDenial::WrongAppointerKind);
+        }
+    }
+    SUBCASE("invalid payload, soft denial and hard denial even in exceptional order") {
+        reject(assign(kSteward, s.holder, 0, kCrown, court::kOfficeBySystem), Rejection::InvalidArgument);
+        reject(assign(kSteward, s.holder, 0, kCrown, 0, CharacterId(99)), Rejection::UnknownEntity);
+        const auto weak = s.person(kHouse, Sex::Male, Date::from_ymd(1670, 1, 1), 0);
+        reject(assign(kSteward, weak), Rejection::InvalidState, CourtDenial::SkillTooLow);
+        CHECK(validate(s.world, assign(kSteward, weak, 0, kCrown, court::kOfficeExceptional), s.content())
+                  .has_value());
+        const auto young = s.person(kHouse, Sex::Male, Date::from_ymd(1690, 1, 1), 0);
+        reject(assign(kSteward, young, 0, kCrown, court::kOfficeExceptional),
+               Rejection::InvalidState,
+               CourtDenial::TooYoung);
+        const auto woman = s.person(kHouse, Sex::Female);
+        reject(assign(kSteward, woman), Rejection::InvalidState, CourtDenial::SexNotAllowed);
+        reject(assign(kSteward, CharacterId(99)), Rejection::UnknownEntity, CourtDenial::NotAlive);
+    }
+    SUBCASE("an occupied place or a second counted office") {
+        execute(s, command);
+        reject(assign(kSteward, s.last), Rejection::InvalidState, CourtDenial::SeatOccupied);
+        reject(assign(kBedchamberman, s.holder), Rejection::InvalidState, CourtDenial::AlreadyHoldsOffice);
+    }
+}
+
+TEST_CASE("court commands: commission, resignation, dismissal and court favourite effects") {
+    Scene s;
+    const auto honor = s.world.dynasties().honor[kHouse.index()];
+    execute(s, assign(kSteward, s.holder, 0, kCrown, 0, s.head));
+    REQUIRE(s.world.court().offices.size() == 1);
+    const auto first = s.world.court().offices.front();
+    CHECK(first.appointer == kCrown);
+    CHECK(first.patron == s.head);
+    CHECK(s.world.dynasties().honor[kHouse.index()] ==
+          honor + s.rules->find_office(kSteward)->honor_on_assign);
+    CHECK(s.world.standing_changes(kHouse).back().reason == 301);
+
+    execute(s, assign(kFavourite, s.holder));
+    REQUIRE(s.world.court().offices.size() == 2);
+    CHECK(check_court_invariants(s.world, *s.rules).empty());
+    const auto favourite = s.world.court().offices.back().id;
+    const auto trait = s.rules->find_office(kFavourite)->grants_trait;
+    CHECK(check_revoke_trait(s.world, *s.traits, s.holder, trait) == TraitStatus::Ok);
+
+    const auto reject = [&](const Command& command, Rejection reason, CourtDenial code = CourtDenial::None) {
+        check_rejection(s.world, command, s.content(), reason, code);
+    };
+    reject({kCrown, cmd::ResignOffice{99}}, Rejection::UnknownEntity, CourtDenial::NoSuchSeat);
+    reject({kCrown, cmd::DismissOffice{99}}, Rejection::UnknownEntity, CourtDenial::NoSuchSeat);
+    reject({kCrown, cmd::ResignOffice{first.id}}, Rejection::NotAuthorized, CourtDenial::NotInHouse);
+    reject({kHouse, cmd::ResignOffice{first.id, cmd::OfficeResignReason::Died}},
+           Rejection::NotAuthorized,
+           CourtDenial::InternalOnly);
+    reject({kHouse, cmd::ResignOffice{first.id, static_cast<cmd::OfficeResignReason>(0)}},
+           Rejection::InvalidArgument);
+    reject({kHouse, cmd::DismissOffice{favourite}}, Rejection::NotAuthorized, CourtDenial::NotAppointer);
+    reject({kCrown, cmd::DismissOffice{favourite, static_cast<cmd::OfficeDismissReason>(0)}},
+           Rejection::InvalidArgument);
+    reject({kCrown, cmd::DismissOffice{favourite, cmd::OfficeDismissReason::Investigation, 65535}},
+           Rejection::InvalidArgument);
+    reject({kCrown, cmd::DismissOffice{favourite, cmd::OfficeDismissReason::Investigation, 1}},
+           Rejection::InvalidState);
+
+    execute(s, {kCrown, cmd::DismissOffice{favourite}});
+    CHECK(check_revoke_trait(s.world, *s.traits, s.holder, trait) == TraitStatus::Missing);
+    const auto* dismissed = s.world.court_vacancy_at(kFavourite, 0);
+    REQUIRE(dismissed != nullptr);
+    CHECK(dismissed->reason == court::VacancyReason::Dismissed);
+    CHECK(s.world.chronicle(kHouse).back().param == 3300 + kFavourite);
+
+    execute(s, {kHouse, cmd::ResignOffice{first.id}});
+    const auto* resigned = s.world.court_vacancy_at(kSteward, 0);
+    REQUIRE(resigned != nullptr);
+    CHECK(resigned->reason == court::VacancyReason::Resigned);
+    CHECK(resigned->opened == kStart);
+    CHECK(resigned->decide_by == kStart + s.rules->find_office(kSteward)->decision_delay_days);
+    CHECK(resigned->previous_holder == s.holder);
+    CHECK(s.world.chronicle(kHouse).back().param == 3200 + kSteward);
+
+    execute(s, assign(kSteward, s.holder, 0, {}));
+    CHECK(s.world.court_vacancy_at(kSteward, 0) == nullptr);
+    REQUIRE(s.world.court().offices.size() == 1);
+    const auto latest = s.world.court().offices.front();
+    CHECK(latest.id > first.id);
+    CHECK(latest.flags == court::kOfficeBySystem);
+    CHECK_FALSE(latest.appointer.valid());
+    CHECK(s.world.chronicle(kHouse).back().param == 3100 + kSteward);
+    reject({kCrown, cmd::DismissOffice{latest.id}}, Rejection::NotAuthorized, CourtDenial::NotAppointer);
+    execute(s, {{}, cmd::DismissOffice{latest.id, cmd::OfficeDismissReason::Event}});
+    pat::test::require_valid(s.world);
+}
+
+TEST_CASE(
+    "court commands: voivode replaces the E9 administrator and the highest remaining office takes over") {
+    Scene s;
+    s.rules->offices[kGovernor - 1].from_date = kNoDate;
+    REQUIRE(s.world.set_province_administrator(kProvince, s.head));
+    execute(s, assign(kVoivode, s.holder, kProvince.value(), kCrown, 0, s.head));
+    CHECK(s.world.economy().provinces.administrator[kProvince.index()] == s.holder);
+    execute(s, assign(kGovernor, s.last, kProvince.value()));
+    CHECK(s.world.economy().provinces.administrator[kProvince.index()] == s.last);
+    REQUIRE(s.world.court().offices.size() == 2);
+    CHECK(s.world.court().offices.front().flags == court::kOfficeProvinceSeat);
+    const auto governor = s.world.court().offices.back().id;
+    execute(s, {kLastHouse, cmd::ResignOffice{governor}});
+    CHECK(s.world.economy().provinces.administrator[kProvince.index()] == s.holder);
+
+    REQUIRE(s.world.set_province_owner_kind(kProvince, economy::OwnerKind::Church));
+    Simulation sim = s.simulation();
+    CHECK(sim.tick().internal_commands.applied == 1);
+    CHECK(sim.world().court().offices.empty());
+    CHECK(sim.world().court_vacancy_at(kVoivode, kProvince.value()) == nullptr);
+    CHECK_FALSE(sim.world().economy().provinces.administrator[kProvince.index()].valid());
+    REQUIRE(sim.command_log().entries().size() == 1);
+    CHECK(std::get<cmd::ResignOffice>(sim.command_log().entries()[0].command.payload).reason ==
+          cmd::OfficeResignReason::SeatClosed);
+    pat::test::require_valid(sim.world());
+}
+
+TEST_CASE("court commands: same-tick death and tonsure free offices before event dispatch, and replay "
+          "regenerates them") {
+    Scene s;
+    Simulation sim = s.simulation();
+    auto dispatcher =
+        install_event_systems(sim, std::make_shared<events::EventSet>(), events::Catalog::engine());
+    ReplayRecorder recorder(kSeed, 386, kStart, 1);
+    REQUIRE(sim.submit(assign(kVoivode, s.last, kProvince.value(), kCrown, 0, s.head)));
+    REQUIRE(sim.submit(assign(kSteward, s.holder)));
+    CHECK(sim.tick().external_commands.applied == 2);
+    recorder.after_tick(sim);
+    auto occurrences = office_events(*dispatcher);
+    REQUIRE(occurrences.size() == 2);
+    const auto scope = [](events::ScopeKind kind, auto id) { return events::Scope::make(kind, id.value()); };
+    using enum events::ScopeKind;
+    CHECK(occurrences[0].action == events::action::kOfficeAssigned);
+    CHECK(occurrences[0].param == kVoivode);
+    CHECK(occurrences[0].roots[0] == scope(Character, s.last));
+    CHECK(occurrences[0].roots[1] == scope(Dynasty, kLastHouse));
+    CHECK(occurrences[0].provided[0] == scope(Character, s.emperor));
+    CHECK(occurrences[0].provided[1] == scope(Province, kProvince));
+    CHECK(occurrences[0].provided[2] == scope(Dynasty, kHouse));
+
+    const auto voivode = sim.world().court().offices.front().id;
+    const auto steward = sim.world().court().offices.back().id;
+    REQUIRE(sim.submit({{}, cmd::ResignOffice{steward, cmd::OfficeResignReason::Died}}));
+    REQUIRE(sim.submit({{}, cmd::Die{s.last, CauseOfDeath::Illness}}));
+    REQUIRE(sim.submit({kHouse, cmd::Tonsure{s.holder}}));
+    const auto& tick = sim.tick();
+    CHECK(tick.external_commands.applied == 2);
+    CHECK(tick.external_commands.rejected == 1);
+    CHECK(tick.internal_commands.applied == 2);
+    recorder.after_tick(sim);
+    CHECK(sim.world().dynasty_extinct(kLastHouse));
+    CHECK(sim.world().is_tonsured(s.holder));
+    CHECK(sim.world().court().offices.empty());
+    CHECK_FALSE(sim.world().economy().provinces.administrator[kProvince.index()].valid());
+    const auto* death = sim.world().court_vacancy_at(kVoivode, kProvince.value());
+    const auto* tonsure = sim.world().court_vacancy_at(kSteward, 0);
+    REQUIRE(death != nullptr);
+    REQUIRE(tonsure != nullptr);
+    CHECK(death->reason == court::VacancyReason::HolderDied);
+    CHECK(tonsure->reason == court::VacancyReason::Tonsured);
+    CHECK(death->opened == tick.date);
+    CHECK(tonsure->opened == tick.date);
+    const auto log = sim.command_log().entries();
+    REQUIRE(log.size() == 7);
+    CHECK(log[5] == LoggedCommand{tick.date,
+                                  CommandSource::Internal,
+                                  Rejection::None,
+                                  {{}, cmd::ResignOffice{voivode, cmd::OfficeResignReason::Died}}});
+    CHECK(log[6] == LoggedCommand{tick.date,
+                                  CommandSource::Internal,
+                                  Rejection::None,
+                                  {{}, cmd::ResignOffice{steward, cmd::OfficeResignReason::Tonsured}}});
+    occurrences = office_events(*dispatcher);
+    REQUIRE(occurrences.size() == 2);
+    CHECK(occurrences[0].action == events::action::kOfficeRemoved);
+    CHECK(occurrences[0].param == kVoivode + 256 * 2);
+    CHECK(occurrences[0].roots[0] == scope(Character, s.last));
+    CHECK(occurrences[0].roots[1] == scope(Dynasty, kLastHouse));
+    CHECK(occurrences[0].provided[0] == scope(Province, kProvince));
+    CHECK(occurrences[0].provided[1] == scope(Character, s.emperor));
+    CHECK(occurrences[1].param == kSteward + 256 * 3);
+
+    const auto replay = recorder.finish(sim);
+    CHECK(replay.commands.size() == 4);
+    const auto decoded = deserialize_replay(serialize_replay(replay));
+    REQUIRE(decoded.has_value());
+    Simulation again = s.simulation();
+    auto next = install_event_systems(again, std::make_shared<events::EventSet>(), events::Catalog::engine());
+    CHECK(play_replay(again, decoded.value()).ok);
+    CHECK(again.world().compute_hash() == sim.world().compute_hash());
+    CHECK(office_events(*next) == occurrences);
+    pat::test::require_valid(sim.world());
+    CHECK(check_court_invariants(sim.world(), *s.rules).empty());
+}
+
+TEST_CASE("court commands: every wire tag uses two bytes and the command log round-trips") {
+    const std::array commands{
+        assign(kVoivode, CharacterId(55), 12, kCrown, court::kOfficeExceptional, CharacterId(56)),
+        Command{{}, cmd::ResignOffice{17, cmd::OfficeResignReason::Tonsured}},
+        Command{kCrown, cmd::DismissOffice{18, cmd::OfficeDismissReason::Purge, 300}},
+    };
+    CommandLog log;
+    std::uint16_t expected_tag = 128;
+    for (const Command& command : commands) {
+        CHECK(static_cast<std::uint16_t>(type_of(command)) == expected_tag);
+        pat::core::ByteWriter out;
+        write_command(out, command);
+        REQUIRE(out.data().size() >= 2);
+        CHECK(out.data()[0] == expected_tag);
+        CHECK(out.data()[1] == 1);
+        pat::core::ByteReader in(out.data());
+        Command decoded;
+        REQUIRE(read_command(in, decoded));
+        CHECK(decoded == command);
+        const auto bytes = std::span(out.data());
+        pat::core::ByteReader truncated(bytes.first(bytes.size() - 1));
+        CHECK_FALSE(read_command(truncated, decoded));
+        log.append({kStart, CommandSource::External, Rejection::None, command});
+        ++expected_tag;
+    }
+    const auto decoded = CommandLog::deserialize(log.serialize());
+    REQUIRE(decoded.has_value());
+    CHECK(decoded.value() == log);
+}
+
+TEST_CASE("court commands: E11 sees same-day appointments and dismissal in journal order") {
+    Scene s;
+    Simulation sim = s.simulation();
+    const auto catalog = events::Catalog::engine();
+    for (const char* name : {"on_office_assigned", "on_office_removed"}) {
+        const auto* entry = catalog.find_on_action(name);
+        REQUIRE(entry != nullptr);
+        CHECK_FALSE(entry->reserved);
+        CHECK_FALSE(entry->dormant);
+    }
+    const auto dispatcher = install_event_systems(sim, std::make_shared<events::EventSet>(), catalog);
+    const auto id = sim.world().court().meta.next_office_id;
+    REQUIRE(sim.submit(assign(kSteward, s.holder)));
+    REQUIRE(sim.submit({kCrown, cmd::DismissOffice{id, cmd::OfficeDismissReason::Purge}}));
+    REQUIRE(sim.submit(assign(kSteward, s.last)));
+    CHECK(sim.tick().external_commands.applied == 3);
+    const auto occurrences = office_events(*dispatcher);
+    REQUIRE(occurrences.size() == 3);
+    CHECK(occurrences[0].action == events::action::kOfficeAssigned);
+    CHECK(occurrences[0].roots[0].id == s.holder.value());
+    CHECK(occurrences[1].action == events::action::kOfficeRemoved);
+    CHECK(occurrences[1].roots[0].id == s.holder.value());
+    CHECK(occurrences[1].param == kSteward + 256 * 13);
+    CHECK(occurrences[2].action == events::action::kOfficeAssigned);
+    CHECK(occurrences[2].roots[0].id == s.last.value());
+    const auto* office = sim.world().court_office_at(kSteward, 0);
+    REQUIRE(office != nullptr);
+    CHECK(office->holder == s.last);
+}
+
+TEST_CASE("court commands model: every occupied seat has a living eligible holder after the tick") {
+    Scene s;
+    std::array<CharacterId, 8> candidates;
+    for (auto& who : candidates) {
+        who = s.person();
+    }
+    Simulation sim = s.simulation();
+    std::array<CharacterId, 2> expected;
+    const auto check_seats = [&] {
+        for (std::uint32_t seat = 0; seat < expected.size(); ++seat) {
+            CAPTURE(seat);
+            const auto* row = sim.world().court_office_at(kBedchamberman, seat);
+            if (expected[seat].valid()) {
+                REQUIRE(row != nullptr);
+                CHECK(row->holder == expected[seat]);
+                CHECK(sim.world().is_alive(row->holder));
+                OfficeEligibilityContext recheck;
+                recheck.recheck_office = row->id;
+                CHECK(check_office_eligibility(sim.world(), *s.rules, row->type, seat, row->holder, recheck)
+                          .empty());
+            } else {
+                CHECK(row == nullptr);
+            }
+        }
+        CHECK(check_court_invariants(sim.world(), *s.rules).empty());
+        pat::test::require_valid(sim.world());
+    };
+    for (std::size_t round = 0; round < candidates.size() / expected.size(); ++round) {
+        for (std::uint32_t seat = 0; seat < expected.size(); ++seat) {
+            expected[seat] = candidates[round * expected.size() + seat];
+            REQUIRE(sim.submit(assign(kBedchamberman, expected[seat], seat)));
+        }
+        CHECK(sim.tick().external_commands.applied == 2);
+        check_seats();
+        REQUIRE(sim.submit({{}, cmd::Die{expected[0], CauseOfDeath::Illness}}));
+        REQUIRE(sim.submit({kHouse, cmd::Tonsure{expected[1]}}));
+        CHECK(sim.tick().internal_commands.applied == 2);
+        expected = {};
+        check_seats();
+    }
+}

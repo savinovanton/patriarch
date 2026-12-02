@@ -310,6 +310,22 @@ struct Writer {
         out.u8(c.group);
         out.i32(c.delta.raw());
     }
+    void operator()(const cmd::AssignOffice& c) const {
+        out.u8(c.type);
+        out.u32(c.locus);
+        out.u32(c.character.value());
+        out.u8(c.flags);
+        out.u32(c.patron.value());
+    }
+    void operator()(const cmd::ResignOffice& c) const {
+        out.u32(c.office);
+        out.u8(static_cast<std::uint8_t>(c.reason));
+    }
+    void operator()(const cmd::DismissOffice& c) const {
+        out.u32(c.office);
+        out.u8(static_cast<std::uint8_t>(c.reason));
+        out.u16(c.disgrace_days);
+    }
     void operator()(const cmd::ChooseEventOption& c) const {
         out.u32(c.instance);
         out.u8(c.option);
@@ -844,6 +860,25 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.group = in.u8();
             c.delta = core::Fixed32::from_raw(in.i32());
             out.payload = c;
+            break;
+        }
+        case CommandType::AssignOffice: {
+            const auto type = in.u8();
+            const auto locus = in.u32();
+            const CharacterId character(in.u32());
+            const auto flags = in.u8();
+            out.payload = cmd::AssignOffice{type, locus, character, flags, CharacterId(in.u32())};
+            break;
+        }
+        case CommandType::ResignOffice: {
+            const auto office = in.u32();
+            out.payload = cmd::ResignOffice{office, static_cast<cmd::OfficeResignReason>(in.u8())};
+            break;
+        }
+        case CommandType::DismissOffice: {
+            const auto office = in.u32();
+            const auto reason = static_cast<cmd::OfficeDismissReason>(in.u8());
+            out.payload = cmd::DismissOffice{office, reason, in.u16()};
             break;
         }
         case CommandType::ChooseEventOption: {

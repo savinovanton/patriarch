@@ -1,6 +1,8 @@
 #include "pat/sim/command.hpp"
 
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/court/commands.hpp"
+#include "pat/sim/court_text.hpp"
 #include "pat/sim/economy/construction.hpp"
 #include "pat/sim/economy/loans.hpp"
 #include "pat/sim/economy/mood.hpp"
@@ -20,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <concepts>
 #include <limits>
 
 namespace pat::sim {
@@ -27,6 +30,10 @@ namespace pat::sim {
 namespace {
 
 using core::Result;
+
+template <class C>
+concept OfficeCommand = std::same_as<C, cmd::AssignOffice> || std::same_as<C, cmd::ResignOffice> ||
+                        std::same_as<C, cmd::DismissOffice>;
 
 constexpr core::Fixed32 kZeroFixed = core::Fixed32::zero();
 
@@ -134,6 +141,11 @@ struct Validator {
     const FaithPolicy* faith;
     const SuccessionRules* succession;
     const events::EventSettings* events;
+    const CommandContent& content;
+
+    Result<void, CommandError> operator()(const OfficeCommand auto& c) const {
+        return validate_office_command(world, actor, c, content);
+    }
 
     Result<void, CommandError> operator()(const cmd::SendMarriageEnvoy& c) const {
         if (c.dispensation > 1) {
@@ -1044,6 +1056,17 @@ struct Applier {
     const FaithPolicy* faith;
     const SuccessionRules* succession;
     const events::EventSettings* events;
+    const CommandContent& content;
+    OfficeJournal* office_journal;
+    std::size_t command_index;
+
+    void operator()(const OfficeCommand auto& c) const {
+        auto change = apply_office_command(world, actor, c, content);
+        if (office_journal != nullptr) {
+            change.command_index = command_index - office_journal->begin;
+            office_journal->changes.push_back(change);
+        }
+    }
 
     void operator()(const cmd::SendMarriageEnvoy& c) const {
         (void)send_marriage_envoy(
@@ -1522,6 +1545,18 @@ template <>
 struct CommandTag<cmd::SetEventSettings> {
     static constexpr CommandType value = CommandType::SetEventSettings;
 };
+template <>
+struct CommandTag<cmd::AssignOffice> {
+    static constexpr CommandType value = CommandType::AssignOffice;
+};
+template <>
+struct CommandTag<cmd::ResignOffice> {
+    static constexpr CommandType value = CommandType::ResignOffice;
+};
+template <>
+struct CommandTag<cmd::DismissOffice> {
+    static constexpr CommandType value = CommandType::DismissOffice;
+};
 
 template <class Variant>
 struct TagTable;
@@ -1666,6 +1701,12 @@ std::string_view to_string(CommandType type) noexcept {
             return "AdjustProvinceControl";
         case CommandType::AdjustGroupMood:
             return "AdjustGroupMood";
+        case CommandType::AssignOffice:
+            return "AssignOffice";
+        case CommandType::ResignOffice:
+            return "ResignOffice";
+        case CommandType::DismissOffice:
+            return "DismissOffice";
         case CommandType::ChooseEventOption:
             return "ChooseEventOption";
         case CommandType::DeferEvent:
@@ -1723,9 +1764,33 @@ validate(const World& world, const Command& command, const CommandContent& conte
                                 content.marriage,
                                 content.faith,
                                 content.succession,
-                                content.events},
+                                content.events,
+                                content},
                       command.payload);
 }
+
+namespace {
+
+void apply_command(World& world,
+                   const Command& command,
+                   const CommandContent& content,
+                   OfficeJournal* office_journal,
+                   std::size_t command_index) {
+    std::visit(Applier{world,
+                       command.actor,
+                       content.traits,
+                       content.economy,
+                       content.marriage,
+                       content.faith,
+                       content.succession,
+                       content.events,
+                       content,
+                       office_journal,
+                       command_index},
+               command.payload);
+}
+
+}  // namespace
 
 void apply(World& world,
            const Command& command,
@@ -1735,15 +1800,7 @@ void apply(World& world,
 }
 
 void apply(World& world, const Command& command, const CommandContent& content) {
-    std::visit(Applier{world,
-                       command.actor,
-                       content.traits,
-                       content.economy,
-                       content.marriage,
-                       content.faith,
-                       content.succession,
-                       content.events},
-               command.payload);
+    apply_command(world, command, content, nullptr, 0);
 }
 
 ApplyStats process_commands(World& world,
@@ -1762,10 +1819,12 @@ ApplyStats process_commands(World& world,
                             CommandLog& log,
                             const CommandContent& content,
                             std::vector<DepartedHead>* departed_heads,
-                            ApplyStats* internal_followups) {
+                            ApplyStats* internal_followups,
+                            OfficeJournal* office_journal) {
     ApplyStats stats;
     const auto internal = [&](const Command& next) {
-        const auto result = process_commands(world, {&next, 1}, CommandSource::Internal, log, content);
+        const auto result = process_commands(
+            world, {&next, 1}, CommandSource::Internal, log, content, nullptr, nullptr, office_journal);
         if (source == CommandSource::Internal || internal_followups != nullptr) {
             auto& target = source == CommandSource::Internal ? stats : *internal_followups;
             target.applied += result.applied;
@@ -1774,6 +1833,10 @@ ApplyStats process_commands(World& world,
     };
     for (const Command& command : commands) {
         const auto* dismissal = std::get_if<cmd::DismissRegent>(&command.payload);
+        const auto* resignation = std::get_if<cmd::ResignOffice>(&command.payload);
+        const bool holder_release = resignation != nullptr &&
+                                    resignation->reason >= cmd::OfficeResignReason::Died &&
+                                    resignation->reason <= cmd::OfficeResignReason::SeatClosed;
         const bool internal_step =
             std::holds_alternative<cmd::Succeed>(command.payload) ||
             std::holds_alternative<cmd::OpenSuccessionDispute>(command.payload) ||
@@ -1782,10 +1845,14 @@ ApplyStats process_commands(World& world,
             std::holds_alternative<cmd::RegencyCheck>(command.payload) ||
             (dismissal != nullptr &&
              (!command.actor.valid() || dismissal->reason != cmd::RegencyEndReason::Dismissed));
-        const Result<void, CommandError> verdict =
-            source == CommandSource::External && internal_step
-                ? reject(Rejection::NotAuthorized, "succession step is internal only")
-                : validate(world, command, content);
+        auto verdict = source == CommandSource::External && internal_step
+                           ? reject(Rejection::NotAuthorized, "succession step is internal only")
+                           : validate(world, command, content);
+        if (verdict && source == CommandSource::External && holder_release) {
+            constexpr auto code = CourtDenial::InternalOnly;
+            verdict = Result<void, CommandError>::err(
+                {Rejection::NotAuthorized, court_denial_key(code).data(), static_cast<std::uint16_t>(code)});
+        }
         LoggedCommand entry;
         entry.date = world.today();
         entry.source = source;
@@ -1837,7 +1904,7 @@ ApplyStats process_commands(World& world,
                     }
                 }
             }
-            apply(world, command, content);
+            apply_command(world, command, content, office_journal, log.size());
             ++stats.applied;
         } else {
             entry.outcome = verdict.error().reason;

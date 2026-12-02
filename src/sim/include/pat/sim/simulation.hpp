@@ -42,6 +42,9 @@ struct SimulationConfig {
     /// The settings of the event engine (DeferEvent, SetEventSettings, E11-T12); install_event_systems
     /// sets them. Null uses the defaults.
     std::shared_ptr<const events::EventSettings> event_settings = {};
+    /// Enables court commands and the court.holders boundary pass. No rules means the court is off.
+    std::shared_ptr<const CourtRules> court_rules = {};
+    std::shared_ptr<const EmperorSource> emperor_source = {};
 };
 
 struct SystemRun {
@@ -56,7 +59,7 @@ struct TickReport {
     Date date;
     TickEvents events;
     std::int64_t tick_index = 0;
-    ApplyStats internal_commands;  // queued by systems or issued to resolve a vacant head this tick
+    ApplyStats internal_commands;  // queued by systems or issued as same-tick boundary followups
     ApplyStats external_commands;  // submitted from outside (UI)
     std::uint64_t wu_quota = 0;
     std::uint64_t wu_used = 0;
@@ -70,6 +73,7 @@ struct TickReport {
 ///   1. the calendar moves to the next day;
 ///   2. commands emitted by systems during the previous tick are validated and applied (Internal);
 ///   3. commands submitted from outside are validated and applied (External);
+///      state-based succession and office releases become Internal commands at the same boundary;
 ///   4. every due system runs, in registration order.
 /// Only 2 and 3 change the world outside of systems, so replaying the External entries of the
 /// command log at the same dates reproduces the run exactly.
@@ -113,6 +117,13 @@ public:
     /// Shares the settings of the event engine with its commands. Call before the first tick.
     void set_event_settings(std::shared_ptr<const events::EventSettings> settings) {
         config_.event_settings = std::move(settings);
+    }
+
+    /// Shares court rules and the optional emperor source. Call before the first tick.
+    void set_court_content(std::shared_ptr<const CourtRules> rules,
+                           std::shared_ptr<const EmperorSource> emperor = {}) {
+        config_.court_rules = std::move(rules);
+        config_.emperor_source = std::move(emperor);
     }
 
     [[nodiscard]] const std::shared_ptr<const TraitCatalog>& trait_catalog() const noexcept {

@@ -120,14 +120,22 @@ void add_seat_denials(const World& world,
                held != nullptr && held->id != context.recheck_office) {
         out.push_back({CourtDenial::SeatOccupied, 0, 0});
     }
-    if (def.from_date != kNoDate && on < def.from_date) {
-        out.push_back({CourtDenial::DateWindowClosed, def.from_date - on, 0});
-    } else if (def.to_date != kNoDate && on > def.to_date) {
-        out.push_back({CourtDenial::DateWindowClosed, 0, 0});
+    if (const auto denial = office_date_denial(def, on); denial.code != CourtDenial::None) {
+        out.push_back(denial);
     }
 }
 
 }  // namespace
+
+OfficeDenial office_date_denial(const OfficeDef& definition, Date on) noexcept {
+    if (definition.from_date != kNoDate && on < definition.from_date) {
+        return {CourtDenial::DateWindowClosed, definition.from_date - on, 0};
+    }
+    if (definition.to_date != kNoDate && on > definition.to_date) {
+        return {CourtDenial::DateWindowClosed, 0, 0};
+    }
+    return {};
+}
 
 bool is_soft_office_denial(CourtDenial code) noexcept {
     return code == CourtDenial::RankTooLow || code == CourtDenial::SkillTooLow;

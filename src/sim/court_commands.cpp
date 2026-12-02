@@ -1,0 +1,414 @@
+#include "pat/core/assert.hpp"
+#include "pat/sim/court/commands.hpp"
+#include "pat/sim/court/eligibility.hpp"
+#include "pat/sim/court/invariants.hpp"
+#include "pat/sim/marriage_envoy.hpp"
+#include "pat/sim/simulation.hpp"
+#include "pat/sim/traits.hpp"
+
+#include <algorithm>
+#include <limits>
+#include <optional>
+#include <utility>
+
+namespace pat::sim {
+namespace {
+
+using OfficeResult = core::Result<void, CommandError>;
+using cmd::OfficeResignReason;
+
+constexpr StandingReason kOfficeAssigned = 301;
+constexpr std::int32_t kOfficeAssignedNote = 3100;
+constexpr std::int32_t kOfficeResignedNote = 3200;
+constexpr std::int32_t kOfficeDismissedNote = 3300;
+
+OfficeResult reject(Rejection rejection, const char* detail) {
+    return OfficeResult::err({rejection, detail});
+}
+
+OfficeResult deny(CourtDenial code, Rejection rejection = Rejection::InvalidState) {
+    return OfficeResult::err({rejection, court_denial_key(code).data(), static_cast<std::uint16_t>(code)});
+}
+
+OfficeResult court_available(const World& world, const CommandContent& content) {
+    if (!world.dynasty_mode()) {
+        return deny(CourtDenial::NotInDynastyMode);
+    }
+    if (content.court == nullptr) {
+        return deny(CourtDenial::NoCourtRules);
+    }
+    return OfficeResult::ok();
+}
+
+CharacterId emperor_of(const World& world, const CommandContent& content) {
+    static const EmperorSource crown;
+    const EmperorSource& source = content.emperor == nullptr ? crown : *content.emperor;
+    const CharacterId emperor = source.current(world);
+    return world.is_alive(emperor) ? emperor : CharacterId{};
+}
+
+bool regional(const OfficeDef& def) {
+    return def.seats.rule != SeatRule::Fixed;
+}
+
+bool seat_open(const World& world, const OfficeDef& def, std::uint32_t locus) {
+    return court_seat_problem(world, def, locus, nullptr) == nullptr &&
+           office_date_denial(def, world.today()).code == CourtDenial::None;
+}
+
+bool is_seat_denial(const OfficeDenial& denial) {
+    return denial.code == CourtDenial::NoSuchSeat || denial.code == CourtDenial::SeatOccupied ||
+           denial.code == CourtDenial::DateWindowClosed;
+}
+
+DynastyId house_of(const World& world, CharacterId person) {
+    return world.exists(person) ? world.characters().dynasty[person.index()] : DynastyId{};
+}
+
+CharacterId provincial_holder(const World& world, const CourtRules& rules, ProvinceId province) {
+    const OfficeDef* preferred = nullptr;
+    CharacterId holder;
+    for (const court::OfficeId id : world.court_offices_in(province)) {
+        const auto& row = *world.find_court_office(id);
+        const OfficeDef* def = rules.find_office(row.type);
+        if (def != nullptr &&
+            (preferred == nullptr || def->administrator_priority > preferred->administrator_priority) &&
+            seat_open(world, *def, row.locus) && world.is_alive(row.holder) &&
+            !world.is_tonsured(row.holder)) {
+            preferred = def;
+            holder = row.holder;
+        }
+    }
+    return holder;
+}
+
+void update_administrator(World& world, const CourtRules& rules, ProvinceId province, CharacterId removed) {
+    if (!world.economy_present() || !world.exists(province)) {
+        return;
+    }
+    const CharacterId current = world.economy().provinces.administrator[province.index()];
+    if (removed.valid() && current.valid() && current != removed) {
+        return;  // A different office or a separate E9 appointment already administers the province.
+    }
+    const CharacterId preferred = provincial_holder(world, rules, province);
+    if (current != preferred) {
+        PAT_VERIFY(world.set_province_administrator(province, preferred));
+    }
+}
+
+court::VacancyReason vacancy_reason(OfficeResignReason reason) {
+    switch (reason) {
+        case OfficeResignReason::Voluntary:
+            return court::VacancyReason::Resigned;
+        case OfficeResignReason::Died:
+            return court::VacancyReason::HolderDied;
+        case OfficeResignReason::Tonsured:
+            return court::VacancyReason::Tonsured;
+        case OfficeResignReason::Ineligible:
+            return court::VacancyReason::Ineligible;
+        case OfficeResignReason::SeatClosed:
+            return court::VacancyReason::Reform;
+    }
+    return court::VacancyReason::Reform;
+}
+
+OfficeChange remove_office(World& world,
+                           court::OfficeId id,
+                           const CommandContent& content,
+                           court::VacancyReason cause,
+                           std::uint8_t end_reason,
+                           std::int32_t note) {
+    const court::Office row = *world.find_court_office(id);
+    const auto& rules = *content.court;
+    const OfficeDef* def = rules.find_office(row.type);
+    OfficeChange change;
+    change.holder = row.holder;
+    change.house = house_of(world, row.holder);
+    change.appointer = emperor_of(world, content);
+    change.type = row.type;
+    change.end_reason = end_reason;
+    if ((row.flags & court::kOfficeProvinceSeat) != 0) {
+        change.province = ProvinceId(row.locus);
+    }
+
+    PAT_VERIFY(world.remove_court_office(id));
+    if (def != nullptr && seat_open(world, *def, row.locus)) {
+        const Date decide_by =
+            std::min(world.today() + def->decision_delay_days, Date::from_days(kSaneDateLimit));
+        // A full vacancy table cannot keep an invalid holder. T07's seat scan can fill the gap later.
+        (void)world.add_court_vacancy({.type = row.type,
+                                       .locus = row.locus,
+                                       .opened = world.today(),
+                                       .decide_by = decide_by,
+                                       .reason = cause,
+                                       .previous_holder = row.holder});
+    }
+    if (def != nullptr && def->grants_trait != 0 && content.traits != nullptr && world.is_alive(row.holder)) {
+        const auto remaining = world.court_offices_of(row.holder);
+        const bool still_granted = std::ranges::any_of(remaining, [&](court::OfficeId other) {
+            const OfficeDef* other_def = rules.find_office(world.find_court_office(other)->type);
+            return other_def != nullptr && other_def->grants_trait == def->grants_trait;
+        });
+        if (!still_granted) {
+            (void)revoke_trait(world, *content.traits, row.holder, def->grants_trait);
+        }
+    }
+    update_administrator(world, rules, change.province, row.holder);
+    PAT_VERIFY(world.record_chronicle_note(change.house, row.holder, change.appointer, note + row.type));
+    return change;
+}
+
+std::optional<OfficeResignReason>
+release_reason(const World& world, const CourtRules& rules, const court::Office& row) {
+    if (!world.is_alive(row.holder)) {
+        return OfficeResignReason::Died;
+    }
+    if (world.is_tonsured(row.holder)) {
+        return OfficeResignReason::Tonsured;
+    }
+    OfficeEligibilityContext context;
+    context.recheck_office = row.id;
+    const auto denials = check_office_eligibility(world, rules, row.type, row.locus, row.holder, context);
+    if (std::ranges::any_of(denials, [](const OfficeDenial& denial) {
+            return is_seat_denial(denial) || denial.code == CourtDenial::NoSuchOfficeType;
+        })) {
+        return OfficeResignReason::SeatClosed;
+    }
+    if (office_denials_block(denials, true)) {
+        return OfficeResignReason::Ineligible;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+CharacterId EmperorSource::current(const World& world) const {
+    return family_acting_head(world, world.economy().meta.crown_dynasty);
+}
+
+void install_court_systems(Simulation& simulation,
+                           std::shared_ptr<const CourtRules> rules,
+                           std::shared_ptr<const EmperorSource> emperor) {
+    simulation.set_court_content(std::move(rules), std::move(emperor));
+}
+
+OfficeResult validate_office_command(const World& world,
+                                     DynastyId actor,
+                                     const cmd::AssignOffice& command,
+                                     const CommandContent& content) {
+    const auto available = court_available(world, content);
+    if (!available) {
+        return available;
+    }
+    const auto& rules = *content.court;
+    const OfficeDef* def = rules.find_office(command.type);
+    if (def == nullptr) {
+        return deny(CourtDenial::NoSuchOfficeType, Rejection::InvalidArgument);
+    }
+    const auto denials =
+        check_office_eligibility(world, rules, command.type, command.locus, command.character);
+    if (const auto seat = std::ranges::find_if(denials, is_seat_denial); seat != denials.end()) {
+        return deny(seat->code,
+                    seat->code == CourtDenial::NoSuchSeat ? Rejection::UnknownEntity
+                                                          : Rejection::InvalidState);
+    }
+    if (def->appointer != OfficeAppointer::Emperor) {
+        return deny(CourtDenial::WrongAppointerKind);
+    }
+    if (actor.valid()) {
+        const CharacterId emperor = emperor_of(world, content);
+        if (!emperor.valid()) {
+            return deny(CourtDenial::NoEmperor);
+        }
+        if (actor != house_of(world, emperor)) {
+            return deny(CourtDenial::NotAppointer, Rejection::NotAuthorized);
+        }
+    }
+    if ((command.flags & ~court::kOfficeExceptional) != 0) {
+        return reject(Rejection::InvalidArgument, "unknown appointment flags");
+    }
+    if (command.patron.valid() && !world.exists(command.patron)) {
+        return reject(Rejection::UnknownEntity, "unknown patron");
+    }
+    const bool exceptional = (command.flags & court::kOfficeExceptional) != 0;
+    if (const auto denied = std::ranges::find_if(denials,
+                                                 [exceptional](const OfficeDenial& denial) {
+                                                     return !exceptional ||
+                                                            !is_soft_office_denial(denial.code);
+                                                 });
+        denied != denials.end()) {
+        return deny(denied->code,
+                    denied->code == CourtDenial::NotAlive ? Rejection::UnknownEntity
+                                                          : Rejection::InvalidState);
+    }
+    if (!world.exists(house_of(world, command.character))) {
+        return deny(CourtDenial::NotInHouse);
+    }
+    const auto& state = world.court();
+    if (state.offices.size() >= court::kMaxOffices ||
+        state.meta.next_office_id == std::numeric_limits<court::OfficeId>::max()) {
+        return reject(Rejection::InvalidState, "the court office table cannot add a holder");
+    }
+    if (world.court_offices_of(command.character).size() >= court::kMaxOfficesPerHolder) {
+        return deny(CourtDenial::AlreadyHoldsOffice);
+    }
+    if (regional(*def) &&
+        std::ranges::count(state.offices, command.type, &court::Office::type) >= def->seats.max) {
+        return deny(CourtDenial::NoSuchSeat, Rejection::UnknownEntity);
+    }
+    if (const auto* vacancy = world.court_vacancy_at(command.type, command.locus);
+        vacancy != nullptr &&
+        std::ranges::find(state.petitions, vacancy->id, &court::Petition::vacancy) != state.petitions.end()) {
+        return reject(Rejection::InvalidState, "the vacancy has petitions awaiting a decision");
+    }
+    if (def->grants_trait != 0) {
+        if (content.traits == nullptr) {
+            return reject(Rejection::InvalidState, "the office requires a trait catalogue");
+        }
+        const TraitStatus status =
+            check_grant_trait(world, *content.traits, command.character, def->grants_trait);
+        if (status != TraitStatus::Ok && status != TraitStatus::AlreadyPresent) {
+            return deny(CourtDenial::ForbiddenTrait);
+        }
+    }
+    return OfficeResult::ok();
+}
+
+OfficeResult validate_office_command(const World& world,
+                                     DynastyId actor,
+                                     const cmd::ResignOffice& command,
+                                     const CommandContent& content) {
+    const auto available = court_available(world, content);
+    if (!available) {
+        return available;
+    }
+    const court::Office* office = world.find_court_office(command.office);
+    if (office == nullptr) {
+        return deny(CourtDenial::NoSuchSeat, Rejection::UnknownEntity);
+    }
+    if (command.reason < OfficeResignReason::Voluntary || command.reason > OfficeResignReason::SeatClosed) {
+        return reject(Rejection::InvalidArgument, "unknown resignation reason");
+    }
+    if (command.reason == OfficeResignReason::Voluntary) {
+        if (!actor.valid() || actor != house_of(world, office->holder)) {
+            return deny(CourtDenial::NotInHouse, Rejection::NotAuthorized);
+        }
+    } else if (actor.valid()) {
+        return deny(CourtDenial::InternalOnly, Rejection::NotAuthorized);
+    }
+    return OfficeResult::ok();
+}
+
+OfficeResult validate_office_command(const World& world,
+                                     DynastyId actor,
+                                     const cmd::DismissOffice& command,
+                                     const CommandContent& content) {
+    const auto available = court_available(world, content);
+    if (!available) {
+        return available;
+    }
+    const court::Office* office = world.find_court_office(command.office);
+    if (office == nullptr) {
+        return deny(CourtDenial::NoSuchSeat, Rejection::UnknownEntity);
+    }
+    if (actor.valid() && actor != office->appointer) {
+        return deny(CourtDenial::NotAppointer, Rejection::NotAuthorized);
+    }
+    if (command.reason < cmd::OfficeDismissReason::Sovereign ||
+        command.reason > cmd::OfficeDismissReason::Event) {
+        return reject(Rejection::InvalidArgument, "unknown dismissal reason");
+    }
+    if (command.disgrace_days > content.court->balance.disgrace_max_days) {
+        return reject(Rejection::InvalidArgument, "disgrace exceeds the configured maximum");
+    }
+    if (command.disgrace_days != 0) {
+        return reject(Rejection::InvalidState, "dismissal with disgrace is not enabled");
+    }
+    return OfficeResult::ok();
+}
+
+OfficeChange apply_office_command(World& world,
+                                  DynastyId actor,
+                                  const cmd::AssignOffice& command,
+                                  const CommandContent& content) {
+    const OfficeDef& def = *content.court->find_office(command.type);
+    const bool province_seat = regional(def);
+    OfficeChange change;
+    change.holder = command.character;
+    change.house = house_of(world, command.character);
+    change.appointer = emperor_of(world, content);
+    change.province = province_seat ? ProvinceId(command.locus) : ProvinceId{};
+    change.petitioner = house_of(world, command.patron);
+    change.type = command.type;
+    if (const auto* vacancy = world.court_vacancy_at(command.type, command.locus)) {
+        PAT_VERIFY(world.remove_court_vacancy(vacancy->id));
+    }
+    std::uint8_t flags = command.flags;
+    if (!actor.valid()) {
+        flags |= court::kOfficeBySystem;
+    }
+    if (province_seat) {
+        flags |= court::kOfficeProvinceSeat;
+    }
+    PAT_VERIFY(world
+                   .add_court_office({.type = command.type,
+                                      .locus = command.locus,
+                                      .holder = command.character,
+                                      .appointer = actor,
+                                      .since = world.today(),
+                                      .patron = command.patron,
+                                      .flags = flags})
+                   .has_value());
+    if (def.grants_trait != 0) {
+        const auto status = grant_trait(world, *content.traits, command.character, def.grants_trait);
+        PAT_ASSERT(status == TraitStatus::Ok || status == TraitStatus::AlreadyPresent,
+                   "validated office trait changed before application");
+    }
+    update_administrator(world, *content.court, change.province, {});
+    if (def.honor_on_assign != 0) {
+        world.add_honor(change.house, def.honor_on_assign, kOfficeAssigned);
+    }
+    PAT_VERIFY(world.record_chronicle_note(
+        change.house, command.character, change.appointer, kOfficeAssignedNote + command.type));
+    return change;
+}
+
+OfficeChange apply_office_command(World& world,
+                                  DynastyId,
+                                  const cmd::ResignOffice& command,
+                                  const CommandContent& content) {
+    return remove_office(world,
+                         command.office,
+                         content,
+                         vacancy_reason(command.reason),
+                         static_cast<std::uint8_t>(command.reason),
+                         kOfficeResignedNote);
+}
+
+OfficeChange apply_office_command(World& world,
+                                  DynastyId,
+                                  const cmd::DismissOffice& command,
+                                  const CommandContent& content) {
+    constexpr std::uint8_t kDismissalReasonOffset = 10;
+    return remove_office(
+        world,
+        command.office,
+        content,
+        court::VacancyReason::Dismissed,
+        static_cast<std::uint8_t>(kDismissalReasonOffset + static_cast<std::uint8_t>(command.reason)),
+        kOfficeDismissedNote);
+}
+
+std::vector<Command> due_office_releases(const World& world, const CourtRules& rules) {
+    std::vector<Command> commands;
+    if (world.dynasty_mode()) {
+        for (const court::Office& row : world.court().offices) {
+            if (const auto reason = release_reason(world, rules, row)) {
+                commands.push_back({{}, cmd::ResignOffice{row.id, *reason}});
+            }
+        }
+    }
+    return commands;
+}
+
+}  // namespace pat::sim

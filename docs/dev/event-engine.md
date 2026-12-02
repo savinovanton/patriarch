@@ -561,8 +561,8 @@ struct VmHost {
 | 60 | `on_heir_designated` | `dynasty` | `heir` | — | журнал: `SetHeir` | E8-T15 | после T15 |
 | 61 | `on_disowned` | `character`, `house → dynasty` | — | — | журнал: `Disown` | E8-T15 | после T15 |
 | 62 | `on_law_changed` | `dynasty` | — | новый `SuccessionLaw` | журнал: `ChangeSuccessionLaw` | E8-T15 | после T15 |
-| 100 | `on_office_assigned` | `holder → character`, `house → dynasty` | `appointer`, `province`, `petitioner` | слот типа | журнал: `AssignOffice`, `DecideAppointment` (`result = 1`) | E10-T06 | после T06 |
-| 101 | `on_office_removed` | `holder → character`, `house → dynasty` | `province`, `appointer` | слот типа `+ 256·reason` | журнал: `ResignOffice`, `DismissOffice` | E10-T06 | после T06 |
+| 100 | `on_office_assigned` | `holder → character`, `house → dynasty` | `appointer`, `province`, `petitioner` | слот типа | журнал: `AssignOffice`, с T07 также `DecideAppointment` (`result = 1`) | E10-T06 | живое |
+| 101 | `on_office_removed` | `holder → character`, `house → dynasty` | `province`, `appointer` | слот типа `+ 256·reason` | журнал: `ResignOffice`, `DismissOffice` | E10-T06 | живое |
 | 102 | `on_petition_decided` | `petitioner → dynasty`, `candidate → character` | `winner`, `emperor` | 1 удовлетворена, 2 отвергнута, 3 отложена | журнал: `DecideAppointment` | E10-T08 | после T08 |
 | 103 | `on_favor_threshold` | `dynasty` | — | −1 ниже низкого порога, +1 выше высокого | журнал: `AdjustFavor` с `crossed ≠ 0` | E10-T14 | после T14 |
 | 104 | `on_servant_hired` | `dynasty` | — | роль | журнал: `HireServant` | E10-T12 | после T12 |

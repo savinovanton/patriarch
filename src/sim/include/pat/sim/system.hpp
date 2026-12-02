@@ -53,6 +53,8 @@ struct TickContext {
     /// The commands this tick processed (both batches and the fallback head appointments), in log order,
     /// rejected ones included (check LoggedCommand::accepted()). Valid during run() only. E11 reads it.
     std::span<const LoggedCommand> applied_commands{};
+    /// Office metadata for E11 whose command indices refer to applied_commands.
+    std::span<const OfficeChange> office_changes{};
 
     /// Queues a command (for example from AI). It is validated and applied at the start of the next
     /// tick, before any system runs, and recorded in the command log as Internal.

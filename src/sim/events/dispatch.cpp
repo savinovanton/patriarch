@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/calendar.hpp"
+#include "pat/sim/court/commands.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/events/effects.hpp"
 #include "pat/sim/events/world_host.hpp"
@@ -197,11 +198,14 @@ void Dispatcher::rebaseline(const World& world) {
     baselined_ = true;
 }
 
-void Dispatcher::run(World& world, std::span<const LoggedCommand> applied, WorkBudget* budget) {
+void Dispatcher::run(World& world,
+                     std::span<const LoggedCommand> applied,
+                     WorkBudget* budget,
+                     std::span<const OfficeChange> office_changes) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
-    collect_occurrences(world, applied);
+    collect_occurrences(world, applied, office_changes);
     collect_candidates(world);
     gate(world);
     fire(world);
@@ -253,7 +257,9 @@ void add_occurrence(std::vector<Occurrence>& out,
 
 }  // namespace
 
-void Dispatcher::collect_occurrences(World& world, std::span<const LoggedCommand> applied) {
+void Dispatcher::collect_occurrences(World& world,
+                                     std::span<const LoggedCommand> applied,
+                                     std::span<const OfficeChange> office_changes) {
     const Date today = world.today();
     const State& state = world.event_state();
     const CharacterTable& chars = world.characters();
@@ -449,9 +455,29 @@ void Dispatcher::collect_occurrences(World& world, std::span<const LoggedCommand
                            {dynasty_scope(old), dynasty_scope(c.new_owner)});
         },
         [](const auto&) {}};
-    for (const LoggedCommand& entry : applied) {
+    for (std::size_t index = 0; index < applied.size(); ++index) {
+        const LoggedCommand& entry = applied[index];
         if (entry.accepted()) {
             std::visit(visitor, entry.command.payload);
+            if (!office_changes.empty() && office_changes.front().command_index == index) {
+                const OfficeChange& office = office_changes.front();
+                if (office.end_reason == 0) {
+                    add_occurrence(occurrences_,
+                                   action::kOfficeAssigned,
+                                   office.type,
+                                   {character_scope(office.holder), dynasty_scope(office.house)},
+                                   {character_scope(office.appointer),
+                                    province_scope(office.province),
+                                    dynasty_scope(office.petitioner)});
+                } else {
+                    add_occurrence(occurrences_,
+                                   action::kOfficeRemoved,
+                                   office.type + 256 * office.end_reason,
+                                   {character_scope(office.holder), dynasty_scope(office.house)},
+                                   {province_scope(office.province), character_scope(office.appointer)});
+                }
+                office_changes = office_changes.subspan(1);
+            }
         }
     }
 
