@@ -84,13 +84,13 @@ struct ImportParams {
 /// What the import had to make up or clamp; printed by mapgen and recorded in the docs.
 struct ImportReport {
     std::size_t land_px = 0;
-    std::size_t nodata_filled_px = 0;       ///< Land without DEM data, filled from the nearest known land.
-    std::size_t clamped_px = 0;             ///< Heights outside the representable range.
-    std::size_t seas = 0;                   ///< Sea bodies (4-connected components of code 1).
-    std::size_t lakes = 0;                  ///< Lake bodies (components of code 2).
-    std::size_t placeholder_provinces = 0;  ///< From the seeded split of the land.
-    std::size_t island_provinces = 0;       ///< One per landmass the split did not reach.
-    bool vegetation = false;                ///< Vegetation densities came from stage 1 (vegetation.u8).
+    std::size_t nodata_filled_px = 0;         ///< Land without DEM data, filled from the nearest known land.
+    std::size_t clamped_px = 0;               ///< Heights outside the representable range.
+    std::size_t seas = 0;                     ///< Sea bodies (4-connected components of code 1).
+    std::size_t lakes = 0;                    ///< Lake bodies (components of code 2).
+    std::size_t placeholder_provinces = 0;    ///< From the seeded split of the land.
+    std::size_t island_provinces = 0;         ///< One per landmass the split did not reach.
+    bool vegetation = false;                  ///< Vegetation densities came from stage 1 (vegetation.u8).
     std::size_t zone_seeded_provinces = 0;    ///< With zones: grown from seeds.
     std::size_t zone_leftover_provinces = 0;  ///< With zones: land no seed reached (one per piece).
     std::size_t zone_snapped_seeds = 0;       ///< With zones: seeds moved onto land of their zone.

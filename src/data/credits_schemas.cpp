@@ -12,7 +12,7 @@ constexpr std::int64_t kMaxOrder = 9999;
 
 ObjectSchema credit_schema() {
     ObjectSchema s("credit");
-    s.describe_kind(
+    s.intern_last().describe_kind(
         "Запись экрана «Титры» (UI-213, `docs/dev/credits.md`): автор, источник данных или ассет, который "
         "нужно назвать в игре. Записи из манифеста геоданных и реестра ассетов генерирует "
         "`tools/gen_credits.py` в `data/credits/generated.pd`; остальные пишутся вручную в "

@@ -13,6 +13,7 @@
 #include "pat/data/army_schemas.hpp"
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/court_schemas.hpp"
+#include "pat/data/credits_schemas.hpp"
 #include "pat/data/crisis_schemas.hpp"
 #include "pat/data/demography_schemas.hpp"
 #include "pat/data/diplomacy_schemas.hpp"
@@ -248,6 +249,9 @@ load_m1_scenario(const std::filesystem::path& root, const mapdata::MapData& map,
     // Relations balance already participates in compatibility (E7-T27, house-relations-model.md section 16).
     // Historical metadata (Geo-7) is presentation and map data, never simulation rules.
     excluded_kinds.insert(excluded_kinds.end(), data::kHistoryKinds.begin(), data::kHistoryKinds.end());
+    // Credits are a screen of the menu (UI-213): every new data source of the map would otherwise
+    // change the compatibility hash (Geo-7; E5-A7 had to repin simcli_m1 for one attribution).
+    excluded_kinds.push_back(data::kCreditKind);
     const std::uint64_t content_hash = definitions.registry.content_hash_excluding(excluded_kinds);
     world.set_economy_rules_hash(content_hash);
 
