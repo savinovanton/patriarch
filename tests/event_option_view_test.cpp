@@ -1,0 +1,325 @@
+#include "pat/game/event_option_view.hpp"
+#include "pat/sim/command_log.hpp"
+#include "pat/sim/economy/ledger.hpp"
+#include "pat/sim/events/dispatch.hpp"
+#include "pat/sim/events/effects.hpp"
+#include "pat/sim/events/event_systems.hpp"
+#include "pat/sim/events/realm_effects.hpp"
+#include "pat/sim/simulation.hpp"
+#include "pat/sim/world.hpp"
+
+#include <doctest/doctest.h>
+
+#include <memory>
+#include <string_view>
+
+#include "event_compile_fixture.hpp"
+#include "ui_loc_fixture.hpp"
+
+namespace {
+
+using namespace pat::sim;
+namespace ev = pat::sim::events;
+using economy::AccountRef;
+
+constexpr auto kStart = Date::from_ymd(1703, 1, 1);
+
+struct Scenario {
+    World world{kStart, 7};
+    DynastyId house;
+    CharacterId head;
+    ev::Scope scope;
+    ev::Catalog catalog = ev::Catalog::standard();
+
+    explicit Scenario(economy::Kopecks initial_money = 5'000, Date today = kStart, bool is_crown = false)
+        : world(today, 7) {
+        REQUIRE(world.enable_dynasty_mode());
+        house = world.create_dynasty(pat::core::StringId(1));
+        CharacterInit init;
+        init.dynasty = house;
+        init.birth_date = Date::from_ymd(1663, 1, 1);
+        head = world.create_character(init);
+        REQUIRE(world.set_dynasty_head(house, head));
+        REQUIRE(world.enable_economy(is_crown ? house : DynastyId{}));
+        REQUIRE(world.set_initial_treasury(AccountRef::of(house), initial_money));
+        world.add_honor(house, 22);
+        scope = ev::Scope::make(ev::ScopeKind::Character, head.value());
+    }
+
+    ev::Instance instance(std::string_view id) const {
+        ev::Instance row;
+        row.event_key = ev::event_key(id);
+        row.recipient = house;
+        row.scope = scope;
+        return row;
+    }
+};
+
+const auto kOutcome = R"(
+event "t.follow_up" {
+    scope = character
+    type = personal
+    category = general
+    on = on_birth
+    option "ok" { }
+}
+)";
+
+ev::EventSet compile(const ev::Catalog& catalog, std::string_view options, std::string_view fields = {}) {
+    auto c = pat::event_fixture::compile_event_files(
+        {{"events/tooltip_fixture.pd", pat::event_fixture::character_event(fields, options) + kOutcome}},
+        {},
+        catalog);
+    INFO(c.all_errors());
+    REQUIRE(c.ok());
+    return std::move(*c.set);
+}
+
+}  // namespace
+
+TEST_CASE("event option tooltip: stable consequences agree with issued commands and timer") {
+    Scenario fixture;
+    const auto set = compile(fixture.catalog, R"(
+        option "pay" {
+            text = "tooltip.event.consequences"
+            effect = {
+                if = {
+                    limit = { age >= 30 }
+                    dynasty = { change_honor = -5.9  pay = 12.50 }
+                }
+                else = { dynasty = { change_honor = 10 } }
+                hidden_effect = { set_flag = hidden }
+                trigger_event = { id = t.follow_up  months = 2 }
+            }
+        }
+    )");
+    const auto& loc = pat::test::ui_localizer();
+    const auto row = fixture.instance("t.ev");
+    const ev::DispatchConfig config;
+    const ev::TriggerEnv env = config.trigger_env(fixture.world);
+    const auto before = fixture.world.compute_hash().total;
+    const auto tooltip = pat::game::explain_option(loc, env, fixture.catalog, set, row, 0);
+    REQUIRE(tooltip);
+    CHECK(tooltip->available);
+    CHECK(tooltip->detail == "−12,50 ₽");
+    const auto& explanation = tooltip->consequences;
+    CHECK(explanation.label == "Последствия выбора");
+    REQUIRE(explanation.terms.size() == 3);
+    CHECK(explanation.terms[0].label == "Честь рода −5");
+    CHECK(explanation.terms[1].label == "Казна рода: −12,50 ₽");
+    CHECK(explanation.terms[2].label == "Запустится событие «t.follow_up» через 60 дней");
+    CHECK(fixture.world.compute_hash().total == before);
+
+    const auto& event = *set.find(row.event_key);
+    ev::WorldVmHost host(fixture.world, fixture.catalog, env);
+    ev::RunOptions options;
+    options.kind = ev::Kind::Effect;
+    options.root = row.scope;
+    ev::Vm vm;
+    const auto run = vm.run(*event.options[0].effect, host, options);
+    REQUIRE(run.ok);
+    ev::EffectEnv effect_env;
+    effect_env.triggers = env;
+    std::vector<Command> cmds;
+    REQUIRE(ev::effects_to_commands(effect_env, run.commands, cmds) == 2);
+    for (const Command& command : cmds) {
+        REQUIRE(validate(fixture.world, command));
+        apply(fixture.world, command);
+    }
+    CHECK(fixture.world.dynasties().honor[fixture.house.index()] == 17);
+    CHECK(fixture.world.treasury(AccountRef::of(fixture.house)) == 3'750);
+    ev::StateOpContext context;
+    context.world = &fixture.world;
+    context.set = &set;
+    context.event = &event;
+    ev::StateOpReport report;
+    apply_state_ops(context, run.state_ops, report);
+    REQUIRE(fixture.world.event_state().timers.size() == 1);
+    CHECK(fixture.world.event_state().timers.front().due == kStart + 60);
+}
+
+TEST_CASE("event option tooltip: the relevant failed leaf and the MTTH breakdown use current values") {
+    Scenario fixture;
+    const auto set =
+        compile(fixture.catalog,
+                R"(
+        option "conditional" {
+            text = "tooltip.event.consequences"
+            trigger = {
+                or = { age < 20  age > 30 }
+                dynasty = { honor >= 30 }
+            }
+            effect = { dynasty = { change_honor = 1 } }
+        }
+        option "negated" {
+            text = "tooltip.event.consequences"
+            trigger = { not = { age > 30 } }
+        }
+        option "hidden" {
+            text = "tooltip.event.consequences"
+            show_if = { age < 20 }
+        }
+    )",
+                R"(mean_time_to_happen = { months = 6 modifier = { factor = 0.5 trigger = { age > 30 } } })");
+    const auto& loc = pat::test::ui_localizer();
+    const auto row = fixture.instance("t.ev");
+    const auto env = ev::DispatchConfig{}.trigger_env(fixture.world);
+    const auto before = fixture.world.compute_hash().total;
+    const auto blocked = pat::game::explain_option(loc, env, fixture.catalog, set, row, 0);
+    REQUIRE(blocked);
+    CHECK_FALSE(blocked->available);
+    CHECK(blocked->unavailable_reason == "Требуется: честь рода не менее 30 (сейчас 22)");
+    REQUIRE(blocked->consequences.terms.size() == 2);
+    const auto& mtth = blocked->consequences.terms[1];
+    CHECK(mtth.label == "Вероятность за месяц");
+    CHECK(mtth.value == "33,3334 %");
+    CHECK(mtth.note == "Базовый интервал: 180 дней");
+    REQUIRE(mtth.terms.size() == 2);
+    CHECK(mtth.terms[0].value == "+16,6667 %");
+    CHECK(mtth.terms[1].value == "+16,6667 %");
+
+    const auto negated = pat::game::explain_option(loc, env, fixture.catalog, set, row, 1);
+    REQUIRE(negated);
+    CHECK_FALSE(negated->available);
+    CHECK(negated->unavailable_reason == "Требуется: возраст не более 30 (сейчас 40)");
+    CHECK_FALSE(pat::game::explain_option(loc, env, fixture.catalog, set, row, 2));
+    CHECK(fixture.world.compute_hash().total == before);
+}
+
+TEST_CASE("event option tooltip: random-list weights and mutually exclusive payments") {
+    Scenario fixture{5'000, kStart - 1};
+    auto set = std::make_shared<const ev::EventSet>(compile(fixture.catalog, R"(
+        option "funded" {
+            text = "tooltip.event.consequences"
+            effect = { dynasty = {
+                random_list = {
+                    30 = { receive = 50  pay = 100 }
+                    35 = { modifier = { factor = 2 trigger = { honor > 20 } }  pay = 50 }
+                    0 = { pay = 9999 }
+                }
+            } }
+        }
+        option "unfunded" {
+            text = "tooltip.event.consequences"
+            effect = { dynasty = {
+                random_list = {
+                    30 = { pay = 90 }
+                    70 = { receive = 100  pay = 60 }
+                }
+            } }
+        }
+    )"));
+    auto meta = fixture.world.event_state().meta;
+    meta.players[0] = fixture.house;
+    meta.player_count = 1;
+    REQUIRE(fixture.world.set_event_meta(meta));
+    Simulation simulation(std::move(fixture.world));
+    REQUIRE(install_event_systems(simulation, set, fixture.catalog));
+    (void)simulation.tick();
+    const World& world = simulation.world();
+    REQUIRE(world.event_state().queue.size() == 1);
+    const auto row = world.event_state().queue.front();
+    CHECK(row.avail_mask == 1);
+    const auto env = ev::DispatchConfig{}.trigger_env(world);
+    const auto before = world.compute_hash().total;
+    const auto& loc = pat::test::ui_localizer();
+    const auto funded = pat::game::explain_option(loc, env, fixture.catalog, *set, row, 0);
+    REQUIRE(funded);
+    CHECK(funded->available);
+    REQUIRE(funded->consequences.terms.size() == 1);
+    const auto& branches = funded->consequences.terms.front().terms;
+    REQUIRE(branches.size() == 2);
+    CHECK(branches[0].label == "С вероятностью 30 %");
+    CHECK(branches[1].label == "С вероятностью 70 %");
+    REQUIRE(branches[0].terms.size() == 2);
+    CHECK(branches[0].terms[0].label == "Казна рода: +50 ₽");
+    CHECK(branches[0].terms[1].label == "Казна рода: −100 ₽");
+    CHECK(funded->detail.empty());
+
+    const auto unfunded = pat::game::explain_option(loc, env, fixture.catalog, *set, row, 1);
+    REQUIRE(unfunded);
+    CHECK_FALSE(unfunded->available);
+    CHECK(unfunded->unavailable_reason == "Не хватает 40 ₽");
+    CHECK(world.compute_hash().total == before);
+
+    REQUIRE(simulation.submit(Command{fixture.house, cmd::ChooseEventOption{row.instance, 0}}));
+    (void)simulation.tick();
+    (void)simulation.tick();
+    std::vector<economy::Kopecks> applied;
+    for (const auto& entry : simulation.command_log().entries()) {
+        if (const auto* money = std::get_if<cmd::PostEventMoney>(&entry.command.payload)) {
+            REQUIRE(entry.accepted());
+            applied.push_back(money->ledger == economy::LedgerCode::EventIncome ? money->amount_kop
+                                                                                : -money->amount_kop);
+        }
+    }
+    const std::vector<economy::Kopecks> first{5'000, -10'000};
+    const std::vector<economy::Kopecks> second{-5'000};
+    CHECK((applied == first || applied == second));
+    CHECK(world.treasury(AccountRef::of(fixture.house)) == 0);
+}
+
+TEST_CASE("event option tooltip: a scope saved only in a random branch does not hard-block payment") {
+    Scenario fixture{0};
+    const auto set = compile(fixture.catalog, R"(
+        option "uncertain" {
+            text = "tooltip.event.consequences"
+            effect = {
+                random = { chance = 50  dynasty = { save_scope_as = picked } }
+                scope.picked = { pay = 100 }
+            }
+        }
+    )");
+    const auto row = fixture.instance("t.ev");
+    const auto env = ev::DispatchConfig{}.trigger_env(fixture.world);
+    const auto tooltip =
+        pat::game::explain_option(pat::test::ui_localizer(), env, fixture.catalog, set, row, 0);
+    REQUIRE(tooltip);
+    CHECK(tooltip->available);
+    CHECK(tooltip->detail.empty());
+    CHECK(tooltip->consequences.terms.empty());
+    REQUIRE(tooltip->consequences.lines.size() == 1);
+    CHECK(tooltip->consequences.lines.front() == "Часть последствий зависит от случайно выбранной цели");
+
+    ev::Vm vm;
+    ev::WorldVmHost host(fixture.world, fixture.catalog, env);
+    const auto& option = set.find(row.event_key)->options[0];
+    CHECK(ev::option_payment_shortfall(env, set.settings, vm, host, *option.effect, row.scope, {}) == 0);
+}
+
+TEST_CASE("event option tooltip: payment checks use the crown's resolved account") {
+    Scenario fixture{5'000, kStart, true};
+    const auto other = fixture.world.create_dynasty(pat::core::StringId(2));
+    REQUIRE(fixture.world.set_initial_treasury(AccountRef::of(other), 5'000));
+    const auto pay = [](DynastyId house, economy::Kopecks amount) -> Command {
+        return {DynastyId{}, cmd::PostEventMoney{house, amount, economy::LedgerCode::EventExpense}};
+    };
+    const Command receive{DynastyId{}, cmd::PostEventMoney{other, 2'000, economy::LedgerCode::EventIncome}};
+    const std::vector<Command> funded{
+        pay(other, 2'000), pay(fixture.house, 6'000), pay(fixture.house, 6'000)};
+    const std::vector<Command> unfunded{receive, pay(fixture.house, 6'000)};
+    CHECK(ev::payment_shortfall(fixture.world, fixture.house, funded) == 0);
+    CHECK(ev::payment_shortfall(fixture.world, fixture.house, unfunded) == 3'000);
+}
+
+TEST_CASE("event option tooltip: the Russian templates cover every registered trigger and effect") {
+    const auto& loc = pat::test::ui_localizer();
+    const auto catalog = ev::Catalog::standard();
+    for (const auto& entry : catalog.entries()) {
+        CAPTURE(entry.name);
+        switch (entry.space) {
+            case ev::NameSpace::Predicate:
+                CHECK(loc.contains("ru", ev::tooltip_not_key(entry)));
+                [[fallthrough]];
+            case ev::NameSpace::Value:
+                CHECK(loc.contains("ru", ev::tooltip_fail_key(entry)));
+                [[fallthrough]];
+            case ev::NameSpace::Effect:
+            case ev::NameSpace::StateOp:
+                CHECK(loc.contains("ru", ev::tooltip_key(entry)));
+                break;
+            default:
+                break;
+        }
+    }
+}

@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -115,10 +116,15 @@ public:
 struct TraceLeaf {
     std::uint32_t pc = 0;
     Op op = Op::kNop;
-    std::uint16_t code = 0;  // predicate code (PRED), else 0
+    std::uint16_t code = 0;  // catalog code, or global bit for LOAD_VAR
     bool result = false;
     Word v0 = 0;  // comparison: left operand; PRED: first argument; RAND_PERMILLE: ppm
     Word v1 = 0;  // comparison: right operand
+    Scope scope;
+    Op source_op = Op::kNop;  // the read feeding a comparison
+    std::array<Word, limits::kMaxEffectArgs> args{};
+    std::size_t argc = 0;
+    bool negated = false;  // the failed requirement expects the opposite test
 };
 
 /// Receives the leaves of a Trace run and the steps of accumulators (STEP instruction).
@@ -130,15 +136,18 @@ public:
     Tracer& operator=(const Tracer&) = default;
 
     virtual void leaf(const TraceLeaf& leaf) = 0;
+    /// The leaf contributing to the final false result, with NOT and short-circuiting accounted for.
+    virtual void failure(const TraceLeaf&) {}
     /// One step of an accumulator: its code and the accumulator after the step (Fixed64 raw).
     virtual void step(std::uint16_t code, Word accumulator) = 0;
 };
 
 enum class PreviewLineKind : std::uint8_t { Effect, State };
 enum class PreviewGroup : std::uint8_t {
-    Chance,  // `random = { chance = N ... }`: value = ppm
-    Branch,  // a branch of random_list: index = branch number, value = ppm share of 1 000 000
-    Each,    // an iterator: index = list code, value = number of elements
+    Chance,      // `random = { chance = N ... }`: value = ppm
+    RandomList,  // container for mutually exclusive Branch groups
+    Branch,      // a branch of random_list: index = branch number, value = ppm share of 1 000 000
+    Each,        // an iterator: index = list code, value = number of elements
 };
 
 /// Receives the consequences of an effect program in Preview mode: lines "effect + arguments" and
@@ -157,6 +166,10 @@ public:
     virtual void element(Scope scope) = 0;
     /// The innermost Each group is a random_<list>: one of `candidates` elements is picked.
     virtual void iter_pick(std::uint32_t candidates) = 0;
+    virtual void choice_begin() {}
+    virtual void choice_end() {}
+    virtual void uncertain_scope() {}
+    virtual void hidden_line(PreviewLineKind, std::uint16_t, Scope, std::span<const Word>) {}
 };
 
 // ---- run ------------------------------------------------------------------------------------------
@@ -249,6 +262,8 @@ public:
     };
 
     void leaf(const TraceLeaf& l) override { leaves_.push_back(l); }
+    void failure(const TraceLeaf& l) override { failure_ = l; }
+    [[nodiscard]] const std::optional<TraceLeaf>& failed_requirement() const noexcept { return failure_; }
     void step(std::uint16_t code, Word accumulator) override { steps_.push_back(Step{code, accumulator}); }
 
     [[nodiscard]] const std::vector<TraceLeaf>& leaves() const noexcept { return leaves_; }
@@ -260,9 +275,11 @@ public:
     void clear() noexcept {
         leaves_.clear();
         steps_.clear();
+        failure_.reset();
     }
 
 private:
+    std::optional<TraceLeaf> failure_;
     std::vector<TraceLeaf> leaves_;
     std::vector<Step> steps_;
 };
@@ -280,7 +297,9 @@ public:
     void step(std::uint16_t code, Word accumulator) override;
 
     /// The tree for the final value of the accumulator (the run's result).
+    using Conversion = std::int64_t (*)(Word) noexcept;
     [[nodiscard]] economy::Breakdown build(core::Fixed64 total) const;
+    [[nodiscard]] economy::Breakdown build(core::Fixed64 total, economy::Unit unit, Conversion convert) const;
     [[nodiscard]] std::size_t step_count() const noexcept { return steps_.size(); }
 
 private:
@@ -301,6 +320,7 @@ struct PreviewEvent {
     std::uint32_t value = 0;  // GroupBegin: value
     Scope scope;              // Line: target; Element: the element
     std::vector<Word> args;   // Line: arguments
+    bool hidden = false;
 
     [[nodiscard]] bool operator==(const PreviewEvent&) const = default;
 };
@@ -308,16 +328,28 @@ struct PreviewEvent {
 /// A PreviewSink that stores the event stream (the formatter of E11-T13 may use it directly).
 class PreviewRecorder final : public PreviewSink {
 public:
+    explicit PreviewRecorder(bool full_tree = false) : full_tree_(full_tree) {}
     void line(PreviewLineKind kind, std::uint16_t code, Scope target, std::span<const Word> args) override;
+    void
+    hidden_line(PreviewLineKind kind, std::uint16_t code, Scope target, std::span<const Word> args) override;
+    void choice_begin() override;
+    void choice_end() override;
+    void uncertain_scope() override { uncertain_scope_ = true; }
+    [[nodiscard]] bool has_uncertain_scope() const noexcept { return uncertain_scope_; }
     void group_begin(PreviewGroup group, std::uint32_t index, std::uint32_t value) override;
     void group_end() override;
     void element(Scope scope) override;
     void iter_pick(std::uint32_t candidates) override;
 
     [[nodiscard]] const std::vector<PreviewEvent>& events() const noexcept { return events_; }
-    void clear() noexcept { events_.clear(); }
+    void clear() noexcept {
+        events_.clear();
+        uncertain_scope_ = false;
+    }
 
 private:
+    bool full_tree_;
+    bool uncertain_scope_ = false;
     std::vector<PreviewEvent> events_;
 };
 

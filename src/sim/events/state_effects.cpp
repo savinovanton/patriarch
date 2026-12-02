@@ -24,15 +24,6 @@ constexpr Scope kGlobal{ScopeKind::Realm, 0};
     return std::clamp<std::int64_t>(v.to_int(), 0, kMaxStateDays);
 }
 
-/// `days`, `months`, `years` at args[first ...] in days (months and years in the lengths of the settings).
-[[nodiscard]] std::int32_t
-duration_arg(const EventSettings& settings, std::span<const Word> args, std::size_t first) noexcept {
-    const std::int64_t days = whole_days(number_arg(args, first)) +
-                              whole_days(number_arg(args, first + 1)) * settings.pulse_month_days +
-                              whole_days(number_arg(args, first + 2)) * settings.pulse_year_days;
-    return static_cast<std::int32_t>(std::clamp<std::int64_t>(days, 0, kMaxStateDays));
-}
-
 /// The end date of a row that lasts `days` (0: no end).
 [[nodiscard]] Date end_after(Date today, std::int32_t days) noexcept {
     return days > 0 ? today + days : kNoDate;
@@ -44,6 +35,15 @@ duration_arg(const EventSettings& settings, std::span<const Word> args, std::siz
 }
 
 }  // namespace
+
+/// `days`, `months`, `years` at args[first ...] in days (months and years in the lengths of the settings).
+[[nodiscard]] std::int32_t
+state_duration_days(const EventSettings& settings, std::span<const Word> args, std::size_t first) noexcept {
+    const std::int64_t days = whole_days(number_arg(args, first)) +
+                              whole_days(number_arg(args, first + 1)) * settings.pulse_month_days +
+                              whole_days(number_arg(args, first + 2)) * settings.pulse_year_days;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(days, 0, kMaxStateDays));
+}
 
 std::uint32_t saved_name_key(std::string_view name) noexcept {
     const auto key = static_cast<std::uint32_t>(event_key(name) & 0xFFFFFFFFU);
@@ -118,7 +118,7 @@ EffectStatus apply_state_op(const StateOpContext& context,
             if (scope.empty()) {
                 return EffectStatus::BadScope;
             }
-            const std::int32_t days = duration_arg(settings, args, 1);
+            const std::int32_t days = state_duration_days(settings, args, 1);
             if (days == 0) {
                 ChainStart start;
                 start.event = key;
@@ -151,7 +151,7 @@ EffectStatus apply_state_op(const StateOpContext& context,
                 return EffectStatus::BadScope;
             }
             const Date expires =
-                code == kStSetFlag ? end_after(today, duration_arg(settings, args, 1)) : kNoDate;
+                code == kStSetFlag ? end_after(today, state_duration_days(settings, args, 1)) : kNoDate;
             if (!world.set_event_flag(scope, key_arg(args, 0), expires)) {
                 return refused(state.flags.size(), kMaxFlags);
             }
@@ -198,7 +198,7 @@ EffectStatus apply_state_op(const StateOpContext& context,
             if (!scoped(target) || (def->scope != ScopeKind::None && def->scope != target.kind)) {
                 return EffectStatus::BadScope;
             }
-            const std::int32_t days = duration_arg(settings, args, 1);
+            const std::int32_t days = state_duration_days(settings, args, 1);
             const Date expires = end_after(today, days > 0 ? days : def->duration_days);
             Modifier row{target, key, today, expires};
             if (world.has_event_modifier(target, key)) {

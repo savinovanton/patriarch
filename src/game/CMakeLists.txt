@@ -2,6 +2,7 @@ add_library(patriarch_game STATIC
     include/pat/game/autosave.hpp
     include/pat/game/credits_view.hpp
     include/pat/game/economy_view.hpp
+    include/pat/game/event_option_view.hpp
     include/pat/game/hud_view.hpp
     include/pat/game/map_overview.hpp
     include/pat/game/province_view.hpp
@@ -14,6 +15,7 @@ add_library(patriarch_game STATIC
     autosave.cpp
     credits_view.cpp
     economy_number.cpp
+    event_option_view.cpp
     hud_view.cpp
     map_overview.cpp
     province_economy_view.cpp

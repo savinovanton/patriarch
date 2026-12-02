@@ -118,26 +118,53 @@ std::optional<EffectStatus> realm_effect_commands(const EffectEnv& env,
     }
 }
 
+void PaymentFlow::append(PaymentFlow next) noexcept {
+    if (next.needed) {
+        const auto opening = *next.needed - change;
+        needed = needed ? std::max(*needed, opening) : opening;
+    }
+    change += next.change;
+}
+
+void PaymentFlow::append(const World& world, DynastyId house, const cmd::PostEventMoney& money) {
+    if (money.amount_kop <= 0 || money.amount_kop > economy::kMaxPostingKop ||
+        (money.ledger != economy::LedgerCode::EventExpense &&
+         money.ledger != economy::LedgerCode::EventIncome)) {
+        return;
+    }
+    const bool pays = money.ledger == economy::LedgerCode::EventExpense;
+    const auto account = world.resolve_account(economy::AccountRef::of(house));
+    const auto actor = world.resolve_account(economy::AccountRef::of(money.dynasty));
+    const auto crown = world.resolve_account(economy::AccountRef::crown());
+    if (money.dynasty == house) {
+        const auto balance_delta =
+            account && account == crown ? 0 : (pays ? -money.amount_kop : money.amount_kop);
+        append({balance_delta, pays ? std::optional{money.amount_kop} : std::nullopt});
+    } else if (account && account == crown && actor && actor != account) {
+        append({pays ? money.amount_kop : -money.amount_kop, std::nullopt});
+    }
+}
+
+void PaymentFlow::alternate(PaymentFlow branch) noexcept {
+    if (branch.needed) {
+        needed = needed ? std::max(*needed, *branch.needed) : *branch.needed;
+    }
+    change = std::min(change, branch.change);
+}
+
+economy::Kopecks PaymentFlow::shortfall(const World& world, DynastyId house) const {
+    return needed ? std::max<economy::Kopecks>(0, *needed - world.treasury(economy::AccountRef::of(house)))
+                  : 0;
+}
+
 economy::Kopecks payment_shortfall(const World& world, DynastyId house, std::span<const Command> commands) {
-    // The balance the payments see in turn; the least sum that keeps it from going below zero before any
-    // payment is what the house lacks. Amounts of at most kMaxPostingKop and a run of at most
-    // kMaxCommandsPerRun commands keep the sums far inside int64.
-    economy::Kopecks balance = world.treasury(economy::AccountRef::of(house));
-    economy::Kopecks lacking = 0;
-    for (const Command& c : commands) {
-        const auto* money = std::get_if<cmd::PostEventMoney>(&c.payload);
-        if (money == nullptr || money->dynasty != house || money->amount_kop <= 0 ||
-            money->amount_kop > economy::kMaxPostingKop) {
-            continue;
-        }
-        if (money->ledger == economy::LedgerCode::EventIncome) {
-            balance += money->amount_kop;
-        } else if (money->ledger == economy::LedgerCode::EventExpense) {
-            balance -= money->amount_kop;
-            lacking = std::max(lacking, -balance);
+    PaymentFlow flow;
+    for (const Command& command : commands) {
+        if (const auto* money = std::get_if<cmd::PostEventMoney>(&command.payload)) {
+            flow.append(world, house, *money);
         }
     }
-    return lacking;
+    return flow.shortfall(world, house);
 }
 
 }  // namespace pat::sim::events

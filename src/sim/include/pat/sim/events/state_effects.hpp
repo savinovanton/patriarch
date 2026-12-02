@@ -56,6 +56,10 @@ inline constexpr std::uint16_t kAbortScopeMismatch = 100;
 /// Registers the entries of E11-T11 in `catalog` (after Catalog::engine()).
 void register_state_effects(Catalog& catalog);
 
+/// Duration of the state operation whose days/months/years begin at `first` in the signature.
+[[nodiscard]] std::int32_t
+state_duration_days(const EventSettings& settings, std::span<const Word> args, std::size_t first) noexcept;
+
 /// The key of a saved scope name in a timer or a queue row: the low 32 bits of event_key(name), never 0.
 [[nodiscard]] std::uint32_t saved_name_key(std::string_view name) noexcept;
 

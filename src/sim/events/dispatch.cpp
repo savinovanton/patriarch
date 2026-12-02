@@ -4,6 +4,7 @@
 #include "pat/sim/calendar.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/events/effects.hpp"
+#include "pat/sim/events/option_preview.hpp"
 #include "pat/sim/events/world_host.hpp"
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/health.hpp"
@@ -102,18 +103,6 @@ constexpr Scope kRealm{ScopeKind::Realm, 0};
         return false;
     }
     return today.days() >= def.window_from && today.days() <= def.window_to;
-}
-
-[[nodiscard]] std::uint32_t clamp_ppm(std::int64_t p) noexcept {
-    return static_cast<std::uint32_t>(std::clamp<std::int64_t>(p, 1, kPpmOne));
-}
-
-/// Section 12.4: probability per pulse in ppm.
-[[nodiscard]] std::uint32_t chance_ppm(core::Fixed64 percent) noexcept {
-    const std::int64_t one_percent = std::int64_t{1} << core::Fixed64::frac_bits;
-    const std::int64_t raw = std::clamp<std::int64_t>(percent.raw(), 0, 100 * one_percent);
-    // percent x 10^4 ppm; raw < 2^39, so the product fits
-    return static_cast<std::uint32_t>((raw * 10'000) >> core::Fixed64::frac_bits);
 }
 
 }  // namespace
@@ -847,21 +836,13 @@ void Dispatcher::gate(World& world) {
             ppm = r.ok && r.has_value ? chance_ppm(r.fixed()) : 0;
             rolled = true;
         } else if (def.mtth_days > 0 && c.pulse != PulseKind::None) {
-            std::uint32_t base = def.mtth_ppm[static_cast<std::size_t>(c.pulse)];
-            if (base == 0) {
-                base = mtth_ppm(settings.pulse_days(c.pulse), def.mtth_days);
-            }
-            std::int64_t p = base;
-            for (const MtthModifier& modifier : def.mtth_modifiers) {
-                if (run_program(modifier.trigger, Kind::Trigger, def, c.scope, saved).truthy()) {
-                    p = clamp_ppm(p * 1000 / std::max<std::int32_t>(1, modifier.factor_permille));
-                }
-            }
-            if (scaled &&
-                (settings.frequency_applies_to_all || is_player(meta, recipient_of(world, c.scope)))) {
-                p = clamp_ppm(p * meta.frequency_permille / 1000);
-            }
-            ppm = clamp_ppm(p);
+            const std::int32_t frequency =
+                scaled && (settings.frequency_applies_to_all || is_player(meta, recipient_of(world, c.scope)))
+                    ? meta.frequency_permille
+                    : 1000;
+            ppm = event_mtth_probability(def, settings, c.pulse, frequency, [&](const Program& trigger) {
+                return run_program(trigger, Kind::Trigger, def, c.scope, saved).truthy();
+            });
             rolled = true;
         }
         if (rolled) {
@@ -1090,8 +1071,7 @@ void Dispatcher::fire(World& world) {
                         const RunResult r = vm_.run(*def.weight, host, options);
                         ++stats_.vm_runs;
                         stats_.wu += r.wu;
-                        const std::int64_t raw = r.ok && r.has_value ? r.fixed().raw() : 0;
-                        w = static_cast<std::uint32_t>(std::clamp<std::int64_t>(raw >> 16, 0, 1 << 20));
+                        w = r.ok && r.has_value ? pool_weight(r.fixed()) : 0;
                     }
                     weights_.push_back(w);
                     total += w;

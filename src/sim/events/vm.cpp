@@ -8,6 +8,7 @@
 #include <array>
 #include <bit>
 #include <limits>
+#include <type_traits>
 
 namespace pat::sim::events {
 
@@ -162,6 +163,21 @@ struct Exec {
     std::array<Frame, limits::kMaxIterNest> frames{};
     std::size_t nf = 0;
 
+    struct PreviewSaved {
+        std::array<Scope, limits::kMaxSavedScopes> values{};
+        std::array<bool, limits::kMaxSavedScopes> uncertain{};
+
+        void join(const PreviewSaved& alternative) {
+            for (std::size_t i = 0; i < values.size(); ++i) {
+                if (uncertain[i] || alternative.uncertain[i] || values[i] != alternative.values[i]) {
+                    values[i] = {};
+                    uncertain[i] = true;
+                }
+            }
+        }
+    };
+    std::array<bool, limits::kMaxSavedScopes> uncertain_saved{};
+
     struct Fork {
         std::uint32_t table_pc = 0;
         std::int32_t table_b = 0;
@@ -169,6 +185,14 @@ struct Exec {
         std::int32_t cur = 0;
         bool chance = false;
         std::array<std::uint32_t, limits::kMaxBranches> shares{};
+        std::array<bool, limits::kMaxBranches> possible{};
+        PreviewSaved before_saved;
+        std::optional<PreviewSaved> after_saved;
+        bool can_skip = false;
+        std::uint32_t emitted_before = 0;
+        std::uint32_t state_before = 0;
+        std::uint32_t emitted_max = 0;
+        std::uint32_t state_max = 0;
         std::size_t sp = 0;
         std::size_t sd = 0;
         std::size_t nf = 0;
@@ -177,6 +201,19 @@ struct Exec {
     std::size_t nforks = 0;
     std::array<std::uint32_t, limits::kMaxBranches> pending_shares{};
     std::uint16_t pending_n = 0;
+    std::array<bool, limits::kMaxBranches> pending_possible{};
+
+    struct PendingOr {
+        std::uint32_t end;
+        std::size_t depth;
+        TraceLeaf first_false;
+    };
+    struct TraceState {
+        std::array<TraceLeaf, limits::kMaxStack> origin{};
+        std::vector<PendingOr> pending_or;
+    };
+    struct NoTrace {};
+    [[no_unique_address]] std::conditional_t<M == Mode::Trace, TraceState, NoTrace> trace;
 
     int hidden = 0;
     std::uint32_t emitted = 0;
@@ -200,6 +237,9 @@ struct Exec {
     bool push(Word w) {
         if (sp >= limits::kMaxStack) {
             return fail(AbortReason::Stack);
+        }
+        if constexpr (M == Mode::Trace) {
+            trace.origin[sp] = {};
         }
         stack[sp++] = w;
         return true;
@@ -265,6 +305,12 @@ struct Exec {
         fork.sp = sp;
         fork.sd = sd;
         fork.nf = nf;
+        fork.before_saved = {saved, uncertain_saved};
+        if (fork.can_skip) {
+            fork.after_saved = fork.before_saved;
+        }
+        fork.emitted_before = emitted;
+        fork.state_before = state_ops;
         forks[nforks++] = fork;
         return true;
     }
@@ -279,17 +325,52 @@ struct Exec {
         }
     }
 
-    void leaf(Op op, std::uint16_t code, bool result, Word v0, Word v1) {
+    void trace_origin(Op op, std::uint16_t code, std::span<const Word> args = {}) {
         if constexpr (M == Mode::Trace) {
+            TraceLeaf& origin = trace.origin[sp - 1];
+            origin.op = op;
+            origin.source_op = op;
+            origin.code = code;
+            origin.scope = cur_scope();
+            origin.argc = args.size();
+            std::ranges::copy(args, origin.args.begin());
+        }
+    }
+
+    void mark_leaf(Op op, bool result, Word v0, Word v1) {
+        if constexpr (M == Mode::Trace) {
+            TraceLeaf& origin = trace.origin[sp - 1];
+            origin.pc = cur;
+            origin.op = op;
+            origin.result = result;
+            origin.v0 = v0;
+            origin.v1 = v1;
             if (opt.tracer != nullptr) {
-                opt.tracer->leaf(TraceLeaf{cur, op, code, result, v0, v1});
+                opt.tracer->leaf(origin);
             }
-        } else {
-            (void)op;
-            (void)code;
-            (void)result;
-            (void)v0;
-            (void)v1;
+        }
+    }
+
+    void record_failed_or(std::int32_t offset) {
+        if constexpr (M == Mode::Trace) {
+            const auto end = static_cast<std::uint32_t>(static_cast<std::int64_t>(cur) + 1 + offset);
+            const TraceLeaf& origin = trace.origin[sp - 1];
+            if (origin.op != Op::kNop && (trace.pending_or.empty() || trace.pending_or.back().end != end ||
+                                          trace.pending_or.back().depth != sp)) {
+                trace.pending_or.push_back({end, sp, origin});
+            }
+        }
+    }
+
+    void finish_or() {
+        if constexpr (M == Mode::Trace) {
+            while (!trace.pending_or.empty() && trace.pending_or.back().end == cur) {
+                const PendingOr& pending = trace.pending_or.back();
+                if (sp == pending.depth && stack[sp - 1] == 0) {
+                    trace.origin[sp - 1] = pending.first_false;
+                }
+                trace.pending_or.pop_back();
+            }
         }
     }
 
@@ -316,6 +397,7 @@ struct Exec {
             ++res.instructions;
             const Instr in = prog.code[cur];
             const Op op = static_cast<Op>(in.op);
+            finish_or();
             if (op == Op::kLoad || op == Op::kPred) {
                 res.wu += host.cost(op, in.a);
             } else {
@@ -411,6 +493,14 @@ struct Exec {
                     }
                     const Word r = op == Op::kNeg ? neg_sat(a, res.counters)
                                                   : (op == Op::kTrunc ? trunc_whole(a) : (a == 0 ? 1 : 0));
+                    if constexpr (M == Mode::Trace) {
+                        if (op == Op::kNot) {
+                            trace.origin[sp].negated = !trace.origin[sp].negated;
+                            ++sp;
+                            stack[sp - 1] = r;
+                            break;
+                        }
+                    }
                     if (!push(r)) {
                         return false;
                     }
@@ -461,10 +551,13 @@ struct Exec {
                             result = l >= r;
                             break;
                     }
-                    leaf(op, 0, result, l, r);
-                    if (!push(result ? 1 : 0)) {
+                    if constexpr (M == Mode::Trace) {
+                        ++sp;  // replace the left operand, retaining its catalog origin
+                        stack[sp - 1] = result ? 1 : 0;
+                    } else if (!push(result ? 1 : 0)) {
                         return false;
                     }
+                    mark_leaf(op, result, l, r);
                     break;
                 }
                 case Op::kJmp:
@@ -489,6 +582,9 @@ struct Exec {
                         return fail(AbortReason::BadProgram);
                     }
                     const Word v = stack[sp - 1];
+                    if (op == Op::kJtKeep && v == 0) {
+                        record_failed_or(in.b);
+                    }
                     if ((v == 0) == (op == Op::kJfKeep) && !jump(in.b)) {
                         return false;
                     }
@@ -518,12 +614,20 @@ struct Exec {
                         return fail(AbortReason::BadProgram);
                     }
                     saved[in.a] = cur_scope();
+                    if constexpr (M == Mode::Preview) {
+                        uncertain_saved[in.a] = false;
+                    }
                     break;
                 case Op::kScopeLoad: {
                     if (in.a >= limits::kMaxSavedScopes) {
                         return fail(AbortReason::BadProgram);
                     }
                     const Scope s = saved[in.a];
+                    if constexpr (M == Mode::Preview) {
+                        if (uncertain_saved[in.a] && opt.preview != nullptr) {
+                            opt.preview->uncertain_scope();
+                        }
+                    }
                     if (s.empty()) {
                         if (!jump(in.b)) {
                             return false;
@@ -562,26 +666,28 @@ struct Exec {
                         if (!push(host.load(cur_scope(), in.a, view))) {
                             return false;
                         }
+                        trace_origin(op, in.a, view);
                     } else {
                         const bool result = host.predicate(cur_scope(), in.a, view);
-                        leaf(op, in.a, result, argc > 0 ? args[0] : 0, 0);
                         if (!push(result ? 1 : 0)) {
                             return false;
                         }
+                        trace_origin(op, in.a, view);
+                        mark_leaf(op, result, argc > 0 ? args[0] : 0, 0);
                     }
                     break;
                 }
-                case Op::kLoadVar:
+                case Op::kLoadVar: {
                     if (in.a > 1 || in.b < 0 || static_cast<std::size_t>(in.b) >= prog.consts.size()) {
                         return fail(AbortReason::BadProgram);
                     }
-                    if (!push(host.load_var(
-                            cur_scope(),
-                            in.a != 0,
-                            static_cast<std::uint64_t>(prog.consts[static_cast<std::size_t>(in.b)])))) {
+                    const Word key = prog.consts[static_cast<std::size_t>(in.b)];
+                    if (!push(host.load_var(cur_scope(), in.a != 0, static_cast<std::uint64_t>(key)))) {
                         return false;
                     }
+                    trace_origin(op, in.a, {&key, 1});
                     break;
+                }
 
                 // ---- iterators ----
                 case Op::kIterBegin: {
@@ -786,10 +892,10 @@ struct Exec {
                             return false;
                         }
                     } else if constexpr (M == Mode::Trace) {
-                        leaf(op, 0, true, ppm, 0);
-                        if (!push(1)) {
+                        if (!push(ppm > 0 ? 1 : 0)) {
                             return false;
                         }
+                        mark_leaf(op, ppm > 0, ppm, 0);
                     } else {
                         if (in.b != 0) {
                             if (ppm <= 0) {
@@ -799,6 +905,7 @@ struct Exec {
                             } else {
                                 Fork fork;
                                 fork.chance = true;
+                                fork.can_skip = ppm < kPpmOne;
                                 if (!open_fork(fork) || !push(1)) {
                                     return false;
                                 }
@@ -809,7 +916,7 @@ struct Exec {
                                         static_cast<std::uint32_t>(std::min<std::int64_t>(ppm, kPpmOne)));
                                 }
                             }
-                        } else if (!push(1)) {
+                        } else if (!push(ppm > 0 ? 1 : 0)) {
                             return false;
                         }
                     }
@@ -838,15 +945,16 @@ struct Exec {
                             index = pick_by_roll(scaled_view, r);
                         }
                     } else {
-                        index = first_positive(w);
                         if constexpr (M == Mode::Preview) {
+                            index = pick_by_roll(scaled_view, 0);
                             // Shares of 1 000 000 that add up exactly; the last branch takes the remainder.
                             pending_shares.fill(0);
                             pending_n = in.a;
                             std::uint32_t given = 0;
                             std::int32_t last = -1;
                             for (std::size_t i = 0; i < count; ++i) {
-                                if (scaled[i] > 0) {
+                                pending_possible[i] = scaled[i] > 0;
+                                if (pending_possible[i]) {
                                     pending_shares[i] =
                                         static_cast<std::uint32_t>(scaled[i] * kPpmOne / total);
                                     given += pending_shares[i];
@@ -856,6 +964,8 @@ struct Exec {
                             if (last >= 0) {
                                 pending_shares[static_cast<std::size_t>(last)] += kPpmOne - given;
                             }
+                        } else {
+                            index = first_positive(w);
                         }
                     }
                     if (!push(word_from_int(index))) {
@@ -879,10 +989,12 @@ struct Exec {
                             fork.n = in.a;
                             fork.cur = static_cast<std::int32_t>(idx);
                             fork.shares = pending_shares;
+                            fork.possible = pending_possible;
                             if (!open_fork(fork)) {
                                 return false;
                             }
                             if (opt.preview != nullptr) {
+                                opt.preview->choice_begin();
                                 opt.preview->group_begin(PreviewGroup::Branch,
                                                          static_cast<std::uint32_t>(idx),
                                                          pending_shares[static_cast<std::size_t>(idx)]);
@@ -915,12 +1027,24 @@ struct Exec {
                         std::int32_t following = -1;
                         if (!fork.chance) {
                             for (std::int32_t i = fork.cur + 1; i < fork.n && following < 0; ++i) {
-                                if (fork.shares[static_cast<std::size_t>(i)] > 0) {
+                                if (fork.possible[static_cast<std::size_t>(i)]) {
                                     following = i;
                                 }
                             }
                         }
+                        fork.emitted_max = std::max(fork.emitted_max, emitted);
+                        fork.state_max = std::max(fork.state_max, state_ops);
+                        const PreviewSaved branch_saved{saved, uncertain_saved};
+                        if (fork.after_saved) {
+                            fork.after_saved->join(branch_saved);
+                        } else {
+                            fork.after_saved = branch_saved;
+                        }
                         if (following >= 0) {
+                            emitted = fork.emitted_before;
+                            state_ops = fork.state_before;
+                            saved = fork.before_saved.values;
+                            uncertain_saved = fork.before_saved.uncertain;
                             fork.cur = following;
                             if (opt.preview != nullptr) {
                                 opt.preview->group_begin(PreviewGroup::Branch,
@@ -932,6 +1056,13 @@ struct Exec {
                                 return false;
                             }
                             break;
+                        }
+                        emitted = fork.emitted_max;
+                        state_ops = fork.state_max;
+                        saved = fork.after_saved->values;
+                        uncertain_saved = fork.after_saved->uncertain;
+                        if (!fork.chance && opt.preview != nullptr) {
+                            opt.preview->choice_end();
                         }
                         --nforks;
                     }
@@ -970,11 +1101,13 @@ struct Exec {
                         const std::span<const Word> view(args.data(), argc);
                         if constexpr (M == Mode::Run) {
                             (is_emit ? res.commands : res.state_ops).add(in.a, cur_scope(), view);
-                        } else if (opt.preview != nullptr && hidden == 0) {
-                            opt.preview->line(is_emit ? PreviewLineKind::Effect : PreviewLineKind::State,
-                                              in.a,
-                                              cur_scope(),
-                                              view);
+                        } else if (opt.preview != nullptr) {
+                            const auto kind = is_emit ? PreviewLineKind::Effect : PreviewLineKind::State;
+                            if (hidden == 0) {
+                                opt.preview->line(kind, in.a, cur_scope(), view);
+                            } else {
+                                opt.preview->hidden_line(kind, in.a, cur_scope(), view);
+                            }
                         }
                     }
                     break;
@@ -985,6 +1118,12 @@ struct Exec {
                     res.ok = true;
                     res.has_value = sp > 0;
                     res.value = sp > 0 ? stack[sp - 1] : 0;
+                    if constexpr (M == Mode::Trace) {
+                        if (opt.kind == Kind::Trigger && opt.tracer != nullptr && sp > 0 && res.value == 0 &&
+                            trace.origin[sp - 1].op != Op::kNop) {
+                            opt.tracer->failure(trace.origin[sp - 1]);
+                        }
+                    }
                     close_preview_groups();
                     return true;
                 case Op::kAbort:
@@ -1146,13 +1285,18 @@ void BreakdownRecorder::step(std::uint16_t code, Word accumulator) {
 }
 
 economy::Breakdown BreakdownRecorder::build(core::Fixed64 total) const {
+    return build(total, economy::Unit::Points, to_points);
+}
+
+economy::Breakdown
+BreakdownRecorder::build(core::Fixed64 total, economy::Unit unit, Conversion convert) const {
     economy::Breakdown tree;
-    tree.begin(root_code_, economy::Unit::Points, to_points(total.raw()));
+    tree.begin(root_code_, unit, convert(total.raw()));
     // The tree holds 32 nodes: the root, up to 30 steps and the remainder; later steps fold into it.
     constexpr std::size_t kMaxSteps = economy::kBreakdownCapacity - 2;
     std::int64_t before = 0;
     for (std::size_t i = 0; i < steps_.size() && i < kMaxSteps; ++i) {
-        const std::int64_t after = to_points(steps_[i].value);
+        const std::int64_t after = convert(steps_[i].value);
         (void)tree.add_step(economy::kRootNode, steps_[i].code, before, after);
         before = after;
     }
@@ -1171,6 +1315,28 @@ void PreviewRecorder::line(PreviewLineKind kind,
     e.scope = target;
     e.args.assign(args.begin(), args.end());
     events_.push_back(std::move(e));
+}
+
+void PreviewRecorder::hidden_line(PreviewLineKind kind,
+                                  std::uint16_t code,
+                                  Scope target,
+                                  std::span<const Word> args) {
+    if (full_tree_) {
+        line(kind, code, target, args);
+        events_.back().hidden = true;
+    }
+}
+
+void PreviewRecorder::choice_begin() {
+    if (full_tree_) {
+        group_begin(PreviewGroup::RandomList, 0, 0);
+    }
+}
+
+void PreviewRecorder::choice_end() {
+    if (full_tree_) {
+        group_end();
+    }
 }
 
 void PreviewRecorder::group_begin(PreviewGroup group, std::uint32_t index, std::uint32_t value) {

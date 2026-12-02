@@ -51,6 +51,7 @@ add_library(patriarch_sim STATIC
     include/pat/sim/events/character_effects.hpp
     include/pat/sim/events/character_triggers.hpp
     include/pat/sim/events/dispatch.hpp
+    include/pat/sim/events/option_preview.hpp
     include/pat/sim/events/effects.hpp
     include/pat/sim/events/event_set.hpp
     include/pat/sim/events/event_systems.hpp
@@ -151,6 +152,7 @@ add_library(patriarch_sim STATIC
     events/character_triggers.cpp
     events/disasm.cpp
     events/dispatch.cpp
+    events/option_preview.cpp
     events/effects.cpp
     events/event_set.cpp
     events/event_systems.cpp
