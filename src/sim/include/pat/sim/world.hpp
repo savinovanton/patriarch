@@ -21,6 +21,7 @@
 #include "pat/sim/events/state.hpp"
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/feud.hpp"
+#include "pat/sim/game/tables.hpp"
 #include "pat/sim/influence.hpp"
 #include "pat/sim/scheduled_queue.hpp"
 
@@ -1128,6 +1129,48 @@ public:
     /// Rebuilds the derived crisis indexes from the tables (used after a load).
     void rebuild_crisis_indexes();
 
+    // ---- game start and goals (E30-T02, docs/dev/game-start-model.md section 6; persistence: E30-T03) ----
+    // Storage only, dynasty mode only. A world without a game (present == 0) is the observer: the state is
+    // the default one and nothing is saved or hashed. Every writer checks structure (bounds, known
+    // enumerations, sane dates, existing references, unique keys, the allowed transitions of the status)
+    // and returns false (nothing changed) when it refuses; the rules of the goals, the score and the end
+    // of the game belong to the commands and systems of E30-T09 and later. A game exists for good: no
+    // writer removes it, and a Lost game (the dynasty died out) takes no more changes but the summary flag.
+    [[nodiscard]] const game::State& game() const noexcept { return game_; }
+    /// Starts the game: the one GameSetup (`row.present` 1, status Running, the player an existing living
+    /// dynasty, no end, the lock of the goal change counting from the start, next_decision_seq 1) and the
+    /// primary goal (state Active, chosen on the start date, no progress). Refused when a game exists.
+    bool create_game(const game::Setup& row, game::Goal primary);
+    /// Ends the game: Won (reason GoalReached, from Running), TimeUp (reason TimeUp, from Running or Won) or
+    /// Lost (reason Extinction, from any status, the dynasty of the player has died out). `date` is not
+    /// after today and not before the start or the previous end. Won sets kGameWasWon and won_date.
+    bool end_game(game::GameStatus status, game::EndReason reason, Date date);
+    /// Running, Won or TimeUp -> Sandbox; the primary goal must be the Active sandbox goal. The end and the
+    /// win stay as they were. Sandbox only ends with Lost.
+    bool enter_sandbox();
+    /// Sets or clears kGameSummaryShown.
+    bool set_game_summary_shown(bool shown);
+    /// Inserts or replaces the goal of `row.slot`. Not after Lost; the sandbox goal only in the primary
+    /// slot (and the primary slot of a Sandbox game holds only it); the other slot may not hold the same
+    /// Active goal; hold_since and streak only for the goals that use them.
+    bool set_goal(const game::GoalRow& row);
+    [[nodiscard]] const game::GoalRow* find_goal(std::uint8_t slot) const noexcept;
+    /// Records a change of the goal: the lock counts from `when` (not before the previous one, not after
+    /// today); `paid` adds one to goal_changes (the multiplier of the score).
+    bool note_goal_change(Date when, bool paid);
+    /// Appends a key decision; `row.seq` is ignored (next_decision_seq is used and only then raised). A full
+    /// ring gives its place to the lightest decision, the oldest among equals; a row lighter than all of
+    /// them is dropped (section 12.1). Rows come in the order of time; "after" is filled later.
+    [[nodiscard]] game::DecisionAppend append_key_decision(game::KeyDecision row);
+    /// Fills the "after" snapshot of a decision once (not before its after_due).
+    bool complete_key_decision(std::uint32_t seq, const game::DecisionSnapshot& after);
+    [[nodiscard]] const game::KeyDecision* find_key_decision(std::uint32_t seq) const noexcept;
+    /// Inserts or replaces the score of a dynasty on 1 January of a year (from the start year to the
+    /// current one); a new row is refused when kMaxScoreRows are stored.
+    bool set_score_snapshot(const game::ScoreRow& row);
+    [[nodiscard]] const game::ScoreRow* find_score_snapshot(std::int16_t year,
+                                                            DynastyId dynasty) const noexcept;
+
     // ---- pregnancies (E7-T12) ----
     /// Pregnancies by ascending mother id. Dynasty mode only (empty otherwise).
     [[nodiscard]] std::span<const Pregnancy> pregnancies() const noexcept { return pregnancies_; }
@@ -1259,6 +1302,11 @@ private:
     void check_court_tables(std::vector<std::string>& bad) const;
     void check_influence_invariants(std::vector<std::string>& bad) const;
     void check_crisis_tables(std::vector<std::string>& bad) const;
+    void check_game_tables(std::vector<std::string>& bad) const;
+    /// Shape and references of a goal row (world_game.cpp), shared by set_goal and the invariants.
+    [[nodiscard]] const char* game_goal_problem(const game::GoalRow& row) const;
+    [[nodiscard]] const char* game_decision_problem(const game::KeyDecision& row) const;
+    [[nodiscard]] const char* game_setup_problem(const game::Setup& row) const;
     /// A character a table row refers to as a living person: alive, or dead not more than a day ago (the
     /// daily systems react to a death on the next day; court D10, crisis section 6.3).
     [[nodiscard]] bool living_or_just_dead(CharacterId id) const noexcept;
@@ -1383,9 +1431,10 @@ private:
     InfluenceState influence_;                       // E10-T02: influence balances and log (influence-model)
     crisis::State crisis_;                           // E12-T02: Realm and sparse crisis tables
     crisis::Indexes crisis_index_;                   // E12-T02: derived, never saved, hashed or compared
-    std::vector<FeudRow> feuds_;                     // E7-T26: pairs of members, ascending (lo, hi)
-    economy::EconomyState economy_;                  // E9-T02: empty unless enable_economy() was called
-    economy::ModifierCache modifier_cache_;          // E9-T17: derived, never saved, hashed or compared
+    game::State game_;                       // E30-T02: GameSetup, goals, key decisions, score snapshots
+    std::vector<FeudRow> feuds_;             // E7-T26: pairs of members, ascending (lo, hi)
+    economy::EconomyState economy_;          // E9-T02: empty unless enable_economy() was called
+    economy::ModifierCache modifier_cache_;  // E9-T17: derived, never saved, hashed or compared
 };
 
 }  // namespace pat::sim

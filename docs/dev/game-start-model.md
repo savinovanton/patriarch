@@ -265,6 +265,8 @@ house "golitsyn" {
 
 GS-1 `present = 0` ⇒ все поля по умолчанию, разделы 85…87 пусты. GS-2 `status ∈ {Running, Won, TimeUp, Sandbox}` ⇒ род `player` существует. GS-3 `status = Lost` ⇔ `end_reason = 1` и род вымер. GS-4 ≤ 1 строки цели на слот; основная есть при `present = 1`. GS-5 `Sandbox` ⇒ основная цель `sandbox`. GS-6 `KeyDecisionLog` ≤ 64, `seq` уникальны и < `next_decision_seq`. GS-7 снимки упорядочены, `year` ≤ текущего. GS-8 бит 0 `flags` ⇔ непустой `custom.surname`.
 
+Реализация (E30-T02): `World::create_game(setup, primary)` создаёт `GameSetup` вместе с основной целью — так GS-4 верен и между командами дня 0. `SetPlayerDynasty`/`FoundDynasty` передают `default_goal` сценария, а `SetGoal{0}` дня 0 заменяет её без цены. Переходы статуса — `end_game` (`Won` из `Running`; `TimeUp` из `Running` или `Won`; `Lost` из любого, если род вымер) и `enter_sandbox` (из `Running`/`Won`/`TimeUp` при основной цели `sandbox`); `Sandbox` завершается только `Lost`. Строки `KeyDecisionLog` идут по времени; вытесненная или отброшенная запись видна в `DecisionAppend`.
+
 ## 7. Свой род (E30-T09)
 
 ### 7.1 Что вводит игрок

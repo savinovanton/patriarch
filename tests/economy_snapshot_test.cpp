@@ -88,25 +88,25 @@ void check_number(const EconomyNumber& value) {
     std::string canonical;
     switch (value.unit) {
         case EconomyUnit::Kopecks:
-            canonical = game::format_breakdown_value(loc, Unit::Kopecks, value.value, false);
+            canonical = pat::game::format_breakdown_value(loc, Unit::Kopecks, value.value, false);
             break;
         case EconomyUnit::People:
-            canonical = game::format_breakdown_value(loc, Unit::People, value.value, false);
+            canonical = pat::game::format_breakdown_value(loc, Unit::People, value.value, false);
             break;
         case EconomyUnit::Points:
-            canonical = game::format_breakdown_value(loc, Unit::Points, value.value, false);
+            canonical = pat::game::format_breakdown_value(loc, Unit::Points, value.value, false);
             break;
         case EconomyUnit::Pieces:
-            canonical = game::format_breakdown_value(loc, Unit::Pieces, value.value, false);
+            canonical = pat::game::format_breakdown_value(loc, Unit::Pieces, value.value, false);
             break;
         case EconomyUnit::Permille:
-            canonical = game::format_breakdown_value(loc, Unit::Permille, value.value, false);
+            canonical = pat::game::format_breakdown_value(loc, Unit::Permille, value.value, false);
             break;
         case EconomyUnit::Ppm:
-            canonical = game::format_breakdown_value(loc, Unit::Ppm, value.value, false);
+            canonical = pat::game::format_breakdown_value(loc, Unit::Ppm, value.value, false);
             break;
         case EconomyUnit::Hundredths:
-            canonical = game::format_breakdown_value(loc, Unit::Hundredths, value.value, false);
+            canonical = pat::game::format_breakdown_value(loc, Unit::Hundredths, value.value, false);
             break;
         case EconomyUnit::Count:
             canonical = std::to_string(value.value);
@@ -195,12 +195,12 @@ TEST_CASE("economy snapshots: unknown entities and worlds without economy are un
     World world(Date::from_ymd(1703, 1, 1), 4);
     const auto dynasty = world.create_dynasty(StringId(1));
     const auto province = world.create_province(StringId(2), dynasty, Fixed32::one());
-    CHECK_FALSE(game::province_economy_snapshot(loc, world, province, rules).available);
-    CHECK_FALSE(game::treasury_snapshot(loc, world, AccountRef::of(dynasty), rules).available);
+    CHECK_FALSE(pat::game::province_economy_snapshot(loc, world, province, rules).available);
+    CHECK_FALSE(pat::game::treasury_snapshot(loc, world, AccountRef::of(dynasty), rules).available);
     REQUIRE(world.enable_economy());
     const auto before = world.compute_hash();
-    CHECK_FALSE(game::province_economy_snapshot(loc, world, ProvinceId(900), rules).available);
-    CHECK_FALSE(game::treasury_snapshot(loc, world, AccountRef::of(DynastyId(900)), rules).available);
+    CHECK_FALSE(pat::game::province_economy_snapshot(loc, world, ProvinceId(900), rules).available);
+    CHECK_FALSE(pat::game::treasury_snapshot(loc, world, AccountRef::of(DynastyId(900)), rules).available);
     CHECK(world.compute_hash() == before);
 }
 
@@ -230,12 +230,12 @@ TEST_CASE("economy snapshots: province state and its current-rate projection rem
     init.birth_date = Date::from_ymd(1680, 1, 1);
     const auto administrator = world.create_character(init);
     REQUIRE(world.set_province_administrator(province, administrator));
-    game::EconomyViewOptions options;
+    pat::game::EconomyViewOptions options;
     options.province_name = [](ProvinceId) { return "Имение из контента"; };
     options.dynasty_name = [](DynastyId) { return "Тестовый владелец"; };
     options.character_name = [](CharacterId) { return "Назначенный управитель"; };
     const auto before = world.compute_hash();
-    const auto snapshot = game::province_economy_snapshot(loc, world, province, rules, options);
+    const auto snapshot = pat::game::province_economy_snapshot(loc, world, province, rules, options);
     REQUIRE(snapshot.available);
     CHECK(snapshot.id == province.value());
     CHECK(snapshot.name == "Имение из контента");
@@ -311,10 +311,10 @@ TEST_CASE("economy snapshots: treasury reconciles signed cents and twelve record
     }
     REQUIRE(world.post_money(account, LedgerCode::GrantsIn, 1234) == 1234);
     REQUIRE(world.post_money(account, LedgerCode::CourtUpkeep, -2345) == -2345);
-    game::EconomyViewOptions options;
+    pat::game::EconomyViewOptions options;
     options.dynasty_name = [](DynastyId) { return "Казна из контента"; };
     const auto before = world.compute_hash();
-    const auto snapshot = game::treasury_snapshot(loc, world, account, rules, options);
+    const auto snapshot = pat::game::treasury_snapshot(loc, world, account, rules, options);
     REQUIRE(snapshot.available);
     CHECK(snapshot.owner == "Казна из контента");
     CHECK(snapshot.current.net.value == -1111);
@@ -347,7 +347,7 @@ TEST_CASE("economy snapshots: forecast keeps fractional loan carry and the core 
     StaticPriceSource prices(rules.production);
     const auto expected = forecast_treasury(world, rules, prices, {}, account);
     const auto before = world.compute_hash();
-    const auto snapshot = game::treasury_snapshot(loc, world, account, rules);
+    const auto snapshot = pat::game::treasury_snapshot(loc, world, account, rules);
     check_treasury(snapshot);
     CHECK(snapshot.projected_monthly_net.value == -10);
     CHECK(snapshot.projected_balances[0].value == world.treasury(account) - 10);
@@ -360,7 +360,7 @@ TEST_CASE("economy snapshots: forecast keeps fractional loan carry and the core 
     for (std::size_t i = 0; i < snapshot.projected_lines.size(); ++i) {
         CHECK(snapshot.projected_lines[i].amount.value == expected.monthly_lines[i]);
     }
-    const auto crown = game::treasury_snapshot(loc, world, AccountRef::crown(), rules);
+    const auto crown = pat::game::treasury_snapshot(loc, world, AccountRef::crown(), rules);
     check_treasury(crown);
     CHECK(crown.projected_monthly_net.value == 10);
     CHECK(crown.projected_balances.back().value == world.treasury(AccountRef::crown()) + 127);
@@ -374,8 +374,8 @@ TEST_CASE("economy snapshots: one treasury resolves the same account without cha
     REQUIRE(world.set_initial_treasury(AccountRef::crown(), 12345));
     REQUIRE(world.post_money(AccountRef::crown(), LedgerCode::GrantsIn, -5) == -5);
     const auto before = world.compute_hash();
-    const auto crown = game::treasury_snapshot(loc, world, AccountRef::crown(), rules);
-    const auto holder = game::treasury_snapshot(loc, world, AccountRef::of(DynastyId(0)), rules);
+    const auto crown = pat::game::treasury_snapshot(loc, world, AccountRef::crown(), rules);
+    const auto holder = pat::game::treasury_snapshot(loc, world, AccountRef::of(DynastyId(0)), rules);
     check_treasury(crown);
     check_treasury(holder);
     CHECK(crown.treasury.value == 12340);
@@ -394,10 +394,10 @@ TEST_CASE("economy snapshots: projected balance clamps keep an additive explanat
     const auto account = AccountRef::of(DynastyId(0));
     REQUIRE(world.set_initial_treasury(account, -kMaxTreasuryKop + 5));
     const ExpenseSources expenses{std::make_shared<SmallCourtExpense>()};
-    game::EconomyViewOptions options;
+    pat::game::EconomyViewOptions options;
     options.expenses = &expenses;
     const auto before = world.compute_hash();
-    const auto snapshot = game::treasury_snapshot(loc, world, account, rules, options);
+    const auto snapshot = pat::game::treasury_snapshot(loc, world, account, rules, options);
     check_treasury(snapshot);
     CHECK(snapshot.projected_monthly_net.value == -10);
     for (const auto& balance : snapshot.projected_balances) {
@@ -408,7 +408,7 @@ TEST_CASE("economy snapshots: projected balance clamps keep an additive explanat
 
 TEST_CASE("economy snapshots: recorded signed cents and fractional projections have exact displayed sums") {
     const auto& loc = test::ui_localizer();
-    const auto money = game::recorded_economy_value(loc, EconomyUnit::Kopecks, -5, "economy.tax.total");
+    const auto money = pat::game::recorded_economy_value(loc, EconomyUnit::Kopecks, -5, "economy.tax.total");
     CHECK(money.value == -5);
     CHECK(money.explanation.value == "\xE2\x88\x92"
                                      "0,05 \xE2\x82\xBD");
@@ -427,7 +427,7 @@ TEST_CASE("economy snapshots: recorded signed cents and fractional projections h
         fractional.add_term(kRootNode, term::kControlBase, sample.part);
         fractional.add_term(kRootNode, term::kControlAdministrator, sample.part);
         REQUIRE(fractional.is_consistent());
-        const auto value = game::projected_economy_value(loc, fractional, "economy.control.target");
+        const auto value = pat::game::projected_economy_value(loc, fractional, "economy.control.target");
         CHECK(value.value == fractional.node(kRootNode).value);
         CHECK(value.unit == sample.display_unit);
         CHECK(shown_value(value.explanation.value, sample.display_unit) == 1);
