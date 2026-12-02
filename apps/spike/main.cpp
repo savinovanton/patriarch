@@ -8,16 +8,19 @@
 // WASD/arrows = move, Q/E = rotate, 1-4 = map mode (terrain / owners / mood / random),
 // V = vsync, F5 = reload shaders, F11 = fullscreen, Esc = quit.
 
+#include "pat/content/capture_content.hpp"
 #include "pat/content/credits_content.hpp"
 #include "pat/content/m1_hot_reload.hpp"
 #include "pat/content/m1_scenario.hpp"
 #include "pat/sim/economy/systems.hpp"
 #include "pat/core/log.hpp"
+#include "pat/core/path_utf8.hpp"
 #include "pat/core/png_writer.hpp"
 #include "pat/core/profile.hpp"
 #include "pat/data/content_source.hpp"
 #include "pat/engine/camera.hpp"
 #include "pat/engine/dpi.hpp"
+#include "pat/engine/png_file.hpp"
 #include "pat/engine/frame_clock.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/engine/map_labels.hpp"
@@ -29,6 +32,7 @@
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/rivers.hpp"
 #include "pat/mapdata/vegetation.hpp"
+#include "pat/game/capture_path.hpp"
 #include "pat/game/credits_view.hpp"
 #include "pat/game/hud_view.hpp"
 #include "pat/game/map_overview.hpp"
@@ -159,6 +163,19 @@ struct Options {
     bool bench = false;            // scripted camera path, prints frame statistics, then exits
     std::int64_t bench_frames = 900;
     std::string shot_file;         // render a few frames, save a PNG screenshot and exit
+    // Capture mode (E5-A14, docs/dev/capture-howto.md): clean reproducible frames for store pages and trailers.
+    bool capture = false;          // --capture (--press): no overlays, no UI unless asked, fixed time step, paused world
+    int ui_mode = -1;              // --ui on|off: -1 = by mode (off in capture mode)
+    int labels_mode = -1;          // --labels on|off: -1 = by mode (the test labels of the demo map are off in capture mode)
+    std::string shot_preset;       // --shot-preset NAME: one preset of data/capture, saved to --shot FILE or the capture directory
+    std::string capture_set;       // --capture-set NAMES|all: a batch of presets in one run (one PNG each)
+    std::string flythrough;        // --flythrough NAME|A,B,C: a camera flight, a PNG sequence
+    bool list_presets = false;     // --list-presets: print the presets and flights, exit
+    int capture_fps = 60;          // --fps N: frame rate of a flight (frames are stepped by 1/N s, not by the real clock)
+    float capture_seconds = -1.0f; // --seconds N: length of a flight (default: the one of the flight, else 10)
+    std::filesystem::path capture_dir = "capture";  // --capture-dir DIR: where the files go
+    int warmup_frames = 12;        // --warmup N: frames drawn before a shot is saved (streaming, shaders)
+    int settle_frames = 1;         // --settle N: extra draws before every saved frame of a flight
     int select_id = 0;             // --select ID: start with this province selected (for --shot)
     float view_fx = 0.5f, view_fy = 0.5f, view_dist = -1.0f, view_yaw = 0.0f;  // --view start camera
     float view_tilt_deg = 0.0f;    // --tilt DEG: tilt bias of the start camera (negative = towards the horizon; for sky shots)
@@ -325,6 +342,40 @@ bool parse_options(int argc, char** argv, Options& out) {
             }
         } else if (arg == "--shot" && i + 1 < argc) {
             out.shot_file = argv[++i];
+        } else if (arg == "--capture" || arg == "--press") {
+            out.capture = true;
+        } else if (arg == "--ui" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            if (value != "on" && value != "off") {
+                std::fprintf(stderr, "--ui must be on or off\n");
+                return false;
+            }
+            out.ui_mode = value == "on" ? 1 : 0;
+        } else if (arg == "--labels" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            if (value != "on" && value != "off") {
+                std::fprintf(stderr, "--labels must be on or off\n");
+                return false;
+            }
+            out.labels_mode = value == "on" ? 1 : 0;
+        } else if (arg == "--shot-preset" && i + 1 < argc) {
+            out.shot_preset = argv[++i];
+        } else if (arg == "--capture-set" && i + 1 < argc) {
+            out.capture_set = argv[++i];
+        } else if (arg == "--flythrough" && i + 1 < argc) {
+            out.flythrough = argv[++i];
+        } else if (arg == "--list-presets") {
+            out.list_presets = true;
+        } else if (arg == "--fps" && i + 1 < argc) {
+            out.capture_fps = std::clamp(std::atoi(argv[++i]), 1, 240);
+        } else if (arg == "--seconds" && i + 1 < argc) {
+            out.capture_seconds = static_cast<float>(std::atof(argv[++i]));
+        } else if (arg == "--capture-dir" && i + 1 < argc) {
+            out.capture_dir = std::filesystem::u8path(argv[++i]);
+        } else if (arg == "--warmup" && i + 1 < argc) {
+            out.warmup_frames = std::clamp(std::atoi(argv[++i]), 0, 600);
+        } else if (arg == "--settle" && i + 1 < argc) {
+            out.settle_frames = std::clamp(std::atoi(argv[++i]), 0, 60);
         } else if (arg == "--tilt" && i + 1 < argc) {
             out.view_tilt_deg = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--view" && i + 1 < argc) {
@@ -366,7 +417,10 @@ bool parse_options(int argc, char** argv, Options& out) {
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
-                         "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event]\n");
+                         "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event]\n"
+                         "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
+                         "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C]\n"
+                         "                       [--fps N] [--seconds N] [--capture-dir DIR] [--warmup N] [--settle N]\n");
             return false;
         }
     }
@@ -393,6 +447,34 @@ bool parse_options(int argc, char** argv, Options& out) {
         g.custom_haze = golden.custom_haze;
         std::copy(std::begin(golden.haze_rgb), std::end(golden.haze_rgb), std::begin(g.haze_rgb));
     }
+    // Capture mode (E5-A14): any capture task turns it on. The frame is the map alone (no interface unless the
+    // flags ask for a window), offscreen at a fixed size, and the world stays where it is (paused).
+    const int capture_tasks = static_cast<int>(!out.shot_preset.empty()) + static_cast<int>(!out.capture_set.empty()) +
+                              static_cast<int>(!out.flythrough.empty());
+    if (capture_tasks > 1) {
+        std::fprintf(stderr, "choose one of --shot-preset, --capture-set and --flythrough\n");
+        return false;
+    }
+    if (capture_tasks == 1 || out.list_presets) {
+        out.capture = true;
+    }
+    if (out.capture) {
+        const bool window_asked = out.menu != 0 || out.event || out.gallery || out.gallery_tips;
+        if (out.ui_mode == 0 || (out.ui_mode < 0 && !window_asked)) {
+            out.no_ui = true;
+        } else if (out.ui_mode == 1) {
+            out.no_ui = false;
+        }
+        if (out.offscreen_w == 0 && !out.hidden) {
+            out.offscreen_w = 1920;
+            out.offscreen_h = 1080;
+        }
+        if (!out.sim_speed_set) {
+            out.sim_speed = 0;
+            out.sim_speed_set = true;
+        }
+        out.no_vsync = true;
+    }
     if (out.scenario == ScenarioKind::M1 && out.provinces_set) {
         std::fprintf(stderr, "--provinces is only available for the demo scenario\n");
         return false;
@@ -402,6 +484,100 @@ bool parse_options(int argc, char** argv, Options& out) {
         return false;
     }
     return true;
+}
+
+/// One unit of work of the capture mode (E5-A14): a still frame of a preset or a flight along a camera path.
+struct CaptureTask {
+    std::string name;                                   // the preset or flight; names the files
+    const pat::content::CapturePreset* look = nullptr;  // date, light, map mode, selection (the first pose of a flight)
+    pat::game::CameraFlight path;                       // one key for a still frame
+    pat::game::FrameSchedule schedule;                  // one frame for a still frame
+    bool flight = false;
+    std::filesystem::path out;  // the PNG file of a still frame, the directory of the PNG sequence of a flight
+};
+
+std::vector<std::string> split_list(const std::string& text) {
+    std::vector<std::string> out;
+    std::size_t begin = 0;
+    while (begin <= text.size()) {
+        const std::size_t end = std::min(text.find(',', begin), text.size());
+        if (end > begin) {
+            out.push_back(text.substr(begin, end - begin));
+        }
+        begin = end + 1;
+    }
+    return out;
+}
+
+/// Resolves --shot-preset, --capture-set and --flythrough against the loaded presets. Returns an empty
+/// string, or the reason why the request cannot be served.
+std::string build_capture_tasks(const Options& opt, const pat::content::CaptureSet& set, std::vector<CaptureTask>& tasks) {
+    const auto still = [&](const pat::content::CapturePreset& preset) {
+        CaptureTask task;
+        task.name = preset.id;
+        task.look = &preset;
+        task.path = pat::game::CameraFlight({preset.pose}, false);
+        task.schedule = pat::game::FrameSchedule::make(opt.capture_fps, 0.0f);
+        tasks.push_back(std::move(task));
+    };
+    const auto unknown = [&](const std::string& name) {
+        std::string known;
+        for (const auto& preset : set.presets) {
+            known += (known.empty() ? "" : ", ") + preset.id;
+        }
+        return "unknown preset '" + name + "' (known: " + known + ")";
+    };
+    if (!opt.shot_preset.empty()) {
+        const auto* preset = set.find_preset(opt.shot_preset);
+        if (preset == nullptr) {
+            return unknown(opt.shot_preset);
+        }
+        still(*preset);
+    } else if (!opt.capture_set.empty()) {
+        if (opt.capture_set == "all") {
+            for (const auto& preset : set.presets) {
+                still(preset);
+            }
+        } else {
+            for (const std::string& name : split_list(opt.capture_set)) {
+                const auto* preset = set.find_preset(name);
+                if (preset == nullptr) {
+                    return unknown(name);
+                }
+                still(*preset);
+            }
+        }
+    } else if (!opt.flythrough.empty()) {
+        std::vector<std::string> poses;
+        float seconds = 10.0f;
+        bool loop = false;
+        if (const auto* flight = set.find_flythrough(opt.flythrough)) {
+            poses = flight->poses;
+            seconds = flight->seconds;
+            loop = flight->loop;
+        } else {
+            poses = split_list(opt.flythrough);  // an ad hoc flight: --flythrough preset_a,preset_b,...
+            if (poses.size() < 2) {
+                return "unknown flythrough '" + opt.flythrough + "' (a list of at least two presets is also accepted)";
+            }
+        }
+        std::vector<pat::content::CapturePose> keys;
+        for (const std::string& name : poses) {
+            const auto* preset = set.find_preset(name);
+            if (preset == nullptr) {
+                return unknown(name);
+            }
+            keys.push_back(preset->pose);
+        }
+        CaptureTask task;
+        task.name = set.find_flythrough(opt.flythrough) != nullptr ? opt.flythrough : "flight";
+        task.look = set.find_preset(poses.front());
+        task.path = pat::game::CameraFlight(std::move(keys), loop);
+        task.schedule = pat::game::FrameSchedule::make(opt.capture_fps, opt.capture_seconds > 0.0f ? opt.capture_seconds : seconds, loop);
+        task.flight = true;
+        tasks.push_back(std::move(task));
+    }
+    return {};
 }
 
 std::int64_t now_ns() {
@@ -517,6 +693,35 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---- capture mode (E5-A14): presets and the list of work, checked before the (slow) map is loaded
+    pat::content::CaptureSet capture_presets;
+    std::vector<CaptureTask> capture_tasks;
+    if (opt.capture) {
+        const pat::data::DirectorySource capture_source(opt.data_root / "capture");
+        auto loaded_presets = pat::content::load_capture_content(capture_source);
+        if (!loaded_presets) {
+            PAT_LOG_ERROR("spike", "capture presets: {}", pat::content::format_errors(loaded_presets.error()));
+            return 1;
+        }
+        capture_presets = std::move(loaded_presets).value();
+        if (opt.list_presets) {
+            for (const auto& preset : capture_presets.presets) {
+                std::printf("preset      %-22s %s\n", preset.id.c_str(), preset.title.c_str());
+            }
+            for (const auto& flight : capture_presets.flythroughs) {
+                std::printf("flythrough  %-22s %s (%zu poses, %.0f s)\n", flight.id.c_str(), flight.title.c_str(),
+                            flight.poses.size(), static_cast<double>(flight.seconds));
+            }
+            return 0;
+        }
+        const std::string problem = build_capture_tasks(opt, capture_presets, capture_tasks);
+        if (!problem.empty()) {
+            std::fprintf(stderr, "%s\n", problem.c_str());
+            return 2;
+        }
+    }
+    const bool capturing = !capture_tasks.empty();
+
     // ---- map data
     mapdata::MapData map;
     if (!opt.map_file.empty()) {
@@ -599,6 +804,26 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::unique_ptr<IRenderer> renderer = std::move(renderer_result).value();
+
+    if (capturing) {
+        // The files of the work: name_WxH.png for a still frame (or --shot FILE), a folder name_WxH_Nfps for a flight.
+        const PixelSize target = renderer->size();
+        const std::string size_tag = std::to_string(target.w) + "x" + std::to_string(target.h);
+        std::error_code ec;
+        for (CaptureTask& task : capture_tasks) {
+            if (task.flight) {
+                task.out = opt.capture_dir / (task.name + "_" + size_tag + "_" + std::to_string(opt.capture_fps) + "fps");
+            } else if (!opt.shot_file.empty() && capture_tasks.size() == 1) {
+                task.out = opt.shot_file;
+            } else {
+                task.out = opt.capture_dir / (task.name + "_" + size_tag + ".png");
+            }
+            const std::filesystem::path folder = task.flight ? task.out : task.out.parent_path();
+            if (!folder.empty()) {
+                std::filesystem::create_directories(folder, ec);
+            }
+        }
+    }
 
     const float gpu_mb_before = renderer->gpu_memory_mb();
     const auto t_view = std::chrono::steady_clock::now();
@@ -693,7 +918,9 @@ int main(int argc, char** argv) {
     const LabelStyle label_style = ink_labels ? ink_label_style() : LabelStyle{};
     const LabelTheme label_theme = ink_labels ? ink_label_theme() : cream_label_theme();
     std::vector<double> label_cpu_ms;  // --bench: CPU time of the label pass (layout + quad recording) per frame
-    if (!opt.no_labels) {
+    // Capture mode (E5-A14): the test labels of the generated demo map are a debugging aid, not map content.
+    const bool want_labels = !opt.no_labels && (opt.labels_mode == 1 || (opt.labels_mode < 0 && !(opt.capture && !m1)));
+    if (want_labels) {
         const std::filesystem::path label_font =
             font_dir / "pt-serif" / (ink_labels ? "PT_Serif-Web-Regular.ttf" : "PT_Serif-Web-Bold.ttf");
         for (const std::filesystem::path& font : std::vector<std::filesystem::path>{label_font}) {
@@ -1192,6 +1419,48 @@ int main(int argc, char** argv) {
     std::uint16_t selected = static_cast<std::uint16_t>(std::clamp(opt.select_id, 0, 65535));
     bool key_w = false, key_a = false, key_s = false, key_d = false, key_q = false, key_e = false;
 
+    // ---- capture mode (E5-A14): the look of a preset on top of the command line, and the position in the work
+    const bool base_date_set = opt.date_set;
+    const pat::sim::Date base_date = opt.date_override;
+    const int base_lighting = opt.lighting_mode;
+    const bool base_sun_by_time = sun_by_time;
+    const float base_solar_hour = solar_hour;
+    const std::uint16_t base_selected = selected;
+    const bool base_labels_on = labels_on;
+    const bool base_borders = opt.style.borders;
+    const auto apply_look = [&](const pat::content::CapturePreset& preset) {
+        using pat::content::CaptureLighting;
+        using pat::content::CaptureSeason;
+        opt.date_set = base_date_set;
+        opt.date_override = base_date;
+        if (preset.date) {
+            opt.date_set = true;
+            opt.date_override = pat::sim::Date::from_ymd(preset.date->year, preset.date->month, preset.date->day);
+        } else if (preset.season != CaptureSeason::Auto) {
+            const pat::ui::Season season = preset.season == CaptureSeason::Winter   ? pat::ui::Season::Winter
+                                           : preset.season == CaptureSeason::Spring ? pat::ui::Season::Spring
+                                           : preset.season == CaptureSeason::Summer ? pat::ui::Season::Summer
+                                                                                    : pat::ui::Season::Autumn;
+            opt.date_set = true;
+            opt.date_override = pat::game::season_sample_date(season, 1703);
+        }
+        opt.lighting_mode = preset.lighting == CaptureLighting::Golden    ? 2
+                            : preset.lighting == CaptureLighting::Default ? 1
+                                                                          : base_lighting;
+        sun_by_time = preset.time_hour.has_value() || base_sun_by_time;
+        solar_hour = preset.time_hour.value_or(base_solar_hour);
+        view->set_mode(static_cast<MapMode>(preset.mode));
+        selected = preset.select != 0 ? static_cast<std::uint16_t>(std::clamp(preset.select, 0, 65535)) : base_selected;
+        labels_on = preset.labels.value_or(base_labels_on);
+        opt.style.borders = preset.borders.value_or(base_borders);
+    };
+    std::size_t capture_index = 0;       // the task being served
+    std::int32_t capture_frame = 0;      // its frame
+    int capture_pass = 0;                // draws of this frame so far (warm-up and settling draws are not saved)
+    bool capture_task_started = false;
+    int capture_saved = 0;
+    int capture_failed = 0;
+
     std::optional<pat::data::DirectorySource> reload_source;
     std::optional<pat::content::M1HotReload> hot_reload;
     std::optional<std::string> reload_error;
@@ -1279,7 +1548,9 @@ int main(int argc, char** argv) {
         const float width_px = static_cast<float>(std::max(px.w, 1));
         const float height_px = static_cast<float>(std::max(px.h, 1));
         const float aspect = width_px / height_px;
-        const float frame_dt = std::clamp(static_cast<float>(frame_start - last_frame_ns) * 1e-9f, 0.0001f, 0.1f);
+        // Capture mode steps by the frame rate of the video, never by the real clock: the same flight gives the same frames.
+        const float frame_dt = capturing ? 1.0f / static_cast<float>(opt.capture_fps)
+                                         : std::clamp(static_cast<float>(frame_start - last_frame_ns) * 1e-9f, 0.0001f, 0.1f);
         last_frame_ns = frame_start;
 
         // Ground point under a pixel (or the focus if the ray misses the map).
@@ -1591,8 +1862,34 @@ int main(int argc, char** argv) {
         }
         logic_steps += static_cast<std::uint64_t>(step.fixed_steps);
 
+        // Capture mode: the task of this draw, its look at the first frame and the pose of its frame.
+        const CaptureTask* capture_task = nullptr;
+        float capture_time_s = 0.0f;
+        bool capture_save = false;
+        if (capturing) {
+            if (capture_index >= capture_tasks.size()) {
+                running = false;
+            } else {
+                capture_task = &capture_tasks[capture_index];
+                if (!capture_task_started) {
+                    apply_look(*capture_task->look);
+                    capture_task_started = true;
+                    capture_frame = 0;
+                    capture_pass = 0;
+                    PAT_LOG_INFO("spike", "capture {}: {} ({} frame(s))", capture_index + 1, capture_task->name,
+                                 capture_task->schedule.frames);
+                }
+                pat::game::apply_pose(camera, capture_task->path.sample(capture_task->schedule.path_u(capture_frame)), geometry);
+                capture_time_s = capture_task->schedule.time_s(capture_frame);
+                const int draws = (capture_frame == 0 ? opt.warmup_frames : opt.settle_frames) + 1;
+                capture_save = capture_pass + 1 >= draws;
+            }
+        }
+
         // Camera: keyboard movement and a scripted path for --bench.
-        if (opt.bench) {
+        if (capture_task != nullptr) {
+            // posed above
+        } else if (opt.bench) {
             const float u = static_cast<float>(bench_frame) / static_cast<float>(opt.bench_frames);
             const float tau = 6.2831853f;
             const float s = 0.5f - 0.5f * std::cos(tau * u);  // zoom out -> in -> out
@@ -1766,7 +2063,7 @@ int main(int argc, char** argv) {
             }
             frame.light = light;
             frame.style = map_style;
-            frame.time_s = (static_cast<float>(logic_steps) + step.alpha) / 60.0f;
+            frame.time_s = capturing ? capture_time_s : (static_cast<float>(logic_steps) + step.alpha) / 60.0f;
             renderer->push_marker("map");
             view->draw(frame);
             if (labels && labels_on) {
@@ -1832,7 +2129,34 @@ int main(int argc, char** argv) {
                 }
                 renderer->pop_marker();
             }
-            if (!opt.shot_file.empty() && clock.frame_count() >= 4) {
+            if (capture_task != nullptr) {
+                if (capture_save) {
+                    const std::vector<std::uint8_t> rgba = renderer->capture();
+                    const PixelSize size = renderer->size();
+                    std::filesystem::path file = capture_task->out;
+                    if (capture_task->flight) {
+                        char name[32];
+                        std::snprintf(name, sizeof(name), "frame_%05d.png", capture_frame + 1);
+                        file /= name;
+                    }
+                    const bool ok = pat::engine::write_png_file(file, static_cast<std::uint32_t>(size.w),
+                                                                static_cast<std::uint32_t>(size.h), rgba);
+                    (ok ? capture_saved : capture_failed) += 1;
+                    if (!ok || !capture_task->flight || capture_frame == 0 ||
+                        capture_frame + 1 == capture_task->schedule.frames) {
+                        PAT_LOG_INFO("spike", "capture {}: {}", pat::core::path_to_utf8(file), ok ? "saved" : "FAILED");
+                    }
+                    ++capture_frame;
+                    capture_pass = 0;
+                    if (capture_frame >= capture_task->schedule.frames) {
+                        ++capture_index;
+                        capture_task_started = false;
+                    }
+                } else {
+                    ++capture_pass;
+                }
+            }
+            if (!capturing && !opt.shot_file.empty() && clock.frame_count() >= 4) {
                 const std::vector<std::uint8_t> rgba = renderer->capture();
                 const PixelSize size = renderer->size();
                 std::vector<std::uint8_t> rgb;
@@ -1985,5 +2309,10 @@ int main(int argc, char** argv) {
     }
 
     PAT_LOG_INFO("spike", "exit after {} frames, {} logic steps", clock.frame_count(), logic_steps);
+    if (capturing) {
+        PAT_LOG_INFO("spike", "capture: {} file(s) saved, {} failed", capture_saved, capture_failed);
+        const bool done = capture_index >= capture_tasks.size();
+        return capture_failed == 0 && done ? 0 : 1;
+    }
     return 0;
 }

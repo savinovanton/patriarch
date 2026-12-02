@@ -4,7 +4,9 @@
 #include "pat/core/hash_stream.hpp"
 #include "pat/engine/camera.hpp"
 #include "pat/engine/forest.hpp"
+#include "pat/engine/png_file.hpp"
 #include "pat/engine/renderer.hpp"
+#include "pat/game/capture_path.hpp"
 #include "pat/game/season.hpp"
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/mapdata/rivers.hpp"
@@ -19,8 +21,10 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <span>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "test_files.hpp"
 
@@ -1002,6 +1006,102 @@ TEST_CASE(
     const auto before = fx.render(plain);
     plain.light = pat::engine::MapLighting{};
     CHECK(differing_pixels(before, fx.render(plain)) == 0);
+}
+
+// ---- capture mode (E5-A14): the same pose and time give the same frame, down to the bytes of the PNG
+
+namespace {
+
+using pat::content::CapturePose;
+
+// A frame of the capture mode: camera at `pose`, the winter look in the golden hour, the clock of the frame.
+std::vector<std::uint8_t> capture_frame(MapFixture& fx, const CapturePose& pose, float time_s) {
+    pat::game::apply_pose(fx.camera, pose, fx.view->geometry());
+    pat::engine::MapFrame f = fx.frame();
+    f.style = pat::engine::winter_style_1703();
+    f.light = pat::engine::golden_hour_lighting();
+    f.time_s = time_s;
+    return fx.render(f);
+}
+
+// The bytes of the PNG file the capture mode writes for these pixels, as a hash.
+std::uint64_t png_hash(const std::vector<std::uint8_t>& rgba, const char* tag) {
+    const std::filesystem::path path = pat::test::temp_path(tag);
+    REQUIRE(pat::engine::write_png_file(path, 640, 360, rgba));
+    const std::string bytes = pat::test::read_text(path);
+    std::filesystem::remove(path);
+    REQUIRE(bytes.size() > 100);
+    CHECK(bytes.compare(1, 3, "PNG") == 0);
+    return pat::core::hash_bytes(
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()));
+}
+
+}  // namespace
+
+TEST_CASE(
+    "Capture: the same preset gives the same frame and the same PNG, another pose or time another one") {
+    MapFixture fx;
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    CapturePose pose;
+    pose.focus_x = 0.5f;
+    pose.focus_y = 0.55f;
+    pose.distance = 0.9f;
+    pose.yaw_deg = 20.0f;
+    pose.tilt_deg = -10.0f;
+
+    const auto first = capture_frame(fx, pose, 0.0f);
+    const auto again = capture_frame(fx, pose, 0.0f);
+    CHECK(differing_pixels(first, again) == 0);
+    CHECK(png_hash(first, "patriarch_capture_a.png") == png_hash(again, "patriarch_capture_b.png"));
+
+    // Another camera between the two shots leaves no trace: the pose is all a frame depends on.
+    CapturePose elsewhere = pose;
+    elsewhere.focus_x = 0.2f;
+    elsewhere.yaw_deg = -60.0f;
+    const auto moved = capture_frame(fx, elsewhere, 0.0f);
+    CHECK(differing_pixels(first, moved) > 2000);
+    CHECK(differing_pixels(first, capture_frame(fx, pose, 0.0f)) == 0);
+
+    // The clock of the frame moves the sea and nothing else; it is a number of the schedule, not the real
+    // time.
+    const pat::game::FrameSchedule schedule = pat::game::FrameSchedule::make(60, 2.0f);
+    const auto at_0 = capture_frame(fx, pose, schedule.time_s(0));
+    const auto at_90 = capture_frame(fx, pose, schedule.time_s(90));
+    CHECK(differing_pixels(at_0, at_90) > 200);
+    CHECK(differing_pixels(at_90, capture_frame(fx, pose, schedule.time_s(90))) == 0);
+}
+
+TEST_CASE("Capture: a flight renders frame for frame the same however often it is played") {
+    MapFixture fx;
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    CapturePose a;
+    a.focus_x = 0.3f;
+    a.focus_y = 0.5f;
+    a.distance = 1.2f;
+    CapturePose b;
+    b.focus_x = 0.7f;
+    b.focus_y = 0.45f;
+    b.distance = 0.6f;
+    b.yaw_deg = 40.0f;
+    b.tilt_deg = -15.0f;
+    const pat::game::CameraFlight flight({a, b}, false);
+    const pat::game::FrameSchedule schedule = pat::game::FrameSchedule::make(10, 1.0f);
+    REQUIRE(schedule.frames == 10);
+
+    const auto play = [&](std::int32_t frame) {
+        return capture_frame(fx, flight.sample(schedule.path_u(frame)), schedule.time_s(frame));
+    };
+    // Play it forward, then backwards and out of order: every frame is a function of its number only.
+    std::vector<std::vector<std::uint8_t>> forward;
+    for (std::int32_t i = 0; i < schedule.frames; ++i) {
+        forward.push_back(play(i));
+    }
+    for (std::int32_t i = schedule.frames - 1; i >= 0; i -= 3) {
+        CHECK(differing_pixels(forward[static_cast<std::size_t>(i)], play(i)) == 0);
+    }
+    // The camera really flies: the first and the last frames, and neighbours near the middle, differ.
+    CHECK(differing_pixels(forward.front(), forward.back()) > 3000);
+    CHECK(differing_pixels(forward[4], forward[5]) > 100);
 }
 
 #endif  // _WIN32

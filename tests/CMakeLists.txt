@@ -70,6 +70,7 @@ add_executable(patriarch_tests
     ids_test.cpp
     save_capacity_test.cpp
     save_container_test.cpp
+    capture_content_test.cpp
     credits_content_test.cpp
     history_content_test.cpp
     typed_access_test.cpp
@@ -168,6 +169,7 @@ endif()
 if(PATRIARCH_BUILD_ENGINE)
     target_sources(patriarch_tests PRIVATE
         camera_terrain_test.cpp
+        capture_path_test.cpp
         river_mesh_test.cpp
         forest_test.cpp
         character_window_test.cpp

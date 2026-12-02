@@ -43,6 +43,8 @@ public:
     void set_focus_height(float z) noexcept { focus_.z = z; }
     void set_distance(float d);
     void set_yaw(float yaw) noexcept { yaw_ = yaw; }
+    /// Tilt over the automatic pitch, radians (positive: towards the top-down view; clamped like `rotate`).
+    void set_tilt_bias(float tilt) noexcept;
 
     /// Drags the ground with the cursor. `dt` (seconds) feeds the inertia estimate.
     void drag_pan(float dx_pixels, float dy_pixels, float viewport_height_pixels, float dt);

@@ -42,6 +42,7 @@ ctest --preset win-msvc-debug
 | [docs/dev/economy-model.md](docs/dev/economy-model.md) | Модель данных экономики (E9): таблицы, проводки, ведомость, формулы |
 | [docs/dev/status.md](docs/dev/status.md) | Состояние проекта и ближайшие шаги |
 | [docs/dev/store-pages.md](docs/dev/store-pages.md) | Путь к вишлисту: чеклист страниц Steam, VK Play, EGS (условия, ассеты, сроки, ИИ-отметка, статусы) |
+| [docs/dev/capture-howto.md](docs/dev/capture-howto.md) | Режим съёмки спайка: пресеты камеры, пакет кадров, пролёт, 4K, сборка mp4, чеклист (E5-A14) |
 | [docs/dev/agents-workflow.md](docs/dev/agents-workflow.md) | Работа двух агентов (Claude, Codex) через Issues, метки, вехи, PR |
 | [docs/gdd/01-dynasty.md](docs/gdd/01-dynasty.md) | GDD: Династия и персонажи (E7, E8, E30) |
 | [docs/gdd/02-throne-crisis.md](docs/gdd/02-throne-crisis.md) | GDD: Престол, стабильность и кризис (E12, E18) |

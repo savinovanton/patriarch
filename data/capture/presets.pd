@@ -1,0 +1,143 @@
+format_version = 1
+
+# Позы камеры для режима съёмки (E5-A14, docs/dev/capture-howto.md, вид capture_preset / capture_flythrough).
+# Запуск: patriarch_spike --capture-set all --offscreen 3840x2160 (или --shot-preset ИМЯ, --flythrough ИМЯ).
+#
+# Положение (focus_x, focus_y) и расстояние (distance) заданы долями ширины карты, поэтому позы годятся для
+# любой карты; на процедурной они показывают её рельеф, на карте России (Geo, 8192x4096, проекция Альберса) места
+# из названий. Расстояние 0.62 — вся карта, 0.012 — Подмосковье крупно (около ста километров), 0.007 — тайга
+# вплотную. Углы — в градусах: yaw 0 смотрит на север, tilt < 0 опускает камеру к горизонту (кадры с небом).
+# Даты юлианские (Г.ММ.ДД): зима 1703.01.15, золотой час по умолчанию включается зимой.
+
+capture_preset "winter_overview" {
+    title = "Общий вид зимой"
+    focus_x = 0.5
+    focus_y = 0.5
+    distance = 0.66
+    yaw = 0
+    date = 1703.01.15
+}
+
+capture_preset "golden_moscow" {
+    title = "Золотой час над Подмосковьем"
+    focus_x = 0.1905
+    focus_y = 0.3665
+    distance = 0.0125
+    yaw = 20
+    tilt = -12
+    date = 1703.01.20
+    lighting = golden
+}
+
+capture_preset "golden_volga" {
+    title = "Золотой час над Волгой"
+    focus_x = 0.2143
+    focus_y = 0.417
+    distance = 0.016
+    yaw = -35
+    tilt = -10
+    date = 1703.02.05
+    lighting = golden
+}
+
+capture_preset "far_panorama" {
+    title = "Дальняя панорама"
+    focus_x = 0.3
+    focus_y = 0.42
+    distance = 0.2
+    yaw = 15
+    tilt = -38
+    date = 1703.01.25
+    lighting = golden
+}
+
+capture_preset "taiga" {
+    title = "Тайга"
+    focus_x = 0.4798
+    focus_y = 0.5734
+    distance = 0.0075
+    yaw = 0
+    tilt = -5
+    date = 1703.01.10
+}
+
+capture_preset "frozen_river" {
+    title = "Река во льду"
+    focus_x = 0.1992
+    focus_y = 0.2584
+    distance = 0.0195
+    yaw = 0
+    date = 1703.01.15
+    lighting = golden
+}
+
+capture_preset "baikal" {
+    title = "Байкал"
+    focus_x = 0.5459
+    focus_y = 0.7269
+    distance = 0.05
+    yaw = 30
+    tilt = -12
+    date = 1703.01.30
+    lighting = golden
+}
+
+capture_preset "caucasus" {
+    title = "Кавказ"
+    focus_x = 0.1071
+    focus_y = 0.5867
+    distance = 0.03
+    yaw = 200
+    tilt = -15
+    date = 1703.01.15
+    lighting = golden
+}
+
+capture_preset "kamchatka" {
+    title = "Камчатка"
+    focus_x = 0.8211
+    focus_y = 0.4363
+    distance = 0.05
+    yaw = -20
+    tilt = -12
+    date = 1703.01.15
+    lighting = golden
+}
+
+capture_preset "summer_volga" {
+    title = "Лето над Волгой"
+    focus_x = 0.2143
+    focus_y = 0.417
+    distance = 0.016
+    yaw = -35
+    tilt = -10
+    season = summer
+    lighting = default
+    time = 16
+}
+
+capture_preset "autumn_forest" {
+    title = "Осенний лес"
+    focus_x = 0.1905
+    focus_y = 0.3665
+    distance = 0.0075
+    yaw = 60
+    tilt = -8
+    season = autumn
+    lighting = default
+    time = 17
+}
+
+# Пролёты: плавная кривая через позы по порядку, кадры шагают по детерминированному времени.
+
+capture_flythrough "grand_tour" {
+    title = "От общего вида к Подмосковью, Волге, Байкалу и Камчатке"
+    poses = [ winter_overview, golden_moscow, golden_volga, baikal, kamchatka ]
+    seconds = 30
+}
+
+capture_flythrough "volga_run" {
+    title = "Вдоль Волги от Подмосковья"
+    poses = [ golden_moscow, golden_volga ]
+    seconds = 8
+}
