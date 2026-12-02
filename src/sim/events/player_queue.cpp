@@ -7,6 +7,7 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/effects.hpp"
+#include "pat/sim/events/option_preview.hpp"
 #include "pat/sim/events/world_host.hpp"
 #include "pat/sim/world.hpp"
 
@@ -15,16 +16,6 @@
 namespace pat::sim::events {
 
 namespace {
-
-/// The default weight of an option without `ai_chance` (10), in 1/256 of a unit.
-constexpr std::uint32_t kDefaultWeight = 10U << 8;
-/// The largest weight of one option (16384 units): four of them stay far below 2^32.
-constexpr std::int64_t kMaxWeight = std::int64_t{1} << 22;
-
-[[nodiscard]] std::uint32_t weight_of(core::Fixed64 value) noexcept {
-    const std::int64_t raw = value.raw() >> (core::Fixed64::frac_bits - 8);
-    return static_cast<std::uint32_t>(std::clamp<std::int64_t>(raw, 0, kMaxWeight));
-}
 
 /// The month of the counter of windows: year * 12 + (month - 1) (section 9.1).
 [[nodiscard]] std::int32_t month_key(Date date) noexcept {
@@ -248,6 +239,10 @@ OptionChoice Dispatcher::evaluate_options(
         if (!shown || (option.available && !run(*option.available, Kind::Trigger).truthy())) {
             continue;
         }
+        if (option.effect &&
+            option_payment_shortfall(env, set_->settings, vm_, host, *option.effect, scope, saved) > 0) {
+            continue;
+        }
         choice.avail_mask = static_cast<std::uint8_t>(choice.avail_mask | (1U << i));
         if (!weights) {
             continue;
@@ -255,9 +250,9 @@ OptionChoice Dispatcher::evaluate_options(
         if (option.ai_chance) {
             // weight = max(0, ai_chance): the accumulator in Run, without a breakdown (section 10.3)
             const RunResult r = run(*option.ai_chance, Kind::Value);
-            choice.weight[i] = r.ok && r.has_value ? weight_of(r.fixed()) : 0;
+            choice.weight[i] = r.ok && r.has_value ? option_weight(r.fixed()) : 0;
         } else {
-            choice.weight[i] = kDefaultWeight;
+            choice.weight[i] = kDefaultOptionWeight;
         }
     }
     return choice;

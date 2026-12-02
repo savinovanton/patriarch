@@ -49,6 +49,17 @@ void register_realm_effects(Catalog& catalog);
                                                                 std::span<const Word> args,
                                                                 std::vector<Command>& out);
 
+/// The balance change and minimum opening balance of a sequence of event payments.
+struct PaymentFlow {
+    economy::Kopecks change = 0;
+    std::optional<economy::Kopecks> needed;
+
+    void append(PaymentFlow next) noexcept;
+    void append(const World& world, DynastyId house, const cmd::PostEventMoney& money);
+    void alternate(PaymentFlow branch) noexcept;
+    [[nodiscard]] economy::Kopecks shortfall(const World& world, DynastyId house) const;
+};
+
 /// The kopecks `house` lacks for the event payments among `commands` (PostEventMoney of the house, in
 /// order: what it receives first pays what follows), 0 when it can make them all. The implicit condition
 /// of an option with `pay` (section 4.3, "Не хватает N ₽"): the owner of the option list (E11-T12/T13)

@@ -5,6 +5,7 @@
 #include "pat/ui/explanation.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -28,6 +29,10 @@ format_money(const loc::Localizer& loc, std::int64_t kopecks, bool with_sign = f
                                                  std::int64_t value,
                                                  bool with_sign);
 
+/// A decimal number from an integer scaled by 10^decimals. Trailing fractional zeros are omitted.
+[[nodiscard]] std::string
+format_decimal(const loc::Localizer& loc, std::int64_t scaled, int decimals, bool with_sign = false);
+
 /// "×1,20" from a per-mille multiplier (1200).
 [[nodiscard]] std::string format_factor(const loc::Localizer& loc, std::int32_t factor_permille);
 
@@ -37,6 +42,9 @@ struct BreakdownTooltip {
     /// Show "+" on the total (a delta such as income per month); the terms are always signed.
     bool signed_total = false;
     bool wide = false;
+    std::function<std::string(const sim::economy::BreakdownNode&)> label;
+    /// Use ppm as the exact probability per roll, with no yearly suffix or rounding correction.
+    bool probability = false;
 };
 
 /// The tooltip of a Breakdown: the title is the label of the root node, the rows are its terms (a term's

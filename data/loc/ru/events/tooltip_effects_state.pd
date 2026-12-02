@@ -6,7 +6,8 @@ format_version = 1
 # Полноту проверяет tests/event_state_logic_test.cpp. Тексты [проверить] на тон.
 
 # ---- Цепочки ----
-tooltip.effect.trigger_event = "Последствия скажутся позже"
+tooltip.effect.trigger_event = "Запустится событие «{id}»"
+tooltip.effect.trigger_event.delayed = "Запустится событие «{id}» через {duration}"
 tooltip.effect.start_chain = "Начинается новая история"
 tooltip.effect.set_chain_step = "История продолжается"
 tooltip.effect.end_chain = "История завершена"

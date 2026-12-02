@@ -1,5 +1,7 @@
 #include "pat/game/tooltip_view.hpp"
 
+#include "pat/core/detail/wide_math.hpp"
+
 #include <string>
 #include <vector>
 
@@ -92,6 +94,17 @@ std::string format_breakdown_value(const loc::Localizer& loc,
     return with_sign_prefix(text, value, with_sign);
 }
 
+std::string format_decimal(const loc::Localizer& loc, std::int64_t scaled, int decimals, bool with_sign) {
+    auto magnitude = core::detail::abs_u64(scaled);
+    while (decimals > 0 && magnitude % 10 == 0) {
+        magnitude /= 10;
+        --decimals;
+    }
+    const auto text = decimals == 0 ? loc.format("ui.fmt.number", {Arg("n", magnitude)})
+                                    : decimal_text(loc, static_cast<std::int64_t>(magnitude), decimals);
+    return with_sign_prefix(text, scaled, with_sign);
+}
+
 std::string format_factor(const loc::Localizer& loc, std::int32_t factor_permille) {
     return loc.format("ui.explain.factor",
                       {Arg("factor", decimal_text(loc, round_div(factor_permille, 10), 2))});
@@ -121,22 +134,29 @@ std::int64_t display_adjustment_raw(Unit unit, std::int64_t value) {
     }
 }
 
-ui::Explanation
-node_explanation(const loc::Localizer& loc, const Breakdown& b, NodeIndex index, bool signed_value) {
+ui::Explanation node_explanation(const loc::Localizer& loc,
+                                 const Breakdown& b,
+                                 NodeIndex index,
+                                 bool signed_value,
+                                 const BreakdownTooltip& options) {
     const BreakdownNode& node = b.node(index);
     ui::Explanation e;
     const std::string_view key = sim::economy::term_key(node.code);
-    e.label = loc.format(key.empty() ? std::string_view("ui.explain.unknown_term") : key);
-    e.value = format_breakdown_value(loc, node.unit, node.value, signed_value);
+    e.label = options.label ? options.label(node)
+                            : loc.format(key.empty() ? std::string_view("ui.explain.unknown_term") : key);
+    e.value =
+        options.probability && node.unit == Unit::Ppm
+            ? loc.format("ui.fmt.percent", {Arg("value", format_decimal(loc, node.value, 4, signed_value))})
+            : format_breakdown_value(loc, node.unit, node.value, signed_value);
     if (node.factor_permille != 0) {
         e.note = format_factor(loc, node.factor_permille);
     }
     for (std::size_t i = 1; i < b.size(); ++i) {
         if (b.node(static_cast<NodeIndex>(i)).parent == index) {
-            e.terms.push_back(node_explanation(loc, b, static_cast<NodeIndex>(i), true));
+            e.terms.push_back(node_explanation(loc, b, static_cast<NodeIndex>(i), true, options));
         }
     }
-    if (!e.terms.empty() &&
+    if (!options.probability && !e.terms.empty() &&
         (node.unit == Unit::Points || node.unit == Unit::Pieces || node.unit == Unit::Ppm ||
          node.unit == Unit::Hundredths) &&
         b.children_sum(index) == node.value) {
@@ -167,7 +187,8 @@ ui::Explanation breakdown_explanation(const loc::Localizer& loc,
     if (breakdown.empty()) {
         return {};
     }
-    ui::Explanation root = node_explanation(loc, breakdown, sim::economy::kRootNode, options.signed_total);
+    ui::Explanation root =
+        node_explanation(loc, breakdown, sim::economy::kRootNode, options.signed_total, options);
     root.note.clear();  // the root has no multiplier of its own
     if (!options.total_label_key.empty()) {
         root.total_label = loc.format(options.total_label_key);
