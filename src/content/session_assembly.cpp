@@ -17,6 +17,13 @@ SessionContent SessionContent::demo() {
     return content;
 }
 
+SessionContent SessionContent::dynasty() {
+    SessionContent content;
+    content.dynasty_systems = true;
+    content.replay_id = 0xD6E162A8B829CE99ULL;  // dynasty.v1
+    return content;
+}
+
 SessionContent SessionContent::from_scenario(const M1Scenario& scenario) {
     SessionContent content;
     content.has_content = true;
@@ -29,6 +36,9 @@ SessionContent SessionContent::from_scenario(const M1Scenario& scenario) {
 }
 
 std::string SessionContent::save_error(const sim::World& world, bool ignore_hash) const {
+    if (dynasty_systems && !has_content && !world.dynasty_mode()) {
+        return "the save is not in dynasty mode";
+    }
     if (!has_content) {
         return {};
     }
@@ -59,13 +69,15 @@ sim::Simulation assemble_session(const SessionContent& content,
     // The systems are installed on an empty placeholder world (they read no world state when installed)
     // and the real state is restored last: the same path for a new game and for a load.
     sim::Simulation simulation(sim::World(sim::Date{}, 0), std::move(config));
-    if (content.has_content) {
+    if (content.has_content || content.dynasty_systems) {
         simulation.add_system(sim::make_mortality_system(content.demography, content.traits));
         simulation.add_system(sim::make_opinion_system());
         simulation.add_system(sim::make_dynasty_standing_system());
-        sim::economy::install_economy_systems(simulation, *content.economy_rules);
     } else {
         sim::demo::install_systems(simulation);
+    }
+    if (content.has_content) {
+        sim::economy::install_economy_systems(simulation, *content.economy_rules);
     }
     simulation.restore_state(std::move(world), std::move(pending_internal));
     return simulation;

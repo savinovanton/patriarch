@@ -1,0 +1,29 @@
+# Фикстуры сохранений
+
+Цепочка схем и порядок добавления новой фикстуры описаны в §3.1 и §7.4 справочника формата. Для старых файлов PSV v1 ожидаемые хеши после загрузки перечислены в `expected_hashes.txt`. Для PSV v2 тест берёт ожидаемый хеш из сводки, если в `expected_hashes.txt` нет отдельной записи. [Справочник формата](../../../docs/dev/save-format.md)
+
+## Схемы 5–10
+
+В каждом указанном коммите собрали `stressgen` и сохранили синтетический мир на 1 января 1703 года. Seed 7, два рода, четыре провинции, 16 живых и три архивных персонажа. В исторических версиях этой команды состояние экономики по умолчанию. Сценарий, seed и число отыгранных дней указаны в имени `dynasty_seed7_day0.psv`.
+
+```powershell
+cmake --build --preset win-msvc-debug --target stressgen
+out/win-msvc/tools/stressgen/Debug/stressgen.exe --profile year1 --seed 7 --provinces 4 --characters 16 --dynasties 2 --archived 3 --armies 0 --schemes 0 --contracts 0 --events 0 --output dynasty_seed7_day0.psv
+```
+
+| Схема | Коммит исходного писателя | Исходный `WorldHash::total` | SHA-256 сохранённого файла |
+|---:|---|---|---|
+| 5 | `bbc690076e985f28c94eaf301ded54cb794f0921` | `cf52a9a413135d0e` | `f4ee860d5bd25cda9f60495bc07bcacdce0aaa9c2aafb565c23b570914eff8ec` |
+| 6 | `463cfbc38539020bde7b76c79535726b8db55b61` | `f05fd6ada51242f7` | `73b6e253291deb73f3465a8a76bf7d949f8feb27e875f05e7d06d70bab5744d4` |
+| 7 | `0e1ab83e4f3e21fac456cbae0fbab88dab3aecf7` | `f05fd6ada51242f7` | `f55be0812cca7ef31aab0e9843e71ee3fdce2d3b18a9a4841c835a5c791e931c` |
+| 8 | `6e74846c729cda4ce8f24c46c947bc475a705538` | `70155422a8fdb06f` | `4c6d4d96ddad05315fe232789030806deda9fa0c803857750d6cf1fbb05a9cb6` |
+| 9 | `265712b07bb8db3801d0dc53932dccef64a78527` | `70155422a8fdb06f` | `27f50c20e1ffed7c6a677db330726d2599b4b0cd45af7ce956048fb1fbd06806` |
+| 10 | `0cb8d73922b80ee1e332a8147926fa80a26d55e2` | `70155422a8fdb06f` | `7dd3398d312f9623f2e0efa7f225b7fc698040f66d0c442fb8ed4402b879ba03` |
+
+## Схема 15
+
+`15/m1_seed7_day365.psv` записана через `tools/make_save_fixture` с писателем и сценарием `m1` из `a74a5b06f3ff834820bde1599d30a7274b78477e`. Исходный `WorldHash::total` — `78e46c0cfc066e9e`. SHA-256 файла — `5b52edbfe19835f9433aad3437e1275bb1c49d2258a2f5d57c708c63b78d28da`. Эквивалентная команда на исходном checkout после сборки `simcli` в Debug:
+
+```powershell
+out/win-msvc/tools/Debug/simcli.exe --scenario m1 --seed 7 --days 365 --save m1_seed7_day365.psv --hash-only
+```

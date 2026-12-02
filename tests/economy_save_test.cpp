@@ -5,7 +5,6 @@
 // invariants that run on a loaded economy, and replays.
 
 #include "pat/core/bytes.hpp"
-#include "pat/core/compress.hpp"
 #include "pat/core/hash_stream.hpp"
 #include "pat/core/rng.hpp"
 #include "pat/sim/economy/ledger.hpp"
@@ -31,6 +30,7 @@
 #include <vector>
 
 #include "economy_test_access.hpp"
+#include "save_fixture.hpp"
 #include "test_bytes.hpp"
 #include "world_fixture.hpp"
 
@@ -47,7 +47,7 @@ namespace {
 using Access = AccountTableTestAccess;
 
 std::filesystem::path fixture_path(const char* name) {
-    return std::filesystem::path(PATRIARCH_TEST_DATA_DIR) / "saves" / name;
+    return pat::test::save_fixture_directory() / name;
 }
 
 using pat::test::require_valid;
@@ -99,23 +99,6 @@ void expect_refused(std::span<const std::uint8_t> bytes, const char* fragment) {
     REQUIRE_FALSE(result.has_value());
     CAPTURE(result.error().message);
     CHECK(contains(result.error().message, fragment));
-}
-
-// ---- the payload of a save file ------------------------------------------------------------------
-
-/// The uncompressed payload of a PSV1 file (world state followed by the pending commands).
-std::vector<std::uint8_t> payload_of(const std::vector<std::uint8_t>& file) {
-    ByteReader header(file);
-    (void)header.bytes(4);
-    (void)header.u16();
-    (void)header.u16();
-    const std::uint64_t size = header.u64();
-    (void)header.u64();
-    const std::uint64_t compressed = header.u64();
-    const auto frame = header.bytes(static_cast<std::size_t>(compressed));
-    auto payload = pat::core::decompress(frame, static_cast<std::size_t>(size));
-    REQUIRE(payload.has_value());
-    return payload.value();
 }
 
 // ---- the sections of the extension block ---------------------------------------------------------
@@ -397,35 +380,34 @@ namespace {
 
 struct FixtureCase {
     const char* file;
-    std::uint32_t schema;      // the schema the file was written with
-    std::uint64_t total_hash;  // WorldHash::total as the code of that schema computed it
-    std::size_t characters;    // living
+    std::uint32_t schema;    // the schema the file was written with
+    std::size_t characters;  // living
     std::size_t provinces;
 };
 
 constexpr FixtureCase kFixtures[] = {
     // made by the code of E1 (state schema 1): simcli --seed 42 --days 1461 --save ...
-    {"e1_demo_v1.psv", 1, 0xe9822290b7ce3cc3ULL, 116, 80},
+    {"e1_demo_v1.psv", 1, 116, 80},
     // made by the code of E7-T02 (schema 2), E7-T03 (schema 3), E7-T04 (schema 4): stressgen
-    {"dynasty_v2.psv", 2, 0x3aa123d9ea55bb03ULL, 240, 24},
-    {"dynasty_v3.psv", 3, 0xd11a46b2f4fc2641ULL, 240, 24},
-    {"dynasty_v4_archive.psv", 4, 0x0ab1c575c79b7467ULL, 240, 24},
+    {"dynasty_v2.psv", 2, 240, 24},
+    {"dynasty_v3.psv", 3, 240, 24},
+    {"dynasty_v4_archive.psv", 4, 240, 24},
     // made by the code of main right before E9-T03 (schema 4, E9-T02 tables in the World but not saved):
     //   stressgen --profile year1 --seed 11 --characters 300 --dynasties 12 --provinces 60 --archived 60
     //             --armies 0 --schemes 0 --contracts 0 --events 0 --output dynasty_v4_provinces.psv
-    {"dynasty_v4_provinces.psv", 4, 0xb10331b93ac1a93fULL, 300, 60},
+    {"dynasty_v4_provinces.psv", 4, 300, 60},
     //   simcli --seed 42 --days 400 --save e1_demo_v4.psv   (a demo world in the middle of a year)
-    {"e1_demo_v4.psv", 4, 0x11402051e903e28dULL, 79, 80},
+    {"e1_demo_v4.psv", 4, 79, 80},
 };
 
 }  // namespace
 
-TEST_CASE("fixtures: every earlier schema loads, keeps its hash and has no economy") {
+TEST_CASE("fixtures: pre-economy saves load without an economy") {
     for (const FixtureCase& fixture : kFixtures) {
         CAPTURE(fixture.file);
         const auto file = read_file(fixture_path(fixture.file));
         REQUIRE(file.has_value());
-        const std::vector<std::uint8_t> old_payload = payload_of(file.value());
+        const std::vector<std::uint8_t> old_payload = pat::test::legacy_save_payload(file.value());
         ByteReader schema_word(old_payload);
         CHECK(schema_word.u32() == fixture.schema);
 
@@ -434,7 +416,6 @@ TEST_CASE("fixtures: every earlier schema loads, keeps its hash and has no econo
         World& world = loaded.value().world;
         require_valid(world);
         const WorldHash hash = world.compute_hash();
-        CHECK(hash.total == fixture.total_hash);
         CHECK(hash.ext[ext_index(ExtPart::Economy)] == 0);
         CHECK(world.living().size() == fixture.characters);
         CHECK(world.provinces().size() == fixture.provinces);

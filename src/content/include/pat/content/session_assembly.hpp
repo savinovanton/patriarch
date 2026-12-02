@@ -23,8 +23,9 @@ namespace pat::content {
 /// What a session is made of besides the World: the loaded content set. Content, not state: nothing here
 /// is saved or hashed except content_hash, which a save carries and a load compares.
 struct SessionContent {
-    /// False for the demo scenario (no content set, no economy): the demo systems, hash 0.
+    /// False for demo and dynasty sessions: no economy or content compatibility hash.
     bool has_content = false;
+    bool dynasty_systems = false;
     sim::DemographyRules demography = sim::kDefaultDemography;
     std::shared_ptr<const sim::TraitCatalog> traits;
     std::shared_ptr<const sim::economy::EconomyRules> economy_rules;
@@ -33,6 +34,8 @@ struct SessionContent {
 
     /// The demo scenario: replay id sim::demo::kScenarioId, no content.
     [[nodiscard]] static SessionContent demo();
+    /// A dynasty-mode session with the default rules and no content set.
+    [[nodiscard]] static SessionContent dynasty();
     /// The content of a loaded M1 scenario (copies the shared pointers and the rules, not the World).
     [[nodiscard]] static SessionContent from_scenario(const M1Scenario& scenario);
 
