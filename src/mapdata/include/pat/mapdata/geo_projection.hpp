@@ -3,7 +3,10 @@
 #include "pat/core/result.hpp"
 #include "pat/mapdata/physical_layer.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 // Forward and inverse map projections of GEOR (ADR-0007 section 3.3) on the WGS84 ellipsoid, without
 // PROJ: Albers equal-area conic, Lambert conformal conic (one or two standard parallels), Lambert
@@ -40,6 +43,15 @@ public:
     [[nodiscard]] LonLat pixel_lonlat(std::uint32_t x, std::uint32_t y) const noexcept {
         return inverse(pixel_center(x, y));
     }
+    /// Real area of pixel (x, y) on the WGS84 ellipsoid, square metres: a^2/2 |d(lon) x d(q)| over the
+    /// pixel, q the authalic function of the latitude (Snyder 3-12), from central differences of the
+    /// inverse projection across the pixel. Exact for the equal-area projections (Albers, LAEA: every
+    /// pixel the same) and for a row of the cylindrical one, whose pixels are lon/lat rectangles.
+    [[nodiscard]] double pixel_area_m2(std::uint32_t x, std::uint32_t y) const noexcept;
+    /// True when the area of a pixel depends on its row only (the cylindrical projection).
+    [[nodiscard]] bool area_depends_on_row_only() const noexcept {
+        return kind_ == Projection::equirectangular;
+    }
 
 private:
     GeoProjection() = default;
@@ -64,5 +76,14 @@ private:
     double cos_b1_ = 0.0;
     double cos_ts_ = 1.0;
 };
+
+/// Real area of every province on the ellipsoid in km^2 (index = province id, [0] = 0): the sum of
+/// pixel_area_m2 over its pixels. Gameplay areas (land, population density, farmland shares) use
+/// this, never pixel counts: the north-up map projection (#802) is not equal-area.
+[[nodiscard]] std::vector<double> province_areas_km2(const GeoProjection& projection,
+                                                     std::uint32_t width,
+                                                     std::uint32_t height,
+                                                     std::span<const std::uint16_t> province_id,
+                                                     std::size_t province_count);
 
 }  // namespace pat::mapdata

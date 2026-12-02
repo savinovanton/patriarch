@@ -41,7 +41,7 @@ class ProjectionTests(unittest.TestCase):
 
     def test_default_projection_is_albers(self):
         # Geo-5 decision (ADR-0004 section 4); `run` without --projection builds only this one.
-        self.assertEqual(stage1.DEFAULT_PROJECTION, "albers")
+        self.assertEqual(stage1.DEFAULT_PROJECTION, "eqc")  # north-up, owner decision #802
         self.assertIsNone(stage1.build_parser().parse_args(["run"]).projection)
 
     def test_proj_strings(self):

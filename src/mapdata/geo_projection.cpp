@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 #include "layer_codec.hpp"
 
@@ -279,6 +280,43 @@ LonLat GeoProjection::inverse(PlanePoint point) const noexcept {
 PlanePoint GeoProjection::pixel_center(std::uint32_t x, std::uint32_t y) const noexcept {
     return {origin_x_ + (static_cast<double>(x) + 0.5) * pixel_x_,
             origin_y_ - (static_cast<double>(y) + 0.5) * pixel_y_};
+}
+
+double GeoProjection::pixel_area_m2(std::uint32_t x, std::uint32_t y) const noexcept {
+    const PlanePoint c = pixel_center(x, y);
+    const auto at = [&](double dx, double dy) {
+        const LonLat p = inverse({c.x_m + dx, c.y_m + dy});
+        return std::pair{p.lon_deg * kDeg, q_of(p.lat_deg * kDeg)};
+    };
+    const double hx = pixel_x_ * 0.5;
+    const double hy = pixel_y_ * 0.5;
+    const auto [lon_e, q_e] = at(hx, 0.0);
+    const auto [lon_w, q_w] = at(-hx, 0.0);
+    const auto [lon_n, q_n] = at(0.0, hy);
+    const auto [lon_s, q_s] = at(0.0, -hy);
+    const double dlon_x = wrap_pi(lon_e - lon_w);
+    const double dlon_y = wrap_pi(lon_n - lon_s);
+    return 0.5 * kA * kA * std::abs(dlon_x * (q_n - q_s) - dlon_y * (q_e - q_w));
+}
+
+std::vector<double> province_areas_km2(const GeoProjection& projection,
+                                       std::uint32_t width,
+                                       std::uint32_t height,
+                                       std::span<const std::uint16_t> province_id,
+                                       std::size_t province_count) {
+    std::vector<double> km2(province_count + 1, 0.0);
+    const bool by_row = projection.area_depends_on_row_only();
+    for (std::uint32_t y = 0; y < height; ++y) {
+        const double row_km2 = by_row ? projection.pixel_area_m2(0, y) * 1e-6 : 0.0;
+        for (std::uint32_t x = 0; x < width; ++x) {
+            const std::uint16_t id = province_id[static_cast<std::size_t>(y) * width + x];
+            if (id != 0 && id <= province_count) {
+                km2[id] += by_row ? row_km2 : projection.pixel_area_m2(x, y) * 1e-6;
+            }
+        }
+    }
+    km2[0] = 0.0;
+    return km2;
 }
 
 }  // namespace pat::mapdata
