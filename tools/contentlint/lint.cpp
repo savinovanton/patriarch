@@ -14,6 +14,7 @@
 #include "pat/content/m1_economy_content.hpp"
 #include "pat/content/marriage_content.hpp"
 #include "pat/content/names_content.hpp"
+#include "pat/content/relations_content.hpp"
 #include "pat/content/religion_content.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/traits_content.hpp"
@@ -22,6 +23,7 @@
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/diplomacy_schemas.hpp"
 #include "pat/data/influence_schemas.hpp"
+#include "pat/data/relations_schemas.hpp"
 #include "pat/data/religion_schemas.hpp"
 #include "pat/loc/localizer.hpp"
 
@@ -305,6 +307,13 @@ Report lint(std::span<const data::ContentSource* const> roots,
                     for (const auto& error : influence.error())
                         findings.push_back(from_load_error(error));
                 }
+            }
+            if (const auto* table = loaded.registry.table(data::kRelationsRulesKind);
+                table && !table->empty()) {
+                const auto relations = content::build_relations_rules(loaded.registry);
+                if (!relations)
+                    for (const auto& error : relations.error())
+                        findings.push_back(from_load_error(error));
             }
             // AI definitions are optional in older/mod fixture roots; validate them when present.
             if (const auto* table = loaded.registry.table("ai_rules"); table != nullptr && !table->empty()) {

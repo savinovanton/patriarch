@@ -16,6 +16,7 @@ add_library(patriarch_data STATIC
     include/pat/data/credits_schemas.hpp
     include/pat/data/demography_schemas.hpp
     include/pat/data/influence_schemas.hpp
+    include/pat/data/relations_schemas.hpp
     include/pat/data/economy_schemas.hpp
     include/pat/data/event_schemas.hpp
     include/pat/data/graph_schemas.hpp
@@ -37,6 +38,7 @@ add_library(patriarch_data STATIC
     credits_schemas.cpp
     demography_schemas.cpp
     influence_schemas.cpp
+    relations_schemas.cpp
     economy_schemas.cpp
     event_schemas.cpp
     graph_schemas.cpp

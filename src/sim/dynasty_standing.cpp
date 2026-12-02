@@ -9,7 +9,6 @@ namespace pat::sim {
 namespace {
 
 using core::Fixed32;
-constexpr auto kUnityDrift = Fixed32::from_int(1);
 
 Fixed32 add_scale(Fixed32 current, Fixed32 delta) {
     const auto value = static_cast<std::int64_t>(current.raw()) + delta.raw();
@@ -29,7 +28,7 @@ public:
         for (std::uint32_t id = 0; id < dynasties.size(); ++id) {
             if (is_monthly_slot(id, context.date)) {
                 context.budget.spend(1);
-                const auto delta = std::clamp(kDefaultUnity - dynasties.unity[id], -kUnityDrift, kUnityDrift);
+                const auto delta = monthly_unity_drift(dynasties.unity[id]);
                 if (delta != Fixed32{}) {
                     world.add_unity(DynastyId(id), delta, kStandingReasonMonthlyDrift);
                 }
@@ -39,6 +38,11 @@ public:
 };
 
 }  // namespace
+
+Fixed32 monthly_unity_drift(Fixed32 unity) noexcept {
+    constexpr auto kUnityDrift = Fixed32::from_int(1);
+    return std::clamp(kDefaultUnity - unity, -kUnityDrift, kUnityDrift);
+}
 
 std::unique_ptr<System> make_dynasty_standing_system() {
     return std::make_unique<DynastyStandingSystem>();

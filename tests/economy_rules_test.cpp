@@ -4,6 +4,7 @@
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/influence_rules.hpp"
+#include "pat/sim/relations_rules.hpp"
 
 #include <doctest/doctest.h>
 
@@ -575,6 +576,7 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     const std::size_t count = term_code_count();
     REQUIRE(count > 50);
     namespace influence = pat::sim::influence_term;
+    namespace relations = pat::sim::relations_term;
     const auto court = pat::sim::CourtRules::defaults();
     std::vector<std::string> keys;
     for (std::size_t i = 0; i < count; ++i) {
@@ -592,6 +594,9 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
         } else if ((code >= influence::kIncome && code <= influence::kBalanceFloor) ||
                    (code >= influence::kCap && code <= influence::kCapOffices)) {
             CHECK(key == "influence.term.code_" + std::to_string(code));
+        } else if ((code >= relations::kMediationPower && code <= relations::kMediationDepth) ||
+                   (code >= relations::kUnity && code <= relations::kUnityCap)) {
+            CHECK(key == "relations.term.code_" + std::to_string(code));
         } else {
             CHECK(key.starts_with("economy."));
         }

@@ -12,6 +12,7 @@ add_library(patriarch_content STATIC
     include/pat/content/crisis_content.hpp
     include/pat/content/demography_content.hpp
     include/pat/content/influence_content.hpp
+    include/pat/content/relations_content.hpp
     include/pat/content/economy_content.hpp
     include/pat/content/event_content.hpp
     include/pat/content/graph_content.hpp
@@ -31,6 +32,7 @@ add_library(patriarch_content STATIC
     credits_content.cpp
     demography_content.cpp
     influence_content.cpp
+    relations_content.cpp
     economy_content.cpp
     event_compiler.cpp
     event_content.cpp
