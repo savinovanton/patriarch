@@ -6,8 +6,6 @@ format_version = 1
 # ---- Державы и автономии ----------------------------------------------------------------------
 
 history.polity.russia.name = "Русское царство"
-history.polity.hetmanate.name = "Гетманщина"
-history.polity.zaporozhian_host.name = "Войско Запорожское Низовое"
 history.polity.kalmyk_khanate.name = "Калмыцкое ханство"
 history.polity.sweden.name = "Шведское королевство"
 history.polity.poland_lithuania.name = "Речь Посполитая"
@@ -32,6 +30,8 @@ history.polity.japan.name = "Япония"
 
 history.unit.moskovsky_uezd.name = "Московский уезд"
 history.unit.sloboda_ukraine.name = "Слободская Украина"
+history.unit.left_bank.name = "Левобережная Гетманщина"
+history.unit.zaporozhye.name = "Запорожье"
 history.unit.kharkov_polk.name = "Харьковский полк"
 history.unit.akhtyrka_polk.name = "Ахтырский полк"
 history.unit.sumy_polk.name = "Сумской полк"

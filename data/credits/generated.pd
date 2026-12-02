@@ -59,7 +59,7 @@ credit "source_hydrosheds_v1_family" {
 
 credit "source_rusmap_org" {
     section = data
-    order = 170
+    order = 180
     source = "rusmap-org"
     name = "Historical map of Russia (rusmap.org): borders, lands 1132-1708, places with years, source registry"
     provider = "A. D. Volkov, rusmap.org"

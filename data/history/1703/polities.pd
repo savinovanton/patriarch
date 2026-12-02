@@ -1,8 +1,9 @@
 format_version = 1
 
 # Державы и автономии на дату старта (Geo-7, docs/dev/history-1703.md §4). Только исторические
-# державы 1703 года (ADR-0004 §4): «Украины» как государства нет; Левобережная Гетманщина и Войско
-# Запорожское — автономии под верховенством царя (решение по умолчанию, issue type:decision Geo-7).
+# державы 1703 года (ADR-0004 §4): «Украины» как государства нет. Левобережная Гетманщина,
+# Слобожанщина и Запорожье — обычные провинции России (решение владельца #815 C, 2026-12-02);
+# их полки — единицы деления в units.pd.
 # Соседи — неигровой фон. zone = ключ зоны в data/history/1703/zones.json (геометрия OHM).
 # Период фона: «действует на дату старта» (from = 1703.01.01); сроки существования держав — в OHM.
 
@@ -13,30 +14,7 @@ hist_polity "russia" {
     period = { from = 1547.01.16 to = 1721.10.22 }
     sources = [ ohm, delisle_1706 ]
     confidence = documented
-    note = "Русское царство (Россия до провозглашения империи). Контур OHM 2851289 + поправки Азов и Шлиссельбург (corrections.geojson)."
-}
-
-hist_polity "hetmanate" {
-    name_key = "history.polity.hetmanate.name"
-    role = autonomous
-    overlord = russia
-    period = { from = 1667.01.30 }
-    sources = [ eternal_peace_1686, zamyslovsky_1869, geo7_reconstruction ]
-    confidence = reconstructed
-    disputed = yes
-    note = "Левобережная Гетманщина (Войско Запорожское Левобережное, гетман — с 1687 г. И. С. Мазепа). В OHM на 1703 г. отдельного контура нет: земля входит в зону russia; полки — hist_unit. Отдельная зона — после оцифровки по Delisle 1706."
-}
-
-hist_polity "zaporozhian_host" {
-    name_key = "history.polity.zaporozhian_host.name"
-    role = autonomous
-    overlord = russia
-    zone = "zaporozhian-host"
-    period = { from = 1686.04.26 }
-    sources = [ ohm, eternal_peace_1686 ]
-    confidence = reconstructed
-    disputed = yes
-    note = "Войско Запорожское Низовое (Сечь). Под рукой царя по Вечному миру 1686 г., фактически самоуправление; контур OHM 2692681 приблизителен."
+    note = "Русское царство (Россия до провозглашения империи). Контур OHM 2851289 (с Левобережьем, Слобожанщиной и Запорожьем) + поправки Азов и Шлиссельбург (corrections.geojson)."
 }
 
 hist_polity "kalmyk_khanate" {

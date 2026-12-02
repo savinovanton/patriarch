@@ -156,12 +156,14 @@ TEST_CASE("history content: the shipped data of 1703 loads and its names exist")
     REQUIRE(russia != nullptr);
     CHECK(russia->role == HistPolityRole::Playable);
     CHECK(russia->zone == "russia");
-    // The Hetmanate is an autonomy of Russia in 1703, not a state of its own (ADR-0004 section 4).
-    const content::HistPolity* hetmanate = a.polity("hetmanate");
-    REQUIRE(hetmanate != nullptr);
-    CHECK(hetmanate->role == HistPolityRole::Autonomous);
-    CHECK(hetmanate->overlord == "russia");
-    CHECK(std::ranges::count(a.units, a.polity("hetmanate")->id, &content::HistUnit::polity) == 10);
+    // Owner decision #815 C: the Left-bank Hetmanate, Sloboda Ukraine and Zaporozhye are ordinary
+    // provinces of Russia (no polity of their own, no 'Ukraine' state in 1703); polks stay units.
+    CHECK(a.polity("hetmanate") == nullptr);
+    CHECK(a.polity("zaporozhian_host") == nullptr);
+    CHECK(std::ranges::count(a.units, std::string("left_bank"), &content::HistUnit::parent) == 10);
+    for (const content::HistUnit& u : a.units) {
+        CHECK(u.polity == "russia");
+    }
     CHECK_FALSE(a.disputed().empty());
 
     loc::LocLoadResult loaded = loc::load_localization(dir);

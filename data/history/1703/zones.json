@@ -1,7 +1,7 @@
 {
   "format": "patriarch-history-zones-recipe",
   "format_version": 1,
-  "about": "Zones of the start date for mapgen --zones (Geo-7, docs/dev/history-1703.md section 6). OpenHistoricalMap relations (CC0) valid on the date, burnt in this order (a later zone wins where polygons overlap: vassals after suzerains, Russia and its autonomous lands last), then the own corrections of corrections.geojson. Zones with seed_prefix get provinces from dated towns; other zones are background (one province per piece of land). polity is the hist_polity of data/history/1703/polities.pd.",
+  "about": "Zones of the start date for mapgen --zones (Geo-7, docs/dev/history-1703.md section 6). OpenHistoricalMap relations (CC0) valid on the date, burnt in this order (a later zone wins where polygons overlap: vassals after suzerains, Russia last), then the own corrections of corrections.geojson. Zones with seed_prefix get provinces from dated towns; other zones are background (one province per piece of land). polity is the hist_polity of data/history/1703/polities.pd.",
   "date": "1703-01-12",
   "date_note": "1703-01-01 in the Julian calendar of the game; OpenHistoricalMap dates are Gregorian.",
   "corrections": "corrections.geojson",
@@ -23,7 +23,6 @@
     {"key": "bukhara", "polity": "bukhara", "relation": 2851362, "version": 10, "color": "#a8936d"},
     {"key": "joseon", "polity": "joseon", "relation": 2694486, "version": 47, "color": "#6fa3a0"},
     {"key": "japan", "polity": "japan", "relation": 2889893, "version": 12, "color": "#c06a6a"},
-    {"key": "russia", "polity": "russia", "relation": 2851289, "version": 48, "color": "#4e7d3a", "seed_prefix": "ru"},
-    {"key": "zaporozhian-host", "polity": "zaporozhian_host", "relation": 2692681, "version": 15, "color": "#86a83e", "seed_prefix": "zp"}
+    {"key": "russia", "polity": "russia", "relation": 2851289, "version": 48, "color": "#4e7d3a", "seed_prefix": "ru"}
   ]
 }

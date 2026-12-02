@@ -112,7 +112,7 @@ class RecipeTest(unittest.TestCase):
         self.assertEqual(history.check_polity_links(data, texts), [])
         recipe = history.load_recipe()
         self.assertEqual(recipe.date, (1703, 1, 12))
-        self.assertEqual(recipe.zones[-1].key, "zaporozhian-host")  # autonomies are burnt last
+        self.assertEqual(recipe.zones[-1].key, "russia")  # burnt last (#815 C: no zones of its own lands)
 
     def test_query_files_of_the_recipe(self):
         recipe = history.load_recipe()

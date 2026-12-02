@@ -1,7 +1,8 @@
 format_version = 1
 
 # Административные единицы на дату старта (Geo-7, docs/dev/history-1703.md §3). Пилот модели:
-# Московский уезд, полки Левобережной Гетманщины и Слободской Украины. Губернии 1708 года здесь
+# Московский уезд, полки Левобережной Гетманщины и Слободской Украины, Запорожье. По решению
+# владельца #815 C всё это — обычные провинции России; полки и края — единицы деления. Губернии 1708 года здесь
 # НЕ используются (ADR-0004 §1). provinces / seat — ключи провинций карты v0 (центры — поселения
 # OpenHistoricalMap, `mapgen --zones`); пока у полков нет своих контуров, ключи покрывают только
 # провинции с центром в полковом или сотенном городе. Состав полков — [проверить] по Delisle 1706 и
@@ -89,22 +90,34 @@ hist_unit "ostrogozhsk_polk" {
 
 # ---- Левобережная Гетманщина: десять полков -----------------------------------------------------
 
+hist_unit "left_bank" {
+    name_key = "history.unit.left_bank.name"
+    level = land
+    polity = russia
+    period = { from = 1667.01.30 }
+    sources = [ eternal_peace_1686, zamyslovsky_1869, geo7_reconstruction ]
+    confidence = reconstructed
+    note = "Левобережная Гетманщина: край России из десяти полков (решение #815 C — без отдельной державы и автономии). Контур — после оцифровки по Delisle 1706."
+}
+
 hist_unit "kiev_polk" {
     name_key = "history.unit.kiev_polk.name"
     level = polk
-    polity = hetmanate
+    polity = russia
+    parent = left_bank
     seat = "ru-kiev"
     provinces = [ "ru-kiev", "ru-kozelets" ]
     period = { from = 1703.01.01 }
     sources = [ eternal_peace_1686, zamyslovsky_1869, ohm ]
     confidence = reconstructed
-    note = "Киев с округой за Россией по Вечному миру 1686 г.; полк на левом берегу. Провинции v0 лежат в зоне russia: своей зоны у Гетманщины пока нет."
+    note = "Киев с округой за Россией по Вечному миру 1686 г.; полк на левом берегу. Провинции v0 — в зоне russia, как и весь край (#815 C)."
 }
 
 hist_unit "chernigov_polk" {
     name_key = "history.unit.chernigov_polk.name"
     level = polk
-    polity = hetmanate
+    polity = russia
+    parent = left_bank
     period = { from = 1703.01.01 }
     sources = [ zamyslovsky_1869, geo7_reconstruction ]
     confidence = reconstructed
@@ -113,7 +126,8 @@ hist_unit "chernigov_polk" {
 hist_unit "starodub_polk" {
     name_key = "history.unit.starodub_polk.name"
     level = polk
-    polity = hetmanate
+    polity = russia
+    parent = left_bank
     period = { from = 1703.01.01 }
     sources = [ zamyslovsky_1869, geo7_reconstruction ]
     confidence = reconstructed
@@ -122,7 +136,8 @@ hist_unit "starodub_polk" {
 hist_unit "nezhin_polk" {
     name_key = "history.unit.nezhin_polk.name"
     level = polk
-    polity = hetmanate
+    polity = russia
+    parent = left_bank
     period = { from = 1703.01.01 }
     sources = [ zamyslovsky_1869, geo7_reconstruction ]
     confidence = reconstructed
@@ -131,7 +146,8 @@ hist_unit "nezhin_polk" {
 hist_unit "pereyaslav_polk" {
     name_key = "history.unit.pereyaslav_polk.name"
     level = polk
-    polity = hetmanate
+    polity = russia
+    parent = left_bank
     period = { from = 1703.01.01 }
     sources = [ zamyslovsky_1869, geo7_reconstruction ]
     confidence = reconstructed
@@ -140,7 +156,8 @@ hist_unit "pereyaslav_polk" {
 hist_unit "priluki_polk" {
     name_key = "history.unit.priluki_polk.name"
     level = polk
-    polity = hetmanate
+    polity = russia
+    parent = left_bank
     period = { from = 1703.01.01 }
     sources = [ zamyslovsky_1869, geo7_reconstruction ]
     confidence = reconstructed
@@ -149,7 +166,8 @@ hist_unit "priluki_polk" {
 hist_unit "lubny_polk" {
     name_key = "history.unit.lubny_polk.name"
     level = polk
-    polity = hetmanate
+    polity = russia
+    parent = left_bank
     period = { from = 1703.01.01 }
     sources = [ zamyslovsky_1869, geo7_reconstruction ]
     confidence = reconstructed
@@ -158,7 +176,8 @@ hist_unit "lubny_polk" {
 hist_unit "gadyach_polk" {
     name_key = "history.unit.gadyach_polk.name"
     level = polk
-    polity = hetmanate
+    polity = russia
+    parent = left_bank
     period = { from = 1703.01.01 }
     sources = [ zamyslovsky_1869, geo7_reconstruction ]
     confidence = reconstructed
@@ -167,7 +186,8 @@ hist_unit "gadyach_polk" {
 hist_unit "mirgorod_polk" {
     name_key = "history.unit.mirgorod_polk.name"
     level = polk
-    polity = hetmanate
+    polity = russia
+    parent = left_bank
     period = { from = 1703.01.01 }
     sources = [ zamyslovsky_1869, geo7_reconstruction ]
     confidence = reconstructed
@@ -176,12 +196,26 @@ hist_unit "mirgorod_polk" {
 hist_unit "poltava_polk" {
     name_key = "history.unit.poltava_polk.name"
     level = polk
-    polity = hetmanate
+    polity = russia
+    parent = left_bank
     seat = "ru-poltava"
     provinces = [ "ru-poltava" ]
     period = { from = 1703.01.01 }
     sources = [ zamyslovsky_1869, ohm ]
     confidence = reconstructed
     disputed = yes
-    note = "Южные сотни полка граничат с землями Войска Запорожского Низового; граница условна."
+    note = "Южные сотни полка граничат с Запорожьем; граница условна."
+}
+
+# ---- Запорожье --------------------------------------------------------------------------------
+
+hist_unit "zaporozhye" {
+    name_key = "history.unit.zaporozhye.name"
+    level = land
+    polity = russia
+    period = { from = 1686.04.26 }
+    sources = [ ohm, eternal_peace_1686 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Войско Запорожское Низовое (Сечь): под рукой царя по Вечному миру 1686 г.; по решению #815 C — обычные провинции России. Контур OHM 2692681 приблизителен и служит только сверке."
 }
