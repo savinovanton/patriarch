@@ -919,6 +919,7 @@ public:
     /// With economy enabled, the holder must already be the province administrator.
     bool set_family_land_grant(const family::LandGrant& row);
     bool clear_family_land_grant(ProvinceId province);
+    void revoke_family_land_grants(CharacterId holder);
     bool set_family_godparent_cursor(std::uint32_t cursor);
     [[nodiscard]] const family::Negotiation* find_family_negotiation(family::NegotiationId id) const;
     [[nodiscard]] const family::Betrothal* find_family_betrothal(family::BetrothalId id) const;

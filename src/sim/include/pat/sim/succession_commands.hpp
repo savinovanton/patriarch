@@ -37,13 +37,15 @@ enum class SuccessionDenial : std::uint16_t {
     NotAlive = 29,
     DynastyModeRequired = 30,
     MoneyPostingBlocked = 31,
+    AlreadyLandHolder = 32,
 };
 using SuccessionDenials = std::vector<SuccessionDenial>;
-using SuccessionCommand = std::variant<cmd::SetHeir, cmd::ChangeSuccessionLaw, cmd::Disown>;
+using SuccessionCommand = std::variant<cmd::SetHeir, cmd::ChangeSuccessionLaw, cmd::Disown, cmd::GrantLand>;
 
 inline constexpr StandingReason kStandingReasonLawReform = 201;
 inline constexpr StandingReason kStandingReasonDisown = 202;
 inline constexpr StandingReason kStandingReasonAppointmentSkip = 207;
+inline constexpr StandingReason kStandingReasonUnequalPartition = 209;
 inline constexpr OpinionReason kOpinionReasonLawReformLoser = 201;
 inline constexpr OpinionReason kOpinionReasonDisowned = 202;
 
@@ -104,6 +106,31 @@ void apply_succession_command(World& world,
                               const SuccessionRules& rules,
                               DynastyId actor,
                               const cmd::Disown& command);
+void apply_succession_command(World& world,
+                              const SuccessionRules& rules,
+                              DynastyId actor,
+                              const cmd::GrantLand& command);
+
+/// Called while the predecessor still holds office, since death releases their administrators.
+[[nodiscard]] std::vector<ProvinceId>
+inheritable_estate(const World& world, DynastyId dynasty, CharacterId predecessor);
+
+/// The remaining estate of a disputed succession is the current property without grants.
+[[nodiscard]] std::optional<cmd::PartitionEstate> plan_estate_partition(const World& world,
+                                                                        const SuccessionRules& rules,
+                                                                        DynastyId dynasty,
+                                                                        CharacterId predecessor,
+                                                                        std::span<const ProvinceId> land);
+
+[[nodiscard]] core::Result<void, CommandError> validate_estate_partition(const World& world,
+                                                                         const SuccessionRules& rules,
+                                                                         const cmd::PartitionEstate& command);
+void apply_estate_partition(World& world, const SuccessionRules& rules, const cmd::PartitionEstate& command);
+
+/// The holder's attributed share of the last settled month, still part of the owning house's treasury.
+[[nodiscard]] economy::Kopecks
+land_grant_income_share(const World& world, const SuccessionRules& rules, ProvinceId province);
+
 [[nodiscard]] std::string_view succession_denial_key(SuccessionDenial denial) noexcept;
 
 }  // namespace pat::sim

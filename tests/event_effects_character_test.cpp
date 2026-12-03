@@ -349,8 +349,7 @@ TEST_CASE("character effects: the table of section 8.3 is registered with stable
         {2023, "dismiss_regent"},
         {2024, "resolve_succession_dispute"},
     };
-    const std::set<std::string_view> stubs{
-        "grant_land", "assign_regent", "dismiss_regent", "resolve_succession_dispute"};
+    const std::set<std::string_view> stubs{"assign_regent", "dismiss_regent", "resolve_succession_dispute"};
     std::size_t registered = 0;
     for (const CatalogEntry& e : c.entries()) {
         if (e.space != NameSpace::Effect) {
@@ -668,14 +667,19 @@ TEST_CASE("character effects: the E8 stubs issue nothing and say so") {
         CHECK(
             std::ranges::all_of(t.preview_status, [](EffectStatus st) { return st == EffectStatus::Stub; }));
     }
-    // grant_land needs a province scope, which a character event cannot reach without a list: directly
+    CHECK(std::string_view(effect_status_name(EffectStatus::Stub)) == "stub");
+}
+
+TEST_CASE("character effects: grant_land issues the house command") {
+    Scenario s;
+    const ProvinceId province(0);
     std::vector<Command> out;
-    const std::vector<Word> land{ch(s.son).word(), Scope::make(ScopeKind::Province, 0).word()};
+    const std::vector<Word> land{ch(s.son).word(), Scope::make(ScopeKind::Province, province.value()).word()};
     CHECK(effect_commands(
               s.env(), kEffGrantLand, Scope::make(ScopeKind::Dynasty, s.house_a.value()), land, out) ==
-          EffectStatus::Stub);
-    CHECK(out.empty());
-    CHECK(std::string_view(effect_status_name(EffectStatus::Stub)) == "stub");
+          EffectStatus::Issued);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front() == Command{s.house_a, cmd::GrantLand{province, s.son}});
 }
 
 TEST_CASE("character effects: wrong scopes and arguments are reported, not issued") {

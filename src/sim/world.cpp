@@ -308,6 +308,9 @@ void World::set_province_owner(ProvinceId province, DynastyId owner) {
     if (current.valid()) {
         owned_provinces_[current.index()].insert(province);
     }
+    if (current != previous) {
+        clear_family_land_grant(province);
+    }
     if (economy_.meta.present != 0) {
         // owner_kind == Dynasty <=> there is an owner (economy-model E-S2)
         std::uint8_t& kind = economy_.provinces.owner_kind[province.index()];
@@ -836,6 +839,7 @@ void World::set_character_dynasty(CharacterId id, DynastyId dynasty) {
     if (current != destination) {
         cancel_family_negotiations(id, 83);  // MarriageDenial::HouseChanged (E8-T09).
         erase_feud_pairs_of(id);             // R-3: a feud lives inside one house (E7-T26)
+        revoke_family_land_grants(id);
     }
     if (current.valid()) {
         member_remove(current, id);

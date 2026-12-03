@@ -216,6 +216,16 @@ struct Validator {
     Result<void, CommandError> operator()(const cmd::Disown& c) const {
         return validate_succession_command(world, succession_or_default(succession), actor, c);
     }
+    Result<void, CommandError> operator()(const cmd::GrantLand& c) const {
+        return validate_succession_command(world, succession_or_default(succession), actor, c);
+    }
+    Result<void, CommandError> operator()(const cmd::PartitionEstate& c) const {
+        if (actor.valid())
+            return reject(Rejection::NotAuthorized, "succession step is system only");
+        if (succession == nullptr)
+            return reject(Rejection::InvalidState, "the world has no configured succession rules");
+        return validate_estate_partition(world, *succession, c);
+    }
     Result<void, CommandError> operator()(const cmd::Tonsure& c) const {
         return validate_tonsure(world, actor, c);
     }
@@ -1150,6 +1160,12 @@ struct Applier {
     void operator()(const cmd::Disown& c) const {
         apply_succession_command(world, succession_or_default(succession), actor, c);
     }
+    void operator()(const cmd::GrantLand& c) const {
+        apply_succession_command(world, succession_or_default(succession), actor, c);
+    }
+    void operator()(const cmd::PartitionEstate& c) const {
+        apply_estate_partition(world, succession_or_default(succession), c);
+    }
     void operator()(const cmd::Tonsure& c) const {
         apply_tonsure(world, rules_or_default(marriage), actor, c);
     }
@@ -1537,6 +1553,14 @@ struct CommandTag<cmd::Disown> {
     static constexpr CommandType value = CommandType::Disown;
 };
 template <>
+struct CommandTag<cmd::GrantLand> {
+    static constexpr CommandType value = CommandType::GrantLand;
+};
+template <>
+struct CommandTag<cmd::PartitionEstate> {
+    static constexpr CommandType value = CommandType::PartitionEstate;
+};
+template <>
 struct CommandTag<cmd::Tonsure> {
     static constexpr CommandType value = CommandType::Tonsure;
 };
@@ -1740,6 +1764,10 @@ std::string_view to_string(CommandType type) noexcept {
             return "RegencyCheck";
         case CommandType::Disown:
             return "Disown";
+        case CommandType::GrantLand:
+            return "GrantLand";
+        case CommandType::PartitionEstate:
+            return "PartitionEstate";
         case CommandType::Tonsure:
             return "Tonsure";
         case CommandType::Wed:
@@ -1910,6 +1938,7 @@ ApplyStats process_commands(World& world,
                                     std::holds_alternative<cmd::SetServantMarket>(command.payload);
         const bool internal_step =
             std::holds_alternative<cmd::Succeed>(command.payload) ||
+            std::holds_alternative<cmd::PartitionEstate>(command.payload) ||
             std::holds_alternative<cmd::OpenSuccessionDispute>(command.payload) ||
             std::holds_alternative<cmd::ResolveSuccessionDispute>(command.payload) ||
             std::holds_alternative<cmd::AssignRegent>(command.payload) ||
@@ -1930,6 +1959,8 @@ ApplyStats process_commands(World& world,
         entry.command = command;
         DynastyId next_regency;
         CharacterId excluded;
+        CharacterId partition_predecessor;
+        bool disputed_partition = false;
         if (verdict.has_value()) {
             if (dismissal != nullptr) {
                 const auto& row = *world.family_regency(dismissal->dynasty);
@@ -1947,11 +1978,19 @@ ApplyStats process_commands(World& world,
             } else if (content.succession != nullptr) {
                 if (const auto* accession = std::get_if<cmd::Succeed>(&command.payload)) {
                     next_regency = accession->dynasty;
+                    if (world.dynasties().succession_law[next_regency.index()] == SuccessionLaw::Partition) {
+                        partition_predecessor = succession_predecessor(world, next_regency);
+                    }
                 } else if (const auto* opening = std::get_if<cmd::OpenSuccessionDispute>(&command.payload)) {
                     next_regency = opening->dynasty;
                 } else if (const auto* resolution =
                                std::get_if<cmd::ResolveSuccessionDispute>(&command.payload)) {
                     next_regency = resolution->dynasty;
+                    if (resolution->winner.valid() &&
+                        world.dynasties().succession_law[next_regency.index()] == SuccessionLaw::Partition) {
+                        partition_predecessor = world.family_dispute(next_regency)->predecessor;
+                        disputed_partition = true;
+                    }
                     if (const auto* row = world.family_regency(next_regency)) {
                         internal({{},
                                   cmd::DismissRegent{
@@ -1965,12 +2004,17 @@ ApplyStats process_commands(World& world,
                 if (const auto* death = std::get_if<cmd::Die>(&command.payload)) {
                     const DynastyId dynasty = world.characters().dynasty[death->character.index()];
                     if (dynasty.valid() && world.dynasties().head[dynasty.index()] == death->character) {
+                        DepartedHead departure{dynasty, death->character, {}};
+                        if (content.succession != nullptr &&
+                            world.dynasties().succession_law[dynasty.index()] == SuccessionLaw::Partition) {
+                            departure.partition_estate = inheritable_estate(world, dynasty, death->character);
+                        }
                         const auto position =
                             std::ranges::lower_bound(*departed_heads, dynasty, {}, &DepartedHead::dynasty);
                         if (position != departed_heads->end() && position->dynasty == dynasty) {
-                            position->predecessor = death->character;
+                            *position = std::move(departure);
                         } else {
-                            departed_heads->insert(position, {dynasty, death->character});
+                            departed_heads->insert(position, std::move(departure));
                         }
                     }
                 }
@@ -1982,6 +2026,32 @@ ApplyStats process_commands(World& world,
             ++stats.rejected;
         }
         log.append(entry);
+        if (partition_predecessor.valid() && world.economy_present()) {
+            std::vector<ProvinceId> direct_estate;
+            auto estate = world.provinces_of(next_regency);
+            if (!disputed_partition) {
+                const DepartedHead* departure = nullptr;
+                if (departed_heads != nullptr) {
+                    const auto position =
+                        std::ranges::lower_bound(*departed_heads, next_regency, {}, &DepartedHead::dynasty);
+                    if (position != departed_heads->end() && position->dynasty == next_regency &&
+                        position->predecessor == partition_predecessor) {
+                        departure = &*position;
+                    }
+                }
+                direct_estate = departure != nullptr
+                                    ? departure->partition_estate
+                                    : inheritable_estate(world, next_regency, partition_predecessor);
+                const auto& administrators = world.economy().provinces.administrator;
+                std::erase_if(direct_estate,
+                              [&](ProvinceId province) { return administrators[province.index()].valid(); });
+                estate = direct_estate;
+            }
+            if (auto partition = plan_estate_partition(
+                    world, *content.succession, next_regency, partition_predecessor, estate)) {
+                internal({{}, std::move(*partition)});
+            }
+        }
         if (next_regency.valid()) {
             if (const auto appointment =
                     choose_regent(world, succession_or_default(content.succession), next_regency, excluded)) {

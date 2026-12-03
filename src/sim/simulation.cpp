@@ -185,7 +185,9 @@ const TickReport& Simulation::tick() {
     }
 
     // Resolve against the final membership, after deaths and explicit appointments in both batches.
-    for (const auto& [dynasty, predecessor] : departed_heads) {
+    for (const auto& departure : departed_heads) {
+        const auto dynasty = departure.dynasty;
+        const auto predecessor = departure.predecessor;
         if (world_.dynasties().head[dynasty.index()].valid() || world_.family_dispute(dynasty) != nullptr) {
             continue;
         }
@@ -193,7 +195,7 @@ const TickReport& Simulation::tick() {
             const auto command = succession_step(
                 world_, dynasty, config_.succession_policy->resolve(world_, dynasty, predecessor));
             if (command) {
-                apply_internal({&*command, 1});
+                apply_internal({&*command, 1}, vacancies);
             }
             continue;
         }
