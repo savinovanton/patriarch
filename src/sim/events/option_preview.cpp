@@ -2,6 +2,7 @@
 
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/realm_effects.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/world.hpp"
 
 #include <array>
@@ -238,7 +239,7 @@ OptionPreview preview_option(const TriggerEnv& env,
     } else if (def.mtth_days > 0) {
         const Meta& meta = env.world->event_state().meta;
         const auto recipient = recipient_of(*env.world, scope);
-        const auto frequency = set.settings.frequency_applies_to_all || is_player(meta, recipient)
+        const auto frequency = set.settings.frequency_applies_to_all || game::is_player(*env.world, recipient)
                                    ? meta.frequency_permille
                                    : kDefaultFrequencyPermille;
         std::array<bool, kPulseKindCount> seen{};

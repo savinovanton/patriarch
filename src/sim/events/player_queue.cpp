@@ -9,6 +9,7 @@
 #include "pat/sim/events/effects.hpp"
 #include "pat/sim/events/option_preview.hpp"
 #include "pat/sim/events/world_host.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -119,7 +120,7 @@ std::vector<JournalEntry>
 player_journal(const World& world, DynastyId recipient, const JournalFilter& filter) {
     const State& state = world.event_state();
     std::vector<JournalEntry> rows;
-    if (!is_player(state.meta, recipient)) {
+    if (!game::is_player(world, recipient)) {
         return rows;
     }
     for (const JournalEntry& row : state.journal) {
@@ -138,11 +139,11 @@ bool autopause_pending(const World& world) noexcept {
                                [&](const Instance& row) {
                                    return row.state == InstanceState::Pending &&
                                           (row.flags & kInstanceAutopause) != 0 &&
-                                          is_player(state.meta, row.recipient);
+                                          game::is_player(world, row.recipient);
                                }) ||
            std::ranges::any_of(state.journal, [&](const JournalEntry& row) {
                return row.urgency == urgency_code(Urgency::Critical) && row.kind != JournalKind::Rumor &&
-                      !row.read() && is_player(state.meta, row.recipient);
+                      !row.read() && game::is_player(world, row.recipient);
            });
 }
 
@@ -398,18 +399,17 @@ void Dispatcher::route(World& world, const EventDef& def, const Launch& launch) 
         resolve(world, def, resolution);  // nothing to choose: `after` and the history
         return;
     }
-    const Meta& meta = world.event_state().meta;
-    // the recipients (section 10.3): the house of the scope; for the realm, every player
+    // the recipients (section 10.3): the house of the scope; for the realm, the player (GameSetup, E30-T03)
     std::array<DynastyId, kMaxPlayers> players{};
     std::size_t count = 0;
     DynastyId house;
     if (launch.scope.kind == ScopeKind::Realm) {
-        for (std::size_t i = 0; i < meta.player_count && i < meta.players.size(); ++i) {
-            players[count++] = meta.players[i];
+        if (const DynastyId player = game::player_dynasty(world); player.valid()) {
+            players[count++] = player;
         }
     } else {
         house = recipient_of(world, launch.scope);
-        if (house.valid() && is_player(meta, house)) {
+        if (house.valid() && game::is_player(world, house)) {
             players[count++] = house;
         }
     }

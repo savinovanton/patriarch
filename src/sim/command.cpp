@@ -11,6 +11,7 @@
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/unrest.hpp"
 #include "pat/sim/events/event_set.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_godparents.hpp"
 #include "pat/sim/marriage_negotiations.hpp"
@@ -1038,7 +1039,7 @@ struct Validator {
     }
     Result<void, CommandError> operator()(const cmd::AcknowledgeJournal& c) const {
         const events::Meta& meta = world.event_state().meta;
-        if (!events::is_player(meta, actor)) {
+        if (!game::is_player(world, actor)) {
             return reject(Rejection::NotAuthorized,
                           "only the receiving player may acknowledge notifications");
         }
@@ -1056,31 +1057,17 @@ struct Validator {
                 events->frequency_choices.end()) {
             return reject(Rejection::InvalidArgument, "the frequency is not one of the choices");
         }
-        if (c.anchors_enabled > 1 || c.player_count > events::kMaxPlayers) {
-            return reject(Rejection::InvalidArgument, "anchors must be 0 or 1, at most four players");
+        if (c.anchors_enabled > 1) {
+            return reject(Rejection::InvalidArgument, "anchors must be 0 or 1");
         }
-        for (std::size_t i = 0; i < c.players.size(); ++i) {
-            if (i >= c.player_count) {
-                if (c.players[i].valid()) {
-                    return reject(Rejection::InvalidArgument, "a player past the count");
-                }
-                continue;
-            }
-            if (!world.exists(c.players[i])) {
-                return reject(Rejection::UnknownEntity, "unknown house of a player");
-            }
-            for (std::size_t j = 0; j < i; ++j) {
-                if (c.players[j] == c.players[i]) {
-                    return reject(Rejection::InvalidArgument, "a house is a player twice");
-                }
-            }
+        if (c.player_count != 0 || std::ranges::any_of(c.players, [](DynastyId d) { return d.valid(); })) {
+            // E30-T03 (game-start-model.md section 6.5): GameSetup names the player, the list stays empty.
+            constexpr auto code = static_cast<std::uint16_t>(game::GameDenial::PlayerListMoved);
+            return Result<void, CommandError>::err(
+                {Rejection::InvalidArgument, "the players are set by GameSetup", code});
         }
-        if (actor.valid()) {
-            const events::Meta& meta = world.event_state().meta;
-            if (!events::is_player(meta, actor) || c.player_count != meta.player_count ||
-                c.players != meta.players) {
-                return reject(Rejection::NotAuthorized, "only the system may change the players");
-            }
+        if (actor.valid() && !game::is_player(world, actor)) {
+            return reject(Rejection::NotAuthorized, "only the system or the player may change the settings");
         }
         return accept();
     }

@@ -27,3 +27,13 @@ out/win-msvc/tools/stressgen/Debug/stressgen.exe --profile year1 --seed 7 --prov
 ```powershell
 out/win-msvc/tools/Debug/simcli.exe --scenario m1 --seed 7 --days 365 --save m1_seed7_day365.psv --hash-only
 ```
+
+## Схема 16
+
+`16/m1_seed7_day365.psv` записана через `tools/make_save_fixture` с писателем и сценарием `m1` из `98a930b950b9197aea118ec9f29f342ae9d31f80`. Исходный `WorldHash::total` — `78e46c0cfc066e9e`. SHA-256 файла — `3967818cce56dcaf6339d2394b4ac972cd67996d64c718b41b0fae742fedc2f5`. Эквивалентная команда на исходном checkout после сборки `simcli` в Debug:
+
+```powershell
+out/win-msvc/tools/Debug/simcli.exe --scenario m1 --seed 7 --days 365 --save m1_seed7_day365.psv --hash-only
+```
+
+Миграцию списка игроков E11 в `GameSetup` (16 → 17) проверяет `dynasty_v16_players.psv` ([генератор и исходные хеши](generate_dynasty_v16_players.md)).

@@ -7,6 +7,7 @@
 #include "pat/core/hash_stream.hpp"
 #include "pat/core/utf8.hpp"
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/game/query.hpp"
 
 #include <algorithm>
 #include <array>
@@ -61,6 +62,7 @@ enum SummaryKey : std::uint16_t {
     kKeyIronman = 19,
     kKeyPreview = 20,
     kKeyEventsHash = 21,
+    kKeyGameStatus = 29,
 };
 
 constexpr std::size_t kMaxShortText = 64;
@@ -194,15 +196,18 @@ std::vector<std::uint8_t> encode_summary(const SaveSummary& in) {
     if (in.ironman != 0) {
         put_with(out, kKeyIronman, [&](core::ByteWriter& w) { w.u8(in.ironman); });
     }
-    // The preview is dropped if it does not fit (room is kept for the hash that follows it): it must
-    // never make the file unreadable. Keys ascend, so key 21 comes after the preview.
-    constexpr std::size_t kEventsHashField = 4 + 8;
+    // The preview is dropped if it does not fit (room is kept for the fields that follow it): it must
+    // never make the file unreadable. Keys ascend, so keys 21 and 29 come after the preview.
+    constexpr std::size_t kTrailingFields = (4 + 8) + (4 + 1);
     if (!in.preview.empty() && in.preview.size() <= 0xFFFFU &&
-        out.size() + 4 + in.preview.size() + kEventsHashField <= kMaxSaveSummary) {
+        out.size() + 4 + in.preview.size() + kTrailingFields <= kMaxSaveSummary) {
         put_field(out, kKeyPreview, in.preview);
     }
     if (in.events_hash != 0) {
         put_with(out, kKeyEventsHash, [&](core::ByteWriter& w) { w.u64(in.events_hash); });
+    }
+    if (in.game_status != 0 && in.game_status <= game::kLastGameStatus) {
+        put_with(out, kKeyGameStatus, [&](core::ByteWriter& w) { w.u8(in.game_status); });
     }
     return out.take();
 }
@@ -329,6 +334,11 @@ core::Result<SaveSummary, Error> decode_summary(std::span<const std::uint8_t> by
             case kKeyEventsHash:
                 ok = length == 8;
                 out.events_hash = v.u64();
+                break;
+            case kKeyGameStatus:
+                ok = length == 1;
+                out.game_status = v.u8();
+                ok = ok && out.game_status >= 1 && out.game_status <= game::kLastGameStatus;
                 break;
             case kKeyPreview:
                 out.preview.assign(value.begin(), value.end());
@@ -467,6 +477,14 @@ SaveSummary summary_from_world(const World& world) {
     s.tick = world.calendar().tick_count();
     s.world_hash = world.compute_hash().total;
     s.events_hash = world.event_state().meta.events_hash;
+    if (game::has_game(world)) {  // E30-T03: who plays and what for (game-start-model.md section 16.3)
+        s.player_dynasty = game::player_dynasty(world).value();
+        s.game_status = static_cast<std::uint8_t>(game::game_status(world));
+        if (const game::GoalRow* goal = game::goal(world, game::kPrimarySlot); goal != nullptr) {
+            s.goal_key = std::string(game::goal_key(goal->goal));
+            s.goal_progress_ppm = goal->progress_ppm;
+        }
+    }
     return s;
 }
 
@@ -579,7 +597,9 @@ core::Result<SaveData, Error> deserialize_save(std::span<const std::uint8_t> byt
     const std::vector<std::uint8_t> payload = std::move(migrated).value();
 
     core::ByteReader in(payload);
-    auto world = World::load_state(in);
+    // The scenario of the summary names the GameSetup that the migration 16 -> 17 may create.
+    auto world = World::load_state(
+        in, c.info.summary ? std::string_view(c.info.summary->scenario) : std::string_view{});
     if (!world.has_value()) {
         return R::err(world.error());
     }

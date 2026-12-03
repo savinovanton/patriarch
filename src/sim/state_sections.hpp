@@ -14,11 +14,12 @@
 // the readers share. Internal to src/sim: the layout itself is documented at the top of world_io.cpp
 // (sections 1..7), world_family_io.cpp (sections 16..23), world_economy_io.cpp (sections 32..40),
 // world_events_io.cpp (sections 48..57), world_court_io.cpp (sections 10 and 64..71), world_feud_io.cpp
-// (section 8) and world_crisis_io.cpp (sections 72..78).
+// (section 8), world_crisis_io.cpp (sections 72..78) and world_game_io.cpp (sections 84..87).
 //
 // Ids are stable forever and are only ever added. Blocks: 1..15 E7 (8: feuds, E7-T26; 10: influence,
 // E10-T03), 16..31 E8 (E8 uses 16..23), 32..47 E9, 48..63 E11 (event tables, 48..57 used by E11-T03), 64..71
-// E10 (court), 72..83 E12 (throne crisis; 72..78 used by E12-T03).
+// E10 (court), 72..83 E12 (throne crisis; 72..78 used by E12-T03), 84..91 E30 (the game; 84..87 used by
+// E30-T03).
 
 namespace pat::sim::detail {
 
@@ -87,6 +88,12 @@ inline constexpr std::uint16_t kSectionDenunciations = 76;
 inline constexpr std::uint16_t kSectionStances = 77;
 inline constexpr std::uint16_t kSectionCoupLog = 78;  ///< the ring of coup outcomes
 
+// ---- E30-T03: the game (schema >= 17). Written only with a game; empty tables are omitted. ----
+inline constexpr std::uint16_t kSectionGameSetup = 84;
+inline constexpr std::uint16_t kSectionGoals = 85;
+inline constexpr std::uint16_t kSectionKeyDecisions = 86;
+inline constexpr std::uint16_t kSectionScoreHistory = 87;
+
 /// A part of the hash that has content is never 0 (0 means "absent" and stays out of `total`).
 [[nodiscard]] constexpr std::uint64_t nonzero(std::uint64_t hash) noexcept {
     return hash == 0 ? 1 : hash;
@@ -120,7 +127,7 @@ inline Date read_date(core::ByteReader& in) {
 /// the rest of the section can hold (`min_row_bytes` per row) before any memory is reserved, and the keys
 /// of `projection` must strictly ascend. `read_row(in, row)` fills one row and returns false when the row is
 /// malformed. Shared by the sections of the family (E8-T03), the events (E11-T03), the court (E10-T03) and
-/// the feuds (E7-T26) and the throne crisis (E12-T03).
+/// the feuds (E7-T26), the throne crisis (E12-T03) and the game (E30-T03).
 template <class Rows, class Projection, class ReadRow>
 bool read_ordered_rows(core::ByteReader& in,
                        Rows& rows,

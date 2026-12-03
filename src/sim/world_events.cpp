@@ -175,20 +175,11 @@ bool World::set_event_meta(const events::Meta& meta) {
     const events::Meta& old = events_.meta;
     bool ok = meta.started <= 1 && meta.anchors_enabled <= 1 && meta.frequency_permille >= 1 &&
               meta.frequency_permille <= events::kMaxFrequencyPermille && meta.modal_month >= 0 &&
-              meta.modal_count <= events::kMaxModalCount && meta.player_count <= events::kMaxPlayers &&
+              meta.modal_count <= events::kMaxModalCount && events::player_list_empty(meta) &&
               meta.next_instance_id >= old.next_instance_id && meta.next_timer_seq >= old.next_timer_seq &&
               meta.next_journal_seq >= old.next_journal_seq &&
               meta.next_history_seq >= old.next_history_seq &&
               meta.incident_cursor <= economy_.meta.next_incident_seq;
-    for (std::size_t i = 0; ok && i < meta.players.size(); ++i) {
-        if (i >= meta.player_count) {
-            ok = !meta.players[i].valid();
-            continue;
-        }
-        ok = exists(meta.players[i]) &&
-             std::find(meta.players.begin(), meta.players.begin() + i, meta.players[i]) ==
-                 meta.players.begin() + i;
-    }
     if (!ok) {
         return false;
     }
@@ -687,18 +678,8 @@ void World::check_event_invariants(std::vector<std::string>& bad) const {
         meta.frequency_permille > events::kMaxFrequencyPermille) {
         fail("invalid event settings");
     }
-    if (meta.player_count > events::kMaxPlayers) {
-        fail("E-7: too many player dynasties");
-    } else {
-        for (std::size_t i = 0; i < meta.players.size(); ++i) {
-            const DynastyId player = meta.players[i];
-            if (i >= meta.player_count
-                    ? player.valid()
-                    : (!exists(player) || std::find(meta.players.begin(), meta.players.begin() + i, player) !=
-                                              meta.players.begin() + i)) {
-                fail("E-7: invalid player dynasty list");
-            }
-        }
+    if (!events::player_list_empty(meta)) {
+        fail("E-7: the player list of section 48 is not empty (GameSetup names the player, E30-T03)");
     }
     if (meta.incident_cursor > economy_.meta.next_incident_seq) {
         fail("E-8: incident cursor beyond the incident log");

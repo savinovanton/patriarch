@@ -1,7 +1,7 @@
 // World-owned game start and goal tables (E30-T02, docs/dev/game-start-model.md section 6): the writers,
 // the transitions of the status and the structural invariants GS-1...GS-8. No rules here: which goal is
 // reached, when the game ends and what a decision weighs are the systems and commands of E30-T09 and
-// later; persistence and hashing are E30-T03.
+// later; persistence and hashing: world_game_io.cpp (E30-T03).
 
 #include "pat/core/utf8.hpp"
 #include "pat/sim/game/tables.hpp"
@@ -37,16 +37,6 @@ std::pair<std::int16_t, DynastyId> score_key(const game::ScoreRow& row) {
     return {row.year, row.dynasty};
 }
 
-/// A scenario key: 1...32 bytes of [a-z0-9_.-] starting with a letter or a digit.
-bool scenario_key_ok(std::string_view key) {
-    if (key.empty() || key.size() > game::kMaxScenarioKeyBytes) {
-        return false;
-    }
-    const auto alnum = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
-    return alnum(key.front()) &&
-           std::ranges::all_of(key, [&](char c) { return alnum(c) || c == '_' || c == '.' || c == '-'; });
-}
-
 /// Valid UTF-8 of at most `max_bytes` without control characters (C0, DEL, C1); empty only if allowed.
 bool text_ok(std::string_view text, std::size_t max_bytes, bool allow_empty) {
     if (text.size() > max_bytes || (!allow_empty && text.empty())) {
@@ -76,13 +66,22 @@ bool snapshot_ok(const game::DecisionSnapshot& snapshot) {
 
 }  // namespace
 
+bool game::scenario_key_ok(std::string_view key) noexcept {
+    if (key.empty() || key.size() > kMaxScenarioKeyBytes) {
+        return false;
+    }
+    const auto alnum = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
+    return alnum(key.front()) &&
+           std::ranges::all_of(key, [&](char c) { return alnum(c) || c == '_' || c == '.' || c == '-'; });
+}
+
 // ---- shapes shared by the writers and the invariants ------------------------------------------------------
 
 const char* World::game_setup_problem(const game::Setup& s) const {
     if (s.present != 1) {
         return "GS-1: a game without the present flag";
     }
-    if (!scenario_key_ok(s.scenario_key)) {
+    if (!game::scenario_key_ok(s.scenario_key)) {
         return "GS-2: a bad scenario key";
     }
     if (!is_sane_date(s.start_date) || s.start_date > today()) {

@@ -5,6 +5,7 @@
 #include "pat/sim/world.hpp"
 
 #include <cstdint>
+#include <string_view>
 
 // Read-only view of the game state for the neighbours that must not know the tables (E11 triggers,
 // E13 save summary, E17 agents, the UI bridges): docs/dev/game-start-model.md section 3. Every function
@@ -29,6 +30,10 @@ namespace pat::sim::game {
 
 /// Progress of the goal of a slot in millionths; 0 without one.
 [[nodiscard]] std::uint32_t goal_progress_ppm(const World& world, std::uint8_t slot) noexcept;
+
+/// The data key of a goal in goals.pd and the save summary (section 8.1): "survive", "office", "score",
+/// "throne", "sandbox"; empty for a number outside the five goals of M1.
+[[nodiscard]] std::string_view goal_key(Goal goal) noexcept;
 
 /// True when the player's house was founded in the game (kGameFounded).
 [[nodiscard]] bool founded_house(const World& world) noexcept;

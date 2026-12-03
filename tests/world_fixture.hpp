@@ -4,6 +4,7 @@
 
 #include "pat/sim/economy/invariants.hpp"
 #include "pat/sim/economy/rules.hpp"
+#include "pat/sim/game/tables.hpp"
 #include "pat/sim/world.hpp"
 
 #include <doctest/doctest.h>
@@ -27,6 +28,17 @@ inline void require_valid(const sim::World& world, const sim::economy::EconomyRu
         MESSAGE(problem);
     }
     REQUIRE(broken.empty());
+}
+
+/// Makes `player` the house of the player (E30-T03: GameSetup is the one source of "who plays"): a running
+/// game of the scenario "m1" that starts today with the primary goal `goal`. Needs dynasty mode.
+inline void
+start_game(sim::World& world, sim::DynastyId player, sim::game::Goal goal = sim::game::Goal::Survive) {
+    sim::game::Setup setup;
+    setup.scenario_key = "m1";
+    setup.start_date = world.today();
+    setup.player = player;
+    REQUIRE(world.create_game(setup, goal));
 }
 
 }  // namespace pat::test

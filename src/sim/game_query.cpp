@@ -29,6 +29,22 @@ std::uint32_t goal_progress_ppm(const World& world, std::uint8_t slot) noexcept 
     return row != nullptr ? row->progress_ppm : 0;
 }
 
+std::string_view goal_key(Goal goal) noexcept {
+    switch (goal) {
+        case Goal::Survive:
+            return "survive";
+        case Goal::Office:
+            return "office";
+        case Goal::Score:
+            return "score";
+        case Goal::Throne:
+            return "throne";
+        case Goal::Sandbox:
+            return "sandbox";
+    }
+    return {};
+}
+
 bool founded_house(const World& world) noexcept {
     return has_game(world) && (world.game().setup.flags & kGameFounded) != 0;
 }

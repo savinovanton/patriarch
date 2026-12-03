@@ -15,6 +15,7 @@
 
 #include "event_compile_fixture.hpp"
 #include "ui_loc_fixture.hpp"
+#include "world_fixture.hpp"
 
 namespace {
 
@@ -209,10 +210,7 @@ TEST_CASE("event option tooltip: random-list weights and mutually exclusive paym
             } }
         }
     )"));
-    auto meta = fixture.world.event_state().meta;
-    meta.players[0] = fixture.house;
-    meta.player_count = 1;
-    REQUIRE(fixture.world.set_event_meta(meta));
+    pat::test::start_game(fixture.world, fixture.house);
     Simulation simulation(std::move(fixture.world));
     REQUIRE(install_event_systems(simulation, set, fixture.catalog));
     (void)simulation.tick();

@@ -23,6 +23,7 @@
 
 #include "event_compile_fixture.hpp"
 #include "state_sections_fixture.hpp"
+#include "world_fixture.hpp"
 
 using namespace pat::sim;
 using namespace pat::sim::events;
@@ -63,10 +64,7 @@ struct Setup {
             REQUIRE(world.set_dynasty_head(DynastyId(d), (d == 0 ? a : b).front()));
         }
         if (with_player) {
-            Meta meta = world.event_state().meta;
-            meta.player_count = 1;
-            meta.players[0] = kPlayer;
-            REQUIRE(world.set_event_meta(meta));
+            pat::test::start_game(world, kPlayer);  // E30-T03: GameSetup names the player
         }
     }
     void flag(CharacterId who, std::string_view name) {
@@ -321,32 +319,32 @@ TEST_CASE("player queue: the commands of E11-T12 round-trip through bytes; a bad
     CHECK_FALSE(read_command(in, ignored));
 }
 
-TEST_CASE("player queue: SetEventSettings sets the players; a player may not change them") {
+TEST_CASE("player queue: SetEventSettings sets the frequency; the players come from GameSetup only") {
     Setup s(false);
     cmd::SetEventSettings c;
     c.frequency_permille = 2000;
-    c.player_count = 1;
-    c.players[0] = kPlayer;
     CHECK(validate(s.world, Command{DynastyId(), c}).has_value());
-    CHECK(validate(s.world, Command{kPlayer, c}).error().reason == Rejection::NotAuthorized);
+    CHECK(validate(s.world, Command{kPlayer, c}).error().reason == Rejection::NotAuthorized);  // no game
     apply(s.world, Command{DynastyId(), c});
-    CHECK(is_player(s.world.event_state().meta, kPlayer));
     CHECK(s.world.event_state().meta.frequency_permille == 2000);
 
+    // E30-T03 (game-start-model.md section 6.5): any listed player is refused with PlayerListMoved.
+    const auto moved = static_cast<std::uint16_t>(pat::sim::game::GameDenial::PlayerListMoved);
+    cmd::SetEventSettings listed = c;
+    listed.player_count = 1;
+    listed.players[0] = kPlayer;
+    CHECK(validate(s.world, Command{DynastyId(), listed}).error().reason == Rejection::InvalidArgument);
+    CHECK(validate(s.world, Command{DynastyId(), listed}).error().code == moved);
+    cmd::SetEventSettings stray = c;
+    stray.players[2] = kAi;
+    CHECK(validate(s.world, Command{DynastyId(), stray}).error().code == moved);
+
+    pat::test::start_game(s.world, kPlayer);
     cmd::SetEventSettings slower = c;
     slower.frequency_permille = 500;
     CHECK(validate(s.world, Command{kPlayer, slower}).has_value());
     CHECK(validate(s.world, Command{kAi, slower}).error().reason == Rejection::NotAuthorized);
-    cmd::SetEventSettings twice = c;
-    twice.player_count = 2;
-    twice.players[1] = kPlayer;
-    CHECK(validate(s.world, Command{DynastyId(), twice}).error().reason == Rejection::InvalidArgument);
-    cmd::SetEventSettings stray = c;
-    stray.players[2] = kAi;
-    CHECK(validate(s.world, Command{DynastyId(), stray}).error().reason == Rejection::InvalidArgument);
-    cmd::SetEventSettings unknown = c;
-    unknown.players[0] = DynastyId(9);
-    CHECK(validate(s.world, Command{DynastyId(), unknown}).error().reason == Rejection::UnknownEntity);
+    CHECK(validate(s.world, Command{kPlayer, listed}).error().code == moved);
     cmd::SetEventSettings odd = c;
     odd.frequency_permille = 700;  // not among the choices of the set
     const CommandContent content{nullptr, nullptr, nullptr, nullptr, nullptr, &compiled_set()->settings};
@@ -712,11 +710,7 @@ TEST_CASE("player queue: EVT-A8, a replay of the log with ChooseEventOption repr
 
 TEST_CASE("event journal: acknowledgement is scoped to the player and survives save and replay") {
     const auto start = [] {
-        Setup s;
-        Meta meta = s.world.event_state().meta;
-        meta.player_count = 2;
-        meta.players[1] = kAi;
-        REQUIRE(s.world.set_event_meta(meta));
+        Setup s;  // kPlayer plays (GameSetup, E30-T03); kAi is an AI house without a journal
         REQUIRE(s.world.create_dynasty(StringId(12)) == DynastyId(2));
         REQUIRE(s.world.set_event_flag(Scope{ScopeKind::Realm, 0}, event_key("news")));
         return std::move(s.world);
@@ -729,8 +723,7 @@ TEST_CASE("event journal: acknowledgement is scoped to the player and survives s
     CHECK(autopause_pending(original.sim.world()));
     CHECK(player_journal(original.sim.world(), kPlayer, {JournalKind::Rumor}).empty());
     CHECK(player_journal(original.sim.world(), kPlayer, {.urgency = Urgency::Info}).empty());
-    const auto foreign = player_journal(original.sim.world(), kAi);
-    REQUIRE(foreign.size() == 1);
+    CHECK(player_journal(original.sim.world(), kAi).empty());
     const std::uint32_t through = original.sim.world().event_state().meta.next_journal_seq - 1;
     CHECK(original.answer(Command{{}, cmd::AcknowledgeJournal{through}}) == Rejection::NotAuthorized);
     CHECK(original.answer(Command{DynastyId(2), cmd::AcknowledgeJournal{through}}) ==
@@ -743,10 +736,8 @@ TEST_CASE("event journal: acknowledgement is scoped to the player and survives s
     REQUIRE(read_rows.size() == 1);
     CHECK(read_rows[0].read());
     CHECK(player_journal(original.sim.world(), kPlayer, {.unread_only = true}).empty());
-    CHECK(player_journal(original.sim.world(), kAi) == foreign);
-    CHECK(autopause_pending(original.sim.world()));
-    CHECK(original.answer(Command{kAi, cmd::AcknowledgeJournal{through}}) == Rejection::None);
     CHECK_FALSE(autopause_pending(original.sim.world()));
+    CHECK(original.answer(Command{kAi, cmd::AcknowledgeJournal{through}}) == Rejection::NotAuthorized);
 
     const auto saved = pat::test::load_state(pat::test::state_bytes(original.sim.world()));
     REQUIRE(saved.has_value());

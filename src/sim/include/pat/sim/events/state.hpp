@@ -216,6 +216,7 @@ struct Meta {
     std::uint32_t incident_cursor = 0;
     std::uint16_t frequency_permille = kDefaultFrequencyPermille;
     std::uint8_t anchors_enabled = 1;
+    /// The players before E30: schema 17 moves a listed house into GameSetup; always empty since.
     std::uint8_t player_count = 0;
     std::array<DynastyId, kMaxPlayers> players{};
     /// Month the modal counter belongs to: year * 12 + (month - 1); 0 before any window was shown.
@@ -225,14 +226,11 @@ struct Meta {
     [[nodiscard]] bool operator==(const Meta&) const = default;
 };
 
-/// Is the house one of the players of the meta record?
-[[nodiscard]] inline bool is_player(const Meta& meta, DynastyId who) noexcept {
-    for (std::size_t i = 0; i < meta.player_count && i < meta.players.size(); ++i) {
-        if (meta.players[i] == who) {
-            return true;
-        }
-    }
-    return false;
+/// The list of players is empty: since E30-T03 GameSetup (pat/sim/game/query.hpp) names who plays; the
+/// list stays in section 48 (its layout is unchanged) and is always written empty.
+[[nodiscard]] inline bool player_list_empty(const Meta& meta) noexcept {
+    return meta.player_count == 0 &&
+           std::ranges::none_of(meta.players, [](DynastyId d) { return d.valid(); });
 }
 
 /// Primary state only; the per-scope row counters are derived by World.
