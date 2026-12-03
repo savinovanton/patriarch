@@ -1,12 +1,11 @@
 format_version = 1
 
-# Административные единицы на дату старта (Geo-7, docs/dev/history-1703.md §3). Пилот модели:
-# Московский уезд (остальные уезды регионов 1–3 — uezds_*.pd, Geo-19), полки Левобережной Гетманщины и Слободской Украины, Запорожье. По решению
-# владельца #815 C всё это — обычные провинции России; полки и края — единицы деления. Губернии 1708 года здесь
-# НЕ используются (ADR-0004 §1). provinces / seat — ключи провинций карты v0 (центры — поселения
-# OpenHistoricalMap, `mapgen --zones`); пока у полков нет своих контуров, ключи покрывают только
-# провинции с центром в полковом или сотенном городе. Состав полков — [проверить] по Delisle 1706 и
-# атласу Замысловского.
+# Административные единицы на дату старта (Geo-7, docs/dev/history-1703.md §3): Московский уезд
+# (остальные уезды — uezds_*.pd, Geo-19/Geo-20), полки Левобережной Гетманщины и Слободской Украины, Запорожье.
+# По решению владельца #815 C всё это — обычные провинции России; полки и края — единицы деления. Губернии
+# 1708 года здесь НЕ используются (ADR-0004 §1). seat / provinces — ключи центров из seats.geojson (Geo-20):
+# полковой город и крупные сотни (точки деления, kind = split, #814 A). Состав полков и сотен — [проверить]
+# по Лазаревскому, Багалею, Delisle 1706 и атласу Замысловского.
 
 hist_unit "moskovsky_uezd" {
     name_key = "history.unit.moskovsky_uezd.name"
@@ -28,7 +27,7 @@ hist_unit "sloboda_ukraine" {
     level = land
     polity = russia
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, rusmap ]
+    sources = [ zamyslovsky_1869, bagalei_1887, rusmap ]
     confidence = reconstructed
     note = "Пять слободских полков; военно-административно подчинены Белгородскому разряду [проверить]. rusmap — только сверка (ODbL)."
 }
@@ -38,10 +37,11 @@ hist_unit "kharkov_polk" {
     level = polk
     polity = russia
     parent = sloboda_ukraine
+    seat = "ru-kharkov"
+    provinces = [ "ru-kharkov", "ru-valki", "ru-zolochev" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, bagalei_1887 ]
     confidence = reconstructed
-    note = "Центр — Харьков: в OHM на 1703 г. нет датированного узла, провинции нет."
 }
 
 hist_unit "akhtyrka_polk" {
@@ -52,7 +52,7 @@ hist_unit "akhtyrka_polk" {
     seat = "ru-akhtyrka"
     provinces = [ "ru-akhtyrka", "ru-bogodukhov" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, ohm ]
+    sources = [ zamyslovsky_1869, bagalei_1887 ]
     confidence = reconstructed
 }
 
@@ -61,8 +61,10 @@ hist_unit "sumy_polk" {
     level = polk
     polity = russia
     parent = sloboda_ukraine
+    seat = "ru-sumy"
+    provinces = [ "ru-sumy", "ru-lebedin", "ru-belopole" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, bagalei_1887 ]
     confidence = reconstructed
 }
 
@@ -71,9 +73,10 @@ hist_unit "izyum_polk" {
     level = polk
     polity = russia
     parent = sloboda_ukraine
-    provinces = [ "ru-barvenkovo" ]
+    seat = "ru-izium"
+    provinces = [ "ru-izium", "ru-balakleia", "ru-tor", "ru-bakhmut" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, ohm ]
+    sources = [ zamyslovsky_1869, bagalei_1887 ]
     confidence = reconstructed
     disputed = yes
     note = "Южная граница полка с землями Войска Донского и Бахмутом спорна (Бахмутский конфликт 1704–1705)."
@@ -84,8 +87,10 @@ hist_unit "ostrogozhsk_polk" {
     level = polk
     polity = russia
     parent = sloboda_ukraine
+    seat = "ru-ostrogozhsk"
+    provinces = [ "ru-ostrogozhsk" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, bagalei_1887 ]
     confidence = reconstructed
 }
 
@@ -98,7 +103,7 @@ hist_unit "left_bank" {
     period = { from = 1667.01.30 }
     sources = [ eternal_peace_1686, zamyslovsky_1869, geo7_reconstruction ]
     confidence = reconstructed
-    note = "Левобережная Гетманщина: край России из десяти полков (решение #815 C — без отдельной державы и автономии). Контур — после оцифровки по Delisle 1706."
+    note = "Левобережная Гетманщина: край России из десяти полков (решение #815 C — без отдельной державы и автономии). Провинции — полковые центры и крупные сотни (точки деления, #814 A); контур — после оцифровки по Delisle 1706."
 }
 
 hist_unit "kiev_polk" {
@@ -109,9 +114,9 @@ hist_unit "kiev_polk" {
     seat = "ru-kiev"
     provinces = [ "ru-kiev", "ru-kozelets" ]
     period = { from = 1703.01.01 }
-    sources = [ eternal_peace_1686, zamyslovsky_1869, ohm ]
+    sources = [ eternal_peace_1686, zamyslovsky_1869, lazarevsky_1888, delisle_1706 ]
     confidence = reconstructed
-    note = "Киев с округой за Россией по Вечному миру 1686 г.; полк на левом берегу. Провинции v0 — в зоне russia, как и весь край (#815 C)."
+    note = "Киев с округой за Россией по Вечному миру 1686 г. (на правом берегу), сотни полка — на левом; Остёрская и другие сотни [проверить по Лазаревскому]."
 }
 
 hist_unit "chernigov_polk" {
@@ -119,8 +124,10 @@ hist_unit "chernigov_polk" {
     level = polk
     polity = russia
     parent = left_bank
+    seat = "ru-chernigov"
+    provinces = [ "ru-chernigov", "ru-liubech", "ru-sosnitsa" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, lazarevsky_1888, delisle_1706 ]
     confidence = reconstructed
 }
 
@@ -129,9 +136,13 @@ hist_unit "starodub_polk" {
     level = polk
     polity = russia
     parent = left_bank
+    seat = "ru-starodub"
+    provinces = [ "ru-starodub", "ru-pochep", "ru-mglin", "ru-novgorod-severskii" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, lazarevsky_1888, delisle_1706 ]
     confidence = reconstructed
+    disputed = yes
+    note = "Новгород-Северская сотня — в Стародубском полку или Черниговском [проверить по Лазаревскому]."
 }
 
 hist_unit "nezhin_polk" {
@@ -139,9 +150,12 @@ hist_unit "nezhin_polk" {
     level = polk
     polity = russia
     parent = left_bank
+    seat = "ru-nezhin"
+    provinces = [ "ru-nezhin", "ru-baturin", "ru-glukhov" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, lazarevsky_1888, delisle_1706 ]
     confidence = reconstructed
+    note = "Батурин — гетманская столица (резиденция Мазепы) в Батуринской сотне полка."
 }
 
 hist_unit "pereyaslav_polk" {
@@ -149,8 +163,10 @@ hist_unit "pereyaslav_polk" {
     level = polk
     polity = russia
     parent = left_bank
+    seat = "ru-pereiaslav"
+    provinces = [ "ru-pereiaslav", "ru-zolotonosha", "ru-borispol" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, lazarevsky_1888, delisle_1706 ]
     confidence = reconstructed
 }
 
@@ -159,8 +175,10 @@ hist_unit "priluki_polk" {
     level = polk
     polity = russia
     parent = left_bank
+    seat = "ru-priluki"
+    provinces = [ "ru-priluki", "ru-ichnia" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, lazarevsky_1888, delisle_1706 ]
     confidence = reconstructed
 }
 
@@ -169,8 +187,10 @@ hist_unit "lubny_polk" {
     level = polk
     polity = russia
     parent = left_bank
+    seat = "ru-lubny"
+    provinces = [ "ru-lubny", "ru-romny", "ru-piriatin", "ru-lokhvitsa" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, lazarevsky_1888, delisle_1706 ]
     confidence = reconstructed
 }
 
@@ -179,8 +199,10 @@ hist_unit "gadyach_polk" {
     level = polk
     polity = russia
     parent = left_bank
+    seat = "ru-gadiach"
+    provinces = [ "ru-gadiach", "ru-zenkov" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, lazarevsky_1888, delisle_1706 ]
     confidence = reconstructed
 }
 
@@ -189,9 +211,13 @@ hist_unit "mirgorod_polk" {
     level = polk
     polity = russia
     parent = left_bank
+    seat = "ru-mirgorod"
+    provinces = [ "ru-mirgorod", "ru-khorol", "ru-kremenchug" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, geo7_reconstruction ]
+    sources = [ zamyslovsky_1869, lazarevsky_1888, delisle_1706 ]
     confidence = reconstructed
+    disputed = yes
+    note = "Кременчугская сотня — в Миргородском или Полтавском полку [проверить]."
 }
 
 hist_unit "poltava_polk" {
@@ -200,9 +226,9 @@ hist_unit "poltava_polk" {
     polity = russia
     parent = left_bank
     seat = "ru-poltava"
-    provinces = [ "ru-poltava" ]
+    provinces = [ "ru-poltava", "ru-kobeliaki" ]
     period = { from = 1703.01.01 }
-    sources = [ zamyslovsky_1869, ohm ]
+    sources = [ zamyslovsky_1869, lazarevsky_1888, delisle_1706 ]
     confidence = reconstructed
     disputed = yes
     note = "Южные сотни полка граничат с Запорожьем; граница условна."
@@ -214,9 +240,11 @@ hist_unit "zaporozhye" {
     name_key = "history.unit.zaporozhye.name"
     level = land
     polity = russia
+    seat = "ru-sech"
+    provinces = [ "ru-sech", "ru-kodak" ]
     period = { from = 1686.04.26 }
-    sources = [ ohm, eternal_peace_1686 ]
+    sources = [ ohm, eternal_peace_1686, zamyslovsky_1869 ]
     confidence = reconstructed
     disputed = yes
-    note = "Войско Запорожское Низовое (Сечь): под рукой царя по Вечному миру 1686 г.; по решению #815 C — обычные провинции России. Контур OHM 2692681 приблизителен и служит только сверке."
+    note = "Войско Запорожское Низовое (Сечь): под рукой царя по Вечному миру 1686 г.; по решению #815 C — обычные провинции России (Кош и паланки, без деления на уезды). Контур OHM 2692681 приблизителен и служит только сверке."
 }

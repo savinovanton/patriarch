@@ -1,0 +1,414 @@
+format_version = 1
+
+# Понизовые города и Уфа на 1 января 1703 г. (Geo-20, регион 6).
+# Провинция = уезд (#814 A); seat и provinces — ключи центров из seats.geojson (координаты, источник и
+# достоверность точки — там же; точки деления крупных уездов — kind = split). Состав уездов —
+# по Готье 1913 и Водарскому 1977 [проверить]; губернское деление 1708 г. не используется.
+
+hist_unit "ponizovye" {
+    name_key = "history.unit.ponizovye.name"
+    level = land
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    note = "Понизовые города (ведомство Приказа Казанского дворца): Казань, Средняя и Нижняя Волга, Уфа, мордовские города. Состав [проверить по Готье 1913]."
+}
+
+hist_unit "kazansky_uezd" {
+    name_key = "history.unit.kazansky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-kazan"
+    provinces = [ "ru-kazan", "ru-arsk", "ru-elabuga", "ru-zainsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Огромный уезд по «дорогам»; точки деления — Арск, Елабуга, Заинск [проверить]."
+}
+
+hist_unit "sviyazhsky_uezd" {
+    name_key = "history.unit.sviyazhsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-sviiazhsk"
+    provinces = [ "ru-sviiazhsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "cheboksarsky_uezd" {
+    name_key = "history.unit.cheboksarsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-cheboksary"
+    provinces = [ "ru-cheboksary" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "kozmodemyansky_uezd" {
+    name_key = "history.unit.kozmodemyansky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-kozmodemiansk"
+    provinces = [ "ru-kozmodemiansk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "tsivilsky_uezd" {
+    name_key = "history.unit.tsivilsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-tsivilsk"
+    provinces = [ "ru-tsivilsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "yadrinsky_uezd" {
+    name_key = "history.unit.yadrinsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-iadrin"
+    provinces = [ "ru-iadrin" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "kurmyshsky_uezd" {
+    name_key = "history.unit.kurmyshsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-kurmysh"
+    provinces = [ "ru-kurmysh" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "alatyrsky_uezd" {
+    name_key = "history.unit.alatyrsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-alatyr"
+    provinces = [ "ru-alatyr" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "vasilsursky_uezd" {
+    name_key = "history.unit.vasilsursky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-vasilsursk"
+    provinces = [ "ru-vasilsursk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Самостоятельность уезда в 1703 г. [проверить]."
+}
+
+hist_unit "kokshaysky_uezd" {
+    name_key = "history.unit.kokshaysky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-kokshaisk"
+    provinces = [ "ru-kokshaisk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Мелкий уезд; самостоятельность в 1703 г. [проверить]."
+}
+
+hist_unit "tsarevokokshaysky_uezd" {
+    name_key = "history.unit.tsarevokokshaysky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-tsarevokokshaisk"
+    provinces = [ "ru-tsarevokokshaisk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "tsarevosanchursky_uezd" {
+    name_key = "history.unit.tsarevosanchursky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-tsarevosanchursk"
+    provinces = [ "ru-tsarevosanchursk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "yaransky_uezd" {
+    name_key = "history.unit.yaransky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-iaransk"
+    provinces = [ "ru-iaransk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "urzhumsky_uezd" {
+    name_key = "history.unit.urzhumsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-urzhum"
+    provinces = [ "ru-urzhum" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "malmyzhsky_uezd" {
+    name_key = "history.unit.malmyzhsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-malmyzh"
+    provinces = [ "ru-malmyzh" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "laishevsky_uezd" {
+    name_key = "history.unit.laishevsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-laishev"
+    provinces = [ "ru-laishev" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "tetyushsky_uezd" {
+    name_key = "history.unit.tetyushsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-tetiushi"
+    provinces = [ "ru-tetiushi" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "menzelinsky_uezd" {
+    name_key = "history.unit.menzelinsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-menzelinsk"
+    provinces = [ "ru-menzelinsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Отдельный уезд или часть Уфимского/Казанского [проверить]."
+}
+
+hist_unit "ufimsky_uezd" {
+    name_key = "history.unit.ufimsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-ufa"
+    provinces = [ "ru-ufa", "ru-birsk", "ru-osa", "ru-tabynsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    note = "Уезд по четырём «дорогам» (Казанская, Сибирская, Осинская, Ногайская); точки деления — по дорогам (#814 A)."
+}
+
+hist_unit "simbirsky_uezd" {
+    name_key = "history.unit.simbirsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-simbirsk"
+    provinces = [ "ru-simbirsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "samarsky_uezd" {
+    name_key = "history.unit.samarsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-samara"
+    provinces = [ "ru-samara" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "syzransky_uezd" {
+    name_key = "history.unit.syzransky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-syzran"
+    provinces = [ "ru-syzran" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "saratovsky_uezd" {
+    name_key = "history.unit.saratovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-saratov"
+    provinces = [ "ru-saratov", "ru-petrovsk", "ru-dmitrievsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Петровск (1698) и Дмитриевск (1697) — крепости Саратовского уезда или отдельные [проверить]."
+}
+
+hist_unit "tsaritsynsky_uezd" {
+    name_key = "history.unit.tsaritsynsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-tsaritsyn"
+    provinces = [ "ru-tsaritsyn" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "chernoyarsky_uezd" {
+    name_key = "history.unit.chernoyarsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-chernyi-iar"
+    provinces = [ "ru-chernyi-iar" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "astrakhansky_uezd" {
+    name_key = "history.unit.astrakhansky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-astrakhan"
+    provinces = [ "ru-astrakhan", "ru-krasnyi-iar" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Граница с кочевьями калмыков условна; Гурьев городок и Терки в зоне России OHM нет [проверить]."
+}
+
+hist_unit "penzensky_uezd" {
+    name_key = "history.unit.penzensky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-penza"
+    provinces = [ "ru-penza" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "saransky_uezd" {
+    name_key = "history.unit.saransky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-saransk"
+    provinces = [ "ru-saransk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "insarsky_uezd" {
+    name_key = "history.unit.insarsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-insar"
+    provinces = [ "ru-insar" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "atemarsky_uezd" {
+    name_key = "history.unit.atemarsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-atemar"
+    provinces = [ "ru-atemar" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "mokshansky_uezd" {
+    name_key = "history.unit.mokshansky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-mokshan"
+    provinces = [ "ru-mokshan" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "yaik_host" {
+    name_key = "history.unit.yaik_host.name"
+    level = land
+    polity = russia
+    seat = "ru-iaitskii-gorodok"
+    provinces = [ "ru-iaitskii-gorodok" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Яицкое казачье войско: под рукой царя, без уездного деления; по образцу #815 C — провинция России [проверить]."
+}
