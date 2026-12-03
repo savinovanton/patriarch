@@ -1036,6 +1036,17 @@ struct Validator {
         }
         return accept();
     }
+    Result<void, CommandError> operator()(const cmd::AcknowledgeJournal& c) const {
+        const events::Meta& meta = world.event_state().meta;
+        if (!events::is_player(meta, actor)) {
+            return reject(Rejection::NotAuthorized,
+                          "only the receiving player may acknowledge notifications");
+        }
+        if (c.up_to_seq >= meta.next_journal_seq) {
+            return reject(Rejection::InvalidArgument, "the journal sequence has not been issued");
+        }
+        return accept();
+    }
     Result<void, CommandError> operator()(const cmd::SetEventSettings& c) const {
         if (c.frequency_permille == 0 || c.frequency_permille > events::kMaxFrequencyPermille) {
             return reject(Rejection::InvalidArgument, "the frequency is out of range");
@@ -1307,6 +1318,9 @@ struct Applier {
         ++row.defer_count;
         (void)world.update_event_instance(row);
     }
+    void operator()(const cmd::AcknowledgeJournal& c) const {
+        world.acknowledge_event_journal(actor, c.up_to_seq);
+    }
     void operator()(const cmd::SetEventSettings& c) const {
         events::Meta meta = world.event_state().meta;
         meta.frequency_permille = c.frequency_permille;
@@ -1350,7 +1364,16 @@ struct Applier {
     void operator()(const cmd::SetQuota& c) const {
         (void)world.set_quota(c.dynasty, c.kind, c.amount, c.period_start, c.deadline);
     }
-    void operator()(const cmd::Marry& c) const { (void)world.marry(c.a, c.b); }
+    void operator()(const cmd::Marry& c) const {
+        if (world.marry(c.a, c.b) && events != nullptr && is_sane_date(world.today())) {
+            const auto& chars = world.characters();
+            const bool a_is_groom = chars.sex[c.a.index()] == Sex::Male;
+            const CharacterId groom = a_is_groom ? c.a : c.b;
+            const CharacterId bride = a_is_groom ? c.b : c.a;
+            record_wedding_chronicle(
+                world, chars.dynasty[groom.index()], chars.dynasty[bride.index()], groom, bride);
+        }
+    }
     void operator()(const cmd::EndMarriage& c) const { (void)world.end_marriage(c.a); }
 };
 
@@ -1613,6 +1636,10 @@ struct CommandTag<cmd::DeferEvent> {
     static constexpr CommandType value = CommandType::DeferEvent;
 };
 template <>
+struct CommandTag<cmd::AcknowledgeJournal> {
+    static constexpr CommandType value = CommandType::AcknowledgeJournal;
+};
+template <>
 struct CommandTag<cmd::SetEventSettings> {
     static constexpr CommandType value = CommandType::SetEventSettings;
 };
@@ -1806,6 +1833,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "ChooseEventOption";
         case CommandType::DeferEvent:
             return "DeferEvent";
+        case CommandType::AcknowledgeJournal:
+            return "AcknowledgeJournal";
         case CommandType::SetEventSettings:
             return "SetEventSettings";
         case CommandType::AdjustUnity:

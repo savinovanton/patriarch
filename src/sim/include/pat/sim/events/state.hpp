@@ -183,6 +183,7 @@ struct HistoryEntry {
 
 enum class JournalKind : std::uint8_t { Notify = 1, Rumor = 2, System = 3, Demoted = 4 };
 inline constexpr std::uint8_t kLastJournalKind = 4;
+inline constexpr std::uint8_t kJournalRead = 1U << 0;
 
 /// One entry of the notification journal; the text is built by the UI bridge from the key and the three
 /// numbers. `seq` is assigned by World and ascends.
@@ -198,6 +199,7 @@ struct JournalEntry {
     std::int32_t param = 0;
     std::uint8_t flags = 0;
 
+    [[nodiscard]] bool read() const noexcept { return (flags & kJournalRead) != 0; }
     [[nodiscard]] bool operator==(const JournalEntry&) const = default;
 };
 

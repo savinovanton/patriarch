@@ -30,6 +30,9 @@ namespace pat::game {
 [[nodiscard]] std::string dynasty_name(sim::DynastyId dynasty);
 [[nodiscard]] std::string dynasty_surname(sim::DynastyId dynasty);
 
+/// The same placeholder name used in the character window, including archived people.
+[[nodiscard]] std::string character_display_name(const sim::World& world, sim::CharacterId character);
+
 /// RGBA8 colour (red in the lowest byte, alpha 255) of a dynasty on the political map.
 [[nodiscard]] std::uint32_t dynasty_color(sim::DynastyId dynasty);
 inline constexpr std::uint32_t kUnownedColor = 0xFF707070U;

@@ -137,6 +137,7 @@ event "q.news1" {
     type = imperial
     category = general
     display = notification
+    urgency = critical
     group_key = q_news
     on = on_game_start
     trigger = { has_global_flag = news }
@@ -601,6 +602,7 @@ TEST_CASE("player queue: notifications resolve their default option and group in
         CHECK(rows[0].kind == JournalKind::Notify);
         CHECK(rows[0].b == 1);  // the default option
         CHECK(rows[0].param == 2);
+        CHECK(rows[0].urgency == static_cast<std::uint8_t>(Urgency::Critical));
         CHECK(outcomes(w, "q.news1", HistoryOutcome::Fired) == 1);
         CHECK(outcomes(w, "q.news2", HistoryOutcome::Fired) == 1);
     }
@@ -706,4 +708,63 @@ TEST_CASE("player queue: EVT-A8, a replay of the log with ChooseEventOption repr
     }
     CHECK(replay.sim.world().compute_hash() == original.sim.world().compute_hash());
     CHECK(replay.sim.world().event_state() == original.sim.world().event_state());
+}
+
+TEST_CASE("event journal: acknowledgement is scoped to the player and survives save and replay") {
+    const auto start = [] {
+        Setup s;
+        Meta meta = s.world.event_state().meta;
+        meta.player_count = 2;
+        meta.players[1] = kAi;
+        REQUIRE(s.world.set_event_meta(meta));
+        REQUIRE(s.world.create_dynasty(StringId(12)) == DynastyId(2));
+        REQUIRE(s.world.set_event_flag(Scope{ScopeKind::Realm, 0}, event_key("news")));
+        return std::move(s.world);
+    };
+    Run original(start());
+    (void)original.sim.tick();
+    const auto rows =
+        player_journal(original.sim.world(), kPlayer, {JournalKind::Notify, Urgency::Critical, true});
+    REQUIRE(rows.size() == 1);
+    CHECK(autopause_pending(original.sim.world()));
+    CHECK(player_journal(original.sim.world(), kPlayer, {JournalKind::Rumor}).empty());
+    CHECK(player_journal(original.sim.world(), kPlayer, {.urgency = Urgency::Info}).empty());
+    const auto foreign = player_journal(original.sim.world(), kAi);
+    REQUIRE(foreign.size() == 1);
+    const std::uint32_t through = original.sim.world().event_state().meta.next_journal_seq - 1;
+    CHECK(original.answer(Command{{}, cmd::AcknowledgeJournal{through}}) == Rejection::NotAuthorized);
+    CHECK(original.answer(Command{DynastyId(2), cmd::AcknowledgeJournal{through}}) ==
+          Rejection::NotAuthorized);
+    CHECK(original.answer(Command{kPlayer, cmd::AcknowledgeJournal{through + 1}}) ==
+          Rejection::InvalidArgument);
+    CHECK(original.answer(Command{kPlayer, cmd::AcknowledgeJournal{through}}) == Rejection::None);
+    CHECK(original.answer(Command{kPlayer, cmd::AcknowledgeJournal{through}}) == Rejection::None);
+    const auto read_rows = player_journal(original.sim.world(), kPlayer);
+    REQUIRE(read_rows.size() == 1);
+    CHECK(read_rows[0].read());
+    CHECK(player_journal(original.sim.world(), kPlayer, {.unread_only = true}).empty());
+    CHECK(player_journal(original.sim.world(), kAi) == foreign);
+    CHECK(autopause_pending(original.sim.world()));
+    CHECK(original.answer(Command{kAi, cmd::AcknowledgeJournal{through}}) == Rejection::None);
+    CHECK_FALSE(autopause_pending(original.sim.world()));
+
+    const auto saved = pat::test::load_state(pat::test::state_bytes(original.sim.world()));
+    REQUIRE(saved.has_value());
+    CHECK(saved.value().event_state().journal == original.sim.world().event_state().journal);
+    CHECK(saved.value().compute_hash() == original.sim.world().compute_hash());
+
+    const auto log = CommandLog::deserialize(original.sim.command_log().serialize());
+    REQUIRE(log.has_value());
+    CHECK(static_cast<std::uint16_t>(CommandType::AcknowledgeJournal) == 98);
+    CHECK(to_string(CommandType::AcknowledgeJournal) == "AcknowledgeJournal");
+    Run replay(start());
+    while (replay.sim.world().today() < original.sim.world().today()) {
+        const Date next = replay.sim.world().today() + 1;
+        for (const Command& command : log.value().external_commands_on(next)) {
+            REQUIRE(replay.sim.submit(command));
+        }
+        (void)replay.sim.tick();
+    }
+    CHECK(replay.sim.world().event_state().journal == original.sim.world().event_state().journal);
+    CHECK(replay.sim.world().compute_hash() == original.sim.world().compute_hash());
 }

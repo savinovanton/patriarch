@@ -75,6 +75,21 @@ bool enum_in(Enum value, std::uint8_t first, std::uint8_t last) {
     return raw >= first && raw <= last;
 }
 
+/// Gives a bounded table room for a row by removing the oldest entry of minimum priority.
+/// If every existing entry has higher priority, the incoming row is discarded.
+template <class Rows, class Row, class Priority>
+bool make_room_by_priority(Rows& rows, std::size_t capacity, const Row& row, Priority priority) {
+    if (rows.size() < capacity) {
+        return true;
+    }
+    const auto victim = std::ranges::min_element(rows, {}, priority);
+    if (priority(row) < priority(*victim)) {
+        return false;
+    }
+    rows.erase(victim);
+    return true;
+}
+
 /// The last value of a monotone u32 counter; a counter that reached it hands out nothing more.
 inline constexpr std::uint32_t kMaxCounter = std::numeric_limits<std::uint32_t>::max();
 

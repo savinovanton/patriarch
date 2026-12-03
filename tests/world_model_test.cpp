@@ -906,6 +906,7 @@ private:
     // The queue of the player (E11-T12) has its own tests; the model has no events.
     bool apply(DynastyId /*actor*/, const cmd::ChooseEventOption& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::DeferEvent& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::AcknowledgeJournal& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetEventSettings& /*c*/) { return false; }
     // The court is opt-in and has its own model coverage in court_commands_test.cpp.
     bool apply(DynastyId /*actor*/, const cmd::AssignOffice& /*c*/) { return false; }

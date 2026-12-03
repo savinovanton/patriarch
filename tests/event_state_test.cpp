@@ -346,6 +346,31 @@ TEST_CASE("event state: rings keep the newest entries with ascending seq") {
     pat::test::require_valid(world);
 }
 
+TEST_CASE("event journal: the full ring evicts the oldest entry at the lowest priority") {
+    World world = make_world();
+    JournalEntry entry;
+    entry.date = today();
+    entry.recipient = DynastyId(1);
+    entry.key = kA;
+    REQUIRE(world.append_event_journal(entry) == 0);  // critical, the oldest row overall
+    entry.urgency = 1;
+    for (std::size_t i = 1; i < kJournalRingSize; ++i) {
+        REQUIRE(world.append_event_journal(entry) == i);
+    }
+    entry.urgency = 2;
+    REQUIRE(world.append_event_journal(entry) == kJournalRingSize);
+    const auto& ring = world.event_state().journal;
+    CHECK(ring.front().seq == 0);
+    CHECK(ring.back().seq == kJournalRingSize - 1);  // incoming low priority was discarded
+    entry.urgency = 1;
+    REQUIRE(world.append_event_journal(entry) == kJournalRingSize + 1);
+    CHECK(ring.size() == kJournalRingSize);
+    CHECK(ring[0].seq == 0);
+    CHECK(ring[1].seq == 2);
+    CHECK(ring.back().seq == kJournalRingSize + 1);
+    pat::test::require_valid(world);
+}
+
 TEST_CASE("event state: meta is validated and counters never go back") {
     World world = make_world();
     Meta meta = world.event_state().meta;

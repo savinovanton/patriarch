@@ -163,6 +163,7 @@ std::vector<Case> cases() {
         {"change_health", "change_health = -10"},
         {"change_stress", "change_stress = 250"},
         {"record_chronicle", "dynasty = { record_chronicle = { key = duel  a = root  b = scope:other } }"},
+        {"chronicle_entry", "dynasty = { chronicle_entry = { key = duel  a = root  b = scope:other } }"},
         {"betroth",
          "scope.other = { dynasty = { betroth = { groom = root  bride = scope:other  dowry = 300 } } }",
          &Scenario::groom,
@@ -620,6 +621,8 @@ TEST_CASE("character effects: chronicle, betrothal and tonsure") {
     CHECK(chronicle.back().param == r.param);
     CHECK(chronicle_event_param(0xFFFF'FFFF'FFFF'FFFFULL) == 0x7FFF'FFFF);
     CHECK(chronicle_event_param(0) == kChronicleEventBit);
+    Scenario alias;
+    CHECK(only<cmd::RecordChronicle>(apply_case(alias, "chronicle_entry")) == r);
 
     const auto& b = only<cmd::Betroth>(apply_case(s, "betroth"));
     CHECK(b.groom == s.groom);

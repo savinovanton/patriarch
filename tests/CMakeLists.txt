@@ -183,6 +183,7 @@ if(PATRIARCH_BUILD_ENGINE)
         game_bridge_test.cpp
         economy_palette_test.cpp
         economy_snapshot_test.cpp
+        event_log_view_test.cpp
         event_option_view_test.cpp
         event_window_test.cpp
         labels_test.cpp
