@@ -1,0 +1,335 @@
+format_version = 1
+
+# Урал и Сибирь на 1 января 1703 г. (Geo-21, регион 7).
+# Провинция = уезд (#814 A); seat и provinces — ключи центров из seats.geojson (координаты, источник и
+# достоверность точки — там же; точки деления крупных уездов — kind = split). Состав уездов —
+# по Готье 1913 и Водарскому 1977 [проверить], даты острогов — по Чертёжной книге Сибири Ремезова
+# (1701, только сведения); губернское деление 1708 г. не используется.
+
+hist_unit "tobolsk_razryad" {
+    name_key = "history.unit.tobolsk_razryad.name"
+    level = razryad
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Главный разряд Сибири (Сибирский приказ); Тобольск — резиденция сибирского воеводы. Состав около 1700 г. [проверить по Готье 1913]."
+}
+
+hist_unit "tomsk_razryad" {
+    name_key = "history.unit.tomsk_razryad.name"
+    level = razryad
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Состав около 1700 г. [проверить по Готье 1913]."
+}
+
+hist_unit "yeniseisk_razryad" {
+    name_key = "history.unit.yeniseisk_razryad.name"
+    level = razryad
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Выделен из Томского в 1670-х гг.; Красноярск и Мангазея — в нём или в Томском/Тобольском [проверить по Готье 1913]."
+}
+
+hist_unit "irkutsk_razryad" {
+    name_key = "history.unit.irkutsk_razryad.name"
+    level = razryad
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Иркутск — воеводский город с 1682 г., Нерчинск и Селенгинск подчинены ему; разряд или часть Енисейского [проверить по Готье 1913]."
+}
+
+hist_unit "lena_razryad" {
+    name_key = "history.unit.lena_razryad.name"
+    level = razryad
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Якутское воеводство: Лена, Яна, Индигирка, Колыма, Анадырь, Охотское побережье и Камчатка [проверить по Готье 1913]."
+}
+
+hist_unit "tobolsky_uezd" {
+    name_key = "history.unit.tobolsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tobolsk_razryad
+    seat = "ru-tobolsk"
+    provinces = [ "ru-tobolsk", "ru-ialutorovsk", "ru-ishim", "ru-shadrinsk", "ru-samarovo" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Огромный уезд: южные слободы (Ялуторовск, Ишим, Шадринск) и север по Иртышу и Оби; принадлежность слобод Тобольску или Тюмени [проверить]."
+}
+
+hist_unit "tyumensky_uezd" {
+    name_key = "history.unit.tyumensky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tobolsk_razryad
+    seat = "ru-tiumen"
+    provinces = [ "ru-tiumen", "ru-tsarevo-gorodishche" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+}
+
+hist_unit "turinsky_uezd" {
+    name_key = "history.unit.turinsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tobolsk_razryad
+    seat = "ru-turinsk"
+    provinces = [ "ru-turinsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+}
+
+hist_unit "verkhotursky_uezd" {
+    name_key = "history.unit.verkhotursky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tobolsk_razryad
+    seat = "ru-verkhoture"
+    provinces = [ "ru-verkhoture", "ru-irbit", "ru-neviansk", "ru-aramil", "ru-kataisk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Ворота Сибири (таможня на Бабиновской дороге); слободы восточного склона Урала."
+}
+
+hist_unit "pelymsky_uezd" {
+    name_key = "history.unit.pelymsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tobolsk_razryad
+    seat = "ru-pelym"
+    provinces = [ "ru-pelym" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+}
+
+hist_unit "berezovsky_uezd" {
+    name_key = "history.unit.berezovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tobolsk_razryad
+    seat = "ru-berezov"
+    provinces = [ "ru-berezov", "ru-obdorsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Низовья Оби до Обдорска."
+}
+
+hist_unit "surgutsky_uezd" {
+    name_key = "history.unit.surgutsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tobolsk_razryad
+    seat = "ru-surgut"
+    provinces = [ "ru-surgut" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+}
+
+hist_unit "tarsky_uezd" {
+    name_key = "history.unit.tarsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tobolsk_razryad
+    seat = "ru-tara"
+    provinces = [ "ru-tara" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Граница с калмыками и Джунгарией — приблизительно."
+}
+
+hist_unit "tomsky_uezd" {
+    name_key = "history.unit.tomsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tomsk_razryad
+    seat = "ru-tomsk"
+    provinces = [ "ru-tomsk", "ru-achinsk", "ru-melessk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Ачинский острог — Томский или Красноярский уезд [проверить]."
+}
+
+hist_unit "kuznetsky_uezd" {
+    name_key = "history.unit.kuznetsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tomsk_razryad
+    seat = "ru-kuznetsk"
+    provinces = [ "ru-kuznetsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Южная граница с телеутами и Джунгарией — приблизительно."
+}
+
+hist_unit "narymsky_uezd" {
+    name_key = "history.unit.narymsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tomsk_razryad
+    seat = "ru-narym"
+    provinces = [ "ru-narym" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+}
+
+hist_unit "ketsky_uezd" {
+    name_key = "history.unit.ketsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = tomsk_razryad
+    seat = "ru-ketsk"
+    provinces = [ "ru-ketsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Мелкий уезд; самостоятельность в 1703 г. [проверить]."
+}
+
+hist_unit "yeniseisky_uezd" {
+    name_key = "history.unit.yeniseisky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = yeniseisk_razryad
+    seat = "ru-eniseisk"
+    provinces = [ "ru-eniseisk", "ru-makovsk", "ru-rybensk", "ru-kezhma" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Нижняя Ангара и Подкаменная Тунгуска."
+}
+
+hist_unit "krasnoyarsky_uezd" {
+    name_key = "history.unit.krasnoyarsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = yeniseisk_razryad
+    seat = "ru-krasnoiarsk"
+    provinces = [ "ru-krasnoiarsk", "ru-kansk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Томский или Енисейский разряд [проверить]."
+}
+
+hist_unit "ilimsky_uezd" {
+    name_key = "history.unit.ilimsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = yeniseisk_razryad
+    seat = "ru-ilimsk"
+    provinces = [ "ru-ilimsk", "ru-ust-kut", "ru-kirensk", "ru-bratsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Верхняя Лена и Ангара: Илимский волок."
+}
+
+hist_unit "mangazeysky_uezd" {
+    name_key = "history.unit.mangazeysky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = yeniseisk_razryad
+    seat = "ru-turukhansk"
+    provinces = [ "ru-turukhansk", "ru-dudinka", "ru-khatanga", "ru-staraia-mangazeia" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "С 1672 г. центр — Новая Мангазея (Туруханское зимовье); Тобольский или Енисейский разряд [проверить]."
+}
+
+hist_unit "irkutsky_uezd" {
+    name_key = "history.unit.irkutsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = irkutsk_razryad
+    seat = "ru-irkutsk"
+    provinces = [ "ru-irkutsk", "ru-verkholensk", "ru-balagansk", "ru-tunka", "ru-barguzin", "ru-nizhneudinsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Удинский острог (Нижнеудинск) — Иркутский или Красноярский уезд; Баргузин — Иркутский или Нерчинский [проверить]."
+}
+
+hist_unit "selenginsky_uezd" {
+    name_key = "history.unit.selenginsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = irkutsk_razryad
+    seat = "ru-selenginsk"
+    provinces = [ "ru-selenginsk", "ru-verkhneudinsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    note = "Граница с Цин по Нерчинскому договору 1689 г."
+}
+
+hist_unit "nerchinsky_uezd" {
+    name_key = "history.unit.nerchinsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = irkutsk_razryad
+    seat = "ru-nerchinsk"
+    provinces = [ "ru-nerchinsk", "ru-chita", "ru-argunsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Даурия после Нерчинского договора 1689 г.: Албазин оставлен; граница по Аргуне и Горбице, Уда не разграничена."
+}
+
+hist_unit "yakutsky_uezd" {
+    name_key = "history.unit.yakutsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = lena_razryad
+    seat = "ru-iakutsk"
+    provinces = [ "ru-iakutsk", "ru-olekminsk", "ru-viliuisk", "ru-zhigansk", "ru-verkhoiansk", "ru-ustiansk", "ru-zashiversk", "ru-nizhnekolymsk", "ru-anadyrsk", "ru-okhotsk", "ru-udsk", "ru-verkhnekamchatsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Крупнейший уезд России: зимовья и остроги по Лене, Яне, Индигирке, Колыме, Анадырю, Охотскому побережью и Камчатке; Уда — спорная земля Нерчинского договора."
+}
+
+hist_unit "kungursky_uezd" {
+    name_key = "history.unit.kungursky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-kungur"
+    provinces = [ "ru-kungur" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, remezov_1701 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Пермь Великая, как Чердынь и Соль Камская (с 1708 г. — Сибирская губерния): Поморье, Казанский дворец или Сибирский приказ [проверить по Готье 1913]."
+}

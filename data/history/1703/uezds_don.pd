@@ -1,0 +1,32 @@
+format_version = 1
+
+# Войско Донское, Азов и Таганрог на 1 января 1703 г. (Geo-21, вне плана §10).
+# Провинция = уезд (#814 A); seat и provinces — ключи центров из seats.geojson (координаты, источник и
+# достоверность точки — там же; точки деления крупных уездов — kind = split). Состав уездов —
+# по Водарскому 1977 и Delisle 1706 [проверить]; губернское деление 1708 г. не используется.
+
+hist_unit "don_host" {
+    name_key = "history.unit.don_host.name"
+    level = land
+    polity = russia
+    seat = "ru-cherkassk"
+    provinces = [ "ru-cherkassk", "ru-tsimlianskii-gorodok", "ru-kamenskii-gorodok", "ru-ust-medveditsa", "ru-khoper" ]
+    period = { from = 1703.01.01 }
+    sources = [ vodarsky_1977, delisle_1706 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Донские казаки под рукой царя (присяга 1671 г.); без уездного деления — по образцу #815 C край России, провинции по группам городков [проверить]. Бахмут — спор Изюмского полка и Войска (1704–1705)."
+}
+
+hist_unit "azovsky_uezd" {
+    name_key = "history.unit.azovsky_uezd.name"
+    level = uezd
+    polity = russia
+    seat = "ru-azov"
+    provinces = [ "ru-azov", "ru-taganrog" ]
+    period = { from = 1696.07.19 }
+    sources = [ treaty_constantinople_1700, delisle_1706 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Азов взят 19 июля 1696 г., за Россией по Константинопольскому договору 1700 г.; Таганрог (Троицкая крепость) строится с 1698 г. Подчинение (Азовский воевода, Разряд или Адмиралтейство) [проверить]."
+}

@@ -332,7 +332,7 @@ hist_unit "astrakhansky_uezd" {
     polity = russia
     parent = ponizovye
     seat = "ru-astrakhan"
-    provinces = [ "ru-astrakhan", "ru-krasnyi-iar" ]
+    provinces = [ "ru-astrakhan", "ru-krasnyi-iar", "ru-gurev" ]
     period = { from = 1703.01.01 }
     sources = [ gotye_1913, vodarsky_1977 ]
     confidence = reconstructed
@@ -398,6 +398,20 @@ hist_unit "mokshansky_uezd" {
     period = { from = 1703.01.01 }
     sources = [ gotye_1913, vodarsky_1977 ]
     confidence = reconstructed
+}
+
+hist_unit "tersky_uezd" {
+    name_key = "history.unit.tersky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = ponizovye
+    seat = "ru-terki"
+    provinces = [ "ru-terki" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977, delisle_1706 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Терский город — воеводский город в низовьях Терека, подчинён Астрахани [проверить по Готье 1913]."
 }
 
 hist_unit "yaik_host" {
