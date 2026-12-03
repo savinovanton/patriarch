@@ -36,6 +36,16 @@ struct MapLabelSet {
                                                const SdfAtlas& atlas,
                                                std::span<const std::string> names);
 
+/// Region labels for named groups of provinces (E5-A15: the polities of the start date). `region_of[id]` is
+/// the group of province `id` (0 = none, index 0 is water), `names[g]` the UTF-8 name of group g (empty: no
+/// label). The label stands on the group's largest province and is sized by the group's whole area; names
+/// are set in capitals, like the other region names.
+[[nodiscard]] MapLabelSet make_region_labels(const mapdata::MapData& map,
+                                             const HeightfieldPicker& picker,
+                                             const SdfAtlas& atlas,
+                                             std::span<const std::uint16_t> region_of,
+                                             std::span<const std::string> names);
+
 /// Colours of the labels (E5-A3, docs/dev/map-art-direction.md): the ink of the names, and the halo drawn
 /// around them. The halo is a contrasting underlay for dark ink, or a dark outline for light letters.
 struct LabelTheme {

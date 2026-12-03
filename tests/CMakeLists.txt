@@ -76,6 +76,7 @@ add_executable(patriarch_tests
     save_fixture_test.cpp
     credits_content_test.cpp
     history_content_test.cpp
+    history_map_test.cpp
     typed_access_test.cpp
     kinship_test.cpp
     localization_test.cpp

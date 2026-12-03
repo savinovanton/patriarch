@@ -11,6 +11,7 @@ add_library(patriarch_content STATIC
     include/pat/content/court_content.hpp
     include/pat/content/credits_content.hpp
     include/pat/content/history_content.hpp
+    include/pat/content/history_map.hpp
     include/pat/content/crisis_content.hpp
     include/pat/content/demography_content.hpp
     include/pat/content/influence_content.hpp
@@ -34,6 +35,7 @@ add_library(patriarch_content STATIC
     crisis_content.cpp
     credits_content.cpp
     history_content.cpp
+    history_map.cpp
     demography_content.cpp
     influence_content.cpp
     relations_content.cpp

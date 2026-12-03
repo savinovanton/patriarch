@@ -58,6 +58,7 @@ struct FrameCB {
     float forest_info[4];  // x = forest strength (E5-A8), y = trees start to shrink, z = trees gone, w =
                            // vegetation bound
     float forest_uv[4];    // xy = texel to vegetation uv, z = distance of the simple tree models
+    float backdrop_info[4];  // x = 1 when background polities are set (E5-A15), y = first palette row of them
 };
 static_assert(sizeof(FrameCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -223,6 +224,16 @@ public:
     }
     [[nodiscard]] MapMode mode() const override { return mode_; }
 
+    void set_backdrop(std::span<const std::uint32_t> colors) override {
+        // The rows after the mode palette (palette_rows_ .. 2 * palette_rows_ - 1) of the same texture.
+        std::vector<std::uint32_t> rows(static_cast<std::size_t>(kPaletteWidth) * palette_rows_, 0U);
+        const std::size_t n = std::min(colors.size(), rows.size());
+        std::copy_n(colors.begin(), n, rows.begin());
+        backdrop_on_ = std::any_of(rows.begin(), rows.end(), [](std::uint32_t c) { return (c >> 24U) != 0; });
+        D3D11_BOX box{0, palette_rows_, 0, kPaletteWidth, 2U * palette_rows_, 1};
+        shared_.context->UpdateSubresource(palette_tex_.Get(), 0, &box, rows.data(), kPaletteWidth * 4U, 0);
+    }
+
     void draw(const MapFrame& frame) override {
         auto* ctx = shared_.context.Get();
 
@@ -310,6 +321,8 @@ public:
         }
         cb.farm_info[0] = std::clamp(frame.style.farmland, 0.0f, 1.0f);
         cb.water_info[0] = water_srv_ ? 1.0f : 0.0f;
+        cb.backdrop_info[0] = backdrop_on_ ? 1.0f : 0.0f;
+        cb.backdrop_info[1] = static_cast<float>(palette_rows_);
         cb.water_info[1] = std::clamp(frame.style.rivers, 0.0f, 1.0f);
         {
             const bool known = shared_.target_size != nullptr;
@@ -844,9 +857,11 @@ private:
         for (std::size_t m = 0; m < static_cast<std::size_t>(MapMode::Count); ++m) {
             palettes_[m] = build_palette(*map_, static_cast<MapMode>(m), palette_rows_);
         }
+        // The texture has twice the rows: the backdrop of background polities follows the palette
+        // (set_backdrop).
         D3D11_TEXTURE2D_DESC pd{};
         pd.Width = kPaletteWidth;
-        pd.Height = palette_rows_;
+        pd.Height = 2U * palette_rows_;
         pd.MipLevels = 1;
         pd.ArraySize = 1;
         pd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -1198,6 +1213,7 @@ private:
 
     std::array<std::vector<std::uint32_t>, static_cast<std::size_t>(MapMode::Count)> palettes_;
     std::uint32_t palette_rows_ = 1;
+    bool backdrop_on_ = false;  ///< set_backdrop gave at least one background province (E5-A15)
     MapMode mode_ = MapMode::Terrain;
     bool palette_valid_ = false;
     UINT index_count_ = 0;

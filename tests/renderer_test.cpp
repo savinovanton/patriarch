@@ -847,6 +847,49 @@ TEST_CASE("Map view: selection highlight lands on the province the CPU says is u
     CHECK(verified >= 3);
 }
 
+TEST_CASE("Map view: background polities - one muted area per polity, a state border, no inner borders") {
+    MapFixture fx;
+    fx.view->set_mode(pat::engine::MapMode::Owners);
+    pat::engine::MapFrame painted = fx.frame();
+    painted.style = pat::engine::winter_style_1703();
+    pat::engine::MapFrame legacy = painted;  // the same look without the border layer
+    legacy.style.borders = false;
+    const std::size_t n = fx.map.province_list.size();
+    // RGBA8 with red in the lowest byte; alpha = number of the background polity.
+    const auto polity = [](std::uint32_t r, std::uint32_t g, std::uint32_t b, std::uint32_t k) {
+        return r | (g << 8U) | (b << 16U) | (k << 24U);
+    };
+
+    const auto base = fx.render(painted);
+    CHECK(differing_pixels(fx.render(legacy), base) > 300);  // the province borders
+
+    // The whole map one background polity: no borders between its provinces are left.
+    fx.view->set_backdrop(std::vector<std::uint32_t>(n + 1, polity(40, 70, 190, 1)));
+    const auto all_background = fx.render(painted);
+    CHECK(differing_pixels(all_background, fx.render(painted)) == 0);  // deterministic
+    CHECK(differing_pixels(all_background, base) >
+          640U * 360U / 20U);  // the land: muted, the polity's colour
+    CHECK(differing_pixels(fx.render(legacy), all_background) < 40);
+
+    // The eastern provinces are a background polity, the rest is the game: a state border appears between
+    // them, and the game's provinces keep their borders.
+    std::vector<std::uint32_t> half(n + 1, 0U);
+    for (const pat::mapdata::Province& p : fx.map.province_list) {
+        if (p.centroid_x > fx.map.width / 2) {
+            half[p.id] = polity(40, 70, 190, 1);
+        }
+    }
+    fx.view->set_backdrop(half);
+    const auto split = fx.render(painted);
+    const std::size_t split_lines = differing_pixels(fx.render(legacy), split);
+    CHECK(split_lines > 150);
+    CHECK(split_lines < differing_pixels(fx.render(legacy), base) + 400);
+
+    // All zero: the backdrop is gone and the picture is the original one.
+    fx.view->set_backdrop(std::vector<std::uint32_t>(n + 1, 0U));
+    CHECK(differing_pixels(fx.render(painted), base) == 0);
+}
+
 TEST_CASE("Map view: palettes can be replaced from simulation values") {
     MapFixture fx;
     const std::size_t n = fx.map.province_list.size();

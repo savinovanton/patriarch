@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 // PMD1 -> PMD2 migration and the format-detecting map loader (ADR-0007 section 5, Geo-13).
 //
@@ -67,5 +68,10 @@ struct MigratedMap {
 ///    the same directory under its fixed name; the pair is checked like load_map_set.
 [[nodiscard]] core::Result<MapData, core::Error> load_map(const std::filesystem::path& path,
                                                           const ProvinceReadOptions& options = {});
+
+/// Province keys of a map file in id order (`keys[i]` belongs to province i + 1): the PTBL of a PMD2 set
+/// (PIDX is not decoded); empty for PMD1, which has no keys.
+[[nodiscard]] core::Result<std::vector<std::string>, core::Error>
+load_map_province_keys(const std::filesystem::path& path);
 
 }  // namespace pat::mapdata
