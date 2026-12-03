@@ -277,9 +277,36 @@ LonLat GeoProjection::inverse(PlanePoint point) const noexcept {
     return {normalise_lon_deg(lon), phi / kDeg};
 }
 
-PlanePoint GeoProjection::pixel_center(std::uint32_t x, std::uint32_t y) const noexcept {
-    return {origin_x_ + (static_cast<double>(x) + 0.5) * pixel_x_,
-            origin_y_ - (static_cast<double>(y) + 0.5) * pixel_y_};
+PlanePoint GeoProjection::raster_to_plane(RasterPoint point) const noexcept {
+    return {origin_x_ + point.x * pixel_x_, origin_y_ - point.y * pixel_y_};
+}
+
+RasterPoint GeoProjection::plane_to_raster(PlanePoint point) const noexcept {
+    return {(point.x_m - origin_x_) / pixel_x_, (origin_y_ - point.y_m) / pixel_y_};
+}
+
+ScaleFactors GeoProjection::scale_factors(LonLat point) const noexcept {
+    // Central differences over +-1e-6 rad (about 6 m): truncation ~1e-12, rounding ~1e-10.
+    constexpr double kStep = 1e-6;
+    constexpr double kStepDeg = kStep / kDeg;
+    const PlanePoint n = forward({point.lon_deg, point.lat_deg + kStepDeg});
+    const PlanePoint s = forward({point.lon_deg, point.lat_deg - kStepDeg});
+    const PlanePoint e = forward({point.lon_deg + kStepDeg, point.lat_deg});
+    const PlanePoint w = forward({point.lon_deg - kStepDeg, point.lat_deg});
+    const double x_phi = (n.x_m - s.x_m) / (2.0 * kStep);
+    const double y_phi = (n.y_m - s.y_m) / (2.0 * kStep);
+    const double x_lam = (e.x_m - w.x_m) / (2.0 * kStep);
+    const double y_lam = (e.y_m - w.y_m) / (2.0 * kStep);
+    const double phi = point.lat_deg * kDeg;
+    const double sp = std::sin(phi);
+    const double w2 = 1.0 - kE2 * sp * sp;
+    const double meridian_radius = kA * (1.0 - kE2) / (w2 * std::sqrt(w2));  // M, Snyder 4-18
+    const double parallel_radius = kA * std::cos(phi) / std::sqrt(w2);       // N cos(phi), 4-20
+    ScaleFactors f;
+    f.meridian = std::hypot(x_phi, y_phi) / meridian_radius;
+    f.parallel = std::hypot(x_lam, y_lam) / parallel_radius;
+    f.areal = std::abs(x_phi * y_lam - y_phi * x_lam) / (meridian_radius * parallel_radius);
+    return f;
 }
 
 double GeoProjection::pixel_area_m2(std::uint32_t x, std::uint32_t y) const noexcept {
@@ -299,23 +326,55 @@ double GeoProjection::pixel_area_m2(std::uint32_t x, std::uint32_t y) const noex
     return 0.5 * kA * kA * std::abs(dlon_x * (q_n - q_s) - dlon_y * (q_e - q_w));
 }
 
-std::vector<double> province_areas_km2(const GeoProjection& projection,
-                                       std::uint32_t width,
-                                       std::uint32_t height,
-                                       std::span<const std::uint16_t> province_id,
-                                       std::size_t province_count) {
-    std::vector<double> km2(province_count + 1, 0.0);
+std::vector<ProvinceGeoStats> province_geo_stats(const GeoProjection& projection,
+                                                 std::uint32_t width,
+                                                 std::uint32_t height,
+                                                 std::span<const std::uint16_t> province_id,
+                                                 std::size_t province_count) {
+    std::vector<ProvinceGeoStats> stats(province_count + 1);
+    std::vector<std::uint64_t> sum_x(province_count + 1, 0);
+    std::vector<std::uint64_t> sum_y(province_count + 1, 0);
     const bool by_row = projection.area_depends_on_row_only();
     for (std::uint32_t y = 0; y < height; ++y) {
         const double row_km2 = by_row ? projection.pixel_area_m2(0, y) * 1e-6 : 0.0;
         for (std::uint32_t x = 0; x < width; ++x) {
             const std::uint16_t id = province_id[static_cast<std::size_t>(y) * width + x];
-            if (id != 0 && id <= province_count) {
-                km2[id] += by_row ? row_km2 : projection.pixel_area_m2(x, y) * 1e-6;
+            if (id == 0 || id > province_count) {
+                continue;
             }
+            ProvinceGeoStats& p = stats[id];
+            ++p.pixels;
+            p.area_km2 += by_row ? row_km2 : projection.pixel_area_m2(x, y) * 1e-6;
+            sum_x[id] += x;
+            sum_y[id] += y;
         }
     }
-    km2[0] = 0.0;
+    const double pixel_km2 = projection.pixel_plane_area_m2() * 1e-6;
+    for (std::size_t id = 1; id <= province_count; ++id) {
+        ProvinceGeoStats& p = stats[id];
+        if (p.pixels == 0) {
+            continue;
+        }
+        const double count = static_cast<double>(p.pixels);
+        p.map_area_km2 = count * pixel_km2;
+        p.centroid = projection.raster_lonlat(
+            {static_cast<double>(sum_x[id]) / count + 0.5, static_cast<double>(sum_y[id]) / count + 0.5});
+        p.scale = projection.scale_factors(p.centroid);
+    }
+    return stats;
+}
+
+std::vector<double> province_areas_km2(const GeoProjection& projection,
+                                       std::uint32_t width,
+                                       std::uint32_t height,
+                                       std::span<const std::uint16_t> province_id,
+                                       std::size_t province_count) {
+    const std::vector<ProvinceGeoStats> stats =
+        province_geo_stats(projection, width, height, province_id, province_count);
+    std::vector<double> km2(stats.size(), 0.0);
+    for (std::size_t id = 1; id < stats.size(); ++id) {
+        km2[id] = stats[id].area_km2;
+    }
     return km2;
 }
 

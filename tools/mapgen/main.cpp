@@ -670,16 +670,36 @@ int import_geodata(const Options& opt) {
     // Real areas (#802): the north-up projection is not equal-area, gameplay uses km^2, not pixels.
     if (auto projection = GeoProjection::create(layers.physical.georef); projection) {
         const ProvinceLayer& pl = layers.provinces;
-        const std::vector<double> km2 =
-            province_areas_km2(projection.value(), pl.width, pl.height, pl.province_id, pl.entries.size());
+        const std::vector<ProvinceGeoStats> stats =
+            province_geo_stats(projection.value(), pl.width, pl.height, pl.province_id, pl.entries.size());
         double land = 0.0;
         double largest = 0.0;
-        for (const double a : km2) {
-            land += a;
-            largest = std::max(largest, a);
+        double area_min = 0.0;
+        double area_max = 0.0;
+        double scale_min = 0.0;
+        double scale_max = 0.0;
+        bool first = true;
+        for (const ProvinceGeoStats& p : stats) {
+            if (p.pixels == 0) {
+                continue;
+            }
+            land += p.area_km2;
+            largest = std::max(largest, p.area_km2);
+            const double lo = std::min(p.scale.meridian, p.scale.parallel);
+            const double hi = std::max(p.scale.meridian, p.scale.parallel);
+            area_min = first ? p.area_scale() : std::min(area_min, p.area_scale());
+            area_max = first ? p.area_scale() : std::max(area_max, p.area_scale());
+            scale_min = first ? lo : std::min(scale_min, lo);
+            scale_max = first ? hi : std::max(scale_max, hi);
+            first = false;
         }
         std::printf(
             "real area    : %.0f km2 of land in provinces, largest province %.0f km2\n", land, largest);
+        std::printf("distortion   : map/real area %.3f..%.3f, linear scale at centroids %.3f..%.3f\n",
+                    area_min,
+                    area_max,
+                    scale_min,
+                    scale_max);
     }
     if (nature.rivers) {
         auto rivers_back = read_map_rivers(dir / kPhysicalFileName);

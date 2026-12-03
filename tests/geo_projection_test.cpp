@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -115,6 +116,155 @@ TEST_CASE("geo projection: pixel centres and the antimeridian") {
     // The canvas centre column is the central meridian.
     const LonLat mid = proj.value().pixel_lonlat(4096, 2048);
     CHECK(std::abs(mid.lon_deg - 100.0) < 0.02);  // the pixel centre is 650 m east of it
+}
+
+namespace {
+
+/// GEOR of the default north-up projection (tools/geo/stage1.py "eqc": lat_0 0, lat_ts 60, the canvas
+/// centre 6 451.3 km north of the equator) and of the Albers variant (centre 680 km north of lat_0).
+GeoRef default_georef(bool albers) {
+    GeoRef g = georef(albers ? "albers" : "eqc");
+    if (!albers) {
+        g.lat_origin_udeg = 0;
+        g.lat_std1_udeg = 60'000'000;
+        g.origin_y_mm = 6'451'300'000 + 2'662'400'000;
+    }
+    return g;
+}
+
+struct FactorReference {
+    const char* place;
+    double lon, lat, x, y;
+    double h, k, areal;  // proj_factors: meridional, parallel and areal scale
+};
+
+// PROJ 9.9.0 (pyproj 3.8.0): Proj(...)(lon, lat) and Proj.get_factors(lon, lat) for
+// "+proj=eqc +lat_0=0 +lon_0=100 +lat_ts=60 +datum=WGS84" (the default since #802) ...
+constexpr FactorReference kEqc60[] = {
+    {"moscow", 37.6173, 55.7558, -3480954.758, 6181373.881, 1.0, 0.888738615, 0.888738615},
+    {"dezhnev", -169.65, 66.08, 5041530.142, 7331759.822, 1.0, 1.232809981, 1.232809981},
+    {"rudolf", 58.0, 81.8, -2343600.066, 9086138.047, 1.0, 3.502890651, 3.502890651},
+    {"vladivostok", 131.9, 43.1, 1780020.050, 4773829.255, 1.0, 0.685431221, 0.685431221},
+    {"kaliningrad", 20.5, 54.7, -4436100.125, 6063834.084, 1.0, 0.865509279, 0.865509279},
+    {"anadyr", 177.5, 64.73, 4324500.122, 7181236.662, 1.0, 1.171010144, 1.171010144},
+    {"wrangel", -179.5, 71.2, 4491900.127, 7902864.108, 1.0, 1.550751835, 1.550751835},
+    {"e179.99", 179.99, 66.0, 4463442.126, 7322839.180, 1.0, 1.228946902, 1.228946902},
+    {"w179.99", -179.99, 66.0, 4464558.126, 7322839.180, 1.0, 1.228946902, 1.228946902},
+};
+// ... and for "+proj=aea +lat_0=58 +lon_0=100 +lat_1=47 +lat_2=69 +datum=WGS84".
+constexpr FactorReference kAlbers[] = {
+    {"moscow", 37.6173, 55.7558, -3346896.120, 1375820.342, 1.016455072, 0.983811314, 1.0},
+    {"dezhnev", -169.65, 66.08, 2979192.562, 3210691.496, 1.010981045, 0.989138229, 1.0},
+    {"rudolf", 58.0, 81.8, -822274.292, 2820921.382, 0.764079591, 1.308764180, 1.0},
+    {"vladivostok", 131.9, 43.1, 2532976.881, -1070783.822, 0.988928696, 1.011195250, 1.0},
+    {"kaliningrad", 20.5, 54.7, -3998318.739, 2232163.457, 1.015219542, 0.985008620, 1.0},
+    {"anadyr", 177.5, 64.73, 2919104.305, 2605740.594, 1.014163208, 0.986034587, 1.0},
+    {"wrangel", -179.5, 71.2, 2310430.722, 3016919.047, 0.986743526, 1.013434569, 1.0},
+    {"e179.99", 179.99, 66.0, 2835900.215, 2769210.397, 1.011198831, 0.988925194, 1.0},
+    {"w179.99", -179.99, 66.0, 2836256.819, 2770034.597, 1.011198831, 0.988925194, 1.0},
+};
+
+void check_against_proj(bool albers, std::span<const FactorReference> references) {
+    const auto made = GeoProjection::create(default_georef(albers));
+    REQUIRE(made.has_value());
+    const GeoProjection& proj = made.value();
+    for (const FactorReference& r : references) {
+        CAPTURE(r.place);
+        const PlanePoint p = proj.forward({r.lon, r.lat});
+        CHECK(std::abs(p.x_m - r.x) < 0.01);
+        CHECK(std::abs(p.y_m - r.y) < 0.01);
+        const LonLat back = proj.inverse({r.x, r.y});
+        CHECK(std::abs(back.lon_deg - r.lon) < 1e-7);
+        CHECK(std::abs(back.lat_deg - r.lat) < 1e-7);
+        const ScaleFactors f = proj.scale_factors({r.lon, r.lat});
+        CHECK(std::abs(f.meridian - r.h) < 1e-7);
+        CHECK(std::abs(f.parallel - r.k) < 1e-7);
+        CHECK(std::abs(f.areal - r.areal) < 1e-7);
+        // Raster round trip: the cursor position of the point gives the point back, inside the canvas.
+        const RasterPoint px = proj.lonlat_raster({r.lon, r.lat});
+        CHECK(px.x >= 0.0);
+        CHECK(px.x < 8192.0);
+        CHECK(px.y >= 0.0);
+        CHECK(px.y < 4096.0);
+        const LonLat cursor = proj.raster_lonlat(px);
+        CHECK(std::abs(cursor.lon_deg - r.lon) < 1e-9);
+        CHECK(std::abs(cursor.lat_deg - r.lat) < 1e-9);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("geo projection: default eqc and Albers match PROJ, scale factors included") {
+    SUBCASE("eqc lat_ts 60") {
+        check_against_proj(false, kEqc60);
+    }
+    SUBCASE("albers") {
+        check_against_proj(true, kAlbers);
+    }
+}
+
+TEST_CASE("geo projection: raster coordinates, the antimeridian and Chukotka") {
+    const auto made = GeoProjection::create(default_georef(false));
+    REQUIRE(made.has_value());
+    const GeoProjection& proj = made.value();
+    // Pixel (x, y) covers [x, x + 1): its centre is the raster point (x + 0.5, y + 0.5).
+    const PlanePoint corner = proj.raster_to_plane({0.0, 0.0});
+    CHECK(corner.x_m == doctest::Approx(-5'324'800.0));
+    CHECK(corner.y_m == doctest::Approx(6'451'300.0 + 2'662'400.0));
+    const RasterPoint centre = proj.plane_to_raster(proj.pixel_center(17, 23));
+    CHECK(centre.x == doctest::Approx(17.5));
+    CHECK(centre.y == doctest::Approx(23.5));
+    const LonLat c = proj.pixel_lonlat(17, 23);
+    const LonLat r = proj.raster_lonlat({17.5, 23.5});
+    CHECK(c.lon_deg == r.lon_deg);
+    CHECK(c.lat_deg == r.lat_deg);
+
+    // The canvas is continuous across 180 degrees: 179.99 E and 179.99 W are neighbours (1.1 km at
+    // 66 N, less than a pixel) from west to east, and Chukotka lies inside the canvas to the right.
+    const RasterPoint e = proj.lonlat_raster({179.99, 66.0});
+    const RasterPoint w = proj.lonlat_raster({-179.99, 66.0});
+    CHECK(w.x > e.x);
+    CHECK(w.x - e.x < 1.0);
+    CHECK(w.y == doctest::Approx(e.y));
+    const RasterPoint dezhnev = proj.lonlat_raster({-169.65, 66.08});
+    CHECK(dezhnev.x > w.x);
+    CHECK(dezhnev.x < 8192.0);
+    // Exactly on the antimeridian the longitude comes back normalised to the [-180, 180) range.
+    const LonLat on = proj.raster_lonlat(proj.lonlat_raster({180.0, 66.0}));
+    CHECK(std::abs(std::abs(on.lon_deg) - 180.0) < 1e-9);
+    // North-up: the column of a meridian is the same at every latitude.
+    CHECK(proj.lonlat_raster({150.0, 45.0}).x == doctest::Approx(proj.lonlat_raster({150.0, 75.0}).x));
+}
+
+TEST_CASE("geo projection: province statistics measure area and distance distortion") {
+    // A 4x2 corner of the default canvas: three provinces, one of them over two rows.
+    const auto made = GeoProjection::create(default_georef(false));
+    REQUIRE(made.has_value());
+    const GeoProjection& proj = made.value();
+    const std::vector<std::uint16_t> ids{1, 1, 2, 0, 1, 3, 3, 0};
+    const std::vector<ProvinceGeoStats> stats = province_geo_stats(proj, 4, 2, ids, 4);
+    REQUIRE(stats.size() == 5);
+    CHECK(stats[0].pixels == 0);
+    CHECK(stats[4].pixels == 0);  // in the table but without pixels
+    CHECK(stats[4].area_km2 == 0.0);
+    CHECK(stats[1].pixels == 3);
+    CHECK(stats[1].map_area_km2 == doctest::Approx(3 * 1.69));
+    CHECK(stats[1].area_km2 ==
+          doctest::Approx((2 * proj.pixel_area_m2(0, 0) + proj.pixel_area_m2(0, 1)) * 1e-6));
+    // Centroid of pixels (0,0), (1,0), (0,1): raster (1/3 + 0.5, 1/3 + 0.5).
+    const LonLat centroid = proj.raster_lonlat({1.0 / 3.0 + 0.5, 1.0 / 3.0 + 0.5});
+    CHECK(stats[1].centroid.lon_deg == doctest::Approx(centroid.lon_deg));
+    CHECK(stats[1].centroid.lat_deg == doctest::Approx(centroid.lat_deg));
+    // The top left corner is near 82 N: eqc keeps meridians true and stretches parallels ~3.6x.
+    CHECK(stats[1].scale.meridian == doctest::Approx(1.0).epsilon(1e-6));
+    CHECK(stats[1].scale.parallel > 3.0);
+    CHECK(stats[1].area_scale() == doctest::Approx(stats[1].scale.areal).epsilon(1e-4));
+    // province_areas_km2 is the area column of the same statistics.
+    const std::vector<double> km2 = province_areas_km2(proj, 4, 2, ids, 4);
+    REQUIRE(km2.size() == 5);
+    for (std::size_t id = 0; id < km2.size(); ++id) {
+        CHECK(km2[id] == stats[id].area_km2);
+    }
 }
 
 TEST_CASE("geo projection: degenerate parameters are rejected") {
