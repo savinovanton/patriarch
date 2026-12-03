@@ -613,7 +613,7 @@ TEST_CASE("zones: read_zones reads the descriptor and the raster") {
 namespace {
 
 /// The synthetic lake (columns 30..33, rows 10..12) as drain code 1, plus one land pixel of the code
-/// that must stay as it is.
+/// (a reservoir arm missing from the lake mask, Geo-22) and one sea pixel of the code that must stay.
 PhysicalFixSet lake_drain(std::int32_t lower_m) {
     PhysicalFixSet s;
     s.width = kW;
@@ -627,6 +627,7 @@ PhysicalFixSet lake_drain(std::int32_t lower_m) {
         }
     }
     s.code[at(29, 10)] = 1;
+    s.code[at(50, 25)] = 1;
     PhysicalFix f;
     f.id = "lake-reservoir";
     f.kind = PhysicalFixKind::drain;
@@ -637,7 +638,7 @@ PhysicalFixSet lake_drain(std::int32_t lower_m) {
 }
 
 std::string fixes_json() {
-    return R"({"format": "patriarch-geo-physical-fixes", "format_version": 1, "width": 64, "height": 32,
+    return R"({"format": "patriarch-geo-physical-fixes", "format_version": 2, "width": 64, "height": 32,
   "projection_id": "lcc", "raster": {"path": "physical_fixes.u8", "type": "uint8", "sha256": null},
   "fixes": [{"id": "lake-reservoir", "kind": "drain", "code": 1, "lower_m": 30},
             {"id": "west-sea", "kind": "flood", "level_m": 200, "x": 0, "y": 0},
@@ -651,7 +652,7 @@ TEST_CASE("physical fixes: a drained reservoir becomes land with a valley floor"
     const PhysicalFixSet s = lake_drain(30);
     const auto applied = apply_physical_fixes(s, d);
     REQUIRE_MESSAGE(applied.has_value(), (applied.has_value() ? "" : applied.error().message));
-    CHECK(applied.value().changed_px == std::vector<std::size_t>{12});
+    CHECK(applied.value().changed_px == std::vector<std::size_t>{13});
     for (std::uint32_t y = 10; y <= 12; ++y) {
         for (std::uint32_t x = 30; x <= 33; ++x) {
             CHECK(d.water[at(x, y)] == 0);
@@ -659,7 +660,10 @@ TEST_CASE("physical fixes: a drained reservoir becomes land with a valley floor"
     }
     CHECK(d.height_m[at(30, 10)] == 40);  // next to the former shore: a third of lower_m
     CHECK(d.height_m[at(31, 11)] == 30);  // two pixels in: two thirds
-    CHECK(d.height_m[at(29, 10)] == synthetic().height_m[at(29, 10)]);  // land of the code is kept
+    CHECK(d.water[at(29, 10)] == 0);      // land of the code (an arm of the reservoir) is lowered too
+    CHECK(d.height_m[at(29, 10)] == synthetic().height_m[at(29, 10)] - 10);
+    CHECK(d.water[at(50, 25)] == 1);  // the sea is never drained
+    CHECK(d.height_m[at(50, 25)] == synthetic().height_m[at(50, 25)]);
     REQUIRE(d.provenance.corrections.size() == 1);
     CHECK(d.provenance.corrections[0].correction_id == "lake-reservoir");
     CHECK(d.provenance.corrections[0].content_id == physical_fix_hash(s, s.fixes[0]));

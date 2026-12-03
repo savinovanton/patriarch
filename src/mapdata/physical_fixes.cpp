@@ -150,7 +150,9 @@ fix_hash(const PhysicalFixSet& set, const PhysicalFix& fix, const std::vector<Co
     return hs.value();
 }
 
-/// Pixels of one drain code that are lakes in stage 1 become land; the height drops by lower_m times
+/// Pixels of one drain code that are lake or land in stage 1 become land (a reservoir that Natural Earth
+/// lacks is land at the level of its surface; physical_fixes.py keeps only such pixels in the raster,
+/// never natural lakes or the sea); the height drops by lower_m times
 /// min(d, kDrainRampPx) / kDrainRampPx, d = 4-connected distance to the nearest pixel outside the set.
 std::size_t
 drain(const PhysicalFixSet& set, const PhysicalFix& fix, const CodeExtent& extent, Stage1Data& data) {
@@ -171,7 +173,7 @@ drain(const PhysicalFixSet& set, const PhysicalFix& fix, const CodeExtent& exten
     std::deque<std::uint32_t> queue;
     const auto drained = [&](std::uint32_t x, std::uint32_t y) {
         const std::size_t i = static_cast<std::size_t>(y) * w + x;
-        return set.code[i] == fix.code && data.water[i] == kLake;
+        return set.code[i] == fix.code && (data.water[i] == kLake || data.water[i] == kLand);
     };
     for (std::uint32_t by = 0; by < bh; ++by) {
         for (std::uint32_t bx = 0; bx < bw; ++bx) {
@@ -287,7 +289,9 @@ Result<PhysicalFixSet, Error> parse_physical_fixes(std::string_view json) {
         return R::err(fixes_error("not a patriarch-geo-physical-fixes descriptor"));
     }
     if (!get_int(root, "format_version", version) || version != kPhysicalFixesFormatVersion) {
-        return R::err(fixes_error("unsupported format_version (expected 1)"));
+        return R::err(fixes_error("unsupported format_version (expected " +
+                                  std::to_string(kPhysicalFixesFormatVersion) +
+                                  "; rebuild with physical_fixes.py)"));
     }
     PhysicalFixSet s;
     if (!get_int(root, "width", s.width) || !get_int(root, "height", s.height) || s.width == 0 ||

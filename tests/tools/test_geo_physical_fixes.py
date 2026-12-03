@@ -24,8 +24,10 @@ def recipe_dict():
         "fixes": [
             {"id": "rybinsk", "kind": "drain", "ne_lakes": [11, 12], "name": "Рыбинское", "year": 1941,
              "lower_m": 6, "confidence": "documented", "sources": ["ne-lakes"], "note": "25,4 км³ / 4580 км²"},
-            {"id": "uglich", "kind": "drain", "ne_lakes": [13], "name": "Угличское", "year": 1940,
-             "lower_m": 5, "confidence": "documented", "sources": ["ne-lakes", "atlas"], "note": "n"},
+            {"id": "uglich", "kind": "drain", "ne_lakes": [13], "hydrolakes": [1167], "name": "Угличское",
+             "year": 1940, "lower_m": 5, "confidence": "documented", "sources": ["ne-lakes", "atlas"], "note": "n"},
+            {"id": "kureyka", "kind": "drain", "hydrolakes": [1058], "name": "Курейское", "year": 1987,
+             "lower_m": 18, "confidence": "documented", "sources": ["atlas"], "note": "n"},
             {"id": "caspian", "kind": "flood", "at": [50.5, 42.0], "level_m": -26, "name": "Каспий",
              "year": 1703, "confidence": "approximate", "sources": ["atlas"], "note": "n"},
             {"id": "canals", "kind": "drop_river", "river_keys": ["moscow-canal"], "name": "Каналы",
@@ -52,9 +54,12 @@ class RecipeTest(unittest.TestCase):
             (lambda r: r["fixes"][0].update(lower_m=2.5), "lower_m"),
             (lambda r: r["fixes"][1].update(ne_lakes=[12]), "drained twice"),
             (lambda r: r["fixes"][0].update(ne_lakes=[]), "ne_lakes"),
-            (lambda r: r["fixes"][2].update(at=[50.5]), "at must be"),
-            (lambda r: r["fixes"][2].update(level_m=-500), "level_m"),
-            (lambda r: r["fixes"][3].update(river_keys=["Moscow Canal"]), "river_keys"),
+            (lambda r: r["fixes"][2].update(hydrolakes=[1167]), "drained twice"),
+            (lambda r: r["fixes"][2].update(hydrolakes=[0]), "hydrolakes"),
+            (lambda r: r["fixes"][2].pop("hydrolakes"), "ne_lakes and/or hydrolakes"),
+            (lambda r: r["fixes"][3].update(at=[50.5]), "at must be"),
+            (lambda r: r["fixes"][3].update(level_m=-500), "level_m"),
+            (lambda r: r["fixes"][4].update(river_keys=["Moscow Canal"]), "river_keys"),
             (lambda r: r["fixes"][0].update(sources=["unknown"]), "sources"),
             (lambda r: r["fixes"][0].update(confidence="sure"), "confidence"),
             (lambda r: r["fixes"][0].pop("note"), "note"),
@@ -69,22 +74,40 @@ class RecipeTest(unittest.TestCase):
 
     def test_codes_and_sql(self):
         r = recipe_dict()
-        self.assertEqual(fixes.drain_codes(r), {"rybinsk": 1, "uglich": 2})
+        self.assertEqual(fixes.drain_codes(r), {"rybinsk": 1, "uglich": 2, "kureyka": 3})
         sql = fixes.lakes_sql(r)
         self.assertIn("WHEN 11 THEN 1 WHEN 12 THEN 1 WHEN 13 THEN 2", sql)
         self.assertIn("WHERE ne_id IN (11, 12, 13)", sql)
+        self.assertEqual(fixes.hydrolakes_codes(r), {1167: 2, 1058: 3})
+        self.assertEqual(fixes.hydrolakes_where(r), "Hylak_id IN (1167, 1058)")
+        ids = b"".join(v.to_bytes(4, "little") for v in (0, 1058, 1167, 99))
+        self.assertEqual(fixes.hydrolakes_raster_codes(ids, fixes.hydrolakes_codes(r)), bytes([0, 3, 2, 0]))
+        r["fixes"] = [f for f in r["fixes"] if "hydrolakes" not in f]
+        self.assertIsNone(fixes.hydrolakes_where(r))
+
+    def test_merge_keeps_lake_codes_on_lakes_and_hydrolakes_codes_on_land(self):
+        land, sea, lake = fixes.stage1.WATER_LAND, fixes.stage1.WATER_SEA, fixes.stage1.WATER_LAKE
+        water = bytes([lake, lake, land, land, sea, lake, land])
+        ne = bytes([1, 0, 1, 0, 1, 0, 0])
+        hl = bytes([2, 2, 2, 3, 3, 0, 0])
+        # NE code on lake; HydroLAKES code only on land (never a natural lake or the sea)
+        self.assertEqual(fixes.merge_codes(ne, hl, water), bytes([1, 0, 2, 3, 0, 0, 0]))
 
     def test_descriptor_matches_the_stage_2_reader(self):
         r = recipe_dict()
         canvas = fixes.stage1.PROJECTIONS["eqc"].canvas
-        pixels = {"rybinsk": 900, "uglich": 0, "caspian": (2400, 2600)}
+        pixels = {"rybinsk": 900, "uglich": 0, "kureyka": 380, "caspian": (2400, 2600)}
         d = fixes.descriptor(r, "eqc", canvas, "ab" * 32, pixels, {})
         self.assertEqual(d["format"], "patriarch-geo-physical-fixes")
         self.assertEqual(d["raster"], {"path": "physical_fixes.u8", "type": "uint8", "sha256": "ab" * 32})
         self.assertEqual(d["fixes"][0]["code"], 1)
+        self.assertEqual(d["format_version"], 2)
         self.assertEqual(d["fixes"][0]["lower_m"], 6)
-        self.assertEqual((d["fixes"][2]["x"], d["fixes"][2]["y"], d["fixes"][2]["level_m"]), (2400, 2600, -26))
-        self.assertEqual(d["fixes"][3]["river_keys"], ["moscow-canal"])
+        self.assertEqual(d["fixes"][1]["hydrolakes"], [1167])
+        self.assertNotIn("ne_lakes", d["fixes"][2])
+        self.assertEqual(d["fixes"][2]["pixels"], 380)
+        self.assertEqual((d["fixes"][3]["x"], d["fixes"][3]["y"], d["fixes"][3]["level_m"]), (2400, 2600, -26))
+        self.assertEqual(d["fixes"][4]["river_keys"], ["moscow-canal"])
 
     def test_check_command(self):
         self.assertEqual(fixes.main(["check"]), 0)

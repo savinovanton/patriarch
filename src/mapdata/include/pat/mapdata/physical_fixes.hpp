@@ -19,7 +19,8 @@
 // applied correction in PROV (`corrections`: id + content hash) plus the step "history:physical-v1".
 //
 // Kinds:
-//  - drain: a 20th-century reservoir. Its pixels (raster code) stop being water; the height (the
+//  - drain: a 20th-century reservoir. Its pixels (raster code: Natural Earth lake pixels and, for the
+//    reservoirs Natural Earth lacks, HydroLAKES land pixels) become land; the height (the
 //    reservoir surface in the DEM) is lowered by `lower_m` in the middle, less near the former shore
 //    (linear over kDrainRampPx pixels of 4-connected distance), so a valley floor comes back. The
 //    rivers of stage 1 run on through it (Natural Earth lake centre lines).
@@ -39,7 +40,8 @@ namespace import_error {
 inline constexpr int kBadFixes = 199;  ///< physical_fixes.json or its raster is malformed or does not fit.
 }  // namespace import_error
 
-inline constexpr int kPhysicalFixesFormatVersion = 1;
+/// 2 (Geo-22): drained pixels may be land of stage 1 (HydroLAKES reservoirs missing from Natural Earth).
+inline constexpr int kPhysicalFixesFormatVersion = 2;
 inline constexpr const char* kPhysicalFixesStepId = "history:physical-v1";
 /// Width of the slope from the former shore to the valley floor of a drained reservoir [предл.].
 inline constexpr std::int32_t kDrainRampPx = 3;
