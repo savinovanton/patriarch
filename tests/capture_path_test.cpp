@@ -3,6 +3,7 @@
 // any machine, which only holds when poses and times are pure functions of the frame number.
 
 #include "pat/game/capture_path.hpp"
+#include "pat/game/season.hpp"
 
 #include <doctest/doctest.h>
 
@@ -176,4 +177,35 @@ TEST_CASE("Apply pose: focus and distance scale with the map, angles are in degr
     CHECK(camera.eye().x == eye.x);
     CHECK(camera.eye().y == eye.y);
     CHECK(camera.eye().z == eye.z);
+}
+
+TEST_CASE("Capture style: explicit winter survives preset dates and seasons") {
+    using namespace pat;
+    const sim::Date winter = game::season_sample_date(ui::Season::Winter, 1703);
+    const sim::Date summer = game::season_sample_date(ui::Season::Summer, 1703);
+    content::CapturePreset preset;
+    preset.date = content::CaptureDate{1703, 7, 15};
+    const auto selected = game::capture_season_date(preset, winter, true);
+    REQUIRE(selected.has_value());
+    CHECK(*selected == winter);
+    CHECK(game::season_look(*selected).winter == doctest::Approx(1.0f));
+
+    // Default and --style auto keep the preset's season, including in a winter-starting game.
+    CHECK(game::capture_season_date(preset, winter, false) == summer);
+    CHECK(game::capture_season_date(preset, std::nullopt, false) == summer);
+    preset.date.reset();
+    preset.season = content::CaptureSeason::Summer;
+    CHECK(game::capture_season_date(preset, winter, true) == winter);
+    CHECK(game::capture_season_date(preset, winter, false) == summer);
+
+    // A dated preset still wins over its season; an unspecified look keeps the CLI/simulation fallback.
+    preset.date = content::CaptureDate{1703, 1, 15};
+    CHECK(game::capture_season_date(preset, summer, false) == winter);
+    preset.date.reset();
+    preset.season = content::CaptureSeason::Auto;
+    CHECK(game::capture_season_date(preset, winter, true) == winter);
+    CHECK(game::capture_season_date(preset, summer, false) == summer);
+    CHECK_FALSE(game::capture_season_date(preset, std::nullopt, false).has_value());
+    // Later --season/--date flags retain their normal ordering even with --style winter.
+    CHECK(game::capture_season_date(preset, summer, true) == summer);
 }

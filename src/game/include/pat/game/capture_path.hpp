@@ -3,9 +3,11 @@
 #include "pat/content/capture_content.hpp"
 #include "pat/engine/camera.hpp"
 #include "pat/engine/terrain.hpp"
+#include "pat/sim/date.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // Camera flight of the capture mode (E5-A14, docs/dev/capture-howto.md): a Catmull-Rom curve through the
@@ -14,6 +16,12 @@
 // what makes a frame sequence reproducible (and testable without a window).
 
 namespace pat::game {
+
+/// Date used for the rendered season of a capture. Explicit --style winter retains the CLI date;
+/// otherwise the preset date/season wins, falling back to the CLI date or the simulation.
+[[nodiscard]] std::optional<sim::Date> capture_season_date(const content::CapturePreset& preset,
+                                                           std::optional<sim::Date> cli_date,
+                                                           bool style_winter);
 
 /// A smooth camera path through key poses. Focus, yaw and tilt follow a uniform Catmull-Rom spline,
 /// the distance follows it in logarithmic space (a zoom looks the same at any scale). The curve passes

@@ -145,6 +145,7 @@ struct Options {
     int lighting_mode = 0;                  // 0 = by style (golden with the winter look), 1 = default, 2 = golden hour
     bool sun_set = false, shadows_set = false, haze_set = false;  // explicit flags win over the golden-hour preset
     pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style off|winter|auto  --grade X  --vignette X  --borders on|off  --painterly on|off|X  --wind DEG  --farmland on|off|X  --rivers on|off|X  --forest on|off|X  --forest-range X
+    bool capture_style_winter = false;  // explicit --style winter keeps its date over capture presets
     bool season_follows_date = true;  // palette and grading follow the date (E5-A4); off with --style off
     bool date_set = false;            // --date YYYY-MM-DD / --season NAME: a fixed date instead of the simulation's
     pat::sim::Date date_override;     // (screenshots; also drives the season badge and the sun's day of the year)
@@ -249,6 +250,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             }
         } else if (arg == "--style" && i + 1 < argc) {
             const std::string_view style = argv[++i];
+            out.capture_style_winter = style == "winter";
             if (style == "off") {
                 out.style = pat::engine::MapStyle{};
                 out.season_follows_date = false;
@@ -1478,20 +1480,10 @@ int main(int argc, char** argv) {
     const bool base_borders = opt.style.borders;
     const auto apply_look = [&](const pat::content::CapturePreset& preset) {
         using pat::content::CaptureLighting;
-        using pat::content::CaptureSeason;
-        opt.date_set = base_date_set;
-        opt.date_override = base_date;
-        if (preset.date) {
-            opt.date_set = true;
-            opt.date_override = pat::sim::Date::from_ymd(preset.date->year, preset.date->month, preset.date->day);
-        } else if (preset.season != CaptureSeason::Auto) {
-            const pat::ui::Season season = preset.season == CaptureSeason::Winter   ? pat::ui::Season::Winter
-                                           : preset.season == CaptureSeason::Spring ? pat::ui::Season::Spring
-                                           : preset.season == CaptureSeason::Summer ? pat::ui::Season::Summer
-                                                                                    : pat::ui::Season::Autumn;
-            opt.date_set = true;
-            opt.date_override = pat::game::season_sample_date(season, 1703);
-        }
+        const auto date = pat::game::capture_season_date(
+            preset, base_date_set ? std::optional(base_date) : std::nullopt, opt.capture_style_winter);
+        opt.date_set = date.has_value();
+        opt.date_override = date.value_or(base_date);
         opt.lighting_mode = preset.lighting == CaptureLighting::Golden    ? 2
                             : preset.lighting == CaptureLighting::Default ? 1
                                                                           : base_lighting;
@@ -1817,6 +1809,30 @@ int main(int argc, char** argv) {
         if (runner) {
             world_snapshot = runner->latest_snapshot();
         }
+        // Capture mode: the task of this draw, its look at the first frame and the pose of its frame.
+        const CaptureTask* capture_task = nullptr;
+        float capture_time_s = 0.0f;
+        bool capture_save = false;
+        if (capturing) {
+            if (capture_index >= capture_tasks.size()) {
+                running = false;
+            } else {
+                capture_task = &capture_tasks[capture_index];
+                if (!capture_task_started) {
+                    apply_look(*capture_task->look);
+                    capture_task_started = true;
+                    capture_frame = 0;
+                    capture_pass = 0;
+                    PAT_LOG_INFO("spike", "capture {}: {} ({} frame(s))", capture_index + 1, capture_task->name,
+                                 capture_task->schedule.frames);
+                }
+                pat::game::apply_pose(camera, capture_task->path.sample(capture_task->schedule.path_u(capture_frame)), geometry);
+                capture_time_s = capture_task->schedule.time_s(capture_frame);
+                const int draws = (capture_frame == 0 ? opt.warmup_frames : opt.settle_frames) + 1;
+                capture_save = capture_pass + 1 >= draws;
+            }
+        }
+
         // The date the map shows: the simulation's, or the fixed one of --date / --season (screenshots).
         const pat::sim::Date season_date = opt.date_set ? opt.date_override
                                            : world_snapshot ? world_snapshot->today()
@@ -1910,30 +1926,6 @@ int main(int argc, char** argv) {
             }
         }
         logic_steps += static_cast<std::uint64_t>(step.fixed_steps);
-
-        // Capture mode: the task of this draw, its look at the first frame and the pose of its frame.
-        const CaptureTask* capture_task = nullptr;
-        float capture_time_s = 0.0f;
-        bool capture_save = false;
-        if (capturing) {
-            if (capture_index >= capture_tasks.size()) {
-                running = false;
-            } else {
-                capture_task = &capture_tasks[capture_index];
-                if (!capture_task_started) {
-                    apply_look(*capture_task->look);
-                    capture_task_started = true;
-                    capture_frame = 0;
-                    capture_pass = 0;
-                    PAT_LOG_INFO("spike", "capture {}: {} ({} frame(s))", capture_index + 1, capture_task->name,
-                                 capture_task->schedule.frames);
-                }
-                pat::game::apply_pose(camera, capture_task->path.sample(capture_task->schedule.path_u(capture_frame)), geometry);
-                capture_time_s = capture_task->schedule.time_s(capture_frame);
-                const int draws = (capture_frame == 0 ? opt.warmup_frames : opt.settle_frames) + 1;
-                capture_save = capture_pass + 1 >= draws;
-            }
-        }
 
         // Camera: keyboard movement and a scripted path for --bench.
         if (capture_task != nullptr) {
