@@ -1,5 +1,7 @@
 #include "pat/game/capture_path.hpp"
 
+#include "pat/game/season.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -21,6 +23,26 @@ float catmull_rom(float p0, float p1, float p2, float p3, float t) {
 }
 
 }  // namespace
+
+std::optional<sim::Date> capture_season_date(const content::CapturePreset& preset,
+                                             std::optional<sim::Date> cli_date,
+                                             bool style_winter) {
+    if (style_winter && cli_date) {
+        return cli_date;
+    }
+    if (preset.date) {
+        return sim::Date::from_ymd(preset.date->year, preset.date->month, preset.date->day);
+    }
+    using content::CaptureSeason;
+    if (preset.season != CaptureSeason::Auto) {
+        const ui::Season season = preset.season == CaptureSeason::Winter   ? ui::Season::Winter
+                                  : preset.season == CaptureSeason::Spring ? ui::Season::Spring
+                                  : preset.season == CaptureSeason::Summer ? ui::Season::Summer
+                                                                           : ui::Season::Autumn;
+        return season_sample_date(season, 1703);
+    }
+    return cli_date;
+}
 
 CameraFlight::CameraFlight(std::vector<content::CapturePose> keys, bool loop)
     : keys_(std::move(keys)), loop_(loop && keys_.size() >= 2) {}
