@@ -244,6 +244,13 @@ struct Writer {
         out.u32(c.loan_id);
         out.i64(c.amount_kop);
     }
+    void operator()(const cmd::SetQuota& c) const {
+        out.u32(c.dynasty.value());
+        out.u8(static_cast<std::uint8_t>(c.kind));
+        out.i64(c.amount);
+        out.i32(c.period_start.days());
+        out.i32(c.deadline.days());
+    }
     void operator()(const cmd::AdjustOpinion& c) const {
         out.u32(c.from.value());
         out.u32(c.to.value());
@@ -831,6 +838,14 @@ bool read_command(core::ByteReader& in, Command& out) {
         case CommandType::RepayLoan: {
             const std::uint32_t loan_id = in.u32();
             out.payload = cmd::RepayLoan{loan_id, in.i64()};
+            break;
+        }
+        case CommandType::SetQuota: {
+            out.payload = cmd::SetQuota{DynastyId(in.u32()),
+                                        static_cast<economy::QuotaKind>(in.u8()),
+                                        in.i64(),
+                                        Date::from_days(in.i32()),
+                                        Date::from_days(in.i32())};
             break;
         }
         case CommandType::AdjustUnity:

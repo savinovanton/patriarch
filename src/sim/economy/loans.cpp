@@ -278,21 +278,13 @@ economy::LoanSettlementReport World::settle_loans(const economy::LoanRules& rule
         const auto interest = economy::compute_loan_interest(
             loans.principal[row], loans.rate_ppm_year[row], loans.interest_carry[row]);
         loans.interest_carry[row] = interest.carry;
-        economy::Kopecks unpaid = interest.amount_kop;
-        while (unpaid > 0) {
-            const economy::Kopecks chunk = std::min(unpaid, economy::kMaxPostingKop);
-            const economy::Kopecks paid = transfer(economy::AccountRef::of(borrower),
-                                                   economy::AccountRef::crown(),
-                                                   economy::LedgerCode::Interest,
-                                                   economy::LedgerCode::InterestCollected,
-                                                   chunk);
-            report.interest_kop = economy::saturating_add(report.interest_kop, paid);
-            unpaid -= paid;
-            if (paid != chunk) {
-                break;
-            }
-        }
-        report.refused_kop = economy::saturating_add(report.refused_kop, unpaid);
+        const economy::Kopecks paid = transfer_in_chunks(economy::AccountRef::of(borrower),
+                                                         economy::AccountRef::crown(),
+                                                         economy::LedgerCode::Interest,
+                                                         economy::LedgerCode::InterestCollected,
+                                                         interest.amount_kop);
+        report.interest_kop = economy::saturating_add(report.interest_kop, paid);
+        report.refused_kop = economy::saturating_add(report.refused_kop, interest.amount_kop - paid);
         if (month_start >= loans.due[row] && loans.overdue[row] == 0) {
             loans.overdue[row] = 1;
             add_honor(borrower, -rules.overdue_penalty_honor, kStandingReasonLoanOverdue);

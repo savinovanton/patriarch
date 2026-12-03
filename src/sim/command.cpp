@@ -6,6 +6,7 @@
 #include "pat/sim/economy/construction.hpp"
 #include "pat/sim/economy/loans.hpp"
 #include "pat/sim/economy/mood.hpp"
+#include "pat/sim/economy/quotas.hpp"
 #include "pat/sim/economy/recruits.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/unrest.hpp"
@@ -818,6 +819,24 @@ struct Validator {
         return loan_verdict(economy::check_repay_loan(world, c.loan_id, c.amount_kop));
     }
 
+    Result<void, CommandError> operator()(const cmd::SetQuota& c) const {
+        if (actor.valid()) {
+            return reject(Rejection::NotAuthorized, "only the system may impose a quota");
+        }
+        using economy::QuotaStatus;
+        switch (economy::check_set_quota(world, c.dynasty, c.kind, c.amount, c.period_start, c.deadline)) {
+            case QuotaStatus::Ok:
+                return accept();
+            case QuotaStatus::UnknownDynasty:
+                return reject(Rejection::UnknownEntity, "unknown dynasty");
+            case QuotaStatus::InvalidTerms:
+                return reject(Rejection::InvalidArgument, "invalid quota kind, amount or dates");
+            case QuotaStatus::Unavailable:
+                return reject(Rejection::InvalidState, "the world cannot record a quota");
+        }
+        return reject(Rejection::InvalidState, "unknown quota status");
+    }
+
     Result<void, CommandError> operator()(const cmd::KillCharacter& c) const {
         if (world.dynasty_mode()) {
             return reject(Rejection::InvalidState, "characters do not disappear in dynasty mode (use Die)");
@@ -1312,6 +1331,9 @@ struct Applier {
             (void)world.repay_loan(c.loan_id, c.amount_kop, economy->loans);
         }
     }
+    void operator()(const cmd::SetQuota& c) const {
+        (void)world.set_quota(c.dynasty, c.kind, c.amount, c.period_start, c.deadline);
+    }
     void operator()(const cmd::Marry& c) const { (void)world.marry(c.a, c.b); }
     void operator()(const cmd::EndMarriage& c) const { (void)world.end_marriage(c.a); }
 };
@@ -1452,6 +1474,10 @@ struct CommandTag<cmd::TakeLoan> {
 template <>
 struct CommandTag<cmd::RepayLoan> {
     static constexpr CommandType value = CommandType::RepayLoan;
+};
+template <>
+struct CommandTag<cmd::SetQuota> {
+    static constexpr CommandType value = CommandType::SetQuota;
 };
 template <>
 struct CommandTag<cmd::SendMarriageEnvoy> {
@@ -1684,6 +1710,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "TakeLoan";
         case CommandType::RepayLoan:
             return "RepayLoan";
+        case CommandType::SetQuota:
+            return "SetQuota";
         case CommandType::SendMarriageEnvoy:
             return "SendMarriageEnvoy";
         case CommandType::WithdrawMarriageEnvoy:

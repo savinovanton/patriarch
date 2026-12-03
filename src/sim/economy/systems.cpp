@@ -88,16 +88,18 @@ public:
         }
         const auto count = static_cast<std::uint32_t>(world.provinces().size());
         constexpr auto kStride = static_cast<std::uint32_t>(kStaggerDays);
+        ProvinceRecruitInputs recruit_inputs(world, rules_);
         // Ascending province index: the order inside a day is part of the state hash (spec 7.2).
         for (auto index = static_cast<std::uint32_t>(day - 1); index < count; index += kStride) {
             PAT_ASSERT(is_monthly_slot(index, context.date), "stride and is_monthly_slot must agree");
-            process_province(world, ProvinceId(index), context.date);
+            process_province(world, ProvinceId(index), context.date, recruit_inputs);
         }
     }
 
 private:
     /// The steps of spec section 7.3 that exist so far, in their fixed order.
-    void process_province(World& world, ProvinceId province, Date today) {
+    void
+    process_province(World& world, ProvinceId province, Date today, ProvinceRecruitInputs& recruit_inputs) {
         // Step 1: control and corruption move toward the targets of the administrator (F7, E9-T10);
         // the rest of the slot, taxes included, sees the new values.
         (void)step_province_administration(world, rules_, administrators_.get(), province);
@@ -117,7 +119,7 @@ private:
         (void)step_province_mood(world, rules_, province);
         (void)step_province_unrest(world, rules_, province);
         // Step 6: the recruit pool regenerates toward the potential (F11, E9-T13).
-        (void)step_province_recruits(world, rules_, province);
+        (void)step_province_recruits(world, rules_, province, &recruit_inputs);
         // Step 7: the one draw of a province in unrest, the loot and the fall of control of a riot (F10).
         (void)step_province_riot(world, rules_, province);
         // Step 8: the slot is done. (The population cache was refreshed by the World with the sizes.)

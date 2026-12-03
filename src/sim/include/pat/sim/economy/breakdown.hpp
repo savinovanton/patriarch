@@ -223,6 +223,7 @@ inline constexpr std::uint16_t kRecruitBuildings = 7008;  // the multiplier of t
 inline constexpr std::uint16_t kRecruitBuildingsTotal = 7009;
 inline constexpr std::uint16_t kRecruitBuildingsBase = 7010;
 inline constexpr std::uint16_t kRecruitBuildingsLimit = 7011;  // the clamp to 0..kMaxMultiplierPermille
+inline constexpr std::uint16_t kRecruitCapLimit = 7012;        // the province-wide bound on people
 // 8000: loan limit (F13)
 inline constexpr std::uint16_t kLoanBase = 8001;
 inline constexpr std::uint16_t kLoanHonor = 8002;
