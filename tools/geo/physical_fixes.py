@@ -6,12 +6,16 @@ Turns the recipe data/history/1703/physical_fixes.json into the corrections that
 layers (src/mapdata/physical_fixes.hpp):
 
     data/history/1703/physical_fixes.json (recipe)  +  cache/natural-earth-10m-physical/ne_10m_lakes.zip
-      +  <work>/<proj>/stage1.json, water.u8
+      [+  cache/hydrolakes/HydroLAKES_polys_v10_shp.zip]  +  <work>/<proj>/stage1.json, water.u8
       ->  physical_fixes.py build  ->  <work>/<proj>/physical_fixes.json + physical_fixes.u8
 
 Kinds of the recipe:
-    drain       a reservoir of the 20th century: Natural Earth lake polygons (by ne_id) get one raster
-                code; stage 2 turns their water into land and lowers the surface by lower_m
+    drain       a reservoir of the 20th century: Natural Earth lake polygons (ne_lakes, by ne_id) and
+                HydroLAKES polygons (hydrolakes, by Hylak_id: reservoirs and arms that Natural Earth
+                1:10m lacks, Geo-22) get one raster code; the raster keeps the Natural Earth code on
+                the lake pixels of water.u8 and the HydroLAKES code on its land pixels (natural lakes
+                and the sea are never touched); stage 2 turns them into land and lowers the surface
+                by lower_m
     flood       a sea or lake that stood higher in 1703: a point in it (lon, lat) and its level in metres
     drop_river  canals: the keys of the stage-1 river polylines to leave out
 
@@ -23,6 +27,7 @@ Commands:
 from __future__ import annotations
 
 import argparse
+import array
 import json
 import re
 import sys
@@ -42,10 +47,14 @@ REPO_ROOT = geo_manifest.REPO_ROOT
 RECIPE_PATH = REPO_ROOT / "data" / "history" / "1703" / "physical_fixes.json"
 RECIPE_FORMAT = "patriarch-history-physical-recipe"
 FIXES_FORMAT = "patriarch-geo-physical-fixes"  # read by pat::mapdata::read_physical_fixes
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 2: drained pixels may be land of stage 1 (HydroLAKES reservoirs, Geo-22)
 FIXES_FILE = "physical_fixes.json"
 RASTER_FILE = "physical_fixes.u8"
 LAKES_STEM = "ne_10m_lakes"
+HYDROLAKES_SOURCE = "hydrolakes"
+HYDROLAKES_ZIP = "HydroLAKES_polys_v10_shp.zip"
+HYDROLAKES_LAYER = "HydroLAKES_polys_v10"
+HYDROLAKES_SHP = f"HydroLAKES_polys_v10_shp/{HYDROLAKES_LAYER}.shp"  # inside the zip
 
 KINDS = ("drain", "flood", "drop_river")
 FIX_ID = re.compile(r"^[a-z0-9-]{1,32}$")
@@ -77,6 +86,7 @@ def check_recipe(data: object) -> list[str]:
         return errors + ["recipe: fixes must be a non-empty list"]
     ids: set[str] = set()
     lakes: set[int] = set()
+    hylakes: set[int] = set()
     drains = 0
     for i, f in enumerate(fixes):
         where = f"recipe: fixes[{i}]"
@@ -105,14 +115,22 @@ def check_recipe(data: object) -> list[str]:
             errors.append(f"{where}: note (the justification) is required")
         if kind == "drain":
             drains += 1
-            ne = f.get("ne_lakes")
-            if not isinstance(ne, list) or not ne or not all(_int(v) and v > 0 for v in ne):
-                errors.append(f"{where}: ne_lakes must list Natural Earth ne_id numbers")
-            else:
-                for v in ne:
-                    if v in lakes:
-                        errors.append(f"{where}: ne_id {v} is drained twice")
-                    lakes.add(v)
+            if "ne_lakes" not in f and "hydrolakes" not in f:
+                errors.append(f"{where}: a drain needs ne_lakes and/or hydrolakes")
+            for field, what, seen in (
+                ("ne_lakes", "Natural Earth ne_id", lakes),
+                ("hydrolakes", "HydroLAKES Hylak_id", hylakes),
+            ):
+                if field not in f:
+                    continue
+                polys = f[field]
+                if not isinstance(polys, list) or not polys or not all(_int(v) and v > 0 for v in polys):
+                    errors.append(f"{where}: {field} must list {what} numbers")
+                    continue
+                for v in polys:
+                    if v in seen:
+                        errors.append(f"{where}: {what} {v} is drained twice")
+                    seen.add(v)
             lower = f.get("lower_m")
             if not _int(lower) or not 0 <= lower <= LOWER_MAX_M:
                 errors.append(f"{where}: lower_m must be an integer 0..{LOWER_MAX_M}")
@@ -149,24 +167,66 @@ def load_recipe(path: Path = RECIPE_PATH) -> dict:
     return data
 
 
+def hydrolakes_dataset(source: stage1.SourceFiles) -> str:
+    """GDAL path of the HydroLAKES shapefile inside the manifest zip."""
+    for manifest_path, _, local in source.files:
+        if manifest_path.rsplit("/", 1)[-1] == HYDROLAKES_ZIP:
+            return f"/vsizip/{local.as_posix()}/{HYDROLAKES_SHP}"
+    raise FixesError(f"source '{source.id}' has no file named {HYDROLAKES_ZIP} in the manifest")
+
+
 def drain_codes(recipe: Mapping) -> dict[str, int]:
     """Raster code of every drain fix: 1, 2, ... in recipe order."""
     return {f["id"]: n for n, f in enumerate((f for f in recipe["fixes"] if f["kind"] == "drain"), start=1)}
 
 
-def lakes_sql(recipe: Mapping) -> str:
+def lakes_sql(recipe: Mapping) -> str | None:
     """The OGR SQL that selects the drained Natural Earth lakes with their raster code as `fix`."""
     codes = drain_codes(recipe)
     cases = []
     ids = []
     for f in recipe["fixes"]:
         if f["kind"] == "drain":
-            for ne in f["ne_lakes"]:
+            for ne in f.get("ne_lakes", []):
                 cases.append(f"WHEN {ne} THEN {codes[f['id']]}")
                 ids.append(str(ne))
+    if not ids:
+        return None
     return (
         f"SELECT geometry, ne_id, CASE ne_id {' '.join(cases)} END AS fix "
         f"FROM {LAKES_STEM} WHERE ne_id IN ({', '.join(ids)})"
+    )
+
+
+def hydrolakes_codes(recipe: Mapping) -> dict[int, int]:
+    """Raster code of every drained HydroLAKES polygon (Hylak_id -> code), recipe order."""
+    codes = drain_codes(recipe)
+    return {v: codes[f["id"]] for f in recipe["fixes"] if f["kind"] == "drain" for v in f.get("hydrolakes", [])}
+
+
+def hydrolakes_where(recipe: Mapping) -> str | None:
+    """Attribute filter of the drained HydroLAKES polygons (None: none). A plain filter, not the SQLite
+    dialect: the shapefile has 1.4 million polygons and the dialect would copy them all first."""
+    ids = hydrolakes_codes(recipe)
+    return f"Hylak_id IN ({', '.join(str(v) for v in ids)})" if ids else None
+
+
+def hydrolakes_raster_codes(id_raster: bytes, codes: Mapping[int, int]) -> bytes:
+    """u8 drain codes from the little-endian int32 Hylak_id raster (0 = no polygon)."""
+    ids = array.array("i")
+    ids.frombytes(id_raster)
+    if sys.byteorder != "little":
+        ids.byteswap()
+    return bytes(codes.get(v, 0) for v in ids)
+
+
+def merge_codes(ne: bytes, hl: bytes, water: bytes) -> bytes:
+    """Drain raster: the Natural Earth code on lake pixels of water.u8, else the HydroLAKES code on
+    land pixels (reservoirs Natural Earth lacks are land at the level of their surface in stage 1);
+    natural lakes, the sea and everything else stay 0."""
+    lake, land = stage1.WATER_LAKE, stage1.WATER_LAND
+    return bytes(
+        a if a and w == lake else (b if b and w == land else 0) for a, b, w in zip(ne, hl, water)
     )
 
 
@@ -178,7 +238,11 @@ def descriptor(
     for f in recipe["fixes"]:
         item: dict[str, object] = {"id": f["id"], "kind": f["kind"]}
         if f["kind"] == "drain":
-            item.update(code=codes[f["id"]], lower_m=f["lower_m"], ne_lakes=f["ne_lakes"], pixels=pixels.get(f["id"], 0))
+            item.update(code=codes[f["id"]], lower_m=f["lower_m"])
+            for field in ("ne_lakes", "hydrolakes"):
+                if field in f:
+                    item[field] = f[field]
+            item["pixels"] = pixels.get(f["id"], 0)
         elif f["kind"] == "flood":
             x, y = pixels[f["id"]]  # type: ignore[misc]
             item.update(level_m=f["level_m"], x=x, y=y, at=f["at"])
@@ -206,38 +270,62 @@ def build(args: argparse.Namespace) -> int:
     canvas = spec.canvas
     manifest = history.load_json(Path(args.manifest))
     ne = stage1.source_files(manifest, stage1.NE_SOURCE, fetch.resolve_cache(args.cache), args.allow_unverified)  # type: ignore[arg-type]
-    dataset, layer = stage1.ne_dataset(ne, LAKES_STEM)
+    dataset, _ = stage1.ne_dataset(ne, LAKES_STEM)
+    hl_where = hydrolakes_where(recipe)
+    hl = None
+    if hl_where is not None:
+        hl = stage1.source_files(manifest, HYDROLAKES_SOURCE, fetch.resolve_cache(args.cache), args.allow_unverified)  # type: ignore[arg-type]
     tools = stage1.find_tools(args.gdal_bin, args.allow_other_gdal)
     runner = stage1.Runner(tools, dry_run=False)
     tmp = out_dir / "tmp"
     tmp.mkdir(exist_ok=True)
-    gpkg = tmp / "physical_fixes.gpkg"
-    if gpkg.exists():
-        gpkg.unlink()
     proj = stage1.proj_string(spec)
-    runner.run(
-        "ogr2ogr", "-f", "GPKG", "-nln", "drains", "-nlt", "MULTIPOLYGON", "-makevalid", "-t_srs", proj,
-        "-dialect", "sqlite", "-sql", lakes_sql(recipe), str(gpkg), dataset,
-    )  # fmt: skip
-    raster = out_dir / RASTER_FILE
-    for stale in (raster, raster.with_suffix(".hdr")):
-        if stale.exists():
-            stale.unlink()
     xmin, ymin, xmax, ymax = (stage1.mm_text(v) for v in canvas.extent_mm())
-    # Same canvas and the same rule (pixel centre inside the polygon) as the lakes of water.u8.
-    runner.run(
-        "gdal_rasterize", "-of", "ENVI", "-ot", "Byte", "-init", "0", "-a", "fix", "-l", "drains",
-        "-a_srs", proj, "-te", xmin, ymin, xmax, ymax, "-ts", str(canvas.width), str(canvas.height),
-        str(gpkg), str(raster),
-    )  # fmt: skip
-    codes = raster.read_bytes()
+    size = canvas.width * canvas.height
+
+    def rasterize(select: list[str], source: str, name: str, attr: str, out_type: str) -> bytes:
+        gpkg = tmp / f"{name}.gpkg"
+        out = tmp / f"{name}.u8"
+        for stale in (gpkg, out, out.with_suffix(".hdr")):
+            if stale.exists():
+                stale.unlink()
+        runner.run(
+            "ogr2ogr", "-f", "GPKG", "-nln", "drains", "-nlt", "MULTIPOLYGON", "-makevalid", "-t_srs", proj,
+            *select, str(gpkg), source,
+        )  # fmt: skip
+        # Same canvas and the same rule (pixel centre inside the polygon) as the lakes of water.u8.
+        runner.run(
+            "gdal_rasterize", "-of", "ENVI", "-ot", out_type, "-init", "0", "-a", attr, "-l", "drains",
+            "-a_srs", proj, "-te", xmin, ymin, xmax, ymax, "-ts", str(canvas.width), str(canvas.height),
+            str(gpkg), str(out),
+        )  # fmt: skip
+        return out.read_bytes()
+
+    ne_sql = lakes_sql(recipe)
+    ne_codes = bytes(size)
+    if ne_sql is not None:
+        ne_codes = rasterize(["-dialect", "sqlite", "-sql", ne_sql], dataset, "physical_fixes_ne", "fix", "Byte")
+    hl_codes = bytes(size)
+    if hl is not None and hl_where is not None:
+        ids = rasterize(["-where", hl_where], hydrolakes_dataset(hl), "physical_fixes_hl", "Hylak_id", "Int32")
+        if len(ids) != 4 * size:
+            raise FixesError("the HydroLAKES raster does not match the canvas")
+        hl_codes = hydrolakes_raster_codes(ids, hydrolakes_codes(recipe))
     water = (out_dir / "water.u8").read_bytes()
-    if len(codes) != canvas.width * canvas.height or len(water) != len(codes):
-        raise FixesError("the raster or water.u8 does not match the canvas")
+    if len(ne_codes) != size or len(hl_codes) != size or len(water) != size:
+        raise FixesError("the rasters or water.u8 do not match the canvas")
+    codes = merge_codes(ne_codes, hl_codes, water)
+    raster = out_dir / RASTER_FILE
+    raster.write_bytes(codes)
+    header = raster.with_suffix(".hdr")  # for GDAL viewers; stage 2 reads the raw bytes
+    header.write_text(
+        f"ENVI\nsamples = {canvas.width}\nlines = {canvas.height}\nbands = 1\nheader offset = 0\n"
+        "file type = ENVI Standard\ndata type = 1\ninterleave = bsq\nbyte order = 0\n",
+        encoding="ascii",
+    )
     counts = [0] * 256
-    for c, wcode in zip(codes, water):
-        if c and wcode == stage1.WATER_LAKE:
-            counts[c] += 1
+    for c in codes:
+        counts[c] += 1
     pixels: dict[str, object] = {}
     for fid, code in drain_codes(recipe).items():
         pixels[fid] = counts[code]
@@ -253,6 +341,7 @@ def build(args: argparse.Namespace) -> int:
         "recipe_sha256": fetch.sha256_file(Path(args.recipe))[0],
         "source": stage1.NE_SOURCE,
         "files": [{"path": p, "sha256": sha} for p, sha, _ in ne.files if p.rsplit("/", 1)[-1].startswith(LAKES_STEM)],
+        "hydrolakes_files": [{"path": p, "sha256": sha} for p, sha, _ in hl.files] if hl else [],
         "tools": tools.versions(),
     }
     desc = descriptor(recipe, spec.id, canvas, fetch.sha256_file(raster)[0], pixels, provenance)  # type: ignore[arg-type]
@@ -261,7 +350,7 @@ def build(args: argparse.Namespace) -> int:
     for f in recipe["fixes"]:
         if f["kind"] == "drain":
             n = pixels[f["id"]]
-            print(f"  drain  {f['id']:20} {n:>8} px" + ("  (outside the canvas or not a lake here)" if n == 0 else ""))
+            print(f"  drain  {f['id']:20} {n:>8} px" + ("  (outside the canvas or nothing to drain here)" if n == 0 else ""))
         elif f["kind"] == "flood":
             print(f"  flood  {f['id']:20} from pixel {pixels[f['id']]} to {f['level_m']} m")
         else:

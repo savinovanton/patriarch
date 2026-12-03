@@ -132,12 +132,19 @@
       "provider": "HydroSHEDS (Messager, Lehner, Grill, Nedeva, Schmitt)",
       "layer": "lakes",
       "status": "unverified",
-      "version": null,
+      "version": "1.0",
       "version_date": null,
-      "source_page": null,
-      "files": [],
+      "source_page": "https://www.hydrosheds.org/products/hydrolakes",
+      "files": [
+        {
+          "path": "HydroLAKES_polys_v10_shp.zip",
+          "url": "https://data.hydrosheds.org/file/hydrolakes/HydroLAKES_polys_v10_shp.zip",
+          "sha256": "9ef63498569dd7ccd0b8d8852da026e009a75f42d293f00e483f3b9fcfe8e1f9",
+          "size": 820295132
+        }
+      ],
       "license": "CC-BY-4.0",
-      "license_url": null,
+      "license_url": "https://www.hydrosheds.org/products/hydrolakes",
       "attribution": {
         "required": true,
         "text": "HydroLAKES © Messager et al. 2016, CC BY 4.0. Messager, M.L., Lehner, B., Grill, G., Nedeva, I., Schmitt, O. (2016), Nature Communications 7: 13603."
@@ -152,7 +159,7 @@
         "reconcile lake outlines with the DEM (flat lake surfaces)",
         "historical corrections: remove reservoirs created in the 20th century (ADR-0004 section 6)"
       ],
-      "notes": "Verdict: allowed (CC BY 4.0; the licence is stated on the product page). Attribution to the authors is mandatory. Product page URL and the exact release version were not recorded in the docs: fill them in on first download. Transformations are planned, none applied yet.",
+      "notes": "Verdict: allowed (CC BY 4.0; the licence is stated on the product page). Attribution to the authors is mandatory. Downloaded 2026-12-03 (Geo-22): v1.0 shapefile, the only polygon release on the product page. Used by tools/geo/physical_fixes.py: reservoirs (Lake_type 2) selected by Hylak_id in data/history/1703/physical_fixes.json are drained on the map of 1703; other transformations are planned.",
       "components": []
     },
     {
