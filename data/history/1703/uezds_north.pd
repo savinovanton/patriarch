@@ -1,0 +1,295 @@
+format_version = 1
+
+# Поморье и Север на 1 января 1703 г. (Geo-20, регион 5).
+# Провинция = уезд (#814 A); seat и provinces — ключи центров из seats.geojson (координаты, источник и
+# достоверность точки — там же; точки деления крупных уездов — kind = split). Состав уездов —
+# по Готье 1913 и Водарскому 1977 [проверить]; губернское деление 1708 г. не используется.
+
+hist_unit "pomorye" {
+    name_key = "history.unit.pomorye.name"
+    level = land
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    note = "Поморские города (Двина, Вага, Устюг, Кола, Пустозерск и др.); как и Замосковье — историко-географическая область, не единица делопроизводства. Состав [проверить по Готье 1913]."
+}
+
+hist_unit "vyatka_land" {
+    name_key = "history.unit.vyatka_land.name"
+    level = land
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Вятская земля: Хлынов с пригородами. Отдельная область или часть Поморья [проверить по Готье 1913]."
+}
+
+hist_unit "vologodsky_uezd" {
+    name_key = "history.unit.vologodsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-vologda"
+    provinces = [ "ru-vologda" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    note = "Отнесение к Замосковному краю — по Готье 1906 [проверить]."
+}
+
+hist_unit "belozersky_uezd" {
+    name_key = "history.unit.belozersky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-beloozero"
+    provinces = [ "ru-beloozero" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    note = "Отнесение к Замосковному краю — по Готье 1906 [проверить]."
+}
+
+hist_unit "ustyuzhensky_uezd" {
+    name_key = "history.unit.ustyuzhensky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-ustiuzhna"
+    provinces = [ "ru-ustiuzhna" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Устюжна Железопольская: край — Замосковный или Новгородский [проверить]."
+}
+
+hist_unit "kargopolsky_uezd" {
+    name_key = "history.unit.kargopolsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-kargopol"
+    provinces = [ "ru-kargopol" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "totemsky_uezd" {
+    name_key = "history.unit.totemsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-totma"
+    provinces = [ "ru-totma" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "ustyuzhsky_uezd" {
+    name_key = "history.unit.ustyuzhsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-velikii-ustiug"
+    provinces = [ "ru-velikii-ustiug", "ru-lalsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "solvychegodsky_uezd" {
+    name_key = "history.unit.solvychegodsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-solvychegodsk"
+    provinces = [ "ru-solvychegodsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "yarensky_uezd" {
+    name_key = "history.unit.yarensky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-iarensk"
+    provinces = [ "ru-iarensk", "ru-ust-vym" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "kaigorodsky_uezd" {
+    name_key = "history.unit.kaigorodsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-kaigorod"
+    provinces = [ "ru-kaigorod" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Самостоятельность уезда в 1703 г. [проверить]."
+}
+
+hist_unit "vazhsky_uezd" {
+    name_key = "history.unit.vazhsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-shenkursk"
+    provinces = [ "ru-shenkursk", "ru-velsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "dvinskoy_uezd" {
+    name_key = "history.unit.dvinskoy_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-arkhangelsk"
+    provinces = [ "ru-arkhangelsk", "ru-kholmogory" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Воеводский центр — Архангельск или Холмогоры (архиерейский город) [проверить]."
+}
+
+hist_unit "mezensky_uezd" {
+    name_key = "history.unit.mezensky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-mezen"
+    provinces = [ "ru-mezen", "ru-kevrola" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "pustozersky_uezd" {
+    name_key = "history.unit.pustozersky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-pustozersk"
+    provinces = [ "ru-pustozersk", "ru-ust-tsilma" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "kolsky_uezd" {
+    name_key = "history.unit.kolsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-kola"
+    provinces = [ "ru-kola", "ru-kandalaksha", "ru-varzuga", "ru-kem" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Кемь и Сумский острог — владения Соловецкого монастыря [проверить отнесение]."
+}
+
+hist_unit "cherdynsky_uezd" {
+    name_key = "history.unit.cherdynsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-cherdyn"
+    provinces = [ "ru-cherdyn" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Пермь Великая: Поморье или отдельно [проверить]."
+}
+
+hist_unit "solikamsky_uezd" {
+    name_key = "history.unit.solikamsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = pomorye
+    seat = "ru-solikamsk"
+    provinces = [ "ru-solikamsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Пермь Великая: Поморье или отдельно [проверить]."
+}
+
+hist_unit "khlynovsky_uezd" {
+    name_key = "history.unit.khlynovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = vyatka_land
+    seat = "ru-khlynov"
+    provinces = [ "ru-khlynov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "kotelnichsky_uezd" {
+    name_key = "history.unit.kotelnichsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = vyatka_land
+    seat = "ru-kotelnich"
+    provinces = [ "ru-kotelnich" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "slobodskoy_uezd" {
+    name_key = "history.unit.slobodskoy_uezd.name"
+    level = uezd
+    polity = russia
+    parent = vyatka_land
+    seat = "ru-slobodskoi"
+    provinces = [ "ru-slobodskoi" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "orlovsky_vyatsky_uezd" {
+    name_key = "history.unit.orlovsky_vyatsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = vyatka_land
+    seat = "ru-orlov"
+    provinces = [ "ru-orlov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "shestakovsky_uezd" {
+    name_key = "history.unit.shestakovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = vyatka_land
+    seat = "ru-shestakov"
+    provinces = [ "ru-shestakov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Самостоятельность уезда в 1703 г. [проверить]."
+}
