@@ -520,6 +520,26 @@ TEST_CASE("zones: provinces grow from seeds and never cross a zone border") {
     CHECK(again.value().colors == p.colors);
 }
 
+TEST_CASE("zones: snapped seeds skip positions held by original and relocated seeds") {
+    const Stage1Data d = synthetic();
+    ZoneSet z = two_zones();
+    // Two seeds in the sea pocket both prefer reserved neighbours. The later dry seed keeps
+    // its original position, and the snapped seeds take distinct free positions in order.
+    z.seeds = {{"se-a", 2, 50, 25}, {"se-b", 2, 51, 25}, {"se-dry", 2, 49, 24}};
+    const auto got = zone_provinces(z, land_of(d));
+    REQUIRE_MESSAGE(got.has_value(), (got.has_value() ? "" : got.error().message));
+    const auto& p = got.value();
+    REQUIRE(p.keys.size() >= 3);
+    CHECK(p.seeded == 3);
+    CHECK(p.snapped == 2);
+    CHECK(p.keys[0] == "se-a");
+    CHECK(p.keys[1] == "se-b");
+    CHECK(p.keys[2] == "se-dry");
+    CHECK(p.province_id[at(50, 24)] == 1);
+    CHECK(p.province_id[at(51, 24)] == 2);
+    CHECK(p.province_id[at(49, 24)] == 3);
+}
+
 TEST_CASE("zones: the import uses the zones instead of the placeholder split") {
     const Stage1Data d = synthetic();
     const ZoneSet z = two_zones();
