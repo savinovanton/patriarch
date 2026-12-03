@@ -72,6 +72,7 @@ enum class CommandType : std::uint16_t {
     CancelConstruction = 37,           // E9-T16
     TakeLoan = 38,                     // E9-T15
     RepayLoan = 39,                    // E9-T15
+    SetQuota = 40,                     // E9-T14
     SendMarriageEnvoy = 64,            // E8-T08
     WithdrawMarriageEnvoy = 65,        // E8-T08
     RespondMarriage = 66,              // E8-T09
@@ -458,6 +459,16 @@ struct RepayLoan {
     [[nodiscard]] bool operator==(const RepayLoan&) const = default;
 };
 
+/// A quota imposed on a dynasty by the system (E9-T14).
+struct SetQuota {
+    DynastyId dynasty;
+    economy::QuotaKind kind = economy::QuotaKind::Money;
+    std::int64_t amount = 0;
+    Date period_start;
+    Date deadline;
+    [[nodiscard]] bool operator==(const SetQuota&) const = default;
+};
+
 /// Marries two living, unmarried characters (E7-T03). System only, dynasty mode only: the rules of
 /// marriage (consent, age, blood relationship, the Church) are checked by E8 before it emits this.
 struct Marry {
@@ -766,6 +777,7 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::CancelConstruction,
                                     cmd::TakeLoan,
                                     cmd::RepayLoan,
+                                    cmd::SetQuota,
                                     cmd::SendMarriageEnvoy,
                                     cmd::WithdrawMarriageEnvoy,
                                     cmd::RespondMarriage,

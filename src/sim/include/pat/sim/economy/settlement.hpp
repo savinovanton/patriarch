@@ -21,8 +21,7 @@
 //   1. posts the flat expenses of the closing month to every account, ascending by row: the upkeep of
 //      the buildings of its provinces (`building_upkeep`), then the lines of the registered
 //      ExpenseSources in ascending order of the ledger code;
-//   2. posts the interest of crown loans, marks overdue loans and refreshes bankruptcy; quotas are
-//      reserved for E9-T14;
+//   2. settles due quotas, posts the interest of crown loans, marks overdue loans and refreshes bankruptcy;
 //   3. rotates the ring of the statement (World::close_ledger_month): the open lines become the newest
 //      closed month, the balance becomes the opening balance, the open lines restart at zero.
 // Every posting goes through World::post_money; nothing here writes a balance. An expense is NEVER

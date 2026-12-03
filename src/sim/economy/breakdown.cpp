@@ -99,6 +99,7 @@ constexpr std::array kTermKeys{
     TermKey{term::kRecruitBuildingsTotal, "economy.recruit.buildings_total"},
     TermKey{term::kRecruitBuildingsBase, "economy.recruit.buildings_base"},
     TermKey{term::kRecruitBuildingsLimit, "economy.recruit.buildings_limit"},
+    TermKey{term::kRecruitCapLimit, "economy.recruit.cap_limit"},
 
     TermKey{term::kLoanBase, "economy.loan.base"},
     TermKey{term::kLoanHonor, "economy.loan.honor"},

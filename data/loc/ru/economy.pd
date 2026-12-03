@@ -104,6 +104,7 @@ economy.recruit.buildings = "Постройки"
 economy.recruit.buildings_total = "Множитель рекрутов от построек"
 economy.recruit.buildings_base = "Без построек"
 economy.recruit.buildings_limit = "Ограничение множителя"
+economy.recruit.cap_limit = "Предел рекрутов в провинции"
 
 economy.loan.base = "Основа"
 economy.loan.honor = "Честь"

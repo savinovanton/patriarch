@@ -242,6 +242,16 @@ std::uint32_t World::conscript_recruits(ProvinceId province, std::uint32_t count
     return total;
 }
 
+std::uint32_t World::spend_manpower(DynastyId dynasty, std::uint32_t count) noexcept {
+    if (!economy_present() || !exists(dynasty)) {
+        return 0;
+    }
+    std::uint32_t& reserve = economy_.dynasties.manpower_reserve[dynasty.index()];
+    const std::uint32_t spent = std::min(reserve, count);
+    reserve -= spent;
+    return spent;
+}
+
 // ---- provinces ----------------------------------------------------------------------------------
 
 void World::set_province_development(ProvinceId province, std::uint8_t development) {
@@ -603,6 +613,23 @@ Kopecks World::transfer(economy::AccountRef from,
     return std::min(left, entered);
 }
 
+Kopecks World::transfer_in_chunks(economy::AccountRef from,
+                                  economy::AccountRef to,
+                                  economy::LedgerCode out_code,
+                                  economy::LedgerCode in_code,
+                                  Kopecks amount_kop) {
+    Kopecks moved = 0;
+    while (moved < amount_kop) {
+        const Kopecks chunk = std::min(amount_kop - moved, economy::kMaxPostingKop);
+        const Kopecks paid = transfer(from, to, out_code, in_code, chunk);
+        moved += paid;
+        if (paid != chunk) {
+            break;
+        }
+    }
+    return moved;
+}
+
 bool World::close_ledger_month(Date new_month_start) {
     economy::EconomyState& e = economy_;
     if (e.meta.present == 0 || !is_sane_date(new_month_start) || new_month_start.day() != 1 ||
@@ -636,7 +663,8 @@ std::optional<std::uint32_t>
 World::log_incident(economy::IncidentKind kind, ProvinceId province, DynastyId dynasty, std::int32_t param) {
     PAT_ASSERT(economy_.meta.present != 0, "log_incident: the world has no economy");
     const auto kind_value = static_cast<std::uint8_t>(kind);
-    if (economy_.meta.present == 0 || kind_value < 1 || kind_value > economy::kMaxIncidentKind) {
+    if (economy_.meta.present == 0 || kind_value < 1 || kind_value > economy::kMaxIncidentKind ||
+        economy_.meta.next_incident_seq == std::numeric_limits<std::uint32_t>::max()) {
         return std::nullopt;
     }
     economy::IncidentLog& log = economy_.incidents;

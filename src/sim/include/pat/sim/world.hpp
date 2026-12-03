@@ -193,6 +193,7 @@ inline constexpr StandingReason kStandingReasonUnspecified = 0;
 inline constexpr StandingReason kStandingReasonMonthlyDrift = 1;
 inline constexpr StandingReason kStandingReasonLoanOverdue = 2;
 inline constexpr StandingReason kStandingReasonBankruptcy = 3;
+inline constexpr StandingReason kStandingReasonQuotaShort = 4;
 inline constexpr std::size_t kMaxStandingChanges = 32;
 
 struct StandingChange {
@@ -737,6 +738,13 @@ public:
     /// conscripted: `count`, or less when the pool, the people of the recruit groups or the room in the
     /// reserve are fewer; 0 without economy, for an unknown province or one that no dynasty owns.
     std::uint32_t conscript_recruits(ProvinceId province, std::uint32_t count);
+    /// Takes up to `count` people from the dynasty reserve and returns the number actually taken.
+    std::uint32_t spend_manpower(DynastyId dynasty, std::uint32_t count) noexcept;
+    /// Adds an imperial quota and returns its stable id, or no id if the terms cannot be recorded.
+    [[nodiscard]] std::optional<std::uint32_t> set_quota(
+        DynastyId dynasty, economy::QuotaKind kind, std::int64_t amount, Date period_start, Date deadline);
+    /// Settles due quotas before the books rotate. Returns the payable kopecks refused by the ledger.
+    economy::Kopecks settle_quotas(std::int32_t penalty_honor, Date month_start);
     /// The sub-hashes of the economy (economy::EconomyHashPart order); all 0 without economy. A
     /// diagnostic: `compute_hash().ext[ExtPart::Economy]` is the hash of these nine numbers.
     [[nodiscard]] std::array<std::uint64_t, economy::kEconomyHashPartCount> economy_hash_parts() const;
@@ -837,6 +845,12 @@ public:
                               economy::LedgerCode out_code,
                               economy::LedgerCode in_code,
                               economy::Kopecks amount_kop);
+    /// Moves an amount larger than a single posting, stopping if either side saturates.
+    economy::Kopecks transfer_in_chunks(economy::AccountRef from,
+                                        economy::AccountRef to,
+                                        economy::LedgerCode out_code,
+                                        economy::LedgerCode in_code,
+                                        economy::Kopecks amount_kop);
     /// Closes the open month of every account (economy-model section 6.3, step 3): the open lines
     /// move to the front of the 12-month ring (the oldest month drops out), `opening := treasury`,
     /// the open lines restart at zero and `open_month_start := new_month_start`. The new start must
@@ -844,7 +858,7 @@ public:
     bool close_ledger_month(Date new_month_start);
     /// Appends to the incident log (a ring of economy::kIncidentLogSize entries) and returns the
     /// sequence number. `province` and `dynasty` are cleared when they do not exist. nullopt without
-    /// economy or for a kind outside 1..economy::kMaxIncidentKind (nothing is logged then).
+    /// economy, for a kind outside 1..economy::kMaxIncidentKind or if the sequence is exhausted.
     std::optional<std::uint32_t>
     log_incident(economy::IncidentKind kind, ProvinceId province, DynastyId dynasty, std::int32_t param);
 

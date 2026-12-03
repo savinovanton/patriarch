@@ -135,6 +135,7 @@ add_library(patriarch_sim STATIC
     economy/population.cpp
     economy/production.cpp
     economy/recruits.cpp
+    economy/quotas.cpp
     economy/rules.cpp
     economy/settlement.cpp
     economy/systems.cpp

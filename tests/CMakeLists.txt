@@ -36,6 +36,7 @@ add_executable(patriarch_tests
     economy_administrator_test.cpp
     economy_policy_test.cpp
     economy_recruits_test.cpp
+    economy_quotas_test.cpp
     economy_invariants_test.cpp
     economy_loans_test.cpp
     economy_modifiers_test.cpp

@@ -7,7 +7,10 @@
 #include "pat/sim/entity_ids.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <map>
+#include <vector>
 
 // Recruits of a province (E9-T13, docs/dev/economy-model.md section 9 formula F11 and section 7.3 step
 // 6, GDD 03 sections 9 and 10).
@@ -24,7 +27,7 @@
 //   buildings = policy x buildings_permille / 1000       the ready buildings (an ostrog), E9-T17
 //   control = buildings x control_permille(control) / 1000  a province that does not obey gives few recruits
 //   anarchy: control < control.anarchy_threshold -> 0    (control_state: a province in turmoil gives none)
-//   quota  = minus the recruit quota still unpaid        hook of E9-T14 (`RecruitInput::quota_pending`)
+//   quota  = minus this province's share of the active quotas (E9-T14, `RecruitInput::quota_pending`)
 //   cap    = max(0, ...)
 // Once a month (step 6 of the slot) the pool moves toward the cap by `regen_permille` of the gap,
 // truncated toward zero, at least one person until it arrives, and never above the cap (a cap that fell -
@@ -54,7 +57,7 @@ struct RecruitInput {
     /// Multiplier of the ready buildings, per-mille (ProvinceModifiers::recruit_permille; E9-T17).
     std::int32_t buildings_permille = 1000;
     std::uint32_t pool = 0;  ///< the pool now
-    /// Hook of E9-T14: people of the unpaid recruit quota that the potential gives up; 0 for now.
+    /// People of the recruit quota allocated to this province.
     std::uint32_t quota_pending = 0;
 };
 
@@ -95,6 +98,26 @@ split_conscription(const std::array<std::uint32_t, kGroupCount>& size, std::uint
 
 // ---- province ------------------------------------------------------------------------------------
 
+/// Reads F11 inputs for one snapshot or a day's ascending province slots. Quotas are assigned to a
+/// dynasty, so lower province ids consume the dynasty's active recruit quota first. Advance each
+/// dynasty's cursor only once per day; quota-free provinces need no allocation or prior cap reads.
+class ProvinceRecruitInputs {
+public:
+    ProvinceRecruitInputs(const World& world, const EconomyRules& rules);
+    [[nodiscard]] RecruitInput for_province(ProvinceId province);
+
+private:
+    struct Allocation {
+        std::int64_t remaining = 0;
+        std::size_t next = 0;
+        std::vector<ProvinceId> provinces;
+    };
+
+    const World& world_;
+    const EconomyRules& rules_;
+    std::map<DynastyId, Allocation> allocations_;
+};
+
 /// The input of a province as the World holds it; a default input for a world without economy or an
 /// unknown province. The level and the multiplier of the buildings come from the modifier set of the
 /// province (modifiers.hpp; the level is the one the province is processed at, effective_recruit_level).
@@ -104,7 +127,10 @@ split_conscription(const std::array<std::uint32_t, kGroupCount>& size, std::uint
 void apply_province_recruits(World& world, ProvinceId province, const RecruitResult& result);
 
 /// compute + apply: step 6 of the slot of a province (section 7.3). Returns what it computed.
-RecruitResult step_province_recruits(World& world, const EconomyRules& rules, ProvinceId province);
+RecruitResult step_province_recruits(World& world,
+                                     const EconomyRules& rules,
+                                     ProvinceId province,
+                                     ProvinceRecruitInputs* inputs = nullptr);
 
 /// The explanation of the potential of a province, as a tooltip shows it (the same code path as the
 /// simulation): the Breakdown of compute_recruit_cap.

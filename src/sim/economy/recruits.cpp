@@ -76,7 +76,13 @@ compute_recruit_cap(const EconomyRules& rules, const RecruitInput& input, Breakd
         }
         running = 0;
     }
-    // the unpaid quota is taken from what is left (hook of E9-T14); never below zero
+    // The quota is deducted from the bounded potential, including under unusually generous rules.
+    const std::int64_t capped = to_people(running);
+    if (breakdown != nullptr && capped != running) {
+        (void)breakdown->add_step(kRootNode, term::kRecruitCapLimit, running, capped);
+    }
+    running = capped;
+    // The part of the recruit quota assigned to this province reduces its potential to no less than zero.
     const std::int64_t quota = std::min<std::int64_t>(running, input.quota_pending);
     if (breakdown != nullptr && quota != 0) {
         (void)breakdown->add_term(kRootNode, term::kRecruitQuota, -quota);
@@ -159,11 +165,10 @@ std::array<std::uint32_t, kGroupCount> split_conscription(const std::array<std::
     return take;
 }
 
-RecruitInput recruit_input(const World& world, const EconomyRules& rules, ProvinceId province) {
+namespace {
+
+RecruitInput gross_recruit_input(const World& world, const EconomyRules& rules, ProvinceId province) {
     RecruitInput in;
-    if (!world.economy_present() || !world.exists(province)) {
-        return in;
-    }
     const EconomyState& e = world.economy();
     const std::size_t p = province.index();
     for (std::size_t g = 0; g < kGroupCount; ++g) {
@@ -177,6 +182,54 @@ RecruitInput recruit_input(const World& world, const EconomyRules& rules, Provin
     return in;
 }
 
+}  // namespace
+
+ProvinceRecruitInputs::ProvinceRecruitInputs(const World& world, const EconomyRules& rules)
+    : world_(world), rules_(rules) {
+    const QuotaTable& quotas = world.economy().quotas;
+    const Date today = world.today();
+    for (std::size_t row = 0; row < quotas.size(); ++row) {
+        if (quotas.kind[row] == static_cast<std::uint8_t>(QuotaKind::Recruits) &&
+            quotas.period_start[row] <= today && today < quotas.deadline[row]) {
+            auto& pending = allocations_[quotas.dynasty[row]].remaining;
+            pending = saturating_add(pending, quotas.amount[row]);
+        }
+    }
+}
+
+RecruitInput ProvinceRecruitInputs::for_province(ProvinceId province) {
+    if (!world_.economy_present() || !world_.exists(province)) {
+        return {};
+    }
+    RecruitInput input = gross_recruit_input(world_, rules_, province);
+    if (allocations_.empty()) {
+        return input;
+    }
+    const auto found = allocations_.find(world_.provinces().owner[province.index()]);
+    if (found == allocations_.end() || found->second.remaining == 0) {
+        return input;
+    }
+    Allocation& allocation = found->second;
+    if (allocation.provinces.empty()) {
+        const auto provinces = world_.provinces_of(found->first);
+        allocation.provinces.assign(provinces.begin(), provinces.end());
+        std::sort(allocation.provinces.begin(), allocation.provinces.end());
+    }
+    while (allocation.remaining > 0 && allocation.next < allocation.provinces.size() &&
+           allocation.provinces[allocation.next] < province) {
+        const ProvinceId prior = allocation.provinces[allocation.next++];
+        const auto gross = compute_recruit_cap(rules_, gross_recruit_input(world_, rules_, prior));
+        allocation.remaining -= std::min<std::int64_t>(allocation.remaining, gross);
+    }
+    input.quota_pending = static_cast<std::uint32_t>(
+        std::min<std::int64_t>(allocation.remaining, compute_recruit_cap(rules_, input)));
+    return input;
+}
+
+RecruitInput recruit_input(const World& world, const EconomyRules& rules, ProvinceId province) {
+    return ProvinceRecruitInputs(world, rules).for_province(province);
+}
+
 void apply_province_recruits(World& world, ProvinceId province, const RecruitResult& result) {
     if (!world.economy_present() || !world.exists(province)) {
         return;
@@ -184,11 +237,16 @@ void apply_province_recruits(World& world, ProvinceId province, const RecruitRes
     world.economy_columns_mut().recruit_pool[province.index()] = result.new_pool;
 }
 
-RecruitResult step_province_recruits(World& world, const EconomyRules& rules, ProvinceId province) {
+RecruitResult step_province_recruits(World& world,
+                                     const EconomyRules& rules,
+                                     ProvinceId province,
+                                     ProvinceRecruitInputs* inputs) {
     if (!world.economy_present() || !world.exists(province)) {
         return {};
     }
-    const RecruitResult result = compute_recruit_pool(rules, recruit_input(world, rules, province));
+    const RecruitInput input =
+        inputs != nullptr ? inputs->for_province(province) : recruit_input(world, rules, province);
+    const RecruitResult result = compute_recruit_pool(rules, input);
     apply_province_recruits(world, province, result);
     return result;
 }
