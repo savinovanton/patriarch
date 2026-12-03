@@ -20,7 +20,8 @@
 // drawn at full resolution up to 2048 px wide: a close view of one region (Geo-19 snapshots).
 //
 // With --out or --info, `--export-graph graph.pd --metres-per-px N [--graph-id m1]` also writes the
-// province graph for the simulation (E16-T04, docs/dev/army-model.md section 5). The M1 graph:
+// province graph for the simulation (E16-T04, docs/dev/army-model.md section 5). PMD2 uses PTBL keys.
+// The procedural M1 graph:
 //   mapgen --out m1.pmd --width 256 --height 128 --seed 7 --provinces 20 --threads 1
 //          --export-graph data/scenarios/m1/graph.pd --metres-per-px 5000
 //
@@ -484,7 +485,21 @@ int migrate(const Options& opt) {
 
 /// Writes the province graph (E16-T04, docs/dev/army-model.md section 5).
 int export_graph(const Options& opt, const MapData& map) {
-    const GraphExport graph = export_province_graph(map, opt.metres_per_px);
+    std::vector<std::string> province_keys;
+    if (!opt.info.empty()) {
+        auto loaded = load_map_province_keys(opt.info);
+        if (!loaded) {
+            std::fprintf(stderr, "error: %s\n", loaded.error().message.c_str());
+            return 1;
+        }
+        province_keys = std::move(loaded).value();
+    }
+    const auto exported = export_province_graph(map, opt.metres_per_px, province_keys);
+    if (!exported) {
+        std::fprintf(stderr, "error: %s\n", exported.error().message.c_str());
+        return 1;
+    }
+    const GraphExport& graph = exported.value();
     const std::string text = format_graph_pd(graph, opt.graph_id, opt.metres_per_px);
     const auto* bytes = reinterpret_cast<const std::uint8_t*>(text.data());
     const auto written = pat::core::write_file_atomic(opt.export_graph, std::span(bytes, text.size()));
