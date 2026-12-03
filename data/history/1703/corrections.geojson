@@ -32,6 +32,21 @@
         "type": "Polygon",
         "coordinates": [[[30.95, 59.90], [31.20, 59.90], [31.20, 60.02], [30.95, 60.02], [30.95, 59.90]]]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "guryev-1703",
+        "zone": "russia",
+        "confidence": "approximate",
+        "from": "1647-01-01",
+        "source": "Ust-Yaitsky (Guryev) gorodok at the mouth of the Yaik: built by the Guryev merchants from 1640, stone fortress 1647-1662, garrison and voivode under Astrakhan (Delisle 1706 shows Gurief on the Russian side) [проверить по Готье 1913]",
+        "note": "OHM relation 2849532 (Kazakh khanate, v14) covers the left bank of the lower Yaik, so the town fell outside Russia. Outline approximate (the town and the Yaik mouth, about 70 x 50 km, joined to the Russian zone on the right bank); to be redrawn from Delisle 1706."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[51.30, 46.95], [52.20, 46.95], [52.20, 47.40], [51.30, 47.40], [51.30, 46.95]]]
+      }
     }
   ]
 }
