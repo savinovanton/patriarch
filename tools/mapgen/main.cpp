@@ -8,6 +8,7 @@
 //   mapgen --import stage1dir outdir [--provinces 400 --seed 1 --threads 0 --zstd-level 3]
 //          [--preview map.png]                     (stage-1 geodata -> PMD2 set, Geo-3)
 //          [--zones zones.json]                    (provinces from the zones of 1703, Geo-7)
+//          [--physical-fixes physical_fixes.json]  (geography of 1703: reservoirs, seas, canals; Geo-6)
 //   mapgen --vegetation physical.pmd [--seed N]    (add or replace procedural vegetation densities
 //                                                   in a PMD2 set, e.g. one written before E5-A7)
 //
@@ -33,6 +34,7 @@
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/map_validate.hpp"
 #include "pat/mapdata/nature_layer.hpp"
+#include "pat/mapdata/physical_fixes.hpp"
 #include "pat/mapdata/rivers.hpp"
 #include "pat/mapdata/vegetation.hpp"
 
@@ -65,6 +67,7 @@ struct Options {
     std::string vegetation_preview;
     std::uint8_t vegetation_shift = kDefaultVegetationShift;
     std::string zones;
+    std::string physical_fixes;
     int zstd_level = 3;
     std::string preview;
     std::string export_graph;
@@ -117,6 +120,8 @@ bool parse(int argc, char** argv, Options& o) {
             }
         } else if (a == "--zones" && (v = next()) != nullptr) {
             o.zones = v;
+        } else if (a == "--physical-fixes" && (v = next()) != nullptr) {
+            o.physical_fixes = v;
         } else if (a == "--zstd-level" && (v = next()) != nullptr) {
             std::uint32_t level = 0;
             if (!parse_number(v, level) || level < 1 || level > 22) {
@@ -173,8 +178,8 @@ bool parse(int argc, char** argv, Options& o) {
         (migrating || importing || vegetating || o.metres_per_px == 0 || o.graph_id.empty())) {
         return false;  // the graph needs a map and a scale
     }
-    if (!o.zones.empty() && !importing) {
-        return false;  // zones only feed the import
+    if ((!o.zones.empty() || !o.physical_fixes.empty()) && !importing) {
+        return false;  // zones and physical fixes only feed the import
     }
     return o.gen.width >= 64 && o.gen.height >= 32 && o.gen.width <= 16384 && o.gen.height <= 16384 &&
            o.gen.province_count >= 1;
@@ -189,7 +194,7 @@ void usage() {
         "       (--out / --info) --export-graph GRAPH.pd --metres-per-px N [--graph-id ID]\n"
         "       mapgen --migrate IN.pmd OUTDIR\n"
         "       mapgen --import STAGE1DIR OUTDIR [--provinces N --seed N --threads N --zstd-level N]\n"
-        "              [--preview FILE.png] [--zones ZONES.json]\n"
+        "              [--preview FILE.png] [--zones ZONES.json] [--physical-fixes FIXES.json]\n"
         "       mapgen --vegetation PHYSICAL.pmd [--seed N --threads N --zstd-level N]\n"
         "       (any mode) [--vegetation-shift 0..3] [--vegetation-preview FILE.png]\n");
 }
@@ -492,7 +497,7 @@ int import_geodata(const Options& opt) {
         std::fprintf(stderr, "error: %s\n", input.error().message.c_str());
         return 1;
     }
-    const Stage1Data& in = input.value();
+    Stage1Data& in = input.value();
     std::printf("read %s in %.2f s: %u x %u, projection %s, %zu source file(s) without SHA-256\n",
                 opt.import_in.c_str(),
                 seconds_since(t),
@@ -500,6 +505,25 @@ int import_geodata(const Options& opt) {
                 in.height,
                 in.projection_id.c_str(),
                 in.unverified_files);
+
+    // Geography of 1703 (Geo-6): reservoirs drained, seas raised, canals left out.
+    PhysicalFixSet fixes;
+    if (!opt.physical_fixes.empty()) {
+        auto read = read_physical_fixes(opt.physical_fixes);
+        auto applied = read ? apply_physical_fixes(read.value(), in)
+                            : pat::core::Result<PhysicalFixReport, pat::core::Error>::err(read.error());
+        if (!applied) {
+            std::fprintf(stderr, "error: %s\n", applied.error().message.c_str());
+            return 1;
+        }
+        fixes = std::move(read).value();
+        std::printf("1703 fixes   : %zu from %s\n", fixes.fixes.size(), opt.physical_fixes.c_str());
+        for (std::size_t k = 0; k < fixes.fixes.size(); ++k) {
+            if (fixes.fixes[k].kind != PhysicalFixKind::drop_river) {
+                std::printf("  %-28s %9zu px\n", fixes.fixes[k].id.c_str(), applied.value().changed_px[k]);
+            }
+        }
+    }
 
     ImportParams params;
     params.province_count = opt.gen.province_count;
@@ -548,6 +572,10 @@ int import_geodata(const Options& opt) {
     const std::filesystem::path pgl_path = std::filesystem::path(opt.import_in) / kStage1RiversName;
     if (std::error_code ec; std::filesystem::is_regular_file(pgl_path, ec)) {
         auto pgl = read_pgl_file(pgl_path);
+        if (pgl && !fixes.fixes.empty()) {
+            std::printf("1703 fixes   : %zu river line(s) dropped (canals)\n",
+                        drop_physical_fix_rivers(fixes, pgl.value()));
+        }
         RiverImportReport rr;
         auto rivers = pgl ? rivers_from_polylines(pgl.value(), layers.physical, &rr)
                           : pat::core::Result<RiverLayer, pat::core::Error>::err(pgl.error());

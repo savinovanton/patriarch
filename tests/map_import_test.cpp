@@ -3,6 +3,7 @@
 #include "pat/mapdata/map_import.hpp"
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/nature_layer.hpp"
+#include "pat/mapdata/physical_fixes.hpp"
 #include "pat/mapdata/province_layer.hpp"
 
 #include <doctest/doctest.h>
@@ -603,4 +604,166 @@ TEST_CASE("zones: read_zones reads the descriptor and the raster") {
         out.put(9);  // zone 9 is not listed, and the size is wrong
     }
     CHECK(code_of(read_zones(dir.path() / "zones.json")) == import_error::kRasterSize);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Historical corrections of the physical geography (Geo-6, physical_fixes.hpp)
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+
+/// The synthetic lake (columns 30..33, rows 10..12) as drain code 1, plus one land pixel of the code
+/// that must stay as it is.
+PhysicalFixSet lake_drain(std::int32_t lower_m) {
+    PhysicalFixSet s;
+    s.width = kW;
+    s.height = kH;
+    s.projection_id = "lcc";
+    s.raster_file = "physical_fixes.u8";
+    s.code.assign(static_cast<std::size_t>(kW) * kH, 0);
+    for (std::uint32_t y = 10; y <= 12; ++y) {
+        for (std::uint32_t x = 30; x <= 33; ++x) {
+            s.code[at(x, y)] = 1;
+        }
+    }
+    s.code[at(29, 10)] = 1;
+    PhysicalFix f;
+    f.id = "lake-reservoir";
+    f.kind = PhysicalFixKind::drain;
+    f.code = 1;
+    f.lower_m = lower_m;
+    s.fixes.push_back(f);
+    return s;
+}
+
+std::string fixes_json() {
+    return R"({"format": "patriarch-geo-physical-fixes", "format_version": 1, "width": 64, "height": 32,
+  "projection_id": "lcc", "raster": {"path": "physical_fixes.u8", "type": "uint8", "sha256": null},
+  "fixes": [{"id": "lake-reservoir", "kind": "drain", "code": 1, "lower_m": 30},
+            {"id": "west-sea", "kind": "flood", "level_m": 200, "x": 0, "y": 0},
+            {"id": "canals", "kind": "drop_river", "river_keys": ["moscow-canal", "volga-don-canal"]}]})";
+}
+
+}  // namespace
+
+TEST_CASE("physical fixes: a drained reservoir becomes land with a valley floor") {
+    Stage1Data d = synthetic();
+    const PhysicalFixSet s = lake_drain(30);
+    const auto applied = apply_physical_fixes(s, d);
+    REQUIRE_MESSAGE(applied.has_value(), (applied.has_value() ? "" : applied.error().message));
+    CHECK(applied.value().changed_px == std::vector<std::size_t>{12});
+    for (std::uint32_t y = 10; y <= 12; ++y) {
+        for (std::uint32_t x = 30; x <= 33; ++x) {
+            CHECK(d.water[at(x, y)] == 0);
+        }
+    }
+    CHECK(d.height_m[at(30, 10)] == 40);  // next to the former shore: a third of lower_m
+    CHECK(d.height_m[at(31, 11)] == 30);  // two pixels in: two thirds
+    CHECK(d.height_m[at(29, 10)] == synthetic().height_m[at(29, 10)]);  // land of the code is kept
+    REQUIRE(d.provenance.corrections.size() == 1);
+    CHECK(d.provenance.corrections[0].correction_id == "lake-reservoir");
+    CHECK(d.provenance.corrections[0].content_id == physical_fix_hash(s, s.fixes[0]));
+    CHECK(d.provenance.steps.back().step_id == kPhysicalFixesStepId);
+
+    const auto built = import_stage1(d, params(1));
+    REQUIRE(built.has_value());
+    CHECK(built.value().report.lakes == 0);
+    const auto& prov = built.value().layers.physical.provenance;
+    REQUIRE(prov.has_value());
+    CHECK(prov->corrections == d.provenance.corrections);
+
+    PhysicalFixSet deeper = lake_drain(31);
+    CHECK(physical_fix_hash(deeper, deeper.fixes[0]) != physical_fix_hash(s, s.fixes[0]));
+}
+
+TEST_CASE("physical fixes: a flood raises the sea over connected low land only") {
+    Stage1Data d = synthetic();
+    PhysicalFixSet s = lake_drain(0);
+    s.fixes.clear();
+    PhysicalFix f;
+    f.id = "west-sea";
+    f.kind = PhysicalFixKind::flood;
+    f.level_m = 200;  // column 8 is 180 + 3y m high, column 9 190 + 3y m, the island 12 m
+    s.fixes.push_back(f);
+    const auto applied = apply_physical_fixes(s, d);
+    REQUIRE(applied.has_value());
+    CHECK(applied.value().changed_px == std::vector<std::size_t>{7 + 4 + 4});
+    CHECK(d.water[at(8, 6)] == 1);
+    CHECK(d.water[at(8, 7)] == 0);
+    CHECK(d.water[at(9, 3)] == 1);
+    CHECK(d.water[at(3, 5)] == 1);    // the island is under water
+    CHECK(d.water[at(20, 20)] == 0);  // the low pixel inland is not connected
+    CHECK(d.water[at(50, 25)] == 1);  // the sea pocket keeps its code
+
+    Stage1Data dry = synthetic();
+    s.fixes[0].x = 20;
+    s.fixes[0].y = 20;
+    CHECK(code_of(apply_physical_fixes(s, dry)) == import_error::kBadFixes);
+    s.fixes[0].x = 0;
+    s.projection_id = "albers";
+    CHECK(code_of(apply_physical_fixes(s, dry)) == import_error::kBadFixes);
+}
+
+TEST_CASE("physical fixes: canals are dropped from the river lines") {
+    const auto parsed = parse_physical_fixes(fixes_json());
+    REQUIRE_MESSAGE(parsed.has_value(), (parsed.has_value() ? "" : parsed.error().message));
+    PglFile pgl;
+    pgl.kind = "river";
+    pgl.width = kW;
+    pgl.height = kH;
+    pgl.lines = {{3, "volga", {0, 0, 16, 16}}, {9, "moscow-canal", {0, 0, 16, 0}}, {9, "-", {0, 0, 0, 16}}};
+    CHECK(drop_physical_fix_rivers(parsed.value(), pgl) == 1);
+    REQUIRE(pgl.lines.size() == 2);
+    CHECK(pgl.lines[0].key == "volga");
+    CHECK(pgl.lines[1].key == "-");
+}
+
+TEST_CASE("physical fixes: the descriptor and read_physical_fixes") {
+    const auto ok = parse_physical_fixes(fixes_json());
+    REQUIRE(ok.has_value());
+    REQUIRE(ok.value().fixes.size() == 3);
+    CHECK(ok.value().fixes[0].code == 1);
+    CHECK(ok.value().fixes[1].level_m == 200);
+    CHECK(ok.value().fixes[2].river_keys.size() == 2);
+
+    const auto bad = [](const std::string& from, const std::string& to) {
+        std::string json = fixes_json();
+        const auto at_pos = json.find(from);
+        REQUIRE(at_pos != std::string::npos);
+        json.replace(at_pos, from.size(), to);
+        return code_of(parse_physical_fixes(json));
+    };
+    CHECK(bad("\"id\": \"west-sea\"", "\"id\": \"lake-reservoir\"") == import_error::kBadFixes);
+    CHECK(bad("\"kind\": \"flood\"", "\"kind\": \"dam\"") == import_error::kBadFixes);
+    CHECK(bad("\"code\": 1", "\"code\": 0") == import_error::kBadFixes);
+    CHECK(bad("\"lower_m\": 30", "\"lower_m\": -1") == import_error::kBadFixes);
+    CHECK(bad("\"x\": 0", "\"x\": 64") == import_error::kBadFixes);
+    CHECK(bad("\"moscow-canal\"", "\"Moscow Canal\"") == import_error::kBadFixes);
+    CHECK(bad("\"uint8\"", "\"uint16le\"") == import_error::kBadFixes);
+    CHECK(bad("patriarch-geo-physical-fixes", "patriarch-geo-zones") == import_error::kBadFixes);
+
+    const PhysicalFixSet s = lake_drain(30);
+    pat::test::TempDir dir("physical_fixes");
+    dir.write("physical_fixes.json", fixes_json());
+    {
+        std::ofstream out(dir.path() / "physical_fixes.u8", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(s.code.data()), static_cast<std::streamsize>(s.code.size()));
+    }
+    const auto read = read_physical_fixes(dir.path() / "physical_fixes.json");
+    REQUIRE_MESSAGE(read.has_value(), (read.has_value() ? "" : read.error().message));
+    CHECK(read.value().code == s.code);
+    CHECK(physical_fix_hash(read.value(), read.value().fixes[0]) == physical_fix_hash(s, s.fixes[0]));
+    {
+        std::vector<std::uint8_t> unknown = s.code;
+        unknown[0] = 7;  // no drain fix has code 7
+        std::ofstream out(dir.path() / "physical_fixes.u8", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(unknown.data()),
+                  static_cast<std::streamsize>(unknown.size()));
+    }
+    CHECK(code_of(read_physical_fixes(dir.path() / "physical_fixes.json")) == import_error::kBadFixes);
+    {
+        std::ofstream out(dir.path() / "physical_fixes.u8", std::ios::binary);
+        out.put(1);
+    }
+    CHECK(code_of(read_physical_fixes(dir.path() / "physical_fixes.json")) == import_error::kRasterSize);
 }

@@ -11,6 +11,7 @@
 #include <set>
 #include <utility>
 
+#include "import_fields.hpp"
 #include "layer_codec.hpp"
 #include "raster_label.hpp"
 
@@ -31,35 +32,11 @@ Error zones_error(const std::string& what) {
     return codec::make_error(import_error::kBadZones, "zones: " + what);
 }
 
-bool key_ok(std::string_view key, std::size_t max) {
-    return !key.empty() && key.size() <= max && std::ranges::all_of(key, [](char c) {
-        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
-    });
-}
-
-template <class T>
-bool get_int(const JsonValue& object, std::string_view key, T& out) {
-    const JsonValue* v = object.find(key);
-    const auto i = v != nullptr ? v->as_i64() : std::nullopt;
-    if (!i || !std::in_range<T>(*i)) {
-        return false;
-    }
-    out = static_cast<T>(*i);
-    return true;
-}
-
-bool get_string(const JsonValue& object, std::string_view key, std::string& out) {
-    const JsonValue* v = object.find(key);
-    if (v == nullptr || !v->is_string()) {
-        return false;
-    }
-    out = v->text;
-    return true;
-}
-
-bool plain_file_name(const std::string& name) {
-    return !name.empty() && name != "." && name != ".." && name.find_first_of("/\\:") == std::string::npos;
-}
+using import_fields::get_int;
+using import_fields::get_string;
+using import_fields::key_ok;
+using import_fields::plain_file_name;
+using import_fields::read_raster;
 
 std::uint64_t fnv1a(std::string_view text) {
     std::uint64_t h = 0xcbf29ce484222325ULL;
@@ -165,18 +142,12 @@ Result<ZoneSet, Error> read_zones(const std::filesystem::path& file) {
         return parsed;
     }
     ZoneSet z = std::move(parsed).value();
-    const std::filesystem::path raster = file.parent_path() / z.raster_file;
-    auto bytes = core::read_file_bytes(raster);
-    if (!bytes) {
-        return R::err(codec::make_error(import_error::kIo, "cannot read " + raster.string()));
-    }
     const std::size_t n = static_cast<std::size_t>(z.width) * z.height;
-    const std::vector<std::uint8_t>& raw = bytes.value();
-    if (raw.size() != n * 2) {
-        return R::err(codec::make_error(import_error::kRasterSize,
-                                        z.raster_file + ": " + std::to_string(raw.size()) +
-                                            " bytes, expected " + std::to_string(n * 2)));
+    auto bytes = read_raster(file.parent_path(), z.raster_file, n * 2);
+    if (!bytes) {
+        return R::err(bytes.error());
     }
+    const std::vector<std::uint8_t>& raw = bytes.value();
     z.zone.resize(n);
     for (std::size_t i = 0; i < n; ++i) {
         z.zone[i] = static_cast<std::uint16_t>(raw[2 * i] | (raw[2 * i + 1] << 8U));

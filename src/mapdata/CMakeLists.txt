@@ -3,6 +3,7 @@ find_package(Threads REQUIRED)
 add_library(patriarch_mapdata STATIC
     include/pat/mapdata/graph_export.hpp
     graph_export.cpp
+    import_fields.hpp
     include/pat/mapdata/map_data.hpp
     include/pat/mapdata/map_format.hpp
     include/pat/mapdata/geo_projection.hpp
@@ -12,6 +13,7 @@ add_library(patriarch_mapdata STATIC
     include/pat/mapdata/map_stats.hpp
     include/pat/mapdata/map_validate.hpp
     include/pat/mapdata/nature_layer.hpp
+    include/pat/mapdata/physical_fixes.hpp
     include/pat/mapdata/physical_layer.hpp
     include/pat/mapdata/pmd2_container.hpp
     include/pat/mapdata/province_layer.hpp
@@ -24,6 +26,7 @@ add_library(patriarch_mapdata STATIC
     map_migrate.cpp
     map_validate.cpp
     nature_layer.cpp
+    physical_fixes.cpp
     physical_layer.cpp
     pmd2_container.cpp
     province_layer.cpp
