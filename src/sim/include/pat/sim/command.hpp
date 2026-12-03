@@ -753,12 +753,12 @@ struct AcknowledgeJournal {
     [[nodiscard]] bool operator==(const AcknowledgeJournal&) const = default;
 };
 
-/// The settings of the event engine in the meta record (section 9.1): frequency, historical anchors and
-/// the houses of the players. The system sets anything valid; a house of a player may change the frequency
-/// and the anchors, not the list of players (NotAuthorized). Refused: a frequency outside
-/// 1...events::kMaxFrequencyPermille or not among EventSettings::frequency_choices (when the simulation has
-/// them), anchors other than 0/1, more than events::kMaxPlayers players, an unknown or repeated house, a
-/// filled slot past `player_count` (InvalidArgument / UnknownEntity).
+/// The settings of the event engine in the meta record (section 9.1): frequency and historical anchors.
+/// The system or the house of the player (GameSetup) sets them; another house is NotAuthorized. Refused: a
+/// frequency outside 1...events::kMaxFrequencyPermille or not among EventSettings::frequency_choices (when
+/// the simulation has them), anchors other than 0/1 and, since E30-T03, any player in the list
+/// (InvalidArgument, code game::GameDenial::PlayerListMoved): GameSetup names the player. The list stays in
+/// the body so that the bytes of the command do not change.
 struct SetEventSettings {
     std::uint16_t frequency_permille = events::kDefaultFrequencyPermille;
     std::uint8_t anchors_enabled = 1;

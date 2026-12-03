@@ -8,6 +8,7 @@
 #include "pat/sim/events/option_preview.hpp"
 #include "pat/sim/events/world_host.hpp"
 #include "pat/sim/family/tables.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/health.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/succession_regency.hpp"
@@ -872,10 +873,10 @@ void Dispatcher::gate(World& world) {
             ppm = r.ok && r.has_value ? chance_ppm(r.fixed()) : 0;
             rolled = true;
         } else if (def.mtth_days > 0 && c.pulse != PulseKind::None) {
-            const std::int32_t frequency =
-                scaled && (settings.frequency_applies_to_all || is_player(meta, recipient_of(world, c.scope)))
-                    ? meta.frequency_permille
-                    : 1000;
+            const std::int32_t frequency = scaled && (settings.frequency_applies_to_all ||
+                                                      game::is_player(world, recipient_of(world, c.scope)))
+                                               ? meta.frequency_permille
+                                               : 1000;
             ppm = event_mtth_probability(def, settings, c.pulse, frequency, [&](const Program& trigger) {
                 return run_program(trigger, Kind::Trigger, def, c.scope, saved).truthy();
             });

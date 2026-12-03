@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "state_sections_fixture.hpp"
+#include "world_fixture.hpp"
 
 using namespace pat::sim;
 using namespace pat::sim::events;
@@ -325,9 +326,8 @@ TEST_CASE("event dispatch: the player frequency scales the probability of the pl
         auto s = make_setup(Date::from_ymd(1703, 1, 31));
         Meta meta = s.world.event_state().meta;
         meta.frequency_permille = permille;
-        meta.player_count = 1;
-        meta.players[0] = DynastyId(0);
         REQUIRE(s.world.set_event_meta(meta));
+        pat::test::start_game(s.world, DynastyId(0));
         EventDef def = make_event("t.freq", ScopeKind::Character, {on(kMonthly)});
         set_mtth_months(def, 12);
         Simulation sim = make_sim(std::move(s.world));

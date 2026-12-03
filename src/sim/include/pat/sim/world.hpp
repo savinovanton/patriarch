@@ -463,8 +463,10 @@ enum class ExtPart : std::uint8_t {
     Denunciation = 46,    // section 76
     Stance = 47,          // section 77
     CoupLog = 48,         // section 78
+    Game = 64,            // E30-T03 (64 is E30's, 65 reserved): hash of the sub-hashes of sections 84..87
 };
-inline constexpr std::size_t kExtPartCount = 64;
+/// The size of WorldHash::ext in memory only (no file stores the parts): raising it changes no format.
+inline constexpr std::size_t kExtPartCount = 128;
 
 /// Name of an extended part for diagnostics ("ext[7]" for numbers without a name).
 [[nodiscard]] std::string ext_part_name(std::size_t number);
@@ -1147,7 +1149,7 @@ public:
     /// Rebuilds the derived crisis indexes from the tables (used after a load).
     void rebuild_crisis_indexes();
 
-    // ---- game start and goals (E30-T02, docs/dev/game-start-model.md section 6; persistence: E30-T03) ----
+    // ---- game start and goals (E30-T02, docs/dev/game-start-model.md section 6; saved by E30-T03) -------
     // Storage only, dynasty mode only. A world without a game (present == 0) is the observer: the state is
     // the default one and nothing is saved or hashed. Every writer checks structure (bounds, known
     // enumerations, sane dates, existing references, unique keys, the allowed transitions of the status)
@@ -1251,7 +1253,8 @@ public:
     ///  14  + sections 64..71 (E10 court) and 10 (influence); older files start without court and influence
     ///  15  + section 8 "feud_pairs" (E7-T26); older files start without feuds
     ///  16  + sections 72..78 (E12 throne crisis); older files start without a crisis
-    static constexpr std::uint32_t kStateSchema = 16;
+    ///  17  + sections 84..87 (E30 game); the E11 player list of section 48 becomes the GameSetup
+    static constexpr std::uint32_t kStateSchema = 17;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1259,6 +1262,10 @@ public:
     /// one. Never throws and never trusts counts or ids: bad input produces an error, not a crash.
     /// The result satisfies check_invariants().
     [[nodiscard]] static core::Result<World, core::Error> load_state(core::ByteReader& in);
+    /// The same; `scenario` (the key of the save summary) names the scenario of the GameSetup that the
+    /// migration 16 -> 17 creates from the E11 player list (game-start-model.md section 6.5).
+    [[nodiscard]] static core::Result<World, core::Error> load_state(core::ByteReader& in,
+                                                                     std::string_view scenario);
 
 private:
     struct StandingHistory {
@@ -1395,6 +1402,16 @@ private:
     [[nodiscard]] const char* crisis_read_section(std::uint16_t id, core::ByteReader& in);
     /// Parts 42..48 in order; default content yields zero, outside the total.
     [[nodiscard]] std::array<std::uint64_t, 7> crisis_hash_parts() const;
+    // The game sections 84..87 (world_game_io.cpp, E30-T03).
+    [[nodiscard]] bool game_section_present(std::uint16_t id) const;
+    /// Appends the game sections 84..87 in ascending order: nothing without a game, no empty table.
+    void game_write_sections(std::vector<StateSection>& sections) const;
+    /// Reads raw rows of one game section; the caller checks the invariants after the whole load.
+    [[nodiscard]] const char* game_read_section(std::uint16_t id, core::ByteReader& in);
+    /// Part 64: FNV of the sub-hashes of the sections 84..87; 0 without a game (outside the total).
+    [[nodiscard]] std::uint64_t game_hash_part() const;
+    /// 16 -> 17: the E11 player list of section 48 becomes the GameSetup and is emptied.
+    void game_migrate_player_list(std::string_view scenario);
     /// Appends the sections of the economy (nothing when it is off), ascending by id.
     void economy_write_sections(std::vector<StateSection>& sections) const;
     /// Reads one economy section into the tables. `closed_months` etc. come from the section 32 read

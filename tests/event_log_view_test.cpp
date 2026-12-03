@@ -11,6 +11,7 @@
 
 #include "marriage_test_fixture.hpp"
 #include "ui_loc_fixture.hpp"
+#include "world_fixture.hpp"
 
 using namespace pat;
 using namespace pat::sim;
@@ -31,10 +32,7 @@ void execute(World& world, const Command& command, const CommandContent& content
 
 TEST_CASE("event log view: journal uses the current language and preserves the filtered sequence") {
     Scene s;
-    ev::Meta meta = s.world.event_state().meta;
-    meta.players[0] = s.groom_house;
-    meta.player_count = 1;
-    REQUIRE(s.world.set_event_meta(meta));
+    pat::test::start_game(s.world, s.groom_house);  // E30-T03: GameSetup names the player
     ev::EventSet events;
     ev::EventDef event;
     event.key = ev::event_key("test.wedding");

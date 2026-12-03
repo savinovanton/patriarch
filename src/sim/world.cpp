@@ -147,6 +147,8 @@ std::string ext_part_name(std::size_t number) {
             return "stance";
         case ExtPart::CoupLog:
             return "coup_log";
+        case ExtPart::Game:
+            return "game";
     }
     return std::format("ext[{}]", number);
 }
@@ -1402,6 +1404,7 @@ WorldHash World::compute_hash() const {
     for (std::size_t part = 0; part < crisis_parts.size(); ++part) {
         out.ext[static_cast<std::size_t>(ExtPart::Realm) + part] = crisis_parts[part];
     }
+    out.ext[static_cast<std::size_t>(ExtPart::Game)] = game_hash_part();  // E30-T03: sections 84..87
 
     core::HashStream total;
     total.u64(out.calendar);

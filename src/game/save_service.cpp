@@ -2,6 +2,7 @@
 
 #include "pat/core/log.hpp"
 #include "pat/game/save_catalog.hpp"
+#include "pat/sim/game/query.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -55,13 +56,15 @@ merged_summary(const sim::World& world, const sim::SaveSummary& from_caller, std
         s.content_hash = from_caller.content_hash;
     }
     s.scenario = from_caller.scenario;
-    s.player_dynasty = from_caller.player_dynasty;
+    if (!sim::game::has_game(world)) {  // E30-T03: with a game, GameSetup names the player and the goal
+        s.player_dynasty = from_caller.player_dynasty;
+        s.goal_key = from_caller.goal_key;
+        s.goal_progress_ppm = from_caller.goal_progress_ppm;
+    }
     s.dynasty_key = from_caller.dynasty_key;
     s.head_name = from_caller.head_name;
     s.head_age = from_caller.head_age;
     s.treasury = from_caller.treasury;
-    s.goal_key = from_caller.goal_key;
-    s.goal_progress_ppm = from_caller.goal_progress_ppm;
     s.play_time_s = from_caller.play_time_s;
     s.kind = from_caller.kind;
     s.name = from_caller.name;

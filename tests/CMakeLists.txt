@@ -60,6 +60,7 @@ add_executable(patriarch_tests
     court_state_test.cpp
     crisis_state_test.cpp
     crisis_save_test.cpp
+    game_save_test.cpp
     game_state_test.cpp
     court_save_test.cpp
     court_eligibility_test.cpp

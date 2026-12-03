@@ -14,11 +14,8 @@
 
 #include <algorithm>
 #include <array>
-#include <cinttypes>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <limits>
@@ -320,7 +317,7 @@ TEST_CASE("crisis save: a world without a crisis writes nothing and hashes as be
     CHECK(loaded.value().compute_hash() == hash);
     CHECK(loaded.value().crisis() == State{});
     CHECK(state_bytes(loaded.value()) == bytes);
-    CHECK(World::kStateSchema == 16);
+    CHECK(World::kStateSchema >= 16);
 }
 
 TEST_CASE("crisis save: every table round-trips with its hash, also through the container") {
@@ -469,24 +466,9 @@ TEST_CASE("crisis save: the schema-15 fixture still loads with the same hash and
     CHECK(serialize_save(again.value().world) == saved);
 }
 
-// Deliberate regeneration of the schema-16 fixture (only when the layout changes on purpose, with a new
-// schema): PAT_REGEN_SAVE_FIXTURES=1 patriarch_tests -tc="crisis save: regenerate*". Prints the hashes
-// to paste into the next test.
-TEST_CASE("crisis save: regenerate the schema-16 fixture (only with PAT_REGEN_SAVE_FIXTURES=1)") {
-    if (std::getenv("PAT_REGEN_SAVE_FIXTURES") == nullptr) {
-        return;
-    }
-    const Fixture f = make_crisis_world();
-    const World& world = f.world;
-    REQUIRE(write_file_atomic(fixture_path("dynasty_v16_crisis.psv"), serialize_save(world)).has_value());
-    const WorldHash hash = world.compute_hash();
-    std::printf("total=%" PRIu64 "\n", hash.total);
-    for (std::size_t part = kRealmPart; part <= kCoupLogPart; ++part) {
-        std::printf("ext[%zu]=%" PRIu64 "\n", part, hash.ext[part]);
-    }
-}
-
-TEST_CASE("crisis save: the schema-16 fixture keeps its bytes, state and hash") {
+// dynasty_v16_crisis.psv was written by E12-T03 (schema 16) and is historical since E30-T03 (schema 17):
+// it is never regenerated; saved again it is a file of the current schema with the same state.
+TEST_CASE("crisis save: the schema-16 fixture keeps its state and hash") {
     const auto file = read_file(fixture_path("dynasty_v16_crisis.psv"));
     REQUIRE(file.has_value());
     auto loaded = deserialize_save(file.value());
@@ -496,7 +478,6 @@ TEST_CASE("crisis save: the schema-16 fixture keeps its bytes, state and hash") 
     const Fixture f = make_crisis_world();
     CHECK(world.crisis() == f.world.crisis());
     CHECK(state_bytes(world) == state_bytes(f.world));
-    CHECK(serialize_save(world) == file.value());
     const WorldHash hash = world.compute_hash();
     CHECK(hash == f.world.compute_hash());
     // E12-T03, schema 16; fixed forever for this fixture (parts 42..48).

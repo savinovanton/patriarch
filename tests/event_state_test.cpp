@@ -375,20 +375,16 @@ TEST_CASE("event state: meta is validated and counters never go back") {
     World world = make_world();
     Meta meta = world.event_state().meta;
     meta.started = 1;
-    meta.player_count = 2;
-    meta.players[0] = DynastyId(1);
-    meta.players[1] = DynastyId(2);
     meta.frequency_permille = 2000;
     meta.modal_month = 1703 * 12 + 4;
     meta.modal_count = 3;
     REQUIRE(world.set_event_meta(meta));
     CHECK(world.event_state().meta == meta);
 
+    // E30-T03: GameSetup names the player; the list of section 48 stays empty, also with a known house.
     Meta bad = meta;
-    bad.players[1] = DynastyId(1);  // twice
-    CHECK_FALSE(world.set_event_meta(bad));
-    bad = meta;
-    bad.players[1] = DynastyId(9);  // unknown
+    bad.player_count = 1;
+    bad.players[0] = DynastyId(1);
     CHECK_FALSE(world.set_event_meta(bad));
     bad = meta;
     bad.player_count = 5;
@@ -400,7 +396,7 @@ TEST_CASE("event state: meta is validated and counters never go back") {
     bad.incident_cursor = 1;  // no incident log without the economy
     CHECK_FALSE(world.set_event_meta(bad));
     bad = meta;
-    bad.players[2] = DynastyId(0);  // a slot beyond the count must stay empty
+    bad.players[2] = DynastyId(0);  // a slot beyond the count stays empty too
     CHECK_FALSE(world.set_event_meta(bad));
     CHECK(world.event_state().meta == meta);
 

@@ -88,13 +88,15 @@ struct SaveSummary {
     std::uint8_t ironman = 0;           ///< 19: reserved (M2); written only when non-zero
     std::vector<std::uint8_t> preview;  ///< 20: reserved (M2 screenshot); empty = absent
     std::uint64_t events_hash = 0;      ///< 21: hash of the event set of the game; 0 = none, not written
+    std::uint8_t game_status = 0;       ///< 29: GameSetup::status (1...5); 0 = no game, not written
 
     [[nodiscard]] bool operator==(const SaveSummary&) const = default;
 };
 
 /// The part of the summary that the world itself knows: schema, date, tick, content hash, world hash,
-/// build version. Everything else (scenario, player, head, treasury, kind, name, play time, saved_at)
-/// is for the caller. Deterministic: no clock is read.
+/// build version and, with a game (E30-T03), the player, the primary goal, its progress and the status of
+/// the game. Everything else (scenario, head, treasury, kind, name, play time, saved_at) is for the caller.
+/// Deterministic: no clock is read.
 [[nodiscard]] SaveSummary summary_from_world(const World& world);
 
 /// What a reader of the container header learns without decompressing anything.

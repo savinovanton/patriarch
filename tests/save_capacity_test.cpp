@@ -135,7 +135,7 @@ TEST_CASE("command: tags of existing commands keep their one-byte wire form; bad
 
     // no command lives at these tags yet: a two-byte tag is "unknown", a non-canonical one is
     // malformed; neither crashes or reads on
-    for (const std::vector<std::uint8_t>& head : {std::vector<std::uint8_t>{0x80, 0x01},
+    for (const std::vector<std::uint8_t>& head : {std::vector<std::uint8_t>{0xFE, 0x01},
                                                   std::vector<std::uint8_t>{0xFF, 0x7F},
                                                   std::vector<std::uint8_t>{0x81, 0x00},
                                                   std::vector<std::uint8_t>{0x80, 0x80, 0x01}}) {

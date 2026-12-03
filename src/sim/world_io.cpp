@@ -2,6 +2,7 @@
 #include "pat/sim/world.hpp"
 
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "state_sections.hpp"
@@ -75,6 +76,10 @@
 // Schema 16 (E12-T03) adds the throne crisis as sections 72..78 (world_crisis_io.cpp, throne-crisis-model.md
 // section 13.1). Default sections are not written; a file of an older schema has none and migrates to the
 // world without a crisis (Realm disabled, empty tables, counters at 1).
+//
+// Schema 17 (E30-T03) adds the game as sections 84..87 (world_game_io.cpp, game-start-model.md section 16).
+// They are written only with a game (an empty table is not); a file of an older schema has none. The E11
+// list of players of section 48 is moved into the GameSetup (the smallest id plays) and written empty.
 //
 // Derived data (the list of the living, the child lists, the life-event queue, the running hash of the
 // archive) is never stored; it is rebuilt after loading and checked together with all other invariants.
@@ -171,6 +176,10 @@ constexpr SectionInfo kSections[] = {
     {detail::kSectionDenunciations, 1, 16},
     {detail::kSectionStances, 1, 16},
     {detail::kSectionCoupLog, 1, 16},
+    {detail::kSectionGameSetup, 1, 17},
+    {detail::kSectionGoals, 1, 17},
+    {detail::kSectionKeyDecisions, 1, 17},
+    {detail::kSectionScoreHistory, 1, 17},
 };
 
 constexpr bool section_ids_fit_the_limit() {
@@ -492,6 +501,7 @@ void World::save_state(core::ByteWriter& out) const {
     events_write_sections(sections);    // ids 48..57, after the economy
     court_write_sections(sections);     // ids 64..71, after the events
     crisis_write_sections(sections);    // ids 72..78, after the court
+    game_write_sections(sections);      // ids 84..87, after the crisis
     for (std::uint16_t i = 0; i < g_test_sections.count; ++i) {  // test-only, ids above 40
         Section section{static_cast<std::uint16_t>(g_test_sections.first_id + i), 1, {}};
         section.body.u32(section.id);
@@ -505,6 +515,10 @@ void World::save_state(core::ByteWriter& out) const {
 }
 
 core::Result<World, core::Error> World::load_state(core::ByteReader& in) {
+    return load_state(in, {});
+}
+
+core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::string_view scenario) {
     const std::uint32_t schema = in.u32();
     if (!in.ok() || schema == 0) {
         return fail("unsupported or missing world state schema");
@@ -939,6 +953,10 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in) {
                 if (const char* problem = world.court_read_section(id, sr)) {
                     return fail(problem);
                 }
+            } else if (id >= detail::kSectionGameSetup && id <= detail::kSectionScoreHistory) {
+                if (const char* problem = world.game_read_section(id, sr)) {
+                    return fail(problem);
+                }
             } else if (id >= detail::kSectionRealm && id <= detail::kSectionCoupLog) {
                 if (const char* problem = world.crisis_read_section(id, sr)) {
                     return fail(problem);
@@ -1027,6 +1045,12 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in) {
         // 15 -> 16 (E12-T03): the crisis tables were not saved; the world has no crisis (the Realm is
         // disabled, every table is empty and the counters start at 1). Only a scenario enables it.
         world.crisis_ = crisis::State{};
+    }
+    if (schema < 17) {
+        // 16 -> 17 (E30-T03): no game tables existed. A world whose E11 list of players was not empty gets
+        // the GameSetup of a running game of the smallest listed house; the list itself is emptied.
+        world.game_ = game::State{};
+        world.game_migrate_player_list(scenario);
     }
     world.rebuild_derived_indexes();
     world.rebuild_event_indexes();

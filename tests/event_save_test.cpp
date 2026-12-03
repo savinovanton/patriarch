@@ -103,10 +103,7 @@ Fixture make_event_world() {
     meta.started = 1;
     meta.events_hash = 0xFEEDFACE12345678ULL;
     meta.frequency_permille = 2000;
-    meta.anchors_enabled = 0;
-    meta.player_count = 2;
-    meta.players[0] = DynastyId(0);
-    meta.players[1] = DynastyId(2);
+    meta.anchors_enabled = 0;  // no players: since E30-T03 GameSetup names them (the list stays empty)
     meta.modal_month = 1703 * 12 + 4;
     meta.modal_count = 3;
     REQUIRE(w.set_event_meta(meta));
@@ -451,7 +448,11 @@ TEST_CASE("event sections: counters, references and kinds that a file may not ca
         [&](Sections& s) { section(s, 48).body[0] = 2; },
         [&](Sections& s) { pat::test::store_le<std::uint16_t>(section(s, 48).body, 1 + 8 + 20, 0); },
         [&](Sections& s) { section(s, 48).body[1 + 8 + 20 + 3] = 5; },
-        [&](Sections& s) { pat::test::store_le<std::uint32_t>(section(s, 48).body, 1 + 8 + 20 + 4, 77); },
+        [&](Sections& s) {  // a listed player: schema 17 moved the list into GameSetup (E30-T03)
+            auto& body = section(s, 48).body;
+            body[1 + 8 + 20 + 3] = 1;
+            body.insert(body.begin() + 1 + 8 + 20 + 4, {0, 0, 0, 0});
+        },
         // the cursor of the incident log beyond the (absent) economy
         [&](Sections& s) { pat::test::store_le<std::uint32_t>(section(s, 48).body, 1 + 8 + 16, 9); },
     };

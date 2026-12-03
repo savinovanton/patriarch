@@ -30,6 +30,7 @@
 #include "court_fixture.hpp"
 #include "event_compile_fixture.hpp"
 #include "state_sections_fixture.hpp"
+#include "world_fixture.hpp"
 
 using namespace pat::sim;
 using namespace pat::sim::events;
@@ -368,10 +369,7 @@ TEST_CASE("event state: on_game_start sets global flags and variables; modifiers
     const CharacterId other = s.b[0];
     REQUIRE(s.world.set_event_flag(ch(marked), event_key("mark")));
     REQUIRE(s.world.set_event_flag(ch(other), event_key("mark")));
-    Meta meta = s.world.event_state().meta;
-    meta.player_count = 1;
-    meta.players[0] = DynastyId(0);
-    REQUIRE(s.world.set_event_meta(meta));
+    pat::test::start_game(s.world, DynastyId(0));
     Run r(std::move(s.world));
 
     r.sim.run_days(1);

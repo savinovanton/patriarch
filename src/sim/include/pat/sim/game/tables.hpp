@@ -7,14 +7,16 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // World-owned state of the game start and the goals (E30-T02, docs/dev/game-start-model.md section 6,
 // ADR-0016): the GameSetup singleton (who plays, scenario, status of the game), the goal slots, the ring
 // of key decisions and the yearly snapshots of the dynasty score. The tables are sparse: a world without
 // a game ("observer") has the default state and hashes as before. World owns every mutation and every
-// bound and reference check; these types contain no rules. Persistence and hashing are E30-T03; the
-// commands and systems (SetPlayerDynasty, SetGoal, game.goals, game.end ...) are E30-T09 and later.
+// bound and reference check; these types contain no rules. Sections 84..87 and the hash part 64 are
+// world_game_io.cpp (E30-T03); the commands and systems (SetPlayerDynasty, SetGoal, game.goals, game.end
+// ...) are E30-T09 and later.
 
 namespace pat::sim::game {
 
@@ -68,6 +70,30 @@ inline constexpr std::uint8_t kLastGoal = 5;
 /// State of a goal slot.
 enum class GoalState : std::uint8_t { Active = 0, Done = 1, Failed = 2, Withdrawn = 3 };
 inline constexpr std::uint8_t kLastGoalState = 3;
+
+/// Reasons a game command refuses (section 13.3; CommandError::code, stable, keys game.denial.<name>).
+enum class GameDenial : std::uint16_t {
+    None = 0,
+    NoGame = 1,
+    AlreadyStarted = 2,
+    NotPlayable = 3,
+    BadText = 4,
+    BadName = 5,
+    ProvinceNotFoundable = 6,
+    UnknownGoal = 7,
+    GoalNotOffered = 8,
+    SlotTaken = 9,
+    SameGoal = 10,
+    GoalLocked = 11,
+    SandboxSecondary = 12,
+    GameOver = 13,
+    NotPlayer = 14,
+    InternalOnly = 15,
+    PlayerListMoved = 16,  ///< SetEventSettings with players: GameSetup names the player (section 6.5)
+};
+
+/// A scenario key: 1...32 bytes of [a-z0-9_.-] starting with a letter or a digit.
+[[nodiscard]] bool scenario_key_ok(std::string_view key) noexcept;
 
 // ---- GameSetup (section 6.1) ------------------------------------------------------------------------------
 

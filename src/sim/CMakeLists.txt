@@ -210,6 +210,7 @@ add_library(patriarch_sim STATIC
     court_invariants.cpp
     world_crisis.cpp
     world_crisis_io.cpp
+    world_game_io.cpp
     world_game.cpp
     game_query.cpp
     crisis_invariants.cpp

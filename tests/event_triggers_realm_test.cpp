@@ -413,11 +413,8 @@ TEST_CASE("realm triggers: player control of a person, a house and a province") 
     Scenario s;
     const TriggerEnv env = s.env();
     const auto controlled = [&](Scope scope) { return pred(env, scope, kTrigIsPlayerControlled); };
-    CHECK_FALSE(controlled(dy(s.house_a)));  // nobody plays yet
-    Meta meta = s.world.event_state().meta;
-    meta.player_count = 1;
-    meta.players[0] = s.house_a;
-    REQUIRE(s.world.set_event_meta(meta));
+    CHECK_FALSE(controlled(dy(s.house_a)));     // nobody plays yet
+    pat::test::start_game(s.world, s.house_a);  // E30-T03: GameSetup names the player
     CHECK(controlled(dy(s.house_a)));
     CHECK(controlled(ch(s.head_a)));
     CHECK(controlled(pr(s.provinces[0])));
@@ -604,11 +601,7 @@ Run run_trigger(const World& world, const TriggerEnv& env, const Program& progra
 }  // namespace
 
 TEST_CASE("realm triggers: a compiled province trigger runs against the World") {
-    Scenario s;
-    Meta meta = s.world.event_state().meta;
-    meta.player_count = 1;
-    meta.players[0] = s.house_b;
-    REQUIRE(s.world.set_event_meta(meta));
+    Scenario s;  // nobody plays until the end: the owner of the province is not the player's
     REQUIRE(s.world.set_event_flag(pr(s.provinces[0]), event_key("hushed_theft")));
     REQUIRE(s.world.set_event_var(pr(s.provinces[0]), event_key("thefts"), Fixed64::from_int(2)));
     REQUIRE(s.world.set_event_chain(
@@ -651,15 +644,14 @@ TEST_CASE("realm triggers: a compiled province trigger runs against the World") 
     REQUIRE(s.world.set_event_flag(realm(), event_key("poltava_won")));
     CHECK_FALSE(run_trigger(s.world, env, trigger, pr(s.provinces[0])).truthy);
     REQUIRE(s.world.clear_event_flag(realm(), event_key("poltava_won")));
-    meta.players[0] = s.house_a;
-    REQUIRE(s.world.set_event_meta(meta));
-    CHECK_FALSE(run_trigger(s.world, env, trigger, pr(s.provinces[0])).truthy);  // the player's own
-    meta.player_count = 0;
-    meta.players[0] = DynastyId{};
-    REQUIRE(s.world.set_event_meta(meta));
     CHECK(run_trigger(s.world, env, trigger, pr(s.provinces[0])).truthy);
+    const std::uint8_t development = s.world.provinces().development[s.provinces[1].index()];
     s.world.set_province_development(s.provinces[1], 1);  // all_ / any_ over the owned provinces
     CHECK_FALSE(run_trigger(s.world, env, trigger, pr(s.provinces[0])).truthy);
+    s.world.set_province_development(s.provinces[1], development);
+    CHECK(run_trigger(s.world, env, trigger, pr(s.provinces[0])).truthy);
+    pat::test::start_game(s.world, s.house_a);
+    CHECK_FALSE(run_trigger(s.world, env, trigger, pr(s.provinces[0])).truthy);  // the player's own
 }
 
 TEST_CASE("realm iterators: a count beyond the fan-out bound is cut and reported, deterministically") {

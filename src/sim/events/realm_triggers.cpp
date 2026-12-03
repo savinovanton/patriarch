@@ -6,6 +6,7 @@
 #include "pat/sim/economy/types.hpp"
 #include "pat/sim/economy/unrest.hpp"
 #include "pat/sim/events/state.hpp"
+#include "pat/sim/game/query.hpp"
 
 #include <cstddef>
 
@@ -72,17 +73,7 @@ constexpr TriggerResult kNoData{0, false};
 }
 
 [[nodiscard]] bool player_controlled(const World& world, Scope scope) {
-    const DynastyId d = holder_of(world, scope);
-    if (!d.valid()) {
-        return false;
-    }
-    const Meta& meta = world.event_state().meta;
-    for (std::size_t i = 0; i < meta.player_count && i < meta.players.size(); ++i) {
-        if (meta.players[i] == d) {
-            return true;
-        }
-    }
-    return false;
+    return game::is_player(world, holder_of(world, scope));  // GameSetup names the player (E30-T03)
 }
 
 [[nodiscard]] bool has_quota(const World& world, DynastyId dynasty, std::int32_t kind) {

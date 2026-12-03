@@ -1,6 +1,7 @@
 #include "pat/sim/events/state_effects.hpp"
 
 #include "pat/sim/events/dispatch.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -251,7 +252,7 @@ EffectStatus apply_state_op(const StateOpContext& context,
             if (!recipient.valid()) {
                 return EffectStatus::BadScope;
             }
-            if (!is_player(state.meta, recipient)) {
+            if (!game::is_player(world, recipient)) {
                 return EffectStatus::Issued;  // the journal is the player's (section 10.6); a house of the AI
                                               // reads none
             }
