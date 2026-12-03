@@ -1,0 +1,539 @@
+format_version = 1
+
+# Уезды Замосковного края на 1 января 1703 г. (Geo-19, регион 1 плана docs/dev/history-1703.md §10).
+# Провинция = уезд (#814 A); seat и provinces — ключи центров из seats.geojson (координаты, источник и
+# достоверность точки — там же; точки деления крупных уездов — kind = split). Состав уездов и разрядов —
+# по Готье 1906/1913 и Водарскому 1977 [проверить]; губернское деление 1708 г. не используется.
+
+hist_unit "zamoskovye" {
+    name_key = "history.unit.zamoskovye.name"
+    level = land
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906 ]
+    confidence = reconstructed
+    note = "Края нет в делопроизводстве как единицы: это историко-географическая область Готье (города Московского стола Разрядного приказа). Состав по Готье 1906 [проверить]."
+}
+
+hist_unit "kolomensky_uezd" {
+    name_key = "history.unit.kolomensky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-kolomna"
+    provinces = [ "ru-kolomna" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "kashirsky_uezd" {
+    name_key = "history.unit.kashirsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-kashira"
+    provinces = [ "ru-kashira" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "serpukhovsky_uezd" {
+    name_key = "history.unit.serpukhovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-serpukhov"
+    provinces = [ "ru-serpukhov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "borovsky_uezd" {
+    name_key = "history.unit.borovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-borovsk"
+    provinces = [ "ru-borovsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "maloyaroslavetsky_uezd" {
+    name_key = "history.unit.maloyaroslavetsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-maloiaroslavets"
+    provinces = [ "ru-maloiaroslavets" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "vereisky_uezd" {
+    name_key = "history.unit.vereisky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-vereia"
+    provinces = [ "ru-vereia" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "mozhaisky_uezd" {
+    name_key = "history.unit.mozhaisky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-mozhaisk"
+    provinces = [ "ru-mozhaisk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "ruzsky_uezd" {
+    name_key = "history.unit.ruzsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-ruza"
+    provinces = [ "ru-ruza" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "zvenigorodsky_uezd" {
+    name_key = "history.unit.zvenigorodsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-zvenigorod"
+    provinces = [ "ru-zvenigorod" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "volokolamsky_uezd" {
+    name_key = "history.unit.volokolamsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-volok-lamskii"
+    provinces = [ "ru-volok-lamskii" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "klinsky_uezd" {
+    name_key = "history.unit.klinsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-klin"
+    provinces = [ "ru-klin" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "dmitrovsky_uezd" {
+    name_key = "history.unit.dmitrovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-dmitrov"
+    provinces = [ "ru-dmitrov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "pereslavsky_uezd" {
+    name_key = "history.unit.pereslavsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-pereslavl-zalesskii"
+    provinces = [ "ru-pereslavl-zalesskii" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "rostovsky_uezd" {
+    name_key = "history.unit.rostovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-rostov"
+    provinces = [ "ru-rostov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "yaroslavsky_uezd" {
+    name_key = "history.unit.yaroslavsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-iaroslavl"
+    provinces = [ "ru-iaroslavl" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "uglichsky_uezd" {
+    name_key = "history.unit.uglichsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-uglich"
+    provinces = [ "ru-uglich" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "kashinsky_uezd" {
+    name_key = "history.unit.kashinsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-kashin"
+    provinces = [ "ru-kashin" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "bezhetsky_uezd" {
+    name_key = "history.unit.bezhetsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-bezhetskii-verkh"
+    provinces = [ "ru-bezhetskii-verkh" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "tversky_uezd" {
+    name_key = "history.unit.tversky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-tver"
+    provinces = [ "ru-tver" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "staritsky_uezd" {
+    name_key = "history.unit.staritsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-staritsa"
+    provinces = [ "ru-staritsa" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "zubtsovsky_uezd" {
+    name_key = "history.unit.zubtsovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-zubtsov"
+    provinces = [ "ru-zubtsov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "rzhevsky_uezd" {
+    name_key = "history.unit.rzhevsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-rzhev"
+    provinces = [ "ru-rzhev" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "pogorelsky_uezd" {
+    name_key = "history.unit.pogorelsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-pogoreloe-gorodishche"
+    provinces = [ "ru-pogoreloe-gorodishche" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "torzhoksky_uezd" {
+    name_key = "history.unit.torzhoksky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-torzhok"
+    provinces = [ "ru-torzhok" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "vladimirsky_uezd" {
+    name_key = "history.unit.vladimirsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-vladimir"
+    provinces = [ "ru-vladimir" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "suzdalsky_uezd" {
+    name_key = "history.unit.suzdalsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-suzdal"
+    provinces = [ "ru-suzdal" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "yuryev_polsky_uezd" {
+    name_key = "history.unit.yuryev_polsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-iurev-polskii"
+    provinces = [ "ru-iurev-polskii" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "shuisky_uezd" {
+    name_key = "history.unit.shuisky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-shuia"
+    provinces = [ "ru-shuia" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "lukhsky_uezd" {
+    name_key = "history.unit.lukhsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-lukh"
+    provinces = [ "ru-lukh" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "yaropolchsky_uezd" {
+    name_key = "history.unit.yaropolchsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-iaropolch"
+    provinces = [ "ru-iaropolch" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Самостоятельность уезда к 1703 г. и место центра [проверить по Готье 1906]."
+}
+
+hist_unit "gorokhovetsky_uezd" {
+    name_key = "history.unit.gorokhovetsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-gorokhovets"
+    provinces = [ "ru-gorokhovets" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "muromsky_uezd" {
+    name_key = "history.unit.muromsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-murom"
+    provinces = [ "ru-murom" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "nizhegorodsky_uezd" {
+    name_key = "history.unit.nizhegorodsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-nizhnii-novgorod"
+    provinces = [ "ru-nizhnii-novgorod" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "balakhninsky_uezd" {
+    name_key = "history.unit.balakhninsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-balakhna"
+    provinces = [ "ru-balakhna" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "arzamassky_uezd" {
+    name_key = "history.unit.arzamassky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-arzamas"
+    provinces = [ "ru-arzamas" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Арзамас отнесён к Замосковному краю условно (граница с понизовыми городами) [проверить]."
+}
+
+hist_unit "yuryevetsky_uezd" {
+    name_key = "history.unit.yuryevetsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-iurevets"
+    provinces = [ "ru-iurevets" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "kineshemsky_uezd" {
+    name_key = "history.unit.kineshemsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-kineshma"
+    provinces = [ "ru-kineshma" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "kostromskoy_uezd" {
+    name_key = "history.unit.kostromskoy_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-kostroma"
+    provinces = [ "ru-kostroma" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "romanovsky_uezd" {
+    name_key = "history.unit.romanovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-romanov"
+    provinces = [ "ru-romanov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "poshekhonsky_uezd" {
+    name_key = "history.unit.poshekhonsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-poshekhone"
+    provinces = [ "ru-poshekhone" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Был ли у уезда в 1703 г. свой город, или он управлялся из Ярославля, [проверить по Готье 1906]."
+}
+
+hist_unit "lyubimsky_uezd" {
+    name_key = "history.unit.lyubimsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-liubim"
+    provinces = [ "ru-liubim" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}
+
+hist_unit "galichsky_uezd" {
+    name_key = "history.unit.galichsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-galich"
+    provinces = [ "ru-galich", "ru-chukhloma", "ru-kologriv", "ru-unzha" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+    note = "Галич с пригородами (Чухлома, Судай, Парфеньев, Кологрив, Унжа) [проверить]; крупный уезд разделён по пригородам (#814 A)."
+}
+
+hist_unit "soligalichsky_uezd" {
+    name_key = "history.unit.soligalichsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = zamoskovye
+    seat = "ru-sol-galitskaia"
+    provinces = [ "ru-sol-galitskaia" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1906, gotye_1913 ]
+    confidence = reconstructed
+}

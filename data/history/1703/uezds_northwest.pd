@@ -1,0 +1,256 @@
+format_version = 1
+
+# Новгородские пятины, Псков и Смоленск на 1 января 1703 г. (Geo-19, регион 3).
+# Провинция = уезд (#814 A); seat и provinces — ключи центров из seats.geojson (координаты, источник и
+# достоверность точки — там же; точки деления крупных уездов — kind = split). Состав уездов и разрядов —
+# по Готье 1906/1913 и Водарскому 1977 [проверить]; губернское деление 1708 г. не используется.
+
+hist_unit "novgorod_razryad" {
+    name_key = "history.unit.novgorod_razryad.name"
+    level = razryad
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    note = "Новгород, Псков с пригородами, Великие Луки, Торопец, Ладога, Олонец [проверить по Готье 1913]."
+}
+
+hist_unit "smolensk_razryad" {
+    name_key = "history.unit.smolensk_razryad.name"
+    level = razryad
+    polity = russia
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    note = "Смоленская шляхта и уезды Смоленщины после 1654/1667 гг. [проверить по Готье 1913]."
+}
+
+hist_unit "novgorodsky_uezd" {
+    name_key = "history.unit.novgorodsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-novgorod"
+    provinces = [ "ru-novgorod", "ru-tikhvin", "ru-vytegra", "ru-borovichi", "ru-demiansk", "ru-soltsy" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    note = "Уезд из пяти пятин (Водская — без Ингрии, шведской по Столбовскому миру); точки деления — по пятинам (#814 A)."
+}
+
+hist_unit "starorussky_uezd" {
+    name_key = "history.unit.starorussky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-staraia-russa"
+    provinces = [ "ru-staraia-russa" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "ladozhsky_uezd" {
+    name_key = "history.unit.ladozhsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-ladoga"
+    provinces = [ "ru-ladoga", "ru-shlisselburg" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "olonetsky_uezd" {
+    name_key = "history.unit.olonetsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-olonets"
+    provinces = [ "ru-olonets" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "porkhovsky_uezd" {
+    name_key = "history.unit.porkhovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-porkhov"
+    provinces = [ "ru-porkhov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "kholmsky_uezd" {
+    name_key = "history.unit.kholmsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-kholm"
+    provinces = [ "ru-kholm" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "velikolutsky_uezd" {
+    name_key = "history.unit.velikolutsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-velikie-luki"
+    provinces = [ "ru-velikie-luki" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "toropetsky_uezd" {
+    name_key = "history.unit.toropetsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-toropets"
+    provinces = [ "ru-toropets" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "pskovsky_uezd" {
+    name_key = "history.unit.pskovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-pskov"
+    provinces = [ "ru-pskov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "gdovsky_uezd" {
+    name_key = "history.unit.gdovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-gdov"
+    provinces = [ "ru-gdov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "izborsky_uezd" {
+    name_key = "history.unit.izborsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-izborsk"
+    provinces = [ "ru-izborsk" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "ostrovsky_uezd" {
+    name_key = "history.unit.ostrovsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-ostrov"
+    provinces = [ "ru-ostrov" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "opochetsky_uezd" {
+    name_key = "history.unit.opochetsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-opochka"
+    provinces = [ "ru-opochka" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "krasnogorodsky_uezd" {
+    name_key = "history.unit.krasnogorodsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = novgorod_razryad
+    seat = "ru-krasnyi-gorodok"
+    provinces = [ "ru-krasnyi-gorodok" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "smolensky_uezd" {
+    name_key = "history.unit.smolensky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = smolensk_razryad
+    seat = "ru-smolensk"
+    provinces = [ "ru-smolensk", "ru-krasnyi", "ru-poreche", "ru-elnia" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "dorogobuzhsky_uezd" {
+    name_key = "history.unit.dorogobuzhsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = smolensk_razryad
+    seat = "ru-dorogobuzh"
+    provinces = [ "ru-dorogobuzh" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "belsky_uezd" {
+    name_key = "history.unit.belsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = smolensk_razryad
+    seat = "ru-belaia"
+    provinces = [ "ru-belaia" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "roslavlsky_uezd" {
+    name_key = "history.unit.roslavlsky_uezd.name"
+    level = uezd
+    polity = russia
+    parent = smolensk_razryad
+    seat = "ru-roslavl"
+    provinces = [ "ru-roslavl" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+}
+
+hist_unit "vyazemsky_uezd" {
+    name_key = "history.unit.vyazemsky_uezd.name"
+    level = uezd
+    polity = russia
+    seat = "ru-viazma"
+    provinces = [ "ru-viazma" ]
+    period = { from = 1703.01.01 }
+    sources = [ gotye_1913, vodarsky_1977 ]
+    confidence = reconstructed
+    disputed = yes
+    note = "Отнесение Вязьмы к Смоленщине или к Замосковному краю [проверить]."
+}

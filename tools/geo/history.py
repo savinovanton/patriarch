@@ -8,8 +8,12 @@ provinces (src/mapdata/province_zones.hpp):
     data/history/1703/zones.json (recipe)  +  cache/openhistoricalmap/*.osm|json  +  <work>/<proj>/stage1.json
       ->  history.py build  ->  <work>/<proj>/zones.u16 + zones.json (seeds of provinces)
 
+Province seats: the dated towns of OHM, except inside the coverage regions of the recipe's seats file
+(seats.geojson, Geo-19): there the own table of uezd centres (towns, ostrogs and split points of large
+uezds, each with its hist_unit, sources and confidence) replaces the OHM towns.
+
 Commands:
-    check                       validate the recipe and the corrections (no network, no GDAL; CI)
+    check                       validate the recipe, the corrections and the seats (no network, no GDAL; CI)
     fetch                       download the OHM relations and towns of the recipe into the cache
     build --work DIR            rasterize the zones and pick the province seats (needs GDAL)
     preview --work DIR --out P  PNG of the zones over the relief with the seats (no GDAL)
@@ -58,6 +62,9 @@ ZONE_KEY = re.compile(r"^[a-z0-9-]{1,24}$")
 SEED_KEY = re.compile(r"^[a-z0-9-]{1,32}$")
 COLOR = re.compile(r"^#[0-9a-f]{6}$")
 CONFIDENCE = ("documented", "reconstructed", "approximate")
+SEATS_FORMAT = "patriarch-history-seats"
+SEAT_KINDS = ("town", "ostrog", "split")  # split: a point dividing a large uezd (#814 A), not its seat
+UNIT_ID = re.compile(r"^[a-z0-9_]+$")
 SNAP_WINDOW = 3  # pixels around a seat with no zone (coastal towns) searched for a seeded zone
 
 
@@ -140,6 +147,8 @@ class Recipe:
     zones: list[Zone]
     corrections: dict  # GeoJSON FeatureCollection
     corrections_path: Path
+    seats: dict | None = None  # GeoJSON FeatureCollection of the own seats (format SEATS_FORMAT)
+    seats_path: Path | None = None
 
 
 def load_json(path: Path) -> object:
@@ -149,8 +158,8 @@ def load_json(path: Path) -> object:
         raise HistoryError(f"cannot read {path}: {exc}") from exc
 
 
-def check_recipe(data: object, corrections: object) -> list[str]:
-    """All problems of the recipe and the corrections file (empty list = fine)."""
+def check_recipe(data: object, corrections: object, seats: object = None) -> list[str]:
+    """All problems of the recipe, the corrections file and the seats file (empty list = fine)."""
     errors: list[str] = []
     if not isinstance(data, dict) or data.get("format") != RECIPE_FORMAT or data.get("format_version") != 1:
         return [f"recipe: format must be {RECIPE_FORMAT} version 1"]
@@ -208,6 +217,95 @@ def check_recipe(data: object, corrections: object) -> list[str]:
         geom = f.get("geometry") if isinstance(f, dict) else None
         if not isinstance(geom, dict) or geom.get("type") not in {"Polygon", "MultiPolygon"}:
             errors.append(f"{where}: geometry must be a Polygon or MultiPolygon")
+    if data.get("seats") is not None:
+        errors += check_seats(seats)
+    return errors
+
+
+def check_seats(seats: object) -> list[str]:
+    """Problems of the seats file: Point features are seats (unique province key, name, kind, hist_unit,
+    region, sources, confidence), Polygon features are the coverage regions where the seats replace the
+    OHM towns (unique region key, name)."""
+    if not isinstance(seats, dict) or seats.get("type") != "FeatureCollection" or seats.get("format") != SEATS_FORMAT:
+        return [f"seats: must be a GeoJSON FeatureCollection with format {SEATS_FORMAT}"]
+    errors: list[str] = []
+    regions: set[str] = set()
+    used_regions: set[str] = set()
+    keys: set[str] = set()
+    for i, f in enumerate(seats.get("features", [])):
+        p = f.get("properties", {}) if isinstance(f, dict) else {}
+        geom = f.get("geometry") if isinstance(f, dict) else None
+        kind = geom.get("type") if isinstance(geom, dict) else None
+        where = f"seats: features[{i}]"
+        if kind == "Polygon":
+            key = p.get("region")
+            if not isinstance(key, str) or not ZONE_KEY.match(key) or key in regions:
+                errors.append(f"{where}: region must be a unique [a-z0-9-] key")
+            regions.add(key if isinstance(key, str) else "")
+            if not isinstance(p.get("name"), str) or not p["name"]:
+                errors.append(f"{where}: name is required")
+            continue
+        if kind != "Point":
+            errors.append(f"{where}: geometry must be a Point (seat) or a Polygon (coverage region)")
+            continue
+        coords = geom.get("coordinates")
+        if not (isinstance(coords, list) and len(coords) == 2 and all(isinstance(c, (int, float)) for c in coords)
+                and -180 <= coords[0] <= 360 and -90 <= coords[1] <= 90):
+            errors.append(f"{where}: coordinates must be [lon, lat]")
+        key = p.get("key")
+        if not isinstance(key, str) or not SEED_KEY.match(key) or key in keys:
+            errors.append(f"{where}: key must be a unique province key [a-z0-9-]{{1,32}}")
+        keys.add(key if isinstance(key, str) else "")
+        if not isinstance(p.get("name"), str) or not p["name"]:
+            errors.append(f"{where}: name is required")
+        if p.get("kind") not in SEAT_KINDS:
+            errors.append(f"{where}: kind must be one of {', '.join(SEAT_KINDS)}")
+        if not isinstance(p.get("unit"), str) or not UNIT_ID.match(p["unit"]):
+            errors.append(f"{where}: unit (id of a hist_unit) is required")
+        sources = p.get("sources")
+        if not isinstance(sources, list) or not sources or not all(isinstance(x, str) and UNIT_ID.match(x) for x in sources):
+            errors.append(f"{where}: sources must be a non-empty list of hist_source ids")
+        if p.get("confidence") not in CONFIDENCE:
+            errors.append(f"{where}: confidence must be one of {', '.join(CONFIDENCE)}")
+        if "disputed" in p and not isinstance(p["disputed"], bool):
+            errors.append(f"{where}: disputed must be true or false")
+        used_regions.add(p.get("region") if isinstance(p.get("region"), str) else "")
+    for region in sorted(used_regions - regions):
+        errors.append(f"seats: region '{region}' has no coverage polygon")
+    return errors
+
+
+UNIT_OBJECT = re.compile(r'^hist_unit "([a-z0-9_]+)"\s*\{(.*?)^\}', re.M | re.S)
+PROVINCES_FIELD = re.compile(r"\bprovinces\s*=\s*\[([^\]]*)\]")
+SEAT_FIELD = re.compile(r'\bseat\s*=\s*"([^"]*)"')
+
+
+def check_unit_links(seats: Mapping, pd_texts: Iterable[str]) -> list[str]:
+    """Every seat names a hist_unit of the same directory that lists its key in `provinces`; a unit's
+    `seat` that is a key of the seats file is a town or an ostrog, not a split point (a light text scan
+    of the .pd files; the full checks are contentlint's)."""
+    units: dict[str, tuple[set[str], str | None]] = {}
+    for text in pd_texts:
+        for m in UNIT_OBJECT.finditer(text):
+            provinces = PROVINCES_FIELD.search(m.group(2))
+            seat = SEAT_FIELD.search(m.group(2))
+            keys = set(re.findall(r'"([^"]*)"', provinces.group(1))) if provinces else set()
+            units[m.group(1)] = (keys, seat.group(1) if seat else None)
+    errors = []
+    kinds = {}
+    for f in seats.get("features", []):
+        p = f.get("properties", {})
+        if f.get("geometry", {}).get("type") != "Point":
+            continue
+        kinds[p.get("key")] = p.get("kind")
+        unit = units.get(p.get("unit"))
+        if unit is None:
+            errors.append(f"seat '{p.get('key')}': hist_unit '{p.get('unit')}' is not defined")
+        elif p.get("key") not in unit[0]:
+            errors.append(f"seat '{p.get('key')}': hist_unit '{p.get('unit')}' does not list it in provinces")
+    for name, (_, seat) in sorted(units.items()):
+        if seat in kinds and kinds[seat] == "split":
+            errors.append(f"hist_unit '{name}': seat '{seat}' is a split point, not a town or an ostrog")
     return errors
 
 
@@ -239,7 +337,9 @@ def load_recipe(path: Path = RECIPE_PATH) -> Recipe:
     data = load_json(path)
     corrections_path = path.parent / str(data.get("corrections", "") if isinstance(data, dict) else "")
     corrections = load_json(corrections_path)
-    errors = check_recipe(data, corrections)
+    seats_path = path.parent / str(data["seats"]) if isinstance(data, dict) and data.get("seats") else None
+    seats = load_json(seats_path) if seats_path else None
+    errors = check_recipe(data, corrections, seats)
     if errors:
         raise HistoryError("; ".join(errors))
     zones = [
@@ -253,7 +353,7 @@ def load_recipe(path: Path = RECIPE_PATH) -> Recipe:
         )
         for i, z in enumerate(data["zones"])
     ]
-    return Recipe(parse_date(data["date"]), zones, corrections, corrections_path)  # type: ignore[arg-type]
+    return Recipe(parse_date(data["date"]), zones, corrections, corrections_path, seats, seats_path)  # type: ignore[arg-type]
 
 
 # --------------------------------------------------------------------------------------
@@ -376,13 +476,15 @@ def pick_seeds(
     zones: Sequence[int],
     canvas: stage1.Canvas,
     recipe_zones: Sequence[Zone],
+    reserved: Sequence[Seed] = (),
 ) -> tuple[list[Seed], list[str]]:
     """Seeds in the zones that have a seed_prefix; returns (seeds sorted by key, notes on dropped places).
-    Two places on one pixel keep the smaller node id; equal keys get -2, -3 ..."""
+    `reserved` are the own seats (they come first and are returned too); a place on the pixel of a
+    reserved seat or of a place with a smaller node id is dropped; equal keys get -2, -3 ..."""
     by_id = {z.id: z for z in recipe_zones}
     wanted = {z.id for z in recipe_zones if z.seed_prefix}
     notes: list[str] = []
-    taken: dict[tuple[int, int], Place] = {}
+    taken: dict[tuple[int, int], Place] = {(s.x, s.y): Place(0, s.name, 0.0, 0.0) for s in reserved}
     chosen: list[tuple[Place, int, tuple[int, int]]] = []
     for place, px in zip(places, pixels):
         if px is None:
@@ -395,8 +497,8 @@ def pick_seeds(
             continue
         taken[px] = place
         chosen.append((place, zone, px))
-    keys: set[str] = set()
-    seeds = []
+    keys: set[str] = {s.key for s in reserved}
+    seeds = list(reserved)
     for place, zone, px in chosen:
         base = seed_key(by_id[zone].seed_prefix or "x", place.name)
         key, n = base, 1
@@ -406,6 +508,68 @@ def pick_seeds(
         keys.add(key)
         seeds.append(Seed(key, zone, px[0], px[1], place.name, f"ohm:node/{place.node}"))
     return sorted(seeds, key=lambda s: s.key), notes
+
+
+def inside_polygon(lon: float, lat: float, rings: Sequence[Sequence[Sequence[float]]]) -> bool:
+    """Even-odd test of a GeoJSON Polygon (outer ring and holes) in plain lon/lat."""
+    inside = False
+    for ring in rings:
+        for (x1, y1), (x2, y2) in zip(ring, list(ring[1:]) + [ring[0]]):
+            if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+    return inside
+
+
+@dataclass(frozen=True)
+class Seat:
+    key: str
+    name: str
+    lon: float
+    lat: float
+    sources: tuple[str, ...]
+
+
+def seats_of(seats: Mapping | None) -> tuple[list[Seat], list[list]]:
+    """(own seats by key, coverage polygons) of a checked seats file."""
+    if not seats:
+        return [], []
+    out, cover = [], []
+    for f in seats.get("features", []):
+        geom, p = f["geometry"], f["properties"]
+        if geom["type"] == "Polygon":
+            cover.append(geom["coordinates"])
+        else:
+            lon, lat = geom["coordinates"]
+            out.append(Seat(p["key"], p["name"], float(lon), float(lat), tuple(p["sources"])))
+    return sorted(out, key=lambda s: s.key), cover
+
+
+def own_seeds(
+    seats: Sequence[Seat],
+    pixels: Sequence[tuple[int, int] | None],
+    zones: Sequence[int],
+    canvas: stage1.Canvas,
+    recipe_zones: Sequence[Zone],
+) -> list[Seed]:
+    """Seeds of the own seats; a seat off the canvas, outside the seeded zones or on the pixel of
+    another seat is an error of the data (all are reported at once)."""
+    wanted = {z.id for z in recipe_zones if z.seed_prefix}
+    errors: list[str] = []
+    taken: dict[tuple[int, int], str] = {}
+    out = []
+    for seat, px in zip(seats, pixels):
+        zone = zone_near(zones, canvas.width, canvas.height, px[0], px[1], wanted) if px else 0
+        if px is None or zone == 0:
+            errors.append(f"seat '{seat.key}' ({seat.lon}, {seat.lat}) is not in a zone with a seed_prefix")
+            continue
+        if px in taken:
+            errors.append(f"seats '{taken[px]}' and '{seat.key}' share a pixel")
+            continue
+        taken[px] = seat.key
+        out.append(Seed(seat.key, zone, px[0], px[1], seat.name, "hist:" + "+".join(seat.sources)))
+    if errors:
+        raise HistoryError("; ".join(errors))
+    return out
 
 
 # --------------------------------------------------------------------------------------
@@ -517,10 +681,17 @@ def build(args: argparse.Namespace) -> int:
     places_path = local.get(PLACES_FILE)
     if places_path is None or not places_path.is_file():
         raise HistoryError(f"{PLACES_FILE} is not in the cache: run history.py fetch")
-    places = places_on(load_json(places_path), recipe.date)  # type: ignore[arg-type]
-    projected = stage1.transform_lonlat(tools, spec, [(p.lon, p.lat) for p in places]) if places else []
+    seats, cover = seats_of(recipe.seats)
+    places = [
+        p
+        for p in places_on(load_json(places_path), recipe.date)  # type: ignore[arg-type]
+        if not any(inside_polygon(p.lon, p.lat, rings) for rings in cover)
+    ]
+    points = [(s.lon, s.lat) for s in seats] + [(p.lon, p.lat) for p in places]
+    projected = stage1.transform_lonlat(tools, spec, points) if points else []
     pixels = [pixel_of(x, y, canvas) for x, y in projected]
-    seeds, notes = pick_seeds(places, pixels, zones, canvas, recipe.zones)
+    reserved = own_seeds(seats, pixels[: len(seats)], zones, canvas, recipe.zones)
+    seeds, notes = pick_seeds(places, pixels[len(seats) :], zones, canvas, recipe.zones, reserved)
     for note in notes:
         print("note: " + note)
     used.append({"path": places_path.name, "sha256": fetch.sha256_file(places_path)[0]})
@@ -528,6 +699,7 @@ def build(args: argparse.Namespace) -> int:
         "recipe": RECIPE_PATH.relative_to(REPO_ROOT).as_posix() if Path(args.recipe).resolve() == RECIPE_PATH else "custom",
         "recipe_sha256": fetch.sha256_file(Path(args.recipe))[0],
         "corrections_sha256": fetch.sha256_file(recipe.corrections_path)[0],
+        "seats_sha256": fetch.sha256_file(recipe.seats_path)[0] if recipe.seats_path else None,
         "source": OHM_SOURCE,
         "files": used,
         "tools": tools.versions(),
@@ -537,7 +709,7 @@ def build(args: argparse.Namespace) -> int:
     counts: dict[int, int] = {}
     for v in zones:
         counts[v] = counts.get(v, 0) + 1
-    print(f"wrote {out_dir / RASTER_FILE} and {out_dir / ZONES_FILE}: {len(seeds)} seeds")
+    print(f"wrote {out_dir / RASTER_FILE} and {out_dir / ZONES_FILE}: {len(seeds)} seeds ({len(reserved)} own seats)")
     for z in recipe.zones:
         print(f"  {z.key:24} {counts.get(z.id, 0):>9} px  {sum(1 for s in seeds if s.zone == z.id):>4} seeds")
     print(f"  {'(no zone)':24} {counts.get(0, 0):>9} px")
@@ -606,10 +778,11 @@ def preview(args: argparse.Namespace) -> int:
 def cmd_check(args: argparse.Namespace) -> int:
     data = load_json(Path(args.recipe))
     corrections = load_json(Path(args.recipe).parent / str(data.get("corrections", "")) if isinstance(data, dict) else Path())
-    errors = check_recipe(data, corrections)
+    seats = load_json(Path(args.recipe).parent / str(data["seats"])) if isinstance(data, dict) and data.get("seats") else None
+    errors = check_recipe(data, corrections, seats)
     if not errors and isinstance(data, dict):
         texts = [f.read_text(encoding="utf-8") for f in sorted(Path(args.recipe).parent.glob("*.pd"))]
-        errors = check_polity_links(data, texts)
+        errors = check_polity_links(data, texts) + (check_unit_links(seats, texts) if seats else [])
     for e in errors:
         print("error: " + e)
     if not errors:

@@ -1,10 +1,11 @@
 {
   "format": "patriarch-history-zones-recipe",
   "format_version": 1,
-  "about": "Zones of the start date for mapgen --zones (Geo-7, docs/dev/history-1703.md section 6). OpenHistoricalMap relations (CC0) valid on the date, burnt in this order (a later zone wins where polygons overlap: vassals after suzerains, Russia last), then the own corrections of corrections.geojson. Zones with seed_prefix get provinces from dated towns; other zones are background (one province per piece of land). polity is the hist_polity of data/history/1703/polities.pd.",
+  "about": "Zones of the start date for mapgen --zones (Geo-7, docs/dev/history-1703.md section 6). OpenHistoricalMap relations (CC0) valid on the date, burnt in this order (a later zone wins where polygons overlap: vassals after suzerains, Russia last), then the own corrections of corrections.geojson. Zones with seed_prefix get provinces from dated towns, replaced inside the coverage regions of seats.geojson by the own uezd centres (Geo-19); other zones are background (one province per piece of land). polity is the hist_polity of data/history/1703/polities.pd.",
   "date": "1703-01-12",
   "date_note": "1703-01-01 in the Julian calendar of the game; OpenHistoricalMap dates are Gregorian.",
   "corrections": "corrections.geojson",
+  "seats": "seats.geojson",
   "zones": [
     {"key": "holy-roman-empire", "polity": "holy_roman_empire", "relation": 2831111, "version": 134, "color": "#8c8577"},
     {"key": "denmark-norway", "polity": "denmark_norway", "relation": 2859885, "version": 20, "color": "#b5654f"},

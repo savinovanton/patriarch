@@ -213,6 +213,8 @@ L <n> <rank> <points> <key>                          n = 1..count по поря�
 mapgen --import <work>\eqc <выход> [--provinces 400 --seed 1 --threads 0 --zstd-level 3] [--preview карта.png]
 ```
 
+`--preview-crop X0 Y0 X1 Y1` (вместе с `--preview`, и в режиме `--info`) рисует только этот прямоугольник карты в пикселях — в полном разрешении до 2048 точек в ширину: крупный план региона для снимков (Geo-19).
+
 Читает `stage1.json`, `height.i16`, `water.u8` (`read_stage1`, `src/mapdata/map_import.*`; JSON разбирает строгий `pat/core/json_reader.hpp`), строит пару слоёв (`import_stage1`), записывает `physical.pmd` и `provinces.pmd` (`write_map_set`), загружает их обратно через `load_map` и сверяет с построенной картой (код 3 при расхождении). Процедурный режим и `PMD1` по умолчанию не изменились (`mapgen --out`). GDAL не нужен. Результат бит-в-бит одинаков при любом числе потоков (тест `import: the result does not depend on the number of threads`).
 
 Правила (все числа — **[предл.]**, константы в начале `map_import.cpp`):

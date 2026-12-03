@@ -107,7 +107,8 @@ class RecipeTest(unittest.TestCase):
     def test_shipped_recipe_is_valid(self):
         data = json.loads(history.RECIPE_PATH.read_text(encoding="utf-8"))
         corrections = json.loads((history.RECIPE_PATH.parent / data["corrections"]).read_text(encoding="utf-8"))
-        self.assertEqual(history.check_recipe(data, corrections), [])
+        seats = json.loads((history.RECIPE_PATH.parent / data["seats"]).read_text(encoding="utf-8"))
+        self.assertEqual(history.check_recipe(data, corrections, seats), [])
         texts = [f.read_text(encoding="utf-8") for f in sorted(history.RECIPE_PATH.parent.glob("*.pd"))]
         self.assertEqual(history.check_polity_links(data, texts), [])
         recipe = history.load_recipe()
@@ -171,6 +172,84 @@ class SeedsTest(unittest.TestCase):
         self.assertEqual(len(notes), 1)
         self.assertIn("Тверь", notes[0])
         self.assertEqual(seeds[2].zone, 2)
+
+
+def seats_dict():
+    def seat(key, name, lon, lat, kind="town", unit="a_uezd"):
+        return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]},
+                "properties": {"key": key, "name": name, "kind": kind, "unit": unit, "region": "centre",
+                               "sources": ["gotye_1906"], "confidence": "documented"}}
+    return {
+        "type": "FeatureCollection",
+        "format": history.SEATS_FORMAT,
+        "features": [
+            {"type": "Feature", "properties": {"region": "centre", "name": "Centre"},
+             "geometry": {"type": "Polygon", "coordinates": [[[30, 50], [40, 50], [40, 60], [30, 60], [30, 50]]]}},
+            seat("ru-a", "А", 35.0, 55.0),
+            seat("ru-b", "Б", 36.0, 56.0, kind="split"),
+        ],
+    }
+
+
+class OwnSeatsTest(unittest.TestCase):
+    def test_valid_seats(self):
+        r = recipe_dict()
+        r["seats"] = "s.geojson"
+        self.assertEqual(history.check_recipe(r, corrections_dict(), seats_dict()), [])
+
+    def test_seat_errors(self):
+        s = seats_dict()
+        s["features"][2]["properties"].update(key="ru-a", kind="village", confidence="sure", sources=[], region="south")
+        del s["features"][1]["properties"]["unit"]
+        s["features"].append({"type": "Feature", "properties": {}, "geometry": {"type": "LineString", "coordinates": []}})
+        text = "\n".join(history.check_seats(s))
+        for needle in ("unique province key", "kind", "confidence", "sources", "unit", "'south' has no coverage",
+                       "Point (seat) or a Polygon"):
+            self.assertIn(needle, text)
+        self.assertTrue(history.check_seats({"type": "FeatureCollection"}))  # no format
+
+    def test_unit_links(self):
+        pd = ('hist_unit "a_uezd" {\n    seat = "ru-a"\n    provinces = [ "ru-a", "ru-b" ]\n}\n')
+        self.assertEqual(history.check_unit_links(seats_dict(), [pd]), [])
+        text = "\n".join(history.check_unit_links(seats_dict(), [pd.replace('"ru-a", "ru-b"', '"ru-a"')]))
+        self.assertIn("'ru-b'", text)
+        text = "\n".join(history.check_unit_links(seats_dict(), [pd.replace('seat = "ru-a"', 'seat = "ru-b"')]))
+        self.assertIn("split point", text)
+        self.assertIn("not defined", "\n".join(history.check_unit_links(seats_dict(), [""])))
+
+    def test_inside_polygon(self):
+        square = [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]], [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]]]
+        self.assertTrue(history.inside_polygon(1, 1, square))
+        self.assertFalse(history.inside_polygon(5, 5, square))  # in the hole
+        self.assertFalse(history.inside_polygon(11, 5, square))
+
+    def test_own_seeds_replace_places(self):
+        canvas = stage1.Canvas(width=8, height=4, pixel_size_mm=1_000_000)
+        zones = array.array("H", [1, 1, 1, 0, 2, 2, 2, 2] * 4)
+        recipe_zones = [history.Zone(1, "sweden", 0, 1, 1, None), history.Zone(2, "russia", 0, 2, 1, "ru")]
+        seats, cover = history.seats_of(seats_dict())
+        self.assertEqual([s.key for s in seats], ["ru-a", "ru-b"])
+        self.assertEqual(len(cover), 1)
+        own = history.own_seeds(seats, [(5, 1), (3, 2)], zones, canvas, recipe_zones)  # ru-b: coast, snapped
+        self.assertEqual([(s.key, s.zone, s.source) for s in own], [("ru-a", 2, "hist:gotye_1906"), ("ru-b", 2, "hist:gotye_1906")])
+        places = [history.Place(10, "А", 0, 0), history.Place(11, "Тверь", 0, 0)]
+        seeds, notes = history.pick_seeds(places, [(6, 2), (5, 1)], zones, canvas, recipe_zones, own)
+        self.assertEqual([s.key for s in seeds], ["ru-a", "ru-a-2", "ru-b"])  # Тверь on the pixel of ru-a
+        self.assertIn("Тверь", notes[0])
+        with self.assertRaises(history.HistoryError):
+            history.own_seeds(seats, [(1, 1), None], zones, canvas, recipe_zones)  # Swedish land, off canvas
+        with self.assertRaises(history.HistoryError):
+            history.own_seeds(seats, [(5, 1), (5, 1)], zones, canvas, recipe_zones)  # one pixel
+
+    def test_shipped_seats(self):
+        recipe = history.load_recipe()
+        self.assertIsNotNone(recipe.seats)
+        texts = [f.read_text(encoding="utf-8") for f in sorted(history.RECIPE_PATH.parent.glob("*.pd"))]
+        self.assertEqual(history.check_unit_links(recipe.seats, texts), [])
+        seats, cover = history.seats_of(recipe.seats)
+        self.assertGreaterEqual(len(seats), 100)
+        for seat in seats:  # every seat lies in a coverage region (so it replaces the OHM towns around it)
+            self.assertTrue(any(history.inside_polygon(seat.lon, seat.lat, rings) for rings in cover), seat.key)
 
 
 class PngTest(unittest.TestCase):
