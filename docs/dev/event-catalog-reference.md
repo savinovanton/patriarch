@@ -93,7 +93,7 @@
 | 2013 | `change_skill` | character | `skill`: stewardship \| diplomacy \| martial \| intrigue \| learning; `delta`: число | `tooltip.effect.change_skill` | `change_skill = { skill = martial  delta = 2 }` | — |
 | 2014 | `change_health` | character | `delta`: число | `tooltip.effect.change_health` | `change_health = -10` | — |
 | 2015 | `change_stress` | character | `delta`: число | `tooltip.effect.change_stress` | `change_stress = 15` | — |
-| 2016 | `record_chronicle` | dynasty | `key`: имя; `a`: область character (необяз.); `b`: область character (необяз.) | `tooltip.effect.record_chronicle` | `record_chronicle = { key = duel  a = root  b = scope:rival }` | — |
+| 2016 | `record_chronicle` | dynasty | `key`: имя; `a`: область character (необяз.); `b`: область character (необяз.) | `tooltip.effect.record_chronicle` | `record_chronicle = { key = chronicle.duel  a = root  b = scope:rival }` | — |
 | 2017 | `betroth` | dynasty | `groom`: область character; `bride`: область character; `dowry`: число (необяз.); `dispensation`: yes/no (необяз.) | `tooltip.effect.betroth` | `betroth = { groom = scope:groom  bride = scope:bride  dowry = 300 }` | — |
 | 2018 | `tonsure` | character | — | `tooltip.effect.tonsure` | `tonsure = yes` | — |
 | 2019 | `set_heir` | dynasty | `heir`: область character | `tooltip.effect.set_heir` | `set_heir = scope:son` | — |

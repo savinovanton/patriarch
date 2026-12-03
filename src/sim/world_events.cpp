@@ -462,17 +462,36 @@ std::optional<std::uint32_t> World::append_event_journal(events::JournalEntry en
     if (!journal_shape(entry) || !exists(entry.recipient)) {
         return std::nullopt;
     }
-    return append_ring(events_.journal, events::kJournalRingSize, events_.meta.next_journal_seq, entry);
+    auto& next = events_.meta.next_journal_seq;
+    if (next == kMaxCounter) {
+        return std::nullopt;
+    }
+    const auto priority = [](const events::JournalEntry& row) { return -static_cast<int>(row.urgency); };
+    if (!detail::make_room_by_priority(events_.journal, events::kJournalRingSize, entry, priority)) {
+        return next++;
+    }
+    return append_ring(events_.journal, events::kJournalRingSize, next, entry);
 }
 
 bool World::update_event_journal(const events::JournalEntry& entry) {
-    const auto position = std::ranges::find(events_.journal, entry.seq, &events::JournalEntry::seq);
-    if (position == events_.journal.end() || position->recipient != entry.recipient ||
-        !journal_shape(entry)) {
+    const auto position = row_position(events_.journal, entry.seq, &events::JournalEntry::seq);
+    if (position == events_.journal.end() || position->seq != entry.seq ||
+        position->recipient != entry.recipient || !journal_shape(entry)) {
         return false;
     }
     *position = entry;
     return true;
+}
+
+void World::acknowledge_event_journal(DynastyId recipient, std::uint32_t up_to_seq) {
+    for (events::JournalEntry& row : events_.journal) {
+        if (row.seq > up_to_seq) {
+            break;
+        }
+        if (row.recipient == recipient) {
+            row.flags |= events::kJournalRead;
+        }
+    }
 }
 
 // ---- clean-up -------------------------------------------------------------------------------------------

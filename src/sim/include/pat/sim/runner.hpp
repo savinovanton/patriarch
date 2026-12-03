@@ -28,8 +28,8 @@ struct RunnerConfig {
     /// Upper bound for published snapshots (the UI does not need more than its frame rate).
     double max_snapshots_per_second = 60.0;
     /// The game setting "pause on events" (docs/dev/event-engine.md section 10.5): after a tick that left an
-    /// event waiting for a player with its autopause bit (events::autopause_pending), the speed becomes
-    /// Paused at the tick boundary, so the window appears in the very snapshot of the event. A setting of
+    /// modal event with autopause or an unread critical notification, the speed becomes Paused at the
+    /// tick boundary so the player can see it in the latest snapshot. A setting of
     /// the runner, not of the world: it never enters saves, hashes or replays.
     bool pause_on_events = false;
 };

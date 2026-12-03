@@ -97,10 +97,11 @@ void register_character_effects(Catalog& c) {
                kEffRecordChronicle,
                "record_chronicle",
                kD,
-               "record_chronicle = { key = duel  a = root  b = scope:rival }",
+               "record_chronicle = { key = chronicle.duel  a = root  b = scope:rival }",
                {arg_name("key"),
                 arg_scope("a", ScopeKind::Character, false),
                 arg_scope("b", ScopeKind::Character, false)});
+    c.add_alias(NameSpace::Effect, "chronicle_entry", "record_chronicle");
 
     // ---- the family commands of E8 ----
     add_effect(c,

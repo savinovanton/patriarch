@@ -362,6 +362,7 @@ struct Writer {
         out.u8(c.option);
     }
     void operator()(const cmd::DeferEvent& c) const { out.u32(c.instance); }
+    void operator()(const cmd::AcknowledgeJournal& c) const { out.u32(c.up_to_seq); }
     void operator()(const cmd::SetEventSettings& c) const {
         // docs/dev/event-engine.md section 8.4: exactly `player_count` houses follow
         out.u16(c.frequency_permille);
@@ -959,6 +960,9 @@ bool read_command(core::ByteReader& in, Command& out) {
         }
         case CommandType::DeferEvent:
             out.payload = cmd::DeferEvent{in.u32()};
+            break;
+        case CommandType::AcknowledgeJournal:
+            out.payload = cmd::AcknowledgeJournal{in.u32()};
             break;
         case CommandType::SetEventSettings: {
             cmd::SetEventSettings c;

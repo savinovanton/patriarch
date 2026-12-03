@@ -206,6 +206,10 @@ std::uint32_t economy_color(std::int64_t good, std::int64_t range) {
 
 }  // namespace
 
+std::string character_display_name(const sim::World& world, sim::CharacterId character) {
+    return world.exists(character) ? person_name(world, character) : std::string();
+}
+
 std::string format_date(const loc::Localizer& loc, sim::Date date) {
     const sim::YearMonthDay v = date.ymd();
     const std::string month =
@@ -377,7 +381,7 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     ui::CharacterSnapshot s =
         ui::make_test_character(loc, hash32(static_cast<std::uint32_t>(character.value()) + 101U), 0);
 
-    const std::string full = person_name(world, character);
+    const std::string full = character_display_name(world, character);
     // person_name() is "Given Patronymic Surname"; split it for the window.
     const std::size_t first_space = full.find(' ');
     const std::size_t second_space = full.find(' ', first_space + 1);

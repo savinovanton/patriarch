@@ -28,8 +28,10 @@ void note_pair(World& world,
                CharacterId groom,
                CharacterId bride,
                std::int32_t note) {
-    PAT_VERIFY(world.record_chronicle_note(groom_house, groom, bride, note));
-    if (bride_house != groom_house) {
+    if (groom_house.valid()) {
+        PAT_VERIFY(world.record_chronicle_note(groom_house, groom, bride, note));
+    }
+    if (bride_house.valid() && bride_house != groom_house) {
         PAT_VERIFY(world.record_chronicle_note(bride_house, groom, bride, note));
     }
 }
@@ -217,6 +219,11 @@ Check validate_settle_widowhood(const World& world, const cmd::SettleWidowhood& 
     return Check::ok();
 }
 
+void record_wedding_chronicle(
+    World& world, DynastyId groom_house, DynastyId bride_house, CharacterId groom, CharacterId bride) {
+    note_pair(world, groom_house, bride_house, groom, bride, 206);
+}
+
 void apply_betroth(World& world, const MarriageRules& rules, const cmd::Betroth& payload) {
     const auto row = make_family_betrothal(world,
                                            rules,
@@ -325,7 +332,7 @@ void apply_wed(World& world, const MarriageRules& rules, const cmd::Wed& payload
         world, groom_head, bride_head, rules.consequences.married_into_opinion, kOpinionReasonMarriedInto);
     add_family_head_opinion(
         world, bride_head, groom_head, rules.consequences.married_into_opinion, kOpinionReasonMarriedInto);
-    note_pair(world, row.groom_house, row.bride_house, row.groom, row.bride, 206);
+    record_wedding_chronicle(world, row.groom_house, row.bride_house, row.groom, row.bride);
 }
 
 void apply_settle_widowhood(World& world, const MarriageRules& rules, const cmd::SettleWidowhood& payload) {

@@ -36,6 +36,9 @@ void apply_break_betrothal(World& world,
                            DynastyId actor,
                            const cmd::BreakBetrothal& payload);
 void apply_wed(World& world, const MarriageRules& rules, const cmd::Wed& payload);
+/// Shared chronicle record for a wedding and the simple Marry command when events are installed.
+void record_wedding_chronicle(
+    World& world, DynastyId groom_house, DynastyId bride_house, CharacterId groom, CharacterId bride);
 void apply_settle_widowhood(World& world, const MarriageRules& rules, const cmd::SettleWidowhood& payload);
 
 /// Pure daily decision; age alone does not break a betrothal before its wedding date.

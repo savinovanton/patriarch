@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -257,7 +258,17 @@ using EventChooser = std::function<std::uint8_t(const World& world,
 /// The Pending instances of a house in the order of the queue (section 10.2): urgency (critical first),
 /// priority descending, instance ascending. The window shows the first.
 [[nodiscard]] std::vector<InstanceId> player_queue(const World& world, DynastyId recipient);
-/// Section 10.5: a Pending instance with the autopause bit waits for a player (derived, never saved).
+struct JournalFilter {
+    std::optional<JournalKind> kind = std::nullopt;
+    std::optional<Urgency> urgency = std::nullopt;
+    bool unread_only = false;
+};
+
+/// Notifications addressed to this player, in ascending sequence order.
+[[nodiscard]] std::vector<JournalEntry>
+player_journal(const World& world, DynastyId recipient, const JournalFilter& filter = {});
+
+/// A Pending instance with autopause or an unread Critical notification waits for a player.
 [[nodiscard]] bool autopause_pending(const World& world) noexcept;
 
 enum class DispatchMode : std::uint8_t {

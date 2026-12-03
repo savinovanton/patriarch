@@ -10,6 +10,7 @@
 #include <tuple>
 #include <utility>
 
+#include "sorted_rows.hpp"
 #include "state_sections.hpp"
 
 namespace pat::sim {
@@ -733,16 +734,10 @@ bool World::die(CharacterId id, CauseOfDeath cause, bool track_unrecorded_widow)
 
 void World::append_chronicle(DynastyId dynasty, ChronicleEntry entry) {
     auto& entries = chronicles_[dynasty];
-    if (entries.size() == kMaxChronicleEntries) {
-        const auto victim = std::ranges::min_element(
-            entries, {}, [](const ChronicleEntry& item) { return chronicle_priority(item.kind); });
-        if (chronicle_priority(entry.kind) < chronicle_priority(victim->kind)) {
-            return;
-        }
-        // min_element chooses the first match, which is the oldest of that priority.
-        entries.erase(victim);
+    const auto priority = [](const ChronicleEntry& item) { return chronicle_priority(item.kind); };
+    if (detail::make_room_by_priority(entries, kMaxChronicleEntries, entry, priority)) {
+        entries.push_back(entry);
     }
-    entries.push_back(entry);
 }
 
 bool World::record_chronicle_note(DynastyId dynasty, CharacterId a, CharacterId b, std::int32_t param) {

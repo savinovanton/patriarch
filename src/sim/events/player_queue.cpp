@@ -115,12 +115,35 @@ std::vector<InstanceId> player_queue(const World& world, DynastyId recipient) {
     return out;
 }
 
+std::vector<JournalEntry>
+player_journal(const World& world, DynastyId recipient, const JournalFilter& filter) {
+    const State& state = world.event_state();
+    std::vector<JournalEntry> rows;
+    if (!is_player(state.meta, recipient)) {
+        return rows;
+    }
+    for (const JournalEntry& row : state.journal) {
+        if (row.recipient == recipient && (!filter.kind || row.kind == *filter.kind) &&
+            (!filter.urgency || row.urgency == urgency_code(*filter.urgency)) &&
+            (!filter.unread_only || !row.read())) {
+            rows.push_back(row);
+        }
+    }
+    return rows;
+}
+
 bool autopause_pending(const World& world) noexcept {
     const State& state = world.event_state();
-    return std::ranges::any_of(state.queue, [&](const Instance& row) {
-        return row.state == InstanceState::Pending && (row.flags & kInstanceAutopause) != 0 &&
-               is_player(state.meta, row.recipient);
-    });
+    return std::ranges::any_of(state.queue,
+                               [&](const Instance& row) {
+                                   return row.state == InstanceState::Pending &&
+                                          (row.flags & kInstanceAutopause) != 0 &&
+                                          is_player(state.meta, row.recipient);
+                               }) ||
+           std::ranges::any_of(state.journal, [&](const JournalEntry& row) {
+               return row.urgency == urgency_code(Urgency::Critical) && row.kind != JournalKind::Rumor &&
+                      !row.read() && is_player(state.meta, row.recipient);
+           });
 }
 
 // ---- runs and commits -----------------------------------------------------------------------------------
@@ -349,11 +372,12 @@ void Dispatcher::journal(World& world,
         // section 10.2: the notifications of one group, recipient and day are one row with a count
         const std::vector<JournalEntry>& rows = world.event_state().journal;
         for (auto it = rows.rbegin(); it != rows.rend() && it->date == today; ++it) {
-            if (it->recipient == recipient && it->kind == kind && it->key == entry.key) {
+            if (it->recipient == recipient && it->kind == kind && it->key == entry.key && !it->read()) {
                 JournalEntry merged = *it;
                 merged.a = merged.a == entry.a ? merged.a : -1;
                 merged.b = merged.b == entry.b ? merged.b : -1;
                 merged.param = merged.param + 1;
+                merged.urgency = std::min(merged.urgency, entry.urgency);
                 (void)world.update_event_journal(merged);
                 return;
             }

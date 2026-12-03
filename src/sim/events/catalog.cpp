@@ -159,6 +159,12 @@ void Catalog::add(CatalogEntry entry) {
     entries_.push_back(std::move(entry));
 }
 
+void Catalog::add_alias(NameSpace space, std::string_view name, std::string_view canonical) {
+    const auto target = by_name_.find(space_key(space, canonical));
+    PAT_VERIFY(target != by_name_.end());
+    PAT_VERIFY(by_name_.emplace(space_key(space, name), target->second).second);
+}
+
 void Catalog::add_on_action(OnActionEntry entry) {
     PAT_ASSERT(find_on_action(entry.name) == nullptr, "duplicate on-action {}", entry.name);
     PAT_ASSERT(find_on_action_code(entry.code) == nullptr, "duplicate on-action code {}", entry.code);

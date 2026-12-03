@@ -987,9 +987,12 @@ public:
     [[nodiscard]] const events::Instance* find_event_instance(events::InstanceId instance) const;
     // Rings: `seq` is assigned here; a full ring drops its oldest entry.
     [[nodiscard]] std::optional<std::uint32_t> append_event_history(events::HistoryEntry entry);
+    /// Accepts a notification and assigns a sequence even if the full ring holds higher priorities.
     [[nodiscard]] std::optional<std::uint32_t> append_event_journal(events::JournalEntry entry);
     /// Replaces the journal entry with the same seq and recipient (the grouping of notifications, E11-T12).
     bool update_event_journal(const events::JournalEntry& entry);
+    /// Marks this recipient's retained notifications through the given sequence as read.
+    void acknowledge_event_journal(DynastyId recipient, std::uint32_t up_to_seq);
     /// Removes every row that names `scope` (flags, variables, cooldowns, chains, modifiers, timers);
     /// with `cancel_instances` also the Pending and Deferred queue rows rooted there, each leaving a
     /// HistoryOutcome::Cancelled entry. A Chosen row is never removed (it is applied first). Returns

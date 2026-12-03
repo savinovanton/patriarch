@@ -1,0 +1,14 @@
+format_version = 1
+
+journal.notification = "Поступило известие."
+chronicle.birth = "В роду родился ребёнок — {character}."
+chronicle.death = "{character} больше нет в живых."
+chronicle.head_changed = "{successor} возглавляет род."
+chronicle.head_cleared = "{predecessor} больше не возглавляет род."
+chronicle.extinction = "С кончиной {character} род пресёкся."
+chronicle.come_of_age = "{character} достиг возраста совершеннолетия."
+chronicle.stress.strained = "{character} с трудом справляется с напряжением."
+chronicle.stress.breaking = "{character} на пределе сил."
+chronicle.duel = "Между {a} и {b} состоялся поединок."
+chronicle.note = "В летописи оставлена запись."
+chronicle.unknown_person = "неизвестный участник"

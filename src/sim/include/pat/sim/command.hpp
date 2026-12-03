@@ -95,6 +95,7 @@ enum class CommandType : std::uint16_t {
     PartitionEstate = 83,              // E8-T18
     ChooseEventOption = 96,            // E11-T12
     DeferEvent = 97,                   // E11-T12
+    AcknowledgeJournal = 98,           // E11-T16
     SetEventSettings = 99,             // E11-T12
     PostEventMoney = 103,              // E11-T10
     AdjustSkill = 104,                 // E11-T09
@@ -745,6 +746,13 @@ struct DeferEvent {
     [[nodiscard]] bool operator==(const DeferEvent&) const = default;
 };
 
+/// Marks all retained notifications of the actor's house through `up_to_seq` as read.
+/// A retry is harmless even if older rows have since left the ring.
+struct AcknowledgeJournal {
+    std::uint32_t up_to_seq = 0;
+    [[nodiscard]] bool operator==(const AcknowledgeJournal&) const = default;
+};
+
 /// The settings of the event engine in the meta record (section 9.1): frequency, historical anchors and
 /// the houses of the players. The system sets anything valid; a house of a player may change the frequency
 /// and the anchors, not the list of players (NotAuthorized). Refused: a frequency outside
@@ -823,6 +831,7 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::AdjustGroupMood,
                                     cmd::ChooseEventOption,
                                     cmd::DeferEvent,
+                                    cmd::AcknowledgeJournal,
                                     cmd::SetEventSettings,
                                     cmd::AssignOffice,
                                     cmd::ResignOffice,
@@ -879,7 +888,7 @@ struct CommandContent {
     const MarriageRules* marriage = nullptr;
     const SuccessionRules* succession = nullptr;
     const FaithPolicy* faith = nullptr;
-    /// The settings of the event engine (DeferEvent, SetEventSettings); null uses their defaults.
+    /// Installed event settings. Null uses defaults for queue commands and leaves legacy Marry unchanged.
     const events::EventSettings* events = nullptr;
     const CourtRules* court = nullptr;
     const EmperorSource* emperor = nullptr;

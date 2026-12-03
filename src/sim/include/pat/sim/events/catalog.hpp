@@ -211,6 +211,8 @@ class Catalog : public CatalogInfo {
 public:
     /// Adds an entry. A duplicate name or code in the same namespace is a programming error (asserted).
     void add(CatalogEntry entry);
+    /// Adds a script spelling for an existing entry without giving it a separate bytecode.
+    void add_alias(NameSpace space, std::string_view name, std::string_view canonical);
     void add_on_action(OnActionEntry entry);
 
     [[nodiscard]] const CatalogEntry* find(NameSpace space, std::string_view name) const;
