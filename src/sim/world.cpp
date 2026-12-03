@@ -2048,6 +2048,7 @@ std::vector<std::string> World::check_invariants() const {
     check_influence_invariants(bad);
     check_feud_invariants(bad);
     check_crisis_tables(bad);
+    check_game_tables(bad);
     return bad;
 }
 

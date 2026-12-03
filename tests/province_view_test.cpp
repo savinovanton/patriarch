@@ -62,7 +62,7 @@ TEST_CASE("province view: recorded state and current-rate income are read-only")
     columns.corruption[holding.province.index()] = Fixed32::from_ratio(1, 4);
     columns.income_last_month[holding.province.index()] = 12'345;
     const auto before = holding.world.compute_hash();
-    const auto snapshot = game::province_snapshot(loc, holding.world, holding.province, rules);
+    const auto snapshot = pat::game::province_snapshot(loc, holding.world, holding.province, rules);
     REQUIRE(snapshot.economy.available);
     CHECK(snapshot.economy.id == holding.province.value());
     CHECK(snapshot.economy.population.value == 1000);
@@ -73,7 +73,7 @@ TEST_CASE("province view: recorded state and current-rate income are read-only")
     CHECK(snapshot.state_explanation == snapshot.economy.corruption.explanation);
     CHECK(snapshot.income_change.value == snapshot.economy.projected_income.value - 12'345);
     CHECK(snapshot.subtitle == loc.format("ui.province_window.view.subtitle.dynasty",
-                                          {loc::Arg("name", game::dynasty_name(holding.dynasty))}));
+                                          {loc::Arg("name", pat::game::dynasty_name(holding.dynasty))}));
     check_unavailable_actions(snapshot);
     CHECK(holding.world.compute_hash() == before);
 }
@@ -84,7 +84,7 @@ TEST_CASE("province view: order track stays within display bounds") {
     Holding holding;
     for (const auto points : std::array<int, 4>{-3, 0, 100, 105}) {
         holding.world.economy_columns_mut().control[holding.province.index()] = Fixed32::from_int(points);
-        const auto snapshot = game::province_snapshot(loc, holding.world, holding.province, rules);
+        const auto snapshot = pat::game::province_snapshot(loc, holding.world, holding.province, rules);
         CHECK(snapshot.order_percent == (points <= 0 ? 0 : 100));
     }
 }
@@ -96,26 +96,26 @@ TEST_CASE("province view: income difference has exact additive signed terms") {
     rules.tax.head_tax_kop_year[index_of(Group::Peasants)] = 1200;
     rules.production.base_price_kop.fill(0);
     Holding holding;
-    const auto projected =
-        game::province_economy_snapshot(loc, holding.world, holding.province, rules).projected_income.value;
+    const auto projected = pat::game::province_economy_snapshot(loc, holding.world, holding.province, rules)
+                               .projected_income.value;
     REQUIRE(projected >= 125);
     for (const std::int64_t difference : std::array<std::int64_t, 3>{-125, 0, 125}) {
         const auto recorded = projected - difference;
         holding.world.economy_columns_mut().income_last_month[holding.province.index()] = recorded;
         const auto before = holding.world.compute_hash();
-        const auto snapshot = game::province_snapshot(loc, holding.world, holding.province, rules);
+        const auto snapshot = pat::game::province_snapshot(loc, holding.world, holding.province, rules);
         CHECK(snapshot.income_change.value == difference);
         CHECK(snapshot.income_change.unit == ui::EconomyUnit::Kopecks);
         const auto& explanation = snapshot.income_change.explanation;
         CHECK(explanation.label == loc.format("ui.province_window.view.income_change"));
         CHECK(explanation.note == loc.format("ui.province_window.view.income_change.note"));
-        CHECK(explanation.value == game::format_money(loc, difference, true));
+        CHECK(explanation.value == pat::game::format_money(loc, difference, true));
         REQUIRE(explanation.terms.size() == 2);
-        CHECK(explanation.terms[0].value == game::format_money(loc, projected, true));
+        CHECK(explanation.terms[0].value == pat::game::format_money(loc, projected, true));
         CHECK(explanation.terms[0].terms == snapshot.economy.projected_income.explanation.terms);
         CHECK(explanation.terms[1].label ==
               loc.format("ui.province_window.view.income_change.subtract_recorded"));
-        CHECK(explanation.terms[1].value == game::format_money(loc, -recorded, true));
+        CHECK(explanation.terms[1].value == pat::game::format_money(loc, -recorded, true));
         CHECK(explanation.terms[1].terms.empty());
         CHECK(holding.world.compute_hash() == before);
     }
@@ -126,12 +126,12 @@ TEST_CASE("province view: content names and an assigned administrator are preser
     const auto rules = EconomyRules::defaults();
     Holding holding;
     REQUIRE(holding.world.set_province_administrator(holding.province, holding.head));
-    game::EconomyViewOptions options;
+    pat::game::EconomyViewOptions options;
     options.province_name = [](ProvinceId) { return "Вотчина из контента"; };
     options.dynasty_name = [](DynastyId) { return "Тестовы"; };
     options.character_name = [](CharacterId) { return "Иван Иванович Тестов"; };
     const auto before = holding.world.compute_hash();
-    const auto snapshot = game::province_snapshot(loc, holding.world, holding.province, rules, options);
+    const auto snapshot = pat::game::province_snapshot(loc, holding.world, holding.province, rules, options);
     CHECK(snapshot.economy.name == "Вотчина из контента");
     CHECK(snapshot.economy.owner == "Тестовы");
     CHECK(snapshot.subtitle == "Род: Тестовы");
@@ -150,14 +150,14 @@ TEST_CASE("province view: empty callbacks use existing fallback names and dead h
     const auto rules = EconomyRules::defaults();
     Holding holding;
     REQUIRE(holding.world.set_province_administrator(holding.province, holding.head));
-    game::EconomyViewOptions options;
+    pat::game::EconomyViewOptions options;
     options.province_name = [](ProvinceId) { return std::string(); };
     options.dynasty_name = [](DynastyId) { return std::string(); };
     options.character_name = [](CharacterId) { return std::string(); };
-    const auto snapshot = game::province_snapshot(loc, holding.world, holding.province, rules, options);
+    const auto snapshot = pat::game::province_snapshot(loc, holding.world, holding.province, rules, options);
     CHECK(snapshot.economy.name == "Провинция 1");
-    CHECK(snapshot.economy.owner == game::dynasty_name(holding.dynasty));
-    CHECK(snapshot.owner_name == game::character_snapshot(loc, holding.world, holding.head).full_name());
+    CHECK(snapshot.economy.owner == pat::game::dynasty_name(holding.dynasty));
+    CHECK(snapshot.owner_name == pat::game::character_snapshot(loc, holding.world, holding.head).full_name());
     CHECK(snapshot.economy.administrator == snapshot.owner_name);
     CHECK(snapshot.owner_portrait);
 
@@ -168,9 +168,9 @@ TEST_CASE("province view: empty callbacks use existing fallback names and dead h
         return "Dead character must not be queried";
     };
     const auto before = holding.world.compute_hash();
-    const auto no_head = game::province_snapshot(loc, holding.world, holding.province, rules, options);
+    const auto no_head = pat::game::province_snapshot(loc, holding.world, holding.province, rules, options);
     CHECK_FALSE(no_head.owner_portrait);
-    CHECK(no_head.owner_name == game::dynasty_name(holding.dynasty));
+    CHECK(no_head.owner_name == pat::game::dynasty_name(holding.dynasty));
     CHECK(no_head.owner_detail == loc.format("ui.province_window.view.owner.no_head"));
     CHECK_FALSE(no_head.economy.has_administrator);
     CHECK(no_head.state == loc.format("ui.province_window.view.state.no_administrator"));
@@ -182,15 +182,15 @@ TEST_CASE("province view: valid provinces keep identity without economy and inva
     const auto& loc = test::ui_localizer();
     const auto rules = EconomyRules::defaults();
     Holding holding(false);
-    game::EconomyViewOptions options;
+    pat::game::EconomyViewOptions options;
     options.province_name = [](ProvinceId) { return "Владение без экономики"; };
     const auto before = holding.world.compute_hash();
-    const auto snapshot = game::province_snapshot(loc, holding.world, holding.province, rules, options);
+    const auto snapshot = pat::game::province_snapshot(loc, holding.world, holding.province, rules, options);
     CHECK_FALSE(snapshot.economy.available);
     CHECK(snapshot.economy.id == holding.province.value());
     CHECK(snapshot.economy.name == "Владение без экономики");
-    CHECK(snapshot.economy.owner == game::dynasty_name(holding.dynasty));
-    CHECK(snapshot.owner_name == game::character_snapshot(loc, holding.world, holding.head).full_name());
+    CHECK(snapshot.economy.owner == pat::game::dynasty_name(holding.dynasty));
+    CHECK(snapshot.owner_name == pat::game::character_snapshot(loc, holding.world, holding.head).full_name());
     CHECK(snapshot.owner_portrait);
     CHECK(snapshot.order == "—");
     CHECK(snapshot.order_percent == 0);
@@ -201,7 +201,7 @@ TEST_CASE("province view: valid provinces keep identity without economy and inva
     check_unavailable_actions(snapshot);
 
     for (const auto id : std::array<ProvinceId, 2>{ProvinceId(), ProvinceId(900)}) {
-        const auto invalid = game::province_snapshot(loc, holding.world, id, rules, options);
+        const auto invalid = pat::game::province_snapshot(loc, holding.world, id, rules, options);
         CHECK_FALSE(invalid.economy.available);
         CHECK(invalid.economy.name.empty());
         CHECK(invalid.economy.owner.empty());
@@ -227,7 +227,7 @@ TEST_CASE("province view: ownership kind supplies factual subtitle and no dynast
                                                        {OwnerKind::Unowned, "none"}}}) {
         REQUIRE(holding.world.set_province_owner_kind(holding.province, entry.kind));
         const auto before = holding.world.compute_hash();
-        const auto snapshot = game::province_snapshot(loc, holding.world, holding.province, rules);
+        const auto snapshot = pat::game::province_snapshot(loc, holding.world, holding.province, rules);
         CHECK(snapshot.subtitle == loc.format("ui.province_window.view.subtitle." + std::string(entry.key)));
         CHECK(snapshot.owner_name == loc.format("ui.province_window.view.owner." + std::string(entry.key)));
         CHECK_FALSE(snapshot.owner_portrait);
