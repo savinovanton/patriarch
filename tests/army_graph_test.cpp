@@ -6,7 +6,9 @@
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/graph_schemas.hpp"
 #include "pat/mapdata/graph_export.hpp"
+#include "pat/mapdata/map_format.hpp"
 #include "pat/mapdata/map_gen.hpp"
+#include "pat/mapdata/map_migrate.hpp"
 #include "pat/sim/army/path_finder.hpp"
 #include "pat/sim/army/province_graph.hpp"
 
@@ -16,12 +18,16 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <format>
 #include <limits>
 #include <regex>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "court_fixture.hpp"
+#include "test_files.hpp"
 
 using namespace pat;
 using sim::army::GraphEdge;
@@ -375,6 +381,73 @@ TEST_CASE("army graph: the M1 graph.pd equals the export of the M1 map") {
     check_path(net, path.value());
     CHECK(path.value().cost == dijkstra(net, far_a, far_b));
     CHECK(loaded.value().keys.front() == "p0001");
+}
+
+TEST_CASE("army graph: historical PMD2 keys load as province references and route") {
+    const auto fixture = std::filesystem::path(PATRIARCH_TEST_DATA_DIR) / "maps" / "v1_tiny.pmd";
+    const auto v1 = mapdata::read_map_file(fixture);
+    REQUIRE(v1.has_value());
+    auto migrated = mapdata::migrate_pmd1(v1.value());
+    REQUIRE(migrated.has_value());
+    auto& entries = migrated.value().provinces.entries;
+    REQUIRE(entries.size() >= 3);
+    entries[0].key = "ru-moskva";
+    entries[1].key = "ru-kolomna";
+    entries[2].key = "1703";  // Also legal in PTBL, but not as a bare PD reference.
+
+    const test::TempDir dir("historical_graph");
+    REQUIRE(mapdata::write_map_set(dir.path(), migrated.value()).has_value());
+    const auto map_file = dir.path() / mapdata::kPhysicalFileName;
+    const auto map = mapdata::load_map(map_file);
+    REQUIRE(map.has_value());
+    const auto keys = mapdata::load_map_province_keys(map_file);
+    REQUIRE(keys.has_value());
+    REQUIRE(keys.value().size() == entries.size());
+    const auto exported = mapdata::export_province_graph(map.value(), 5000, keys.value());
+    REQUIRE(exported.has_value());
+
+    const auto procedural = mapdata::export_province_graph(v1.value(), 5000);
+    CHECK(exported.value().edges == procedural.edges);
+    REQUIRE(exported.value().nodes.size() == procedural.nodes.size());
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        CHECK(exported.value().nodes[i].key == entries[i].key);
+        CHECK(exported.value().nodes[i].x_km == procedural.nodes[i].x_km);
+        CHECK(exported.value().nodes[i].y_km == procedural.nodes[i].y_km);
+    }
+    const auto bad_keys = std::span<const std::string>(keys.value()).first(1);
+    CHECK_FALSE(mapdata::export_province_graph(map.value(), 5000, bad_keys).has_value());
+
+    auto source = court_fixture::shipped_source(false);
+    std::string definitions = "format_version = 1\n";
+    for (const auto& entry : entries) {
+        definitions +=
+            std::format("province \"{}\" {{ name_key = \"province.{}.name\" kind = province_kind:rural }}\n",
+                        entry.key,
+                        entry.key);
+    }
+    source.add("provinces/test.pd", std::move(definitions));
+    source.add("scenarios/test/graph.pd", mapdata::format_graph_pd(exported.value(), "test", 5000));
+    const auto loaded = content::load_province_graph_content(source, "test");
+    if (!loaded) {
+        INFO(content::format_errors(loaded.error()));
+    }
+    REQUIRE(loaded.has_value());
+    const auto& graph = loaded.value().graph;
+    const auto& loaded_keys = loaded.value().keys;
+    const auto index_of = [&](std::string_view key) {
+        const auto it = std::ranges::find(loaded_keys, key);
+        REQUIRE(it != loaded_keys.end());
+        return static_cast<NodeIndex>(it - loaded_keys.begin());
+    };
+    const auto net = network(graph);
+    const auto from = index_of("ru-moskva");
+    const auto to = index_of("ru-kolomna");
+    const auto path = sim::army::find_path(net, from, to);
+    REQUIRE(path.has_value());
+    check_path(net, path.value());
+    CHECK(path.value().cost == dijkstra(net, from, to));
+    CHECK(loaded_keys[path.value().nodes.front()] == "ru-moskva");
+    CHECK(loaded_keys[path.value().nodes.back()] == "ru-kolomna");
 }
 
 TEST_CASE("army graph: the graph kind does not move the M1 compatibility hash") {
