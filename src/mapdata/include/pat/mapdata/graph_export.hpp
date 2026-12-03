@@ -1,8 +1,10 @@
 #pragma once
 
+#include "pat/core/result.hpp"
 #include "pat/mapdata/map_data.hpp"
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,6 +51,12 @@ struct GraphExport {
 /// Nodes and edges of the map's province table (neighbours are symmetric in a valid map).
 /// `metres_per_px` must be positive.
 [[nodiscard]] GraphExport export_province_graph(const MapData& map, std::uint32_t metres_per_px);
+
+/// As above, using the validated PMD2 keys in province id order. An empty span uses PMD1 names;
+/// a nonempty table must match the map's province count.
+[[nodiscard]] core::Result<GraphExport> export_province_graph(const MapData& map,
+                                                              std::uint32_t metres_per_px,
+                                                              std::span<const std::string> province_keys);
 
 /// The text of a graph.pd file with one `province_graph "<graph_id>"` object. The header comment names
 /// the scale, so the file says how to regenerate it; the text depends on nothing else.
