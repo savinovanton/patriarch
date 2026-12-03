@@ -98,7 +98,7 @@
 | 2018 | `tonsure` | character | — | `tooltip.effect.tonsure` | `tonsure = yes` | — |
 | 2019 | `set_heir` | dynasty | `heir`: область character | `tooltip.effect.set_heir` | `set_heir = scope:son` | — |
 | 2020 | `disown` | character | — | `tooltip.effect.disown` | `disown = yes` | — |
-| 2021 | `grant_land` | dynasty | `character`: область character; `province`: область province | `tooltip.effect.grant_land` | `grant_land = { character = scope:son  province = scope:estate }` | заглушка до E8: «нет данных» |
+| 2021 | `grant_land` | dynasty | `character`: область character; `province`: область province | `tooltip.effect.grant_land` | `grant_land = { character = scope:son  province = scope:estate }` | — |
 | 2022 | `assign_regent` | dynasty | `regent`: область character; `kind`: mother \| guardian \| uncle \| council \| imperial | `tooltip.effect.assign_regent` | `assign_regent = { regent = scope:uncle  kind = uncle }` | заглушка до E8: «нет данных» |
 | 2023 | `dismiss_regent` | dynasty | `reason`: majority \| dismissed \| regent_died | `tooltip.effect.dismiss_regent` | `dismiss_regent = dismissed` | заглушка до E8: «нет данных» |
 | 2024 | `resolve_succession_dispute` | dynasty | `winner`: область character | `tooltip.effect.resolve_succession_dispute` | `resolve_succession_dispute = { winner = scope:claimant }` | заглушка до E8: «нет данных» |

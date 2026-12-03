@@ -13,7 +13,7 @@
 // The table is in catalog_character_effects.cpp, the translation in character_effects.cpp, the Russian
 // tooltip templates in data/loc/ru/events/tooltip_effects_character.pd.
 //
-// The effects of E8 whose commands do not exist yet (grant_land, assign_regent, dismiss_regent,
+// The E8 effects still waiting for a bridge (assign_regent, dismiss_regent,
 // resolve_succession_dispute) are registered as stubs ("E8"): event files may name them,
 // they compile and issue nothing (EffectStatus::Stub) until their E8 task adds the command.
 
@@ -40,7 +40,7 @@ inline constexpr std::uint16_t kEffBetroth = 2017;
 inline constexpr std::uint16_t kEffTonsure = 2018;
 inline constexpr std::uint16_t kEffSetHeir = 2019;
 inline constexpr std::uint16_t kEffDisown = 2020;
-inline constexpr std::uint16_t kEffGrantLand = 2021;                 // stub until E8-T18
+inline constexpr std::uint16_t kEffGrantLand = 2021;
 inline constexpr std::uint16_t kEffAssignRegent = 2022;              // stub until E8-T17
 inline constexpr std::uint16_t kEffDismissRegent = 2023;             // stub until E8-T17
 inline constexpr std::uint16_t kEffResolveSuccessionDispute = 2024;  // stub until E8-T16

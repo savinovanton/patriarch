@@ -2,20 +2,115 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/economy/settlement.hpp"
+#include "pat/sim/economy/taxes.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_negotiations.hpp"
 
 #include <algorithm>
+#include <tuple>
 #include <type_traits>
 
 namespace pat::sim {
 namespace {
 
 using Denial = SuccessionDenial;
+constexpr std::int32_t kNoteGrantLand = 222;
+constexpr std::int32_t kNotePartitionEstate = 225;
 
 bool disowned(const World& world, CharacterId id) {
     const auto* status = world.family_status(id);
     return status != nullptr && (status->flags & family::kPersonDisowned) != 0;
+}
+
+bool land_holder_adult(const World& world, const SuccessionRules& rules, CharacterId holder) {
+    return age_years(world.characters().birth_date[holder.index()], world.today()) >=
+           std::max(rules.adult_age, family::kLandGrantAdultAge);
+}
+
+bool estate_owned_by(const World& world, DynastyId dynasty, ProvinceId province) {
+    return economy::income_recipient(world, province) == economy::AccountRef::of(dynasty);
+}
+
+void check_land_grant(const World& world,
+                      const SuccessionRules& rules,
+                      DynastyId actor,
+                      const cmd::GrantLand& payload,
+                      SuccessionDenials& reasons) {
+    if (!world.economy_present())
+        reasons.push_back(Denial::ProvinceHasNoEconomy);
+    if (!world.exists(payload.province) ||
+        (world.economy_present() && !estate_owned_by(world, actor, payload.province)))
+        reasons.push_back(Denial::ProvinceNotOwned);
+    if (!world.is_alive(payload.holder)) {
+        reasons.push_back(Denial::HolderIneligible);
+        return;
+    }
+    if (world.characters().dynasty[payload.holder.index()] != actor)
+        reasons.push_back(Denial::NotYourHouse);
+    if (!land_holder_adult(world, rules, payload.holder))
+        reasons.push_back(Denial::HolderNotAdult);
+    if (world.is_tonsured(payload.holder) || disowned(world, payload.holder))
+        reasons.push_back(Denial::HolderIneligible);
+    if (const auto* grant = world.family_land_grant(payload.province);
+        grant != nullptr && grant->holder == payload.holder) {
+        reasons.push_back(Denial::AlreadyLandHolder);
+    }
+}
+
+void adjust_loyalty(World& world, CharacterId holder, std::int32_t points) {
+    world.set_character_loyalty_head(
+        holder, world.characters().loyalty_head[holder.index()] + core::Fixed32::from_int(points));
+}
+
+void grant_land(World& world, DynastyId dynasty, CharacterId actor, const cmd::GrantLand& command) {
+    PAT_VERIFY(world.set_province_administrator(command.province, command.holder));
+    PAT_VERIFY(world.set_family_land_grant({command.province, command.holder, world.today()}));
+    PAT_VERIFY(world.record_chronicle_note(dynasty, command.holder, actor, kNoteGrantLand));
+}
+
+std::vector<CharacterId> partition_sons(const World& world,
+                                        const SuccessionRules& rules,
+                                        DynastyId dynasty,
+                                        CharacterId predecessor,
+                                        CharacterId successor) {
+    const auto& people = world.characters();
+    std::vector<CharacterId> sons;
+    for (const auto id : world.members_of(dynasty)) {
+        const auto i = id.index();
+        if (id != successor && people.sex[i] == Sex::Male &&
+            (people.father[i] == predecessor || people.mother[i] == predecessor) &&
+            land_holder_adult(world, rules, id) &&
+            succession_candidate_eligible(world, rules, dynasty, predecessor, id)) {
+            sons.push_back(id);
+        }
+    }
+    std::ranges::sort(
+        sons, {}, [&](CharacterId id) { return std::tuple{people.birth_date[id.index()], id}; });
+    return sons;
+}
+
+CharacterId partition_holder(std::span<const CharacterId> sons,
+                             CharacterId head,
+                             std::size_t per_son,
+                             std::size_t position) {
+    return position < per_son * sons.size() ? sons[position / per_son] : head;
+}
+
+bool latest_partition_accession(const World& world,
+                                DynastyId dynasty,
+                                CharacterId predecessor,
+                                CharacterId head) {
+    const auto chronicle = world.chronicle(dynasty);
+    for (auto it = chronicle.rbegin(); it != chronicle.rend() && it->date == world.today(); ++it) {
+        if (it->kind == ChronicleKind::Note && it->param == kNotePartitionEstate && it->a == predecessor &&
+            it->b == head) {
+            return false;
+        }
+        if (it->kind == ChronicleKind::HeadChanged) {
+            return it->a == predecessor && it->b == head;
+        }
+    }
+    return false;
 }
 
 family::SuccessionState state_of(const World& world, DynastyId actor) {
@@ -68,11 +163,13 @@ SuccessionDenials check_request(const World& world,
         normalize(reasons);
         return reasons;
     }
-    if (!family_acting_head(world, actor).valid())
+    const bool regency = world.family_regency(actor) != nullptr;
+    if (!family_acting_head(world, actor).valid() &&
+        !(regency && std::holds_alternative<cmd::GrantLand>(command)))
         reasons.push_back(Denial::NoActingHead);
     if (world.dynasty_extinct(actor))
         reasons.push_back(Denial::DynastyExtinct);
-    if (world.family_regency(actor) != nullptr)
+    if (regency)
         reasons.push_back(Denial::RegencyActive);
     std::visit(
         [&](const auto& payload) {
@@ -112,6 +209,8 @@ SuccessionDenials check_request(const World& world,
                     reasons.push_back(Denial::MoneyPostingBlocked);
                 if (payload.law == SuccessionLaw::Appointment)
                     check_heir(world, rules, actor, payload.heir, reasons);
+            } else if constexpr (std::is_same_v<T, cmd::GrantLand>) {
+                check_land_grant(world, rules, actor, payload, reasons);
             } else {
                 const auto target = payload.character;
                 if (!world.is_alive(target)) {
@@ -204,7 +303,7 @@ core::Result<void, CommandError> validate_succession_command(const World& world,
         return core::Result<void, CommandError>::ok();
     const auto first = reasons.front();
     auto rejection = Rejection::InvalidState;
-    if (first == Denial::NotYourHouse || first == Denial::HeirNotMember)
+    if (first == Denial::NotYourHouse || first == Denial::HeirNotMember || first == Denial::ProvinceNotOwned)
         rejection = Rejection::NotAuthorized;
     if (first == Denial::HeirNotAlive || first == Denial::NotAlive)
         rejection = Rejection::UnknownEntity;
@@ -316,15 +415,7 @@ void apply_succession_command(World& world,
                               DynastyId actor,
                               const cmd::Disown& command) {
     const auto target = command.character;
-    // Revoke only the disowned person's grants; ownership, balances and ordinary offices survive.
-    for (std::size_t i = world.family().land_grants.size(); i > 0; --i) {
-        const auto grant = world.family().land_grants[i - 1];
-        if (grant.holder == target) {
-            PAT_VERIFY(world.clear_family_land_grant(grant.province));
-            if (world.economy().meta.present != 0)
-                PAT_VERIFY(world.set_province_administrator(grant.province, {}));
-        }
-    }
+    world.revoke_family_land_grants(target);
     auto status =
         world.family_status(target) != nullptr ? *world.family_status(target) : family::PersonStatus{};
     status.character = target;
@@ -338,6 +429,144 @@ void apply_succession_command(World& world,
                                      world.characters().loyalty_head[target.index()] -
                                          core::Fixed32::from_int(rules.disown_loyalty));
     PAT_VERIFY(world.record_chronicle_note(actor, target, family_acting_head(world, actor), 216));
+}
+
+void apply_succession_command(World& world,
+                              const SuccessionRules& rules,
+                              DynastyId actor,
+                              const cmd::GrantLand& command) {
+    if (const auto* former = world.family_land_grant(command.province);
+        former != nullptr && world.is_alive(former->holder)) {
+        adjust_loyalty(world, former->holder, -rules.revoked_grant_loyalty);
+    }
+    grant_land(world, actor, family_acting_head(world, actor), command);
+    adjust_loyalty(world, command.holder, rules.grant_loyalty);
+}
+
+std::vector<ProvinceId> inheritable_estate(const World& world, DynastyId dynasty, CharacterId predecessor) {
+    std::vector<ProvinceId> estate;
+    if (!world.economy_present()) {
+        return estate;
+    }
+    bool has_administrators = false;
+    const auto& administrators = world.economy().provinces.administrator;
+    const auto owned = world.provinces_of(dynasty);
+    for (const auto province : owned) {
+        const auto admin = administrators[province.index()];
+        has_administrators |= admin.valid();
+        if (admin.valid() && admin == predecessor) {
+            estate.push_back(province);
+        }
+    }
+    if (!has_administrators) {
+        estate.assign(owned.begin(), owned.end());
+    }
+    return estate;
+}
+
+std::optional<cmd::PartitionEstate> plan_estate_partition(const World& world,
+                                                          const SuccessionRules& rules,
+                                                          DynastyId dynasty,
+                                                          CharacterId predecessor,
+                                                          std::span<const ProvinceId> land) {
+    if (land.empty() || !world.economy_present() || !world.is_archived(predecessor)) {
+        return std::nullopt;
+    }
+    const auto head = world.dynasties().head[dynasty.index()];
+    const auto sons = partition_sons(world, rules, dynasty, predecessor, head);
+    if (sons.empty()) {
+        return std::nullopt;
+    }
+    cmd::PartitionEstate plan{dynasty, predecessor, {}};
+    for (const auto province : land) {
+        if (estate_owned_by(world, dynasty, province) && world.family_land_grant(province) == nullptr) {
+            plan.assignments.push_back({province, {}});
+        }
+    }
+    if (plan.assignments.empty()) {
+        return std::nullopt;
+    }
+    std::ranges::sort(plan.assignments, {}, &cmd::GrantLand::province);
+    const auto per_son = plan.assignments.size() / (sons.size() + 1);
+    for (std::size_t i = 0; i < plan.assignments.size(); ++i) {
+        plan.assignments[i].holder = partition_holder(sons, head, per_son, i);
+    }
+    return plan;
+}
+
+core::Result<void, CommandError> validate_estate_partition(const World& world,
+                                                           const SuccessionRules& rules,
+                                                           const cmd::PartitionEstate& command) {
+    using Verdict = core::Result<void, CommandError>;
+    const auto invalid = [] { return Verdict::err({Rejection::InvalidState, "invalid estate partition"}); };
+    const auto dynasty = command.dynasty;
+    if (!world.dynasty_mode() || !world.economy_present() || !world.exists(dynasty) ||
+        !world.is_archived(command.predecessor) ||
+        world.dynasties().succession_law[dynasty.index()] != SuccessionLaw::Partition ||
+        command.assignments.empty() || command.assignments.size() > world.provinces_of(dynasty).size()) {
+        return invalid();
+    }
+    const auto head = world.dynasties().head[dynasty.index()];
+    if (!world.is_alive(head) || !latest_partition_accession(world, dynasty, command.predecessor, head)) {
+        return invalid();
+    }
+    const auto sons = partition_sons(world, rules, dynasty, command.predecessor, head);
+    if (sons.empty()) {
+        return invalid();
+    }
+    const auto per_son = command.assignments.size() / (sons.size() + 1);
+    if (per_son != 0 && sons.size() > BranchId::kInvalid - world.branches().size()) {
+        constexpr auto code = SuccessionDenial::TableFull;
+        return Verdict::err(
+            {Rejection::InvalidState, succession_denial_key(code).data(), static_cast<std::uint16_t>(code)});
+    }
+    for (std::size_t i = 0; i < command.assignments.size(); ++i) {
+        const auto& row = command.assignments[i];
+        if ((i != 0 && command.assignments[i - 1].province >= row.province) ||
+            row.holder != partition_holder(sons, head, per_son, i) ||
+            !estate_owned_by(world, dynasty, row.province) ||
+            world.family_land_grant(row.province) != nullptr) {
+            return invalid();
+        }
+    }
+    return Verdict::ok();
+}
+
+void apply_estate_partition(World& world, const SuccessionRules& rules, const cmd::PartitionEstate& command) {
+    const auto dynasty = command.dynasty;
+    const auto head = world.dynasties().head[dynasty.index()];
+    CharacterId previous;
+    std::size_t head_count = 0;
+    std::size_t branched_sons = 0;
+    for (const auto& row : command.assignments) {
+        if (row.holder == head) {
+            ++head_count;  // Unassigned land continues to be administered by the house.
+            continue;
+        }
+        grant_land(world, dynasty, head, row);
+        if (previous != row.holder) {
+            const auto branch = world.create_branch(dynasty, {});
+            PAT_VERIFY(world.set_character_branch(row.holder, branch));
+            adjust_loyalty(world, row.holder, rules.grant_loyalty);
+            ++branched_sons;
+            previous = row.holder;
+        }
+    }
+    if (branched_sons == 0 || head_count != command.assignments.size() / (branched_sons + 1)) {
+        world.add_unity(dynasty,
+                        core::Fixed32::from_int(-rules.unequal_partition_unity),
+                        kStandingReasonUnequalPartition);
+    }
+    PAT_VERIFY(world.record_chronicle_note(dynasty, command.predecessor, head, kNotePartitionEstate));
+}
+
+economy::Kopecks
+land_grant_income_share(const World& world, const SuccessionRules& rules, ProvinceId province) {
+    if (!world.economy_present() || world.family_land_grant(province) == nullptr) {
+        return 0;
+    }
+    return economy::mul_permille(world.economy().provinces.income_last_month[province.index()],
+                                 rules.land_grant_income_permille);
 }
 
 std::string_view succession_denial_key(SuccessionDenial denial) noexcept {
@@ -375,6 +604,7 @@ std::string_view succession_denial_key(SuccessionDenial denial) noexcept {
         PAT_SUCCESSION_KEY(NotAlive, "not_alive");
         PAT_SUCCESSION_KEY(DynastyModeRequired, "dynasty_mode_required");
         PAT_SUCCESSION_KEY(MoneyPostingBlocked, "money_posting_blocked");
+        PAT_SUCCESSION_KEY(AlreadyLandHolder, "already_land_holder");
 #undef PAT_SUCCESSION_KEY
     }
     return "succession.denial.unknown";

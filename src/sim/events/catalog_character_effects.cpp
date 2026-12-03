@@ -121,8 +121,7 @@ void register_character_effects(Catalog& c) {
                "grant_land",
                kD,
                "grant_land = { character = scope:son  province = scope:estate }",
-               {arg_scope("character", ScopeKind::Character), arg_scope("province", ScopeKind::Province)},
-               "E8");
+               {arg_scope("character", ScopeKind::Character), arg_scope("province", ScopeKind::Province)});
     add_effect(c,
                kEffAssignRegent,
                "assign_regent",

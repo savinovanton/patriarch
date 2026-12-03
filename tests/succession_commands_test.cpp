@@ -1,7 +1,9 @@
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/economy/taxes.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/sim/succession_commands.hpp"
+#include "pat/sim/succession_disputes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -318,4 +320,152 @@ TEST_CASE(
     CHECK(static_cast<std::uint16_t>(type_of(commands[0])) == 71);
     CHECK(static_cast<std::uint16_t>(type_of(commands[1])) == 70);
     CHECK(static_cast<std::uint16_t>(type_of(commands[2])) == 72);
+}
+
+TEST_CASE("estate grants: authority, replacement, income attribution and release") {
+    Scene s;
+    const ProvinceId province = s.world.create_province({}, s.groom_house, {});
+    const ProvinceId foreign = s.world.create_province({}, s.bride_house, {});
+    const auto child = s.person(s.groom_house, Sex::Male, Date::from_ymd(1698, 1, 1), s.head);
+    s.rejected(cmd::GrantLand{province, child}, Denial::HolderNotAdult);
+    s.rejected(cmd::GrantLand{province, s.bride}, Denial::NotYourHouse);
+    s.rejected(cmd::GrantLand{foreign, s.elder}, Denial::ProvinceNotOwned);
+
+    economy::ProvinceIncome income;
+    income.holding = 101;
+    CHECK(economy::post_province_income(s.world, province, income) == 101);
+    const auto treasury = s.world.treasury(AccountRef::of(s.groom_house));
+    const auto elder_loyalty = s.world.characters().loyalty_head[s.elder.index()];
+    const auto younger_loyalty = s.world.characters().loyalty_head[s.younger.index()];
+    const Command grant{s.groom_house, cmd::GrantLand{province, s.elder}};
+    CHECK(static_cast<std::uint16_t>(type_of(grant)) == 76);
+    s.execute(grant);
+    CHECK(land_grant_income_share(s.world, s.rules, province) == 25);
+    s.rejected(cmd::GrantLand{province, s.elder}, Denial::AlreadyLandHolder);
+    s.execute({s.groom_house, cmd::GrantLand{province, s.younger}});
+    REQUIRE(s.world.family_land_grant(province) != nullptr);
+    CHECK(s.world.family_land_grant(province)->holder == s.younger);
+    CHECK(s.world.economy().provinces.administrator[province.index()] == s.younger);
+    CHECK(s.world.characters().loyalty_head[s.elder.index()] == elder_loyalty + Fixed32::from_int(5));
+    CHECK(s.world.characters().loyalty_head[s.younger.index()] == younger_loyalty + Fixed32::from_int(10));
+    CHECK(s.world.treasury(AccountRef::of(s.groom_house)) == treasury);
+    s.execute({{}, cmd::Die{s.younger, CauseOfDeath::Illness}});
+    CHECK(s.world.family_land_grant(province) == nullptr);
+    CHECK(land_grant_income_share(s.world, s.rules, province) == 0);
+
+    s.execute(grant);
+    s.execute({s.groom_house, cmd::AssignProvinceAdministrator{province, s.groom}});
+    CHECK(s.world.family_land_grant(province) == nullptr);
+    s.execute(grant);
+    s.execute({{}, cmd::SetProvinceOwner{province, s.bride_house}});
+    CHECK(s.world.family_land_grant(province) == nullptr);
+    CHECK_FALSE(s.world.economy().provinces.administrator[province.index()].valid());
+}
+
+TEST_CASE("estate partition: accepted succession uses the predecessor's land, then saves and replays") {
+    Scene s;
+    s.rules.unpopular_dispute_enabled = false;
+    s.world.set_dynasty_succession_law(s.groom_house, SuccessionLaw::Partition);
+    const auto third = s.person(s.groom_house, Sex::Male, Date::from_ymd(1671, 1, 1), s.head);
+    const auto minor = s.person(s.groom_house, Sex::Male, Date::from_ymd(1698, 1, 1), s.head);
+    const auto formerly_granted = s.world.create_province({}, s.groom_house, {});
+    s.execute({s.groom_house, cmd::GrantLand{formerly_granted, s.groom}});
+    const auto non_administered = s.world.create_province({}, s.groom_house, {});
+    std::array<ProvinceId, 5> estate;
+    for (auto& province : estate) {
+        province = s.world.create_province({}, s.groom_house, {});
+        REQUIRE(s.world.set_province_administrator(province, s.head));
+    }
+    const auto rules = std::make_shared<const SuccessionRules>(s.rules);
+    Simulation sim(s.world);
+    install_succession_systems(sim, rules);
+    ReplayRecorder recorder(313, 299, s.world.today(), 1);
+    REQUIRE(sim.submit({{}, cmd::Die{s.head, CauseOfDeath::Illness}}));
+    (void)sim.tick();
+    recorder.after_tick(sim);
+    const auto& world = sim.world();
+    CHECK(world.dynasties().head[s.groom_house.index()] == s.elder);
+    CHECK(world.dynasties().unity[s.groom_house.index()] == Fixed32::from_int(75));
+    CHECK(world.provinces().owner == s.world.provinces().owner);
+    CHECK(world.treasury(AccountRef::of(s.groom_house)) == s.world.treasury(AccountRef::of(s.groom_house)));
+    REQUIRE(world.family().land_grants.size() == 3);
+    CHECK(world.family().land_grants[0].province == formerly_granted);
+    CHECK(world.family().land_grants[0].holder == s.groom);
+    CHECK(world.family().land_grants[1].province == estate[0]);
+    CHECK(world.family().land_grants[1].holder == s.younger);
+    CHECK(world.family().land_grants[2].province == estate[1]);
+    CHECK(world.family().land_grants[2].holder == third);
+    CHECK(world.family_land_grant(non_administered) == nullptr);
+    for (auto i : {2, 3, 4}) {
+        CHECK(world.family_land_grant(estate[static_cast<std::size_t>(i)]) == nullptr);
+    }
+    CHECK(world.branches().size() == 2);
+    CHECK(world.characters().branch[s.younger.index()] == BranchId(0));
+    CHECK(world.characters().branch[third.index()] == BranchId(1));
+    CHECK_FALSE(world.characters().branch[s.elder.index()].valid());
+    CHECK_FALSE(world.characters().branch[minor.index()].valid());
+    CHECK(world.characters().loyalty_head[s.younger.index()] ==
+          s.world.characters().loyalty_head[s.younger.index()] + Fixed32::from_int(10));
+    const auto& entry = sim.command_log().entries().back();
+    CHECK(entry.source == CommandSource::Internal);
+    CHECK(entry.accepted());
+    CHECK(static_cast<std::uint16_t>(type_of(entry.command)) == 83);
+    const auto& payload = std::get<cmd::PartitionEstate>(entry.command.payload);
+    CHECK(payload.assignments.back() == cmd::GrantLand{estate.back(), s.elder});
+    const auto log = CommandLog::deserialize(sim.command_log().serialize());
+    REQUIRE(log.has_value());
+    CHECK(log.value() == sim.command_log());
+    const auto saved = deserialize_save(serialize_save(world, sim.pending_internal()));
+    REQUIRE(saved.has_value());
+    CHECK(saved.value().world.compute_hash() == world.compute_hash());
+    const auto replay = deserialize_replay(serialize_replay(recorder.finish(sim)));
+    REQUIRE(replay.has_value());
+    Simulation playback(s.world);
+    install_succession_systems(playback, rules);
+    CHECK(play_replay(playback, replay.value()).ok);
+    CHECK(playback.world().compute_hash() == world.compute_hash());
+    CHECK(world.check_invariants().empty());
+}
+
+TEST_CASE("estate partition: dispute follow-up preserves existing grants across a save") {
+    Scene s;
+    s.rules.dispute_days = 0;
+    s.rules.age_weight_permille = 0;
+    s.world.set_dynasty_succession_law(s.groom_house, SuccessionLaw::Partition);
+    s.world.set_character_loyalty_head(s.elder, Fixed32::from_int(-90));
+    const auto protected_land = s.world.create_province({}, s.groom_house, {});
+    s.execute({s.groom_house, cmd::GrantLand{protected_land, s.groom}});
+    const auto first = s.world.create_province({}, s.groom_house, {});
+    const auto second = s.world.create_province({}, s.groom_house, {});
+    REQUIRE(s.world.set_province_administrator(first, s.groom));  // Office only, without an appanage.
+    const auto rules = std::make_shared<const SuccessionRules>(s.rules);
+    Simulation original(s.world);
+    install_succession_systems(original, rules);
+    REQUIRE(original.submit({{}, cmd::Die{s.head, CauseOfDeath::Illness}}));
+    (void)original.tick();
+    REQUIRE(original.world().family_dispute(s.groom_house) != nullptr);
+
+    auto save = deserialize_save(serialize_save(original.world(), original.pending_internal()));
+    REQUIRE(save.has_value());
+    Simulation resumed(s.world);
+    install_succession_systems(resumed, rules);
+    resumed.restore_state(std::move(save.value().world), std::move(save.value().pending_internal));
+    const auto stop = Date::from_ymd(1703, 6, 3);
+    while (original.world().today() < stop) {
+        (void)original.tick();
+        (void)resumed.tick();
+    }
+    const auto& world = resumed.world();
+    CHECK(world.compute_hash() == original.world().compute_hash());
+    CHECK(world.family_dispute(s.groom_house) == nullptr);
+    REQUIRE(world.family_land_grant(protected_land) != nullptr);
+    CHECK(world.family_land_grant(protected_land)->holder == s.groom);
+    const auto winner = world.dynasties().head[s.groom_house.index()];
+    REQUIRE((winner == s.elder || winner == s.younger));
+    REQUIRE(world.family_land_grant(first) != nullptr);
+    CHECK(world.family_land_grant(first)->holder == (winner == s.elder ? s.younger : s.elder));
+    CHECK(world.family_land_grant(second) == nullptr);
+    CHECK(world.dynasties().unity[s.groom_house.index()] ==
+          Fixed32::from_int(80 - rules->dispute_monthly_unity - rules->dispute_resolution_unity));
+    CHECK(world.check_invariants().empty());
 }

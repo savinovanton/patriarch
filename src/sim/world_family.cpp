@@ -328,7 +328,8 @@ bool valid_grant(const World& world, const family::LandGrant& row, bool pending_
     if (!world.dynasty_mode() || !world.exists(row.province) || !world.exists(row.holder) ||
         (!world.is_alive(row.holder) && !(pending_death && dead_today(world, row.holder))) ||
         !world.characters().dynasty[row.holder.index()].valid() ||
-        age_years(world.characters().birth_date[row.holder.index()], world.today()) < 16 ||
+        age_years(world.characters().birth_date[row.holder.index()], world.today()) <
+            family::kLandGrantAdultAge ||
         blocked(world, row.holder, family::kPersonTonsured | family::kPersonDisowned) ||
         world.provinces().owner[row.province.index()] != world.characters().dynasty[row.holder.index()] ||
         !past_date(world, row.granted_on)) {
@@ -650,6 +651,19 @@ bool World::clear_family_land_grant(ProvinceId province) {
     return erase_row(family_.land_grants, province, &family::LandGrant::province);
 }
 
+void World::revoke_family_land_grants(CharacterId holder) {
+    for (std::size_t i = family_.land_grants.size(); i > 0; --i) {
+        const auto grant = family_.land_grants[i - 1];
+        if (grant.holder != holder) {
+            continue;
+        }
+        PAT_VERIFY(clear_family_land_grant(grant.province));
+        if (economy_present() && economy_.provinces.administrator[grant.province.index()] == holder) {
+            PAT_VERIFY(set_province_administrator(grant.province, {}));
+        }
+    }
+}
+
 bool World::set_family_godparent_cursor(std::uint32_t cursor) {
     if (!dynasty_mode() || cursor > characters_.ids.capacity()) {
         return false;
@@ -682,6 +696,7 @@ void World::cancel_family_engagements(CharacterId character, std::uint16_t reaso
 }
 
 void World::family_on_death(CharacterId character, CharacterId unrecorded_widow) {
+    revoke_family_land_grants(character);
     cancel_family_negotiations(character, 1);  // MarriageDenial::NotAlive (E8-T04).
     if (const auto* engagement = family_betrothal_of(character)) {
         (void)break_family_betrothal(engagement->id, family::BetrothalBreakReason::PartyDied);

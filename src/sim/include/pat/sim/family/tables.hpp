@@ -220,6 +220,8 @@ struct Dispute {
     [[nodiscard]] bool operator==(const Dispute&) const = default;
 };
 
+inline constexpr std::int32_t kLandGrantAdultAge = 16;
+
 /// One grant per province, keyed by province; the province remains owned by its dynasty.
 struct LandGrant {
     ProvinceId province;

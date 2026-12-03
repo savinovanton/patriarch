@@ -85,12 +85,14 @@ enum class CommandType : std::uint16_t {
     AssignRegent = 73,                 // E8-T17
     DismissRegent = 74,                // E8-T17
     ResolveSuccessionDispute = 75,     // E8-T16
+    GrantLand = 76,                    // E8-T18
     AssignGodparents = 77,             // E8-T13
     Wed = 78,                          // E8-T10
     OpenSuccessionDispute = 79,        // E8-T16
     Succeed = 80,                      // E8-T16
     SettleWidowhood = 81,              // E8-T10
     RegencyCheck = 82,                 // E8-T17
+    PartitionEstate = 83,              // E8-T18
     ChooseEventOption = 96,            // E11-T12
     DeferEvent = 97,                   // E11-T12
     SetEventSettings = 99,             // E11-T12
@@ -553,6 +555,20 @@ struct Disown {
     [[nodiscard]] bool operator==(const Disown&) const = default;
 };
 
+struct GrantLand {
+    ProvinceId province;
+    CharacterId holder;
+    [[nodiscard]] bool operator==(const GrantLand&) const = default;
+};
+
+/// Internal follow-up to a successful accession under the partition law.
+struct PartitionEstate {
+    DynastyId dynasty;
+    CharacterId predecessor;
+    std::vector<GrantLand> assignments;
+    [[nodiscard]] bool operator==(const PartitionEstate&) const = default;
+};
+
 /// Internal succession steps. Scores and order are frozen when a dispute opens.
 struct OpenSuccessionDispute {
     DynastyId dynasty;
@@ -790,6 +806,8 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SetHeir,
                                     cmd::ChangeSuccessionLaw,
                                     cmd::Disown,
+                                    cmd::GrantLand,
+                                    cmd::PartitionEstate,
                                     cmd::OpenSuccessionDispute,
                                     cmd::Succeed,
                                     cmd::ResolveSuccessionDispute,
@@ -896,6 +914,7 @@ class CommandLog;
 struct DepartedHead {
     DynastyId dynasty;
     CharacterId predecessor;
+    std::vector<ProvinceId> partition_estate;
 };
 
 /// Validates and applies the commands in order, recording every command with its outcome.

@@ -33,6 +33,10 @@ struct SuccessionRules {
     std::int32_t disown_unity = 5;
     std::int32_t disown_opinion = 60;
     std::int32_t disown_loyalty = 30;
+    std::int32_t grant_loyalty = 10;
+    std::int32_t revoked_grant_loyalty = 5;
+    std::int32_t land_grant_income_permille = 250;
+    std::int32_t unequal_partition_unity = 5;
 
     FemaleSuccession female_succession = FemaleSuccession::IfNoAdultMale;
     bool illegitimate_inherit = false;

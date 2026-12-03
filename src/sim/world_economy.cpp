@@ -319,6 +319,9 @@ bool World::set_province_administrator(ProvinceId province, CharacterId administ
     if (administrator.valid() && (!is_alive(administrator) || is_tonsured(administrator))) {
         return false;
     }
+    if (const auto* grant = family_land_grant(province); grant != nullptr && grant->holder != administrator) {
+        clear_family_land_grant(province);
+    }
     economy_.provinces.administrator[province.index()] = administrator;
     modifier_cache_.mark(province.index());
     return true;

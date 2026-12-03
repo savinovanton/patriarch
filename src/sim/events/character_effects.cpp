@@ -146,6 +146,7 @@ std::optional<EffectStatus> character_effect_commands(const EffectEnv& env,
         case kEffCreatePerson:
         case kEffRecordChronicle:
         case kEffBetroth:
+        case kEffGrantLand:
         case kEffSetHeir: {
             const std::optional<DynastyId> house = house_of(world, target);
             if (!house) {
@@ -179,6 +180,15 @@ std::optional<EffectStatus> character_effect_commands(const EffectEnv& env,
                         return EffectStatus::BadArgument;
                     }
                     out.push_back(Command{*house, cmd::SetHeir{*heir, CharacterId()}});
+                    return EffectStatus::Issued;
+                }
+                case kEffGrantLand: {
+                    const auto holder = person_arg(args, 0);
+                    const auto province = effect_scope_arg(args, 1, ScopeKind::Province);
+                    if (!holder || !holder->valid() || !province || province->empty()) {
+                        return EffectStatus::BadArgument;
+                    }
+                    out.push_back(Command{*house, cmd::GrantLand{ProvinceId(province->id), *holder}});
                     return EffectStatus::Issued;
                 }
                 default:  // kEffBetroth
@@ -279,11 +289,10 @@ std::optional<EffectStatus> character_effect_commands(const EffectEnv& env,
                 }
             }
         }
-        case kEffGrantLand:
         case kEffAssignRegent:
         case kEffDismissRegent:
         case kEffResolveSuccessionDispute:
-            return EffectStatus::Stub;  // the commands of E8-T16...T18 do not exist yet
+            return EffectStatus::Stub;
         default:
             return std::nullopt;
     }

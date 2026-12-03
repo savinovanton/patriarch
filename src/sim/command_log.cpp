@@ -196,6 +196,18 @@ struct Writer {
         }
     }
     void operator()(const cmd::Disown& c) const { out.u32(c.character.value()); }
+    void operator()(const cmd::GrantLand& c) const {
+        out.u32(c.province.value());
+        out.u32(c.holder.value());
+    }
+    void operator()(const cmd::PartitionEstate& c) const {
+        out.u32(c.dynasty.value());
+        out.u32(c.predecessor.value());
+        out.u32(static_cast<std::uint32_t>(c.assignments.size()));
+        for (const auto& assignment : c.assignments) {
+            (*this)(assignment);
+        }
+    }
     void operator()(const cmd::Tonsure& c) const { out.u32(c.character.value()); }
     void operator()(const cmd::SettleWidowhood& c) const { out.u32(c.deceased.value()); }
     void operator()(const cmd::AssignGodparents& c) const {
@@ -726,6 +738,27 @@ bool read_command(core::ByteReader& in, Command& out) {
         case CommandType::Disown:
             out.payload = cmd::Disown{CharacterId(in.u32())};
             break;
+        case CommandType::GrantLand: {
+            const ProvinceId province(in.u32());
+            out.payload = cmd::GrantLand{province, CharacterId(in.u32())};
+            break;
+        }
+        case CommandType::PartitionEstate: {
+            const DynastyId dynasty(in.u32());
+            const CharacterId predecessor(in.u32());
+            const auto count = in.u32();
+            if (!in.can_hold(count, 2 * sizeof(std::uint32_t))) {
+                return false;
+            }
+            cmd::PartitionEstate partition{dynasty, predecessor, {}};
+            partition.assignments.reserve(count);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                const ProvinceId province(in.u32());
+                partition.assignments.push_back({province, CharacterId(in.u32())});
+            }
+            out.payload = std::move(partition);
+            break;
+        }
         case CommandType::Tonsure:
             out.payload = cmd::Tonsure{CharacterId(in.u32())};
             break;
