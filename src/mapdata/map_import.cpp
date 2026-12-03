@@ -16,6 +16,7 @@
 #include <set>
 #include <utility>
 
+#include "import_fields.hpp"
 #include "layer_codec.hpp"
 #include "parallel.hpp"
 #include "raster_label.hpp"
@@ -45,36 +46,10 @@ Error descriptor_error(const std::string& what) {
     return codec::make_error(import_error::kBadDescriptor, "stage1.json: " + what);
 }
 
-template <class T>
-bool get_int(const JsonValue& object, std::string_view key, T& out) {
-    const JsonValue* v = object.find(key);
-    if (v == nullptr) {
-        return false;
-    }
-    const auto i = v->as_i64();
-    if (!i || !std::in_range<T>(*i)) {
-        return false;
-    }
-    out = static_cast<T>(*i);
-    return true;
-}
-
-/// A string member; null is accepted (as "") when `nullable`.
-bool get_string(const JsonValue& object, std::string_view key, std::string& out, bool nullable = false) {
-    const JsonValue* v = object.find(key);
-    if (v == nullptr) {
-        return false;
-    }
-    if (v->is_null() && nullable) {
-        out.clear();
-        return true;
-    }
-    if (!v->is_string()) {
-        return false;
-    }
-    out = v->text;
-    return true;
-}
+using import_fields::get_int;
+using import_fields::get_string;
+using import_fields::plain_file_name;
+using import_fields::read_raster;
 
 int hex_digit(char c) {
     if (c >= '0' && c <= '9') {
@@ -188,26 +163,6 @@ Result<Provenance, Error> parse_provenance(const JsonValue& j, std::size_t& unve
         p.steps.push_back(std::move(step));
     }
     return R::ok(std::move(p));
-}
-
-/// A file name from the descriptor: a plain name inside the stage-1 directory.
-bool plain_file_name(const std::string& name) {
-    return !name.empty() && name != "." && name != ".." && name.find_first_of("/\\:") == std::string::npos;
-}
-
-Result<std::vector<std::uint8_t>, Error>
-read_raster(const std::filesystem::path& dir, const std::string& name, std::size_t expected) {
-    using R = Result<std::vector<std::uint8_t>, Error>;
-    auto bytes = core::read_file_bytes(dir / name);
-    if (!bytes) {
-        return R::err(codec::make_error(import_error::kIo, "cannot read " + (dir / name).string()));
-    }
-    if (bytes.value().size() != expected) {
-        return R::err(codec::make_error(import_error::kRasterSize,
-                                        name + ": " + std::to_string(bytes.value().size()) +
-                                            " bytes, expected " + std::to_string(expected)));
-    }
-    return R::ok(std::move(bytes).value());
 }
 
 std::string numbered_key(const char* base, std::size_t k) {

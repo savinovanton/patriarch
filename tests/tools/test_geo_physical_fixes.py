@@ -1,0 +1,94 @@
+"""Tests for tools/geo/physical_fixes.py (Geo-6): pure logic only (no GDAL, no network)."""
+
+import copy
+import importlib.util
+import json
+import sys
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "tools" / "geo" / "physical_fixes.py"
+spec = importlib.util.spec_from_file_location("geo_physical_fixes_under_test", SCRIPT)
+fixes = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = fixes
+spec.loader.exec_module(fixes)
+
+
+def recipe_dict():
+    return {
+        "format": fixes.RECIPE_FORMAT,
+        "format_version": 1,
+        "date": "1703-01-01",
+        "sources": {"ne-lakes": "Natural Earth lakes", "atlas": "an atlas"},
+        "fixes": [
+            {"id": "rybinsk", "kind": "drain", "ne_lakes": [11, 12], "name": "Рыбинское", "year": 1941,
+             "lower_m": 6, "confidence": "documented", "sources": ["ne-lakes"], "note": "25,4 км³ / 4580 км²"},
+            {"id": "uglich", "kind": "drain", "ne_lakes": [13], "name": "Угличское", "year": 1940,
+             "lower_m": 5, "confidence": "documented", "sources": ["ne-lakes", "atlas"], "note": "n"},
+            {"id": "caspian", "kind": "flood", "at": [50.5, 42.0], "level_m": -26, "name": "Каспий",
+             "year": 1703, "confidence": "approximate", "sources": ["atlas"], "note": "n"},
+            {"id": "canals", "kind": "drop_river", "river_keys": ["moscow-canal"], "name": "Каналы",
+             "year": 1937, "confidence": "documented", "sources": ["atlas"], "note": "n"},
+        ],
+    }  # fmt: skip
+
+
+class RecipeTest(unittest.TestCase):
+    def test_valid_recipe(self):
+        self.assertEqual(fixes.check_recipe(recipe_dict()), [])
+
+    def test_the_repository_recipe_is_valid(self):
+        data = json.loads(fixes.RECIPE_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(fixes.check_recipe(data), [])
+        kinds = {f["kind"] for f in data["fixes"]}
+        self.assertEqual(kinds, set(fixes.KINDS))
+
+    def test_problems_are_reported(self):
+        cases = [
+            (lambda r: r["fixes"][1].update(id="rybinsk"), "unique"),
+            (lambda r: r["fixes"][0].update(kind="dam"), "kind"),
+            (lambda r: r["fixes"][0].update(lower_m=-1), "lower_m"),
+            (lambda r: r["fixes"][0].update(lower_m=2.5), "lower_m"),
+            (lambda r: r["fixes"][1].update(ne_lakes=[12]), "drained twice"),
+            (lambda r: r["fixes"][0].update(ne_lakes=[]), "ne_lakes"),
+            (lambda r: r["fixes"][2].update(at=[50.5]), "at must be"),
+            (lambda r: r["fixes"][2].update(level_m=-500), "level_m"),
+            (lambda r: r["fixes"][3].update(river_keys=["Moscow Canal"]), "river_keys"),
+            (lambda r: r["fixes"][0].update(sources=["unknown"]), "sources"),
+            (lambda r: r["fixes"][0].update(confidence="sure"), "confidence"),
+            (lambda r: r["fixes"][0].pop("note"), "note"),
+            (lambda r: r["fixes"][0].pop("year"), "year"),
+        ]
+        for change, needle in cases:
+            r = copy.deepcopy(recipe_dict())
+            change(r)
+            text = "\n".join(fixes.check_recipe(r))
+            self.assertIn(needle, text, msg=needle)
+        self.assertTrue(fixes.check_recipe({"format": "other"}))
+
+    def test_codes_and_sql(self):
+        r = recipe_dict()
+        self.assertEqual(fixes.drain_codes(r), {"rybinsk": 1, "uglich": 2})
+        sql = fixes.lakes_sql(r)
+        self.assertIn("WHEN 11 THEN 1 WHEN 12 THEN 1 WHEN 13 THEN 2", sql)
+        self.assertIn("WHERE ne_id IN (11, 12, 13)", sql)
+
+    def test_descriptor_matches_the_stage_2_reader(self):
+        r = recipe_dict()
+        canvas = fixes.stage1.PROJECTIONS["eqc"].canvas
+        pixels = {"rybinsk": 900, "uglich": 0, "caspian": (2400, 2600)}
+        d = fixes.descriptor(r, "eqc", canvas, "ab" * 32, pixels, {})
+        self.assertEqual(d["format"], "patriarch-geo-physical-fixes")
+        self.assertEqual(d["raster"], {"path": "physical_fixes.u8", "type": "uint8", "sha256": "ab" * 32})
+        self.assertEqual(d["fixes"][0]["code"], 1)
+        self.assertEqual(d["fixes"][0]["lower_m"], 6)
+        self.assertEqual((d["fixes"][2]["x"], d["fixes"][2]["y"], d["fixes"][2]["level_m"]), (2400, 2600, -26))
+        self.assertEqual(d["fixes"][3]["river_keys"], ["moscow-canal"])
+
+    def test_check_command(self):
+        self.assertEqual(fixes.main(["check"]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

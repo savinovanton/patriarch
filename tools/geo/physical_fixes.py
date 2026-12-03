@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Physical geography of 1703 over the modern base (Geo-6, docs/dev/geodata-pipeline.md section 12).
+
+Turns the recipe data/history/1703/physical_fixes.json into the corrections that
+`mapgen --import STAGE1DIR OUT --physical-fixes physical_fixes.json` applies before it builds the
+layers (src/mapdata/physical_fixes.hpp):
+
+    data/history/1703/physical_fixes.json (recipe)  +  cache/natural-earth-10m-physical/ne_10m_lakes.zip
+      +  <work>/<proj>/stage1.json, water.u8
+      ->  physical_fixes.py build  ->  <work>/<proj>/physical_fixes.json + physical_fixes.u8
+
+Kinds of the recipe:
+    drain       a reservoir of the 20th century: Natural Earth lake polygons (by ne_id) get one raster
+                code; stage 2 turns their water into land and lowers the surface by lower_m
+    flood       a sea or lake that stood higher in 1703: a point in it (lon, lat) and its level in metres
+    drop_river  canals: the keys of the stage-1 river polylines to leave out
+
+Commands:
+    check                       validate the recipe (no network, no GDAL; CI runs it through the tests)
+    build --work DIR            rasterize the drains, place the flood points (needs GDAL)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Mapping
+
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+import fetch  # noqa: E402
+import geo_manifest  # noqa: E402
+import history  # noqa: E402
+import stage1  # noqa: E402
+
+REPO_ROOT = geo_manifest.REPO_ROOT
+RECIPE_PATH = REPO_ROOT / "data" / "history" / "1703" / "physical_fixes.json"
+RECIPE_FORMAT = "patriarch-history-physical-recipe"
+FIXES_FORMAT = "patriarch-geo-physical-fixes"  # read by pat::mapdata::read_physical_fixes
+FORMAT_VERSION = 1
+FIXES_FILE = "physical_fixes.json"
+RASTER_FILE = "physical_fixes.u8"
+LAKES_STEM = "ne_10m_lakes"
+
+KINDS = ("drain", "flood", "drop_river")
+FIX_ID = re.compile(r"^[a-z0-9-]{1,32}$")
+RIVER_KEY = re.compile(r"^[a-z0-9-]{1,28}$")
+MAX_DRAINS = 255  # u8 raster codes
+LOWER_MAX_M = 500
+LEVEL_RANGE_M = (stage1.HEIGHT_MIN_M, stage1.HEIGHT_MAX_M)
+
+
+class FixesError(Exception):
+    pass
+
+
+def _int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def check_recipe(data: object) -> list[str]:
+    """All problems of the recipe (empty list = fine)."""
+    if not isinstance(data, dict) or data.get("format") != RECIPE_FORMAT or data.get("format_version") != 1:
+        return [f"recipe: format must be {RECIPE_FORMAT} version 1"]
+    errors: list[str] = []
+    sources = data.get("sources")
+    if not isinstance(sources, dict) or not sources or not all(isinstance(v, str) and v for v in sources.values()):
+        errors.append("recipe: sources must map keys to non-empty descriptions")
+        sources = {}
+    fixes = data.get("fixes")
+    if not isinstance(fixes, list) or not fixes:
+        return errors + ["recipe: fixes must be a non-empty list"]
+    ids: set[str] = set()
+    lakes: set[int] = set()
+    drains = 0
+    for i, f in enumerate(fixes):
+        where = f"recipe: fixes[{i}]"
+        if not isinstance(f, dict):
+            errors.append(f"{where} must be an object")
+            continue
+        fid = f.get("id")
+        if not isinstance(fid, str) or not FIX_ID.match(fid) or fid in ids:
+            errors.append(f"{where}: id must be a unique [a-z0-9-]{{1,32}} key")
+        else:
+            ids.add(fid)
+            where = f"recipe: fix '{fid}'"
+        kind = f.get("kind")
+        if kind not in KINDS:
+            errors.append(f"{where}: kind must be one of {', '.join(KINDS)}")
+        if not isinstance(f.get("name"), str) or not f["name"]:
+            errors.append(f"{where}: name is required")
+        if not _int(f.get("year")):
+            errors.append(f"{where}: year (of the dam, the canal or the state described) is required")
+        if f.get("confidence") not in history.CONFIDENCE:
+            errors.append(f"{where}: confidence must be one of {', '.join(history.CONFIDENCE)}")
+        refs = f.get("sources")
+        if not isinstance(refs, list) or not refs or any(r not in sources for r in refs):
+            errors.append(f"{where}: sources must list keys of the recipe sources")
+        if not isinstance(f.get("note"), str) or not f["note"]:
+            errors.append(f"{where}: note (the justification) is required")
+        if kind == "drain":
+            drains += 1
+            ne = f.get("ne_lakes")
+            if not isinstance(ne, list) or not ne or not all(_int(v) and v > 0 for v in ne):
+                errors.append(f"{where}: ne_lakes must list Natural Earth ne_id numbers")
+            else:
+                for v in ne:
+                    if v in lakes:
+                        errors.append(f"{where}: ne_id {v} is drained twice")
+                    lakes.add(v)
+            lower = f.get("lower_m")
+            if not _int(lower) or not 0 <= lower <= LOWER_MAX_M:
+                errors.append(f"{where}: lower_m must be an integer 0..{LOWER_MAX_M}")
+        elif kind == "flood":
+            at = f.get("at")
+            if (
+                not isinstance(at, list)
+                or len(at) != 2
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in at)
+                or not -180 <= at[0] <= 360
+                or not -90 <= at[1] <= 90
+            ):
+                errors.append(f"{where}: at must be [lon, lat] in degrees")
+            level = f.get("level_m")
+            if not _int(level) or not LEVEL_RANGE_M[0] <= level <= LEVEL_RANGE_M[1]:
+                errors.append(f"{where}: level_m must be an integer {LEVEL_RANGE_M[0]}..{LEVEL_RANGE_M[1]}")
+        elif kind == "drop_river":
+            keys = f.get("river_keys")
+            if not isinstance(keys, list) or not keys or not all(isinstance(k, str) and RIVER_KEY.match(k) for k in keys):
+                errors.append(f"{where}: river_keys must list stage-1 river keys [a-z0-9-]{{1,28}}")
+    if drains > MAX_DRAINS:
+        errors.append(f"recipe: at most {MAX_DRAINS} drain fixes (one raster code each)")
+    return errors
+
+
+def load_recipe(path: Path = RECIPE_PATH) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise FixesError(f"cannot read {path}: {exc}") from exc
+    errors = check_recipe(data)
+    if errors:
+        raise FixesError("\n".join(errors))
+    return data
+
+
+def drain_codes(recipe: Mapping) -> dict[str, int]:
+    """Raster code of every drain fix: 1, 2, ... in recipe order."""
+    return {f["id"]: n for n, f in enumerate((f for f in recipe["fixes"] if f["kind"] == "drain"), start=1)}
+
+
+def lakes_sql(recipe: Mapping) -> str:
+    """The OGR SQL that selects the drained Natural Earth lakes with their raster code as `fix`."""
+    codes = drain_codes(recipe)
+    cases = []
+    ids = []
+    for f in recipe["fixes"]:
+        if f["kind"] == "drain":
+            for ne in f["ne_lakes"]:
+                cases.append(f"WHEN {ne} THEN {codes[f['id']]}")
+                ids.append(str(ne))
+    return (
+        f"SELECT geometry, ne_id, CASE ne_id {' '.join(cases)} END AS fix "
+        f"FROM {LAKES_STEM} WHERE ne_id IN ({', '.join(ids)})"
+    )
+
+
+def descriptor(
+    recipe: Mapping, spec_id: str, canvas: stage1.Canvas, raster_sha: str, pixels: Mapping[str, int], provenance: dict
+) -> dict:
+    codes = drain_codes(recipe)
+    fixes = []
+    for f in recipe["fixes"]:
+        item: dict[str, object] = {"id": f["id"], "kind": f["kind"]}
+        if f["kind"] == "drain":
+            item.update(code=codes[f["id"]], lower_m=f["lower_m"], ne_lakes=f["ne_lakes"], pixels=pixels.get(f["id"], 0))
+        elif f["kind"] == "flood":
+            x, y = pixels[f["id"]]  # type: ignore[misc]
+            item.update(level_m=f["level_m"], x=x, y=y, at=f["at"])
+        else:
+            item.update(river_keys=f["river_keys"])
+        fixes.append(item)
+    return {
+        "format": FIXES_FORMAT,
+        "format_version": FORMAT_VERSION,
+        "width": canvas.width,
+        "height": canvas.height,
+        "projection_id": spec_id,
+        "date": recipe.get("date"),
+        "raster": {"path": RASTER_FILE, "type": "uint8", "sha256": raster_sha},
+        "fixes": fixes,
+        "provenance": provenance,
+    }
+
+
+def build(args: argparse.Namespace) -> int:
+    recipe = load_recipe(Path(args.recipe))
+    out_dir = Path(args.work).resolve()
+    meta = history.load_json(out_dir / stage1.METADATA_FILE)
+    spec = stage1.PROJECTIONS[meta["projection_id"]]  # type: ignore[index]
+    canvas = spec.canvas
+    manifest = history.load_json(Path(args.manifest))
+    ne = stage1.source_files(manifest, stage1.NE_SOURCE, fetch.resolve_cache(args.cache), args.allow_unverified)  # type: ignore[arg-type]
+    dataset, layer = stage1.ne_dataset(ne, LAKES_STEM)
+    tools = stage1.find_tools(args.gdal_bin, args.allow_other_gdal)
+    runner = stage1.Runner(tools, dry_run=False)
+    tmp = out_dir / "tmp"
+    tmp.mkdir(exist_ok=True)
+    gpkg = tmp / "physical_fixes.gpkg"
+    if gpkg.exists():
+        gpkg.unlink()
+    proj = stage1.proj_string(spec)
+    runner.run(
+        "ogr2ogr", "-f", "GPKG", "-nln", "drains", "-nlt", "MULTIPOLYGON", "-makevalid", "-t_srs", proj,
+        "-dialect", "sqlite", "-sql", lakes_sql(recipe), str(gpkg), dataset,
+    )  # fmt: skip
+    raster = out_dir / RASTER_FILE
+    for stale in (raster, raster.with_suffix(".hdr")):
+        if stale.exists():
+            stale.unlink()
+    xmin, ymin, xmax, ymax = (stage1.mm_text(v) for v in canvas.extent_mm())
+    # Same canvas and the same rule (pixel centre inside the polygon) as the lakes of water.u8.
+    runner.run(
+        "gdal_rasterize", "-of", "ENVI", "-ot", "Byte", "-init", "0", "-a", "fix", "-l", "drains",
+        "-a_srs", proj, "-te", xmin, ymin, xmax, ymax, "-ts", str(canvas.width), str(canvas.height),
+        str(gpkg), str(raster),
+    )  # fmt: skip
+    codes = raster.read_bytes()
+    water = (out_dir / "water.u8").read_bytes()
+    if len(codes) != canvas.width * canvas.height or len(water) != len(codes):
+        raise FixesError("the raster or water.u8 does not match the canvas")
+    counts = [0] * 256
+    for c, wcode in zip(codes, water):
+        if c and wcode == stage1.WATER_LAKE:
+            counts[c] += 1
+    pixels: dict[str, object] = {}
+    for fid, code in drain_codes(recipe).items():
+        pixels[fid] = counts[code]
+    floods = [f for f in recipe["fixes"] if f["kind"] == "flood"]
+    projected = stage1.transform_lonlat(tools, spec, [tuple(f["at"]) for f in floods]) if floods else []
+    for f, (x_m, y_m) in zip(floods, projected):
+        px = history.pixel_of(x_m, y_m, canvas)
+        if px is None or water[px[1] * canvas.width + px[0]] == stage1.WATER_LAND:
+            raise FixesError(f"flood '{f['id']}': {f['at']} is not on water of this projection")
+        pixels[f["id"]] = px
+    provenance = {
+        "recipe": RECIPE_PATH.relative_to(REPO_ROOT).as_posix() if Path(args.recipe).resolve() == RECIPE_PATH else "custom",
+        "recipe_sha256": fetch.sha256_file(Path(args.recipe))[0],
+        "source": stage1.NE_SOURCE,
+        "files": [{"path": p, "sha256": sha} for p, sha, _ in ne.files if p.rsplit("/", 1)[-1].startswith(LAKES_STEM)],
+        "tools": tools.versions(),
+    }
+    desc = descriptor(recipe, spec.id, canvas, fetch.sha256_file(raster)[0], pixels, provenance)  # type: ignore[arg-type]
+    (out_dir / FIXES_FILE).write_text(json.dumps(desc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"wrote {raster} and {out_dir / FIXES_FILE}")
+    for f in recipe["fixes"]:
+        if f["kind"] == "drain":
+            n = pixels[f["id"]]
+            print(f"  drain  {f['id']:20} {n:>8} px" + ("  (outside the canvas or not a lake here)" if n == 0 else ""))
+        elif f["kind"] == "flood":
+            print(f"  flood  {f['id']:20} from pixel {pixels[f['id']]} to {f['level_m']} m")
+        else:
+            print(f"  drop   {f['id']:20} {', '.join(f['river_keys'])}")
+    return 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    try:
+        data = json.loads(Path(args.recipe).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"error: cannot read {args.recipe}: {exc}")
+        return 1
+    errors = check_recipe(data)
+    for e in errors:
+        print("error: " + e)
+    if not errors:
+        print(f"{Path(args.recipe).name}: OK")
+    return 1 if errors else 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--recipe", default=str(RECIPE_PATH))
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("check", help="validate the recipe")
+    b = sub.add_parser("build", help="rasterize the drains and place the flood points")
+    b.add_argument("--work", required=True, help="stage-1 output directory of one projection")
+    b.add_argument("--cache", default=None)
+    b.add_argument("--manifest", default=str(geo_manifest.DEFAULT_MANIFEST))
+    b.add_argument("--allow-unverified", action="store_true")
+    b.add_argument("--gdal-bin", default=None)
+    b.add_argument("--allow-other-gdal", action="store_true")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        if args.command == "check":
+            return cmd_check(args)
+        return build(args)
+    except (FixesError, history.HistoryError, stage1.Stage1Error) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

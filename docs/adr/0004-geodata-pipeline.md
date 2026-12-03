@@ -142,6 +142,8 @@ Copernicus DEM / Natural Earth / HydroRIVERS / исторические данн
 
 Каждая корректировка записывается с обоснованием и источником. Конкретные объекты и значения — `[проверить]` по источникам до использования.
 
+Физические поправки реализованы в Geo-6 (#82): рецепт `data/history/1703/physical_fixes.json` (водохранилища XX века по полигонам Natural Earth, уровни Каспия и Арала, каналы XX века), инструмент `tools/geo/physical_fixes.py` и применение в `mapgen --import --physical-fixes` — [geodata-pipeline.md](../dev/geodata-pipeline.md) §12.
+
 Политические поправки на дату старта (Азов 1700, Шлиссельбург 1702 — ошибки OpenHistoricalMap) хранятся в `data/history/1703/corrections.geojson` с источником и достоверностью и прожигаются в зоны 1703 года ([history-1703.md](../dev/history-1703.md) §6, Geo-7).
 
 ## 7. Лицензии и происхождение
