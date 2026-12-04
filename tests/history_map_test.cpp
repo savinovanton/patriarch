@@ -57,7 +57,7 @@ content::ZoneRecipe test_recipe() {
 
 }  // namespace
 
-TEST_CASE("zone recipe: zones with polity, colour and seed prefix; malformed recipes are errors") {
+TEST_CASE("zone recipe: zones with polity, colour and seed prefix, malformed recipes are errors") {
     const content::ZoneRecipe recipe = test_recipe();
     REQUIRE(recipe.zones.size() == 4);
     CHECK(recipe.zones[0].key == "sweden");
@@ -78,7 +78,7 @@ TEST_CASE("zone recipe: zones with polity, colour and seed prefix; malformed rec
             .has_value());
 }
 
-TEST_CASE("polity layer: province keys name their zone; only the playable polity is interactive") {
+TEST_CASE("polity layer: province keys name their zone, only the playable polity is interactive") {
     const content::HistoryAtlas atlas = test_atlas();
     const content::ZoneRecipe recipe = test_recipe();
     // Province ids 1..8, as in PTBL.

@@ -302,7 +302,7 @@ TEST_CASE("tooltip state: hovering a sibling term replaces the nested level") {
     CHECK(s.levels()[0].path == "other");
 }
 
-TEST_CASE("tooltip state: pinning keeps tooltips while the cursor wanders; unpinning releases them") {
+TEST_CASE("tooltip state: pinning keeps tooltips while the cursor wanders, unpinning releases them") {
     TooltipState s;
     run(s, hover("k", -1), 0.5f);
     run(s, hover("k/0", 0), 0.3f);

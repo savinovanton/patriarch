@@ -570,7 +570,7 @@ TEST_CASE("riot: a success takes a share of the income from the owner, lowers co
     require_valid(world);  // the books still balance: E-M1 and the pairs of E-M3
 }
 
-TEST_CASE("riot: no chance, no riot; the draw is made all the same") {
+TEST_CASE("riot: no chance, no riot, the draw is made all the same") {
     EconomyRules r = rules();
     r.unrest.riot_chance_min_permille = 0;
     r.unrest.riot_chance_max_permille = 0;
@@ -694,7 +694,7 @@ TEST_CASE("unrest: raising the rate raises the unrest, lowering it brings it bac
     require_valid(sim.world());
 }
 
-TEST_CASE("unrest: fifty years under the usual policies stay calm; under heavy ones follow the policy, never "
+TEST_CASE("unrest: fifty years under the usual policies stay calm, under heavy ones follow the policy, never "
           "stick") {
     struct Scenario {
         std::uint8_t tax;

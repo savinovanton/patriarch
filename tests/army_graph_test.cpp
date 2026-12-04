@@ -248,7 +248,7 @@ TEST_CASE("army path: a 400-province grid gives the cheapest path") {
     CHECK(sim::army::find_path(uniform, 0, 399).value().steps() == 38);
 }
 
-TEST_CASE("army path: passage closes nodes; the goal itself and a full wall are reported") {
+TEST_CASE("army path: passage closes nodes, the goal itself and a full wall are reported") {
     const ProvinceGraph g = grid(5, 5);
     const auto net = network(g);
     std::vector<std::uint8_t> allowed(25, 1);

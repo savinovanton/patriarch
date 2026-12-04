@@ -209,7 +209,7 @@ struct Run {
 
 }  // namespace
 
-TEST_CASE("event state: every operation has a Russian template; the codes of section 8.3") {
+TEST_CASE("event state: every operation has a Russian template, the codes of section 8.3") {
     pat::data::MemorySource source("tooltips");
     const char* file = "loc/ru/events/tooltip_effects_state.pd";
     source.add(file, pat::court_fixture::shipped_text(file));
@@ -257,7 +257,7 @@ TEST_CASE("event state: saved scopes travel by name") {
     CHECK(saved_name_key("auditor") != 0);
 }
 
-TEST_CASE("event state: EVT-A3, a flag and a timer start the follow-up; a death removes both") {
+TEST_CASE("event state: EVT-A3, a flag and a timer start the follow-up, a death removes both") {
     const auto days_after_audit = 40;
     Setup s;
     const CharacterId who = s.a[1];
@@ -363,7 +363,7 @@ TEST_CASE("event state: an immediate start on a scope of the wrong kind is recor
     CHECK(it->detail == kAbortScopeMismatch);
 }
 
-TEST_CASE("event state: on_game_start sets global flags and variables; modifiers expire and are pruned") {
+TEST_CASE("event state: on_game_start sets global flags and variables, modifiers expire and are pruned") {
     Setup s;
     const CharacterId marked = s.a[0];
     const CharacterId other = s.b[0];

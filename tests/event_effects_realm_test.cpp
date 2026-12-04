@@ -355,7 +355,7 @@ TEST_CASE("realm effects: the table of section 8.3 is registered with stable cod
     CHECK(out.empty());
 }
 
-TEST_CASE("realm effects: every entry has a Russian template; golden strings") {
+TEST_CASE("realm effects: every entry has a Russian template, golden strings") {
     pat::data::MemorySource source("tooltips");
     const char* file = "loc/ru/events/tooltip_effects_realm.pd";
     source.add(file, pat::court_fixture::shipped_text(file));
@@ -602,7 +602,7 @@ TEST_CASE("realm effects: if / else_if / else, every_ and ordered_ apply what Pr
           s.provinces[1]);
 }
 
-TEST_CASE("realm effects: hidden_effect is applied but not shown; random forms apply what Preview offers") {
+TEST_CASE("realm effects: hidden_effect is applied but not shown, random forms apply what Preview offers") {
     const Scenario s;
     const Translated hidden = run_case(s, "flow_hidden");
     REQUIRE(hidden.run.size() == 2);
@@ -675,7 +675,7 @@ TEST_CASE("realm effects: wrong scopes and arguments are reported, not issued") 
 }
 
 TEST_CASE(
-    "realm effects: what a house lacks for the payments of an option; a refused payment stops nothing") {
+    "realm effects: what a house lacks for the payments of an option, a refused payment stops nothing") {
     Scenario s;
     const auto money = [&](Kopecks kop, LedgerCode ledger) {
         return Command{DynastyId(), cmd::PostEventMoney{s.house_a, kop, ledger}};

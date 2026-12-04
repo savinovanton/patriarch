@@ -92,7 +92,7 @@ TEST_CASE("autosave: nothing before the interval, a save after it") {
     CHECK(kind_of(file) == sim::SaveKind::Auto);
 }
 
-TEST_CASE("autosave: interval 0 never saves; switching it on later takes effect") {
+TEST_CASE("autosave: interval 0 never saves, switching it on later takes effect") {
     Fixture f("autosave_off");
     AutosaveScheduler scheduler(*f.service, f.dir.path(), AutosaveSettings{0, true});
     scheduler.start(0, f.context().mark);

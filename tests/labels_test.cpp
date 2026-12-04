@@ -482,7 +482,7 @@ TEST_CASE(
     CHECK(count_provinces(with_selection) == 1);
 }
 
-TEST_CASE("layout_labels: labels behind the camera or off screen are culled; overlaps prefer regions") {
+TEST_CASE("layout_labels: labels behind the camera or off screen are culled, overlaps prefer regions") {
     const SdfAtlas atlas = make_block_atlas();
     CameraLimits lim;
     lim.map_width = 1000;

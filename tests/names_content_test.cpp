@@ -356,7 +356,7 @@ TEST_CASE("names content: the minimal corpus builds the expected pools") {
     CHECK(result.value().content_hash != 0);
 }
 
-TEST_CASE("names content: loading twice gives identical pools and hash; a changed value changes the hash") {
+TEST_CASE("names content: loading twice gives identical pools and hash, a changed value changes the hash") {
     const NamesContentResult a = load(minimal_files());
     const NamesContentResult b = load(minimal_files());
     REQUIRE(a.has_value());
