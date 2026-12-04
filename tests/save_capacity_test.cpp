@@ -109,7 +109,7 @@ TEST_CASE("command tag: non-canonical, empty, truncated and too large spellings 
     CHECK(tag == 16383);
 }
 
-TEST_CASE("command: tags of existing commands keep their one-byte wire form; bad tags fail cleanly") {
+TEST_CASE("command: tags of existing commands keep their one-byte wire form, bad tags fail cleanly") {
     const std::vector<Command> commands = {
         Command{DynastyId(1), cmd::SetProvinceOwner{ProvinceId(5), DynastyId(2)}},
         Command{DynastyId(), cmd::AdjustHonor{DynastyId(4), -250}},

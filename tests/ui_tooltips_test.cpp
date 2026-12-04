@@ -284,7 +284,7 @@ TEST_CASE("tooltips: hovering an element opens a tooltip built from data, inside
     CHECK(f.in_level(0, "tip-sum-label")->GetInnerRML().find("Списать") != std::string::npos);
 }
 
-TEST_CASE("tooltips: keyboard focus opens the tooltip of the focused element, below it; Esc closes") {
+TEST_CASE("tooltips: keyboard focus opens the tooltip of the focused element, below it, Esc closes") {
     if (!fonts_ok()) {
         return;
     }
@@ -323,7 +323,7 @@ TEST_CASE("tooltips: keyboard focus opens the tooltip of the focused element, be
     CHECK(f.tooltips->open_levels() == 0);
 }
 
-TEST_CASE("tooltips: a click on the tooltip pins it and shows the close button; the button closes it") {
+TEST_CASE("tooltips: a click on the tooltip pins it and shows the close button, the button closes it") {
     if (!fonts_ok()) {
         return;
     }

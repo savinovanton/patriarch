@@ -706,7 +706,7 @@ TEST_CASE("commands 36 and 37: tags, names, the log round-trips, the old tags st
     CHECK(back.value().serialize() == bytes);
 }
 
-TEST_CASE("a replay (PRP1) with construction commands is read back and reproduces the hashes; "
+TEST_CASE("a replay (PRP1) with construction commands is read back and reproduces the hashes, "
           "a replay made before them still reads") {
     const auto record = [](Replay* out, bool with_construction) {
         Simulation sim = economy_sim(make_world(4, 3));

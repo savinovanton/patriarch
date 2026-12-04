@@ -65,7 +65,7 @@ bool in_sea(const PhysicalLayer& l, const RiverPoint& p) {
 
 }  // namespace
 
-TEST_CASE("parse_pgl: lines, keys and points; malformed files are rejected") {
+TEST_CASE("parse_pgl: lines, keys and points, malformed files are rejected") {
     const std::string text = "PGL1 river 32 16 16 2\n" + line(1, 3, {{1, 1}, {4, 2}}, "volga") +
                              line(2, 9, {{5, 5}, {6, 6}, {7, 7}}, "-");
     auto parsed = parse_pgl(text);

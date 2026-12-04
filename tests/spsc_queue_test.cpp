@@ -15,7 +15,7 @@ TEST_CASE("spsc: capacity is rounded up to a power of two") {
     CHECK(SpscQueue<int>(1000).capacity() == 1024);
 }
 
-TEST_CASE("spsc: push and pop preserve order; full and empty are reported") {
+TEST_CASE("spsc: push and pop preserve order, full and empty are reported") {
     SpscQueue<int> q(4);
     int out = -1;
     CHECK_FALSE(q.try_pop(out));

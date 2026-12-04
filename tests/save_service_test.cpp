@@ -132,7 +132,7 @@ TEST_CASE("save service: two requests in a row merge into one save") {
     CHECK_FALSE(service.busy());
 }
 
-TEST_CASE("save service: one save at a time; an autosave never waits, a manual save does") {
+TEST_CASE("save service: one save at a time, an autosave never waits, a manual save does") {
     pat::test::TempDir dir("savesvc_one");
     sim::Simulation sim = make_sim();
     sim.run_days(5);

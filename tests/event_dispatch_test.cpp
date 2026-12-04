@@ -239,7 +239,7 @@ TEST_CASE("event dispatch: the index lists events by priority and key, per scope
     CHECK(index.rank_of(at("a.low")) == 3);
 }
 
-TEST_CASE("event dispatch: a simulation without the system is untouched; the system only adds its cursors") {
+TEST_CASE("event dispatch: a simulation without the system is untouched, the system only adds its cursors") {
     auto a = make_setup(Date::from_ymd(1703, 1, 31));
     auto b = make_setup(Date::from_ymd(1703, 1, 31));
     Simulation plain = make_sim(std::move(a.world));

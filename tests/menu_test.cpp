@@ -589,7 +589,7 @@ TEST_CASE("menu: selecting the manual save changes the summary (board 'выбр�
     CHECK(text_of(f.el("save-values")->GetChild(1)) == "Автосохранение");
 }
 
-TEST_CASE("menu: loading a save calls the callback; a save of a newer version opens the dialog") {
+TEST_CASE("menu: loading a save calls the callback, a save of a newer version opens the dialog") {
     if (!fonts_ok()) {
         return;
     }
@@ -704,7 +704,7 @@ TEST_CASE("menu: the overview page lists the eight cards of its board and opens 
     CHECK(f.menu->snapshot().saves.empty());  // the previews never touched the real data
 }
 
-TEST_CASE("menu: closing hides the document; the menu fits the window at 1280x720 and 21:9") {
+TEST_CASE("menu: closing hides the document, the menu fits the window at 1280x720 and 21:9") {
     if (!fonts_ok()) {
         return;
     }
@@ -833,7 +833,7 @@ TEST_CASE("menu: 'Новая игра' sits where board 03 puts it") {
 }
 
 TEST_CASE(
-    "menu: choosing a house changes the summary; arrows move the choice, the last card opens the form") {
+    "menu: choosing a house changes the summary, arrows move the choice, the last card opens the form") {
     if (!fonts_ok()) {
         return;
     }
@@ -869,7 +869,7 @@ TEST_CASE(
     CHECK(f.menu->depth() == 2);
 }
 
-TEST_CASE("menu: 'Свой род' sits where board 04 puts it; the founder is edited live") {
+TEST_CASE("menu: 'Свой род' sits where board 04 puts it, the founder is edited live") {
     if (!fonts_ok()) {
         return;
     }
