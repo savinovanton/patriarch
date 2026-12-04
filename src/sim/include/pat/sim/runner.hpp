@@ -64,6 +64,9 @@ public:
     /// Queues a command for the next tick boundary. Returns false if the command queue is full.
     [[nodiscard]] bool submit(const Command& command) { return simulation_.submit(command); }
 
+    /// Requests the latest validated event set at the next safe boundary, also while paused.
+    [[nodiscard]] bool request_event_reload(std::shared_ptr<const events::EventSet> set);
+
     /// The most recently published state; never null. Cheap to call every frame.
     [[nodiscard]] std::shared_ptr<const World> latest_snapshot() const { return snapshot_.load(); }
     /// Latest detached telemetry summary, or null when disabled. Safe for overlay readers.
@@ -85,12 +88,14 @@ public:
 private:
     void run();
     bool take_step() noexcept;
+    void reload_pending_events();
     void tick_once();
-    void publish(bool force);
+    void publish(bool force, bool world_changed = false);
     void wait_for_change(Clock::time_point deadline, bool has_deadline, std::uint64_t seen_generation);
 
     Simulation simulation_;
     RunnerConfig config_;
+    const bool dev_events_;
 
     std::thread thread_;
     std::atomic<bool> stop_requested_{false};
@@ -100,6 +105,7 @@ private:
     std::atomic<std::uint64_t> generation_{0};  // bumped by every control change to wake the thread
 
     mutable std::mutex mutex_;
+    std::shared_ptr<const events::EventSet> pending_event_set_;  // guarded by mutex_
     std::condition_variable wake_;
     mutable std::condition_variable progress_;
 

@@ -442,6 +442,20 @@ TEST_CASE("player queue: EVT-A5, a choice applies once; a stale or foreign choic
     CHECK(r.sim.world().event_state().history.back().option == 0);
 }
 
+TEST_CASE("player queue: developer FireEvent opens a modal for the GameSetup player") {
+    Setup setup;
+    const CharacterId character = setup.a.front();
+    Run run(std::move(setup.world));
+    run.sim.set_developer_mode(true);
+    REQUIRE(run.answer(Command{kDeveloperActor, cmd::FireEvent{event_key("q.ask"), ch(character), true}}) ==
+            Rejection::None);
+    const auto queue = instances_of(run.sim.world(), "q.ask");
+    REQUIRE(queue.size() == 1);
+    CHECK(queue.front().recipient == kPlayer);
+    CHECK(queue.front().scope == ch(character));
+    CHECK(queue.front().state == InstanceState::Pending);
+}
+
 TEST_CASE("player queue: the option is checked again when the choice is resolved") {
     Setup s;
     const CharacterId who = s.a[2];  // slot day 3

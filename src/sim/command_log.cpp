@@ -363,6 +363,26 @@ struct Writer {
     }
     void operator()(const cmd::DeferEvent& c) const { out.u32(c.instance); }
     void operator()(const cmd::AcknowledgeJournal& c) const { out.u32(c.up_to_seq); }
+    void write_scope(events::Scope scope) const {
+        out.u8(static_cast<std::uint8_t>(scope.kind));
+        out.u32(scope.id);
+    }
+    void operator()(const cmd::FireEvent& c) const {
+        out.u64(c.key);
+        write_scope(c.scope);
+        out.u8(c.force ? 1 : 0);
+    }
+    void operator()(const cmd::SetEventFlag& c) const {
+        write_scope(c.scope);
+        out.u64(c.key);
+        out.i32(c.days);
+    }
+    void operator()(const cmd::SetEventVariable& c) const {
+        write_scope(c.scope);
+        out.u64(c.key);
+        out.i64(c.value.raw());
+    }
+    void operator()(const cmd::EventSetReloaded& c) const { out.u64(c.events_hash); }
     void operator()(const cmd::SetEventSettings& c) const {
         // docs/dev/event-engine.md section 8.4: exactly `player_count` houses follow
         out.u16(c.frequency_permille);
@@ -373,6 +393,11 @@ struct Writer {
         }
     }
 };
+
+events::Scope read_event_scope(core::ByteReader& in) {
+    const auto kind = static_cast<events::ScopeKind>(in.u8());
+    return events::Scope::make(kind, in.u32());
+}
 
 // Reads the layout written by write_init; false for a value the type cannot hold.
 bool read_init(core::ByteReader& in, CharacterInit& i) {
@@ -963,6 +988,26 @@ bool read_command(core::ByteReader& in, Command& out) {
             break;
         case CommandType::AcknowledgeJournal:
             out.payload = cmd::AcknowledgeJournal{in.u32()};
+            break;
+        case CommandType::FireEvent: {
+            const auto key = in.u64();
+            const auto scope = read_event_scope(in);
+            const auto force = in.u8();
+            if (force > 1) {
+                return false;
+            }
+            out.payload = cmd::FireEvent{key, scope, force != 0};
+            break;
+        }
+        case CommandType::SetEventFlag:
+            out.payload = cmd::SetEventFlag{read_event_scope(in), in.u64(), in.i32()};
+            break;
+        case CommandType::SetEventVariable:
+            out.payload =
+                cmd::SetEventVariable{read_event_scope(in), in.u64(), core::Fixed64::from_raw(in.i64())};
+            break;
+        case CommandType::EventSetReloaded:
+            out.payload = cmd::EventSetReloaded{in.u64()};
             break;
         case CommandType::SetEventSettings: {
             cmd::SetEventSettings c;

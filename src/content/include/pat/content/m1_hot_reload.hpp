@@ -12,18 +12,23 @@
 
 namespace pat::content {
 
+/// Compile and check event text keys against the same captured definition snapshot.
+[[nodiscard]] core::Result<std::shared_ptr<const sim::events::EventSet>>
+build_dev_event_set(const M1Definitions& definitions);
+
 /// Dev-only refresh of definitions and localisation. The source and the validated map must outlive
 /// this object. Poll and register subscribers on the presentation thread.
 class M1HotReload {
 public:
     using Snapshot = std::shared_ptr<const M1Definitions>;
-    using Subscriber = std::function<void(Snapshot)>;
+    using Subscriber = std::function<void(Snapshot, const data::ContentSource&)>;
 
     M1HotReload(const data::ContentSource& source, const mapdata::MapData& map)
         : source_(source), map_(map) {}
 
     /// Register before polling. Callbacks run synchronously after publication and must not re-enter
-    /// subscribe() or poll(). A callback may retain its immutable snapshot.
+    /// subscribe() or poll(). A callback may retain its immutable snapshot; the source of the
+    /// validated bytes is available for the duration of the callback.
     void subscribe(Subscriber subscriber);
 
     /// True when a new valid snapshot is published, false when the files are unchanged and valid.

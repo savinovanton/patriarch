@@ -41,10 +41,8 @@ std::shared_ptr<events::Dispatcher> install_event_systems(Simulation& simulation
                                                           std::shared_ptr<const events::EventSet> set,
                                                           events::Catalog catalog,
                                                           events::DispatchConfig config) {
-    // DeferEvent and SetEventSettings read the settings of the set (the aliasing pointer keeps it alive)
-    simulation.set_event_settings(std::shared_ptr<const events::EventSettings>(set, &set->settings));
-    auto dispatcher =
-        std::make_shared<events::Dispatcher>(std::move(set), std::move(catalog), std::move(config));
+    auto dispatcher = std::make_shared<events::Dispatcher>(set, std::move(catalog), std::move(config));
+    simulation.set_event_dispatcher(std::move(set), dispatcher);
     dispatcher->rebaseline(simulation.world());
     simulation.add_system(make_events_dispatch_system(dispatcher));
     return dispatcher;

@@ -169,14 +169,19 @@ std::span<const std::uint32_t> DispatchIndex::pulse(ScopeKind kind, PulseKind pu
 // ---- dispatcher -----------------------------------------------------------------------------------------
 
 Dispatcher::Dispatcher(std::shared_ptr<const EventSet> set, Catalog catalog, DispatchConfig config)
-    : set_(std::move(set)), catalog_(std::move(catalog)), config_(std::move(config)) {
-    PAT_ASSERT(set_ != nullptr, "Dispatcher without a set of events");
-    index_ = DispatchIndex(*set_, catalog_);
+    : catalog_(std::move(catalog)), config_(std::move(config)) {
     for (const OnActionEntry& entry : catalog_.on_actions()) {
         if (entry.code < kActionCodes) {
             actions_[entry.code] = &entry;
         }
     }
+    replace_set(std::move(set));
+}
+
+void Dispatcher::replace_set(std::shared_ptr<const EventSet> set) {
+    PAT_ASSERT(set != nullptr, "Dispatcher without a set of events");
+    set_ = std::move(set);
+    index_ = DispatchIndex(*set_, catalog_);
     multi_.assign(set_->events.size(), 0);
     for (std::size_t i = 0; i < set_->events.size(); ++i) {
         multi_[i] = set_->events[i].on.size() > 1 ? 1 : 0;
@@ -197,6 +202,7 @@ void Dispatcher::run(World& world,
     resolve_chosen(world);
     fire_timers(world);
     collect_occurrences(world, applied, office_changes, servant_changes);
+    fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
     fire(world);
@@ -951,6 +957,47 @@ void Dispatcher::launch_now(World& world, const EventDef& def, Launch launch) {
 void Dispatcher::launch_with_chains(World& world, const EventDef& def, const Launch& launch) {
     launch_now(world, def, launch);
     drain_chains(world);
+}
+
+void Dispatcher::fire_requested(World& world, std::span<const LoggedCommand> applied) {
+    // Copy before launching: resolving an event must not keep references into the command log.
+    std::vector<cmd::FireEvent> requests;
+    for (const LoggedCommand& entry : applied) {
+        if (entry.accepted()) {
+            if (const auto* request = std::get_if<cmd::FireEvent>(&entry.command.payload)) {
+                requests.push_back(*request);
+            }
+        }
+    }
+    for (const cmd::FireEvent& request : requests) {
+        const EventDef* def = set_->find(request.key);
+        if (def == nullptr) {
+            continue;
+        }
+        if (request.scope.kind != def->scope || !scope_usable(world, request.scope, def->survives_death)) {
+            ++stats_.scope_rejected;
+            continue;
+        }
+        if (!request.force) {
+            if (paused(world, *def, request.scope)) {
+                ++stats_.cooldown_rejected;
+                continue;
+            }
+            if (!in_window(*def, world.today(), world.event_state().meta.anchors_enabled != 0)) {
+                ++stats_.window_rejected;
+                continue;
+            }
+            if (!trigger_passes(world, *def, request.scope, {})) {
+                ++stats_.trigger_rejected;
+                continue;
+            }
+        }
+        Launch launch;
+        launch.key = def->key;
+        launch.event = static_cast<std::uint32_t>(def - set_->events.data());
+        launch.scope = request.scope;
+        launch_with_chains(world, *def, launch);
+    }
 }
 
 void Dispatcher::drain_chains(World& world) {

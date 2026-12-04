@@ -321,6 +321,9 @@ public:
     /// world was loaded or replaced (the commands of the next tick are not applied yet).
     void rebaseline(const World& world);
 
+    /// Rebuilds the content indices between ticks. The caller reconciles World state with the new set.
+    void replace_set(std::shared_ptr<const EventSet> set);
+
     /// One whole pass over the tick that has just finished its commands: `applied` are the commands the tick
     /// processed (CommandLog entries of this tick).
     void run(World& world,
@@ -401,6 +404,8 @@ private:
 
     /// launch_now() and then the immediate starts it caused, breadth first.
     void launch_with_chains(World& world, const EventDef& def, const Launch& launch);
+    /// Accepted FireEvent commands of this tick, through the ordinary launch and presentation paths.
+    void fire_requested(World& world, std::span<const LoggedCommand> applied);
     void launch_now(World& world, const EventDef& def, Launch launch);
     void start_chain(World& world, const PendingChain& pending);
     void drain_chains(World& world);
