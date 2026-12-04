@@ -815,18 +815,18 @@ name_form "ru.name.patronymic.pavel.daughter" {
 }
 
 name_form "ru.name.patronymic.kozma.son" {
-    gen = "Кузьмича"
-    dat = "Кузьмичу"
-    acc = "Кузьмича"
-    ins = "Кузьмичом"
-    prep = "Кузьмиче"
+    gen = "Козьмича"
+    dat = "Козьмичу"
+    acc = "Козьмича"
+    ins = "Козьмичом"
+    prep = "Козьмиче"
 }
 name_form "ru.name.patronymic.kozma.daughter" {
-    gen = "Кузьминичны"
-    dat = "Кузьминичне"
-    acc = "Кузьминичну"
-    ins = "Кузьминичной"
-    prep = "Кузьминичне"
+    gen = "Козьминичны"
+    dat = "Козьминичне"
+    acc = "Козьминичну"
+    ins = "Козьминичной"
+    prep = "Козьминичне"
 }
 
 name_form "ru.name.patronymic.larion.son" {
