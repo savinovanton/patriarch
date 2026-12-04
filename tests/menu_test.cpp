@@ -10,6 +10,7 @@
 
 #include "ui_loc_fixture.hpp"
 
+// Keep TEST_CASE names ASCII: Windows CTest discovery can misdecode UTF-8 test names.
 TEST_CASE("menu navigator: back closes the dialog, then the screen, then asks to exit") {
     using namespace pat::ui;
     MenuNavigator nav(MenuScreen::Main);
@@ -427,7 +428,7 @@ TEST_CASE("menu: hovering an entry highlights it and moves the focus") {
     CHECK_FALSE(f.el("mi-continue")->IsClassSet("selected"));
 }
 
-TEST_CASE("menu: the exit dialog opens from the entry and from Esc, and Esc or 'Остаться' closes it") {
+TEST_CASE("menu: the exit dialog opens from the entry and from Esc, and Esc or 'Stay' closes it") {
     if (!fonts_ok()) {
         return;
     }
@@ -488,7 +489,7 @@ TEST_CASE("menu: a dialog traps Tab and the screen behind takes no clicks") {
     CHECK(f.menu->dialog() == MenuDialog::Exit);
 }
 
-TEST_CASE("menu: 'Об игре' sits where its board puts it, and Esc or the button goes back") {
+TEST_CASE("menu: 'About' sits where its board puts it, and Esc or the button goes back") {
     if (!fonts_ok()) {
         return;
     }
@@ -531,7 +532,7 @@ TEST_CASE("menu: 'Об игре' sits where its board puts it, and Esc or the bu
     }
 }
 
-TEST_CASE("menu: 'Загрузка' sits where board 07 puts it") {
+TEST_CASE("menu: 'Load Game' sits where board 07 puts it") {
     if (!fonts_ok()) {
         return;
     }
@@ -568,7 +569,7 @@ TEST_CASE("menu: 'Загрузка' sits where board 07 puts it") {
     CHECK(f.el("save-2")->IsClassSet("bad"));
 }
 
-TEST_CASE("menu: selecting the manual save changes the summary (board 'выбрано ручное сохранение')") {
+TEST_CASE("menu: selecting the manual save changes the summary (board 'manual save selected')") {
     if (!fonts_ok()) {
         return;
     }
@@ -782,7 +783,7 @@ struct FlowBoards {
 
 }  // namespace
 
-TEST_CASE("menu: 'Новая игра' sits where board 03 puts it") {
+TEST_CASE("menu: 'New Game' sits where board 03 puts it") {
     if (!fonts_ok()) {
         return;
     }
@@ -869,7 +870,7 @@ TEST_CASE(
     CHECK(f.menu->depth() == 2);
 }
 
-TEST_CASE("menu: 'Свой род' sits where board 04 puts it, the founder is edited live") {
+TEST_CASE("menu: 'Custom House' sits where board 04 puts it, the founder is edited live") {
     if (!fonts_ok()) {
         return;
     }
@@ -926,7 +927,7 @@ TEST_CASE("menu: 'Свой род' sits where board 04 puts it, the founder is e
     CHECK(f.menu->current_start().custom_house.faith == 1);
 }
 
-TEST_CASE("menu: the own house needs a surname, a name of the house and a name before 'Далее'") {
+TEST_CASE("menu: the own house needs a surname, a name of the house and a name before 'Next'") {
     if (!fonts_ok()) {
         return;
     }
@@ -952,7 +953,7 @@ TEST_CASE("menu: the own house needs a surname, a name of the house and a name b
     CHECK(f.menu->current_start().custom);
 }
 
-TEST_CASE("menu: 'Цель партии' sits where board 05 puts it") {
+TEST_CASE("menu: 'Campaign Goal' sits where board 05 puts it") {
     if (!fonts_ok()) {
         return;
     }
@@ -1043,8 +1044,7 @@ TEST_CASE("menu: the goal of the own house shows the founder (board 06)") {
     CHECK(f.menu->depth() == 3);
 }
 
-TEST_CASE("menu: 'Начать историю' calls the callback and shows the preparation of the world (boards "
-          "'Подготовка мира')") {
+TEST_CASE("menu: 'Start Story' calls the callback and shows world preparation") {
     if (!fonts_ok()) {
         return;
     }
@@ -1134,8 +1134,7 @@ TEST_CASE("menu: the preparation can be cancelled and the own house is named on 
     check_text(f.el("wd-house"), text_layer(B::kReadyOwn, "Род Соколиных · 1 января 1703"));
 }
 
-TEST_CASE("menu: loading a save shows the restore of the world (boards 'Восстановление сохранения', "
-          "'Сохранение готово')") {
+TEST_CASE("menu: loading a save shows the restore progress and ready screens") {
     if (!fonts_ok()) {
         return;
     }
@@ -1168,7 +1167,7 @@ TEST_CASE("menu: loading a save shows the restore of the world (boards 'Восс
     CHECK(f.log[1] == "enter");
 }
 
-TEST_CASE("menu: 'Продолжить' loads the newest save and the cancel goes back to the main menu") {
+TEST_CASE("menu: 'Continue' loads the newest save and the cancel goes back to the main menu") {
     if (!fonts_ok()) {
         return;
     }
@@ -1443,7 +1442,7 @@ void mouse_at(Fixture& f, float x, float y) {
 
 }  // namespace
 
-TEST_CASE("menu: 'Настройки' open from the main menu and Esc leaves them") {
+TEST_CASE("menu: 'Settings' open from the main menu and Esc leaves them") {
     if (!fonts_ok()) {
         return;
     }
@@ -1462,7 +1461,7 @@ TEST_CASE("menu: 'Настройки' open from the main menu and Esc leaves the
     CHECK(f.log.empty());
 }
 
-TEST_CASE("menu: the tab 'Изображение' sits where its board puts it") {
+TEST_CASE("menu: the tab 'Display' sits where its board puts it") {
     if (!fonts_ok()) {
         return;
     }
@@ -1488,7 +1487,7 @@ TEST_CASE("menu: the tab 'Изображение' sits where its board puts it")
     CHECK(f.el("cat-0")->IsClassSet("selected"));
 }
 
-TEST_CASE("menu: the tab 'Интерфейс' sits where its board puts it") {
+TEST_CASE("menu: the tab 'Interface' sits where its board puts it") {
     if (!fonts_ok()) {
         return;
     }
@@ -1511,7 +1510,7 @@ TEST_CASE("menu: the tab 'Интерфейс' sits where its board puts it") {
     CHECK_FALSE(f.el("cat-0")->IsClassSet("selected"));
 }
 
-TEST_CASE("menu: the tab 'Звук' sits where its board puts it") {
+TEST_CASE("menu: the tab 'Audio' sits where its board puts it") {
     if (!fonts_ok()) {
         return;
     }
@@ -1535,7 +1534,7 @@ TEST_CASE("menu: the tab 'Звук' sits where its board puts it") {
     CHECK(f.menu->settings().master_volume == 80);
 }
 
-TEST_CASE("menu: the tab 'Управление' sits where its board puts it") {
+TEST_CASE("menu: the tab 'Controls' sits where its board puts it") {
     if (!fonts_ok()) {
         return;
     }
@@ -1551,7 +1550,7 @@ TEST_CASE("menu: the tab 'Управление' sits where its board puts it") {
                        "Управление · Настройте игру под свой экран и привычки");
 }
 
-TEST_CASE("menu: a change shows the red message and the green button, 'Применить' hands the values over") {
+TEST_CASE("menu: a change shows the red message and the green button, 'Apply' hands the values over") {
     if (!fonts_ok()) {
         return;
     }
@@ -1714,8 +1713,7 @@ TEST_CASE("menu: a slider follows the mouse and the arrows") {
     CHECK(f.menu->pending_settings().ambient_volume == 40);
 }
 
-TEST_CASE("menu: Esc or 'Главное меню' with unapplied changes asks, and the answers do what they say (dialog "
-          "'Сохранить изменения?')") {
+TEST_CASE("menu: leaving unapplied settings prompts to save changes") {
     if (!fonts_ok()) {
         return;
     }
@@ -1801,8 +1799,7 @@ TEST_CASE("menu: the dialog names the section when only one tab changed, and say
           "Вы изменили настройки.<br />Применить изменения перед выходом?");
 }
 
-TEST_CASE("menu: 'По умолчанию' asks first and puts back the values of the open tab only (dialog 'Вернуть "
-          "настройки по умолчанию?')") {
+TEST_CASE("menu: reset to defaults asks first and only resets the open tab") {
     if (!fonts_ok()) {
         return;
     }
@@ -1847,7 +1844,7 @@ TEST_CASE("menu: 'По умолчанию' asks first and puts back the values o
     CHECK(f.log.empty());
 }
 
-TEST_CASE("menu: a binding is chosen in the dialog 'Нажмите новую клавишу' (board)") {
+TEST_CASE("menu: a binding is chosen in the dialog 'Press a New Key' (board)") {
     if (!fonts_ok()) {
         return;
     }
