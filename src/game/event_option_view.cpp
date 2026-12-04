@@ -418,7 +418,13 @@ std::optional<ui::EventOptionView> explain_option(const loc::Localizer& loc,
     const auto& option = def.options[index];
     Formatter formatter{loc, env, catalog, set, names, {}};
     ui::EventOptionView view;
-    view.title = loc.format(option.text_key, names.text_args);
+    ev::Vm speaker_vm;
+    const auto speaker = names.entity ? event_speaker(env, catalog, def, instance, speaker_vm) : ev::Scope{};
+    const auto entity_args = event_text_args(def, instance, names.entity, speaker);
+    // UI convenience path; the shared binding builder and fixed-buffer Localizer remain allocation-free.
+    std::vector<Arg> text_args(names.text_args.begin(), names.text_args.end());
+    text_args.insert(text_args.end(), entity_args.begin(), entity_args.end());
+    view.title = loc.format(option.text_key, text_args);
     view.available = preview.available;
     if (!preview.available) {
         if (preview.shortfall > 0) {
@@ -465,7 +471,7 @@ std::optional<ui::EventOptionView> explain_option(const loc::Localizer& loc,
         view.consequences.label = loc.format("tooltip.event.consequences");
     }
     if (!option.detail_key.empty()) {
-        view.detail = loc.format(option.detail_key, names.text_args);
+        view.detail = loc.format(option.detail_key, text_args);
     } else if (formatter.first_money && !preview.effects.has_uncertain_scope()) {
         view.detail = format_money(loc, *formatter.first_money, true);
     }

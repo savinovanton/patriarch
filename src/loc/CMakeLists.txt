@@ -1,6 +1,7 @@
 add_library(patriarch_loc STATIC
     include/pat/loc/localizer.hpp
     include/pat/loc/message.hpp
+    include/pat/loc/name_forms.hpp
     include/pat/loc/plural.hpp
     localizer.cpp
     message.cpp

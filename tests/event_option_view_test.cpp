@@ -1,3 +1,4 @@
+#include "pat/content/names_content.hpp"
 #include "pat/game/event_option_view.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/economy/ledger.hpp"
@@ -320,4 +321,57 @@ TEST_CASE("event option tooltip: the Russian templates cover every registered tr
                 break;
         }
     }
+}
+
+TEST_CASE("event text: bridge reuses authored person keys and binds saved scopes without mutating world") {
+    const pat::data::DirectorySource source(PATRIARCH_DATA_DIR);
+    auto loaded = pat::data::load_content(source, pat::data::content_schemas());
+    REQUIRE(loaded.ok());
+    auto pools = pat::content::build_name_pools(loaded.registry);
+    REQUIRE(pools.has_value());
+    const auto id = [&](std::string_view name) {
+        const auto found = loaded.registry.ids().find(name);
+        REQUIRE(found.has_value());
+        return *found;
+    };
+    World world{kStart, 7};
+    REQUIRE(world.enable_dynasty_mode());
+    const auto house = world.create_dynasty(id("menshikov"));
+    CharacterInit father_init;
+    father_init.dynasty = house;
+    father_init.name = id("petr");
+    father_init.birth_date = Date::from_ymd(1640, 1, 1);
+    const auto father = world.create_character(father_init);
+    CharacterInit child;
+    child.dynasty = house;
+    child.father = father;
+    child.name = id("ivan");
+    child.birth_date = Date::from_ymd(1670, 1, 1);
+    const auto actor = world.create_character(child);
+    child.name = id("anna");
+    child.sex = Sex::Female;
+    const auto sister = world.create_character(child);
+    const auto resolve = [&](ev::Scope scope) {
+        return pat::game::event_entity(world, loaded.registry, pools.value(), scope);
+    };
+    ev::EventDef event;
+    event.saved_names = {"sister"};
+    ev::Instance instance;
+    instance.scope = ev::Scope::make(ev::ScopeKind::Character, actor.value());
+    instance.saved_count = 1;
+    instance.saved[0] = {ev::saved_name_key("sister"),
+                         ev::Scope::make(ev::ScopeKind::Character, sister.value())};
+    const auto before = world.compute_hash().total;
+    const auto args = pat::game::event_text_args(event, instance, resolve, instance.saved[0].scope);
+    // Use real forms through Localizer, the same provider as the event option path.
+    pat::data::MemorySource extra("event texts");
+    extra.add("loc/ru/test.pd", R"(format_version = 1
+bridge = "{actor:case(dat)}; {sister:case(dat)}; {speaker:sex(он|она)}"
+)");
+    const pat::data::ContentSource* roots[]{&source, &extra};
+    auto localized = pat::loc::load_localization(roots);
+    REQUIRE(localized.ok());
+    CHECK(localized.localizer.format("bridge", std::span(args.data(), args.size())) ==
+          "Ивану Петровичу Меншикову; Анне Петровне Меншиковой; она");
+    CHECK(world.compute_hash().total == before);
 }

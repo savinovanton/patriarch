@@ -1,6 +1,6 @@
 #pragma once
 
-#include "pat/loc/localizer.hpp"
+#include "pat/game/event_text.hpp"
 #include "pat/sim/events/option_preview.hpp"
 #include "pat/ui/event_window.hpp"
 
@@ -20,6 +20,7 @@ struct EventOptionNames {
     const data::ContentRegistry* registry = nullptr;  ///< resolves references such as traits and buildings
     std::function<std::string(sim::events::Scope)> scope_name;
     std::span<const loc::Arg> text_args;
+    EventEntityResolver entity;
 };
 
 /// One option for the event window. Nullopt means its visibility condition is false or the option no

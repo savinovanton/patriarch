@@ -297,10 +297,12 @@ public:
         return finish();
     }
 
-    std::optional<ev::Program> scope_value(const data::Value& value) {
+    std::optional<ev::Program> scope_value(const data::Value& value, ScopeKind* kind) {
         const std::optional<PathText> path = path_of_value(value);
         if (path) {
             if (const std::optional<Plan> plan = analyze(*path, kTermScope, "a scope", {})) {
+                if (kind != nullptr)
+                    *kind = plan->end;
                 set_source(value.pos);
                 emit_guarded(*plan, [&] { b_.emit(Op::kPushScope); }, [&] { b_.push_int(0); }, std::nullopt);
             }
@@ -2136,8 +2138,8 @@ std::optional<ev::Program> RulesCompiler::accumulator(const data::Value& value, 
 std::optional<ev::Program> RulesCompiler::effect(const data::Value& block) {
     return impl_->effect(block);
 }
-std::optional<ev::Program> RulesCompiler::scope_value(const data::Value& value) {
-    return impl_->scope_value(value);
+std::optional<ev::Program> RulesCompiler::scope_value(const data::Value& value, ScopeKind* kind) {
+    return impl_->scope_value(value, kind);
 }
 const SavedScopes& RulesCompiler::saved() const noexcept {
     return impl_->saved();

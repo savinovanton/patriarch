@@ -10,6 +10,8 @@ namespace pat::loc {
 
 namespace {
 
+using namespace std::string_view_literals;
+
 constexpr std::string_view kGroupSeparator = "\xC2\xA0";  // U+00A0 NO-BREAK SPACE
 
 bool is_name_start(char c) noexcept {
@@ -26,6 +28,66 @@ const Arg* find_arg(std::span<const Arg> args, std::string_view name) noexcept {
             return &arg;
     }
     return nullptr;
+}
+
+constexpr std::array kNameParts{std::pair{"name"sv, NamePart::First},
+                                std::pair{"full"sv, NamePart::Full},
+                                std::pair{"first"sv, NamePart::First},
+                                std::pair{"patronymic"sv, NamePart::Patronymic},
+                                std::pair{"surname"sv, NamePart::Surname}};
+constexpr std::array kNameCases{
+    NameCase::Nom, NameCase::Gen, NameCase::Dat, NameCase::Acc, NameCase::Ins, NameCase::Prep};
+
+bool append_name(Output& out, const Entity& entity, NamePart part, NameCase form, const NameForms* names) {
+    std::array<std::string_view, 3> keys{};
+    switch (part) {
+        case NamePart::First:
+            keys[0] = entity.first;
+            break;
+        case NamePart::Patronymic:
+            keys[0] = entity.patronymic;
+            break;
+        case NamePart::Surname:
+            keys[0] = entity.surname;
+            break;
+        case NamePart::Name:
+        case NamePart::Full:
+            keys = {entity.name.empty() ? entity.first : entity.name, entity.patronymic, entity.surname};
+            break;
+    }
+
+    std::array<std::string_view, 3> parts{};
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i].empty())
+            continue;
+        const auto text = names == nullptr ? std::nullopt : names->find(keys[i], form);
+        if (!text.has_value()) {
+            if (form == NameCase::Nom && (part == NamePart::Name || part == NamePart::Full) &&
+                !entity.fallback.empty()) {
+                out.append(entity.fallback);
+                return true;
+            }
+            return false;
+        }
+        parts[i] = *text;
+    }
+    bool first = true;
+    for (const std::string_view text : parts) {
+        if (text.empty())
+            continue;
+        if (!first)
+            out.append(" ");
+        out.append(text);
+        first = false;
+    }
+    if (first && part != NamePart::Name && part != NamePart::Full)
+        return false;
+    if (first && (part == NamePart::Name || part == NamePart::Full)) {
+        if (entity.fallback.empty() || form != NameCase::Nom)
+            return false;
+        out.append(entity.fallback);
+    }
+    return true;
 }
 
 }  // namespace
@@ -48,7 +110,8 @@ void Output::append(std::string_view piece) {
             --n;
         truncated_ = true;
     }
-    std::copy_n(piece.data(), n, span_.data() + written_);
+    if (n != 0)
+        std::copy_n(piece.data(), n, span_.data() + written_);
     written_ += n;
 }
 
@@ -163,15 +226,39 @@ core::Result<CompiledMessage, MessageError> CompiledMessage::compile(std::string
             return fail(MessageErrorCode::UnterminatedField, open, "unterminated field: '{' without '}'");
 
         Segment seg;
-        if (text[p] == '}') {
-            seg.kind = Segment::Kind::Param;
-            ++p;
-        } else if (text[p] == ':') {
-            ++p;
-            const std::size_t mod_begin = p;
+        std::string_view selection;
+        if (text[p] == '.') {
+            const std::size_t begin = ++p;
             while (p < n && is_name_char(text[p]))
                 ++p;
+            selection = text.substr(begin, p - begin);
+            if (p >= n)
+                return fail(MessageErrorCode::UnterminatedField, open, "unterminated field: '{' without '}'");
+            if (!(selection == "sex" && text[p] == '(')) {
+                const auto it =
+                    std::ranges::find(kNameParts, selection, [](const auto& item) { return item.first; });
+                if (it == kNameParts.end())
+                    return fail(MessageErrorCode::BadPart, begin, "unknown name part");
+                seg.part = it->second;
+                seg.kind = Segment::Kind::Name;
+            }
+        }
+
+        if (text[p] == '}') {
+            if (seg.kind != Segment::Kind::Name)
+                seg.kind = Segment::Kind::Param;
+            ++p;
+        } else if (text[p] == ':' || selection == "sex") {
+            const bool dot_sex = selection == "sex";
+            const std::size_t mod_begin = dot_sex ? p - selection.size() : ++p;
+            if (!dot_sex) {
+                while (p < n && is_name_char(text[p]))
+                    ++p;
+            }
             const std::string_view modifier = text.substr(mod_begin, p - mod_begin);
+            if (seg.kind == Segment::Kind::Name && modifier != "case")
+                return fail(MessageErrorCode::BadPart, mod_begin, "a name part only accepts 'case'");
+
             if (modifier == "group") {
                 if (p >= n)
                     return fail(
@@ -180,24 +267,47 @@ core::Result<CompiledMessage, MessageError> CompiledMessage::compile(std::string
                     return fail(MessageErrorCode::BadName, p, "'group' takes no arguments; expected '}'");
                 seg.kind = Segment::Kind::Group;
                 ++p;
-            } else if (modifier == "plural") {
+            } else if (modifier == "case") {
                 if (p >= n || text[p] != '(')
+                    return fail(MessageErrorCode::BadCase, p, "'case' needs a case name: {actor:case(dat)}");
+                const std::size_t form_begin = ++p;
+                while (p < n && is_name_char(text[p]))
+                    ++p;
+                const std::string_view form = text.substr(form_begin, p - form_begin);
+                const auto it = std::ranges::find(kNameCases, form, name_case_key);
+                if (it == kNameCases.end() || p >= n || text[p] != ')')
+                    return fail(MessageErrorCode::BadCase,
+                                form_begin,
+                                "expected nom, gen, dat, acc, ins or prep followed by ')'");
+                if (++p >= n)
                     return fail(
-                        MessageErrorCode::BadPlural, p, "'plural' needs its forms: {n:plural(one|few|many)}");
-                ++p;                                                     // '('
-                std::vector<std::pair<std::size_t, std::size_t>> forms;  // (begin, end) offsets in text
+                        MessageErrorCode::UnterminatedField, open, "unterminated field: '{' without '}'");
+                if (text[p] != '}')
+                    return fail(MessageErrorCode::BadCase, p, "expected '}' after the case");
+                ++p;
+                seg.kind = Segment::Kind::Name;
+                seg.form = *it;
+            } else if (modifier == "plural" || modifier == "sex") {
+                const bool sex = modifier == "sex";
+                const auto code = sex ? MessageErrorCode::BadSex : MessageErrorCode::BadPlural;
+                if (p >= n || text[p] != '(')
+                    return fail(code,
+                                p,
+                                sex ? "'sex' needs its forms: {actor:sex(male|female)}"
+                                    : "'plural' needs its forms: {n:plural(one|few|many)}");
+                ++p;
+                std::vector<std::string_view> forms;
                 std::size_t form_begin = p;
                 bool closed = false;
                 while (p < n) {
                     const char f = text[p];
                     if (f == '{' || f == '}')
-                        return fail(
-                            MessageErrorCode::BadPlural, p, "braces are not allowed inside plural forms");
+                        return fail(code, p, "braces are not allowed inside forms");
                     if (f == '|') {
-                        forms.emplace_back(form_begin, p);
+                        forms.push_back(text.substr(form_begin, p - form_begin));
                         form_begin = p + 1;
                     } else if (f == ')') {
-                        forms.emplace_back(form_begin, p);
+                        forms.push_back(text.substr(form_begin, p - form_begin));
                         closed = true;
                         ++p;
                         break;
@@ -205,37 +315,62 @@ core::Result<CompiledMessage, MessageError> CompiledMessage::compile(std::string
                     ++p;
                 }
                 if (!closed)
-                    return fail(MessageErrorCode::BadPlural, open, "unterminated plural forms: missing ')'");
+                    return fail(code, open, "unterminated forms: missing ')'");
                 if (p >= n)
                     return fail(
                         MessageErrorCode::UnterminatedField, open, "unterminated field: '{' without '}'");
                 if (text[p] != '}')
-                    return fail(MessageErrorCode::BadPlural, p, "expected '}' after the plural forms");
-                if (forms.size() != rule.form_count)
+                    return fail(code, p, "expected '}' after the forms");
+                if (!sex && forms.size() != rule.form_count)
                     return fail(MessageErrorCode::WrongFormCount,
                                 mod_begin,
                                 std::format("plural has {} form(s), the language needs {}",
                                             forms.size(),
                                             static_cast<unsigned>(rule.form_count)));
-                ++p;  // '}'
-                seg.kind = Segment::Kind::Plural;
-                seg.form_count = rule.form_count;
+                if (sex) {
+                    if (forms.size() != 2 && forms.size() != 3)
+                        return fail(code, mod_begin, "'sex' needs two or three forms");
+                    constexpr std::array labels{"m:"sv, "f:"sv, "n:"sv};
+                    const auto label_of = [&labels](std::string_view branch) -> std::size_t {
+                        for (std::size_t index = 0; index < labels.size(); ++index)
+                            if (branch.starts_with(labels[index]))
+                                return index;
+                        return labels.size();
+                    };
+                    std::array<std::optional<std::string_view>, labels.size()> ordered;
+                    if (std::ranges::any_of(forms,
+                                            [&](auto branch) { return label_of(branch) != labels.size(); })) {
+                        for (const auto branch : forms) {
+                            const auto index = label_of(branch);
+                            if (index >= forms.size() || ordered[index].has_value())
+                                return fail(code,
+                                            mod_begin,
+                                            "named forms require m:, f:, and optionally n:, once each");
+                            ordered[index] = branch.substr(labels[index].size());
+                        }
+                        for (std::size_t index = 0; index < forms.size(); ++index)
+                            forms[index] = *ordered[index];
+                    }
+                }
+                ++p;
+                seg.kind = sex ? Segment::Kind::Sex : Segment::Kind::Plural;
+                seg.form_count = static_cast<std::uint8_t>(forms.size());
                 seg.forms_begin = static_cast<std::uint32_t>(out.forms_.size());
-                for (const auto& [b, e] : forms) {
+                for (const std::string_view form : forms) {
                     TextRef ref;
                     ref.begin = static_cast<std::uint32_t>(out.pool_.size());
-                    ref.len = static_cast<std::uint32_t>(e - b);
-                    out.pool_ += text.substr(b, e - b);
+                    ref.len = static_cast<std::uint32_t>(form.size());
+                    out.pool_ += form;
                     out.forms_.push_back(ref);
                 }
             } else {
                 if (modifier.empty())
                     return fail(MessageErrorCode::UnknownModifier,
                                 mod_begin,
-                                "empty modifier after ':' (known: group, plural)");
+                                "empty modifier after ':' (known: group, plural, case, sex)");
                 return fail(MessageErrorCode::UnknownModifier,
                             mod_begin,
-                            std::format("unknown modifier '{}' (known: group, plural)", modifier));
+                            std::format("unknown modifier '{}' (known: group, plural, case, sex)", modifier));
             }
         } else {
             return fail(
@@ -258,7 +393,10 @@ core::Result<CompiledMessage, MessageError> CompiledMessage::compile(std::string
 
 // ---- format ----------------------------------------------------------------------------------
 
-void CompiledMessage::format(Output& out, std::span<const Arg> args, FormatResult& status) const {
+void CompiledMessage::format(Output& out,
+                             std::span<const Arg> args,
+                             FormatResult& status,
+                             const NameForms* names) const {
     std::array<char, kIntegerBufferSize> scratch{};
     const auto bad = [&out, &status](std::string_view name) {
         status.bad_argument = true;
@@ -269,31 +407,31 @@ void CompiledMessage::format(Output& out, std::span<const Arg> args, FormatResul
 
     for (const Segment& seg : segments_) {
         const std::string_view text = view(seg.text_begin, seg.text_len);
+        const Arg* arg = seg.kind == Segment::Kind::Literal ? nullptr : find_arg(args, text);
         switch (seg.kind) {
             case Segment::Kind::Literal:
                 out.append(text);
                 break;
             case Segment::Kind::Param: {
-                const Arg* arg = find_arg(args, text);
                 if (arg == nullptr)
                     bad(text);
                 else if (arg->is_text())
                     out.append(arg->text());
-                else
+                else if (arg->kind() == Arg::Kind::Number)
                     out.append(format_integer(scratch, arg->number(), false));
+                else if (!append_name(out, arg->entity(), seg.part, seg.form, names))
+                    bad(text);
                 break;
             }
             case Segment::Kind::Group: {
-                const Arg* arg = find_arg(args, text);
-                if (arg == nullptr || arg->is_text())
+                if (arg == nullptr || arg->kind() != Arg::Kind::Number)
                     bad(text);
                 else
                     out.append(format_integer(scratch, arg->number(), true));
                 break;
             }
             case Segment::Kind::Plural: {
-                const Arg* arg = find_arg(args, text);
-                if (arg == nullptr || arg->is_text()) {
+                if (arg == nullptr || arg->kind() != Arg::Kind::Number) {
                     bad(text);
                     break;
                 }
@@ -303,8 +441,52 @@ void CompiledMessage::format(Output& out, std::span<const Arg> args, FormatResul
                 out.append(view(ref.begin, ref.len));
                 break;
             }
+            case Segment::Kind::Name:
+                if (arg == nullptr || arg->kind() != Arg::Kind::Entity ||
+                    !append_name(out, arg->entity(), seg.part, seg.form, names))
+                    bad(text);
+                break;
+            case Segment::Kind::Sex: {
+                if (arg == nullptr || arg->kind() != Arg::Kind::Entity) {
+                    bad(text);
+                    break;
+                }
+                const auto form = static_cast<std::size_t>(arg->entity().sex);
+                if (form >= seg.form_count) {
+                    bad(text);
+                    break;
+                }
+                const TextRef& ref = forms_[seg.forms_begin + form];
+                out.append(view(ref.begin, ref.len));
+                break;
+            }
         }
     }
+}
+
+std::vector<ParameterUse> CompiledMessage::parameter_uses() const {
+    std::vector<ParameterUse> uses;
+    for (const Segment& seg : segments_) {
+        if (seg.kind == Segment::Kind::Literal)
+            continue;
+        ParameterKind kind = ParameterKind::Any;
+        switch (seg.kind) {
+            case Segment::Kind::Group:
+            case Segment::Kind::Plural:
+                kind = ParameterKind::Number;
+                break;
+            case Segment::Kind::Name:
+                kind = ParameterKind::Name;
+                break;
+            case Segment::Kind::Sex:
+                kind = ParameterKind::Sex;
+                break;
+            default:
+                break;
+        }
+        uses.push_back({std::string(view(seg.text_begin, seg.text_len)), kind, seg.part, seg.form});
+    }
+    return uses;
 }
 
 std::vector<std::string> CompiledMessage::parameter_names() const {
@@ -322,6 +504,10 @@ bool CompiledMessage::is_plain() const noexcept {
     return std::all_of(segments_.begin(), segments_.end(), [](const Segment& seg) {
         return seg.kind == Segment::Kind::Literal;
     });
+}
+
+std::optional<std::string_view> CompiledMessage::plain_text() const noexcept {
+    return is_plain() ? std::optional<std::string_view>(pool_) : std::nullopt;
 }
 
 }  // namespace pat::loc

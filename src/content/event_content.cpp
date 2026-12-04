@@ -702,14 +702,22 @@ struct EventBuild {
             adopt(def.immediate);
             saved = rc.saved();
         }
+        ev::ScopeKind speaker_kind = def.scope;
         if (const data::Value* v = rules_field(body, "speaker")) {
             auto rc = compiler();
-            def.speaker = rc.scope_value(*v);
+            def.speaker = rc.scope_value(*v, &speaker_kind);
             adopt(def.speaker);
         }
         def.saved_names.clear();
         for (const events::SavedScope& s : saved.slots) {
             def.saved_names.push_back(s.name);
+        }
+        if (b.options.text_scope) {
+            b.options.text_scope(def.id, "root", def.scope);
+            b.options.text_scope(def.id, "actor", def.scope);
+            b.options.text_scope(def.id, "speaker", speaker_kind);
+            for (const auto& scope : saved.slots)
+                b.options.text_scope(def.id, scope.name, scope.kind);
         }
         compile_options();
         if (const data::Value* v = rules_field(body, "after")) {

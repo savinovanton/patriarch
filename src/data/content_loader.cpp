@@ -1,5 +1,6 @@
 #include "pat/data/content_loader.hpp"
 
+#include "pat/data/names_schemas.hpp"
 #include "pat/data/scenario_schemas.hpp"
 
 #include <algorithm>
@@ -51,7 +52,8 @@ using Key = std::pair<std::string, std::string>;  // (kind, id)
 // are word lists of the content checks (event-engine.md section 17.1), read by the linters and tests.
 bool is_pd_file(const std::string& path) {
     return path.size() > 3 && path.ends_with(".pd") && path[path.size() - 4] != '/' &&
-           !path.starts_with("loc/") && !path.starts_with("ui/") && !path.starts_with("lint/");
+           !path.starts_with("loc/") && !path.starts_with("ui/") && !path.starts_with("lint/") &&
+           !is_name_forms_file(path);
 }
 
 class Loader {
@@ -169,6 +171,14 @@ private:
         }
 
         for (TypedObject& object : validated.objects) {
+            if (object.kind == kNameFormKind) {
+                report(root,
+                       path,
+                       object.pos,
+                       ErrorCode::WrongType,
+                       "name_form belongs in names/forms_*.pd, outside the simulation registry");
+                continue;
+            }
             Key key{object.kind, object.id};
             const auto [it, inserted] = seen.try_emplace(key, path, object.pos);
             if (!inserted) {

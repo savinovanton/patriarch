@@ -2,6 +2,7 @@
 
 #include "pat/data/schema.hpp"
 
+#include <array>
 #include <string_view>
 
 // Schemas of the name and portrait pools (E7-T09, docs/gdd/01-dynasty.md section 2.1,
@@ -26,7 +27,17 @@ inline constexpr std::string_view kPortraitKind = "portrait";
 /// whole by repeating the same id.
 inline constexpr std::string_view kNamingRulesKind = "naming_rules";
 
-/// Registers given_name, surname, portrait and naming_rules in `set`.
+inline constexpr std::string_view kNameFormKind = "name_form";
+inline constexpr std::array<std::string_view, 5> kObliqueNameCases{"gen", "dat", "acc", "ins", "prep"};
+
+/// Localization reads these files directly, outside the simulation registry.
+[[nodiscard]] constexpr bool is_name_forms_file(std::string_view path) noexcept {
+    return path.starts_with("names/forms_") && path.ends_with(".pd");
+}
+
+[[nodiscard]] ObjectSchema name_form_schema();
+
+/// Registers the name and portrait definitions and the localization-only name form schema.
 void add_names_schemas(SchemaSet& set);
 
 }  // namespace pat::data

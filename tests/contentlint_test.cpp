@@ -824,3 +824,70 @@ TEST_CASE("contentlint: army data errors retain the precise balance field positi
     CHECK(found->line == pos.line);
     CHECK(found->column == pos.column);
 }
+
+TEST_CASE("contentlint: event case forms are checked against authored name pools with source locations") {
+    auto source = event_source(modal_event("single_option = yes", "option \"a\" { neutral = yes }"),
+                               "evt.test.modal.title = \"{actor:case(dat)}\"\nevt.test.modal.desc = "
+                               "\"Text\"\nevt.test.modal.opt.a = \"OK\"\nname.ivan = \"Иван\"\n");
+    source.add("names/test.pd", R"(format_version = 1
+given_name "ivan" { sex = male weight = 1 name_key = "name.ivan" patronymic_son_key = "name.son" patronymic_daughter_key = "name.daughter" }
+)");
+    const auto report = lint_memory(source, plain_options());
+    CHECK(has_code(report, "LC023"));
+    CHECK(std::ranges::any_of(report.findings, [](const auto& finding) {
+        return finding.code == "LC023" && finding.file.ends_with("names/test.pd") && finding.line == 2 &&
+               finding.message.find("name.ivan") != std::string::npos &&
+               finding.message.find("dat") != std::string::npos;
+    }));
+}
+
+TEST_CASE("contentlint: event entity parameters must bind to event scopes") {
+    const auto source = event_source(modal_event("single_option = yes", "option \"a\" { neutral = yes }"),
+                                     "evt.test.modal.title = \"{stranger:sex(он|она)}\"\nevt.test.modal.desc "
+                                     "= \"Text\"\nevt.test.modal.opt.a = \"OK\"\n");
+    const auto report = lint_memory(source, plain_options());
+    CHECK(has_code(report, "LC024"));
+    CHECK(std::ranges::any_of(report.findings, [](const auto& finding) {
+        return finding.code == "LC024" && finding.file.ends_with("events/test.pd") &&
+               finding.message.find("stranger") != std::string::npos;
+    }));
+}
+
+TEST_CASE("contentlint: event reserved localization bindings keep their runtime scope kinds") {
+    for (const std::string name : {"root", "actor", "speaker"}) {
+        INFO(name);
+        auto source =
+            event_source("event \"test.modal\" { scope = province type = provincial category = general "
+                         "review = reviewed on = monthly_pulse single_option = yes "
+                         "immediate { administrator = { save_scope_as = " +
+                             name + " } } option \"a\" { neutral = yes } }",
+                         "evt.test.modal.title = \"{" + name +
+                             ":case(dat)}\"\nevt.test.modal.desc = \"Text\"\nevt.test.modal.opt.a = \"OK\"\n"
+                             "province.test = \"Тест\"\n");
+        source.add("provinces/test.pd", R"(format_version = 1
+province "test" { name_key = "province.test" kind = rural }
+)");
+        source.add("economy/test.pd", R"(format_version = 1
+province_kind "rural" { owner_share_permille = 1000 }
+)");
+        const auto missing = lint_memory(source, plain_options());
+        CHECK(std::ranges::any_of(missing.findings, [](const auto& finding) {
+            return finding.code == "LC023" && finding.file.ends_with("provinces/test.pd") &&
+                   finding.message.find("province.test") != std::string::npos &&
+                   finding.message.find("dat") != std::string::npos;
+        }));
+        CHECK(std::ranges::any_of(missing.findings, [&](const auto& finding) {
+            return finding.code == "LC025" && finding.severity == Severity::Warning &&
+                   finding.file.ends_with("events/test.pd") && finding.line == 2 &&
+                   finding.message.find("'" + name + "'") != std::string::npos;
+        }));
+        source.add("names/forms_ru.pd", R"(format_version = 1
+name_form "ru.province.test" { gen = "Теста" dat = "Тесту" acc = "Тест" ins = "Тестом" prep = "Тесте" }
+)");
+        const auto complete = lint_memory(source, plain_options());
+        CHECK_FALSE(has_code(complete, "LC023"));
+        CHECK_FALSE(has_code(complete, "LC024"));
+        CHECK(has_code(complete, "LC025"));
+        CHECK(complete.exit_code() == 0);
+    }
+}
