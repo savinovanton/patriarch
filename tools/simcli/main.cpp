@@ -2,8 +2,10 @@
 //
 // Runs the demo and M1 scenarios without graphics. See --help for the options.
 
+#include "pat/content/load_errors.hpp"
 #include "pat/content/m1_hot_reload.hpp"
 #include "pat/content/m1_scenario.hpp"
+#include "pat/content/scenario_content.hpp"
 #include "pat/content/session_assembly.hpp"
 #include "pat/core/bytes.hpp"
 #include "pat/core/log.hpp"
@@ -25,6 +27,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <format>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -34,6 +37,7 @@
 #include <vector>
 
 #include "cli_args.hpp"
+#include "event_statistics.hpp"
 
 namespace {
 
@@ -80,7 +84,8 @@ struct Options {
 constexpr const char* kUsage = R"(simcli - headless runner for the Patriarch simulation core
 
 Usage: simcli [options]
-       simcli events list|lint|fire <id> [scope]|run --years N --ai-only|console <command> [--dev] [--data DIR] [--seed N]
+       simcli events run (--ai-only | --player-house KEY) --years N [--samples N] [--seed N] [--roster KEY]
+       simcli events list|lint|fire <id> [scope]|console <command> [--dev] [--data DIR]
 
 Scenario:
   --scenario NAME       demo (default), dynasty (synthetic dynasty mode), or m1 (game content)
@@ -835,11 +840,24 @@ int run_session(const Options& options, const ScenarioStart& start) {
 }  // namespace
 
 namespace {
+
+constexpr const char* kEventUsage =
+    "Usage: simcli events run (--ai-only | --player-house KEY) --years N [--samples N] [--seed N] "
+    "[--spam-per-century N] [--data DIR] [--map FILE] [--roster KEY]\n"
+    "       simcli events list|lint|fire <id> [scope]|console <command> [--dev] [--data DIR] [--seed N]\n";
+
+void install_dev_events(Simulation& simulation,
+                        const pat::content::SessionContent& content,
+                        const std::shared_ptr<const events::EventSet>& set) {
+    events::DispatchConfig event_config;
+    event_config.traits = content.traits;
+    event_config.economy = content.economy_rules;
+    install_event_systems(simulation, set, events::Catalog::standard(), std::move(event_config));
+}
+
 int events_main(int argc, char** argv) {
     if (argc < 3) {
-        std::fputs("Usage: simcli events list|lint|fire <id> [scope]|run --years N --ai-only|console "
-                   "<command> [--dev] [--data DIR] [--seed N]\n",
-                   stderr);
+        std::fputs(kEventUsage, stderr);
         return kUsageOrIoError;
     }
     const std::string_view action = argv[2];
@@ -848,16 +866,38 @@ int events_main(int argc, char** argv) {
     bool developer = false;
     bool ai_only = false;
     int years = 1;
+    int samples = 1;
+    std::uint64_t spam_per_century = 1200;
+    std::string player_house;
+    std::string roster_key;
     std::string text;
     for (int i = 3; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if (arg == "--dev")
             developer = true;
-        else if (arg == "--ai-only")
+        else if (arg == "--ai-only" && action == "run")
             ai_only = true;
         else if (arg == "--data" && i + 1 < argc)
             options.data_path = argv[++i];
-        else if ((arg == "--seed" || arg == "--years") && i + 1 < argc) {
+        else if (action == "run" && arg == "--map" && i + 1 < argc)
+            options.map_path = argv[++i];
+        else if (action == "run" && (arg == "--player-house" || arg == "--roster") && i + 1 < argc) {
+            const std::string_view key = argv[++i];
+            if (key.empty() || key.starts_with("--")) {
+                return fail(kUsageOrIoError, "missing player house or roster key");
+            }
+            (arg == "--roster" ? roster_key : player_house) = key;
+        } else if (action == "run" && (arg == "--samples" || arg == "--spam-per-century") && i + 1 < argc) {
+            const auto value = pat::tools::parse_u64(argv[++i]);
+            if (!value || *value == 0 || (arg == "--samples" && *value > 32)) {
+                return fail(kUsageOrIoError, "invalid samples (1..32) or spam threshold (>0)");
+            }
+            if (arg == "--samples") {
+                samples = static_cast<int>(*value);
+            } else {
+                spam_per_century = *value;
+            }
+        } else if ((arg == "--seed" || (action == "run" && arg == "--years")) && i + 1 < argc) {
             const auto value = pat::tools::parse_u64(argv[++i]);
             if (!value || (arg == "--years" && (*value == 0 || *value > 1000))) {
                 return fail(kUsageOrIoError, "invalid seed or years (1..1000)");
@@ -880,10 +920,23 @@ int events_main(int argc, char** argv) {
     if ((action == "fire" || action == "console") && !developer) {
         return fail(kUsageOrIoError, "event console requires --dev");
     }
-    if (action == "run" && !ai_only)
-        return fail(kUsageOrIoError, "events run requires --ai-only");
-    const auto map = pat::mapdata::generate_map(pat::content::m1_map_params());
-    pat::data::DirectorySource source(options.data_path.value_or(PATRIARCH_M1_DATA_DIR));
+    if (action == "run" && (ai_only != player_house.empty() || !text.empty())) {
+        return fail(kUsageOrIoError, "events run requires exactly one of --ai-only and --player-house KEY");
+    }
+    if (options.scenario.seed >
+        std::numeric_limits<std::uint64_t>::max() - static_cast<std::uint64_t>(samples - 1)) {
+        return fail(kUsageOrIoError, "run seeds would overflow");
+    }
+    auto map = pat::mapdata::generate_map(pat::content::m1_map_params());
+    if (options.map_path) {
+        auto loaded = pat::mapdata::read_map_file(*options.map_path);
+        if (!loaded) {
+            return fail(kUsageOrIoError, std::format("cannot read M1 map: {}", loaded.error().message));
+        }
+        map = std::move(loaded).value();
+    }
+    const auto root = options.data_path.value_or(PATRIARCH_M1_DATA_DIR);
+    pat::data::DirectorySource source(root);
     const auto definitions = pat::content::load_m1_definitions(source, map);
     if (!definitions)
         return fail(kUsageOrIoError, definitions.error().message);
@@ -902,45 +955,102 @@ int events_main(int argc, char** argv) {
             std::printf("%s\n", event.id.c_str());
         return kOk;
     }
+    if (action == "run") {
+        std::optional<pat::content::ScenarioDefinition> roster;
+        if (!roster_key.empty()) {
+            auto loaded = pat::content::load_scenario(source, roster_key);
+            if (!loaded) {
+                return fail(kUsageOrIoError, pat::content::format_errors(loaded.error()));
+            }
+            if (loaded.value().legacy_demo || !loaded.value().people_rules) {
+                return fail(kUsageOrIoError,
+                            "the selected roster must contain people, not a legacy scenario");
+            }
+            roster = std::move(loaded).value();
+        } else if (!player_house.empty()) {
+            return fail(kUsageOrIoError,
+                        "player pacing needs --roster KEY; the legacy M1 world has no people");
+        }
+
+        std::vector<pat::tools::EventSample> results;
+        for (int i = 0; i < samples; ++i) {
+            const auto seed = options.scenario.seed + static_cast<std::uint64_t>(i);
+            std::optional<Simulation> simulation;
+            auto content = pat::content::SessionContent::dynasty();
+            DynastyId player;
+            if (roster) {
+                auto people = pat::content::build_people(*roster, seed);
+                if (!people) {
+                    return fail(kUsageOrIoError, pat::content::format_errors(people.error()));
+                }
+                auto& world = people.value().world;
+                if (!player_house.empty()) {
+                    const auto found = people.value().dynasties.find(player_house);
+                    if (found != people.value().dynasties.end() &&
+                        std::ranges::find(roster->playable, player_house) != roster->playable.end()) {
+                        player = found->second;
+                    }
+                    game::Setup setup;
+                    setup.scenario_key = roster->key;
+                    setup.start_date = world.today();
+                    setup.player = player;
+                    if (!world.create_game(setup, game::Goal::Survive)) {
+                        return fail(kUsageOrIoError,
+                                    std::format("no living playable house '{}'", player_house));
+                    }
+                }
+                content.demography = roster->people_rules->demography;
+                content.traits = std::make_shared<const TraitCatalog>(roster->people_rules->traits);
+                simulation.emplace(pat::content::assemble_session(content, std::move(world)));
+            } else {
+                auto scenario = pat::content::load_m1_scenario(root, map, seed);
+                if (!scenario) {
+                    return fail(kUsageOrIoError, scenario.error().message);
+                }
+                content = pat::content::SessionContent::from_scenario(scenario.value());
+                simulation.emplace(
+                    pat::content::assemble_session(content, std::move(scenario.value().world)));
+            }
+            install_dev_events(*simulation, content, set);
+            auto result = pat::tools::observe_events(*simulation, years, seed, player);
+            if (!result) {
+                return fail(kUsageOrIoError, result.error().message);
+            }
+            results.push_back(std::move(result).value());
+        }
+        pat::tools::print_event_statistics(*set, results, years, spam_per_century, player_house, roster_key);
+        return kOk;
+    }
     auto start = prepare_scenario(options, options.scenario.seed);
     if (!start)
         return fail(kUsageOrIoError, start.error().message);
     auto simulation = start.value().make_simulation();
     simulation.set_developer_mode(developer);
-    pat::sim::events::DispatchConfig event_config;
-    event_config.traits = start.value().session.traits;
-    event_config.economy = start.value().session.economy_rules;
-    pat::sim::install_event_systems(
-        simulation, set, pat::sim::events::Catalog::standard(), std::move(event_config));
-    if (action == "run") {
-        const auto initial = simulation.world().calendar().today();
-        simulation.run_days(Date::from_ymd(initial.year() + years, initial.month(), initial.day()) - initial);
-    } else {
-        const auto request = pat::sim::events::console_request(
-            action == "fire" ? "fire_event " + text : text, simulation.world(), *set, developer);
-        if (!request.error.empty())
-            return fail(kUsageOrIoError, request.error);
-        if (request.reload) {
-            pat::content::M1HotReload reload(source, map);
-            auto result = reload.poll();
-            if (!result)
-                return fail(kUsageOrIoError, result.error().message);
-            if (!simulation.reload_events(reload.current()->event_set))
-                return fail(kUsageOrIoError, "reload rejected");
-        }
-        if (request.command) {
-            if (!simulation.submit(*request.command))
-                return fail(kUsageOrIoError, "command queue full");
-            simulation.run_days(1);
-            for (const auto& entry : simulation.command_log().entries()) {
-                if (entry.command.actor == kDeveloperActor && !entry.accepted())
-                    return fail(kUsageOrIoError, "event command rejected");
-            }
-        }
-        if (request.ticks != 0)
-            simulation.run_days(request.ticks);
-        std::fputs(request.output.c_str(), stdout);
+    install_dev_events(simulation, start.value().session, set);
+    const auto request = pat::sim::events::console_request(
+        action == "fire" ? "fire_event " + text : text, simulation.world(), *set, developer);
+    if (!request.error.empty())
+        return fail(kUsageOrIoError, request.error);
+    if (request.reload) {
+        pat::content::M1HotReload reload(source, map);
+        auto result = reload.poll();
+        if (!result)
+            return fail(kUsageOrIoError, result.error().message);
+        if (!simulation.reload_events(reload.current()->event_set))
+            return fail(kUsageOrIoError, "reload rejected");
     }
+    if (request.command) {
+        if (!simulation.submit(*request.command))
+            return fail(kUsageOrIoError, "command queue full");
+        simulation.run_days(1);
+        for (const auto& entry : simulation.command_log().entries()) {
+            if (entry.command.actor == kDeveloperActor && !entry.accepted())
+                return fail(kUsageOrIoError, "event command rejected");
+        }
+    }
+    if (request.ticks != 0)
+        simulation.run_days(request.ticks);
+    std::fputs(request.output.c_str(), stdout);
     const auto stats =
         pat::sim::events::console_request("events_stats", simulation.world(), *simulation.event_set(), true);
     std::fputs(stats.output.c_str(), stdout);
