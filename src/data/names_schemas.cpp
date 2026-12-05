@@ -81,11 +81,29 @@ ObjectSchema naming_rules_schema() {
 
 }  // namespace
 
+ObjectSchema name_form_schema() {
+    ObjectSchema s{std::string(kNameFormKind)};
+    s.describe_kind("Явные падежные формы. Id — язык и ключ именительного падежа, например "
+                    "`ru.name.given.ivan`. Файлы `names/forms_*.pd` загружает локализатор.");
+    s.required("gen", Type::string())
+        .describe("Родительный падеж.")
+        .required("dat", Type::string())
+        .describe("Дательный падеж.")
+        .required("acc", Type::string())
+        .describe("Винительный падеж.")
+        .required("ins", Type::string())
+        .describe("Творительный падеж.")
+        .required("prep", Type::string())
+        .describe("Предложный падеж без предлога.");
+    return s;
+}
+
 void add_names_schemas(SchemaSet& set) {
     set.add(given_name_schema());
     set.add(surname_schema());
     set.add(portrait_schema());
     set.add(naming_rules_schema());
+    set.add(name_form_schema());
 }
 
 }  // namespace pat::data

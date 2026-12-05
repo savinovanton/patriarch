@@ -85,7 +85,7 @@ public:
     FormatResult format_to(std::string& out, std::string_view key, std::span<const Arg> args = {}) const;
 
     /// Same into a fixed buffer: never allocates, stops at a code point boundary when full
-    /// (FormatResult::truncated). The text is not NUL terminated.
+    /// (FormatResult::truncated). The text is not NUL terminated. Errors are returned in the status.
     FormatResult format_to(std::span<char> out, std::string_view key, std::span<const Arg> args = {}) const;
 
     /// Convenience: returns the formatted text in a new string.
@@ -125,6 +125,9 @@ public:
     [[nodiscard]] std::optional<KeyOrigin> origin(std::string_view language, std::string_view key) const;
     /// Names of the parameters the message uses (sorted); empty for an unknown key.
     [[nodiscard]] std::vector<std::string> parameters(std::string_view language, std::string_view key) const;
+    [[nodiscard]] std::vector<ParameterUse> parameter_uses(std::string_view language,
+                                                           std::string_view key) const;
+    [[nodiscard]] bool has_name_form(std::string_view language, std::string_view key, NameCase form) const;
 
     // ---- missing keys (data for `contentlint`) ---------------------------------------------
 

@@ -1370,3 +1370,36 @@ TEST_CASE("event compiler: load time of 550 events" * doctest::skip()) {
     MESSAGE("load " << load_ms << " ms, compile " << compile_ms << " ms");
     CHECK(load_ms + compile_ms <= 500);
 }
+
+TEST_CASE("event compiler: localization bindings reuse inferred scope kinds without changing rules") {
+    struct Binding {
+        std::string name;
+        ev::ScopeKind kind;
+    };
+    std::vector<Binding> bindings;
+    pat::content::EventBuildOptions options;
+    options.text_scope = [&](std::string_view, std::string_view name, ev::ScopeKind kind) {
+        bindings.push_back({std::string(name), kind});
+    };
+    const std::string text = R"(event "t.bindings" {
+        scope = province type = provincial category = general on = monthly_pulse
+        immediate { administrator = { save_scope_as = governor } }
+        speaker = scope:governor
+        option "ok" { neutral = yes }
+    })";
+    const std::vector<std::pair<std::string, std::string>> files{{"events/bindings.pd", text}};
+    const auto with = pat::event_fixture::compile_event_files(files, options, catalog());
+    const auto without = pat::event_fixture::compile_event_files(files, {}, catalog());
+    INFO(with.all_errors());
+    REQUIRE(with.ok());
+    REQUIRE(without.ok());
+    CHECK(with.set->hash() == without.set->hash());
+    CHECK(with.content_hash == without.content_hash);
+    CHECK(std::ranges::any_of(bindings, [](const auto& binding) {
+        return binding.name == "root" && binding.kind == ev::ScopeKind::Province;
+    }));
+    for (const auto name : {"speaker", "governor"})
+        CHECK(std::ranges::any_of(bindings, [name](const auto& binding) {
+            return binding.name == name && binding.kind == ev::ScopeKind::Character;
+        }));
+}

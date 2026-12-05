@@ -97,7 +97,8 @@ public:
     [[nodiscard]] std::optional<sim::events::Program> effect(const data::Value& block);
     /// A path to a scope (`scope:name`, `root.owner`) -> a program that leaves the scope word
     /// (the `speaker` of an event); an empty transition leaves 0.
-    [[nodiscard]] std::optional<sim::events::Program> scope_value(const data::Value& value);
+    [[nodiscard]] std::optional<sim::events::Program> scope_value(const data::Value& value,
+                                                                  sim::events::ScopeKind* kind = nullptr);
 
     [[nodiscard]] const SavedScopes& saved() const noexcept;
 
