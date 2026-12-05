@@ -156,6 +156,7 @@ add_library(patriarch_sim STATIC
     events/character_triggers.cpp
     events/disasm.cpp
     events/dispatch.cpp
+    events/dev_console.cpp
     events/option_preview.cpp
     events/effects.cpp
     events/event_set.cpp

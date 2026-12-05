@@ -108,7 +108,7 @@ TEST_CASE("world: indexes follow ownership and membership changes") {
     require_valid(world);
 }
 
-TEST_CASE("world: a dynasty head must be alive and a member; death clears the slot") {
+TEST_CASE("world: a dynasty head must be alive and a member, death clears the slot") {
     World world = make_world();
     const DynastyId a = world.create_dynasty(StringId(0));
     const DynastyId b = world.create_dynasty(StringId(1));

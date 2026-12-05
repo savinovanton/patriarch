@@ -456,7 +456,7 @@ TEST_CASE("Map view: art style - off by default, winter palette and grading chan
 }
 
 TEST_CASE(
-    "Map view: the season of the date sets the palette - same date, same frame; summer differs from winter") {
+    "Map view: the season of the date sets the palette - same date, same frame, summer differs from winter") {
     MapFixture fx;
     fx.view->set_mode(pat::engine::MapMode::Terrain);
     const auto frame_of = [&fx](int month, int day) {

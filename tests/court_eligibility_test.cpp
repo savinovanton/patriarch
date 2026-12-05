@@ -249,7 +249,7 @@ TEST_CASE("court eligibility: faith is a stub that needs a policy and a referenc
     CHECK(check_office_eligibility(world, rules, kSteward, 0, a, context).empty());
 }
 
-TEST_CASE("court eligibility: offices per person; the favourite does not count") {
+TEST_CASE("court eligibility: offices per person, the favourite does not count") {
     const CourtRules rules = CourtRules::defaults();
     REQUIRE(rules.balance.max_offices_per_person == 1);
     World world = make_world();

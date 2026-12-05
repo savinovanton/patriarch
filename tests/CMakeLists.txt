@@ -53,6 +53,8 @@ add_executable(patriarch_tests
     economy_world_test.cpp
     fixed_test.cpp
     event_dispatch_test.cpp
+    event_dev_runtime_test.cpp
+    event_console_test.cpp
     event_save_test.cpp
     event_state_test.cpp
     event_state_logic_test.cpp
@@ -235,5 +237,15 @@ patriarch_copy_asan_runtime(patriarch_tests)
 include(CTest)
 include(${doctest_DIR}/doctest.cmake)
 doctest_discover_tests(patriarch_tests)
+
+# doctest 2.5.3 splits literal semicolons in names during discovery. CTest can
+# mark the resulting empty invocations as passed; compare the actual registration.
+find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
+add_test(NAME patriarch_ctest_registration
+    COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/check_ctest_registration.py"
+        --ctest "${CMAKE_CTEST_COMMAND}"
+        --build-dir "${CMAKE_BINARY_DIR}"
+        "--config=$<CONFIG>"
+        --executable "$<TARGET_FILE:patriarch_tests>")
 
 target_sources(patriarch_tests PRIVATE telemetry_test.cpp)

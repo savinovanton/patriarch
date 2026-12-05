@@ -3,6 +3,8 @@
 #include "pat/core/assert.hpp"
 #include "pat/core/profile.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/events/dispatch.hpp"
+#include "pat/sim/events/reconcile.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/succession_disputes.hpp"
 #include "pat/sim/succession_regency.hpp"
@@ -82,6 +84,30 @@ void Simulation::set_executor(std::unique_ptr<TaskExecutor> executor) {
     executor_ = std::move(executor);
 }
 
+void Simulation::set_event_dispatcher(std::shared_ptr<const events::EventSet> set,
+                                      std::shared_ptr<events::Dispatcher> dispatcher) {
+    PAT_ASSERT(tick_count() == 0, "install the event dispatcher before the first tick");
+    config_.event_settings = std::shared_ptr<const events::EventSettings>(set, &set->settings);
+    event_set_ = std::move(set);
+    event_dispatcher_ = std::move(dispatcher);
+}
+
+bool Simulation::reload_events(std::shared_ptr<const events::EventSet> set) {
+    if (!developer_mode_ || !event_dispatcher_ || !set) {
+        return false;
+    }
+    const bool rules_changed = event_set_->hash() != set->hash();
+    event_dispatcher_->replace_set(set);
+    config_.event_settings = std::shared_ptr<const events::EventSettings>(set, &set->settings);
+    event_set_ = std::move(set);
+    if (rules_changed) {
+        events::reconcile(world_, *event_set_);
+        const Command marker{kDeveloperActor, cmd::EventSetReloaded{event_set_->hash()}};
+        log_.append({world_.today(), CommandSource::Internal, Rejection::None, marker});
+    }
+    return true;
+}
+
 void Simulation::restore_state(World world, std::vector<Command> pending_internal) {
     world_ = std::move(world);
     // A loaded or copied world has exactly-sized columns; leave room so the first births after a
@@ -90,6 +116,9 @@ void Simulation::restore_state(World world, std::vector<Command> pending_interna
     world_.reserve_character_headroom(characters / 8 + 64);
     pending_internal_ = std::move(pending_internal);
     log_.clear();
+    if (event_set_) {
+        events::reconcile(world_, *event_set_);
+    }
     for (const auto& system : systems_) {
         system->on_state_restored(world_);
     }
@@ -129,7 +158,9 @@ const TickReport& Simulation::tick() {
                                  config_.event_settings.get(),
                                  config_.court_rules.get(),
                                  config_.emperor_source.get(),
-                                 config_.servant_names.get()};
+                                 config_.servant_names.get(),
+                                 event_set_.get(),
+                                 developer_mode_};
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();

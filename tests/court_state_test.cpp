@@ -364,7 +364,7 @@ TEST_CASE("court: servants are columns with a role index") {
     pat::test::require_valid(world);
 }
 
-TEST_CASE("court: favor rows exist only when not default; the crown has full favor") {
+TEST_CASE("court: favor rows exist only when not default, the crown has full favor") {
     World world = make_world();
     Favor row;
     row.dynasty = DynastyId(1);

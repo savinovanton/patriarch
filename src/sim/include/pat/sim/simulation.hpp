@@ -24,6 +24,10 @@ namespace economy {
 struct EconomyRules;
 }
 
+namespace events {
+class Dispatcher;
+}
+
 struct SimulationConfig {
     std::uint64_t wu_per_tick = 1'000'000;
     std::size_t external_queue_capacity = 4096;
@@ -120,6 +124,18 @@ public:
         config_.event_settings = std::move(settings);
     }
 
+    /// Called by install_event_systems before the first tick.
+    void set_event_dispatcher(std::shared_ptr<const events::EventSet> set,
+                              std::shared_ptr<events::Dispatcher> dispatcher);
+    /// Enable authoring commands before starting the simulation runner.
+    void set_developer_mode(bool enabled) noexcept { developer_mode_ = enabled; }
+    [[nodiscard]] bool developer_mode() const noexcept { return developer_mode_; }
+    [[nodiscard]] const std::shared_ptr<const events::EventSet>& event_set() const noexcept {
+        return event_set_;
+    }
+    /// Replace compiled event content between ticks. A rules change marks the command log.
+    [[nodiscard]] bool reload_events(std::shared_ptr<const events::EventSet> set);
+
     /// Shares court rules, the optional emperor source and E7 name pools. Call before the first tick.
     void set_court_content(std::shared_ptr<const CourtRules> rules,
                            std::shared_ptr<const EmperorSource> emperor = {},
@@ -166,6 +182,9 @@ public:
 private:
     World world_;
     SimulationConfig config_;
+    std::shared_ptr<const events::EventSet> event_set_;
+    std::shared_ptr<events::Dispatcher> event_dispatcher_;
+    bool developer_mode_ = false;
     std::vector<std::unique_ptr<System>> systems_;
     std::unique_ptr<TaskExecutor> executor_;
     std::unique_ptr<core::SpscQueue<Command>> external_;  // heap-allocated so Simulation stays movable

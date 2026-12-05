@@ -118,7 +118,8 @@ Replay ReplayRecorder::finish(const Simulation& simulation) {
         out.checkpoints.push_back(ReplayCheckpoint{out.total_ticks, simulation.world().compute_hash()});
     }
     for (const LoggedCommand& e : simulation.command_log().entries()) {
-        if (e.source == CommandSource::External && e.accepted()) {
+        if (e.accepted() && (e.source == CommandSource::External ||
+                             std::holds_alternative<cmd::EventSetReloaded>(e.command.payload))) {
             out.commands.push_back(ReplayCommand{e.date, e.command});
         }
     }
@@ -129,6 +130,12 @@ ReplayResult play_replay(Simulation& simulation, const Replay& replay) {
     ReplayResult result;
     if (simulation.tick_count() != 0 || simulation.world().today() != replay.start) {
         result.error = "the simulation must be freshly built and start on the replay's start date";
+        return result;
+    }
+    if (std::ranges::any_of(replay.commands, [](const ReplayCommand& command) {
+            return std::holds_alternative<cmd::EventSetReloaded>(command.command.payload);
+        })) {
+        result.error = "replay playback stopped: the developer session reloaded event rules";
         return result;
     }
 

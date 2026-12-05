@@ -854,7 +854,7 @@ TEST_CASE("events vm: every_, ordered_ and random_ iterators produce effects in 
     }
 }
 
-TEST_CASE("events vm: fan-out limit truncates and counts; nesting is limited") {
+TEST_CASE("events vm: fan-out limit truncates and counts, nesting is limited") {
     FakeHost host;
     const Scope root = dyn(10);
     SUBCASE("a list of 300 is cut at kMaxFanout") {

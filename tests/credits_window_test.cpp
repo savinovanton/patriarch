@@ -227,7 +227,7 @@ TEST_CASE("CreditsWindow: the shipped credits are listed, with the National Libr
     CHECK(fx.shown_texts("section-title").size() == fx.window->snapshot().sections.size());
 }
 
-TEST_CASE("CreditsWindow: an empty list shows the empty note; a snapshot replaces it live") {
+TEST_CASE("CreditsWindow: an empty list shows the empty note, a snapshot replaces it live") {
     if (!have_font()) {
         MESSAGE("Game fonts not found, skipping");
         return;

@@ -907,6 +907,10 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::ChooseEventOption& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::DeferEvent& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::AcknowledgeJournal& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::FireEvent& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SetEventFlag& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SetEventVariable& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::EventSetReloaded& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetEventSettings& /*c*/) { return false; }
     // The court is opt-in and has its own model coverage in court_commands_test.cpp.
     bool apply(DynastyId /*actor*/, const cmd::AssignOffice& /*c*/) { return false; }

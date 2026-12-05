@@ -113,7 +113,7 @@ MapData small_map() {
 
 }  // namespace
 
-TEST_CASE("vegetation: attach and read keep every density; the other chunks stay byte for byte") {
+TEST_CASE("vegetation: attach and read keep every density, the other chunks stay byte for byte") {
     const Bytes base = read_bytes(fixture("physical.pmd"));
     const PhysicalLayer l = physical_of(base);
     for (std::uint8_t shift = 0; shift <= 3; ++shift) {
@@ -179,7 +179,7 @@ TEST_CASE("vegetation: replacing the layer, threads and codec do not change the 
     CHECK(read_vegetation(raw_bytes, l).value() == v);
 }
 
-TEST_CASE("vegetation: load_map puts the densities into MapData; a minor-0 set loads without them") {
+TEST_CASE("vegetation: load_map puts the densities into MapData, a minor-0 set loads without them") {
     const auto old = load_map(fixture("physical.pmd"));
     REQUIRE_MESSAGE(old.has_value(), (old.has_value() ? "" : old.error().message));
     CHECK(old.value().vegetation.empty());

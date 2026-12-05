@@ -200,7 +200,7 @@ TEST_CASE("SetTaxPolicy and SetRecruitPolicy: every rejection and its reason") {
     CHECK(log.entries()[1].outcome == Rejection::InvalidArgument);
 }
 
-TEST_CASE("SetTaxPolicy: without economy it is refused; without the levels only the structural limit holds") {
+TEST_CASE("SetTaxPolicy: without economy it is refused, without the levels only the structural limit holds") {
     World none(Date::from_ymd(1703, 1, 1), 5);
     (void)none.create_dynasty(StringId(1));
     CHECK(verdict(none, tax(DynastyId(), DynastyId(0), 1)) == Rejection::InvalidState);

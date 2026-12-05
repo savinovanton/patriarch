@@ -566,7 +566,7 @@ TEST_CASE("Die: validate gives a reason for everything it refuses") {
     CHECK(validate(e1, Command{DynastyId(), cmd::KillCharacter{c}}).has_value());
 }
 
-TEST_CASE("Die: applying the command archives the person; the journal shows what happened") {
+TEST_CASE("Die: applying the command archives the person, the journal shows what happened") {
     Family f;
     World& w = f.world;
     CommandLog log;

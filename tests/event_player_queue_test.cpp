@@ -279,7 +279,7 @@ struct Run {
 
 }  // namespace
 
-TEST_CASE("player queue: the commands of E11-T12 round-trip through bytes; a bad player count is refused") {
+TEST_CASE("player queue: the commands of E11-T12 round-trip through bytes, a bad player count is refused") {
     cmd::SetEventSettings settings;
     settings.frequency_permille = 2000;
     settings.anchors_enabled = 0;
@@ -319,7 +319,7 @@ TEST_CASE("player queue: the commands of E11-T12 round-trip through bytes; a bad
     CHECK_FALSE(read_command(in, ignored));
 }
 
-TEST_CASE("player queue: SetEventSettings sets the frequency; the players come from GameSetup only") {
+TEST_CASE("player queue: SetEventSettings sets the frequency, the players come from GameSetup only") {
     Setup s(false);
     cmd::SetEventSettings c;
     c.frequency_permille = 2000;
@@ -381,7 +381,7 @@ TEST_CASE("player queue: choose_by_ai_chance draws once and follows the weights"
     CHECK(c.next_u32() == d.next_u32());
 }
 
-TEST_CASE("player queue: the AI chooses for its own houses by ai_chance; hidden events are never shown") {
+TEST_CASE("player queue: the AI chooses for its own houses by ai_chance, hidden events are never shown") {
     Setup s;
     const CharacterId refuser = s.b[1];   // id 13, slot day 14
     const CharacterId obedient = s.b[2];  // id 14, slot day 15
@@ -409,7 +409,7 @@ TEST_CASE("player queue: the AI chooses for its own houses by ai_chance; hidden 
     CHECK(fired->option == 1);
 }
 
-TEST_CASE("player queue: EVT-A5, a choice applies once; a stale or foreign choice is refused") {
+TEST_CASE("player queue: EVT-A5, a choice applies once, a stale or foreign choice is refused") {
     Setup s;
     const CharacterId who = s.a[4];  // id 4, slot day 5
     s.flag(who, "ask");
@@ -440,6 +440,20 @@ TEST_CASE("player queue: EVT-A5, a choice applies once; a stale or foreign choic
     CHECK(r.sim.world().event_var(ch(who), event_key("answers")) == pat::core::Fixed64::from_int(1));
     REQUIRE(outcomes(r.sim.world(), "q.ask", HistoryOutcome::Fired) == 1);
     CHECK(r.sim.world().event_state().history.back().option == 0);
+}
+
+TEST_CASE("player queue: developer FireEvent opens a modal for the GameSetup player") {
+    Setup setup;
+    const CharacterId character = setup.a.front();
+    Run run(std::move(setup.world));
+    run.sim.set_developer_mode(true);
+    REQUIRE(run.answer(Command{kDeveloperActor, cmd::FireEvent{event_key("q.ask"), ch(character), true}}) ==
+            Rejection::None);
+    const auto queue = instances_of(run.sim.world(), "q.ask");
+    REQUIRE(queue.size() == 1);
+    CHECK(queue.front().recipient == kPlayer);
+    CHECK(queue.front().scope == ch(character));
+    CHECK(queue.front().state == InstanceState::Pending);
 }
 
 TEST_CASE("player queue: the option is checked again when the choice is resolved") {
@@ -473,7 +487,7 @@ TEST_CASE("player queue: the option is checked again when the choice is resolved
     CHECK(world.check_invariants().empty());
 }
 
-TEST_CASE("player queue: EVT-A5, at most the monthly limit of windows; the rest is demoted or deferred") {
+TEST_CASE("player queue: EVT-A5, at most the monthly limit of windows, the rest is demoted or deferred") {
     Setup s;
     for (std::size_t k = 1; k <= 10; ++k) {  // ids 1...10: slots on days 2...11 of January
         s.flag(s.a[k], "flood");
@@ -530,7 +544,7 @@ TEST_CASE("player queue: an excess window that may not be demoted waits for the 
     CHECK(w.event_state().meta.modal_count == 1);
 }
 
-TEST_CASE("player queue: critical first, then priority; critical windows are outside the limit") {
+TEST_CASE("player queue: critical first, then priority, critical windows are outside the limit") {
     Setup s;
     REQUIRE(s.world.set_event_flag(Scope{ScopeKind::Realm, 0}, event_key("order")));
     Meta meta = s.world.event_state().meta;

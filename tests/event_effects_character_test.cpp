@@ -380,7 +380,7 @@ TEST_CASE("character effects: the table of section 8.3 is registered with stable
     CHECK(out.empty());
 }
 
-TEST_CASE("character effects: every entry has a Russian template; golden strings") {
+TEST_CASE("character effects: every entry has a Russian template, golden strings") {
     pat::data::MemorySource source("tooltips");
     const char* file = "loc/ru/events/tooltip_effects_character.pd";
     source.add(file, pat::court_fixture::shipped_text(file));
@@ -727,7 +727,7 @@ TEST_CASE("character effects: wrong scopes and arguments are reported, not issue
     CHECK(std::get<cmd::Conceive>(out[0].payload).legitimacy == Legitimacy::Illegitimate);
 }
 
-TEST_CASE("character effects: a refused command does not stop the others; the log keeps the refusal") {
+TEST_CASE("character effects: a refused command does not stop the others, the log keeps the refusal") {
     Scenario s;
     std::vector<Command> commands;
     const EffectEnv env = s.env();

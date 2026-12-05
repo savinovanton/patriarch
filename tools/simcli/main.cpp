@@ -2,6 +2,7 @@
 //
 // Runs the demo and M1 scenarios without graphics. See --help for the options.
 
+#include "pat/content/m1_hot_reload.hpp"
 #include "pat/content/m1_scenario.hpp"
 #include "pat/content/session_assembly.hpp"
 #include "pat/core/bytes.hpp"
@@ -10,6 +11,8 @@
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/demo_scenario.hpp"
+#include "pat/sim/events/dev_console.hpp"
+#include "pat/sim/events/event_systems.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/runner.hpp"
 #include "pat/sim/save.hpp"
@@ -77,6 +80,7 @@ struct Options {
 constexpr const char* kUsage = R"(simcli - headless runner for the Patriarch simulation core
 
 Usage: simcli [options]
+       simcli events list|lint|fire <id> [scope]|run --years N --ai-only|console <command> [--dev] [--data DIR] [--seed N]
 
 Scenario:
   --scenario NAME       demo (default), dynasty (synthetic dynasty mode), or m1 (game content)
@@ -830,7 +834,123 @@ int run_session(const Options& options, const ScenarioStart& start) {
 
 }  // namespace
 
+namespace {
+int events_main(int argc, char** argv) {
+    if (argc < 3) {
+        std::fputs("Usage: simcli events list|lint|fire <id> [scope]|run --years N --ai-only|console "
+                   "<command> [--dev] [--data DIR] [--seed N]\n",
+                   stderr);
+        return kUsageOrIoError;
+    }
+    const std::string_view action = argv[2];
+    Options options;
+    options.scenario_kind = ScenarioKind::M1;
+    bool developer = false;
+    bool ai_only = false;
+    int years = 1;
+    std::string text;
+    for (int i = 3; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--dev")
+            developer = true;
+        else if (arg == "--ai-only")
+            ai_only = true;
+        else if (arg == "--data" && i + 1 < argc)
+            options.data_path = argv[++i];
+        else if ((arg == "--seed" || arg == "--years") && i + 1 < argc) {
+            const auto value = pat::tools::parse_u64(argv[++i]);
+            if (!value || (arg == "--years" && (*value == 0 || *value > 1000))) {
+                return fail(kUsageOrIoError, "invalid seed or years (1..1000)");
+            }
+            if (arg == "--seed")
+                options.scenario.seed = *value;
+            else
+                years = static_cast<int>(*value);
+        } else if (arg.starts_with("--"))
+            return fail(kUsageOrIoError, "unknown or incomplete events option");
+        else {
+            if (!text.empty())
+                text += ' ';
+            text += arg;
+        }
+    }
+    if (action != "list" && action != "lint" && action != "fire" && action != "run" && action != "console") {
+        return fail(kUsageOrIoError, "unknown events action");
+    }
+    if ((action == "fire" || action == "console") && !developer) {
+        return fail(kUsageOrIoError, "event console requires --dev");
+    }
+    if (action == "run" && !ai_only)
+        return fail(kUsageOrIoError, "events run requires --ai-only");
+    const auto map = pat::mapdata::generate_map(pat::content::m1_map_params());
+    pat::data::DirectorySource source(options.data_path.value_or(PATRIARCH_M1_DATA_DIR));
+    const auto definitions = pat::content::load_m1_definitions(source, map);
+    if (!definitions)
+        return fail(kUsageOrIoError, definitions.error().message);
+    auto built = pat::content::build_dev_event_set(definitions.value());
+    if (!built)
+        return fail(kUsageOrIoError, built.error().message);
+    auto set = built.value();
+    if (action == "lint") {
+        std::printf("Events valid: %zu, hash=%016llx\n",
+                    set->events.size(),
+                    static_cast<unsigned long long>(set->hash()));
+        return kOk;
+    }
+    if (action == "list") {
+        for (const auto& event : set->events)
+            std::printf("%s\n", event.id.c_str());
+        return kOk;
+    }
+    auto start = prepare_scenario(options, options.scenario.seed);
+    if (!start)
+        return fail(kUsageOrIoError, start.error().message);
+    auto simulation = start.value().make_simulation();
+    simulation.set_developer_mode(developer);
+    pat::sim::events::DispatchConfig event_config;
+    event_config.traits = start.value().session.traits;
+    event_config.economy = start.value().session.economy_rules;
+    pat::sim::install_event_systems(
+        simulation, set, pat::sim::events::Catalog::standard(), std::move(event_config));
+    if (action == "run") {
+        const auto initial = simulation.world().calendar().today();
+        simulation.run_days(Date::from_ymd(initial.year() + years, initial.month(), initial.day()) - initial);
+    } else {
+        const auto request = pat::sim::events::console_request(
+            action == "fire" ? "fire_event " + text : text, simulation.world(), *set, developer);
+        if (!request.error.empty())
+            return fail(kUsageOrIoError, request.error);
+        if (request.reload) {
+            pat::content::M1HotReload reload(source, map);
+            auto result = reload.poll();
+            if (!result)
+                return fail(kUsageOrIoError, result.error().message);
+            if (!simulation.reload_events(reload.current()->event_set))
+                return fail(kUsageOrIoError, "reload rejected");
+        }
+        if (request.command) {
+            if (!simulation.submit(*request.command))
+                return fail(kUsageOrIoError, "command queue full");
+            simulation.run_days(1);
+            for (const auto& entry : simulation.command_log().entries()) {
+                if (entry.command.actor == kDeveloperActor && !entry.accepted())
+                    return fail(kUsageOrIoError, "event command rejected");
+            }
+        }
+        if (request.ticks != 0)
+            simulation.run_days(request.ticks);
+        std::fputs(request.output.c_str(), stdout);
+    }
+    const auto stats =
+        pat::sim::events::console_request("events_stats", simulation.world(), *simulation.event_set(), true);
+    std::fputs(stats.output.c_str(), stdout);
+    return kOk;
+}
+}  // namespace
+
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "events")
+        return events_main(argc, argv);
     Options options;
     if (const std::string error = parse_args(argc, argv, options); !error.empty()) {
         std::fprintf(stderr, "simcli: %s\n\n%s", error.c_str(), kUsage);

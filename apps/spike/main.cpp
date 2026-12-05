@@ -49,6 +49,9 @@
 #include "pat/sim/opinion.hpp"
 #include "pat/sim/runner.hpp"
 #include "pat/sim/simulation.hpp"
+#include "pat/sim/events/dev_console.hpp"
+#include "pat/sim/events/event_systems.hpp"
+#include "pat/ui/explanation.hpp"
 #include "pat/ui/character_window.hpp"
 #include "pat/ui/agenda_panel.hpp"
 #include "pat/ui/component_gallery.hpp"
@@ -64,6 +67,7 @@
 #include "pat/ui/tooltip_manager.hpp"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
@@ -1006,6 +1010,7 @@ int main(int argc, char** argv) {
 
     // ---- simulation on its own thread (E1): the UI only ever reads published snapshots
     std::unique_ptr<pat::sim::SimulationRunner> runner;
+    std::shared_ptr<const pat::sim::events::EventSet> dev_events;
     std::shared_ptr<const pat::sim::World> world_snapshot;
     if (!opt.no_sim) {
         if (m1) {
@@ -1016,6 +1021,26 @@ int main(int argc, char** argv) {
             simulation.add_system(pat::sim::make_opinion_system());
             simulation.add_system(pat::sim::make_dynasty_standing_system());
             pat::sim::economy::install_economy_systems(simulation, *m1->economy_rules);
+            if (opt.dev) {
+                pat::data::DirectorySource source(opt.data_root);
+                auto definitions = pat::content::load_m1_definitions(source, map);
+                if (!definitions) {
+                    PAT_LOG_ERROR("spike", "Dev events: {}", definitions.error().message);
+                    return 1;
+                }
+                auto compiled = pat::content::build_dev_event_set(definitions.value());
+                if (!compiled) {
+                    PAT_LOG_ERROR("spike", "Dev events: {}", compiled.error().message);
+                    return 1;
+                }
+                dev_events = compiled.value();
+                simulation.set_developer_mode(true);
+                pat::sim::events::DispatchConfig event_config;
+                event_config.traits = m1->traits;
+                event_config.economy = m1->economy_rules;
+                pat::sim::install_event_systems(simulation, dev_events, pat::sim::events::Catalog::standard(),
+                                               std::move(event_config));
+            }
             runner = std::make_unique<pat::sim::SimulationRunner>(std::move(simulation));
         } else {
             pat::sim::demo::Config sim_config;
@@ -1509,44 +1534,47 @@ int main(int argc, char** argv) {
     if (opt.dev) {
         reload_source.emplace(opt.data_root);
         hot_reload.emplace(*reload_source, map);
-        hot_reload->subscribe([&](pat::content::M1HotReload::Snapshot next) {
+        hot_reload->subscribe([&](pat::content::M1HotReload::Snapshot next,
+                                  const pat::data::ContentSource& validated_source) {
+            if (runner && next->event_set && runner->request_event_reload(next->event_set)) {
+                dev_events = next->event_set;
+            }
             const bool names_changed = !std::ranges::equal(m1_province_names(), next->province_names);
             presentation = std::move(next);
-            // The window texts follow the tables on disk too: reload them and redraw every caption.
-            pat::loc::LocLoadResult texts = pat::loc::load_localization(*reload_source);
+            // Texts and events were validated against the same captured bytes.
+            auto texts = pat::loc::load_localization(validated_source);
             if (texts.ok()) {
                 ui_loc = std::move(texts.localizer);
-                if (hud) {
-                    hud->relocalize();
-                }
-                if (agenda) {
-                    agenda->relocalize();
-                }
-                if (overlays) {
-                    overlays->relocalize();
-                }
-                if (time_bar) {
-                    time_bar->relocalize();
-                }
-                if (character) {
-                    character->relocalize();
-                }
-                if (province) {
-                    province->relocalize();
-                    province_dirty = true;
-                }
-                if (credits) {
-                    pat::content::CreditsResult reloaded_credits = pat::content::load_credits_content(*reload_source);
-                    if (reloaded_credits) {
-                        credits_list = std::move(reloaded_credits).value();
-                    }
-                    credits->relocalize();
-                    credits->set_snapshot(pat::game::credits_snapshot(ui_loc, credits_list));
-                }
-                seen_version = ~static_cast<std::uint64_t>(0);  // writes the date again
-            } else {
-                PAT_LOG_ERROR("spike", "UI texts reload: {}", texts.errors.front().format());
             }
+            if (hud) {
+                hud->relocalize();
+            }
+            if (agenda) {
+                agenda->relocalize();
+            }
+            if (overlays) {
+                overlays->relocalize();
+            }
+            if (time_bar) {
+                time_bar->relocalize();
+            }
+            if (character) {
+                character->relocalize();
+            }
+            if (province) {
+                province->relocalize();
+                province_dirty = true;
+            }
+            if (credits) {
+                pat::content::CreditsResult reloaded_credits =
+                    pat::content::load_credits_content(validated_source);
+                if (reloaded_credits) {
+                    credits_list = std::move(reloaded_credits).value();
+                }
+                credits->relocalize();
+                credits->set_snapshot(pat::game::credits_snapshot(ui_loc, credits_list));
+            }
+            seen_version = ~static_cast<std::uint64_t>(0);  // writes the date again
             if (labels && names_changed) {
                 labels->replace_labels(make_province_labels(map, picker, labels->atlas(), m1_province_names()));
             }
@@ -1568,6 +1596,21 @@ int main(int argc, char** argv) {
     double max_mode_switch_ms = 0.0;
     std::int64_t bench_frame = 0;
 
+    Rml::ElementDocument* dev_console = nullptr;
+    Rml::ElementFormControlInput* dev_input = nullptr;
+    std::string dev_result = "Enter a command; events_stats, dump_queue, dump_chains, dump_scope realm:0";
+    std::string dev_displayed;
+    if (opt.dev && ui && runner && dev_events) {
+        dev_console = ui->context()->LoadDocumentFromMemory(R"(<rml><head><style>
+body { position: absolute; right: 12dp; top: 70dp; width: 460dp; padding: 10dp; background-color: #20252cf0; color: #eee; font-family: "PT Sans Caption"; font-size: 13dp; }
+input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
+#dev-result { max-height: 220dp; overflow-y: auto; white-space: pre; }
+</style></head><body><div>DEV — commands apply on the next tick (Enter)</div><input id="dev-input" type="text"/><div id="dev-result"/></body></rml>)");
+        if (dev_console) {
+            dev_input = static_cast<Rml::ElementFormControlInput*>(dev_console->GetElementById("dev-input"));
+            dev_console->Show();
+        }
+    }
     while (running) {
         const std::int64_t frame_start = now_ns();
         bool reload_status_changed = false;
@@ -1581,6 +1624,13 @@ int main(int argc, char** argv) {
                 reload_error = reloaded.error().message;
                 PAT_LOG_ERROR("spike", "M1 content reload: {}", *reload_error);
                 reload_status_changed = true;
+            }
+        }
+        if (dev_console) {
+            if (reload_status_changed && reload_error) dev_result = "Reload failed; previous events remain active: " + *reload_error;
+            if (dev_displayed != dev_result) {
+                dev_console->GetElementById("dev-result")->SetInnerRML(pat::ui::escape_markup(dev_result));
+                dev_displayed = dev_result;
             }
         }
         events.clear();
@@ -1611,6 +1661,27 @@ int main(int argc, char** argv) {
             const bool tooltip_was_open = tooltips && tooltips->open_levels() != 0;
             const bool event_was_open = event_window && event_window->visible();
             const bool ui_consumed = ui != nullptr && ui->handle_event(e);
+            if (const auto* key = std::get_if<event::Key>(&e);
+                key && key->down && !key->repeat && key->scancode == scancode::enter && dev_input &&
+                ui->context()->GetFocusElement() == dev_input) {
+                const auto snapshot = runner->latest_snapshot();
+                const auto request = pat::sim::events::console_request(dev_input->GetValue(), *snapshot, *dev_events, opt.dev);
+                dev_result = request.error.empty() ? request.output : request.error;
+                if (request.command) {
+                    dev_result = runner->submit(*request.command) ? "Queued for next tick" : "Command queue full";
+                }
+                if (request.ticks != 0) {
+                    runner->set_speed(pat::sim::Speed::Paused);
+                    runner->step(request.ticks);
+                    dev_result = "Advancing ordinary simulation ticks to the requested date";
+                }
+                if (request.reload && hot_reload) {
+                    const auto reloaded = hot_reload->poll();
+                    dev_result = reloaded ? "Event files validated; reload queued if changed" : reloaded.error().message;
+                }
+                dev_input->SetValue("");
+                continue;
+            }
             if (tooltips) {
                 tooltips->handle_event(e);
             }
