@@ -9,8 +9,10 @@
 namespace pat::sim {
 
 SimulationRunner::SimulationRunner(Simulation simulation, RunnerConfig config)
-    : simulation_(std::move(simulation)), config_(config), snapshot_(simulation_.snapshot()),
-      telemetry_(simulation_.telemetry_snapshot()), last_publish_(Clock::now()) {
+    : simulation_(std::move(simulation)), config_(config),
+      dev_events_(simulation_.developer_mode() && simulation_.event_set() != nullptr),
+      snapshot_(simulation_.snapshot()), telemetry_(simulation_.telemetry_snapshot()),
+      last_publish_(Clock::now()) {
     version_.store(1);
     ticks_done_.store(simulation_.tick_count());
     last_published_tick_ = simulation_.tick_count();
@@ -65,6 +67,30 @@ void SimulationRunner::step(int ticks) {
     wake_.notify_all();
 }
 
+bool SimulationRunner::request_event_reload(std::shared_ptr<const events::EventSet> set) {
+    if (!dev_events_ || !set) {
+        return false;
+    }
+    {
+        std::lock_guard lock(mutex_);
+        pending_event_set_ = std::move(set);
+        generation_.fetch_add(1);
+    }
+    wake_.notify_all();
+    return true;
+}
+
+void SimulationRunner::reload_pending_events() {
+    std::shared_ptr<const events::EventSet> set;
+    {
+        std::lock_guard lock(mutex_);
+        set = std::move(pending_event_set_);
+    }
+    if (set && simulation_.reload_events(std::move(set))) {
+        publish(true, true);
+    }
+}
+
 bool SimulationRunner::wait_for_ticks(std::int64_t target, std::chrono::milliseconds timeout) const {
     std::unique_lock lock(mutex_);
     return progress_.wait_for(lock, timeout, [&] {
@@ -99,9 +125,9 @@ void SimulationRunner::wait_for_change(Clock::time_point deadline,
     }
 }
 
-void SimulationRunner::publish(bool force) {
+void SimulationRunner::publish(bool force, bool world_changed) {
     const std::int64_t tick = simulation_.tick_count();
-    if (tick == last_published_tick_) {
+    if (tick == last_published_tick_ && !world_changed) {
         return;  // nothing new
     }
     const auto now = Clock::now();
@@ -132,9 +158,12 @@ void SimulationRunner::tick_once() {
 
 void SimulationRunner::run() {
     auto next_tick = Clock::now();
-    std::uint64_t seen = generation_.load();
 
     while (!stop_requested_.load()) {
+        const std::uint64_t seen = generation_.load();
+        if (dev_events_) {
+            reload_pending_events();
+        }
         const Speed speed = speed_.load();
         const double rate = config_.days_per_second[static_cast<std::size_t>(speed)];
 
@@ -146,12 +175,10 @@ void SimulationRunner::run() {
 
         if (speed == Speed::Paused) {
             publish(true);  // make sure the UI sees the final state before we sleep
-            seen = generation_.load();
             if (pending_steps_.load() == 0 && !stop_requested_.load()) {
                 wait_for_change({}, false, seen);
             }
             next_tick = Clock::now();
-            seen = generation_.load();
             continue;
         }
 
@@ -163,7 +190,6 @@ void SimulationRunner::run() {
 
         const auto now = Clock::now();
         if (now < next_tick) {
-            seen = generation_.load();
             wait_for_change(next_tick, true, seen);
             if (generation_.load() != seen) {
                 next_tick = Clock::now();  // speed changed: restart pacing from now

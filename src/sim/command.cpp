@@ -11,6 +11,7 @@
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/unrest.hpp"
 #include "pat/sim/events/event_set.hpp"
+#include "pat/sim/events/state_effects.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_godparents.hpp"
@@ -519,6 +520,13 @@ struct Validator {
         return accept();
     }
     Result<void, CommandError> operator()(const cmd::GrantTrait& c) const {
+        if (actor == kDeveloperActor && content.developer_mode) {
+            if (!world.dynasty_mode() || traits == nullptr) {
+                return reject(Rejection::InvalidState,
+                              "trait commands need dynasty mode and a trait catalogue");
+            }
+            return trait_verdict(check_grant_trait(world, *traits, c.character, c.trait));
+        }
         const auto allowed = trait_command();
         return allowed ? trait_verdict(check_grant_trait(world, *traits, c.character, c.trait)) : allowed;
     }
@@ -996,6 +1004,69 @@ struct Validator {
     }
 
     // ---- the queue of the player (E11-T12) ----
+    [[nodiscard]] Result<void, CommandError> event_command(events::Scope scope, events::EventKey key) const {
+        if (actor.valid() && actor != kDeveloperActor) {
+            return reject(Rejection::NotAuthorized, "only the system or developer may edit event state");
+        }
+        if (content.event_set == nullptr) {
+            return reject(Rejection::InvalidState, "event systems are disabled");
+        }
+        if (key == 0) {
+            return reject(Rejection::InvalidArgument, "empty event key");
+        }
+        return world.event_scope_valid(scope) ? accept()
+                                              : reject(Rejection::UnknownEntity, "unknown event scope");
+    }
+
+    Result<void, CommandError> operator()(const cmd::FireEvent& c) const {
+        const auto allowed = event_command(c.scope, c.key);
+        if (!allowed) {
+            return allowed;
+        }
+        const events::EventDef* def = content.event_set->find(c.key);
+        if (def == nullptr) {
+            return reject(Rejection::UnknownEntity, "unknown event");
+        }
+        if (c.scope.kind != def->scope) {
+            return reject(Rejection::InvalidArgument, "wrong root scope kind for event");
+        }
+        if (c.force && actor != kDeveloperActor) {
+            return reject(Rejection::NotAuthorized, "only a developer can force a launch");
+        }
+        return accept();
+    }
+
+    Result<void, CommandError> operator()(const cmd::SetEventFlag& c) const {
+        const auto allowed = event_command(c.scope, c.key);
+        if (!allowed) {
+            return allowed;
+        }
+        if (c.days > 0 && (c.days > events::kMaxStateDays || !is_sane_date(world.today() + c.days))) {
+            return reject(Rejection::InvalidArgument, "invalid flag expiry");
+        }
+        if (c.days != 0 && world.event_state().flags.size() >= events::kMaxFlags &&
+            world.find_event_flag(c.scope, c.key) == nullptr) {
+            return reject(Rejection::InvalidState, "flag table is full");
+        }
+        return accept();
+    }
+
+    Result<void, CommandError> operator()(const cmd::SetEventVariable& c) const {
+        const auto allowed = event_command(c.scope, c.key);
+        if (!allowed) {
+            return allowed;
+        }
+        if (world.event_state().vars.size() >= events::kMaxVars &&
+            world.find_event_var(c.scope, c.key) == nullptr) {
+            return reject(Rejection::InvalidState, "variable table is full");
+        }
+        return accept();
+    }
+
+    Result<void, CommandError> operator()(const cmd::EventSetReloaded&) const {
+        return reject(Rejection::NotAuthorized, "event set reload markers cannot be submitted");
+    }
+
     [[nodiscard]] const events::EventSettings& event_settings() const {
         static const events::EventSettings kDefaults{};
         return events != nullptr ? *events : kDefaults;
@@ -1308,6 +1379,18 @@ struct Applier {
     void operator()(const cmd::AcknowledgeJournal& c) const {
         world.acknowledge_event_journal(actor, c.up_to_seq);
     }
+    void operator()(const cmd::FireEvent&) const {}  // the dispatcher consumes the accepted command
+    void operator()(const cmd::SetEventFlag& c) const {
+        if (c.days == 0) {
+            (void)world.clear_event_flag(c.scope, c.key);
+        } else {
+            (void)world.set_event_flag(c.scope, c.key, c.days < 0 ? kNoDate : world.today() + c.days);
+        }
+    }
+    void operator()(const cmd::SetEventVariable& c) const {
+        (void)world.set_event_var(c.scope, c.key, c.value);
+    }
+    void operator()(const cmd::EventSetReloaded&) const {}
     void operator()(const cmd::SetEventSettings& c) const {
         events::Meta meta = world.event_state().meta;
         meta.frequency_permille = c.frequency_permille;
@@ -1627,6 +1710,22 @@ struct CommandTag<cmd::AcknowledgeJournal> {
     static constexpr CommandType value = CommandType::AcknowledgeJournal;
 };
 template <>
+struct CommandTag<cmd::FireEvent> {
+    static constexpr CommandType value = CommandType::FireEvent;
+};
+template <>
+struct CommandTag<cmd::SetEventFlag> {
+    static constexpr CommandType value = CommandType::SetEventFlag;
+};
+template <>
+struct CommandTag<cmd::SetEventVariable> {
+    static constexpr CommandType value = CommandType::SetEventVariable;
+};
+template <>
+struct CommandTag<cmd::EventSetReloaded> {
+    static constexpr CommandType value = CommandType::EventSetReloaded;
+};
+template <>
 struct CommandTag<cmd::SetEventSettings> {
     static constexpr CommandType value = CommandType::SetEventSettings;
 };
@@ -1822,6 +1921,14 @@ std::string_view to_string(CommandType type) noexcept {
             return "DeferEvent";
         case CommandType::AcknowledgeJournal:
             return "AcknowledgeJournal";
+        case CommandType::FireEvent:
+            return "FireEvent";
+        case CommandType::SetEventFlag:
+            return "SetEventFlag";
+        case CommandType::SetEventVariable:
+            return "SetEventVariable";
+        case CommandType::EventSetReloaded:
+            return "EventSetReloaded";
         case CommandType::SetEventSettings:
             return "SetEventSettings";
         case CommandType::AdjustUnity:
@@ -1859,7 +1966,14 @@ Result<void, CommandError> validate(const World& world,
 
 Result<void, CommandError>
 validate(const World& world, const Command& command, const CommandContent& content) {
-    if (command.actor.valid() && !world.exists(command.actor) &&
+    if (command.actor == kDeveloperActor &&
+        (!content.developer_mode || (!std::holds_alternative<cmd::FireEvent>(command.payload) &&
+                                     !std::holds_alternative<cmd::SetEventFlag>(command.payload) &&
+                                     !std::holds_alternative<cmd::SetEventVariable>(command.payload) &&
+                                     !std::holds_alternative<cmd::GrantTrait>(command.payload)))) {
+        return reject(Rejection::NotAuthorized, "command requires developer mode");
+    }
+    if (command.actor.valid() && command.actor != kDeveloperActor && !world.exists(command.actor) &&
         !std::holds_alternative<cmd::SendMarriageEnvoy>(command.payload) &&
         !std::holds_alternative<cmd::WithdrawMarriageEnvoy>(command.payload) &&
         !std::holds_alternative<cmd::BreakBetrothal>(command.payload) &&
@@ -1964,6 +2078,12 @@ ApplyStats process_commands(World& world,
         auto verdict = source == CommandSource::External && internal_step
                            ? reject(Rejection::NotAuthorized, "succession step is internal only")
                            : validate(world, command, content);
+        if (verdict && source == CommandSource::External && command.actor != kDeveloperActor &&
+            (std::holds_alternative<cmd::FireEvent>(command.payload) ||
+             std::holds_alternative<cmd::SetEventFlag>(command.payload) ||
+             std::holds_alternative<cmd::SetEventVariable>(command.payload))) {
+            verdict = reject(Rejection::NotAuthorized, "external event commands require the developer actor");
+        }
         if (verdict && source == CommandSource::External && internal_court) {
             constexpr auto code = CourtDenial::InternalOnly;
             verdict = Result<void, CommandError>::err(

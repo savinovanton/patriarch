@@ -18,6 +18,10 @@
 #include <string>
 #include <vector>
 
+namespace pat::sim::events {
+class EventSet;
+}
+
 namespace pat::content {
 
 struct M1Definitions {
@@ -31,6 +35,8 @@ struct M1Definitions {
     std::shared_ptr<const sim::TraitCatalog> traits;
     std::shared_ptr<const sim::economy::EconomyRules> economy_rules = {};
     std::shared_ptr<const M1EconomyContent> economy = {};
+    /// Validated together with the definitions during dev hot reload.
+    std::shared_ptr<const sim::events::EventSet> event_set = {};
 };
 
 struct M1Scenario {

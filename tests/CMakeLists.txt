@@ -53,6 +53,8 @@ add_executable(patriarch_tests
     economy_world_test.cpp
     fixed_test.cpp
     event_dispatch_test.cpp
+    event_dev_runtime_test.cpp
+    event_console_test.cpp
     event_save_test.cpp
     event_state_test.cpp
     event_state_logic_test.cpp

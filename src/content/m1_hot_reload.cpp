@@ -1,10 +1,24 @@
 #include "pat/content/m1_hot_reload.hpp"
 
+#include "pat/content/event_content.hpp"
+
 #include <algorithm>
 #include <format>
 #include <utility>
 
 namespace pat::content {
+
+core::Result<std::shared_ptr<const sim::events::EventSet>>
+build_dev_event_set(const M1Definitions& definitions) {
+    using Result = core::Result<std::shared_ptr<const sim::events::EventSet>>;
+    EventBuildOptions options;
+    options.has_loc_key = [&](std::string_view key) { return definitions.localizer.resolves(key); };
+    auto compiled = build_event_set(definitions.registry, sim::events::Catalog::standard(), options);
+    if (!compiled) {
+        return Result::err({1, format_errors(compiled.error())});
+    }
+    return Result::ok(std::make_shared<const sim::events::EventSet>(std::move(compiled).value()));
+}
 
 void M1HotReload::subscribe(Subscriber subscriber) {
     if (subscriber) {
@@ -47,10 +61,16 @@ core::Result<bool> M1HotReload::poll() {
         return Result::err(*last_error_);
     }
 
+    auto events = build_dev_event_set(candidate.value());
+    if (!events) {
+        last_error_ = events.error();
+        return Result::err(*last_error_);
+    }
+    candidate.value().event_set = std::move(events).value();
     last_error_.reset();
     current_ = std::make_shared<const M1Definitions>(std::move(candidate).value());
     for (const auto& subscriber : subscribers_) {
-        subscriber(current_);
+        subscriber(current_, snapshot);
     }
     return Result::ok(true);
 }

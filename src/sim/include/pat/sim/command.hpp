@@ -30,8 +30,9 @@ namespace economy {
 struct EconomyRules;
 }
 namespace events {
+class EventSet;
 struct EventSettings;
-}
+}  // namespace events
 
 /// Stable numeric tags: these values are written to replay files and must never change. They are
 /// NOT the position of the command in CommandPayload: the table in command.cpp maps each payload
@@ -97,6 +98,10 @@ enum class CommandType : std::uint16_t {
     DeferEvent = 97,                   // E11-T12
     AcknowledgeJournal = 98,           // E11-T16
     SetEventSettings = 99,             // E11-T12
+    FireEvent = 100,                   // E11-T17
+    SetEventFlag = 101,                // E11-T17
+    SetEventVariable = 102,            // E11-T17
+    EventSetReloaded = 110,            // E11-T17, log/replay marker
     PostEventMoney = 103,              // E11-T10
     AdjustSkill = 104,                 // E11-T09
     AdjustHealth = 105,                // E11-T09
@@ -767,6 +772,34 @@ struct SetEventSettings {
     [[nodiscard]] bool operator==(const SetEventSettings&) const = default;
 };
 
+/// Requests a launch through the event dispatcher on this tick's command boundary.
+struct FireEvent {
+    events::EventKey key;
+    events::Scope scope;
+    bool force = false;
+    [[nodiscard]] bool operator==(const FireEvent&) const = default;
+};
+
+struct SetEventFlag {
+    events::Scope scope;
+    events::EventKey key;
+    std::int32_t days;  // 0 removes the flag, a negative value means permanent
+    [[nodiscard]] bool operator==(const SetEventFlag&) const = default;
+};
+
+struct SetEventVariable {
+    events::Scope scope;
+    events::EventKey key;
+    core::Fixed64 value;
+    [[nodiscard]] bool operator==(const SetEventVariable&) const = default;
+};
+
+/// Written by Simulation after a successful reload. It cannot be submitted or played back.
+struct EventSetReloaded {
+    std::uint64_t events_hash;
+    [[nodiscard]] bool operator==(const EventSetReloaded&) const = default;
+};
+
 }  // namespace cmd
 
 using CommandPayload = std::variant<cmd::SetProvinceOwner,
@@ -838,7 +871,14 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::DismissOffice,
                                     cmd::HireServant,
                                     cmd::FireServant,
-                                    cmd::SetServantMarket>;
+                                    cmd::SetServantMarket,
+                                    cmd::FireEvent,
+                                    cmd::SetEventFlag,
+                                    cmd::SetEventVariable,
+                                    cmd::EventSetReloaded>;
+
+/// Reserved actor above the world entity limit, distinct from both a house and the system.
+inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};
 
 /// A command with its issuer. `actor` is the dynasty on whose behalf the command is issued; an
 /// invalid actor means "the system" (scenario setup, game rules), which may do anything valid.
@@ -893,6 +933,8 @@ struct CommandContent {
     const CourtRules* court = nullptr;
     const EmperorSource* emperor = nullptr;
     const ServantNames* servant_names = nullptr;
+    const events::EventSet* event_set = nullptr;
+    bool developer_mode = false;
 };
 
 [[nodiscard]] core::Result<void, CommandError>

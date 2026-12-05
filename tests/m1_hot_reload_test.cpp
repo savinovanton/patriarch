@@ -4,6 +4,7 @@
 #include "pat/content/m1_scenario.hpp"
 #include "pat/data/content_source.hpp"
 #include "pat/mapdata/map_gen.hpp"
+#include "pat/sim/events/event_set.hpp"
 
 #include <doctest/doctest.h>
 
@@ -57,11 +58,27 @@ TEST_CASE("M1 hot reload publishes valid edits and keeps the previous snapshot o
     for (const auto& path : files.value()) {
         source.add(path, read_file(shipped, path));
     }
+    constexpr std::string_view kRulePath = "events/dev_reload.pd";
+    constexpr std::string_view kTextPath = "loc/ru/dev_reload.pd";
+    const std::string rule = R"pd(format_version = 1
+event "dev.reload" {
+    scope = dynasty
+    type = personal
+    category = general
+    display = notification
+}
+)pd";
+    const std::string texts = R"pd(format_version = 1
+evt.dev.reload.title = "Original notice"
+evt.dev.reload.desc = "Reload acceptance"
+)pd";
+    source.add(std::string(kRulePath), rule);
+    source.add(std::string(kTextPath), texts);
 
     const auto map = pat::mapdata::generate_map(pat::content::m1_map_params());
     pat::content::M1HotReload reload(source, map);
     std::vector<decltype(reload.current())> notifications;
-    reload.subscribe([&](auto snapshot) {
+    reload.subscribe([&](auto snapshot, const pat::data::ContentSource&) {
         CHECK(reload.current() == snapshot);
         notifications.push_back(std::move(snapshot));
     });
@@ -74,6 +91,9 @@ TEST_CASE("M1 hot reload publishes valid edits and keeps the previous snapshot o
     CHECK(initial->bindings.size() == 20);
     CHECK(initial->registry.find("military_setup", "m1") == nullptr);
     CHECK(initial->province_names.at(1) == "Тестовая провинция 1");
+    REQUIRE(initial->event_set != nullptr);
+    const auto key = pat::sim::events::event_key("dev.reload");
+    REQUIRE(initial->event_set->find(key) != nullptr);
 
     const auto unchanged = reload.poll();
     REQUIRE(unchanged.has_value());
@@ -86,6 +106,7 @@ TEST_CASE("M1 hot reload publishes valid edits and keeps the previous snapshot o
                replace_first(read_file(source, labels_path),
                              "\"Тестовая провинция 1\"",
                              "\"Обновлённая провинция 1\""));
+    source.add(std::string(kTextPath), replace_first(texts, "Original notice", "Updated notice"));
     require_publish(reload);
     const auto renamed = reload.current();
     REQUIRE(renamed != nullptr);
@@ -95,6 +116,19 @@ TEST_CASE("M1 hot reload publishes valid edits and keeps the previous snapshot o
     CHECK(renamed->province_names.at(1) == "Обновлённая провинция 1");
     CHECK(renamed->localizer.format("province.p0001.name") == "Обновлённая провинция 1");
     CHECK(renamed->registry.content_hash() == initial->registry.content_hash());
+    CHECK(renamed->event_set->hash() == initial->event_set->hash());
+    CHECK(renamed->localizer.format("evt.dev.reload.title") == "Updated notice");
+
+    source.add(std::string(kRulePath),
+               replace_first(rule,
+                             "display = notification",
+                             "display = notification\n    trigger { unknown_condition = yes }"));
+    const auto rejected_rule = reload.poll();
+    REQUIRE_FALSE(rejected_rule.has_value());
+    CHECK(rejected_rule.error().message.find(kRulePath) != std::string::npos);
+    CHECK(reload.current() == renamed);
+    CHECK(notifications.size() == 2);
+    source.add(std::string(kRulePath), rule);
 
     const std::string provinces_path = "provinces/m1.pd";
     const std::string provinces = read_file(source, provinces_path);
