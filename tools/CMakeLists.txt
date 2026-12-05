@@ -1,4 +1,4 @@
-add_executable(simcli simcli/main.cpp)
+add_executable(simcli simcli/main.cpp simcli/event_statistics.cpp)
 target_link_libraries(simcli PRIVATE patriarch::sim patriarch::content patriarch_stress)
 target_compile_definitions(simcli PRIVATE PATRIARCH_M1_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
 target_include_directories(simcli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/common)
@@ -56,6 +56,10 @@ if(PATRIARCH_BUILD_TESTS)
     find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
     add_test(NAME simcli_telemetry COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/tools/telemetry_cli_test.py" "$<TARGET_FILE:simcli>")
     set_tests_properties(simcli_telemetry PROPERTIES LABELS telemetry TIMEOUT 60)
+    add_test(NAME simcli_event_statistics COMMAND Python3::Interpreter
+        "${PROJECT_SOURCE_DIR}/tests/tools/event_statistics_cli_test.py"
+        "$<TARGET_FILE:simcli>" "${PROJECT_SOURCE_DIR}/data")
+    set_tests_properties(simcli_event_statistics PROPERTIES TIMEOUT 240)
     add_test(NAME simcli_m1 COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/tools/m1_scenario_cli_test.py"
         "$<TARGET_FILE:simcli>" "$<TARGET_FILE:mapgen>" "${PROJECT_SOURCE_DIR}/data"
