@@ -125,7 +125,14 @@ void lint_events(const data::ContentRegistry& registry,
         return;
 
     ev::Catalog catalog = ev::Catalog::standard();
+    std::map<std::string, std::map<std::string, ev::ScopeKind, std::less<>>, std::less<>> text_scopes;
+    std::map<std::string, std::vector<std::string>, std::less<>> text_scope_collisions;
     content::EventBuildOptions build_options;
+    build_options.text_scope = [&](std::string_view event, std::string_view name, ev::ScopeKind kind) {
+        // Match runtime argument lookup: built-in bindings precede saved scopes.
+        if (!text_scopes[std::string(event)].try_emplace(std::string(name), kind).second)
+            text_scope_collisions[std::string(event)].emplace_back(name);
+    };
     build_options.has_loc_key = [&](std::string_view key) {
         used_keys.emplace(key);
         return localizer.resolves(key);
@@ -155,6 +162,7 @@ void lint_events(const data::ContentRegistry& registry,
     Graph waiters(events.size());
     const auto languages = localizer.chain();
     std::map<std::string, std::string, std::less<>> text_owners;
+    std::set<std::string> missing_forms;
 
     for (std::size_t i = 0; i < events.size(); ++i) {
         const auto& event = events[i];
@@ -180,6 +188,13 @@ void lint_events(const data::ContentRegistry& registry,
                                 std::move(code),
                                 std::format("event '{}': {}", event.id, message)});
         };
+        if (const auto collisions = text_scope_collisions.find(event.id);
+            collisions != text_scope_collisions.end())
+            for (const auto& name : collisions->second)
+                emit("LC025",
+                     std::format("saved scope '{}' is shadowed by a built-in localization binding", name),
+                     field_position(body, "immediate", object_pos),
+                     Severity::Warning);
         if (event.display == ev::Display::Modal && event.type != ev::EventType::Hidden) {
             if (event.options.size() < 2 && !event.single_option)
                 emit("EL204", "a modal event needs two options or single_option = yes", object_pos);
@@ -304,6 +319,83 @@ void lint_events(const data::ContentRegistry& registry,
                      std::format("localization key '{}' also belongs to event '{}'", key, it->second),
                      pos,
                      Severity::Warning);
+            for (const auto& language_name : languages) {
+                for (const auto& use : localizer.parameter_uses(language_name, key)) {
+                    const bool entity =
+                        use.kind == loc::ParameterKind::Name || use.kind == loc::ParameterKind::Sex;
+                    if (!entity)
+                        continue;
+                    const auto& scopes = text_scopes.at(event.id);
+                    const auto scope = scopes.find(use.name);
+                    if (scope == scopes.end()) {
+                        emit("LC024",
+                             std::format("message '{}' uses unbound entity '{}'", key, use.name),
+                             pos);
+                        continue;
+                    }
+                    if (use.kind != loc::ParameterKind::Name || use.form == loc::NameCase::Nom)
+                        continue;
+                    // A character can have any authored given name, patronymic or family. Check the
+                    // candidate pool, rather than inventing forms from the current demo population.
+                    const auto kind = scope->second;
+                    const bool person = kind == ev::ScopeKind::Character;
+                    const auto check_kind = [&](std::string_view kind,
+                                                std::span<const std::string_view> fields) {
+                        const auto* candidates = registry.table(kind);
+                        if (candidates == nullptr)
+                            return;
+                        for (const auto& candidate : candidates->objects()) {
+                            for (const auto field_name : fields) {
+                                const auto* field = candidate.object.body.find(field_name);
+                                const auto* name_key =
+                                    field == nullptr ? nullptr : field->get_if<std::string>();
+                                if (name_key == nullptr || name_key->empty())
+                                    continue;
+                                for (const auto form : {loc::NameCase::Nom,
+                                                        loc::NameCase::Gen,
+                                                        loc::NameCase::Dat,
+                                                        loc::NameCase::Acc,
+                                                        loc::NameCase::Ins,
+                                                        loc::NameCase::Prep}) {
+                                    if (localizer.has_name_form(language_name, *name_key, form))
+                                        continue;
+                                    const auto identity = language_name + "." + *name_key + "." +
+                                                          std::string(loc::name_case_key(form));
+                                    if (!missing_forms.insert(identity).second)
+                                        continue;
+                                    std::string file =
+                                        registry.root_name(candidate.root) + "/" + candidate.file;
+                                    std::ranges::replace(file, '\\', '/');
+                                    findings.push_back({Severity::Error,
+                                                        std::move(file),
+                                                        field->pos.line,
+                                                        field->pos.column,
+                                                        "LC023",
+                                                        std::format("name '{}' in '{}' lacks '{}' (used by "
+                                                                    "message '{}' in event '{}')",
+                                                                    *name_key,
+                                                                    language_name,
+                                                                    loc::name_case_key(form),
+                                                                    key,
+                                                                    event.id)});
+                                }
+                            }
+                        }
+                    };
+                    constexpr std::string_view given[]{
+                        "name_key", "patronymic_son_key", "patronymic_daughter_key"};
+                    constexpr std::string_view surname[]{"male_key", "female_key"};
+                    constexpr std::string_view name[]{"name_key"};
+                    if (person) {
+                        check_kind("given_name", given);
+                        check_kind("surname", surname);
+                    } else if (kind == ev::ScopeKind::Dynasty) {
+                        check_kind("dynasty", name);
+                    } else if (kind == ev::ScopeKind::Province) {
+                        check_kind("province", name);
+                    }
+                }
+            }
             // Avoid formatting parameterized messages without arguments.
             const auto language = std::ranges::find_if(
                 languages, [&](const auto& candidate) { return localizer.contains(candidate, key); });
@@ -316,6 +408,10 @@ void lint_events(const data::ContentRegistry& registry,
         if (event.type != ev::EventType::Hidden && event.display != ev::Display::Silent) {
             check_text(event.title_key, field_position(body, "title", object_pos));
             check_text(event.desc_key, field_position(body, "desc", object_pos));
+            if (!event.subtitle_key.empty())
+                check_text(event.subtitle_key, field_position(body, "subtitle", object_pos));
+            if (!event.quote_key.empty())
+                check_text(event.quote_key, field_position(body, "quote", object_pos));
         }
         for (const auto& field : body.fields) {
             if (field.name != "option")
@@ -338,6 +434,8 @@ void lint_events(const data::ContentRegistry& registry,
                      field.pos,
                      Severity::Warning);
             check_text(option->text_key, field_position(*block, "text", field.pos));
+            if (!option->detail_key.empty())
+                check_text(option->detail_key, field_position(*block, "detail", field.pos));
         }
     }
 

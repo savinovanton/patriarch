@@ -4,6 +4,7 @@
 #include "pat/data/pd_parser.hpp"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <map>
 #include <mutex>
@@ -16,6 +17,7 @@ namespace pat::loc {
 namespace {
 
 constexpr std::string_view kLogCategory = "loc";
+using ObliqueForms = std::array<std::string, data::kObliqueNameCases.size()>;
 
 }  // namespace
 
@@ -32,6 +34,7 @@ struct Localizer::Impl {
     struct Table {
         LanguageInfo info;
         std::vector<Entry> entries;  // sorted by key (bytewise)
+        std::map<std::string, ObliqueForms, std::less<>> name_forms;
     };
 
     std::vector<Table> tables;  // sorted by language code
@@ -83,6 +86,30 @@ struct Localizer::Impl {
     }
 };
 
+namespace {
+
+class TableNameForms final : public NameForms {
+public:
+    explicit TableNameForms(const Localizer::Impl::Table& table) noexcept : table_(table) {}
+
+    [[nodiscard]] std::optional<std::string_view> find(std::string_view key,
+                                                       NameCase form) const noexcept override {
+        if (form == NameCase::Nom) {
+            const auto* entry = Localizer::Impl::find_entry(table_, key);
+            return entry == nullptr ? std::nullopt : entry->message.plain_text();
+        }
+        const auto it = table_.name_forms.find(key);
+        if (it == table_.name_forms.end())
+            return std::nullopt;
+        return it->second[static_cast<std::size_t>(form) - 1];
+    }
+
+private:
+    const Localizer::Impl::Table& table_;
+};
+
+}  // namespace
+
 Localizer::Localizer() : impl_(std::make_unique<Impl>()) {}
 Localizer::~Localizer() = default;
 Localizer::Localizer(Localizer&&) noexcept = default;
@@ -92,15 +119,20 @@ Localizer& Localizer::operator=(Localizer&&) noexcept = default;
 
 namespace {
 
-FormatResult
-format_impl(const Localizer::Impl& impl, Output& out, std::string_view key, std::span<const Arg> args) {
+FormatResult format_impl(const Localizer::Impl& impl,
+                         Output& out,
+                         std::string_view key,
+                         std::span<const Arg> args,
+                         bool log_errors) {
     FormatResult result;
     for (const std::size_t index : impl.chain) {
-        const Localizer::Impl::Entry* entry = Localizer::Impl::find_entry(impl.tables[index], key);
+        const auto& table = impl.tables[index];
+        const Localizer::Impl::Entry* entry = Localizer::Impl::find_entry(table, key);
         if (entry == nullptr)
             continue;
-        entry->message.format(out, args, result);
-        if (result.bad_argument)
+        const TableNameForms names(table);
+        entry->message.format(out, args, result, &names);
+        if (log_errors && result.bad_argument)
             impl.note_bad_argument(key);
         result.size = out.size();
         result.truncated = out.truncated();
@@ -110,7 +142,8 @@ format_impl(const Localizer::Impl& impl, Output& out, std::string_view key, std:
     out.append("[[");
     out.append(key);
     out.append("]]");
-    impl.note_missing_key(key);
+    if (log_errors)
+        impl.note_missing_key(key);
     result.size = out.size();
     result.truncated = out.truncated();
     return result;
@@ -120,13 +153,13 @@ format_impl(const Localizer::Impl& impl, Output& out, std::string_view key, std:
 
 FormatResult Localizer::format_to(std::string& out, std::string_view key, std::span<const Arg> args) const {
     Output output(out);
-    return format_impl(*impl_, output, key, args);
+    return format_impl(*impl_, output, key, args, true);
 }
 
 FormatResult
 Localizer::format_to(std::span<char> out, std::string_view key, std::span<const Arg> args) const {
     Output output(out);
-    return format_impl(*impl_, output, key, args);
+    return format_impl(*impl_, output, key, args, false);
 }
 
 std::string Localizer::format(std::string_view key, std::span<const Arg> args) const {
@@ -212,6 +245,20 @@ std::vector<std::string> Localizer::parameters(std::string_view language, std::s
         return {};
     const Impl::Entry* entry = Impl::find_entry(*table, key);
     return entry != nullptr ? entry->message.parameter_names() : std::vector<std::string>{};
+}
+
+std::vector<ParameterUse> Localizer::parameter_uses(std::string_view language, std::string_view key) const {
+    const Impl::Table* table = impl_->find_table(language);
+    const Impl::Entry* entry = table == nullptr ? nullptr : Impl::find_entry(*table, key);
+    return entry == nullptr ? std::vector<ParameterUse>() : entry->message.parameter_uses();
+}
+
+bool Localizer::has_name_form(std::string_view language, std::string_view key, NameCase form) const {
+    const Impl::Table* table = impl_->find_table(language);
+    if (table == nullptr)
+        return false;
+    const auto text = TableNameForms(*table).find(key, form);
+    return text.has_value() && !text->empty();
 }
 
 // ---- missing keys ----------------------------------------------------------------------------
@@ -423,6 +470,12 @@ public:
     std::vector<LocError> errors;
     std::map<std::string, KeyMap> merged;  // language -> key -> effective message
     std::vector<std::string> files;        // every file that supplied a message (index = Pending::file)
+    struct FormEntry {
+        ObliqueForms forms;
+        KeyOrigin origin;
+    };
+    using FormMap = std::map<std::string, FormEntry, std::less<>>;
+    std::map<std::string, FormMap, std::less<>> forms;
 
 private:
     std::span<const data::ContentSource* const> roots_;
@@ -462,6 +515,10 @@ private:
         std::map<std::string, KeyMap> root_keys;
 
         for (const std::string& path : paths) {
+            if (data::is_name_forms_file(path)) {
+                load_file(root, source, path, nullptr, defined[""], root_keys[""]);
+                continue;
+            }
             if (!path.starts_with("loc/") || !path.ends_with(".pd") || path.size() <= 7)
                 continue;
             const std::size_t slash = path.find('/', 4);
@@ -488,11 +545,13 @@ private:
                                language));
                 continue;
             }
-            load_file(root, source, path, *info, defined[language], root_keys[language]);
+            load_file(root, source, path, info, defined[language], root_keys[language]);
         }
 
         // Later roots replace single keys of earlier ones.
         for (auto& [language, keys] : root_keys) {
+            if (keys.empty())
+                continue;
             KeyMap& target = merged[language];
             for (auto& [key, pending] : keys)
                 target[key] = std::move(pending);
@@ -502,7 +561,7 @@ private:
     void load_file(std::uint32_t root,
                    const data::ContentSource& source,
                    const std::string& path,
-                   const LanguageInfo& info,
+                   const LanguageInfo* info,
                    std::map<std::string, std::pair<std::string, data::SourcePos>, std::less<>>& defined,
                    KeyMap& keys) {
         auto text = source.read_file(path);
@@ -529,6 +588,10 @@ private:
             return;
         }
 
+        if (info == nullptr) {
+            load_name_forms(root, path, parsed.file, defined);
+            return;
+        }
         files.push_back(path);
         const auto file_index = static_cast<std::uint32_t>(files.size() - 1);
 
@@ -569,7 +632,7 @@ private:
             }
             defined.emplace(entry.key, std::make_pair(path, entry.pos));
 
-            auto compiled = CompiledMessage::compile(entry.value.text, info.rule);
+            auto compiled = CompiledMessage::compile(entry.value.text, info->rule);
             if (!compiled.has_value()) {
                 const MessageError& err = compiled.error();
                 const data::SourcePos at = locate_in_source(content, entry.value.pos, err.offset);
@@ -581,6 +644,72 @@ private:
                 continue;
             }
             keys[entry.key] = Pending{std::move(compiled).value(), root, file_index, entry.pos};
+        }
+    }
+
+    void
+    load_name_forms(std::uint32_t root,
+                    const std::string& path,
+                    const data::ParsedFile& file,
+                    std::map<std::string, std::pair<std::string, data::SourcePos>, std::less<>>& defined) {
+        const auto schema = data::name_form_schema();
+        for (const data::Entry& entry : std::span(file.entries).subspan(1)) {
+            if (entry.key_kind != data::ValueKind::Ident || entry.key != data::kNameFormKind) {
+                report(root, path, entry.pos, "LC020", "expected a name_form object");
+                continue;
+            }
+            auto validated = data::validate_object(schema, entry);
+            const std::string_view id = validated.object.id;
+            if (!validated.ok()) {
+                for (const auto& error : validated.errors) {
+                    report(
+                        root, path, error.pos, "LC020", std::format("name form '{}': {}", id, error.message));
+                }
+                continue;
+            }
+            const std::size_t dot = id.find('.');
+            const std::string language(id.substr(0, dot));
+            if (dot == std::string_view::npos || dot + 1 == id.size() || find_language(language) == nullptr) {
+                report(root,
+                       path,
+                       entry.pos,
+                       "LC020",
+                       std::format("name form '{}' needs a known language and nominative key", id));
+                continue;
+            }
+            const auto [first, inserted] = defined.try_emplace(std::string(id), path, entry.pos);
+            if (!inserted) {
+                report(root,
+                       path,
+                       entry.pos,
+                       "LC021",
+                       std::format("duplicate name form '{}' (first defined at {}:{}:{})",
+                                   id,
+                                   first->second.first,
+                                   first->second.second.line,
+                                   first->second.second.column));
+                continue;
+            }
+            FormEntry form;
+            form.origin = {root, path, entry.pos};
+            bool complete = true;
+            for (std::size_t i = 0; i < data::kObliqueNameCases.size(); ++i) {
+                const auto name = data::kObliqueNameCases[i];
+                const auto* value = validated.object.body.find(name);
+                const auto* text = value->get_if<std::string>();
+                if (text->find_first_not_of(" \t\r\n") == std::string::npos ||
+                    text->find_first_of("{}") != std::string::npos) {
+                    report(root,
+                           path,
+                           value->pos,
+                           "LC020",
+                           std::format("name form '{}' needs nonempty plain text for '{}'", id, name));
+                    complete = false;
+                }
+                form.forms[i] = *text;
+            }
+            if (complete)
+                forms[language].insert_or_assign(std::string(id.substr(dot + 1)), std::move(form));
         }
     }
 };
@@ -621,6 +750,24 @@ LocLoadResult LocalizerBuilder::run(std::span<const data::ContentSource* const> 
     (void)result.localizer.set_chain(chain);
 
     result.errors = std::move(loader.errors);
+    for (auto& [language, forms] : loader.forms) {
+        auto* table = const_cast<Localizer::Impl::Table*>(impl.find_table(language));
+        for (auto& [key, form] : forms) {
+            const auto* entry = table == nullptr ? nullptr : Localizer::Impl::find_entry(*table, key);
+            const auto nom = entry == nullptr ? std::nullopt : entry->message.plain_text();
+            if (!nom.has_value() || nom->empty()) {
+                result.errors.push_back(
+                    {form.origin.root,
+                     roots[form.origin.root]->name(),
+                     form.origin.file,
+                     form.origin.pos,
+                     "LC022",
+                     std::format("name form '{}.{}' needs a plain nominative key '{}'", language, key, key)});
+                continue;
+            }
+            table->name_forms.emplace(key, std::move(form.forms));
+        }
+    }
     std::sort(result.errors.begin(), result.errors.end(), [](const LocError& a, const LocError& b) {
         return std::tie(a.root, a.file, a.pos, a.code, a.message) <
                std::tie(b.root, b.file, b.pos, b.code, b.message);

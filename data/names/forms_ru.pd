@@ -1,0 +1,1197 @@
+format_version = 1
+
+# Explicit Russian oblique forms; nominatives remain in data/loc/ru.
+# Authored forms await owner language review (event-engine section 15.2).
+
+name_form "ru.name.given.ivan" {
+    gen = "Ивана"
+    dat = "Ивану"
+    acc = "Ивана"
+    ins = "Иваном"
+    prep = "Иване"
+}
+name_form "ru.name.given.petr" {
+    gen = "Петра"
+    dat = "Петру"
+    acc = "Петра"
+    ins = "Петром"
+    prep = "Петре"
+}
+name_form "ru.name.given.mikhail" {
+    gen = "Михаила"
+    dat = "Михаилу"
+    acc = "Михаила"
+    ins = "Михаилом"
+    prep = "Михаиле"
+}
+name_form "ru.name.given.aleksei" {
+    gen = "Алексея"
+    dat = "Алексею"
+    acc = "Алексея"
+    ins = "Алексеем"
+    prep = "Алексее"
+}
+name_form "ru.name.given.fedor" {
+    gen = "Фёдора"
+    dat = "Фёдору"
+    acc = "Фёдора"
+    ins = "Фёдором"
+    prep = "Фёдоре"
+}
+name_form "ru.name.given.vasily" {
+    gen = "Василия"
+    dat = "Василию"
+    acc = "Василия"
+    ins = "Василием"
+    prep = "Василии"
+}
+name_form "ru.name.given.andrei" {
+    gen = "Андрея"
+    dat = "Андрею"
+    acc = "Андрея"
+    ins = "Андреем"
+    prep = "Андрее"
+}
+name_form "ru.name.given.dmitry" {
+    gen = "Дмитрия"
+    dat = "Дмитрию"
+    acc = "Дмитрия"
+    ins = "Дмитрием"
+    prep = "Дмитрии"
+}
+name_form "ru.name.given.nikita" {
+    gen = "Никиты"
+    dat = "Никите"
+    acc = "Никиту"
+    ins = "Никитой"
+    prep = "Никите"
+}
+name_form "ru.name.given.grigory" {
+    gen = "Григория"
+    dat = "Григорию"
+    acc = "Григория"
+    ins = "Григорием"
+    prep = "Григории"
+}
+name_form "ru.name.given.semyon" {
+    gen = "Семёна"
+    dat = "Семёну"
+    acc = "Семёна"
+    ins = "Семёном"
+    prep = "Семёне"
+}
+name_form "ru.name.given.aleksandr" {
+    gen = "Александра"
+    dat = "Александру"
+    acc = "Александра"
+    ins = "Александром"
+    prep = "Александре"
+}
+name_form "ru.name.given.stepan" {
+    gen = "Степана"
+    dat = "Степану"
+    acc = "Степана"
+    ins = "Степаном"
+    prep = "Степане"
+}
+name_form "ru.name.given.nikolai" {
+    gen = "Николая"
+    dat = "Николаю"
+    acc = "Николая"
+    ins = "Николаем"
+    prep = "Николае"
+}
+name_form "ru.name.given.boris" {
+    gen = "Бориса"
+    dat = "Борису"
+    acc = "Бориса"
+    ins = "Борисом"
+    prep = "Борисе"
+}
+name_form "ru.name.given.yakov" {
+    gen = "Якова"
+    dat = "Якову"
+    acc = "Якова"
+    ins = "Яковом"
+    prep = "Якове"
+}
+name_form "ru.name.given.matvei" {
+    gen = "Матвея"
+    dat = "Матвею"
+    acc = "Матвея"
+    ins = "Матвеем"
+    prep = "Матвее"
+}
+name_form "ru.name.given.yury" {
+    gen = "Юрия"
+    dat = "Юрию"
+    acc = "Юрия"
+    ins = "Юрием"
+    prep = "Юрии"
+}
+name_form "ru.name.given.afanasy" {
+    gen = "Афанасия"
+    dat = "Афанасию"
+    acc = "Афанасия"
+    ins = "Афанасием"
+    prep = "Афанасии"
+}
+name_form "ru.name.given.kirill" {
+    gen = "Кирилла"
+    dat = "Кириллу"
+    acc = "Кирилла"
+    ins = "Кириллом"
+    prep = "Кирилле"
+}
+name_form "ru.name.given.timofei" {
+    gen = "Тимофея"
+    dat = "Тимофею"
+    acc = "Тимофея"
+    ins = "Тимофеем"
+    prep = "Тимофее"
+}
+name_form "ru.name.given.vladimir" {
+    gen = "Владимира"
+    dat = "Владимиру"
+    acc = "Владимира"
+    ins = "Владимиром"
+    prep = "Владимире"
+}
+name_form "ru.name.given.lev" {
+    gen = "Льва"
+    dat = "Льву"
+    acc = "Льва"
+    ins = "Львом"
+    prep = "Льве"
+}
+name_form "ru.name.given.artemy" {
+    gen = "Артемия"
+    dat = "Артемию"
+    acc = "Артемия"
+    ins = "Артемием"
+    prep = "Артемии"
+}
+name_form "ru.name.given.ilya" {
+    gen = "Ильи"
+    dat = "Илье"
+    acc = "Илью"
+    ins = "Ильёй"
+    prep = "Илье"
+}
+name_form "ru.name.given.pavel" {
+    gen = "Павла"
+    dat = "Павлу"
+    acc = "Павла"
+    ins = "Павлом"
+    prep = "Павле"
+}
+name_form "ru.name.given.kozma" {
+    gen = "Козьмы"
+    dat = "Козьме"
+    acc = "Козьму"
+    ins = "Козьмой"
+    prep = "Козьме"
+}
+name_form "ru.name.given.larion" {
+    gen = "Лариона"
+    dat = "Лариону"
+    acc = "Лариона"
+    ins = "Ларионом"
+    prep = "Ларионе"
+}
+name_form "ru.name.given.leonty" {
+    gen = "Леонтия"
+    dat = "Леонтию"
+    acc = "Леонтия"
+    ins = "Леонтием"
+    prep = "Леонтии"
+}
+name_form "ru.name.given.yefim" {
+    gen = "Ефима"
+    dat = "Ефиму"
+    acc = "Ефима"
+    ins = "Ефимом"
+    prep = "Ефиме"
+}
+name_form "ru.name.given.anna" {
+    gen = "Анны"
+    dat = "Анне"
+    acc = "Анну"
+    ins = "Анной"
+    prep = "Анне"
+}
+name_form "ru.name.given.maria" {
+    gen = "Марии"
+    dat = "Марии"
+    acc = "Марию"
+    ins = "Марией"
+    prep = "Марии"
+}
+name_form "ru.name.given.evdokia" {
+    gen = "Евдокии"
+    dat = "Евдокии"
+    acc = "Евдокию"
+    ins = "Евдокией"
+    prep = "Евдокии"
+}
+name_form "ru.name.given.praskovya" {
+    gen = "Прасковьи"
+    dat = "Прасковье"
+    acc = "Прасковью"
+    ins = "Прасковьей"
+    prep = "Прасковье"
+}
+name_form "ru.name.given.natalya" {
+    gen = "Натальи"
+    dat = "Наталье"
+    acc = "Наталью"
+    ins = "Натальей"
+    prep = "Наталье"
+}
+name_form "ru.name.given.tatyana" {
+    gen = "Татьяны"
+    dat = "Татьяне"
+    acc = "Татьяну"
+    ins = "Татьяной"
+    prep = "Татьяне"
+}
+name_form "ru.name.given.darya" {
+    gen = "Дарьи"
+    dat = "Дарье"
+    acc = "Дарью"
+    ins = "Дарьей"
+    prep = "Дарье"
+}
+name_form "ru.name.given.elena" {
+    gen = "Елены"
+    dat = "Елене"
+    acc = "Елену"
+    ins = "Еленой"
+    prep = "Елене"
+}
+name_form "ru.name.given.irina" {
+    gen = "Ирины"
+    dat = "Ирине"
+    acc = "Ирину"
+    ins = "Ириной"
+    prep = "Ирине"
+}
+name_form "ru.name.given.anastasia" {
+    gen = "Анастасии"
+    dat = "Анастасии"
+    acc = "Анастасию"
+    ins = "Анастасией"
+    prep = "Анастасии"
+}
+name_form "ru.name.given.ulyana" {
+    gen = "Ульяны"
+    dat = "Ульяне"
+    acc = "Ульяну"
+    ins = "Ульяной"
+    prep = "Ульяне"
+}
+name_form "ru.name.given.agrafena" {
+    gen = "Аграфены"
+    dat = "Аграфене"
+    acc = "Аграфену"
+    ins = "Аграфеной"
+    prep = "Аграфене"
+}
+name_form "ru.name.given.marfa" {
+    gen = "Марфы"
+    dat = "Марфе"
+    acc = "Марфу"
+    ins = "Марфой"
+    prep = "Марфе"
+}
+name_form "ru.name.given.sofya" {
+    gen = "Софьи"
+    dat = "Софье"
+    acc = "Софью"
+    ins = "Софьей"
+    prep = "Софье"
+}
+name_form "ru.name.given.varvara" {
+    gen = "Варвары"
+    dat = "Варваре"
+    acc = "Варвару"
+    ins = "Варварой"
+    prep = "Варваре"
+}
+name_form "ru.name.given.alexandra" {
+    gen = "Александры"
+    dat = "Александре"
+    acc = "Александру"
+    ins = "Александрой"
+    prep = "Александре"
+}
+name_form "ru.name.given.ekaterina" {
+    gen = "Екатерины"
+    dat = "Екатерине"
+    acc = "Екатерину"
+    ins = "Екатериной"
+    prep = "Екатерине"
+}
+name_form "ru.name.given.agafya" {
+    gen = "Агафьи"
+    dat = "Агафье"
+    acc = "Агафью"
+    ins = "Агафьей"
+    prep = "Агафье"
+}
+name_form "ru.name.given.matryona" {
+    gen = "Матрёны"
+    dat = "Матрёне"
+    acc = "Матрёну"
+    ins = "Матрёной"
+    prep = "Матрёне"
+}
+name_form "ru.name.given.pelageya" {
+    gen = "Пелагеи"
+    dat = "Пелагее"
+    acc = "Пелагею"
+    ins = "Пелагеей"
+    prep = "Пелагее"
+}
+name_form "ru.name.given.xenia" {
+    gen = "Ксении"
+    dat = "Ксении"
+    acc = "Ксению"
+    ins = "Ксенией"
+    prep = "Ксении"
+}
+name_form "ru.name.given.aksinya" {
+    gen = "Аксиньи"
+    dat = "Аксинье"
+    acc = "Аксинью"
+    ins = "Аксиньей"
+    prep = "Аксинье"
+}
+name_form "ru.name.given.efrosinya" {
+    gen = "Ефросиньи"
+    dat = "Ефросинье"
+    acc = "Ефросинью"
+    ins = "Ефросиньей"
+    prep = "Ефросинье"
+}
+name_form "ru.name.given.nadezhda" {
+    gen = "Надежды"
+    dat = "Надежде"
+    acc = "Надежду"
+    ins = "Надеждой"
+    prep = "Надежде"
+}
+name_form "ru.name.given.lyubov" {
+    gen = "Любови"
+    dat = "Любови"
+    acc = "Любовь"
+    ins = "Любовью"
+    prep = "Любови"
+}
+name_form "ru.name.given.vera" {
+    gen = "Веры"
+    dat = "Вере"
+    acc = "Веру"
+    ins = "Верой"
+    prep = "Вере"
+}
+name_form "ru.name.given.evfimia" {
+    gen = "Евфимии"
+    dat = "Евфимии"
+    acc = "Евфимию"
+    ins = "Евфимией"
+    prep = "Евфимии"
+}
+name_form "ru.name.given.fekla" {
+    gen = "Фёклы"
+    dat = "Фёкле"
+    acc = "Фёклу"
+    ins = "Фёклой"
+    prep = "Фёкле"
+}
+name_form "ru.name.given.vasilisa" {
+    gen = "Василисы"
+    dat = "Василисе"
+    acc = "Василису"
+    ins = "Василисой"
+    prep = "Василисе"
+}
+name_form "ru.name.given.feodosia" {
+    gen = "Феодосии"
+    dat = "Феодосии"
+    acc = "Феодосию"
+    ins = "Феодосией"
+    prep = "Феодосии"
+}
+
+name_form "ru.name.patronymic.ivan.son" {
+    gen = "Ивановича"
+    dat = "Ивановичу"
+    acc = "Ивановича"
+    ins = "Ивановичем"
+    prep = "Ивановиче"
+}
+name_form "ru.name.patronymic.ivan.daughter" {
+    gen = "Ивановны"
+    dat = "Ивановне"
+    acc = "Ивановну"
+    ins = "Ивановной"
+    prep = "Ивановне"
+}
+
+name_form "ru.name.patronymic.petr.son" {
+    gen = "Петровича"
+    dat = "Петровичу"
+    acc = "Петровича"
+    ins = "Петровичем"
+    prep = "Петровиче"
+}
+name_form "ru.name.patronymic.petr.daughter" {
+    gen = "Петровны"
+    dat = "Петровне"
+    acc = "Петровну"
+    ins = "Петровной"
+    prep = "Петровне"
+}
+
+name_form "ru.name.patronymic.mikhail.son" {
+    gen = "Михайловича"
+    dat = "Михайловичу"
+    acc = "Михайловича"
+    ins = "Михайловичем"
+    prep = "Михайловиче"
+}
+name_form "ru.name.patronymic.mikhail.daughter" {
+    gen = "Михайловны"
+    dat = "Михайловне"
+    acc = "Михайловну"
+    ins = "Михайловной"
+    prep = "Михайловне"
+}
+
+name_form "ru.name.patronymic.aleksei.son" {
+    gen = "Алексеевича"
+    dat = "Алексеевичу"
+    acc = "Алексеевича"
+    ins = "Алексеевичем"
+    prep = "Алексеевиче"
+}
+name_form "ru.name.patronymic.aleksei.daughter" {
+    gen = "Алексеевны"
+    dat = "Алексеевне"
+    acc = "Алексеевну"
+    ins = "Алексеевной"
+    prep = "Алексеевне"
+}
+
+name_form "ru.name.patronymic.fedor.son" {
+    gen = "Фёдоровича"
+    dat = "Фёдоровичу"
+    acc = "Фёдоровича"
+    ins = "Фёдоровичем"
+    prep = "Фёдоровиче"
+}
+name_form "ru.name.patronymic.fedor.daughter" {
+    gen = "Фёдоровны"
+    dat = "Фёдоровне"
+    acc = "Фёдоровну"
+    ins = "Фёдоровной"
+    prep = "Фёдоровне"
+}
+
+name_form "ru.name.patronymic.vasily.son" {
+    gen = "Васильевича"
+    dat = "Васильевичу"
+    acc = "Васильевича"
+    ins = "Васильевичем"
+    prep = "Васильевиче"
+}
+name_form "ru.name.patronymic.vasily.daughter" {
+    gen = "Васильевны"
+    dat = "Васильевне"
+    acc = "Васильевну"
+    ins = "Васильевной"
+    prep = "Васильевне"
+}
+
+name_form "ru.name.patronymic.andrei.son" {
+    gen = "Андреевича"
+    dat = "Андреевичу"
+    acc = "Андреевича"
+    ins = "Андреевичем"
+    prep = "Андреевиче"
+}
+name_form "ru.name.patronymic.andrei.daughter" {
+    gen = "Андреевны"
+    dat = "Андреевне"
+    acc = "Андреевну"
+    ins = "Андреевной"
+    prep = "Андреевне"
+}
+
+name_form "ru.name.patronymic.dmitry.son" {
+    gen = "Дмитриевича"
+    dat = "Дмитриевичу"
+    acc = "Дмитриевича"
+    ins = "Дмитриевичем"
+    prep = "Дмитриевиче"
+}
+name_form "ru.name.patronymic.dmitry.daughter" {
+    gen = "Дмитриевны"
+    dat = "Дмитриевне"
+    acc = "Дмитриевну"
+    ins = "Дмитриевной"
+    prep = "Дмитриевне"
+}
+
+name_form "ru.name.patronymic.nikita.son" {
+    gen = "Никитича"
+    dat = "Никитичу"
+    acc = "Никитича"
+    ins = "Никитичем"
+    prep = "Никитиче"
+}
+name_form "ru.name.patronymic.nikita.daughter" {
+    gen = "Никитичны"
+    dat = "Никитичне"
+    acc = "Никитичну"
+    ins = "Никитичной"
+    prep = "Никитичне"
+}
+
+name_form "ru.name.patronymic.grigory.son" {
+    gen = "Григорьевича"
+    dat = "Григорьевичу"
+    acc = "Григорьевича"
+    ins = "Григорьевичем"
+    prep = "Григорьевиче"
+}
+name_form "ru.name.patronymic.grigory.daughter" {
+    gen = "Григорьевны"
+    dat = "Григорьевне"
+    acc = "Григорьевну"
+    ins = "Григорьевной"
+    prep = "Григорьевне"
+}
+
+name_form "ru.name.patronymic.semyon.son" {
+    gen = "Семёновича"
+    dat = "Семёновичу"
+    acc = "Семёновича"
+    ins = "Семёновичем"
+    prep = "Семёновиче"
+}
+name_form "ru.name.patronymic.semyon.daughter" {
+    gen = "Семёновны"
+    dat = "Семёновне"
+    acc = "Семёновну"
+    ins = "Семёновной"
+    prep = "Семёновне"
+}
+
+name_form "ru.name.patronymic.aleksandr.son" {
+    gen = "Александровича"
+    dat = "Александровичу"
+    acc = "Александровича"
+    ins = "Александровичем"
+    prep = "Александровиче"
+}
+name_form "ru.name.patronymic.aleksandr.daughter" {
+    gen = "Александровны"
+    dat = "Александровне"
+    acc = "Александровну"
+    ins = "Александровной"
+    prep = "Александровне"
+}
+
+name_form "ru.name.patronymic.stepan.son" {
+    gen = "Степановича"
+    dat = "Степановичу"
+    acc = "Степановича"
+    ins = "Степановичем"
+    prep = "Степановиче"
+}
+name_form "ru.name.patronymic.stepan.daughter" {
+    gen = "Степановны"
+    dat = "Степановне"
+    acc = "Степановну"
+    ins = "Степановной"
+    prep = "Степановне"
+}
+
+name_form "ru.name.patronymic.nikolai.son" {
+    gen = "Николаевича"
+    dat = "Николаевичу"
+    acc = "Николаевича"
+    ins = "Николаевичем"
+    prep = "Николаевиче"
+}
+name_form "ru.name.patronymic.nikolai.daughter" {
+    gen = "Николаевны"
+    dat = "Николаевне"
+    acc = "Николаевну"
+    ins = "Николаевной"
+    prep = "Николаевне"
+}
+
+name_form "ru.name.patronymic.boris.son" {
+    gen = "Борисовича"
+    dat = "Борисовичу"
+    acc = "Борисовича"
+    ins = "Борисовичем"
+    prep = "Борисовиче"
+}
+name_form "ru.name.patronymic.boris.daughter" {
+    gen = "Борисовны"
+    dat = "Борисовне"
+    acc = "Борисовну"
+    ins = "Борисовной"
+    prep = "Борисовне"
+}
+
+name_form "ru.name.patronymic.yakov.son" {
+    gen = "Яковлевича"
+    dat = "Яковлевичу"
+    acc = "Яковлевича"
+    ins = "Яковлевичем"
+    prep = "Яковлевиче"
+}
+name_form "ru.name.patronymic.yakov.daughter" {
+    gen = "Яковлевны"
+    dat = "Яковлевне"
+    acc = "Яковлевну"
+    ins = "Яковлевной"
+    prep = "Яковлевне"
+}
+
+name_form "ru.name.patronymic.matvei.son" {
+    gen = "Матвеевича"
+    dat = "Матвеевичу"
+    acc = "Матвеевича"
+    ins = "Матвеевичем"
+    prep = "Матвеевиче"
+}
+name_form "ru.name.patronymic.matvei.daughter" {
+    gen = "Матвеевны"
+    dat = "Матвеевне"
+    acc = "Матвеевну"
+    ins = "Матвеевной"
+    prep = "Матвеевне"
+}
+
+name_form "ru.name.patronymic.yury.son" {
+    gen = "Юрьевича"
+    dat = "Юрьевичу"
+    acc = "Юрьевича"
+    ins = "Юрьевичем"
+    prep = "Юрьевиче"
+}
+name_form "ru.name.patronymic.yury.daughter" {
+    gen = "Юрьевны"
+    dat = "Юрьевне"
+    acc = "Юрьевну"
+    ins = "Юрьевной"
+    prep = "Юрьевне"
+}
+
+name_form "ru.name.patronymic.afanasy.son" {
+    gen = "Афанасьевича"
+    dat = "Афанасьевичу"
+    acc = "Афанасьевича"
+    ins = "Афанасьевичем"
+    prep = "Афанасьевиче"
+}
+name_form "ru.name.patronymic.afanasy.daughter" {
+    gen = "Афанасьевны"
+    dat = "Афанасьевне"
+    acc = "Афанасьевну"
+    ins = "Афанасьевной"
+    prep = "Афанасьевне"
+}
+
+name_form "ru.name.patronymic.kirill.son" {
+    gen = "Кирилловича"
+    dat = "Кирилловичу"
+    acc = "Кирилловича"
+    ins = "Кирилловичем"
+    prep = "Кирилловиче"
+}
+name_form "ru.name.patronymic.kirill.daughter" {
+    gen = "Кирилловны"
+    dat = "Кирилловне"
+    acc = "Кирилловну"
+    ins = "Кирилловной"
+    prep = "Кирилловне"
+}
+
+name_form "ru.name.patronymic.timofei.son" {
+    gen = "Тимофеевича"
+    dat = "Тимофеевичу"
+    acc = "Тимофеевича"
+    ins = "Тимофеевичем"
+    prep = "Тимофеевиче"
+}
+name_form "ru.name.patronymic.timofei.daughter" {
+    gen = "Тимофеевны"
+    dat = "Тимофеевне"
+    acc = "Тимофеевну"
+    ins = "Тимофеевной"
+    prep = "Тимофеевне"
+}
+
+name_form "ru.name.patronymic.vladimir.son" {
+    gen = "Владимировича"
+    dat = "Владимировичу"
+    acc = "Владимировича"
+    ins = "Владимировичем"
+    prep = "Владимировиче"
+}
+name_form "ru.name.patronymic.vladimir.daughter" {
+    gen = "Владимировны"
+    dat = "Владимировне"
+    acc = "Владимировну"
+    ins = "Владимировной"
+    prep = "Владимировне"
+}
+
+name_form "ru.name.patronymic.lev.son" {
+    gen = "Львовича"
+    dat = "Львовичу"
+    acc = "Львовича"
+    ins = "Львовичем"
+    prep = "Львовиче"
+}
+name_form "ru.name.patronymic.lev.daughter" {
+    gen = "Львовны"
+    dat = "Львовне"
+    acc = "Львовну"
+    ins = "Львовной"
+    prep = "Львовне"
+}
+
+name_form "ru.name.patronymic.artemy.son" {
+    gen = "Артемьевича"
+    dat = "Артемьевичу"
+    acc = "Артемьевича"
+    ins = "Артемьевичем"
+    prep = "Артемьевиче"
+}
+name_form "ru.name.patronymic.artemy.daughter" {
+    gen = "Артемьевны"
+    dat = "Артемьевне"
+    acc = "Артемьевну"
+    ins = "Артемьевной"
+    prep = "Артемьевне"
+}
+
+name_form "ru.name.patronymic.ilya.son" {
+    gen = "Ильича"
+    dat = "Ильичу"
+    acc = "Ильича"
+    ins = "Ильичом"
+    prep = "Ильиче"
+}
+name_form "ru.name.patronymic.ilya.daughter" {
+    gen = "Ильиничны"
+    dat = "Ильиничне"
+    acc = "Ильиничну"
+    ins = "Ильиничной"
+    prep = "Ильиничне"
+}
+
+name_form "ru.name.patronymic.pavel.son" {
+    gen = "Павловича"
+    dat = "Павловичу"
+    acc = "Павловича"
+    ins = "Павловичем"
+    prep = "Павловиче"
+}
+name_form "ru.name.patronymic.pavel.daughter" {
+    gen = "Павловны"
+    dat = "Павловне"
+    acc = "Павловну"
+    ins = "Павловной"
+    prep = "Павловне"
+}
+
+name_form "ru.name.patronymic.kozma.son" {
+    gen = "Козьмича"
+    dat = "Козьмичу"
+    acc = "Козьмича"
+    ins = "Козьмичом"
+    prep = "Козьмиче"
+}
+name_form "ru.name.patronymic.kozma.daughter" {
+    gen = "Козьминичны"
+    dat = "Козьминичне"
+    acc = "Козьминичну"
+    ins = "Козьминичной"
+    prep = "Козьминичне"
+}
+
+name_form "ru.name.patronymic.larion.son" {
+    gen = "Ларионовича"
+    dat = "Ларионовичу"
+    acc = "Ларионовича"
+    ins = "Ларионовичем"
+    prep = "Ларионовиче"
+}
+name_form "ru.name.patronymic.larion.daughter" {
+    gen = "Ларионовны"
+    dat = "Ларионовне"
+    acc = "Ларионовну"
+    ins = "Ларионовной"
+    prep = "Ларионовне"
+}
+
+name_form "ru.name.patronymic.leonty.son" {
+    gen = "Леонтьевича"
+    dat = "Леонтьевичу"
+    acc = "Леонтьевича"
+    ins = "Леонтьевичем"
+    prep = "Леонтьевиче"
+}
+name_form "ru.name.patronymic.leonty.daughter" {
+    gen = "Леонтьевны"
+    dat = "Леонтьевне"
+    acc = "Леонтьевну"
+    ins = "Леонтьевной"
+    prep = "Леонтьевне"
+}
+
+name_form "ru.name.patronymic.yefim.son" {
+    gen = "Ефимовича"
+    dat = "Ефимовичу"
+    acc = "Ефимовича"
+    ins = "Ефимовичем"
+    prep = "Ефимовиче"
+}
+name_form "ru.name.patronymic.yefim.daughter" {
+    gen = "Ефимовны"
+    dat = "Ефимовне"
+    acc = "Ефимовну"
+    ins = "Ефимовной"
+    prep = "Ефимовне"
+}
+
+name_form "ru.name.surname.menshikov.male" {
+    gen = "Меншикова"
+    dat = "Меншикову"
+    acc = "Меншикова"
+    ins = "Меншиковым"
+    prep = "Меншикове"
+}
+name_form "ru.name.surname.menshikov.female" {
+    gen = "Меншиковой"
+    dat = "Меншиковой"
+    acc = "Меншикову"
+    ins = "Меншиковой"
+    prep = "Меншиковой"
+}
+
+name_form "ru.name.surname.sheremetev.male" {
+    gen = "Шереметева"
+    dat = "Шереметеву"
+    acc = "Шереметева"
+    ins = "Шереметевым"
+    prep = "Шереметеве"
+}
+name_form "ru.name.surname.sheremetev.female" {
+    gen = "Шереметевой"
+    dat = "Шереметевой"
+    acc = "Шереметеву"
+    ins = "Шереметевой"
+    prep = "Шереметевой"
+}
+
+name_form "ru.name.surname.golitsyn.male" {
+    gen = "Голицына"
+    dat = "Голицыну"
+    acc = "Голицына"
+    ins = "Голицыным"
+    prep = "Голицыне"
+}
+name_form "ru.name.surname.golitsyn.female" {
+    gen = "Голицыной"
+    dat = "Голицыной"
+    acc = "Голицыну"
+    ins = "Голицыной"
+    prep = "Голицыной"
+}
+
+name_form "ru.name.surname.naryshkin.male" {
+    gen = "Нарышкина"
+    dat = "Нарышкину"
+    acc = "Нарышкина"
+    ins = "Нарышкиным"
+    prep = "Нарышкине"
+}
+name_form "ru.name.surname.naryshkin.female" {
+    gen = "Нарышкиной"
+    dat = "Нарышкиной"
+    acc = "Нарышкину"
+    ins = "Нарышкиной"
+    prep = "Нарышкиной"
+}
+
+name_form "ru.dynasty.menshikov.name" {
+    gen = "Меншиковых"
+    dat = "Меншиковым"
+    acc = "Меншиковых"
+    ins = "Меншиковыми"
+    prep = "Меншиковых"
+}
+name_form "ru.dynasty.sheremetev.name" {
+    gen = "Шереметевых"
+    dat = "Шереметевым"
+    acc = "Шереметевых"
+    ins = "Шереметевыми"
+    prep = "Шереметевых"
+}
+name_form "ru.dynasty.golitsyn.name" {
+    gen = "Голицыных"
+    dat = "Голицыным"
+    acc = "Голицыных"
+    ins = "Голицыными"
+    prep = "Голицыных"
+}
+name_form "ru.dynasty.naryshkin.name" {
+    gen = "Нарышкиных"
+    dat = "Нарышкиным"
+    acc = "Нарышкиных"
+    ins = "Нарышкиными"
+    prep = "Нарышкиных"
+}
+
+name_form "ru.province.p0001.name" {
+    gen = "Тестовой провинции 1"
+    dat = "Тестовой провинции 1"
+    acc = "Тестовую провинцию 1"
+    ins = "Тестовой провинцией 1"
+    prep = "Тестовой провинции 1"
+}
+name_form "ru.province.p0002.name" {
+    gen = "Тестовой провинции 2"
+    dat = "Тестовой провинции 2"
+    acc = "Тестовую провинцию 2"
+    ins = "Тестовой провинцией 2"
+    prep = "Тестовой провинции 2"
+}
+name_form "ru.province.p0003.name" {
+    gen = "Тестовой провинции 3"
+    dat = "Тестовой провинции 3"
+    acc = "Тестовую провинцию 3"
+    ins = "Тестовой провинцией 3"
+    prep = "Тестовой провинции 3"
+}
+name_form "ru.province.p0004.name" {
+    gen = "Тестовой провинции 4"
+    dat = "Тестовой провинции 4"
+    acc = "Тестовую провинцию 4"
+    ins = "Тестовой провинцией 4"
+    prep = "Тестовой провинции 4"
+}
+name_form "ru.province.p0005.name" {
+    gen = "Тестовой провинции 5"
+    dat = "Тестовой провинции 5"
+    acc = "Тестовую провинцию 5"
+    ins = "Тестовой провинцией 5"
+    prep = "Тестовой провинции 5"
+}
+name_form "ru.province.p0006.name" {
+    gen = "Тестовой провинции 6"
+    dat = "Тестовой провинции 6"
+    acc = "Тестовую провинцию 6"
+    ins = "Тестовой провинцией 6"
+    prep = "Тестовой провинции 6"
+}
+name_form "ru.province.p0007.name" {
+    gen = "Тестовой провинции 7"
+    dat = "Тестовой провинции 7"
+    acc = "Тестовую провинцию 7"
+    ins = "Тестовой провинцией 7"
+    prep = "Тестовой провинции 7"
+}
+name_form "ru.province.p0008.name" {
+    gen = "Тестовой провинции 8"
+    dat = "Тестовой провинции 8"
+    acc = "Тестовую провинцию 8"
+    ins = "Тестовой провинцией 8"
+    prep = "Тестовой провинции 8"
+}
+name_form "ru.province.p0009.name" {
+    gen = "Тестовой провинции 9"
+    dat = "Тестовой провинции 9"
+    acc = "Тестовую провинцию 9"
+    ins = "Тестовой провинцией 9"
+    prep = "Тестовой провинции 9"
+}
+name_form "ru.province.p0010.name" {
+    gen = "Тестовой провинции 10"
+    dat = "Тестовой провинции 10"
+    acc = "Тестовую провинцию 10"
+    ins = "Тестовой провинцией 10"
+    prep = "Тестовой провинции 10"
+}
+name_form "ru.province.p0011.name" {
+    gen = "Тестовой провинции 11"
+    dat = "Тестовой провинции 11"
+    acc = "Тестовую провинцию 11"
+    ins = "Тестовой провинцией 11"
+    prep = "Тестовой провинции 11"
+}
+name_form "ru.province.p0012.name" {
+    gen = "Тестовой провинции 12"
+    dat = "Тестовой провинции 12"
+    acc = "Тестовую провинцию 12"
+    ins = "Тестовой провинцией 12"
+    prep = "Тестовой провинции 12"
+}
+name_form "ru.province.p0013.name" {
+    gen = "Тестовой провинции 13"
+    dat = "Тестовой провинции 13"
+    acc = "Тестовую провинцию 13"
+    ins = "Тестовой провинцией 13"
+    prep = "Тестовой провинции 13"
+}
+name_form "ru.province.p0014.name" {
+    gen = "Тестовой провинции 14"
+    dat = "Тестовой провинции 14"
+    acc = "Тестовую провинцию 14"
+    ins = "Тестовой провинцией 14"
+    prep = "Тестовой провинции 14"
+}
+name_form "ru.province.p0015.name" {
+    gen = "Тестовой провинции 15"
+    dat = "Тестовой провинции 15"
+    acc = "Тестовую провинцию 15"
+    ins = "Тестовой провинцией 15"
+    prep = "Тестовой провинции 15"
+}
+name_form "ru.province.p0016.name" {
+    gen = "Тестовой провинции 16"
+    dat = "Тестовой провинции 16"
+    acc = "Тестовую провинцию 16"
+    ins = "Тестовой провинцией 16"
+    prep = "Тестовой провинции 16"
+}
+name_form "ru.province.p0017.name" {
+    gen = "Тестовой провинции 17"
+    dat = "Тестовой провинции 17"
+    acc = "Тестовую провинцию 17"
+    ins = "Тестовой провинцией 17"
+    prep = "Тестовой провинции 17"
+}
+name_form "ru.province.p0018.name" {
+    gen = "Тестовой провинции 18"
+    dat = "Тестовой провинции 18"
+    acc = "Тестовую провинцию 18"
+    ins = "Тестовой провинцией 18"
+    prep = "Тестовой провинции 18"
+}
+name_form "ru.province.p0019.name" {
+    gen = "Тестовой провинции 19"
+    dat = "Тестовой провинции 19"
+    acc = "Тестовую провинцию 19"
+    ins = "Тестовой провинцией 19"
+    prep = "Тестовой провинции 19"
+}
+name_form "ru.province.p0020.name" {
+    gen = "Тестовой провинции 20"
+    dat = "Тестовой провинции 20"
+    acc = "Тестовую провинцию 20"
+    ins = "Тестовой провинцией 20"
+    prep = "Тестовой провинции 20"
+}
+
+name_form "ru.office.bedchamberman.name" {
+    gen = "Спальника"
+    dat = "Спальнику"
+    acc = "Спальника"
+    ins = "Спальником"
+    prep = "Спальнике"
+}
+name_form "ru.office.orderly.name" {
+    gen = "Денщика"
+    dat = "Денщику"
+    acc = "Денщика"
+    ins = "Денщиком"
+    prep = "Денщике"
+}
+name_form "ru.office.tsarevich_tutor.name" {
+    gen = "Воспитателя царевича"
+    dat = "Воспитателю царевича"
+    acc = "Воспитателя царевича"
+    ins = "Воспитателем царевича"
+    prep = "Воспитателе царевича"
+}
+name_form "ru.office.court_steward.name" {
+    gen = "Управителя двора"
+    dat = "Управителю двора"
+    acc = "Управителя двора"
+    ins = "Управителем двора"
+    prep = "Управителе двора"
+}
+name_form "ru.office.voivode.name" {
+    gen = "Воеводы"
+    dat = "Воеводе"
+    acc = "Воеводу"
+    ins = "Воеводой"
+    prep = "Воеводе"
+}
+name_form "ru.office.governor.name" {
+    gen = "Губернатора"
+    dat = "Губернатору"
+    acc = "Губернатора"
+    ins = "Губернатором"
+    prep = "Губернаторе"
+}
+name_form "ru.office.fortress_commandant.name" {
+    gen = "Коменданта"
+    dat = "Коменданту"
+    acc = "Коменданта"
+    ins = "Комендантом"
+    prep = "Коменданте"
+}
+name_form "ru.office.guards_colonel.name" {
+    gen = "Полковника гвардии"
+    dat = "Полковнику гвардии"
+    acc = "Полковника гвардии"
+    ins = "Полковником гвардии"
+    prep = "Полковнике гвардии"
+}
+name_form "ru.office.general.name" {
+    gen = "Генерала"
+    dat = "Генералу"
+    acc = "Генерала"
+    ins = "Генералом"
+    prep = "Генерале"
+}
+name_form "ru.office.ambassadorial_chief.name" {
+    gen = "Главы Посольского приказа"
+    dat = "Главе Посольского приказа"
+    acc = "Главу Посольского приказа"
+    ins = "Главой Посольского приказа"
+    prep = "Главе Посольского приказа"
+}
+name_form "ru.office.treasurer.name" {
+    gen = "Казначея"
+    dat = "Казначею"
+    acc = "Казначея"
+    ins = "Казначеем"
+    prep = "Казначее"
+}
+name_form "ru.office.duma_boyar.name" {
+    gen = "Боярина Думы"
+    dat = "Боярину Думы"
+    acc = "Боярина Думы"
+    ins = "Боярином Думы"
+    prep = "Боярине Думы"
+}
+name_form "ru.office.favourite.name" {
+    gen = "Фаворита"
+    dat = "Фавориту"
+    acc = "Фаворита"
+    ins = "Фаворитом"
+    prep = "Фаворите"
+}

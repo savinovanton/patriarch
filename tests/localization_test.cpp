@@ -925,3 +925,98 @@ TEST_CASE("fuzz: random bytes as a table file never crash the loader") {
         (void)r;
     }
 }
+
+TEST_CASE("localization: event entities use explicit cases and sex without allocations") {
+    MemorySource source("event-localization");
+    source.add("loc/ru/test.pd", R"(format_version = 1
+name.ivan = "Иван"
+name.petr = "Петрович"
+name.menshikov = "Меншиков"
+name.anna = "Анна"
+name.petrovna = "Петровна"
+name.menshikova = "Меншикова"
+evt.case = "{actor:case(dat)}; {actor.first:case(gen)}; {actor.name}; {actor:sex(он|она)}; {n} {n:plural(провинция|провинции|провинций)}"
+evt.sex = "{actor.sex(m:получил|f:получила|n:получено)}"
+evt.full = "{actor} / {actor.full} / {actor.patronymic} / {actor.surname}"
+)");
+    source.add("names/forms_ru.pd", R"(format_version = 1
+name_form "ru.name.ivan" { gen = "Ивана" dat = "Ивану" acc = "Ивана" ins = "Иваном" prep = "Иване" }
+name_form "ru.name.petr" { gen = "Петровича" dat = "Петровичу" acc = "Петровича" ins = "Петровичем" prep = "Петровиче" }
+name_form "ru.name.menshikov" { gen = "Меншикова" dat = "Меншикову" acc = "Меншикова" ins = "Меншиковым" prep = "Меншикове" }
+name_form "ru.name.anna" { gen = "Анны" dat = "Анне" acc = "Анну" ins = "Анной" prep = "Анне" }
+name_form "ru.name.petrovna" { gen = "Петровны" dat = "Петровне" acc = "Петровну" ins = "Петровной" prep = "Петровне" }
+name_form "ru.name.menshikova" { gen = "Меншиковой" dat = "Меншиковой" acc = "Меншикову" ins = "Меншиковой" prep = "Меншиковой" }
+)");
+    auto loaded = loc::load_localization(source);
+    REQUIRE(loaded.ok());
+    const loc::Entity male{"", "name.ivan", "name.petr", "name.menshikov", "", loc::GrammaticalSex::Male};
+    const loc::Entity female{
+        "", "name.anna", "name.petrovna", "name.menshikova", "", loc::GrammaticalSex::Female};
+    std::array<char, 1024> buffer{};
+    for (const auto& entity : {male, female}) {
+        const Arg args[]{Arg("actor", entity), Arg("n", 3)};
+        const auto before = t_allocations;
+        const auto result = loaded.localizer.format_to(std::span(buffer), "evt.case", args);
+        const auto allocations = t_allocations - before;
+        CHECK(allocations == 0);
+        CHECK(result.ok());
+        CHECK(std::string_view(buffer.data(), result.size) ==
+              (entity.sex == loc::GrammaticalSex::Male
+                   ? "Ивану Петровичу Меншикову; Ивана; Иван; он; 3 провинции"
+                   : "Анне Петровне Меншиковой; Анны; Анна; она; 3 провинции"));
+    }
+    CHECK(loaded.localizer.format("evt.sex", {Arg("actor", female)}) == "получила");
+    CHECK(loaded.localizer.format("evt.full", {Arg("actor", male)}) ==
+          "Иван Петрович Меншиков / Иван Петрович Меншиков / Петрович / Меншиков");
+    CHECK(loaded.localizer.has_name_form("ru", "name.anna", loc::NameCase::Ins));
+    CHECK_FALSE(loaded.localizer.has_name_form("en", "name.anna", loc::NameCase::Ins));
+    const Arg invalid[]{Arg("actor", loc::Entity{"", "unknown", "", "", "Иван"}), Arg("n", 3)};
+    const auto before = t_allocations;
+    const auto result = loaded.localizer.format_to(std::span(buffer), "evt.case", invalid);
+    const auto allocations = t_allocations - before;
+    CHECK(allocations == 0);
+    CHECK(result.bad_argument);
+}
+
+TEST_CASE("localization: event syntax rejects invalid case, selector and sex branches") {
+    for (const auto text : {"{actor:case(loc)}",
+                            "{actor:case(dat)",
+                            "{actor.middle}",
+                            "{actor:sex(one)}",
+                            "{actor:sex(m:a|m:b)}",
+                            "{actor:sex(m:a|b)}",
+                            "{actor:sex(m:a|f:b|x:c)}",
+                            "{actor:sex(a|b|c|d)}"}) {
+        INFO(text);
+        CHECK_FALSE(CompiledMessage::compile(text, loc::kPluralRu).has_value());
+    }
+}
+
+TEST_CASE("localization: missing, duplicate and orphan name forms retain source diagnostics") {
+    MemorySource source("forms");
+    source.add("loc/ru/test.pd", R"(format_version = 1
+name.ivan = "Иван"
+)");
+    source.add("names/forms_ru.pd", R"(format_version = 1
+name_form "ru.name.ivan" { gen = "Ивана" dat = "Ивану" acc = "Ивана" ins = "Иваном" }
+name_form "ru.orphan" { gen = "x" dat = "x" acc = "x" ins = "x" prep = "x" }
+name_form "ru.orphan" { gen = "x" dat = "x" acc = "x" ins = "x" prep = "x" }
+)");
+    const auto loaded = loc::load_localization(source);
+    CHECK_FALSE(loaded.ok());
+    for (const auto code : {"LC020", "LC021", "LC022"}) {
+        CHECK(std::ranges::any_of(loaded.errors, [code](const auto& error) {
+            return error.code == code && error.file == "names/forms_ru.pd" && error.pos.line > 1;
+        }));
+    }
+    const data::ContentSource* roots[]{&source};
+    const auto schema = data::content_schemas();
+    const auto registry = data::load_content(roots, schema);
+    // Localization-only forms do not enter the simulation's canonical registry.
+    CHECK(registry.registry.find("name_form", "ru.orphan") == nullptr);
+    source.add("names/forms_ru.pd", R"(format_version = 1
+name_form "ru.name.ivan" { gen = "Ивана" dat = "Ивану" acc = "Ивана" ins = "Иваном" prep = "Иване" }
+)");
+    const auto changed = data::load_content(roots, schema);
+    CHECK(changed.registry.content_hash() == registry.registry.content_hash());
+}

@@ -35,6 +35,8 @@ struct EventBuildOptions {
     std::function<bool(std::string_view)> has_image;
     /// Replaces the 64-bit key function (FNV-1a of the id). Tests use it to provoke a collision (EV105).
     std::function<std::uint64_t(std::string_view)> key_function;
+    /// Tool-only binding metadata from the authoritative compiler; excluded from runtime state/hashes.
+    std::function<void(std::string_view, std::string_view, sim::events::ScopeKind)> text_scope;
 };
 
 struct EventContent {
