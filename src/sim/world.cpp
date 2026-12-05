@@ -2051,6 +2051,7 @@ std::vector<std::string> World::check_invariants() const {
     check_feud_invariants(bad);
     check_crisis_tables(bad);
     check_game_tables(bad);
+    check_army_tables(bad);
     return bad;
 }
 
