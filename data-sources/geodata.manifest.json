@@ -355,6 +355,84 @@
         "state-muscovy",
         "sources.json (registry of sources)"
       ]
+    },
+    {
+      "id": "delisle-1706-moscovie",
+      "name": "Guillaume Delisle, Carte de Moscovie, Paris 1706 (two sheets, about 1:2 600 000): scans for checking the 1703 uezd contours",
+      "provider": "Wikimedia Commons copies of University of Washington Libraries (MAPS 135, northern sheet) and David Rumsey Map Collection (4764.014, southern sheet)",
+      "layer": "historical",
+      "status": "blocked-on-owner",
+      "version": "1706",
+      "version_date": null,
+      "source_page": "https://commons.wikimedia.org/wiki/File:Carte_de_Moscovie_(MAPS_135).jpg",
+      "files": [
+        {
+          "path": "carte-de-moscovie-north-uw-maps135.jpg",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/3/3d/Carte_de_Moscovie_%28MAPS_135%29.jpg",
+          "sha256": "355dd6471a56239f51e8b2f1a54273503c4e668f4fb5ba48a94866797b0c2614",
+          "size": 13796070
+        },
+        {
+          "path": "carte-de-moscovie-south-rumsey-4764014.jpg",
+          "url": "https://upload.wikimedia.org/wikipedia/commons/c/c3/%28Carte_de_Moscovie._Southern_section._Dressee_par_Guillaume_De_l%27Isle_de_l%27Academie_royale_des_Sciences_a_Son_Excellence_%28IA_dr_carte-de-moscovie-southern-section-dressee-par-guillaume-de-lisle-de-l-00294031%29.jpg",
+          "sha256": "bd6e59eecd97c7e1ce6fcd3d6c7334d6f33c612490d89af050d64fff0247ffb5",
+          "size": 18865237
+        }
+      ],
+      "license": "Public-Domain",
+      "license_url": "https://commons.wikimedia.org/wiki/File:Carte_de_Moscovie_(MAPS_135).jpg",
+      "attribution": {
+        "required": false,
+        "text": "Guillaume Delisle, Carte de Moscovie, 1706"
+      },
+      "checked_on": "2026-12-06",
+      "distribution": {
+        "may_commit_raw": false,
+        "may_distribute_derivatives": "yes"
+      },
+      "transformations": [
+        "none in the game data: 11 control points on the southern sheet measured the error of the map (docs/dev/history-1703.md section 15)"
+      ],
+      "notes": "Geo-23 (#865): the 1706 engraving is public domain by age; Commons marks both scans public domain (the David Rumsey site itself offers its images under CC BY-NC-SA 3.0, so the southern scan is used only to measure, never distributed; a copy marked Public Domain Mark 1.0 is held by the Biblioteca Nacional de Portugal, https://purl.pt/41301, unreachable from the agent environment; the National Library of Israel scan of the northern sheet, Commons file 'Guillaume Delisle, Carte de Moscovie (FL36378986 2605913).jpg', 17151 x 12412, is public domain too). Verdict: not a source of uezd contours. The southern sheet divides Zamoskovye into 6-7 historical lands (Duche de Moskou, de Tvere, de Rostove, ...), not uezds, and towns are 20-45 km off (affine fit on 11 towns: RMS 30 km, leave-one-out 45 km). Usable at most for land-level outlines; the choice of a contour source is owner decision #866.",
+      "components": [
+        "northern sheet (Kola - Perm - Belozero - Galich), University of Washington MAPS 135, 7446 x 5623",
+        "southern sheet (Pskov - Moscow - Kazan - Azov), David Rumsey 4764.014, 10710 x 7075"
+      ],
+      "decision_issue": 866
+    },
+    {
+      "id": "gotye-zamoskovye-map",
+      "name": "Yu. V. Gotye, map of the old administrative division of Zamoskovye about 1650 (insert to 'Zamoskovny krai v XVII veke', 1906; 2nd ed. 1937)",
+      "provider": "Runivers digital library (scan of the 1937 edition)",
+      "layer": "historical",
+      "status": "blocked-on-owner",
+      "version": "1937",
+      "version_date": null,
+      "source_page": "https://runivers.ru/library/601444.html",
+      "files": [
+        {
+          "path": "gotye-zamoskovny-krai-1937-runivers.pdf",
+          "url": "https://runivers.ru/library/pdf/69113/",
+          "sha256": "6501d34b34621fb59e12b4cab7a9bb1fab0a6910187b504995560c7f192237cf",
+          "size": 17243327
+        }
+      ],
+      "license": "Public-Domain",
+      "license_url": null,
+      "attribution": {
+        "required": false,
+        "text": "Ю. В. Готье, «Замосковный край в XVII веке», карта древнего административного деления (1906, 1937)"
+      },
+      "checked_on": "2026-12-06",
+      "distribution": {
+        "may_commit_raw": false,
+        "may_distribute_derivatives": "yes"
+      },
+      "transformations": [
+        "none yet: candidate for the uezd contours of Zamoskovye (docs/dev/history-1703.md section 15)"
+      ],
+      "notes": "Geo-23 (#865): Gotye (1873-1943) is public domain in Russia since 2014 (70 years after death). The map is the only uezd-level contour map of Zamoskovye found; it draws the division about 1650 on a modern base map with a graticule. The Runivers PDF holds it as the last page in mixed raster content, 1732 x 1451 pixels: the uezd boundaries are not readable. A high-resolution scan is needed (orpk.org PDF 144 MB after registration; Presidential Library, 1906 edition only in its reading rooms; or own digitisation, #97): owner decision #866.",
+      "decision_issue": 866
     }
   ]
 }
