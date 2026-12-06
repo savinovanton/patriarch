@@ -3,6 +3,7 @@
 #include "pat/mapdata/map_data.hpp"
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,6 +50,14 @@ struct GraphExport {
 /// Nodes and edges of the map's province table (neighbours are symmetric in a valid map).
 /// `metres_per_px` must be positive.
 [[nodiscard]] GraphExport export_province_graph(const MapData& map, std::uint32_t metres_per_px);
+
+/// The same with the node keys given: `keys[id - 1]` is the key of province `id` (a PMD2 map, #824).
+/// A province with an empty key is left out with its edges (the background beyond the game's
+/// provinces). `keys` must have one entry per province of the map. A part of the graph cut off by water
+/// (an island fortress such as Shlisselburg) is joined to the rest by the shortest straight edge, a
+/// crossing, so the simulation graph stays connected.
+[[nodiscard]] GraphExport
+export_province_graph(const MapData& map, std::uint32_t metres_per_px, std::span<const std::string> keys);
 
 /// The text of a graph.pd file with one `province_graph "<graph_id>"` object. The header comment names
 /// the scale, so the file says how to regenerate it; the text depends on nothing else.

@@ -7,6 +7,7 @@
 #include "pat/data/graph_schemas.hpp"
 #include "pat/mapdata/graph_export.hpp"
 #include "pat/mapdata/map_gen.hpp"
+#include "pat/mapdata/province_layer.hpp"
 #include "pat/sim/army/path_finder.hpp"
 #include "pat/sim/army/province_graph.hpp"
 
@@ -335,11 +336,9 @@ TEST_CASE("army path cache: hits equal fresh searches, classes and versions inva
 
 // ---- export from the map and the shipped content ---------------------------------------------------
 
-TEST_CASE("army graph: the M1 graph.pd equals the export of the M1 map") {
-    const mapdata::MapData map = mapdata::generate_map(content::m1_map_params());
-    const mapdata::GraphExport exported = mapdata::export_province_graph(map, content::kM1GraphMetresPerPx);
-    REQUIRE(exported.nodes.size() == 20);
-
+TEST_CASE("army graph: the M1 graph.pd covers every M1 province of 1703 and is connected") {
+    // The file is exported from the 1703 map (#824), which is not in Git: the test checks what the
+    // export guarantees, and the export itself is tested on generated maps below.
     const data::DirectorySource source(PATRIARCH_DATA_DIR);
     const auto loaded = content::load_province_graph_content(source, content::kM1GraphId);
     if (!loaded) {
@@ -347,22 +346,31 @@ TEST_CASE("army graph: the M1 graph.pd equals the export of the M1 map") {
     }
     REQUIRE(loaded.has_value());
     const auto& graph = loaded.value().graph;
-    CHECK(graph.node_count() == 20);
+    CHECK(graph.node_count() == content::kM1ProvinceCount);
     CHECK(graph.connected());
-    CHECK(content::graph_topology(loaded.value()) == exported);
+    const auto definitions = data::load_content(source, data::content_schemas());
+    REQUIRE(definitions.ok());
+    const auto* provinces = definitions.registry.table("province");
+    REQUIRE(provinces != nullptr);
+    REQUIRE(provinces->objects().size() == loaded.value().keys.size());
+    for (std::size_t i = 0; i < loaded.value().keys.size(); ++i) {
+        CHECK(loaded.value().keys[i] == provinces->objects()[i].object.id);
+    }
 
-    // Byte for byte, apart from hand-edited roads.
+    // Regenerating writes the same text, apart from hand-edited roads.
     const std::string shipped = court_fixture::shipped_text("scenarios/m1/graph.pd");
     const std::string without_roads = std::regex_replace(shipped, std::regex(" road = [a-z]+"), "");
-    CHECK(without_roads ==
-          mapdata::format_graph_pd(exported, content::kM1GraphId, content::kM1GraphMetresPerPx));
+    CHECK(without_roads == mapdata::format_graph_pd(content::graph_topology(loaded.value()),
+                                                    content::kM1GraphId,
+                                                    content::kM1GraphMetresPerPx));
 
     // A path across M1 between the two farthest-apart provinces.
     const auto net = network(graph);
+    const auto count = static_cast<NodeIndex>(graph.node_count());
     NodeIndex far_a = 0;
     NodeIndex far_b = 0;
-    for (NodeIndex a = 0; a < 20; ++a) {
-        for (NodeIndex b = 0; b < 20; ++b) {
+    for (NodeIndex a = 0; a < count; ++a) {
+        for (NodeIndex b = 0; b < count; ++b) {
             if (graph.straight_km(a, b) > graph.straight_km(far_a, far_b)) {
                 far_a = a;
                 far_b = b;
@@ -374,7 +382,67 @@ TEST_CASE("army graph: the M1 graph.pd equals the export of the M1 map") {
     CHECK(path.value().steps() >= 2);
     check_path(net, path.value());
     CHECK(path.value().cost == dijkstra(net, far_a, far_b));
-    CHECK(loaded.value().keys.front() == "p0001");
+    CHECK(loaded.value().keys.front() == "ru_achinsk");
+}
+
+TEST_CASE("army graph: a keyed export leaves out unnamed provinces and bridges cut-off parts") {
+    const mapdata::MapData map =
+        mapdata::generate_map({.width = 256, .height = 128, .seed = 7, .province_count = 20});
+    REQUIRE(map.province_list.size() == 20);
+    const mapdata::GraphExport all = mapdata::export_province_graph(map, 5000);
+    // The same keys give the same graph.
+    std::vector<std::string> keys;
+    for (const auto& p : map.province_list) {
+        keys.push_back(mapdata::pmd1_province_key(p.id));
+    }
+    CHECK(mapdata::export_province_graph(map, 5000, keys) == all);
+
+    // Leave out every neighbour of province 1 but one: the rest stays connected through bridges.
+    std::vector<std::uint16_t> neighbours;
+    for (const auto& border : map.province_list[0].neighbors) {
+        if (border.neighbor != 0) {
+            neighbours.push_back(border.neighbor);
+        }
+    }
+    REQUIRE(neighbours.size() >= 2);
+    for (std::size_t i = 1; i < neighbours.size(); ++i) {
+        keys[neighbours[i] - 1U].clear();
+    }
+    const mapdata::GraphExport some = mapdata::export_province_graph(map, 5000, keys);
+    CHECK(some.nodes.size() == 20 - (neighbours.size() - 1));
+    for (const auto& node : some.nodes) {
+        CHECK(!node.key.empty());
+    }
+    std::vector<std::vector<std::uint16_t>> adjacent(some.nodes.size());
+    for (const auto& edge : some.edges) {
+        CHECK(edge.a < edge.b);
+        adjacent[edge.a].push_back(edge.b);
+        adjacent[edge.b].push_back(edge.a);
+    }
+    std::vector<bool> seen(some.nodes.size(), false);
+    std::vector<std::uint16_t> stack{0};
+    seen[0] = true;
+    std::size_t reached = 1;
+    while (!stack.empty()) {
+        const auto v = stack.back();
+        stack.pop_back();
+        for (const auto w : adjacent[v]) {
+            if (!seen[w]) {
+                seen[w] = true;
+                ++reached;
+                stack.push_back(w);
+            }
+        }
+    }
+    CHECK(reached == some.nodes.size());
+    CHECK(std::is_sorted(some.edges.begin(), some.edges.end(), [](const auto& l, const auto& r) {
+        return l.a != r.a ? l.a < r.a : l.b < r.b;
+    }));
+}
+
+TEST_CASE("army graph: map keys become content ids") {
+    CHECK(mapdata::province_content_id("ru-volok-lamskii") == "ru_volok_lamskii");
+    CHECK(mapdata::province_content_id("p0001") == "p0001");
 }
 
 TEST_CASE("army graph: the graph kind does not move the M1 compatibility hash") {
@@ -391,7 +459,8 @@ TEST_CASE("army graph: the graph kind does not move the M1 compatibility hash") 
     CHECK(with.registry.content_hash() != without.registry.content_hash());
     CHECK(with.registry.content_hash_excluding(data::kGraphKinds) == without.registry.content_hash());
     // Interned last: the province definition ids do not shift.
-    CHECK(with.registry.find("province", "p0007")->id == without.registry.find("province", "p0007")->id);
+    CHECK(with.registry.find("province", "ru_moskva")->id ==
+          without.registry.find("province", "ru_moskva")->id);
 }
 
 TEST_CASE("army graph: content errors point at the node or edge") {
@@ -406,25 +475,27 @@ TEST_CASE("army graph: content errors point at the node or edge") {
         REQUIRE_FALSE(result.has_value());
         return content::format_errors(result.error());
     };
-    const std::string two = "node \"p0001\" { x_km = 0 y_km = 0 }\nnode \"p0002\" { x_km = 30 y_km = 40 }\n";
-    const std::string edge = "edge { from = province:p0001 to = province:p0002 length_km = 50 }\n";
+    const std::string two =
+        "node \"ru_moskva\" { x_km = 0 y_km = 0 }\nnode \"ru_kolomna\" { x_km = 30 y_km = 40 }\n";
+    const std::string edge = "edge { from = province:ru_moskva to = province:ru_kolomna length_km = 50 }\n";
     CHECK(load(two + edge).has_value());
     CHECK(message("node \"p9999\" { x_km = 0 y_km = 0 }\n").find("not a province definition") !=
           std::string::npos);
-    CHECK(message(two + "edge { from = province:p0001 to = province:p0003 length_km = 50 }\n")
-              .find("\"p0003\" is not a node") != std::string::npos);
-    CHECK(message(two + edge + "edge { from = province:p0002 to = province:p0001 length_km = 60 }\n")
+    CHECK(message(two + "edge { from = province:ru_moskva to = province:ru_tver length_km = 50 }\n")
+              .find("\"ru_tver\" is not a node") != std::string::npos);
+    CHECK(message(two + edge + "edge { from = province:ru_kolomna to = province:ru_moskva length_km = 60 }\n")
               .find("duplicate edge") != std::string::npos);
-    CHECK(message(two + "edge { from = province:p0001 to = province:p0002 length_km = 40 }\n")
+    CHECK(message(two + "edge { from = province:ru_moskva to = province:ru_kolomna length_km = 40 }\n")
               .find("shorter than the straight line") != std::string::npos);
-    const std::string disconnected = message(two + "node \"p0003\" { x_km = 500 y_km = 0 }\n" + edge);
+    const std::string disconnected = message(two + "node \"ru_tver\" { x_km = 500 y_km = 0 }\n" + edge);
     CHECK(disconnected.find("not connected") != std::string::npos);
-    CHECK(disconnected.find("\"p0003\"") != std::string::npos);
+    CHECK(disconnected.find("\"ru_tver\"") != std::string::npos);
     CHECK(disconnected.find("PD115") != std::string::npos);
     CHECK(message(two).find("not connected") != std::string::npos);
     const auto missing = load(two + edge);
     REQUIRE(missing.has_value());
-    CHECK(load(two + "edge { from = province:p0001 to = province:p0002 length_km = 50 road = tract }\n")
+    CHECK(load(two +
+               "edge { from = province:ru_moskva to = province:ru_kolomna length_km = 50 road = tract }\n")
               .value()
               .graph.edges()[0]
               .road == Road::Tract);

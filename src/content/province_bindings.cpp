@@ -1,5 +1,7 @@
 #include "pat/content/province_bindings.hpp"
 
+#include "pat/mapdata/province_layer.hpp"
+
 #include <algorithm>
 #include <format>
 #include <limits>
@@ -90,6 +92,41 @@ ProvinceBindingsResult bind_pmd1_provinces(const data::ContentRegistry& registry
         keys.push_back({id, std::format("p{:04}", id)});
     }
     return bind_provinces(registry, keys);
+}
+
+ProvinceBindingsResult bind_scenario_provinces(const data::ContentRegistry& registry,
+                                               const mapdata::MapData& map,
+                                               std::span<const std::string> keys) {
+    if (map.province_list.empty() || map.province_list.size() > std::numeric_limits<std::uint16_t>::max()) {
+        return ProvinceBindingsResult::err({map_error("map province count must be in 1..65535")});
+    }
+    std::vector<ProvinceMapKey> entries;
+    if (keys.empty()) {
+        const auto* provinces = registry.table("province");
+        const std::size_t count = provinces == nullptr ? 0 : provinces->objects().size();
+        if (count != map.province_list.size()) {
+            return ProvinceBindingsResult::err(
+                {map_error(std::format("a map without province keys must have one province per definition: "
+                                       "{} provinces, {} definitions",
+                                       map.province_list.size(),
+                                       count))});
+        }
+        entries.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            entries.push_back({static_cast<std::uint16_t>(i + 1), provinces->objects()[i].object.id});
+        }
+        return bind_provinces(registry, entries);
+    }
+    if (keys.size() != map.province_list.size()) {
+        return ProvinceBindingsResult::err({map_error("the map must have one province key per province")});
+    }
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        std::string id = mapdata::province_content_id(keys[i]);
+        if (registry.find("province", id) != nullptr) {
+            entries.push_back({static_cast<std::uint16_t>(i + 1), std::move(id)});
+        }
+    }
+    return bind_provinces(registry, entries);
 }
 
 }  // namespace pat::content

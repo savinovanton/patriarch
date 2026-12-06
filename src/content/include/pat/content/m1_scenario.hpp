@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -54,16 +55,27 @@ struct M1Scenario {
     std::shared_ptr<const sim::economy::EconomyRules> economy_rules = {};
 };
 
+/// Provinces of M1: the 324 provinces of Russia on 1 January 1703 (#824), data/provinces/m1.pd.
+inline constexpr std::uint32_t kM1ProvinceCount = 324;
+
+/// A generated stand-in for the 1703 map with one province per M1 definition (headless runs, tests and
+/// the spike without --map): its map id i is the i-th province definition in id order.
 [[nodiscard]] mapdata::GenParams m1_map_params();
 
-/// Loads and validates M1 definitions and Russian labels against the PMD1 province table.
+/// Loads and validates M1 definitions and Russian labels against the map's provinces
+/// (bind_scenario_provinces: `map_keys` of a PMD2 map, or none for a generated/PMD1 map).
 /// The caller validates the geometry when preparing the map.
 [[nodiscard]] core::Result<M1Definitions> load_m1_definitions(const data::ContentSource& source,
-                                                              const mapdata::MapData& map);
+                                                              const mapdata::MapData& map,
+                                                              std::span<const std::string> map_keys = {});
 
-/// Loads the procedural M1 definitions and Russian labels, validates the map, then builds the
-/// initial world. Gameplay systems and historical scenario setup are installed separately.
-[[nodiscard]] core::Result<M1Scenario>
-load_m1_scenario(const std::filesystem::path& root, const mapdata::MapData& map, std::uint64_t seed);
+/// Loads the M1 definitions and Russian labels, validates a map without keys, then builds the initial
+/// world. World provinces follow the definitions in id order whatever the map, so the real map and the
+/// generated stand-in give the same world. Gameplay systems and historical scenario setup are
+/// installed separately.
+[[nodiscard]] core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
+                                                        const mapdata::MapData& map,
+                                                        std::uint64_t seed,
+                                                        std::span<const std::string> map_keys = {});
 
 }  // namespace pat::content

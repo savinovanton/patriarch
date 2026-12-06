@@ -773,19 +773,28 @@ int main(int argc, char** argv) {
         map = mapdata::generate_map(gp);
     }
 
+    // Province keys of a PMD2 map (empty for PMD1 and generated maps): the M1 scenario binds its
+    // provinces by them (#824), the polity layer below colours by them.
+    std::vector<std::string> map_keys;
+    if (!opt.map_file.empty()) {
+        if (auto keys = mapdata::load_map_province_keys(opt.map_file); keys) {
+            map_keys = std::move(keys).value();
+        } else {
+            PAT_LOG_WARN("spike", "map province keys: {}", keys.error().message);
+        }
+    }
+
     // Polities of 1703 (E5-A15): on a zoned real map (mapgen --import --zones) Russia is the game and the
     // neighbours are a background without interaction. Maps without zones keep every province interactive.
     pat::content::PolityLayer polities;
-    if (!opt.map_file.empty() && opt.polities) {
-        auto keys = mapdata::load_map_province_keys(opt.map_file);
+    if (!opt.map_file.empty() && opt.polities && !map_keys.empty()) {
         const pat::data::DirectorySource history_source(opt.data_root / "history");
         auto atlas = pat::content::load_history_content(history_source);
         auto recipe = pat::content::read_zone_recipe(opt.data_root / "history" / "1703" / "zones.json");
-        if (!keys || !atlas || !recipe) {
+        if (!atlas || !recipe) {
             PAT_LOG_WARN("spike", "polities: not available ({})",
-                         !keys ? keys.error().message
-                               : (!atlas ? pat::content::format_errors(atlas.error()) : recipe.error().message));
-        } else if (auto layer = pat::content::build_polity_layer(atlas.value(), recipe.value(), keys.value());
+                         !atlas ? pat::content::format_errors(atlas.error()) : recipe.error().message);
+        } else if (auto layer = pat::content::build_polity_layer(atlas.value(), recipe.value(), map_keys);
                    !layer) {
             PAT_LOG_WARN("spike", "polities: {}", layer.error().message);
         } else {
@@ -799,7 +808,7 @@ int main(int argc, char** argv) {
 
     std::optional<pat::content::M1Scenario> m1;
     if (opt.scenario == ScenarioKind::M1) {
-        auto loaded = pat::content::load_m1_scenario(opt.data_root, map, kSimulationSeed);
+        auto loaded = pat::content::load_m1_scenario(opt.data_root, map, kSimulationSeed, map_keys);
         if (!loaded) {
             PAT_LOG_ERROR("spike", "cannot load M1 scenario: {}", loaded.error().message);
             return 1;
@@ -1533,7 +1542,7 @@ int main(int argc, char** argv) {
     std::int64_t next_reload_poll_ns = 0;
     if (opt.dev) {
         reload_source.emplace(opt.data_root);
-        hot_reload.emplace(*reload_source, map);
+        hot_reload.emplace(*reload_source, map, map_keys);
         hot_reload->subscribe([&](pat::content::M1HotReload::Snapshot next,
                                   const pat::data::ContentSource& validated_source) {
             if (runner && next->event_set && runner->request_event_reload(next->event_set)) {

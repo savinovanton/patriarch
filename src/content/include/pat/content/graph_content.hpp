@@ -26,8 +26,9 @@
 
 namespace pat::content {
 
-/// Horizontal scale of the procedural M1 map (m1_map_params()) in graph.pd: 5 km per pixel [predl.].
-inline constexpr std::uint32_t kM1GraphMetresPerPx = 5000;
+/// Scale of the 1703 map in the M1 graph.pd (#824): 1.3 km per pixel of the eqc raster, true along the
+/// meridians and on the 60th parallel (east-west lengths are off by the parallel scale elsewhere).
+inline constexpr std::uint32_t kM1GraphMetresPerPx = 1300;
 inline constexpr std::string_view kM1GraphId = "m1";
 
 struct ProvinceGraphContent {

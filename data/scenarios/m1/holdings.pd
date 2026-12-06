@@ -1,12 +1,188 @@
 format_version = 1
 
-# Synthetic economic bootstrap [предл.] for the existing procedural p0001...p0020 map.
-# People, capacities, balances, buildings and owners are test values, not historical claims.
-# Province keys preserve the PMD1 correspondence; E30/Geo supplies historical starting conditions.
+# Starting holdings of M1 on the 1703 map (#824) [предл.]: values are test numbers, not historical claims.
+# Active start region (owner decision #817 A): Moscow and 19 neighbouring uezds of Zamoskovye
+# [проверить состав по Готье 1906]; the four houses and the crown hold them with the full economy.
+# Background: every other province of Russia is a crown holding with people, development and a
+# little output only (no buildings, one slot), grouped by region of seats.geojson.
 # Omitted groups have zero people/mood and normal wealth (100); all natives are zero in M1.
 
-holding "p0001" {
-    province = province:p0001 kind = province_kind:rural
+# ---- Active start region ----------------------------------------------------------------------
+
+holding "ru_borovsk" {
+    province = province:ru_borovsk kind = province_kind:rural
+    owner_kind = dynasty owner = dynasty:menshikov trade_node = trade_node:moscow
+    development = 3 slots_total = 3
+    population = { nobility = 140 clergy = 100 townsfolk = 700 peasants = 15000 }
+    capacity = { grain = 2200 timber = 900 hemp_flax = 400 }
+    control = 83 corruption = 0.06 grain_stock = 1500
+    buildings = [ building:mill building:tract ]
+}
+holding "ru_dmitrov" {
+    province = province:ru_dmitrov kind = province_kind:rural
+    owner_kind = dynasty owner = dynasty:naryshkin trade_node = trade_node:moscow
+    development = 2 slots_total = 2
+    population = { nobility = 100 clergy = 70 townsfolk = 400 peasants = 14000 }
+    capacity = { grain = 2300 timber = 400 }
+    control = 78 corruption = 0.06 grain_stock = 1200
+    buildings = [ building:mill ]
+}
+holding "ru_iaroslavl" {
+    province = province:ru_iaroslavl kind = province_kind:city
+    owner_kind = dynasty owner = dynasty:sheremetev trade_node = trade_node:moscow
+    development = 4 slots_total = 4
+    population = { nobility = 300 clergy = 200 townsfolk = 5000 peasants = 10000 }
+    capacity = { grain = 1800 cloth = 500 timber = 200 }
+    control = 82 corruption = 0.07 grain_stock = 1400
+    buildings = [ building:manufactory ]
+}
+holding "ru_iurev_polskii" {
+    province = province:ru_iurev_polskii kind = province_kind:rural
+    owner_kind = dynasty owner = dynasty:sheremetev trade_node = trade_node:moscow
+    development = 2 slots_total = 2
+    population = { nobility = 100 clergy = 90 townsfolk = 500 peasants = 12000 }
+    capacity = { grain = 2200 timber = 300 }
+    control = 80 corruption = 0.05 grain_stock = 1200
+    buildings = [ building:mill ]
+}
+holding "ru_kashira" {
+    province = province:ru_kashira kind = province_kind:industrial
+    owner_kind = dynasty owner = dynasty:menshikov trade_node = trade_node:moscow
+    development = 3 slots_total = 3
+    population = { nobility = 120 clergy = 80 townsfolk = 900 peasants = 9000 }
+    capacity = { grain = 1400 iron = 900 timber = 700 }
+    control = 83 corruption = 0.06 grain_stock = 1100
+    buildings = [ building:works ]
+}
+holding "ru_klin" {
+    province = province:ru_klin kind = province_kind:rural
+    owner_kind = dynasty owner = dynasty:naryshkin trade_node = trade_node:moscow
+    development = 2 slots_total = 2
+    population = { nobility = 90 clergy = 80 townsfolk = 500 peasants = 12000 }
+    capacity = { grain = 2000 timber = 800 }
+    control = 79 corruption = 0.06 grain_stock = 1100
+    buildings = [ building:church ]
+}
+holding "ru_kolomna" {
+    province = province:ru_kolomna kind = province_kind:city
+    owner_kind = dynasty owner = dynasty:menshikov trade_node = trade_node:moscow
+    development = 4 slots_total = 4
+    population = { nobility = 250 clergy = 140 townsfolk = 4500 peasants = 11000 }
+    capacity = { grain = 1600 cloth = 400 timber = 200 }
+    control = 85 corruption = 0.08 grain_stock = 1400
+    buildings = [ building:manufactory building:church ]
+}
+holding "ru_maloiaroslavets" {
+    province = province:ru_maloiaroslavets kind = province_kind:rural
+    owner_kind = crown trade_node = trade_node:moscow
+    development = 2 slots_total = 3
+    population = { nobility = 90 clergy = 70 townsfolk = 400 peasants = 13000 }
+    capacity = { grain = 2300 timber = 500 }
+    control = 82 corruption = 0.05 grain_stock = 1500
+    buildings = [ building:mill building:granary ]
+}
+holding "ru_moskva" {
+    province = province:ru_moskva kind = province_kind:city
+    owner_kind = crown trade_node = trade_node:moscow
+    development = 5 slots_total = 5
+    population = { nobility = 600 clergy = 400 townsfolk = 20000 peasants = 9000 }
+    capacity = { grain = 1200 cloth = 900 timber = 200 }
+    mood = { townsfolk = 5 }
+    control = 90 corruption = 0.10 grain_stock = 2000
+    buildings = [ building:manufactory building:church building:granary ]
+}
+holding "ru_mozhaisk" {
+    province = province:ru_mozhaisk kind = province_kind:rural
+    owner_kind = dynasty owner = dynasty:golitsyn trade_node = trade_node:moscow
+    development = 2 slots_total = 3
+    population = { nobility = 110 clergy = 90 townsfolk = 700 peasants = 14000 }
+    capacity = { grain = 2200 timber = 900 hemp_flax = 300 }
+    control = 81 corruption = 0.05 grain_stock = 1300
+    buildings = [ building:mill building:tract ]
+}
+holding "ru_pereslavl_zalesskii" {
+    province = province:ru_pereslavl_zalesskii kind = province_kind:city
+    owner_kind = dynasty owner = dynasty:naryshkin trade_node = trade_node:moscow
+    development = 3 slots_total = 3
+    population = { nobility = 150 clergy = 200 townsfolk = 3000 peasants = 10000 }
+    capacity = { grain = 1800 cloth = 450 fish = 400 }
+    control = 82 corruption = 0.07 grain_stock = 1300
+    buildings = [ building:church building:granary ]
+}
+holding "ru_rostov" {
+    province = province:ru_rostov kind = province_kind:rural
+    owner_kind = dynasty owner = dynasty:sheremetev trade_node = trade_node:moscow
+    development = 3 slots_total = 3
+    population = { nobility = 150 clergy = 250 townsfolk = 1500 peasants = 13000 }
+    capacity = { grain = 2100 hemp_flax = 400 fish = 300 }
+    control = 81 corruption = 0.06 grain_stock = 1300
+    buildings = [ building:church building:mill ]
+}
+holding "ru_ruza" {
+    province = province:ru_ruza kind = province_kind:rural
+    owner_kind = dynasty owner = dynasty:golitsyn trade_node = trade_node:moscow
+    development = 2 slots_total = 2
+    population = { nobility = 100 clergy = 100 townsfolk = 500 peasants = 16000 }
+    capacity = { grain = 2600 timber = 500 }
+    control = 80 corruption = 0.04 grain_stock = 1600
+    buildings = [ building:granary ]
+}
+holding "ru_serpukhov" {
+    province = province:ru_serpukhov kind = province_kind:city
+    owner_kind = dynasty owner = dynasty:menshikov trade_node = trade_node:moscow
+    development = 3 slots_total = 4
+    population = { nobility = 160 clergy = 110 townsfolk = 2500 peasants = 12000 }
+    capacity = { grain = 2000 iron = 300 cloth = 600 }
+    control = 84 corruption = 0.07 grain_stock = 1400
+    buildings = [ building:manufactory building:granary ]
+}
+holding "ru_suzdal" {
+    province = province:ru_suzdal kind = province_kind:rural
+    owner_kind = dynasty owner = dynasty:sheremetev trade_node = trade_node:moscow
+    development = 2 slots_total = 3
+    population = { nobility = 130 clergy = 200 townsfolk = 800 peasants = 15000 }
+    capacity = { grain = 2400 cloth = 200 timber = 400 }
+    control = 80 corruption = 0.06 grain_stock = 1500
+    buildings = [ building:granary ]
+}
+holding "ru_tver" {
+    province = province:ru_tver kind = province_kind:city
+    owner_kind = crown trade_node = trade_node:moscow
+    development = 3 slots_total = 4
+    population = { nobility = 200 clergy = 150 townsfolk = 4000 peasants = 11000 }
+    capacity = { grain = 1700 cloth = 300 timber = 400 hemp_flax = 200 }
+    control = 85 corruption = 0.07 grain_stock = 1300
+    buildings = [ building:church building:tract ]
+}
+holding "ru_vereia" {
+    province = province:ru_vereia kind = province_kind:rural
+    owner_kind = dynasty owner = dynasty:golitsyn trade_node = trade_node:moscow
+    development = 2 slots_total = 2
+    population = { nobility = 90 clergy = 70 townsfolk = 400 peasants = 11000 }
+    capacity = { grain = 1900 timber = 500 }
+    control = 80 corruption = 0.05 grain_stock = 1100
+    buildings = [ building:church ]
+}
+holding "ru_vladimir" {
+    province = province:ru_vladimir kind = province_kind:city
+    owner_kind = crown trade_node = trade_node:moscow
+    development = 3 slots_total = 4
+    population = { nobility = 180 clergy = 200 townsfolk = 3500 peasants = 12000 }
+    capacity = { grain = 1900 cloth = 300 timber = 300 }
+    control = 84 corruption = 0.07 grain_stock = 1400
+    buildings = [ building:church building:granary ]
+}
+holding "ru_volok_lamskii" {
+    province = province:ru_volok_lamskii kind = province_kind:rural
+    owner_kind = dynasty owner = dynasty:naryshkin trade_node = trade_node:moscow
+    development = 2 slots_total = 3
+    population = { nobility = 100 clergy = 90 townsfolk = 450 peasants = 13000 }
+    capacity = { grain = 2100 timber = 700 hemp_flax = 300 }
+    control = 80 corruption = 0.05 grain_stock = 1200
+    buildings = [ building:granary ]
+}
+holding "ru_zvenigorod" {
+    province = province:ru_zvenigorod kind = province_kind:rural
     owner_kind = dynasty owner = dynasty:golitsyn trade_node = trade_node:moscow
     development = 3 slots_total = 3
     population = { nobility = 120 clergy = 80 townsfolk = 600 peasants = 12000 }
@@ -15,174 +191,310 @@ holding "p0001" {
     control = 80 corruption = 0.05 grain_stock = 1000
     buildings = [ building:mill ]
 }
-holding "p0002" {
-    province = province:p0002 kind = province_kind:city
-    owner_kind = dynasty owner = dynasty:menshikov trade_node = trade_node:moscow
-    development = 4 slots_total = 4
-    population = { nobility = 250 clergy = 140 townsfolk = 4500 peasants = 11000 }
-    capacity = { grain = 1600 cloth = 400 timber = 200 }
-    control = 85 corruption = 0.08 grain_stock = 1400
-    buildings = [ building:manufactory building:church ]
-}
-holding "p0003" {
-    province = province:p0003 kind = province_kind:rural
-    owner_kind = dynasty owner = dynasty:naryshkin trade_node = trade_node:moscow
-    development = 2 slots_total = 2
-    population = { nobility = 100 clergy = 70 townsfolk = 400 peasants = 14000 }
-    capacity = { grain = 2300 timber = 400 }
-    control = 78 corruption = 0.06 grain_stock = 1200
-    buildings = [ building:mill ]
-}
-holding "p0004" {
-    province = province:p0004 kind = province_kind:city
-    owner_kind = dynasty owner = dynasty:sheremetev trade_node = trade_node:moscow
-    development = 3 slots_total = 4
-    population = { nobility = 300 clergy = 200 townsfolk = 5000 peasants = 10000 }
-    capacity = { grain = 1800 cloth = 500 timber = 200 }
-    control = 82 corruption = 0.07 grain_stock = 1400
-    buildings = [ building:manufactory ]
-}
-holding "p0005" {
-    province = province:p0005 kind = province_kind:rural
-    owner_kind = dynasty owner = dynasty:golitsyn trade_node = trade_node:moscow
-    development = 2 slots_total = 2
-    population = { nobility = 100 clergy = 100 townsfolk = 500 peasants = 16000 }
-    capacity = { grain = 2600 timber = 500 }
-    control = 80 corruption = 0.04 grain_stock = 1600
-    buildings = [ building:granary ]
-}
-holding "p0006" {
-    province = province:p0006 kind = province_kind:rural
-    owner_kind = dynasty owner = dynasty:menshikov trade_node = trade_node:moscow
-    development = 3 slots_total = 3
-    population = { nobility = 140 clergy = 100 townsfolk = 700 peasants = 15000 }
-    capacity = { grain = 2200 timber = 900 hemp_flax = 400 }
-    control = 83 corruption = 0.06 grain_stock = 1500
-    buildings = [ building:mill building:tract ]
-}
-holding "p0007" {
-    province = province:p0007 kind = province_kind:northern
-    owner_kind = dynasty owner = dynasty:naryshkin trade_node = trade_node:northern
-    development = 2 slots_total = 2
-    population = { nobility = 70 clergy = 80 townsfolk = 900 peasants = 8000 }
-    capacity = { grain = 700 fur = 900 timber = 1800 fish = 500 }
-    control = 72 corruption = 0.08 grain_stock = 1000
-    buildings = [ building:church ]
-}
-holding "p0008" {
-    province = province:p0008 kind = province_kind:port
-    owner_kind = dynasty owner = dynasty:sheremetev trade_node = trade_node:northern
-    development = 3 slots_total = 3
-    population = { nobility = 100 clergy = 150 townsfolk = 4000 peasants = 11000 }
-    capacity = { grain = 1000 timber = 1400 fish = 1500 }
-    control = 80 corruption = 0.10 grain_stock = 1400
-    buildings = [ building:wharf ]
-}
-holding "p0009" {
-    province = province:p0009 kind = province_kind:northern
-    owner_kind = dynasty owner = dynasty:golitsyn trade_node = trade_node:northern
-    development = 2 slots_total = 3
-    population = { nobility = 70 clergy = 90 townsfolk = 140 peasants = 9000 }
-    capacity = { grain = 600 fur = 1300 timber = 2200 }
-    control = 68 corruption = 0.07 grain_stock = 1100
-    buildings = [ building:ostrog building:church ]
-}
-holding "p0010" {
-    province = province:p0010 kind = province_kind:city
-    owner_kind = dynasty owner = dynasty:menshikov trade_node = trade_node:volga
-    development = 4 slots_total = 4
-    population = { nobility = 300 clergy = 200 townsfolk = 6500 peasants = 17000 }
-    capacity = { grain = 2000 iron = 300 cloth = 700 }
-    control = 84 corruption = 0.09 grain_stock = 2000
-    buildings = [ building:manufactory building:granary ]
-}
-holding "p0011" {
-    province = province:p0011 kind = province_kind:city
-    owner_kind = dynasty owner = dynasty:naryshkin trade_node = trade_node:volga
-    development = 3 slots_total = 4
-    population = { nobility = 200 clergy = 180 townsfolk = 5200 peasants = 14000 }
-    capacity = { grain = 2100 salt = 800 cloth = 450 }
-    control = 81 corruption = 0.10 grain_stock = 1800
-    buildings = [ building:church building:granary ]
-}
-holding "p0012" {
-    province = province:p0012 kind = province_kind:border
-    owner_kind = dynasty owner = dynasty:sheremetev trade_node = trade_node:volga
-    development = 2 slots_total = 3
-    population = { nobility = 100 clergy = 60 townsfolk = 800 peasants = 12000 cossacks = 1600 }
-    capacity = { grain = 2300 timber = 700 iron = 250 }
-    control = 70 corruption = 0.08 grain_stock = 1700
-    buildings = [ building:ostrog ]
-}
-holding "p0013" {
-    province = province:p0013 kind = province_kind:steppe
-    owner_kind = dynasty owner = dynasty:golitsyn trade_node = trade_node:volga
-    development = 2 slots_total = 2
-    population = { nobility = 70 clergy = 50 townsfolk = 500 peasants = 9000 cossacks = 2400 }
-    capacity = { grain = 2400 fish = 600 }
-    control = 65 corruption = 0.10 grain_stock = 1500
-    buildings = [ building:ostrog ]
-}
-holding "p0014" {
-    province = province:p0014 kind = province_kind:industrial
-    owner_kind = dynasty owner = dynasty:menshikov trade_node = trade_node:volga
-    development = 4 slots_total = 4
-    population = { nobility = 120 clergy = 80 townsfolk = 3500 peasants = 7000 }
-    capacity = { grain = 1200 iron = 1400 timber = 900 }
-    control = 78 corruption = 0.09 grain_stock = 1300
-    buildings = [ building:works ]
-}
-holding "p0015" {
-    province = province:p0015 kind = province_kind:industrial
-    owner_kind = dynasty owner = dynasty:naryshkin trade_node = trade_node:volga
-    development = 3 slots_total = 3
-    population = { nobility = 100 clergy = 70 townsfolk = 2700 peasants = 6000 }
-    capacity = { grain = 1000 iron = 800 copper_silver = 900 }
-    control = 76 corruption = 0.08 grain_stock = 1100
-    buildings = [ building:works ]
-}
-holding "p0016" {
-    province = province:p0016 kind = province_kind:simplified
-    owner_kind = dynasty owner = dynasty:sheremetev trade_node = trade_node:volga
-    development = 1 slots_total = 2
-    population = { nobility = 60 clergy = 70 townsfolk = 700 peasants = 17000 }
-    capacity = { grain = 800 fur = 2300 timber = 1600 }
-    control = 62 corruption = 0.06 grain_stock = 1700
-    buildings = [ building:church ]
-}
-holding "p0017" {
-    province = province:p0017 kind = province_kind:rural
-    owner_kind = crown trade_node = trade_node:moscow
-    development = 3 slots_total = 3
-    population = { nobility = 200 clergy = 180 townsfolk = 1200 peasants = 20000 }
-    capacity = { grain = 3200 timber = 1000 }
-    control = 90 corruption = 0.04 grain_stock = 2200
-    buildings = [ building:mill building:granary ]
-}
-holding "p0018" {
-    province = province:p0018 kind = province_kind:port
-    owner_kind = crown trade_node = trade_node:northern
-    development = 4 slots_total = 4
-    population = { nobility = 180 clergy = 160 townsfolk = 6000 peasants = 14000 }
-    capacity = { grain = 1500 timber = 1500 fish = 1800 }
-    control = 88 corruption = 0.06 grain_stock = 2000
-    buildings = [ building:wharf building:granary ]
-}
-holding "p0019" {
-    province = province:p0019 kind = province_kind:border
-    owner_kind = crown trade_node = trade_node:volga
-    development = 2 slots_total = 3
-    population = { nobility = 120 clergy = 80 townsfolk = 1000 peasants = 15000 cossacks = 2800 }
-    capacity = { grain = 2600 timber = 700 iron = 300 }
-    control = 75 corruption = 0.05 grain_stock = 1900
-    buildings = [ building:ostrog ]
-}
-holding "p0020" {
-    province = province:p0020 kind = province_kind:northern
-    owner_kind = crown trade_node = trade_node:northern
-    development = 2 slots_total = 3
-    population = { nobility = 80 clergy = 100 townsfolk = 600 peasants = 13000 }
-    capacity = { grain = 900 fur = 1800 timber = 2100 }
-    control = 70 corruption = 0.07 grain_stock = 1500
-    buildings = [ building:ostrog ]
-}
+
+# ---- Background provinces (crown) --------------------------------------------------------------
+
+holding "ru_achinsk" { province = province:ru_achinsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_akhtyrka" { province = province:ru_akhtyrka kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_alatyr" { province = province:ru_alatyr kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_aleksin" { province = province:ru_aleksin kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_anadyrsk" { province = province:ru_anadyrsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_aramil" { province = province:ru_aramil kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_argunsk" { province = province:ru_argunsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_arkhangelsk" { province = province:ru_arkhangelsk kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_arsk" { province = province:ru_arsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_arzamas" { province = province:ru_arzamas kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_astrakhan" { province = province:ru_astrakhan kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_atemar" { province = province:ru_atemar kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_azov" { province = province:ru_azov kind = province_kind:steppe owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 25 clergy = 20 townsfolk = 150 peasants = 3000 } capacity = { grain = 500 fish = 500 } control = 50 grain_stock = 250 }
+holding "ru_bakhmut" { province = province:ru_bakhmut kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_balagansk" { province = province:ru_balagansk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_balakhna" { province = province:ru_balakhna kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_balakleia" { province = province:ru_balakleia kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_barguzin" { province = province:ru_barguzin kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_baturin" { province = province:ru_baturin kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_belaia" { province = province:ru_belaia kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_belev" { province = province:ru_belev kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_belgorod" { province = province:ru_belgorod kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_beloozero" { province = province:ru_beloozero kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_belopole" { province = province:ru_belopole kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_berezov" { province = province:ru_berezov kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_bezhetskii_verkh" { province = province:ru_bezhetskii_verkh kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_birsk" { province = province:ru_birsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_bogodukhov" { province = province:ru_bogodukhov kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_bolkhov" { province = province:ru_bolkhov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_borisoglebsk" { province = province:ru_borisoglebsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_borispol" { province = province:ru_borispol kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_borovichi" { province = province:ru_borovichi kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_bratsk" { province = province:ru_bratsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_briansk" { province = province:ru_briansk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_cheboksary" { province = province:ru_cheboksary kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_cherdyn" { province = province:ru_cherdyn kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_cherkassk" { province = province:ru_cherkassk kind = province_kind:steppe owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 25 clergy = 20 townsfolk = 150 peasants = 3000 } capacity = { grain = 500 fish = 500 } control = 50 grain_stock = 250 }
+holding "ru_chern" { province = province:ru_chern kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_chernava" { province = province:ru_chernava kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_chernigov" { province = province:ru_chernigov kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_chernyi_iar" { province = province:ru_chernyi_iar kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_chita" { province = province:ru_chita kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_chuguev" { province = province:ru_chuguev kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_chukhloma" { province = province:ru_chukhloma kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_dankov" { province = province:ru_dankov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_dedilov" { province = province:ru_dedilov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_demiansk" { province = province:ru_demiansk kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_dmitrievsk" { province = province:ru_dmitrievsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_dorogobuzh" { province = province:ru_dorogobuzh kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_dudinka" { province = province:ru_dudinka kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_efremov" { province = province:ru_efremov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_elabuga" { province = province:ru_elabuga kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_elatma" { province = province:ru_elatma kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_elets" { province = province:ru_elets kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_elnia" { province = province:ru_elnia kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_eniseisk" { province = province:ru_eniseisk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_epifan" { province = province:ru_epifan kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_gadiach" { province = province:ru_gadiach kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_galich" { province = province:ru_galich kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_gdov" { province = province:ru_gdov kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_glukhov" { province = province:ru_glukhov kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_gorokhovets" { province = province:ru_gorokhovets kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_gurev" { province = province:ru_gurev kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_iadrin" { province = province:ru_iadrin kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_iaitskii_gorodok" { province = province:ru_iaitskii_gorodok kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_iakutsk" { province = province:ru_iakutsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_ialutorovsk" { province = province:ru_ialutorovsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_iaransk" { province = province:ru_iaransk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_iarensk" { province = province:ru_iarensk kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_iaropolch" { province = province:ru_iaropolch kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_ichnia" { province = province:ru_ichnia kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_ilimsk" { province = province:ru_ilimsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_insar" { province = province:ru_insar kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_irbit" { province = province:ru_irbit kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_irkutsk" { province = province:ru_irkutsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_ishim" { province = province:ru_ishim kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_iurevets" { province = province:ru_iurevets kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_izborsk" { province = province:ru_izborsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_izium" { province = province:ru_izium kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_kadom" { province = province:ru_kadom kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_kaigorod" { province = province:ru_kaigorod kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_kaluga" { province = province:ru_kaluga kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_kamenskii_gorodok" { province = province:ru_kamenskii_gorodok kind = province_kind:steppe owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 25 clergy = 20 townsfolk = 150 peasants = 3000 } capacity = { grain = 500 fish = 500 } control = 50 grain_stock = 250 }
+holding "ru_kandalaksha" { province = province:ru_kandalaksha kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_kansk" { province = province:ru_kansk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_karachev" { province = province:ru_karachev kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_kargopol" { province = province:ru_kargopol kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_kashin" { province = province:ru_kashin kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_kasimov" { province = province:ru_kasimov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_kataisk" { province = province:ru_kataisk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_kazan" { province = province:ru_kazan kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_kem" { province = province:ru_kem kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_kerensk" { province = province:ru_kerensk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_ketsk" { province = province:ru_ketsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_kevrola" { province = province:ru_kevrola kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_kezhma" { province = province:ru_kezhma kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_kharkov" { province = province:ru_kharkov kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_khatanga" { province = province:ru_khatanga kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_khlynov" { province = province:ru_khlynov kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_kholm" { province = province:ru_kholm kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_kholmogory" { province = province:ru_kholmogory kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_khoper" { province = province:ru_khoper kind = province_kind:steppe owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 25 clergy = 20 townsfolk = 150 peasants = 3000 } capacity = { grain = 500 fish = 500 } control = 50 grain_stock = 250 }
+holding "ru_khorol" { province = province:ru_khorol kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_kiev" { province = province:ru_kiev kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_kineshma" { province = province:ru_kineshma kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_kirensk" { province = province:ru_kirensk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_kobeliaki" { province = province:ru_kobeliaki kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_kodak" { province = province:ru_kodak kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_kokshaisk" { province = province:ru_kokshaisk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_kola" { province = province:ru_kola kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_kologriv" { province = province:ru_kologriv kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_korocha" { province = province:ru_korocha kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_korotoiak" { province = province:ru_korotoiak kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_kostroma" { province = province:ru_kostroma kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_kotelnich" { province = province:ru_kotelnich kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_kozelets" { province = province:ru_kozelets kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_kozelsk" { province = province:ru_kozelsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_kozlov" { province = province:ru_kozlov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_kozmodemiansk" { province = province:ru_kozmodemiansk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_krapivna" { province = province:ru_krapivna kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_krasnoiarsk" { province = province:ru_krasnoiarsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_krasnyi" { province = province:ru_krasnyi kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_krasnyi_gorodok" { province = province:ru_krasnyi_gorodok kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_krasnyi_iar" { province = province:ru_krasnyi_iar kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_kremenchug" { province = province:ru_kremenchug kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_kromy" { province = province:ru_kromy kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_kungur" { province = province:ru_kungur kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_kurmysh" { province = province:ru_kurmysh kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_kursk" { province = province:ru_kursk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_kuznetsk" { province = province:ru_kuznetsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_ladoga" { province = province:ru_ladoga kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_laishev" { province = province:ru_laishev kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_lalsk" { province = province:ru_lalsk kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_lebedian" { province = province:ru_lebedian kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_lebedin" { province = province:ru_lebedin kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_likhvin" { province = province:ru_likhvin kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_liubech" { province = province:ru_liubech kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_liubim" { province = province:ru_liubim kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_livny" { province = province:ru_livny kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_lokhvitsa" { province = province:ru_lokhvitsa kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_lubny" { province = province:ru_lubny kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_lukh" { province = province:ru_lukh kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_makovsk" { province = province:ru_makovsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_malmyzh" { province = province:ru_malmyzh kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_medyn" { province = province:ru_medyn kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_melessk" { province = province:ru_melessk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_menzelinsk" { province = province:ru_menzelinsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_meshchovsk" { province = province:ru_meshchovsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_mezen" { province = province:ru_mezen kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_mglin" { province = province:ru_mglin kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_mikhailov" { province = province:ru_mikhailov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_mirgorod" { province = province:ru_mirgorod kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_mokshan" { province = province:ru_mokshan kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_mosalsk" { province = province:ru_mosalsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_mtsensk" { province = province:ru_mtsensk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_murom" { province = province:ru_murom kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_narym" { province = province:ru_narym kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_nerchinsk" { province = province:ru_nerchinsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_neviansk" { province = province:ru_neviansk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_nezhin" { province = province:ru_nezhin kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_nizhnekolymsk" { province = province:ru_nizhnekolymsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_nizhneudinsk" { province = province:ru_nizhneudinsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_nizhnii_lomov" { province = province:ru_nizhnii_lomov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_nizhnii_novgorod" { province = province:ru_nizhnii_novgorod kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_novgorod" { province = province:ru_novgorod kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_novgorod_severskii" { province = province:ru_novgorod_severskii kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_novosil" { province = province:ru_novosil kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_novyi_oskol" { province = province:ru_novyi_oskol kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_obdorsk" { province = province:ru_obdorsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_oboian" { province = province:ru_oboian kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_odoev" { province = province:ru_odoev kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_okhotsk" { province = province:ru_okhotsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_olekminsk" { province = province:ru_olekminsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_olonets" { province = province:ru_olonets kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_opochka" { province = province:ru_opochka kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_orel" { province = province:ru_orel kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_orlov" { province = province:ru_orlov kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_osa" { province = province:ru_osa kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_oskol" { province = province:ru_oskol kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_ostrogozhsk" { province = province:ru_ostrogozhsk kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_ostrov" { province = province:ru_ostrov kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_pelym" { province = province:ru_pelym kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_penza" { province = province:ru_penza kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_pereiaslav" { province = province:ru_pereiaslav kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_pereiaslavl_riazanskii" { province = province:ru_pereiaslavl_riazanskii kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_peremyshl" { province = province:ru_peremyshl kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_petrovsk" { province = province:ru_petrovsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_piriatin" { province = province:ru_piriatin kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_pochep" { province = province:ru_pochep kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_pogoreloe_gorodishche" { province = province:ru_pogoreloe_gorodishche kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_poltava" { province = province:ru_poltava kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_poreche" { province = province:ru_poreche kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_porkhov" { province = province:ru_porkhov kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_poshekhone" { province = province:ru_poshekhone kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_priluki" { province = province:ru_priluki kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_pronsk" { province = province:ru_pronsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_pskov" { province = province:ru_pskov kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_pustozersk" { province = province:ru_pustozersk kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_putivl" { province = province:ru_putivl kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_riazhsk" { province = province:ru_riazhsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_romanov" { province = province:ru_romanov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_romny" { province = province:ru_romny kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_roslavl" { province = province:ru_roslavl kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_rybensk" { province = province:ru_rybensk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_rylsk" { province = province:ru_rylsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_rzhev" { province = province:ru_rzhev kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_samara" { province = province:ru_samara kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_samarovo" { province = province:ru_samarovo kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_sapozhok" { province = province:ru_sapozhok kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_saransk" { province = province:ru_saransk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_saratov" { province = province:ru_saratov kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_sech" { province = province:ru_sech kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_selenginsk" { province = province:ru_selenginsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_sevsk" { province = province:ru_sevsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_shadrinsk" { province = province:ru_shadrinsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_shatsk" { province = province:ru_shatsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_shenkursk" { province = province:ru_shenkursk kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_shestakov" { province = province:ru_shestakov kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_shlisselburg" { province = province:ru_shlisselburg kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_shuia" { province = province:ru_shuia kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_simbirsk" { province = province:ru_simbirsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_skopin" { province = province:ru_skopin kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_slobodskoi" { province = province:ru_slobodskoi kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_smolensk" { province = province:ru_smolensk kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_sol_galitskaia" { province = province:ru_sol_galitskaia kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_solikamsk" { province = province:ru_solikamsk kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_soltsy" { province = province:ru_soltsy kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_solvychegodsk" { province = province:ru_solvychegodsk kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_sosnitsa" { province = province:ru_sosnitsa kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_staraia_mangazeia" { province = province:ru_staraia_mangazeia kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_staraia_russa" { province = province:ru_staraia_russa kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_staritsa" { province = province:ru_staritsa kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_starodub" { province = province:ru_starodub kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_sumy" { province = province:ru_sumy kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_surgut" { province = province:ru_surgut kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_sviiazhsk" { province = province:ru_sviiazhsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_syzran" { province = province:ru_syzran kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_tabynsk" { province = province:ru_tabynsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_taganrog" { province = province:ru_taganrog kind = province_kind:steppe owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 25 clergy = 20 townsfolk = 150 peasants = 3000 } capacity = { grain = 500 fish = 500 } control = 50 grain_stock = 250 }
+holding "ru_tambov" { province = province:ru_tambov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_tara" { province = province:ru_tara kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_tarusa" { province = province:ru_tarusa kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_temnikov" { province = province:ru_temnikov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_terki" { province = province:ru_terki kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_tetiushi" { province = province:ru_tetiushi kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_tikhvin" { province = province:ru_tikhvin kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_tiumen" { province = province:ru_tiumen kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_tobolsk" { province = province:ru_tobolsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_tomsk" { province = province:ru_tomsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_tor" { province = province:ru_tor kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_toropets" { province = province:ru_toropets kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_torzhok" { province = province:ru_torzhok kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_totma" { province = province:ru_totma kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_trubchevsk" { province = province:ru_trubchevsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_tsarevo_gorodishche" { province = province:ru_tsarevo_gorodishche kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_tsarevokokshaisk" { province = province:ru_tsarevokokshaisk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_tsarevosanchursk" { province = province:ru_tsarevosanchursk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_tsaritsyn" { province = province:ru_tsaritsyn kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_tsimlianskii_gorodok" { province = province:ru_tsimlianskii_gorodok kind = province_kind:steppe owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 25 clergy = 20 townsfolk = 150 peasants = 3000 } capacity = { grain = 500 fish = 500 } control = 50 grain_stock = 250 }
+holding "ru_tsivilsk" { province = province:ru_tsivilsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_tula" { province = province:ru_tula kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_tunka" { province = province:ru_tunka kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_turinsk" { province = province:ru_turinsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_turukhansk" { province = province:ru_turukhansk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_udsk" { province = province:ru_udsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_ufa" { province = province:ru_ufa kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_uglich" { province = province:ru_uglich kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_unzha" { province = province:ru_unzha kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }
+holding "ru_urzhum" { province = province:ru_urzhum kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_usman" { province = province:ru_usman kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_ust_kut" { province = province:ru_ust_kut kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_ust_medveditsa" { province = province:ru_ust_medveditsa kind = province_kind:steppe owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 25 clergy = 20 townsfolk = 150 peasants = 3000 } capacity = { grain = 500 fish = 500 } control = 50 grain_stock = 250 }
+holding "ru_ust_tsilma" { province = province:ru_ust_tsilma kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_ust_vym" { province = province:ru_ust_vym kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_ustiansk" { province = province:ru_ustiansk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_ustiuzhna" { province = province:ru_ustiuzhna kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_valki" { province = province:ru_valki kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_valuiki" { province = province:ru_valuiki kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_varzuga" { province = province:ru_varzuga kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_vasilsursk" { province = province:ru_vasilsursk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_velikie_luki" { province = province:ru_velikie_luki kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_velikii_ustiug" { province = province:ru_velikii_ustiug kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_velsk" { province = province:ru_velsk kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_venev" { province = province:ru_venev kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_verkhnekamchatsk" { province = province:ru_verkhnekamchatsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_verkhneudinsk" { province = province:ru_verkhneudinsk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_verkhnii_lomov" { province = province:ru_verkhnii_lomov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_verkhoiansk" { province = province:ru_verkhoiansk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_verkholensk" { province = province:ru_verkholensk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_verkhoture" { province = province:ru_verkhoture kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_viazma" { province = province:ru_viazma kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_viliuisk" { province = province:ru_viliuisk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_vologda" { province = province:ru_vologda kind = province_kind:northern owner_kind = crown trade_node = trade_node:northern development = 1 slots_total = 1 population = { nobility = 41 clergy = 33 townsfolk = 250 peasants = 5000 } capacity = { grain = 500 timber = 1500 fur = 500 fish = 400 } control = 70 grain_stock = 250 }
+holding "ru_voronezh" { province = province:ru_voronezh kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_vytegra" { province = province:ru_vytegra kind = province_kind:rural owner_kind = crown trade_node = trade_node:northern development = 2 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 400 peasants = 8000 } capacity = { grain = 1200 timber = 900 hemp_flax = 300 } control = 75 grain_stock = 600 }
+holding "ru_zainsk" { province = province:ru_zainsk kind = province_kind:rural owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 66 clergy = 53 townsfolk = 350 peasants = 8000 } capacity = { grain = 1400 fish = 400 } control = 65 grain_stock = 700 }
+holding "ru_zaraisk" { province = province:ru_zaraisk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_zashiversk" { province = province:ru_zashiversk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_zemliansk" { province = province:ru_zemliansk kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 91 clergy = 73 townsfolk = 400 peasants = 11000 } capacity = { grain = 2200 timber = 300 } control = 75 grain_stock = 1100 }
+holding "ru_zenkov" { province = province:ru_zenkov kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_zhigansk" { province = province:ru_zhigansk kind = province_kind:simplified owner_kind = crown trade_node = trade_node:volga development = 1 slots_total = 1 population = { nobility = 12 clergy = 10 townsfolk = 80 peasants = 1500 } capacity = { grain = 200 fur = 800 timber = 600 } control = 50 grain_stock = 100 }
+holding "ru_zolochev" { province = province:ru_zolochev kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_zolotonosha" { province = province:ru_zolotonosha kind = province_kind:border owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 600 peasants = 12000 } capacity = { grain = 2200 timber = 300 } control = 60 grain_stock = 1100 }
+holding "ru_zubtsov" { province = province:ru_zubtsov kind = province_kind:rural owner_kind = crown trade_node = trade_node:moscow development = 2 slots_total = 1 population = { nobility = 100 clergy = 80 townsfolk = 500 peasants = 12000 } capacity = { grain = 2000 timber = 500 } control = 80 grain_stock = 1000 }

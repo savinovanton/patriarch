@@ -39,7 +39,7 @@ void require_publish(pat::content::M1HotReload& reload) {
 }
 
 std::string_view first_province_kind(const pat::data::ContentRegistry& registry) {
-    const auto* province = registry.find("province", "p0001");
+    const auto* province = registry.find("province", "ru_achinsk");
     REQUIRE(province != nullptr);
     const auto* field = province->object.body.find("kind");
     REQUIRE(field != nullptr);
@@ -88,9 +88,9 @@ evt.dev.reload.desc = "Reload acceptance"
     REQUIRE(initial != nullptr);
     REQUIRE(notifications.size() == 1);
     CHECK(notifications.back() == initial);
-    CHECK(initial->bindings.size() == 20);
+    CHECK(initial->bindings.size() == pat::content::kM1ProvinceCount);
     CHECK(initial->registry.find("military_setup", "m1") == nullptr);
-    CHECK(initial->province_names.at(1) == "Тестовая провинция 1");
+    CHECK(initial->province_names.at(1) == "Ачинский острог");
     REQUIRE(initial->event_set != nullptr);
     const auto key = pat::sim::events::event_key("dev.reload");
     REQUIRE(initial->event_set->find(key) != nullptr);
@@ -101,11 +101,10 @@ evt.dev.reload.desc = "Reload acceptance"
     CHECK(reload.current() == initial);
     CHECK(notifications.size() == 1);
 
-    const std::string labels_path = "loc/ru/m1.pd";
-    source.add(labels_path,
-               replace_first(read_file(source, labels_path),
-                             "\"Тестовая провинция 1\"",
-                             "\"Обновлённая провинция 1\""));
+    const std::string labels_path = "loc/ru/provinces.pd";
+    source.add(
+        labels_path,
+        replace_first(read_file(source, labels_path), "\"Ачинский острог\"", "\"Обновлённый Ачинск\""));
     source.add(std::string(kTextPath), replace_first(texts, "Original notice", "Updated notice"));
     require_publish(reload);
     const auto renamed = reload.current();
@@ -113,8 +112,8 @@ evt.dev.reload.desc = "Reload acceptance"
     REQUIRE(notifications.size() == 2);
     CHECK(notifications.back() == renamed);
     CHECK(renamed != initial);
-    CHECK(renamed->province_names.at(1) == "Обновлённая провинция 1");
-    CHECK(renamed->localizer.format("province.p0001.name") == "Обновлённая провинция 1");
+    CHECK(renamed->province_names.at(1) == "Обновлённый Ачинск");
+    CHECK(renamed->localizer.format("province.ru_achinsk.name") == "Обновлённый Ачинск");
     CHECK(renamed->registry.content_hash() == initial->registry.content_hash());
     CHECK(renamed->event_set->hash() == initial->event_set->hash());
     CHECK(renamed->localizer.format("evt.dev.reload.title") == "Updated notice");
@@ -142,37 +141,25 @@ evt.dev.reload.desc = "Reload acceptance"
     CHECK(reload.current() == renamed);
     CHECK(notifications.size() == 2);
 
-    source.add(provinces_path, replace_first(provinces, "province \"p0020\"", "province \"p0021\""));
-    const std::string holdings_path = "scenarios/m1/holdings.pd";
-    const std::string holdings = read_file(source, holdings_path);
-    source.add(holdings_path, replace_first(holdings, "province:p0020", "province:p0021"));
-    // The province graph (E16-T04) names p0020 as a node and in its edges: rename it there too.
-    const std::string graph_path = "scenarios/m1/graph.pd";
-    const std::string shipped_graph = read_file(source, graph_path);
-    std::string graph = shipped_graph;
-    while (graph.find("p0020") != std::string::npos) {
-        graph = replace_first(graph, "p0020", "p0021");
-    }
-    source.add(graph_path, graph);
+    // One definition more than the generated map has provinces (#824: map id i is the i-th definition).
+    source.add(
+        provinces_path,
+        provinces +
+            "province \"ru_zzz\" { name_key = \"province.ru_achinsk.name\" kind = province_kind:rural }\n");
     const auto mismatch = reload.poll();
     REQUIRE_FALSE(mismatch.has_value());
-    CHECK(mismatch.error().message.find("map province 'p0020' has no content definition") !=
-          std::string::npos);
-    CHECK(mismatch.error().message.find("province definition 'p0021' has no map province") !=
-          std::string::npos);
+    CHECK(mismatch.error().message.find("324 provinces, 325 definitions") != std::string::npos);
     // The staged Army references remain strict when explicitly loading Army content.
     const auto army_mismatch = pat::content::load_army_content(source);
     REQUIRE_FALSE(army_mismatch.has_value());
     REQUIRE_FALSE(army_mismatch.error().empty());
     CHECK(army_mismatch.error().front().file == "scenarios/m1/military.pd");
-    CHECK(army_mismatch.error().front().diagnostic.message.find("p0020") != std::string::npos);
+    CHECK(army_mismatch.error().front().diagnostic.message.find("ru_zzz") != std::string::npos);
     CHECK(reload.current() == renamed);
     CHECK(notifications.size() == 2);
 
-    source.add(holdings_path, holdings);
-    source.add(graph_path, shipped_graph);
     source.add(provinces_path,
-               replace_first(provinces, "kind = province_kind:rural", "kind = province_kind:city"));
+               replace_first(provinces, "kind = province_kind:simplified", "kind = province_kind:city"));
     require_publish(reload);
     const auto recovered = reload.current();
     REQUIRE(recovered != nullptr);
@@ -180,10 +167,10 @@ evt.dev.reload.desc = "Reload acceptance"
     CHECK(notifications.back() == recovered);
     CHECK(recovered != renamed);
     CHECK(recovered->registry.content_hash() != renamed->registry.content_hash());
-    CHECK(recovered->province_names.at(1) == "Обновлённая провинция 1");
+    CHECK(recovered->province_names.at(1) == "Обновлённый Ачинск");
     CHECK(first_province_kind(recovered->registry) == "city");
-    CHECK(first_province_kind(renamed->registry) == "rural");
-    CHECK(initial->province_names.at(1) == "Тестовая провинция 1");
+    CHECK(first_province_kind(renamed->registry) == "simplified");
+    CHECK(initial->province_names.at(1) == "Ачинский острог");
 }
 
 TEST_CASE("M1 hot reload validates economy state before publishing immutable definitions") {
@@ -201,8 +188,9 @@ TEST_CASE("M1 hot reload validates economy state before publishing immutable def
     REQUIRE(initial != nullptr);
     REQUIRE(initial->economy_rules != nullptr);
     REQUIRE(initial->economy != nullptr);
-    REQUIRE(initial->economy->holdings.size() == 20);
-    CHECK(initial->economy->holdings.front().control == pat::core::Fixed32::from_int(80));
+    REQUIRE(initial->economy->holdings.size() == pat::content::kM1ProvinceCount);
+    CHECK(initial->economy->holdings.front().province == "ru_achinsk");
+    CHECK(initial->economy->holdings.front().control == pat::core::Fixed32::from_int(50));
     const std::string path = "scenarios/m1/holdings.pd";
     const std::string holdings = read_file(source, path);
     source.add(path, replace_first(holdings, "owner_kind = dynasty", "owner_kind = crown"));
@@ -211,13 +199,13 @@ TEST_CASE("M1 hot reload validates economy state before publishing immutable def
     CHECK(invalid.error().message.find("PD115") != std::string::npos);
     CHECK(reload.current() == initial);
 
-    source.add(path, replace_first(holdings, "control = 80", "control = 79"));
+    source.add(path, replace_first(holdings, "control = 50", "control = 49"));
     require_publish(reload);
     const auto changed = reload.current();
     REQUIRE(changed != nullptr);
     REQUIRE(changed->economy != nullptr);
     CHECK(changed != initial);
-    CHECK(changed->economy->holdings.front().control == pat::core::Fixed32::from_int(79));
-    CHECK(initial->economy->holdings.front().control == pat::core::Fixed32::from_int(80));
+    CHECK(changed->economy->holdings.front().control == pat::core::Fixed32::from_int(49));
+    CHECK(initial->economy->holdings.front().control == pat::core::Fixed32::from_int(50));
     CHECK(changed->registry.content_hash() != initial->registry.content_hash());
 }

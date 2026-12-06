@@ -288,8 +288,8 @@ TEST_CASE("army military: synthetic setup references existing provinces and reso
     const auto loaded = content::load_army_content(source);
     REQUIRE(loaded.has_value());
     const auto& setup = loaded.value().military;
-    CHECK(setup.capital == "p0001");
-    CHECK(setup.provinces.size() == 20);
+    CHECK(setup.capital == "ru_moskva");
+    CHECK(setup.provinces.size() == 324);
     CHECK(setup.armies.size() == 2);
     REQUIRE(setup.armies.size() == 2);
     CHECK(setup.armies.front().id == "crown_field");
@@ -305,15 +305,15 @@ TEST_CASE("army military: bad references ownership sizes fortress and province c
     auto text = shipped_text(army_fixture::kMilitary);
     std::string expected;
     SUBCASE("unknown capital") {
-        replace_once(text, "capital = province:p0001", "capital = province:p9999");
+        replace_once(text, "capital = province:ru_moskva", "capital = province:p9999");
         expected = "p9999";
     }
     SUBCASE("duplicate province") {
-        replace_once(text, "id = province:p0002", "id = province:p0001");
+        replace_once(text, "id = province:ru_tver", "id = province:ru_moskva");
         expected = "duplicate military province";
     }
     SUBCASE("missing province") {
-        const auto a = text.find("    province { id = province:p0002");
+        const auto a = text.find("    province { id = province:ru_tver");
         REQUIRE(a != std::string::npos);
         text.erase(a, text.find('\n', a) - a + 1);
         expected = "missing military terrain";
@@ -328,7 +328,8 @@ TEST_CASE("army military: bad references ownership sizes fortress and province c
         expected = "dynasty reference is required";
     }
     SUBCASE("guard outside capital") {
-        replace_once(text, "tag = guard province = province:p0001", "tag = guard province = province:p0002");
+        replace_once(
+            text, "tag = guard province = province:ru_moskva", "tag = guard province = province:ru_tver");
         expected = "guard must belong";
     }
     SUBCASE("rebel tag") {

@@ -256,7 +256,7 @@ TEST_CASE("scenario: shipped m1_demo represents the legacy map and four houses")
     CHECK(demo.default_goal == "survive");
     CHECK(std::ranges::count_if(demo.domain_objects, [](const auto& domain) {
               return domain.object.kind == data::kHoldingKind;
-          }) == 20);
+          }) == 324);
 }
 
 TEST_CASE("scenario people: build three generations across houses with stable setup IDs and hash") {

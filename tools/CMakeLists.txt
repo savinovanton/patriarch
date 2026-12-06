@@ -69,6 +69,6 @@ if(PATRIARCH_BUILD_TESTS)
     add_test(NAME simcli_m1 COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/tools/m1_scenario_cli_test.py"
         "$<TARGET_FILE:simcli>" "$<TARGET_FILE:mapgen>" "${PROJECT_SOURCE_DIR}/data"
-        7274704d7234cdea 423c36848221763d)
+        62b2e8a99b0da8ab 51b57506af92bfd9)
     set_tests_properties(simcli_m1 PROPERTIES TIMEOUT 180)
 endif()

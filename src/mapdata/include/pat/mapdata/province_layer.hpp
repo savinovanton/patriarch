@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // PMD2 provinces layer (ADR-0007 section 4, Geo-12): the content of a `kind = 2` container on top of
@@ -93,6 +94,10 @@ struct ProvinceTable {
 
 /// True for a valid province key: 1..kMaxProvinceKeyLength characters of [a-z0-9-].
 [[nodiscard]] bool valid_province_key(const std::string& key);
+
+/// Content id of a map province key (#824): `-` becomes `_`, because an identifier of the data files
+/// (`province:ru_moskva`) cannot hold `-`. Keys have no `_`, so the mapping is one to one.
+[[nodiscard]] std::string province_content_id(std::string_view key);
 
 /// Geometry recomputed from a raster: area, bounding box, centroid (integer mean), coastal flag and
 /// neighbours with border lengths for provinces 1..count. Keys and colours are left empty/zero.
