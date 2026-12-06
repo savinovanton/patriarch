@@ -14,7 +14,7 @@ save_days = 17
 
 def run(*args, data_dir=data, exit_code=0):
     command = [exe, "--scenario", "m1", "--data", str(data_dir), "--hash-only", *map(str, args)]
-    result = subprocess.run(command, encoding="utf-8", errors="replace", capture_output=True, timeout=30)
+    result = subprocess.run(command, encoding="utf-8", errors="replace", capture_output=True, timeout=120)
     assert result.returncode == exit_code, (args, result.returncode, result.stdout, result.stderr)
     return result
 
@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
     subprocess.run(
         [mapgen, "--out", str(map_file), "--width", "512", "--height", "256",
          "--seed", "7", "--provinces", "324", "--threads", "1"],
-        check=True, capture_output=True, timeout=30,
+        check=True, capture_output=True, timeout=120,
     )
     expect_hash(start_hash, "--map", map_file, "--seed", seed, "--days", 0)
     expect_hash(run_hash, "--seed", seed, "--days", run_days, "--record", replay)
@@ -52,11 +52,11 @@ with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
     demo_load = [exe, "--load", str(save), "--hash-only"]
     inspect = subprocess.run(
         [*demo_load, "--days", "0", "--speed", "5"],
-        encoding="utf-8", errors="replace", capture_output=True, timeout=30,
+        encoding="utf-8", errors="replace", capture_output=True, timeout=120,
     )
     assert inspect.returncode == 0 and inspect.stdout.strip() == saved_hash, inspect
     wrong_scenario = subprocess.run(
-        [*demo_load, "--days", "1"], encoding="utf-8", errors="replace", capture_output=True, timeout=30,
+        [*demo_load, "--days", "1"], encoding="utf-8", errors="replace", capture_output=True, timeout=120,
     )
     assert wrong_scenario.returncode == 4, wrong_scenario
     assert "--scenario m1" in wrong_scenario.stderr, wrong_scenario.stderr

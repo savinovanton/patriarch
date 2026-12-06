@@ -70,5 +70,6 @@ if(PATRIARCH_BUILD_TESTS)
         "${PROJECT_SOURCE_DIR}/tests/tools/m1_scenario_cli_test.py"
         "$<TARGET_FILE:simcli>" "$<TARGET_FILE:mapgen>" "${PROJECT_SOURCE_DIR}/data"
         62b2e8a99b0da8ab 51b57506af92bfd9)
-    set_tests_properties(simcli_m1 PROPERTIES TIMEOUT 180)
+    # The M1 content of 324 provinces takes about 10 s per simcli run under ASan (#824), ten runs here.
+    set_tests_properties(simcli_m1 PROPERTIES TIMEOUT 480)
 endif()
