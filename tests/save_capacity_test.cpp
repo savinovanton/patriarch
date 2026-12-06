@@ -178,20 +178,20 @@ TEST_CASE("sections: a world with 40 extension sections saves and loads") {
     CHECK(without_hook.error().message.find("section") != std::string::npos);
 }
 
-TEST_CASE("sections: 96 are the most a file may hold, 97 are an error and not a crash") {
+TEST_CASE("sections: 128 are the most a file may hold, 129 are an error and not a crash") {
     const World world = small_world();
     {
-        const testing::ScopedTestSections sections({kFirstTestSection, 96});
+        const testing::ScopedTestSections sections({kFirstTestSection, 128});
         const std::vector<std::uint8_t> bytes = state_bytes(world);
-        CHECK(trailing_section_count(bytes, 96) == 96);
+        CHECK(trailing_section_count(bytes, 128) == 128);
         auto loaded = load(bytes);
         REQUIRE(loaded.has_value());
         CHECK(loaded.value().compute_hash() == world.compute_hash());
     }
     {
-        const testing::ScopedTestSections sections({kFirstTestSection, 97});
+        const testing::ScopedTestSections sections({kFirstTestSection, 129});
         const std::vector<std::uint8_t> bytes = state_bytes(world);
-        CHECK(trailing_section_count(bytes, 97) == 97);
+        CHECK(trailing_section_count(bytes, 129) == 129);
         const auto loaded = load(bytes);
         REQUIRE_FALSE(loaded.has_value());
         CHECK(loaded.error().message.find("invalid section count") != std::string::npos);
@@ -199,7 +199,7 @@ TEST_CASE("sections: 96 are the most a file may hold, 97 are an error and not a 
     {
         // a count the rest of the file cannot hold (8 bytes of header per section) is damage too
         std::vector<std::uint8_t> bytes = state_bytes(world);
-        bytes[bytes.size() - 2] = 96;
+        bytes[bytes.size() - 2] = 128;
         bytes[bytes.size() - 1] = 0;
         const auto loaded = load(bytes);
         REQUIRE_FALSE(loaded.has_value());

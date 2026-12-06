@@ -16,7 +16,7 @@
 // once so that the logic of E16-T06 and later does not change the layout. A world whose armies are not
 // enabled (ArmyMeta::enabled == 0) has the default state and hashes as before. World owns every mutation
 // and every bound and reference check; these types contain no rules. Sections 96...102 and the hash parts
-// 50...56 are E16-T03; the commands and systems are E16-T06 and later.
+// 50...56 are E16-T03 (src/sim/world_army_io.cpp); the commands and systems are E16-T06 and later.
 
 namespace pat::sim::army {
 
