@@ -1,30 +1,7 @@
 format_version = 1
 
-# Original Russian text for the M1 definition pool (E4-T05). Province names identify the procedural
-# test map only. Dynasty descriptions do not choose scenario roles or assert historical facts.
-
-# ---- Procedural provinces ----------------------------------------------------------------------
-
-province.p0001.name = "Тестовая провинция 1"
-province.p0002.name = "Тестовая провинция 2"
-province.p0003.name = "Тестовая провинция 3"
-province.p0004.name = "Тестовая провинция 4"
-province.p0005.name = "Тестовая провинция 5"
-province.p0006.name = "Тестовая провинция 6"
-province.p0007.name = "Тестовая провинция 7"
-province.p0008.name = "Тестовая провинция 8"
-province.p0009.name = "Тестовая провинция 9"
-province.p0010.name = "Тестовая провинция 10"
-province.p0011.name = "Тестовая провинция 11"
-province.p0012.name = "Тестовая провинция 12"
-province.p0013.name = "Тестовая провинция 13"
-province.p0014.name = "Тестовая провинция 14"
-province.p0015.name = "Тестовая провинция 15"
-province.p0016.name = "Тестовая провинция 16"
-province.p0017.name = "Тестовая провинция 17"
-province.p0018.name = "Тестовая провинция 18"
-province.p0019.name = "Тестовая провинция 19"
-province.p0020.name = "Тестовая провинция 20"
+# Original Russian text for the M1 definition pool (E4-T05). Province names: provinces.pd (#824).
+# Dynasty descriptions do not choose scenario roles or assert historical facts.
 
 # ---- Dynasty names ----------------------------------------------------------------------------
 

@@ -41,6 +41,12 @@ bool valid_province_key(const std::string& key) {
     return codec::valid_ascii_key(key, kMaxProvinceKeyLength);
 }
 
+std::string province_content_id(std::string_view key) {
+    std::string id(key);
+    std::replace(id.begin(), id.end(), '-', '_');
+    return id;
+}
+
 // ---- geometry ------------------------------------------------------------------------------------
 
 namespace {

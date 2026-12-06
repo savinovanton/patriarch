@@ -39,4 +39,14 @@ using ProvinceBindingsResult = core::Result<std::vector<ProvinceBinding>, std::v
 [[nodiscard]] ProvinceBindingsResult bind_pmd1_provinces(const data::ContentRegistry& registry,
                                                          const mapdata::MapData& map);
 
+/// Binding of a scenario's province definitions to any map (#824).
+/// - `keys` given (a PMD2 map, `keys[id - 1]` from mapdata::load_map_province_keys): province `id`
+///   binds to the definition mapdata::province_content_id(key); a map province without a definition is
+///   background outside the game (other polities, islands). Every definition must be on the map.
+/// - `keys` empty (PMD1 or a generated map, which have no keys): map id i binds to the i-th definition
+///   in id order, so the map must have exactly as many provinces as there are definitions.
+[[nodiscard]] ProvinceBindingsResult bind_scenario_provinces(const data::ContentRegistry& registry,
+                                                             const mapdata::MapData& map,
+                                                             std::span<const std::string> keys);
+
 }  // namespace pat::content

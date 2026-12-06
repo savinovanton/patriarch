@@ -28,9 +28,10 @@
 // drawn at full resolution up to 2048 px wide: a close view of one region (Geo-19 snapshots).
 //
 // With --out or --info, `--export-graph graph.pd --metres-per-px N [--graph-id m1]` also writes the
-// province graph for the simulation (E16-T04, docs/dev/army-model.md section 5). The M1 graph:
-//   mapgen --out m1.pmd --width 256 --height 128 --seed 7 --provinces 20 --threads 1
-//          --export-graph data/scenarios/m1/graph.pd --metres-per-px 5000
+// province graph for the simulation (E16-T04, docs/dev/army-model.md section 5). The M1 graph is the
+// 324 provinces of 1703 on the real map (#824; eqc, 1300 m per pixel at lat_ts 60):
+//   mapgen --info <map>/provinces.pmd --export-graph data/scenarios/m1/graph.pd --metres-per-px 1300
+//          --graph-seeds <work>/eqc/zones.json
 //
 // Exit codes: 0 ok, 1 generation/IO failure, 2 usage error, 3 validation failure.
 
@@ -47,6 +48,8 @@
 #include "pat/mapdata/nature_layer.hpp"
 #include "pat/mapdata/physical_fixes.hpp"
 #include "pat/mapdata/provenance_json.hpp"
+#include "pat/mapdata/province_layer.hpp"
+#include "pat/mapdata/province_zones.hpp"
 #include "pat/mapdata/rivers.hpp"
 #include "pat/mapdata/vegetation.hpp"
 
@@ -57,6 +60,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <limits>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -88,6 +92,7 @@ struct Options {
     std::uint32_t crop[4] = {0, 0, 0, 0};  // --preview-crop x0 y0 x1 y1; x1 == 0: the whole map
     std::string export_graph;
     std::string graph_id = "m1";
+    std::string graph_seeds;  // zones.json: export only the provinces grown from its seeds (#824)
     std::uint32_t metres_per_px = 0;
     bool validate = true;
 };
@@ -186,6 +191,8 @@ bool parse(int argc, char** argv, Options& o) {
             }
         } else if (a == "--export-graph" && (v = next()) != nullptr) {
             o.export_graph = v;
+        } else if (a == "--graph-seeds" && (v = next()) != nullptr) {
+            o.graph_seeds = v;
         } else if (a == "--graph-id" && (v = next()) != nullptr) {
             o.graph_id = v;
         } else if (a == "--metres-per-px" && (v = next()) != nullptr) {
@@ -216,6 +223,9 @@ bool parse(int argc, char** argv, Options& o) {
         (migrating || importing || vegetating || packing || o.metres_per_px == 0 || o.graph_id.empty())) {
         return false;  // the graph needs a map and a scale
     }
+    if (!o.graph_seeds.empty() && (o.export_graph.empty() || !inspecting)) {
+        return false;  // seeds pick provinces by key: only a keyed (PMD2) map read with --info has keys
+    }
     if ((!o.zones.empty() || !o.physical_fixes.empty()) && !importing) {
         return false;  // zones and physical fixes only feed the import
     }
@@ -232,6 +242,7 @@ void usage() {
         "       mapgen --pack-fixes physical_fixes.json corrections.pmd\n"
         "       (with --preview) [--preview-crop X0 Y0 X1 Y1]\n"
         "       (--out / --info) --export-graph GRAPH.pd --metres-per-px N [--graph-id ID]\n"
+        "              [--graph-seeds ZONES.json]   (with --info on a PMD2 map: seeded provinces only)\n"
         "       mapgen --migrate IN.pmd OUTDIR\n"
         "       mapgen --import STAGE1DIR OUTDIR [--provinces N --seed N --threads N --zstd-level N]\n"
         "              [--preview FILE.png] [--zones ZONES.json] [--physical-fixes FIXES.json]\n"
@@ -509,8 +520,54 @@ int migrate(const Options& opt) {
 }
 
 /// Writes the province graph (E16-T04, docs/dev/army-model.md section 5).
+/// A PMD2 map read with --info names its nodes by its own keys as content ids (ru-moskva -> ru_moskva);
+/// with --graph-seeds only the provinces grown from the seeds of that zones.json are nodes (the
+/// provinces of the game, #824): the unseeded land of other polities and the islands are left out.
 int export_graph(const Options& opt, const MapData& map) {
-    const GraphExport graph = export_province_graph(map, opt.metres_per_px);
+    GraphExport graph;
+    std::vector<std::string> keys;
+    if (!opt.info.empty()) {
+        auto loaded = load_map_province_keys(opt.info);
+        if (!loaded) {
+            std::fprintf(stderr, "error: %s\n", loaded.error().message.c_str());
+            return 1;
+        }
+        keys = std::move(loaded).value();
+    }
+    if (!keys.empty()) {
+        if (!opt.graph_seeds.empty()) {
+            const auto text = pat::core::read_file_text(opt.graph_seeds);
+            if (!text) {
+                std::fprintf(stderr, "error: cannot read %s\n", opt.graph_seeds.c_str());
+                return 1;
+            }
+            const auto zones = parse_zones_descriptor(text.value());
+            if (!zones) {
+                std::fprintf(stderr, "error: %s\n", zones.error().message.c_str());
+                return 1;
+            }
+            std::set<std::string, std::less<>> seeded;
+            for (const ZoneSeed& seed : zones.value().seeds) {
+                seeded.insert(seed.key);
+            }
+            for (std::string& key : keys) {
+                if (!seeded.contains(key)) {
+                    key.clear();
+                }
+            }
+        }
+        for (std::string& key : keys) {
+            if (!key.empty()) {
+                key = province_content_id(key);
+            }
+        }
+        graph = export_province_graph(map, opt.metres_per_px, keys);
+    } else if (!opt.graph_seeds.empty()) {
+        std::fprintf(stderr, "error: --graph-seeds needs a map with province keys (PMD2)\n");
+        return 1;
+    } else {
+        graph = export_province_graph(map, opt.metres_per_px);
+    }
     const std::string text = format_graph_pd(graph, opt.graph_id, opt.metres_per_px);
     const auto* bytes = reinterpret_cast<const std::uint8_t*>(text.data());
     const auto written = pat::core::write_file_atomic(opt.export_graph, std::span(bytes, text.size()));

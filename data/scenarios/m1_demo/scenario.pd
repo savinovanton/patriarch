@@ -8,7 +8,7 @@ scenario "m1_demo" {
     legacy_demo = yes
     playable = [ dynasty:golitsyn dynasty:sheremetev dynasty:menshikov ]
     custom_house = yes
-    foundable_provinces = [ province:p0017 province:p0018 province:p0019 ]
+    foundable_provinces = [ province:ru_maloiaroslavets province:ru_tver province:ru_vladimir ]
     goal_presets = [ goal:survive goal:office goal:score goal:throne goal:sandbox ]
     default_goal = goal:survive
     scored = [ dynasty:golitsyn dynasty:menshikov dynasty:naryshkin dynasty:sheremetev ]

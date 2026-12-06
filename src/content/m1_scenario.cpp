@@ -82,10 +82,12 @@ std::uint64_t replay_id(std::uint64_t content_hash) {
 }  // namespace
 
 mapdata::GenParams m1_map_params() {
-    return {.width = 256, .height = 128, .seed = 7, .province_count = 20, .threads = 1};
+    return {.width = 512, .height = 256, .seed = 7, .province_count = kM1ProvinceCount, .threads = 1};
 }
 
-DefinitionsResult load_m1_definitions(const data::ContentSource& source, const mapdata::MapData& map) {
+DefinitionsResult load_m1_definitions(const data::ContentSource& source,
+                                      const mapdata::MapData& map,
+                                      std::span<const std::string> map_keys) {
     const auto fail_definition = [](std::string message) {
         return DefinitionsResult::err({1, std::move(message)});
     };
@@ -112,7 +114,7 @@ DefinitionsResult load_m1_definitions(const data::ContentSource& source, const m
         if (!relations)
             return fail_definition(format_errors(relations.error()));
     }
-    auto bindings = bind_pmd1_provinces(loaded.registry, map);
+    auto bindings = bind_scenario_provinces(loaded.registry, map, map_keys);
     if (!bindings) {
         return fail_definition(format_errors(bindings.error()));
     }
@@ -200,15 +202,20 @@ DefinitionsResult load_m1_definitions(const data::ContentSource& source, const m
          std::make_shared<const M1EconomyContent>(std::move(economy).value())});
 }
 
-core::Result<M1Scenario>
-load_m1_scenario(const std::filesystem::path& root, const mapdata::MapData& map, std::uint64_t seed) {
+core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
+                                          const mapdata::MapData& map,
+                                          std::uint64_t seed,
+                                          std::span<const std::string> map_keys) {
     const data::DirectorySource source(root);
-    auto loaded = load_m1_definitions(source, map);
+    auto loaded = load_m1_definitions(source, map, map_keys);
     if (!loaded) {
         return ScenarioResult::err(loaded.error());
     }
-    if (const auto valid = mapdata::validate_map(map); !valid) {
-        return fail(std::format("invalid M1 map: {}", valid.error().message));
+    // A keyed (PMD2) map was validated by mapdata::load_map; a generated or PMD1 map is checked here.
+    if (map_keys.empty()) {
+        if (const auto valid = mapdata::validate_map(map); !valid) {
+            return fail(std::format("invalid M1 map: {}", valid.error().message));
+        }
     }
     auto& definitions = loaded.value();
 
@@ -260,10 +267,9 @@ load_m1_scenario(const std::filesystem::path& root, const mapdata::MapData& map,
         dynasties.emplace(definition.object.id, world.create_dynasty(definition.id));
     }
     const auto* provinces = definitions.registry.table("province");
-    std::vector<sim::ProvinceId> map_to_world(map.province_list.size() + 1);
     std::map<std::string_view, sim::ProvinceId, std::less<>> province_ids;
-    for (const ProvinceBinding& binding : definitions.bindings) {
-        const auto& definition = *provinces->find(binding.definition_id, definitions.registry.ids());
+    // World rows in definition (id) order, independent of the map (#824).
+    for (const auto& definition : provinces->objects()) {
         const auto& fields = definition.object.body;
         sim::DynastyId owner;
         if (const auto* value = fields.find("owner")) {
@@ -280,8 +286,13 @@ load_m1_scenario(const std::filesystem::path& root, const mapdata::MapData& map,
         }
         const sim::ProvinceId id = world.create_province(definition.id, owner, core::Fixed32::zero());
         world.economy_columns_mut().kind[id.index()] = static_cast<std::uint8_t>(*province_kind);
-        map_to_world[binding.map_id] = id;
         province_ids.emplace(definition.object.id, id);
+    }
+    // Map provinces without a definition (background beyond the game) keep an invalid id.
+    std::vector<sim::ProvinceId> map_to_world(map.province_list.size() + 1);
+    for (const ProvinceBinding& binding : definitions.bindings) {
+        const auto& definition = *provinces->find(binding.definition_id, definitions.registry.ids());
+        map_to_world[binding.map_id] = province_ids.find(definition.object.id)->second;
     }
 
     const sim::economy::EconomyRules& rules = *definitions.economy_rules;

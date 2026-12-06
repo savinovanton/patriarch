@@ -54,7 +54,7 @@ core::Result<bool> M1HotReload::poll() {
     for (const auto& [path, text] : files) {
         snapshot.add(path, text);
     }
-    auto candidate = load_m1_definitions(snapshot, map_);
+    auto candidate = load_m1_definitions(snapshot, map_, map_keys_);
     last_attempt_ = std::move(files);
     if (!candidate) {
         last_error_ = candidate.error();

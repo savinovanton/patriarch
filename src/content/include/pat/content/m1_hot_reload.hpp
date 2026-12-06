@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,8 +24,11 @@ public:
     using Snapshot = std::shared_ptr<const M1Definitions>;
     using Subscriber = std::function<void(Snapshot, const data::ContentSource&)>;
 
-    M1HotReload(const data::ContentSource& source, const mapdata::MapData& map)
-        : source_(source), map_(map) {}
+    /// `map_keys` as in load_m1_definitions; the source, the map and the keys must outlive this object.
+    M1HotReload(const data::ContentSource& source,
+                const mapdata::MapData& map,
+                std::span<const std::string> map_keys = {})
+        : source_(source), map_(map), map_keys_(map_keys) {}
 
     /// Register before polling. Callbacks run synchronously after publication and must not re-enter
     /// subscribe() or poll(). A callback may retain its immutable snapshot; the source of the
@@ -41,6 +45,7 @@ private:
 
     const data::ContentSource& source_;
     const mapdata::MapData& map_;
+    std::span<const std::string> map_keys_;
     std::optional<Files> last_attempt_;
     std::optional<core::Error> last_error_;
     Snapshot current_;

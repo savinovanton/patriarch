@@ -56,6 +56,19 @@ data::MemorySource source_of(const Files& files) {
     return source;
 }
 
+/// Province ids of the shipped definition pool, in file (id) order.
+std::vector<std::string> province_ids() {
+    const auto files = shipped_files(false);
+    const std::string& text = files.at("provinces/m1.pd");
+    std::vector<std::string> ids;
+    constexpr std::string_view kPrefix = "\nprovince \"";
+    for (auto at = text.find(kPrefix); at != std::string::npos; at = text.find(kPrefix, at + 1)) {
+        const auto begin = at + kPrefix.size();
+        ids.emplace_back(text.substr(begin, text.find('"', begin) - begin));
+    }
+    return ids;
+}
+
 std::string fixture() {
     std::string text = R"PD(format_version = 1
 trade_node "fixture_moscow" { slot = 9 name_key = "node.fixture_moscow" }
@@ -67,9 +80,10 @@ economy_start "fixture" {
 }
 )PD";
     constexpr std::array<std::string_view, 3> nodes{"fixture_moscow", "fixture_north", "fixture_volga"};
-    for (int id = 1; id <= 20; ++id) {
-        text += std::format(R"PD(holding "fixture_p{0:04}" {{
-    province = province:p{0:04}
+    const auto ids = province_ids();
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        text += std::format(R"PD(holding "fixture_{0}" {{
+    province = province:{0}
     kind = province_kind:rural
     owner_kind = dynasty
     owner = dynasty:golitsyn
@@ -87,8 +101,8 @@ economy_start "fixture" {
     buildings = [ building:mill ]
 }}
 )PD",
-                            id,
-                            nodes[static_cast<std::size_t>(id - 1) % nodes.size()]);
+                            ids[i],
+                            nodes[i % nodes.size()]);
     }
     return text;
 }
@@ -135,6 +149,20 @@ content::M1Scenario scenario() {
 
 using pat::test::require_valid;
 
+/// World province of a shipped definition id (#824: World rows follow the definitions in id order).
+ProvinceId province_of(const content::M1Scenario& start, std::string_view key) {
+    const auto* definition = start.registry.find("province", key);
+    REQUIRE(definition != nullptr);
+    const auto& names = start.world.provinces().name;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (names[i] == definition->id) {
+            return ProvinceId(static_cast<std::uint32_t>(i));
+        }
+    }
+    FAIL("no world province for " << key);
+    return {};
+}
+
 }  // namespace
 
 TEST_CASE("M1 economy content: roots without scenario data keep the legacy definition mode") {
@@ -166,13 +194,13 @@ TEST_CASE("M1 economy content: stable node slots and province keys are independe
         INFO(content::format_errors(built.error()));
         REQUIRE(built.has_value());
     }
-    REQUIRE(built.value().holdings.size() == 20);
+    REQUIRE(built.value().holdings.size() == content::kM1ProvinceCount);
     REQUIRE(built.value().trade_nodes.size() == 3);
     CHECK(built.value().trade_nodes[0].slot == 9);
     CHECK(built.value().trade_nodes[1].slot == 10);
     CHECK(built.value().trade_nodes[2].slot == 11);
     const auto& first = built.value().holdings.front();
-    CHECK(first.province == "p0001");
+    CHECK(first.province == "ru_achinsk");
     CHECK(first.trade_node == 9);
     CHECK(first.population[static_cast<std::size_t>(Group::Peasants)] == 1200);
     CHECK(first.capacity[0] == core::Fixed32::from_int(250));
@@ -210,7 +238,9 @@ TEST_CASE("M1 economy content: invalid aggregate state and unsupported map keys 
         }
     }
     SUBCASE("duplicate province coverage") {
-        const auto invalid = build_fixture(replace_first(fixture(), "province:p0020", "province:p0019"));
+        const auto ids = province_ids();
+        const auto invalid = build_fixture(
+            replace_first(fixture(), "province:" + ids.back() + "\n", "province:" + ids.front() + "\n"));
         REQUIRE_FALSE(invalid.has_value());
         CHECK_FALSE(invalid.error().empty());
     }
@@ -247,7 +277,8 @@ TEST_CASE("M1 economy scenario: shipped holdings initialize populated provinces 
     REQUIRE(start.economy_rules != nullptr);
     const auto& world = start.world;
     require_valid(world, *start.economy_rules);
-    const auto first = start.map_to_world.at(1);
+    // Zvenigorod: a Golitsyn holding of the active start region.
+    const auto first = province_of(start, "ru_zvenigorod");
     REQUIRE(world.exists(first));
     const auto index = first.index();
     const auto& economy = world.economy();
@@ -296,7 +327,8 @@ TEST_CASE(
     const auto start = scenario();
     Simulation straight = simulation_for(start);
     const auto original_economy = straight.world().economy();
-    const DynastyId borrower = straight.world().provinces().owner[start.map_to_world.at(1).index()];
+    const DynastyId borrower =
+        straight.world().provinces().owner[province_of(start, "ru_zvenigorod").index()];
     REQUIRE(borrower.valid());
     ReplayRecorder recorder(7, start.replay_id, straight.world().today(), 15);
     std::vector<std::uint8_t> saved;
