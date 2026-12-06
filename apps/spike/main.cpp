@@ -1066,7 +1066,7 @@ int main(int argc, char** argv) {
             pat::sim::economy::install_economy_systems(simulation, *m1->economy_rules);
             if (opt.dev) {
                 pat::data::DirectorySource source(opt.data_root);
-                auto definitions = pat::content::load_m1_definitions(source, map);
+                auto definitions = pat::content::load_m1_definitions(source, map, map_keys);
                 if (!definitions) {
                     PAT_LOG_ERROR("spike", "Dev events: {}", definitions.error().message);
                     return 1;
