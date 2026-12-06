@@ -4,7 +4,7 @@ event "life.head_illness" {
     scope = character
     type = family
     category = family
-    review = draft
+    review = reviewed
     on = monthly_pulse
     cooldown = { years = 1 }
 
