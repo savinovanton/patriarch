@@ -582,7 +582,7 @@ core::Result<SaveData, Error> deserialize_save(std::span<const std::uint8_t> byt
             save_error(kErrSummarySchemaNewer, "this save was created by a newer version of the game"));
     }
 
-    auto decompressed = core::decompress(c.body, static_cast<std::size_t>(c.info.uncompressed_size));
+    auto decompressed = core::decompress_bounded(c.body, static_cast<std::size_t>(c.info.uncompressed_size));
     if (!decompressed.has_value()) {
         return R::err(decompressed.error());
     }
