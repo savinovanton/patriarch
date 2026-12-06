@@ -1,0 +1,32 @@
+format_version = 1
+
+event "life.head_illness" {
+    scope = character
+    type = family
+    category = family
+    review = draft
+    on = monthly_pulse
+    cooldown = { years = 1 }
+
+    trigger {
+        is_head_of_dynasty = yes
+        health <= 45
+    }
+
+    option "doctor" {
+        ai_chance = 60
+        effect {
+            dynasty = { pay = 5 }
+            change_health = 8
+        }
+    }
+
+    option "rest" {
+        ai_chance = 40
+        default = yes
+        effect {
+            change_health = 2
+            change_stress = -5
+        }
+    }
+}
