@@ -975,7 +975,7 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                 }
             } else if (id >= detail::kSectionArmyMeta && id <= detail::kSectionBattleLog) {
                 if (const char* problem = world.army_read_section(id, sr)) {
-                    return fail(problem);
+                    return fail_section(problem);
                 }
             } else if (id >= detail::kSectionRealm && id <= detail::kSectionCoupLog) {
                 if (const char* problem = world.crisis_read_section(id, sr)) {
