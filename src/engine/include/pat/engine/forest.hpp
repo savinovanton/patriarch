@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/engine/math.hpp"
+#include "pat/engine/model_mesh.hpp"
 #include "pat/engine/river_mesh.hpp"
 #include "pat/engine/terrain.hpp"
 #include "pat/mapdata/map_data.hpp"
@@ -38,25 +39,10 @@ inline constexpr std::size_t kTreeLodCount = 2;
 /// One mesh per kind and level: index kind * kTreeLodCount + level.
 inline constexpr std::size_t kTreeMeshCount = kTreeKindCount * kTreeLodCount;
 
-/// Must match TreeVertexIn in terrain.hlsl (32 bytes). Model space: z up from 0 (ground) to 1 (top), x and y
-/// around the trunk, all in units of the tree height.
-struct TreeVertex {
-    float x = 0.0f;
-    float y = 0.0f;
-    float z = 0.0f;
-    float nx = 0.0f;  ///< Unit normal.
-    float ny = 0.0f;
-    float nz = 1.0f;
-    float crown = 0.0f;  ///< 0 = trunk, 1 = crown (colour, snow on the crown in winter).
-    float shade = 1.0f;  ///< Self-shading 0..1: the inside and the lower edge of the crown are darker.
-};
-static_assert(sizeof(TreeVertex) == 32, "TreeVertex must match TreeVertexIn in terrain.hlsl");
-
-struct TreeMeshRange {
-    std::uint32_t first_index = 0;
-    std::uint32_t index_count = 0;  ///< Triangle list.
-    std::int32_t base_vertex = 0;   ///< Indices are relative to it.
-};
+/// The shared model vertex (model_mesh.hpp). For trees: z up from 0 (ground) to 1 (top), x and y around the
+/// trunk, all in units of the tree height; `part` 0 = trunk, 1 = crown (colour, snow on the crown in winter).
+using TreeVertex = ModelVertex;
+using TreeMeshRange = ModelMeshRange;
 
 struct TreeMeshes {
     std::vector<TreeVertex> vertices;

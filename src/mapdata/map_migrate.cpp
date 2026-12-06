@@ -240,4 +240,16 @@ Result<std::vector<std::string>, Error> load_map_province_keys(const std::filesy
     return R::ok(std::move(keys));
 }
 
+Result<GeoRef, Error> load_map_georef(const std::filesystem::path& path) {
+    using R = Result<GeoRef, Error>;
+    auto files = map_files(path);
+    if (!files) {
+        return R::err(files.error());
+    }
+    if (files.value().pmd1) {
+        return R::ok(GeoRef{});
+    }
+    return read_physical_georef(files.value().physical);
+}
+
 }  // namespace pat::mapdata
