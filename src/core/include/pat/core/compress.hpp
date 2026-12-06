@@ -17,4 +17,9 @@ namespace pat::core {
 [[nodiscard]] Result<std::vector<std::uint8_t>, Error> decompress(std::span<const std::uint8_t> input,
                                                                   std::size_t expected_size);
 
+/// Decodes untrusted save frames incrementally. Output allocation grows with decoded bytes up to
+/// expected_size. Frames with no recorded content size and concatenated frames remain supported.
+[[nodiscard]] Result<std::vector<std::uint8_t>, Error> decompress_bounded(std::span<const std::uint8_t> input,
+                                                                          std::size_t expected_size);
+
 }  // namespace pat::core

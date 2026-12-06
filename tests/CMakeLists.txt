@@ -1,4 +1,5 @@
 find_package(doctest CONFIG REQUIRED)
+find_package(zstd CONFIG REQUIRED)
 
 add_executable(patriarch_tests
     main.cpp
@@ -78,6 +79,7 @@ add_executable(patriarch_tests
     ids_test.cpp
     save_capacity_test.cpp
     save_container_test.cpp
+    save_corruption_test.cpp
     capture_content_test.cpp
     save_fixture_test.cpp
     credits_content_test.cpp
@@ -168,7 +170,8 @@ target_link_libraries(patriarch_tests PRIVATE
     patriarch::data
     patriarch::loc
     patriarch::content
-    doctest::doctest)
+    doctest::doctest
+    zstd::libzstd)
 
 if(PATRIARCH_BUILD_TOOLS)
     # contentlint's library part (E4-T08) is tested through its API with in-memory corpora.
@@ -182,6 +185,7 @@ if(PATRIARCH_BUILD_ENGINE)
         capture_path_test.cpp
         river_mesh_test.cpp
         forest_test.cpp
+        settlements_test.cpp
         character_window_test.cpp
         credits_window_test.cpp
         frame_clock_test.cpp
@@ -240,6 +244,8 @@ patriarch_copy_asan_runtime(patriarch_tests)
 include(CTest)
 include(${doctest_DIR}/doctest.cmake)
 doctest_discover_tests(patriarch_tests)
+set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/save_corruption_timeout.cmake")
 
 # doctest 2.5.3 splits literal semicolons in names during discovery. CTest can
 # mark the resulting empty invocations as passed; compare the actual registration.

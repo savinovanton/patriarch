@@ -1,5 +1,7 @@
 #include "pat/engine/map_labels.hpp"
 
+#include "pat/mapdata/map_places.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -46,31 +48,10 @@ struct Anchor {
     float y = 0.0f;
 };
 
-/// The province pixel closest to the province's centroid (the centroid itself may lie outside a concave
-/// province).
+/// The province pixel closest to the province's centroid (mapdata::province_anchor), at its centre.
 Anchor anchor_pixel(const mapdata::MapData& map, const mapdata::Province& p) {
-    const float cx = static_cast<float>(p.centroid_x);
-    const float cy = static_cast<float>(p.centroid_y);
-    if (map.provinces[map.index(p.centroid_x, p.centroid_y)] == p.id) {
-        return {cx + 0.5f, cy + 0.5f};
-    }
-    float best = std::numeric_limits<float>::max();
-    Anchor out{cx + 0.5f, cy + 0.5f};
-    for (std::uint32_t y = p.min_y; y <= p.max_y; ++y) {
-        for (std::uint32_t x = p.min_x; x <= p.max_x; ++x) {
-            if (map.provinces[map.index(x, y)] != p.id) {
-                continue;
-            }
-            const float dx = static_cast<float>(x) - cx;
-            const float dy = static_cast<float>(y) - cy;
-            const float d = dx * dx + dy * dy;
-            if (d < best) {
-                best = d;
-                out = {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f};
-            }
-        }
-    }
-    return out;
+    const mapdata::PixelPoint a = mapdata::province_anchor(map, p);
+    return {static_cast<float>(a.x) + 0.5f, static_cast<float>(a.y) + 0.5f};
 }
 
 MapLabel make_province_label(const mapdata::Province& province,

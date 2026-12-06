@@ -29,6 +29,7 @@ add_library(patriarch_content STATIC
     include/pat/content/names_content.hpp
     include/pat/content/province_bindings.hpp
     include/pat/content/session_assembly.hpp
+    include/pat/content/settlement_sites.hpp
     include/pat/content/traits_content.hpp
     capture_content.cpp
     court_content.cpp
@@ -36,6 +37,7 @@ add_library(patriarch_content STATIC
     credits_content.cpp
     history_content.cpp
     history_map.cpp
+    settlement_sites.cpp
     demography_content.cpp
     influence_content.cpp
     relations_content.cpp

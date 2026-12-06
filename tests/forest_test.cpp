@@ -44,7 +44,7 @@ TEST_CASE("build_tree_meshes: three kinds, a full and a simple model each, insid
             CHECK(tv.shade > 0.0f);
             CHECK(tv.shade <= 1.0f);
             top = std::max(top, tv.z);
-            has_crown = has_crown || tv.crown > 0.5f;
+            has_crown = has_crown || tv.part > 0.5f;
         }
         CHECK(top == doctest::Approx(1.0f));  // every model is one tree height high
         CHECK(has_crown);

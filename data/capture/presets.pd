@@ -3,9 +3,10 @@ format_version = 1
 # Позы камеры для режима съёмки (E5-A14, docs/dev/capture-howto.md, вид capture_preset / capture_flythrough).
 # Запуск: patriarch_spike --capture-set all --offscreen 3840x2160 (или --shot-preset ИМЯ, --flythrough ИМЯ).
 #
-# Положение (focus_x, focus_y) и расстояние (distance) заданы долями ширины карты, поэтому позы годятся для
-# любой карты; на процедурной они показывают её рельеф, на карте России (Geo, 8192x4096, проекция Альберса) места
-# из названий. Расстояние 0.62 — вся карта, 0.012 — Подмосковье крупно (около ста километров), 0.007 — тайга
+# Положение (focus_x, focus_y) задано долями ширины и высоты, расстояние (distance) — долей ширины карты.
+# Географические точки соответствуют карте России Geo 8192×4096 в проекции EQC (север вверх).
+# На процедурной карте те же доли показывают её рельеф. Расстояние 0.62 — вся карта,
+# 0.012 — Подмосковье крупно (около ста километров), 0.007 — тайга
 # вплотную. Углы — в градусах: yaw 0 смотрит на север, tilt < 0 опускает камеру к горизонту (кадры с небом).
 # Даты юлианские (Г.ММ.ДД): зима 1703.01.15, золотой час по умолчанию включается зимой.
 
@@ -20,8 +21,8 @@ capture_preset "winter_overview" {
 
 capture_preset "golden_moscow" {
     title = "Золотой час над Подмосковьем"
-    focus_x = 0.1905
-    focus_y = 0.3665
+    focus_x = 0.174812
+    focus_y = 0.541593
     distance = 0.0125
     yaw = 20
     tilt = -12
@@ -31,8 +32,8 @@ capture_preset "golden_moscow" {
 
 capture_preset "golden_volga" {
     title = "Золотой час над Волгой"
-    focus_x = 0.2143
-    focus_y = 0.417
+    focus_x = 0.206566
+    focus_y = 0.538668
     distance = 0.016
     yaw = -35
     tilt = -10
@@ -42,8 +43,8 @@ capture_preset "golden_volga" {
 
 capture_preset "far_panorama" {
     title = "Дальняя панорама"
-    focus_x = 0.3
-    focus_y = 0.42
+    focus_x = 0.271021
+    focus_y = 0.428890
     distance = 0.2
     yaw = 15
     tilt = -38
@@ -53,8 +54,8 @@ capture_preset "far_panorama" {
 
 capture_preset "taiga" {
     title = "Тайга"
-    focus_x = 0.4798
-    focus_y = 0.5734
+    focus_x = 0.479101
+    focus_y = 0.451594
     distance = 0.0075
     yaw = 0
     tilt = -5
@@ -63,8 +64,8 @@ capture_preset "taiga" {
 
 capture_preset "frozen_river" {
     title = "Река во льду"
-    focus_x = 0.1992
-    focus_y = 0.2584
+    focus_x = 0.137275
+    focus_y = 0.466121
     distance = 0.0195
     yaw = 0
     date = 1703.01.15
@@ -73,8 +74,8 @@ capture_preset "frozen_river" {
 
 capture_preset "baikal" {
     title = "Байкал"
-    focus_x = 0.5459
-    focus_y = 0.7269
+    focus_x = 0.538804
+    focus_y = 0.606258
     distance = 0.05
     yaw = 30
     tilt = -12
@@ -84,8 +85,8 @@ capture_preset "baikal" {
 
 capture_preset "caucasus" {
     title = "Кавказ"
-    focus_x = 0.1071
-    focus_y = 0.5867
+    focus_x = 0.198427
+    focus_y = 0.809797
     distance = 0.03
     yaw = 200
     tilt = -15
@@ -95,8 +96,8 @@ capture_preset "caucasus" {
 
 capture_preset "kamchatka" {
     title = "Камчатка"
-    focus_x = 0.8211
-    focus_y = 0.4363
+    focus_x = 0.808088
+    focus_y = 0.603106
     distance = 0.05
     yaw = -20
     tilt = -12
@@ -106,8 +107,8 @@ capture_preset "kamchatka" {
 
 capture_preset "summer_volga" {
     title = "Лето над Волгой"
-    focus_x = 0.2143
-    focus_y = 0.417
+    focus_x = 0.206566
+    focus_y = 0.538668
     distance = 0.016
     yaw = -35
     tilt = -10
@@ -118,8 +119,8 @@ capture_preset "summer_volga" {
 
 capture_preset "autumn_forest" {
     title = "Осенний лес"
-    focus_x = 0.1905
-    focus_y = 0.3665
+    focus_x = 0.174812
+    focus_y = 0.541593
     distance = 0.0075
     yaw = 60
     tilt = -8

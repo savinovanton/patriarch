@@ -74,4 +74,8 @@ struct MigratedMap {
 [[nodiscard]] core::Result<std::vector<std::string>, core::Error>
 load_map_province_keys(const std::filesystem::path& path);
 
+/// Georeference of a map file: the GEOR of the physical file of a PMD2 set (rasters are not decoded);
+/// the "none" georeference for PMD1.
+[[nodiscard]] core::Result<GeoRef, core::Error> load_map_georef(const std::filesystem::path& path);
+
 }  // namespace pat::mapdata

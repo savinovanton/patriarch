@@ -10,6 +10,7 @@ add_library(patriarch_mapdata STATIC
     include/pat/mapdata/map_gen.hpp
     include/pat/mapdata/map_import.hpp
     include/pat/mapdata/map_migrate.hpp
+    include/pat/mapdata/map_places.hpp
     include/pat/mapdata/map_stats.hpp
     include/pat/mapdata/map_validate.hpp
     include/pat/mapdata/nature_layer.hpp
@@ -25,6 +26,7 @@ add_library(patriarch_mapdata STATIC
     map_gen.cpp
     map_import.cpp
     map_migrate.cpp
+    map_places.cpp
     map_validate.cpp
     nature_layer.cpp
     physical_fixes.cpp

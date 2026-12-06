@@ -224,4 +224,8 @@ serialize_physical(const PhysicalLayer& layer, const Pmd2WriterOptions& options 
 [[nodiscard]] core::Result<PhysicalLayer, core::Error>
 read_physical_file(const std::filesystem::path& path, const PhysicalReadOptions& options = {});
 
+/// Only the georeference (GEOR) of a physical container, without decoding the rasters (placing towns by
+/// longitude and latitude, E5-A11).
+[[nodiscard]] core::Result<GeoRef, core::Error> read_physical_georef(const std::filesystem::path& path);
+
 }  // namespace pat::mapdata

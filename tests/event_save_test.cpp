@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "save_corruption_fixture.hpp"
 #include "state_sections_fixture.hpp"
 #include "test_bytes.hpp"
 #include "world_fixture.hpp"
@@ -204,6 +205,10 @@ bool has_section(const std::vector<std::uint8_t>& bytes, std::uint16_t id) {
 }
 
 }  // namespace
+
+pat::sim::World pat::test::event_save_world() {
+    return make_event_world().world;
+}
 
 TEST_CASE("event save: a world without events writes nothing and hashes as before") {
     const World world = make_plain_world();
