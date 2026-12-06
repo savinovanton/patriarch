@@ -106,6 +106,7 @@ struct EventWindow::Impl {
     std::function<void(const EventView&)> on_shown;
     std::function<void(std::size_t)> on_choice;
     bool visible = false;
+    bool close_on_choice = true;
 
     // ---- bound variables (names are used by the document)
     EventTexts t;
@@ -263,9 +264,11 @@ struct EventWindow::Impl {
         if (!visible || !can_pick(index)) {
             return false;
         }
-        visible = false;
-        if (Rml::ElementDocument* doc = find_document()) {
-            doc->Hide();
+        if (close_on_choice) {
+            visible = false;
+            if (Rml::ElementDocument* doc = find_document()) {
+                doc->Hide();
+            }
         }
         if (on_choice) {
             on_choice(index);
@@ -431,6 +434,10 @@ const EventSnapshot& EventWindow::snapshot() const {
 
 void EventWindow::set_event_shown_handler(std::function<void(const EventView&)> handler) {
     impl_->on_shown = std::move(handler);
+}
+
+void EventWindow::set_close_on_choice(bool value) {
+    impl_->close_on_choice = value;
 }
 
 void EventWindow::set_choice_handler(std::function<void(std::size_t)> handler) {

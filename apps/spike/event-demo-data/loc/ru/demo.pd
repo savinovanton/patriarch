@@ -1,0 +1,13 @@
+format_version = 1
+
+evt.spike.illness.title = "Болезнь главы рода"
+evt.spike.illness.subtitle = "Выбор продвинет время на два игровых дня."
+evt.spike.illness.desc = "Глава рода слёг. Дом ждёт решения: позвать лекаря или дать больному отдохнуть?"
+evt.spike.illness.opt.doctor = "Позвать лекаря"
+evt.spike.illness.opt.rest = "Дать ему отдохнуть"
+
+evt.spike.council.title = "Семейный совет"
+evt.spike.council.subtitle = "Выбор продвинет время на два игровых дня."
+evt.spike.council.desc = "Родня собралась за одним столом. Глава может принять их сейчас или отложить совет."
+evt.spike.council.opt.hold = "Провести совет"
+evt.spike.council.opt.postpone = "Отложить совет"
