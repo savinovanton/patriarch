@@ -102,13 +102,16 @@ public:
     /// Called each time an event is shown, after the window is up; `event.autopause` says whether the host
     /// should pause the game (the TimeBar).
     void set_event_shown_handler(std::function<void(const EventView&)> handler);
-    /// Called with the index of the chosen option after the window has been hidden.
+    /// By default an enabled choice closes the window. A host that waits for acknowledgement
+    /// keeps it open and closes or replaces it when its new snapshot arrives.
+    void set_close_on_choice(bool value);
+    /// Called with the index of an enabled choice.
     void set_choice_handler(std::function<void(std::size_t)> handler);
 
     /// Highlights option `index` (and focuses it when `focus`); ignored for an unavailable or missing option.
     void select(std::size_t index, bool focus = false);
     [[nodiscard]] std::size_t selected() const;
-    /// Chooses option `index` as a click does: hides the window, then calls the choice handler. False when
+    /// Chooses option `index` as a click does. False when
     /// the window is hidden or the option is missing or unavailable.
     bool choose(std::size_t index);
 
