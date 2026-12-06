@@ -15,6 +15,9 @@ function(patriarch_set_target_options target)
             target_compile_options(${target} PRIVATE
                 /Zc:preprocessor
                 /MP
+                # Test files that include world.hpp exceed 65 535 sections in Debug/ASan (one COMDAT per
+                # inline member of the World tables); /bigobj lifts the limit of the object format.
+                /bigobj
                 /external:anglebrackets
                 /external:W0)
         endif()
