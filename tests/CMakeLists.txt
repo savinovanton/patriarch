@@ -188,6 +188,7 @@ if(PATRIARCH_BUILD_ENGINE)
         economy_snapshot_test.cpp
         event_log_view_test.cpp
         event_option_view_test.cpp
+        event_view_test.cpp
         event_window_test.cpp
         labels_test.cpp
         map_overlays_test.cpp
