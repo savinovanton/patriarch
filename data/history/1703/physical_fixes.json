@@ -14,6 +14,7 @@
     "orlovsky-2014": "Orlovsky L., Matsrafi O., Orlovsky N., Kouznetsov M. Sarykamysh Lake: Collector of Drainage Water — The Past, the Present, and the Future // The Aral Sea / ed. I. S. Zonn, M. Glantz, A. N. Kosarev, A. G. Kostianoy. — Springer, 2014 (площадь 12 км² в 1962 г., 3955 км² и 68,6 км³ в 2006 г.) [проверить]",
     "aral-1990": "Аральское море / под ред. В. Н. Бортника, С. П. Чистяевой. — Л.: Гидрометеоиздат, 1990 (уровень ≈ 53 м абс. до 1960 г.) [проверить]"
   },
+  "manifest_sources": {"ne-lakes": "natural-earth-10m-physical", "ne-rivers": "natural-earth-10m-physical", "hydrolakes": "hydrolakes"},
   "fixes": [
     {"id": "ivankovo", "kind": "drain", "ne_lakes": [1159125297], "hydrolakes": [1171], "name": "Иваньковское водохранилище (Волга, Шоша)", "year": 1937, "lower_m": 3, "confidence": "documented", "sources": ["ne-lakes", "hydrolakes", "avakyan-1987"], "note": "1,12 км³ / 327 км²"},
     {"id": "uglich", "kind": "drain", "ne_lakes": [1159125283], "hydrolakes": [1167], "name": "Угличское водохранилище (Волга)", "year": 1940, "lower_m": 5, "confidence": "documented", "sources": ["ne-lakes", "hydrolakes", "avakyan-1987"], "note": "1,2 км³ / 249 км²"},

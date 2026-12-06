@@ -43,6 +43,12 @@ if(PATRIARCH_BUILD_TESTS)
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mapgen_migrate
             -P ${CMAKE_CURRENT_SOURCE_DIR}/mapgen/migrate.cmake)
     set_tests_properties(mapgen_migrate PROPERTIES TIMEOUT 120)
+    # Corrections container (kind 3) and provenance JSON end to end, offline (Geo-16): pack, import with the
+    # JSON and the container, write the PROV of every file and check it with tools/geo/provenance.py.
+    find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME mapgen_provenance COMMAND Python3::Interpreter
+        "${PROJECT_SOURCE_DIR}/tests/tools/provenance_cli_test.py" "$<TARGET_FILE:mapgen>")
+    set_tests_properties(mapgen_provenance PROPERTIES TIMEOUT 120)
 endif()
 
 add_subdirectory(contentlint)

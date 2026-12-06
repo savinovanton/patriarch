@@ -51,4 +51,8 @@ struct JsonMember {
 /// offset of the problem; the error code is always 1.
 [[nodiscard]] Result<JsonValue, Error> parse_json(std::string_view text);
 
+/// `text` as a JSON string literal with quotes: `"` and a backslash escaped, control characters as
+/// u00XX escapes, everything else (UTF-8 included) as it is.
+[[nodiscard]] std::string json_quote(std::string_view text);
+
 }  // namespace pat::core

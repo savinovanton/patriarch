@@ -95,7 +95,7 @@ struct PhysicalFix {
     std::uint32_t y = 0;
     std::vector<std::string> river_keys;  ///< drop_river: PGL1 keys, [a-z0-9-]{1,28}.
     // Metadata (format 3; empty in format 2). Not part of physical_fix_hash.
-    std::string name;  ///< valid_provenance_text.
+    std::string name;       ///< valid_provenance_text.
     std::int32_t year = 0;  ///< Of the dam, the canal or the state described.
     FixConfidence confidence = FixConfidence::unknown;
     std::vector<std::string> sources;  ///< Ids of the data-source manifest the fix is built from.
@@ -108,8 +108,9 @@ struct PhysicalFixSet {
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     std::string projection_id;
-    std::string raster_file;  ///< raster.path (a plain name next to physical_fixes.json); empty from a container.
-    std::string date;         ///< The date the geography is restored to ("1703-01-01"); format 3.
+    std::string
+        raster_file;   ///< raster.path (a plain name next to physical_fixes.json); empty from a container.
+    std::string date;  ///< The date the geography is restored to ("1703-01-01"); format 3.
     std::vector<FixReference> references;
     std::vector<PhysicalFix> fixes;  ///< In order of application.
     std::vector<std::uint8_t> code;  ///< width x height drain codes, 0 = untouched (filled by read).
@@ -142,6 +143,9 @@ read_physical_fixes_container(std::span<const std::uint8_t> bytes, bool verify_r
 
 /// Stable hash of one correction: its parameters and, for drain, the pixels of its code.
 [[nodiscard]] std::uint64_t physical_fix_hash(const PhysicalFixSet& set, const PhysicalFix& fix);
+
+/// physical_fix_hash of every fix in file order (one pass over the raster, not one per fix).
+[[nodiscard]] std::vector<std::uint64_t> physical_fix_hashes(const PhysicalFixSet& set);
 
 struct PhysicalFixReport {
     std::vector<std::size_t> changed_px;  ///< Per fix in file order: pixels drained or flooded.

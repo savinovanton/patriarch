@@ -147,17 +147,17 @@ parse_provenance(const JsonValue& j, std::size_t& unverified, int error_code, st
             return R::err(bad("provenance: a source needs id, version and files"));
         }
         for (const JsonValue& f : files->items) {
-            ProvFile file;
+            ProvFile prov_file;
             const JsonValue* sha = f.find("sha256");
-            if (!get_string(f, "path", file.path) || sha == nullptr) {
+            if (!get_string(f, "path", prov_file.path) || sha == nullptr) {
                 return R::err(bad("provenance: a file needs path and sha256"));
             }
             if (sha->is_null()) {
                 ++unverified;  // listed without a hash: stays all zeros (= unknown)
-            } else if (!sha->is_string() || !parse_sha256(sha->text, file.sha256)) {
-                return R::err(bad("provenance: bad sha256 of " + file.path));
+            } else if (!sha->is_string() || !parse_sha256(sha->text, prov_file.sha256)) {
+                return R::err(bad("provenance: bad sha256 of " + prov_file.path));
             }
-            src.files.push_back(std::move(file));
+            src.files.push_back(std::move(prov_file));
         }
         p.sources.push_back(std::move(src));
     }
@@ -359,8 +359,8 @@ Result<Stage1Data, Error> parse_stage1_descriptor(std::string_view json) {
         return R::err(g.error());
     }
     d.georef = std::move(g).value();
-    auto p = import_fields::parse_provenance(*provenance, d.unverified_files, import_error::kBadDescriptor,
-                                            kStage1DescriptorName);
+    auto p = import_fields::parse_provenance(
+        *provenance, d.unverified_files, import_error::kBadDescriptor, kStage1DescriptorName);
     if (!p) {
         return R::err(p.error());
     }
