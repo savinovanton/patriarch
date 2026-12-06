@@ -7,6 +7,7 @@
 #include "pat/core/rng.hpp"
 #include "pat/core/sparse_set.hpp"
 #include "pat/core/string_interner.hpp"
+#include "pat/sim/army/tables.hpp"
 #include "pat/sim/calendar.hpp"
 #include "pat/sim/court/portfolio.hpp"
 #include "pat/sim/court/tables.hpp"
@@ -1191,6 +1192,96 @@ public:
     [[nodiscard]] const game::ScoreRow* find_score_snapshot(std::int16_t year,
                                                             DynastyId dynasty) const noexcept;
 
+    // ---- armies and war (E16-T02, docs/dev/army-model.md sections 4 and 13; persistence: E16-T03)
+    // ---------- Storage only, dynasty mode only, after enable_army. A world whose armies are not enabled has
+    // the default state and nothing is saved or hashed. Every writer checks structure (bounds, known
+    // enumerations, sane dates, existing references, unique keys, one army per commander, the army that
+    // leads a siege stays in its province) and returns false or nullopt (nothing changed) when it refuses;
+    // the balance (sizes, per-owner limits, money, who may order) belongs to the commands of E16-T06 and
+    // later and to check_army_invariants(world, rules). Rows are kept in ascending key order: every walk
+    // over them is deterministic.
+    [[nodiscard]] const army::State& army() const noexcept { return army_; }
+    [[nodiscard]] const army::Indexes& army_index() const noexcept { return army_index_; }
+    /// Enables the armies (the scenario, once): `capital` is invalid or an existing province.
+    bool enable_army(ProvinceId capital);
+    [[nodiscard]] bool army_enabled() const noexcept { return army_.meta.enabled != 0; }
+    /// Adds an army; `row.id` is ignored (next_army_id is used and only then raised). Refused when
+    /// army::kMaxArmies stand, for an empty or oversized composition, a commander who leads another army
+    /// or a bad shape (army_problem).
+    [[nodiscard]] std::optional<army::ArmyId> create_army(army::Army row);
+    /// Replaces an army of the same id; owner, tag, home and raised_on do not change. An army that leads a
+    /// siege stays in the province of the siege.
+    bool update_army(const army::Army& row);
+    /// Removes an army and its orders. Refused while it leads a siege (end or hand over the siege first).
+    bool remove_army(army::ArmyId id);
+    [[nodiscard]] const army::Army* find_army(army::ArmyId id) const;
+    /// Puts an army into `province` (arrival, the scenario): InProvince, no edge, no front.
+    bool move_army(army::ArmyId id, ProvinceId province);
+    /// Sends an army that stands in a province onto the edge towards `to`, arriving on `arrive_on`.
+    bool march_army(army::ArmyId id, ProvinceId to, Date arrive_on);
+    /// Merges `from` into `into`: the same side and tag, both standing in the same province. Compositions
+    /// add up (not above army::kMaxArmySize); quality, experience, morale and supply become the averages
+    /// weighted by size (truncated); arrears, ready_on and levy_until the later; flags and counters add
+    /// up; `into` keeps its commander or takes the one of `from`. `from` and its orders leave; a siege it
+    /// led is led by `into`.
+    bool merge_armies(army::ArmyId into, army::ArmyId from);
+    /// Sets or clears (invalid) the commander: a living character who leads no other army and, for an
+    /// army of a house, a member of that house. Office, age and skill are rules (E16-T06, T13).
+    bool assign_army_commander(army::ArmyId id, CharacterId commander);
+    /// Armies of a side (O(armies)).
+    [[nodiscard]] std::size_t army_count(const army::Owner& owner) const;
+    /// Armies standing in a province, ascending id (derived index).
+    [[nodiscard]] std::vector<army::ArmyId> armies_in(ProvinceId province) const;
+
+    /// Manpower reserve of a side (section 6.2): the crown has ArmyMeta.crown_manpower (F1), a house its
+    /// economy reserve; the rebels have none (0).
+    [[nodiscard]] std::uint32_t manpower(const army::Owner& owner) const;
+    /// Takes up to `count` people from the reserve of the side; returns the number taken.
+    std::uint32_t spend_manpower(const army::Owner& owner, std::uint32_t count);
+    /// Adds up to `count` people to the reserve of the side (not above the u32 range); returns the number
+    /// added. The crown needs enabled armies, a house the economy.
+    std::uint32_t add_manpower(const army::Owner& owner, std::uint32_t count);
+    /// Moves the cursors of the economy journals forward (never back, never past the journals).
+    bool set_army_cursors(std::uint32_t incident_cursor, std::uint32_t quota_cursor);
+    /// Records the monthly passes (never back, not after today; kNoDate keeps the value).
+    bool set_army_monthly_dates(Date last_upkeep, Date last_front);
+
+    /// Inserts or replaces the orders of an existing army (1...3 queued orders to existing provinces, a
+    /// path of existing provinces with path_pos <= path_len, unused slots default).
+    bool set_army_orders(const army::Orders& row);
+    bool clear_army_orders(army::ArmyId id);
+    [[nodiscard]] const army::Orders* find_army_orders(army::ArmyId id) const;
+
+    /// Inserts or replaces the fortress of a province; a new row is refused when army::kMaxFortresses
+    /// are stored. A besieged fortress keeps its holder.
+    bool set_fortress(const army::Fortress& row);
+    /// Removes a fortress row; refused while the province is besieged.
+    bool remove_fortress(ProvinceId province);
+    [[nodiscard]] const army::Fortress* find_fortress(ProvinceId province) const;
+
+    /// Starts a siege; `row.id` is ignored. The fortress is held by the rebels (M1), the province is not
+    /// besieged yet, the lead army stands there and belongs to the besieging side (crown or a house).
+    [[nodiscard]] std::optional<army::SiegeId> add_siege(army::Siege row);
+    /// Replaces a siege of the same id; province, side and start do not change.
+    bool update_siege(const army::Siege& row);
+    bool remove_siege(army::SiegeId id);
+    [[nodiscard]] const army::Siege* find_siege(army::SiegeId id) const;
+    [[nodiscard]] const army::Siege* find_siege_at(ProvinceId province) const;
+
+    /// Inserts or replaces a front slot (1...army::kFrontCount).
+    bool set_front(const army::Front& row);
+    [[nodiscard]] const army::Front* find_front(std::uint8_t front) const;
+    /// Inserts or replaces the contribution of a house to an existing front (army::kMaxFrontContributions).
+    bool set_front_contribution(const army::FrontContribution& row);
+    bool remove_front_contribution(std::uint8_t front, DynastyId dynasty);
+    [[nodiscard]] const army::FrontContribution* find_front_contribution(std::uint8_t front,
+                                                                         DynastyId dynasty) const;
+
+    /// Appends a battle report to the ring (the oldest leaves a full ring); `row.seq` is assigned.
+    [[nodiscard]] std::optional<army::ReportSeq> append_battle_report(army::BattleReport row);
+    /// Rebuilds the derived army indexes from the tables (used after a load).
+    void rebuild_army_indexes();
+
     // ---- pregnancies (E7-T12) ----
     /// Pregnancies by ascending mother id. Dynasty mode only (empty otherwise).
     [[nodiscard]] std::span<const Pregnancy> pregnancies() const noexcept { return pregnancies_; }
@@ -1328,6 +1419,18 @@ private:
     void check_influence_invariants(std::vector<std::string>& bad) const;
     void check_crisis_tables(std::vector<std::string>& bad) const;
     void check_game_tables(std::vector<std::string>& bad) const;
+    void check_army_tables(std::vector<std::string>& bad) const;
+    /// Shape and references of army rows (world_army.cpp), shared by the writers and the invariants.
+    [[nodiscard]] const char* army_problem(const army::Army& row) const;
+    [[nodiscard]] const char* army_orders_problem(const army::Orders& row) const;
+    [[nodiscard]] const char* fortress_problem(const army::Fortress& row) const;
+    [[nodiscard]] const char* siege_problem(const army::Siege& row) const;
+    [[nodiscard]] const char* front_problem(const army::Front& row) const;
+    [[nodiscard]] const char* front_contribution_problem(const army::FrontContribution& row) const;
+    [[nodiscard]] const char* battle_report_problem(const army::BattleReport& row) const;
+    [[nodiscard]] bool army_tables_writable() const noexcept;
+    /// Writes an army row that passed the checks and refreshes the indexes if its place or side changed.
+    void store_army(const army::Army& row);
     /// Shape and references of a goal row (world_game.cpp), shared by set_goal and the invariants.
     [[nodiscard]] const char* game_goal_problem(const game::GoalRow& row) const;
     [[nodiscard]] const char* game_decision_problem(const game::KeyDecision& row) const;
@@ -1467,6 +1570,8 @@ private:
     crisis::State crisis_;                           // E12-T02: Realm and sparse crisis tables
     crisis::Indexes crisis_index_;                   // E12-T02: derived, never saved, hashed or compared
     game::State game_;                       // E30-T02: GameSetup, goals, key decisions, score snapshots
+    army::State army_;                       // E16-T02: ArmyMeta and the sparse army tables
+    army::Indexes army_index_;               // E16-T02: derived, never saved, hashed or compared
     std::vector<FeudRow> feuds_;             // E7-T26: pairs of members, ascending (lo, hi)
     economy::EconomyState economy_;          // E9-T02: empty unless enable_economy() was called
     economy::ModifierCache modifier_cache_;  // E9-T17: derived, never saved, hashed or compared
