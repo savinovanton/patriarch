@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "economy_test_access.hpp"
+#include "save_corruption_fixture.hpp"
 #include "save_fixture.hpp"
 #include "test_bytes.hpp"
 #include "world_fixture.hpp"
@@ -401,6 +402,10 @@ constexpr FixtureCase kFixtures[] = {
 };
 
 }  // namespace
+
+pat::sim::World pat::test::economy_save_world() {
+    return rich_world();
+}
 
 TEST_CASE("fixtures: pre-economy saves load without an economy") {
     for (const FixtureCase& fixture : kFixtures) {

@@ -90,8 +90,10 @@ namespace {
 
 using R = core::Result<World, core::Error>;
 
-R fail(const char* message) {
-    return R::err(core::Error{10, message});
+R fail(const char* message, std::uint16_t section_id = 0) {
+    const std::string context =
+        section_id == 0 ? "" : "world state section " + std::to_string(section_id) + ": ";
+    return R::err(core::Error{10, context + message});
 }
 
 using detail::kSectionChronicle;
@@ -691,37 +693,38 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
             const std::uint16_t id = in.u16();
             const std::uint16_t version = in.u16();
             const std::uint32_t length = in.u32();
+            const auto fail_section = [id](const char* message) { return fail(message, id); };
             if (!in.ok() || id <= previous_id) {
-                return fail("world state sections are malformed or out of order");
+                return fail_section("world state sections are malformed or out of order");
             }
             previous_id = id;
             const bool test_section = is_test_section(id);
             const SectionInfo* info = test_section ? nullptr : find_section(id);
             if (test_section ? version != 1
                              : (info == nullptr || info->version != version || info->min_schema > schema)) {
-                return fail("unknown or unsupported world state section");
+                return fail_section("unknown or unsupported world state section");
             }
             const std::span<const std::uint8_t> bytes = in.bytes(length);
             if (!in.ok()) {
-                return fail("world state section is truncated");
+                return fail_section("world state section is truncated");
             }
             core::ByteReader sr(bytes);
 
             if (test_section) {
                 if (sr.u32() != id) {
-                    return fail("invalid test section");
+                    return fail_section("invalid test section");
                 }
             } else if (id == kSectionPerson) {
                 const std::uint32_t rows = sr.u32();
                 if (!sr.can_hold(rows, kPersonRowBytes)) {
-                    return fail("invalid person section");
+                    return fail_section("invalid person section");
                 }
                 bool have_previous = false;
                 std::uint32_t previous_row = 0;
                 for (std::uint32_t r = 0; r < rows; ++r) {
                     const std::uint32_t row = sr.u32();
                     if (!sr.ok() || row >= capacity || (have_previous && row <= previous_row)) {
-                        return fail("person rows are out of range or out of order");
+                        return fail_section("person rows are out of range or out of order");
                     }
                     have_previous = true;
                     previous_row = row;
@@ -730,7 +733,7 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                     chars.portrait[row] = sr.u16();
                     const std::uint8_t legitimacy = sr.u8();
                     if (legitimacy >= kLegitimacyCount) {
-                        return fail("invalid legitimacy value");
+                        return fail_section("invalid legitimacy value");
                     }
                     chars.legitimacy[row] = static_cast<Legitimacy>(legitimacy);
                     chars.cause_of_death[row] = sr.u8();
@@ -757,7 +760,7 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
             } else if (id == kSectionKin) {
                 const std::uint32_t rows = sr.u32();
                 if (!sr.can_hold(rows, kKinRowBytes)) {
-                    return fail("invalid kin section");
+                    return fail_section("invalid kin section");
                 }
                 // A reference is either "none" or an id inside the table; whether it points to a
                 // sensible person (alive, symmetric, packed) is for check_invariants().
@@ -770,7 +773,7 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                 for (std::uint32_t r = 0; r < rows; ++r) {
                     const std::uint32_t row = sr.u32();
                     if (!sr.ok() || row >= capacity || (have_previous && row <= previous_row)) {
-                        return fail("kin rows are out of range or out of order");
+                        return fail_section("kin rows are out of range or out of order");
                     }
                     have_previous = true;
                     previous_row = row;
@@ -783,17 +786,17 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                         in_range = reference(godparent) && in_range;
                     }
                     if (!in_range) {
-                        return fail("kin row refers to a person outside the table");
+                        return fail_section("kin row refers to a person outside the table");
                     }
                     if (chars.marriages[row] > kMaxMarriages) {
-                        return fail("invalid marriage counter");
+                        return fail_section("invalid marriage counter");
                     }
                 }
             } else if (id == kSectionPregnancy) {
                 const std::uint32_t rows = sr.u32();
                 if (!world.dynasty_mode() || rows == 0 || rows > capacity ||
                     !sr.can_hold(rows, kPregnancyRowBytes)) {
-                    return fail("invalid pregnancy section");
+                    return fail_section("invalid pregnancy section");
                 }
                 world.pregnancies_.reserve(rows);
                 std::uint32_t previous_mother = 0;
@@ -807,10 +810,10 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                     const std::uint8_t legitimacy = sr.u8();
                     if (!sr.ok() || mother >= capacity || father >= capacity ||
                         (r != 0 && mother <= previous_mother)) {
-                        return fail("pregnancy rows are out of range or out of order");
+                        return fail_section("pregnancy rows are out of range or out of order");
                     }
                     if (end >= kPregnancyEndCount || legitimacy >= kLegitimacyCount) {
-                        return fail("invalid pregnancy outcome or legitimacy");
+                        return fail_section("invalid pregnancy outcome or legitimacy");
                     }
                     previous_mother = mother;
                     p.mother = CharacterId(mother);
@@ -824,18 +827,18 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                 const std::uint32_t rows = sr.u32();
                 if (!world.dynasty_mode() || rows == 0 || rows > dynasty_count ||
                     !sr.can_hold(rows, kMinChronicleRowBytes)) {
-                    return fail("invalid chronicle section");
+                    return fail_section("invalid chronicle section");
                 }
                 std::uint32_t previous_row = 0;
                 for (std::uint32_t r = 0; r < rows; ++r) {
                     const std::uint32_t row = sr.u32();
                     const std::uint16_t count = sr.u16();
                     if (!sr.ok() || row >= dynasty_count || (r != 0 && row <= previous_row)) {
-                        return fail("chronicle rows are out of range or out of order");
+                        return fail_section("chronicle rows are out of range or out of order");
                     }
                     if (count == 0 || count > kMaxChronicleEntries ||
                         !sr.can_hold(count, kChronicleEntryBytes)) {
-                        return fail("invalid chronicle entry count");
+                        return fail_section("invalid chronicle entry count");
                     }
                     previous_row = row;
                     auto& entries = world.chronicles_[DynastyId(row)];
@@ -844,7 +847,7 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                         const Date date = Date::from_days(sr.i32());
                         const auto kind = static_cast<ChronicleKind>(sr.u8());
                         if (kind < ChronicleKind::Birth || kind > ChronicleKind::Note) {
-                            return fail("invalid chronicle entry kind");
+                            return fail_section("invalid chronicle entry kind");
                         }
                         const CharacterId a(sr.u32());
                         const CharacterId b(sr.u32());
@@ -856,7 +859,7 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                 const std::uint32_t rows = sr.u32();
                 if (!world.dynasty_mode() || rows == 0 || rows > chars.ids.alive_count() ||
                     !sr.can_hold(rows, kMinOpinionRowBytes)) {
-                    return fail("invalid opinion section");
+                    return fail_section("invalid opinion section");
                 }
                 world.opinions_.reserve(rows);
                 std::uint32_t previous_holder = 0;
@@ -864,10 +867,10 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                     const std::uint32_t holder = sr.u32();
                     const std::uint8_t count = sr.u8();
                     if (!sr.ok() || holder >= capacity || (r != 0 && holder <= previous_holder)) {
-                        return fail("opinion holders are out of range or out of order");
+                        return fail_section("opinion holders are out of range or out of order");
                     }
                     if (count == 0 || count > kMaxOpinions || !sr.can_hold(count, kMinOpinionRelationBytes)) {
-                        return fail("invalid opinion relation count");
+                        return fail_section("invalid opinion relation count");
                     }
                     previous_holder = holder;
                     world.opinions_.push_back({CharacterId(holder), {}});
@@ -878,11 +881,11 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                         const std::uint32_t target = sr.u32();
                         const std::uint8_t sources = sr.u8();
                         if (!sr.ok() || target >= capacity || (i != 0 && target <= previous_target)) {
-                            return fail("opinion targets are out of range or out of order");
+                            return fail_section("opinion targets are out of range or out of order");
                         }
                         if (sources == 0 || sources > kMaxOpinionSources ||
                             !sr.can_hold(sources, kOpinionSourceBytes)) {
-                            return fail("invalid opinion source count");
+                            return fail_section("invalid opinion source count");
                         }
                         previous_target = target;
                         OpinionEntry entry{};
@@ -892,7 +895,7 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                             const OpinionReason reason = sr.u16();
                             const std::int32_t value = sr.i32();
                             if (value == 0 || (source_index != 0 && reason <= previous_reason)) {
-                                return fail("opinion sources are empty or out of order");
+                                return fail_section("opinion sources are empty or out of order");
                             }
                             previous_reason = reason;
                             entry.sources[source_index] = {reason, core::Fixed32::from_raw(value)};
@@ -904,7 +907,7 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                 const std::uint32_t rows = sr.u32();
                 if (!world.dynasty_mode() || rows == 0 || rows > dynasty_count ||
                     !sr.can_hold(rows, kMinStandingRowBytes)) {
-                    return fail("invalid standing section");
+                    return fail_section("invalid standing section");
                 }
                 std::uint32_t previous_dynasty = 0;
                 for (std::uint32_t r = 0; r < rows; ++r) {
@@ -912,11 +915,11 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                     const core::Fixed32 prestige = core::Fixed32::from_raw(sr.i32());
                     const std::uint8_t count = sr.u8();
                     if (!sr.ok() || dynasty >= dynasty_count || (r != 0 && dynasty <= previous_dynasty)) {
-                        return fail("standing dynasties are out of range or out of order");
+                        return fail_section("standing dynasties are out of range or out of order");
                     }
                     if (count > kMaxStandingChanges || !sr.can_hold(count, kStandingChangeBytes) ||
                         (count == 0 && prestige == kDefaultPrestige)) {
-                        return fail("invalid standing change count or default row");
+                        return fail_section("invalid standing change count or default row");
                     }
                     previous_dynasty = dynasty;
                     world.dynasties_.prestige[dynasty] = prestige;
@@ -930,7 +933,7 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                         const Date date = Date::from_days(sr.i32());
                         const auto metric = static_cast<StandingMetric>(sr.u8());
                         if (metric < StandingMetric::Honor || metric > StandingMetric::Prestige) {
-                            return fail("invalid standing metric");
+                            return fail_section("invalid standing metric");
                         }
                         const StandingReason reason = sr.u16();
                         const core::Fixed32 delta = core::Fixed32::from_raw(sr.i32());
@@ -939,73 +942,73 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                 }
             } else if (id >= detail::kSectionFamilyCounters && id <= detail::kSectionDispute) {
                 if (const char* problem = world.family_read_section(id, sr)) {
-                    return fail(problem);
+                    return fail_section(problem);
                 }
             } else if (id == detail::kSectionFeudPairs) {
                 if (const char* problem = world.feud_read_section(sr)) {
-                    return fail(problem);
+                    return fail_section(problem);
                 }
             } else if (id == detail::kSectionInfluence) {
                 if (const char* problem = world.influence_read_section(sr)) {
-                    return fail(problem);
+                    return fail_section(problem);
                 }
             } else if (id >= detail::kSectionCourtMeta && id <= detail::kSectionCourtOrders) {
                 if (const char* problem = world.court_read_section(id, sr)) {
-                    return fail(problem);
+                    return fail_section(problem);
                 }
             } else if (id >= detail::kSectionGameSetup && id <= detail::kSectionScoreHistory) {
                 if (const char* problem = world.game_read_section(id, sr)) {
-                    return fail(problem);
+                    return fail_section(problem);
                 }
             } else if (id >= detail::kSectionRealm && id <= detail::kSectionCoupLog) {
                 if (const char* problem = world.crisis_read_section(id, sr)) {
-                    return fail(problem);
+                    return fail_section(problem);
                 }
             } else if (id >= detail::kSectionEventsMeta && id <= detail::kSectionEventJournal) {
                 if (const char* problem = world.events_read_section(id, sr)) {
-                    return fail(problem);
+                    return fail_section(problem);
                 }
             } else if (id >= detail::kSectionEconomy) {
                 if (const char* problem = world.economy_read_section(id, sr)) {
-                    return fail(problem);
+                    return fail_section(problem);
                 }
             } else {  // kSectionDynasty
                 const std::uint32_t rows = sr.u32();
                 if (!sr.can_hold(rows, kDynastyRowBytes)) {
-                    return fail("invalid dynasty section");
+                    return fail_section("invalid dynasty section");
                 }
                 bool have_previous = false;
                 std::uint32_t previous_row = 0;
                 for (std::uint32_t r = 0; r < rows; ++r) {
                     const std::uint32_t row = sr.u32();
                     if (!sr.ok() || row >= dynasty_count || (have_previous && row <= previous_row)) {
-                        return fail("dynasty rows are out of range or out of order");
+                        return fail_section("dynasty rows are out of range or out of order");
                     }
                     have_previous = true;
                     previous_row = row;
                     world.dynasties_.unity[row] = core::Fixed32::from_raw(sr.i32());
                     const std::uint8_t law = sr.u8();
                     if (law >= kSuccessionLawCount) {
-                        return fail("invalid succession law");
+                        return fail_section("invalid succession law");
                     }
                     world.dynasties_.succession_law[row] = static_cast<SuccessionLaw>(law);
                 }
                 const std::uint32_t branch_count = sr.u32();
                 if (!sr.can_hold(branch_count, kBranchRowBytes)) {
-                    return fail("invalid branch table");
+                    return fail_section("invalid branch table");
                 }
                 for (std::uint32_t b = 0; b < branch_count; ++b) {
                     const core::StringId name(sr.u32());
                     const DynastyId owner(sr.u32());
                     if (!sr.ok() || !owner.valid() || owner.value() >= dynasty_count) {
-                        return fail("branch refers to an unknown dynasty");
+                        return fail_section("branch refers to an unknown dynasty");
                     }
                     world.branches_.name.push_back(name);
                     world.branches_.dynasty.push_back(owner);
                 }
             }
             if (!sr.ok() || !sr.at_end()) {
-                return fail("world state section is malformed");
+                return fail_section("world state section is malformed");
             }
         }
     }

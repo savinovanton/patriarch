@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "save_corruption_fixture.hpp"
 #include "state_sections_fixture.hpp"
 #include "test_bytes.hpp"
 #include "world_fixture.hpp"
@@ -289,6 +290,10 @@ void require_same_court(const World& restored, const World& original) {
 }
 
 }  // namespace
+
+pat::sim::World pat::test::court_save_world() {
+    return make_court_world().world;
+}
 
 TEST_CASE("court save: a world without a court writes nothing and hashes as before") {
     World world = make_plain_world();
