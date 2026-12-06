@@ -6,6 +6,7 @@ add_library(patriarch_game STATIC
     include/pat/game/event_log_view.hpp
     include/pat/game/event_text.hpp
     include/pat/game/event_option_view.hpp
+    include/pat/game/event_view.hpp
     include/pat/game/hud_view.hpp
     include/pat/game/map_overview.hpp
     include/pat/game/province_view.hpp
@@ -22,6 +23,7 @@ add_library(patriarch_game STATIC
     event_log_view.cpp
     event_text.cpp
     event_option_view.cpp
+    event_view.cpp
     hud_view.cpp
     map_overview.cpp
     province_economy_view.cpp
