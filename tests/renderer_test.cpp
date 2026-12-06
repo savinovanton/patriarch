@@ -1,6 +1,7 @@
 // Renderer tests run on an offscreen target with the WARP software rasterizer, so they work on
 // machines (and CI runners) without a GPU or a display.
 
+#include "pat/content/settlement_sites.hpp"
 #include "pat/core/hash_stream.hpp"
 #include "pat/engine/camera.hpp"
 #include "pat/engine/forest.hpp"
@@ -661,6 +662,64 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     const auto far_forest = render(*forest, 0.0f, 1.0f);
     CHECK(forest->last_forest_tile_count() == 0);
     CHECK(differing_pixels(far_plain, far_forest) > 1000);
+}
+
+TEST_CASE("Map view: settlements - buildings near the camera, markers far away, nothing when off") {
+    MapFixture fx;
+    pat::content::SettlementInputs inputs;
+    inputs.capital = "p0001";
+    const std::vector<pat::mapdata::SettlementSite> sites =
+        pat::content::build_settlement_sites(fx.map, inputs);
+    REQUIRE_FALSE(sites.empty());
+    pat::engine::MapViewDesc desc;
+    desc.settlements = sites;
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    std::unique_ptr<pat::engine::IMapView> towns = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    towns->set_mode(pat::engine::MapMode::Terrain);
+    CHECK(towns->settlement_site_count() > sites.size());
+    CHECK(fx.view->settlement_site_count() == 0);
+    CHECK(pat::engine::winter_style_1703().settlements > 0.0f);
+    CHECK(pat::engine::MapStyle{}.settlements == 0.0f);
+
+    const auto render = [&fx](pat::engine::IMapView& view, float strength) {
+        pat::engine::MapFrame f = fx.frame();
+        f.style = pat::engine::seasonal_style(0.0f, 0.0f);
+        f.style.forest = 0.0f;
+        f.style.farmland = 0.0f;
+        f.style.settlements = strength;
+        REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
+        view.draw(f);
+        auto px = fx.renderer->capture();
+        fx.renderer->end_frame();
+        return px;
+    };
+    // Close to the capital.
+    fx.camera.set_focus(sites[0].x, sites[0].y);
+    fx.camera.set_distance(25.0f);
+    const auto plain = render(*fx.view, 1.0f);
+    CHECK(differing_pixels(plain, render(*towns, 0.0f)) == 0);  // off: the frame is untouched
+    const auto near = render(*towns, 1.0f);
+    CHECK(differing_pixels(plain, near) > 500);
+    CHECK(differing_pixels(near, render(*towns, 1.0f)) == 0);  // the same town in every frame
+    for (int i = 0; i < 4; ++i) {
+        (void)render(*towns, 1.0f);  // the count is read back a few frames late
+    }
+    const std::size_t near_count = towns->last_building_count();
+    CHECK(near_count > 10);
+
+    // Far away: markers (one per settlement or hamlet) instead of the buildings.
+    fx.camera.set_focus(128.0f, 64.0f);
+    fx.camera.set_distance(480.0f);
+    const auto far_plain = render(*fx.view, 1.0f);
+    const auto far_towns = render(*towns, 1.0f);
+    for (int i = 0; i < 4; ++i) {
+        (void)render(*towns, 1.0f);
+    }
+    CHECK(towns->last_building_count() < near_count);
+    CHECK(towns->last_building_count() <= towns->settlement_site_count());
+    CHECK(differing_pixels(far_plain, far_towns) > 0);
 }
 
 TEST_CASE("Map view: painted borders - thin ink lines, soft gold contour and fill of the selected province") {

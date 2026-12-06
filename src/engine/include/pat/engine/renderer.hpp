@@ -7,6 +7,7 @@
 #include "pat/engine/sky.hpp"
 #include "pat/engine/terrain.hpp"
 #include "pat/mapdata/map_data.hpp"
+#include "pat/mapdata/map_places.hpp"
 #include "pat/mapdata/nature_layer.hpp"
 
 #include <RmlUi/Core/RenderInterface.h>
@@ -68,6 +69,8 @@ struct MapViewDesc {
     /// Rivers drawn as ribbons (E5-A10): the RVEC of the map file or mapdata::trace_rivers. Read while the
     /// view is created (the mesh is built then), not kept.
     std::span<const mapdata::River> rivers;
+    /// Settlements of the provinces (E5-A11): laid out into buildings while the view is created, not kept.
+    std::span<const mapdata::SettlementSite> settlements;
 };
 
 /// Per-frame inputs of the map renderer.
@@ -143,6 +146,9 @@ struct MapStyle {
     /// Draw distance of the trees, 1 = default (they end where they would be about 5 px high); below 1 fewer
     /// trees and less GPU time (quality presets), above 1 more.
     float forest_range = 1.0f;
+    /// Settlements (E5-A11), 0 = none .. 1 = full: izbas, churches, mills, kremlins and ostrog walls as
+    /// procedural models near the camera, a marker of each town further away. Needs MapViewDesc::settlements.
+    float settlements = 0.0f;
 };
 
 /// The reference look of the new design (winter terrain concept of board 01): everything on.
@@ -156,6 +162,7 @@ struct MapStyle {
     style.farmland = 1.0f;
     style.rivers = 1.0f;
     style.forest = 1.0f;
+    style.settlements = 1.0f;
     return style;
 }
 
@@ -213,6 +220,11 @@ public:
     /// Trees drawn in a recent frame (read back from the GPU a few frames late, without waiting); 0 while
     /// unknown or without forest.
     [[nodiscard]] virtual std::size_t last_tree_count() const { return 0; }
+    /// Building sites (buildings and markers) of the settlements the view was created with (E5-A11).
+    [[nodiscard]] virtual std::size_t settlement_site_count() const { return 0; }
+    /// Buildings and markers the last draw() calls drew, read back a few frames late; 0 when unknown or
+    /// without settlements.
+    [[nodiscard]] virtual std::size_t last_building_count() const { return 0; }
     /// Rebuilds the terrain shader if its source changed on disk (development hot reload).
     virtual bool reload_shaders_if_changed() = 0;
 };

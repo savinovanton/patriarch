@@ -838,4 +838,20 @@ Result<PhysicalLayer, Error> read_physical_file(const std::filesystem::path& pat
     return detail::read_physical_file_keyed(path, options, coast);
 }
 
+Result<GeoRef, Error> read_physical_georef(const std::filesystem::path& path) {
+    using R = Result<GeoRef, Error>;
+    auto reader = Pmd2Reader::open_file(path, open_options({}));
+    if (!reader) {
+        return R::err(reader.error());
+    }
+    if (reader.value().header().kind != Pmd2Kind::physical) {
+        return R::err(codec::make_error(physical_error::kWrongKind, "not a physical PMD2 container"));
+    }
+    auto bytes = require_blob(reader.value(), kGeor);
+    if (!bytes) {
+        return R::err(bytes.error());
+    }
+    return decode_georef(bytes.value(), reader.value().header().minor > kPmd2KnownMinor);
+}
+
 }  // namespace pat::mapdata

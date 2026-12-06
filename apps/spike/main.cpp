@@ -16,6 +16,7 @@
 #include "pat/content/load_errors.hpp"
 #include "pat/content/m1_hot_reload.hpp"
 #include "pat/content/m1_scenario.hpp"
+#include "pat/content/settlement_sites.hpp"
 #include "pat/sim/economy/systems.hpp"
 #include "pat/core/log.hpp"
 #include "pat/core/path_utf8.hpp"
@@ -32,6 +33,7 @@
 #include "pat/engine/terrain.hpp"
 #include "pat/engine/ui.hpp"
 #include "pat/engine/window.hpp"
+#include "pat/mapdata/geo_projection.hpp"
 #include "pat/mapdata/map_format.hpp"
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/rivers.hpp"
@@ -150,7 +152,8 @@ struct Options {
     pat::engine::MapLighting golden_light;  // the golden hour preset with the explicit --sun/--shadows/--haze applied
     int lighting_mode = 0;                  // 0 = by style (golden with the winter look), 1 = default, 2 = golden hour
     bool sun_set = false, shadows_set = false, haze_set = false;  // explicit flags win over the golden-hour preset
-    pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style off|winter|auto  --grade X  --vignette X  --borders on|off  --painterly on|off|X  --wind DEG  --farmland on|off|X  --rivers on|off|X  --forest on|off|X  --forest-range X
+    std::string capital;  // --capital KEY: province key of the capital (settlement rank, E5-A11)
+    pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style off|winter|auto  --grade X  --vignette X  --borders on|off  --painterly on|off|X  --wind DEG  --farmland on|off|X  --rivers on|off|X  --forest on|off|X  --forest-range X  --settlements on|off|X
     bool capture_style_winter = false;  // explicit --style winter keeps its date over capture presets
     bool season_follows_date = true;  // palette and grading follow the date (E5-A4); off with --style off
     bool date_set = false;            // --date YYYY-MM-DD / --season NAME: a fixed date instead of the simulation's
@@ -317,6 +320,12 @@ bool parse_options(int argc, char** argv, Options& out) {
         } else if (arg == "--forest" && i + 1 < argc) {
             const std::string_view value = argv[++i];
             out.style.forest = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+        } else if (arg == "--settlements" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            out.style.settlements =
+                value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+        } else if (arg == "--capital" && i + 1 < argc) {
+            out.capital = argv[++i];
         } else if (arg == "--forest-range" && i + 1 < argc) {
             out.style.forest_range = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--wind" && i + 1 < argc) {
@@ -439,7 +448,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--settlements on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C]\n"
@@ -921,8 +930,59 @@ int main(int argc, char** argv) {
             "vegetation: generated in {:.0f} ms (the map has no vegetation layer)",
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_vegetation).count());
     }
+    // Settlements (E5-A11): the seats of 1703 projected onto a georeferenced map, a settlement per province
+    // on a generated one.
+    std::vector<mapdata::SettlementSite> settlements;
+    {
+        const auto t_towns = std::chrono::steady_clock::now();
+        std::vector<std::string> keys;
+        std::vector<pat::content::SeatPoint> seats;
+        std::optional<mapdata::GeoProjection> projection;
+        if (!opt.map_file.empty()) {
+            if (auto k = mapdata::load_map_province_keys(opt.map_file)) {
+                keys = std::move(k).value();
+            }
+            if (auto g = mapdata::load_map_georef(opt.map_file)) {
+                if (auto created_projection = mapdata::GeoProjection::create(g.value())) {
+                    projection.emplace(created_projection.value());
+                }
+            }
+            if (!keys.empty()) {
+                auto read = pat::content::read_seat_points(opt.data_root / "history" / "1703" / "seats.geojson");
+                if (read) {
+                    seats = std::move(read).value();
+                } else {
+                    PAT_LOG_WARN("spike", "settlements: {}", read.error().message);
+                }
+            }
+        }
+        pat::content::SettlementInputs inputs;
+        inputs.keys = keys;
+        inputs.seats = seats;
+        inputs.projection = projection ? &*projection : nullptr;
+        // The history data has no capital yet: Moscow in 1703; on a generated map the M1 example capital.
+        inputs.capital = !opt.capital.empty() ? std::string_view(opt.capital)
+                         : keys.empty()        ? std::string_view("p0001")
+                                               : std::string_view("ru-moskva");
+        settlements = pat::content::build_settlement_sites(map, inputs);
+        PAT_LOG_INFO("spike",
+                     "settlements: {} ({} seats{}) in {:.0f} ms",
+                     settlements.size(),
+                     seats.size(),
+                     projection ? ", projected" : "",
+                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_towns).count());
+        for (const pat::mapdata::SettlementSite& s : settlements) {
+            if (s.rank == pat::mapdata::SettlementRank::Capital) {  // for --view: the capital as a map fraction
+                PAT_LOG_INFO("spike",
+                             "settlements: capital at {:.4f},{:.4f}",
+                             s.x / static_cast<float>(map.width),
+                             s.y / static_cast<float>(map.height));
+            }
+        }
+    }
     MapViewDesc view_desc;
     view_desc.rivers = rivers;
+    view_desc.settlements = settlements;
     auto view_result = renderer->create_map_view(map, view_desc);
     if (!view_result) {
         PAT_LOG_ERROR("spike", "map view: {}", view_result.error().message);
@@ -1650,6 +1710,7 @@ int main(int argc, char** argv) {
     std::size_t max_nodes = 0;
     std::size_t min_trees = ~static_cast<std::size_t>(0);  // E5-A8
     std::size_t max_trees = 0;
+    std::size_t max_buildings = 0;  // E5-A11
     std::size_t max_forest_tiles = 0;
     double max_mode_switch_ms = 0.0;
     std::int64_t bench_frame = 0;
@@ -2106,7 +2167,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         // Camera: keyboard movement and a scripted path for --bench.
         if (capture_task != nullptr) {
             // posed above
-        } else if (opt.bench) {
+        } else if (opt.bench && opt.view_dist <= 0.0f) {  // with --view the bench measures that fixed pose
             const float u = static_cast<float>(bench_frame) / static_cast<float>(opt.bench_frames);
             const float tau = 6.2831853f;
             const float s = 0.5f - 0.5f * std::cos(tau * u);  // zoom out -> in -> out
@@ -2178,7 +2239,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             }
         }
 
-        if (opt.bench && opt.bench_frames >= 10 && bench_frame % (opt.bench_frames / 10) == 0) {
+        if (opt.bench && opt.view_dist <= 0.0f && opt.bench_frames >= 10 && bench_frame % (opt.bench_frames / 10) == 0) {
             const auto next = static_cast<MapMode>((bench_frame / (opt.bench_frames / 10)) % 4);
             const auto t0 = std::chrono::steady_clock::now();
             view->set_mode(next);
@@ -2385,11 +2446,14 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                                          static_cast<std::uint32_t>(size.h), rgb);
                 PAT_LOG_INFO("spike", "screenshot {}: {}", opt.shot_file, ok ? "saved" : "FAILED");
                 PAT_LOG_INFO("spike", "forest: {} tiles, {} trees", view->last_forest_tile_count(), view->last_tree_count());
+                PAT_LOG_INFO("spike", "settlements: {} buildings and markers drawn of {} sites",
+                             view->last_building_count(), view->settlement_site_count());
                 running = false;
             }
             renderer->end_frame();
             min_trees = std::min(min_trees, view->last_tree_count());
             max_trees = std::max(max_trees, view->last_tree_count());
+            max_buildings = std::max(max_buildings, view->last_building_count());
             max_forest_tiles = std::max(max_forest_tiles, view->last_forest_tile_count());
             min_nodes = std::min(min_nodes, view->last_node_count());
             max_nodes = std::max(max_nodes, view->last_node_count());
@@ -2508,6 +2572,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         std::printf("bench: terrain nodes per frame  min %zu  max %zu\n", min_nodes, max_nodes);
         std::printf("bench: trees per frame  min %zu  max %zu  (forest tiles max %zu)\n",
                     min_trees == ~static_cast<std::size_t>(0) ? 0 : min_trees, max_trees, max_forest_tiles);
+        std::printf("bench: settlement buildings per frame  max %zu  (of %zu sites)\n", max_buildings,
+                    view->settlement_site_count());
         std::printf("bench: map mode switch (CPU) max %.3f ms\n", max_mode_switch_ms);
         if (runner) {
             std::printf("bench: simulation at speed %d: %lld ticks (days) done, %llu snapshots published\n", opt.sim_speed,
