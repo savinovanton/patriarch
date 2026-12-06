@@ -12,6 +12,10 @@ Province seats: the dated towns of OHM, except inside the coverage regions of th
 (seats.geojson, Geo-19): there the own table of uezd centres (towns, ostrogs and split points of large
 uezds, each with its hist_unit, sources and confidence) replaces the OHM towns.
 
+Province growth (Geo-24): the recipe's "growth" weights go to zones.json; mapgen then grows every
+province from its seat by the cheapest path, where a climb, a river crossing and a bog cost more than a
+step over flat land, so borders settle on watersheds and rivers (docs/dev/history-1703.md section 16).
+
 Commands:
     check                       validate the recipe, the corrections and the seats (no network, no GDAL; CI)
     fetch                       download the OHM relations and towns of the recipe into the cache
@@ -51,7 +55,7 @@ REPO_ROOT = geo_manifest.REPO_ROOT
 RECIPE_PATH = REPO_ROOT / "data" / "history" / "1703" / "zones.json"
 RECIPE_FORMAT = "patriarch-history-zones-recipe"
 ZONES_FORMAT = "patriarch-geo-zones"  # read by pat::mapdata::read_zones
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # zones.json for mapgen: version 2 carries the growth weights (Geo-24)
 ZONES_FILE = "zones.json"
 RASTER_FILE = "zones.u16"
 OHM_SOURCE = "openhistoricalmap"
@@ -149,6 +153,39 @@ class Recipe:
     corrections_path: Path
     seats: dict | None = None  # GeoJSON FeatureCollection of the own seats (format SEATS_FORMAT)
     seats_path: Path | None = None
+    growth: dict | None = None  # weights of the province growth (GROWTH_LIMITS), copied to zones.json
+
+
+# Weights of the weighted province growth (Geo-24, pat::mapdata::ZoneGrowth): name -> (least, largest).
+# "step" is required in a "growth" object, the others default to 0; "about" may explain them.
+GROWTH_LIMITS = {
+    "step": (1, 10000),
+    "climb_per_m": (0, 10000),
+    "relief_radius": (0, 32),
+    "river_per_class": (0, 10000),
+    "river_min_class": (0, 255),
+    "bog": (0, 10000),
+}
+
+
+def check_growth(growth: object) -> list[str]:
+    """Problems of the recipe's "growth" object (empty list = fine)."""
+    if not isinstance(growth, dict):
+        return ["recipe: growth must be an object"]
+    errors = []
+    if "step" not in growth:
+        errors.append("recipe: growth.step is required")
+    for name, value in growth.items():
+        if name == "about":
+            if not isinstance(value, str):
+                errors.append("recipe: growth.about must be a string")
+            continue
+        limits = GROWTH_LIMITS.get(name)
+        if limits is None:
+            errors.append(f"recipe: growth.{name} is not a known weight ({', '.join(GROWTH_LIMITS)})")
+        elif isinstance(value, bool) or not isinstance(value, int) or not limits[0] <= value <= limits[1]:
+            errors.append(f"recipe: growth.{name} must be an integer {limits[0]}..{limits[1]}")
+    return errors
 
 
 def load_json(path: Path) -> object:
@@ -165,6 +202,8 @@ def check_recipe(data: object, corrections: object, seats: object = None) -> lis
         return [f"recipe: format must be {RECIPE_FORMAT} version 1"]
     if parse_date(data.get("date")) is None:
         errors.append("recipe: date must be YYYY-MM-DD (Gregorian, as OpenHistoricalMap)")
+    if "growth" in data:
+        errors += check_growth(data["growth"])
     zones = data.get("zones")
     if not isinstance(zones, list) or not zones:
         return errors + ["recipe: zones must be a non-empty list"]
@@ -353,7 +392,8 @@ def load_recipe(path: Path = RECIPE_PATH) -> Recipe:
         )
         for i, z in enumerate(data["zones"])
     ]
-    return Recipe(parse_date(data["date"]), zones, corrections, corrections_path, seats, seats_path)  # type: ignore[arg-type]
+    growth = {k: v for k, v in data["growth"].items() if k != "about"} if "growth" in data else None
+    return Recipe(parse_date(data["date"]), zones, corrections, corrections_path, seats, seats_path, growth)  # type: ignore[arg-type]
 
 
 # --------------------------------------------------------------------------------------
@@ -589,7 +629,7 @@ def read_u16(path: Path, count: int) -> array.array:
 def zones_descriptor(
     recipe: Recipe, spec_id: str, canvas: stage1.Canvas, raster_sha: str, seeds: Sequence[Seed], provenance: dict
 ) -> dict:
-    return {
+    out = {
         "format": ZONES_FORMAT,
         "format_version": FORMAT_VERSION,
         "width": canvas.width,
@@ -606,6 +646,9 @@ def zones_descriptor(
         ],
         "provenance": provenance,
     }
+    if recipe.growth is not None:
+        out["growth"] = dict(recipe.growth)
+    return out
 
 
 def build(args: argparse.Namespace) -> int:

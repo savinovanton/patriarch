@@ -6,6 +6,15 @@
   "date_note": "1703-01-01 in the Julian calendar of the game; OpenHistoricalMap dates are Gregorian.",
   "corrections": "corrections.geojson",
   "seats": "seats.geojson",
+  "growth": {
+    "about": "Weighted growth of the provinces from their seats (Geo-24, docs/dev/history-1703.md section 16): the cost of one step (1.3 km) onto a land pixel. climb_per_m per metre of ascent on the relief box-smoothed over relief_radius pixels (going down is free), river_per_class per width class of a RIVR pixel (Volga 27, Oka 12, smallest 6) from river_min_class up, bog at full bog density of vegetation.u8 (pro rata). Numbers [предл.].",
+    "step": 100,
+    "climb_per_m": 40,
+    "relief_radius": 6,
+    "river_per_class": 200,
+    "river_min_class": 0,
+    "bog": 100
+  },
   "zones": [
     {"key": "holy-roman-empire", "polity": "holy_roman_empire", "relation": 2831111, "version": 134, "color": "#8c8577"},
     {"key": "denmark-norway", "polity": "denmark_norway", "relation": 2859885, "version": 20, "color": "#b5654f"},

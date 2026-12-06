@@ -8,12 +8,18 @@
 #include "pat/mapdata/pmd2_container.hpp"
 #include "pat/mapdata/provenance_json.hpp"
 #include "pat/mapdata/province_layer.hpp"
+#include "pat/mapdata/rivers.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
+#include <initializer_list>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "test_files.hpp"
@@ -538,7 +544,7 @@ TEST_CASE("zones: the import uses the zones instead of the placeholder split") {
     CHECK(built.value().report.zone_seeded_provinces == 4);
     CHECK(built.value().report.zone_leftover_provinces == 1);
     REQUIRE(p.provenance.has_value());
-    CHECK(p.provenance->steps.at(0).step_id == "provinces:zones-v1");
+    CHECK(p.provenance->steps.at(0).step_id == "provinces:zones-v2");
     ip.threads = 1;
     const auto single = import_stage1(d, ip);
     REQUIRE(single.has_value());
@@ -584,6 +590,150 @@ TEST_CASE("zones: bad seeds and descriptors are errors") {
     text = zones_json();
     text.replace(text.find("\"id\": 2"), 7, "\"id\": 3");
     CHECK(code_of(parse_zones_descriptor(text)) == import_error::kBadZones);
+}
+
+namespace {
+
+/// A strip of land 41 x 9 in one zone with seeds "a" at x = 5 and "b" at x = 34 (row 4).
+ZoneSet strip() {
+    ZoneSet z;
+    z.width = 41;
+    z.height = 9;
+    z.projection_id = "eqc";
+    z.zones = {{1, "russia", 0x30A040}};
+    z.seeds = {{"a", 1, 5, 4}, {"b", 1, 34, 4}};
+    z.zone.assign(static_cast<std::size_t>(z.width) * z.height, 1);
+    return z;
+}
+
+/// The last column of row 4 that belongs to seed "a" (province 1), scanning from the west.
+std::uint32_t last_of_a(const ZoneProvinces& p, std::uint32_t width) {
+    std::uint32_t x = 0;
+    while (x + 1 < width && p.province_id[4 * width + x + 1] == 1) {
+        ++x;
+    }
+    return x;
+}
+
+/// A column-wise raster of the strip: f(x) in every row.
+template <class T, class F>
+std::vector<T> columns(const ZoneSet& z, F f) {
+    std::vector<T> out(static_cast<std::size_t>(z.width) * z.height);
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        out[i] = static_cast<T>(f(static_cast<std::int32_t>(i % z.width)));
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("zones: weighted growth puts borders on rivers, watersheds and bogs") {
+    ZoneSet z = strip();
+    const std::vector<std::uint8_t> land(z.zone.size(), 1);
+    const auto grow = [&](const ZoneTerrain& t) {
+        auto got = zone_provinces(z, land, t);
+        REQUIRE_MESSAGE(got.has_value(), (got.has_value() ? "" : got.error().message));
+        return std::move(got).value();
+    };
+    CHECK(last_of_a(grow({}), z.width) == 19);  // plain growth: the midline
+
+    // A river (class 20) or a bog in column 12: "a" still takes it, "b" stops behind it.
+    const std::vector<std::uint8_t> river =
+        columns<std::uint8_t>(z, [](std::int32_t x) { return x == 12 ? 20 : 0; });
+    z.growth = {100, 0, 0, 100, 0, 0};
+    ZoneTerrain t;
+    t.rivers = river;
+    CHECK(last_of_a(grow(t), z.width) == 12);
+    z.growth.river_min_class = 21;  // too small a river to count
+    CHECK(last_of_a(grow(t), z.width) == 19);
+    const std::vector<std::uint8_t> bog =
+        columns<std::uint8_t>(z, [](std::int32_t x) { return x == 12 ? 255 : 0; });
+    z.growth = {100, 0, 0, 0, 0, 5000};
+    t = {};
+    t.bog = bog;
+    CHECK(last_of_a(grow(t), z.width) == 12);
+
+    // A ridge 15 m high per pixel around column 12 between two equal valleys: the border climbs onto it.
+    const std::vector<std::uint16_t> ridge = columns<std::uint16_t>(
+        z, [](std::int32_t x) { return kImportSeaLevel + 100 * std::max(0, 7 - std::abs(x - 12)); });
+    z.growth = {100, 100, 0, 0, 0, 0};
+    t = {};
+    t.heights = ridge;
+    CHECK(last_of_a(grow(t), z.width) == 12);
+    z.growth.relief_radius = 2;  // the smoothed ridge still pulls the border off the midline
+    const std::uint32_t smoothed = last_of_a(grow(t), z.width);
+    CHECK(smoothed >= 11);
+    CHECK(smoothed <= 14);
+
+    // A tie goes to the smaller key, whatever the order of the seeds: column 20 is 15 steps from both.
+    ZoneSet tie = strip();
+    tie.seeds = {{"b", 1, 5, 4}, {"a", 1, 35, 4}};
+    const auto tied = zone_provinces(tie, land);
+    REQUIRE(tied.has_value());
+    CHECK(tied.value().province_id[4 * tie.width + 20] == 2);
+
+    t = {};
+    const std::vector<std::uint8_t> short_river(5, 0);
+    t.rivers = short_river;
+    CHECK(code_of(zone_provinces(z, land, t)) == import_error::kBadZones);
+}
+
+TEST_CASE("zones: the import weighs the river crossings of its own rivers") {
+    const Stage1Data d = synthetic();
+    ZoneSet z = two_zones();
+    z.growth = {1, 0, 0, 1000, 0, 0};
+    PglFile pgl;
+    pgl.kind = "river";
+    pgl.width = kW;
+    pgl.height = kH;
+    pgl.lines.push_back({3, "oka", {35 * 16, 18 * 16 + 8, 9 * 16, 18 * 16 + 8}});  // row 18, columns 9..35
+    ImportParams ip = params(2);
+    ip.zones = &z;
+    ip.river_lines = &pgl;
+    const auto built = import_stage1(d, ip);
+    REQUIRE_MESSAGE(built.has_value(), (built.has_value() ? "" : built.error().message));
+    REQUIRE(built.value().rivers.has_value());
+    CHECK(built.value().river_report.rivers == 1);
+    const std::vector<std::uint8_t>& rivr = built.value().rivers->rank_raster;
+    const std::vector<std::uint16_t>& id = built.value().layers.provinces.province_id;
+    for (std::uint32_t x = 10; x < 35; ++x) {
+        REQUIRE(rivr[at(x, 18)] != 0);
+    }
+    // Away from the ends of the river (a detour around them is cheap): ru-a north, ru-b south of it.
+    // Without the river weight ru-b would reach north of row 18 east of column 20.
+    for (std::uint32_t x = 14; x < 32; ++x) {
+        CHECK(id[at(x, 17)] == 1);
+        CHECK(id[at(x, 19)] == 2);
+    }
+    ip.threads = 1;
+    const auto single = import_stage1(d, ip);
+    REQUIRE(single.has_value());
+    CHECK(single.value().layers.provinces.province_id == id);
+}
+
+TEST_CASE("zones: the growth weights of a version-2 descriptor") {
+    std::string text = zones_json();
+    const std::string growth =
+        R"(, "growth": {"step": 100, "climb_per_m": 40, "relief_radius": 6, "river_per_class": 200, "bog": 7})";
+    text.insert(text.rfind('}'), growth);
+    CHECK(code_of(parse_zones_descriptor(text)) == import_error::kBadZones);  // growth needs version 2
+    text.replace(text.find("\"format_version\": 1"), 19, "\"format_version\": 2");
+    const auto parsed = parse_zones_descriptor(text);
+    REQUIRE_MESSAGE(parsed.has_value(), (parsed.has_value() ? "" : parsed.error().message));
+    const ZoneGrowth want{100, 40, 6, 200, 0, 7};
+    CHECK(parsed.value().growth == want);
+    ZoneSet plain = parsed.value();
+    plain.growth = {};
+    CHECK(zones_hash(plain) != zones_hash(parsed.value()));
+    for (const auto& [from, to] : std::initializer_list<std::pair<const char*, const char*>>{
+             {"\"step\": 100", "\"step\": 0"},
+             {"\"relief_radius\": 6", "\"relief_radius\": 33"},
+             {"\"bog\": 7", "\"bog\": 10001"},
+             {"\"climb_per_m\": 40", "\"climb_per_m\": -1"}}) {
+        std::string bad = text;
+        bad.replace(bad.find(from), std::string_view(from).size(), to);
+        CHECK(code_of(parse_zones_descriptor(bad)) == import_error::kBadZones);
+    }
 }
 
 TEST_CASE("zones: read_zones reads the descriptor and the raster") {

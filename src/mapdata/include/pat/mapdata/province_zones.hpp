@@ -16,6 +16,8 @@
 // one province inside a zone. `mapgen --import ... --zones zones.json` then grows each province from its
 // seed over the land of its own zone, so a province never crosses a zone border (the state border of
 // 1703), and gives every remaining piece of land (a zone without seeds, an island) a province of its own.
+// The growth is weighted (Geo-24, docs/dev/history-1703.md section 16): a step uphill, onto a river or
+// into a bog costs more than a step over flat land, so borders settle on watersheds and rivers.
 //
 // Offline tooling like map_import: the result is the same bit for bit for the same input.
 
@@ -25,7 +27,8 @@ namespace import_error {
 inline constexpr int kBadZones = 198;  ///< zones.json or its raster is malformed or does not fit the map.
 }  // namespace import_error
 
-inline constexpr int kZonesFormatVersion = 1;
+/// Version 2 adds the optional "growth" weights (Geo-24); version 1 is still read (plain growth).
+inline constexpr int kZonesFormatVersion = 2;
 /// Largest distance (pixels, Chebyshev) a seed is moved to reach land of its own zone.
 inline constexpr std::uint32_t kZoneSeedSnapRadius = 24;
 
@@ -42,6 +45,24 @@ struct ZoneSeed {
     std::uint32_t y = 0;
 };
 
+/// Weights of the province growth (Geo-24): the cost of one 4-neighbour step onto a land pixel. The
+/// defaults (no "growth" in zones.json) give a plain growth by distance in steps. Integers [предл.],
+/// set in the recipe data/history/1703/zones.json and copied by tools/geo/history.py.
+struct ZoneGrowth {
+    std::uint32_t step = 1;             ///< Every step, 1..kZoneGrowthMaxWeight.
+    std::uint32_t climb_per_m = 0;      ///< Per metre the step climbs (HGHT); going down is free.
+    std::uint8_t relief_radius = 0;     ///< The climb is taken on HGHT box-smoothed over this radius.
+    std::uint32_t river_per_class = 0;  ///< Per width class of a RIVR pixel stepped onto.
+    std::uint8_t river_min_class = 0;   ///< RIVR pixels of a smaller class cost nothing extra.
+    std::uint32_t bog = 0;              ///< At full bog density (vegetation.u8), pro rata below.
+    [[nodiscard]] bool operator==(const ZoneGrowth&) const = default;
+};
+
+/// Largest growth weight accepted in zones.json; a path cost beyond 2^32 - 1 is an error.
+inline constexpr std::uint32_t kZoneGrowthMaxWeight = 10000;
+/// Largest relief_radius accepted in zones.json (pixels).
+inline constexpr std::uint8_t kZoneReliefMaxRadius = 32;
+
 struct ZoneSet {
     std::uint32_t width = 0;
     std::uint32_t height = 0;
@@ -49,7 +70,15 @@ struct ZoneSet {
     std::string raster_file;  ///< raster.path (a plain name next to zones.json).
     std::vector<ZoneInfo> zones;
     std::vector<ZoneSeed> seeds;
+    ZoneGrowth growth;
     std::vector<std::uint16_t> zone;  ///< width x height zone ids (filled by read_zones).
+};
+
+/// The terrain the growth weighs (spans of width x height or empty: that weight then costs nothing).
+struct ZoneTerrain {
+    std::span<const std::uint16_t> heights;  ///< HGHT units of kImportMetresPerUnitMilli.
+    std::span<const std::uint8_t> rivers;    ///< RIVR width classes, 0 = no river.
+    std::span<const std::uint8_t> bog;       ///< Bog density 0..255 (the Bog plane of vegetation.u8).
 };
 
 /// Parses zones.json (fields only: `zone` is left empty).
@@ -58,7 +87,8 @@ struct ZoneSet {
 /// Reads zones.json and the u16 little-endian raster it names (same directory).
 [[nodiscard]] core::Result<ZoneSet, core::Error> read_zones(const std::filesystem::path& file);
 
-/// Stable hash of the zones (raster, table and seeds) for the PROV step of the province layer.
+/// Stable hash of the zones (raster, table, seeds and growth weights) for the PROV step of the province
+/// layer.
 [[nodiscard]] std::uint64_t zones_hash(const ZoneSet& zones);
 
 struct ZoneProvinces {
@@ -71,13 +101,15 @@ struct ZoneProvinces {
 };
 
 /// Splits the land (`land[i] != 0`) into provinces: every seed grows over the 4-connected land of its
-/// own zone (one breadth-first search from all seeds in file order, so a tie goes to the earlier seed);
-/// every 4-connected piece of land of one zone that no seed reached becomes a province keyed
+/// own zone, and a pixel goes to the seed with the cheapest path to it (one Dijkstra search from all
+/// seeds; a step costs `zones.growth` over `terrain`; a tie goes to the seed with the smaller key, so
+/// the result does not depend on the search order and every province is 4-connected); every 4-connected piece
+/// of land of one zone that no seed reached becomes a province keyed
 /// `<zone key>-<n>` (`unclaimed-<n>` outside all zones), n = 1, 2, ... in raster order. A seed on water
 /// or in another zone is moved to the nearest land pixel of its zone within kZoneSeedSnapRadius (rings
 /// of growing Chebyshev distance, raster order inside a ring); farther away it is an error, as are two
 /// seeds on one pixel, a duplicate key and more than 65535 provinces.
-[[nodiscard]] core::Result<ZoneProvinces, core::Error> zone_provinces(const ZoneSet& zones,
-                                                                      std::span<const std::uint8_t> land);
+[[nodiscard]] core::Result<ZoneProvinces, core::Error>
+zone_provinces(const ZoneSet& zones, std::span<const std::uint8_t> land, const ZoneTerrain& terrain = {});
 
 }  // namespace pat::mapdata
