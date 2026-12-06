@@ -59,6 +59,9 @@ add_executable(patriarch_tests
     event_state_test.cpp
     event_state_logic_test.cpp
     event_player_queue_test.cpp
+    family_birth_education_test.cpp
+    family_estate_court_test.cpp
+    family_succession_test.cpp
     court_state_test.cpp
     crisis_state_test.cpp
     crisis_save_test.cpp
