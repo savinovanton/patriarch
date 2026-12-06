@@ -1,5 +1,7 @@
 #include "pat/core/telemetry.hpp"
 
+#include "pat/core/json_reader.hpp"
+
 #include <algorithm>
 #include <limits>
 #include <utility>
@@ -16,23 +18,15 @@ std::uint64_t add(std::uint64_t a, std::uint64_t b, bool& saturated) {
 }
 
 std::string quote_field(std::string_view value, bool csv = false) {
+    if (!csv) {
+        return json_quote(value);
+    }
     std::string out = "\"";
-    constexpr char kHex[] = "0123456789abcdef";
-    for (const unsigned char c : value) {
-        if (csv) {
-            if (c == '"')
-                out += '"';
-            out += static_cast<char>(c);
-        } else if (c == '"' || c == '\\') {
-            out += '\\';
-            out += static_cast<char>(c);
-        } else if (c < 0x20) {
-            out += "\\u00";
-            out += kHex[c >> 4U];
-            out += kHex[c & 0xfU];
-        } else {
-            out += static_cast<char>(c);
+    for (const char c : value) {
+        if (c == '"') {
+            out += '"';
         }
+        out += c;
     }
     return out + '"';
 }

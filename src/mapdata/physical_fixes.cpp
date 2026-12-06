@@ -25,12 +25,15 @@ using core::JsonValue;
 using core::Result;
 using import_fields::get_int;
 using import_fields::get_string;
+using import_fields::get_string_list;
 using import_fields::key_ok;
 using import_fields::plain_file_name;
 using import_fields::read_raster;
 
 constexpr std::size_t kFixIdMax = 32;
 constexpr std::size_t kRiverKeyMax = 28;  ///< PGL1 key limit (docs/dev/geodata-pipeline.md 6.4).
+constexpr std::size_t kSourceIdMax = 64;  ///< Manifest source ids and reference keys.
+constexpr std::size_t kMaxCount = std::numeric_limits<std::uint16_t>::max();
 constexpr std::int32_t kLowerMaxM = 500;
 constexpr std::int32_t kLevelMinM = -450;
 constexpr std::int32_t kLevelMaxM = 9000;
@@ -51,44 +54,152 @@ std::uint64_t text_hash(std::string_view text) {
     return hs.value();
 }
 
-Result<PhysicalFix, Error> parse_fix(const JsonValue& item, std::set<std::uint8_t>& codes) {
+FixConfidence confidence_of(std::string_view text) {
+    for (const FixConfidence c :
+         {FixConfidence::documented, FixConfidence::reconstructed, FixConfidence::approximate}) {
+        if (text == fix_confidence_name(c)) {
+            return c;
+        }
+    }
+    return FixConfidence::unknown;
+}
+
+/// One entry of `fixes`: the fields of its kind and, from format 3 on, its metadata. Ranges and
+/// uniqueness are checked by validate_fields.
+Result<PhysicalFix, Error> parse_fix(const JsonValue& item, int version) {
     using R = Result<PhysicalFix, Error>;
     PhysicalFix f;
     std::string kind;
     if (!item.is_object() || !get_string(item, "id", f.id) || !get_string(item, "kind", kind)) {
         return R::err(fixes_error("a fix needs id and kind"));
     }
-    if (!key_ok(f.id, kFixIdMax)) {
-        return R::err(fixes_error("bad fix id '" + f.id + "'"));
-    }
     if (kind == "drain") {
         f.kind = PhysicalFixKind::drain;
-        if (!get_int(item, "code", f.code) || f.code == 0 || !codes.insert(f.code).second ||
-            !get_int(item, "lower_m", f.lower_m) || f.lower_m < 0 || f.lower_m > kLowerMaxM) {
-            return R::err(fixes_error("drain '" + f.id + "' needs a unique code 1..255 and lower_m 0..500"));
+        if (!get_int(item, "code", f.code) || !get_int(item, "lower_m", f.lower_m)) {
+            return R::err(fixes_error("drain '" + f.id + "' needs code 1..255 and lower_m"));
         }
     } else if (kind == "flood") {
         f.kind = PhysicalFixKind::flood;
-        if (!get_int(item, "level_m", f.level_m) || f.level_m < kLevelMinM || f.level_m > kLevelMaxM ||
-            !get_int(item, "x", f.x) || !get_int(item, "y", f.y)) {
-            return R::err(fixes_error("flood '" + f.id + "' needs level_m -450..9000, x and y"));
+        if (!get_int(item, "level_m", f.level_m) || !get_int(item, "x", f.x) || !get_int(item, "y", f.y)) {
+            return R::err(fixes_error("flood '" + f.id + "' needs level_m, x and y"));
         }
     } else if (kind == "drop_river") {
         f.kind = PhysicalFixKind::drop_river;
-        const JsonValue* keys = item.find("river_keys");
-        if (keys == nullptr || !keys->is_array() || keys->items.empty()) {
+        if (!get_string_list(item, "river_keys", f.river_keys)) {
             return R::err(fixes_error("drop_river '" + f.id + "' needs river_keys"));
-        }
-        for (const JsonValue& k : keys->items) {
-            if (!k.is_string() || !key_ok(k.text, kRiverKeyMax)) {
-                return R::err(fixes_error("drop_river '" + f.id + "': bad river key"));
-            }
-            f.river_keys.push_back(k.text);
         }
     } else {
         return R::err(fixes_error("unknown kind '" + kind + "' of '" + f.id + "'"));
     }
+    if (version >= 3) {
+        std::string confidence;
+        if (!get_string(item, "name", f.name) || !get_int(item, "year", f.year) ||
+            !get_string(item, "confidence", confidence) || !get_string(item, "note", f.note) ||
+            !get_string_list(item, "sources", f.sources) || !get_string_list(item, "refs", f.refs)) {
+            return R::err(
+                fixes_error("fix '" + f.id + "' needs name, year, confidence, sources, refs and note"));
+        }
+        f.confidence = confidence_of(confidence);
+        if (f.confidence == FixConfidence::unknown) {
+            return R::err(fixes_error("fix '" + f.id + "': unknown confidence '" + confidence + "'"));
+        }
+    }
     return R::ok(std::move(f));
+}
+
+/// The rules of a set that do not need the raster (validate_physical_fixes adds the raster).
+Result<void, Error> validate_fields(const PhysicalFixSet& s) {
+    using R = Result<void, Error>;
+    const auto bad = [](const std::string& what) { return R::err(fixes_error(what)); };
+    if (s.width == 0 || s.height == 0 || s.width > kPmd2MaxDimension || s.height > kPmd2MaxDimension ||
+        static_cast<std::uint64_t>(s.width) * s.height > kPmd2MaxPixels) {
+        return bad("width or height invalid");
+    }
+    if (s.projection_id.empty() || !valid_provenance_text(s.projection_id) ||
+        !valid_provenance_text(s.date)) {
+        return bad("projection_id or date invalid");
+    }
+    if (s.references.size() > kMaxCount || s.fixes.size() > kMaxCount) {
+        return bad("too many fixes or references");
+    }
+    std::set<std::string, std::less<>> refs;
+    for (const FixReference& r : s.references) {
+        if (!key_ok(r.key, kSourceIdMax) || r.text.empty() || !valid_provenance_text(r.text) ||
+            !refs.insert(r.key).second) {
+            return bad("reference '" + r.key + "' invalid or repeated");
+        }
+    }
+    std::set<std::string, std::less<>> ids;
+    std::set<std::uint8_t> codes;
+    for (const PhysicalFix& f : s.fixes) {
+        if (!key_ok(f.id, kFixIdMax) || !ids.insert(f.id).second) {
+            return bad("fix id '" + f.id + "' invalid or repeated");
+        }
+        const std::string where = "'" + f.id + "'";
+        switch (f.kind) {
+            case PhysicalFixKind::drain:
+                if (f.code == 0 || !codes.insert(f.code).second || f.lower_m < 0 || f.lower_m > kLowerMaxM) {
+                    return bad("drain " + where + " needs a unique code 1..255 and lower_m 0..500");
+                }
+                break;
+            case PhysicalFixKind::flood:
+                if (f.level_m < kLevelMinM || f.level_m > kLevelMaxM) {
+                    return bad("flood " + where + " needs level_m -450..9000");
+                }
+                if (f.x >= s.width || f.y >= s.height) {
+                    return bad("flood " + where + " lies off the canvas");
+                }
+                break;
+            case PhysicalFixKind::drop_river:
+                if (f.river_keys.empty() || f.river_keys.size() > kMaxCount ||
+                    !std::ranges::all_of(f.river_keys,
+                                         [](const std::string& k) { return key_ok(k, kRiverKeyMax); })) {
+                    return bad("drop_river " + where + ": river keys missing or bad");
+                }
+                break;
+            default:
+                return bad("unknown kind of " + where);
+        }
+        if (!valid_provenance_text(f.name) || !valid_provenance_text(f.note) ||
+            f.confidence > FixConfidence::approximate || f.sources.size() > kMaxCount ||
+            f.refs.size() > kMaxCount) {
+            return bad("metadata of " + where + " invalid");
+        }
+        if (!std::ranges::all_of(f.sources, [](const std::string& id) { return key_ok(id, kSourceIdMax); })) {
+            return bad("fix " + where + ": a manifest source id is not a key");
+        }
+        if (!std::ranges::all_of(f.refs, [&](const std::string& r) { return refs.contains(r); })) {
+            return bad("fix " + where + " cites a reference the set does not list");
+        }
+    }
+    if (s.provenance) {
+        if (auto ok = validate_provenance(*s.provenance); !ok) {
+            return bad(ok.error().message);
+        }
+    }
+    return R::ok();
+}
+
+/// Every non-zero code of the raster belongs to a drain fix.
+Result<void, Error> validate_codes(const PhysicalFixSet& s) {
+    using R = Result<void, Error>;
+    if (s.code.size() != static_cast<std::size_t>(s.width) * s.height) {
+        return R::err(fixes_error("the drain raster does not match the canvas"));
+    }
+    std::array<bool, 256> known{};
+    for (const PhysicalFix& f : s.fixes) {
+        if (f.kind == PhysicalFixKind::drain) {
+            known[f.code] = true;
+        }
+    }
+    for (const std::uint8_t c : s.code) {
+        if (!known[c] && c != 0) {
+            const std::string where = s.raster_file.empty() ? std::string("CMSK") : s.raster_file;
+            return R::err(
+                fixes_error(where + " holds code " + std::to_string(c) + " that no drain fix lists"));
+        }
+    }
+    return R::ok();
 }
 
 /// Per drain code: the bounding box of its pixels and a hash of their positions (one pass over the
@@ -124,7 +235,7 @@ std::vector<CodeExtent> code_extents(const PhysicalFixSet& set) {
 std::uint64_t
 fix_hash(const PhysicalFixSet& set, const PhysicalFix& fix, const std::vector<CodeExtent>& extents) {
     core::HashStream hs;
-    hs.u32(static_cast<std::uint32_t>(kPhysicalFixesFormatVersion));
+    hs.u32(static_cast<std::uint32_t>(kPhysicalFixHashVersion));
     hs.u64(text_hash(fix.id));
     hs.u8(static_cast<std::uint8_t>(fix.kind));
     switch (fix.kind) {
@@ -231,6 +342,22 @@ drain(const PhysicalFixSet& set, const PhysicalFix& fix, const CodeExtent& exten
     return changed;
 }
 
+/// Adds the sources and files of `from` that `into` lacks (files of a listed source by path).
+void merge_sources(const std::vector<ProvSource>& from, std::vector<ProvSource>& into) {
+    for (const ProvSource& src : from) {
+        const auto found = std::ranges::find(into, src.source_id, &ProvSource::source_id);
+        if (found == into.end()) {
+            into.push_back(src);
+            continue;
+        }
+        for (const ProvFile& file : src.files) {
+            if (std::ranges::find(found->files, file.path, &ProvFile::path) == found->files.end()) {
+                found->files.push_back(file);
+            }
+        }
+    }
+}
+
 /// Land below level_m (with a known height) 4-connected to the water body at (x, y) joins it.
 Result<std::size_t, Error> flood(const PhysicalFix& fix, Stage1Data& data) {
     using R = Result<std::size_t, Error>;
@@ -275,6 +402,39 @@ Result<std::size_t, Error> flood(const PhysicalFix& fix, Stage1Data& data) {
 
 }  // namespace
 
+const char* fix_kind_name(PhysicalFixKind kind) noexcept {
+    switch (kind) {
+        case PhysicalFixKind::drain:
+            return "drain";
+        case PhysicalFixKind::flood:
+            return "flood";
+        case PhysicalFixKind::drop_river:
+            return "drop_river";
+    }
+    return "unknown";
+}
+
+const char* fix_confidence_name(FixConfidence confidence) noexcept {
+    switch (confidence) {
+        case FixConfidence::documented:
+            return "documented";
+        case FixConfidence::reconstructed:
+            return "reconstructed";
+        case FixConfidence::approximate:
+            return "approximate";
+        case FixConfidence::unknown:
+            break;
+    }
+    return "unknown";
+}
+
+Result<void, Error> validate_physical_fixes(const PhysicalFixSet& set) {
+    if (auto ok = validate_fields(set); !ok) {
+        return ok;
+    }
+    return validate_codes(set);
+}
+
 Result<PhysicalFixSet, Error> parse_physical_fixes(std::string_view json) {
     using R = Result<PhysicalFixSet, Error>;
     auto parsed = core::parse_json(json);
@@ -288,14 +448,14 @@ Result<PhysicalFixSet, Error> parse_physical_fixes(std::string_view json) {
         format != "patriarch-geo-physical-fixes") {
         return R::err(fixes_error("not a patriarch-geo-physical-fixes descriptor"));
     }
-    if (!get_int(root, "format_version", version) || version != kPhysicalFixesFormatVersion) {
-        return R::err(fixes_error("unsupported format_version (expected " +
-                                  std::to_string(kPhysicalFixesFormatVersion) +
-                                  "; rebuild with physical_fixes.py)"));
+    if (!get_int(root, "format_version", version) || version < kPhysicalFixesOldestFormatVersion ||
+        version > kPhysicalFixesFormatVersion) {
+        return R::err(fixes_error(
+            "unsupported format_version (expected " + std::to_string(kPhysicalFixesOldestFormatVersion) +
+            ".." + std::to_string(kPhysicalFixesFormatVersion) + "; rebuild with physical_fixes.py)"));
     }
     PhysicalFixSet s;
-    if (!get_int(root, "width", s.width) || !get_int(root, "height", s.height) || s.width == 0 ||
-        s.height == 0 || s.width > kPmd2MaxDimension || s.height > kPmd2MaxDimension ||
+    if (!get_int(root, "width", s.width) || !get_int(root, "height", s.height) ||
         !get_string(root, "projection_id", s.projection_id)) {
         return R::err(fixes_error("width, height or projection_id invalid"));
     }
@@ -309,35 +469,49 @@ Result<PhysicalFixSet, Error> parse_physical_fixes(std::string_view json) {
     if (fixes == nullptr || !fixes->is_array()) {
         return R::err(fixes_error("fixes must be an array"));
     }
-    if (fixes->items.size() > std::numeric_limits<std::uint16_t>::max()) {
-        return R::err(fixes_error("too many fixes"));
-    }
-    std::set<std::string, std::less<>> ids;
-    std::set<std::uint8_t> codes;
     for (const JsonValue& item : fixes->items) {
-        auto fix = parse_fix(item, codes);
+        auto fix = parse_fix(item, version);
         if (!fix) {
             return R::err(fix.error());
         }
-        if (!ids.insert(fix.value().id).second) {
-            return R::err(fixes_error("repeated fix id '" + fix.value().id + "'"));
-        }
-        if (fix.value().kind == PhysicalFixKind::flood &&
-            (fix.value().x >= s.width || fix.value().y >= s.height)) {
-            return R::err(fixes_error("flood '" + fix.value().id + "' lies off the canvas"));
-        }
         s.fixes.push_back(std::move(fix).value());
+    }
+    if (version >= 3) {
+        const JsonValue* references = root.find("references");
+        const JsonValue* provenance = root.find("provenance");
+        if (!get_string(root, "date", s.date, true) || references == nullptr || !references->is_array() ||
+            provenance == nullptr) {
+            return R::err(fixes_error("format 3 needs date, references and provenance"));
+        }
+        for (const JsonValue& r : references->items) {
+            FixReference ref;
+            if (!get_string(r, "key", ref.key) || !get_string(r, "text", ref.text)) {
+                return R::err(fixes_error("a reference needs key and text"));
+            }
+            s.references.push_back(std::move(ref));
+        }
+        std::size_t unverified = 0;
+        auto prov = import_fields::parse_provenance(
+            *provenance, unverified, import_error::kBadFixes, "physical_fixes.json");
+        if (!prov) {
+            return R::err(prov.error());
+        }
+        s.provenance = std::move(prov).value();
+    }
+    if (auto ok = validate_fields(s); !ok) {
+        return R::err(ok.error());
     }
     return R::ok(std::move(s));
 }
 
-Result<PhysicalFixSet, Error> read_physical_fixes(const std::filesystem::path& file) {
+namespace {
+
+constexpr std::array<char, 4> kContainerMagic{'P', 'M', 'D', '2'};
+
+Result<PhysicalFixSet, Error> read_physical_fixes_json(const std::filesystem::path& file,
+                                                       std::string_view json) {
     using R = Result<PhysicalFixSet, Error>;
-    auto text = core::read_file_text(file);
-    if (!text) {
-        return R::err(codec::make_error(import_error::kIo, "cannot read " + file.string()));
-    }
-    auto parsed = parse_physical_fixes(text.value());
+    auto parsed = parse_physical_fixes(json);
     if (!parsed) {
         return parsed;
     }
@@ -347,23 +521,227 @@ Result<PhysicalFixSet, Error> read_physical_fixes(const std::filesystem::path& f
         return R::err(bytes.error());
     }
     s.code = std::move(bytes).value();
-    std::set<std::uint8_t> known;
+    if (auto ok = validate_codes(s); !ok) {
+        return R::err(ok.error());
+    }
+    return R::ok(std::move(s));
+}
+
+}  // namespace
+
+Result<PhysicalFixSet, Error> read_physical_fixes(const std::filesystem::path& file) {
+    using R = Result<PhysicalFixSet, Error>;
+    auto bytes = core::read_file_bytes(file);
+    if (!bytes) {
+        return R::err(codec::make_error(import_error::kIo, "cannot read " + file.string()));
+    }
+    const std::vector<std::uint8_t>& data = bytes.value();
+    if (data.size() >= kContainerMagic.size() &&
+        std::equal(kContainerMagic.begin(), kContainerMagic.end(), data.begin())) {
+        return read_physical_fixes_container(data);
+    }
+    return read_physical_fixes_json(
+        file, std::string_view(reinterpret_cast<const char*>(data.data()), data.size()));
+}
+
+// ---- the corrections container (kind 3) ----------------------------------------------------------
+
+namespace {
+
+std::vector<std::uint8_t> encode_fixes(const PhysicalFixSet& s) {
+    core::ByteWriter w;
+    codec::put_str(w, s.projection_id);
+    codec::put_str(w, s.date);
+    w.u16(static_cast<std::uint16_t>(s.references.size()));
+    for (const FixReference& r : s.references) {
+        codec::put_str(w, r.key);
+        codec::put_str(w, r.text);
+    }
+    w.u16(static_cast<std::uint16_t>(s.fixes.size()));
     for (const PhysicalFix& f : s.fixes) {
-        if (f.kind == PhysicalFixKind::drain) {
-            known.insert(f.code);
+        codec::put_str(w, f.id);
+        w.u8(static_cast<std::uint8_t>(f.kind));
+        w.u8(static_cast<std::uint8_t>(f.confidence));
+        codec::put_str(w, f.name);
+        w.i32(f.year);
+        codec::put_str(w, f.note);
+        w.u16(static_cast<std::uint16_t>(f.sources.size()));
+        for (const std::string& id : f.sources) {
+            codec::put_str(w, id);
+        }
+        w.u16(static_cast<std::uint16_t>(f.refs.size()));
+        for (const std::string& key : f.refs) {
+            codec::put_str(w, key);
+        }
+        switch (f.kind) {
+            case PhysicalFixKind::drain:
+                w.u8(f.code);
+                w.i32(f.lower_m);
+                break;
+            case PhysicalFixKind::flood:
+                w.i32(f.level_m);
+                w.u32(f.x);
+                w.u32(f.y);
+                break;
+            case PhysicalFixKind::drop_river:
+                w.u16(static_cast<std::uint16_t>(f.river_keys.size()));
+                for (const std::string& key : f.river_keys) {
+                    codec::put_str(w, key);
+                }
+                break;
         }
     }
-    for (const std::uint8_t c : s.code) {
-        if (c != 0 && !known.contains(c)) {
-            return R::err(
-                fixes_error(s.raster_file + " holds code " + std::to_string(c) + " that no drain fix lists"));
+    return w.take();
+}
+
+Result<void, Error>
+decode_fixes(std::span<const std::uint8_t> bytes, bool allow_trailing, PhysicalFixSet& s) {
+    core::ByteReader r(bytes);
+    s.projection_id = codec::get_str(r);
+    s.date = codec::get_str(r);
+    const std::uint16_t ref_count = r.u16();
+    for (std::uint16_t i = 0; i < ref_count && r.ok(); ++i) {
+        FixReference ref;
+        ref.key = codec::get_str(r);
+        ref.text = codec::get_str(r);
+        s.references.push_back(std::move(ref));
+    }
+    const std::uint16_t fix_count = r.u16();
+    for (std::uint16_t i = 0; i < fix_count && r.ok(); ++i) {
+        PhysicalFix f;
+        f.id = codec::get_str(r);
+        f.kind = static_cast<PhysicalFixKind>(r.u8());
+        f.confidence = static_cast<FixConfidence>(r.u8());
+        f.name = codec::get_str(r);
+        f.year = r.i32();
+        f.note = codec::get_str(r);
+        const std::uint16_t source_count = r.u16();
+        for (std::uint16_t k = 0; k < source_count && r.ok(); ++k) {
+            f.sources.push_back(codec::get_str(r));
         }
+        const std::uint16_t ref_keys = r.u16();
+        for (std::uint16_t k = 0; k < ref_keys && r.ok(); ++k) {
+            f.refs.push_back(codec::get_str(r));
+        }
+        switch (f.kind) {
+            case PhysicalFixKind::drain:
+                f.code = r.u8();
+                f.lower_m = r.i32();
+                break;
+            case PhysicalFixKind::flood:
+                f.level_m = r.i32();
+                f.x = r.u32();
+                f.y = r.u32();
+                break;
+            case PhysicalFixKind::drop_river: {
+                const std::uint16_t n = r.u16();
+                for (std::uint16_t k = 0; k < n && r.ok(); ++k) {
+                    f.river_keys.push_back(codec::get_str(r));
+                }
+                break;
+            }
+            default:
+                return Result<void, Error>::err(fixes_error("CFIX: unknown kind of fix '" + f.id + "'"));
+        }
+        s.fixes.push_back(std::move(f));
+    }
+    return codec::finish_blob(r, allow_trailing, kFixesChunk, import_error::kBadFixes);
+}
+
+}  // namespace
+
+Result<std::vector<std::uint8_t>, Error> serialize_physical_fixes(const PhysicalFixSet& set,
+                                                                  const Pmd2WriterOptions& options) {
+    using R = Result<std::vector<std::uint8_t>, Error>;
+    if (auto ok = validate_physical_fixes(set); !ok) {
+        return R::err(ok.error());
+    }
+    Pmd2Writer writer(Pmd2Kind::patches, set.width, set.height, options);
+    if (auto ok = writer.add_blob({kFixesChunk, 1, true}, encode_fixes(set)); !ok) {
+        return R::err(ok.error());
+    }
+    if (auto ok = writer.add_raster({kFixMaskChunk, 1, true}, {}, std::span<const std::uint8_t>(set.code));
+        !ok) {
+        return R::err(ok.error());
+    }
+    if (set.provenance) {
+        if (auto ok = writer.add_blob({kProvChunk, 1, false}, encode_provenance(*set.provenance)); !ok) {
+            return R::err(ok.error());
+        }
+    }
+    return writer.finish();
+}
+
+Result<PhysicalFixSet, Error> read_physical_fixes_container(std::span<const std::uint8_t> bytes,
+                                                            bool verify_raw) {
+    using R = Result<PhysicalFixSet, Error>;
+    Pmd2OpenOptions options;
+    options.known = {{kFixesChunk, 1}, {kFixMaskChunk, 1}, {kProvChunk, 1}};
+    options.verify_raw = verify_raw;
+    options.threads = 0;
+    auto opened = Pmd2Reader::open(bytes, options);
+    if (!opened) {
+        return R::err(opened.error());
+    }
+    const Pmd2Reader& reader = opened.value();
+    const Pmd2Header& head = reader.header();
+    if (head.kind != Pmd2Kind::patches) {
+        return R::err(fixes_error("not a corrections container (kind " +
+                                  std::to_string(static_cast<unsigned>(head.kind)) + ")"));
+    }
+    const bool newer = head.minor > kPmd2KnownMinor;
+    PhysicalFixSet s;
+    s.width = head.width;
+    s.height = head.height;
+    auto blob = reader.read_blob(kFixesChunk);
+    if (!blob) {
+        return R::err(blob.error());
+    }
+    if (auto ok = decode_fixes(blob.value(), newer, s); !ok) {
+        return R::err(ok.error());
+    }
+    auto info = reader.raster_info(kFixMaskChunk);
+    if (!info) {
+        return R::err(info.error());
+    }
+    if (info.value().shift != 0 || info.value().elem_bytes != 1 || info.value().width != head.width ||
+        info.value().height != head.height) {
+        return R::err(fixes_error("CMSK: the raster is not a full-resolution u8 raster"));
+    }
+    auto mask = reader.read_raster_u8(kFixMaskChunk, 0, 0);
+    if (!mask) {
+        return R::err(mask.error());
+    }
+    s.code = std::move(mask).value();
+    if (const Pmd2ChunkInfo* prov = reader.find(kProvChunk); prov != nullptr && prov->understood) {
+        auto prov_bytes = reader.read_blob(kProvChunk);
+        if (!prov_bytes) {
+            return R::err(prov_bytes.error());
+        }
+        auto decoded = decode_provenance(prov_bytes.value(), newer);
+        if (!decoded) {
+            return R::err(decoded.error());
+        }
+        s.provenance = std::move(decoded).value();
+    }
+    if (auto ok = validate_physical_fixes(s); !ok) {
+        return R::err(ok.error());
     }
     return R::ok(std::move(s));
 }
 
 std::uint64_t physical_fix_hash(const PhysicalFixSet& set, const PhysicalFix& fix) {
     return fix_hash(set, fix, code_extents(set));
+}
+
+std::vector<std::uint64_t> physical_fix_hashes(const PhysicalFixSet& set) {
+    const std::vector<CodeExtent> extents = code_extents(set);
+    std::vector<std::uint64_t> out;
+    out.reserve(set.fixes.size());
+    for (const PhysicalFix& fix : set.fixes) {
+        out.push_back(fix_hash(set, fix, extents));
+    }
+    return out;
 }
 
 Result<PhysicalFixReport, Error> apply_physical_fixes(const PhysicalFixSet& set, Stage1Data& data) {
@@ -394,6 +772,9 @@ Result<PhysicalFixReport, Error> apply_physical_fixes(const PhysicalFixSet& set,
         data.provenance.corrections.push_back({fix.id, content});
     }
     data.provenance.steps.push_back({kPhysicalFixesStepId, step.value()});
+    if (set.provenance) {
+        merge_sources(set.provenance->sources, data.provenance.sources);
+    }
     return R::ok(std::move(report));
 }
 

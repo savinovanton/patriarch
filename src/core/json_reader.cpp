@@ -368,4 +368,23 @@ Result<JsonValue, Error> parse_json(std::string_view text) {
     return Parser(text).run();
 }
 
+std::string json_quote(std::string_view text) {
+    constexpr char kHex[] = "0123456789abcdef";
+    std::string out = "\"";
+    for (const unsigned char c : text) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += static_cast<char>(c);
+        } else if (c < 0x20U) {
+            out += "\\u00";
+            out += kHex[c >> 4U];
+            out += kHex[c & 0xfU];
+        } else {
+            out += static_cast<char>(c);
+        }
+    }
+    out += '"';
+    return out;
+}
+
 }  // namespace pat::core

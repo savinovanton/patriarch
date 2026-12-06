@@ -1,9 +1,12 @@
 // mapgen import (Geo-3): stage-1 geodata -> PMD2 set, on small synthetic inputs.
 
+#include "pat/core/json_reader.hpp"
 #include "pat/mapdata/map_import.hpp"
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/nature_layer.hpp"
 #include "pat/mapdata/physical_fixes.hpp"
+#include "pat/mapdata/pmd2_container.hpp"
+#include "pat/mapdata/provenance_json.hpp"
 #include "pat/mapdata/province_layer.hpp"
 
 #include <doctest/doctest.h>
@@ -770,4 +773,278 @@ TEST_CASE("physical fixes: the descriptor and read_physical_fixes") {
         out.put(1);
     }
     CHECK(code_of(read_physical_fixes(dir.path() / "physical_fixes.json")) == import_error::kRasterSize);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The corrections container of kind 3 and the provenance JSON (Geo-16)
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+
+/// lake_drain plus a flood and a canal, with the metadata of format 3 and a provenance.
+PhysicalFixSet documented_set() {
+    PhysicalFixSet s = lake_drain(30);
+    s.raster_file.clear();
+    s.date = "1703-01-01";
+    s.references = {{"avakyan-1987", "Avakyan A. B. Reservoirs, 1987"}, {"ne-lakes", "Natural Earth lakes"}};
+    PhysicalFix& drain = s.fixes[0];
+    drain.name = "Lake reservoir";
+    drain.year = 1941;
+    drain.confidence = FixConfidence::documented;
+    drain.sources = {"natural-earth-10m-physical"};
+    drain.refs = {"ne-lakes", "avakyan-1987"};
+    drain.note = "25 km3 / 4500 km2";
+    PhysicalFix flood;
+    flood.id = "west-sea";
+    flood.kind = PhysicalFixKind::flood;
+    flood.level_m = 200;
+    flood.name = "West sea";
+    flood.confidence = FixConfidence::approximate;
+    flood.refs = {"avakyan-1987"};
+    flood.note = "level of the time";
+    s.fixes.push_back(flood);
+    PhysicalFix canal;
+    canal.id = "canals";
+    canal.kind = PhysicalFixKind::drop_river;
+    canal.river_keys = {"moscow-canal", "volga-don-canal"};
+    canal.name = "Canals";
+    canal.year = 1937;
+    canal.confidence = FixConfidence::reconstructed;
+    canal.note = "canals of the 20th century";
+    s.fixes.push_back(canal);
+    Provenance p;
+    p.manifest_version = 1;
+    p.sources.push_back({"natural-earth-10m-physical", "5.1.1", {{"ne_10m_lakes.zip", {}}}});
+    p.steps.push_back({"history:physical-recipe-v1", 0x77});
+    s.provenance = p;
+    return s;
+}
+
+std::vector<std::uint8_t> container_bytes(const PhysicalFixSet& s) {
+    auto bytes = serialize_physical_fixes(s);
+    REQUIRE_MESSAGE(bytes.has_value(), (bytes.has_value() ? "" : bytes.error().message));
+    return std::move(bytes).value();
+}
+
+}  // namespace
+
+TEST_CASE("corrections container: a set round-trips through kind 3 with its metadata") {
+    const PhysicalFixSet s = documented_set();
+    const std::vector<std::uint8_t> bytes = container_bytes(s);
+    CHECK(container_bytes(s) == bytes);  // deterministic
+
+    const auto back = read_physical_fixes_container(bytes);
+    REQUIRE_MESSAGE(back.has_value(), (back.has_value() ? "" : back.error().message));
+    CHECK(back.value() == s);
+    CHECK(back.value().fixes[0].refs == std::vector<std::string>{"ne-lakes", "avakyan-1987"});
+    CHECK(back.value().code == s.code);
+
+    Pmd2OpenOptions inspect;
+    inspect.inspect = true;
+    auto reader = Pmd2Reader::open(bytes, inspect);
+    REQUIRE(reader.has_value());
+    CHECK(reader.value().header().kind == Pmd2Kind::patches);
+    CHECK(reader.value().header().bind_key == 0);
+    CHECK(reader.value().find(kFixesChunk) != nullptr);
+    CHECK(reader.value().find(kFixMaskChunk) != nullptr);
+
+    PhysicalFixSet bare = documented_set();
+    bare.provenance.reset();
+    const auto bare_back = read_physical_fixes_container(container_bytes(bare));
+    REQUIRE(bare_back.has_value());
+    CHECK_FALSE(bare_back.value().provenance.has_value());
+}
+
+TEST_CASE("corrections container: the container and the JSON give the same map") {
+    const PhysicalFixSet s = documented_set();
+    const auto back = read_physical_fixes_container(container_bytes(s));
+    REQUIRE(back.has_value());
+    Stage1Data from_json = synthetic();
+    Stage1Data from_container = synthetic();
+    PhysicalFixSet plain = s;  // what a format-2 file gives: no metadata, no provenance
+    for (PhysicalFix& f : plain.fixes) {
+        f.name.clear();
+        f.year = 0;
+        f.confidence = FixConfidence::unknown;
+        f.sources.clear();
+        f.refs.clear();
+        f.note.clear();
+    }
+    plain.references.clear();
+    plain.provenance.reset();
+    REQUIRE(apply_physical_fixes(plain, from_json).has_value());
+    REQUIRE(apply_physical_fixes(back.value(), from_container).has_value());
+    CHECK(from_json.water == from_container.water);
+    CHECK(from_json.height_m == from_container.height_m);
+    // PROV: the same corrections (id + hash of parameters and pixels); the container adds its sources
+    CHECK(from_json.provenance.corrections == from_container.provenance.corrections);
+    REQUIRE(from_container.provenance.sources.size() == from_json.provenance.sources.size() + 1);
+    CHECK(from_container.provenance.sources.back().source_id == "natural-earth-10m-physical");
+    CHECK(physical_fix_hashes(s) == physical_fix_hashes(plain));  // metadata is not part of the hash
+}
+
+TEST_CASE("corrections container: a source already listed gets the missing files only") {
+    PhysicalFixSet s = documented_set();
+    s.provenance->sources[0].files = {{"a.zip", {}}, {"b.zip", {}}};
+    Stage1Data d = synthetic();
+    d.provenance.sources.push_back({"natural-earth-10m-physical", "5.1.1", {{"b.zip", {}}}});
+    REQUIRE(apply_physical_fixes(s, d).has_value());
+    REQUIRE(d.provenance.sources.size() == 2);
+    REQUIRE(d.provenance.sources[1].files.size() == 2);
+    CHECK(d.provenance.sources[1].files[0].path == "b.zip");
+    CHECK(d.provenance.sources[1].files[1].path == "a.zip");
+}
+
+TEST_CASE("corrections container: damaged and invalid files are errors") {
+    const PhysicalFixSet s = documented_set();
+    const std::vector<std::uint8_t> bytes = container_bytes(s);
+
+    std::vector<std::uint8_t> cut(bytes.begin(), bytes.end() - 5);
+    CHECK(code_of(read_physical_fixes_container(cut)) == pmd2_error::kFileSize);
+    std::vector<std::uint8_t> flipped = bytes;
+    flipped[bytes.size() / 2] ^= 0x55U;
+    CHECK(code_of(read_physical_fixes_container(flipped)) != 0);
+
+    // a physical container is not a corrections container
+    Pmd2Writer writer(Pmd2Kind::physical, 64, 32);
+    const std::vector<std::uint8_t> blob{1};
+    REQUIRE(writer.add_blob({kFixesChunk, 1, true}, blob).has_value());
+    const auto other = writer.finish();
+    REQUIRE(other.has_value());
+    CHECK(code_of(read_physical_fixes_container(other.value())) == import_error::kBadFixes);
+
+    const auto bad = [&](auto&& change) {
+        PhysicalFixSet t = documented_set();
+        change(t);
+        return code_of(serialize_physical_fixes(t));
+    };
+    CHECK(bad([](PhysicalFixSet& t) { t.fixes[1].id = "lake-reservoir"; }) == import_error::kBadFixes);
+    CHECK(bad([](PhysicalFixSet& t) { t.fixes[0].refs.push_back("nobody"); }) == import_error::kBadFixes);
+    CHECK(bad([](PhysicalFixSet& t) { t.fixes[0].note = "tab\there"; }) == import_error::kBadFixes);
+    CHECK(bad([](PhysicalFixSet& t) { t.fixes[1].x = 64; }) == import_error::kBadFixes);
+    CHECK(bad([](PhysicalFixSet& t) { t.code[0] = 9; }) == import_error::kBadFixes);
+    CHECK(bad([](PhysicalFixSet& t) { t.code.pop_back(); }) == import_error::kBadFixes);
+    CHECK(bad([](PhysicalFixSet& t) { t.references.push_back(t.references[0]); }) == import_error::kBadFixes);
+    CHECK(bad([](PhysicalFixSet& t) { t.fixes[2].river_keys.clear(); }) == import_error::kBadFixes);
+    CHECK(bad([](PhysicalFixSet& t) { t.provenance->builder = std::string(2000, 'x'); }) ==
+          import_error::kBadFixes);
+}
+
+TEST_CASE("corrections container: read_physical_fixes takes the container and the JSON alike") {
+    const PhysicalFixSet s = documented_set();
+    pat::test::TempDir dir("corrections_container");
+    {
+        const auto bytes = container_bytes(s);
+        std::ofstream out(dir.path() / "corrections.pmd", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    }
+    const auto read = read_physical_fixes(dir.path() / "corrections.pmd");
+    REQUIRE_MESSAGE(read.has_value(), (read.has_value() ? "" : read.error().message));
+    CHECK(read.value() == s);
+    CHECK(code_of(read_physical_fixes(dir.path() / "missing.pmd")) == import_error::kIo);
+}
+
+TEST_CASE("physical fixes: format 3 carries metadata and provenance, format 2 is still read") {
+    const auto v2 = parse_physical_fixes(fixes_json());
+    REQUIRE(v2.has_value());
+    CHECK(v2.value().fixes[0].confidence == FixConfidence::unknown);
+    CHECK_FALSE(v2.value().provenance.has_value());
+
+    const std::string v3 =
+        R"({"format": "patriarch-geo-physical-fixes", "format_version": 3, "width": 64, "height": 32,
+  "projection_id": "lcc", "date": "1703-01-01", "raster": {"path": "physical_fixes.u8", "type": "uint8", "sha256": null},
+  "references": [{"key": "atlas", "text": "An atlas"}],
+  "provenance": {"manifest_version": 1, "sources": [{"id": "hydrolakes", "version": "1.0",
+      "files": [{"path": "h.zip", "sha256": null}]}], "steps": [{"id": "history:physical-recipe-v1", "params_hash": "0x0000000000000077"}]},
+  "fixes": [{"id": "lake-reservoir", "kind": "drain", "code": 1, "lower_m": 30, "name": "Lake", "year": 1950,
+             "confidence": "reconstructed", "sources": ["hydrolakes"], "refs": ["atlas"], "note": "why"}]})";
+    const auto ok = parse_physical_fixes(v3);
+    REQUIRE_MESSAGE(ok.has_value(), (ok.has_value() ? "" : ok.error().message));
+    CHECK(ok.value().fixes[0].confidence == FixConfidence::reconstructed);
+    CHECK(ok.value().fixes[0].sources == std::vector<std::string>{"hydrolakes"});
+    REQUIRE(ok.value().provenance.has_value());
+    CHECK(ok.value().provenance->sources[0].source_id == "hydrolakes");
+    CHECK(ok.value().provenance->steps[0].params_hash == 0x77U);
+    CHECK(ok.value().references[0].key == "atlas");
+
+    const auto bad = [&](const std::string& from, const std::string& to) {
+        std::string json = v3;
+        const auto at_pos = json.find(from);
+        REQUIRE(at_pos != std::string::npos);
+        json.replace(at_pos, from.size(), to);
+        return code_of(parse_physical_fixes(json));
+    };
+    CHECK(bad("\"reconstructed\"", "\"certain\"") == import_error::kBadFixes);
+    CHECK(bad("\"refs\": [\"atlas\"]", "\"refs\": [\"nobody\"]") == import_error::kBadFixes);
+    CHECK(bad("\"note\": \"why\"", "\"notes\": \"why\"") == import_error::kBadFixes);
+    CHECK(bad("\"format_version\": 3", "\"format_version\": 4") == import_error::kBadFixes);
+    CHECK(bad("\"format_version\": 3", "\"format_version\": 1") == import_error::kBadFixes);
+    CHECK(bad("\"0x0000000000000077\"", "\"77\"") == import_error::kBadFixes);
+}
+
+TEST_CASE("provenance json: sources, corrections and the corrections container") {
+    const PhysicalFixSet s = documented_set();
+    const std::string fixes_text = physical_fixes_json(s);
+    const auto fixes_doc = pat::core::parse_json(fixes_text);
+    REQUIRE_MESSAGE(fixes_doc.has_value(), (fixes_doc.has_value() ? "" : fixes_doc.error().message));
+    const auto& fixes = fixes_doc.value().find("fixes")->items;
+    REQUIRE(fixes.size() == 3);
+    CHECK(fixes[0].find("kind")->text == "drain");
+    CHECK(fixes[0].find("confidence")->text == "documented");
+    CHECK(fixes[0].find("sources")->items[0].text == "natural-earth-10m-physical");
+    CHECK(fixes[2].find("kind")->text == "drop_river");
+    const auto hashes = physical_fix_hashes(s);
+    CHECK(fixes[0].find("content_id")->text.size() == 18);
+    CHECK(fixes[1].find("year")->as_i64() == 0);
+    CHECK(hashes.size() == 3);
+
+    Provenance p;
+    p.builder = "mapgen \"test\"";
+    p.manifest_version = 1;
+    ProvSource src{"dem", "2023", {{"a/b.tif", {}}, {"c.tif", {}}}};
+    src.files[1].sha256[0] = 0xAB;
+    p.sources.push_back(src);
+    p.corrections.push_back({"rybinsk", 0xFEED});
+    const auto doc = pat::core::parse_json(provenance_json(p));
+    REQUIRE_MESSAGE(doc.has_value(), (doc.has_value() ? "" : doc.error().message));
+    CHECK(doc.value().find("builder")->text == "mapgen \"test\"");
+    const auto& files = doc.value().find("sources")->items[0].find("files")->items;
+    CHECK(files[0].find("sha256")->is_null());
+    CHECK(files[1].find("sha256")->text.substr(0, 4) == "ab00");
+    CHECK(doc.value().find("corrections")->items[0].find("content_id")->text == "0x000000000000feed");
+
+    pat::test::TempDir dir("provenance_json");
+    const auto bytes = container_bytes(s);
+    {
+        std::ofstream out(dir.path() / "corrections.pmd", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    }
+    const auto file_json = map_provenance_json(dir.path() / "corrections.pmd");
+    REQUIRE_MESSAGE(file_json.has_value(), (file_json.has_value() ? "" : file_json.error().message));
+    const auto file_doc = pat::core::parse_json(file_json.value());
+    REQUIRE(file_doc.has_value());
+    CHECK(file_doc.value().find("format")->text == "patriarch-map-provenance");
+    CHECK(file_doc.value().find("kind")->text == "corrections");
+    CHECK(file_doc.value().find("provenance")->find("sources")->items[0].find("id")->text ==
+          "natural-earth-10m-physical");
+    CHECK(file_doc.value().find("corrections")->find("fixes")->items.size() == 3);
+
+    // a physical map built from the corrections: its PROV lists every correction with the same hash
+    Stage1Data d = synthetic();
+    REQUIRE(apply_physical_fixes(s, d).has_value());
+    const auto built = import_stage1(d, params(1));
+    REQUIRE(built.has_value());
+    REQUIRE(write_map_set(dir.path(), built.value().layers).has_value());
+    const auto map_json = map_provenance_json(dir.path() / "physical.pmd");
+    REQUIRE_MESSAGE(map_json.has_value(), (map_json.has_value() ? "" : map_json.error().message));
+    const auto map_doc = pat::core::parse_json(map_json.value());
+    REQUIRE(map_doc.has_value());
+    CHECK(map_doc.value().find("kind")->text == "physical");
+    CHECK(map_doc.value().find("corrections") == nullptr);
+    const auto& corrections = map_doc.value().find("provenance")->find("corrections")->items;
+    REQUIRE(corrections.size() == 3);
+    CHECK(corrections[0].find("id")->text == "lake-reservoir");
+    CHECK(corrections[0].find("content_id")->text == fixes[0].find("content_id")->text);
+
+    CHECK(code_of(map_provenance_json(dir.path() / "nothing.pmd")) == pmd2_error::kIo);
 }

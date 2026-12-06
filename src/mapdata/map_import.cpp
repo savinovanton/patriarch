@@ -121,35 +121,43 @@ Result<GeoRef, Error> parse_georef(const JsonValue& j) {
     return R::ok(std::move(g));
 }
 
-Result<Provenance, Error> parse_provenance(const JsonValue& j, std::size_t& unverified) {
+}  // namespace
+
+namespace import_fields {
+
+Result<Provenance, Error>
+parse_provenance(const JsonValue& j, std::size_t& unverified, int error_code, std::string_view file) {
     using R = Result<Provenance, Error>;
+    const auto bad = [&](const std::string& what) {
+        return codec::make_error(error_code, std::string(file) + ": " + what);
+    };
     Provenance p;
     unverified = 0;
     const JsonValue* sources = j.find("sources");
     const JsonValue* steps = j.find("steps");
     if (!j.is_object() || !get_int(j, "manifest_version", p.manifest_version) || sources == nullptr ||
         !sources->is_array() || steps == nullptr || !steps->is_array()) {
-        return R::err(descriptor_error("provenance: manifest_version, sources or steps missing"));
+        return R::err(bad("provenance: manifest_version, sources or steps missing"));
     }
     for (const JsonValue& s : sources->items) {
         ProvSource src;
         const JsonValue* files = s.find("files");
         if (!get_string(s, "id", src.source_id) || !get_string(s, "version", src.source_version, true) ||
             files == nullptr || !files->is_array()) {
-            return R::err(descriptor_error("provenance: a source needs id, version and files"));
+            return R::err(bad("provenance: a source needs id, version and files"));
         }
         for (const JsonValue& f : files->items) {
-            ProvFile file;
+            ProvFile prov_file;
             const JsonValue* sha = f.find("sha256");
-            if (!get_string(f, "path", file.path) || sha == nullptr) {
-                return R::err(descriptor_error("provenance: a file needs path and sha256"));
+            if (!get_string(f, "path", prov_file.path) || sha == nullptr) {
+                return R::err(bad("provenance: a file needs path and sha256"));
             }
             if (sha->is_null()) {
                 ++unverified;  // listed without a hash: stays all zeros (= unknown)
-            } else if (!sha->is_string() || !parse_sha256(sha->text, file.sha256)) {
-                return R::err(descriptor_error("provenance: bad sha256 of " + file.path));
+            } else if (!sha->is_string() || !parse_sha256(sha->text, prov_file.sha256)) {
+                return R::err(bad("provenance: bad sha256 of " + prov_file.path));
             }
-            src.files.push_back(std::move(file));
+            src.files.push_back(std::move(prov_file));
         }
         p.sources.push_back(std::move(src));
     }
@@ -158,12 +166,16 @@ Result<Provenance, Error> parse_provenance(const JsonValue& j, std::size_t& unve
         std::string hash;
         if (!get_string(s, "id", step.step_id) || !get_string(s, "params_hash", hash) ||
             !parse_hash64(hash, step.params_hash)) {
-            return R::err(descriptor_error("provenance: a step needs id and params_hash \"0x\" + 16 hex"));
+            return R::err(bad("provenance: a step needs id and params_hash \"0x\" + 16 hex"));
         }
         p.steps.push_back(std::move(step));
     }
     return R::ok(std::move(p));
 }
+
+}  // namespace import_fields
+
+namespace {
 
 std::string numbered_key(const char* base, std::size_t k) {
     return k == 1 ? std::string(base) : std::string(base) + "-" + std::to_string(k);
@@ -347,7 +359,8 @@ Result<Stage1Data, Error> parse_stage1_descriptor(std::string_view json) {
         return R::err(g.error());
     }
     d.georef = std::move(g).value();
-    auto p = parse_provenance(*provenance, d.unverified_files);
+    auto p = import_fields::parse_provenance(
+        *provenance, d.unverified_files, import_error::kBadDescriptor, kStage1DescriptorName);
     if (!p) {
         return R::err(p.error());
     }

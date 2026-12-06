@@ -28,7 +28,7 @@ constexpr Pmd2ChunkId kHght = pmd2_chunk_id('H', 'G', 'H', 'T');
 constexpr Pmd2ChunkId kWbod = pmd2_chunk_id('W', 'B', 'O', 'D');
 constexpr Pmd2ChunkId kWtbl = pmd2_chunk_id('W', 'T', 'B', 'L');
 constexpr Pmd2ChunkId kMatl = pmd2_chunk_id('M', 'A', 'T', 'L');
-constexpr Pmd2ChunkId kProv = pmd2_chunk_id('P', 'R', 'O', 'V');
+constexpr Pmd2ChunkId kProv = kProvChunk;
 
 constexpr std::int32_t kMaxLatUdeg = 90'000'000;
 constexpr std::int32_t kMaxLonUdeg = 180'000'000;
@@ -46,8 +46,7 @@ bool valid_key(const std::string& key) {
 }
 
 bool valid_prov_string(const std::string& s) {
-    return s.size() <= kMaxProvStringLength &&
-           std::none_of(s.begin(), s.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20U; });
+    return valid_provenance_text(s);
 }
 
 std::uint64_t raster_hash(std::span<const std::uint16_t> pixels) {
@@ -379,6 +378,12 @@ Result<void, Error> validate_georef(const GeoRef& g, std::uint32_t width, std::u
         return bad("a bounding box across the antimeridian must not touch +-180 degrees");
     }
     return R::ok();
+}
+
+bool valid_provenance_text(const std::string& text) noexcept {
+    return text.size() <= kMaxProvStringLength && std::none_of(text.begin(), text.end(), [](char c) {
+               return static_cast<unsigned char>(c) < 0x20U;
+           });
 }
 
 Result<void, Error> validate_provenance(const Provenance& p) {

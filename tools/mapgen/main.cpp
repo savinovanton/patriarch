@@ -8,13 +8,21 @@
 //   mapgen --import stage1dir outdir [--provinces 400 --seed 1 --threads 0 --zstd-level 3]
 //          [--preview map.png]                     (stage-1 geodata -> PMD2 set, Geo-3)
 //          [--zones zones.json]                    (provinces from the zones of 1703, Geo-7)
-//          [--physical-fixes physical_fixes.json]  (geography of 1703: reservoirs, seas, canals; Geo-6)
+//          [--physical-fixes FIXES]                (geography of 1703: reservoirs, seas, canals; Geo-6;
+//                                                   FIXES = physical_fixes.json or a corrections.pmd)
+//   mapgen --pack-fixes physical_fixes.json corrections.pmd   (the fixes as a PMD2 container of kind 3,
+//   Geo-16;
+//                                                   reads it back and checks it gives the same set)
 //   mapgen --vegetation physical.pmd [--seed N]    (add or replace procedural vegetation densities
 //                                                   in a PMD2 set, e.g. one written before E5-A7)
 //
 // --vegetation-shift N (0..3, default 1) sets the cell of the vegetation rasters (E5-A7);
 // --vegetation-preview FILE.png draws them (conifer dark green, birch light green, farmland ochre,
 // bog blue-grey) for any loaded or written map that has them.
+//
+// `mapgen --info FILE --provenance-json OUT.json` (OUT "-" = stdout) writes only the provenance of the
+// file (any PMD2 kind, corrections container included) as JSON, after a strict check of every checksum;
+// tools/geo/provenance.py checks it against the data-source manifest (Geo-16).
 //
 // --preview-crop X0 Y0 X1 Y1 limits --preview to that pixel rectangle of the map (x1, y1 exclusive),
 // drawn at full resolution up to 2048 px wide: a close view of one region (Geo-19 snapshots).
@@ -38,6 +46,7 @@
 #include "pat/mapdata/map_validate.hpp"
 #include "pat/mapdata/nature_layer.hpp"
 #include "pat/mapdata/physical_fixes.hpp"
+#include "pat/mapdata/provenance_json.hpp"
 #include "pat/mapdata/rivers.hpp"
 #include "pat/mapdata/vegetation.hpp"
 
@@ -71,6 +80,9 @@ struct Options {
     std::uint8_t vegetation_shift = kDefaultVegetationShift;
     std::string zones;
     std::string physical_fixes;
+    std::string pack_in;
+    std::string pack_out;
+    std::string provenance_json;
     int zstd_level = 3;
     std::string preview;
     std::uint32_t crop[4] = {0, 0, 0, 0};  // --preview-crop x0 y0 x1 y1; x1 == 0: the whole map
@@ -126,6 +138,15 @@ bool parse(int argc, char** argv, Options& o) {
             o.zones = v;
         } else if (a == "--physical-fixes" && (v = next()) != nullptr) {
             o.physical_fixes = v;
+        } else if (a == "--pack-fixes" && (v = next()) != nullptr) {
+            o.pack_in = v;
+            const char* file = next();
+            if (file == nullptr) {
+                return false;
+            }
+            o.pack_out = file;
+        } else if (a == "--provenance-json" && (v = next()) != nullptr) {
+            o.provenance_json = v;
         } else if (a == "--zstd-level" && (v = next()) != nullptr) {
             std::uint32_t level = 0;
             if (!parse_number(v, level) || level < 1 || level > 22) {
@@ -182,13 +203,17 @@ bool parse(int argc, char** argv, Options& o) {
     const bool migrating = !o.migrate_in.empty();
     const bool importing = !o.import_in.empty();
     const bool vegetating = !o.vegetation.empty();
+    const bool packing = !o.pack_in.empty();
     if (static_cast<int>(generating) + static_cast<int>(inspecting) + static_cast<int>(migrating) +
-            static_cast<int>(importing) + static_cast<int>(vegetating) !=
+            static_cast<int>(importing) + static_cast<int>(vegetating) + static_cast<int>(packing) !=
         1) {
         return false;  // exactly one mode
     }
+    if (!o.provenance_json.empty() && !inspecting) {
+        return false;  // the provenance is read from a file named by --info
+    }
     if (!o.export_graph.empty() &&
-        (migrating || importing || vegetating || o.metres_per_px == 0 || o.graph_id.empty())) {
+        (migrating || importing || vegetating || packing || o.metres_per_px == 0 || o.graph_id.empty())) {
         return false;  // the graph needs a map and a scale
     }
     if ((!o.zones.empty() || !o.physical_fixes.empty()) && !importing) {
@@ -203,7 +228,8 @@ void usage() {
         stderr,
         "usage: mapgen --out FILE [--width N --height N --seed N --provinces N --threads N]\n"
         "              [--preview FILE.png] [--no-validate]\n"
-        "       mapgen --info FILE [--preview FILE.png]\n"
+        "       mapgen --info FILE [--preview FILE.png | --provenance-json OUT.json]\n"
+        "       mapgen --pack-fixes physical_fixes.json corrections.pmd\n"
         "       (with --preview) [--preview-crop X0 Y0 X1 Y1]\n"
         "       (--out / --info) --export-graph GRAPH.pd --metres-per-px N [--graph-id ID]\n"
         "       mapgen --migrate IN.pmd OUTDIR\n"
@@ -511,6 +537,62 @@ bool is_pmd1_file(const std::string& path) {
     return got == 4 && magic[0] == 'P' && magic[1] == 'M' && magic[2] == 'D' && magic[3] == '1';
 }
 
+/// physical_fixes.json (+ raster) -> corrections container of kind 3 (Geo-16), read back and compared.
+int pack_fixes(const Options& opt) {
+    auto read = read_physical_fixes(opt.pack_in);
+    if (!read) {
+        std::fprintf(stderr, "error: %s\n", read.error().message.c_str());
+        return 1;
+    }
+    PhysicalFixSet set = std::move(read).value();
+    Pmd2WriterOptions writer;
+    writer.zstd_level = opt.zstd_level;
+    writer.threads = opt.gen.threads;
+    auto bytes = serialize_physical_fixes(set, writer);
+    if (!bytes) {
+        std::fprintf(stderr, "error: %s\n", bytes.error().message.c_str());
+        return 1;
+    }
+    auto written = pat::core::write_file_atomic(opt.pack_out, bytes.value());
+    if (!written) {
+        std::fprintf(stderr, "error: cannot write %s\n", opt.pack_out.c_str());
+        return 1;
+    }
+    auto back = read_physical_fixes_container(bytes.value());
+    set.raster_file.clear();  // a container names no raster file
+    if (!back || !(back.value() == set)) {
+        std::fprintf(stderr, "error: the container does not read back to the same set\n");
+        return 1;
+    }
+    std::printf("wrote %s: %zu fixes, %zu references, %.1f KB\n",
+                opt.pack_out.c_str(),
+                set.fixes.size(),
+                set.references.size(),
+                static_cast<double>(bytes.value().size()) / 1024.0);
+    return 0;
+}
+
+/// --info FILE --provenance-json OUT: only the provenance, after a strict check of the file.
+int provenance_output(const Options& opt) {
+    auto json = map_provenance_json(opt.info);
+    if (!json) {
+        std::fprintf(stderr, "error: %s\n", json.error().message.c_str());
+        return 1;
+    }
+    if (opt.provenance_json == "-") {
+        std::fputs(json.value().c_str(), stdout);
+        return 0;
+    }
+    const auto& text = json.value();
+    const std::span<const std::uint8_t> bytes(reinterpret_cast<const std::uint8_t*>(text.data()),
+                                              text.size());
+    if (!pat::core::write_file_atomic(opt.provenance_json, bytes)) {
+        std::fprintf(stderr, "error: cannot write %s\n", opt.provenance_json.c_str());
+        return 1;
+    }
+    return 0;
+}
+
 /// Stage-1 geodata -> PMD2 set (Geo-3): builds the layers, writes them, loads the set back with
 /// load_map and checks that it gives the same map.
 int import_geodata(const Options& opt) {
@@ -798,6 +880,12 @@ int main(int argc, char** argv) {
     }
     if (!opt.vegetation.empty()) {
         return add_vegetation(opt);
+    }
+    if (!opt.pack_in.empty()) {
+        return pack_fixes(opt);
+    }
+    if (!opt.provenance_json.empty()) {
+        return provenance_output(opt);
     }
 
     MapData map;

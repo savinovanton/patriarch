@@ -24,7 +24,7 @@ using core::Result;
 
 constexpr Pmd2ChunkId kPidx = pmd2_chunk_id('P', 'I', 'D', 'X');
 constexpr Pmd2ChunkId kPtbl = pmd2_chunk_id('P', 'T', 'B', 'L');
-constexpr Pmd2ChunkId kProv = pmd2_chunk_id('P', 'R', 'O', 'V');
+constexpr Pmd2ChunkId kProv = kProvChunk;
 
 /// Smallest possible encoded record (empty key, no neighbours): used to bound allocations.
 constexpr std::size_t kMinRecordBytes = 2 + 2 + 4 + 4 + 8 + 4 + 1 + 2;

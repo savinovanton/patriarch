@@ -8,6 +8,8 @@ layers (src/mapdata/physical_fixes.hpp):
     data/history/1703/physical_fixes.json (recipe)  +  cache/natural-earth-10m-physical/ne_10m_lakes.zip
       [+  cache/hydrolakes/HydroLAKES_polys_v10_shp.zip]  +  <work>/<proj>/stage1.json, water.u8
       ->  physical_fixes.py build  ->  <work>/<proj>/physical_fixes.json + physical_fixes.u8
+      ->  mapgen --pack-fixes physical_fixes.json corrections.pmd   (optional: the PMD2 container of kind 3,
+                                                                     ADR-0007 section 6; --physical-fixes takes either)
 
 Kinds of the recipe:
     drain       a reservoir of the 20th century: Natural Earth lake polygons (ne_lakes, by ne_id) and
@@ -20,7 +22,8 @@ Kinds of the recipe:
     drop_river  canals: the keys of the stage-1 river polylines to leave out
 
 Commands:
-    check                       validate the recipe (no network, no GDAL; CI runs it through the tests)
+    check                       validate the recipe and its links to the data-source manifest (no network,
+                                no GDAL; CI runs it through the tests)
     build --work DIR            rasterize the drains, place the flood points (needs GDAL)
 """
 
@@ -47,7 +50,7 @@ REPO_ROOT = geo_manifest.REPO_ROOT
 RECIPE_PATH = REPO_ROOT / "data" / "history" / "1703" / "physical_fixes.json"
 RECIPE_FORMAT = "patriarch-history-physical-recipe"
 FIXES_FORMAT = "patriarch-geo-physical-fixes"  # read by pat::mapdata::read_physical_fixes
-FORMAT_VERSION = 2  # 2: drained pixels may be land of stage 1 (HydroLAKES reservoirs, Geo-22)
+FORMAT_VERSION = 3  # 2: drained pixels may be land of stage 1 (Geo-22); 3: metadata, references, provenance (Geo-16)
 FIXES_FILE = "physical_fixes.json"
 RASTER_FILE = "physical_fixes.u8"
 LAKES_STEM = "ne_10m_lakes"
@@ -59,6 +62,7 @@ HYDROLAKES_SHP = f"HydroLAKES_polys_v10_shp/{HYDROLAKES_LAYER}.shp"  # inside th
 KINDS = ("drain", "flood", "drop_river")
 FIX_ID = re.compile(r"^[a-z0-9-]{1,32}$")
 RIVER_KEY = re.compile(r"^[a-z0-9-]{1,28}$")
+MANIFEST_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 MAX_DRAINS = 255  # u8 raster codes
 LOWER_MAX_M = 500
 LEVEL_RANGE_M = (stage1.HEIGHT_MIN_M, stage1.HEIGHT_MAX_M)
@@ -81,6 +85,11 @@ def check_recipe(data: object) -> list[str]:
     if not isinstance(sources, dict) or not sources or not all(isinstance(v, str) and v for v in sources.values()):
         errors.append("recipe: sources must map keys to non-empty descriptions")
         sources = {}
+    links = data.get("manifest_sources", {})
+    if not isinstance(links, dict) or not all(
+        k in sources and isinstance(v, str) and MANIFEST_ID.match(v) for k, v in links.items()
+    ):
+        errors.append("recipe: manifest_sources must map keys of sources to ids of the data-source manifest")
     fixes = data.get("fixes")
     if not isinstance(fixes, list) or not fixes:
         return errors + ["recipe: fixes must be a non-empty list"]
@@ -154,6 +163,31 @@ def check_recipe(data: object) -> list[str]:
     if drains > MAX_DRAINS:
         errors.append(f"recipe: at most {MAX_DRAINS} drain fixes (one raster code each)")
     return errors
+
+
+def check_manifest_links(recipe: Mapping, manifest: object) -> list[str]:
+    """Problems of the links from the recipe to the data-source manifest (offline): every linked id is a
+    source of the manifest that is not rejected."""
+    entries = manifest.get("sources", []) if isinstance(manifest, dict) else []
+    status = {e.get("id"): e.get("status") for e in entries if isinstance(e, dict)}
+    errors = []
+    for key, source_id in sorted(recipe.get("manifest_sources", {}).items()):
+        if source_id not in status:
+            errors.append(f"recipe: source '{key}' links to '{source_id}', which the manifest does not list")
+        elif status[source_id] == "rejected":
+            errors.append(f"recipe: source '{key}' links to '{source_id}', which the manifest rejects")
+    return errors
+
+
+def fix_manifest_sources(recipe: Mapping, fix: Mapping) -> list[str]:
+    """Manifest ids of the data sets a fix is built from: its recipe sources through manifest_sources,
+    without repeats, in order."""
+    links = recipe.get("manifest_sources", {})
+    out: list[str] = []
+    for ref in fix["sources"]:
+        if ref in links and links[ref] not in out:
+            out.append(links[ref])
+    return out
 
 
 def load_recipe(path: Path = RECIPE_PATH) -> dict:
@@ -236,7 +270,16 @@ def descriptor(
     codes = drain_codes(recipe)
     fixes = []
     for f in recipe["fixes"]:
-        item: dict[str, object] = {"id": f["id"], "kind": f["kind"]}
+        item: dict[str, object] = {
+            "id": f["id"],
+            "kind": f["kind"],
+            "name": f["name"],
+            "year": f["year"],
+            "confidence": f["confidence"],
+            "sources": fix_manifest_sources(recipe, f),
+            "refs": list(f["sources"]),
+            "note": f["note"],
+        }
         if f["kind"] == "drain":
             item.update(code=codes[f["id"]], lower_m=f["lower_m"])
             for field in ("ne_lakes", "hydrolakes"):
@@ -256,6 +299,7 @@ def descriptor(
         "height": canvas.height,
         "projection_id": spec_id,
         "date": recipe.get("date"),
+        "references": [{"key": k, "text": v} for k, v in recipe["sources"].items()],
         "raster": {"path": RASTER_FILE, "type": "uint8", "sha256": raster_sha},
         "fixes": fixes,
         "provenance": provenance,
@@ -336,12 +380,26 @@ def build(args: argparse.Namespace) -> int:
         if px is None or water[px[1] * canvas.width + px[0]] == stage1.WATER_LAND:
             raise FixesError(f"flood '{f['id']}': {f['at']} is not on water of this projection")
         pixels[f["id"]] = px
+    recipe_name = RECIPE_PATH.relative_to(REPO_ROOT).as_posix() if Path(args.recipe).resolve() == RECIPE_PATH else "custom"
+    used = [
+        (ne.id, ne.version, [(p, sha) for p, sha, _ in ne.files if p.rsplit("/", 1)[-1].startswith(LAKES_STEM)])
+    ]
+    if hl is not None:
+        used.append((hl.id, hl.version, [(p, sha) for p, sha, _ in hl.files]))
     provenance = {
-        "recipe": RECIPE_PATH.relative_to(REPO_ROOT).as_posix() if Path(args.recipe).resolve() == RECIPE_PATH else "custom",
-        "recipe_sha256": fetch.sha256_file(Path(args.recipe))[0],
-        "source": stage1.NE_SOURCE,
-        "files": [{"path": p, "sha256": sha} for p, sha, _ in ne.files if p.rsplit("/", 1)[-1].startswith(LAKES_STEM)],
-        "hydrolakes_files": [{"path": p, "sha256": sha} for p, sha, _ in hl.files] if hl else [],
+        "manifest_version": manifest.get("manifest_version"),
+        "sources": [
+            {"id": sid, "version": version, "files": [{"path": p, "sha256": sha} for p, sha in files]}
+            for sid, version, files in used
+        ],
+        "steps": [
+            {
+                "id": "history:physical-recipe-v1",
+                "params_hash": stage1.params_hash(
+                    {"recipe": recipe_name, "recipe_sha256": fetch.sha256_file(Path(args.recipe))[0]}
+                ),
+            }
+        ],
         "tools": tools.versions(),
     }
     desc = descriptor(recipe, spec.id, canvas, fetch.sha256_file(raster)[0], pixels, provenance)  # type: ignore[arg-type]
@@ -365,6 +423,9 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"error: cannot read {args.recipe}: {exc}")
         return 1
     errors = check_recipe(data)
+    if not errors:
+        manifest, manifest_errors = geo_manifest.load_manifest(Path(args.manifest))
+        errors = manifest_errors or check_manifest_links(data, manifest)
     for e in errors:
         print("error: " + e)
     if not errors:
@@ -376,7 +437,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--recipe", default=str(RECIPE_PATH))
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("check", help="validate the recipe")
+    c = sub.add_parser("check", help="validate the recipe and its links to the manifest")
+    c.add_argument("--manifest", default=str(geo_manifest.DEFAULT_MANIFEST))
     b = sub.add_parser("build", help="rasterize the drains and place the flood points")
     b.add_argument("--work", required=True, help="stage-1 output directory of one projection")
     b.add_argument("--cache", default=None)

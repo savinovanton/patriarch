@@ -26,6 +26,8 @@ inline constexpr std::uint16_t kMaterialSetVersion = 1;
 inline constexpr std::size_t kMaxWaterKeyLength = 28;  ///< WTBL entry stays within 40 bytes.
 inline constexpr std::size_t kMaxProjTextLength = 4096;
 inline constexpr std::size_t kMaxProvStringLength = 1024;
+/// Chunk id of the provenance blob (ADR-0007 section 3.6); the same in every PMD2 kind.
+inline constexpr Pmd2ChunkId kProvChunk = pmd2_chunk_id('P', 'R', 'O', 'V');
 
 /// Error codes of the physical layer (container errors are 100..118, PMD1 uses 20..45).
 namespace physical_error {
@@ -171,6 +173,10 @@ validate_georef(const GeoRef& georef, std::uint32_t width, std::uint32_t height)
 
 /// PROV alone (strings, counts, version); shared with the province container.
 [[nodiscard]] core::Result<void, core::Error> validate_provenance(const Provenance& provenance);
+
+/// A PROV string: at most kMaxProvStringLength bytes of UTF-8 without control characters. The text
+/// fields of the corrections container (names, notes) follow the same rule.
+[[nodiscard]] bool valid_provenance_text(const std::string& text) noexcept;
 
 /// Coast key (ADR-0007 section 1.1): FNV-1a64(width, height, raw_hash(GEOR), raw_hash(WBOD)).
 /// Province layers bind to it; it ignores heights, materials, rivers and provenance.

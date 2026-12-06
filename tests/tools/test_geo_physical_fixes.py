@@ -21,6 +21,7 @@ def recipe_dict():
         "format_version": 1,
         "date": "1703-01-01",
         "sources": {"ne-lakes": "Natural Earth lakes", "atlas": "an atlas"},
+        "manifest_sources": {"ne-lakes": "natural-earth-10m-physical"},
         "fixes": [
             {"id": "rybinsk", "kind": "drain", "ne_lakes": [11, 12], "name": "Рыбинское", "year": 1941,
              "lower_m": 6, "confidence": "documented", "sources": ["ne-lakes"], "note": "25,4 км³ / 4580 км²"},
@@ -101,7 +102,12 @@ class RecipeTest(unittest.TestCase):
         self.assertEqual(d["format"], "patriarch-geo-physical-fixes")
         self.assertEqual(d["raster"], {"path": "physical_fixes.u8", "type": "uint8", "sha256": "ab" * 32})
         self.assertEqual(d["fixes"][0]["code"], 1)
-        self.assertEqual(d["format_version"], 2)
+        self.assertEqual(d["format_version"], 3)
+        self.assertEqual(d["fixes"][1]["sources"], ["natural-earth-10m-physical"])  # atlas is no manifest source
+        self.assertEqual(d["fixes"][1]["refs"], ["ne-lakes", "atlas"])
+        self.assertEqual(d["fixes"][0]["confidence"], "documented")
+        self.assertEqual(d["fixes"][0]["note"], "25,4 км³ / 4580 км²")
+        self.assertEqual(d["references"][1], {"key": "atlas", "text": "an atlas"})
         self.assertEqual(d["fixes"][0]["lower_m"], 6)
         self.assertEqual(d["fixes"][1]["hydrolakes"], [1167])
         self.assertNotIn("ne_lakes", d["fixes"][2])
@@ -111,6 +117,26 @@ class RecipeTest(unittest.TestCase):
 
     def test_check_command(self):
         self.assertEqual(fixes.main(["check"]), 0)
+
+    def test_links_to_the_manifest(self):
+        manifest = json.loads(fixes.geo_manifest.DEFAULT_MANIFEST.read_text(encoding="utf-8"))
+        repo = json.loads(fixes.RECIPE_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(fixes.check_manifest_links(repo, manifest), [])
+        self.assertTrue(repo["manifest_sources"])
+        # every fix of the repository recipe that drains a lake is built from a manifest data set
+        for f in repo["fixes"]:
+            if f["kind"] == "drain":
+                self.assertTrue(fixes.fix_manifest_sources(repo, f), f["id"])
+        bad = copy.deepcopy(repo)
+        bad["manifest_sources"]["ne-lakes"] = "no-such-source"
+        self.assertEqual(len(fixes.check_manifest_links(bad, manifest)), 1)
+        rejected = {"sources": [{"id": "natural-earth-10m-physical", "status": "rejected"}]}
+        self.assertEqual(len(fixes.check_manifest_links(recipe_dict(), rejected)), 1)
+
+    def test_bad_manifest_sources(self):
+        r = recipe_dict()
+        r["manifest_sources"] = {"unknown-key": "natural-earth-10m-physical"}
+        self.assertTrue(any("manifest_sources" in e for e in fixes.check_recipe(r)))
 
 
 if __name__ == "__main__":
