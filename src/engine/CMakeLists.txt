@@ -9,6 +9,7 @@ add_library(patriarch_engine STATIC
     include/pat/engine/forest.hpp
     include/pat/engine/model_mesh.hpp
     include/pat/engine/settlements.hpp
+    include/pat/engine/smoke_mist.hpp
     include/pat/engine/frame_clock.hpp
     include/pat/engine/label_layout.hpp
     include/pat/engine/map_labels.hpp
@@ -28,6 +29,7 @@ add_library(patriarch_engine STATIC
     forest.cpp
     model_mesh.cpp
     settlements.cpp
+    smoke_mist.cpp
     frame_clock.cpp
     label_layout.cpp
     map_labels.cpp

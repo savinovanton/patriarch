@@ -664,6 +664,49 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     CHECK(differing_pixels(far_plain, far_forest) > 1000);
 }
 
+TEST_CASE("Map view: smoke over the izbas, nothing when off, the same in every frame") {
+    MapFixture fx;
+    pat::content::SettlementInputs inputs;
+    inputs.capital = "p0001";
+    const std::vector<pat::mapdata::SettlementSite> sites =
+        pat::content::build_settlement_sites(fx.map, inputs);
+    REQUIRE_FALSE(sites.empty());
+    pat::engine::MapViewDesc desc;
+    desc.settlements = sites;
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    std::unique_ptr<pat::engine::IMapView> towns = std::move(created).value();
+    towns->set_mode(pat::engine::MapMode::Terrain);
+    CHECK(pat::engine::winter_style_1703().smoke > 0.0f);
+    CHECK(pat::engine::winter_style_1703().mist > 0.0f);
+    CHECK(pat::engine::MapStyle{}.smoke == 0.0f);
+    CHECK(pat::engine::MapStyle{}.mist == 0.0f);
+
+    const auto render = [&fx, &towns](float smoke, float mist, float time) {
+        pat::engine::MapFrame f = fx.frame();
+        f.style = pat::engine::seasonal_style(1.0f, 0.0f);
+        f.style.forest = 0.0f;
+        f.style.farmland = 0.0f;
+        f.style.smoke = smoke;
+        f.style.mist = mist;
+        f.time_s = time;
+        f.light.sun_elevation_deg = 8.0f;
+        REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
+        towns->draw(f);
+        auto px = fx.renderer->capture();
+        fx.renderer->end_frame();
+        return px;
+    };
+    fx.camera.set_focus(sites[0].x, sites[0].y);
+    fx.camera.set_distance(14.0f);
+    const auto none = render(0.0f, 0.0f, 3.0f);
+    const auto smoke = render(1.0f, 0.0f, 3.0f);
+    CHECK(differing_pixels(none, smoke) > 20);
+    CHECK(differing_pixels(smoke, render(1.0f, 0.0f, 3.0f)) == 0);  // by site and time only
+    CHECK(differing_pixels(smoke, render(1.0f, 0.0f, 4.7f)) > 0);   // and it moves
+    CHECK(differing_pixels(none, render(0.0f, 0.0f, 3.0f)) == 0);   // off: nothing is drawn
+}
+
 TEST_CASE("Map view: settlements - buildings near the camera, markers far away, nothing when off") {
     MapFixture fx;
     pat::content::SettlementInputs inputs;
@@ -689,6 +732,8 @@ TEST_CASE("Map view: settlements - buildings near the camera, markers far away, 
         f.style.forest = 0.0f;
         f.style.farmland = 0.0f;
         f.style.settlements = strength;
+        f.style.smoke = 0.0f;  // the puffs of A12 have a test of their own
+        f.style.mist = 0.0f;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(f);
         auto px = fx.renderer->capture();

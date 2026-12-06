@@ -149,6 +149,12 @@ struct MapStyle {
     /// Settlements (E5-A11), 0 = none .. 1 = full: izbas, churches, mills, kremlins and ostrog walls as
     /// procedural models near the camera, a marker of each town further away. Needs MapViewDesc::settlements.
     float settlements = 0.0f;
+    /// Chimney smoke (E5-A12), 0 = none .. 1 = full: soft puffs from the izbas near the camera, more of them
+    /// and bolder in winter, drifting with the wind. Needs settlements.
+    float smoke = 0.0f;
+    /// Mist and steam over rivers and lakes (E5-A12), 0 = none .. 1 = full: flat soft patches near the
+    /// camera, strongest with the sun low (morning, evening), by the season. Needs rivers or a lake.
+    float mist = 0.0f;
 };
 
 /// The reference look of the new design (winter terrain concept of board 01): everything on.
@@ -163,6 +169,8 @@ struct MapStyle {
     style.rivers = 1.0f;
     style.forest = 1.0f;
     style.settlements = 1.0f;
+    style.smoke = 1.0f;
+    style.mist = 1.0f;
     return style;
 }
 
