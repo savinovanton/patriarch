@@ -1,0 +1,718 @@
+#include "pat/engine/settlements.hpp"
+
+#include "pat/core/rng.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace pat::engine {
+
+namespace {
+
+constexpr float kPi = 3.14159265f;
+
+float m(BuildingMaterial material) {
+    return static_cast<float>(material);
+}
+
+std::size_t mesh_index(BuildingKind kind, std::size_t lod) {
+    return static_cast<std::size_t>(kind) * kBuildingLodCount + lod;
+}
+
+/// A cross on top of a dome: a post from z0 to z1 and a bar.
+void cross(ModelMeshBuilder& b, float z0, float z1, float half, Vec3 c = {}) {
+    b.box({c.x - half, c.y - half, z0}, {c.x + half, c.y + half, z1}, m(BuildingMaterial::Gold), 1.0f);
+    const float zb = z0 + 0.6f * (z1 - z0);
+    b.box({c.x - half * 0.8f, c.y - half * 4.0f, zb},
+          {c.x + half * 0.8f, c.y + half * 4.0f, zb + half * 2.0f},
+          m(BuildingMaterial::Gold),
+          1.0f);
+}
+
+/// An onion dome on a drum: the bulge `r` at `z` above the drum top `z0`, the tip at `z1`.
+void onion(ModelMeshBuilder& b, int sides, float z0, float r, float z1, BuildingMaterial part, Vec3 c = {}) {
+    const float h = z1 - z0;
+    const std::pair<float, float> rings[] = {
+        {z0 + 0.22f * h, r * 0.95f}, {z0 + 0.48f * h, r * 0.78f}, {z0 + 0.72f * h, r * 0.36f}};
+    b.blob(sides, z0, rings, z1, 0.0f, m(part), c);
+}
+
+/// A sail of a windmill: a flat blade in the plane y = `y` from radius r0 to r1 around the hub at angle `a`.
+void blade(ModelMeshBuilder& b, Vec3 hub, float a, float r0, float r1, float half_width) {
+    const Vec3 dir{std::cos(a), 0.0f, std::sin(a)};
+    const Vec3 side{-std::sin(a) * half_width, 0.0f, std::cos(a) * half_width};
+    const auto at = [&](float r, float s) {
+        return Vec3{hub.x + dir.x * r + side.x * s, hub.y, hub.z + dir.z * r + side.z * s};
+    };
+    b.quad(at(r0, -1.0f),
+           at(r1, -1.0f),
+           at(r1, 1.0f),
+           at(r0, 1.0f),
+           {hub.x, hub.y - 1.0f, hub.z},
+           m(BuildingMaterial::Canvas),
+           0.95f);
+}
+
+void izba(SettlementMeshes& out) {
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.5f, -0.36f, -0.3f}, {0.5f, 0.36f, 0.5f}, m(BuildingMaterial::Log), 0.7f);
+        b.gable_roof(
+            -0.5f, 0.5f, 0.36f, 0.5f, 0.9f, 0.08f, m(BuildingMaterial::Roof), m(BuildingMaterial::Log));
+        b.box({0.15f, -0.07f, 0.55f}, {0.27f, 0.07f, 1.0f}, m(BuildingMaterial::Brick), 0.9f);
+        out.meshes[mesh_index(BuildingKind::Izba, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.5f, -0.36f, -0.3f}, {0.5f, 0.36f, 0.5f}, m(BuildingMaterial::Log), 0.7f);
+        b.gable_roof(
+            -0.5f, 0.5f, 0.36f, 0.5f, 0.9f, 0.0f, m(BuildingMaterial::Roof), m(BuildingMaterial::Log));
+        out.meshes[mesh_index(BuildingKind::Izba, 1)] = b.finish();
+    }
+}
+
+void tent_church(SettlementMeshes& out) {
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.6f, -0.6f, -0.3f}, {0.6f, 0.6f, 1.0f}, m(BuildingMaterial::Log), 0.7f);
+        b.prism(8, 0.58f, 1.0f, 1.8f, kPi / 8.0f, m(BuildingMaterial::Log));
+        b.pyramid(8, 0.66f, 1.8f, 3.0f, kPi / 8.0f, m(BuildingMaterial::Roof));
+        b.prism(8, 0.1f, 2.95f, 3.15f, 0.0f, m(BuildingMaterial::Roof));
+        onion(b, 8, 3.12f, 0.17f, 3.55f, BuildingMaterial::Dome);
+        cross(b, 3.5f, 3.75f, 0.015f);
+        b.box({-1.6f, -0.45f, -0.3f}, {-0.6f, 0.45f, 0.75f}, m(BuildingMaterial::Log), 0.7f);
+        b.gable_roof(
+            -1.6f, -0.6f, 0.45f, 0.75f, 1.15f, 0.06f, m(BuildingMaterial::Roof), m(BuildingMaterial::Log));
+        b.box({0.6f, -0.35f, -0.3f}, {1.05f, 0.35f, 0.85f}, m(BuildingMaterial::Log), 0.7f);
+        b.gable_roof(
+            0.6f, 1.05f, 0.35f, 0.85f, 1.15f, 0.05f, m(BuildingMaterial::Roof), m(BuildingMaterial::Log));
+        out.meshes[mesh_index(BuildingKind::TentChurch, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.6f, -0.6f, -0.3f}, {0.6f, 0.6f, 1.2f}, m(BuildingMaterial::Log), 0.7f);
+        b.pyramid(4, 0.85f, 1.2f, 3.3f, kPi / 4.0f, m(BuildingMaterial::Roof));
+        b.box({-1.5f, -0.45f, -0.3f}, {-0.6f, 0.45f, 0.9f}, m(BuildingMaterial::Log), 0.7f);
+        out.meshes[mesh_index(BuildingKind::TentChurch, 1)] = b.finish();
+    }
+}
+
+void church(SettlementMeshes& out) {
+    const Vec3 belfry{-2.0f, 0.0f, 0.0f};
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.9f, -0.7f, -0.3f}, {0.7f, 0.7f, 1.3f}, m(BuildingMaterial::Whitewash), 0.75f);
+        b.gable_roof(-0.9f,
+                     0.7f,
+                     0.7f,
+                     1.3f,
+                     1.65f,
+                     0.06f,
+                     m(BuildingMaterial::GreenRoof),
+                     m(BuildingMaterial::Whitewash));
+        b.prism(8, 0.32f, 1.45f, 2.2f, 0.0f, m(BuildingMaterial::Whitewash));
+        onion(b, 10, 2.15f, 0.42f, 3.05f, BuildingMaterial::Dome);
+        cross(b, 3.0f, 3.3f, 0.02f);
+        b.box({-1.7f, -0.5f, -0.3f}, {-0.9f, 0.5f, 0.9f}, m(BuildingMaterial::Whitewash), 0.75f);
+        b.gable_roof(-1.7f,
+                     -0.9f,
+                     0.5f,
+                     0.9f,
+                     1.2f,
+                     0.05f,
+                     m(BuildingMaterial::GreenRoof),
+                     m(BuildingMaterial::Whitewash));
+        b.prism(4, 0.34f, -0.3f, 2.0f, kPi / 4.0f, m(BuildingMaterial::Whitewash), belfry);
+        b.pyramid(8, 0.3f, 2.0f, 2.7f, 0.0f, m(BuildingMaterial::GreenRoof), belfry);
+        out.meshes[mesh_index(BuildingKind::Church, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-1.7f, -0.6f, -0.3f}, {0.7f, 0.6f, 1.3f}, m(BuildingMaterial::Whitewash), 0.75f);
+        b.prism(6, 0.32f, 1.3f, 2.2f, 0.0f, m(BuildingMaterial::Whitewash));
+        b.pyramid(6, 0.42f, 2.2f, 3.0f, 0.0f, m(BuildingMaterial::Dome));
+        out.meshes[mesh_index(BuildingKind::Church, 1)] = b.finish();
+    }
+}
+
+void cathedral(SettlementMeshes& out) {
+    constexpr float kCorner = 0.7f;
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-1.2f, -1.2f, -0.3f}, {1.2f, 1.2f, 1.9f}, m(BuildingMaterial::Whitewash), 0.75f);
+        b.box({1.2f, -0.6f, -0.3f}, {1.6f, 0.6f, 1.4f}, m(BuildingMaterial::Whitewash), 0.75f);
+        b.pyramid(4, 1.75f, 1.9f, 2.3f, kPi / 4.0f, m(BuildingMaterial::GreenRoof));
+        b.prism(8, 0.42f, 2.0f, 3.0f, 0.0f, m(BuildingMaterial::Whitewash));
+        onion(b, 10, 2.95f, 0.55f, 4.05f, BuildingMaterial::Gold);
+        cross(b, 4.0f, 4.35f, 0.025f);
+        for (const float sx : {-kCorner, kCorner}) {
+            for (const float sy : {-kCorner, kCorner}) {
+                const Vec3 c{sx, sy, 0.0f};
+                b.prism(8, 0.26f, 2.0f, 2.7f, 0.0f, m(BuildingMaterial::Whitewash), c);
+                onion(b, 8, 2.65f, 0.34f, 3.35f, BuildingMaterial::Dome, c);
+            }
+        }
+        out.meshes[mesh_index(BuildingKind::Cathedral, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-1.2f, -1.2f, -0.3f}, {1.2f, 1.2f, 1.9f}, m(BuildingMaterial::Whitewash), 0.75f);
+        b.pyramid(4, 1.75f, 1.9f, 2.3f, kPi / 4.0f, m(BuildingMaterial::GreenRoof));
+        b.prism(6, 0.42f, 2.0f, 3.0f, 0.0f, m(BuildingMaterial::Whitewash));
+        b.pyramid(6, 0.55f, 3.0f, 4.0f, 0.0f, m(BuildingMaterial::Gold));
+        out.meshes[mesh_index(BuildingKind::Cathedral, 1)] = b.finish();
+    }
+}
+
+void bell_tower(SettlementMeshes& out) {
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.prism(8, 0.65f, -0.3f, 1.6f, kPi / 8.0f, m(BuildingMaterial::Whitewash));
+        b.prism(8, 0.55f, 1.6f, 3.0f, kPi / 8.0f, m(BuildingMaterial::Whitewash));
+        b.prism(8, 0.45f, 3.0f, 4.2f, kPi / 8.0f, m(BuildingMaterial::Whitewash));
+        b.prism(8, 0.3f, 4.2f, 4.9f, kPi / 8.0f, m(BuildingMaterial::Whitewash));
+        onion(b, 10, 4.85f, 0.4f, 5.8f, BuildingMaterial::Gold);
+        cross(b, 5.75f, 6.1f, 0.025f);
+        out.meshes[mesh_index(BuildingKind::BellTower, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.prism(6, 0.6f, -0.3f, 4.9f, 0.0f, m(BuildingMaterial::Whitewash));
+        b.pyramid(6, 0.4f, 4.9f, 5.8f, 0.0f, m(BuildingMaterial::Gold));
+        out.meshes[mesh_index(BuildingKind::BellTower, 1)] = b.finish();
+    }
+}
+
+void windmill(SettlementMeshes& out) {
+    const Vec3 hub{0.0f, 0.29f, 1.0f};
+    constexpr float kTurn = 0.35f;
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.pyramid(4, 0.5f, -0.3f, 0.55f, kPi / 4.0f, m(BuildingMaterial::Log));
+        b.box({-0.3f, -0.25f, 0.45f}, {0.3f, 0.25f, 1.15f}, m(BuildingMaterial::Log), 0.8f);
+        b.gable_roof(
+            -0.3f, 0.3f, 0.25f, 1.15f, 1.4f, 0.04f, m(BuildingMaterial::Roof), m(BuildingMaterial::Log));
+        for (int k = 0; k < 4; ++k) {
+            blade(b, hub, kTurn + static_cast<float>(k) * 0.5f * kPi, 0.08f, 0.85f, 0.07f);
+        }
+        out.meshes[mesh_index(BuildingKind::Windmill, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.3f, -0.25f, -0.3f}, {0.3f, 0.25f, 1.25f}, m(BuildingMaterial::Log), 0.8f);
+        blade(b, hub, kTurn, -0.85f, 0.85f, 0.07f);
+        blade(b, hub, kTurn + 0.5f * kPi, -0.85f, 0.85f, 0.07f);
+        out.meshes[mesh_index(BuildingKind::Windmill, 1)] = b.finish();
+    }
+}
+
+void walls(SettlementMeshes& out) {
+    {  // Brick wall: the swallowtail merlons of the Moscow Kremlin, reduced to blocks on both edges.
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.5f, -0.17f, -0.6f}, {0.5f, 0.17f, 0.7f}, m(BuildingMaterial::Brick), 0.7f);
+        for (const float x : {-0.33f, 0.0f, 0.33f}) {
+            b.box({x - 0.07f, -0.17f, 0.7f}, {x + 0.07f, -0.08f, 0.85f}, m(BuildingMaterial::Brick), 0.95f);
+            b.box({x - 0.07f, 0.08f, 0.7f}, {x + 0.07f, 0.17f, 0.85f}, m(BuildingMaterial::Brick), 0.95f);
+        }
+        out.meshes[mesh_index(BuildingKind::StoneWall, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.5f, -0.17f, -0.6f}, {0.5f, 0.17f, 0.78f}, m(BuildingMaterial::Brick), 0.7f);
+        out.meshes[mesh_index(BuildingKind::StoneWall, 1)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.4f, -0.4f, -0.6f}, {0.4f, 0.4f, 1.3f}, m(BuildingMaterial::Brick), 0.7f);
+        b.box({-0.32f, -0.32f, 1.3f}, {0.32f, 0.32f, 1.75f}, m(BuildingMaterial::Brick), 0.9f);
+        b.pyramid(4, 0.5f, 1.75f, 2.55f, kPi / 4.0f, m(BuildingMaterial::GreenRoof));
+        b.pyramid(4, 0.06f, 2.5f, 2.7f, kPi / 4.0f, m(BuildingMaterial::Gold));
+        out.meshes[mesh_index(BuildingKind::StoneTower, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.4f, -0.4f, -0.6f}, {0.4f, 0.4f, 1.6f}, m(BuildingMaterial::Brick), 0.7f);
+        b.pyramid(4, 0.55f, 1.6f, 2.55f, kPi / 4.0f, m(BuildingMaterial::GreenRoof));
+        out.meshes[mesh_index(BuildingKind::StoneTower, 1)] = b.finish();
+    }
+    {  // Palisade: logs side by side, sharpened at the top (a ridge along the wall).
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.5f, -0.1f, -0.6f}, {0.5f, 0.1f, 0.55f}, m(BuildingMaterial::Log), 0.7f);
+        b.gable_roof(
+            -0.5f, 0.5f, 0.1f, 0.55f, 0.68f, 0.0f, m(BuildingMaterial::Log), m(BuildingMaterial::Log));
+        out.meshes[mesh_index(BuildingKind::Palisade, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.5f, -0.1f, -0.6f}, {0.5f, 0.1f, 0.62f}, m(BuildingMaterial::Log), 0.7f);
+        out.meshes[mesh_index(BuildingKind::Palisade, 1)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.35f, -0.35f, -0.6f}, {0.35f, 0.35f, 1.1f}, m(BuildingMaterial::Log), 0.7f);
+        b.box({-0.43f, -0.43f, 1.1f}, {0.43f, 0.43f, 1.45f}, m(BuildingMaterial::Log), 0.85f);
+        b.pyramid(4, 0.65f, 1.45f, 2.2f, kPi / 4.0f, m(BuildingMaterial::Roof));
+        out.meshes[mesh_index(BuildingKind::WoodTower, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.38f, -0.38f, -0.6f}, {0.38f, 0.38f, 1.45f}, m(BuildingMaterial::Log), 0.7f);
+        b.pyramid(4, 0.6f, 1.45f, 2.2f, kPi / 4.0f, m(BuildingMaterial::Roof));
+        out.meshes[mesh_index(BuildingKind::WoodTower, 1)] = b.finish();
+    }
+}
+
+void marker(SettlementMeshes& out) {  // A church in ink with a gold dome, one unit high.
+    ModelMeshBuilder b(out.vertices, out.indices);
+    b.box({-0.22f, -0.22f, 0.0f}, {0.22f, 0.22f, 0.5f}, m(BuildingMaterial::Ink), 0.9f);
+    b.pyramid(4, 0.36f, 0.5f, 0.82f, kPi / 4.0f, m(BuildingMaterial::Ink));
+    const std::pair<float, float> dome[] = {{0.88f, 0.09f}};
+    b.blob(6, 0.8f, dome, 1.0f, 0.0f, m(BuildingMaterial::Gold));
+    out.meshes[kMarkerMesh] = b.finish();
+}
+
+// ---- layout
+
+float unit(core::Pcg32& rng) {
+    return static_cast<float>(rng.next_u32() >> 8U) * (1.0f / 16777216.0f);
+}
+
+float between(core::Pcg32& rng, float lo, float hi) {
+    return lo + (hi - lo) * unit(rng);
+}
+
+/// River points by cell, to keep the buildings out of the ribbons.
+class RiverIndex {
+public:
+    static constexpr float kCell = 8.0f;
+
+    explicit RiverIndex(std::span<const RiverVertex> rivers) : rivers_(rivers) {
+        cells_.reserve(rivers.size());
+        for (std::size_t i = 0; i < rivers.size(); ++i) {
+            cells_.emplace_back(key(rivers[i].x, rivers[i].y), static_cast<std::uint32_t>(i));
+        }
+        std::sort(cells_.begin(), cells_.end());
+    }
+
+    /// True when a disc of `radius` around (x, y) comes within the half width plus a margin of a river.
+    [[nodiscard]] bool near(float x, float y, float radius) const {
+        constexpr float kMargin = 0.5f;
+        const auto cx = static_cast<std::int64_t>(std::floor(x / kCell));
+        const auto cy = static_cast<std::int64_t>(std::floor(y / kCell));
+        for (std::int64_t dy = -1; dy <= 1; ++dy) {
+            for (std::int64_t dx = -1; dx <= 1; ++dx) {
+                const std::uint64_t k = pack(cx + dx, cy + dy);
+                auto it = std::lower_bound(
+                    cells_.begin(), cells_.end(), std::pair<std::uint64_t, std::uint32_t>{k, 0});
+                for (; it != cells_.end() && it->first == k; ++it) {
+                    const RiverVertex& v = rivers_[it->second];
+                    const float r = v.half_width + kMargin + radius;
+                    if ((v.x - x) * (v.x - x) + (v.y - y) * (v.y - y) < r * r) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+private:
+    static std::uint64_t pack(std::int64_t cx, std::int64_t cy) {
+        return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(cy)) << 32U) |
+               static_cast<std::uint32_t>(cx);
+    }
+    static std::uint64_t key(float x, float y) {
+        return pack(static_cast<std::int64_t>(std::floor(x / kCell)),
+                    static_cast<std::int64_t>(std::floor(y / kCell)));
+    }
+
+    std::span<const RiverVertex> rivers_;
+    std::vector<std::pair<std::uint64_t, std::uint32_t>> cells_;
+};
+
+class Planner {
+public:
+    Planner(const mapdata::MapData& map, std::span<const RiverVertex> rivers, SettlementLayout& out)
+        : map_(map), rivers_(rivers), out_(out) {}
+
+    /// Land of the map at (x, y) (and of `province` unless it is 0).
+    [[nodiscard]] bool land(float x, float y, std::uint16_t province = 0) const {
+        if (!(x >= 1.0f && y >= 1.0f && x < static_cast<float>(map_.width) - 1.0f &&
+              y < static_cast<float>(map_.height) - 1.0f)) {
+            return false;
+        }
+        const std::size_t i = map_.index(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y));
+        return map_.is_land(i) && (province == 0 || map_.provinces[i] == province);
+    }
+
+    /// A building can stand at (x, y) when its foot (a disc of `radius`) is on land and out of the rivers.
+    [[nodiscard]] bool free(float x, float y, float radius) const {
+        return land(x, y) && land(x + radius, y) && land(x - radius, y) && land(x, y + radius) &&
+               land(x, y - radius) && !rivers_.near(x, y, radius);
+    }
+
+    void begin(float x, float y, mapdata::SettlementRank rank) {
+        cx_ = x;
+        cy_ = y;
+        rank_ = rank;
+        first_ = out_.sites.size();
+        tallest_ = 0.0f;
+        extent_ = 2.0f;
+    }
+
+    /// Places a building at an offset (dx, dy) from the centre; false when it does not fit there.
+    bool put(BuildingKind kind, float dx, float dy, float turn, float size, float length, float seed) {
+        const float x = cx_ + dx;
+        const float y = cy_ + dy;
+        const float radius =
+            0.45f * size * (kind == BuildingKind::StoneWall || kind == BuildingKind::Palisade ? 0.4f : 1.0f);
+        if (!free(x, y, radius)) {
+            return false;
+        }
+        BuildingSite s;
+        s.x = x;
+        s.y = y;
+        s.turn = turn;
+        s.size = size;
+        s.length = length;
+        s.seed = seed;
+        s.kind = static_cast<float>(kind);
+        s.rank = static_cast<float>(rank_);
+        out_.sites.push_back(s);
+        ++out_.per_kind[static_cast<std::size_t>(kind)];
+        tallest_ = std::max(tallest_, kBuildingHeights[static_cast<std::size_t>(kind)] * size);
+        extent_ = std::max(extent_, std::sqrt(dx * dx + dy * dy) + size);
+        return true;
+    }
+
+    /// Closes the settlement: its marker (none for a hamlet) and the clearing of the forest.
+    void end(bool marker) {
+        if (out_.sites.size() == first_) {
+            return;  // nothing fitted
+        }
+        if (marker) {
+            BuildingSite s;
+            s.x = cx_;
+            s.y = cy_;
+            s.length = tallest_;
+            s.kind = kMarkerKind;
+            s.rank = static_cast<float>(rank_);
+            out_.sites.push_back(s);
+            ++out_.per_kind[kBuildingKindCount];
+        }
+        out_.clearings.push_back({cx_, cy_, extent_ + 1.0f});
+    }
+
+private:
+    const mapdata::MapData& map_;
+    RiverIndex rivers_;
+    SettlementLayout& out_;
+    float cx_ = 0.0f;
+    float cy_ = 0.0f;
+    mapdata::SettlementRank rank_ = mapdata::SettlementRank::Village;
+    std::size_t first_ = 0;
+    float tallest_ = 0.0f;
+    float extent_ = 0.0f;
+};
+
+/// Izbas along `streets` streets running out from the centre between radius r0 and r1, gable ends to the
+/// street, plus a few off the streets.
+void posad(Planner& p, core::Pcg32& rng, int streets, int houses, float r0, float r1, float house_size) {
+    const float base = between(rng, 0.0f, 2.0f * kPi);
+    int placed = 0;
+    for (float r = r0; r <= r1 && placed < houses; r += 1.3f) {
+        for (int s = 0; s < streets && placed < houses; ++s) {
+            const float a = base + 2.0f * kPi * static_cast<float>(s) / static_cast<float>(streets) +
+                            0.15f * (unit(rng) - 0.5f) + 0.04f * r;  // streets bend a little
+            for (const float side : {-0.75f, 0.75f}) {
+                if (placed >= houses || unit(rng) < 0.12f) {
+                    continue;  // a gap: a garden or a yard
+                }
+                const float along = r + 0.25f * (unit(rng) - 0.5f);
+                const float dx = std::cos(a) * along - std::sin(a) * side;
+                const float dy = std::sin(a) * along + std::cos(a) * side;
+                const float size = house_size * between(rng, 0.85f, 1.15f);
+                if (p.put(BuildingKind::Izba,
+                          dx,
+                          dy,
+                          a + 0.5f * kPi + 0.12f * (unit(rng) - 0.5f),
+                          size,
+                          between(rng, 1.0f, 1.3f),
+                          unit(rng))) {
+                    ++placed;
+                }
+            }
+        }
+    }
+    // Scattered houses between the streets.
+    for (int i = 0; i < houses / 5; ++i) {
+        const float a = between(rng, 0.0f, 2.0f * kPi);
+        const float r = between(rng, r0, r1);
+        (void)p.put(BuildingKind::Izba,
+                    std::cos(a) * r,
+                    std::sin(a) * r,
+                    between(rng, 0.0f, kPi),
+                    house_size * between(rng, 0.8f, 1.1f),
+                    between(rng, 1.0f, 1.3f),
+                    unit(rng));
+    }
+}
+
+/// A ring of walls with towers at its corners around the centre (radius r, `towers` corners).
+void walls_around(Planner& p,
+                  core::Pcg32& rng,
+                  float r,
+                  int towers,
+                  float jitter,
+                  BuildingKind wall,
+                  BuildingKind tower,
+                  float tower_size) {
+    const float base = between(rng, 0.0f, 2.0f * kPi);
+    std::vector<std::pair<float, float>> corners;
+    for (int i = 0; i < towers; ++i) {
+        const float a = base + 2.0f * kPi * static_cast<float>(i) / static_cast<float>(towers);
+        const float rr = r * (1.0f + jitter * (unit(rng) - 0.5f));
+        corners.emplace_back(std::cos(a) * rr, std::sin(a) * rr);
+    }
+    for (int i = 0; i < towers; ++i) {
+        const auto [x0, y0] = corners[static_cast<std::size_t>(i)];
+        const auto [x1, y1] = corners[static_cast<std::size_t>((i + 1) % towers)];
+        const float len = std::hypot(x1 - x0, y1 - y0);
+        const float turn = std::atan2(y1 - y0, x1 - x0);
+        const int pieces = std::max(1, static_cast<int>(std::ceil(len / 1.4f)));
+        const float piece = len / static_cast<float>(pieces);
+        for (int k = 0; k < pieces; ++k) {
+            const float t = (static_cast<float>(k) + 0.5f) / static_cast<float>(pieces);
+            (void)p.put(wall, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, turn, 1.0f, piece + 0.06f, unit(rng));
+        }
+        (void)p.put(tower, x0, y0, turn, tower_size, 1.0f, unit(rng));
+    }
+}
+
+/// A building at (r, a) from the centre.
+bool put_polar(Planner& p, core::Pcg32& rng, BuildingKind kind, float r, float a, float size) {
+    return p.put(
+        kind, std::cos(a) * r, std::sin(a) * r, between(rng, 0.0f, 2.0f * kPi), size, 1.0f, unit(rng));
+}
+
+/// Tries a few places in an annulus for a building.
+void put_somewhere(Planner& p, core::Pcg32& rng, BuildingKind kind, float r0, float r1, float size) {
+    for (int attempt = 0; attempt < 6; ++attempt) {
+        if (put_polar(p, rng, kind, between(rng, r0, r1), between(rng, 0.0f, 2.0f * kPi), size)) {
+            return;
+        }
+    }
+}
+
+void lay_out(Planner& p, core::Pcg32& rng, mapdata::SettlementRank rank) {
+    using mapdata::SettlementRank;
+    switch (rank) {
+        case SettlementRank::Capital: {
+            walls_around(p, rng, 3.6f, 8, 0.25f, BuildingKind::StoneWall, BuildingKind::StoneTower, 1.0f);
+            const float a = between(rng, 0.0f, 2.0f * kPi);
+            const auto inside = [&](BuildingKind kind, float r, float da, float size) {
+                (void)p.put(kind, std::cos(a + da) * r, std::sin(a + da) * r, a, size, 1.0f, unit(rng));
+            };
+            inside(BuildingKind::Cathedral, 0.4f, 0.0f, 1.0f);
+            inside(BuildingKind::BellTower, 1.9f, 1.4f, 1.0f);
+            inside(BuildingKind::Cathedral, 1.9f, -1.3f, 0.8f);
+            inside(BuildingKind::Church, 2.0f, 3.0f, 0.8f);
+            posad(p, rng, 10, 70, 4.8f, 12.0f, 1.0f);
+            for (int i = 0; i < 8; ++i) {
+                put_somewhere(p, rng, BuildingKind::Church, 5.0f, 11.5f, between(rng, 0.8f, 1.0f));
+            }
+            for (int i = 0; i < 4; ++i) {
+                put_somewhere(p, rng, BuildingKind::TentChurch, 6.0f, 12.0f, 0.85f);
+            }
+            walls_around(p, rng, 13.5f, 12, 0.12f, BuildingKind::Palisade, BuildingKind::WoodTower, 1.0f);
+            for (int i = 0; i < 4; ++i) {
+                put_somewhere(p, rng, BuildingKind::Windmill, 14.5f, 17.0f, 1.0f);
+            }
+            break;
+        }
+        case SettlementRank::Town: {
+            walls_around(p, rng, 2.2f, 6, 0.25f, BuildingKind::Palisade, BuildingKind::WoodTower, 0.9f);
+            (void)p.put(BuildingKind::Cathedral, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.75f, 1.0f, unit(rng));
+            put_somewhere(p, rng, BuildingKind::BellTower, 1.2f, 1.5f, 0.55f);
+            posad(p, rng, 6, 22, 3.1f, 6.8f, 1.0f);
+            put_somewhere(p, rng, BuildingKind::Church, 3.5f, 6.0f, 0.8f);
+            put_somewhere(p, rng, BuildingKind::TentChurch, 3.5f, 6.5f, 0.75f);
+            put_somewhere(p, rng, BuildingKind::Windmill, 7.2f, 8.8f, 1.0f);
+            put_somewhere(p, rng, BuildingKind::Windmill, 7.2f, 8.8f, 1.0f);
+            break;
+        }
+        case SettlementRank::Ostrog: {
+            walls_around(p, rng, 1.85f, 4, 0.0f, BuildingKind::Palisade, BuildingKind::WoodTower, 0.85f);
+            (void)p.put(BuildingKind::TentChurch, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.6f, 1.0f, unit(rng));
+            posad(p, rng, 3, 6, 2.8f, 4.8f, 0.95f);
+            break;
+        }
+        case SettlementRank::Sloboda: {
+            (void)p.put(BuildingKind::TentChurch, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.8f, 1.0f, unit(rng));
+            posad(p, rng, 3 + static_cast<int>(rng.bounded(2)), 11, 1.6f, 4.8f, 0.95f);
+            put_somewhere(p, rng, BuildingKind::Windmill, 5.0f, 6.0f, 0.95f);
+            break;
+        }
+        case SettlementRank::Village:
+        case SettlementRank::Count: {
+            posad(p, rng, 2, 4 + static_cast<int>(rng.bounded(4)), 0.6f, 2.8f, 0.9f);
+            if (unit(rng) < 0.3f) {
+                put_somewhere(p, rng, BuildingKind::Windmill, 3.0f, 3.8f, 0.9f);
+            }
+            if (unit(rng) < 0.15f) {
+                put_somewhere(p, rng, BuildingKind::TentChurch, 1.0f, 2.0f, 0.55f);
+            }
+            break;
+        }
+    }
+}
+
+/// Hamlets around a settlement of this rank, and how far out they lie.
+struct HamletPlan {
+    int count = 0;
+    float r0 = 0.0f;
+    float r1 = 0.0f;
+};
+
+HamletPlan hamlets_of(mapdata::SettlementRank rank) {
+    using mapdata::SettlementRank;
+    switch (rank) {
+        case SettlementRank::Capital:
+            return {10, 17.0f, 34.0f};
+        case SettlementRank::Town:
+            return {4, 9.0f, 24.0f};
+        case SettlementRank::Ostrog:
+            return {1, 7.0f, 16.0f};
+        case SettlementRank::Sloboda:
+            return {2, 8.0f, 20.0f};
+        default:
+            return {};
+    }
+}
+
+}  // namespace
+
+SettlementMeshes build_settlement_meshes() {
+    SettlementMeshes out;
+    izba(out);
+    tent_church(out);
+    church(out);
+    cathedral(out);
+    bell_tower(out);
+    windmill(out);
+    walls(out);
+    marker(out);
+    return out;
+}
+
+SettlementLayout layout_settlements(std::span<const mapdata::SettlementSite> settlements,
+                                    const mapdata::MapData& map,
+                                    std::span<const RiverVertex> rivers) {
+    SettlementLayout out;
+    if (map.width == 0 || map.height == 0 || map.heights.size() != map.pixel_count()) {
+        return out;
+    }
+    Planner planner(map, rivers, out);
+    // Centres taken so far: a hamlet keeps away from every settlement.
+    std::vector<std::pair<float, float>> centres;
+    centres.reserve(settlements.size() * 4);
+    for (const mapdata::SettlementSite& s : settlements) {
+        centres.emplace_back(s.x, s.y);
+    }
+    const auto clear_of_others = [&centres](float x, float y, float distance) {
+        return std::none_of(centres.begin(), centres.end(), [&](const std::pair<float, float>& c) {
+            return (c.first - x) * (c.first - x) + (c.second - y) * (c.second - y) < distance * distance;
+        });
+    };
+
+    for (const mapdata::SettlementSite& s : settlements) {
+        if (!planner.land(s.x, s.y)) {
+            continue;
+        }
+        ++out.settlements;
+        core::Pcg32 rng(s.seed, static_cast<std::uint64_t>(s.rank) + 1U);
+        planner.begin(s.x, s.y, s.rank);
+        lay_out(planner, rng, s.rank);
+        planner.end(s.rank != mapdata::SettlementRank::Village);
+
+        const HamletPlan plan = hamlets_of(s.rank);
+        for (int h = 0; h < plan.count; ++h) {
+            for (int attempt = 0; attempt < 8; ++attempt) {
+                const float a = between(rng, 0.0f, 2.0f * kPi);
+                const float r = between(rng, plan.r0, plan.r1);
+                const float x = s.x + std::cos(a) * r;
+                const float y = s.y + std::sin(a) * r;
+                if (!planner.land(x, y, s.province) || !clear_of_others(x, y, 7.0f)) {
+                    continue;
+                }
+                core::Pcg32 hamlet(rng.next_u64(), 1U);
+                planner.begin(x, y, mapdata::SettlementRank::Village);
+                lay_out(planner, hamlet, mapdata::SettlementRank::Village);
+                planner.end(false);
+                centres.emplace_back(x, y);
+                ++out.hamlets;
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+void clear_forest(ForestTexture& texture, std::span<const SettlementClearing> clearings) {
+    if (texture.empty()) {
+        return;
+    }
+    const float cell = static_cast<float>(texture.cell);
+    for (const SettlementClearing& c : clearings) {
+        const int x0 = std::max(static_cast<int>(std::floor((c.x - c.radius) / cell)), 0);
+        const int x1 = std::min(static_cast<int>(std::floor((c.x + c.radius) / cell)),
+                                static_cast<int>(texture.width) - 1);
+        const int y0 = std::max(static_cast<int>(std::floor((c.y - c.radius) / cell)), 0);
+        const int y1 = std::min(static_cast<int>(std::floor((c.y + c.radius) / cell)),
+                                static_cast<int>(texture.height) - 1);
+        for (int cy = y0; cy <= y1; ++cy) {
+            for (int cx = x0; cx <= x1; ++cx) {
+                const float dx = (static_cast<float>(cx) + 0.5f) * cell - c.x;
+                const float dy = (static_cast<float>(cy) + 0.5f) * cell - c.y;
+                if (dx * dx + dy * dy <= c.radius * c.radius) {
+                    texture.texels[static_cast<std::size_t>(cy) * texture.width +
+                                   static_cast<std::size_t>(cx)] &= 0xFF000000U;
+                }
+            }
+        }
+    }
+}
+
+SiteLook site_look(const BuildingSite& site, float distance, float pixels_per_unit_at_1) noexcept {
+    SiteLook look;
+    if (!(distance > 0.0f) || !(pixels_per_unit_at_1 > 0.0f)) {
+        return look;
+    }
+    const float texel_px = pixels_per_unit_at_1 / distance;  // pixels of one texel at that distance
+    const auto shown = [](float px) {
+        return std::clamp((px - kBuildingFadePixels) / (0.5f * kBuildingFadePixels), 0.0f, 1.0f);
+    };
+    if (site.kind >= kMarkerKind - 0.5f) {
+        const auto rank = static_cast<std::size_t>(std::clamp(site.rank, 0.0f, 4.0f) + 0.5f);
+        if (kMarkerPixels[rank] <= 0.0f) {
+            return look;
+        }
+        const float cutoff = kMarkerMinTexelPixels[rank];
+        const float far =
+            cutoff <= 0.0f ? 1.0f : std::clamp((texel_px - cutoff) / (0.5f * cutoff), 0.0f, 1.0f);
+        const float k = (1.0f - shown(site.length * texel_px)) * far;
+        if (k > 0.0f) {
+            look.scale = kMarkerPixels[rank] / texel_px * k;
+            look.mesh = kMarkerMesh;
+        }
+        return look;
+    }
+    const auto kind = static_cast<std::size_t>(std::clamp(site.kind, 0.0f, kMarkerKind - 1.0f) + 0.5f);
+    const float px = kBuildingHeights[kind] * site.size * texel_px;
+    look.scale = shown(px);
+    look.mesh = kind * kBuildingLodCount + (px < kBuildingLodPixels ? 1U : 0U);
+    return look;
+}
+
+}  // namespace pat::engine

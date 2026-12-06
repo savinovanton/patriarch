@@ -1023,18 +1023,20 @@ cbuffer ForestConstants : register(b3) {
     float4 forest_tiles[256];  // xy = tile column and row
 };
 
-struct TreeInstance {
-    float3 base;    // foot of the tree on the surface (world)
-    float height;   // world units
+// One instance of a procedural model (trees, E5-A11 buildings), written by a placement pass into the region of its
+// mesh and read by the vertex shader of the model.
+struct ModelInstance {
+    float3 base;    // foot of the model on the surface (world)
+    float height;   // trees: world units; buildings: the scale of the model
     float shadow;   // relief shadow at the foot (1 = lit)
-    float seed;     // 0..1 per tree
-    float kind;     // TreeKind
-    float bog;      // 1 for a stunted bog tree
+    float seed;     // 0..1 per instance
+    float p0;       // trees: TreeKind; buildings: rotation about z (radians)
+    float p1;       // trees: 1 for a stunted bog tree; buildings: extra scale along the model's x
 };
 
-RWStructuredBuffer<TreeInstance> tree_out : register(u0);
-RWByteAddressBuffer tree_args : register(u1);  // 6 x DrawIndexedInstancedIndirect arguments (5 uints each)
-StructuredBuffer<TreeInstance> tree_instances : register(t7);
+RWStructuredBuffer<ModelInstance> model_out : register(u0);
+RWByteAddressBuffer model_args : register(u1);  // DrawIndexedInstancedIndirect arguments, 5 uints per mesh
+StructuredBuffer<ModelInstance> model_instances : register(t7);
 
 static const uint kTreeLods = 2;
 static const uint kArgsStride = 20;  // bytes per draw
@@ -1131,26 +1133,27 @@ void cs_trees(uint3 id : SV_DispatchThreadID) {
     const uint mesh = kind * kTreeLods + (d > forest_uv.z ? 1u : 0u);
     const uint capacity = (uint)forest_grid.w;
     uint slot;
-    tree_args.InterlockedAdd(mesh * kArgsStride + kArgsInstanceCount, 1u, slot);
+    model_args.InterlockedAdd(mesh * kArgsStride + kArgsInstanceCount, 1u, slot);
     if (slot >= capacity) {
         uint ignored;
-        tree_args.InterlockedAdd(mesh * kArgsStride + kArgsInstanceCount, 0xFFFFFFFFu, ignored);  // full: give it back
+        model_args.InterlockedAdd(mesh * kArgsStride + kArgsInstanceCount, 0xFFFFFFFFu, ignored);  // full: give it back
         return;
     }
-    TreeInstance t;
+    ModelInstance t;
     t.base = base;
     t.height = height;
     t.shadow = sun_dir.z > 0.0 ? sun_shadow(float3(xy, base.z + 0.2)) : 0.0;
     t.seed = next_unit(h);
-    t.kind = (float)kind;
-    t.bog = bog;
-    tree_out[mesh * capacity + slot] = t;
+    t.p0 = (float)kind;
+    t.p1 = bog;
+    model_out[mesh * capacity + slot] = t;
 }
 
-struct TreeVertexIn {
-    float3 pos : POSITION;    // model space, units of the tree height
+// Vertex of every procedural model (ModelVertex, src/engine/model_mesh.hpp).
+struct ModelVertexIn {
+    float3 pos : POSITION;    // model space: trees in units of the tree height, buildings in texels
     float3 normal : NORMAL;
-    float2 part : TEXCOORD0;  // x = crown (0 trunk, 1 crown), y = self shading
+    float2 part : TEXCOORD0;  // x = what the surface is (trees: 0 trunk, 1 crown; buildings: BuildingMaterial), y = self shading
 };
 
 struct TreeOut {
@@ -1161,9 +1164,9 @@ struct TreeOut {
     float4 info : TEXCOORD3;  // x = relief shadow, y = snow on the crown, z = self shading
 };
 
-TreeOut vs_tree(TreeVertexIn v, uint instance : SV_InstanceID) {
-    const TreeInstance t = tree_instances[instance];
-    const uint kind = (uint)(t.kind + 0.5);
+TreeOut vs_tree(ModelVertexIn v, uint instance : SV_InstanceID) {
+    const ModelInstance t = model_instances[instance];
+    const uint kind = (uint)(t.p0 + 0.5);
     // Every tree turned and a little wider or narrower by its seed.
     const float turn = t.seed * 6.2831853;
     const float2 cs = float2(cos(turn), sin(turn));
@@ -1180,7 +1183,7 @@ TreeOut vs_tree(TreeVertexIn v, uint instance : SV_InstanceID) {
         snow = 0.25 * style_info.x;  // a little on the bare twigs
     } else {
         const float pine = kind == 1u ? 1.0 : 0.0;
-        albedo = crown ? lerp(conifer_crown(pine), kBogPine * lerp(1.0, 0.8, style_info.x), t.bog)
+        albedo = crown ? lerp(conifer_crown(pine), kBogPine * lerp(1.0, 0.8, style_info.x), t.p1)
                        : lerp(kTrunk, kPineTrunk, pine);
         snow = 0.7 * style_info.x;
     }
@@ -1216,6 +1219,193 @@ float4 ps_tree(TreeOut input) : SV_Target {
     const float self = input.info.z;
     const float3 color =
         albedo * (ambient * ambient_mul.rgb * self + sun_color.rgb * (diffuse * input.info.x * 0.95 * lerp(0.6, 1.0, self)));
+    return finish(color, input.world, input.pos.xy);
+}
+
+// Settlements (E5-A11, src/engine/settlements.hpp): the static list of building sites (t8) is culled every frame
+// by cs_settlements - against the frustum and by the height of the building on screen - and the survivors are
+// appended to the region of their mesh (kind x level of detail); far away, where the buildings of a settlement
+// are gone, its marker is drawn at a constant size on screen instead. Mirrors engine::site_look.
+cbuffer SettlementConstants : register(b4) {
+    float4 town_planes[6];     // (n, d): inside when dot(n, p) + d >= 0
+    float4 town_info;          // x = site count, y = pixels of one texel at distance 1, z = strength
+    float4 town_lod;           // x = buildings are gone below this height (px), y = simple models below this
+    float4 town_heights[10];   // x = model height of each BuildingKind at size 1
+    float4 town_marker[5];     // per SettlementRank: x = marker height (px), y = least pixels per texel (0 = always)
+    float4 town_regions[21];   // per mesh: x = first instance, y = capacity
+};
+
+struct BuildingSite {
+    float2 xy;     // foot of the building (texels)
+    float turn;    // rotation about z
+    float size;    // scale of the model
+    float length;  // extra scale along x; for a marker the height of the settlement's tallest building
+    float seed;    // 0..1
+    float kind;    // BuildingKind, 10 = marker
+    float rank;    // SettlementRank
+};
+
+StructuredBuffer<BuildingSite> building_sites : register(t8);
+
+static const uint kBuildingKinds = 10;
+static const uint kMarkerMesh = 20;
+
+// 0 where a building would be lower than town_lod.x pixels, 1 from 1.5 times that.
+float town_shown(float px) {
+    return saturate((px - town_lod.x) / (0.5 * town_lod.x));
+}
+
+[numthreads(64, 1, 1)]
+void cs_settlements(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)town_info.x) {
+        return;
+    }
+    const BuildingSite s = building_sites[id.x];
+    const float3 base = float3(s.xy, surface_z(s.xy));
+    const float d = max(distance(eye_zoom.xyz, base), 1.0e-3);
+    const float texel_px = town_info.y / d;
+    const uint kind = (uint)(s.kind + 0.5);
+    float scale;
+    float height;
+    float extent;
+    uint mesh;
+    if (kind >= kBuildingKinds) {
+        const uint rank = min((uint)(s.rank + 0.5), 4u);
+        const float px = town_marker[rank].x;
+        const float cutoff = town_marker[rank].y;
+        const float far_k = cutoff <= 0.0 ? 1.0 : saturate((texel_px - cutoff) / (0.5 * cutoff));
+        const float k = (1.0 - town_shown(s.length * texel_px)) * far_k * town_info.z;
+        if (px <= 0.0 || k <= 0.0) {
+            return;
+        }
+        scale = px / texel_px * k;
+        height = scale;
+        extent = 0.4 * scale;
+        mesh = kMarkerMesh;
+    } else {
+        const float px = town_heights[kind].x * s.size * texel_px;
+        const float shown = town_shown(px) * town_info.z;
+        if (shown <= 0.0) {
+            return;
+        }
+        scale = s.size * shown;
+        height = town_heights[kind].x * scale;
+        extent = max(1.0, 0.6 * s.length) * 2.0 * scale;
+        mesh = kind * 2u + (px < town_lod.y ? 1u : 0u);
+    }
+    const float3 centre = base + float3(0.0, 0.0, 0.5 * height);
+    const float radius = 0.5 * height + extent;
+    [unroll] for (int i = 0; i < 6; ++i) {
+        if (dot(town_planes[i].xyz, centre) + town_planes[i].w < -radius) {
+            return;
+        }
+    }
+    const uint first = (uint)town_regions[mesh].x;
+    const uint capacity = (uint)town_regions[mesh].y;
+    uint slot;
+    model_args.InterlockedAdd(mesh * kArgsStride + kArgsInstanceCount, 1u, slot);
+    if (slot >= capacity) {
+        uint ignored;
+        model_args.InterlockedAdd(mesh * kArgsStride + kArgsInstanceCount, 0xFFFFFFFFu, ignored);
+        return;
+    }
+    ModelInstance t;
+    t.base = base;
+    t.height = scale;
+    t.shadow = mesh == kMarkerMesh ? 1.0 : (sun_dir.z > 0.0 ? sun_shadow(base + float3(0.0, 0.0, 0.2)) : 0.0);
+    t.seed = s.seed;
+    t.p0 = s.turn;
+    t.p1 = mesh == kMarkerMesh ? 1.0 : s.length;
+    model_out[first + slot] = t;
+}
+
+// Colours of the BuildingMaterial values: weathered logs and planks, whitewash, the red brick of Moscow, painted
+// iron roofs, domes (gold, blue, green or silver by the seed of the building), gilding, sails, the ink of the marker.
+static const float3 kLogWall = float3(0.30, 0.22, 0.15);
+static const float3 kPlankRoof = float3(0.25, 0.21, 0.18);
+static const float3 kWhitewash = float3(0.80, 0.78, 0.72);
+static const float3 kBrick = float3(0.50, 0.20, 0.14);
+static const float3 kIronRoof = float3(0.20, 0.33, 0.27);
+static const float3 kGilding = float3(0.86, 0.63, 0.24);
+static const float3 kCanvas = float3(0.62, 0.58, 0.48);
+static const float3 kInk = float3(0.07, 0.09, 0.08);
+
+float3 dome_color(float seed) {
+    const float k = frac(seed * 4.7);
+    if (k < 0.35) {
+        return kGilding;
+    }
+    if (k < 0.6) {
+        return float3(0.18, 0.28, 0.50);
+    }
+    if (k < 0.85) {
+        return float3(0.20, 0.40, 0.30);
+    }
+    return float3(0.55, 0.57, 0.60);
+}
+
+struct BuildingOut {
+    float4 pos : SV_Position;
+    float3 world : TEXCOORD0;
+    float3 normal : TEXCOORD1;
+    float3 albedo : TEXCOORD2;
+    float4 info : TEXCOORD3;  // x = relief shadow, y = snow on upward faces, z = self shading, w = gilding
+};
+
+BuildingOut vs_building(ModelVertexIn v, uint instance : SV_InstanceID) {
+    const ModelInstance t = model_instances[instance];
+    const float2 cs = float2(cos(t.p0), sin(t.p0));
+    const float2 local = float2(v.pos.x * t.p1, v.pos.y);
+    const float2 p = float2(local.x * cs.x - local.y * cs.y, local.x * cs.y + local.y * cs.x) * t.height;
+    const float3 world = t.base + float3(p, v.pos.z * t.height);
+    // Stretching x scales the normal's x by the inverse.
+    const float2 nl = float2(v.normal.x / max(t.p1, 1.0e-3), v.normal.y);
+    const float3 n = float3(nl.x * cs.x - nl.y * cs.y, nl.x * cs.y + nl.y * cs.x, v.normal.z);
+
+    const uint material = (uint)(v.part.x + 0.5);
+    float3 albedo = kLogWall;
+    float snow = 0.0;
+    float gilded = 0.0;
+    switch (material) {
+        case 0: albedo = kLogWall * (0.85 + 0.3 * frac(t.seed * 13.7)); snow = 0.6; break;
+        case 1: albedo = kPlankRoof * (0.85 + 0.3 * frac(t.seed * 7.3)); snow = 0.95; break;
+        case 2: albedo = kWhitewash; snow = 0.5; break;
+        case 3: albedo = kBrick * (0.9 + 0.2 * frac(t.seed * 5.1)); snow = 0.7; break;
+        case 4: albedo = kIronRoof; snow = 0.9; break;
+        case 5: albedo = dome_color(t.seed); gilded = all(albedo == kGilding) ? 1.0 : 0.0; break;
+        case 6: albedo = kGilding; gilded = 1.0; break;
+        case 7: albedo = kCanvas; snow = 0.3; break;
+        default: albedo = kInk; break;
+    }
+    if (backdrop_info.x > 0.5) {
+        const uint prov = provinces.Load(int3(clamp(int2(t.base.xy), int2(0, 0), int2(map_info.xy) - 1), 0));
+        albedo = backdrop_fade(albedo, backdrop_group(prov));
+    }
+
+    BuildingOut o;
+    o.pos = mul(view_proj, float4(world, 1.0));
+    o.world = world;
+    o.normal = n;
+    o.albedo = albedo;
+    o.info = float4(t.shadow, snow * style_info.x, v.part.y, gilded);
+    return o;
+}
+
+float4 ps_building(BuildingOut input) : SV_Target {
+    float3 n = normalize(input.normal);
+    if (dot(n, eye_zoom.xyz - input.world) < 0.0) {
+        n = -n;  // thin sails and the inside of the models: light the side that is seen
+    }
+    const float3 albedo = lerp(input.albedo, kTreeSnow, input.info.y * smoothstep(0.45, 0.9, n.z));
+    const float diffuse = saturate(dot(n, sun_dir.xyz)) * saturate(sun_dir.z * 8.0);
+    const float3 ground_light = lerp(float3(0.30, 0.28, 0.25), float3(0.38, 0.36, 0.33), style_info.x);
+    const float3 sky_light = lerp(float3(0.40, 0.47, 0.58), float3(0.46, 0.47, 0.50), style_info.x);
+    const float3 ambient = lerp(ground_light, sky_light, n.z * 0.5 + 0.5) * 0.85;
+    const float self = input.info.z;
+    float3 color = albedo * (ambient * ambient_mul.rgb * self + sun_color.rgb * (diffuse * input.info.x));
+    // Gilding catches the sun: a broad highlight towards the viewer.
+    const float3 h = normalize(sun_dir.xyz + normalize(eye_zoom.xyz - input.world));
+    color += input.info.w * sun_color.rgb * kGilding * 0.6 * pow(saturate(dot(n, h)), 12.0) * input.info.x;
     return finish(color, input.world, input.pos.xy);
 }
 

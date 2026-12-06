@@ -7,6 +7,8 @@ add_library(patriarch_engine STATIC
     include/pat/engine/dpi.hpp
     include/pat/engine/events.hpp
     include/pat/engine/forest.hpp
+    include/pat/engine/model_mesh.hpp
+    include/pat/engine/settlements.hpp
     include/pat/engine/frame_clock.hpp
     include/pat/engine/label_layout.hpp
     include/pat/engine/map_labels.hpp
@@ -24,6 +26,8 @@ add_library(patriarch_engine STATIC
     shaders/ui.hlsl
     camera.cpp
     forest.cpp
+    model_mesh.cpp
+    settlements.cpp
     frame_clock.cpp
     label_layout.cpp
     map_labels.cpp
@@ -76,6 +80,7 @@ const char* const k${_first}${_rest}Hlsl = ${_hlsl_literal};
         @ONLY)
     target_sources(patriarch_engine PRIVATE
         d3d11/d3d11_common.cpp
+        d3d11/d3d11_instanced_models.cpp
         d3d11/d3d11_map_view.cpp
         d3d11/d3d11_renderer.cpp
         d3d11/d3d11_text_renderer.cpp
