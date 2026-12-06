@@ -8,6 +8,8 @@
 // WASD/arrows = move, Q/E = rotate, 1-4 = map mode (terrain / owners / mood / random),
 // V = vsync, F5 = reload shaders, F11 = fullscreen, Esc = quit.
 
+#include "live_event_demo.hpp"
+
 #include "pat/content/capture_content.hpp"
 #include "pat/content/credits_content.hpp"
 #include "pat/content/history_map.hpp"
@@ -158,6 +160,8 @@ struct Options {
     bool gallery_tips = false;     // --gallery-tips: open the tooltip page of the gallery
     bool gallery = false;          // --gallery: the page of the shared UI components over everything
     bool no_hud = false;           // do not create the heads-up display (F4 toggles it)
+    bool live_event = false;
+    bool live_event_smoke = false;
     bool event = false;            // --event: the window of an important event (placeholder, UI-D07) over the map
     int menu = 0;                  // --menu: start menu over everything (1 with demo saves, 2 --menu-first, 3 --menu-overview)
     std::string menu_screen;       // --menu-screen NAME: the screen the menu opens at (screenshots; see open_menu_screen)
@@ -324,6 +328,9 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.gallery_tips = true;
         } else if (arg == "--gallery") {
             out.gallery = true;
+        } else if (arg == "--event-live" || arg == "--event-live-smoke") {
+            out.live_event = true;
+            out.live_event_smoke = arg == "--event-live-smoke";
         } else if (arg == "--event") {
             out.event = true;
         } else if (arg == "--menu") {
@@ -433,7 +440,7 @@ bool parse_options(int argc, char** argv, Options& out) {
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
-                         "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event]\n"
+                         "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C]\n"
                          "                       [--fps N] [--seconds N] [--capture-dir DIR] [--warmup N] [--settle N]\n");
@@ -493,6 +500,11 @@ bool parse_options(int argc, char** argv, Options& out) {
     }
     if (out.scenario == ScenarioKind::M1 && out.provinces_set) {
         std::fprintf(stderr, "--provinces is only available for the demo scenario\n");
+        return false;
+    }
+    if (out.live_event && (out.event || out.no_sim || out.no_ui || out.scenario != ScenarioKind::Demo ||
+                           out.menu != 0 || out.capture || !out.map_file.empty())) {
+        std::fprintf(stderr, "--event-live requires the generated demo map and active simulation/UI\n");
         return false;
     }
     if (out.dev && out.scenario != ScenarioKind::M1) {
@@ -950,7 +962,16 @@ int main(int argc, char** argv) {
     // String tables of the windows (data/loc/<language>/ui.pd). Declared before `ui`, so it outlives the
     // windows that read it; a reload in --dev mode replaces the object in place.
     pat::data::DirectorySource ui_loc_source(opt.data_root);
-    pat::loc::LocLoadResult ui_loc_load = pat::loc::load_localization(ui_loc_source);
+    const pat::data::DirectorySource event_demo_source(PATRIARCH_SPIKE_EVENT_DEMO_DIR);
+    const pat::data::ContentSource* event_demo_roots[] = {&ui_loc_source, &event_demo_source};
+    pat::loc::LocLoadResult ui_loc_load = opt.live_event ? pat::loc::load_localization(event_demo_roots)
+                                                         : pat::loc::load_localization(ui_loc_source);
+    if (opt.live_event && !ui_loc_load.ok()) {
+        for (const pat::loc::LocError& error : ui_loc_load.errors) {
+            PAT_LOG_ERROR("spike", "event demo localisation: {}", error.format());
+        }
+        return 1;
+    }
     for (const pat::loc::LocError& e : ui_loc_load.errors) {
         PAT_LOG_WARN("spike", "localisation: {}", e.format());
     }
@@ -1012,7 +1033,20 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::sim::SimulationRunner> runner;
     std::shared_ptr<const pat::sim::events::EventSet> dev_events;
     std::shared_ptr<const pat::sim::World> world_snapshot;
-    if (!opt.no_sim) {
+    std::optional<pat::spike::LiveEventDemo> live_event;
+    if (opt.live_event) {
+        live_event.emplace();
+        auto started = live_event->start(PATRIARCH_SPIKE_EVENT_DEMO_DIR,
+                                         ui_loc,
+                                         kSimulationSeed,
+                                         static_cast<std::uint32_t>(map.province_list.size()),
+                                         static_cast<pat::sim::Speed>(opt.sim_speed));
+        if (!started) {
+            PAT_LOG_ERROR("spike", "event demo: {}", started.error().message);
+            return 1;
+        }
+        runner = std::move(started).value();
+    } else if (!opt.no_sim) {
         if (m1) {
             pat::sim::SimulationConfig config;
             config.traits = m1->traits;
@@ -1058,7 +1092,7 @@ int main(int argc, char** argv) {
     std::uint64_t seen_version = ~static_cast<std::uint64_t>(0);
     std::vector<std::uint32_t> last_owner_palette;
     std::vector<std::uint32_t> last_development_palette;
-    pat::sim::CharacterId shown_character;
+    pat::sim::CharacterId shown_character = live_event ? live_event->head() : pat::sim::CharacterId{};
     float character_refresh = 1.0e9f;  // refresh the window on the first frame
 
     std::unique_ptr<UiContext> ui;
@@ -1387,6 +1421,21 @@ int main(int argc, char** argv) {
                 PAT_LOG_WARN("spike", "component gallery: {}", gallery_result.error().message);
             }
         }
+        if (live_event) {
+            auto result =
+                pat::ui::EventWindow::create(*ui,
+                                             std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "event.rml",
+                                             std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR),
+                                             ui_loc);
+            if (!result) {
+                PAT_LOG_ERROR("spike", "event demo window: {}", result.error().message);
+                return 1;
+            }
+            event_window = std::move(result).value();
+            event_window->set_close_on_choice(false);
+            event_window->set_choice_handler(
+                [&](std::size_t index) { (void)live_event->choose(*runner, index); });
+        }
         if (opt.event && ui != nullptr) {
             // The important event (UI-D07): a PLACEHOLDER event of the mockup until the event engine (E11) delivers
             // them. Modal; the game is paused while it is open (the autopause) and resumes at the choice.
@@ -1611,6 +1660,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             dev_console->Show();
         }
     }
+    const std::int64_t live_smoke_deadline = now_ns() + 15'000'000'000LL;
     while (running) {
         const std::int64_t frame_start = now_ns();
         bool reload_status_changed = false;
@@ -1879,6 +1929,52 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         // One snapshot per frame feeds the map and every window, so they always agree (US-3.5).
         if (runner) {
             world_snapshot = runner->latest_snapshot();
+        }
+        if (live_event && live_event->refresh(*runner, *world_snapshot, ui_loc)) {
+            if (tooltips) {
+                tooltips->close_all();
+            }
+            if (const auto& shown = live_event->shown()) {
+                event_window->show_event({shown->window});
+            } else {
+                event_window->close();
+            }
+        }
+        if (opt.live_event_smoke && live_event) {
+            // Drive the same window and handler as a click (without a monitor or unstable screen
+            // coordinates).
+            const auto tick = world_snapshot->calendar().tick_count();
+            const auto head = live_event->head().index();
+            const auto& people = world_snapshot->characters();
+            const auto fixed = pat::core::Fixed32::from_int;
+            if (event_window->visible() && !live_event->waiting()) {
+                const auto& shown = event_window->snapshot();
+                const bool first = tick == 1 && people.health[head] > fixed(54) && people.health[head] <= fixed(55);
+                const bool healed = people.health[head] > fixed(62) && people.health[head] <= fixed(63);
+                const bool second = tick == 3 && healed;
+                if ((!first && !second) || shown.placeholder || shown.event.options.size() != 2 ||
+                    !event_window->explanation("event:0") || runner->speed() != pat::sim::Speed::Paused ||
+                    !event_window->choose(0) || !event_window->visible() || !live_event->waiting()) {
+                    PAT_LOG_ERROR("spike", "live event smoke: invalid offer or submission at tick {}", tick);
+                    return 1;
+                }
+                (void)event_window->choose(0);  // repeat while the first submission awaits publication
+            } else if (!event_window->visible() && tick >= 5) {
+                const auto expected_speed = static_cast<pat::sim::Speed>(opt.sim_speed);
+                if (tick != 5 || people.health[head] <= fixed(62) || people.health[head] > fixed(63) ||
+                    people.stress[head] != fixed(32) ||
+                    runner->speed() != expected_speed || !world_snapshot->event_state().queue.empty()) {
+                    PAT_LOG_ERROR("spike", "live event smoke: choice applied incorrectly at tick {}", tick);
+                    return 1;
+                }
+                PAT_LOG_INFO("spike",
+                             "live event smoke: two real choices applied once at the requested speed");
+                return 0;
+            }
+            if (now_ns() > live_smoke_deadline) {
+                PAT_LOG_ERROR("spike", "live event smoke: event queue did not advance");
+                return 1;
+            }
         }
         // Capture mode: the task of this draw, its look at the first frame and the pose of its frame.
         const CaptureTask* capture_task = nullptr;
@@ -2426,5 +2522,5 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         const bool done = capture_index >= capture_tasks.size();
         return capture_failed == 0 && done ? 0 : 1;
     }
-    return 0;
+    return opt.live_event_smoke ? 1 : 0;
 }
