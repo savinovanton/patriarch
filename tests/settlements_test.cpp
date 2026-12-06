@@ -224,9 +224,9 @@ TEST_CASE("site_look: models near, simple models further, then the marker, which
     marker.rank = static_cast<float>(SettlementRank::Town);
     marker.length = 4.0f;
     CHECK(site_look(marker, 100.0f, kPpu).scale == 0.0f);   // the town itself is 40 px: no marker
-    const SiteLook far = site_look(marker, 2000.0f, kPpu);  // the cathedral is 2 px: marker
+    const SiteLook far = site_look(marker, 1500.0f, kPpu);  // the tallest building is 2.7 px: marker
     CHECK(far.mesh == kMarkerMesh);
-    CHECK(far.scale * kPpu / 2000.0f ==
+    CHECK(far.scale * kPpu / 1500.0f ==
           doctest::Approx(kMarkerPixels[static_cast<std::size_t>(SettlementRank::Town)]));
     CHECK(site_look(marker, 10000.0f, kPpu).scale == 0.0f);  // a texel is 0.1 px: towns thin out
     marker.rank = static_cast<float>(SettlementRank::Capital);
