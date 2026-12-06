@@ -1,0 +1,36 @@
+format_version = 1
+
+# Only loaded by the opt-in spike event demo; not part of M1's event pack.
+event "spike.illness" {
+    subtitle = "evt.spike.illness.subtitle"
+    scope = character
+    type = family
+    category = house
+    display = modal
+    priority = 90
+    trigger = { is_head_of_dynasty = yes }
+    option "doctor" {
+        effect = { change_health = 8 }
+    }
+    option "rest" {
+        default = yes
+        effect = { change_stress = -5 }
+    }
+}
+
+event "spike.council" {
+    subtitle = "evt.spike.council.subtitle"
+    scope = character
+    type = family
+    category = house
+    display = modal
+    priority = 80
+    trigger = { is_head_of_dynasty = yes }
+    option "hold" {
+        effect = { change_stress = 7 }
+    }
+    option "postpone" {
+        default = yes
+        effect = { change_stress = -5 }
+    }
+}
