@@ -79,4 +79,11 @@ read_raster(const std::filesystem::path& dir, const std::string& name, std::size
     return R::ok(std::move(bytes).value());
 }
 
+/// The "provenance" object of a stage-2 descriptor (stage1.json, physical_fixes.json): manifest_version,
+/// sources with their files (sha256 as 64 hex digits, or null: stays all zeros and counts in
+/// `unverified`) and steps (params_hash as "0x" + 16 hex digits); other members are ignored. Errors
+/// carry `error_code` and start with `file`. Defined in map_import.cpp.
+core::Result<Provenance, core::Error>
+parse_provenance(const core::JsonValue& j, std::size_t& unverified, int error_code, std::string_view file);
+
 }  // namespace pat::mapdata::import_fields

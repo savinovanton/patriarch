@@ -25,12 +25,15 @@ using core::JsonValue;
 using core::Result;
 using import_fields::get_int;
 using import_fields::get_string;
+using import_fields::get_string_list;
 using import_fields::key_ok;
 using import_fields::plain_file_name;
 using import_fields::read_raster;
 
 constexpr std::size_t kFixIdMax = 32;
 constexpr std::size_t kRiverKeyMax = 28;  ///< PGL1 key limit (docs/dev/geodata-pipeline.md 6.4).
+constexpr std::size_t kSourceIdMax = 64;  ///< Manifest source ids and reference keys.
+constexpr std::size_t kMaxCount = std::numeric_limits<std::uint16_t>::max();
 constexpr std::int32_t kLowerMaxM = 500;
 constexpr std::int32_t kLevelMinM = -450;
 constexpr std::int32_t kLevelMaxM = 9000;
@@ -51,44 +54,147 @@ std::uint64_t text_hash(std::string_view text) {
     return hs.value();
 }
 
-Result<PhysicalFix, Error> parse_fix(const JsonValue& item, std::set<std::uint8_t>& codes) {
+FixConfidence confidence_of(std::string_view text) {
+    for (const FixConfidence c :
+         {FixConfidence::documented, FixConfidence::reconstructed, FixConfidence::approximate}) {
+        if (text == fix_confidence_name(c)) {
+            return c;
+        }
+    }
+    return FixConfidence::unknown;
+}
+
+/// One entry of `fixes`: the fields of its kind and, from format 3 on, its metadata. Ranges and
+/// uniqueness are checked by validate_fields.
+Result<PhysicalFix, Error> parse_fix(const JsonValue& item, int version) {
     using R = Result<PhysicalFix, Error>;
     PhysicalFix f;
     std::string kind;
     if (!item.is_object() || !get_string(item, "id", f.id) || !get_string(item, "kind", kind)) {
         return R::err(fixes_error("a fix needs id and kind"));
     }
-    if (!key_ok(f.id, kFixIdMax)) {
-        return R::err(fixes_error("bad fix id '" + f.id + "'"));
-    }
     if (kind == "drain") {
         f.kind = PhysicalFixKind::drain;
-        if (!get_int(item, "code", f.code) || f.code == 0 || !codes.insert(f.code).second ||
-            !get_int(item, "lower_m", f.lower_m) || f.lower_m < 0 || f.lower_m > kLowerMaxM) {
-            return R::err(fixes_error("drain '" + f.id + "' needs a unique code 1..255 and lower_m 0..500"));
+        if (!get_int(item, "code", f.code) || !get_int(item, "lower_m", f.lower_m)) {
+            return R::err(fixes_error("drain '" + f.id + "' needs code 1..255 and lower_m"));
         }
     } else if (kind == "flood") {
         f.kind = PhysicalFixKind::flood;
-        if (!get_int(item, "level_m", f.level_m) || f.level_m < kLevelMinM || f.level_m > kLevelMaxM ||
-            !get_int(item, "x", f.x) || !get_int(item, "y", f.y)) {
-            return R::err(fixes_error("flood '" + f.id + "' needs level_m -450..9000, x and y"));
+        if (!get_int(item, "level_m", f.level_m) || !get_int(item, "x", f.x) || !get_int(item, "y", f.y)) {
+            return R::err(fixes_error("flood '" + f.id + "' needs level_m, x and y"));
         }
     } else if (kind == "drop_river") {
         f.kind = PhysicalFixKind::drop_river;
-        const JsonValue* keys = item.find("river_keys");
-        if (keys == nullptr || !keys->is_array() || keys->items.empty()) {
+        if (!get_string_list(item, "river_keys", f.river_keys)) {
             return R::err(fixes_error("drop_river '" + f.id + "' needs river_keys"));
-        }
-        for (const JsonValue& k : keys->items) {
-            if (!k.is_string() || !key_ok(k.text, kRiverKeyMax)) {
-                return R::err(fixes_error("drop_river '" + f.id + "': bad river key"));
-            }
-            f.river_keys.push_back(k.text);
         }
     } else {
         return R::err(fixes_error("unknown kind '" + kind + "' of '" + f.id + "'"));
     }
+    if (version >= 3) {
+        std::string confidence;
+        if (!get_string(item, "name", f.name) || !get_int(item, "year", f.year) ||
+            !get_string(item, "confidence", confidence) || !get_string(item, "note", f.note) ||
+            !get_string_list(item, "sources", f.sources) || !get_string_list(item, "refs", f.refs)) {
+            return R::err(fixes_error("fix '" + f.id + "' needs name, year, confidence, sources, refs and note"));
+        }
+        f.confidence = confidence_of(confidence);
+        if (f.confidence == FixConfidence::unknown) {
+            return R::err(fixes_error("fix '" + f.id + "': unknown confidence '" + confidence + "'"));
+        }
+    }
     return R::ok(std::move(f));
+}
+
+/// The rules of a set that do not need the raster (validate_physical_fixes adds the raster).
+Result<void, Error> validate_fields(const PhysicalFixSet& s) {
+    using R = Result<void, Error>;
+    const auto bad = [](const std::string& what) { return R::err(fixes_error(what)); };
+    if (s.width == 0 || s.height == 0 || s.width > kPmd2MaxDimension || s.height > kPmd2MaxDimension ||
+        static_cast<std::uint64_t>(s.width) * s.height > kPmd2MaxPixels) {
+        return bad("width or height invalid");
+    }
+    if (s.projection_id.empty() || !valid_provenance_text(s.projection_id) || !valid_provenance_text(s.date)) {
+        return bad("projection_id or date invalid");
+    }
+    if (s.references.size() > kMaxCount || s.fixes.size() > kMaxCount) {
+        return bad("too many fixes or references");
+    }
+    std::set<std::string, std::less<>> refs;
+    for (const FixReference& r : s.references) {
+        if (!key_ok(r.key, kSourceIdMax) || r.text.empty() || !valid_provenance_text(r.text) ||
+            !refs.insert(r.key).second) {
+            return bad("reference '" + r.key + "' invalid or repeated");
+        }
+    }
+    std::set<std::string, std::less<>> ids;
+    std::set<std::uint8_t> codes;
+    for (const PhysicalFix& f : s.fixes) {
+        if (!key_ok(f.id, kFixIdMax) || !ids.insert(f.id).second) {
+            return bad("fix id '" + f.id + "' invalid or repeated");
+        }
+        const std::string where = "'" + f.id + "'";
+        switch (f.kind) {
+            case PhysicalFixKind::drain:
+                if (f.code == 0 || !codes.insert(f.code).second || f.lower_m < 0 || f.lower_m > kLowerMaxM) {
+                    return bad("drain " + where + " needs a unique code 1..255 and lower_m 0..500");
+                }
+                break;
+            case PhysicalFixKind::flood:
+                if (f.level_m < kLevelMinM || f.level_m > kLevelMaxM) {
+                    return bad("flood " + where + " needs level_m -450..9000");
+                }
+                if (f.x >= s.width || f.y >= s.height) {
+                    return bad("flood " + where + " lies off the canvas");
+                }
+                break;
+            case PhysicalFixKind::drop_river:
+                if (f.river_keys.empty() || f.river_keys.size() > kMaxCount ||
+                    !std::ranges::all_of(f.river_keys, [](const std::string& k) { return key_ok(k, kRiverKeyMax); })) {
+                    return bad("drop_river " + where + ": river keys missing or bad");
+                }
+                break;
+            default:
+                return bad("unknown kind of " + where);
+        }
+        if (!valid_provenance_text(f.name) || !valid_provenance_text(f.note) ||
+            f.confidence > FixConfidence::approximate || f.sources.size() > kMaxCount || f.refs.size() > kMaxCount) {
+            return bad("metadata of " + where + " invalid");
+        }
+        if (!std::ranges::all_of(f.sources, [](const std::string& id) { return key_ok(id, kSourceIdMax); })) {
+            return bad("fix " + where + ": a manifest source id is not a key");
+        }
+        if (!std::ranges::all_of(f.refs, [&](const std::string& r) { return refs.contains(r); })) {
+            return bad("fix " + where + " cites a reference the set does not list");
+        }
+    }
+    if (s.provenance) {
+        if (auto ok = validate_provenance(*s.provenance); !ok) {
+            return bad(ok.error().message);
+        }
+    }
+    return R::ok();
+}
+
+/// Every non-zero code of the raster belongs to a drain fix.
+Result<void, Error> validate_codes(const PhysicalFixSet& s) {
+    using R = Result<void, Error>;
+    if (s.code.size() != static_cast<std::size_t>(s.width) * s.height) {
+        return R::err(fixes_error("the drain raster does not match the canvas"));
+    }
+    std::array<bool, 256> known{};
+    for (const PhysicalFix& f : s.fixes) {
+        if (f.kind == PhysicalFixKind::drain) {
+            known[f.code] = true;
+        }
+    }
+    for (const std::uint8_t c : s.code) {
+        if (!known[c] && c != 0) {
+            const std::string where = s.raster_file.empty() ? std::string("CMSK") : s.raster_file;
+            return R::err(fixes_error(where + " holds code " + std::to_string(c) + " that no drain fix lists"));
+        }
+    }
+    return R::ok();
 }
 
 /// Per drain code: the bounding box of its pixels and a hash of their positions (one pass over the
@@ -124,7 +230,7 @@ std::vector<CodeExtent> code_extents(const PhysicalFixSet& set) {
 std::uint64_t
 fix_hash(const PhysicalFixSet& set, const PhysicalFix& fix, const std::vector<CodeExtent>& extents) {
     core::HashStream hs;
-    hs.u32(static_cast<std::uint32_t>(kPhysicalFixesFormatVersion));
+    hs.u32(static_cast<std::uint32_t>(kPhysicalFixHashVersion));
     hs.u64(text_hash(fix.id));
     hs.u8(static_cast<std::uint8_t>(fix.kind));
     switch (fix.kind) {
