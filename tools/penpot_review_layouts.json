@@ -1,0 +1,127 @@
+{
+  "comment": "Output layout files and the Penpot review pages behind them (UI-D14). 'source' is the page dump NN.json, 'boards' (optional) lists board names, default is every board of the page. Run: python -I tools/penpot_plugin_export.py <review-dir> --manifest tools/penpot_review_layouts.json --out-dir data/ui/layout --snapshot-date 2026-12-07",
+  "files": [
+    {
+      "file": "review_influence_hud.pd",
+      "source": "00.json",
+      "description": "Top bar and the Influence readout (#579)."
+    },
+    {
+      "file": "review_departments.pd",
+      "source": "01.json",
+      "description": "Departments: summary, portfolio, course and order confirmations, petition support (#520)."
+    },
+    {
+      "file": "review_relations.pd",
+      "source": "02.json",
+      "description": "Relations of the house: character relations, house council conflicts (#536)."
+    },
+    {
+      "file": "review_plots_list.pd",
+      "source": "03.json",
+      "description": "Plots list (#584)."
+    },
+    {
+      "file": "review_plots_invites.pd",
+      "source": "04.json",
+      "description": "Invitations to a plot (#584)."
+    },
+    {
+      "file": "review_plots_exit_claims.pd",
+      "source": "05.json",
+      "description": "Leaving a plot and claims (#584)."
+    },
+    {
+      "file": "review_plots_stability_map.pd",
+      "source": "06.json",
+      "description": "Stability, guard and map of the throne crisis (#584)."
+    },
+    {
+      "file": "review_plots_suspicion.pd",
+      "source": "07.json",
+      "description": "Suspicion and investigations (#584)."
+    },
+    {
+      "file": "review_plots_support.pd",
+      "source": "08.json",
+      "description": "Support of a claimant (#584)."
+    },
+    {
+      "file": "review_plots_contributions.pd",
+      "source": "09.json",
+      "description": "The five kinds of contributions (#584)."
+    },
+    {
+      "file": "review_plots_chronicle.pd",
+      "source": "10.json",
+      "description": "Chronicle of the throne (#584)."
+    },
+    {
+      "file": "review_diplomacy.pd",
+      "source": "11.json",
+      "description": "Diplomacy and treaties (#698)."
+    },
+    {
+      "file": "review_church.pd",
+      "source": "12.json",
+      "description": "Church and the position of the house (#722)."
+    },
+    {
+      "file": "review_church_map.pd",
+      "source": "13.json",
+      "description": "Map of faiths and the blessing (#722)."
+    },
+    {
+      "file": "review_diplomacy_map.pd",
+      "source": "14.json",
+      "description": "Map of relations (#698)."
+    },
+    {
+      "file": "review_diplomacy_actions.pd",
+      "source": "15.json",
+      "description": "Treaty actions and events (#698)."
+    },
+    {
+      "file": "review_army.pd",
+      "source": "16.json",
+      "description": "Army: list, regiment inspector, musters, militia, map layers (#646).",
+      "boards": [
+        "Список армий",
+        "Инспектор полка",
+        "Регулярный сбор",
+        "После сбора",
+        "Регулярный сбор · Изменённый состав",
+        "После сбора · Изменённый состав",
+        "Ополчение",
+        "После созыва ополчения",
+        "Отказ и командир",
+        "Войска · карта",
+        "Карта · смысловые слои"
+      ]
+    },
+    {
+      "file": "review_army_reports.pd",
+      "source": "16.json",
+      "description": "Army: dispatches, battle and siege reports, front, contingents (#646).",
+      "boards": [
+        "Известие · Итог боя",
+        "Известие · Бунт",
+        "Известие · Жалованье",
+        "Известие · Осада",
+        "Известие · Порог фронта",
+        "Отчёт о бое",
+        "Осада",
+        "Штурм · итог",
+        "Сравнение отчётов",
+        "Северный фронт",
+        "Контингент · просмотр",
+        "Контингент отправлен"
+      ]
+    },
+    {
+      "file": "review_treasury.pd",
+      "source": "17.json",
+      "description": "Treasury, taxes and construction (E9)."
+    }
+  ]
+}

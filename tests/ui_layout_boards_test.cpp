@@ -1,7 +1,8 @@
-// The layout files of the boards 14-81 of the Penpot file (UI-D11, tools/penpot_export.py): each one parses
-// without errors, holds the expected boards, and every board is well formed (root at the origin with the
-// board's own size, every element with a type and a rectangle). The geometry itself is the design; the
-// window tests of the later UI tasks compare their documents with it.
+// The layout files of the boards 14-81 of the Penpot file (UI-D11, tools/penpot_export.py) and of the review
+// pages (UI-D14, tools/penpot_plugin_export.py, "review_*.pd", 153 boards): each one parses without errors,
+// holds the expected boards, and every board is well formed (root at the origin with the board's own size,
+// every element with a type and a rectangle). The geometry itself is the design; the window tests of the
+// later UI tasks compare their documents with it.
 
 #include "pat/data/pd_parser.hpp"
 
@@ -42,6 +43,36 @@ const std::vector<LayoutFile>& layout_files() {
         {"house_council.pd", {60, 61, 62, 63, 64, 71, 80}},
         {"chronicle_journal.pd", {65, 66, 67, 68, 69}},
         {"ui_guide.pd", {81}},
+    };
+    return files;
+}
+
+struct ReviewFile {
+    const char* name;
+    std::size_t boards;  // the number of boards of the Penpot review page(s) behind the file
+};
+
+const std::vector<ReviewFile>& review_files() {
+    static const std::vector<ReviewFile> files = {
+        {"review_influence_hud.pd", 6},
+        {"review_departments.pd", 13},
+        {"review_relations.pd", 15},
+        {"review_plots_list.pd", 5},
+        {"review_plots_invites.pd", 7},
+        {"review_plots_exit_claims.pd", 8},
+        {"review_plots_stability_map.pd", 4},
+        {"review_plots_suspicion.pd", 7},
+        {"review_plots_support.pd", 5},
+        {"review_plots_contributions.pd", 5},
+        {"review_plots_chronicle.pd", 9},
+        {"review_diplomacy.pd", 10},
+        {"review_church.pd", 8},
+        {"review_church_map.pd", 5},
+        {"review_diplomacy_map.pd", 3},
+        {"review_diplomacy_actions.pd", 10},
+        {"review_army.pd", 11},
+        {"review_army_reports.pd", 12},
+        {"review_treasury.pd", 10},
     };
     return files;
 }
@@ -176,4 +207,77 @@ TEST_CASE("ui layout boards 14-81: find_layer reads the new files") {
         "ui_guide.pd", "Patriarch · Художественный интерфейс", true, "81 / Путеводитель по интерфейсам");
     REQUIRE(text.found);
     CHECK(text.y == doctest::Approx(40.0));
+}
+
+TEST_CASE("ui layout boards review: every file parses and every board is well formed") {
+    std::size_t total = 0;
+    for (const ReviewFile& file : review_files()) {
+        INFO(file.name);
+        const ParseResult parsed = parse_pd(read_layout(file.name));
+        REQUIRE(parsed.ok());
+        CHECK(parsed.file.format_version == kCurrentFormatVersion);
+
+        std::size_t boards = 0;
+        for (const Entry& board : parsed.file.entries) {
+            if (board.key != "board")
+                continue;
+            ++boards;
+            INFO(board.label.value_or(std::string()));
+            const Entry* w = find_key(board.value.entries, "w");
+            const Entry* h = find_key(board.value.entries, "h");
+            REQUIRE(w != nullptr);
+            REQUIRE(h != nullptr);
+            const double width = pat::test::layout_number(w->value);
+            const double height = pat::test::layout_number(h->value);
+            CHECK(width > 0.0);
+            CHECK(height > 0.0);
+
+            const Entry* el = find_key(board.value.entries, "el");
+            REQUIRE(el != nullptr);
+            REQUIRE(el->value.kind == ValueKind::List);
+            REQUIRE_FALSE(el->value.items.empty());
+            std::size_t index = 0;
+            for (const Value& item : el->value.items) {
+                const Entry* t = find_key(item.entries, "t");
+                REQUIRE(t != nullptr);
+                CHECK(known_type(t->value.text));
+                for (const char* key : {"x", "y", "w", "h"}) {
+                    const Entry* e = find_key(item.entries, key);
+                    REQUIRE(e != nullptr);
+                    CHECK(std::isfinite(pat::test::layout_number(e->value)));
+                }
+                if (t->value.text == "text") {
+                    const Entry* txt = find_key(item.entries, "txt");
+                    REQUIRE(txt != nullptr);
+                    CHECK(txt->value.kind == ValueKind::String);
+                }
+                if (index++ == 0) {  // the root: the board itself at the origin with the board's own size
+                    CHECK(t->value.text == "board");
+                    CHECK(pat::test::layout_number(find_key(item.entries, "x")->value) ==
+                          doctest::Approx(0.0));
+                    CHECK(pat::test::layout_number(find_key(item.entries, "y")->value) ==
+                          doctest::Approx(0.0));
+                    CHECK(pat::test::layout_number(find_key(item.entries, "w")->value) ==
+                          doctest::Approx(width));
+                    CHECK(pat::test::layout_number(find_key(item.entries, "h")->value) ==
+                          doctest::Approx(height));
+                }
+            }
+            CHECK(index > 1);
+        }
+        CHECK(boards == file.boards);
+        total += boards;
+    }
+    CHECK(total == 153);
+}
+
+TEST_CASE("ui layout boards review: files carry the snapshot date and no secrets") {
+    for (const ReviewFile& file : review_files()) {
+        INFO(file.name);
+        const std::string text = read_layout(file.name);
+        CHECK(text.find("snapshot 2026-12-07") != std::string::npos);
+        CHECK(text.find("Generated by tools/penpot_plugin_export.py") != std::string::npos);
+        CHECK(text.find("userToken") == std::string::npos);
+        CHECK(text.find("penpot.app") == std::string::npos);
+    }
 }
