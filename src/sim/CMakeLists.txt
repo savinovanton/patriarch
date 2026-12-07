@@ -6,6 +6,10 @@ add_library(patriarch_sim STATIC
     include/pat/sim/army/text.hpp
     include/pat/sim/army/rules.hpp
     army/rules.cpp
+    include/pat/sim/house_ai_mode.hpp
+    include/pat/sim/ai/tables.hpp
+    include/pat/sim/ai/invariants.hpp
+    ai/invariants.cpp
     include/pat/sim/army/invariants.hpp
     include/pat/sim/army/tables.hpp
     army/invariants.cpp
@@ -217,6 +221,7 @@ add_library(patriarch_sim STATIC
     world_game_io.cpp
     world_game.cpp
     world_army.cpp
+    world_ai.cpp
     world_army_io.cpp
     game_query.cpp
     crisis_invariants.cpp

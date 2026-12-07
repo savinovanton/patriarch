@@ -7,6 +7,7 @@
 #include "pat/core/rng.hpp"
 #include "pat/core/sparse_set.hpp"
 #include "pat/core/string_interner.hpp"
+#include "pat/sim/ai/tables.hpp"
 #include "pat/sim/army/tables.hpp"
 #include "pat/sim/calendar.hpp"
 #include "pat/sim/court/portfolio.hpp"
@@ -1289,6 +1290,70 @@ public:
     /// Rebuilds the derived army indexes from the tables (used after a load).
     void rebuild_army_indexes();
 
+    // ---- dynasty AI (E17-T02, docs/dev/ai-model.md sections 4 and 14; persistence: E17-T03) ----
+    // Storage only, dynasty mode only, after enable_ai. A world whose AI is not enabled has the default
+    // state and nothing is saved or hashed. Every writer checks structure (bounds, known enumerations, sane
+    // dates, existing references, the keys of the objects aims at, one agent per house, no row without an
+    // agent) and returns false or nullopt (nothing changed) when it refuses; the balance (the cap of the
+    // attention points, the age of a frame, the length of a commitment) belongs to the systems of E17-T05
+    // and later and to ai::check_ai_invariants(world, rules). Rows are kept in ascending key order: every
+    // walk over them is deterministic. A death removes the references to the dead person (commitment, best
+    // candidate of a frame, cooldowns); an extinction removes the agent of the house with all its rows. The
+    // objects of kinds that other tables own (vacancy, army, plot, claim, building, offer) are checked for
+    // their form only: their lifetimes belong to those tables, and the planners drop what went away.
+    [[nodiscard]] const ai::State& ai() const noexcept { return ai_; }
+    [[nodiscard]] bool ai_enabled() const noexcept { return ai_.meta.enabled != 0; }
+    /// Enables the AI (the scenario, once): dynasty mode, a known difficulty, known flags.
+    bool enable_ai(ai::Difficulty difficulty, std::uint8_t flags);
+    /// Changes the difficulty and the flags of an enabled AI. Clearing kAllowPlayerAutopilot needs no
+    /// agent in the Autopilot mode.
+    bool set_ai_options(ai::Difficulty difficulty, std::uint8_t flags);
+    /// Sets the carried-over quota (a stock, not a counter: any value).
+    bool set_ai_wu_carry(std::uint32_t wu_carry);
+    /// Moves the counters of the telemetry forward (never back).
+    bool set_ai_counters(std::uint32_t emit_rejected,
+                         std::uint32_t race_rejected,
+                         std::uint32_t passes,
+                         std::uint32_t partial_passes);
+
+    /// Inserts or replaces the agent of a house (a new row is refused at ai::kMaxAgents). The house exists
+    /// and has not died out; kind and mode are the ones of M1 for it (the player's house is Player or
+    /// Autopilot, never Agent or Background; Autopilot needs ai::kAllowPlayerAutopilot).
+    bool set_ai_agent(const ai::Agent& row);
+    /// Removes the agent of a house with its goals, frame, cooldowns and log.
+    bool remove_ai_agent(DynastyId house);
+    [[nodiscard]] const ai::Agent* find_ai_agent(DynastyId house) const;
+
+    /// Inserts or replaces a goal row of an agent.
+    bool set_ai_goal(const ai::Goal& row);
+    bool remove_ai_goal(DynastyId house, ai::GoalKind goal);
+    [[nodiscard]] const ai::Goal* find_ai_goal(DynastyId house, ai::GoalKind goal) const;
+    /// The goal rows of an agent, ascending goal.
+    [[nodiscard]] std::span<const ai::Goal> ai_goals_of(DynastyId house) const;
+
+    /// Inserts or replaces the frame of an agent (at most one).
+    bool set_ai_frame(const ai::Frame& row);
+    bool clear_ai_frame(DynastyId house);
+    [[nodiscard]] const ai::Frame* find_ai_frame(DynastyId house) const;
+
+    /// Inserts or replaces a cooldown (`until` is not in the past). A new row for an agent that holds
+    /// ai::kMaxCooldownsPerAgent drives out the one nearest to its end (the first in key order on a tie);
+    /// when the new one ends earlier than every old one it is not stored (false).
+    bool set_ai_cooldown(const ai::Cooldown& row);
+    bool remove_ai_cooldown(DynastyId house, ai::GoalKind goal, std::uint64_t object);
+    /// Removes the cooldowns that ended before today; returns their number.
+    std::size_t drop_expired_ai_cooldowns();
+    [[nodiscard]] const ai::Cooldown*
+    find_ai_cooldown(DynastyId house, ai::GoalKind goal, std::uint64_t object) const;
+    /// The cooldowns of an agent, ascending (goal, object).
+    [[nodiscard]] std::span<const ai::Cooldown> ai_cooldowns_of(DynastyId house) const;
+
+    /// Appends a record to the ring of the agent `row.dynasty` (the oldest leaves a full ring);
+    /// `row.seq` is assigned from the counter of the meta.
+    [[nodiscard]] std::optional<std::uint32_t> append_ai_log(ai::LogEntry row);
+    /// The ring of an agent, ascending seq.
+    [[nodiscard]] std::span<const ai::LogEntry> ai_log_of(DynastyId house) const;
+
     // ---- pregnancies (E7-T12) ----
     /// Pregnancies by ascending mother id. Dynasty mode only (empty otherwise).
     [[nodiscard]] std::span<const Pregnancy> pregnancies() const noexcept { return pregnancies_; }
@@ -1428,6 +1493,20 @@ private:
     void check_crisis_tables(std::vector<std::string>& bad) const;
     void check_game_tables(std::vector<std::string>& bad) const;
     void check_army_tables(std::vector<std::string>& bad) const;
+    void check_ai_tables(std::vector<std::string>& bad) const;
+    /// Shape and references of the rows of the AI (world_ai.cpp), shared by the writers and the invariants.
+    [[nodiscard]] const char* ai_agent_problem(const ai::Agent& row) const;
+    [[nodiscard]] const char* ai_goal_problem(const ai::Goal& row) const;
+    [[nodiscard]] const char* ai_frame_problem(const ai::Frame& row) const;
+    [[nodiscard]] const char* ai_cooldown_problem(const ai::Cooldown& row) const;
+    [[nodiscard]] const char* ai_log_problem(const ai::LogEntry& row) const;
+    /// A key of an object a goal aims at: of a known form, and alive if World owns its lifetime.
+    [[nodiscard]] bool ai_object_ok(std::uint64_t key) const;
+    [[nodiscard]] bool ai_tables_writable() const noexcept;
+    /// Drops the references to a person who died (die): commitment, best candidate, cooldowns.
+    void ai_on_death(CharacterId person);
+    /// Drops every row of a house (its agent is gone).
+    void ai_drop_house(DynastyId house);
     /// Shape and references of army rows (world_army.cpp), shared by the writers and the invariants.
     [[nodiscard]] const char* army_problem(const army::Army& row) const;
     [[nodiscard]] const char* army_orders_problem(const army::Orders& row) const;
@@ -1588,6 +1667,7 @@ private:
     game::State game_;                       // E30-T02: GameSetup, goals, key decisions, score snapshots
     army::State army_;                       // E16-T02: ArmyMeta and the sparse army tables
     army::Indexes army_index_;               // E16-T02: derived, never saved, hashed or compared
+    ai::State ai_;                           // E17-T02: AiMeta and the sparse tables of the agents
     std::vector<FeudRow> feuds_;             // E7-T26: pairs of members, ascending (lo, hi)
     economy::EconomyState economy_;          // E9-T02: empty unless enable_economy() was called
     economy::ModifierCache modifier_cache_;  // E9-T17: derived, never saved, hashed or compared
