@@ -1,7 +1,7 @@
 /* Frame of the map screen: top bar, left navigation, bottom bar (UI-D04; board 01 of the mockup, geometry in
    data/ui/layout/board_01_map_province.pd at 1920x1080: 1dp = 1 design pixel, the application scales dp).
    The top bar follows the board "HUD · 1920 × 1080 · Влияние" of data/ui/layout/review_influence_hud.pd (UI-D13,
-   #476): the house block, six resource blocks, then the date and the controls (timebar.rcss).
+   issue 476): the house block, six resource blocks, then the date and the controls (timebar.rcss).
    The bars stretch with the window, the navigation keeps its width and the bottom bar its height. */
 
 /* ---- top bar: 96dp of ink with a 2dp gold rule at its bottom edge */

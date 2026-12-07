@@ -1,4 +1,4 @@
-/* Date, pause and speed in the top bar (UI-D04, UI-D13 #476; board "HUD · 1920 × 1080 · Влияние" of
+/* Date, pause and speed in the top bar (UI-D04, UI-D13; board "HUD · 1920 × 1080 · Влияние" of
    data/ui/layout/review_influence_hud.pd: the date at x = 1576, the controls end 24 px from the right edge).
    The top bar itself, drawn by hud.rml, lies below this document. */
 #date-block {
