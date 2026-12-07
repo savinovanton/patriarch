@@ -6,6 +6,7 @@
 #include "pat/engine/river_mesh.hpp"
 #include "pat/engine/settlements.hpp"
 #include "pat/engine/sky.hpp"
+#include "pat/engine/smoke_mist.hpp"
 #include "pat/mapdata/map_validate.hpp"
 
 #include <algorithm>
@@ -34,6 +35,7 @@ constexpr std::uint32_t kPaletteWidth = 256;
 constexpr UINT kTerrainSrvCount = 7;  // t0..t6 of terrain.hlsl
 constexpr UINT kTreeSrvSlot = 7;      // t7: the model instances (E5-A8 trees, E5-A11 buildings)
 constexpr UINT kSiteSrvSlot = 8;      // t8: the building sites of the settlements (E5-A11)
+constexpr UINT kMistSrvSlot = 9;      // t9: the mist sites (E5-A12)
 
 // Must match FrameConstants in terrain.hlsl (all members are float4-aligned).
 struct FrameCB {
@@ -87,6 +89,15 @@ struct SettlementCB {
     float regions[kSettlementMeshCount][4];          // x = first instance, y = capacity
 };
 static_assert(sizeof(SettlementCB) % 16 == 0, "constant buffers are 16-byte aligned");
+
+// Must match PuffConstants in terrain.hlsl (E5-A12).
+struct PuffCB {
+    float frustum[6][4];
+    float
+        info[4];  // x = building site count, y = pixels per texel at distance 1, z = smoke, w = mist strength
+    float misc[4];  // x = share of the chimneys that smoke, y = mist site count, z = capacity of the pool
+};
+static_assert(sizeof(PuffCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
 // Must match SkyConstants in terrain.hlsl (E5-A5).
 struct SkyCB {
@@ -207,6 +218,9 @@ public:
                 return r;
             }
             if (auto r = create_forest(rivers, layout.clearings); !r) {
+                return r;
+            }
+            if (auto r = create_puffs(layout, layout_mist_sites(*map_, rivers.vertices)); !r) {
                 return r;
             }
         }
@@ -426,6 +440,11 @@ public:
             draw_sky(frame, ctx);
         }
 
+        // After the sky: the puffs are blended over whatever is behind them, the sky included.
+        if (puffs_.ready() && (frame.style.smoke > 0.0f || frame.style.mist > 0.0f)) {
+            draw_puffs(frame, frustum, ctx, srvs);
+        }
+
         // Leave no terrain resources bound (the quad pass and later passes expect a clean slate).
         ID3D11ShaderResourceView* none[kTerrainSrvCount] = {};
         ctx->VSSetShaderResources(0, kTerrainSrvCount, none);
@@ -484,6 +503,11 @@ private:
         ComPtr<ID3D11VertexShader> building_vs;
         ComPtr<ID3D11PixelShader> building_ps;
         ComPtr<ID3D11InputLayout> building_layout;
+        ComPtr<ID3D11ComputeShader> smoke_cs;
+        ComPtr<ID3D11ComputeShader> mist_cs;
+        ComPtr<ID3D11VertexShader> puff_vs;
+        ComPtr<ID3D11PixelShader> puff_ps;
+        ComPtr<ID3D11InputLayout> puff_layout;
     };
 
     /// River ribbons (E5-A10) over the terrain just drawn: same constants and textures, alpha blended (soft
@@ -655,13 +679,14 @@ private:
                const InstancedModels& models,
                UINT groups_x,
                UINT groups_y,
-               UINT groups_z) {
-        ID3D11Buffer* cbs[5] = {frame_cb_.Get(), material_cb_.Get(), nullptr, nullptr, nullptr};
+               UINT groups_z,
+               UINT input_slot = kSiteSrvSlot) {
+        ID3D11Buffer* cbs[6] = {frame_cb_.Get(), material_cb_.Get(), nullptr, nullptr, nullptr, nullptr};
         cbs[pass_slot] = pass_cb;
-        ctx->CSSetConstantBuffers(0, 5, cbs);
+        ctx->CSSetConstantBuffers(0, 6, cbs);
         ctx->CSSetShaderResources(0, kTerrainSrvCount, terrain_srvs);
         if (input != nullptr) {
-            ctx->CSSetShaderResources(kSiteSrvSlot, 1, &input);
+            ctx->CSSetShaderResources(input_slot, 1, &input);
         }
         ID3D11SamplerState* samplers[1] = {sampler_.Get()};
         ctx->CSSetSamplers(0, 1, samplers);
@@ -671,8 +696,8 @@ private:
         ctx->Dispatch(groups_x, groups_y, groups_z);
         ID3D11UnorderedAccessView* no_uavs[2] = {};
         ctx->CSSetUnorderedAccessViews(0, 2, no_uavs, nullptr);
-        ID3D11ShaderResourceView* no_srvs[kSiteSrvSlot + 1] = {};
-        ctx->CSSetShaderResources(0, kSiteSrvSlot + 1, no_srvs);
+        ID3D11ShaderResourceView* no_srvs[kMistSrvSlot + 1] = {};
+        ctx->CSSetShaderResources(0, kMistSrvSlot + 1, no_srvs);
         ctx->CSSetShader(nullptr, nullptr, 0);
     }
 
@@ -792,6 +817,135 @@ private:
                         shaders_.building_vs.Get(),
                         shaders_.building_ps.Get(),
                         kTreeSrvSlot);
+    }
+
+    /// Pool of the smoke puffs and mist patches (E5-A12): one quad mesh, the instance region sized for the
+    /// most puffs the sites can make, and the mist sites (t9).
+    [[nodiscard]] core::Result<void> create_puffs(const SettlementLayout& layout,
+                                                  const std::vector<MistSite>& mist) {
+        const std::size_t izbas = layout.per_kind[static_cast<std::size_t>(BuildingKind::Izba)];
+        smoke_capacity_ = std::min<std::size_t>(izbas * kPuffsPerChimney, 24576);
+        mist_count_ = mist.size();
+        if (smoke_capacity_ + mist_count_ == 0) {
+            return core::Result<void>::ok();
+        }
+        const PuffMesh quad = build_puff_mesh();
+        const std::array<ModelMeshRange, 1> ranges = {quad.range};
+        const std::array<std::uint32_t, 1> capacity = {
+            static_cast<std::uint32_t>(smoke_capacity_ + mist_count_)};
+        InstancedModels::Desc models;
+        models.vertices = quad.vertices;
+        models.indices = quad.indices;
+        models.meshes = ranges;
+        models.capacities = capacity;
+        models.instance_bytes = 32;
+        models.error_base = 100;
+        models.name = "puffs";
+        if (auto r = puffs_.create(shared_.device.Get(), models); !r) {
+            return r;
+        }
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = sizeof(PuffCB);
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        HRESULT hr = shared_.device->CreateBuffer(&bd, nullptr, &puff_cb_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(104, "puff constant buffer creation failed", hr));
+        }
+        if (!mist.empty()) {
+            bd = {};
+            bd.ByteWidth = static_cast<UINT>(mist.size() * sizeof(MistSite));
+            bd.Usage = D3D11_USAGE_IMMUTABLE;
+            bd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+            bd.StructureByteStride = sizeof(MistSite);
+            D3D11_SUBRESOURCE_DATA init{};
+            init.pSysMem = mist.data();
+            ComPtr<ID3D11Buffer> buffer;
+            hr = shared_.device->CreateBuffer(&bd, &init, &buffer);
+            if (SUCCEEDED(hr)) {
+                hr = shared_.device->CreateShaderResourceView(buffer.Get(), nullptr, &mist_srv_);
+            }
+            if (FAILED(hr)) {
+                return core::Result<void>::err(make_error(105, "mist site buffer creation failed", hr));
+            }
+        }
+        PAT_LOG_INFO(kLogCat,
+                     "smoke and mist: {} mist sites, room for {} puffs, {:.2f} MiB",
+                     mist_count_,
+                     smoke_capacity_ + mist_count_,
+                     static_cast<double>(puffs_.byte_size() + mist_count_ * sizeof(MistSite)) /
+                         (1024.0 * 1024.0));
+        return core::Result<void>::ok();
+    }
+
+    /// Smoke and mist (E5-A12): two compute passes append puffs to the pool, one indirect draw blends them
+    /// over the finished frame (no depth write, no sorting).
+    void draw_puffs(const MapFrame& frame,
+                    const Frustum& frustum,
+                    ID3D11DeviceContext* ctx,
+                    ID3D11ShaderResourceView* const* terrain_srvs) {
+        const bool smoke_on = frame.style.smoke > 0.0f && site_srv_ && shaders_.smoke_cs;
+        const bool mist_on = frame.style.mist > 0.0f && mist_srv_ && shaders_.mist_cs;
+        if (!smoke_on && !mist_on) {
+            return;
+        }
+        PuffCB pc{};
+        for (std::size_t i = 0; i < 6; ++i) {
+            pc.frustum[i][0] = frustum.planes[i].x;
+            pc.frustum[i][1] = frustum.planes[i].y;
+            pc.frustum[i][2] = frustum.planes[i].z;
+            pc.frustum[i][3] = frustum.planes[i].w;
+        }
+        const float target_h =
+            shared_.target_size != nullptr ? static_cast<float>(std::max(shared_.target_size->h, 1)) : 1.0f;
+        pc.info[0] = static_cast<float>(site_count_);
+        pc.info[1] = pixels_per_unit(frame.view_proj, target_h);
+        pc.info[2] = smoke_on ? std::clamp(frame.style.smoke, 0.0f, 1.0f) : 0.0f;
+        pc.info[3] =
+            mist_on ? std::clamp(frame.style.mist, 0.0f, 1.0f) *
+                          mist_strength(frame.light.sun_elevation_deg, frame.style.winter, frame.style.autumn)
+                    : 0.0f;
+        pc.misc[0] = smoke_density(frame.style.winter);
+        pc.misc[1] = static_cast<float>(mist_count_);
+        pc.misc[2] = static_cast<float>(smoke_capacity_ + mist_count_);
+        if (!upload(ctx, puff_cb_.Get(), &pc, sizeof(pc))) {
+            return;
+        }
+        puffs_.reset(ctx);
+        if (smoke_on) {
+            place(ctx,
+                  shaders_.smoke_cs.Get(),
+                  puff_cb_.Get(),
+                  5,
+                  terrain_srvs,
+                  site_srv_.Get(),
+                  puffs_,
+                  static_cast<UINT>((site_count_ + 63U) / 64U),
+                  1,
+                  1);
+        }
+        if (mist_on && pc.info[3] > 0.0f) {
+            place(ctx,
+                  shaders_.mist_cs.Get(),
+                  puff_cb_.Get(),
+                  5,
+                  terrain_srvs,
+                  mist_srv_.Get(),
+                  puffs_,
+                  static_cast<UINT>((mist_count_ + 63U) / 64U),
+                  1,
+                  1,
+                  kMistSrvSlot);
+        }
+        const float blend_factor[4] = {0, 0, 0, 0};
+        ctx->OMSetBlendState(blend_alpha_.Get(), blend_factor, 0xFFFFFFFFu);
+        ctx->OMSetDepthStencilState(depth_test_only_.Get(), 0);
+        puffs_.draw(
+            ctx, shaders_.puff_layout.Get(), shaders_.puff_vs.Get(), shaders_.puff_ps.Get(), kTreeSrvSlot);
+        ctx->OMSetBlendState(nullptr, blend_factor, 0xFFFFFFFFu);
+        ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
     }
 
     /// The sky behind the map (E5-A5): one fullscreen triangle at the far plane, drawn after the terrain with
@@ -1187,6 +1341,35 @@ private:
                 return r;
             }
         }
+        if (puffs_.ready()) {  // smoke and mist (E5-A12)
+            if (auto r = build_model_shaders(source.value(),
+                                             "cs_smoke",
+                                             "vs_puff",
+                                             "ps_puff",
+                                             106,
+                                             next.smoke_cs,
+                                             next.puff_vs,
+                                             next.puff_ps,
+                                             next.puff_layout);
+                !r) {
+                return r;
+            }
+            ComPtr<ID3D11VertexShader> unused_vs;
+            ComPtr<ID3D11PixelShader> unused_ps;
+            ComPtr<ID3D11InputLayout> unused_layout;
+            if (auto r = build_model_shaders(source.value(),
+                                             "cs_mist",
+                                             "vs_puff",
+                                             "ps_puff",
+                                             110,
+                                             next.mist_cs,
+                                             unused_vs,
+                                             unused_ps,
+                                             unused_layout);
+                !r) {
+                return r;
+            }
+        }
         const D3D11_INPUT_ELEMENT_DESC elements[] = {
             {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
             {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
@@ -1295,6 +1478,12 @@ private:
     ComPtr<ID3D11Buffer> settlement_cb_;
     std::size_t site_count_ = 0;
     bool last_settlement_draw_ = false;
+    // Smoke and mist (E5-A12): one pool of puffs, the mist sites; null without sites.
+    InstancedModels puffs_;
+    ComPtr<ID3D11ShaderResourceView> mist_srv_;
+    ComPtr<ID3D11Buffer> puff_cb_;
+    std::size_t smoke_capacity_ = 0;
+    std::size_t mist_count_ = 0;
     ShaderSet shaders_;
 
     std::array<std::vector<std::uint32_t>, static_cast<std::size_t>(MapMode::Count)> palettes_;

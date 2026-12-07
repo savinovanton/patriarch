@@ -1409,6 +1409,174 @@ float4 ps_building(BuildingOut input) : SV_Target {
     return finish(color, input.world, input.pos.xy);
 }
 
+// Chimney smoke and mist over water (E5-A12, src/engine/smoke_mist.hpp): puffs are quads in the instance pool of
+// one mesh; cs_smoke appends the puffs of the lit izbas (from the building sites at t8), cs_mist flat patches along
+// the mist sites (t9); vs_puff turns the quad into a billboard (smoke) or a flat patch (mist). Everything depends on
+// the site and the time only. Mirrors the constants of smoke_mist.hpp.
+cbuffer PuffConstants : register(b5) {
+    float4 puff_planes[6];  // (n, d): inside when dot(n, p) + d >= 0
+    float4 puff_info;       // x = building site count, y = pixels of one texel at distance 1, z = smoke, w = mist strength
+    float4 puff_misc;       // x = share of the chimneys that smoke, y = mist site count, z = capacity of the pool
+};
+
+struct MistSite {
+    float2 xy;
+    float2 dir;     // unit direction the patch is stretched along
+    float length;   // half length (texels)
+    float seed;
+    float kind;     // 0 river, 1 lake
+    float width;    // 0..1
+};
+
+StructuredBuffer<MistSite> mist_sites : register(t9);
+
+static const float kRankSmoke[5] = {0.85, 0.95, 1.0, 1.1, 1.2};
+
+bool puff_in_view(float3 centre, float radius) {
+    [unroll] for (int i = 0; i < 6; ++i) {
+        if (dot(puff_planes[i].xyz, centre) + puff_planes[i].w < -radius) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool puff_append(ModelInstance t) {
+    uint slot;
+    model_args.InterlockedAdd(kArgsInstanceCount, 1u, slot);
+    if (slot >= (uint)puff_misc.z) {
+        uint ignored;
+        model_args.InterlockedAdd(kArgsInstanceCount, 0xFFFFFFFFu, ignored);
+        return false;
+    }
+    model_out[slot] = t;
+    return true;
+}
+
+float2 puff_wind() {
+    float2 w = paint_info.yz;
+    if (dot(w, w) < 0.01) {
+        w = float2(0.35, -0.2);  // no wind on the map: a faint general drift
+    }
+    return w;
+}
+
+[numthreads(64, 1, 1)]
+void cs_smoke(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)puff_info.x) {
+        return;
+    }
+    const BuildingSite s = building_sites[id.x];
+    if ((uint)(s.kind + 0.5) != 0u) {
+        return;  // izbas only
+    }
+    const uint rank = min((uint)(s.rank + 0.5), 4u);
+    if (frac(s.seed * 91.7) >= min(puff_misc.x * kRankSmoke[rank], 0.95)) {
+        return;  // a cold chimney
+    }
+    const float sz = s.size;
+    const float surface = surface_z(s.xy);
+    const float3 eye = eye_zoom.xyz;
+    const float d = max(distance(eye, float3(s.xy, surface)), 1.0e-3);
+    const float texel_px = puff_info.y / d;
+    const float fade = smoothstep(3.0, 6.0, texel_px) * puff_info.z;
+    if (fade <= 0.0 || !puff_in_view(float3(s.xy, surface + 2.0 * sz), 4.0 * sz + 2.0)) {
+        return;
+    }
+    const float2 cs = float2(cos(s.turn), sin(s.turn));
+    const float2 local = float2(0.21 * s.length, 0.0) * sz;  // the chimney of the izba model
+    const float3 chimney = float3(s.xy + float2(local.x * cs.x - local.y * cs.y, local.x * cs.y + local.y * cs.x),
+                                  surface + 1.0 * sz);
+    const float2 wind = puff_wind();
+    const float time = select_info.w;
+    [unroll] for (int i = 0; i < 3; ++i) {
+        const float age = frac(time / 6.0 + frac(s.seed * 7.13) + (float)i / 3.0);
+        ModelInstance t;
+        t.base = float3(chimney.xy + wind * (age * (1.0 + 0.7 * sz)), chimney.z + (0.3 + 4.2 * age) * max(sz, 0.7));
+        t.height = max(sz, 0.7) * (0.45 + 1.1 * age) * (1.0 + 0.08 * rank);
+        t.shadow = fade * smoothstep(0.0, 0.1, age) * pow(1.0 - age, 1.2) * 1.2;
+        t.seed = frac(s.seed + (float)i * 0.31);
+        t.p0 = 0.0;
+        t.p1 = age;
+        puff_append(t);
+    }
+}
+
+[numthreads(64, 1, 1)]
+void cs_mist(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)puff_misc.y) {
+        return;
+    }
+    const MistSite m = mist_sites[id.x];
+    const float surface = surface_z(m.xy);
+    const float d = max(distance(eye_zoom.xyz, float3(m.xy, surface)), 1.0e-3);
+    const float texel_px = puff_info.y / d;
+    const float fade = smoothstep(1.0, 2.5, texel_px) * puff_info.w;
+    if (fade <= 0.0 || !puff_in_view(float3(m.xy, surface), m.length + 1.0)) {
+        return;
+    }
+    const float time = select_info.w;
+    // The patches breathe slowly and drift a little with the wind.
+    const float breathe = 0.65 + 0.35 * sin(time * 0.23 + m.seed * 40.0);
+    ModelInstance t;
+    t.base = float3(m.xy + puff_wind() * (0.8 * sin(time * 0.11 + m.seed * 25.0)), surface + 0.12);
+    t.height = m.length * 1.25 * (0.85 + 0.3 * frac(m.seed * 5.3));
+    t.shadow = fade * breathe * 1.6 * lerp(0.5, 1.0, m.width) * (m.kind > 0.5 ? 0.85 : 1.0);
+    t.seed = m.seed;
+    t.p0 = 1.0;
+    t.p1 = atan2(m.dir.y, m.dir.x);
+    puff_append(t);
+}
+
+struct PuffOut {
+    float4 pos : SV_Position;
+    float3 world : TEXCOORD0;
+    float2 uv : TEXCOORD1;
+    float4 info : TEXCOORD2;  // x = alpha, y = seed, z = mode, w = age (smoke)
+};
+
+PuffOut vs_puff(ModelVertexIn v, uint instance : SV_InstanceID) {
+    const ModelInstance t = model_instances[instance];
+    float3 world;
+    if (t.p0 < 0.5) {
+        // Smoke: a billboard facing the camera (the rows of the view-projection are its right and up axes).
+        const float3 right = normalize(view_proj[0].xyz);
+        const float3 up = normalize(view_proj[1].xyz);
+        world = t.base + (right * v.pos.x + up * v.pos.y) * t.height;
+    } else {
+        // Mist: lying on the water, long along the river.
+        const float2 cs = float2(cos(t.p1), sin(t.p1));
+        const float2 local = float2(v.pos.x, v.pos.y * 0.7) * t.height;
+        world = t.base + float3(local.x * cs.x - local.y * cs.y, local.x * cs.y + local.y * cs.x, 0.0);
+    }
+    PuffOut o;
+    o.pos = mul(view_proj, float4(world, 1.0));
+    o.world = world;
+    o.uv = v.pos.xy;
+    o.info = float4(t.shadow, t.seed, t.p0, t.p1);
+    return o;
+}
+
+float4 ps_puff(PuffOut input) : SV_Target {
+    const float time = select_info.w;
+    const float r = length(input.uv);
+    if (r >= 1.0) {
+        discard;
+    }
+    const float n = 0.5 + 0.5 * sin(input.uv.x * 3.1 + input.info.y * 40.0 + time * 0.4) * sin(input.uv.y * 2.7 + input.info.y * 23.0 - time * 0.3);
+    const float soft = smoothstep(0.0, 1.0, 1.0 - r);
+    const float alpha = min(input.info.x * soft * (0.55 + 0.9 * n), 0.7);
+    const float lit = saturate(sun_dir.z * 6.0);
+    float3 color;
+    if (input.info.z < 0.5) {
+        const float3 smoke = lerp(float3(0.42, 0.40, 0.39), float3(0.30, 0.30, 0.33), input.info.w);
+        color = smoke * (0.55 * ambient_mul.rgb + 0.6 * sun_color.rgb * lit + 0.1);
+    } else {
+        color = float3(0.84, 0.88, 0.92) * (0.6 * ambient_mul.rgb + 0.45 * sun_color.rgb * lit + 0.15);
+    }
+    return float4(finish(color, input.world, input.pos.xy).rgb, alpha);
+}
+
 // Sky behind the map (E5-A5, docs/dev/map-art-direction.md section 9): a fullscreen triangle drawn after the
 // terrain at the far plane, so only the pixels the landscape did not cover are shaded. The colour depends on
 // the elevation of the view ray: the horizon (and everything below it, i.e. the ground beyond the map edge) is
