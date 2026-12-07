@@ -189,6 +189,7 @@ if(PATRIARCH_BUILD_ENGINE)
         forest_test.cpp
         settlements_test.cpp
         smoke_mist_test.cpp
+        map_quality_test.cpp
         character_window_test.cpp
         credits_window_test.cpp
         frame_clock_test.cpp

@@ -155,6 +155,10 @@ struct MapStyle {
     /// Mist and steam over rivers and lakes (E5-A12), 0 = none .. 1 = full: flat soft patches near the
     /// camera, strongest with the sun low (morning, evening), by the season. Needs rivers or a lake.
     float mist = 0.0f;
+    /// Distance degradation (E5-A13), 1 = default: scales how far from the camera the buildings of the
+    /// settlements, the chimney smoke and the mist are drawn (they end where they would be about 3 px high);
+    /// below 1 they vanish sooner. Set by the quality presets (map_quality.hpp).
+    float detail_range = 1.0f;
 };
 
 /// The reference look of the new design (winter terrain concept of board 01): everything on.
