@@ -25,6 +25,7 @@
 #include "pat/data/content_source.hpp"
 #include "pat/engine/camera.hpp"
 #include "pat/engine/dpi.hpp"
+#include "pat/engine/map_quality.hpp"
 #include "pat/engine/png_file.hpp"
 #include "pat/engine/frame_clock.hpp"
 #include "pat/engine/sky.hpp"
@@ -175,6 +176,8 @@ struct Options {
     bool no_sim = false;           // do not run the simulation thread
     bool sim_speed_set = false;
     int sim_speed = 2;             // initial game speed: 0 = paused, 1-5, 6 = as fast as possible
+    int quality = -1;              // --quality low|medium|high (E5-A13); -1 = the saved setting (medium offscreen)
+    int shadow_level = -1;         // --shadow-level off|low|medium|high; -1 = the saved setting (medium offscreen)
     bool bench = false;            // scripted camera path, prints frame statistics, then exits
     std::int64_t bench_frames = 900;
     std::string shot_file;         // render a few frames, save a PNG screenshot and exit
@@ -243,6 +246,20 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.time_hour = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 24.0f);
         } else if (arg == "--day-seconds" && i + 1 < argc) {
             out.day_seconds = std::max(0.0f, static_cast<float>(std::atof(argv[++i])));
+        } else if (arg == "--quality" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            out.quality = value == "low" ? 0 : value == "medium" ? 1 : value == "high" ? 2 : -2;
+            if (out.quality < 0) {
+                std::fprintf(stderr, "--quality must be low, medium or high\n");
+                return false;
+            }
+        } else if (arg == "--shadow-level" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            out.shadow_level = value == "off" ? 0 : value == "low" ? 1 : value == "medium" ? 2 : value == "high" ? 3 : -2;
+            if (out.shadow_level < 0) {
+                std::fprintf(stderr, "--shadow-level must be off, low, medium or high\n");
+                return false;
+            }
         } else if (arg == "--shadows" && i + 1 < argc) {
             out.light.shadow_steps = std::max(0, std::atoi(argv[++i]));
             out.shadows_set = true;
@@ -454,7 +471,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C]\n"
@@ -735,6 +752,11 @@ int main(int argc, char** argv) {
             opt.user_ui_scale = pat::ui::user_ui_scale_of(settings_file.model);
         }
     }
+
+    // ---- quality of the map style (E5-A13): the flag, else the saved setting; offscreen runs (captures, measurements)
+    // do not depend on the player's file and use medium.
+    int map_quality_index = opt.quality >= 0 ? opt.quality : opt.offscreen_w > 0 ? 1 : settings_file.model.map_quality;
+    int shadow_level = opt.shadow_level >= 0 ? opt.shadow_level : opt.offscreen_w > 0 ? 2 : settings_file.model.shadows;
 
     // ---- capture mode (E5-A14): presets and the list of work, checked before the (slow) map is loaded
     pat::content::CaptureSet capture_presets;
@@ -1577,10 +1599,18 @@ int main(int argc, char** argv) {
                     PAT_LOG_INFO("spike", "menu: enter the game (stub)");
                     menu->close();
                 };
-                // Only the UI scale is applied (the multiplier of --ui-scale); the other values are a stub until the
-                // systems that read them exist, but all of them are written to settings.pd.
+                // The UI scale and the quality of the map (map quality, shadows; the flags --quality and
+                // --shadow-level win) are applied; the other values are a stub until the systems that read them
+                // exist, but all of them are written to settings.pd.
                 actions.apply_settings = [&](const pat::ui::SettingsModel& settings) {
-                    PAT_LOG_INFO("spike", "menu: apply settings, UI scale {}% (the rest is a stub)", settings.ui_scale);
+                    PAT_LOG_INFO("spike", "menu: apply settings, UI scale {}%, map quality {}, shadows {} (the rest is a stub)",
+                                 settings.ui_scale, settings.map_quality, settings.shadows);
+                    if (opt.quality < 0) {
+                        map_quality_index = settings.map_quality;
+                    }
+                    if (opt.shadow_level < 0) {
+                        shadow_level = settings.shadows;
+                    }
                     if (!settings_path.empty()) {
                         settings_file.model = settings;
                         if (auto saved = pat::ui::save_settings(settings_path, settings_file); !saved) {
@@ -2345,6 +2375,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 light.sun_azimuth_deg = sun.azimuth_deg;
                 light.sun_elevation_deg = sun.elevation_deg;
             }
+            pat::engine::apply_map_quality(pat::engine::map_quality_from_index(map_quality_index), map_style, light);
+            pat::engine::apply_shadow_level(shadow_level, light);
             frame.light = light;
             frame.style = map_style;
             frame.time_s = capturing ? capture_time_s : (static_cast<float>(logic_steps) + step.alpha) / 60.0f;

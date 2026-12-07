@@ -782,7 +782,7 @@ private:
         const float target_h =
             shared_.target_size != nullptr ? static_cast<float>(std::max(shared_.target_size->h, 1)) : 1.0f;
         sc.info[0] = static_cast<float>(site_count_);
-        sc.info[1] = pixels_per_unit(frame.view_proj, target_h);
+        sc.info[1] = pixels_per_unit(frame.view_proj, target_h) * std::max(frame.style.detail_range, 0.0f);
         sc.info[2] = strength;
         sc.lod[0] = kBuildingFadePixels;
         sc.lod[1] = kBuildingLodPixels;
@@ -901,7 +901,7 @@ private:
         const float target_h =
             shared_.target_size != nullptr ? static_cast<float>(std::max(shared_.target_size->h, 1)) : 1.0f;
         pc.info[0] = static_cast<float>(site_count_);
-        pc.info[1] = pixels_per_unit(frame.view_proj, target_h);
+        pc.info[1] = pixels_per_unit(frame.view_proj, target_h) * std::max(frame.style.detail_range, 0.0f);
         pc.info[2] = smoke_on ? std::clamp(frame.style.smoke, 0.0f, 1.0f) : 0.0f;
         pc.info[3] =
             mist_on ? std::clamp(frame.style.mist, 0.0f, 1.0f) *
