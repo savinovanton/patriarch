@@ -7,6 +7,7 @@
 #include "pat/data/graph_schemas.hpp"
 #include "pat/mapdata/graph_export.hpp"
 #include "pat/mapdata/map_gen.hpp"
+#include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/province_layer.hpp"
 #include "pat/sim/army/path_finder.hpp"
 #include "pat/sim/army/province_graph.hpp"
@@ -17,6 +18,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <limits>
 #include <regex>
 #include <string>
@@ -383,6 +386,37 @@ TEST_CASE("army graph: the M1 graph.pd covers every M1 province of 1703 and is c
     check_path(net, path.value());
     CHECK(path.value().cost == dijkstra(net, far_a, far_b));
     CHECK(loaded.value().keys.front() == "ru_achinsk");
+}
+
+TEST_CASE("army graph: graph.pd equals the export of the real 1703 map (PAT_M1_MAP)") {
+    // The real map (physical.pmd is 26 MB) is not in Git, so CI cannot run this check; it needs
+    // PAT_M1_MAP=<dir or file of the map set, e.g. <out>/provinces.pmd> and is run by hand after every
+    // map change (docs/dev/history-1703.md section 14). Without the variable the test does nothing.
+    const char* map_path = std::getenv("PAT_M1_MAP");
+    if (map_path == nullptr) {
+        MESSAGE("PAT_M1_MAP is not set: graph.pd is not compared with the map");
+        return;
+    }
+    std::filesystem::path path = map_path;
+    if (std::filesystem::is_directory(path)) {
+        path /= mapdata::kProvincesFileName;
+    }
+    const data::DirectorySource source(PATRIARCH_DATA_DIR);
+    const auto loaded = content::load_province_graph_content(source, content::kM1GraphId);
+    REQUIRE(loaded.has_value());
+    const auto map = mapdata::load_map(path);
+    REQUIRE(map.has_value());
+    const auto keys = mapdata::load_map_province_keys(path);
+    REQUIRE(keys.has_value());
+    // Like `mapgen --export-graph --graph-seeds`: only the provinces of the game are nodes.
+    std::vector<std::string> node_keys;
+    for (const auto& key : keys.value()) {
+        const std::string id = mapdata::province_content_id(key);
+        const bool in_game = std::ranges::find(loaded.value().keys, id) != loaded.value().keys.end();
+        node_keys.push_back(in_game ? id : std::string());
+    }
+    CHECK(mapdata::export_province_graph(map.value(), content::kM1GraphMetresPerPx, node_keys) ==
+          content::graph_topology(loaded.value()));
 }
 
 TEST_CASE("army graph: a keyed export leaves out unnamed provinces and bridges cut-off parts") {

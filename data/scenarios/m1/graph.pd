@@ -6,1213 +6,1211 @@ format_version = 1
 # A test compares nodes, edges and lengths with the map; roads are not compared.
 
 province_graph "m1" {
-    node "ru_achinsk" { x_km = 4809 y_km = 2920 }
-    node "ru_akhtyrka" { x_km = 1694 y_km = 3540 }
-    node "ru_alatyr" { x_km = 2350 y_km = 3046 }
-    node "ru_aleksin" { x_km = 1815 y_km = 3076 }
-    node "ru_anadyrsk" { x_km = 9191 y_km = 2029 }
-    node "ru_aramil" { x_km = 3103 y_km = 2900 }
-    node "ru_argunsk" { x_km = 6423 y_km = 3218 }
-    node "ru_arkhangelsk" { x_km = 1945 y_km = 1979 }
-    node "ru_arsk" { x_km = 2535 y_km = 2895 }
-    node "ru_arzamas" { x_km = 2198 y_km = 2972 }
-    node "ru_astrakhan" { x_km = 2315 y_km = 4021 }
-    node "ru_atemar" { x_km = 2315 y_km = 3123 }
-    node "ru_azov" { x_km = 1944 y_km = 3858 }
-    node "ru_bakhmut" { x_km = 1860 y_km = 3760 }
-    node "ru_balagansk" { x_km = 5461 y_km = 3127 }
-    node "ru_balakhna" { x_km = 2170 y_km = 2839 }
-    node "ru_balakleia" { x_km = 1816 y_km = 3630 }
-    node "ru_barguzin" { x_km = 5938 y_km = 3101 }
-    node "ru_baturin" { x_km = 1585 y_km = 3426 }
-    node "ru_belaia" { x_km = 1580 y_km = 2920 }
-    node "ru_belev" { x_km = 1742 y_km = 3153 }
-    node "ru_belgorod" { x_km = 1780 y_km = 3504 }
-    node "ru_beloozero" { x_km = 1850 y_km = 2458 }
-    node "ru_belopole" { x_km = 1664 y_km = 3445 }
-    node "ru_berezov" { x_km = 3327 y_km = 2029 }
-    node "ru_bezhetskii_verkh" { x_km = 1777 y_km = 2696 }
-    node "ru_birsk" { x_km = 2893 y_km = 2946 }
-    node "ru_bogodukhov" { x_km = 1723 y_km = 3544 }
-    node "ru_bolkhov" { x_km = 1741 y_km = 3188 }
-    node "ru_borisoglebsk" { x_km = 2110 y_km = 3402 }
-    node "ru_borispol" { x_km = 1479 y_km = 3530 }
-    node "ru_borovichi" { x_km = 1643 y_km = 2635 }
-    node "ru_borovsk" { x_km = 1794 y_km = 2987 }
-    node "ru_bratsk" { x_km = 5390 y_km = 2860 }
-    node "ru_briansk" { x_km = 1654 y_km = 3193 }
-    node "ru_cheboksary" { x_km = 2380 y_km = 2880 }
-    node "ru_cherdyn" { x_km = 2939 y_km = 2267 }
-    node "ru_cherkassk" { x_km = 1998 y_km = 3860 }
-    node "ru_chern" { x_km = 1814 y_km = 3185 }
-    node "ru_chernava" { x_km = 1860 y_km = 3268 }
-    node "ru_chernigov" { x_km = 1494 y_km = 3409 }
-    node "ru_chernyi_iar" { x_km = 2373 y_km = 3779 }
-    node "ru_chita" { x_km = 6061 y_km = 3306 }
-    node "ru_chuguev" { x_km = 1807 y_km = 3584 }
-    node "ru_chukhloma" { x_km = 2129 y_km = 2599 }
-    node "ru_dankov" { x_km = 1933 y_km = 3202 }
-    node "ru_dedilov" { x_km = 1856 y_km = 3140 }
-    node "ru_demiansk" { x_km = 1573 y_km = 2729 }
-    node "ru_dmitrievsk" { x_km = 2344 y_km = 3571 }
-    node "ru_dmitrov" { x_km = 1849 y_km = 2860 }
-    node "ru_dorogobuzh" { x_km = 1600 y_km = 3013 }
-    node "ru_dudinka" { x_km = 4537 y_km = 1236 }
-    node "ru_efremov" { x_km = 1867 y_km = 3214 }
-    node "ru_elabuga" { x_km = 2635 y_km = 2912 }
-    node "ru_elatma" { x_km = 2090 y_km = 3015 }
-    node "ru_elets" { x_km = 1908 y_km = 3288 }
-    node "ru_elnia" { x_km = 1602 y_km = 3072 }
-    node "ru_eniseisk" { x_km = 4893 y_km = 2423 }
-    node "ru_epifan" { x_km = 1895 y_km = 3154 }
-    node "ru_gadiach" { x_km = 1638 y_km = 3528 }
-    node "ru_galich" { x_km = 2107 y_km = 2649 }
-    node "ru_gdov" { x_km = 1338 y_km = 2592 }
-    node "ru_glukhov" { x_km = 1633 y_km = 3380 }
-    node "ru_gorokhovets" { x_km = 2135 y_km = 2887 }
-    node "ru_gurev" { x_km = 2573 y_km = 3801 }
-    node "ru_iadrin" { x_km = 2304 y_km = 2925 }
-    node "ru_iaitskii_gorodok" { x_km = 2613 y_km = 3440 }
-    node "ru_iakutsk" { x_km = 7062 y_km = 2291 }
-    node "ru_ialutorovsk" { x_km = 3463 y_km = 2847 }
-    node "ru_iaransk" { x_km = 2395 y_km = 2739 }
-    node "ru_iarensk" { x_km = 2453 y_km = 2123 }
-    node "ru_iaropolch" { x_km = 2083 y_km = 2876 }
-    node "ru_iaroslavl" { x_km = 1973 y_km = 2730 }
-    node "ru_ichnia" { x_km = 1556 y_km = 3471 }
-    node "ru_ilimsk" { x_km = 5534 y_km = 2794 }
-    node "ru_insar" { x_km = 2215 y_km = 3128 }
-    node "ru_irbit" { x_km = 3253 y_km = 2735 }
-    node "ru_irkutsk" { x_km = 5573 y_km = 3286 }
-    node "ru_ishim" { x_km = 3662 y_km = 2906 }
-    node "ru_iurev_polskii" { x_km = 1951 y_km = 2865 }
-    node "ru_iurevets" { x_km = 2185 y_km = 2757 }
-    node "ru_izborsk" { x_km = 1295 y_km = 2720 }
-    node "ru_izium" { x_km = 1850 y_km = 3658 }
-    node "ru_kadom" { x_km = 2110 y_km = 3069 }
-    node "ru_kaigorod" { x_km = 2698 y_km = 2451 }
-    node "ru_kaluga" { x_km = 1763 y_km = 3063 }
-    node "ru_kamenskii_gorodok" { x_km = 1997 y_km = 3731 }
-    node "ru_kandalaksha" { x_km = 1518 y_km = 1673 }
-    node "ru_kansk" { x_km = 5099 y_km = 2932 }
-    node "ru_karachev" { x_km = 1698 y_km = 3220 }
+    node "ru_achinsk" { x_km = 4813 y_km = 2954 }
+    node "ru_akhtyrka" { x_km = 1693 y_km = 3540 }
+    node "ru_alatyr" { x_km = 2354 y_km = 3045 }
+    node "ru_aleksin" { x_km = 1821 y_km = 3071 }
+    node "ru_anadyrsk" { x_km = 9134 y_km = 2068 }
+    node "ru_aramil" { x_km = 3107 y_km = 2926 }
+    node "ru_argunsk" { x_km = 6358 y_km = 3423 }
+    node "ru_arkhangelsk" { x_km = 1938 y_km = 1975 }
+    node "ru_arsk" { x_km = 2532 y_km = 2898 }
+    node "ru_arzamas" { x_km = 2196 y_km = 2967 }
+    node "ru_astrakhan" { x_km = 2336 y_km = 4003 }
+    node "ru_atemar" { x_km = 2313 y_km = 3117 }
+    node "ru_azov" { x_km = 1945 y_km = 3868 }
+    node "ru_bakhmut" { x_km = 1864 y_km = 3758 }
+    node "ru_balagansk" { x_km = 5455 y_km = 3133 }
+    node "ru_balakhna" { x_km = 2165 y_km = 2850 }
+    node "ru_balakleia" { x_km = 1797 y_km = 3632 }
+    node "ru_barguzin" { x_km = 5938 y_km = 3060 }
+    node "ru_baturin" { x_km = 1581 y_km = 3419 }
+    node "ru_belaia" { x_km = 1574 y_km = 2913 }
+    node "ru_belev" { x_km = 1750 y_km = 3150 }
+    node "ru_belgorod" { x_km = 1776 y_km = 3502 }
+    node "ru_beloozero" { x_km = 1845 y_km = 2458 }
+    node "ru_belopole" { x_km = 1656 y_km = 3445 }
+    node "ru_berezov" { x_km = 3284 y_km = 2020 }
+    node "ru_bezhetskii_verkh" { x_km = 1771 y_km = 2694 }
+    node "ru_birsk" { x_km = 2874 y_km = 2945 }
+    node "ru_bogodukhov" { x_km = 1720 y_km = 3548 }
+    node "ru_bolkhov" { x_km = 1741 y_km = 3186 }
+    node "ru_borisoglebsk" { x_km = 2100 y_km = 3397 }
+    node "ru_borispol" { x_km = 1477 y_km = 3527 }
+    node "ru_borovichi" { x_km = 1635 y_km = 2642 }
+    node "ru_borovsk" { x_km = 1797 y_km = 2991 }
+    node "ru_bratsk" { x_km = 5385 y_km = 2847 }
+    node "ru_briansk" { x_km = 1643 y_km = 3184 }
+    node "ru_cheboksary" { x_km = 2373 y_km = 2893 }
+    node "ru_cherdyn" { x_km = 2926 y_km = 2241 }
+    node "ru_cherkassk" { x_km = 2003 y_km = 3865 }
+    node "ru_chern" { x_km = 1812 y_km = 3184 }
+    node "ru_chernava" { x_km = 1862 y_km = 3268 }
+    node "ru_chernigov" { x_km = 1489 y_km = 3406 }
+    node "ru_chernyi_iar" { x_km = 2319 y_km = 3819 }
+    node "ru_chita" { x_km = 6066 y_km = 3266 }
+    node "ru_chuguev" { x_km = 1807 y_km = 3588 }
+    node "ru_chukhloma" { x_km = 2139 y_km = 2600 }
+    node "ru_dankov" { x_km = 1947 y_km = 3201 }
+    node "ru_dedilov" { x_km = 1862 y_km = 3141 }
+    node "ru_demiansk" { x_km = 1563 y_km = 2714 }
+    node "ru_dmitrievsk" { x_km = 2328 y_km = 3574 }
+    node "ru_dmitrov" { x_km = 1850 y_km = 2857 }
+    node "ru_dorogobuzh" { x_km = 1604 y_km = 3021 }
+    node "ru_dudinka" { x_km = 4528 y_km = 1234 }
+    node "ru_efremov" { x_km = 1877 y_km = 3208 }
+    node "ru_elabuga" { x_km = 2652 y_km = 2885 }
+    node "ru_elatma" { x_km = 2077 y_km = 3015 }
+    node "ru_elets" { x_km = 1898 y_km = 3286 }
+    node "ru_elnia" { x_km = 1603 y_km = 3075 }
+    node "ru_eniseisk" { x_km = 4889 y_km = 2473 }
+    node "ru_epifan" { x_km = 1905 y_km = 3147 }
+    node "ru_gadiach" { x_km = 1637 y_km = 3530 }
+    node "ru_galich" { x_km = 2105 y_km = 2662 }
+    node "ru_gdov" { x_km = 1335 y_km = 2594 }
+    node "ru_glukhov" { x_km = 1628 y_km = 3377 }
+    node "ru_gorokhovets" { x_km = 2132 y_km = 2880 }
+    node "ru_gurev" { x_km = 2584 y_km = 3809 }
+    node "ru_iadrin" { x_km = 2331 y_km = 2926 }
+    node "ru_iaitskii_gorodok" { x_km = 2610 y_km = 3459 }
+    node "ru_iakutsk" { x_km = 7089 y_km = 2326 }
+    node "ru_ialutorovsk" { x_km = 3461 y_km = 2843 }
+    node "ru_iaransk" { x_km = 2392 y_km = 2740 }
+    node "ru_iarensk" { x_km = 2417 y_km = 2126 }
+    node "ru_iaropolch" { x_km = 2083 y_km = 2878 }
+    node "ru_iaroslavl" { x_km = 1975 y_km = 2735 }
+    node "ru_ichnia" { x_km = 1559 y_km = 3466 }
+    node "ru_ilimsk" { x_km = 5546 y_km = 2792 }
+    node "ru_insar" { x_km = 2215 y_km = 3123 }
+    node "ru_irbit" { x_km = 3260 y_km = 2733 }
+    node "ru_irkutsk" { x_km = 5528 y_km = 3281 }
+    node "ru_ishim" { x_km = 3653 y_km = 2902 }
+    node "ru_iurev_polskii" { x_km = 1953 y_km = 2855 }
+    node "ru_iurevets" { x_km = 2149 y_km = 2763 }
+    node "ru_izborsk" { x_km = 1294 y_km = 2721 }
+    node "ru_izium" { x_km = 1873 y_km = 3654 }
+    node "ru_kadom" { x_km = 2110 y_km = 3059 }
+    node "ru_kaigorod" { x_km = 2691 y_km = 2439 }
+    node "ru_kaluga" { x_km = 1767 y_km = 3064 }
+    node "ru_kamenskii_gorodok" { x_km = 1996 y_km = 3738 }
+    node "ru_kandalaksha" { x_km = 1504 y_km = 1661 }
+    node "ru_kansk" { x_km = 5077 y_km = 2930 }
+    node "ru_karachev" { x_km = 1686 y_km = 3216 }
     node "ru_kargopol" { x_km = 1912 y_km = 2232 }
-    node "ru_kashin" { x_km = 1837 y_km = 2756 }
-    node "ru_kashira" { x_km = 1869 y_km = 3026 }
-    node "ru_kasimov" { x_km = 2032 y_km = 3019 }
-    node "ru_kataisk" { x_km = 3215 y_km = 2938 }
-    node "ru_kazan" { x_km = 2487 y_km = 2912 }
-    node "ru_kem" { x_km = 1591 y_km = 1962 }
-    node "ru_kerensk" { x_km = 2132 y_km = 3176 }
-    node "ru_ketsk" { x_km = 4466 y_km = 2458 }
-    node "ru_kevrola" { x_km = 2252 y_km = 1971 }
-    node "ru_kezhma" { x_km = 5411 y_km = 2280 }
-    node "ru_kharkov" { x_km = 1765 y_km = 3578 }
-    node "ru_khatanga" { x_km = 5550 y_km = 1138 }
-    node "ru_khlynov" { x_km = 2514 y_km = 2643 }
-    node "ru_kholm" { x_km = 1476 y_km = 2774 }
-    node "ru_kholmogory" { x_km = 2075 y_km = 2015 }
-    node "ru_khoper" { x_km = 2094 y_km = 3506 }
-    node "ru_khorol" { x_km = 1598 y_km = 3610 }
-    node "ru_kiev" { x_km = 1439 y_km = 3528 }
-    node "ru_kineshma" { x_km = 2090 y_km = 2733 }
-    node "ru_kirensk" { x_km = 5872 y_km = 2475 }
-    node "ru_klin" { x_km = 1791 y_km = 2859 }
-    node "ru_kobeliaki" { x_km = 1667 y_km = 3678 }
-    node "ru_kodak" { x_km = 1720 y_km = 3757 }
-    node "ru_kokshaisk" { x_km = 2426 y_km = 2912 }
-    node "ru_kola" { x_km = 1569 y_km = 1483 }
-    node "ru_kologriv" { x_km = 2257 y_km = 2568 }
-    node "ru_kolomna" { x_km = 1919 y_km = 2981 }
-    node "ru_korocha" { x_km = 1819 y_km = 3483 }
-    node "ru_korotoiak" { x_km = 1950 y_km = 3448 }
-    node "ru_kostroma" { x_km = 2033 y_km = 2711 }
-    node "ru_kotelnich" { x_km = 2399 y_km = 2609 }
-    node "ru_kozelets" { x_km = 1477 y_km = 3470 }
-    node "ru_kozelsk" { x_km = 1713 y_km = 3127 }
-    node "ru_kozlov" { x_km = 2001 y_km = 3254 }
-    node "ru_kozmodemiansk" { x_km = 2340 y_km = 2852 }
-    node "ru_krapivna" { x_km = 1820 y_km = 3140 }
-    node "ru_krasnoiarsk" { x_km = 4935 y_km = 3042 }
-    node "ru_krasnyi" { x_km = 1500 y_km = 3065 }
+    node "ru_kashin" { x_km = 1834 y_km = 2737 }
+    node "ru_kashira" { x_km = 1867 y_km = 3042 }
+    node "ru_kasimov" { x_km = 2027 y_km = 3013 }
+    node "ru_kataisk" { x_km = 3224 y_km = 2937 }
+    node "ru_kazan" { x_km = 2484 y_km = 2926 }
+    node "ru_kem" { x_km = 1585 y_km = 1955 }
+    node "ru_kerensk" { x_km = 2128 y_km = 3180 }
+    node "ru_ketsk" { x_km = 4464 y_km = 2458 }
+    node "ru_kevrola" { x_km = 2227 y_km = 1971 }
+    node "ru_kezhma" { x_km = 5390 y_km = 2233 }
+    node "ru_kharkov" { x_km = 1769 y_km = 3596 }
+    node "ru_khatanga" { x_km = 5534 y_km = 1139 }
+    node "ru_khlynov" { x_km = 2547 y_km = 2664 }
+    node "ru_kholm" { x_km = 1473 y_km = 2772 }
+    node "ru_kholmogory" { x_km = 2061 y_km = 2046 }
+    node "ru_khoper" { x_km = 2109 y_km = 3507 }
+    node "ru_khorol" { x_km = 1594 y_km = 3614 }
+    node "ru_kiev" { x_km = 1438 y_km = 3537 }
+    node "ru_kineshma" { x_km = 2093 y_km = 2747 }
+    node "ru_kirensk" { x_km = 5871 y_km = 2428 }
+    node "ru_klin" { x_km = 1790 y_km = 2857 }
+    node "ru_kobeliaki" { x_km = 1667 y_km = 3675 }
+    node "ru_kodak" { x_km = 1663 y_km = 3764 }
+    node "ru_kokshaisk" { x_km = 2434 y_km = 2891 }
+    node "ru_kola" { x_km = 1576 y_km = 1485 }
+    node "ru_kologriv" { x_km = 2267 y_km = 2548 }
+    node "ru_kolomna" { x_km = 1919 y_km = 2987 }
+    node "ru_korocha" { x_km = 1817 y_km = 3493 }
+    node "ru_korotoiak" { x_km = 1936 y_km = 3452 }
+    node "ru_kostroma" { x_km = 2033 y_km = 2713 }
+    node "ru_kotelnich" { x_km = 2400 y_km = 2591 }
+    node "ru_kozelets" { x_km = 1477 y_km = 3471 }
+    node "ru_kozelsk" { x_km = 1732 y_km = 3129 }
+    node "ru_kozlov" { x_km = 2001 y_km = 3251 }
+    node "ru_kozmodemiansk" { x_km = 2337 y_km = 2869 }
+    node "ru_krapivna" { x_km = 1820 y_km = 3136 }
+    node "ru_krasnoiarsk" { x_km = 4931 y_km = 3062 }
+    node "ru_krasnyi" { x_km = 1505 y_km = 3078 }
     node "ru_krasnyi_gorodok" { x_km = 1316 y_km = 2816 }
-    node "ru_krasnyi_iar" { x_km = 2425 y_km = 3905 }
-    node "ru_kremenchug" { x_km = 1559 y_km = 3722 }
-    node "ru_kromy" { x_km = 1739 y_km = 3288 }
-    node "ru_kungur" { x_km = 2942 y_km = 2747 }
-    node "ru_kurmysh" { x_km = 2305 y_km = 2989 }
-    node "ru_kursk" { x_km = 1769 y_km = 3368 }
-    node "ru_kuznetsk" { x_km = 4723 y_km = 3149 }
-    node "ru_ladoga" { x_km = 1548 y_km = 2483 }
-    node "ru_laishev" { x_km = 2529 y_km = 2977 }
-    node "ru_lalsk" { x_km = 2441 y_km = 2354 }
-    node "ru_lebedian" { x_km = 1934 y_km = 3245 }
-    node "ru_lebedin" { x_km = 1673 y_km = 3502 }
-    node "ru_likhvin" { x_km = 1769 y_km = 3116 }
-    node "ru_liubech" { x_km = 1461 y_km = 3403 }
-    node "ru_liubim" { x_km = 2016 y_km = 2629 }
-    node "ru_livny" { x_km = 1830 y_km = 3318 }
-    node "ru_lokhvitsa" { x_km = 1598 y_km = 3530 }
-    node "ru_lubny" { x_km = 1581 y_km = 3570 }
-    node "ru_lukh" { x_km = 2106 y_km = 2799 }
-    node "ru_makovsk" { x_km = 4675 y_km = 2491 }
-    node "ru_malmyzh" { x_km = 2603 y_km = 2837 }
-    node "ru_maloiaroslavets" { x_km = 1782 y_km = 3020 }
-    node "ru_medyn" { x_km = 1730 y_km = 3019 }
-    node "ru_melessk" { x_km = 4701 y_km = 2873 }
-    node "ru_menzelinsk" { x_km = 2726 y_km = 2930 }
-    node "ru_meshchovsk" { x_km = 1693 y_km = 3099 }
-    node "ru_mezen" { x_km = 2272 y_km = 1746 }
-    node "ru_mglin" { x_km = 1554 y_km = 3228 }
-    node "ru_mikhailov" { x_km = 1920 y_km = 3099 }
-    node "ru_mirgorod" { x_km = 1628 y_km = 3574 }
-    node "ru_mokshan" { x_km = 2267 y_km = 3184 }
-    node "ru_mosalsk" { x_km = 1685 y_km = 3062 }
-    node "ru_moskva" { x_km = 1866 y_km = 2934 }
-    node "ru_mozhaisk" { x_km = 1736 y_km = 2959 }
-    node "ru_mtsensk" { x_km = 1781 y_km = 3211 }
-    node "ru_murom" { x_km = 2084 y_km = 2950 }
-    node "ru_narym" { x_km = 4232 y_km = 2486 }
-    node "ru_nerchinsk" { x_km = 6254 y_km = 3184 }
-    node "ru_neviansk" { x_km = 3086 y_km = 2722 }
-    node "ru_nezhin" { x_km = 1521 y_km = 3452 }
-    node "ru_nizhnekolymsk" { x_km = 8593 y_km = 1698 }
-    node "ru_nizhneudinsk" { x_km = 5251 y_km = 3060 }
-    node "ru_nizhnii_lomov" { x_km = 2181 y_km = 3162 }
-    node "ru_nizhnii_novgorod" { x_km = 2224 y_km = 2855 }
-    node "ru_novgorod" { x_km = 1499 y_km = 2592 }
-    node "ru_novgorod_severskii" { x_km = 1578 y_km = 3345 }
-    node "ru_novosil" { x_km = 1812 y_km = 3249 }
-    node "ru_novyi_oskol" { x_km = 1864 y_km = 3491 }
-    node "ru_obdorsk" { x_km = 3507 y_km = 1554 }
-    node "ru_oboian" { x_km = 1763 y_km = 3439 }
-    node "ru_odoev" { x_km = 1791 y_km = 3134 }
-    node "ru_okhotsk" { x_km = 7856 y_km = 2353 }
-    node "ru_olekminsk" { x_km = 6438 y_km = 2536 }
-    node "ru_olonets" { x_km = 1617 y_km = 2248 }
-    node "ru_opochka" { x_km = 1364 y_km = 2837 }
-    node "ru_orel" { x_km = 1754 y_km = 3241 }
-    node "ru_orlov" { x_km = 2470 y_km = 2568 }
-    node "ru_osa" { x_km = 2794 y_km = 2733 }
-    node "ru_oskol" { x_km = 1854 y_km = 3416 }
-    node "ru_ostrogozhsk" { x_km = 1950 y_km = 3501 }
-    node "ru_ostrov" { x_km = 1339 y_km = 2756 }
-    node "ru_pelym" { x_km = 3285 y_km = 2412 }
-    node "ru_penza" { x_km = 2279 y_km = 3231 }
-    node "ru_pereiaslav" { x_km = 1502 y_km = 3563 }
-    node "ru_pereiaslavl_riazanskii" { x_km = 1975 y_km = 3039 }
-    node "ru_peremyshl" { x_km = 1765 y_km = 3094 }
-    node "ru_pereslavl_zalesskii" { x_km = 1902 y_km = 2833 }
-    node "ru_petrovsk" { x_km = 2274 y_km = 3315 }
-    node "ru_piriatin" { x_km = 1551 y_km = 3548 }
-    node "ru_pochep" { x_km = 1615 y_km = 3234 }
-    node "ru_pogoreloe_gorodishche" { x_km = 1704 y_km = 2908 }
-    node "ru_poltava" { x_km = 1674 y_km = 3619 }
-    node "ru_poreche" { x_km = 1507 y_km = 2972 }
-    node "ru_porkhov" { x_km = 1392 y_km = 2705 }
-    node "ru_poshekhone" { x_km = 1906 y_km = 2618 }
-    node "ru_priluki" { x_km = 1543 y_km = 3507 }
-    node "ru_pronsk" { x_km = 1963 y_km = 3108 }
-    node "ru_pskov" { x_km = 1335 y_km = 2679 }
-    node "ru_pustozersk" { x_km = 2795 y_km = 1620 }
-    node "ru_putivl" { x_km = 1629 y_km = 3427 }
-    node "ru_riazhsk" { x_km = 1984 y_km = 3169 }
-    node "ru_romanov" { x_km = 1945 y_km = 2686 }
-    node "ru_romny" { x_km = 1612 y_km = 3481 }
-    node "ru_roslavl" { x_km = 1585 y_km = 3134 }
-    node "ru_rostov" { x_km = 1951 y_km = 2773 }
-    node "ru_ruza" { x_km = 1755 y_km = 2934 }
-    node "ru_rybensk" { x_km = 5106 y_km = 2426 }
-    node "ru_rylsk" { x_km = 1691 y_km = 3396 }
-    node "ru_rzhev" { x_km = 1635 y_km = 2863 }
-    node "ru_samara" { x_km = 2604 y_km = 3225 }
-    node "ru_samarovo" { x_km = 3576 y_km = 2314 }
-    node "ru_sapozhok" { x_km = 2022 y_km = 3134 }
-    node "ru_saransk" { x_km = 2252 y_km = 3085 }
-    node "ru_saratov" { x_km = 2343 y_km = 3419 }
-    node "ru_sech" { x_km = 1613 y_km = 3827 }
-    node "ru_selenginsk" { x_km = 5767 y_km = 3509 }
-    node "ru_serpukhov" { x_km = 1833 y_km = 3010 }
-    node "ru_sevsk" { x_km = 1680 y_km = 3329 }
-    node "ru_shadrinsk" { x_km = 3301 y_km = 2920 }
-    node "ru_shatsk" { x_km = 2074 y_km = 3134 }
-    node "ru_shenkursk" { x_km = 2157 y_km = 2191 }
-    node "ru_shestakov" { x_km = 2553 y_km = 2512 }
+    node "ru_krasnyi_iar" { x_km = 2471 y_km = 3829 }
+    node "ru_kremenchug" { x_km = 1568 y_km = 3695 }
+    node "ru_kromy" { x_km = 1730 y_km = 3292 }
+    node "ru_kungur" { x_km = 2943 y_km = 2760 }
+    node "ru_kurmysh" { x_km = 2297 y_km = 2989 }
+    node "ru_kursk" { x_km = 1771 y_km = 3367 }
+    node "ru_kuznetsk" { x_km = 4710 y_km = 3158 }
+    node "ru_ladoga" { x_km = 1542 y_km = 2475 }
+    node "ru_laishev" { x_km = 2527 y_km = 2997 }
+    node "ru_lalsk" { x_km = 2452 y_km = 2345 }
+    node "ru_lebedian" { x_km = 1932 y_km = 3250 }
+    node "ru_lebedin" { x_km = 1672 y_km = 3505 }
+    node "ru_likhvin" { x_km = 1760 y_km = 3110 }
+    node "ru_liubech" { x_km = 1460 y_km = 3415 }
+    node "ru_liubim" { x_km = 2011 y_km = 2636 }
+    node "ru_livny" { x_km = 1832 y_km = 3322 }
+    node "ru_lokhvitsa" { x_km = 1596 y_km = 3532 }
+    node "ru_lubny" { x_km = 1582 y_km = 3570 }
+    node "ru_lukh" { x_km = 2109 y_km = 2802 }
+    node "ru_makovsk" { x_km = 4683 y_km = 2484 }
+    node "ru_malmyzh" { x_km = 2597 y_km = 2838 }
+    node "ru_maloiaroslavets" { x_km = 1784 y_km = 3020 }
+    node "ru_medyn" { x_km = 1734 y_km = 3020 }
+    node "ru_melessk" { x_km = 4693 y_km = 2877 }
+    node "ru_menzelinsk" { x_km = 2729 y_km = 2943 }
+    node "ru_meshchovsk" { x_km = 1699 y_km = 3107 }
+    node "ru_mezen" { x_km = 2287 y_km = 1752 }
+    node "ru_mglin" { x_km = 1556 y_km = 3228 }
+    node "ru_mikhailov" { x_km = 1923 y_km = 3097 }
+    node "ru_mirgorod" { x_km = 1626 y_km = 3582 }
+    node "ru_mokshan" { x_km = 2261 y_km = 3194 }
+    node "ru_mosalsk" { x_km = 1686 y_km = 3060 }
+    node "ru_moskva" { x_km = 1880 y_km = 2932 }
+    node "ru_mozhaisk" { x_km = 1743 y_km = 2958 }
+    node "ru_mtsensk" { x_km = 1784 y_km = 3212 }
+    node "ru_murom" { x_km = 2089 y_km = 2950 }
+    node "ru_narym" { x_km = 4234 y_km = 2490 }
+    node "ru_nerchinsk" { x_km = 6349 y_km = 3107 }
+    node "ru_neviansk" { x_km = 3095 y_km = 2712 }
+    node "ru_nezhin" { x_km = 1518 y_km = 3446 }
+    node "ru_nizhnekolymsk" { x_km = 8613 y_km = 1652 }
+    node "ru_nizhneudinsk" { x_km = 5244 y_km = 3055 }
+    node "ru_nizhnii_lomov" { x_km = 2181 y_km = 3159 }
+    node "ru_nizhnii_novgorod" { x_km = 2224 y_km = 2847 }
+    node "ru_novgorod" { x_km = 1495 y_km = 2588 }
+    node "ru_novgorod_severskii" { x_km = 1574 y_km = 3346 }
+    node "ru_novosil" { x_km = 1808 y_km = 3253 }
+    node "ru_novyi_oskol" { x_km = 1867 y_km = 3492 }
+    node "ru_obdorsk" { x_km = 3557 y_km = 1568 }
+    node "ru_oboian" { x_km = 1759 y_km = 3436 }
+    node "ru_odoev" { x_km = 1786 y_km = 3133 }
+    node "ru_okhotsk" { x_km = 7838 y_km = 2367 }
+    node "ru_olekminsk" { x_km = 6462 y_km = 2557 }
+    node "ru_olonets" { x_km = 1616 y_km = 2241 }
+    node "ru_opochka" { x_km = 1361 y_km = 2838 }
+    node "ru_orel" { x_km = 1756 y_km = 3253 }
+    node "ru_orlov" { x_km = 2475 y_km = 2651 }
+    node "ru_osa" { x_km = 2791 y_km = 2740 }
+    node "ru_oskol" { x_km = 1858 y_km = 3420 }
+    node "ru_ostrogozhsk" { x_km = 1953 y_km = 3501 }
+    node "ru_ostrov" { x_km = 1335 y_km = 2760 }
+    node "ru_pelym" { x_km = 3289 y_km = 2404 }
+    node "ru_penza" { x_km = 2292 y_km = 3228 }
+    node "ru_pereiaslav" { x_km = 1504 y_km = 3565 }
+    node "ru_pereiaslavl_riazanskii" { x_km = 1972 y_km = 3054 }
+    node "ru_peremyshl" { x_km = 1773 y_km = 3090 }
+    node "ru_pereslavl_zalesskii" { x_km = 1901 y_km = 2821 }
+    node "ru_petrovsk" { x_km = 2276 y_km = 3335 }
+    node "ru_piriatin" { x_km = 1548 y_km = 3552 }
+    node "ru_pochep" { x_km = 1615 y_km = 3238 }
+    node "ru_pogoreloe_gorodishche" { x_km = 1706 y_km = 2899 }
+    node "ru_poltava" { x_km = 1672 y_km = 3621 }
+    node "ru_poreche" { x_km = 1508 y_km = 2989 }
+    node "ru_porkhov" { x_km = 1396 y_km = 2708 }
+    node "ru_poshekhone" { x_km = 1918 y_km = 2620 }
+    node "ru_priluki" { x_km = 1541 y_km = 3510 }
+    node "ru_pronsk" { x_km = 1964 y_km = 3104 }
+    node "ru_pskov" { x_km = 1334 y_km = 2687 }
+    node "ru_pustozersk" { x_km = 2883 y_km = 1617 }
+    node "ru_putivl" { x_km = 1630 y_km = 3419 }
+    node "ru_riazhsk" { x_km = 1983 y_km = 3171 }
+    node "ru_romanov" { x_km = 1933 y_km = 2699 }
+    node "ru_romny" { x_km = 1612 y_km = 3483 }
+    node "ru_roslavl" { x_km = 1585 y_km = 3137 }
+    node "ru_rostov" { x_km = 1955 y_km = 2769 }
+    node "ru_ruza" { x_km = 1756 y_km = 2933 }
+    node "ru_rybensk" { x_km = 5088 y_km = 2518 }
+    node "ru_rylsk" { x_km = 1687 y_km = 3393 }
+    node "ru_rzhev" { x_km = 1628 y_km = 2868 }
+    node "ru_samara" { x_km = 2597 y_km = 3228 }
+    node "ru_samarovo" { x_km = 3556 y_km = 2323 }
+    node "ru_sapozhok" { x_km = 2020 y_km = 3134 }
+    node "ru_saransk" { x_km = 2249 y_km = 3076 }
+    node "ru_saratov" { x_km = 2358 y_km = 3420 }
+    node "ru_sech" { x_km = 1590 y_km = 3827 }
+    node "ru_selenginsk" { x_km = 5740 y_km = 3501 }
+    node "ru_serpukhov" { x_km = 1841 y_km = 3006 }
+    node "ru_sevsk" { x_km = 1671 y_km = 3323 }
+    node "ru_shadrinsk" { x_km = 3305 y_km = 2917 }
+    node "ru_shatsk" { x_km = 2067 y_km = 3121 }
+    node "ru_shenkursk" { x_km = 2154 y_km = 2191 }
+    node "ru_shestakov" { x_km = 2534 y_km = 2508 }
     node "ru_shlisselburg" { x_km = 1476 y_km = 2464 }
-    node "ru_shuia" { x_km = 2045 y_km = 2807 }
-    node "ru_simbirsk" { x_km = 2462 y_km = 3103 }
-    node "ru_skopin" { x_km = 1946 y_km = 3154 }
-    node "ru_slobodskoi" { x_km = 2612 y_km = 2642 }
-    node "ru_smolensk" { x_km = 1538 y_km = 3043 }
-    node "ru_sol_galitskaia" { x_km = 2096 y_km = 2544 }
-    node "ru_solikamsk" { x_km = 2919 y_km = 2527 }
-    node "ru_soltsy" { x_km = 1429 y_km = 2640 }
-    node "ru_solvychegodsk" { x_km = 2324 y_km = 2214 }
-    node "ru_sosnitsa" { x_km = 1548 y_km = 3390 }
-    node "ru_staraia_mangazeia" { x_km = 4200 y_km = 1765 }
-    node "ru_staraia_russa" { x_km = 1498 y_km = 2688 }
-    node "ru_staritsa" { x_km = 1698 y_km = 2843 }
-    node "ru_starodub" { x_km = 1538 y_km = 3292 }
-    node "ru_sumy" { x_km = 1702 y_km = 3471 }
-    node "ru_surgut" { x_km = 3925 y_km = 2219 }
-    node "ru_suzdal" { x_km = 2007 y_km = 2844 }
-    node "ru_sviiazhsk" { x_km = 2453 y_km = 2932 }
-    node "ru_syzran" { x_km = 2434 y_km = 3253 }
-    node "ru_tabynsk" { x_km = 2911 y_km = 3242 }
+    node "ru_shuia" { x_km = 2045 y_km = 2805 }
+    node "ru_simbirsk" { x_km = 2441 y_km = 3104 }
+    node "ru_skopin" { x_km = 1949 y_km = 3153 }
+    node "ru_slobodskoi" { x_km = 2634 y_km = 2638 }
+    node "ru_smolensk" { x_km = 1539 y_km = 3055 }
+    node "ru_sol_galitskaia" { x_km = 2102 y_km = 2542 }
+    node "ru_solikamsk" { x_km = 2920 y_km = 2529 }
+    node "ru_soltsy" { x_km = 1429 y_km = 2630 }
+    node "ru_solvychegodsk" { x_km = 2339 y_km = 2288 }
+    node "ru_sosnitsa" { x_km = 1544 y_km = 3385 }
+    node "ru_staraia_mangazeia" { x_km = 4193 y_km = 1754 }
+    node "ru_staraia_russa" { x_km = 1494 y_km = 2688 }
+    node "ru_staritsa" { x_km = 1668 y_km = 2842 }
+    node "ru_starodub" { x_km = 1538 y_km = 3296 }
+    node "ru_sumy" { x_km = 1699 y_km = 3472 }
+    node "ru_surgut" { x_km = 3912 y_km = 2204 }
+    node "ru_suzdal" { x_km = 2010 y_km = 2841 }
+    node "ru_sviiazhsk" { x_km = 2452 y_km = 2950 }
+    node "ru_syzran" { x_km = 2432 y_km = 3234 }
+    node "ru_tabynsk" { x_km = 2912 y_km = 3240 }
     node "ru_taganrog" { x_km = 1912 y_km = 3873 }
-    node "ru_tambov" { x_km = 2083 y_km = 3277 }
-    node "ru_tara" { x_km = 3952 y_km = 2817 }
-    node "ru_tarusa" { x_km = 1817 y_km = 3047 }
-    node "ru_temnikov" { x_km = 2172 y_km = 3056 }
-    node "ru_terki" { x_km = 2249 y_km = 4212 }
-    node "ru_tetiushi" { x_km = 2486 y_km = 3029 }
-    node "ru_tikhvin" { x_km = 1643 y_km = 2493 }
-    node "ru_tiumen" { x_km = 3407 y_km = 2742 }
-    node "ru_tobolsk" { x_km = 3598 y_km = 2629 }
-    node "ru_tomsk" { x_km = 4399 y_km = 2893 }
-    node "ru_tor" { x_km = 1849 y_km = 3695 }
-    node "ru_toropets" { x_km = 1529 y_km = 2848 }
-    node "ru_torzhok" { x_km = 1672 y_km = 2766 }
-    node "ru_totma" { x_km = 2139 y_km = 2452 }
-    node "ru_trubchevsk" { x_km = 1637 y_km = 3288 }
-    node "ru_tsarevo_gorodishche" { x_km = 3411 y_km = 2974 }
-    node "ru_tsarevokokshaisk" { x_km = 2438 y_km = 2833 }
-    node "ru_tsarevosanchursk" { x_km = 2337 y_km = 2792 }
-    node "ru_tsaritsyn" { x_km = 2219 y_km = 3732 }
-    node "ru_tsimlianskii_gorodok" { x_km = 2120 y_km = 3944 }
-    node "ru_tsivilsk" { x_km = 2387 y_km = 2946 }
-    node "ru_tula" { x_km = 1841 y_km = 3099 }
-    node "ru_tunka" { x_km = 5433 y_km = 3368 }
-    node "ru_turinsk" { x_km = 3312 y_km = 2642 }
-    node "ru_turukhansk" { x_km = 4841 y_km = 1859 }
-    node "ru_tver" { x_km = 1758 y_km = 2799 }
-    node "ru_udsk" { x_km = 7151 y_km = 2872 }
-    node "ru_ufa" { x_km = 2913 y_km = 3047 }
-    node "ru_uglich" { x_km = 1882 y_km = 2720 }
-    node "ru_unzha" { x_km = 2236 y_km = 2690 }
-    node "ru_urzhum" { x_km = 2573 y_km = 2755 }
-    node "ru_usman" { x_km = 1983 y_km = 3342 }
-    node "ru_ust_kut" { x_km = 5658 y_km = 2672 }
-    node "ru_ust_medveditsa" { x_km = 2107 y_km = 3624 }
-    node "ru_ust_tsilma" { x_km = 2740 y_km = 1884 }
-    node "ru_ust_vym" { x_km = 2643 y_km = 2181 }
-    node "ru_ustiansk" { x_km = 7404 y_km = 1230 }
-    node "ru_ustiuzhna" { x_km = 1772 y_km = 2574 }
-    node "ru_valki" { x_km = 1728 y_km = 3614 }
-    node "ru_valuiki" { x_km = 1911 y_km = 3571 }
-    node "ru_varzuga" { x_km = 1863 y_km = 1651 }
-    node "ru_vasilsursk" { x_km = 2291 y_km = 2863 }
-    node "ru_velikie_luki" { x_km = 1433 y_km = 2874 }
-    node "ru_velikii_ustiug" { x_km = 2311 y_km = 2418 }
-    node "ru_velsk" { x_km = 2088 y_km = 2344 }
-    node "ru_venev" { x_km = 1880 y_km = 3085 }
-    node "ru_vereia" { x_km = 1747 y_km = 2981 }
-    node "ru_verkhnekamchatsk" { x_km = 8631 y_km = 2903 }
-    node "ru_verkhneudinsk" { x_km = 5795 y_km = 3357 }
-    node "ru_verkhnii_lomov" { x_km = 2181 y_km = 3236 }
-    node "ru_verkhoiansk" { x_km = 7172 y_km = 1673 }
-    node "ru_verkholensk" { x_km = 5684 y_km = 3089 }
-    node "ru_verkhoture" { x_km = 3116 y_km = 2501 }
-    node "ru_viazma" { x_km = 1660 y_km = 2986 }
-    node "ru_viliuisk" { x_km = 6317 y_km = 2018 }
-    node "ru_vladimir" { x_km = 1999 y_km = 2919 }
-    node "ru_vologda" { x_km = 1970 y_km = 2512 }
-    node "ru_volok_lamskii" { x_km = 1750 y_km = 2894 }
-    node "ru_voronezh" { x_km = 1949 y_km = 3398 }
-    node "ru_vytegra" { x_km = 1776 y_km = 2272 }
-    node "ru_zainsk" { x_km = 2642 y_km = 3045 }
-    node "ru_zaraisk" { x_km = 1916 y_km = 3045 }
-    node "ru_zashiversk" { x_km = 7849 y_km = 1699 }
-    node "ru_zemliansk" { x_km = 1894 y_km = 3353 }
+    node "ru_tambov" { x_km = 2074 y_km = 3277 }
+    node "ru_tara" { x_km = 3959 y_km = 2826 }
+    node "ru_tarusa" { x_km = 1804 y_km = 3047 }
+    node "ru_temnikov" { x_km = 2170 y_km = 3054 }
+    node "ru_terki" { x_km = 2245 y_km = 4194 }
+    node "ru_tetiushi" { x_km = 2458 y_km = 3020 }
+    node "ru_tikhvin" { x_km = 1630 y_km = 2482 }
+    node "ru_tiumen" { x_km = 3414 y_km = 2738 }
+    node "ru_tobolsk" { x_km = 3640 y_km = 2620 }
+    node "ru_tomsk" { x_km = 4399 y_km = 2891 }
+    node "ru_tor" { x_km = 1804 y_km = 3700 }
+    node "ru_toropets" { x_km = 1515 y_km = 2846 }
+    node "ru_torzhok" { x_km = 1682 y_km = 2769 }
+    node "ru_totma" { x_km = 2113 y_km = 2445 }
+    node "ru_trubchevsk" { x_km = 1628 y_km = 3284 }
+    node "ru_tsarevo_gorodishche" { x_km = 3407 y_km = 2974 }
+    node "ru_tsarevokokshaisk" { x_km = 2432 y_km = 2838 }
+    node "ru_tsarevosanchursk" { x_km = 2335 y_km = 2807 }
+    node "ru_tsaritsyn" { x_km = 2222 y_km = 3739 }
+    node "ru_tsimlianskii_gorodok" { x_km = 2116 y_km = 3931 }
+    node "ru_tsivilsk" { x_km = 2389 y_km = 2948 }
+    node "ru_tula" { x_km = 1840 y_km = 3099 }
+    node "ru_tunka" { x_km = 5431 y_km = 3379 }
+    node "ru_turinsk" { x_km = 3319 y_km = 2646 }
+    node "ru_turukhansk" { x_km = 4805 y_km = 1882 }
+    node "ru_tver" { x_km = 1751 y_km = 2824 }
+    node "ru_udsk" { x_km = 7184 y_km = 2894 }
+    node "ru_ufa" { x_km = 2898 y_km = 3046 }
+    node "ru_uglich" { x_km = 1890 y_km = 2738 }
+    node "ru_unzha" { x_km = 2227 y_km = 2707 }
+    node "ru_urzhum" { x_km = 2581 y_km = 2759 }
+    node "ru_usman" { x_km = 1983 y_km = 3359 }
+    node "ru_ust_kut" { x_km = 5715 y_km = 2838 }
+    node "ru_ust_medveditsa" { x_km = 2107 y_km = 3640 }
+    node "ru_ust_tsilma" { x_km = 2752 y_km = 1879 }
+    node "ru_ust_vym" { x_km = 2646 y_km = 2145 }
+    node "ru_ustiansk" { x_km = 7462 y_km = 1245 }
+    node "ru_ustiuzhna" { x_km = 1763 y_km = 2571 }
+    node "ru_valki" { x_km = 1733 y_km = 3627 }
+    node "ru_valuiki" { x_km = 1916 y_km = 3579 }
+    node "ru_varzuga" { x_km = 1858 y_km = 1651 }
+    node "ru_vasilsursk" { x_km = 2289 y_km = 2902 }
+    node "ru_velikie_luki" { x_km = 1430 y_km = 2869 }
+    node "ru_velikii_ustiug" { x_km = 2301 y_km = 2380 }
+    node "ru_velsk" { x_km = 2096 y_km = 2336 }
+    node "ru_venev" { x_km = 1880 y_km = 3084 }
+    node "ru_vereia" { x_km = 1762 y_km = 2978 }
+    node "ru_verkhnekamchatsk" { x_km = 8623 y_km = 2924 }
+    node "ru_verkhneudinsk" { x_km = 5811 y_km = 3345 }
+    node "ru_verkhnii_lomov" { x_km = 2176 y_km = 3244 }
+    node "ru_verkhoiansk" { x_km = 7224 y_km = 1723 }
+    node "ru_verkholensk" { x_km = 5693 y_km = 3068 }
+    node "ru_verkhoture" { x_km = 3115 y_km = 2477 }
+    node "ru_viazma" { x_km = 1661 y_km = 2986 }
+    node "ru_viliuisk" { x_km = 6336 y_km = 2020 }
+    node "ru_vladimir" { x_km = 1996 y_km = 2922 }
+    node "ru_vologda" { x_km = 1967 y_km = 2530 }
+    node "ru_volok_lamskii" { x_km = 1752 y_km = 2889 }
+    node "ru_voronezh" { x_km = 1945 y_km = 3410 }
+    node "ru_vytegra" { x_km = 1771 y_km = 2257 }
+    node "ru_zainsk" { x_km = 2638 y_km = 3047 }
+    node "ru_zaraisk" { x_km = 1918 y_km = 3041 }
+    node "ru_zashiversk" { x_km = 7918 y_km = 1729 }
+    node "ru_zemliansk" { x_km = 1894 y_km = 3363 }
     node "ru_zenkov" { x_km = 1663 y_km = 3558 }
-    node "ru_zhigansk" { x_km = 6442 y_km = 1502 }
-    node "ru_zolochev" { x_km = 1758 y_km = 3535 }
-    node "ru_zolotonosha" { x_km = 1542 y_km = 3609 }
-    node "ru_zubtsov" { x_km = 1674 y_km = 2902 }
-    node "ru_zvenigorod" { x_km = 1803 y_km = 2934 }
-    edge { from = province:ru_achinsk to = province:ru_eniseisk length_km = 505 }
-    edge { from = province:ru_achinsk to = province:ru_krasnoiarsk length_km = 176 }
-    edge { from = province:ru_achinsk to = province:ru_kuznetsk length_km = 245 }
-    edge { from = province:ru_achinsk to = province:ru_makovsk length_km = 450 }
-    edge { from = province:ru_achinsk to = province:ru_melessk length_km = 118 }
-    edge { from = province:ru_akhtyrka to = province:ru_bogodukhov length_km = 30 }
-    edge { from = province:ru_akhtyrka to = province:ru_lebedin length_km = 44 }
-    edge { from = province:ru_akhtyrka to = province:ru_poltava length_km = 82 }
-    edge { from = province:ru_akhtyrka to = province:ru_valki length_km = 82 }
-    edge { from = province:ru_akhtyrka to = province:ru_zenkov length_km = 36 }
-    edge { from = province:ru_alatyr to = province:ru_atemar length_km = 85 }
-    edge { from = province:ru_alatyr to = province:ru_kurmysh length_km = 73 }
-    edge { from = province:ru_alatyr to = province:ru_saransk length_km = 106 }
-    edge { from = province:ru_alatyr to = province:ru_simbirsk length_km = 126 }
-    edge { from = province:ru_alatyr to = province:ru_tetiushi length_km = 138 }
-    edge { from = province:ru_alatyr to = province:ru_tsivilsk length_km = 107 }
-    edge { from = province:ru_aleksin to = province:ru_kaluga length_km = 54 }
-    edge { from = province:ru_aleksin to = province:ru_kashira length_km = 74 }
-    edge { from = province:ru_aleksin to = province:ru_odoev length_km = 63 }
-    edge { from = province:ru_aleksin to = province:ru_peremyshl length_km = 54 }
+    node "ru_zhigansk" { x_km = 6453 y_km = 1485 }
+    node "ru_zolochev" { x_km = 1755 y_km = 3530 }
+    node "ru_zolotonosha" { x_km = 1542 y_km = 3610 }
+    node "ru_zubtsov" { x_km = 1672 y_km = 2907 }
+    node "ru_zvenigorod" { x_km = 1810 y_km = 2937 }
+    edge { from = province:ru_achinsk to = province:ru_eniseisk length_km = 487 }
+    edge { from = province:ru_achinsk to = province:ru_krasnoiarsk length_km = 160 }
+    edge { from = province:ru_achinsk to = province:ru_kuznetsk length_km = 229 }
+    edge { from = province:ru_achinsk to = province:ru_makovsk length_km = 488 }
+    edge { from = province:ru_achinsk to = province:ru_melessk length_km = 143 }
+    edge { from = province:ru_akhtyrka to = province:ru_bogodukhov length_km = 29 }
+    edge { from = province:ru_akhtyrka to = province:ru_lebedin length_km = 41 }
+    edge { from = province:ru_akhtyrka to = province:ru_poltava length_km = 84 }
+    edge { from = province:ru_akhtyrka to = province:ru_valki length_km = 96 }
+    edge { from = province:ru_akhtyrka to = province:ru_zenkov length_km = 35 }
+    edge { from = province:ru_alatyr to = province:ru_atemar length_km = 83 }
+    edge { from = province:ru_alatyr to = province:ru_kurmysh length_km = 80 }
+    edge { from = province:ru_alatyr to = province:ru_simbirsk length_km = 106 }
+    edge { from = province:ru_alatyr to = province:ru_tetiushi length_km = 107 }
+    edge { from = province:ru_alatyr to = province:ru_tsivilsk length_km = 104 }
+    edge { from = province:ru_aleksin to = province:ru_kaluga length_km = 55 }
+    edge { from = province:ru_aleksin to = province:ru_kashira length_km = 55 }
+    edge { from = province:ru_aleksin to = province:ru_krapivna length_km = 66 }
+    edge { from = province:ru_aleksin to = province:ru_odoev length_km = 72 }
+    edge { from = province:ru_aleksin to = province:ru_peremyshl length_km = 52 }
+    edge { from = province:ru_aleksin to = province:ru_serpukhov length_km = 69 }
     edge { from = province:ru_aleksin to = province:ru_tarusa length_km = 30 }
-    edge { from = province:ru_aleksin to = province:ru_tula length_km = 35 }
-    edge { from = province:ru_aleksin to = province:ru_venev length_km = 66 }
-    edge { from = province:ru_anadyrsk to = province:ru_nizhnekolymsk length_km = 684 }
-    edge { from = province:ru_anadyrsk to = province:ru_verkhnekamchatsk length_km = 1039 }
-    edge { from = province:ru_aramil to = province:ru_birsk length_km = 215 }
-    edge { from = province:ru_aramil to = province:ru_irbit length_km = 223 }
-    edge { from = province:ru_aramil to = province:ru_kataisk length_km = 119 }
-    edge { from = province:ru_aramil to = province:ru_kungur length_km = 223 }
-    edge { from = province:ru_aramil to = province:ru_neviansk length_km = 179 }
-    edge { from = province:ru_aramil to = province:ru_tabynsk length_km = 393 }
+    edge { from = province:ru_aleksin to = province:ru_tula length_km = 34 }
+    edge { from = province:ru_aleksin to = province:ru_venev length_km = 61 }
+    edge { from = province:ru_anadyrsk to = province:ru_nizhnekolymsk length_km = 667 }
+    edge { from = province:ru_anadyrsk to = province:ru_verkhnekamchatsk length_km = 997 }
+    edge { from = province:ru_aramil to = province:ru_birsk length_km = 234 }
+    edge { from = province:ru_aramil to = province:ru_irbit length_km = 247 }
+    edge { from = province:ru_aramil to = province:ru_kataisk length_km = 118 }
+    edge { from = province:ru_aramil to = province:ru_kungur length_km = 234 }
+    edge { from = province:ru_aramil to = province:ru_neviansk length_km = 215 }
+    edge { from = province:ru_aramil to = province:ru_tabynsk length_km = 370 }
     edge { from = province:ru_aramil to = province:ru_ufa length_km = 241 }
-    edge { from = province:ru_argunsk to = province:ru_nerchinsk length_km = 173 }
-    edge { from = province:ru_argunsk to = province:ru_olekminsk length_km = 683 }
-    edge { from = province:ru_arkhangelsk to = province:ru_kargopol length_km = 256 }
-    edge { from = province:ru_arkhangelsk to = province:ru_kem length_km = 355 }
-    edge { from = province:ru_arkhangelsk to = province:ru_kholmogory length_km = 135 }
-    edge { from = province:ru_arkhangelsk to = province:ru_mezen length_km = 402 }
-    edge { from = province:ru_arkhangelsk to = province:ru_shenkursk length_km = 300 }
-    edge { from = province:ru_arkhangelsk to = province:ru_vytegra length_km = 339 }
-    edge { from = province:ru_arsk to = province:ru_elabuga length_km = 102 }
-    edge { from = province:ru_arsk to = province:ru_kazan length_km = 51 }
-    edge { from = province:ru_arsk to = province:ru_laishev length_km = 83 }
-    edge { from = province:ru_arsk to = province:ru_malmyzh length_km = 90 }
-    edge { from = province:ru_arzamas to = province:ru_balakhna length_km = 136 }
-    edge { from = province:ru_arzamas to = province:ru_elatma length_km = 117 }
-    edge { from = province:ru_arzamas to = province:ru_gorokhovets length_km = 106 }
-    edge { from = province:ru_arzamas to = province:ru_iadrin length_km = 116 }
-    edge { from = province:ru_arzamas to = province:ru_kurmysh length_km = 109 }
-    edge { from = province:ru_arzamas to = province:ru_murom length_km = 117 }
-    edge { from = province:ru_arzamas to = province:ru_nizhnii_novgorod length_km = 120 }
-    edge { from = province:ru_arzamas to = province:ru_saransk length_km = 126 }
-    edge { from = province:ru_arzamas to = province:ru_temnikov length_km = 88 }
-    edge { from = province:ru_astrakhan to = province:ru_krasnyi_iar length_km = 160 }
-    edge { from = province:ru_astrakhan to = province:ru_terki length_km = 203 }
-    edge { from = province:ru_astrakhan to = province:ru_tsimlianskii_gorodok length_km = 210 }
-    edge { from = province:ru_atemar to = province:ru_mokshan length_km = 78 }
-    edge { from = province:ru_atemar to = province:ru_saransk length_km = 74 }
-    edge { from = province:ru_atemar to = province:ru_simbirsk length_km = 149 }
-    edge { from = province:ru_atemar to = province:ru_syzran length_km = 177 }
-    edge { from = province:ru_azov to = province:ru_bakhmut length_km = 130 }
-    edge { from = province:ru_azov to = province:ru_cherkassk length_km = 55 }
-    edge { from = province:ru_azov to = province:ru_kamenskii_gorodok length_km = 138 }
-    edge { from = province:ru_azov to = province:ru_taganrog length_km = 36 }
-    edge { from = province:ru_bakhmut to = province:ru_kamenskii_gorodok length_km = 141 }
-    edge { from = province:ru_bakhmut to = province:ru_kodak length_km = 141 }
-    edge { from = province:ru_bakhmut to = province:ru_sech length_km = 256 }
-    edge { from = province:ru_bakhmut to = province:ru_tor length_km = 66 }
-    edge { from = province:ru_balagansk to = province:ru_bratsk length_km = 277 }
-    edge { from = province:ru_balagansk to = province:ru_ilimsk length_km = 341 }
-    edge { from = province:ru_balagansk to = province:ru_irkutsk length_km = 195 }
-    edge { from = province:ru_balagansk to = province:ru_nizhneudinsk length_km = 221 }
-    edge { from = province:ru_balagansk to = province:ru_tunka length_km = 243 }
-    edge { from = province:ru_balagansk to = province:ru_verkholensk length_km = 227 }
-    edge { from = province:ru_balakhna to = province:ru_gorokhovets length_km = 60 }
-    edge { from = province:ru_balakhna to = province:ru_iurevets length_km = 84 }
-    edge { from = province:ru_balakhna to = province:ru_lukh length_km = 76 }
-    edge { from = province:ru_balakhna to = province:ru_nizhnii_novgorod length_km = 57 }
-    edge { from = province:ru_balakleia to = province:ru_chuguev length_km = 47 }
-    edge { from = province:ru_balakleia to = province:ru_izium length_km = 45 }
-    edge { from = province:ru_balakleia to = province:ru_kamenskii_gorodok length_km = 208 }
-    edge { from = province:ru_balakleia to = province:ru_kharkov length_km = 73 }
-    edge { from = province:ru_balakleia to = province:ru_valki length_km = 90 }
-    edge { from = province:ru_balakleia to = province:ru_valuiki length_km = 112 }
-    edge { from = province:ru_barguzin to = province:ru_chita length_km = 240 }
-    edge { from = province:ru_barguzin to = province:ru_kirensk length_km = 630 }
-    edge { from = province:ru_barguzin to = province:ru_verkhneudinsk length_km = 294 }
-    edge { from = province:ru_baturin to = province:ru_glukhov length_km = 67 }
-    edge { from = province:ru_baturin to = province:ru_ichnia length_km = 54 }
-    edge { from = province:ru_baturin to = province:ru_novgorod_severskii length_km = 82 }
-    edge { from = province:ru_baturin to = province:ru_putivl length_km = 45 }
-    edge { from = province:ru_baturin to = province:ru_romny length_km = 62 }
-    edge { from = province:ru_baturin to = province:ru_sosnitsa length_km = 52 }
-    edge { from = province:ru_belaia to = province:ru_dorogobuzh length_km = 96 }
-    edge { from = province:ru_belaia to = province:ru_poreche length_km = 90 }
-    edge { from = province:ru_belaia to = province:ru_rzhev length_km = 80 }
-    edge { from = province:ru_belaia to = province:ru_toropets length_km = 89 }
-    edge { from = province:ru_belaia to = province:ru_viazma length_km = 104 }
-    edge { from = province:ru_belev to = province:ru_bolkhov length_km = 36 }
-    edge { from = province:ru_belev to = province:ru_briansk length_km = 97 }
-    edge { from = province:ru_belev to = province:ru_chern length_km = 79 }
-    edge { from = province:ru_belev to = province:ru_karachev length_km = 81 }
-    edge { from = province:ru_belev to = province:ru_kozelsk length_km = 39 }
-    edge { from = province:ru_belev to = province:ru_likhvin length_km = 46 }
-    edge { from = province:ru_belev to = province:ru_odoev length_km = 53 }
-    edge { from = province:ru_belgorod to = province:ru_bogodukhov length_km = 70 }
-    edge { from = province:ru_belgorod to = province:ru_korocha length_km = 45 }
-    edge { from = province:ru_belgorod to = province:ru_oboian length_km = 68 }
-    edge { from = province:ru_belgorod to = province:ru_sumy length_km = 85 }
-    edge { from = province:ru_belgorod to = province:ru_zolochev length_km = 39 }
-    edge { from = province:ru_beloozero to = province:ru_kargopol length_km = 235 }
-    edge { from = province:ru_beloozero to = province:ru_tikhvin length_km = 210 }
+    edge { from = province:ru_argunsk to = province:ru_nerchinsk length_km = 317 }
+    edge { from = province:ru_arkhangelsk to = province:ru_kargopol length_km = 259 }
+    edge { from = province:ru_arkhangelsk to = province:ru_kem length_km = 354 }
+    edge { from = province:ru_arkhangelsk to = province:ru_kevrola length_km = 290 }
+    edge { from = province:ru_arkhangelsk to = province:ru_kholmogory length_km = 143 }
+    edge { from = province:ru_arkhangelsk to = province:ru_mezen length_km = 415 }
+    edge { from = province:ru_arsk to = province:ru_elabuga length_km = 121 }
+    edge { from = province:ru_arsk to = province:ru_kazan length_km = 56 }
+    edge { from = province:ru_arsk to = province:ru_kokshaisk length_km = 99 }
+    edge { from = province:ru_arsk to = province:ru_laishev length_km = 100 }
+    edge { from = province:ru_arsk to = province:ru_malmyzh length_km = 89 }
+    edge { from = province:ru_arsk to = province:ru_tsarevokokshaisk length_km = 117 }
+    edge { from = province:ru_arsk to = province:ru_urzhum length_km = 148 }
+    edge { from = province:ru_arzamas to = province:ru_gorokhovets length_km = 109 }
+    edge { from = province:ru_arzamas to = province:ru_kadom length_km = 126 }
+    edge { from = province:ru_arzamas to = province:ru_kurmysh length_km = 104 }
+    edge { from = province:ru_arzamas to = province:ru_murom length_km = 109 }
+    edge { from = province:ru_arzamas to = province:ru_nizhnii_novgorod length_km = 124 }
+    edge { from = province:ru_arzamas to = province:ru_saransk length_km = 122 }
+    edge { from = province:ru_arzamas to = province:ru_temnikov length_km = 91 }
+    edge { from = province:ru_arzamas to = province:ru_vasilsursk length_km = 114 }
+    edge { from = province:ru_astrakhan to = province:ru_chernyi_iar length_km = 185 }
+    edge { from = province:ru_astrakhan to = province:ru_krasnyi_iar length_km = 221 }
+    edge { from = province:ru_astrakhan to = province:ru_terki length_km = 212 }
+    edge { from = province:ru_astrakhan to = province:ru_tsimlianskii_gorodok length_km = 232 }
+    edge { from = province:ru_atemar to = province:ru_insar length_km = 99 }
+    edge { from = province:ru_atemar to = province:ru_kurmysh length_km = 129 }
+    edge { from = province:ru_atemar to = province:ru_mokshan length_km = 93 }
+    edge { from = province:ru_atemar to = province:ru_saransk length_km = 77 }
+    edge { from = province:ru_atemar to = province:ru_simbirsk length_km = 129 }
+    edge { from = province:ru_atemar to = province:ru_syzran length_km = 167 }
+    edge { from = province:ru_azov to = province:ru_bakhmut length_km = 137 }
+    edge { from = province:ru_azov to = province:ru_cherkassk length_km = 59 }
+    edge { from = province:ru_azov to = province:ru_kamenskii_gorodok length_km = 140 }
+    edge { from = province:ru_azov to = province:ru_taganrog length_km = 34 }
+    edge { from = province:ru_bakhmut to = province:ru_izium length_km = 105 }
+    edge { from = province:ru_bakhmut to = province:ru_kamenskii_gorodok length_km = 134 }
+    edge { from = province:ru_bakhmut to = province:ru_kodak length_km = 202 }
+    edge { from = province:ru_bakhmut to = province:ru_tor length_km = 84 }
+    edge { from = province:ru_balagansk to = province:ru_bratsk length_km = 295 }
+    edge { from = province:ru_balagansk to = province:ru_ilimsk length_km = 353 }
+    edge { from = province:ru_balagansk to = province:ru_irkutsk length_km = 166 }
+    edge { from = province:ru_balagansk to = province:ru_nizhneudinsk length_km = 225 }
+    edge { from = province:ru_balagansk to = province:ru_verkholensk length_km = 247 }
+    edge { from = province:ru_balakhna to = province:ru_gorokhovets length_km = 45 }
+    edge { from = province:ru_balakhna to = province:ru_iurevets length_km = 89 }
+    edge { from = province:ru_balakhna to = province:ru_lukh length_km = 74 }
+    edge { from = province:ru_balakhna to = province:ru_nizhnii_novgorod length_km = 60 }
+    edge { from = province:ru_balakleia to = province:ru_chuguev length_km = 46 }
+    edge { from = province:ru_balakleia to = province:ru_izium length_km = 80 }
+    edge { from = province:ru_balakleia to = province:ru_kharkov length_km = 46 }
+    edge { from = province:ru_barguzin to = province:ru_chita length_km = 243 }
+    edge { from = province:ru_barguzin to = province:ru_kirensk length_km = 636 }
+    edge { from = province:ru_barguzin to = province:ru_verkhneudinsk length_km = 313 }
+    edge { from = province:ru_barguzin to = province:ru_verkholensk length_km = 246 }
+    edge { from = province:ru_baturin to = province:ru_belopole length_km = 80 }
+    edge { from = province:ru_baturin to = province:ru_glukhov length_km = 64 }
+    edge { from = province:ru_baturin to = province:ru_ichnia length_km = 52 }
+    edge { from = province:ru_baturin to = province:ru_nezhin length_km = 69 }
+    edge { from = province:ru_baturin to = province:ru_putivl length_km = 49 }
+    edge { from = province:ru_baturin to = province:ru_romny length_km = 72 }
+    edge { from = province:ru_baturin to = province:ru_sosnitsa length_km = 51 }
+    edge { from = province:ru_belaia to = province:ru_dorogobuzh length_km = 113 }
+    edge { from = province:ru_belaia to = province:ru_poreche length_km = 101 }
+    edge { from = province:ru_belaia to = province:ru_rzhev length_km = 71 }
+    edge { from = province:ru_belaia to = province:ru_toropets length_km = 90 }
+    edge { from = province:ru_belaia to = province:ru_viazma length_km = 114 }
+    edge { from = province:ru_belev to = province:ru_bolkhov length_km = 38 }
+    edge { from = province:ru_belev to = province:ru_chern length_km = 71 }
+    edge { from = province:ru_belev to = province:ru_kozelsk length_km = 28 }
+    edge { from = province:ru_belev to = province:ru_likhvin length_km = 42 }
+    edge { from = province:ru_belev to = province:ru_odoev length_km = 40 }
+    edge { from = province:ru_belgorod to = province:ru_korocha length_km = 42 }
+    edge { from = province:ru_belgorod to = province:ru_oboian length_km = 69 }
+    edge { from = province:ru_belgorod to = province:ru_zolochev length_km = 35 }
+    edge { from = province:ru_beloozero to = province:ru_kargopol length_km = 236 }
+    edge { from = province:ru_beloozero to = province:ru_poshekhone length_km = 178 }
+    edge { from = province:ru_beloozero to = province:ru_tikhvin length_km = 217 }
+    edge { from = province:ru_beloozero to = province:ru_totma length_km = 269 }
     edge { from = province:ru_beloozero to = province:ru_ustiuzhna length_km = 140 }
-    edge { from = province:ru_beloozero to = province:ru_vologda length_km = 132 }
-    edge { from = province:ru_beloozero to = province:ru_vytegra length_km = 201 }
-    edge { from = province:ru_belopole to = province:ru_lebedin length_km = 58 }
-    edge { from = province:ru_belopole to = province:ru_oboian length_km = 100 }
-    edge { from = province:ru_belopole to = province:ru_putivl length_km = 40 }
-    edge { from = province:ru_belopole to = province:ru_romny length_km = 64 }
-    edge { from = province:ru_belopole to = province:ru_rylsk length_km = 56 }
-    edge { from = province:ru_belopole to = province:ru_sumy length_km = 47 }
-    edge { from = province:ru_berezov to = province:ru_cherdyn length_km = 456 }
-    edge { from = province:ru_berezov to = province:ru_obdorsk length_km = 508 }
-    edge { from = province:ru_berezov to = province:ru_pelym length_km = 386 }
-    edge { from = province:ru_berezov to = province:ru_samarovo length_km = 379 }
-    edge { from = province:ru_berezov to = province:ru_surgut length_km = 628 }
-    edge { from = province:ru_berezov to = province:ru_ust_tsilma length_km = 605 }
-    edge { from = province:ru_berezov to = province:ru_verkhoture length_km = 518 }
-    edge { from = province:ru_bezhetskii_verkh to = province:ru_borovichi length_km = 148 }
-    edge { from = province:ru_bezhetskii_verkh to = province:ru_kashin length_km = 85 }
-    edge { from = province:ru_bezhetskii_verkh to = province:ru_poshekhone length_km = 151 }
-    edge { from = province:ru_bezhetskii_verkh to = province:ru_torzhok length_km = 127 }
-    edge { from = province:ru_bezhetskii_verkh to = province:ru_tver length_km = 105 }
-    edge { from = province:ru_bezhetskii_verkh to = province:ru_ustiuzhna length_km = 123 }
-    edge { from = province:ru_birsk to = province:ru_kungur length_km = 205 }
-    edge { from = province:ru_birsk to = province:ru_menzelinsk length_km = 168 }
-    edge { from = province:ru_birsk to = province:ru_osa length_km = 235 }
-    edge { from = province:ru_birsk to = province:ru_ufa length_km = 103 }
-    edge { from = province:ru_bogodukhov to = province:ru_kharkov length_km = 55 }
-    edge { from = province:ru_bogodukhov to = province:ru_lebedin length_km = 66 }
-    edge { from = province:ru_bogodukhov to = province:ru_sumy length_km = 76 }
-    edge { from = province:ru_bogodukhov to = province:ru_valki length_km = 71 }
-    edge { from = province:ru_bogodukhov to = province:ru_zolochev length_km = 37 }
-    edge { from = province:ru_bolkhov to = province:ru_chern length_km = 74 }
-    edge { from = province:ru_bolkhov to = province:ru_karachev length_km = 54 }
-    edge { from = province:ru_bolkhov to = province:ru_mtsensk length_km = 47 }
-    edge { from = province:ru_bolkhov to = province:ru_orel length_km = 55 }
-    edge { from = province:ru_borisoglebsk to = province:ru_khoper length_km = 106 }
-    edge { from = province:ru_borisoglebsk to = province:ru_korotoiak length_km = 167 }
-    edge { from = province:ru_borisoglebsk to = province:ru_petrovsk length_km = 186 }
-    edge { from = province:ru_borisoglebsk to = province:ru_saratov length_km = 234 }
-    edge { from = province:ru_borisoglebsk to = province:ru_tambov length_km = 128 }
-    edge { from = province:ru_borisoglebsk to = province:ru_usman length_km = 141 }
-    edge { from = province:ru_borisoglebsk to = province:ru_voronezh length_km = 162 }
+    edge { from = province:ru_beloozero to = province:ru_vologda length_km = 142 }
+    edge { from = province:ru_beloozero to = province:ru_vytegra length_km = 215 }
+    edge { from = province:ru_belopole to = province:ru_lebedin length_km = 63 }
+    edge { from = province:ru_belopole to = province:ru_oboian length_km = 104 }
+    edge { from = province:ru_belopole to = province:ru_putivl length_km = 37 }
+    edge { from = province:ru_belopole to = province:ru_romny length_km = 59 }
+    edge { from = province:ru_belopole to = province:ru_rylsk length_km = 61 }
+    edge { from = province:ru_belopole to = province:ru_sumy length_km = 51 }
+    edge { from = province:ru_berezov to = province:ru_cherdyn length_km = 421 }
+    edge { from = province:ru_berezov to = province:ru_obdorsk length_km = 529 }
+    edge { from = province:ru_berezov to = province:ru_pelym length_km = 385 }
+    edge { from = province:ru_berezov to = province:ru_samarovo length_km = 408 }
+    edge { from = province:ru_berezov to = province:ru_surgut length_km = 655 }
+    edge { from = province:ru_berezov to = province:ru_ust_tsilma length_km = 551 }
+    edge { from = province:ru_berezov to = province:ru_verkhoture length_km = 488 }
+    edge { from = province:ru_bezhetskii_verkh to = province:ru_borovichi length_km = 146 }
+    edge { from = province:ru_bezhetskii_verkh to = province:ru_kashin length_km = 77 }
+    edge { from = province:ru_bezhetskii_verkh to = province:ru_torzhok length_km = 117 }
+    edge { from = province:ru_bezhetskii_verkh to = province:ru_ustiuzhna length_km = 124 }
+    edge { from = province:ru_birsk to = province:ru_kungur length_km = 198 }
+    edge { from = province:ru_birsk to = province:ru_menzelinsk length_km = 146 }
+    edge { from = province:ru_birsk to = province:ru_osa length_km = 222 }
+    edge { from = province:ru_birsk to = province:ru_ufa length_km = 104 }
+    edge { from = province:ru_bogodukhov to = province:ru_lebedin length_km = 65 }
+    edge { from = province:ru_bogodukhov to = province:ru_sumy length_km = 79 }
+    edge { from = province:ru_bogodukhov to = province:ru_valki length_km = 81 }
+    edge { from = province:ru_bogodukhov to = province:ru_zolochev length_km = 40 }
+    edge { from = province:ru_bolkhov to = province:ru_chern length_km = 72 }
+    edge { from = province:ru_bolkhov to = province:ru_karachev length_km = 63 }
+    edge { from = province:ru_bolkhov to = province:ru_kozelsk length_km = 58 }
+    edge { from = province:ru_bolkhov to = province:ru_mtsensk length_km = 51 }
+    edge { from = province:ru_bolkhov to = province:ru_orel length_km = 69 }
+    edge { from = province:ru_borisoglebsk to = province:ru_kerensk length_km = 219 }
+    edge { from = province:ru_borisoglebsk to = province:ru_khoper length_km = 111 }
+    edge { from = province:ru_borisoglebsk to = province:ru_korotoiak length_km = 173 }
+    edge { from = province:ru_borisoglebsk to = province:ru_ostrogozhsk length_km = 181 }
+    edge { from = province:ru_borisoglebsk to = province:ru_petrovsk length_km = 187 }
+    edge { from = province:ru_borisoglebsk to = province:ru_tambov length_km = 123 }
+    edge { from = province:ru_borisoglebsk to = province:ru_usman length_km = 124 }
+    edge { from = province:ru_borisoglebsk to = province:ru_verkhnii_lomov length_km = 171 }
     edge { from = province:ru_borispol to = province:ru_kiev length_km = 41 }
-    edge { from = province:ru_borispol to = province:ru_kozelets length_km = 61 }
-    edge { from = province:ru_borispol to = province:ru_pereiaslav length_km = 41 }
-    edge { from = province:ru_borispol to = province:ru_piriatin length_km = 75 }
-    edge { from = province:ru_borispol to = province:ru_priluki length_km = 69 }
-    edge { from = province:ru_borovichi to = province:ru_demiansk length_km = 118 }
+    edge { from = province:ru_borispol to = province:ru_kozelets length_km = 56 }
+    edge { from = province:ru_borispol to = province:ru_pereiaslav length_km = 47 }
+    edge { from = province:ru_borispol to = province:ru_piriatin length_km = 76 }
+    edge { from = province:ru_borispol to = province:ru_priluki length_km = 67 }
+    edge { from = province:ru_borovichi to = province:ru_demiansk length_km = 102 }
     edge { from = province:ru_borovichi to = province:ru_novgorod length_km = 151 }
-    edge { from = province:ru_borovichi to = province:ru_tikhvin length_km = 142 }
-    edge { from = province:ru_borovichi to = province:ru_torzhok length_km = 135 }
-    edge { from = province:ru_borovichi to = province:ru_ustiuzhna length_km = 143 }
-    edge { from = province:ru_borovsk to = province:ru_maloiaroslavets length_km = 36 }
-    edge { from = province:ru_borovsk to = province:ru_mozhaisk length_km = 65 }
-    edge { from = province:ru_borovsk to = province:ru_serpukhov length_km = 46 }
-    edge { from = province:ru_borovsk to = province:ru_vereia length_km = 48 }
-    edge { from = province:ru_borovsk to = province:ru_zvenigorod length_km = 54 }
-    edge { from = province:ru_bratsk to = province:ru_ilimsk length_km = 159 }
-    edge { from = province:ru_bratsk to = province:ru_kezhma length_km = 581 }
-    edge { from = province:ru_bratsk to = province:ru_nizhneudinsk length_km = 244 }
-    edge { from = province:ru_bratsk to = province:ru_rybensk length_km = 519 }
-    edge { from = province:ru_briansk to = province:ru_karachev length_km = 52 }
-    edge { from = province:ru_briansk to = province:ru_kozelsk length_km = 89 }
-    edge { from = province:ru_briansk to = province:ru_pochep length_km = 57 }
-    edge { from = province:ru_briansk to = province:ru_roslavl length_km = 91 }
-    edge { from = province:ru_briansk to = province:ru_trubchevsk length_km = 97 }
-    edge { from = province:ru_cheboksary to = province:ru_iadrin length_km = 89 }
-    edge { from = province:ru_cheboksary to = province:ru_kokshaisk length_km = 57 }
-    edge { from = province:ru_cheboksary to = province:ru_kozmodemiansk length_km = 49 }
-    edge { from = province:ru_cheboksary to = province:ru_tsarevokokshaisk length_km = 75 }
-    edge { from = province:ru_cheboksary to = province:ru_tsarevosanchursk length_km = 98 }
-    edge { from = province:ru_cheboksary to = province:ru_tsivilsk length_km = 67 }
-    edge { from = province:ru_cherdyn to = province:ru_kaigorod length_km = 304 }
-    edge { from = province:ru_cherdyn to = province:ru_solikamsk length_km = 261 }
-    edge { from = province:ru_cherdyn to = province:ru_ust_tsilma length_km = 432 }
-    edge { from = province:ru_cherdyn to = province:ru_ust_vym length_km = 309 }
-    edge { from = province:ru_cherdyn to = province:ru_verkhoture length_km = 294 }
-    edge { from = province:ru_cherkassk to = province:ru_kamenskii_gorodok length_km = 130 }
-    edge { from = province:ru_cherkassk to = province:ru_tsimlianskii_gorodok length_km = 149 }
-    edge { from = province:ru_chern to = province:ru_dedilov length_km = 62 }
-    edge { from = province:ru_chern to = province:ru_efremov length_km = 61 }
-    edge { from = province:ru_chern to = province:ru_krapivna length_km = 46 }
-    edge { from = province:ru_chern to = province:ru_mtsensk length_km = 43 }
-    edge { from = province:ru_chern to = province:ru_novosil length_km = 65 }
-    edge { from = province:ru_chern to = province:ru_odoev length_km = 56 }
-    edge { from = province:ru_chernava to = province:ru_efremov length_km = 55 }
-    edge { from = province:ru_chernava to = province:ru_elets length_km = 52 }
-    edge { from = province:ru_chernava to = province:ru_livny length_km = 59 }
-    edge { from = province:ru_chernava to = province:ru_novosil length_km = 52 }
-    edge { from = province:ru_chernigov to = province:ru_kozelets length_km = 64 }
-    edge { from = province:ru_chernigov to = province:ru_liubech length_km = 34 }
-    edge { from = province:ru_chernigov to = province:ru_nezhin length_km = 51 }
-    edge { from = province:ru_chernigov to = province:ru_novgorod_severskii length_km = 106 }
-    edge { from = province:ru_chernigov to = province:ru_sosnitsa length_km = 58 }
-    edge { from = province:ru_chernyi_iar to = province:ru_dmitrievsk length_km = 211 }
-    edge { from = province:ru_chernyi_iar to = province:ru_gurev length_km = 202 }
-    edge { from = province:ru_chernyi_iar to = province:ru_iaitskii_gorodok length_km = 416 }
-    edge { from = province:ru_chernyi_iar to = province:ru_krasnyi_iar length_km = 137 }
-    edge { from = province:ru_chernyi_iar to = province:ru_tsaritsyn length_km = 162 }
-    edge { from = province:ru_chita to = province:ru_kirensk length_km = 853 }
-    edge { from = province:ru_chita to = province:ru_nerchinsk length_km = 229 }
-    edge { from = province:ru_chita to = province:ru_selenginsk length_km = 358 }
-    edge { from = province:ru_chita to = province:ru_verkhneudinsk length_km = 271 }
-    edge { from = province:ru_chuguev to = province:ru_kharkov length_km = 43 }
-    edge { from = province:ru_chuguev to = province:ru_valuiki length_km = 105 }
-    edge { from = province:ru_chuguev to = province:ru_zolochev length_km = 70 }
-    edge { from = province:ru_chukhloma to = province:ru_galich length_km = 55 }
-    edge { from = province:ru_chukhloma to = province:ru_kologriv length_km = 132 }
-    edge { from = province:ru_chukhloma to = province:ru_liubim length_km = 117 }
-    edge { from = province:ru_chukhloma to = province:ru_sol_galitskaia length_km = 65 }
-    edge { from = province:ru_dankov to = province:ru_efremov length_km = 68 }
-    edge { from = province:ru_dankov to = province:ru_epifan length_km = 62 }
-    edge { from = province:ru_dankov to = province:ru_kozlov length_km = 86 }
-    edge { from = province:ru_dankov to = province:ru_lebedian length_km = 44 }
-    edge { from = province:ru_dankov to = province:ru_riazhsk length_km = 61 }
-    edge { from = province:ru_dankov to = province:ru_skopin length_km = 50 }
-    edge { from = province:ru_dedilov to = province:ru_efremov length_km = 75 }
-    edge { from = province:ru_dedilov to = province:ru_epifan length_km = 42 }
-    edge { from = province:ru_dedilov to = province:ru_krapivna length_km = 36 }
-    edge { from = province:ru_dedilov to = province:ru_tula length_km = 44 }
-    edge { from = province:ru_dedilov to = province:ru_venev length_km = 61 }
-    edge { from = province:ru_demiansk to = province:ru_kholm length_km = 107 }
-    edge { from = province:ru_demiansk to = province:ru_novgorod length_km = 156 }
-    edge { from = province:ru_demiansk to = province:ru_staraia_russa length_km = 86 }
-    edge { from = province:ru_demiansk to = province:ru_toropets length_km = 127 }
-    edge { from = province:ru_demiansk to = province:ru_torzhok length_km = 106 }
-    edge { from = province:ru_dmitrievsk to = province:ru_iaitskii_gorodok length_km = 300 }
-    edge { from = province:ru_dmitrievsk to = province:ru_khoper length_km = 259 }
-    edge { from = province:ru_dmitrievsk to = province:ru_saratov length_km = 153 }
-    edge { from = province:ru_dmitrievsk to = province:ru_tsaritsyn length_km = 204 }
-    edge { from = province:ru_dmitrievsk to = province:ru_ust_medveditsa length_km = 243 }
-    edge { from = province:ru_dmitrov to = province:ru_kashin length_km = 105 }
-    edge { from = province:ru_dmitrov to = province:ru_klin length_km = 59 }
-    edge { from = province:ru_dmitrov to = province:ru_moskva length_km = 76 }
-    edge { from = province:ru_dmitrov to = province:ru_pereslavl_zalesskii length_km = 60 }
-    edge { from = province:ru_dmitrov to = province:ru_tver length_km = 110 }
-    edge { from = province:ru_dmitrov to = province:ru_zvenigorod length_km = 88 }
-    edge { from = province:ru_dorogobuzh to = province:ru_elnia length_km = 60 }
+    edge { from = province:ru_borovichi to = province:ru_tikhvin length_km = 161 }
+    edge { from = province:ru_borovichi to = province:ru_torzhok length_km = 136 }
+    edge { from = province:ru_borovichi to = province:ru_ustiuzhna length_km = 147 }
+    edge { from = province:ru_borovsk to = province:ru_maloiaroslavets length_km = 32 }
+    edge { from = province:ru_borovsk to = province:ru_serpukhov length_km = 47 }
+    edge { from = province:ru_borovsk to = province:ru_vereia length_km = 38 }
+    edge { from = province:ru_bratsk to = province:ru_ilimsk length_km = 171 }
+    edge { from = province:ru_bratsk to = province:ru_kezhma length_km = 615 }
+    edge { from = province:ru_bratsk to = province:ru_nizhneudinsk length_km = 252 }
+    edge { from = province:ru_bratsk to = province:ru_rybensk length_km = 444 }
+    edge { from = province:ru_briansk to = province:ru_karachev length_km = 54 }
+    edge { from = province:ru_briansk to = province:ru_meshchovsk length_km = 96 }
+    edge { from = province:ru_briansk to = province:ru_pochep length_km = 61 }
+    edge { from = province:ru_briansk to = province:ru_roslavl length_km = 75 }
+    edge { from = province:ru_cheboksary to = province:ru_iadrin length_km = 54 }
+    edge { from = province:ru_cheboksary to = province:ru_kokshaisk length_km = 62 }
+    edge { from = province:ru_cheboksary to = province:ru_kozmodemiansk length_km = 44 }
+    edge { from = province:ru_cheboksary to = province:ru_tsarevosanchursk length_km = 95 }
+    edge { from = province:ru_cheboksary to = province:ru_tsivilsk length_km = 58 }
+    edge { from = province:ru_cherdyn to = province:ru_kaigorod length_km = 308 }
+    edge { from = province:ru_cherdyn to = province:ru_solikamsk length_km = 289 }
+    edge { from = province:ru_cherdyn to = province:ru_ust_tsilma length_km = 402 }
+    edge { from = province:ru_cherdyn to = province:ru_ust_vym length_km = 296 }
+    edge { from = province:ru_cherdyn to = province:ru_verkhoture length_km = 303 }
+    edge { from = province:ru_cherkassk to = province:ru_kamenskii_gorodok length_km = 128 }
+    edge { from = province:ru_cherkassk to = province:ru_tsimlianskii_gorodok length_km = 131 }
+    edge { from = province:ru_chern to = province:ru_dedilov length_km = 66 }
+    edge { from = province:ru_chern to = province:ru_efremov length_km = 70 }
+    edge { from = province:ru_chern to = province:ru_krapivna length_km = 49 }
+    edge { from = province:ru_chern to = province:ru_mtsensk length_km = 40 }
+    edge { from = province:ru_chern to = province:ru_novosil length_km = 70 }
+    edge { from = province:ru_chern to = province:ru_odoev length_km = 58 }
+    edge { from = province:ru_chernava to = province:ru_efremov length_km = 62 }
+    edge { from = province:ru_chernava to = province:ru_elets length_km = 41 }
+    edge { from = province:ru_chernava to = province:ru_livny length_km = 62 }
+    edge { from = province:ru_chernava to = province:ru_novosil length_km = 57 }
+    edge { from = province:ru_chernigov to = province:ru_kozelets length_km = 67 }
+    edge { from = province:ru_chernigov to = province:ru_liubech length_km = 31 }
+    edge { from = province:ru_chernigov to = province:ru_nezhin length_km = 50 }
+    edge { from = province:ru_chernigov to = province:ru_sosnitsa length_km = 59 }
+    edge { from = province:ru_chernyi_iar to = province:ru_dmitrievsk length_km = 246 }
+    edge { from = province:ru_chernyi_iar to = province:ru_krasnyi_iar length_km = 153 }
+    edge { from = province:ru_chernyi_iar to = province:ru_tsaritsyn length_km = 126 }
+    edge { from = province:ru_chernyi_iar to = province:ru_tsimlianskii_gorodok length_km = 232 }
+    edge { from = province:ru_chita to = province:ru_kirensk length_km = 861 }
+    edge { from = province:ru_chita to = province:ru_nerchinsk length_km = 325 }
+    edge { from = province:ru_chita to = province:ru_selenginsk length_km = 402 }
+    edge { from = province:ru_chita to = province:ru_verkhneudinsk length_km = 267 }
+    edge { from = province:ru_chuguev to = province:ru_izium length_km = 94 }
+    edge { from = province:ru_chuguev to = province:ru_kharkov length_km = 39 }
+    edge { from = province:ru_chuguev to = province:ru_korocha length_km = 96 }
+    edge { from = province:ru_chuguev to = province:ru_valuiki length_km = 110 }
+    edge { from = province:ru_chuguev to = province:ru_zolochev length_km = 78 }
+    edge { from = province:ru_chukhloma to = province:ru_galich length_km = 71 }
+    edge { from = province:ru_chukhloma to = province:ru_kologriv length_km = 139 }
+    edge { from = province:ru_chukhloma to = province:ru_liubim length_km = 133 }
+    edge { from = province:ru_chukhloma to = province:ru_sol_galitskaia length_km = 69 }
+    edge { from = province:ru_chukhloma to = province:ru_unzha length_km = 139 }
+    edge { from = province:ru_dankov to = province:ru_epifan length_km = 69 }
+    edge { from = province:ru_dankov to = province:ru_kozlov length_km = 74 }
+    edge { from = province:ru_dankov to = province:ru_lebedian length_km = 52 }
+    edge { from = province:ru_dankov to = province:ru_riazhsk length_km = 47 }
+    edge { from = province:ru_dankov to = province:ru_skopin length_km = 49 }
+    edge { from = province:ru_dedilov to = province:ru_efremov length_km = 69 }
+    edge { from = province:ru_dedilov to = province:ru_epifan length_km = 44 }
+    edge { from = province:ru_dedilov to = province:ru_krapivna length_km = 43 }
+    edge { from = province:ru_dedilov to = province:ru_tula length_km = 48 }
+    edge { from = province:ru_dedilov to = province:ru_venev length_km = 60 }
+    edge { from = province:ru_demiansk to = province:ru_kholm length_km = 108 }
+    edge { from = province:ru_demiansk to = province:ru_novgorod length_km = 144 }
+    edge { from = province:ru_demiansk to = province:ru_staraia_russa length_km = 74 }
+    edge { from = province:ru_demiansk to = province:ru_toropets length_km = 141 }
+    edge { from = province:ru_demiansk to = province:ru_torzhok length_km = 132 }
+    edge { from = province:ru_dmitrievsk to = province:ru_iaitskii_gorodok length_km = 305 }
+    edge { from = province:ru_dmitrievsk to = province:ru_khoper length_km = 230 }
+    edge { from = province:ru_dmitrievsk to = province:ru_krasnyi_iar length_km = 293 }
+    edge { from = province:ru_dmitrievsk to = province:ru_petrovsk length_km = 245 }
+    edge { from = province:ru_dmitrievsk to = province:ru_saratov length_km = 157 }
+    edge { from = province:ru_dmitrievsk to = province:ru_tsaritsyn length_km = 197 }
+    edge { from = province:ru_dmitrievsk to = province:ru_ust_medveditsa length_km = 231 }
+    edge { from = province:ru_dmitrov to = province:ru_kashin length_km = 122 }
+    edge { from = province:ru_dmitrov to = province:ru_klin length_km = 60 }
+    edge { from = province:ru_dmitrov to = province:ru_moskva length_km = 81 }
+    edge { from = province:ru_dmitrov to = province:ru_pereslavl_zalesskii length_km = 63 }
+    edge { from = province:ru_dmitrov to = province:ru_uglich length_km = 126 }
+    edge { from = province:ru_dmitrov to = province:ru_zvenigorod length_km = 90 }
+    edge { from = province:ru_dorogobuzh to = province:ru_elnia length_km = 55 }
     edge { from = province:ru_dorogobuzh to = province:ru_poreche length_km = 102 }
-    edge { from = province:ru_dorogobuzh to = province:ru_smolensk length_km = 69 }
-    edge { from = province:ru_dorogobuzh to = province:ru_viazma length_km = 66 }
-    edge { from = province:ru_dudinka to = province:ru_khatanga length_km = 1018 }
-    edge { from = province:ru_dudinka to = province:ru_staraia_mangazeia length_km = 628 }
-    edge { from = province:ru_dudinka to = province:ru_turukhansk length_km = 694 }
-    edge { from = province:ru_efremov to = province:ru_elets length_km = 85 }
-    edge { from = province:ru_efremov to = province:ru_epifan length_km = 67 }
-    edge { from = province:ru_efremov to = province:ru_lebedian length_km = 74 }
-    edge { from = province:ru_efremov to = province:ru_novosil length_km = 66 }
-    edge { from = province:ru_elabuga to = province:ru_laishev length_km = 125 }
-    edge { from = province:ru_elabuga to = province:ru_malmyzh length_km = 82 }
-    edge { from = province:ru_elabuga to = province:ru_menzelinsk length_km = 93 }
-    edge { from = province:ru_elabuga to = province:ru_zainsk length_km = 134 }
-    edge { from = province:ru_elatma to = province:ru_kadom length_km = 58 }
-    edge { from = province:ru_elatma to = province:ru_kasimov length_km = 59 }
-    edge { from = province:ru_elatma to = province:ru_murom length_km = 66 }
-    edge { from = province:ru_elatma to = province:ru_temnikov length_km = 92 }
-    edge { from = province:ru_elets to = province:ru_kozlov length_km = 100 }
-    edge { from = province:ru_elets to = province:ru_lebedian length_km = 51 }
-    edge { from = province:ru_elets to = province:ru_livny length_km = 84 }
-    edge { from = province:ru_elets to = province:ru_usman length_km = 93 }
-    edge { from = province:ru_elets to = province:ru_zemliansk length_km = 67 }
-    edge { from = province:ru_elnia to = province:ru_meshchovsk length_km = 95 }
-    edge { from = province:ru_elnia to = province:ru_mosalsk length_km = 84 }
+    edge { from = province:ru_dorogobuzh to = province:ru_smolensk length_km = 74 }
+    edge { from = province:ru_dorogobuzh to = province:ru_viazma length_km = 67 }
+    edge { from = province:ru_dudinka to = province:ru_khatanga length_km = 1011 }
+    edge { from = province:ru_dudinka to = province:ru_staraia_mangazeia length_km = 619 }
+    edge { from = province:ru_dudinka to = province:ru_turukhansk length_km = 705 }
+    edge { from = province:ru_efremov to = province:ru_elets length_km = 81 }
+    edge { from = province:ru_efremov to = province:ru_epifan length_km = 68 }
+    edge { from = province:ru_efremov to = province:ru_lebedian length_km = 70 }
+    edge { from = province:ru_efremov to = province:ru_novosil length_km = 83 }
+    edge { from = province:ru_elabuga to = province:ru_laishev length_km = 168 }
+    edge { from = province:ru_elabuga to = province:ru_malmyzh length_km = 73 }
+    edge { from = province:ru_elabuga to = province:ru_menzelinsk length_km = 97 }
+    edge { from = province:ru_elabuga to = province:ru_urzhum length_km = 145 }
+    edge { from = province:ru_elabuga to = province:ru_zainsk length_km = 163 }
+    edge { from = province:ru_elatma to = province:ru_kadom length_km = 55 }
+    edge { from = province:ru_elatma to = province:ru_kasimov length_km = 51 }
+    edge { from = province:ru_elatma to = province:ru_murom length_km = 67 }
+    edge { from = province:ru_elatma to = province:ru_shatsk length_km = 107 }
+    edge { from = province:ru_elets to = province:ru_lebedian length_km = 50 }
+    edge { from = province:ru_elets to = province:ru_livny length_km = 76 }
+    edge { from = province:ru_elets to = province:ru_zemliansk length_km = 78 }
+    edge { from = province:ru_elnia to = province:ru_meshchovsk length_km = 102 }
+    edge { from = province:ru_elnia to = province:ru_mosalsk length_km = 85 }
     edge { from = province:ru_elnia to = province:ru_roslavl length_km = 65 }
-    edge { from = province:ru_elnia to = province:ru_smolensk length_km = 71 }
-    edge { from = province:ru_elnia to = province:ru_viazma length_km = 104 }
-    edge { from = province:ru_eniseisk to = province:ru_krasnoiarsk length_km = 621 }
-    edge { from = province:ru_eniseisk to = province:ru_makovsk length_km = 229 }
-    edge { from = province:ru_eniseisk to = province:ru_rybensk length_km = 214 }
-    edge { from = province:ru_eniseisk to = province:ru_turukhansk length_km = 567 }
-    edge { from = province:ru_epifan to = province:ru_mikhailov length_km = 61 }
-    edge { from = province:ru_epifan to = province:ru_skopin length_km = 51 }
-    edge { from = province:ru_epifan to = province:ru_venev length_km = 71 }
+    edge { from = province:ru_elnia to = province:ru_smolensk length_km = 68 }
+    edge { from = province:ru_elnia to = province:ru_viazma length_km = 107 }
+    edge { from = province:ru_eniseisk to = province:ru_krasnoiarsk length_km = 591 }
+    edge { from = province:ru_eniseisk to = province:ru_makovsk length_km = 207 }
+    edge { from = province:ru_eniseisk to = province:ru_rybensk length_km = 205 }
+    edge { from = province:ru_eniseisk to = province:ru_turukhansk length_km = 597 }
+    edge { from = province:ru_epifan to = province:ru_lebedian length_km = 107 }
+    edge { from = province:ru_epifan to = province:ru_mikhailov length_km = 54 }
+    edge { from = province:ru_epifan to = province:ru_skopin length_km = 45 }
+    edge { from = province:ru_epifan to = province:ru_venev length_km = 68 }
     edge { from = province:ru_gadiach to = province:ru_lebedin length_km = 44 }
-    edge { from = province:ru_gadiach to = province:ru_lokhvitsa length_km = 41 }
-    edge { from = province:ru_gadiach to = province:ru_mirgorod length_km = 48 }
+    edge { from = province:ru_gadiach to = province:ru_lokhvitsa length_km = 42 }
+    edge { from = province:ru_gadiach to = province:ru_mirgorod length_km = 54 }
     edge { from = province:ru_gadiach to = province:ru_romny length_km = 54 }
-    edge { from = province:ru_gadiach to = province:ru_zenkov length_km = 40 }
-    edge { from = province:ru_galich to = province:ru_iurevets length_km = 134 }
+    edge { from = province:ru_gadiach to = province:ru_zenkov length_km = 39 }
+    edge { from = province:ru_galich to = province:ru_iurevets length_km = 111 }
     edge { from = province:ru_galich to = province:ru_kineshma length_km = 86 }
-    edge { from = province:ru_galich to = province:ru_kostroma length_km = 97 }
-    edge { from = province:ru_galich to = province:ru_liubim length_km = 94 }
-    edge { from = province:ru_galich to = province:ru_unzha length_km = 136 }
-    edge { from = province:ru_gdov to = province:ru_porkhov length_km = 126 }
-    edge { from = province:ru_gdov to = province:ru_pskov length_km = 88 }
-    edge { from = province:ru_gdov to = province:ru_soltsy length_km = 103 }
-    edge { from = province:ru_glukhov to = province:ru_novgorod_severskii length_km = 66 }
-    edge { from = province:ru_glukhov to = province:ru_putivl length_km = 48 }
-    edge { from = province:ru_glukhov to = province:ru_rylsk length_km = 61 }
+    edge { from = province:ru_galich to = province:ru_kostroma length_km = 89 }
+    edge { from = province:ru_galich to = province:ru_liubim length_km = 98 }
+    edge { from = province:ru_galich to = province:ru_unzha length_km = 131 }
+    edge { from = province:ru_gdov to = province:ru_porkhov length_km = 130 }
+    edge { from = province:ru_gdov to = province:ru_pskov length_km = 94 }
+    edge { from = province:ru_gdov to = province:ru_soltsy length_km = 101 }
+    edge { from = province:ru_glukhov to = province:ru_novgorod_severskii length_km = 63 }
+    edge { from = province:ru_glukhov to = province:ru_putivl length_km = 43 }
+    edge { from = province:ru_glukhov to = province:ru_rylsk length_km = 62 }
     edge { from = province:ru_glukhov to = province:ru_sevsk length_km = 70 }
-    edge { from = province:ru_gorokhovets to = province:ru_iaropolch length_km = 54 }
-    edge { from = province:ru_gorokhovets to = province:ru_lukh length_km = 93 }
-    edge { from = province:ru_gorokhovets to = province:ru_murom length_km = 82 }
-    edge { from = province:ru_gurev to = province:ru_iaitskii_gorodok length_km = 364 }
-    edge { from = province:ru_gurev to = province:ru_krasnyi_iar length_km = 181 }
-    edge { from = province:ru_iadrin to = province:ru_kozmodemiansk length_km = 82 }
-    edge { from = province:ru_iadrin to = province:ru_kurmysh length_km = 65 }
-    edge { from = province:ru_iadrin to = province:ru_nizhnii_novgorod length_km = 107 }
-    edge { from = province:ru_iadrin to = province:ru_tsivilsk length_km = 86 }
-    edge { from = province:ru_iadrin to = province:ru_vasilsursk length_km = 64 }
-    edge { from = province:ru_iaitskii_gorodok to = province:ru_samara length_km = 216 }
-    edge { from = province:ru_iaitskii_gorodok to = province:ru_saratov length_km = 271 }
-    edge { from = province:ru_iaitskii_gorodok to = province:ru_syzran length_km = 259 }
-    edge { from = province:ru_iaitskii_gorodok to = province:ru_tabynsk length_km = 358 }
-    edge { from = province:ru_iakutsk to = province:ru_okhotsk length_km = 797 }
-    edge { from = province:ru_iakutsk to = province:ru_olekminsk length_km = 671 }
-    edge { from = province:ru_iakutsk to = province:ru_udsk length_km = 588 }
-    edge { from = province:ru_iakutsk to = province:ru_verkhoiansk length_km = 628 }
-    edge { from = province:ru_iakutsk to = province:ru_viliuisk length_km = 794 }
-    edge { from = province:ru_iakutsk to = province:ru_zashiversk length_km = 985 }
-    edge { from = province:ru_iakutsk to = province:ru_zhigansk length_km = 1004 }
-    edge { from = province:ru_ialutorovsk to = province:ru_ishim length_km = 208 }
-    edge { from = province:ru_ialutorovsk to = province:ru_shadrinsk length_km = 178 }
-    edge { from = province:ru_ialutorovsk to = province:ru_tiumen length_km = 119 }
-    edge { from = province:ru_ialutorovsk to = province:ru_tobolsk length_km = 257 }
-    edge { from = province:ru_ialutorovsk to = province:ru_tsarevo_gorodishche length_km = 138 }
-    edge { from = province:ru_iaransk to = province:ru_iurevets length_km = 211 }
-    edge { from = province:ru_iaransk to = province:ru_kotelnich length_km = 131 }
-    edge { from = province:ru_iaransk to = province:ru_orlov length_km = 187 }
-    edge { from = province:ru_iaransk to = province:ru_tsarevokokshaisk length_km = 104 }
-    edge { from = province:ru_iaransk to = province:ru_tsarevosanchursk length_km = 79 }
-    edge { from = province:ru_iaransk to = province:ru_unzha length_km = 167 }
-    edge { from = province:ru_iaransk to = province:ru_urzhum length_km = 179 }
-    edge { from = province:ru_iarensk to = province:ru_kevrola length_km = 253 }
-    edge { from = province:ru_iarensk to = province:ru_lalsk length_km = 232 }
-    edge { from = province:ru_iarensk to = province:ru_solvychegodsk length_km = 158 }
-    edge { from = province:ru_iarensk to = province:ru_ust_tsilma length_km = 374 }
-    edge { from = province:ru_iarensk to = province:ru_ust_vym length_km = 199 }
+    edge { from = province:ru_glukhov to = province:ru_sosnitsa length_km = 85 }
+    edge { from = province:ru_gorokhovets to = province:ru_iaropolch length_km = 50 }
+    edge { from = province:ru_gorokhovets to = province:ru_lukh length_km = 82 }
+    edge { from = province:ru_gorokhovets to = province:ru_murom length_km = 83 }
+    edge { from = province:ru_gorokhovets to = province:ru_nizhnii_novgorod length_km = 98 }
+    edge { from = province:ru_gurev to = province:ru_iaitskii_gorodok length_km = 351 }
+    edge { from = province:ru_gurev to = province:ru_krasnyi_iar length_km = 115 }
+    edge { from = province:ru_iadrin to = province:ru_kozmodemiansk length_km = 58 }
+    edge { from = province:ru_iadrin to = province:ru_kurmysh length_km = 72 }
+    edge { from = province:ru_iadrin to = province:ru_tsivilsk length_km = 63 }
+    edge { from = province:ru_iadrin to = province:ru_vasilsursk length_km = 49 }
+    edge { from = province:ru_iaitskii_gorodok to = province:ru_krasnyi_iar length_km = 396 }
+    edge { from = province:ru_iaitskii_gorodok to = province:ru_samara length_km = 232 }
+    edge { from = province:ru_iaitskii_gorodok to = province:ru_saratov length_km = 255 }
+    edge { from = province:ru_iaitskii_gorodok to = province:ru_syzran length_km = 287 }
+    edge { from = province:ru_iaitskii_gorodok to = province:ru_tabynsk length_km = 374 }
+    edge { from = province:ru_iakutsk to = province:ru_okhotsk length_km = 751 }
+    edge { from = province:ru_iakutsk to = province:ru_olekminsk length_km = 669 }
+    edge { from = province:ru_iakutsk to = province:ru_udsk length_km = 576 }
+    edge { from = province:ru_iakutsk to = province:ru_verkhoiansk length_km = 618 }
+    edge { from = province:ru_iakutsk to = province:ru_viliuisk length_km = 813 }
+    edge { from = province:ru_iakutsk to = province:ru_zhigansk length_km = 1055 }
+    edge { from = province:ru_ialutorovsk to = province:ru_ishim length_km = 201 }
+    edge { from = province:ru_ialutorovsk to = province:ru_shadrinsk length_km = 173 }
+    edge { from = province:ru_ialutorovsk to = province:ru_tiumen length_km = 116 }
+    edge { from = province:ru_ialutorovsk to = province:ru_tobolsk length_km = 286 }
+    edge { from = province:ru_ialutorovsk to = province:ru_tsarevo_gorodishche length_km = 142 }
+    edge { from = province:ru_iaransk to = province:ru_kotelnich length_km = 150 }
+    edge { from = province:ru_iaransk to = province:ru_orlov length_km = 122 }
+    edge { from = province:ru_iaransk to = province:ru_tsarevokokshaisk length_km = 106 }
+    edge { from = province:ru_iaransk to = province:ru_tsarevosanchursk length_km = 88 }
+    edge { from = province:ru_iaransk to = province:ru_unzha length_km = 169 }
+    edge { from = province:ru_iaransk to = province:ru_urzhum length_km = 190 }
+    edge { from = province:ru_iarensk to = province:ru_kevrola length_km = 246 }
+    edge { from = province:ru_iarensk to = province:ru_lalsk length_km = 222 }
+    edge { from = province:ru_iarensk to = province:ru_shenkursk length_km = 271 }
+    edge { from = province:ru_iarensk to = province:ru_solvychegodsk length_km = 180 }
+    edge { from = province:ru_iarensk to = province:ru_ust_tsilma length_km = 417 }
+    edge { from = province:ru_iarensk to = province:ru_ust_vym length_km = 230 }
     edge { from = province:ru_iaropolch to = province:ru_lukh length_km = 81 }
-    edge { from = province:ru_iaropolch to = province:ru_murom length_km = 75 }
-    edge { from = province:ru_iaropolch to = province:ru_shuia length_km = 79 }
-    edge { from = province:ru_iaropolch to = province:ru_suzdal length_km = 83 }
-    edge { from = province:ru_iaropolch to = province:ru_vladimir length_km = 95 }
+    edge { from = province:ru_iaropolch to = province:ru_murom length_km = 73 }
+    edge { from = province:ru_iaropolch to = province:ru_shuia length_km = 83 }
+    edge { from = province:ru_iaropolch to = province:ru_suzdal length_km = 82 }
+    edge { from = province:ru_iaropolch to = province:ru_vladimir length_km = 98 }
     edge { from = province:ru_iaroslavl to = province:ru_kostroma length_km = 63 }
-    edge { from = province:ru_iaroslavl to = province:ru_romanov length_km = 53 }
-    edge { from = province:ru_iaroslavl to = province:ru_rostov length_km = 49 }
-    edge { from = province:ru_iaroslavl to = province:ru_uglich length_km = 92 }
-    edge { from = province:ru_ichnia to = province:ru_nezhin length_km = 40 }
-    edge { from = province:ru_ichnia to = province:ru_priluki length_km = 39 }
-    edge { from = province:ru_ichnia to = province:ru_romny length_km = 57 }
-    edge { from = province:ru_ichnia to = province:ru_sosnitsa length_km = 82 }
-    edge { from = province:ru_ilimsk to = province:ru_kezhma length_km = 529 }
-    edge { from = province:ru_ilimsk to = province:ru_ust_kut length_km = 174 }
-    edge { from = province:ru_ilimsk to = province:ru_verkholensk length_km = 331 }
-    edge { from = province:ru_insar to = province:ru_mokshan length_km = 77 }
-    edge { from = province:ru_insar to = province:ru_nizhnii_lomov length_km = 49 }
-    edge { from = province:ru_insar to = province:ru_saransk length_km = 57 }
-    edge { from = province:ru_insar to = province:ru_temnikov length_km = 84 }
-    edge { from = province:ru_irbit to = province:ru_kataisk length_km = 207 }
-    edge { from = province:ru_irbit to = province:ru_neviansk length_km = 168 }
-    edge { from = province:ru_irbit to = province:ru_shadrinsk length_km = 192 }
+    edge { from = province:ru_iaroslavl to = province:ru_romanov length_km = 56 }
+    edge { from = province:ru_iaroslavl to = province:ru_rostov length_km = 40 }
+    edge { from = province:ru_ichnia to = province:ru_nezhin length_km = 46 }
+    edge { from = province:ru_ichnia to = province:ru_priluki length_km = 48 }
+    edge { from = province:ru_ichnia to = province:ru_romny length_km = 56 }
+    edge { from = province:ru_ilimsk to = province:ru_kezhma length_km = 581 }
+    edge { from = province:ru_ilimsk to = province:ru_kirensk length_km = 488 }
+    edge { from = province:ru_ilimsk to = province:ru_ust_kut length_km = 176 }
+    edge { from = province:ru_ilimsk to = province:ru_verkholensk length_km = 313 }
+    edge { from = province:ru_insar to = province:ru_mokshan length_km = 85 }
+    edge { from = province:ru_insar to = province:ru_nizhnii_lomov length_km = 50 }
+    edge { from = province:ru_insar to = province:ru_saransk length_km = 59 }
+    edge { from = province:ru_insar to = province:ru_temnikov length_km = 83 }
+    edge { from = province:ru_irbit to = province:ru_kataisk length_km = 208 }
+    edge { from = province:ru_irbit to = province:ru_neviansk length_km = 167 }
+    edge { from = province:ru_irbit to = province:ru_shadrinsk length_km = 190 }
     edge { from = province:ru_irbit to = province:ru_tiumen length_km = 155 }
-    edge { from = province:ru_irbit to = province:ru_turinsk length_km = 111 }
-    edge { from = province:ru_irkutsk to = province:ru_tunka length_km = 163 }
-    edge { from = province:ru_irkutsk to = province:ru_verkholensk length_km = 227 }
-    edge { from = province:ru_ishim to = province:ru_tara length_km = 304 }
-    edge { from = province:ru_ishim to = province:ru_tobolsk length_km = 285 }
-    edge { from = province:ru_ishim to = province:ru_tsarevo_gorodishche length_km = 261 }
-    edge { from = province:ru_iurev_polskii to = province:ru_kolomna length_km = 121 }
-    edge { from = province:ru_iurev_polskii to = province:ru_moskva length_km = 110 }
-    edge { from = province:ru_iurev_polskii to = province:ru_pereslavl_zalesskii length_km = 59 }
-    edge { from = province:ru_iurev_polskii to = province:ru_rostov length_km = 92 }
-    edge { from = province:ru_iurev_polskii to = province:ru_suzdal length_km = 60 }
-    edge { from = province:ru_iurev_polskii to = province:ru_vladimir length_km = 73 }
-    edge { from = province:ru_iurevets to = province:ru_kineshma length_km = 98 }
-    edge { from = province:ru_iurevets to = province:ru_lukh length_km = 90 }
-    edge { from = province:ru_iurevets to = province:ru_nizhnii_novgorod length_km = 106 }
-    edge { from = province:ru_iurevets to = province:ru_tsarevosanchursk length_km = 156 }
-    edge { from = province:ru_iurevets to = province:ru_unzha length_km = 85 }
+    edge { from = province:ru_irbit to = province:ru_turinsk length_km = 106 }
+    edge { from = province:ru_irkutsk to = province:ru_nizhneudinsk length_km = 363 }
+    edge { from = province:ru_irkutsk to = province:ru_tunka length_km = 138 }
+    edge { from = province:ru_irkutsk to = province:ru_verkholensk length_km = 270 }
+    edge { from = province:ru_ishim to = province:ru_tara length_km = 316 }
+    edge { from = province:ru_ishim to = province:ru_tobolsk length_km = 283 }
+    edge { from = province:ru_ishim to = province:ru_tsarevo_gorodishche length_km = 257 }
+    edge { from = province:ru_iurev_polskii to = province:ru_moskva length_km = 107 }
+    edge { from = province:ru_iurev_polskii to = province:ru_pereslavl_zalesskii length_km = 63 }
+    edge { from = province:ru_iurev_polskii to = province:ru_rostov length_km = 87 }
+    edge { from = province:ru_iurev_polskii to = province:ru_suzdal length_km = 59 }
+    edge { from = province:ru_iurev_polskii to = province:ru_vladimir length_km = 80 }
+    edge { from = province:ru_iurevets to = province:ru_kineshma length_km = 59 }
+    edge { from = province:ru_iurevets to = province:ru_lukh length_km = 56 }
+    edge { from = province:ru_iurevets to = province:ru_nizhnii_novgorod length_km = 113 }
+    edge { from = province:ru_iurevets to = province:ru_unzha length_km = 97 }
     edge { from = province:ru_izborsk to = province:ru_ostrov length_km = 57 }
-    edge { from = province:ru_izborsk to = province:ru_pskov length_km = 58 }
-    edge { from = province:ru_izium to = province:ru_kamenskii_gorodok length_km = 165 }
-    edge { from = province:ru_izium to = province:ru_kodak length_km = 164 }
-    edge { from = province:ru_izium to = province:ru_tor length_km = 38 }
-    edge { from = province:ru_izium to = province:ru_valki length_km = 130 }
-    edge { from = province:ru_kadom to = province:ru_kasimov length_km = 93 }
-    edge { from = province:ru_kadom to = province:ru_kerensk length_km = 110 }
-    edge { from = province:ru_kadom to = province:ru_shatsk length_km = 75 }
-    edge { from = province:ru_kadom to = province:ru_temnikov length_km = 64 }
-    edge { from = province:ru_kaigorod to = province:ru_osa length_km = 298 }
-    edge { from = province:ru_kaigorod to = province:ru_shestakov length_km = 158 }
-    edge { from = province:ru_kaigorod to = province:ru_slobodskoi length_km = 210 }
-    edge { from = province:ru_kaigorod to = province:ru_solikamsk length_km = 234 }
-    edge { from = province:ru_kaigorod to = province:ru_ust_vym length_km = 276 }
+    edge { from = province:ru_izborsk to = province:ru_pskov length_km = 53 }
+    edge { from = province:ru_izium to = province:ru_kamenskii_gorodok length_km = 149 }
+    edge { from = province:ru_izium to = province:ru_kharkov length_km = 120 }
+    edge { from = province:ru_izium to = province:ru_tor length_km = 83 }
+    edge { from = province:ru_izium to = province:ru_valuiki length_km = 87 }
+    edge { from = province:ru_kadom to = province:ru_kerensk length_km = 123 }
+    edge { from = province:ru_kadom to = province:ru_murom length_km = 112 }
+    edge { from = province:ru_kadom to = province:ru_shatsk length_km = 76 }
+    edge { from = province:ru_kadom to = province:ru_temnikov length_km = 61 }
+    edge { from = province:ru_kaigorod to = province:ru_lalsk length_km = 257 }
+    edge { from = province:ru_kaigorod to = province:ru_osa length_km = 318 }
+    edge { from = province:ru_kaigorod to = province:ru_shestakov length_km = 172 }
+    edge { from = province:ru_kaigorod to = province:ru_slobodskoi length_km = 208 }
+    edge { from = province:ru_kaigorod to = province:ru_solikamsk length_km = 247 }
+    edge { from = province:ru_kaigorod to = province:ru_ust_vym length_km = 298 }
+    edge { from = province:ru_kaluga to = province:ru_likhvin length_km = 47 }
     edge { from = province:ru_kaluga to = province:ru_maloiaroslavets length_km = 48 }
     edge { from = province:ru_kaluga to = province:ru_medyn length_km = 55 }
-    edge { from = province:ru_kaluga to = province:ru_meshchovsk length_km = 79 }
-    edge { from = province:ru_kaluga to = province:ru_mosalsk length_km = 79 }
-    edge { from = province:ru_kaluga to = province:ru_peremyshl length_km = 32 }
-    edge { from = province:ru_kaluga to = province:ru_tarusa length_km = 57 }
-    edge { from = province:ru_kamenskii_gorodok to = province:ru_tor length_km = 153 }
-    edge { from = province:ru_kamenskii_gorodok to = province:ru_tsimlianskii_gorodok length_km = 246 }
-    edge { from = province:ru_kamenskii_gorodok to = province:ru_ust_medveditsa length_km = 154 }
-    edge { from = province:ru_kamenskii_gorodok to = province:ru_valuiki length_km = 182 }
-    edge { from = province:ru_kandalaksha to = province:ru_kem length_km = 299 }
-    edge { from = province:ru_kandalaksha to = province:ru_kola length_km = 197 }
-    edge { from = province:ru_kandalaksha to = province:ru_varzuga length_km = 346 }
-    edge { from = province:ru_kansk to = province:ru_krasnoiarsk length_km = 198 }
-    edge { from = province:ru_kansk to = province:ru_nizhneudinsk length_km = 199 }
-    edge { from = province:ru_kansk to = province:ru_rybensk length_km = 507 }
-    edge { from = province:ru_karachev to = province:ru_kromy length_km = 80 }
-    edge { from = province:ru_karachev to = province:ru_orel length_km = 60 }
-    edge { from = province:ru_karachev to = province:ru_trubchevsk length_km = 92 }
-    edge { from = province:ru_kargopol to = province:ru_shenkursk length_km = 249 }
-    edge { from = province:ru_kargopol to = province:ru_velsk length_km = 209 }
-    edge { from = province:ru_kargopol to = province:ru_vologda length_km = 286 }
-    edge { from = province:ru_kargopol to = province:ru_vytegra length_km = 142 }
-    edge { from = province:ru_kashin to = province:ru_pereslavl_zalesskii length_km = 101 }
-    edge { from = province:ru_kashin to = province:ru_poshekhone length_km = 155 }
-    edge { from = province:ru_kashin to = province:ru_tver length_km = 90 }
-    edge { from = province:ru_kashin to = province:ru_uglich length_km = 58 }
-    edge { from = province:ru_kashira to = province:ru_kolomna length_km = 68 }
-    edge { from = province:ru_kashira to = province:ru_moskva length_km = 93 }
-    edge { from = province:ru_kashira to = province:ru_serpukhov length_km = 40 }
-    edge { from = province:ru_kashira to = province:ru_tarusa length_km = 57 }
-    edge { from = province:ru_kashira to = province:ru_venev length_km = 61 }
-    edge { from = province:ru_kashira to = province:ru_zaraisk length_km = 51 }
-    edge { from = province:ru_kasimov to = province:ru_murom length_km = 87 }
-    edge { from = province:ru_kasimov to = province:ru_pereiaslavl_riazanskii length_km = 61 }
-    edge { from = province:ru_kasimov to = province:ru_sapozhok length_km = 116 }
-    edge { from = province:ru_kasimov to = province:ru_shatsk length_km = 123 }
-    edge { from = province:ru_kasimov to = province:ru_vladimir length_km = 106 }
-    edge { from = province:ru_kataisk to = province:ru_shadrinsk length_km = 88 }
-    edge { from = province:ru_kazan to = province:ru_laishev length_km = 78 }
-    edge { from = province:ru_kazan to = province:ru_malmyzh length_km = 139 }
+    edge { from = province:ru_kaluga to = province:ru_meshchovsk length_km = 81 }
+    edge { from = province:ru_kaluga to = province:ru_mosalsk length_km = 82 }
+    edge { from = province:ru_kaluga to = province:ru_peremyshl length_km = 27 }
+    edge { from = province:ru_kaluga to = province:ru_tarusa length_km = 41 }
+    edge { from = province:ru_kamenskii_gorodok to = province:ru_tsimlianskii_gorodok length_km = 228 }
+    edge { from = province:ru_kamenskii_gorodok to = province:ru_ust_medveditsa length_km = 149 }
+    edge { from = province:ru_kamenskii_gorodok to = province:ru_valuiki length_km = 178 }
+    edge { from = province:ru_kandalaksha to = province:ru_kem length_km = 305 }
+    edge { from = province:ru_kandalaksha to = province:ru_kola length_km = 191 }
+    edge { from = province:ru_kandalaksha to = province:ru_varzuga length_km = 355 }
+    edge { from = province:ru_kansk to = province:ru_krasnoiarsk length_km = 197 }
+    edge { from = province:ru_kansk to = province:ru_nizhneudinsk length_km = 209 }
+    edge { from = province:ru_kansk to = province:ru_rybensk length_km = 413 }
+    edge { from = province:ru_karachev to = province:ru_kozelsk length_km = 99 }
+    edge { from = province:ru_karachev to = province:ru_kromy length_km = 88 }
+    edge { from = province:ru_karachev to = province:ru_meshchovsk length_km = 110 }
+    edge { from = province:ru_karachev to = province:ru_orel length_km = 80 }
+    edge { from = province:ru_karachev to = province:ru_pochep length_km = 75 }
+    edge { from = province:ru_karachev to = province:ru_sevsk length_km = 109 }
+    edge { from = province:ru_karachev to = province:ru_trubchevsk length_km = 90 }
+    edge { from = province:ru_kargopol to = province:ru_kem length_km = 429 }
+    edge { from = province:ru_kargopol to = province:ru_kholmogory length_km = 239 }
+    edge { from = province:ru_kargopol to = province:ru_shenkursk length_km = 246 }
+    edge { from = province:ru_kargopol to = province:ru_totma length_km = 293 }
+    edge { from = province:ru_kargopol to = province:ru_velsk length_km = 212 }
+    edge { from = province:ru_kargopol to = province:ru_vytegra length_km = 144 }
+    edge { from = province:ru_kashin to = province:ru_klin length_km = 128 }
+    edge { from = province:ru_kashin to = province:ru_poshekhone length_km = 145 }
+    edge { from = province:ru_kashin to = province:ru_torzhok length_km = 156 }
+    edge { from = province:ru_kashin to = province:ru_tver length_km = 121 }
+    edge { from = province:ru_kashin to = province:ru_uglich length_km = 57 }
+    edge { from = province:ru_kashin to = province:ru_ustiuzhna length_km = 181 }
+    edge { from = province:ru_kashira to = province:ru_kolomna length_km = 76 }
+    edge { from = province:ru_kashira to = province:ru_serpukhov length_km = 45 }
+    edge { from = province:ru_kashira to = province:ru_venev length_km = 44 }
+    edge { from = province:ru_kashira to = province:ru_zaraisk length_km = 52 }
+    edge { from = province:ru_kasimov to = province:ru_kolomna length_km = 112 }
+    edge { from = province:ru_kasimov to = province:ru_murom length_km = 89 }
+    edge { from = province:ru_kasimov to = province:ru_pereiaslavl_riazanskii length_km = 69 }
+    edge { from = province:ru_kasimov to = province:ru_sapozhok length_km = 122 }
+    edge { from = province:ru_kasimov to = province:ru_shatsk length_km = 116 }
+    edge { from = province:ru_kasimov to = province:ru_vladimir length_km = 97 }
+    edge { from = province:ru_kataisk to = province:ru_shadrinsk length_km = 84 }
+    edge { from = province:ru_kazan to = province:ru_kokshaisk length_km = 62 }
+    edge { from = province:ru_kazan to = province:ru_laishev length_km = 84 }
     edge { from = province:ru_kazan to = province:ru_sviiazhsk length_km = 40 }
-    edge { from = province:ru_kazan to = province:ru_tsarevokokshaisk length_km = 93 }
     edge { from = province:ru_kem to = province:ru_olonets length_km = 288 }
-    edge { from = province:ru_kem to = province:ru_vytegra length_km = 362 }
-    edge { from = province:ru_kerensk to = province:ru_nizhnii_lomov length_km = 51 }
-    edge { from = province:ru_kerensk to = province:ru_shatsk length_km = 72 }
-    edge { from = province:ru_kerensk to = province:ru_tambov length_km = 113 }
-    edge { from = province:ru_kerensk to = province:ru_temnikov length_km = 127 }
-    edge { from = province:ru_kerensk to = province:ru_verkhnii_lomov length_km = 78 }
-    edge { from = province:ru_ketsk to = province:ru_makovsk length_km = 212 }
-    edge { from = province:ru_ketsk to = province:ru_narym length_km = 236 }
-    edge { from = province:ru_ketsk to = province:ru_staraia_mangazeia length_km = 743 }
-    edge { from = province:ru_ketsk to = province:ru_tomsk length_km = 441 }
-    edge { from = province:ru_ketsk to = province:ru_turukhansk length_km = 707 }
+    edge { from = province:ru_kem to = province:ru_vytegra length_km = 355 }
+    edge { from = province:ru_kerensk to = province:ru_nizhnii_lomov length_km = 58 }
+    edge { from = province:ru_kerensk to = province:ru_shatsk length_km = 85 }
+    edge { from = province:ru_kerensk to = province:ru_tambov length_km = 112 }
+    edge { from = province:ru_kerensk to = province:ru_temnikov length_km = 133 }
+    edge { from = province:ru_kerensk to = province:ru_verkhnii_lomov length_km = 80 }
+    edge { from = province:ru_ketsk to = province:ru_makovsk length_km = 221 }
+    edge { from = province:ru_ketsk to = province:ru_narym length_km = 233 }
+    edge { from = province:ru_ketsk to = province:ru_staraia_mangazeia length_km = 755 }
+    edge { from = province:ru_ketsk to = province:ru_tomsk length_km = 438 }
+    edge { from = province:ru_ketsk to = province:ru_turukhansk length_km = 670 }
     edge { from = province:ru_kevrola to = province:ru_kholmogory length_km = 183 }
-    edge { from = province:ru_kevrola to = province:ru_mezen length_km = 226 }
-    edge { from = province:ru_kevrola to = province:ru_shenkursk length_km = 240 }
-    edge { from = province:ru_kevrola to = province:ru_solvychegodsk length_km = 254 }
-    edge { from = province:ru_kevrola to = province:ru_ust_tsilma length_km = 496 }
-    edge { from = province:ru_kezhma to = province:ru_khatanga length_km = 1151 }
-    edge { from = province:ru_kezhma to = province:ru_rybensk length_km = 339 }
-    edge { from = province:ru_kezhma to = province:ru_turukhansk length_km = 709 }
-    edge { from = province:ru_kezhma to = province:ru_ust_kut length_km = 464 }
-    edge { from = province:ru_kharkov to = province:ru_valki length_km = 52 }
-    edge { from = province:ru_kharkov to = province:ru_zolochev length_km = 44 }
-    edge { from = province:ru_khatanga to = province:ru_kirensk length_km = 1376 }
-    edge { from = province:ru_khatanga to = province:ru_turukhansk length_km = 1012 }
-    edge { from = province:ru_khatanga to = province:ru_ust_kut length_km = 1538 }
-    edge { from = province:ru_khatanga to = province:ru_zhigansk length_km = 964 }
-    edge { from = province:ru_khlynov to = province:ru_orlov length_km = 87 }
-    edge { from = province:ru_khlynov to = province:ru_shestakov length_km = 137 }
-    edge { from = province:ru_khlynov to = province:ru_slobodskoi length_km = 99 }
-    edge { from = province:ru_khlynov to = province:ru_urzhum length_km = 127 }
-    edge { from = province:ru_kholm to = province:ru_opochka length_km = 129 }
-    edge { from = province:ru_kholm to = province:ru_porkhov length_km = 109 }
-    edge { from = province:ru_kholm to = province:ru_soltsy length_km = 143 }
-    edge { from = province:ru_kholm to = province:ru_staraia_russa length_km = 89 }
-    edge { from = province:ru_kholm to = province:ru_toropets length_km = 92 }
-    edge { from = province:ru_kholm to = province:ru_velikie_luki length_km = 109 }
-    edge { from = province:ru_kholmogory to = province:ru_mezen length_km = 334 }
-    edge { from = province:ru_kholmogory to = province:ru_shenkursk length_km = 195 }
-    edge { from = province:ru_khoper to = province:ru_korotoiak length_km = 156 }
-    edge { from = province:ru_khoper to = province:ru_ostrogozhsk length_km = 145 }
-    edge { from = province:ru_khoper to = province:ru_saratov length_km = 264 }
-    edge { from = province:ru_khoper to = province:ru_ust_medveditsa length_km = 119 }
-    edge { from = province:ru_khoper to = province:ru_valuiki length_km = 195 }
-    edge { from = province:ru_khorol to = province:ru_kremenchug length_km = 119 }
-    edge { from = province:ru_khorol to = province:ru_lubny length_km = 44 }
-    edge { from = province:ru_khorol to = province:ru_mirgorod length_km = 47 }
+    edge { from = province:ru_kevrola to = province:ru_mezen length_km = 228 }
+    edge { from = province:ru_kevrola to = province:ru_shenkursk length_km = 232 }
+    edge { from = province:ru_kevrola to = province:ru_ust_tsilma length_km = 533 }
+    edge { from = province:ru_kezhma to = province:ru_khatanga length_km = 1104 }
+    edge { from = province:ru_kezhma to = province:ru_kirensk length_km = 520 }
+    edge { from = province:ru_kezhma to = province:ru_rybensk length_km = 416 }
+    edge { from = province:ru_kezhma to = province:ru_turukhansk length_km = 683 }
+    edge { from = province:ru_kharkov to = province:ru_tor length_km = 110 }
+    edge { from = province:ru_kharkov to = province:ru_valki length_km = 48 }
+    edge { from = province:ru_kharkov to = province:ru_zolochev length_km = 68 }
+    edge { from = province:ru_khatanga to = province:ru_kirensk length_km = 1333 }
+    edge { from = province:ru_khatanga to = province:ru_turukhansk length_km = 1041 }
+    edge { from = province:ru_khatanga to = province:ru_zhigansk length_km = 982 }
+    edge { from = province:ru_khlynov to = province:ru_orlov length_km = 74 }
+    edge { from = province:ru_khlynov to = province:ru_slobodskoi length_km = 91 }
+    edge { from = province:ru_khlynov to = province:ru_urzhum length_km = 101 }
+    edge { from = province:ru_kholm to = province:ru_opochka length_km = 130 }
+    edge { from = province:ru_kholm to = province:ru_porkhov length_km = 101 }
+    edge { from = province:ru_kholm to = province:ru_staraia_russa length_km = 87 }
+    edge { from = province:ru_kholm to = province:ru_toropets length_km = 86 }
+    edge { from = province:ru_kholm to = province:ru_velikie_luki length_km = 107 }
+    edge { from = province:ru_kholmogory to = province:ru_shenkursk length_km = 173 }
+    edge { from = province:ru_khoper to = province:ru_ostrogozhsk length_km = 157 }
+    edge { from = province:ru_khoper to = province:ru_petrovsk length_km = 240 }
+    edge { from = province:ru_khoper to = province:ru_ust_medveditsa length_km = 134 }
+    edge { from = province:ru_khoper to = province:ru_valuiki length_km = 206 }
+    edge { from = province:ru_khorol to = province:ru_kobeliaki length_km = 96 }
+    edge { from = province:ru_khorol to = province:ru_kremenchug length_km = 86 }
+    edge { from = province:ru_khorol to = province:ru_lubny length_km = 46 }
+    edge { from = province:ru_khorol to = province:ru_mirgorod length_km = 46 }
     edge { from = province:ru_khorol to = province:ru_piriatin length_km = 78 }
-    edge { from = province:ru_khorol to = province:ru_poltava length_km = 77 }
-    edge { from = province:ru_khorol to = province:ru_zolotonosha length_km = 57 }
-    edge { from = province:ru_kiev to = province:ru_kozelets length_km = 70 }
-    edge { from = province:ru_kiev to = province:ru_pereiaslav length_km = 73 }
-    edge { from = province:ru_kineshma to = province:ru_kostroma length_km = 62 }
-    edge { from = province:ru_kineshma to = province:ru_lukh length_km = 68 }
-    edge { from = province:ru_kineshma to = province:ru_shuia length_km = 87 }
-    edge { from = province:ru_kirensk to = province:ru_nerchinsk length_km = 806 }
-    edge { from = province:ru_kirensk to = province:ru_olekminsk length_km = 570 }
-    edge { from = province:ru_kirensk to = province:ru_ust_kut length_km = 291 }
-    edge { from = province:ru_kirensk to = province:ru_verkholensk length_km = 643 }
-    edge { from = province:ru_kirensk to = province:ru_viliuisk length_km = 638 }
-    edge { from = province:ru_kirensk to = province:ru_zhigansk length_km = 1128 }
-    edge { from = province:ru_klin to = province:ru_tver length_km = 69 }
-    edge { from = province:ru_klin to = province:ru_volok_lamskii length_km = 54 }
-    edge { from = province:ru_klin to = province:ru_zvenigorod length_km = 76 }
-    edge { from = province:ru_kobeliaki to = province:ru_kodak length_km = 96 }
-    edge { from = province:ru_kobeliaki to = province:ru_kremenchug length_km = 117 }
-    edge { from = province:ru_kobeliaki to = province:ru_poltava length_km = 60 }
-    edge { from = province:ru_kobeliaki to = province:ru_valki length_km = 89 }
-    edge { from = province:ru_kodak to = province:ru_kremenchug length_km = 165 }
-    edge { from = province:ru_kodak to = province:ru_sech length_km = 128 }
-    edge { from = province:ru_kodak to = province:ru_tor length_km = 144 }
-    edge { from = province:ru_kodak to = province:ru_valki length_km = 144 }
-    edge { from = province:ru_kokshaisk to = province:ru_sviiazhsk length_km = 34 }
-    edge { from = province:ru_kokshaisk to = province:ru_tetiushi length_km = 132 }
-    edge { from = province:ru_kokshaisk to = province:ru_tsarevokokshaisk length_km = 80 }
-    edge { from = province:ru_kokshaisk to = province:ru_tsivilsk length_km = 52 }
-    edge { from = province:ru_kola to = province:ru_varzuga length_km = 339 }
-    edge { from = province:ru_kologriv to = province:ru_kotelnich length_km = 148 }
-    edge { from = province:ru_kologriv to = province:ru_sol_galitskaia length_km = 163 }
-    edge { from = province:ru_kologriv to = province:ru_totma length_km = 166 }
-    edge { from = province:ru_kologriv to = province:ru_unzha length_km = 124 }
-    edge { from = province:ru_kologriv to = province:ru_velikii_ustiug length_km = 160 }
-    edge { from = province:ru_kolomna to = province:ru_moskva length_km = 71 }
-    edge { from = province:ru_kolomna to = province:ru_pereiaslavl_riazanskii length_km = 81 }
-    edge { from = province:ru_kolomna to = province:ru_vladimir length_km = 102 }
-    edge { from = province:ru_kolomna to = province:ru_zaraisk length_km = 65 }
-    edge { from = province:ru_korocha to = province:ru_novyi_oskol length_km = 46 }
-    edge { from = province:ru_korocha to = province:ru_oboian length_km = 72 }
-    edge { from = province:ru_korocha to = province:ru_oskol length_km = 76 }
-    edge { from = province:ru_korocha to = province:ru_valuiki length_km = 128 }
-    edge { from = province:ru_korocha to = province:ru_zolochev length_km = 81 }
-    edge { from = province:ru_korotoiak to = province:ru_novyi_oskol length_km = 97 }
-    edge { from = province:ru_korotoiak to = province:ru_oskol length_km = 102 }
-    edge { from = province:ru_korotoiak to = province:ru_ostrogozhsk length_km = 53 }
-    edge { from = province:ru_korotoiak to = province:ru_voronezh length_km = 51 }
-    edge { from = province:ru_kostroma to = province:ru_liubim length_km = 84 }
-    edge { from = province:ru_kostroma to = province:ru_romanov length_km = 92 }
-    edge { from = province:ru_kostroma to = province:ru_rostov length_km = 103 }
-    edge { from = province:ru_kostroma to = province:ru_shuia length_km = 97 }
-    edge { from = province:ru_kotelnich to = province:ru_lalsk length_km = 259 }
-    edge { from = province:ru_kotelnich to = province:ru_orlov length_km = 82 }
-    edge { from = province:ru_kotelnich to = province:ru_unzha length_km = 183 }
-    edge { from = province:ru_kotelnich to = province:ru_velikii_ustiug length_km = 211 }
-    edge { from = province:ru_kozelets to = province:ru_liubech length_km = 69 }
-    edge { from = province:ru_kozelets to = province:ru_nezhin length_km = 48 }
-    edge { from = province:ru_kozelets to = province:ru_priluki length_km = 76 }
-    edge { from = province:ru_kozelsk to = province:ru_likhvin length_km = 58 }
-    edge { from = province:ru_kozelsk to = province:ru_meshchovsk length_km = 35 }
-    edge { from = province:ru_kozelsk to = province:ru_peremyshl length_km = 62 }
-    edge { from = province:ru_kozelsk to = province:ru_roslavl length_km = 129 }
-    edge { from = province:ru_kozlov to = province:ru_lebedian length_km = 68 }
-    edge { from = province:ru_kozlov to = province:ru_riazhsk length_km = 87 }
-    edge { from = province:ru_kozlov to = province:ru_sapozhok length_km = 122 }
-    edge { from = province:ru_kozlov to = province:ru_tambov length_km = 86 }
-    edge { from = province:ru_kozlov to = province:ru_usman length_km = 90 }
-    edge { from = province:ru_kozmodemiansk to = province:ru_tsarevosanchursk length_km = 61 }
-    edge { from = province:ru_kozmodemiansk to = province:ru_vasilsursk length_km = 51 }
-    edge { from = province:ru_krapivna to = province:ru_odoev length_km = 30 }
-    edge { from = province:ru_krapivna to = province:ru_tula length_km = 47 }
-    edge { from = province:ru_krasnoiarsk to = province:ru_kuznetsk length_km = 238 }
-    edge { from = province:ru_krasnoiarsk to = province:ru_rybensk length_km = 640 }
-    edge { from = province:ru_krasnyi to = province:ru_poreche length_km = 94 }
-    edge { from = province:ru_krasnyi to = province:ru_roslavl length_km = 110 }
-    edge { from = province:ru_krasnyi to = province:ru_smolensk length_km = 44 }
-    edge { from = province:ru_krasnyi_gorodok to = province:ru_opochka length_km = 53 }
-    edge { from = province:ru_krasnyi_gorodok to = province:ru_ostrov length_km = 65 }
-    edge { from = province:ru_krasnyi_iar to = province:ru_tsaritsyn length_km = 270 }
-    edge { from = province:ru_krasnyi_iar to = province:ru_tsimlianskii_gorodok length_km = 308 }
-    edge { from = province:ru_kremenchug to = province:ru_poltava length_km = 155 }
-    edge { from = province:ru_kremenchug to = province:ru_sech length_km = 119 }
-    edge { from = province:ru_kremenchug to = province:ru_zolotonosha length_km = 115 }
+    edge { from = province:ru_khorol to = province:ru_poltava length_km = 79 }
+    edge { from = province:ru_khorol to = province:ru_zolotonosha length_km = 53 }
+    edge { from = province:ru_kiev to = province:ru_kozelets length_km = 77 }
+    edge { from = province:ru_kiev to = province:ru_pereiaslav length_km = 72 }
+    edge { from = province:ru_kineshma to = province:ru_kostroma length_km = 69 }
+    edge { from = province:ru_kineshma to = province:ru_lukh length_km = 58 }
+    edge { from = province:ru_kineshma to = province:ru_shuia length_km = 76 }
+    edge { from = province:ru_kirensk to = province:ru_nerchinsk length_km = 831 }
+    edge { from = province:ru_kirensk to = province:ru_olekminsk length_km = 605 }
+    edge { from = province:ru_kirensk to = province:ru_ust_kut length_km = 439 }
+    edge { from = province:ru_kirensk to = province:ru_verkholensk length_km = 665 }
+    edge { from = province:ru_kirensk to = province:ru_viliuisk length_km = 619 }
+    edge { from = province:ru_kirensk to = province:ru_zhigansk length_km = 1109 }
+    edge { from = province:ru_klin to = province:ru_tver length_km = 52 }
+    edge { from = province:ru_klin to = province:ru_volok_lamskii length_km = 50 }
+    edge { from = province:ru_klin to = province:ru_zvenigorod length_km = 83 }
+    edge { from = province:ru_kobeliaki to = province:ru_kodak length_km = 90 }
+    edge { from = province:ru_kobeliaki to = province:ru_kremenchug length_km = 101 }
+    edge { from = province:ru_kobeliaki to = province:ru_poltava length_km = 55 }
+    edge { from = province:ru_kobeliaki to = province:ru_valki length_km = 82 }
+    edge { from = province:ru_kodak to = province:ru_kremenchug length_km = 118 }
+    edge { from = province:ru_kodak to = province:ru_sech length_km = 97 }
+    edge { from = province:ru_kodak to = province:ru_tor length_km = 155 }
+    edge { from = province:ru_kodak to = province:ru_valki length_km = 154 }
+    edge { from = province:ru_kokshaisk to = province:ru_sviiazhsk length_km = 62 }
+    edge { from = province:ru_kokshaisk to = province:ru_tsarevokokshaisk length_km = 54 }
+    edge { from = province:ru_kokshaisk to = province:ru_tsarevosanchursk length_km = 130 }
+    edge { from = province:ru_kokshaisk to = province:ru_tsivilsk length_km = 73 }
+    edge { from = province:ru_kola to = province:ru_varzuga length_km = 328 }
+    edge { from = province:ru_kologriv to = province:ru_kotelnich length_km = 140 }
+    edge { from = province:ru_kologriv to = province:ru_sol_galitskaia length_km = 166 }
+    edge { from = province:ru_kologriv to = province:ru_totma length_km = 186 }
+    edge { from = province:ru_kologriv to = province:ru_unzha length_km = 164 }
+    edge { from = province:ru_kologriv to = province:ru_velikii_ustiug length_km = 172 }
+    edge { from = province:ru_kolomna to = province:ru_moskva length_km = 68 }
+    edge { from = province:ru_kolomna to = province:ru_pereiaslavl_riazanskii length_km = 86 }
+    edge { from = province:ru_kolomna to = province:ru_serpukhov length_km = 81 }
+    edge { from = province:ru_kolomna to = province:ru_vladimir length_km = 101 }
+    edge { from = province:ru_kolomna to = province:ru_zaraisk length_km = 55 }
+    edge { from = province:ru_korocha to = province:ru_novyi_oskol length_km = 51 }
+    edge { from = province:ru_korocha to = province:ru_oboian length_km = 82 }
+    edge { from = province:ru_korocha to = province:ru_oskol length_km = 84 }
+    edge { from = province:ru_korocha to = province:ru_valuiki length_km = 132 }
+    edge { from = province:ru_korocha to = province:ru_zolochev length_km = 73 }
+    edge { from = province:ru_korotoiak to = province:ru_novyi_oskol length_km = 80 }
+    edge { from = province:ru_korotoiak to = province:ru_oskol length_km = 85 }
+    edge { from = province:ru_korotoiak to = province:ru_ostrogozhsk length_km = 52 }
+    edge { from = province:ru_korotoiak to = province:ru_usman length_km = 105 }
+    edge { from = province:ru_korotoiak to = province:ru_voronezh length_km = 43 }
+    edge { from = province:ru_korotoiak to = province:ru_zemliansk length_km = 99 }
+    edge { from = province:ru_kostroma to = province:ru_liubim length_km = 81 }
+    edge { from = province:ru_kostroma to = province:ru_romanov length_km = 101 }
+    edge { from = province:ru_kostroma to = province:ru_rostov length_km = 97 }
+    edge { from = province:ru_kostroma to = province:ru_shuia length_km = 93 }
+    edge { from = province:ru_kotelnich to = province:ru_lalsk length_km = 252 }
+    edge { from = province:ru_kotelnich to = province:ru_orlov length_km = 97 }
+    edge { from = province:ru_kotelnich to = province:ru_shestakov length_km = 158 }
+    edge { from = province:ru_kotelnich to = province:ru_unzha length_km = 209 }
+    edge { from = province:ru_kotelnich to = province:ru_velikii_ustiug length_km = 234 }
+    edge { from = province:ru_kozelets to = province:ru_liubech length_km = 59 }
+    edge { from = province:ru_kozelets to = province:ru_nezhin length_km = 49 }
+    edge { from = province:ru_kozelets to = province:ru_priluki length_km = 75 }
+    edge { from = province:ru_kozelsk to = province:ru_likhvin length_km = 34 }
+    edge { from = province:ru_kozelsk to = province:ru_meshchovsk length_km = 40 }
+    edge { from = province:ru_kozlov to = province:ru_lebedian length_km = 70 }
+    edge { from = province:ru_kozlov to = province:ru_riazhsk length_km = 82 }
+    edge { from = province:ru_kozlov to = province:ru_sapozhok length_km = 119 }
+    edge { from = province:ru_kozlov to = province:ru_tambov length_km = 78 }
+    edge { from = province:ru_kozlov to = province:ru_usman length_km = 110 }
+    edge { from = province:ru_kozmodemiansk to = province:ru_tsarevosanchursk length_km = 63 }
+    edge { from = province:ru_kozmodemiansk to = province:ru_vasilsursk length_km = 59 }
+    edge { from = province:ru_krapivna to = province:ru_odoev length_km = 35 }
+    edge { from = province:ru_krapivna to = province:ru_tula length_km = 43 }
+    edge { from = province:ru_krasnoiarsk to = province:ru_kuznetsk length_km = 241 }
+    edge { from = province:ru_krasnoiarsk to = province:ru_rybensk length_km = 567 }
+    edge { from = province:ru_krasnyi to = province:ru_poreche length_km = 90 }
+    edge { from = province:ru_krasnyi to = province:ru_roslavl length_km = 100 }
+    edge { from = province:ru_krasnyi to = province:ru_smolensk length_km = 42 }
+    edge { from = province:ru_krasnyi_gorodok to = province:ru_opochka length_km = 51 }
+    edge { from = province:ru_krasnyi_gorodok to = province:ru_ostrov length_km = 60 }
+    edge { from = province:ru_kremenchug to = province:ru_zolotonosha length_km = 89 }
     edge { from = province:ru_kromy to = province:ru_kursk length_km = 86 }
-    edge { from = province:ru_kromy to = province:ru_livny length_km = 96 }
-    edge { from = province:ru_kromy to = province:ru_novosil length_km = 83 }
-    edge { from = province:ru_kromy to = province:ru_orel length_km = 50 }
-    edge { from = province:ru_kromy to = province:ru_sevsk length_km = 72 }
-    edge { from = province:ru_kromy to = province:ru_trubchevsk length_km = 102 }
-    edge { from = province:ru_kungur to = province:ru_neviansk length_km = 147 }
-    edge { from = province:ru_kungur to = province:ru_osa length_km = 149 }
-    edge { from = province:ru_kungur to = province:ru_solikamsk length_km = 222 }
-    edge { from = province:ru_kungur to = province:ru_verkhoture length_km = 302 }
-    edge { from = province:ru_kurmysh to = province:ru_saransk length_km = 110 }
-    edge { from = province:ru_kurmysh to = province:ru_tsivilsk length_km = 93 }
-    edge { from = province:ru_kursk to = province:ru_livny length_km = 79 }
-    edge { from = province:ru_kursk to = province:ru_oboian length_km = 72 }
-    edge { from = province:ru_kursk to = province:ru_oskol length_km = 98 }
-    edge { from = province:ru_kursk to = province:ru_rylsk length_km = 83 }
-    edge { from = province:ru_kursk to = province:ru_sevsk length_km = 98 }
-    edge { from = province:ru_kuznetsk to = province:ru_melessk length_km = 277 }
-    edge { from = province:ru_kuznetsk to = province:ru_tomsk length_km = 413 }
-    edge { from = province:ru_ladoga to = province:ru_novgorod length_km = 120 }
-    edge { from = province:ru_ladoga to = province:ru_olonets length_km = 245 }
-    edge { from = province:ru_ladoga to = province:ru_shlisselburg length_km = 75 }
-    edge { from = province:ru_ladoga to = province:ru_tikhvin length_km = 96 }
+    edge { from = province:ru_kromy to = province:ru_livny length_km = 107 }
+    edge { from = province:ru_kromy to = province:ru_orel length_km = 47 }
+    edge { from = province:ru_kromy to = province:ru_sevsk length_km = 67 }
+    edge { from = province:ru_kungur to = province:ru_neviansk length_km = 160 }
+    edge { from = province:ru_kungur to = province:ru_osa length_km = 154 }
+    edge { from = province:ru_kungur to = province:ru_solikamsk length_km = 233 }
+    edge { from = province:ru_kungur to = province:ru_verkhoture length_km = 332 }
+    edge { from = province:ru_kurmysh to = province:ru_saransk length_km = 100 }
+    edge { from = province:ru_kurmysh to = province:ru_tsivilsk length_km = 101 }
+    edge { from = province:ru_kurmysh to = province:ru_vasilsursk length_km = 88 }
+    edge { from = province:ru_kursk to = province:ru_livny length_km = 76 }
+    edge { from = province:ru_kursk to = province:ru_oboian length_km = 71 }
+    edge { from = province:ru_kursk to = province:ru_oskol length_km = 102 }
+    edge { from = province:ru_kursk to = province:ru_rylsk length_km = 88 }
+    edge { from = province:ru_kursk to = province:ru_sevsk length_km = 110 }
+    edge { from = province:ru_kuznetsk to = province:ru_melessk length_km = 282 }
+    edge { from = province:ru_kuznetsk to = province:ru_tomsk length_km = 410 }
+    edge { from = province:ru_ladoga to = province:ru_novgorod length_km = 123 }
+    edge { from = province:ru_ladoga to = province:ru_olonets length_km = 246 }
+    edge { from = province:ru_ladoga to = province:ru_shlisselburg length_km = 67 }
+    edge { from = province:ru_ladoga to = province:ru_tikhvin length_km = 89 }
+    edge { from = province:ru_laishev to = province:ru_samara length_km = 242 }
+    edge { from = province:ru_laishev to = province:ru_simbirsk length_km = 138 }
     edge { from = province:ru_laishev to = province:ru_sviiazhsk length_km = 89 }
-    edge { from = province:ru_laishev to = province:ru_tetiushi length_km = 68 }
-    edge { from = province:ru_laishev to = province:ru_zainsk length_km = 132 }
-    edge { from = province:ru_lalsk to = province:ru_orlov length_km = 216 }
-    edge { from = province:ru_lalsk to = province:ru_shestakov length_km = 194 }
-    edge { from = province:ru_lalsk to = province:ru_solvychegodsk length_km = 183 }
-    edge { from = province:ru_lalsk to = province:ru_ust_vym length_km = 266 }
-    edge { from = province:ru_lalsk to = province:ru_velikii_ustiug length_km = 145 }
-    edge { from = province:ru_lebedin to = province:ru_romny length_km = 65 }
+    edge { from = province:ru_laishev to = province:ru_tetiushi length_km = 73 }
+    edge { from = province:ru_laishev to = province:ru_zainsk length_km = 122 }
+    edge { from = province:ru_lalsk to = province:ru_shestakov length_km = 183 }
+    edge { from = province:ru_lalsk to = province:ru_solvychegodsk length_km = 127 }
+    edge { from = province:ru_lalsk to = province:ru_ust_vym length_km = 279 }
+    edge { from = province:ru_lalsk to = province:ru_velikii_ustiug length_km = 156 }
+    edge { from = province:ru_lebedian to = province:ru_usman length_km = 121 }
+    edge { from = province:ru_lebedian to = province:ru_zemliansk length_km = 120 }
+    edge { from = province:ru_lebedin to = province:ru_romny length_km = 64 }
     edge { from = province:ru_lebedin to = province:ru_sumy length_km = 43 }
-    edge { from = province:ru_lebedin to = province:ru_zenkov length_km = 57 }
-    edge { from = province:ru_likhvin to = province:ru_odoev length_km = 29 }
-    edge { from = province:ru_likhvin to = province:ru_peremyshl length_km = 23 }
-    edge { from = province:ru_liubim to = province:ru_poshekhone length_km = 111 }
-    edge { from = province:ru_liubim to = province:ru_romanov length_km = 92 }
-    edge { from = province:ru_liubim to = province:ru_sol_galitskaia length_km = 117 }
-    edge { from = province:ru_liubim to = province:ru_vologda length_km = 126 }
-    edge { from = province:ru_livny to = province:ru_novosil length_km = 72 }
-    edge { from = province:ru_livny to = province:ru_oskol length_km = 101 }
-    edge { from = province:ru_livny to = province:ru_zemliansk length_km = 73 }
-    edge { from = province:ru_lokhvitsa to = province:ru_lubny length_km = 44 }
-    edge { from = province:ru_lokhvitsa to = province:ru_mirgorod length_km = 54 }
-    edge { from = province:ru_lokhvitsa to = province:ru_piriatin length_km = 51 }
+    edge { from = province:ru_lebedin to = province:ru_zenkov length_km = 54 }
+    edge { from = province:ru_likhvin to = province:ru_meshchovsk length_km = 62 }
+    edge { from = province:ru_likhvin to = province:ru_odoev length_km = 35 }
+    edge { from = province:ru_likhvin to = province:ru_peremyshl length_km = 24 }
+    edge { from = province:ru_liubim to = province:ru_poshekhone length_km = 95 }
+    edge { from = province:ru_liubim to = province:ru_romanov length_km = 101 }
+    edge { from = province:ru_liubim to = province:ru_sol_galitskaia length_km = 131 }
+    edge { from = province:ru_liubim to = province:ru_vologda length_km = 115 }
+    edge { from = province:ru_livny to = province:ru_novosil length_km = 74 }
+    edge { from = province:ru_livny to = province:ru_orel length_km = 103 }
+    edge { from = province:ru_livny to = province:ru_oskol length_km = 102 }
+    edge { from = province:ru_livny to = province:ru_zemliansk length_km = 75 }
+    edge { from = province:ru_lokhvitsa to = province:ru_lubny length_km = 41 }
+    edge { from = province:ru_lokhvitsa to = province:ru_mirgorod length_km = 59 }
+    edge { from = province:ru_lokhvitsa to = province:ru_piriatin length_km = 52 }
     edge { from = province:ru_lokhvitsa to = province:ru_priluki length_km = 60 }
-    edge { from = province:ru_lokhvitsa to = province:ru_romny length_km = 51 }
-    edge { from = province:ru_lubny to = province:ru_mirgorod length_km = 48 }
-    edge { from = province:ru_lubny to = province:ru_piriatin length_km = 38 }
-    edge { from = province:ru_lukh to = province:ru_shuia length_km = 62 }
-    edge { from = province:ru_makovsk to = province:ru_melessk length_km = 383 }
-    edge { from = province:ru_makovsk to = province:ru_tomsk length_km = 488 }
-    edge { from = province:ru_makovsk to = province:ru_turukhansk length_km = 654 }
-    edge { from = province:ru_malmyzh to = province:ru_menzelinsk length_km = 155 }
-    edge { from = province:ru_malmyzh to = province:ru_tsarevokokshaisk length_km = 166 }
-    edge { from = province:ru_malmyzh to = province:ru_urzhum length_km = 88 }
-    edge { from = province:ru_maloiaroslavets to = province:ru_medyn length_km = 53 }
-    edge { from = province:ru_maloiaroslavets to = province:ru_serpukhov length_km = 52 }
-    edge { from = province:ru_maloiaroslavets to = province:ru_tarusa length_km = 45 }
-    edge { from = province:ru_maloiaroslavets to = province:ru_vereia length_km = 53 }
+    edge { from = province:ru_lokhvitsa to = province:ru_romny length_km = 52 }
+    edge { from = province:ru_lubny to = province:ru_mirgorod length_km = 46 }
+    edge { from = province:ru_lubny to = province:ru_piriatin length_km = 39 }
+    edge { from = province:ru_lukh to = province:ru_shuia length_km = 65 }
+    edge { from = province:ru_makovsk to = province:ru_melessk length_km = 394 }
+    edge { from = province:ru_makovsk to = province:ru_tomsk length_km = 497 }
+    edge { from = province:ru_makovsk to = province:ru_turukhansk length_km = 615 }
+    edge { from = province:ru_malmyzh to = province:ru_urzhum length_km = 81 }
+    edge { from = province:ru_maloiaroslavets to = province:ru_medyn length_km = 50 }
+    edge { from = province:ru_maloiaroslavets to = province:ru_serpukhov length_km = 59 }
+    edge { from = province:ru_maloiaroslavets to = province:ru_tarusa length_km = 34 }
+    edge { from = province:ru_maloiaroslavets to = province:ru_vereia length_km = 48 }
     edge { from = province:ru_medyn to = province:ru_mosalsk length_km = 63 }
-    edge { from = province:ru_medyn to = province:ru_vereia length_km = 42 }
-    edge { from = province:ru_medyn to = province:ru_viazma length_km = 78 }
-    edge { from = province:ru_melessk to = province:ru_tomsk length_km = 303 }
-    edge { from = province:ru_menzelinsk to = province:ru_osa length_km = 209 }
-    edge { from = province:ru_menzelinsk to = province:ru_tabynsk length_km = 363 }
-    edge { from = province:ru_menzelinsk to = province:ru_ufa length_km = 221 }
-    edge { from = province:ru_menzelinsk to = province:ru_urzhum length_km = 233 }
-    edge { from = province:ru_menzelinsk to = province:ru_zainsk length_km = 143 }
-    edge { from = province:ru_meshchovsk to = province:ru_mosalsk length_km = 38 }
-    edge { from = province:ru_meshchovsk to = province:ru_peremyshl length_km = 73 }
-    edge { from = province:ru_meshchovsk to = province:ru_roslavl length_km = 114 }
-    edge { from = province:ru_mezen to = province:ru_pustozersk length_km = 538 }
-    edge { from = province:ru_mezen to = province:ru_ust_tsilma length_km = 488 }
-    edge { from = province:ru_mglin to = province:ru_pochep length_km = 62 }
-    edge { from = province:ru_mglin to = province:ru_roslavl length_km = 99 }
-    edge { from = province:ru_mglin to = province:ru_starodub length_km = 66 }
-    edge { from = province:ru_mikhailov to = province:ru_pereiaslavl_riazanskii length_km = 82 }
-    edge { from = province:ru_mikhailov to = province:ru_pronsk length_km = 44 }
-    edge { from = province:ru_mikhailov to = province:ru_skopin length_km = 61 }
-    edge { from = province:ru_mikhailov to = province:ru_venev length_km = 43 }
-    edge { from = province:ru_mikhailov to = province:ru_zaraisk length_km = 55 }
-    edge { from = province:ru_mirgorod to = province:ru_poltava length_km = 65 }
-    edge { from = province:ru_mirgorod to = province:ru_zenkov length_km = 39 }
-    edge { from = province:ru_mokshan to = province:ru_nizhnii_lomov length_km = 89 }
-    edge { from = province:ru_mokshan to = province:ru_penza length_km = 49 }
-    edge { from = province:ru_mokshan to = province:ru_saransk length_km = 101 }
-    edge { from = province:ru_mokshan to = province:ru_syzran length_km = 181 }
-    edge { from = province:ru_mokshan to = province:ru_verkhnii_lomov length_km = 101 }
-    edge { from = province:ru_mosalsk to = province:ru_viazma length_km = 81 }
-    edge { from = province:ru_moskva to = province:ru_pereslavl_zalesskii length_km = 108 }
-    edge { from = province:ru_moskva to = province:ru_serpukhov length_km = 83 }
-    edge { from = province:ru_moskva to = province:ru_zvenigorod length_km = 63 }
-    edge { from = province:ru_mozhaisk to = province:ru_pogoreloe_gorodishche length_km = 61 }
-    edge { from = province:ru_mozhaisk to = province:ru_ruza length_km = 32 }
-    edge { from = province:ru_mozhaisk to = province:ru_vereia length_km = 25 }
-    edge { from = province:ru_mozhaisk to = province:ru_viazma length_km = 81 }
-    edge { from = province:ru_mozhaisk to = province:ru_zvenigorod length_km = 72 }
-    edge { from = province:ru_mtsensk to = province:ru_novosil length_km = 50 }
-    edge { from = province:ru_mtsensk to = province:ru_orel length_km = 41 }
-    edge { from = province:ru_murom to = province:ru_vladimir length_km = 91 }
-    edge { from = province:ru_narym to = province:ru_staraia_mangazeia length_km = 722 }
-    edge { from = province:ru_narym to = province:ru_surgut length_km = 407 }
-    edge { from = province:ru_narym to = province:ru_tara length_km = 434 }
-    edge { from = province:ru_narym to = province:ru_tomsk length_km = 440 }
-    edge { from = province:ru_nerchinsk to = province:ru_olekminsk length_km = 674 }
-    edge { from = province:ru_neviansk to = province:ru_turinsk length_km = 240 }
-    edge { from = province:ru_neviansk to = province:ru_verkhoture length_km = 224 }
-    edge { from = province:ru_nezhin to = province:ru_priluki length_km = 60 }
-    edge { from = province:ru_nezhin to = province:ru_sosnitsa length_km = 68 }
-    edge { from = province:ru_nizhnekolymsk to = province:ru_okhotsk length_km = 986 }
-    edge { from = province:ru_nizhnekolymsk to = province:ru_ustiansk length_km = 1278 }
-    edge { from = province:ru_nizhnekolymsk to = province:ru_zashiversk length_km = 745 }
-    edge { from = province:ru_nizhneudinsk to = province:ru_rybensk length_km = 651 }
-    edge { from = province:ru_nizhneudinsk to = province:ru_tunka length_km = 358 }
-    edge { from = province:ru_nizhnii_lomov to = province:ru_temnikov length_km = 107 }
-    edge { from = province:ru_nizhnii_lomov to = province:ru_verkhnii_lomov length_km = 74 }
-    edge { from = province:ru_nizhnii_novgorod to = province:ru_tsarevosanchursk length_km = 130 }
-    edge { from = province:ru_nizhnii_novgorod to = province:ru_vasilsursk length_km = 68 }
-    edge { from = province:ru_novgorod to = province:ru_soltsy length_km = 85 }
-    edge { from = province:ru_novgorod to = province:ru_staraia_russa length_km = 97 }
-    edge { from = province:ru_novgorod to = province:ru_tikhvin length_km = 175 }
-    edge { from = province:ru_novgorod_severskii to = province:ru_sevsk length_km = 104 }
-    edge { from = province:ru_novgorod_severskii to = province:ru_sosnitsa length_km = 55 }
-    edge { from = province:ru_novgorod_severskii to = province:ru_starodub length_km = 67 }
+    edge { from = province:ru_medyn to = province:ru_vereia length_km = 51 }
+    edge { from = province:ru_medyn to = province:ru_viazma length_km = 81 }
+    edge { from = province:ru_melessk to = province:ru_tomsk length_km = 295 }
+    edge { from = province:ru_menzelinsk to = province:ru_osa length_km = 213 }
+    edge { from = province:ru_menzelinsk to = province:ru_tabynsk length_km = 349 }
+    edge { from = province:ru_menzelinsk to = province:ru_ufa length_km = 198 }
+    edge { from = province:ru_menzelinsk to = province:ru_urzhum length_km = 237 }
+    edge { from = province:ru_menzelinsk to = province:ru_zainsk length_km = 139 }
+    edge { from = province:ru_meshchovsk to = province:ru_mosalsk length_km = 49 }
+    edge { from = province:ru_meshchovsk to = province:ru_roslavl length_km = 118 }
+    edge { from = province:ru_mezen to = province:ru_pustozersk length_km = 612 }
+    edge { from = province:ru_mezen to = province:ru_ust_tsilma length_km = 483 }
+    edge { from = province:ru_mglin to = province:ru_pochep length_km = 60 }
+    edge { from = province:ru_mglin to = province:ru_roslavl length_km = 96 }
+    edge { from = province:ru_mglin to = province:ru_starodub length_km = 71 }
+    edge { from = province:ru_mikhailov to = province:ru_pereiaslavl_riazanskii length_km = 66 }
+    edge { from = province:ru_mikhailov to = province:ru_pronsk length_km = 42 }
+    edge { from = province:ru_mikhailov to = province:ru_skopin length_km = 62 }
+    edge { from = province:ru_mikhailov to = province:ru_venev length_km = 45 }
+    edge { from = province:ru_mikhailov to = province:ru_zaraisk length_km = 57 }
+    edge { from = province:ru_mirgorod to = province:ru_poltava length_km = 61 }
+    edge { from = province:ru_mirgorod to = province:ru_zenkov length_km = 45 }
+    edge { from = province:ru_mokshan to = province:ru_nizhnii_lomov length_km = 88 }
+    edge { from = province:ru_mokshan to = province:ru_penza length_km = 47 }
+    edge { from = province:ru_mokshan to = province:ru_petrovsk length_km = 142 }
+    edge { from = province:ru_mokshan to = province:ru_syzran length_km = 176 }
+    edge { from = province:ru_mokshan to = province:ru_verkhnii_lomov length_km = 99 }
+    edge { from = province:ru_mosalsk to = province:ru_viazma length_km = 79 }
+    edge { from = province:ru_moskva to = province:ru_pereslavl_zalesskii length_km = 113 }
+    edge { from = province:ru_moskva to = province:ru_serpukhov length_km = 84 }
+    edge { from = province:ru_moskva to = province:ru_vladimir length_km = 117 }
+    edge { from = province:ru_moskva to = province:ru_zvenigorod length_km = 71 }
+    edge { from = province:ru_mozhaisk to = province:ru_pogoreloe_gorodishche length_km = 70 }
+    edge { from = province:ru_mozhaisk to = province:ru_ruza length_km = 29 }
+    edge { from = province:ru_mozhaisk to = province:ru_vereia length_km = 28 }
+    edge { from = province:ru_mozhaisk to = province:ru_viazma length_km = 87 }
+    edge { from = province:ru_mozhaisk to = province:ru_zvenigorod length_km = 71 }
+    edge { from = province:ru_mtsensk to = province:ru_novosil length_km = 48 }
+    edge { from = province:ru_mtsensk to = province:ru_orel length_km = 50 }
+    edge { from = province:ru_murom to = province:ru_vladimir length_km = 98 }
+    edge { from = province:ru_narym to = province:ru_staraia_mangazeia length_km = 738 }
+    edge { from = province:ru_narym to = province:ru_surgut length_km = 431 }
+    edge { from = province:ru_narym to = province:ru_tara length_km = 435 }
+    edge { from = province:ru_narym to = province:ru_tomsk length_km = 434 }
+    edge { from = province:ru_nerchinsk to = province:ru_olekminsk length_km = 562 }
+    edge { from = province:ru_neviansk to = province:ru_turinsk length_km = 234 }
+    edge { from = province:ru_neviansk to = province:ru_verkhoture length_km = 236 }
+    edge { from = province:ru_nezhin to = province:ru_priluki length_km = 69 }
+    edge { from = province:ru_nezhin to = province:ru_sosnitsa length_km = 67 }
+    edge { from = province:ru_nizhnekolymsk to = province:ru_okhotsk length_km = 1055 }
+    edge { from = province:ru_nizhnekolymsk to = province:ru_ustiansk length_km = 1221 }
+    edge { from = province:ru_nizhnekolymsk to = province:ru_zashiversk length_km = 700 }
+    edge { from = province:ru_nizhneudinsk to = province:ru_rybensk length_km = 560 }
+    edge { from = province:ru_nizhneudinsk to = province:ru_tunka length_km = 375 }
+    edge { from = province:ru_nizhnii_lomov to = province:ru_temnikov length_km = 106 }
+    edge { from = province:ru_nizhnii_lomov to = province:ru_verkhnii_lomov length_km = 86 }
+    edge { from = province:ru_nizhnii_novgorod to = province:ru_tsarevosanchursk length_km = 118 }
+    edge { from = province:ru_nizhnii_novgorod to = province:ru_unzha length_km = 141 }
+    edge { from = province:ru_nizhnii_novgorod to = province:ru_vasilsursk length_km = 86 }
+    edge { from = province:ru_novgorod to = province:ru_soltsy length_km = 79 }
+    edge { from = province:ru_novgorod to = province:ru_staraia_russa length_km = 101 }
+    edge { from = province:ru_novgorod to = province:ru_tikhvin length_km = 172 }
+    edge { from = province:ru_novgorod_severskii to = province:ru_sevsk length_km = 100 }
+    edge { from = province:ru_novgorod_severskii to = province:ru_sosnitsa length_km = 50 }
+    edge { from = province:ru_novgorod_severskii to = province:ru_starodub length_km = 62 }
     edge { from = province:ru_novgorod_severskii to = province:ru_trubchevsk length_km = 83 }
-    edge { from = province:ru_novosil to = province:ru_orel length_km = 59 }
-    edge { from = province:ru_novyi_oskol to = province:ru_oskol length_km = 76 }
+    edge { from = province:ru_novosil to = province:ru_orel length_km = 52 }
+    edge { from = province:ru_novyi_oskol to = province:ru_oskol length_km = 73 }
     edge { from = province:ru_novyi_oskol to = province:ru_ostrogozhsk length_km = 87 }
-    edge { from = province:ru_novyi_oskol to = province:ru_valuiki length_km = 93 }
-    edge { from = province:ru_obdorsk to = province:ru_pustozersk length_km = 716 }
-    edge { from = province:ru_obdorsk to = province:ru_staraia_mangazeia length_km = 725 }
-    edge { from = province:ru_obdorsk to = province:ru_surgut length_km = 786 }
-    edge { from = province:ru_obdorsk to = province:ru_ust_tsilma length_km = 835 }
-    edge { from = province:ru_oboian to = province:ru_oskol length_km = 94 }
+    edge { from = province:ru_novyi_oskol to = province:ru_valuiki length_km = 100 }
+    edge { from = province:ru_obdorsk to = province:ru_pustozersk length_km = 676 }
+    edge { from = province:ru_obdorsk to = province:ru_staraia_mangazeia length_km = 663 }
+    edge { from = province:ru_obdorsk to = province:ru_surgut length_km = 729 }
+    edge { from = province:ru_obdorsk to = province:ru_ust_tsilma length_km = 863 }
+    edge { from = province:ru_oboian to = province:ru_oskol length_km = 101 }
     edge { from = province:ru_oboian to = province:ru_rylsk length_km = 84 }
-    edge { from = province:ru_oboian to = province:ru_sumy length_km = 69 }
-    edge { from = province:ru_odoev to = province:ru_peremyshl length_km = 48 }
-    edge { from = province:ru_odoev to = province:ru_tula length_km = 62 }
-    edge { from = province:ru_okhotsk to = province:ru_udsk length_km = 876 }
-    edge { from = province:ru_okhotsk to = province:ru_zashiversk length_km = 655 }
-    edge { from = province:ru_olekminsk to = province:ru_udsk length_km = 789 }
-    edge { from = province:ru_olekminsk to = province:ru_viliuisk length_km = 532 }
-    edge { from = province:ru_olonets to = province:ru_tikhvin length_km = 247 }
-    edge { from = province:ru_olonets to = province:ru_vytegra length_km = 161 }
-    edge { from = province:ru_opochka to = province:ru_ostrov length_km = 85 }
+    edge { from = province:ru_oboian to = province:ru_sumy length_km = 70 }
+    edge { from = province:ru_oboian to = province:ru_zolochev length_km = 95 }
+    edge { from = province:ru_odoev to = province:ru_peremyshl length_km = 45 }
+    edge { from = province:ru_okhotsk to = province:ru_udsk length_km = 840 }
+    edge { from = province:ru_okhotsk to = province:ru_verkhoiansk length_km = 890 }
+    edge { from = province:ru_okhotsk to = province:ru_zashiversk length_km = 643 }
+    edge { from = province:ru_olekminsk to = province:ru_udsk length_km = 797 }
+    edge { from = province:ru_olekminsk to = province:ru_viliuisk length_km = 552 }
+    edge { from = province:ru_olonets to = province:ru_tikhvin length_km = 242 }
+    edge { from = province:ru_olonets to = province:ru_vytegra length_km = 156 }
+    edge { from = province:ru_opochka to = province:ru_ostrov length_km = 83 }
     edge { from = province:ru_opochka to = province:ru_porkhov length_km = 135 }
-    edge { from = province:ru_opochka to = province:ru_velikie_luki length_km = 79 }
-    edge { from = province:ru_orlov to = province:ru_shestakov length_km = 101 }
-    edge { from = province:ru_orlov to = province:ru_urzhum length_km = 214 }
-    edge { from = province:ru_osa to = province:ru_slobodskoi length_km = 204 }
-    edge { from = province:ru_osa to = province:ru_solikamsk length_km = 241 }
-    edge { from = province:ru_osa to = province:ru_urzhum length_km = 223 }
-    edge { from = province:ru_oskol to = province:ru_voronezh length_km = 97 }
-    edge { from = province:ru_oskol to = province:ru_zemliansk length_km = 75 }
-    edge { from = province:ru_ostrogozhsk to = province:ru_valuiki length_km = 81 }
-    edge { from = province:ru_ostrov to = province:ru_porkhov length_km = 74 }
-    edge { from = province:ru_ostrov to = province:ru_pskov length_km = 78 }
-    edge { from = province:ru_pelym to = province:ru_samarovo length_km = 308 }
-    edge { from = province:ru_pelym to = province:ru_tiumen length_km = 352 }
-    edge { from = province:ru_pelym to = province:ru_tobolsk length_km = 381 }
-    edge { from = province:ru_pelym to = province:ru_turinsk length_km = 232 }
-    edge { from = province:ru_pelym to = province:ru_verkhoture length_km = 192 }
-    edge { from = province:ru_penza to = province:ru_petrovsk length_km = 85 }
-    edge { from = province:ru_penza to = province:ru_syzran length_km = 157 }
-    edge { from = province:ru_penza to = province:ru_verkhnii_lomov length_km = 99 }
-    edge { from = province:ru_pereiaslav to = province:ru_piriatin length_km = 52 }
-    edge { from = province:ru_pereiaslav to = province:ru_zolotonosha length_km = 61 }
-    edge { from = province:ru_pereiaslavl_riazanskii to = province:ru_pronsk length_km = 71 }
-    edge { from = province:ru_pereiaslavl_riazanskii to = province:ru_sapozhok length_km = 106 }
-    edge { from = province:ru_pereiaslavl_riazanskii to = province:ru_vladimir length_km = 123 }
-    edge { from = province:ru_pereiaslavl_riazanskii to = province:ru_zaraisk length_km = 60 }
-    edge { from = province:ru_pereslavl_zalesskii to = province:ru_rostov length_km = 78 }
-    edge { from = province:ru_pereslavl_zalesskii to = province:ru_uglich length_km = 115 }
-    edge { from = province:ru_petrovsk to = province:ru_saratov length_km = 125 }
-    edge { from = province:ru_petrovsk to = province:ru_syzran length_km = 172 }
-    edge { from = province:ru_petrovsk to = province:ru_tambov length_km = 195 }
-    edge { from = province:ru_petrovsk to = province:ru_verkhnii_lomov length_km = 123 }
-    edge { from = province:ru_piriatin to = province:ru_priluki length_km = 42 }
-    edge { from = province:ru_piriatin to = province:ru_zolotonosha length_km = 62 }
-    edge { from = province:ru_pochep to = province:ru_roslavl length_km = 105 }
+    edge { from = province:ru_opochka to = province:ru_velikie_luki length_km = 76 }
+    edge { from = province:ru_orlov to = province:ru_shestakov length_km = 155 }
+    edge { from = province:ru_orlov to = province:ru_slobodskoi length_km = 160 }
+    edge { from = province:ru_orlov to = province:ru_urzhum length_km = 152 }
+    edge { from = province:ru_osa to = province:ru_slobodskoi length_km = 188 }
+    edge { from = province:ru_osa to = province:ru_solikamsk length_km = 248 }
+    edge { from = province:ru_osa to = province:ru_urzhum length_km = 211 }
+    edge { from = province:ru_oskol to = province:ru_zemliansk length_km = 68 }
+    edge { from = province:ru_ostrogozhsk to = province:ru_valuiki length_km = 87 }
+    edge { from = province:ru_ostrov to = province:ru_porkhov length_km = 81 }
+    edge { from = province:ru_ostrov to = province:ru_pskov length_km = 74 }
+    edge { from = province:ru_pelym to = province:ru_samarovo length_km = 280 }
+    edge { from = province:ru_pelym to = province:ru_tobolsk length_km = 413 }
+    edge { from = province:ru_pelym to = province:ru_turinsk length_km = 244 }
+    edge { from = province:ru_pelym to = province:ru_verkhoture length_km = 189 }
+    edge { from = province:ru_penza to = province:ru_petrovsk length_km = 109 }
+    edge { from = province:ru_penza to = province:ru_syzran length_km = 141 }
+    edge { from = province:ru_pereiaslav to = province:ru_piriatin length_km = 46 }
+    edge { from = province:ru_pereiaslav to = province:ru_zolotonosha length_km = 59 }
+    edge { from = province:ru_pereiaslavl_riazanskii to = province:ru_pronsk length_km = 51 }
+    edge { from = province:ru_pereiaslavl_riazanskii to = province:ru_sapozhok length_km = 94 }
+    edge { from = province:ru_pereiaslavl_riazanskii to = province:ru_zaraisk length_km = 56 }
+    edge { from = province:ru_pereslavl_zalesskii to = province:ru_rostov length_km = 75 }
+    edge { from = province:ru_pereslavl_zalesskii to = province:ru_uglich length_km = 84 }
+    edge { from = province:ru_petrovsk to = province:ru_saratov length_km = 119 }
+    edge { from = province:ru_petrovsk to = province:ru_syzran length_km = 186 }
+    edge { from = province:ru_petrovsk to = province:ru_verkhnii_lomov length_km = 136 }
+    edge { from = province:ru_piriatin to = province:ru_priluki length_km = 43 }
+    edge { from = province:ru_piriatin to = province:ru_zolotonosha length_km = 59 }
+    edge { from = province:ru_pochep to = province:ru_roslavl length_km = 106 }
     edge { from = province:ru_pochep to = province:ru_starodub length_km = 97 }
-    edge { from = province:ru_pochep to = province:ru_trubchevsk length_km = 59 }
-    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_ruza length_km = 58 }
-    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_staritsa length_km = 66 }
-    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_viazma length_km = 90 }
-    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_volok_lamskii length_km = 49 }
-    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_zubtsov length_km = 31 }
-    edge { from = province:ru_poltava to = province:ru_valki length_km = 55 }
-    edge { from = province:ru_poltava to = province:ru_zenkov length_km = 62 }
-    edge { from = province:ru_poreche to = province:ru_smolensk length_km = 78 }
-    edge { from = province:ru_poreche to = province:ru_toropets length_km = 126 }
-    edge { from = province:ru_poreche to = province:ru_velikie_luki length_km = 123 }
-    edge { from = province:ru_porkhov to = province:ru_pskov length_km = 63 }
-    edge { from = province:ru_porkhov to = province:ru_soltsy length_km = 75 }
-    edge { from = province:ru_poshekhone to = province:ru_romanov length_km = 79 }
-    edge { from = province:ru_poshekhone to = province:ru_uglich length_km = 105 }
-    edge { from = province:ru_poshekhone to = province:ru_ustiuzhna length_km = 142 }
-    edge { from = province:ru_poshekhone to = province:ru_vologda length_km = 124 }
-    edge { from = province:ru_priluki to = province:ru_romny length_km = 74 }
-    edge { from = province:ru_pronsk to = province:ru_riazhsk length_km = 65 }
-    edge { from = province:ru_pronsk to = province:ru_sapozhok length_km = 65 }
-    edge { from = province:ru_pronsk to = province:ru_skopin length_km = 50 }
-    edge { from = province:ru_pustozersk to = province:ru_ust_tsilma length_km = 270 }
-    edge { from = province:ru_putivl to = province:ru_romny length_km = 57 }
-    edge { from = province:ru_putivl to = province:ru_rylsk length_km = 70 }
-    edge { from = province:ru_riazhsk to = province:ru_sapozhok length_km = 52 }
-    edge { from = province:ru_riazhsk to = province:ru_skopin length_km = 41 }
-    edge { from = province:ru_romanov to = province:ru_uglich length_km = 72 }
-    edge { from = province:ru_roslavl to = province:ru_smolensk length_km = 103 }
-    edge { from = province:ru_rostov to = province:ru_shuia length_km = 100 }
+    edge { from = province:ru_pochep to = province:ru_trubchevsk length_km = 48 }
+    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_ruza length_km = 61 }
+    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_staritsa length_km = 69 }
+    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_tver length_km = 88 }
+    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_viazma length_km = 98 }
+    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_volok_lamskii length_km = 48 }
+    edge { from = province:ru_pogoreloe_gorodishche to = province:ru_zubtsov length_km = 35 }
+    edge { from = province:ru_poltava to = province:ru_valki length_km = 62 }
+    edge { from = province:ru_poltava to = province:ru_zenkov length_km = 64 }
+    edge { from = province:ru_poreche to = province:ru_smolensk length_km = 73 }
+    edge { from = province:ru_poreche to = province:ru_toropets length_km = 144 }
+    edge { from = province:ru_poreche to = province:ru_velikie_luki length_km = 144 }
+    edge { from = province:ru_porkhov to = province:ru_pskov length_km = 66 }
+    edge { from = province:ru_porkhov to = province:ru_soltsy length_km = 85 }
+    edge { from = province:ru_porkhov to = province:ru_staraia_russa length_km = 101 }
+    edge { from = province:ru_poshekhone to = province:ru_romanov length_km = 81 }
+    edge { from = province:ru_poshekhone to = province:ru_uglich length_km = 122 }
+    edge { from = province:ru_poshekhone to = province:ru_ustiuzhna length_km = 163 }
+    edge { from = province:ru_poshekhone to = province:ru_vologda length_km = 103 }
+    edge { from = province:ru_priluki to = province:ru_romny length_km = 76 }
+    edge { from = province:ru_pronsk to = province:ru_riazhsk length_km = 70 }
+    edge { from = province:ru_pronsk to = province:ru_sapozhok length_km = 64 }
+    edge { from = province:ru_pronsk to = province:ru_skopin length_km = 52 }
+    edge { from = province:ru_pustozersk to = province:ru_ust_tsilma length_km = 293 }
+    edge { from = province:ru_putivl to = province:ru_rylsk length_km = 63 }
+    edge { from = province:ru_riazhsk to = province:ru_sapozhok length_km = 53 }
+    edge { from = province:ru_riazhsk to = province:ru_skopin length_km = 39 }
+    edge { from = province:ru_romanov to = province:ru_rostov length_km = 74 }
+    edge { from = province:ru_romanov to = province:ru_uglich length_km = 59 }
+    edge { from = province:ru_roslavl to = province:ru_smolensk length_km = 95 }
+    edge { from = province:ru_rostov to = province:ru_shuia length_km = 97 }
     edge { from = province:ru_rostov to = province:ru_suzdal length_km = 91 }
-    edge { from = province:ru_rostov to = province:ru_uglich length_km = 88 }
-    edge { from = province:ru_ruza to = province:ru_volok_lamskii length_km = 41 }
-    edge { from = province:ru_ruza to = province:ru_zvenigorod length_km = 48 }
-    edge { from = province:ru_rybensk to = province:ru_turukhansk length_km = 626 }
-    edge { from = province:ru_rylsk to = province:ru_sevsk length_km = 68 }
-    edge { from = province:ru_rzhev to = province:ru_staritsa length_km = 67 }
-    edge { from = province:ru_rzhev to = province:ru_toropets length_km = 108 }
-    edge { from = province:ru_rzhev to = province:ru_torzhok length_km = 104 }
-    edge { from = province:ru_rzhev to = province:ru_viazma length_km = 126 }
-    edge { from = province:ru_rzhev to = province:ru_zubtsov length_km = 56 }
-    edge { from = province:ru_samara to = province:ru_simbirsk length_km = 188 }
-    edge { from = province:ru_samara to = province:ru_syzran length_km = 173 }
-    edge { from = province:ru_samara to = province:ru_tabynsk length_km = 308 }
-    edge { from = province:ru_samara to = province:ru_zainsk length_km = 184 }
-    edge { from = province:ru_samarovo to = province:ru_surgut length_km = 362 }
-    edge { from = province:ru_samarovo to = province:ru_tobolsk length_km = 316 }
-    edge { from = province:ru_sapozhok to = province:ru_shatsk length_km = 52 }
-    edge { from = province:ru_sapozhok to = province:ru_tambov length_km = 156 }
-    edge { from = province:ru_saransk to = province:ru_temnikov length_km = 86 }
-    edge { from = province:ru_saratov to = province:ru_syzran length_km = 190 }
-    edge { from = province:ru_selenginsk to = province:ru_tunka length_km = 363 }
-    edge { from = province:ru_selenginsk to = province:ru_verkhneudinsk length_km = 155 }
-    edge { from = province:ru_serpukhov to = province:ru_tarusa length_km = 41 }
-    edge { from = province:ru_sevsk to = province:ru_trubchevsk length_km = 60 }
-    edge { from = province:ru_shadrinsk to = province:ru_tiumen length_km = 208 }
-    edge { from = province:ru_shadrinsk to = province:ru_tsarevo_gorodishche length_km = 123 }
-    edge { from = province:ru_shatsk to = province:ru_tambov length_km = 144 }
-    edge { from = province:ru_shenkursk to = province:ru_solvychegodsk length_km = 169 }
-    edge { from = province:ru_shenkursk to = province:ru_velsk length_km = 168 }
-    edge { from = province:ru_shestakov to = province:ru_slobodskoi length_km = 143 }
-    edge { from = province:ru_shestakov to = province:ru_ust_vym length_km = 344 }
-    edge { from = province:ru_shuia to = province:ru_suzdal length_km = 54 }
-    edge { from = province:ru_simbirsk to = province:ru_syzran length_km = 153 }
-    edge { from = province:ru_simbirsk to = province:ru_tetiushi length_km = 78 }
-    edge { from = province:ru_simbirsk to = province:ru_zainsk length_km = 190 }
-    edge { from = province:ru_slobodskoi to = province:ru_urzhum length_km = 120 }
-    edge { from = province:ru_sol_galitskaia to = province:ru_totma length_km = 102 }
-    edge { from = province:ru_sol_galitskaia to = province:ru_vologda length_km = 130 }
-    edge { from = province:ru_solikamsk to = province:ru_verkhoture length_km = 199 }
-    edge { from = province:ru_soltsy to = province:ru_staraia_russa length_km = 85 }
-    edge { from = province:ru_solvychegodsk to = province:ru_velikii_ustiug length_km = 205 }
-    edge { from = province:ru_solvychegodsk to = province:ru_velsk length_km = 270 }
+    edge { from = province:ru_rostov to = province:ru_uglich length_km = 73 }
+    edge { from = province:ru_ruza to = province:ru_volok_lamskii length_km = 45 }
+    edge { from = province:ru_ruza to = province:ru_zvenigorod length_km = 55 }
+    edge { from = province:ru_rybensk to = province:ru_turukhansk length_km = 697 }
+    edge { from = province:ru_rylsk to = province:ru_sevsk length_km = 72 }
+    edge { from = province:ru_rzhev to = province:ru_staritsa length_km = 48 }
+    edge { from = province:ru_rzhev to = province:ru_toropets length_km = 116 }
+    edge { from = province:ru_rzhev to = province:ru_torzhok length_km = 113 }
+    edge { from = province:ru_rzhev to = province:ru_viazma length_km = 123 }
+    edge { from = province:ru_rzhev to = province:ru_zubtsov length_km = 59 }
+    edge { from = province:ru_samara to = province:ru_simbirsk length_km = 200 }
+    edge { from = province:ru_samara to = province:ru_syzran length_km = 166 }
+    edge { from = province:ru_samara to = province:ru_tabynsk length_km = 316 }
+    edge { from = province:ru_samara to = province:ru_zainsk length_km = 186 }
+    edge { from = province:ru_samarovo to = province:ru_surgut length_km = 376 }
+    edge { from = province:ru_samarovo to = province:ru_tobolsk length_km = 309 }
+    edge { from = province:ru_sapozhok to = province:ru_shatsk length_km = 49 }
+    edge { from = province:ru_sapozhok to = province:ru_tambov length_km = 153 }
+    edge { from = province:ru_saransk to = province:ru_temnikov length_km = 83 }
+    edge { from = province:ru_saratov to = province:ru_syzran length_km = 201 }
+    edge { from = province:ru_selenginsk to = province:ru_tunka length_km = 333 }
+    edge { from = province:ru_selenginsk to = province:ru_verkhneudinsk length_km = 172 }
+    edge { from = province:ru_serpukhov to = province:ru_tarusa length_km = 56 }
+    edge { from = province:ru_serpukhov to = province:ru_vereia length_km = 84 }
+    edge { from = province:ru_serpukhov to = province:ru_zvenigorod length_km = 76 }
+    edge { from = province:ru_sevsk to = province:ru_trubchevsk length_km = 59 }
+    edge { from = province:ru_shadrinsk to = province:ru_tiumen length_km = 210 }
+    edge { from = province:ru_shadrinsk to = province:ru_tsarevo_gorodishche length_km = 117 }
+    edge { from = province:ru_shatsk to = province:ru_tambov length_km = 157 }
+    edge { from = province:ru_shenkursk to = province:ru_solvychegodsk length_km = 209 }
+    edge { from = province:ru_shenkursk to = province:ru_velikii_ustiug length_km = 240 }
+    edge { from = province:ru_shenkursk to = province:ru_velsk length_km = 157 }
+    edge { from = province:ru_shestakov to = province:ru_slobodskoi length_km = 165 }
+    edge { from = province:ru_shuia to = province:ru_suzdal length_km = 51 }
+    edge { from = province:ru_simbirsk to = province:ru_syzran length_km = 131 }
+    edge { from = province:ru_simbirsk to = province:ru_tetiushi length_km = 86 }
+    edge { from = province:ru_slobodskoi to = province:ru_urzhum length_km = 133 }
+    edge { from = province:ru_sol_galitskaia to = province:ru_totma length_km = 98 }
+    edge { from = province:ru_sol_galitskaia to = province:ru_vologda length_km = 136 }
+    edge { from = province:ru_solikamsk to = province:ru_verkhoture length_km = 202 }
+    edge { from = province:ru_soltsy to = province:ru_staraia_russa length_km = 88 }
+    edge { from = province:ru_solvychegodsk to = province:ru_velikii_ustiug length_km = 100 }
     edge { from = province:ru_staraia_mangazeia to = province:ru_surgut length_km = 531 }
-    edge { from = province:ru_staraia_mangazeia to = province:ru_turukhansk length_km = 648 }
-    edge { from = province:ru_staritsa to = province:ru_torzhok length_km = 82 }
-    edge { from = province:ru_staritsa to = province:ru_tver length_km = 75 }
-    edge { from = province:ru_staritsa to = province:ru_volok_lamskii length_km = 73 }
-    edge { from = province:ru_staritsa to = province:ru_zubtsov length_km = 64 }
-    edge { from = province:ru_starodub to = province:ru_trubchevsk length_km = 100 }
-    edge { from = province:ru_surgut to = province:ru_tara length_km = 599 }
-    edge { from = province:ru_surgut to = province:ru_tobolsk length_km = 525 }
-    edge { from = province:ru_suzdal to = province:ru_vladimir length_km = 76 }
-    edge { from = province:ru_sviiazhsk to = province:ru_tetiushi length_km = 103 }
-    edge { from = province:ru_sviiazhsk to = province:ru_tsarevokokshaisk length_km = 101 }
-    edge { from = province:ru_tabynsk to = province:ru_ufa length_km = 196 }
-    edge { from = province:ru_tabynsk to = province:ru_zainsk length_km = 334 }
-    edge { from = province:ru_tambov to = province:ru_usman length_km = 120 }
-    edge { from = province:ru_tambov to = province:ru_verkhnii_lomov length_km = 107 }
-    edge { from = province:ru_tara to = province:ru_tobolsk length_km = 401 }
-    edge { from = province:ru_tara to = province:ru_tomsk length_km = 454 }
-    edge { from = province:ru_terki to = province:ru_tsimlianskii_gorodok length_km = 298 }
-    edge { from = province:ru_tetiushi to = province:ru_tsivilsk length_km = 130 }
-    edge { from = province:ru_tetiushi to = province:ru_zainsk length_km = 157 }
-    edge { from = province:ru_tikhvin to = province:ru_ustiuzhna length_km = 153 }
-    edge { from = province:ru_tikhvin to = province:ru_vytegra length_km = 258 }
-    edge { from = province:ru_tiumen to = province:ru_tobolsk length_km = 222 }
-    edge { from = province:ru_tiumen to = province:ru_turinsk length_km = 138 }
-    edge { from = province:ru_toropets to = province:ru_torzhok length_km = 165 }
-    edge { from = province:ru_toropets to = province:ru_velikie_luki length_km = 100 }
-    edge { from = province:ru_torzhok to = province:ru_tver length_km = 93 }
-    edge { from = province:ru_totma to = province:ru_velikii_ustiug length_km = 176 }
-    edge { from = province:ru_totma to = province:ru_velsk length_km = 120 }
-    edge { from = province:ru_totma to = province:ru_vologda length_km = 180 }
-    edge { from = province:ru_tsarevokokshaisk to = province:ru_tsarevosanchursk length_km = 110 }
-    edge { from = province:ru_tsarevokokshaisk to = province:ru_urzhum length_km = 156 }
-    edge { from = province:ru_tsarevosanchursk to = province:ru_vasilsursk length_km = 85 }
-    edge { from = province:ru_tsaritsyn to = province:ru_tsimlianskii_gorodok length_km = 234 }
-    edge { from = province:ru_tsaritsyn to = province:ru_ust_medveditsa length_km = 156 }
-    edge { from = province:ru_tsimlianskii_gorodok to = province:ru_ust_medveditsa length_km = 321 }
-    edge { from = province:ru_tula to = province:ru_venev length_km = 42 }
-    edge { from = province:ru_turinsk to = province:ru_verkhoture length_km = 242 }
-    edge { from = province:ru_tver to = province:ru_volok_lamskii length_km = 96 }
-    edge { from = province:ru_usman to = province:ru_voronezh length_km = 66 }
+    edge { from = province:ru_staraia_mangazeia to = province:ru_turukhansk length_km = 626 }
+    edge { from = province:ru_staritsa to = province:ru_torzhok length_km = 75 }
+    edge { from = province:ru_staritsa to = province:ru_tver length_km = 85 }
+    edge { from = province:ru_staritsa to = province:ru_zubtsov length_km = 66 }
+    edge { from = province:ru_starodub to = province:ru_trubchevsk length_km = 91 }
+    edge { from = province:ru_sumy to = province:ru_zolochev length_km = 81 }
+    edge { from = province:ru_surgut to = province:ru_tara length_km = 624 }
+    edge { from = province:ru_surgut to = province:ru_tobolsk length_km = 498 }
+    edge { from = province:ru_suzdal to = province:ru_vladimir length_km = 83 }
+    edge { from = province:ru_sviiazhsk to = province:ru_tetiushi length_km = 71 }
+    edge { from = province:ru_sviiazhsk to = province:ru_tsivilsk length_km = 64 }
+    edge { from = province:ru_tabynsk to = province:ru_ufa length_km = 195 }
+    edge { from = province:ru_tabynsk to = province:ru_zainsk length_km = 336 }
+    edge { from = province:ru_tambov to = province:ru_usman length_km = 123 }
+    edge { from = province:ru_tara to = province:ru_tobolsk length_km = 380 }
+    edge { from = province:ru_tara to = province:ru_tomsk length_km = 445 }
+    edge { from = province:ru_terki to = province:ru_tsimlianskii_gorodok length_km = 293 }
+    edge { from = province:ru_tetiushi to = province:ru_tsivilsk length_km = 100 }
+    edge { from = province:ru_tikhvin to = province:ru_ustiuzhna length_km = 161 }
+    edge { from = province:ru_tikhvin to = province:ru_vytegra length_km = 266 }
+    edge { from = province:ru_tiumen to = province:ru_tobolsk length_km = 255 }
+    edge { from = province:ru_tiumen to = province:ru_turinsk length_km = 133 }
+    edge { from = province:ru_tobolsk to = province:ru_turinsk length_km = 323 }
+    edge { from = province:ru_tor to = province:ru_valki length_km = 102 }
+    edge { from = province:ru_toropets to = province:ru_torzhok length_km = 184 }
+    edge { from = province:ru_toropets to = province:ru_velikie_luki length_km = 89 }
+    edge { from = province:ru_torzhok to = province:ru_tver length_km = 89 }
+    edge { from = province:ru_totma to = province:ru_velikii_ustiug length_km = 199 }
+    edge { from = province:ru_totma to = province:ru_velsk length_km = 111 }
+    edge { from = province:ru_totma to = province:ru_vologda length_km = 169 }
+    edge { from = province:ru_tsarevokokshaisk to = province:ru_tsarevosanchursk length_km = 102 }
+    edge { from = province:ru_tsarevokokshaisk to = province:ru_urzhum length_km = 169 }
+    edge { from = province:ru_tsarevosanchursk to = province:ru_unzha length_km = 148 }
+    edge { from = province:ru_tsarevosanchursk to = province:ru_vasilsursk length_km = 106 }
+    edge { from = province:ru_tsaritsyn to = province:ru_tsimlianskii_gorodok length_km = 220 }
+    edge { from = province:ru_tsaritsyn to = province:ru_ust_medveditsa length_km = 152 }
+    edge { from = province:ru_tsimlianskii_gorodok to = province:ru_ust_medveditsa length_km = 292 }
+    edge { from = province:ru_tula to = province:ru_venev length_km = 43 }
+    edge { from = province:ru_turinsk to = province:ru_verkhoture length_km = 265 }
+    edge { from = province:ru_tver to = province:ru_volok_lamskii length_km = 66 }
+    edge { from = province:ru_usman to = province:ru_voronezh length_km = 64 }
     edge { from = province:ru_usman to = province:ru_zemliansk length_km = 90 }
-    edge { from = province:ru_ust_kut to = province:ru_verkholensk length_km = 418 }
-    edge { from = province:ru_ust_medveditsa to = province:ru_valuiki length_km = 204 }
-    edge { from = province:ru_ust_tsilma to = province:ru_ust_vym length_km = 313 }
-    edge { from = province:ru_ustiansk to = province:ru_verkhoiansk length_km = 501 }
-    edge { from = province:ru_ustiansk to = province:ru_zashiversk length_km = 647 }
-    edge { from = province:ru_ustiansk to = province:ru_zhigansk length_km = 1000 }
-    edge { from = province:ru_ustiuzhna to = province:ru_vologda length_km = 208 }
-    edge { from = province:ru_valuiki to = province:ru_zolochev length_km = 158 }
-    edge { from = province:ru_velikii_ustiug to = province:ru_velsk length_km = 235 }
-    edge { from = province:ru_velsk to = province:ru_vologda length_km = 206 }
-    edge { from = province:ru_venev to = province:ru_zaraisk length_km = 54 }
-    edge { from = province:ru_vereia to = province:ru_viazma length_km = 88 }
-    edge { from = province:ru_verkhoiansk to = province:ru_zashiversk length_km = 678 }
-    edge { from = province:ru_verkhoiansk to = province:ru_zhigansk length_km = 750 }
-    edge { from = province:ru_viazma to = province:ru_zubtsov length_km = 86 }
-    edge { from = province:ru_viliuisk to = province:ru_zhigansk length_km = 531 }
-    edge { from = province:ru_volok_lamskii to = province:ru_zvenigorod length_km = 67 }
-    edge { from = province:ru_voronezh to = province:ru_zemliansk length_km = 72 }
+    edge { from = province:ru_ust_kut to = province:ru_verkholensk length_km = 232 }
+    edge { from = province:ru_ust_medveditsa to = province:ru_valuiki length_km = 201 }
+    edge { from = province:ru_ust_tsilma to = province:ru_ust_vym length_km = 287 }
+    edge { from = province:ru_ustiansk to = province:ru_verkhoiansk length_km = 534 }
+    edge { from = province:ru_ustiansk to = province:ru_zashiversk length_km = 665 }
+    edge { from = province:ru_ustiansk to = province:ru_zhigansk length_km = 1038 }
+    edge { from = province:ru_velikii_ustiug to = province:ru_velsk length_km = 210 }
+    edge { from = province:ru_venev to = province:ru_zaraisk length_km = 58 }
+    edge { from = province:ru_vereia to = province:ru_viazma length_km = 102 }
+    edge { from = province:ru_vereia to = province:ru_zvenigorod length_km = 64 }
+    edge { from = province:ru_verkhoiansk to = province:ru_zashiversk length_km = 695 }
+    edge { from = province:ru_verkhoiansk to = province:ru_zhigansk length_km = 807 }
+    edge { from = province:ru_viazma to = province:ru_zubtsov length_km = 80 }
+    edge { from = province:ru_viliuisk to = province:ru_zhigansk length_km = 548 }
+    edge { from = province:ru_volok_lamskii to = province:ru_zvenigorod length_km = 76 }
+    edge { from = province:ru_voronezh to = province:ru_zemliansk length_km = 70 }
 }
