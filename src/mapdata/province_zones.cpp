@@ -7,7 +7,10 @@
 #include "pat/mapdata/pmd2_container.hpp"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <limits>
+#include <numeric>
 #include <set>
 #include <utility>
 
@@ -60,6 +63,117 @@ std::uint32_t jitter(std::uint32_t rgb, std::string_view key) {
     return out;
 }
 
+/// The optional "growth" object of a version-2 descriptor (Geo-24); absent = the defaults.
+bool parse_growth(const JsonValue& root, ZoneGrowth& g) {
+    const JsonValue* growth = root.find("growth");
+    if (growth == nullptr) {
+        return true;
+    }
+    if (!growth->is_object() || !get_int(*growth, "step", g.step) || g.step == 0) {
+        return false;
+    }
+    const auto optional = [&](std::string_view key, auto& out) {
+        return growth->find(key) == nullptr || get_int(*growth, key, out);
+    };
+    if (!optional("climb_per_m", g.climb_per_m) || !optional("relief_radius", g.relief_radius) ||
+        !optional("river_per_class", g.river_per_class) || !optional("river_min_class", g.river_min_class) ||
+        !optional("bog", g.bog)) {
+        return false;
+    }
+    return std::max({g.step, g.climb_per_m, g.river_per_class, g.bog}) <= kZoneGrowthMaxWeight &&
+           g.relief_radius <= kZoneReliefMaxRadius;
+}
+
+/// Box mean of the heights over (2r + 1)^2 pixels, clipped at the canvas edge (integer, exact).
+std::vector<std::uint16_t>
+smooth_heights(std::span<const std::uint16_t> heights, std::size_t w, std::size_t h, std::size_t r) {
+    std::vector<std::uint16_t> rows(heights.size());
+    for (std::size_t y = 0; y < h; ++y) {
+        const std::uint16_t* in = heights.data() + y * w;
+        std::uint64_t sum = 0;
+        std::size_t lo = 0;
+        std::size_t hi = 0;  // window [lo, hi)
+        for (std::size_t x = 0; x < w; ++x) {
+            for (; hi < std::min(w, x + r + 1); ++hi) {
+                sum += in[hi];
+            }
+            for (; lo + r < x; ++lo) {
+                sum -= in[lo];
+            }
+            rows[y * w + x] = static_cast<std::uint16_t>(sum / (hi - lo));
+        }
+    }
+    std::vector<std::uint16_t> out(heights.size());
+    std::vector<std::uint64_t> sum(w, 0);
+    std::size_t lo = 0;
+    std::size_t hi = 0;
+    for (std::size_t y = 0; y < h; ++y) {
+        for (; hi < std::min(h, y + r + 1); ++hi) {
+            for (std::size_t x = 0; x < w; ++x) {
+                sum[x] += rows[hi * w + x];
+            }
+        }
+        for (; lo + r < y; ++lo) {
+            for (std::size_t x = 0; x < w; ++x) {
+                sum[x] -= rows[lo * w + x];
+            }
+        }
+        for (std::size_t x = 0; x < w; ++x) {
+            out[y * w + x] = static_cast<std::uint16_t>(sum[x] / (hi - lo));
+        }
+    }
+    return out;
+}
+
+/// Monotone priority queue of (cost, pixel) for the growth (a radix heap): every pushed cost is at least
+/// the last popped one. Pixels of equal cost come out in no particular order; the growth does not
+/// depend on that order.
+class RadixFront {
+public:
+    void push(std::uint32_t cost, std::uint32_t pixel) {
+        buckets_[bucket(cost)].push_back({cost, pixel});
+        ++size_;
+    }
+    [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
+    /// The (cost, pixel) of a least cost; the queue must not be empty.
+    std::pair<std::uint32_t, std::uint32_t> pop() {
+        if (buckets_[0].empty()) {
+            std::size_t b = 1;
+            while (buckets_[b].empty()) {
+                ++b;
+            }
+            std::uint32_t least = std::numeric_limits<std::uint32_t>::max();
+            for (const Item& item : buckets_[b]) {
+                least = std::min(least, item.cost);
+            }
+            last_ = least;
+            std::vector<Item> moved;
+            moved.swap(buckets_[b]);
+            for (const Item& item : moved) {
+                buckets_[bucket(item.cost)].push_back(item);
+            }
+            moved.clear();
+            moved.swap(buckets_[b]);  // keep the capacity
+        }
+        const Item item = buckets_[0].back();
+        buckets_[0].pop_back();
+        --size_;
+        return {item.cost, item.pixel};
+    }
+
+private:
+    struct Item {
+        std::uint32_t cost;
+        std::uint32_t pixel;
+    };
+    [[nodiscard]] std::size_t bucket(std::uint32_t cost) const noexcept {
+        return static_cast<std::size_t>(std::bit_width(cost ^ last_));
+    }
+    std::array<std::vector<Item>, 33> buckets_;
+    std::uint32_t last_ = 0;
+    std::size_t size_ = 0;
+};
+
 }  // namespace
 
 Result<ZoneSet, Error> parse_zones_descriptor(std::string_view json) {
@@ -74,8 +188,8 @@ Result<ZoneSet, Error> parse_zones_descriptor(std::string_view json) {
     if (!root.is_object() || !get_string(root, "format", format) || format != "patriarch-geo-zones") {
         return R::err(zones_error("not a patriarch-geo-zones descriptor"));
     }
-    if (!get_int(root, "format_version", version) || version != kZonesFormatVersion) {
-        return R::err(zones_error("unsupported format_version (expected 1)"));
+    if (!get_int(root, "format_version", version) || version < 1 || version > kZonesFormatVersion) {
+        return R::err(zones_error("unsupported format_version (expected 1 or 2)"));
     }
     ZoneSet z;
     if (!get_int(root, "width", z.width) || !get_int(root, "height", z.height) || z.width == 0 ||
@@ -127,6 +241,10 @@ Result<ZoneSet, Error> parse_zones_descriptor(std::string_view json) {
             return R::err(zones_error("seed '" + seed.key + "' has an unknown zone or lies off the canvas"));
         }
         z.seeds.push_back(std::move(seed));
+    }
+    if ((version < 2 && root.find("growth") != nullptr) || !parse_growth(root, z.growth)) {
+        return R::err(zones_error("growth needs format_version 2, a step of 1.." +
+                                  std::to_string(kZoneGrowthMaxWeight) + " and weights up to that"));
     }
     return R::ok(std::move(z));
 }
@@ -181,10 +299,18 @@ std::uint64_t zones_hash(const ZoneSet& zones) {
     for (const std::uint16_t v : zones.zone) {
         hs.u16(v);
     }
+    const ZoneGrowth& g = zones.growth;
+    hs.u32(g.step);
+    hs.u32(g.climb_per_m);
+    hs.u8(g.relief_radius);
+    hs.u32(g.river_per_class);
+    hs.u8(g.river_min_class);
+    hs.u32(g.bog);
     return hs.value();
 }
 
-Result<ZoneProvinces, Error> zone_provinces(const ZoneSet& zones, std::span<const std::uint8_t> land) {
+Result<ZoneProvinces, Error>
+zone_provinces(const ZoneSet& zones, std::span<const std::uint8_t> land, const ZoneTerrain& terrain) {
     using R = Result<ZoneProvinces, Error>;
     const std::size_t w = zones.width;
     const std::size_t h = zones.height;
@@ -192,13 +318,21 @@ Result<ZoneProvinces, Error> zone_provinces(const ZoneSet& zones, std::span<cons
     if (land.size() != n || zones.zone.size() != n) {
         return R::err(zones_error("the zone raster does not match the map size"));
     }
+    const auto fits_map = [&](std::size_t size) { return size == 0 || size == n; };
+    if (!fits_map(terrain.heights.size()) || !fits_map(terrain.rivers.size()) ||
+        !fits_map(terrain.bog.size())) {
+        return R::err(zones_error("the terrain does not match the map size"));
+    }
+    if (n > std::numeric_limits<std::uint32_t>::max()) {
+        return R::err(zones_error("the map is too large for the growth"));
+    }
     ZoneProvinces out;
     out.province_id.assign(n, 0);
     const auto zone_at = [&](std::size_t i) { return zones.zone[i]; };
 
     // Seeds: snap to land of their own zone, then claim the pixel.
-    std::vector<std::size_t> queue;
-    queue.reserve(n / 4);
+    std::vector<std::size_t> seed_pixels;
+    seed_pixels.reserve(zones.seeds.size());
     for (std::size_t k = 0; k < zones.seeds.size(); ++k) {
         const ZoneSeed& s = zones.seeds[k];
         const auto fits = [&](std::size_t i) { return land[i] != 0 && zone_at(i) == s.zone; };
@@ -244,19 +378,84 @@ Result<ZoneProvinces, Error> zone_provinces(const ZoneSet& zones, std::span<cons
         out.province_id[at] = static_cast<std::uint16_t>(k + 1);
         out.keys.push_back(s.key);
         out.colors.push_back(jitter(zones.zones[s.zone - 1U].color_rgb, s.key));
-        queue.push_back(at);
+        seed_pixels.push_back(at);
     }
     out.seeded = zones.seeds.size();
 
-    // One breadth-first search from all seeds: a pixel goes to the seed that reaches it first.
-    for (std::size_t head = 0; head < queue.size(); ++head) {
-        const std::size_t i = queue[head];
+    // Weighted growth (Geo-24): one Dijkstra search from all seeds over the land of each seed's zone.
+    // The search keeps for every pixel the least (path cost, rank of the seed key); that minimum does not
+    // depend on the order of the search, and the pixel before it on the path has the same seed, so every
+    // province is 4-connected. Single-threaded: the result is the same for any thread count.
+    std::vector<std::uint16_t> rank_of(zones.seeds.size() + 1, 0);  // by province id
+    {
+        std::vector<std::size_t> order(zones.seeds.size());
+        std::iota(order.begin(), order.end(), std::size_t{0});
+        std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+            return zones.seeds[a].key < zones.seeds[b].key;
+        });
+        for (std::size_t r = 0; r < order.size(); ++r) {
+            rank_of[order[r] + 1] = static_cast<std::uint16_t>(r);
+        }
+    }
+    const ZoneGrowth& g = zones.growth;
+    const std::uint64_t climb_milli = static_cast<std::uint64_t>(g.climb_per_m) * kImportMetresPerUnitMilli;
+    // The climb is measured on the relief smoothed over relief_radius: the watersheds, not the noise of
+    // the DEM (forest canopy, single hills), make the borders.
+    std::vector<std::uint16_t> smoothed;
+    std::span<const std::uint16_t> relief;
+    if (g.climb_per_m != 0 && !terrain.heights.empty()) {
+        relief = terrain.heights;
+        if (g.relief_radius != 0) {
+            smoothed = smooth_heights(terrain.heights, w, h, g.relief_radius);
+            relief = smoothed;
+        }
+    }
+    const auto step_cost = [&](std::size_t from, std::size_t to) {
+        std::uint64_t c = g.step;
+        if (!relief.empty() && relief[to] > relief[from]) {
+            const std::uint64_t rise = relief[to] - relief[from];
+            c += (rise * climb_milli + 500U) / 1000U;
+        }
+        if (!terrain.rivers.empty() && terrain.rivers[to] != 0 && terrain.rivers[to] >= g.river_min_class) {
+            c += static_cast<std::uint64_t>(terrain.rivers[to]) * g.river_per_class;
+        }
+        if (!terrain.bog.empty()) {
+            c += (static_cast<std::uint64_t>(terrain.bog[to]) * g.bog + 127U) / 255U;
+        }
+        return c;
+    };
+    constexpr std::uint32_t kUnreached = std::numeric_limits<std::uint32_t>::max();
+    std::vector<std::uint32_t> cost(n, kUnreached);
+    RadixFront front;
+    for (const std::size_t at : seed_pixels) {
+        cost[at] = 0;
+        front.push(0, static_cast<std::uint32_t>(at));
+    }
+    bool overflow_cost = false;
+    while (!front.empty()) {
+        const std::pair<std::uint32_t, std::uint32_t> popped = front.pop();
+        const std::uint32_t at_cost = popped.first;  // a plain variable: the lambda below captures it
+        const std::size_t i = popped.second;
+        if (at_cost != cost[i]) {
+            continue;  // superseded by a cheaper path
+        }
         const std::uint16_t id = out.province_id[i];
+        const std::uint16_t rank = rank_of[id];
         const std::uint16_t z = zone_at(i);
         const auto visit = [&](std::size_t j) {
-            if (land[j] != 0 && out.province_id[j] == 0 && zone_at(j) == z) {
+            if (land[j] == 0 || zone_at(j) != z) {
+                return;
+            }
+            const std::uint64_t c64 = at_cost + step_cost(i, j);
+            if (c64 >= kUnreached) {
+                overflow_cost = true;
+                return;
+            }
+            const auto c = static_cast<std::uint32_t>(c64);
+            if (c < cost[j] || (c == cost[j] && rank < rank_of[out.province_id[j]])) {
+                cost[j] = c;
                 out.province_id[j] = id;
-                queue.push_back(j);
+                front.push(c, static_cast<std::uint32_t>(j));
             }
         };
         const std::size_t x = i % w;
@@ -272,6 +471,9 @@ Result<ZoneProvinces, Error> zone_provinces(const ZoneSet& zones, std::span<cons
         if (i + w < n) {
             visit(i + w);
         }
+    }
+    if (overflow_cost) {
+        return R::err(zones_error("a growth path costs more than 2^32 - 1; lower the growth weights"));
     }
 
     // Land no seed reached: one province per 4-connected piece of one zone (class = zone + 1).

@@ -39,7 +39,7 @@ constexpr std::int32_t kDeepWaterUnits = 2400;  ///< Deeper than this is DeepWat
 constexpr std::int32_t kNoDataLandMetres = 1;   ///< Land with no DEM anywhere on its landmass.
 constexpr const char* kImportStepId = "import:stage2-v1";
 constexpr const char* kProvinceStepId = "provinces:placeholder-v1";
-constexpr const char* kZoneProvinceStepId = "provinces:zones-v1";
+constexpr const char* kZoneProvinceStepId = "provinces:zones-v2";
 constexpr const char* kBuilder = "mapgen import";
 
 Error descriptor_error(const std::string& what) {
@@ -667,6 +667,13 @@ Result<ImportedMap, Error> import_stage1(const Stage1Data& in, const ImportParam
     if (auto ok = validate_physical(l, threads); !ok) {
         return R::err(ok.error());
     }
+    if (params.river_lines != nullptr) {
+        auto rivers = rivers_from_polylines(*params.river_lines, l, &out.river_report);
+        if (!rivers) {
+            return R::err(rivers.error());
+        }
+        out.rivers = std::move(rivers).value();
+    }
 
     // Placeholder provinces: the generate_map split of the land, then one province per landmass the
     // split did not reach (islands without a seed).
@@ -685,7 +692,16 @@ Result<ImportedMap, Error> import_stage1(const Stage1Data& in, const ImportParam
         for (std::size_t i = 0; i < n; ++i) {
             zone_land[i] = l.water_body[i] == 0 ? 1 : 0;
         }
-        auto zp = zone_provinces(*params.zones, zone_land);
+        ZoneTerrain terrain;
+        terrain.heights = l.heights;
+        if (out.rivers) {
+            terrain.rivers = out.rivers->rank_raster;
+        }
+        if (!in.vegetation.empty()) {
+            const std::size_t bog = static_cast<std::size_t>(Vegetation::Bog) * n;
+            terrain.bog = std::span<const std::uint8_t>(in.vegetation).subspan(bog, n);
+        }
+        auto zp = zone_provinces(*params.zones, zone_land, terrain);
         if (!zp) {
             return R::err(zp.error());
         }

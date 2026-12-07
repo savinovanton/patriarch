@@ -392,7 +392,11 @@ Rgb material_color(Material m) {
 
 /// Writes a shaded preview: terrain materials with a hill-shade, province borders drawn on top.
 /// `crop` (x0, y0, x1, y1; x1 == 0 for the whole map) limits it to a rectangle of the map.
-bool write_preview(const MapData& map, const std::string& path, const std::uint32_t (&crop)[4]) {
+/// `rivers` (RIVR of an import, or empty) are drawn blue over the provinces.
+bool write_preview(const MapData& map,
+                   const std::string& path,
+                   const std::uint32_t (&crop)[4],
+                   std::span<const std::uint8_t> rivers = {}) {
     const bool cropped = crop[2] != 0;
     const std::uint32_t x0 = cropped ? std::min(crop[0], map.width - 1U) : 0U;
     const std::uint32_t y0 = cropped ? std::min(crop[1], map.height - 1U) : 0U;
@@ -447,6 +451,9 @@ bool write_preview(const MapData& map, const std::string& path, const std::uint3
                 if (map.provinces[right] != prov || map.provinces[below] != prov) {
                     c = {c.r * 0.35f, c.g * 0.35f, c.b * 0.35f};
                 }
+            }
+            if (!rivers.empty() && rivers[i] != 0) {
+                c = {0.15f, 0.35f, 0.85f};
             }
             const auto out = [&](float v) {
                 return static_cast<std::uint8_t>(std::clamp(v * static_cast<float>(shade), 0.0f, 1.0f) *
@@ -705,6 +712,23 @@ int import_geodata(const Options& opt) {
                     zones.seeds.size(),
                     opt.zones.c_str());
     }
+    // Rivers (E5-A10): the Natural Earth lines of stage 1 become RIVR/RVEC of physical.pmd; the import
+    // builds them before the provinces, whose growth weighs the river crossings (Geo-24).
+    PglFile river_lines;
+    const std::filesystem::path pgl_path = std::filesystem::path(opt.import_in) / kStage1RiversName;
+    if (std::error_code ec; std::filesystem::is_regular_file(pgl_path, ec)) {
+        auto pgl = read_pgl_file(pgl_path);
+        if (!pgl) {
+            std::fprintf(stderr, "error: %s\n", pgl.error().message.c_str());
+            return 1;
+        }
+        river_lines = std::move(pgl).value();
+        if (!fixes.fixes.empty()) {
+            std::printf("1703 fixes   : %zu river line(s) dropped (canals)\n",
+                        drop_physical_fix_rivers(fixes, river_lines));
+        }
+        params.river_lines = &river_lines;
+    }
     t = std::chrono::steady_clock::now();
     auto built = import_stage1(in, params);
     if (!built) {
@@ -729,23 +753,10 @@ int import_geodata(const Options& opt) {
             "provinces    : %zu placeholder + %zu islands\n", r.placeholder_provinces, r.island_provinces);
     }
 
-    // Rivers (E5-A10): the Natural Earth lines of stage 1 become RIVR/RVEC of physical.pmd.
     NatureLayer nature;
-    const std::filesystem::path pgl_path = std::filesystem::path(opt.import_in) / kStage1RiversName;
-    if (std::error_code ec; std::filesystem::is_regular_file(pgl_path, ec)) {
-        auto pgl = read_pgl_file(pgl_path);
-        if (pgl && !fixes.fixes.empty()) {
-            std::printf("1703 fixes   : %zu river line(s) dropped (canals)\n",
-                        drop_physical_fix_rivers(fixes, pgl.value()));
-        }
-        RiverImportReport rr;
-        auto rivers = pgl ? rivers_from_polylines(pgl.value(), layers.physical, &rr)
-                          : pat::core::Result<RiverLayer, pat::core::Error>::err(pgl.error());
-        if (!rivers) {
-            std::fprintf(stderr, "error: %s\n", rivers.error().message.c_str());
-            return 1;
-        }
-        nature.rivers = std::move(rivers.value());
+    if (built.value().rivers) {
+        const RiverImportReport& rr = built.value().river_report;
+        nature.rivers = std::move(built.value().rivers);
         std::printf("rivers       : %zu lines, %zu chains -> %zu rivers (%zu reversed, %zu sources, %zu "
                     "dropped), %zu points, "
                     "%zu RIVR px\n",
@@ -855,7 +866,10 @@ int import_geodata(const Options& opt) {
         return code;
     }
     if (!opt.preview.empty()) {
-        if (!write_preview(back.value(), opt.preview, opt.crop)) {
+        const std::span<const std::uint8_t> rivr =
+            nature.rivers ? std::span<const std::uint8_t>(nature.rivers->rank_raster)
+                          : std::span<const std::uint8_t>{};
+        if (!write_preview(back.value(), opt.preview, opt.crop, rivr)) {
             std::fprintf(stderr, "error: cannot write preview %s\n", opt.preview.c_str());
             return 1;
         }

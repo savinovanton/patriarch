@@ -4,10 +4,12 @@
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/physical_layer.hpp"
 #include "pat/mapdata/province_zones.hpp"
+#include "pat/mapdata/rivers.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -79,6 +81,9 @@ struct ImportParams {
     /// Historical zones and province seats (Geo-7, province_zones.hpp); when set, they replace the
     /// placeholder split (`province_count` and `seed` are then unused). Must match the map size.
     const ZoneSet* zones = nullptr;
+    /// River lines of stage 1 (rivers.pgl, E5-A10); when set, the import also builds RIVR/RVEC
+    /// (rivers_from_polylines) and the zone growth weighs the river crossings (Geo-24).
+    const PglFile* river_lines = nullptr;
 };
 
 /// What the import had to make up or clamp; printed by mapgen and recorded in the docs.
@@ -99,6 +104,8 @@ struct ImportReport {
 struct ImportedMap {
     MigratedMap layers;
     ImportReport report;
+    std::optional<RiverLayer> rivers;  ///< With `params.river_lines`.
+    RiverImportReport river_report;
 };
 
 /// Builds the layers (validate_physical and validate_provinces run before returning):
@@ -111,7 +118,9 @@ struct ImportedMap {
 ///  - provinces: the generate_map split of the land (`province_count`) plus one province per island
 ///    it did not reach; keys "p0001", ...; PROV step "provinces:placeholder-v1";
 ///    with `params.zones`: zone_provinces() instead (seeded provinces inside the zones of the start
-///    date, keys from the seeds and "<zone>-<n>"); PROV step "provinces:zones-v1";
+///    date, keys from the seeds and "<zone>-<n>", the growth weighed over HGHT, RIVR and the bog
+///    density); PROV step "provinces:zones-v2";
+///  - rivers (only with `params.river_lines`): rivers_from_polylines over the physical layer;
 ///  - vegetation (only with vegetation.u8): the stage-1 densities on land pooled into cells of
 ///    2^vegetation_shift pixels (vegetation_from_planes); water counts as no vegetation.
 [[nodiscard]] core::Result<ImportedMap, core::Error> import_stage1(const Stage1Data& input,

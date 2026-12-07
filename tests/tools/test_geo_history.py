@@ -114,6 +114,28 @@ class RecipeTest(unittest.TestCase):
         recipe = history.load_recipe()
         self.assertEqual(recipe.date, (1703, 1, 12))
         self.assertEqual(recipe.zones[-1].key, "russia")  # burnt last (#815 C: no zones of its own lands)
+        self.assertIsNotNone(recipe.growth)
+        self.assertNotIn("about", recipe.growth)
+
+    def test_growth_weights(self):
+        r = recipe_dict()
+        r["growth"] = {"about": "why", "step": 100, "climb_per_m": 40, "relief_radius": 6, "river_per_class": 200}
+        self.assertEqual(history.check_recipe(r, corrections_dict()), [])
+        r["growth"] = {"climb_per_m": -1, "relief_radius": 33, "rivers": 5, "bog": True}
+        text = "\n".join(history.check_recipe(r, corrections_dict()))
+        for needle in ("step is required", "climb_per_m must be", "relief_radius must be", "rivers is not", "bog must"):
+            self.assertIn(needle, text)
+        r["growth"] = [100]
+        self.assertIn("recipe: growth must be an object", history.check_recipe(r, corrections_dict()))
+
+    def test_descriptor_carries_the_growth(self):
+        canvas = stage1.PROJECTIONS["eqc"].canvas
+        recipe = history.Recipe(DATE, [], {}, Path("c.geojson"), growth={"step": 100, "bog": 7})
+        d = history.zones_descriptor(recipe, "eqc", canvas, "0" * 64, [], {})
+        self.assertEqual(d["format_version"], 2)
+        self.assertEqual(d["growth"], {"step": 100, "bog": 7})
+        plain = history.zones_descriptor(history.Recipe(DATE, [], {}, Path("c.geojson")), "eqc", canvas, "0" * 64, [], {})
+        self.assertNotIn("growth", plain)
 
     def test_query_files_of_the_recipe(self):
         recipe = history.load_recipe()
