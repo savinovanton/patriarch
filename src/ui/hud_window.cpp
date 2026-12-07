@@ -54,6 +54,9 @@ const char* resource_icon(std::string_view key) {
     if (key == "militia") {
         return "sword";
     }
+    if (key == "suspicion") {
+        return "bell";
+    }
     return "diamond";
 }
 
@@ -98,9 +101,10 @@ HudSnapshot make_test_hud() {
     hud.resources = {
         {"treasury", 1248, 42, 0, HudNote::Delta},
         {"prestige", 68, 3, 0, HudNote::Delta},
-        {"influence", 64, 0, 0, HudNote::Caption},
+        {"influence", 64, 4, 0, HudNote::Delta},
         {"piety", 72, 0, 0, HudNote::Caption},
         {"militia", 1240, 0, 1600, HudNote::Capacity},
+        {"suspicion", 12, 0, 100, HudNote::Capacity},
     };
     return hud;
 }

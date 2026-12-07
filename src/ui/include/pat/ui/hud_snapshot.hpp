@@ -20,9 +20,10 @@ enum class HudNote : std::uint8_t {
 
 /// One resource counter of the top bar.
 struct HudResource {
-    std::string key;         // icon and label: treasury, prestige, influence, piety, militia (ui.res.<key>)
-    std::int64_t value = 0;  // shown with group separators; the treasury also as roubles (ui.fmt.rouble)
-    std::int64_t delta = 0;  // change per month, for HudNote::Delta
+    std::string
+        key;  // icon and label: treasury, prestige, influence, piety, militia, suspicion (ui.res.<key>)
+    std::int64_t value = 0;     // shown with group separators; the treasury also as roubles (ui.fmt.rouble)
+    std::int64_t delta = 0;     // change per month, for HudNote::Delta
     std::int64_t capacity = 0;  // for HudNote::Capacity
     HudNote note = HudNote::Delta;
 };
@@ -34,7 +35,7 @@ struct HudHolding {
     std::int64_t population = 0;  // thousands of people, shown as "94 т" (ui.fmt.thousands)
 };
 
-/// The grain of the house: the sum of the granaries of its provinces. Not a block of the top bar (its five
+/// The grain of the house: the sum of the granaries of its provinces. Not a block of the top bar (its six
 /// places are the resources of the board); the economy windows show it.
 struct HudGrain {
     std::int64_t stock = 0;  // units
@@ -50,9 +51,9 @@ struct HudSnapshot {
     std::vector<HudHolding> holdings;
 };
 
-/// Placeholder content matching the mockup (board 01): five resources with the numbers of the board and the
-/// house of the mockup. game::make_hud (E9-T20) returns it for a world without the economy; prestige,
-/// influence and piety stay these numbers until E7/E31.
+/// Placeholder content matching the mockup (board 01): six resources (board "HUD · Влияние") with the numbers
+/// of the board and the house of the mockup. game::make_hud (E9-T20) returns it for a world without the
+/// economy; prestige, influence and piety stay these numbers until E7/E31.
 [[nodiscard]] HudSnapshot make_test_hud();
 
 }  // namespace pat::ui

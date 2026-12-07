@@ -1,62 +1,66 @@
-/* Date, pause and speed in the top bar (UI-D04; board 01: date at x = 1290, the controls end 30 px from the right
-   edge). The top bar itself, drawn by hud.rml, lies below this document. */
+/* Date, pause and speed in the top bar (UI-D04, UI-D13 #476; board "HUD · 1920 × 1080 · Влияние" of
+   data/ui/layout/review_influence_hud.pd: the date at x = 1576, the controls end 24 px from the right edge).
+   The top bar itself, drawn by hud.rml, lies below this document. */
 #date-block {
     position: absolute;
-    left: 1290dp;
+    left: 1576dp;
     top: 0;
-    width: 254dp;
+    width: 188dp;
     height: 96dp;
 }
 
 #date {
     position: absolute;
     left: 0;
-    top: 14dp;
+    top: 20dp;
     font-family: $serif;
-    font-size: $type_25;
+    font-size: $type_24;
     color: $light;
     white-space: nowrap;
 }
 
 #calendar {
     position: absolute;
-    left: 2dp;
-    top: 52dp;
+    left: 0;
+    top: 55dp;
     font-size: $type_11;
-    letter-spacing: 1dp;
+    letter-spacing: 0.5dp;
     color: $quiet;
     white-space: nowrap;
 }
 
-/* controls: 338dp wide block, its left edge is x = 1552 of the mockup */
+/* controls: the pause button 44x44 at x = 1798 and five speed segments 6x22, 10 apart, from x = 1850; the block is
+   98dp wide and keeps to the right edge. The pause badge above and the hint below are not on the board (the
+   mockup shows the state by the button only) and stay as small captions. */
 #controls {
     position: absolute;
-    right: 30dp;
+    right: 24dp;
     top: 0;
-    width: 338dp;
+    width: 98dp;
     height: 96dp;
 }
 
 #badge-paused {
     position: absolute;
-    left: 0;
-    top: 18dp;
+    right: 0;
+    top: 3dp;
     width: 123dp;
 }
 
 #pause {
     position: absolute;
-    left: 136dp;
-    top: 16dp;
+    left: 0;
+    top: 25dp;
     width: 44dp;
-    height: 56dp;
+    height: 44dp;
     background-color: $raised;
+    border-radius: $radius;
 }
 
 #pause svg {
     position: absolute;
     left: 10dp;
-    top: 15dp;
+    top: 10dp;
     width: $icon_size;
     height: $icon_size;
 }
@@ -75,13 +79,13 @@
     background-color: $rule;
 }
 
-/* five segments 17x30, 25 apart, the first at x = 1752: gold up to the speed, raised above it */
+/* five segments 6x22, 10 apart, the first at x = 1850: gold up to the speed, raised above it */
 .spd {
     box-sizing: border-box;
     position: absolute;
-    top: 27dp;
-    width: 17dp;
-    height: 30dp;
+    top: 35dp;
+    width: 6dp;
+    height: 22dp;
     background-color: $raised;
     pointer-events: auto;
     tab-index: auto;
@@ -105,29 +109,29 @@
 }
 
 #spd-1 {
-    left: 200dp;
+    left: 52dp;
 }
 
 #spd-2 {
-    left: 225dp;
+    left: 62dp;
 }
 
 #spd-3 {
-    left: 250dp;
+    left: 72dp;
 }
 
 #spd-4 {
-    left: 275dp;
+    left: 82dp;
 }
 
 #spd-5 {
-    left: 300dp;
+    left: 92dp;
 }
 
 #hint {
     position: absolute;
-    left: 0;
-    top: 66dp;
+    right: 0;
+    top: 74dp;
     font-size: $type_12;
     color: $quiet;
     white-space: nowrap;

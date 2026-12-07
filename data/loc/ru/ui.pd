@@ -58,6 +58,7 @@ ui.res.prestige = "Престиж"
 ui.res.influence = "Влияние"
 ui.res.piety = "Благочестие"
 ui.res.militia = "Ополчение"
+ui.res.suspicion = "Подозрение"
 ui.res.tooltip = "{label}: {value} ({note})"
 
 # Третья строка ресурса: прирост в месяц, предел или поясняющая подпись.
