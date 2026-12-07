@@ -149,6 +149,10 @@ public:
         return config_.traits;
     }
 
+    [[nodiscard]] const std::shared_ptr<const SuccessionRules>& succession_rules() const noexcept {
+        return config_.succession_rules;
+    }
+
     /// Diagnostic observer, independent of World/save/replay. Enable after registering systems;
     /// add_system() disables it, restore_state() clears its window. Simulation thread, between ticks.
     [[nodiscard]] core::Result<void> enable_telemetry(std::size_t window = 1024);

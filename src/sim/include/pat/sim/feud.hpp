@@ -87,6 +87,9 @@ struct FeudRow {
 
     [[nodiscard]] std::pair<CharacterId, CharacterId> key() const noexcept { return {lo, hi}; }
     [[nodiscard]] FeudLevel effective_level() const noexcept { return std::max(level_lo_hi, level_hi_lo); }
+    [[nodiscard]] bool has_truce(Date today) const noexcept {
+        return truce_until != kNoDate && today < truce_until;
+    }
     /// A row is kept while one of these holds (section 3.2). The date-free form: an expired truce or cooldown
     /// still keeps its row until the pass that clears it (E7-T28), so that time alone never breaks R-4.
     [[nodiscard]] bool empty() const noexcept {

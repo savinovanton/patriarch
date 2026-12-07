@@ -242,7 +242,7 @@ TEST_CASE("feud: a full table evicts the weakest row unless the new row is weake
     pat::test::require_valid(h.world);
 }
 
-TEST_CASE("feud commands: tags 22..24, bytes and refusal until their rules exist") {
+TEST_CASE("feud commands: tags 22..24, bytes, applied levels and reserved mediation rules") {
     House h;
     const Command set{
         DynastyId(), cmd::SetFeudLevel{h.members[0], h.members[1], FeudLevel::Feud, FeudChange::TruceBroken}};
@@ -267,7 +267,16 @@ TEST_CASE("feud commands: tags 22..24, bytes and refusal until their rules exist
         REQUIRE(read_command(in, back));
         CHECK(back == c);
         CHECK(in.remaining() == 0);
-        // Structures only (E7-T26): the rules of E7-T28 and E7-T31 decide; until then nothing applies.
+    }
+    // SetFeudLevel is implemented by E7-T28; mediation and gifts await E7-T31.
+    REQUIRE(h.world.add_opinion(h.members[0], h.members[1], points(-65), 203));
+    REQUIRE(h.world.begin_truce(h.members[0], h.members[1], today() + 60));
+    REQUIRE(validate(h.world, set).has_value());
+    apply(h.world, set);
+    CHECK(h.world.feud_level(h.members[0], h.members[1]) == FeudLevel::Feud);
+    REQUIRE(h.world.feud_pair(h.members[0], h.members[1]) != nullptr);
+    CHECK(h.world.feud_pair(h.members[0], h.members[1])->truce_until == kNoDate);
+    for (const Command& c : {mediate, gift}) {
         const auto checked = validate(h.world, c);
         REQUIRE_FALSE(checked.has_value());
         CHECK(checked.error().reason == Rejection::InvalidState);

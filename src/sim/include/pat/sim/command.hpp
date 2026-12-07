@@ -62,7 +62,7 @@ enum class CommandType : std::uint16_t {
     AdjustOpinion = 19,                // E7-T17
     AdjustPrestige = 20,               // E7-T14
     AdjustHonorWithReason = 21,        // E7-T14
-    SetFeudLevel = 22,                 // E7-T26 (structure; rules E7-T28)
+    SetFeudLevel = 22,                 // E7-T28
     MediateFeud = 23,                  // E7-T26 (structure; rules E7-T31)
     GiftToMember = 24,                 // E7-T26 (structure; rules E7-T31)
     SetTaxPolicy = 32,                 // E9-T12
@@ -349,8 +349,7 @@ struct AdjustOpinion {
 };
 
 /// Sets the directed feud level of `holder` toward `target` (house-relations-model.md section 10). System
-/// only; emitted by `dynasty.relations`. E7-T26 declares the structure and its bytes; validation and apply
-/// arrive with E7-T28, until then every SetFeudLevel is rejected (InvalidState).
+/// only; emitted by `dynasty.relations`.
 struct SetFeudLevel {
     CharacterId holder;
     CharacterId target;

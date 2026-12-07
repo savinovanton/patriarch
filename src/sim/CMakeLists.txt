@@ -90,6 +90,7 @@ add_library(patriarch_sim STATIC
     include/pat/sim/influence.hpp
     include/pat/sim/influence_rules.hpp
     include/pat/sim/relations_rules.hpp
+    include/pat/sim/relations_systems.hpp
     include/pat/sim/court_text.hpp
     include/pat/sim/crisis_rules.hpp
     include/pat/sim/crisis_text.hpp
@@ -180,6 +181,7 @@ add_library(patriarch_sim STATIC
     court_rules.cpp
     influence_rules.cpp
     relations_rules.cpp
+    relations_systems.cpp
     court_text.cpp
     crisis_rules.cpp
     crisis_text.cpp

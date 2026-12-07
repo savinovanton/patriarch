@@ -86,6 +86,10 @@ FeudLevel feud_level_for(Fixed32 opinion, FeudLevel current, const RelationsRule
     return FeudLevel::None;
 }
 
+bool has_heir_rivalry_trait(std::span<const std::uint16_t> traits) noexcept {
+    return std::ranges::any_of(traits, [](std::uint16_t slot) { return slot == Ambitious || slot == Proud; });
+}
+
 Fixed32 mediation_power(const RelationsRules& rules,
                         const MediationInput& input,
                         economy::Breakdown* explain) noexcept {
