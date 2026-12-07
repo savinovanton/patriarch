@@ -302,7 +302,7 @@ jobs:
       - name: Build
         run: cmake --build --preset win-msvc-asan-debug
       - name: Test
-        run: ctest --preset win-msvc-asan-debug -I ${{ matrix.shard }},,2
+        run: ctest --preset win-msvc-asan-debug -I "${{ matrix.shard }},,2"
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v7
