@@ -99,6 +99,12 @@ constexpr Coverage kSections[] = {
     {100, "sieges"},
     {101, "fronts"},
     {102, "battle_log"},
+    {104, "ai_meta"},
+    {105, "ai_agents"},
+    {106, "ai_goals"},
+    {107, "ai_frames"},
+    {108, "ai_cooldowns"},
+    {109, "ai_log"},
 };
 
 struct Sample {
@@ -130,7 +136,8 @@ const std::vector<Sample>& corpus() {
                                  "dynasty_v15_crisis.psv",
                                  "dynasty_v16_crisis.psv",
                                  "dynasty_v16_players.psv",
-                                 "dynasty_v18_army.psv"}) {
+                                 "dynasty_v18_army.psv",
+                                 "dynasty_v19_ai.psv"}) {
             INFO(file);
             auto saved = read_file(save_fixture_directory() / file);
             REQUIRE(saved.has_value());
@@ -268,7 +275,7 @@ TEST_CASE("save corruption: every section rejects unsupported versions and trunc
             entry.id);
         // All table sections start with a u32 count. Singleton/meta sections have other layouts.
         if (entry.id != 16 && entry.id != 32 && entry.id != 48 && entry.id != 64 && entry.id != 72 &&
-            entry.id != 84 && entry.id != 96) {
+            entry.id != 84 && entry.id != 96 && entry.id != 104) {
             reject_section(edit_sections(sample.bytes,
                                          [&](Sections& sections) {
                                              store_le<std::uint32_t>(

@@ -85,6 +85,10 @@
 // section 14.1). Default sections are not written; a file of an older schema has none and migrates to the
 // world without armies (disabled, empty tables, counters at 1). kMaxSections rises 96 -> 128 with it.
 //
+// Schema 19 (E17-T03) adds the dynasty AI as sections 104..109 (world_ai_io.cpp, ai-model.md section 15).
+// Default sections are not written; a file of an older schema has none and migrates to the world without the
+// AI (disabled, empty tables, the log counter at 1).
+//
 // Derived data (the list of the living, the child lists, the life-event queue, the running hash of the
 // archive) is never stored; it is rebuilt after loading and checked together with all other invariants.
 
@@ -194,6 +198,12 @@ constexpr SectionInfo kSections[] = {
     {detail::kSectionSieges, 1, 18},
     {detail::kSectionFronts, 1, 18},
     {detail::kSectionBattleLog, 1, 18},
+    {detail::kSectionAiMeta, 1, 19},
+    {detail::kSectionAiAgents, 1, 19},
+    {detail::kSectionAiGoals, 1, 19},
+    {detail::kSectionAiFrames, 1, 19},
+    {detail::kSectionAiCooldowns, 1, 19},
+    {detail::kSectionAiLog, 1, 19},
 };
 
 constexpr bool section_ids_fit_the_limit() {
@@ -517,6 +527,7 @@ void World::save_state(core::ByteWriter& out) const {
     crisis_write_sections(sections);    // ids 72..78, after the court
     game_write_sections(sections);      // ids 84..87, after the crisis
     army_write_sections(sections);      // ids 96..102, after the game
+    ai_write_sections(sections);        // ids 104..109, after the armies
     for (std::uint16_t i = 0; i < g_test_sections.count; ++i) {  // test-only, ids above 40
         Section section{static_cast<std::uint16_t>(g_test_sections.first_id + i), 1, {}};
         section.body.u32(section.id);
@@ -977,6 +988,10 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                 if (const char* problem = world.army_read_section(id, sr)) {
                     return fail_section(problem);
                 }
+            } else if (id >= detail::kSectionAiMeta && id <= detail::kSectionAiLog) {
+                if (const char* problem = world.ai_read_section(id, sr)) {
+                    return fail_section(problem);
+                }
             } else if (id >= detail::kSectionRealm && id <= detail::kSectionCoupLog) {
                 if (const char* problem = world.crisis_read_section(id, sr)) {
                     return fail_section(problem);
@@ -1076,6 +1091,11 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
         // 17 -> 18 (E16-T03): the army tables were not saved; the world has no armies (disabled, every
         // table empty, counters at 1). Only a scenario enables them.
         world.army_ = army::State{};
+    }
+    if (schema < 19) {
+        // 18 -> 19 (E17-T03): the AI tables were not saved; the world has no AI (disabled, every table
+        // empty, the log counter at 1). Only a scenario enables it.
+        world.ai_ = ai::State{};
     }
     world.rebuild_derived_indexes();
     world.rebuild_event_indexes();

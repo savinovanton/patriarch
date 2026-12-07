@@ -15,12 +15,12 @@
 // (sections 1..7), world_family_io.cpp (sections 16..23), world_economy_io.cpp (sections 32..40),
 // world_events_io.cpp (sections 48..57), world_court_io.cpp (sections 10 and 64..71), world_feud_io.cpp
 // (section 8), world_crisis_io.cpp (sections 72..78), world_game_io.cpp (sections 84..87) and
-// world_army_io.cpp (sections 96..102).
+// world_army_io.cpp (sections 96..102) and world_ai_io.cpp (sections 104..109).
 //
 // Ids are stable forever and are only ever added. Blocks: 1..15 E7 (8: feuds, E7-T26; 10: influence,
 // E10-T03), 16..31 E8 (E8 uses 16..23), 32..47 E9, 48..63 E11 (event tables, 48..57 used by E11-T03), 64..71
 // E10 (court), 72..83 E12 (throne crisis; 72..78 used by E12-T03), 84..91 E30 (the game; 84..87 used by
-// E30-T03), 96..103 E16 (armies; 96..102 used by E16-T03).
+// E30-T03), 96..103 E16 (armies; 96..102 used by E16-T03), 104..111 E17 (the AI; 104..109 used by E17-T03).
 
 namespace pat::sim::detail {
 
@@ -105,6 +105,16 @@ inline constexpr std::uint16_t kSectionSieges = 100;
 inline constexpr std::uint16_t kSectionFronts = 101;     ///< the fronts, then the contributions of the houses
 inline constexpr std::uint16_t kSectionBattleLog = 102;  ///< the ring of battle reports
 
+// ---- E17-T03: the dynasty AI (schema >= 19). Default (empty) sections are omitted; 110 and 111 are
+// reserved.
+// ----
+inline constexpr std::uint16_t kSectionAiMeta = 104;
+inline constexpr std::uint16_t kSectionAiAgents = 105;
+inline constexpr std::uint16_t kSectionAiGoals = 106;
+inline constexpr std::uint16_t kSectionAiFrames = 107;
+inline constexpr std::uint16_t kSectionAiCooldowns = 108;
+inline constexpr std::uint16_t kSectionAiLog = 109;  ///< the rings of the decision log, one group per agent
+
 /// A part of the hash that has content is never 0 (0 means "absent" and stays out of `total`).
 [[nodiscard]] constexpr std::uint64_t nonzero(std::uint64_t hash) noexcept {
     return hash == 0 ? 1 : hash;
@@ -120,6 +130,19 @@ void write_i8(Sink& out, std::int8_t value) {
 template <class Sink>
 void write_i16(Sink& out, std::int16_t value) {
     out.u16(static_cast<std::uint16_t>(value));
+}
+
+template <class Sink>
+void write_date(Sink& out, Date date) {
+    out.i32(date.days());
+}
+
+/// Reads a one-byte enumeration into `value`; false for a raw value outside [first, last].
+template <class Enum>
+bool read_enum(core::ByteReader& in, Enum& value, std::uint8_t first, std::uint8_t last) {
+    const std::uint8_t raw = in.u8();
+    value = static_cast<Enum>(raw);
+    return raw >= first && raw <= last;
 }
 
 inline std::int8_t read_i8(core::ByteReader& in) {

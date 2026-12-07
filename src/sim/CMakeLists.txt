@@ -223,6 +223,7 @@ add_library(patriarch_sim STATIC
     world_army.cpp
     world_ai.cpp
     world_army_io.cpp
+    world_ai_io.cpp
     game_query.cpp
     crisis_invariants.cpp
     court_eligibility.cpp

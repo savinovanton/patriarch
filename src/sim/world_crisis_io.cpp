@@ -48,8 +48,10 @@ namespace {
 
 using detail::enum_in;
 using detail::read_date;
+using detail::read_enum;
 using detail::read_i16;
 using detail::read_i8;
+using detail::write_date;
 using detail::write_i16;
 using detail::write_i8;
 
@@ -73,11 +75,6 @@ constexpr std::uint16_t kFirstSection = detail::kSectionRealm;
 constexpr std::uint16_t kLastSection = detail::kSectionCoupLog;
 
 // ---- writers (file and hash) --------------------------------------------------------------------------
-
-template <class Sink>
-void write_date(Sink& out, Date date) {
-    out.i32(date.days());
-}
 
 template <class Sink>
 void write_realm(Sink& out, const crisis::Realm& r) {
@@ -262,14 +259,6 @@ void write_body(Sink& out, std::uint16_t id, const crisis::State& state) {
 }
 
 // ---- readers ------------------------------------------------------------------------------------------
-
-/// Reads a one-byte enumeration; false for a value outside [first, last].
-template <class Enum>
-bool read_enum(core::ByteReader& in, Enum& value, std::uint8_t first, std::uint8_t last) {
-    const std::uint8_t raw = in.u8();
-    value = static_cast<Enum>(raw);
-    return enum_in(raw, first, last);
-}
 
 bool read_realm(core::ByteReader& in, crisis::Realm& r) {
     r.enabled = in.u8();

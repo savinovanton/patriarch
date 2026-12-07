@@ -161,6 +161,14 @@ std::string ext_part_name(std::size_t number) {
             return "front";
         case ExtPart::BattleLog:
             return "battle_log";
+        case ExtPart::AiAgents:
+            return "ai_agents";
+        case ExtPart::AiGoals:
+            return "ai_goals";
+        case ExtPart::AiFrames:
+            return "ai_frames";
+        case ExtPart::AiLog:
+            return "ai_log";
         case ExtPart::Game:
             return "game";
     }
@@ -1424,6 +1432,10 @@ WorldHash World::compute_hash() const {
     const auto army_parts = army_hash_parts();                            // E16-T03: parts 50..56
     for (std::size_t part = 0; part < army_parts.size(); ++part) {
         out.ext[static_cast<std::size_t>(ExtPart::ArmyMeta) + part] = army_parts[part];
+    }
+    const auto ai_parts = ai_hash_parts();  // E17-T03: parts 58..61
+    for (std::size_t part = 0; part < ai_parts.size(); ++part) {
+        out.ext[static_cast<std::size_t>(ExtPart::AiAgents) + part] = ai_parts[part];
     }
 
     core::HashStream total;
