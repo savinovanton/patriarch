@@ -14,12 +14,13 @@
 // the readers share. Internal to src/sim: the layout itself is documented at the top of world_io.cpp
 // (sections 1..7), world_family_io.cpp (sections 16..23), world_economy_io.cpp (sections 32..40),
 // world_events_io.cpp (sections 48..57), world_court_io.cpp (sections 10 and 64..71), world_feud_io.cpp
-// (section 8), world_crisis_io.cpp (sections 72..78) and world_game_io.cpp (sections 84..87).
+// (section 8), world_crisis_io.cpp (sections 72..78), world_game_io.cpp (sections 84..87) and
+// world_army_io.cpp (sections 96..102).
 //
 // Ids are stable forever and are only ever added. Blocks: 1..15 E7 (8: feuds, E7-T26; 10: influence,
 // E10-T03), 16..31 E8 (E8 uses 16..23), 32..47 E9, 48..63 E11 (event tables, 48..57 used by E11-T03), 64..71
 // E10 (court), 72..83 E12 (throne crisis; 72..78 used by E12-T03), 84..91 E30 (the game; 84..87 used by
-// E30-T03).
+// E30-T03), 96..103 E16 (armies; 96..102 used by E16-T03).
 
 namespace pat::sim::detail {
 
@@ -93,6 +94,16 @@ inline constexpr std::uint16_t kSectionGameSetup = 84;
 inline constexpr std::uint16_t kSectionGoals = 85;
 inline constexpr std::uint16_t kSectionKeyDecisions = 86;
 inline constexpr std::uint16_t kSectionScoreHistory = 87;
+
+// ---- E16-T03: armies and the war (schema >= 18). Default (empty) sections are omitted; 103 is reserved.
+// ----
+inline constexpr std::uint16_t kSectionArmyMeta = 96;
+inline constexpr std::uint16_t kSectionArmies = 97;
+inline constexpr std::uint16_t kSectionArmyOrders = 98;
+inline constexpr std::uint16_t kSectionFortresses = 99;
+inline constexpr std::uint16_t kSectionSieges = 100;
+inline constexpr std::uint16_t kSectionFronts = 101;     ///< the fronts, then the contributions of the houses
+inline constexpr std::uint16_t kSectionBattleLog = 102;  ///< the ring of battle reports
 
 /// A part of the hash that has content is never 0 (0 means "absent" and stays out of `total`).
 [[nodiscard]] constexpr std::uint64_t nonzero(std::uint64_t hash) noexcept {

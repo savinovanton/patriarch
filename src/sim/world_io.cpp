@@ -81,6 +81,10 @@
 // They are written only with a game (an empty table is not); a file of an older schema has none. The E11
 // list of players of section 48 is moved into the GameSetup (the smallest id plays) and written empty.
 //
+// Schema 18 (E16-T03) adds the armies and the war as sections 96..102 (world_army_io.cpp, army-model.md
+// section 14.1). Default sections are not written; a file of an older schema has none and migrates to the
+// world without armies (disabled, empty tables, counters at 1). kMaxSections rises 96 -> 128 with it.
+//
 // Derived data (the list of the living, the child lists, the life-event queue, the running hash of the
 // archive) is never stored; it is rebuilt after loading and checked together with all other invariants.
 
@@ -105,9 +109,10 @@ using detail::kSectionPregnancy;
 using detail::kSectionStanding;
 
 // The limit of the section count of one file: a sanity check of the header, not the size of a
-// registry. 96 is the first id that no epic has been given yet (docs/dev/save-format.md section 5.1,
-// raised from 32 in E13-T03; the layout of existing files is unchanged).
-constexpr std::uint16_t kMaxSections = 96;
+// registry. 128 is the first id that no epic has been given yet (docs/dev/save-format.md section 5.1,
+// raised from 32 to 96 in E13-T03 and to 128 in E16-T03, whose sections 96..102 lie above the old limit;
+// the layout of existing files is unchanged).
+constexpr std::uint16_t kMaxSections = 128;
 constexpr std::size_t kPersonRowBytes = 90;
 constexpr std::size_t kDynastyRowBytes = 9;
 constexpr std::size_t kBranchRowBytes = 8;
@@ -182,6 +187,13 @@ constexpr SectionInfo kSections[] = {
     {detail::kSectionGoals, 1, 17},
     {detail::kSectionKeyDecisions, 1, 17},
     {detail::kSectionScoreHistory, 1, 17},
+    {detail::kSectionArmyMeta, 1, 18},
+    {detail::kSectionArmies, 1, 18},
+    {detail::kSectionArmyOrders, 1, 18},
+    {detail::kSectionFortresses, 1, 18},
+    {detail::kSectionSieges, 1, 18},
+    {detail::kSectionFronts, 1, 18},
+    {detail::kSectionBattleLog, 1, 18},
 };
 
 constexpr bool section_ids_fit_the_limit() {
@@ -504,6 +516,7 @@ void World::save_state(core::ByteWriter& out) const {
     court_write_sections(sections);     // ids 64..71, after the events
     crisis_write_sections(sections);    // ids 72..78, after the court
     game_write_sections(sections);      // ids 84..87, after the crisis
+    army_write_sections(sections);      // ids 96..102, after the game
     for (std::uint16_t i = 0; i < g_test_sections.count; ++i) {  // test-only, ids above 40
         Section section{static_cast<std::uint16_t>(g_test_sections.first_id + i), 1, {}};
         section.body.u32(section.id);
@@ -960,6 +973,10 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                 if (const char* problem = world.game_read_section(id, sr)) {
                     return fail_section(problem);
                 }
+            } else if (id >= detail::kSectionArmyMeta && id <= detail::kSectionBattleLog) {
+                if (const char* problem = world.army_read_section(id, sr)) {
+                    return fail_section(problem);
+                }
             } else if (id >= detail::kSectionRealm && id <= detail::kSectionCoupLog) {
                 if (const char* problem = world.crisis_read_section(id, sr)) {
                     return fail_section(problem);
@@ -1055,10 +1072,16 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
         world.game_ = game::State{};
         world.game_migrate_player_list(scenario);
     }
+    if (schema < 18) {
+        // 17 -> 18 (E16-T03): the army tables were not saved; the world has no armies (disabled, every
+        // table empty, counters at 1). Only a scenario enables them.
+        world.army_ = army::State{};
+    }
     world.rebuild_derived_indexes();
     world.rebuild_event_indexes();
     world.rebuild_court_indexes();
     world.rebuild_crisis_indexes();
+    world.rebuild_army_indexes();  // the derived indexes of the armies are never saved
     const std::vector<std::string> problems = world.check_invariants();
     if (!problems.empty()) {
         return R::err(core::Error{10, "world state violates invariants: " + problems.front()});

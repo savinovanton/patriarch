@@ -37,3 +37,17 @@ out/win-msvc/tools/Debug/simcli.exe --scenario m1 --seed 7 --days 365 --save m1_
 ```
 
 Миграцию списка игроков E11 в `GameSetup` (16 → 17) проверяет `dynasty_v16_players.psv` ([генератор и исходные хеши](generate_dynasty_v16_players.md)).
+
+## Схема 17
+
+`17/m1_seed7_day365.psv` записана через `tools/make_save_fixture` с писателем и сценарием `m1` из `51469ef92a225efb9b7c47aa49a677c620450523` (E16-T02 слит, таблицы армий есть в памяти, но не сохраняются). Исходный `WorldHash::total` — `78e46c0cfc066e9e`. SHA-256 файла — `0d0265565a176b3973b3d6ce1896897f35104736fd474d8b1d81c0e539cbc05a`. Эквивалентная команда на исходном checkout после сборки `simcli` в Debug:
+
+```powershell
+out/win-msvc/tools/Debug/simcli.exe --scenario m1 --seed 7 --days 365 --save m1_seed7_day365.psv --hash-only
+```
+
+Миграцию 17 → 18 (армий нет, прежний хеш) проверяет `tests/army_save_test.cpp`.
+
+## Схема 18
+
+`dynasty_v18_army.psv` — мир режима династии, у которого непусты все таблицы армий (армия на ребре с приказами и путём, ополчение в обучении, осада крепости, занятой повстанцами, спорная провинция, армия на фронте, вклад двух родов, три отчёта о боях). Её строит `make_army_world()` в `tests/army_save_test.cpp`; запись — `PAT_REGEN_SAVE_FIXTURES=1 patriarch_tests -tc="army save: regenerate*"`, закреплённые хеши частей 50…56 — в том же файле. После следующего подъёма схемы файл историческая фикстура и не пересоздаётся.

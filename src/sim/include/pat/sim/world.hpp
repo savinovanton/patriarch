@@ -464,6 +464,13 @@ enum class ExtPart : std::uint8_t {
     Denunciation = 46,    // section 76
     Stance = 47,          // section 77
     CoupLog = 48,         // section 78
+    ArmyMeta = 50,        // E16-T03 (numbers 50..57 are E16's, 57 reserved): section 96
+    Army = 51,            // section 97
+    ArmyOrder = 52,       // section 98
+    Fortress = 53,        // section 99
+    Siege = 54,           // section 100
+    Front = 55,           // section 101: the fronts and the contributions of the houses
+    BattleLog = 56,       // section 102
     Game = 64,            // E30-T03 (64 is E30's, 65 reserved): hash of the sub-hashes of sections 84..87
 };
 /// The size of WorldHash::ext in memory only (no file stores the parts): raising it changes no format.
@@ -1192,7 +1199,7 @@ public:
     [[nodiscard]] const game::ScoreRow* find_score_snapshot(std::int16_t year,
                                                             DynastyId dynasty) const noexcept;
 
-    // ---- armies and war (E16-T02, docs/dev/army-model.md sections 4 and 13; persistence: E16-T03)
+    // ---- armies and war (E16-T02, docs/dev/army-model.md sections 4 and 13; saved by E16-T03)
     // ---------- Storage only, dynasty mode only, after enable_army. A world whose armies are not enabled has
     // the default state and nothing is saved or hashed. Every writer checks structure (bounds, known
     // enumerations, sane dates, existing references, unique keys, one army per commander, the army that
@@ -1345,7 +1352,8 @@ public:
     ///  15  + section 8 "feud_pairs" (E7-T26); older files start without feuds
     ///  16  + sections 72..78 (E12 throne crisis); older files start without a crisis
     ///  17  + sections 84..87 (E30 game); the E11 player list of section 48 becomes the GameSetup
-    static constexpr std::uint32_t kStateSchema = 17;
+    ///  18  + sections 96..102 (E16 armies and war); older files start without armies
+    static constexpr std::uint32_t kStateSchema = 18;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1513,6 +1521,14 @@ private:
     [[nodiscard]] const char* game_read_section(std::uint16_t id, core::ByteReader& in);
     /// Part 64: FNV of the sub-hashes of the sections 84..87; 0 without a game (outside the total).
     [[nodiscard]] std::uint64_t game_hash_part() const;
+    // Army sections 96..102 (world_army_io.cpp).
+    [[nodiscard]] bool army_section_present(std::uint16_t id) const;
+    /// Appends the non-default army sections 96..102 in ascending order.
+    void army_write_sections(std::vector<StateSection>& sections) const;
+    /// Reads raw rows of one army section; the caller checks the invariants after the whole load.
+    [[nodiscard]] const char* army_read_section(std::uint16_t id, core::ByteReader& in);
+    /// Parts 50..56 in order; default content yields zero, outside the total.
+    [[nodiscard]] std::array<std::uint64_t, 7> army_hash_parts() const;
     /// 16 -> 17: the E11 player list of section 48 becomes the GameSetup and is emptied.
     void game_migrate_player_list(std::string_view scenario);
     /// Appends the sections of the economy (nothing when it is off), ascending by id.

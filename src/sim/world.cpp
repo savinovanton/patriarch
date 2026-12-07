@@ -147,6 +147,20 @@ std::string ext_part_name(std::size_t number) {
             return "stance";
         case ExtPart::CoupLog:
             return "coup_log";
+        case ExtPart::ArmyMeta:
+            return "army_meta";
+        case ExtPart::Army:
+            return "army";
+        case ExtPart::ArmyOrder:
+            return "army_order";
+        case ExtPart::Fortress:
+            return "fortress";
+        case ExtPart::Siege:
+            return "siege";
+        case ExtPart::Front:
+            return "front";
+        case ExtPart::BattleLog:
+            return "battle_log";
         case ExtPart::Game:
             return "game";
     }
@@ -1405,6 +1419,10 @@ WorldHash World::compute_hash() const {
         out.ext[static_cast<std::size_t>(ExtPart::Realm) + part] = crisis_parts[part];
     }
     out.ext[static_cast<std::size_t>(ExtPart::Game)] = game_hash_part();  // E30-T03: sections 84..87
+    const auto army_parts = army_hash_parts();                            // E16-T03: parts 50..56
+    for (std::size_t part = 0; part < army_parts.size(); ++part) {
+        out.ext[static_cast<std::size_t>(ExtPart::ArmyMeta) + part] = army_parts[part];
+    }
 
     core::HashStream total;
     total.u64(out.calendar);

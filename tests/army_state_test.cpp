@@ -1,6 +1,6 @@
 // E16-T02: the army tables of the World (docs/dev/army-model.md sections 4, 6.2 and 13): storage API,
 // bounds, referential integrity, derived indexes, the structural invariants and the rule-dependent
-// check_army_invariants(). Saving and hashing: E16-T03.
+// check_army_invariants(). Saving and hashing: tests/army_save_test.cpp (E16-T03).
 
 #include "pat/core/fixed.hpp"
 #include "pat/sim/army/invariants.hpp"
@@ -144,12 +144,15 @@ TEST_CASE("army: a world without armies has the default state and keeps its hash
     CHECK_FALSE(plain.enable_army(ProvinceId()));
     CHECK(plain.army() == State{});
 
-    // The tables are not hashed before E16-T03: a world with armies hashes as before.
+    // Since E16-T03 the tables are hashed (parts 50...56): enabling moves the meta, an army its table.
     const WorldHash before = world.compute_hash();
+    CHECK(before.ext[50] == 0);
     REQUIRE(world.enable_army(ProvinceId(0)));
     CHECK_FALSE(world.enable_army(ProvinceId(0)));  // once
+    CHECK(world.compute_hash().ext[50] != 0);
+    CHECK(world.compute_hash().total != before.total);
     add(world, regular(crown(), 0));
-    CHECK(world.compute_hash().total == before.total);
+    CHECK(world.compute_hash().ext[51] != 0);
     pat::test::require_valid(world);
 }
 
