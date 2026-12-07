@@ -472,6 +472,10 @@ enum class ExtPart : std::uint8_t {
     Siege = 54,           // section 100
     Front = 55,           // section 101: the fronts and the contributions of the houses
     BattleLog = 56,       // section 102
+    AiAgents = 58,        // E17-T03 (numbers 58..61 are E17's, 62 and 63 reserved): sections 104 and 105
+    AiGoals = 59,         // sections 106 and 108: goals and cooldowns
+    AiFrames = 60,        // section 107
+    AiLog = 61,           // section 109
     Game = 64,            // E30-T03 (64 is E30's, 65 reserved): hash of the sub-hashes of sections 84..87
 };
 /// The size of WorldHash::ext in memory only (no file stores the parts): raising it changes no format.
@@ -1290,7 +1294,7 @@ public:
     /// Rebuilds the derived army indexes from the tables (used after a load).
     void rebuild_army_indexes();
 
-    // ---- dynasty AI (E17-T02, docs/dev/ai-model.md sections 4 and 14; persistence: E17-T03) ----
+    // ---- dynasty AI (E17-T02, docs/dev/ai-model.md sections 4 and 14; saved by E17-T03) ----
     // Storage only, dynasty mode only, after enable_ai. A world whose AI is not enabled has the default
     // state and nothing is saved or hashed. Every writer checks structure (bounds, known enumerations, sane
     // dates, existing references, the keys of the objects aims at, one agent per house, no row without an
@@ -1418,7 +1422,8 @@ public:
     ///  16  + sections 72..78 (E12 throne crisis); older files start without a crisis
     ///  17  + sections 84..87 (E30 game); the E11 player list of section 48 becomes the GameSetup
     ///  18  + sections 96..102 (E16 armies and war); older files start without armies
-    static constexpr std::uint32_t kStateSchema = 18;
+    ///  19  + sections 104..109 (E17 dynasty AI); older files start without the AI (disabled)
+    static constexpr std::uint32_t kStateSchema = 19;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1608,6 +1613,14 @@ private:
     [[nodiscard]] const char* army_read_section(std::uint16_t id, core::ByteReader& in);
     /// Parts 50..56 in order; default content yields zero, outside the total.
     [[nodiscard]] std::array<std::uint64_t, 7> army_hash_parts() const;
+    // AI sections 104..109 (world_ai_io.cpp).
+    [[nodiscard]] bool ai_section_present(std::uint16_t id) const;
+    /// Appends the non-default AI sections 104..109 in ascending order.
+    void ai_write_sections(std::vector<StateSection>& sections) const;
+    /// Reads raw rows of one AI section; the caller checks the invariants after the whole load.
+    [[nodiscard]] const char* ai_read_section(std::uint16_t id, core::ByteReader& in);
+    /// Parts 58..61 in order (a part may cover two sections); default content yields zero, outside the total.
+    [[nodiscard]] std::array<std::uint64_t, 4> ai_hash_parts() const;
     /// 16 -> 17: the E11 player list of section 48 becomes the GameSetup and is emptied.
     void game_migrate_player_list(std::string_view scenario);
     /// Appends the sections of the economy (nothing when it is off), ascending by id.
