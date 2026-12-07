@@ -939,6 +939,22 @@ struct Validator {
     Result<void, CommandError> operator()(const cmd::AdjustHonorWithReason& c) const {
         return standing_change(c.dynasty);
     }
+    Result<void, CommandError> operator()(const cmd::AdjustInfluence& c) const {
+        if (actor.valid()) {
+            return reject(Rejection::NotAuthorized, "only the system may adjust influence");
+        }
+        if (!world.dynasty_mode()) {
+            return reject(Rejection::InvalidState, "influence changes need dynasty mode");
+        }
+        if (!world.exists(c.dynasty)) {
+            return reject(Rejection::UnknownEntity, "unknown dynasty");
+        }
+        if (c.delta_x100 == 0 || c.delta_x100 < -kMaxInfluenceX100 || c.delta_x100 > kMaxInfluenceX100 ||
+            !is_known_influence_reason(static_cast<std::uint16_t>(c.reason))) {
+            return reject(Rejection::InvalidArgument, "invalid influence delta or reason");
+        }
+        return accept();
+    }
 
     Result<void, CommandError> vital_change(CharacterId character, core::Fixed32 delta) const {
         if (actor.valid()) {
@@ -1295,6 +1311,10 @@ struct Applier {
     void operator()(const cmd::AdjustHonorWithReason& c) const {
         world.add_honor(c.dynasty, c.delta, c.reason);
     }
+    void operator()(const cmd::AdjustInfluence& c) const {
+        (void)world.add_influence(c.dynasty, c.delta_x100, c.reason);
+    }
+
     void operator()(const cmd::CreatePerson& c) const { (void)world.create_character(c.init); }
     void operator()(const cmd::Conceive& c) const {
         (void)world.begin_pregnancy({c.mother, c.father, c.conceived, c.due, c.end, c.legitimacy});
@@ -1583,6 +1603,10 @@ struct CommandTag<cmd::AdjustPrestige> {
 template <>
 struct CommandTag<cmd::AdjustHonorWithReason> {
     static constexpr CommandType value = CommandType::AdjustHonorWithReason;
+};
+template <>
+struct CommandTag<cmd::AdjustInfluence> {
+    static constexpr CommandType value = CommandType::AdjustInfluence;
 };
 
 template <>
@@ -1971,6 +1995,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "AdjustPrestige";
         case CommandType::AdjustHonorWithReason:
             return "AdjustHonorWithReason";
+        case CommandType::AdjustInfluence:
+            return "AdjustInfluence";
     }
     return "?";
 }
