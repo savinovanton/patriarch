@@ -14,6 +14,7 @@ add_library(patriarch_content STATIC
     include/pat/content/history_map.hpp
     include/pat/content/crisis_content.hpp
     include/pat/content/demography_content.hpp
+    include/pat/content/dynasty_scenario.hpp
     include/pat/content/influence_content.hpp
     include/pat/content/relations_content.hpp
     include/pat/content/economy_content.hpp
@@ -39,6 +40,7 @@ add_library(patriarch_content STATIC
     history_map.cpp
     settlement_sites.cpp
     demography_content.cpp
+    dynasty_scenario.cpp
     influence_content.cpp
     relations_content.cpp
     economy_content.cpp

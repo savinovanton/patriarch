@@ -2,6 +2,7 @@
 //
 // Runs the demo and M1 scenarios without graphics. See --help for the options.
 
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/load_errors.hpp"
 #include "pat/content/m1_hot_reload.hpp"
 #include "pat/content/m1_scenario.hpp"
@@ -27,6 +28,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <format>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <memory>
@@ -37,6 +39,7 @@
 #include <vector>
 
 #include "cli_args.hpp"
+#include "dynasty_statistics.hpp"
 #include "event_statistics.hpp"
 
 namespace {
@@ -52,7 +55,7 @@ enum ExitCode : int {
     kBadSave = 4,
 };
 
-enum class ScenarioKind { Demo, Dynasty, M1 };
+enum class ScenarioKind { Demo, Dynasty, DynastyLegacy, M1 };
 
 struct Options {
     demo::Config scenario;
@@ -67,6 +70,7 @@ struct Options {
     std::optional<std::string> replay_path;
     std::optional<std::string> save_path;
     std::optional<std::string> load_path;
+    bool dynasty_stats = false;
     bool verify_determinism = false;
     bool verify_save_resume = false;
     std::vector<int> save_days;
@@ -88,7 +92,8 @@ Usage: simcli [options]
        simcli events list|lint|fire <id> [scope]|console <command> [--dev] [--data DIR]
 
 Scenario:
-  --scenario NAME       demo (default), dynasty (synthetic dynasty mode), or m1 (game content)
+  --scenario NAME       demo (default), dynasty (1703 dynasty scenario),
+                        dynasty-legacy (synthetic stress world), or m1 (game content)
   --seed N              random seed (default 1)
   --dynasties N         demo: number of dynasties (default 8)
   --provinces N         demo: number of provinces (default 80)
@@ -112,6 +117,7 @@ Checks and output:
   --telemetry-window N  retain the last N ticks (1..16384, default 1024)
   --telemetry-json FILE write the telemetry summary as JSON (implies --telemetry)
   --telemetry-csv FILE  write the same summary as CSV (implies --telemetry)
+  --dynasty-stats       report a fresh direct dynasty run over exactly --days days
   --verify-determinism  run the scenario several ways and require identical hashes
   --verify-save-resume  save, load and run to --days, then compare with a continuous run
   --save-day N          save after this many days (repeatable, defaults to half of --days)
@@ -158,6 +164,8 @@ std::string parse_args(int argc, char** argv, Options& options) {
 
         if (arg == "--help" || arg == "-h") {
             options.help = true;
+        } else if (arg == "--dynasty-stats") {
+            options.dynasty_stats = true;
         } else if (arg == "--verify-determinism") {
             options.verify_determinism = true;
         } else if (arg == "--verify-save-resume") {
@@ -175,10 +183,12 @@ std::string parse_args(int argc, char** argv, Options& options) {
                 options.scenario_kind = ScenarioKind::Demo;
             } else if (text == "dynasty") {
                 options.scenario_kind = ScenarioKind::Dynasty;
+            } else if (text == "dynasty-legacy") {
+                options.scenario_kind = ScenarioKind::DynastyLegacy;
             } else if (text == "m1") {
                 options.scenario_kind = ScenarioKind::M1;
             } else {
-                return "--scenario must be demo, dynasty or m1";
+                return "--scenario must be demo, dynasty, dynasty-legacy or m1";
             }
         } else if (takes_value("--data", text)) {
             options.data_path = text;
@@ -271,6 +281,14 @@ std::string parse_args(int argc, char** argv, Options& options) {
     if (options.record_path && options.load_path) {
         return "--record cannot be combined with --load (a replay must start at the scenario start)";
     }
+    if (options.dynasty_stats &&
+        (options.scenario_kind != ScenarioKind::Dynasty || options.speed || options.load_path ||
+         options.record_path || options.replay_path || options.save_path || options.verify_determinism ||
+         options.verify_save_resume || options.telemetry || options.telemetry_json || options.telemetry_csv ||
+         options.telemetry_window_set || options.hash_only || options.quiet)) {
+        return "--dynasty-stats requires a fresh direct --scenario dynasty run without other run modes or "
+               "outputs";
+    }
     options.telemetry =
         options.telemetry || options.telemetry_json.has_value() || options.telemetry_csv.has_value();
     if (options.telemetry_window_set && !options.telemetry)
@@ -329,6 +347,7 @@ int fail(int code, const std::string& message) {
 
 struct ScenarioStart {
     demo::Config demo_config;
+    std::string save_scenario;
     std::optional<World> world;
     pat::content::SessionContent session = pat::content::SessionContent::demo();
 
@@ -346,11 +365,18 @@ struct ScenarioStart {
                                 "this scenario cannot advance an economy save. Use --scenario m1 for an "
                                 "M1 save or --days 0 to inspect it"});
         }
-        if (std::string error = session.save_error(save.world); !error.empty()) {
+        auto content = session;
+        const bool dynasty_v1 = session.replay_id == pat::content::kDynastyScenarioId;
+        if (dynasty_v1 && save.summary.scenario != pat::content::kDynastyScenarioKey) {
+            content = pat::content::SessionContent::dynasty();
+        } else if (advance && !dynasty_v1 && save.summary.scenario == pat::content::kDynastyScenarioKey) {
+            return Result::err({kBadSave, "this save requires --scenario dynasty"});
+        }
+        if (std::string error = content.save_error(save.world); !error.empty()) {
             return Result::err({kBadSave, std::move(error)});
         }
         return Result::ok(
-            pat::content::assemble_session(session, std::move(save.world), std::move(save.pending_internal)));
+            pat::content::assemble_session(content, std::move(save.world), std::move(save.pending_internal)));
     }
 };
 
@@ -363,6 +389,12 @@ pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::u
         return Result::ok(std::move(start));
     }
     if (options.scenario_kind == ScenarioKind::Dynasty) {
+        start.world.emplace(pat::content::make_dynasty_scenario(seed));
+        start.session = pat::content::SessionContent::dynasty_v1();
+        start.save_scenario = pat::content::kDynastyScenarioKey;
+        return Result::ok(std::move(start));
+    }
+    if (options.scenario_kind == ScenarioKind::DynastyLegacy) {
         const pat::stress::WorldConfig config{.seed = seed,
                                               .provinces = 80,
                                               .characters = 48,
@@ -569,7 +601,10 @@ Simulation run_threaded(Simulation sim, int days, const std::string& speed_text,
     return std::move(runner.simulation_when_stopped());
 }
 
-int write_outputs(const Options& options, const Simulation& sim, ReplayRecorder* recorder) {
+int write_outputs(const Options& options,
+                  const Simulation& sim,
+                  ReplayRecorder* recorder,
+                  const std::string& scenario) {
     if (recorder != nullptr && options.record_path) {
         const Replay replay = recorder->finish(sim);
         const auto bytes = serialize_replay(replay);
@@ -586,7 +621,9 @@ int write_outputs(const Options& options, const Simulation& sim, ReplayRecorder*
         }
     }
     if (options.save_path) {
-        const auto bytes = serialize_save(sim.world(), sim.pending_internal());
+        auto summary = summary_from_world(sim.world());
+        summary.scenario = scenario;
+        const auto bytes = serialize_save(sim.world(), sim.pending_internal(), summary);
         if (const auto r = write_file_atomic(*options.save_path, bytes); !r.has_value()) {
             return fail(kUsageOrIoError,
                         std::format("cannot write {}: {}", *options.save_path, r.error().message));
@@ -608,7 +645,12 @@ int play_replay_file(const Options& options) {
     if (!replay.has_value()) {
         return fail(kUsageOrIoError, std::format("invalid replay: {}", replay.error().message));
     }
-    const auto start = prepare_scenario(options, replay.value().seed);
+    Options replay_options = options;
+    if (options.scenario_kind == ScenarioKind::Dynasty &&
+        replay.value().scenario_id == pat::content::SessionContent::dynasty().replay_id) {
+        replay_options.scenario_kind = ScenarioKind::DynastyLegacy;
+    }
+    const auto start = prepare_scenario(replay_options, replay.value().seed);
     if (!start) {
         return fail(kUsageOrIoError, start.error().message);
     }
@@ -653,7 +695,9 @@ int play_replay_file(const Options& options) {
 pat::core::Result<Simulation>
 resume_from_checkpoint(const ScenarioStart& start, const Simulation& checkpoint, int days_left) {
     using Result = pat::core::Result<Simulation>;
-    const auto bytes = serialize_save(checkpoint.world(), checkpoint.pending_internal());
+    auto summary = summary_from_world(checkpoint.world());
+    summary.scenario = start.save_scenario;
+    const auto bytes = serialize_save(checkpoint.world(), checkpoint.pending_internal(), summary);
     auto loaded = deserialize_save(bytes);
     if (!loaded) {
         return Result::err(loaded.error());
@@ -786,7 +830,8 @@ int verify_determinism(const Options& options, const ScenarioStart& start) {
     return output_telemetry(options, a);
 }
 
-pat::core::Result<Simulation> load_session(const Options& options, const ScenarioStart& start) {
+pat::core::Result<Simulation>
+load_session(const Options& options, const ScenarioStart& start, std::string& save_scenario) {
     using Result = pat::core::Result<Simulation>;
     if (!options.load_path) {
         return Result::ok(start.make_simulation());
@@ -800,16 +845,22 @@ pat::core::Result<Simulation> load_session(const Options& options, const Scenari
     if (!loaded) {
         return Result::err({kBadSave, std::format("invalid save: {}", loaded.error().message)});
     }
+    save_scenario = loaded.value().summary.scenario;
     return start.resume(std::move(loaded).value(), options.days > 0);
 }
 
 int run_session(const Options& options, const ScenarioStart& start) {
-    auto session = load_session(options, start);
+    std::string save_scenario = start.save_scenario;
+    auto session = load_session(options, start, save_scenario);
     if (!session) {
         return fail(session.error().code, session.error().message);
     }
     Simulation sim = std::move(session).value();
 
+    if (options.dynasty_stats) {
+        pat::tools::report_dynasty_statistics(sim, options.days, std::cout);
+        return kOk;
+    }
     if (const int error = enable_telemetry(options, sim); error != kOk)
         return error;
     std::optional<ReplayRecorder> recorder;
@@ -832,7 +883,8 @@ int run_session(const Options& options, const ScenarioStart& start) {
     if (options.hash_only) {
         std::printf("%016llx\n", static_cast<unsigned long long>(sim.world().compute_hash().total));
     }
-    if (const int error = write_outputs(options, sim, recorder ? &*recorder : nullptr); error != kOk)
+    if (const int error = write_outputs(options, sim, recorder ? &*recorder : nullptr, save_scenario);
+        error != kOk)
         return error;
     return output_telemetry(options, sim);
 }
