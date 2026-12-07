@@ -61,6 +61,8 @@ using pat::ui::HudWindow;
 
 constexpr const char* kNbsp = "\xC2\xA0";  // the group separator of {n:group}
 constexpr const char* kBoard = "board_01_map_province.pd";
+constexpr const char* kHudFile = "review_influence_hud.pd";
+constexpr const char* kHudBoard = "HUD · 1920 × 1080 · Влияние";
 
 struct HudFixture {
     std::unique_ptr<IRenderer> renderer;
@@ -176,30 +178,35 @@ TEST_CASE("HUD: the frame is laid out like board 01 at 1920x1080") {
     fx.hud->set_nav_available("holdings", true);
     fx.ui->update();
 
-    check_rect(fx.by_id("topbar"), find_layer(kBoard, "Top resource bar"), "top bar");
-    check_rect(fx.by_id("topbar-rule"), find_layer(kBoard, "Brass top rule"), "brass rule");
-    check_rect(fx.by_id("logo-icon"), find_layer(kBoard, "Icon / shield"), "shield");
-    check_pos(
-        fx.by_id("logo"), {true, 100, 13, 0, 0}, "PATRIARCH");  // the text layer starts at x = 100, y = 13
-    check_pos(fx.by_id("divider-house"), find_layer(kBoard, "Header divider"), "divider after the house");
-    check_pos(fx.by_id("divider-date"), find_layer(kBoard, "Date divider"), "divider before the date");
+    // Top bar: the board "HUD · 1920 × 1080 · Влияние" (UI-D13): house block, six resource blocks.
+    const auto hud_layer = [](const std::string& name, bool by_text = false, int occurrence = 0) {
+        return find_layer(kHudFile, name, by_text, kHudBoard, occurrence);
+    };
+    check_rect(fx.by_id("topbar"), hud_layer("Верхняя панель"), "top bar");
+    check_rect(fx.by_id("topbar-rule"), hud_layer("Латунная линия"), "brass rule");
+    check_rect(fx.by_id("logo-icon"), hud_layer("Иконка · shield"), "shield");
+    check_pos(fx.by_id("logo"), hud_layer("Название игры"), "PATRIARCH");
+    check_pos(fx.by_id("house"), hud_layer("Название рода"), "house");
+    check_pos(fx.by_id("divider-house"), hud_layer("Разделитель"), "divider after the house");
+    check_pos(fx.by_id("divider-date"), hud_layer("Разделитель", false, 1), "divider before the date");
 
-    // Five resources: icon, label and value follow the layers of the board.
-    const char* keys[] = {"treasury", "prestige", "influence", "piety", "militia"};
-    const char* icons[] = {"Icon / coin", "Icon / crown", "Icon / people", "Icon / church", "Icon / sword"};
-    const char* labels[] = {"Казна", "Престиж", "Влияние", "Благочестие", "Ополчение"};
-    for (int i = 0; i < 5; ++i) {
+    // Six resources: block, icon, label, value and note follow the layers of the board.
+    const char* keys[] = {"treasury", "prestige", "influence", "piety", "militia", "suspicion"};
+    const char* blocks[] = {"Казна", "Престиж", "Влияние", "Благочестие", "Ополчение", "Подозрение"};
+    const char* icons[] = {"Иконка · coin",
+                           "Иконка · crown",
+                           "Иконка · people",
+                           "Иконка · church",
+                           "Иконка · sword",
+                           "Иконка · bell"};
+    for (int i = 0; i < 6; ++i) {
         Rml::Element* res = fx.by_id((std::string("res-") + keys[i]).c_str());
-        check_rect(fx.first_tag(res, "svg"), find_layer(kBoard, icons[i]), icons[i]);
-        Layer label = find_layer(kBoard, labels[i], true);
-        check_pos(fx.first_of(res, "res-label"), label, labels[i]);
-        CHECK(near_px(res->GetAbsoluteLeft(), 386.0 + 174.0 * i));
-        CHECK(near_px(res->GetOffsetWidth(), 174.0));
+        check_rect(res, hud_layer(blocks[i]), blocks[i]);
+        check_rect(fx.first_tag(res, "svg"), hud_layer(icons[i]), icons[i]);
+        check_pos(fx.first_of(res, "res-label"), hud_layer("Подпись", false, i), "label");
+        check_pos(fx.first_of(res, "res-value"), hud_layer("Значение", false, i), "value");
+        check_pos(fx.first_of(res, "res-note"), hud_layer("Пояснение", false, i), "note");
     }
-    check_pos(
-        fx.first_of(fx.by_id("res-treasury"), "res-value"), find_layer(kBoard, "1 248 ₽", true), "value");
-    check_pos(
-        fx.first_of(fx.by_id("res-treasury"), "res-note"), find_layer(kBoard, "+42 / мес.", true), "note");
 
     // Left navigation: the bar, the first and the last entry, the gold indicator and the gear.
     check_rect(fx.by_id("nav"), find_layer(kBoard, "System navigation"), "navigation");
@@ -262,8 +269,11 @@ TEST_CASE("HUD: resources show value, delta or caption with the colour of the si
     CHECK(text_of("res-treasury", "res-value") == std::string("1") + kNbsp + "248 ₽");
     CHECK(text_of("res-treasury", "res-note") == "+42 / мес.");
     CHECK(text_of("res-prestige", "res-value") == "68");
-    CHECK(text_of("res-influence", "res-note") == "при дворе");  // a fixed caption
-    CHECK(text_of("res-piety", "res-note") == "благосклонность");
+    CHECK(text_of("res-influence", "res-value") == "64");
+    CHECK(text_of("res-influence", "res-note") == "+4 / мес.");
+    CHECK(text_of("res-suspicion", "res-label") == "Подозрение");
+    CHECK(text_of("res-suspicion", "res-note") == "из 100");       // a limit
+    CHECK(text_of("res-piety", "res-note") == "благосклонность");  // a fixed caption
     CHECK(text_of("res-militia", "res-value") == std::string("1") + kNbsp + "240");
     CHECK(text_of("res-militia", "res-note") == std::string("из 1") + kNbsp + "600");  // a limit
     CHECK(fx.by_id("res-treasury")->GetAttribute<Rml::String>("title", "") ==
@@ -280,7 +290,8 @@ TEST_CASE("HUD: resources show value, delta or caption with the colour of the si
                                                  "120 / мес.");
     CHECK(fx.first_of(fx.by_id("res-treasury"), "res-note")->IsClassSet("neg"));
     CHECK_FALSE(fx.first_of(fx.by_id("res-prestige"), "res-note")->IsClassSet("pos"));
-    CHECK_FALSE(fx.first_of(fx.by_id("res-influence"), "res-note")->IsClassSet("pos"));
+    CHECK(fx.first_of(fx.by_id("res-influence"), "res-note")->IsClassSet("pos"));
+    CHECK_FALSE(fx.first_of(fx.by_id("res-piety"), "res-note")->IsClassSet("pos"));
 
     // The resource list follows the snapshot.
     snap.resources.resize(2);

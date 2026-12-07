@@ -1193,7 +1193,7 @@ int main(int argc, char** argv) {
     float character_refresh = 1.0e9f;  // refresh the window on the first frame
 
     std::unique_ptr<UiContext> ui;
-    bool character_visible = true;
+    bool character_visible = false;  // the demo window opens on the dynasty entry or F3, not by default (UI-D13, #476)
     std::unique_ptr<pat::ui::TooltipManager> tooltips;  // after `character`: destroyed first
     std::unique_ptr<pat::ui::CharacterWindow> character;  // declared after `ui`: destroyed first
     std::unique_ptr<pat::ui::ProvinceWindow> province;    // selected holding, likewise
@@ -1288,6 +1288,7 @@ int main(int argc, char** argv) {
                 character->set_snapshot(pat::ui::make_test_character(ui_loc, 7));  // replaced by a real character below
                 character->set_command_handler(
                     [](const std::string& id) { PAT_LOG_INFO("spike", "character command: {}", id); });
+                character->show(false);
             } else {
                 PAT_LOG_WARN("spike", "character window: {}", window_result.error().message);
             }
@@ -1355,9 +1356,6 @@ int main(int argc, char** argv) {
                     }
                     PAT_LOG_INFO("spike", "navigation: {}", key);
                 });
-                if (character_window != nullptr) {
-                    h->set_active_nav("dynasty");
-                }
                 IMapView* map_view = view.get();
                 h->set_mode_available("political", true);
                 h->set_mode_available("relief", true);

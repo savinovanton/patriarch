@@ -196,13 +196,14 @@ class PluginTree:
 class PluginBoardExporter(pe.BoardExporter):
     """BoardExporter over a PluginTree; imported vector icons are collapsed by their group names."""
 
-    def __init__(self, boards: list[dict[str, Any]]) -> None:
+    def __init__(self, boards: list[dict[str, Any]], icon_names: str | None = None) -> None:
         tree = PluginTree(boards)
+        self._icon_names = re.compile(f"(?:{ICON_NAME.pattern})|(?:{icon_names})") if icon_names else ICON_NAME
         empty = pe.Snapshot({"data": {"pagesIndex": {}, "components": {}}})
         super().__init__(empty, {"objects": tree.objects})
 
     def collapse_icon(self, shape: dict[str, Any], el: dict[str, Any]) -> bool:
-        if shape.get("type") != "group" or not ICON_NAME.match(str(shape.get("name", ""))):
+        if shape.get("type") != "group" or not self._icon_names.match(str(shape.get("name", ""))):
             return False
         parts = [c for c in self.children(shape) if not c.get("hidden")]
         if not parts or any(c.get("type") not in (*VECTOR_TYPES, "rect") or c.get("shapes") for c in parts):
@@ -230,11 +231,27 @@ def load_pages(directory: Path) -> dict[str, str]:
         return {str(item["file"]): str(item["page"]) for item in json.load(handle)}
 
 
+def _page_parts(directory: Path, prefix: str) -> tuple[str, list[str]]:
+    """Chunked dump (index.json: file, page, from, to): the page whose name starts with `prefix`, its files in order."""
+    with open(directory / "index.json", "r", encoding="utf-8") as handle:
+        index = json.load(handle)
+    parts = [item for item in index if str(item["page"]).startswith(prefix)]
+    if not parts:
+        raise pe.SnapshotError(f"no page starting with {prefix!r} in index.json")
+    parts.sort(key=lambda item: int(item.get("from", 0)))
+    return str(parts[0]["page"]), [str(item["file"]) for item in parts]
+
+
 def load_boards(directory: Path, source: str) -> list[dict[str, Any]]:
-    with open(directory / source, "r", encoding="utf-8") as handle:
-        boards = json.load(handle)
-    if not isinstance(boards, list):
-        raise pe.SnapshotError(f"{source}: expected a list of top-level boards")
+    """Top-level boards of `source`: a page file `NN.json`, or `page:<prefix>` for a page cut into chunks by index.json."""
+    names = _page_parts(directory, source[len("page:") :])[1] if source.startswith("page:") else [source]
+    boards: list[dict[str, Any]] = []
+    for name in names:
+        with open(directory / name, "r", encoding="utf-8") as handle:
+            chunk = json.load(handle)
+        if not isinstance(chunk, list):
+            raise pe.SnapshotError(f"{name}: expected a list of top-level boards")
+        boards.extend(chunk)
     return boards
 
 
@@ -252,13 +269,16 @@ def select_boards(boards: list[dict[str, Any]], names: list[str] | None) -> list
 
 def build_file(directory: Path, entry: dict[str, Any], snapshot_date: str) -> str:
     source = str(entry["source"])
-    pages = load_pages(directory)
+    if source.startswith("page:"):
+        pages = {source: _page_parts(directory, source[len("page:") :])[0]}
+    else:
+        pages = load_pages(directory)
     if source not in pages:
         raise pe.SnapshotError(f"{source} is not listed in pages.json")
     boards = select_boards(load_boards(directory, source), entry.get("boards"))
     if not boards:
         raise pe.SnapshotError(f"{entry['file']}: no boards")
-    exporter = PluginBoardExporter(boards)
+    exporter = PluginBoardExporter(boards, entry.get("icon_names"))
     blocks = []
     for shape_id in exporter.objects[pe.ROOT_ID]["shapes"]:
         board = exporter.objects[shape_id]

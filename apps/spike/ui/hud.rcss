@@ -1,5 +1,7 @@
 /* Frame of the map screen: top bar, left navigation, bottom bar (UI-D04; board 01 of the mockup, geometry in
    data/ui/layout/board_01_map_province.pd at 1920x1080: 1dp = 1 design pixel, the application scales dp).
+   The top bar follows the board "HUD · 1920 × 1080 · Влияние" of data/ui/layout/review_influence_hud.pd (UI-D13,
+   issue 476): the house block, six resource blocks, then the date and the controls (timebar.rcss).
    The bars stretch with the window, the navigation keeps its width and the bottom bar its height. */
 
 /* ---- top bar: 96dp of ink with a 2dp gold rule at its bottom edge */
@@ -25,15 +27,15 @@
 #logo-icon {
     position: absolute;
     left: 24dp;
-    top: 16dp;
+    top: 22dp;
     width: 42dp;
     height: 48dp;
 }
 
 #logo {
     position: absolute;
-    left: 100dp;
-    top: 13dp;
+    left: 82dp;
+    top: 18dp;
     font-family: $serif;
     font-size: $type_28;
     color: $light;
@@ -41,8 +43,8 @@
 
 #house {
     position: absolute;
-    left: 102dp;
-    top: 54dp;
+    left: 82dp;
+    top: 56dp;
     font-size: $type_13;
     font-weight: bold;
     letter-spacing: 2dp;
@@ -52,56 +54,64 @@
 
 .vdiv {
     position: absolute;
-    top: 20dp;
+    top: 18dp;
     width: $stroke_hairline;
     height: 56dp;
     background-color: $rule;
 }
 
 #divider-house {
-    left: 358dp;
+    left: 275dp;
 }
 
 #divider-date {
-    left: 1260dp;
+    left: 1560dp;
 }
 
-/* resources: five blocks 174dp apart, the first icon at x = 386 */
+/* resources: six blocks of 206.67 x 80 with a 4dp gap (210.67 apart), the first at x = 288, y = 7 */
 #resources {
     position: absolute;
-    left: 386dp;
-    top: 0;
-    height: 96dp;
+    left: 288dp;
+    top: 7dp;
+    height: 80dp;
     display: flex;
     flex-direction: row;
 }
 
 .res {
     position: relative;
-    width: 174dp;
-    height: 96dp;
+    box-sizing: border-box;
+    width: 206.67dp;
+    height: 80dp;
+    margin-right: 4dp;
+    border-radius: $radius;
+}
+
+/* the hovered block (the Influence block of the board shows this state): a raised plate */
+.res:hover {
+    background-color: $raised;
 }
 
 .res svg {
     position: absolute;
-    left: 0;
-    top: 21dp;
+    left: 9dp;
+    top: 8dp;
     width: $icon_size;
     height: $icon_size;
 }
 
 .res-label {
     position: absolute;
-    left: 35dp;
-    top: 15dp;
+    left: 41dp;
+    top: 5dp;
     font-size: $type_13;
     color: $quiet;
 }
 
 .res-value {
     position: absolute;
-    left: 35dp;
-    top: 34dp;
+    left: 41dp;
+    top: 23dp;
     font-family: $serif;
     font-size: $type_25;
     color: $light;
@@ -110,8 +120,8 @@
 
 .res-note {
     position: absolute;
-    left: 35dp;
-    top: 67dp;
+    left: 41dp;
+    top: 57dp;
     font-size: $type_12;
     color: $quiet;
     white-space: nowrap;

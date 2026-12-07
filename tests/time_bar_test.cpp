@@ -29,7 +29,8 @@ using pat::test::find_layer;
 using pat::test::Layer;
 using pat::ui::TimeBar;
 
-constexpr const char* kBoard = "board_01_map_province.pd";
+constexpr const char* kHudFile = "review_influence_hud.pd";
+constexpr const char* kHudBoard = "HUD · 1920 × 1080 · Влияние";
 
 struct BarFixture {
     std::unique_ptr<IRenderer> renderer;
@@ -115,29 +116,33 @@ bool lit(Rml::Element* e) {  // a speed segment lit gold (#D2B77D) rather than r
     return e->GetComputedValues().background_color().red == 0xD2;
 }
 
-TEST_CASE("TimeBar: the controls are laid out like board 01 at 1920x1080") {
+TEST_CASE("TimeBar: the controls are laid out like the board HUD 1920x1080 (UI-D13)") {
     if (!fonts_ok()) {
         return;
     }
     BarFixture fx(pat::test::ui_localizer());
-    fx.bar->set_date("1 января 1703");
+    fx.bar->set_date("1 марта 1703");
     fx.bar->set_speed(0);
     fx.ui->update();
-    check_rect(fx.by_id("badge-paused"), find_layer(kBoard, "Badge / НА ПАУЗЕ"), "pause badge");
-    check_rect(fx.by_id("pause"), find_layer(kBoard, "Pause / Space"), "pause button");
+    const auto hud = [](const std::string& name, bool by_text = false) {
+        return find_layer(kHudFile, name, by_text, kHudBoard);
+    };
+    check_rect(fx.by_id("pause"), hud("Пауза"), "pause button");
     for (int n = 1; n <= 5; ++n) {
         const std::string id = "spd-" + std::to_string(n);
-        check_rect(fx.by_id(id.c_str()), find_layer(kBoard, "Speed " + std::to_string(n)), id.c_str());
+        check_rect(fx.by_id(id.c_str()), hud("Скорость " + std::to_string(n)), id.c_str());
     }
-    const Layer date = find_layer(kBoard, "1 января 1703", true);
+    const Layer date = hud("Дата");
     CHECK(near_px(fx.by_id("date")->GetAbsoluteLeft(), date.x));
     CHECK(near_px(fx.by_id("date")->GetAbsoluteTop(), date.y));
-    const Layer calendar = find_layer(kBoard, "ЮЛИАНСКИЙ КАЛЕНДАРЬ", true);
+    const Layer calendar = hud("Календарь");
     CHECK(near_px(fx.by_id("calendar")->GetAbsoluteLeft(), calendar.x));
     CHECK(near_px(fx.by_id("calendar")->GetAbsoluteTop(), calendar.y));
-    const Layer hint = find_layer(kBoard, "Пробел — продолжить", true);
-    CHECK(near_px(fx.by_id("hint")->GetAbsoluteLeft(), hint.x));
-    CHECK(near_px(fx.by_id("hint")->GetAbsoluteTop(), hint.y));
+    // The pause badge and the hint are not on the board: they only have to stay inside the controls column.
+    const Layer pause = hud("Пауза");
+    CHECK(fx.by_id("badge-paused")->GetAbsoluteTop() < pause.y);
+    CHECK(fx.by_id("hint")->GetAbsoluteTop() > pause.y + pause.h);
+    CHECK(near_px(fx.by_id("hint")->GetAbsoluteLeft() + fx.by_id("hint")->GetOffsetWidth(), 1896.0));
 }
 
 TEST_CASE("TimeBar: shows the date, the pause state and the speed, and reports presses") {
@@ -232,7 +237,7 @@ TEST_CASE(
     // The focused segment wears a light ring (border of 2 px), the others none.
     CHECK(fx.by_id("spd-5")->GetComputedValues().border_top_width() == 2.0f);
     CHECK(fx.by_id("spd-4")->GetComputedValues().border_top_width() == 0.0f);
-    CHECK(near_px(fx.by_id("spd-5")->GetOffsetWidth(), 17.0));  // the ring does not change the size
+    CHECK(near_px(fx.by_id("spd-5")->GetOffsetWidth(), 6.0));  // the ring does not change the size
     fx.key(Rml::Input::KI_RETURN);
     REQUIRE(requested.size() == 1);
     CHECK(requested[0] == 5);
@@ -248,8 +253,8 @@ TEST_CASE("TimeBar: the controls keep to the right edge of a wider window") {
     BarFixture fx(pat::test::ui_localizer(), {2560, 1080});
     fx.bar->set_speed(0);
     fx.ui->update();
-    CHECK(near_px(fx.by_id("spd-5")->GetAbsoluteLeft(), 1852.0 + 640.0));
-    CHECK(near_px(fx.by_id("date")->GetAbsoluteLeft(), 1290.0));  // the date stays with the resources
+    CHECK(near_px(fx.by_id("spd-5")->GetAbsoluteLeft(), 1890.0 + 640.0));
+    CHECK(near_px(fx.by_id("date")->GetAbsoluteLeft(), 1576.0));  // the date stays with the resources
 }
 
 }  // namespace
