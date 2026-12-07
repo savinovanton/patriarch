@@ -76,6 +76,7 @@ add_executable(patriarch_tests
     family_state_test.cpp
     family_save_test.cpp
     golden_test.cpp
+    golden_dynasty_test.cpp
     ids_test.cpp
     save_capacity_test.cpp
     save_container_test.cpp

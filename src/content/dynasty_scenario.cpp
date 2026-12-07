@@ -1,0 +1,208 @@
+#include "pat/content/dynasty_scenario.hpp"
+
+#include "pat/core/assert.hpp"
+#include "pat/sim/command.hpp"
+#include "pat/sim/conception.hpp"
+#include "pat/sim/education.hpp"
+#include "pat/sim/health.hpp"
+#include "pat/sim/marriage_check.hpp"
+#include "pat/sim/simulation.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <memory>
+#include <utility>
+#include <vector>
+
+namespace pat::content {
+namespace {
+
+using core::Fixed32;
+using sim::CharacterId;
+using sim::Date;
+using sim::DynastyId;
+using sim::Sex;
+
+constexpr std::size_t kHouses = 4;
+constexpr std::size_t kAdults = 6;
+constexpr std::uint32_t kFirstNameId = 100;
+
+sim::BirthContent birth_content() {
+    auto names = std::make_shared<sim::NamePools>();
+    names->given_names = {
+        {"ivan", Sex::Male, 1, "name.ivan", "patronymic.ivan.son", "patronymic.ivan.daughter"},
+        {"petr", Sex::Male, 1, "name.petr", "patronymic.petr.son", "patronymic.petr.daughter"},
+        {"andrei", Sex::Male, 1, "name.andrei", "patronymic.andrei.son", "patronymic.andrei.daughter"},
+        {"anna", Sex::Female, 1, "name.anna", {}, {}},
+        {"maria", Sex::Female, 1, "name.maria", {}, {}},
+        {"evdokia", Sex::Female, 1, "name.evdokia", {}, {}},
+    };
+    for (std::size_t sex = 0; sex < 2; ++sex) {
+        for (std::size_t stage = 0; stage < sim::kLifeStageCount; ++stage) {
+            names->portraits.push_back({static_cast<std::uint16_t>(1 + sex * sim::kLifeStageCount + stage),
+                                        static_cast<Sex>(sex),
+                                        static_cast<sim::LifeStage>(stage)});
+        }
+    }
+    sim::BirthContent content;
+    for (std::size_t i = 0; i < names->given_names.size(); ++i) {
+        content.given_name_ids.emplace_back(kFirstNameId + static_cast<std::uint32_t>(i));
+    }
+    content.names = std::move(names);
+    return content;
+}
+
+void issue(sim::World& world, const sim::Command& command) {
+    const auto verdict = sim::validate(world, command);
+    PAT_VERIFY(verdict.has_value(), "invalid built-in dynasty scenario command");
+    if (verdict) {
+        sim::apply(world, command);
+    }
+}
+
+CharacterId create_person(sim::World& world,
+                          const sim::BirthContent& content,
+                          DynastyId dynasty,
+                          int age,
+                          Sex sex,
+                          CharacterId father = {},
+                          CharacterId mother = {}) {
+    auto& rng = world.rng().stream("dynasty.v1.setup");
+    sim::CharacterInit init;
+    init.dynasty = dynasty;
+    init.birth_date = Date::from_ymd(1703 - age, 1, 1);
+    init.sex = sex;
+    init.father = father;
+    init.mother = mother;
+    init.health = Fixed32::from_int(90);
+    init.fertility = sim::derived_fertility(content.rules, age, init.health);
+    init.loyalty_head = Fixed32::from_int(60);
+    init.loyalty_emperor = Fixed32::from_int(50);
+    init.piety = Fixed32::from_int(50);
+    init.ambition = Fixed32::from_int(40);
+    const auto name = sim::choose_given_name(*content.names, rng, sim::NamingContext(sex));
+    init.name = content.given_name_ids[name];
+    init.portrait = sim::choose_portrait(*content.names, rng, sex, sim::life_stage(content.rules, age));
+    init.skills = sim::inherit_skills(content.rules, world.characters(), mother, father, rng);
+    const CharacterId id = world.create_character(init);
+    PAT_VERIFY(id.valid(), "cannot create built-in dynasty scenario person");
+    return id;
+}
+
+void marry(sim::World& world, CharacterId groom, CharacterId bride, Date wedding) {
+    sim::MarriageCheckOptions options;
+    options.wedding_date = wedding;
+    const auto denials = sim::check_marriage(world, sim::MarriageRules::defaults(), groom, bride, options);
+    PAT_VERIFY(denials.empty(), "invalid built-in dynasty scenario marriage");
+    if (!denials.empty()) {
+        return;
+    }
+    issue(world, {{}, sim::cmd::Marry{groom, bride}});
+}
+
+/// Temporary E7 fixture policy, not the E8 marriage AI: first eligible pair in ascending character
+/// order. Eligibility remains authoritative in MarriageCheckContext; all changes are queued commands.
+/// Reservations exist only during this invocation, so save/load needs no additional state.
+class MatchmakerSystem final : public sim::System {
+public:
+    [[nodiscard]] std::string_view name() const override { return "dynasty.v1.matchmaker"; }
+    [[nodiscard]] sim::Cadence cadence() const override { return sim::Cadence::Monthly; }
+
+    void run(sim::World& world, sim::TickContext& context) override {
+        const auto& people = world.characters();
+        std::vector<CharacterId> reserved;
+        for (const CharacterId groom : world.living()) {
+            if (people.sex[groom.index()] != Sex::Male || people.spouse[groom.index()].valid()) {
+                continue;
+            }
+            sim::MarriageCheckContext eligibility(world, rules_, groom);
+            for (const CharacterId bride : world.living()) {
+                context.budget.spend(1);
+                if (people.sex[bride.index()] != Sex::Female || people.spouse[bride.index()].valid() ||
+                    std::ranges::find(reserved, bride) != reserved.end() ||
+                    !eligibility.check(bride).empty()) {
+                    continue;
+                }
+                sim::Command command{{}, sim::cmd::Marry{groom, bride}};
+                if (sim::validate(world, command)) {
+                    reserved.push_back(bride);
+                    context.emit(std::move(command));
+                    break;
+                }
+            }
+        }
+    }
+
+private:
+    const sim::MarriageRules rules_ = sim::MarriageRules::defaults();
+};
+
+}  // namespace
+
+sim::World make_dynasty_scenario(std::uint64_t seed) {
+    sim::World world(Date::from_ymd(1703, 1, 1), seed);
+    PAT_VERIFY(world.enable_dynasty_mode(), "cannot enable built-in dynasty scenario");
+    const auto content = birth_content();
+    std::array<DynastyId, kHouses> houses;
+    std::array<std::array<CharacterId, 2>, kHouses> founders;
+    std::array<std::array<CharacterId, kAdults>, kHouses> adults;
+    for (std::size_t h = 0; h < kHouses; ++h) {
+        houses[h] = world.create_dynasty(core::StringId(static_cast<std::uint32_t>(h)));
+        world.add_honor(houses[h], 100);
+        world.set_dynasty_unity(houses[h], Fixed32::from_int(60));
+        (void)world.create_province(
+            core::StringId(1000 + static_cast<std::uint32_t>(h)), houses[h], Fixed32::from_int(20));
+    }
+    for (std::size_t h = 0; h < kHouses; ++h) {
+        founders[h][0] = create_person(world, content, houses[h], 78, Sex::Male);
+        founders[h][1] = create_person(world, content, houses[(h + 1) % kHouses], 73, Sex::Female);
+        marry(world, founders[h][0], founders[h][1], Date::from_ymd(1655, 1, 1));
+        constexpr std::array<int, kAdults> kAges = {45, 37, 34, 30, 26, 22};
+        constexpr std::array<Sex, kAdults> kSexes = {
+            Sex::Male, Sex::Male, Sex::Female, Sex::Female, Sex::Female, Sex::Male};
+        for (std::size_t a = 0; a < kAdults; ++a) {
+            // The first three adults are siblings; the other adults are unrelated local founders.
+            adults[h][a] = create_person(world,
+                                         content,
+                                         houses[h],
+                                         kAges[a],
+                                         kSexes[a],
+                                         a < 3 ? founders[h][0] : CharacterId{},
+                                         a < 3 ? founders[h][1] : CharacterId{});
+        }
+        issue(world, {{}, sim::cmd::SetDynastyHead{houses[h], adults[h][0]}});
+    }
+    for (std::size_t h = 0; h < kHouses; ++h) {
+        const auto wife = adults[(h + 1) % kHouses][3];
+        const auto brothers_wife = adults[(h + 2) % kHouses][4];
+        marry(world, adults[h][0], wife, Date::from_ymd(1690, 1, 1));
+        marry(world, adults[h][1], brothers_wife, Date::from_ymd(1694, 1, 1));
+        constexpr std::array<int, 6> kAges = {12, 8, 3, 7, 4, 1};
+        constexpr std::array<Sex, 6> kSexes = {
+            Sex::Male, Sex::Female, Sex::Male, Sex::Female, Sex::Male, Sex::Female};
+        for (std::size_t c = 0; c < kAges.size(); ++c) {
+            (void)create_person(world,
+                                content,
+                                houses[h],
+                                kAges[c],
+                                kSexes[c],
+                                adults[h][c < 3 ? 0 : 1],
+                                c < 3 ? wife : brothers_wife);
+        }
+    }
+    for (const auto& couple : founders) {
+        issue(world, {{}, sim::cmd::Die{couple[0], sim::CauseOfDeath::OldAge}});
+        issue(world, {{}, sim::cmd::Die{couple[1], sim::CauseOfDeath::OldAge}});
+    }
+    return world;
+}
+
+void install_dynasty_scenario_systems(sim::Simulation& simulation) {
+    simulation.add_system(sim::make_health_system(sim::kDefaultDemography));
+    simulation.add_system(sim::make_conception_system(birth_content()));
+    simulation.add_system(sim::make_education_system({}));
+    simulation.add_system(std::make_unique<MatchmakerSystem>());
+}
+
+}  // namespace pat::content

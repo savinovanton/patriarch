@@ -1,5 +1,6 @@
 #include "pat/content/session_assembly.hpp"
 
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/systems.hpp"
@@ -20,7 +21,14 @@ SessionContent SessionContent::demo() {
 SessionContent SessionContent::dynasty() {
     SessionContent content;
     content.dynasty_systems = true;
-    content.replay_id = 0xD6E162A8B829CE99ULL;  // dynasty.v1
+    content.replay_id = 0xD6E162A8B829CE99ULL;  // Legacy CLI dynasty-mode session.
+    return content;
+}
+
+SessionContent SessionContent::dynasty_v1() {
+    SessionContent content = dynasty();
+    content.dynasty_scenario_systems = true;
+    content.replay_id = kDynastyScenarioId;
     return content;
 }
 
@@ -75,6 +83,9 @@ sim::Simulation assemble_session(const SessionContent& content,
         simulation.add_system(sim::make_dynasty_standing_system());
     } else {
         sim::demo::install_systems(simulation);
+    }
+    if (content.dynasty_scenario_systems) {
+        install_dynasty_scenario_systems(simulation);
     }
     if (content.has_content) {
         sim::economy::install_economy_systems(simulation, *content.economy_rules);
