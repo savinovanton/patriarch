@@ -100,5 +100,5 @@ gh run list --limit 5                                         # состояни
 
 ## 7. Рекомендуемые настройки репозитория (решает владелец, issue «Защита ветки main»)
 
-- Защита ветки `main`: требовать PR и зелёные проверки (`MSVC debug`, `MSVC relwithdebinfo`, `MSVC AddressSanitizer`, `clang-format`, `asset license registry`); разрешить squash-merge; удалять ветки после слияния.
+- Защита ветки `main`: требовать PR и зелёные проверки (`MSVC debug`, `MSVC relwithdebinfo`, `MSVC AddressSanitizer (shard 1/2)`, `MSVC AddressSanitizer (shard 2/2)`, `clang-format`, `asset license registry`); разрешить squash-merge; удалять ветки после слияния.
 - До включения защиты: прямые коммиты в `main` допустимы только для документации и очевидных мелких исправлений, и только если нет открытых PR в тех же файлах.
