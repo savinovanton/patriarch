@@ -116,12 +116,26 @@
 }
 
 /* ---- main menu */
+/* The brand mark "Art / Shared root brand" (UI-D13b): the crowned shield of the earlier boards with the monogram
+   on it; the exported board carries no path data of the wreath, so the shield icon stands in for it. */
 #menu-shield {
     position: absolute;
     left: 145dp;
-    top: 86dp;
-    width: 42dp;
-    height: 49dp;
+    top: 82dp;
+    width: 64dp;
+    height: 85.33dp;
+}
+
+#menu-monogram {
+    position: absolute;
+    left: 145dp;
+    top: 114dp;
+    width: 64dp;
+    font-family: $serif;
+    font-size: $type_21;
+    font-weight: bold;
+    text-align: center;
+    color: $light;
 }
 
 #menu-title {
@@ -310,9 +324,21 @@
 #page-shield {
     position: absolute;
     left: 54dp;
-    top: 35dp;
-    width: 31dp;
-    height: 38dp;
+    top: 31dp;
+    width: 36dp;
+    height: 48dp;
+}
+
+#page-monogram {
+    position: absolute;
+    left: 54dp;
+    top: 49dp;
+    width: 36dp;
+    font-family: $serif;
+    font-size: $type_12;
+    font-weight: bold;
+    text-align: center;
+    color: $light;
 }
 
 #page-brand {
@@ -373,7 +399,7 @@
     position: absolute;
     left: 126dp;
     top: 182dp;
-    width: 1658dp;
+    width: 980dp;
     font-family: $serif;
     font-size: $type_42;
     color: $text;
@@ -384,8 +410,8 @@
     position: absolute;
     left: 128dp;
     top: 250dp;
-    width: 1658dp;
-    font-size: $type_17;
+    width: 1000dp;
+    font-size: $type_14;
     color: $muted;
     white-space: pre; /* the steps "1  Род    ›    2  Цель партии" keep their spaces */
 }

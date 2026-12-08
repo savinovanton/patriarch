@@ -127,11 +127,19 @@ constexpr const char* kExit = "МЕНЮ / Диалог / Выйти из Patriar
 constexpr const char* kAbout = "МЕНЮ / Об игре";
 constexpr const char* kOverview = "МЕНЮ / Обзор стартовых экранов";
 
-Layer layer(const char* board, const std::string& name) {
-    return find_layer(kFile, name, false, board);
+Layer layer(const char* board, const std::string& name, int occurrence = 0) {
+    const Layer found = find_layer(kFile, name, false, board, occurrence);
+    if (!found.found) {
+        MESSAGE("layer not found: " << board << " / " << name);
+    }
+    return found;
 }
-Layer text_layer(const char* board, const std::string& text) {
-    return find_layer(kFile, text, true, board);
+Layer text_layer(const char* board, const std::string& text, int occurrence = 0) {
+    const Layer found = find_layer(kFile, text, true, board, occurrence);
+    if (!found.found) {
+        MESSAGE("text layer not found: " << board << " / " << text);
+    }
+    return found;
 }
 
 struct Fixture {
@@ -319,7 +327,8 @@ TEST_CASE("menu: the main menu of the first run sits where board 01 puts it") {
     check_text(f.el("menu-tagline"), text_layer(kFirst, "РОД · ВЛАСТЬ · НАСЛЕДИЕ"));
     check_rect(f.el("menu-title-rule"), layer(kFirst, "Engraved title rule"));
     check_text(f.el("menu-lead"), text_layer(kFirst, "Россия. Начало XVIII века."));
-    check_rect(f.el("menu-shield"), layer(kFirst, "Icon / shield"));
+    check_rect(f.el("menu-shield"), layer(kFirst, "Art / Shared root brand"));
+    check_text(f.el("menu-monogram"), text_layer(kFirst, "П"));
     check_rect(f.el("menu-contrast"), layer(kFirst, "Left navigation contrast"));
     check_rect(f.el("menu-lang"), layer(kFirst, "Language selector / RU"));
     check_text(f.el("menu-copyright"), text_layer(kFirst, "© 2026 savinovanton · Все права защищены"));
@@ -361,8 +370,7 @@ TEST_CASE("menu: the first run shows the greeting of board 01") {
     }
     Fixture f({1920, 1080}, false);
     f.open();
-    const Layer hint =
-        find_layer(kFile, "Империя меняется. Вашему роду предстоит остаться в истории.", false, kFirst);
+    const Layer hint = text_layer(kFirst, "Империя меняется.\nВашему роду предстоит остаться в истории.");
     check_text(f.el("menu-hint"), hint);
 }
 
@@ -507,7 +515,8 @@ TEST_CASE("menu: 'About' sits where its board puts it, and Esc or the button goe
     check_text(f.el("page-eyebrow"), text_layer(kAbout, "PATRIARCH / НАЧАЛО ИСТОРИИ"));
     check_text(f.el("page-brand"), text_layer(kAbout, "PATRIARCH"));
     check_text(f.el("page-caption"), text_layer(kAbout, "ИСТОРИИ СОЗДАЮТ РОДЫ"));
-    check_rect(f.el("page-shield"), layer(kAbout, "Icon / shield"));
+    check_rect(f.el("page-shield"), layer(kAbout, "Art / Shared root brand"));
+    check_text(f.el("page-monogram"), text_layer(kAbout, "П"));
     check_rect(f.el("btn-main"), layer(kAbout, "Button / Главное меню"));
     check_rect(f.el("about-story"), layer(kAbout, "About / story"));
     check_rect(f.el("about-credits"), layer(kAbout, "About / credits"));
@@ -561,8 +570,8 @@ TEST_CASE("menu: 'Load Game' sits where board 07 puts it") {
     check_rect(f.el("save-preview"), layer(kLoad, "Save preview / world map"));
     check_text(f.el("save-house"), text_layer(kLoad, "Род Голицыных"));
     check_text(f.el("save-date"), text_layer(kLoad, "1 января 1703 · Зима"));
-    check_text(f.el("save-keys"), layer(kLoad, "Глава рода Вид сохранения Казна"));
-    check_text(f.el("save-values"), layer(kLoad, "Михаил Голицын Автосохранение 1 248 ₽"));
+    check_text(f.el("save-keys"), text_layer(kLoad, "Глава рода\nВид сохранения\nКазна"));
+    check_text(f.el("save-values"), text_layer(kLoad, "Михаил Голицын\nАвтосохранение\n1 248 ₽"));
     check_rect(f.el("btn-main"), layer(kLoad, "Button / Главное меню"));
     check_rect(f.el("btn-load"), layer(kLoad, "Button / Загрузить историю"));
     CHECK(f.el("save-0")->IsClassSet("selected"));
@@ -798,8 +807,10 @@ TEST_CASE("menu: 'New Game' sits where board 03 puts it") {
     check_rect(f.el("panel"), layer(B::kNew, "Front panel"));
     check_text(f.el("page-title"), text_layer(B::kNew, "С чьего имени начнётся история?"));
     check_text(f.el("page-caption"), text_layer(B::kNew, "С ЧЬЕГО ИМЕНИ НАЧНЁТСЯ ИСТОРИЯ?"));
-    check_text(f.el("page-subtitle"),
-               layer(B::kNew, "1  Род    →    2  Цель партии    →    3  Начало · 1 января 1703, юлиан"));
+    check_text(
+        f.el("page-subtitle"),
+        text_layer(B::kNew,
+                   "1  Род    →    2  Цель партии    →    3  Начало · 1 января 1703, юлианский календарь"));
     check_rect(f.el("house-0"), layer(B::kNew, "Family choice / Голицыны"));
     check_rect(f.el("house-1"), layer(B::kNew, "Family choice / Шереметевы"));
     check_rect(f.el("house-2"), layer(B::kNew, "Family choice / Долгоруковы"));
@@ -823,7 +834,7 @@ TEST_CASE("menu: 'New Game' sits where board 03 puts it") {
     check_text(f.el("hsum-key-2"), text_layer(B::kNew, "Наследник"));
     check_text(f.el("hsum-value-2"), text_layer(B::kNew, "Иван Голицын"));
     check_text(f.el("hsum-blurb"),
-               layer(B::kNew, "Сохраните имя рода, распоряжайтесь владениями и решайте судьбы семьи."));
+               text_layer(B::kNew, "Сохраните имя рода, распоряжайтесь\nвладениями и решайте судьбы семьи."));
     check_rect(f.el("btn-main"), layer(B::kNew, "Button / Главное меню"));
     check_rect(f.el("btn-next"), layer(B::kNew, "Button / Далее: цель партии"));
     CHECK(text_of(f.el("hsum-head-line")) == "Глава рода · 47 лет");
@@ -897,7 +908,7 @@ TEST_CASE("menu: 'Custom House' sits where board 04 puts it, the founder is edit
     check_rect(f.el("sel-faith"), layer(B::kCustom, "Control / Православие"));
     check_rect(f.el("custom-summary"), layer(B::kCustom, "Founder and heraldry"));
     check_rect(f.el("csum-portrait"), layer(B::kCustom, "Founder portrait / fictional"));
-    check_text(f.el("csum-name"), layer(B::kCustom, "Иван Михайлович Соколин"));
+    check_text(f.el("csum-name"), text_layer(B::kCustom, "Иван Михайлович\nСоколин"));
     check_text(f.el("csum-role"), text_layer(B::kCustom, "Глава нового рода"));
     check_rect(f.el("csum-badge"), layer(B::kCustom, "Badge / ОСНОВАТЕЛЬ"));
     check_text(f.el("csum-caption"), text_layer(B::kCustom, "ГЕРБ РОДА"));
@@ -983,10 +994,13 @@ TEST_CASE("menu: 'Campaign Goal' sits where board 05 puts it") {
     check_text(f.el("gsum-caption"), text_layer(B::kGoal, "НАЧАЛО ПАРТИИ"));
     check_text(f.el("gsum-house"), text_layer(B::kGoal, "Род Голицыных"));
     check_text(f.el("gsum-head"), text_layer(B::kGoal, "Глава рода · Михаил Голицын"));
-    check_text(f.el("gsum-keys"), layer(B::kGoal, "Начальная дата Цель Режим"));
-    check_text(f.el("gsum-values"), layer(B::kGoal, "1 января 1703 Величие рода Одиночная игра"));
-    check_text(f.el("gsum-blurb"),
-               layer(B::kGoal, "Ваша история не закончится со смертью одного человека. Поражение — вым"));
+    check_text(f.el("gsum-keys"), text_layer(B::kGoal, "Начальная дата\nЦель\nРежим\nКазна"));
+    check_text(f.el("gsum-values"),
+               text_layer(B::kGoal, "1 января 1703\nВеличие рода\nОдиночная игра\n1 248 ₽"));
+    check_text(
+        f.el("gsum-blurb"),
+        text_layer(B::kGoal,
+                   "Ваша история не закончится\nсо смертью одного человека.\nПоражение — вымирание рода."));
     check_text(f.el("gsum-paused"), text_layer(B::kGoal, "Мир начнётся на паузе."));
     check_rect(f.el("btn-main"), layer(B::kGoal, "Button / Назад"));
     check_rect(f.el("btn-next"), layer(B::kGoal, "Button / Начать историю"));
@@ -997,7 +1011,8 @@ TEST_CASE("menu: 'Campaign Goal' sits where board 05 puts it") {
     f.click("goal-4");
     CHECK(f.menu->goal_selected() == 4);
     check_rect(child_of_class(f.el("goal-4"), "goal-badge"), layer(B::kGoalSandbox, "Badge / ВЫБРАНО"));
-    check_text(f.el("gsum-values"), layer(B::kGoalSandbox, "1 января 1703 Величие рода Одиночная игра"));
+    check_text(f.el("gsum-values"),
+               text_layer(B::kGoalSandbox, "1 января 1703\nСвободная история\nОдиночная игра\n1 248 ₽"));
     CHECK(text_of(f.el("gsum-values")->GetChild(1)) == "Свободная история");
     f.click("goal-3");
     check_rect(child_of_class(f.el("goal-3"), "goal-badge"), layer(B::kGoalThrone, "Badge / ВЫБРАНО"));
@@ -1037,7 +1052,8 @@ TEST_CASE("menu: the goal of the own house shows the founder (board 06)") {
     REQUIRE(f.menu->screen() == MenuScreen::Goal);
     check_text(f.el("gsum-house"), text_layer(B::kGoalOwn, "Род Соколиных"));
     check_text(f.el("gsum-head"), text_layer(B::kGoalOwn, "Основатель · Иван Соколин"));
-    check_text(f.el("gsum-values"), layer(B::kGoalOwn, "1 января 1703 Величие рода Одиночная игра"));
+    check_text(f.el("gsum-values"),
+               text_layer(B::kGoalOwn, "1 января 1703\nВеличие рода\nОдиночная игра\n420 ₽"));
     CHECK(text_of(f.el("gsum-values")->GetChild(3)) == "420 ₽");
     f.key(Rml::Input::KI_ESCAPE);  // back to the form, not to the choice of the house
     CHECK(f.menu->screen() == MenuScreen::Custom);
@@ -1076,8 +1092,9 @@ TEST_CASE("menu: 'Start Story' calls the callback and shows world preparation") 
     check_rect(f.el("wd-track"), layer(B::kPrepare, "Loading progress track"));
     check_rect(f.el("wd-bar"), layer(B::kPrepare, "Loading progress value"));
     check_text(f.el("wd-percent"), text_layer(B::kPrepare, "68%"));
-    check_text(f.el("wd-hint"),
-               layer(B::kPrepare, "Подсказка: нажмите на показатель, чтобы увидеть, из чего он складывает"));
+    check_text(
+        f.el("wd-hint"),
+        text_layer(B::kPrepare, "Подсказка: нажмите на показатель, чтобы увидеть, из чего он складывается."));
     check_rect(f.el("btn-cancel"), layer(B::kPrepare, "Button / Отмена"));
     CHECK(f.el("wd-s1")->IsClassSet("active"));
     CHECK_FALSE(f.el("wd-s0")->IsClassSet("active"));
@@ -1090,7 +1107,8 @@ TEST_CASE("menu: 'Start Story' calls the callback and shows world preparation") 
     check_text(f.el("page-caption"), text_layer(B::kReady, "МИР ГОТОВ"));
     check_text(f.el("wd-title"), text_layer(B::kReady, "История начинается"));
     check_text(f.el("wd-house"), text_layer(B::kReady, "Род Голицыных · 1 января 1703"));
-    check_text(f.el("wd-ready-text"), layer(B::kReady, "Распоряжайтесь настоящим. Берегите будущее рода."));
+    check_text(f.el("wd-ready-text"),
+               text_layer(B::kReady, "Распоряжайтесь настоящим.\nБерегите будущее рода."));
     check_rect(f.el("wd-bar"), layer(B::kReady, "Complete loading track"));
     check_text(f.el("wd-percent"), text_layer(B::kReady, "100%"));
     check_text(f.el("wd-note"), text_layer(B::kReady, "Время остановлено. Первые дела ждут вашего решения."));
@@ -1413,7 +1431,7 @@ void check_settings_tab(Fixture& f,
         const std::string id = "cat-" + std::to_string(i);
         check_rect(f.el(id.c_str()), layer(board, cats[i]));
     }
-    check_text(f.el("set-note"), layer(board, "Изменения вступают в силу после применения."));
+    check_text(f.el("set-note"), text_layer(board, "Изменения вступают в силу\nпосле применения."));
     check_rect(f.el("set-content"), layer(board, content_name));
     for (int i = 0; i < 6; ++i) {
         INFO("row " << i << " of " << tab_name);
@@ -1738,7 +1756,7 @@ TEST_CASE("menu: leaving unapplied settings prompts to save changes") {
     check_text_inside(
         f.el("dialog-save-text"),
         dialog,
-        layer(B::kDlgSave, "Вы изменили настройки интерфейса. Применить изменения перед выходом?"));
+        text_layer(B::kDlgSave, "Вы изменили настройки интерфейса.\nПрименить изменения перед выходом?"));
     CHECK(text_of(f.el("dialog-save-text")) ==
           "Вы изменили настройки интерфейса.<br />Применить изменения перед выходом?");
     check_inside(f.el("dlg-save-apply"), dialog, layer(B::kDlgSave, "Button / Применить"));
@@ -1819,10 +1837,11 @@ TEST_CASE("menu: reset to defaults asks first and only resets the open tab") {
     check_text_inside(child_of_class(dialog, "dialog-title"),
                       dialog,
                       text_layer(B::kDlgReset, "Вернуть настройки по умолчанию?"));
-    check_text_inside(
-        f.el("dialog-reset-text"),
-        dialog,
-        layer(B::kDlgReset, "Текущие значения выбранного раздела будут заменены. Изменения можно пр"));
+    check_text_inside(f.el("dialog-reset-text"),
+                      dialog,
+                      text_layer(B::kDlgReset,
+                                 "Текущие значения выбранного раздела будут заменены.\nИзменения можно "
+                                 "проверить перед применением."));
     check_inside(f.el("dlg-reset-cancel"), dialog, layer(B::kDlgReset, "Button / Отмена"));
     check_inside(f.el("dlg-reset-do"), dialog, layer(B::kDlgReset, "Button / Вернуть"));
 
@@ -1864,7 +1883,7 @@ TEST_CASE("menu: a binding is chosen in the dialog 'Press a New Key' (board)") {
         child_of_class(dialog, "dialog-title"), dialog, text_layer(B::kDlgRebind, "Нажмите новую клавишу"));
     check_text_inside(f.el("dialog-rebind-text"),
                       dialog,
-                      layer(B::kDlgRebind, "Пауза / продолжить Текущее назначение: Пробел"));
+                      text_layer(B::kDlgRebind, "Пауза / продолжить\nТекущее назначение: Пробел"));
     CHECK(text_of(f.el("dialog-rebind-text")) == "Пауза / продолжить<br />Текущее назначение: Пробел");
     check_inside(f.el("rebind-badge"), dialog, layer(B::kDlgRebind, "Badge / ПРОБЕЛ"));
     check_text_inside(f.el("rebind-badge-text"), dialog, text_layer(B::kDlgRebind, "ПРОБЕЛ"));

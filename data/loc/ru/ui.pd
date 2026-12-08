@@ -303,6 +303,7 @@ ui.overlay.province_unnamed = "Провинция {n}"
 
 # Общая рамка: подвал и язык на каждом экране меню.
 ui.menu.brand = "PATRIARCH"
+ui.menu.brand.monogram = "П"
 ui.menu.copyright = "© 2026 savinovanton · Все права защищены"
 ui.menu.region = "Россия · 1703"
 ui.menu.lang = "RU"

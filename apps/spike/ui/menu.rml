@@ -24,7 +24,8 @@
 
         <!-- ================= main menu (boards 01 and 02) ================= -->
         <div id="screen-main" class="screen" data-if="screen == 'main'">
-            <svg id="menu-shield" data-attr-src="icons + '/shield@gold.svg'"/>
+            <svg id="menu-shield" data-attr-src="decor + '/brand_mark@gold.svg'"/>
+            <div id="menu-monogram">{{ rev | tr('ui.menu.brand.monogram') }}</div>
             <div id="menu-title">{{ rev | tr('ui.menu.brand') }}</div>
             <div id="menu-tagline">{{ rev | tr('ui.menu.main.tagline') }}</div>
             <div id="menu-title-rule"><svg data-attr-src="decor + '/engraved_title_rule@gold.svg'"/></div>
@@ -50,7 +51,8 @@
 
         <!-- ================= header of every screen but the main menu and the overview ================= -->
         <div id="screen-head" class="screen" data-if="screen != 'main' &amp;&amp; screen != 'overview'">
-            <svg id="page-shield" data-attr-src="icons + '/shield@gold.svg'"/>
+            <svg id="page-shield" data-attr-src="decor + '/brand_mark@gold.svg'"/>
+            <div id="page-monogram">{{ rev | tr('ui.menu.brand.monogram') }}</div>
             <div id="page-brand">{{ rev | tr('ui.menu.brand') }}</div>
             <div id="page-caption">{{ page_caption }}</div>
         </div>
