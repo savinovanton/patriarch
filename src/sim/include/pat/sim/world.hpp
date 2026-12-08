@@ -14,6 +14,7 @@
 #include "pat/sim/court/tables.hpp"
 #include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/date.hpp"
+#include "pat/sim/diplomacy/tables.hpp"
 #include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/money.hpp"
@@ -1366,6 +1367,86 @@ public:
     /// The ring of an agent, ascending seq.
     [[nodiscard]] std::span<const ai::LogEntry> ai_log_of(DynastyId house) const;
 
+    // ---- diplomacy between houses (E15-T02, docs/dev/diplomacy-model.md sections 4 and 16; persistence:
+    // E15-T03) ---- Storage only, dynasty mode only, after enable_diplomacy. A world whose diplomacy is not
+    // enabled has the default state and nothing is saved or hashed. Every writer checks structure (bounds,
+    // known enumerations, sane dates, existing references, living persons, one row per key, the rows a
+    // treaty, an offer and a favour need) and returns false or nullopt (nothing changed) when it refuses; the
+    // rules (the balance limits, the cooldowns, the answers, the money) belong to the systems and commands of
+    // E15-T05 and later. Rows are kept in ascending key order: every walk over them is deterministic. A
+    // relation row that a treaty, an offer or a favour needs (pinned) is never driven out. A death removes
+    // the references to the dead person (the person of a marriage pact, a claim_support of a dead claimant,
+    // an offer of one); an extinction removes the offers and favours of the house and its unpinned relations,
+    // but leaves its treaties: their end (HouseExtinct, with the money of a pledge) is the work of the system
+    // of E15-T07/T08, which sees dynasty_extinct.
+    [[nodiscard]] const diplomacy::State& diplomacy() const noexcept { return diplomacy_; }
+    [[nodiscard]] bool diplomacy_enabled() const noexcept { return diplomacy_.meta.enabled != 0; }
+    /// Enables the diplomacy (the scenario, once): dynasty mode, known flags.
+    bool enable_diplomacy(std::uint8_t flags);
+    /// Changes the flags of an enabled diplomacy (command 211).
+    bool set_diplomacy_flags(std::uint8_t flags);
+    /// Counts an event of the telemetry; false when the diplomacy is off or the counter is full.
+    bool bump_diplomacy_counter(diplomacy::Counter counter);
+
+    /// Inserts or replaces a relation row (both houses alive). A new row for a house that holds
+    /// diplomacy::kMaxRelationsPerHouse drives out the unpinned row of the least significance
+    /// (|sum of the modifiers| + |trust - 50|, the greater `b` on a tie); with none to drive out it is
+    /// refused.
+    bool set_relation(const diplomacy::RelationRow& row);
+    /// Creates a default row when there is none (the room as in set_relation); true when the row exists
+    /// after.
+    bool ensure_relation(DynastyId a, DynastyId b);
+    /// Removes a row with its modifiers; false when it is pinned or absent.
+    bool remove_relation(DynastyId a, DynastyId b);
+    /// Removes the rows that hold nothing (default trust, no feud, no date ahead, no modifier) and are not
+    /// pinned; returns their number.
+    std::size_t drop_idle_relations();
+    [[nodiscard]] const diplomacy::RelationRow* find_relation(DynastyId a, DynastyId b) const;
+    /// The rows of a house, ascending `b`.
+    [[nodiscard]] std::span<const diplomacy::RelationRow> relations_of(DynastyId a) const;
+    /// True when a treaty, an offer from a to b or a favour a owes b needs the row.
+    [[nodiscard]] bool relation_pinned(DynastyId a, DynastyId b) const;
+
+    /// Adds a modifier to a pair of houses (the row is created if need be): a modifier of the same reason
+    /// is replaced in its slot; otherwise it takes the next slot, and with diplomacy::kMaxModsPerRelation
+    /// already there the one with the least |value now| leaves (the lower slot on a tie) and the slots
+    /// close up. `row.slot` is ignored.
+    bool set_relation_mod(const diplomacy::RelationMod& row);
+    bool remove_relation_mod(DynastyId a, DynastyId b, std::uint16_t reason);
+    [[nodiscard]] const diplomacy::RelationMod*
+    find_relation_mod(DynastyId a, DynastyId b, std::uint16_t reason) const;
+    /// The modifiers of a pair, ascending slot.
+    [[nodiscard]] std::span<const diplomacy::RelationMod> relation_mods(DynastyId a, DynastyId b) const;
+
+    /// Adds a treaty; the id is issued by the meta (`row.id` is ignored) and the rows a->b and b->a are
+    /// created if need be. Refused over the limits of the table, of a house (8, of every kind together), of a
+    /// kind on a pair (one), of a supporter (one claim_support) or when a relation row has no room.
+    [[nodiscard]] std::optional<std::uint32_t> add_treaty(diplomacy::TreatyRow row);
+    /// Replaces a treaty of the same id, kind and parties (the end, the amount, the flags, the persons).
+    bool replace_treaty(const diplomacy::TreatyRow& row);
+    bool remove_treaty(std::uint32_t id);
+    [[nodiscard]] const diplomacy::TreatyRow* find_treaty(std::uint32_t id) const;
+    /// The treaties of a kind between two houses, in either order (nullptr when none).
+    [[nodiscard]] const diplomacy::TreatyRow*
+    find_treaty_between(DynastyId x, DynastyId y, diplomacy::TreatyKind kind) const;
+    [[nodiscard]] std::size_t treaty_count_of(DynastyId house) const;
+
+    /// Adds an open offer; the id is issued by the meta (`row.id` is ignored) and the row from->to is created
+    /// if need be. Refused over the limits of the table, of a pair (3) and of the inbox of the player.
+    [[nodiscard]] std::optional<std::uint32_t> add_offer(diplomacy::OfferRow row);
+    bool remove_offer(std::uint32_t id);
+    [[nodiscard]] const diplomacy::OfferRow* find_offer(std::uint32_t id) const;
+    [[nodiscard]] std::size_t offer_count_between(DynastyId x, DynastyId y) const;
+
+    /// Inserts or replaces the favours a house owes another (the row debtor->creditor is created if need be).
+    bool set_favor(const diplomacy::FavorRow& row);
+    bool remove_favor(DynastyId debtor, DynastyId creditor);
+    [[nodiscard]] const diplomacy::FavorRow* find_favor(DynastyId debtor, DynastyId creditor) const;
+
+    /// Appends a record to the ring of the journal (the oldest leaves a full ring); `row.seq` is issued from
+    /// the counter of the meta.
+    [[nodiscard]] std::optional<std::uint32_t> append_diplomacy_log(diplomacy::LogEntry row);
+
     // ---- pregnancies (E7-T12) ----
     /// Pregnancies by ascending mother id. Dynasty mode only (empty otherwise).
     [[nodiscard]] std::span<const Pregnancy> pregnancies() const noexcept { return pregnancies_; }
@@ -1507,6 +1588,25 @@ private:
     void check_game_tables(std::vector<std::string>& bad) const;
     void check_army_tables(std::vector<std::string>& bad) const;
     void check_ai_tables(std::vector<std::string>& bad) const;
+    void check_diplomacy_tables(std::vector<std::string>& bad) const;
+    /// Shape and references of the rows of the diplomacy (world_diplomacy.cpp), shared by the writers and the
+    /// invariants. `writing`: both houses must be alive (an extinct house may stay in a pinned row).
+    [[nodiscard]] const char* dipl_relation_problem(const diplomacy::RelationRow& row, bool writing) const;
+    [[nodiscard]] const char* dipl_mod_problem(const diplomacy::RelationMod& row) const;
+    [[nodiscard]] const char* dipl_treaty_problem(const diplomacy::TreatyRow& row, bool writing) const;
+    [[nodiscard]] const char* dipl_offer_problem(const diplomacy::OfferRow& row, bool writing) const;
+    [[nodiscard]] const char* dipl_favor_problem(const diplomacy::FavorRow& row, bool writing) const;
+    [[nodiscard]] const char* dipl_log_problem(const diplomacy::LogEntry& row) const;
+    [[nodiscard]] bool dipl_writable() const noexcept;
+    /// True when every pair of rows can exist after creating the missing ones (a free place or a row to drive
+    /// out).
+    [[nodiscard]] bool dipl_room_for(std::span<const std::pair<DynastyId, DynastyId>> pairs) const;
+    /// Creates a default row after dipl_room_for said yes.
+    void dipl_create_relation(DynastyId a, DynastyId b);
+    /// Drops the references to a person who died (die): treaties and offers that aim at them.
+    void diplomacy_on_death(CharacterId person);
+    /// Drops what an extinct house leaves behind (offers, favours, unpinned rows).
+    void diplomacy_on_extinction(DynastyId house);
     /// Shape and references of the rows of the AI (world_ai.cpp), shared by the writers and the invariants.
     [[nodiscard]] const char* ai_agent_problem(const ai::Agent& row) const;
     [[nodiscard]] const char* ai_goal_problem(const ai::Goal& row) const;
@@ -1687,6 +1787,7 @@ private:
     army::State army_;                       // E16-T02: ArmyMeta and the sparse army tables
     army::Indexes army_index_;               // E16-T02: derived, never saved, hashed or compared
     ai::State ai_;                           // E17-T02: AiMeta and the sparse tables of the agents
+    diplomacy::State diplomacy_;             // E15-T02: DiplomacyMeta and the sparse tables of the relations
     std::vector<FeudRow> feuds_;             // E7-T26: pairs of members, ascending (lo, hi)
     economy::EconomyState economy_;          // E9-T02: empty unless enable_economy() was called
     economy::ModifierCache modifier_cache_;  // E9-T17: derived, never saved, hashed or compared
