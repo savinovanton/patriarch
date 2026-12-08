@@ -8,13 +8,15 @@ from pathlib import Path
 import wave
 
 from midi import PPQ, bounds
-from score import BEATS_PER_BAR, PARTS, TAIL_SECONDS, tempos
+import score
 
 
 SAMPLE_RATE = 44_100
 PEAK = 10 ** (-1.5 / 20)
-RELEASE = {"cello": 0.18, "violin": 0.15, "bass": 0.24, "harpsichord": 0.10}
-ATTACK = {"cello": 0.055, "violin": 0.065, "bass": 0.10, "harpsichord": 0.004}
+RELEASE = {"cello": 0.18, "violin": 0.15, "bass": 0.24, "harpsichord": 0.10,
+           "cellospic": 0.12, "timpani": 0.70}
+ATTACK = {"cello": 0.055, "violin": 0.065, "bass": 0.10, "harpsichord": 0.004,
+          "cellospic": 0.003, "timpani": 0.002}
 
 
 @dataclass(frozen=True)
@@ -60,12 +62,12 @@ def read_sample(path, entry):
     return Sample(entry["root"], rate, entry.get("tune_cents", 0.0), left, right, gain)
 
 
-def timeline():
-    bar_ticks = BEATS_PER_BAR * PPQ
-    tempo_map = tempos()
+def timeline(piece=score):
+    bar_ticks = piece.BEATS_PER_BAR * PPQ
+    tempo_map = piece.tempos()
     anchors = [0]
     for tempo in tempo_map:
-        anchors.append(anchors[-1] + tempo * BEATS_PER_BAR)
+        anchors.append(anchors[-1] + tempo * piece.BEATS_PER_BAR)
     starts = list(range(0, len(anchors) * bar_ticks, bar_ticks))
 
     def seconds_at(tick):
@@ -77,8 +79,8 @@ def timeline():
     return seconds_at, anchors[-1] / 1e6
 
 
-def mix_note(note, sample, seconds_at, output_left, output_right):
-    part = PARTS[note.part]
+def mix_note(note, sample, seconds_at, output_left, output_right, parts=score.PARTS):
+    part = parts[note.part]
     start_tick, stop_tick = bounds(note)
     start = round(seconds_at(start_tick) * SAMPLE_RATE)
     held = round(seconds_at(stop_tick) * SAMPLE_RATE) - start
@@ -138,6 +140,15 @@ def chamber(left, right):
         input_a[ea], input_b[eb] = dry_l, dry_r
 
 
+def fade_out(left, right, start, end):
+    # Cosine fade between two times in seconds; everything after it is silent.
+    first, last = round(start * SAMPLE_RATE), round(end * SAMPLE_RATE)
+    for i in range(first, len(left)):
+        gain = 0.5 + 0.5 * cos(pi * min(1.0, (i - first) / (last - first)))
+        left[i] *= gain
+        right[i] *= gain
+
+
 def write_wave(path, left, right):
     peak = max(-min(left), max(left), -min(right), max(right))
     if peak == 0:
@@ -159,19 +170,22 @@ def write_wave(path, left, right):
     return 20 * log10(rms)
 
 
-def render(path, notes, entries, sample_dir):
+def render(path, notes, entries, sample_dir, piece=score):
     bank = {}
     for entry in entries:
         sample_path = Path(sample_dir) / entry["file"]
         if not sample_path.is_file():
             raise ValueError(f"Missing sample: {sample_path}. Run 'fetch' first.")
         bank.setdefault(entry["family"], []).append(read_sample(sample_path, entry))
-    seconds_at, duration = timeline()
-    frames = round((duration + TAIL_SECONDS) * SAMPLE_RATE)
+    seconds_at, duration = timeline(piece)
+    frames = round((duration + piece.TAIL_SECONDS) * SAMPLE_RATE)
     left, right = array("f", [0.0]) * frames, array("f", [0.0]) * frames
     for note in notes:
-        choices = bank[PARTS[note.part].family]
+        choices = bank[piece.PARTS[note.part].family]
         sample = min(choices, key=lambda source: abs(source.root - note.pitch))
-        mix_note(note, sample, seconds_at, left, right)
+        mix_note(note, sample, seconds_at, left, right, piece.PARTS)
     chamber(left, right)
+    fade = getattr(piece, "FADE_OUT", None)
+    if fade:
+        fade_out(left, right, *fade)
     return frames / SAMPLE_RATE, write_wave(path, left, right)

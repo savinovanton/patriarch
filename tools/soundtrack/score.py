@@ -9,6 +9,7 @@ import re
 TITLE = "Before the Council"
 SLUG = "before-the-council"
 BEATS_PER_BAR = 4
+KEY_SIGNATURE = (-1, 1)  # one flat, minor
 TAIL_SECONDS = 3.2
 
 # Bar numbers are zero-based. Tempo is interpolated between these points.
@@ -150,13 +151,13 @@ ROWS = (
 )
 
 
-def tempos():
+def tempos(points=TEMPO_POINTS):
     result = []
-    for (start, first), (end, last) in zip(TEMPO_POINTS, TEMPO_POINTS[1:]):
+    for (start, first), (end, last) in zip(points, points[1:]):
         for bar in range(start, end):
             bpm = first + (last - first) * (bar - start) / (end - start)
             result.append(round(60_000_000 / bpm))
-    result.append(round(60_000_000 / TEMPO_POINTS[-1][1]))
+    result.append(round(60_000_000 / points[-1][1]))
     return tuple(result)
 
 
