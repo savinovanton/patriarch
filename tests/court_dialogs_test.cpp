@@ -176,7 +176,7 @@ struct Fixture {
 
 }  // namespace
 
-TEST_CASE("court dialogs: the gift window sits where the boards put it, for every amount") {
+TEST_CASE("court dialogs: the gift window sits where the boards put it for every amount") {
     if (!fonts_ok()) {
         return;
     }
@@ -235,7 +235,7 @@ TEST_CASE("court dialogs: the gift window sits where the boards put it, for ever
     CHECK(std::abs(sheet->GetAbsoluteTop() + sheet->GetOffsetHeight() / 2 - 540) <= 1.0);
 }
 
-TEST_CASE("court dialogs: minus and plus walk along the steps, send hands over the amount") {
+TEST_CASE("court dialogs: minus and plus walk along the steps and send hands over the amount") {
     if (!fonts_ok()) {
         return;
     }
@@ -267,7 +267,7 @@ TEST_CASE("court dialogs: minus and plus walk along the steps, send hands over t
     CHECK(f.gifts.size() == 1);
 }
 
-TEST_CASE("court dialogs: the answer 'Подарок отправлен' sits where the board puts it") {
+TEST_CASE("court dialogs: the answer Подарок отправлен sits where the board puts it") {
     if (!fonts_ok()) {
         return;
     }
@@ -289,7 +289,7 @@ TEST_CASE("court dialogs: the answer 'Подарок отправлен' sits wh
     CHECK(f.closed == 1);
 }
 
-TEST_CASE("court dialogs: the petition window sits where the boards put it for 0, 2, 4 and 30") {
+TEST_CASE("court dialogs: the petition window sits where the boards put it for 0 and 2 and 4 and 30") {
     if (!fonts_ok()) {
         return;
     }
@@ -335,7 +335,7 @@ TEST_CASE("court dialogs: the petition window sits where the boards put it for 0
     }
 }
 
-TEST_CASE("court dialogs: a click or the arrow keys choose the amount, Esc and the cross close") {
+TEST_CASE("court dialogs: a click or the arrow keys choose the amount and Esc and the cross close") {
     if (!fonts_ok()) {
         return;
     }

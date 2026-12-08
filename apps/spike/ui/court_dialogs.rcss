@@ -152,7 +152,7 @@
     top: 22dp;
     width: 44dp;
     height: 44dp;
-    background-color: #f7efdf;
+    background-color: $paper;
 }
 
 #court-gift-close,
@@ -169,7 +169,7 @@
     top: 122dp;
     width: 77dp;
     height: 44dp;
-    background-color: #f7efdf;
+    background-color: $paper;
 }
 
 #court-gift-minus {
@@ -178,7 +178,7 @@
 
 /* the end of the steps: sand instead of light paper */
 .court-step.limit {
-    background-color: #f0d8b7;
+    background-color: $paper2;
 }
 
 #court-gift-plus {
@@ -196,8 +196,8 @@
 
 .court-go.is-disabled,
 .court-go.is-disabled:hover {
-    background-color: #f0d8b7;
-    border-color: #f0d8b7;
+    background-color: $paper2;
+    border-color: $paper2;
     color: $text;
 }
 
@@ -255,7 +255,7 @@
     top: 241dp;
     width: 133dp;
     height: 44dp;
-    background-color: #f7efdf;
+    background-color: $paper;
 }
 
 .court-pet-step.btn-primary {
