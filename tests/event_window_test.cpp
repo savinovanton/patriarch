@@ -172,13 +172,13 @@ void check_text(Rml::Element* e, const Layer& board) {
     CHECK(std::abs(e->GetOffsetHeight() - board.h) <= 6.0);
 }
 
-// A block of several lines: the board gives the box of its first line only.
+// A block of several lines: the board gives its real auto-height box, so the height matches within a pixel.
 void check_block(Rml::Element* e, const Layer& board) {
     REQUIRE(board.found);
     CHECK(std::abs(e->GetAbsoluteLeft() - board.x) <= 1.0);
     CHECK(std::abs(e->GetAbsoluteTop() - board.y) <= 1.0);
     CHECK(std::abs(e->GetOffsetWidth() - board.w) <= 1.0);
-    CHECK(e->GetOffsetHeight() >= board.h);
+    CHECK(std::abs(e->GetOffsetHeight() - board.h) <= 1.0);
 }
 
 bool fonts_ok() {
@@ -219,7 +219,7 @@ TEST_CASE("event window: the sheet, the label, the badge and the texts sit where
     check_text(f.el("event-speaker"), text_layer("Михаил Голицын", 1));
     check_text(f.el("event-role"), text_layer("Глава вашего рода"));
     check_block(f.el("event-quote"), text_layer("«Союз домов\nскрепляется не\nсловом, но родством». "));
-    check_rect(f.el("event-shield"), layer("Icon / shield", 1));
+    check_rect(f.el("event-shield"), layer("Icon / shield"));
     check_text(f.el("event-title"), text_layer("Продолжение рода"));
     check_text(f.el("event-subtitle"), text_layer("Будущее семьи решается сегодня"));
     check_block(f.el("event-text"),
