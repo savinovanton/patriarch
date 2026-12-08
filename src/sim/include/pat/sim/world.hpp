@@ -483,6 +483,7 @@ enum class ExtPart : std::uint8_t {
     AiGoals = 59,         // sections 106 and 108: goals and cooldowns
     AiFrames = 60,        // section 107
     AiLog = 61,           // section 109
+    Diplomacy = 62,       // E15-T03 (62 is E15's, 63 is E31's): hash of the sub-hashes of sections 112..118
     Game = 64,            // E30-T03 (64 is E30's, 65 reserved): hash of the sub-hashes of sections 84..87
 };
 /// The size of WorldHash::ext in memory only (no file stores the parts): raising it changes no format.
@@ -1512,7 +1513,9 @@ public:
     ///  17  + sections 84..87 (E30 game); the E11 player list of section 48 becomes the GameSetup
     ///  18  + sections 96..102 (E16 armies and war); older files start without armies
     ///  19  + sections 104..109 (E17 dynasty AI); older files start without the AI (disabled)
-    static constexpr std::uint32_t kStateSchema = 19;
+    ///  20  + sections 112..118 (E15 diplomacy) and the ledger codes 206..209 (the pledge of peace); older
+    ///      files start without diplomacy (disabled) and with zero lines for the new codes
+    static constexpr std::uint32_t kStateSchema = 20;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1727,6 +1730,15 @@ private:
     [[nodiscard]] const char* ai_read_section(std::uint16_t id, core::ByteReader& in);
     /// Parts 58..61 in order (a part may cover two sections); default content yields zero, outside the total.
     [[nodiscard]] std::array<std::uint64_t, 4> ai_hash_parts() const;
+    // Diplomacy sections 112..118 (world_diplomacy_io.cpp).
+    [[nodiscard]] bool dipl_section_present(std::uint16_t id) const;
+    /// Appends the non-default diplomacy sections 112..118 in ascending order.
+    void dipl_write_sections(std::vector<StateSection>& sections) const;
+    /// Reads raw rows of one diplomacy section; the caller checks the invariants after the whole load.
+    [[nodiscard]] const char* dipl_read_section(std::uint16_t id, core::ByteReader& in);
+    /// Part 62: the FNV hash of the sub-hashes of the sections 112..118; 0 (outside the total) when the
+    /// diplomacy is off.
+    [[nodiscard]] std::uint64_t dipl_hash_part() const;
     /// 16 -> 17: the E11 player list of section 48 becomes the GameSetup and is emptied.
     void game_migrate_player_list(std::string_view scenario);
     /// Appends the sections of the economy (nothing when it is off), ascending by id.

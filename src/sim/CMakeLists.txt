@@ -228,6 +228,7 @@ add_library(patriarch_sim STATIC
     world_diplomacy.cpp
     world_army_io.cpp
     world_ai_io.cpp
+    world_diplomacy_io.cpp
     game_query.cpp
     crisis_invariants.cpp
     court_eligibility.cpp
