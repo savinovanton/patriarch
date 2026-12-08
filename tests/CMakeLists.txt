@@ -32,6 +32,7 @@ add_executable(patriarch_tests
     demography_test.cpp
     dynasty_standing_test.cpp
     dynasty_relation_test.cpp
+    influence_command_test.cpp
     influence_rules_test.cpp
     relations_rules_test.cpp
     relations_systems_test.cpp
