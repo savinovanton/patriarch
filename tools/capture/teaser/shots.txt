@@ -1,0 +1,14 @@
+# Shot timeline of teaser A: shot <folder prefix under --frames> <seconds | auto>. Order = order in the film.
+# 'auto' = number of frames / 60. A shot may use fewer seconds than it has frames; never more.
+shot teaser_a1 6
+shot teaser_a2 12
+shot teaser_a3w 4
+shot teaser_a3s 4
+shot teaser_a3a 4
+shot teaser_a4n 4
+shot teaser_a4t 4
+shot teaser_a4b 4
+shot teaser_a5 10
+xfade 0.5
+# end banner length, seconds (frozen last frame under the dark plate)
+banner 10
