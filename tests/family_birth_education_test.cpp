@@ -3,9 +3,12 @@
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/sim/events/event_systems.hpp"
 #include "pat/sim/simulation.hpp"
+#include "pat/sim/succession.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <utility>
@@ -74,8 +77,12 @@ struct Household {
     }
 };
 
-Simulation make_sim(World world, const std::shared_ptr<const ev::EventSet>& set) {
-    Simulation sim(std::move(world));
+Simulation make_sim(World world,
+                    const std::shared_ptr<const ev::EventSet>& set,
+                    std::shared_ptr<const SuccessionRules> rules = {}) {
+    SimulationConfig config;
+    config.succession_rules = std::move(rules);
+    Simulation sim(std::move(world), std::move(config));
     (void)install_event_systems(sim, set, ev::Catalog::standard());
     return sim;
 }
@@ -140,4 +147,77 @@ TEST_CASE("Family heir education uses normal pulse and records the chosen focus"
     auto sim = make_sim(std::move(s.world), set);
     sim.run_days(40);
     CHECK(sim.world().event_state().queue.empty());  // No offer at age 16.
+}
+
+TEST_CASE("Family birth admits an eligible newborn without appointing an heir") {
+    const auto set = authoring_event_set();
+    struct Case {
+        Legitimacy legitimacy;
+        Sex sex;
+        FemaleSuccession female_policy;
+        bool illegitimate_inherit;
+        bool has_rules;
+        bool expect_offer;
+    };
+    const std::array cases{
+        Case{Legitimacy::Legitimate, Sex::Male, FemaleSuccession::IfNoAdultMale, false, true, true},
+        Case{Legitimacy::Illegitimate, Sex::Male, FemaleSuccession::IfNoAdultMale, false, true, false},
+        Case{Legitimacy::Illegitimate, Sex::Male, FemaleSuccession::IfNoAdultMale, true, true, true},
+        Case{Legitimacy::Legitimate, Sex::Female, FemaleSuccession::IfNoAdultMale, false, true, false},
+        Case{Legitimacy::Legitimate, Sex::Female, FemaleSuccession::Always, false, true, true},
+        Case{Legitimacy::Legitimate, Sex::Male, FemaleSuccession::IfNoAdultMale, false, false, false},
+    };
+    for (const auto& test : cases) {
+        Household s;
+        const auto adult_son = s.make_person(Date::from_ymd(1682, 1, 1), Sex::Male);
+        s.designate(adult_son);  // An eligible child does not replace the existing designated heir.
+        Pregnancy p;
+        p.mother = s.mother;
+        p.father = s.head;
+        p.conceived = kStart - 255;
+        p.due = kStart + 1;
+        p.legitimacy = test.legitimacy;
+        REQUIRE(s.world.begin_pregnancy(p));
+        auto rules = std::make_shared<SuccessionRules>(SuccessionRules::defaults());
+        rules->female_succession = test.female_policy;
+        rules->illegitimate_inherit = test.illegitimate_inherit;
+        auto sim = make_sim(std::move(s.world), set, test.has_rules ? rules : nullptr);
+        CharacterInit init;
+        init.dynasty = kPlayer;
+        init.sex = test.sex;
+        init.legitimacy = Legitimacy::Legitimate;  // Birth uses the pregnancy's recorded legitimacy.
+        REQUIRE(sim.submit(Command{DynastyId{}, cmd::Birth{s.mother, BirthOutcome::Live, init}}));
+        (void)sim.tick();
+        CHECK_FALSE(sim.world().is_pregnant(s.mother));
+        const auto children = sim.world().living();
+        REQUIRE(children.size() == 4);
+        const auto newborn = children.back();
+        CHECK(sim.world().characters().legitimacy[newborn.index()] == test.legitimacy);
+        CHECK(sim.world().family_succession(kPlayer)->designated_heir == adult_son);
+        const auto succession = resolve_successor(sim.world(), *rules, kPlayer, s.head);
+        const bool in_order = std::ranges::any_of(
+            succession.order, [newborn](const SuccessionCandidate& row) { return row.character == newborn; });
+        CHECK((test.has_rules && in_order) == test.expect_offer);
+        CHECK(succession_inheritance_eligible(sim.world(), *rules, kPlayer, s.head, newborn) == in_order);
+        const auto vacated = resolve_successor(sim.world(), *rules, kPlayer);
+        CHECK(succession_inheritance_eligible(sim.world(), *rules, kPlayer, {}, newborn) ==
+              std::ranges::any_of(vacated.order, [newborn](const SuccessionCandidate& row) {
+                  return row.character == newborn;
+              }));
+        if (!test.expect_offer) {
+            CHECK(sim.world().event_state().queue.empty());
+            continue;
+        }
+        if (test.legitimacy == Legitimacy::Illegitimate) {
+            const auto prestige = sim.world().dynasties().prestige[kPlayer.index()];
+            answer(sim, "life.heir_birth", newborn, 0);
+            CHECK(sim.world().treasury(kPurse) == 200);
+            CHECK(sim.world().dynasties().prestige[kPlayer.index()] == prestige + Fixed32::from_int(2));
+        } else {
+            const auto unity = sim.world().dynasties().unity[kPlayer.index()];
+            answer(sim, "life.heir_birth", newborn, 1);
+            CHECK(sim.world().dynasties().unity[kPlayer.index()] == unity + Fixed32::from_int(1));
+        }
+        CHECK(sim.world().family_succession(kPlayer)->designated_heir == adult_son);
+    }
 }

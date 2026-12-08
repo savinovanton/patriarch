@@ -82,6 +82,10 @@ tooltip.trigger.is_disowned = "Лишён наследства"
 tooltip.trigger.is_disowned.not = "Не лишён наследства"
 tooltip.trigger.is_disowned.fail = "Требуется: быть лишённым наследства"
 
+tooltip.trigger.can_inherit_dynasty = "Может наследовать по закону рода"
+tooltip.trigger.can_inherit_dynasty.not = "Не может наследовать по закону рода"
+tooltip.trigger.can_inherit_dynasty.fail = "Требуется: право наследовать по закону рода"
+
 tooltip.trigger.has_office = "Занимает должность"
 tooltip.trigger.has_office.not = "Не занимает должности"
 tooltip.trigger.has_office.fail = "Требуется: занимать должность"
