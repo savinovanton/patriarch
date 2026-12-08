@@ -294,7 +294,7 @@ TEST_CASE("diplomacy: the 41st row of a house drives out the least significant u
     CHECK(world.relations_of(h(1)).size() == 1);
 }
 
-TEST_CASE("diplomacy: a pinned row is never driven out; with every row pinned the 41st is refused") {
+TEST_CASE("diplomacy: a pinned row is never driven out, with every row pinned the 41st is refused") {
     World world = make_dipl_world(45);
     for (std::uint32_t b = 1; b <= 40; ++b) {
         REQUIRE(world.set_favor(favor(0, b)));  // a favour pins the row debtor -> creditor
