@@ -167,9 +167,14 @@ struct ChronicleEntry {
 /// Code of the chronicle note (kind Note, `param`) that a character has come of age (E7-T13); the codes of
 /// the health system are 101 and 102 (pat/sim/health.hpp).
 inline constexpr std::int32_t kNoteComeOfAge = 103;
+inline constexpr std::int32_t kNoteFeudBegan = 110;
+inline constexpr std::int32_t kNoteFeudEnded = 112;
 
 using OpinionReason = std::uint16_t;
 inline constexpr OpinionReason kOtherOpinionReason = 0;
+inline constexpr OpinionReason kOpinionReasonHeirRivalry = 42;
+inline constexpr OpinionReason kOpinionReasonTraitClash = 48;
+inline constexpr OpinionReason kOpinionReasonKindred = 49;
 inline constexpr std::size_t kMaxOpinions = 30;
 inline constexpr std::size_t kMaxOpinionSources = 3;
 inline constexpr auto kOpinionLimit = core::Fixed32::from_int(100);
@@ -196,6 +201,7 @@ inline constexpr StandingReason kStandingReasonMonthlyDrift = 1;
 inline constexpr StandingReason kStandingReasonLoanOverdue = 2;
 inline constexpr StandingReason kStandingReasonBankruptcy = 3;
 inline constexpr StandingReason kStandingReasonQuotaShort = 4;
+inline constexpr StandingReason kStandingReasonHouseConflict = 10;
 inline constexpr std::size_t kMaxStandingChanges = 32;
 
 struct StandingChange {
@@ -631,6 +637,8 @@ public:
     // only way to change the table; they keep R-1...R-5 and drop a row that became empty (FeudRow::empty).
     // die() and a change of house erase the rows of the person (R-8). The rules that call them are
     // E7-T28...E7-T31; the levels are derived from the opinions there.
+    /// Two different living members of one house, dynasty mode.
+    [[nodiscard]] bool feud_pair_ok(CharacterId a, CharacterId b) const;
     /// Every pair, ascending (lo, hi).
     [[nodiscard]] std::span<const FeudRow> feud_rows() const noexcept { return feuds_; }
     /// The row of the pair, given in either order; nullptr when the pair has none.
@@ -1574,8 +1582,6 @@ private:
     /// Part 40; 0 without balances and log.
     [[nodiscard]] std::uint64_t influence_hash_part() const;
     // Feuds (world_feud.cpp, world_feud_io.cpp).
-    /// Two different living members of one house, dynasty mode.
-    [[nodiscard]] bool feud_pair_ok(CharacterId a, CharacterId b) const;
     /// The row of a valid pair, inserted (with the effective level `level` it is about to get) when absent;
     /// nullptr when a full table refuses it.
     [[nodiscard]] FeudRow* feud_row_for_write(CharacterId a, CharacterId b, FeudLevel level);

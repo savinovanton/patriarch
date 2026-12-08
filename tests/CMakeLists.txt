@@ -34,6 +34,7 @@ add_executable(patriarch_tests
     dynasty_relation_test.cpp
     influence_rules_test.cpp
     relations_rules_test.cpp
+    relations_systems_test.cpp
     economy_administrator_test.cpp
     economy_policy_test.cpp
     economy_recruits_test.cpp

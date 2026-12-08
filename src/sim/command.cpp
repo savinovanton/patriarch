@@ -658,9 +658,29 @@ struct Validator {
         return accept();
     }
 
-    // E7-T26 declares the feud commands; their rules arrive with E7-T28 (SetFeudLevel) and E7-T31.
-    Result<void, CommandError> operator()(const cmd::SetFeudLevel& /*c*/) const {
-        return reject(Rejection::InvalidState, "feud levels are not simulated yet (E7-T28)");
+    Result<void, CommandError> operator()(const cmd::SetFeudLevel& c) const {
+        if (actor.valid()) {
+            return reject(Rejection::NotAuthorized, "only the system may set a feud level");
+        }
+        if (!world.dynasty_mode()) {
+            return reject(Rejection::InvalidState, "feud levels need dynasty mode");
+        }
+        if (!world.is_alive(c.holder) || !world.is_alive(c.target)) {
+            return reject(Rejection::UnknownEntity, "unknown or dead character");
+        }
+        if (!world.feud_pair_ok(c.holder, c.target) ||
+            !is_known_feud_level(static_cast<std::uint8_t>(c.level)) ||
+            !is_known_feud_change(static_cast<std::uint8_t>(c.reason))) {
+            return reject(Rejection::InvalidArgument, "invalid feud pair, level or change reason");
+        }
+        if (c.reason == FeudChange::TruceEnded || c.reason == FeudChange::TruceBroken) {
+            const auto* row = world.feud_pair(c.holder, c.target);
+            if (row == nullptr || row->truce_until == kNoDate ||
+                (c.reason == FeudChange::TruceEnded && row->has_truce(world.today()))) {
+                return reject(Rejection::InvalidState, "no matching truce to end");
+            }
+        }
+        return accept();
     }
     Result<void, CommandError> operator()(const cmd::MediateFeud& /*c*/) const {
         return reject(Rejection::InvalidState, "mediation is not available yet (E7-T31)");
@@ -1325,8 +1345,22 @@ struct Applier {
     void operator()(const cmd::AdjustOpinion& c) const {
         (void)world.add_opinion(c.from, c.to, c.delta, c.reason);
     }
-    // Never reached: validation rejects the feud commands until their rules exist (E7-T28, E7-T31).
-    void operator()(const cmd::SetFeudLevel& /*c*/) const {}
+    void operator()(const cmd::SetFeudLevel& c) const {
+        const auto before = world.feud_effective_level(c.holder, c.target);
+        if (!world.set_feud_level(c.holder, c.target, c.level, world.today())) {
+            return;  // A full table can refuse its weakest pair.
+        }
+        if (c.reason == FeudChange::TruceEnded || c.reason == FeudChange::TruceBroken) {
+            PAT_VERIFY(world.begin_truce(c.holder, c.target, kNoDate));
+        }
+        const auto after = world.feud_effective_level(c.holder, c.target);
+        if (before != after && (before == FeudLevel::Feud || after == FeudLevel::Feud)) {
+            const auto house = world.characters().dynasty[c.holder.index()];
+            const auto note = after == FeudLevel::Feud ? kNoteFeudBegan : kNoteFeudEnded;
+            PAT_VERIFY(world.record_chronicle_note(house, c.holder, c.target, note));
+        }
+    }
+    // Never reached: validation rejects mediation and gifts until E7-T31.
     void operator()(const cmd::MediateFeud& /*c*/) const {}
     void operator()(const cmd::GiftToMember& /*c*/) const {}
     void operator()(const cmd::AdjustSkill& c) const {
@@ -2078,6 +2112,10 @@ ApplyStats process_commands(World& world,
         auto verdict = source == CommandSource::External && internal_step
                            ? reject(Rejection::NotAuthorized, "succession step is internal only")
                            : validate(world, command, content);
+        if (verdict && source == CommandSource::External &&
+            std::holds_alternative<cmd::SetFeudLevel>(command.payload)) {
+            verdict = reject(Rejection::NotAuthorized, "feud levels are internal only");
+        }
         if (verdict && source == CommandSource::External && command.actor != kDeveloperActor &&
             (std::holds_alternative<cmd::FireEvent>(command.payload) ||
              std::holds_alternative<cmd::SetEventFlag>(command.payload) ||

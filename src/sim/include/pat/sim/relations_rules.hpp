@@ -138,6 +138,9 @@ struct RelationsRules {
 [[nodiscard]] FeudLevel
 feud_level_for(core::Fixed32 opinion, FeudLevel current, const RelationsRules& rules) noexcept;
 
+/// Whether one of the stable ambitious/proud trait slots is present (monthly heir rivalry).
+[[nodiscard]] bool has_heir_rivalry_trait(std::span<const std::uint16_t> traits) noexcept;
+
 struct MediationInput {
     core::Fixed32 diplomacy;
     core::Fixed32 opinion_a_to_head;
