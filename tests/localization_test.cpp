@@ -826,8 +826,11 @@ TEST_CASE("the shipped Russian table loads and every key formats") {
     const std::string age = loc.format("ui.age.years", {Arg("n", 22)});
     CHECK(age == "22 года");
     CHECK(loc.format("ui.character.subtitle",
-                     {Arg("role", "стольник"), Arg("age", age), Arg("health", "крепкое")}) ==
-          "стольник · 22 года · здоровье: крепкое");
+                     {Arg("role", "стольник"),
+                      Arg("age", age),
+                      Arg("dynasty", "Род Голицыных"),
+                      Arg("faith", "Православие")}) ==
+          "стольник · 22 года · Род Голицыных · Православие");
 }
 
 // ---- robustness ----------------------------------------------------------------------------------
