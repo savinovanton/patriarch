@@ -1,0 +1,47 @@
+<rml>
+<head>
+    <title>Court dialogs</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="court_dialogs.rcss"/>
+</head>
+<!-- The small court windows (UI-D16, data/ui/layout/court_gifts_petitions.pd): the gift to the sovereign (734 x 404),
+     its answer "Подарок отправлен" (734 x 264) and the petition influence "Хлопоты" (630 x 358). One is shown at a
+     time over the dimmed map; every text comes from the model. -->
+<body data-model="court_dialogs">
+<div id="court-dim"></div>
+
+<div id="court-gift" class="court-sheet" data-if="shown == 1">
+    <div class="court-title" id="court-gift-title">{{ t.gift_title }}</div>
+    <button class="btn court-close" id="court-gift-close" data-event-click="close()">×</button>
+    <div class="court-line court-sub" id="court-gift-sub">{{ t.gift_subtitle }}</div>
+    <div class="court-amount" id="court-gift-amount">{{ t.amount }}</div>
+    <button class="btn court-step" id="court-gift-minus" data-class-limit="at_min" data-event-click="step(-1)">−</button>
+    <button class="btn court-step" id="court-gift-plus" data-class-limit="at_max" data-event-click="step(1)">+</button>
+    <div class="court-rule" id="court-gift-rule"></div>
+    <div class="court-favor" id="court-gift-favor" data-class-is-short="!can_send">{{ t.favor }}</div>
+    <div class="court-line court-sub" id="court-gift-treasury">{{ t.treasury }}</div>
+    <button class="btn btn-primary court-go" id="court-gift-send" data-class-is-disabled="!can_send"
+            data-event-click="send()">{{ t.send }}</button>
+</div>
+
+<div id="court-sent" class="court-sheet" data-if="shown == 2">
+    <div class="court-title court-title-green" id="court-sent-title">{{ t.sent_title }}</div>
+    <button class="btn court-close" id="court-sent-close" data-event-click="close()">×</button>
+    <div class="court-sent-text" id="court-sent-text">{{ t.sent_text }}</div>
+    <button class="btn btn-primary court-go" id="court-sent-court" data-event-click="close()">{{ t.to_court }}</button>
+</div>
+
+<div id="court-petition" class="court-sheet" data-if="shown == 3">
+    <div class="court-title" id="court-pet-title">{{ t.pet_title }}</div>
+    <button class="btn court-close" id="court-pet-close" data-event-click="close()">×</button>
+    <div class="court-line court-sub" id="court-pet-rate">{{ t.pet_rate }}</div>
+    <div class="court-pet-value" id="court-pet-value">{{ t.pet_value }}</div>
+    <div class="court-line court-rest" id="court-pet-rest">{{ t.pet_rest }}</div>
+    <button class="btn court-pet-step" data-for="row : rows" data-attr-id="'court-step-' + row.index"
+            data-style-left="row.left" data-class-btn-primary="pet_sel == row.index"
+            data-event-click="pick(row.index)">{{ row.label }}</button>
+    <div class="court-line court-note" id="court-pet-note">{{ t.pet_note }}</div>
+</div>
+</body>
+</rml>

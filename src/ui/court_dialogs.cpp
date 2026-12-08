@@ -1,0 +1,419 @@
+#include "pat/ui/court_dialogs.hpp"
+
+#include <RmlUi/Core.h>
+
+#include <algorithm>
+#include <system_error>
+#include <utility>
+
+namespace pat::ui {
+
+namespace {
+
+constexpr const char* kModelName = "court_dialogs";
+
+// Layout numbers of the petition boards: the four amount buttons start 24 dp from the left of the sheet and
+// are 146 dp apart.
+constexpr int kStepLeft = 24;
+constexpr int kStepPitch = 146;
+
+using loc::Arg;
+
+/// Captions and texts of the open window (one struct so that the document reads them as `t.name`).
+struct Texts {
+    Rml::String gift_title;
+    Rml::String gift_subtitle;
+    Rml::String amount;
+    Rml::String favor;
+    Rml::String treasury;
+    Rml::String send;
+    Rml::String sent_title;
+    Rml::String sent_text;
+    Rml::String to_court;
+    Rml::String pet_title;
+    Rml::String pet_rate;
+    Rml::String pet_value;
+    Rml::String pet_rest;
+    Rml::String pet_note;
+};
+
+struct StepRow {
+    int index = 0;
+    Rml::String label;
+    Rml::String left;  // "24dp"
+};
+
+/// Hundredths as a decimal with a point and no trailing zeros: 25 -> "0.25", 250 -> "2.5", 300 -> "3".
+[[nodiscard]] std::string format_hundredths(std::int32_t x100) {
+    const bool negative = x100 < 0;
+    const std::int32_t value = negative ? -x100 : x100;
+    std::string text = std::to_string(value / 100);
+    std::int32_t frac = value % 100;
+    if (frac != 0) {
+        text += '.';
+        text += static_cast<char>('0' + frac / 10);
+        if (frac % 10 != 0) {
+            text += static_cast<char>('0' + frac % 10);
+        }
+    }
+    return negative ? "-" + text : text;
+}
+
+}  // namespace
+
+struct CourtDialogs::Impl {
+    engine::UiContext* ui = nullptr;
+    const loc::Localizer* loc = nullptr;
+    Rml::DataModelHandle handle;
+    std::string source_url;
+    GiftSnapshot gift;
+    PetitionSnapshot petition;
+    Mode mode = Mode::None;
+    std::function<void(std::int64_t)> on_gift;
+    std::function<void(std::int32_t)> on_petition;
+    std::function<void()> on_closed;
+
+    // ---- bound variables (names are used by the document)
+    Texts t;
+    std::vector<StepRow> rows;
+    int shown = 0;  // 0 none, 1 gift, 2 sent, 3 petition
+    int pet_sel = 0;
+    bool can_send = false;
+    bool at_min = true;  // the minus / plus button is at the end of the steps (the board paints it sand)
+    bool at_max = true;
+
+    struct KeyListener : Rml::EventListener {
+        Impl* owner = nullptr;
+        void ProcessEvent(Rml::Event& ev) override { owner->handle_key(ev); }
+    } key_listener;
+
+    [[nodiscard]] Rml::ElementDocument* find_document() const {
+        Rml::Context* ctx = ui->context();
+        for (int i = 0; i < ctx->GetNumDocuments(); ++i) {
+            Rml::ElementDocument* doc = ctx->GetDocument(i);
+            if (doc != nullptr && doc->GetSourceURL() == source_url) {
+                return doc;
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] const GiftStepView* gift_step() const {
+        return gift.selected < gift.steps.size() ? &gift.steps[gift.selected] : nullptr;
+    }
+
+    void refresh_gift() {
+        t.gift_title = loc->format("ui.court.gift.title");
+        t.gift_subtitle = loc->format("ui.court.gift.subtitle");
+        const GiftStepView* step = gift_step();
+        if (step != nullptr && step->affordable) {
+            t.favor = loc->format("ui.court.gift.favor", {Arg("value", format_hundredths(step->favor_x100))});
+            t.treasury = loc->format("ui.court.gift.treasury", {Arg("n", step->treasury_after_rubles)});
+            t.send = loc->format("ui.court.gift.send");
+        } else {
+            // The treasury cannot pay the step (board "1500 ₽"): the reason in red, the shortage, a dead
+            // button. The treasury now is what is left after the gift plus the gift.
+            const std::int64_t have = step != nullptr ? step->treasury_after_rubles + step->rubles : 0;
+            const std::int64_t missing = step != nullptr ? -step->treasury_after_rubles : 0;
+            t.favor = loc->format("ui.court.gift.short");
+            t.treasury =
+                loc->format("ui.court.gift.treasury_short", {Arg("have", have), Arg("missing", missing)});
+            t.send = loc->format("ui.court.gift.unavailable");
+        }
+        t.amount =
+            step != nullptr ? loc->format("ui.court.gift.amount", {Arg("n", step->rubles)}) : Rml::String();
+        can_send = step != nullptr && step->affordable;
+        at_min = gift.selected == 0;
+        at_max = gift.selected + 1 >= gift.steps.size();
+        handle.DirtyVariable("t");
+        handle.DirtyVariable("can_send");
+        handle.DirtyVariable("at_min");
+        handle.DirtyVariable("at_max");
+    }
+
+    void refresh_sent() {
+        t.sent_title = loc->format("ui.court.sent.title");
+        t.sent_text = loc->format("ui.court.sent.text");
+        t.to_court = loc->format("ui.court.sent.to_court");
+        handle.DirtyVariable("t");
+    }
+
+    void refresh_petition() {
+        const std::int32_t per = std::max<std::int32_t>(1, petition.per_weight);
+        const std::int32_t spent =
+            petition.selected < petition.steps.size() ? petition.steps[petition.selected] : 0;
+        t.pet_title = loc->format("ui.court.petition.title");
+        t.pet_rate = loc->format("ui.court.petition.rate", {Arg("per", per), Arg("max", petition.max_spend)});
+        t.pet_value = loc->format("ui.court.petition.value", {Arg("n", spent), Arg("w", spent / per)});
+        t.pet_rest = loc->format("ui.court.petition.rest", {Arg("n", petition.influence - spent)});
+        t.pet_note = loc->format("ui.court.petition.note");
+        rows.clear();
+        for (std::size_t i = 0; i < petition.steps.size(); ++i) {
+            StepRow row;
+            row.index = static_cast<int>(i);
+            row.label = std::to_string(petition.steps[i]);
+            row.left = std::to_string(kStepLeft + static_cast<int>(i) * kStepPitch) + "dp";
+            rows.push_back(std::move(row));
+        }
+        pet_sel = static_cast<int>(petition.selected);
+        handle.DirtyVariable("t");
+        handle.DirtyVariable("rows");
+        handle.DirtyVariable("pet_sel");
+    }
+
+    void set_mode(Mode next) {
+        mode = next;
+        shown = static_cast<int>(next);
+        handle.DirtyVariable("shown");
+        Rml::ElementDocument* doc = find_document();
+        if (doc == nullptr) {
+            return;
+        }
+        if (next == Mode::None) {
+            doc->Hide();
+        } else {
+            // Modal: the mouse and Tab stay in this document; the focus starts on the document itself.
+            doc->Show(Rml::ModalFlag::Modal, Rml::FocusFlag::Document);
+        }
+    }
+
+    void close_by_player() {
+        if (mode == Mode::None) {
+            return;
+        }
+        set_mode(Mode::None);
+        if (on_closed) {
+            on_closed();
+        }
+    }
+
+    void step_gift(int delta) {
+        if (mode != Mode::Gift || gift.steps.empty()) {
+            return;
+        }
+        const int last = static_cast<int>(gift.steps.size()) - 1;
+        const int next = std::clamp(static_cast<int>(gift.selected) + delta, 0, last);
+        gift.selected = static_cast<std::size_t>(next);
+        refresh_gift();
+    }
+
+    bool send_gift() {
+        const GiftStepView* step = gift_step();
+        if (mode != Mode::Gift || step == nullptr || !step->affordable) {
+            return false;
+        }
+        if (on_gift) {
+            on_gift(step->rubles);
+        }
+        return true;
+    }
+
+    bool choose_petition(std::size_t index) {
+        if (mode != Mode::Petition || index >= petition.steps.size()) {
+            return false;
+        }
+        petition.selected = index;
+        refresh_petition();
+        if (on_petition) {
+            on_petition(petition.steps[index]);
+        }
+        return true;
+    }
+
+    void handle_key(Rml::Event& ev) {
+        if (mode == Mode::None) {
+            return;
+        }
+        const auto key = static_cast<Rml::Input::KeyIdentifier>(
+            ev.GetParameter<int>("key_identifier", static_cast<int>(Rml::Input::KI_UNKNOWN)));
+        if (key == Rml::Input::KI_ESCAPE) {
+            ev.StopPropagation();  // closes the window; the game must not treat it as "open the menu"
+            close_by_player();
+        } else if (mode == Mode::Gift && (key == Rml::Input::KI_LEFT || key == Rml::Input::KI_RIGHT)) {
+            step_gift(key == Rml::Input::KI_LEFT ? -1 : 1);
+            ev.StopPropagation();
+        } else if (mode == Mode::Petition && (key == Rml::Input::KI_LEFT || key == Rml::Input::KI_RIGHT)) {
+            const int next = pet_sel + (key == Rml::Input::KI_LEFT ? -1 : 1);
+            if (next >= 0 && next < static_cast<int>(rows.size())) {
+                if (Rml::ElementDocument* doc = find_document()) {
+                    if (Rml::Element* e = doc->GetElementById("court-step-" + std::to_string(next))) {
+                        e->Focus();
+                    }
+                }
+                if (Rml::Element* root = ui->context()->GetRootElement()) {
+                    root->SetClass("kbd", true);
+                }
+            }
+            ev.StopPropagation();
+        }
+    }
+};
+
+CourtDialogs::CourtDialogs(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+
+CourtDialogs::~CourtDialogs() {
+    if (impl_ != nullptr && impl_->ui != nullptr) {
+        Rml::Context* ctx = impl_->ui->context();
+        if (Rml::ElementDocument* doc = impl_->find_document()) {
+            doc->RemoveEventListener(Rml::EventId::Keydown, &impl_->key_listener, true);
+            doc->Close();
+        }
+        ctx->Update();  // lets the context drop the closed document before the model goes
+        ctx->RemoveDataModel(kModelName);
+    }
+}
+
+core::Result<std::unique_ptr<CourtDialogs>> CourtDialogs::create(engine::UiContext& ui,
+                                                                 const std::filesystem::path& document,
+                                                                 const loc::Localizer& loc) {
+    using R = core::Result<std::unique_ptr<CourtDialogs>>;
+    auto impl = std::make_unique<Impl>();
+    impl->ui = &ui;
+    impl->loc = &loc;
+
+    Rml::DataModelConstructor ctor = ui.context()->CreateDataModel(kModelName);
+    if (!ctor) {
+        return R::err(core::Error{95, "cannot create the court dialogs data model"});
+    }
+    if (auto texts = ctor.RegisterStruct<Texts>()) {
+        texts.RegisterMember("gift_title", &Texts::gift_title);
+        texts.RegisterMember("gift_subtitle", &Texts::gift_subtitle);
+        texts.RegisterMember("amount", &Texts::amount);
+        texts.RegisterMember("favor", &Texts::favor);
+        texts.RegisterMember("treasury", &Texts::treasury);
+        texts.RegisterMember("send", &Texts::send);
+        texts.RegisterMember("sent_title", &Texts::sent_title);
+        texts.RegisterMember("sent_text", &Texts::sent_text);
+        texts.RegisterMember("to_court", &Texts::to_court);
+        texts.RegisterMember("pet_title", &Texts::pet_title);
+        texts.RegisterMember("pet_rate", &Texts::pet_rate);
+        texts.RegisterMember("pet_value", &Texts::pet_value);
+        texts.RegisterMember("pet_rest", &Texts::pet_rest);
+        texts.RegisterMember("pet_note", &Texts::pet_note);
+    }
+    if (auto row = ctor.RegisterStruct<StepRow>()) {
+        row.RegisterMember("index", &StepRow::index);
+        row.RegisterMember("label", &StepRow::label);
+        row.RegisterMember("left", &StepRow::left);
+    }
+    ctor.RegisterArray<std::vector<StepRow>>();
+
+    Impl* m = impl.get();
+    ctor.Bind("t", &m->t);
+    ctor.Bind("rows", &m->rows);
+    ctor.Bind("shown", &m->shown);
+    ctor.Bind("pet_sel", &m->pet_sel);
+    ctor.Bind("can_send", &m->can_send);
+    ctor.Bind("at_min", &m->at_min);
+    ctor.Bind("at_max", &m->at_max);
+    m->handle = ctor.GetModelHandle();
+
+    ctor.BindEventCallback("step", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty()) {
+            m->step_gift(args[0].Get<int>());
+        }
+    });
+    ctor.BindEventCallback(
+        "send", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { m->send_gift(); });
+    ctor.BindEventCallback("pick", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty()) {
+            m->choose_petition(static_cast<std::size_t>(std::max(0, args[0].Get<int>())));
+        }
+    });
+    ctor.BindEventCallback(
+        "close", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { m->close_by_player(); });
+    m->refresh_gift();
+    m->refresh_sent();
+    m->refresh_petition();
+
+    Rml::ElementDocument* loaded = ui.load_document(document);
+    if (loaded == nullptr) {
+        ui.context()->RemoveDataModel(kModelName);
+        m->ui = nullptr;
+        return R::err(core::Error{94, "cannot load the court dialogs document " + document.generic_string()});
+    }
+    m->source_url = loaded->GetSourceURL();
+    m->key_listener.owner = m;
+    loaded->AddEventListener(Rml::EventId::Keydown, &m->key_listener, /*in_capture_phase=*/true);
+    loaded->Hide();
+    return R::ok(std::unique_ptr<CourtDialogs>(new CourtDialogs(std::move(impl))));
+}
+
+void CourtDialogs::show_gift(const GiftSnapshot& snapshot) {
+    impl_->gift = snapshot;
+    if (impl_->gift.selected >= impl_->gift.steps.size()) {
+        impl_->gift.selected = 0;
+    }
+    impl_->refresh_gift();
+    impl_->set_mode(Mode::Gift);
+}
+
+void CourtDialogs::show_gift_sent() {
+    impl_->refresh_sent();
+    impl_->set_mode(Mode::GiftSent);
+}
+
+void CourtDialogs::show_petition(const PetitionSnapshot& snapshot) {
+    impl_->petition = snapshot;
+    if (impl_->petition.selected >= impl_->petition.steps.size()) {
+        impl_->petition.selected = 0;
+    }
+    impl_->refresh_petition();
+    impl_->set_mode(Mode::Petition);
+}
+
+void CourtDialogs::close() {
+    impl_->set_mode(Mode::None);
+}
+
+CourtDialogs::Mode CourtDialogs::mode() const {
+    return impl_->mode;
+}
+
+bool CourtDialogs::visible() const {
+    return impl_->mode != Mode::None;
+}
+
+void CourtDialogs::set_gift_handler(std::function<void(std::int64_t)> handler) {
+    impl_->on_gift = std::move(handler);
+}
+
+void CourtDialogs::set_petition_handler(std::function<void(std::int32_t)> handler) {
+    impl_->on_petition = std::move(handler);
+}
+
+void CourtDialogs::set_closed_handler(std::function<void()> handler) {
+    impl_->on_closed = std::move(handler);
+}
+
+void CourtDialogs::step_gift(int delta) {
+    impl_->step_gift(delta);
+}
+
+std::size_t CourtDialogs::gift_selected() const {
+    return impl_->gift.selected;
+}
+
+bool CourtDialogs::send_gift() {
+    return impl_->send_gift();
+}
+
+bool CourtDialogs::choose_petition(std::size_t index) {
+    return impl_->choose_petition(index);
+}
+
+std::size_t CourtDialogs::petition_selected() const {
+    return impl_->petition.selected;
+}
+
+void CourtDialogs::relocalize() {
+    impl_->refresh_gift();
+    impl_->refresh_sent();
+    impl_->refresh_petition();
+}
+
+Rml::ElementDocument* CourtDialogs::document() const {
+    return impl_->find_document();
+}
+
+}  // namespace pat::ui
