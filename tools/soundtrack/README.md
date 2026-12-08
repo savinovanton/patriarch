@@ -12,7 +12,7 @@
 
 ## Вторая пьеса: «Вес короны» / The Weight of the Crown
 
-Тизерная тема на 55–60 секунд в соль миноре (16 тактов 4/4, около 58 с с хвостом). Выбор пьесы: `--piece weight-of-the-crown` перед командой; без флага остаётся «Перед советом». Партитура — `score_weight_of_the_crown.py`, MIDI — `weight-of-the-crown.mid`, выход — `weight-of-the-crown.wav`. Состав и карта тактов — в [audio-assets.md](../../docs/dev/audio-assets.md).
+Тизерная тема на 55–60 секунд в соль миноре (16 тактов 4/4, около 58 с с хвостом). Выбор пьесы: `--piece weight-of-the-crown` перед командой; без флага остаётся «Перед советом». Партитура — `score_weight_of_the_crown.py`, MIDI — `weight-of-the-crown.mid`, выход — `weight-of-the-crown.wav`. Второй проход (живее: свёртка с реальной церковью, фразировка, тремоло) — `--variant live`, файлы `-v2`. Состав и карта тактов — в [audio-assets.md](../../docs/dev/audio-assets.md).
 
 ```powershell
 python tools/soundtrack/soundtrack.py --piece weight-of-the-crown midi

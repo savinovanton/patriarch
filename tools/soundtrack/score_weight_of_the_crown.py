@@ -7,6 +7,7 @@ G minor, 4/4, 16 bars, about 56 seconds of music plus a short room tail.
 
 import random
 from bisect import bisect_right
+from math import sin
 
 import score
 from score import BEATS_PER_BAR, Note, Part, pitch
@@ -120,21 +121,81 @@ def parse_voice(text, bar):
         raise ValueError(f"Voice exceeds bar {bar + 1}: {text}")
 
 
-def perform(seed=1703):
+# Bars (zero-based) where the strings swell into the climax and the second violins
+# switch to tremolo in the live performance.
+SWELL_BARS = range(9, 13)
+
+
+def string_voices():
+    """Flat note lists (bar, beat, name, length) of the four bowed voices."""
+    voices = {part: [] for part in (SOLO_CELLO, VIOLIN_I, VIOLIN_II, BASS)}
+    for bar, (_, bass, cello, violin_one, violin_two, _, _) in enumerate(ROWS):
+        for part, text in ((SOLO_CELLO, cello), (VIOLIN_I, violin_one),
+                           (VIOLIN_II, violin_two), (BASS, bass)):
+            for beat, name, length, _ in parse_voice(text, bar):
+                voices[part].append((bar, beat, name, length))
+    return voices
+
+
+def live_shape(voice, index, last_bar):
+    """Expression curve, curve peak and gate for one bowed note of the live version."""
+    bar, beat, name, length = voice[index]
+    following = voice[index + 1] if index + 1 < len(voice) else None
+    joined = following is not None and abs(
+        (following[0] * BEATS_PER_BAR + following[1]) - (bar * BEATS_PER_BAR + beat + length)) < 0.01
+    if bar == last_bar:
+        return (96, 84, 38), 0.2, 0.985  # the last chord only decays
+    if length <= 0.55:
+        return (91, 108, 91), 0.4, 0.91
+    if joined and following[2] == name:
+        gate = (length - 0.08) / length  # a repeated pitch needs a gap larger than the timing jitter
+    else:
+        gate = 1.04 if joined else 0.985  # legato overlap into the next note
+    if bar in SWELL_BARS and length >= 2:
+        return (56, 107, 104), 0.88, gate  # crescendo inside the note
+    if length >= 3:
+        return (66, 107, 60), 0.45, gate
+    if joined and pitch(following[2]) > pitch(name):
+        return (72, 107, 96), 0.72, gate  # rising: lean towards the next note
+    if joined and pitch(following[2]) < pitch(name):
+        return (96, 107, 62), 0.30, gate  # falling: lean on the first beat
+    return (84, 107, 44), 0.35, gate  # phrase end: let it relax
+
+
+def perform(seed=1703, live=False):
     generator = random.Random(seed)
     notes = []
+    counts = [0] * len(PARTS)
 
-    def add(part, name, bar, beat, length, velocity, articulation, expression):
+    def add(part, name, bar, beat, length, velocity, articulation, expression, peak=0.4):
         part_spec = PARTS[part]
         key = pitch(name)
         if not part_spec.low <= key <= part_spec.high:
             raise ValueError(f"{name} outside {part_spec.name} range in bar {bar + 1}")
+        if live:
+            # Fixed-seed humanising: a few milliseconds of timing, velocity spread,
+            # per-note detune (section spread), alternating round-robin takes and a
+            # slower fade-in for quiet notes.
+            solo = part == SOLO_CELLO
+            drift = 0.02 * sin(0.9 * bar + 0.35 * beat) if solo else 0.0
+            start = max(0.0, bar * BEATS_PER_BAR + beat + TIMING_OFFSET[part] + drift
+                        + generator.uniform(-0.03 if solo else -0.012, 0.03 if solo else 0.012))
+            attack = max(1, min(127, round(velocity + generator.uniform(-4, 4))))
+            spread = 4.0 if part in (VIOLIN_I, VIOLIN_II) else 2.0
+            detune = round(generator.uniform(-spread, spread), 2)
+            softness = 0.75 + max(0.0, 90 - attack) / 90 * 0.9
+            notes.append(Note(part, key, start, length, attack, expression, articulation,
+                              peak, detune, counts[part] % 2, round(softness, 3)))
+            counts[part] += 1
+            return
         spread = 0.016 if part == SOLO_CELLO else 0.006
         start = max(0.0, bar * BEATS_PER_BAR + beat + TIMING_OFFSET[part]
                     + generator.uniform(-spread, spread))
         attack = max(1, min(127, round(velocity + generator.uniform(-2, 2))))
         notes.append(Note(part, key, start, length, attack, expression, articulation))
 
+    voices = string_voices() if live else {}
+    position = dict.fromkeys(voices, 0)
     for bar, (_, bass, cello, violin_one, violin_two, timpani, ostinato) in enumerate(ROWS):
         for part, text in ((SOLO_CELLO, cello), (VIOLIN_I, violin_one),
                            (VIOLIN_II, violin_two), (BASS, bass)):
@@ -143,6 +204,14 @@ def perform(seed=1703):
                 if beat == 0 and length >= 1.5:
                     level += 3
                 short = length <= 0.55
+                if live:
+                    expression, peak, gate = live_shape(voices[part], position[part], len(ROWS) - 1)
+                    position[part] += 1
+                    articulation = "short" if short else "bowed"
+                    if part == VIOLIN_II and bar in SWELL_BARS and length >= 2:
+                        articulation = "tremolo"
+                    add(part, name, bar, beat, length * gate, level, articulation, expression, peak)
+                    continue
                 if bar == len(ROWS) - 1:
                     expression = (96, 84, 38)  # the last chord only decays
                 elif length >= 3:

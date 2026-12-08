@@ -54,6 +54,11 @@ class Note:
     velocity: int
     expression: tuple[int, int, int]
     articulation: str
+    # Optional performance details; the defaults reproduce the original rendering.
+    peak: float = 0.4  # where the expression curve peaks, as a fraction of the note
+    detune: float = 0.0  # cents, for ensemble spread
+    layer: int = 0  # round-robin pick among equally near recordings
+    attack: float = 1.0  # multiplier for the fade-in
 
 
 def pitch(value):
