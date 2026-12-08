@@ -1,0 +1,103 @@
+format_version = 1
+
+event "life.accession_ceremony" {
+    scope = dynasty
+    type = family
+    category = family
+    review = reviewed
+    on = on_succession
+
+    trigger {
+        exists = scope:predecessor
+        scope.successor = { is_head_of_dynasty = yes }
+    }
+
+    option "public" {
+        ai_chance = 45
+        effect {
+            pay = 8
+            change_prestige = 3
+        }
+    }
+
+    option "family" {
+        ai_chance = 55
+        default = yes
+        effect = { change_unity = 2 }
+    }
+
+    # The commemoration is a follow-up to a settled ceremony, not a second
+    # window on the day of succession. The target is this dynasty, never the dead.
+    after {
+        if = {
+            limit = { scope.predecessor = { is_alive = no } }
+            trigger_event = { id = life.remember_former_head  days = 30 }
+        }
+    }
+}
+
+event "life.remember_former_head" {
+    scope = dynasty
+    type = family
+    category = family
+    review = reviewed
+    chain_scopes = { predecessor = character }
+
+    trigger {
+        exists = scope:predecessor
+        scope.predecessor = { is_alive = no }
+    }
+
+    option "service" {
+        ai_chance = 45
+        effect {
+            pay = 4
+            change_unity = 2
+        }
+    }
+
+    option "chronicle" {
+        ai_chance = 55
+        default = yes
+        effect {
+            record_chronicle = { key = chronicle.life_former_head_remembered  a = scope:predecessor }
+        }
+    }
+}
+
+event "life.regency_schooling" {
+    scope = dynasty
+    type = family
+    category = family
+    review = reviewed
+    on = on_regency_started
+    cooldown = { years = 1 }
+
+    trigger {
+        scope.regent = { is_alive = yes }
+        scope.ward = {
+            is_head_of_dynasty = yes
+            age < 16
+        }
+    }
+
+    option "lessons" {
+        ai_chance = 55
+        trigger {
+            scope.ward = {
+                is_head_of_dynasty = yes
+                age < 16
+            }
+        }
+        effect {
+            pay = 5
+            scope.ward = { change_skill = { skill = learning  delta = 1 } }
+        }
+    }
+
+    option "reserve" {
+        ai_chance = 45
+        default = yes
+        effect = { change_unity = 1 }
+    }
+}
