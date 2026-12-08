@@ -1,5 +1,5 @@
 format_version = 1
-# Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "Ревью · Войско, фронт и донесения (#646)" (snapshot 2026-12-07).
+# Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "Ревью · Войско, фронт и донесения (#646)" (snapshot 2026-12-08).
 # Army: list, regiment inspector, musters, militia, map layers (#646).
 # Each board lists its visible layers depth-first (hidden layers and icon internals are skipped).
 # Keys: n layer name, t type, x y offset from the board's top-left in px at the 1920x1080 reference, w h size,
@@ -174,6 +174,9 @@ board "Список армий" {
     { n = "svg-g" t = group x = 1451.5 y = 593.25 w = 15.18 h = 13.5 s = [{ c = "#d2b77d" w = 1.5 }] paths = 2 }
     { n = "svg-path" t = path x = 1452.25 y = 655.25 w = 14.25 h = 14.25 s = [{ c = "#d2b77d" w = 1.5 cap = round }] }
     { n = "Игровой экран · 03" t = rectangle x = 132 y = 852 w = 1272 h = 1 }
+    { n = "Button / Приказы · история · командир" t = board x = 1430 y = 740 w = 440 h = 48 f = ["#f7efdf"] r = 2 }
+    { n = "Surface" t = rectangle x = 1430 y = 740 w = 440 h = 48 f = ["#f7efdf"] s = [{ c = "#bdaf92" w = 1 a = inner }] r = 2 }
+    { t = text x = 1444 y = 752 w = 412 h = 21 f = ["#242e29"] txt = "Приказы · история · командир" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.3 grow = "auto-height" }
   ]
 }
 

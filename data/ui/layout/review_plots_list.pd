@@ -1,5 +1,5 @@
 format_version = 1
-# Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "Ревью · Заговоры (#584)" (snapshot 2026-12-07).
+# Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "Ревью · Заговоры (#584)" (snapshot 2026-12-08).
 # Plots list (#584).
 # Each board lists its visible layers depth-first (hidden layers and icon internals are skipped).
 # Keys: n layer name, t type, x y offset from the board's top-left in px at the 1920x1080 reference, w h size,
@@ -68,10 +68,13 @@ board "Заговор · Создание" {
     { n = "Значение · Претендент" t = text x = 1131.6 y = 507 w = 218.4 h = 28 f = ["#242e29"] txt = "Иван Голицын" ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 va = center }
     { n = "Разделитель пояснения" t = rectangle x = 930 y = 559 w = 422 h = 1 f = ["#c3b695"] }
     { n = "Пояснение" t = text x = 930 y = 577 w = 422 h = 60 f = ["#626658"] txt = "Организатор станет первым участником.\nВзносы вносятся после создания." ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 va = center }
-    { n = "Причина недоступности" t = text x = 164 y = 691 w = 1140 h = 28 f = ["#8d4235"] txt = "Фёдора выбрать нельзя: претендент должен быть взрослым." ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 va = center }
+    { n = "Причина недоступности" t = text x = 164 y = 748 w = 1140 h = 28 f = ["#8d4235"] txt = "Фёдора выбрать нельзя: претендент должен быть взрослым." ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 va = center }
     { n = "Кнопка · К подтверждению" t = board x = 1132 y = 788 w = 240 h = 44 clip = 0 }
     { n = "Основа" t = rectangle x = 1132 y = 788 w = 240 h = 44 f = ["#365847"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
     { n = "Подпись" t = text x = 1144 y = 796 w = 216 h = 28 f = ["#f3ead6"] txt = "К подтверждению" ff = "PT Sans Caption" fs = 14 fw = 700 lh = 1.25 ta = center va = center }
+    { n = "Риск раскрытия" t = board x = 164 y = 675 w = 1208 h = 73 f = ["#f0d8b7"] }
+    { t = text x = 183 y = 683 w = 310 h = 24 f = ["#8d4235"] txt = "Риск раскрытия" ff = "PT Serif" fs = 19 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 183 y = 713 w = 1164 h = 22 f = ["#242e29"] txt = "Подозрение государя, число участников и время повышают риск раскрытия." ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 grow = "auto-height" }
     { n = "HUD · Ресурсы и время" t = board x = 0 y = 0 w = 1920 h = 96 clip = 0 }
     { n = "Основа" t = rectangle x = 0 y = 0 w = 1920 h = 96 f = ["#1b2523"] }
     { n = "Латунная линия" t = rectangle x = 0 y = 94 w = 1920 h = 2 f = ["#d2b77d"] }

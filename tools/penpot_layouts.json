@@ -17,11 +17,6 @@
       "boards": ["28", "29"]
     },
     {
-      "file": "court.pd",
-      "description": "Court (30-32) and the candidates for a position (75, 76).",
-      "boards": ["30", "31", "32", "75", "76"]
-    },
-    {
       "file": "throne.pd",
       "description": "Throne screens: claim and support (33-35, 79).",
       "boards": ["33", "34", "35", "79"]

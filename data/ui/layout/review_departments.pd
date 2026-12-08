@@ -1,5 +1,5 @@
 format_version = 1
-# Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "Ревью · Ведомства (#520)" (snapshot 2026-12-07).
+# Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "Ревью · Ведомства (#520)" (snapshot 2026-12-08).
 # Departments: summary, portfolio, course and order confirmations, petition support (#520).
 # Each board lists its visible layers depth-first (hidden layers and icon internals are skipped).
 # Keys: n layer name, t type, x y offset from the board's top-left in px at the 1920x1080 reference, w h size,
@@ -90,6 +90,8 @@ board "Ведомства · Сводка" {
     { n = "Фон" t = rectangle x = 1086 y = 125 w = 198 h = 44 f = ["#365847"] }
     { n = "Иконка · scroll" t = group x = 1098 y = 139 w = 16 h = 16 s = [{ c = "#bac1b1" w = 1.5 cap = round }] paths = 1 }
     { n = "Подпись" t = text x = 1120 y = 134 w = 156 h = 24 f = ["#f3ead6"] txt = "Челобитная" ff = "PT Sans Caption" fs = 14 fw = 700 lh = 1.2 }
+    { n = "?  Давление" t = board x = 989 y = 110 w = 220 h = 38 f = ["#f7efdf"] }
+    { t = text x = 1003 y = 117 w = 192 h = 20 f = ["#242e29"] txt = "?  Давление" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
   ]
 }
 
@@ -785,5 +787,130 @@ board "Челобитная · Подана 14" {
     { n = "Фон" t = rectangle x = 24 y = 192 w = 522 h = 44 f = ["#365847"] }
     { n = "Иконка · chevron" t = group x = 36 y = 206 w = 16 h = 16 s = [{ c = "#365847" w = 1.5 cap = round }] paths = 1 }
     { n = "Подпись" t = text x = 58 y = 201 w = 480 h = 24 f = ["#f3ead6"] txt = "К ведомствам" ff = "PT Sans Caption" fs = 14 fw = 700 lh = 1.2 }
+  ]
+}
+
+board "Ведомства / Воспитатель царевича" {
+  w = 1920 h = 1080
+  el = [
+    { n = "Ведомства / Воспитатель царевича" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#25312d"] }
+    { n = "Пергамент" t = rectangle x = 112 y = 116 w = 1696 h = 848 f = ["#eee5d2"] }
+    { n = "ДВОР / ВЕДОМСТВА" t = text x = 154 y = 150 w = 700 h = 22 f = ["#365847"] txt = "ДВОР  /  ВЕДОМСТВА" ff = "PT Sans Caption" fs = 17 fw = 700 lh = 1.25 grow = "auto-height" }
+    { t = text x = 153 y = 189 w = 1475 h = 63 f = ["#242e29"] txt = "Воспитатель царевича" ff = "PT Serif" fs = 50 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 154 y = 275 w = 1612 h = 1 f = ["#bdaf92"] }
+    { n = "НАСЛЕДНИК" t = rectangle x = 154 y = 301 w = 530 h = 546 f = ["#1b2523"] }
+    { t = text x = 181 y = 338 w = 465 h = 20 f = ["#d2b77d"] txt = "НАСЛЕДНИК" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { t = text x = 179 y = 380 w = 472 h = 45 f = ["#f3ead6"] txt = "Алексей Романов" ff = "PT Serif" fs = 36 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 181 y = 463 w = 462 h = 25 f = ["#bac1b1"] txt = "Воспитатель · Иван Голицын" ff = "PT Sans Caption" fs = 20 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 181 y = 552 w = 380 h = 25 f = ["#f3ead6"] txt = "Образование" ff = "PT Sans Caption" fs = 20 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Шкала образования" t = rectangle x = 181 y = 599 w = 443 h = 8 f = ["#25312d"] }
+    { n = "Образование · 56 / 100" t = rectangle x = 181 y = 599 w = 248 h = 8 f = ["#d2b77d"] }
+    { t = text x = 181 y = 624 w = 410 h = 30 f = ["#f3ead6"] txt = "56 / 100" ff = "PT Serif" fs = 24 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 181 y = 715 w = 458 h = 28 f = ["#f3ead6"] txt = "Мнение о главе рода   +12" ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 746 y = 323 w = 973 h = 44 f = ["#242e29"] txt = "Курс «Учёное»" ff = "PT Serif" fs = 35 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 746 y = 391 w = 968 h = 28 f = ["#242e29"] txt = "Темп образования +25%; мнение царевича к знати −0,2 / мес." ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 746 y = 474 w = 1016 h = 1 f = ["#bdaf92"] }
+    { t = text x = 746 y = 510 w = 972 h = 40 f = ["#242e29"] txt = "Приказы" ff = "PT Serif" fs = 32 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Усиленные занятия · 300 ₽ · 180 дней" t = board x = 746 y = 583 w = 986 h = 68 f = ["#f7efdf"] }
+    { t = text x = 760 y = 605 w = 958 h = 20 f = ["#242e29"] txt = "Усиленные занятия · 300 ₽ · 180 дней" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Сблизить с родом · 400 ₽ · 360 дней" t = board x = 746 y = 699 w = 986 h = 68 f = ["#f7efdf"] }
+    { t = text x = 760 y = 721 w = 958 h = 20 f = ["#242e29"] txt = "Сблизить с родом · 400 ₽ · 360 дней" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { t = text x = 112 y = 27 w = 246 h = 35 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 1460 y = 29 w = 346 h = 33 f = ["#f3ead6"] txt = "1 марта 1703" ff = "PT Serif" fs = 26 fw = 400 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Ведомства / Губернатор" {
+  w = 1920 h = 1080
+  el = [
+    { n = "Ведомства / Губернатор" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#25312d"] }
+    { n = "Пергамент" t = rectangle x = 112 y = 116 w = 1696 h = 848 f = ["#eee5d2"] }
+    { n = "ДВОР / ВЕДОМСТВА" t = text x = 154 y = 150 w = 700 h = 22 f = ["#365847"] txt = "ДВОР  /  ВЕДОМСТВА" ff = "PT Sans Caption" fs = 17 fw = 700 lh = 1.25 grow = "auto-height" }
+    { t = text x = 153 y = 189 w = 1475 h = 63 f = ["#242e29"] txt = "Губернатор" ff = "PT Serif" fs = 50 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 154 y = 275 w = 1612 h = 1 f = ["#bdaf92"] }
+    { n = "ПРОВИНЦИЯ" t = rectangle x = 154 y = 301 w = 530 h = 546 f = ["#1b2523"] }
+    { t = text x = 181 y = 338 w = 465 h = 20 f = ["#d2b77d"] txt = "ПРОВИНЦИЯ" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { t = text x = 179 y = 380 w = 472 h = 45 f = ["#f3ead6"] txt = "Московская провинция" ff = "PT Serif" fs = 36 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 181 y = 463 w = 462 h = 25 f = ["#bac1b1"] txt = "Держатель · Иван Голицын" ff = "PT Sans Caption" fs = 20 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 182 y = 551 w = 276 h = 24 f = ["#bac1b1"] txt = "Контроль" ff = "PT Sans Caption" fs = 19 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 474 y = 546 w = 180 h = 32 f = ["#f3ead6"] txt = "62 / 100" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 182 y = 623 w = 276 h = 24 f = ["#bac1b1"] txt = "Смута" ff = "PT Sans Caption" fs = 19 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 474 y = 618 w = 180 h = 32 f = ["#f3ead6"] txt = "24 / 100" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 182 y = 695 w = 276 h = 24 f = ["#bac1b1"] txt = "Коррупция" ff = "PT Sans Caption" fs = 19 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 474 y = 690 w = 180 h = 32 f = ["#f3ead6"] txt = "8%" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 746 y = 323 w = 973 h = 44 f = ["#242e29"] txt = "Курс «Сбор податей»" ff = "PT Serif" fs = 35 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 746 y = 391 w = 968 h = 28 f = ["#242e29"] txt = "Налоговый уровень +1 · Контроль −2 · Милость +0,5 / мес." ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 746 y = 474 w = 1016 h = 1 f = ["#bdaf92"] }
+    { t = text x = 746 y = 510 w = 972 h = 40 f = ["#242e29"] txt = "Приказы по провинции" ff = "PT Serif" fs = 32 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Проверить сборщиков · 400 ₽ · 270 дней" t = board x = 746 y = 583 w = 986 h = 68 f = ["#f7efdf"] }
+    { t = text x = 760 y = 605 w = 958 h = 20 f = ["#242e29"] txt = "Проверить сборщиков · 400 ₽ · 270 дней" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Усмирить смуту · Доступно при смуте от 40" t = board x = 746 y = 699 w = 986 h = 68 f = ["#f0d8b7"] }
+    { t = text x = 760 y = 721 w = 958 h = 20 f = ["#242e29"] txt = "Усмирить смуту · Доступно при смуте от 40" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { t = text x = 112 y = 27 w = 246 h = 35 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 1460 y = 29 w = 346 h = 33 f = ["#f3ead6"] txt = "20 декабря 1708" ff = "PT Serif" fs = 26 fw = 400 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Ведомства / Враждебный преемник" {
+  w = 1920 h = 1080
+  el = [
+    { n = "Ведомства / Враждебный преемник" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#25312d"] }
+    { n = "Пергамент" t = rectangle x = 112 y = 116 w = 1696 h = 848 f = ["#eee5d2"] }
+    { n = "ДВОР / ВЕДОМСТВА" t = text x = 154 y = 150 w = 700 h = 22 f = ["#365847"] txt = "ДВОР  /  ВЕДОМСТВА" ff = "PT Sans Caption" fs = 17 fw = 700 lh = 1.25 grow = "auto-height" }
+    { t = text x = 153 y = 189 w = 1475 h = 63 f = ["#242e29"] txt = "Враждебный преемник" ff = "PT Serif" fs = 50 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 154 y = 275 w = 1612 h = 1 f = ["#bdaf92"] }
+    { n = "ЧУЖОЕ ВЕДОМСТВО" t = rectangle x = 154 y = 301 w = 530 h = 546 f = ["#1b2523"] }
+    { t = text x = 181 y = 338 w = 465 h = 20 f = ["#d2b77d"] txt = "ЧУЖОЕ ВЕДОМСТВО" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { t = text x = 179 y = 380 w = 472 h = 45 f = ["#f3ead6"] txt = "Воспитатель царевича" ff = "PT Serif" fs = 36 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 181 y = 463 w = 462 h = 25 f = ["#bac1b1"] txt = "Держатель · Фёдор Долгоруков" ff = "PT Sans Caption" fs = 20 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 182 y = 554 w = 436 h = 83 f = ["#f3ead6"] txt = "Род Долгоруковых управляет портфелем. Курсы и приказы доступны для чтения." ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 746 y = 323 w = 973 h = 44 f = ["#242e29"] txt = "Действие «Настроить против»" ff = "PT Serif" fs = 35 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 746 y = 391 w = 968 h = 28 f = ["#8d4235"] txt = "Цель · Голицыны. После исполнения мнение царевича к главе рода −10." ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 746 y = 474 w = 1016 h = 1 f = ["#bdaf92"] }
+    { t = text x = 746 y = 510 w = 972 h = 40 f = ["#242e29"] txt = "Ответ рода" ff = "PT Serif" fs = 32 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Челобитная · Нет вакансии" t = board x = 746 y = 588 w = 500 h = 56 f = ["#f0d8b7"] }
+    { t = text x = 760 y = 604 w = 472 h = 20 f = ["#8d4235"] txt = "Челобитная · Нет вакансии" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { t = text x = 746 y = 664 w = 945 h = 24 f = ["#57594c"] txt = "Выдвижение откроется после освобождения места." ff = "PT Sans Caption" fs = 19 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Подарок государю" t = board x = 746 y = 735 w = 409 h = 56 f = ["#365847"] }
+    { t = text x = 760 y = 751 w = 381 h = 20 f = ["#f3ead6"] txt = "Подарок государю" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { t = text x = 112 y = 27 w = 246 h = 35 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 1460 y = 29 w = 346 h = 33 f = ["#f3ead6"] txt = "1 марта 1703" ff = "PT Serif" fs = 26 fw = 400 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Ведомства / Давление · подсказка" {
+  w = 540 h = 392
+  el = [
+    { n = "Ведомства / Давление · подсказка" t = board x = 0 y = 0 w = 540 h = 392 f = ["#1b2523"] }
+    { t = text x = 23 y = 18 w = 492 h = 37 f = ["#f3ead6"] txt = "Давление рода" ff = "PT Serif" fs = 29 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 23 y = 63 w = 492 h = 24 f = ["#d2b77d"] txt = "30 · Присматриваются" ff = "PT Sans Caption" fs = 19 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 21 y = 111 w = 497 h = 1 f = ["#bdaf92"] }
+    { t = text x = 23 y = 120 w = 337 h = 19 f = ["#f3ead6"] txt = "Должности с учётом числа ведомств" ff = "PT Sans Caption" fs = 15 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 371 y = 120 w = 145 h = 19 f = ["#d2b77d"] txt = "+26" ff = "PT Sans Caption" fs = 15 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 21 y = 153 w = 497 h = 1 f = ["#bdaf92"] }
+    { t = text x = 23 y = 162 w = 337 h = 19 f = ["#f3ead6"] txt = "Шум курсов" ff = "PT Sans Caption" fs = 15 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 371 y = 162 w = 145 h = 19 f = ["#d2b77d"] txt = "+4" ff = "PT Sans Caption" fs = 15 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 21 y = 195 w = 497 h = 1 f = ["#bdaf92"] }
+    { t = text x = 23 y = 204 w = 337 h = 19 f = ["#f3ead6"] txt = "Недавние приказы" ff = "PT Sans Caption" fs = 15 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 371 y = 204 w = 145 h = 19 f = ["#d2b77d"] txt = "+6" ff = "PT Sans Caption" fs = 15 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 21 y = 237 w = 497 h = 1 f = ["#bdaf92"] }
+    { t = text x = 23 y = 246 w = 337 h = 19 f = ["#f3ead6"] txt = "Смягчение милостью" ff = "PT Sans Caption" fs = 15 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 371 y = 246 w = 145 h = 19 f = ["#d2b77d"] txt = "−6" ff = "PT Sans Caption" fs = 15 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 21 y = 279 w = 497 h = 1 f = ["#bdaf92"] }
+    { t = text x = 23 y = 288 w = 337 h = 19 f = ["#f3ead6"] txt = "Подозрение государя" ff = "PT Sans Caption" fs = 15 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 371 y = 288 w = 145 h = 19 f = ["#d2b77d"] txt = "+0,6 / мес." ff = "PT Sans Caption" fs = 15 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 21 y = 321 w = 497 h = 1 f = ["#bdaf92"] }
+    { t = text x = 23 y = 330 w = 337 h = 19 f = ["#f3ead6"] txt = "Зависть · мнение глав родов" ff = "PT Sans Caption" fs = 15 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 371 y = 330 w = 145 h = 19 f = ["#d2b77d"] txt = "до −1,5 / мес." ff = "PT Sans Caption" fs = 15 fw = 700 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Ведомства / Потеря должности и откат" {
+  w = 630 h = 135
+  el = [
+    { n = "Ведомства / Потеря должности и откат" t = board x = 0 y = 0 w = 630 h = 135 f = ["#1b2523"] }
+    { t = text x = 23 y = 16 w = 576 h = 34 f = ["#d2b77d"] txt = "Ведомство потеряно" ff = "PT Serif" fs = 27 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 23 y = 60 w = 576 h = 22 f = ["#f3ead6"] txt = "Казначейство · Прежний курс действует ещё 6 мес." ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 23 y = 93 w = 576 h = 20 f = ["#bac1b1"] txt = "Затем курс поэтапно возвращается к умолчанию." ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
   ]
 }

@@ -1,5 +1,5 @@
 format_version = 1
-# Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "Ревью · Верхняя панель (#579)" (snapshot 2026-12-07).
+# Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "Ревью · Верхняя панель (#579)" (snapshot 2026-12-08).
 # Top bar and the Influence readout (#579).
 # Each board lists its visible layers depth-first (hidden layers and icon internals are skipped).
 # Keys: n layer name, t type, x y offset from the board's top-left in px at the 1920x1080 reference, w h size,
@@ -40,10 +40,10 @@ board "HUD · 1920 × 1080 · Влияние" {
     { n = "Значение" t = text x = 750.33 y = 30 w = 156.67 h = 34 f = ["#f3ead6"] txt = "64" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
     { n = "Пояснение" t = text x = 750.33 y = 64 w = 156.67 h = 18 f = ["#b5c9a0"] txt = "+4 / мес." ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
     { n = "Благочестие" t = board x = 920 y = 7 w = 206.67 h = 80 clip = 0 }
-    { n = "Иконка · church" t = group x = 929 y = 15 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 cap = round }] op = 0.65 paths = 1 }
-    { n = "Подпись" t = text x = 961 y = 12 w = 156.67 h = 18 f = ["#bac1b1"] txt = "Благочестие" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
-    { n = "Значение" t = text x = 961 y = 30 w = 156.67 h = 34 f = ["#bac1b1"] txt = "—" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
-    { n = "Пояснение" t = text x = 961 y = 64 w = 156.67 h = 18 f = ["#bac1b1"] txt = "благосклонность" ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
+    { n = "Иконка · church" t = group x = 929 y = 15 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 cap = round }] op = 0.58 paths = 1 }
+    { n = "Подпись" t = text x = 961 y = 12 w = 156.67 h = 18 f = ["#929b90"] txt = "Благочестие" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
+    { n = "Значение" t = text x = 961 y = 30 w = 156.67 h = 34 f = ["#929b90"] txt = "—" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
+    { n = "Пояснение" t = text x = 961 y = 64 w = 156.67 h = 18 f = ["#929b90"] txt = "Появится с Церковью" ff = "PT Sans Caption" fs = 11 fw = 400 lh = 1.25 va = center }
     { n = "Ополчение" t = board x = 1130.67 y = 7 w = 206.67 h = 80 clip = 0 }
     { n = "Иконка · sword" t = group x = 1139.67 y = 15 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 cap = round }] paths = 1 }
     { n = "Подпись" t = text x = 1171.67 y = 12 w = 156.67 h = 18 f = ["#bac1b1"] txt = "Ополчение" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
@@ -65,6 +65,8 @@ board "HUD · 1920 × 1080 · Влияние" {
     { n = "Скорость 3" t = rectangle x = 1870 y = 35 w = 6 h = 22 f = ["#34423b"] }
     { n = "Скорость 4" t = rectangle x = 1880 y = 35 w = 6 h = 22 f = ["#34423b"] }
     { n = "Скорость 5" t = rectangle x = 1890 y = 35 w = 6 h = 22 f = ["#34423b"] }
+    { n = "НА ПАУЗЕ" t = board x = 1576 y = 69 w = 144 h = 22 f = ["#25312d"] }
+    { t = text x = 1590 y = 73 w = 116 h = 14 f = ["#d2b77d"] txt = "НА ПАУЗЕ" ff = "PT Sans Caption" fs = 11 fw = 700 lh = 1.25 grow = "auto-height" }
     { n = "Подсказка · Влияние" t = board x = 709.33 y = 102 w = 366 h = 456 clip = 0 }
     { n = "Фон подсказки" t = rectangle x = 709.33 y = 102 w = 366 h = 456 f = ["#25312d"] s = [{ c = "#d2b77d" w = 1 a = inner }] r = 2 }
     { n = "Заголовок" t = text x = 729.33 y = 120 w = 232 h = 34 f = ["#f3ead6"] txt = "Влияние" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 va = center }
@@ -98,7 +100,72 @@ board "HUD · 1920 × 1080 · Влияние" {
     { n = "Пункт · 11 февраля · Дар члену рода" t = text x = 729.33 y = 518 w = 251 h = 21 f = ["#bac1b1"] txt = "11 февраля · Дар члену рода" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
     { n = "Значение · 11 февраля · Дар члену рода" t = text x = 985.33 y = 518 w = 70 h = 21 f = ["#f3ead6"] txt = "−2,00" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 ta = right va = center }
     { n = "Пометка для ревью" t = board x = 1561 y = 1029 w = 343 h = 35 f = ["#1b2523"] clip = 0 }
-    { n = "Вариант шестого блока" t = text x = 1573 y = 1035 w = 319 h = 22 f = ["#bac1b1"] txt = "Шестой блок «Подозрение» предложен для ревью." ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
+  ]
+}
+
+board "HUD / Предупреждения · до трёх" {
+  w = 1920 h = 1080
+  el = [
+    { n = "HUD / Предупреждения · до трёх" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] }
+    { n = "Карта · Зимний пейзаж" t = rectangle x = 0 y = 96 w = 1920 h = 984 f = ["img:Patriarch v1 map"] }
+    { n = "Верхняя панель" t = board x = 0 y = 0 w = 1920 h = 96 f = ["#1b2523"] clip = 0 }
+    { n = "Латунная линия" t = rectangle x = 0 y = 94 w = 1920 h = 2 f = ["#d2b77d"] }
+    { n = "Род" t = board x = 24 y = 18 w = 252 h = 56 clip = 0 }
+    { n = "Иконка · shield" t = group x = 24 y = 22 w = 42 h = 48 s = [{ c = "#d2b77d" w = 1.5 cap = round }] paths = 2 }
+    { n = "Название игры" t = text x = 82 y = 18 w = 188 h = 38 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 va = center }
+    { n = "Название рода" t = text x = 82 y = 56 w = 188 h = 18 f = ["#d2b77d"] txt = "РОД ГОЛИЦЫНЫХ" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 ls = 1.5 va = center }
+    { n = "Разделитель" t = rectangle x = 275 y = 18 w = 1 h = 56 f = ["#6e7158"] }
+    { n = "Ресурсы рода" t = board x = 288 y = 7 w = 1260 h = 80 clip = 0 }
+    { n = "Казна" t = board x = 288 y = 7 w = 206.67 h = 80 clip = 0 }
+    { n = "Иконка · coin" t = group x = 297 y = 15 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 }] paths = 2 }
+    { n = "Подпись" t = text x = 329 y = 12 w = 156.67 h = 18 f = ["#bac1b1"] txt = "Казна" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
+    { n = "Значение" t = text x = 329 y = 30 w = 156.67 h = 34 f = ["#f3ead6"] txt = "−120 ₽" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
+    { n = "Пояснение" t = text x = 329 y = 64 w = 156.67 h = 18 f = ["#b5c9a0"] txt = "+42 / мес." ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
+    { n = "Престиж" t = board x = 498.67 y = 7 w = 206.67 h = 80 clip = 0 }
+    { n = "Иконка · crown" t = group x = 507.67 y = 15 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 cap = round }] paths = 1 }
+    { n = "Подпись" t = text x = 539.67 y = 12 w = 156.67 h = 18 f = ["#bac1b1"] txt = "Престиж" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
+    { n = "Значение" t = text x = 539.67 y = 30 w = 156.67 h = 34 f = ["#f3ead6"] txt = "68" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
+    { n = "Пояснение" t = text x = 539.67 y = 64 w = 156.67 h = 18 f = ["#b5c9a0"] txt = "+3 / 30 дней" ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
+    { n = "Влияние" t = board x = 709.33 y = 7 w = 206.67 h = 80 clip = 0 }
+    { n = "Наведение" t = rectangle x = 709.33 y = 7 w = 206.67 h = 80 f = ["#34423b"] s = [{ c = "#6e7158" w = 1 a = inner }] r = 2 }
+    { n = "Иконка · people" t = group x = 718.33 y = 15 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 }] paths = 2 }
+    { n = "Подпись" t = text x = 750.33 y = 12 w = 156.67 h = 18 f = ["#bac1b1"] txt = "Влияние" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
+    { n = "Значение" t = text x = 750.33 y = 30 w = 156.67 h = 34 f = ["#f3ead6"] txt = "64" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
+    { n = "Пояснение" t = text x = 750.33 y = 64 w = 156.67 h = 18 f = ["#b5c9a0"] txt = "+4 / мес." ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
+    { n = "Благочестие" t = board x = 920 y = 7 w = 206.67 h = 80 clip = 0 }
+    { n = "Иконка · church" t = group x = 929 y = 15 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 cap = round }] op = 0.58 paths = 1 }
+    { n = "Подпись" t = text x = 961 y = 12 w = 156.67 h = 18 f = ["#929b90"] txt = "Благочестие" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
+    { n = "Значение" t = text x = 961 y = 30 w = 156.67 h = 34 f = ["#929b90"] txt = "—" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
+    { n = "Пояснение" t = text x = 961 y = 64 w = 156.67 h = 18 f = ["#929b90"] txt = "Появится с Церковью" ff = "PT Sans Caption" fs = 11 fw = 400 lh = 1.25 va = center }
+    { n = "Ополчение" t = board x = 1130.67 y = 7 w = 206.67 h = 80 clip = 0 }
+    { n = "Иконка · sword" t = group x = 1139.67 y = 15 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 cap = round }] paths = 1 }
+    { n = "Подпись" t = text x = 1171.67 y = 12 w = 156.67 h = 18 f = ["#bac1b1"] txt = "Ополчение" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
+    { n = "Значение" t = text x = 1171.67 y = 30 w = 156.67 h = 34 f = ["#f3ead6"] txt = "1 240" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
+    { n = "Пояснение" t = text x = 1171.67 y = 64 w = 156.67 h = 18 f = ["#bac1b1"] txt = "из 1 600" ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
+    { n = "Подозрение" t = board x = 1341.33 y = 7 w = 206.67 h = 80 clip = 0 }
+    { n = "Иконка · bell" t = group x = 1350.33 y = 15 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 cap = round }] paths = 1 }
+    { n = "Подпись" t = text x = 1382.33 y = 12 w = 156.67 h = 18 f = ["#bac1b1"] txt = "Подозрение" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
+    { n = "Значение" t = text x = 1382.33 y = 30 w = 156.67 h = 34 f = ["#f3ead6"] txt = "34" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
+    { n = "Пояснение" t = text x = 1382.33 y = 64 w = 156.67 h = 18 f = ["#bac1b1"] txt = "Внимание" ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
+    { n = "Дата и время" t = board x = 1560 y = 18 w = 336 h = 56 clip = 0 }
+    { n = "Разделитель" t = rectangle x = 1560 y = 18 w = 1 h = 56 f = ["#6e7158"] }
+    { n = "Дата" t = text x = 1576 y = 20 w = 188 h = 34 f = ["#f3ead6"] txt = "1 марта 1703" ff = "PT Serif" fs = 24 fw = 400 lh = 1.25 va = center }
+    { n = "Календарь" t = text x = 1576 y = 55 w = 188 h = 15 f = ["#bac1b1"] txt = "ЮЛИАНСКИЙ КАЛЕНДАРЬ" ff = "PT Sans Caption" fs = 11 fw = 400 lh = 1.25 ls = 0.5 va = center }
+    { n = "Пауза" t = rectangle x = 1798 y = 25 w = 44 h = 44 f = ["#34423b"] r = 2 }
+    { n = "Иконка · pause" t = group x = 1808 y = 35 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 cap = round }] paths = 1 }
+    { n = "Скорость 1" t = rectangle x = 1850 y = 35 w = 6 h = 22 f = ["#d2b77d"] }
+    { n = "Скорость 2" t = rectangle x = 1860 y = 35 w = 6 h = 22 f = ["#d2b77d"] }
+    { n = "Скорость 3" t = rectangle x = 1870 y = 35 w = 6 h = 22 f = ["#34423b"] }
+    { n = "Скорость 4" t = rectangle x = 1880 y = 35 w = 6 h = 22 f = ["#34423b"] }
+    { n = "Скорость 5" t = rectangle x = 1890 y = 35 w = 6 h = 22 f = ["#34423b"] }
+    { n = "НА ПАУЗЕ" t = board x = 1576 y = 69 w = 144 h = 22 f = ["#25312d"] }
+    { t = text x = 1590 y = 73 w = 116 h = 14 f = ["#d2b77d"] txt = "НА ПАУЗЕ" ff = "PT Sans Caption" fs = 11 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Подозрение: внимание" t = board x = 288 y = 108 w = 224 h = 38 f = ["#1b2523"] }
+    { t = text x = 302 y = 115 w = 196 h = 20 f = ["#d2b77d"] txt = "Подозрение: внимание" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Раздор в роду" t = board x = 530 y = 108 w = 224 h = 38 f = ["#1b2523"] }
+    { t = text x = 544 y = 115 w = 196 h = 20 f = ["#d2b77d"] txt = "Раздор в роду" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Казна в долгу" t = board x = 772 y = 108 w = 224 h = 38 f = ["#1b2523"] }
+    { t = text x = 786 y = 115 w = 196 h = 20 f = ["#d2b77d"] txt = "Казна в долгу" ff = "PT Sans Caption" fs = 16 fw = 700 lh = 1.25 grow = "auto-height" }
   ]
 }
 
@@ -132,10 +199,10 @@ board "HUD · 1280 × 720 · Влияние" {
     { n = "Значение" t = text x = 507.33 y = 30 w = 97.67 h = 34 f = ["#f3ead6"] txt = "64" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
     { n = "Пояснение" t = text x = 507.33 y = 64 w = 97.67 h = 18 f = ["#b5c9a0"] txt = "+4 / мес." ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
     { n = "Благочестие" t = board x = 615 y = 7 w = 135.67 h = 80 clip = 0 }
-    { n = "Иконка · church" t = group x = 621 y = 15 w = 20 h = 20 s = [{ c = "#d2b77d" w = 1.5 cap = round }] op = 0.65 paths = 1 }
-    { n = "Подпись" t = text x = 647 y = 12 w = 97.67 h = 18 f = ["#bac1b1"] txt = "Благочестие" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
-    { n = "Значение" t = text x = 647 y = 30 w = 97.67 h = 34 f = ["#bac1b1"] txt = "—" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
-    { n = "Пояснение" t = text x = 647 y = 64 w = 97.67 h = 18 f = ["#bac1b1"] txt = "благосклонность" ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
+    { n = "Иконка · church" t = group x = 621 y = 15 w = 20 h = 20 s = [{ c = "#d2b77d" w = 1.5 cap = round }] op = 0.58 paths = 1 }
+    { n = "Подпись" t = text x = 647 y = 12 w = 97.67 h = 18 f = ["#929b90"] txt = "Благочестие" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
+    { n = "Значение" t = text x = 647 y = 30 w = 97.67 h = 34 f = ["#929b90"] txt = "—" ff = "PT Serif" fs = 25 fw = 400 lh = 1.25 va = center }
+    { n = "Пояснение" t = text x = 647 y = 64 w = 97.67 h = 18 f = ["#929b90"] txt = "Появится с Церковью" ff = "PT Sans Caption" fs = 9 fw = 400 lh = 1.25 va = center }
     { n = "Ополчение" t = board x = 754.67 y = 7 w = 135.67 h = 80 clip = 0 }
     { n = "Иконка · sword" t = group x = 760.67 y = 15 w = 20 h = 20 s = [{ c = "#d2b77d" w = 1.5 cap = round }] paths = 1 }
     { n = "Подпись" t = text x = 786.67 y = 12 w = 97.67 h = 18 f = ["#bac1b1"] txt = "Ополчение" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
@@ -157,6 +224,8 @@ board "HUD · 1280 × 720 · Влияние" {
     { n = "Скорость 3" t = rectangle x = 1249 y = 38 w = 4 h = 16 f = ["#34423b"] }
     { n = "Скорость 4" t = rectangle x = 1256 y = 38 w = 4 h = 16 f = ["#34423b"] }
     { n = "Скорость 5" t = rectangle x = 1263 y = 38 w = 4 h = 16 f = ["#34423b"] }
+    { n = "НА ПАУЗЕ" t = board x = 1050 y = 69 w = 121 h = 22 f = ["#25312d"] }
+    { t = text x = 1064 y = 73 w = 93 h = 13 f = ["#d2b77d"] txt = "НА ПАУЗЕ" ff = "PT Sans Caption" fs = 10 fw = 700 lh = 1.25 grow = "auto-height" }
     { n = "Подсказка · Влияние" t = board x = 475.33 y = 102 w = 366 h = 456 clip = 0 }
     { n = "Фон подсказки" t = rectangle x = 475.33 y = 102 w = 366 h = 456 f = ["#25312d"] s = [{ c = "#d2b77d" w = 1 a = inner }] r = 2 }
     { n = "Заголовок" t = text x = 495.33 y = 120 w = 232 h = 34 f = ["#f3ead6"] txt = "Влияние" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 va = center }
@@ -190,7 +259,6 @@ board "HUD · 1280 × 720 · Влияние" {
     { n = "Пункт · 11 февраля · Дар члену рода" t = text x = 495.33 y = 518 w = 251 h = 21 f = ["#bac1b1"] txt = "11 февраля · Дар члену рода" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 va = center }
     { n = "Значение · 11 февраля · Дар члену рода" t = text x = 751.33 y = 518 w = 70 h = 21 f = ["#f3ead6"] txt = "−2,00" ff = "PT Sans Caption" fs = 13 fw = 400 lh = 1.25 ta = right va = center }
     { n = "Пометка для ревью" t = board x = 921 y = 669 w = 343 h = 35 f = ["#1b2523"] clip = 0 }
-    { n = "Вариант шестого блока" t = text x = 933 y = 675 w = 319 h = 22 f = ["#bac1b1"] txt = "Шестой блок «Подозрение» предложен для ревью." ff = "PT Sans Caption" fs = 12 fw = 400 lh = 1.25 va = center }
   ]
 }
 
@@ -329,5 +397,80 @@ board "Благочестие · Недоступно в M1" {
     { n = "Фон подсказки" t = rectangle x = 24 y = 102 w = 250 h = 90 f = ["#25312d"] s = [{ c = "#d2b77d" w = 1 a = inner }] r = 2 }
     { n = "Заголовок" t = text x = 44 y = 120 w = 116 h = 34 f = ["#f3ead6"] txt = "Благочестие" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 va = center }
     { n = "Причина недоступности" t = text x = 44 y = 156 w = 210 h = 21 f = ["#bac1b1"] txt = "Появится с Церковью" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 va = center }
+  ]
+}
+
+board "HUD / Подсказка паузы" {
+  w = 310 h = 62
+  el = [
+    { n = "HUD / Подсказка паузы" t = board x = 0 y = 0 w = 310 h = 62 f = ["#1b2523"] }
+    { t = text x = 18 y = 17 w = 278 h = 23 f = ["#f3ead6"] txt = "Пробел — продолжить" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "HUD / Подсказка благочестия" {
+  w = 292 h = 68
+  el = [
+    { n = "HUD / Подсказка благочестия" t = board x = 0 y = 0 w = 292 h = 68 f = ["#1b2523"] }
+    { t = text x = 18 y = 20 w = 256 h = 22 f = ["#f3ead6"] txt = "Появится с Церковью" ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Влияние / История · 8 записей" {
+  w = 570 h = 550
+  el = [
+    { n = "Влияние / История · 8 записей" t = board x = 0 y = 0 w = 570 h = 550 f = ["#eee5d2"] }
+    { t = text x = 28 y = 22 w = 510 h = 42 f = ["#242e29"] txt = "История влияния" ff = "PT Serif" fs = 33 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 29 y = 68 w = 510 h = 22 f = ["#365847"] txt = "Остаток: 64" ff = "PT Sans Caption" fs = 17 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 28 y = 108 w = 511 h = 1 f = ["#bdaf92"] }
+    { t = text x = 28 y = 120 w = 130 h = 18 f = ["#57594c"] txt = "1 марта" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 164 y = 118 w = 286 h = 20 f = ["#242e29"] txt = "Приход за месяц" ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 479 y = 117 w = 62 h = 23 f = ["#365847"] txt = "+7" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 28 y = 156 w = 511 h = 1 f = ["#bdaf92"] }
+    { t = text x = 28 y = 168 w = 130 h = 18 f = ["#57594c"] txt = "26 февраля" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 164 y = 166 w = 286 h = 20 f = ["#242e29"] txt = "Хлопоты" ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 479 y = 165 w = 62 h = 23 f = ["#8d4235"] txt = "−4" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 28 y = 204 w = 511 h = 1 f = ["#bdaf92"] }
+    { t = text x = 28 y = 216 w = 130 h = 18 f = ["#57594c"] txt = "20 февраля" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 164 y = 214 w = 286 h = 20 f = ["#242e29"] txt = "Подарок роду" ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 479 y = 213 w = 62 h = 23 f = ["#8d4235"] txt = "−6" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 28 y = 252 w = 511 h = 1 f = ["#bdaf92"] }
+    { t = text x = 28 y = 264 w = 130 h = 18 f = ["#57594c"] txt = "12 февраля" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 164 y = 262 w = 286 h = 20 f = ["#242e29"] txt = "Событие" ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 479 y = 261 w = 62 h = 23 f = ["#365847"] txt = "+5" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 28 y = 300 w = 511 h = 1 f = ["#bdaf92"] }
+    { t = text x = 28 y = 312 w = 130 h = 18 f = ["#57594c"] txt = "9 февраля" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 164 y = 310 w = 286 h = 20 f = ["#242e29"] txt = "Посредничество" ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 479 y = 309 w = 62 h = 23 f = ["#8d4235"] txt = "−3" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 28 y = 348 w = 511 h = 1 f = ["#bdaf92"] }
+    { t = text x = 28 y = 360 w = 130 h = 18 f = ["#57594c"] txt = "1 февраля" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 164 y = 358 w = 286 h = 20 f = ["#242e29"] txt = "Приход за месяц" ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 479 y = 357 w = 62 h = 23 f = ["#365847"] txt = "+7" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 28 y = 396 w = 511 h = 1 f = ["#bdaf92"] }
+    { t = text x = 28 y = 408 w = 130 h = 18 f = ["#57594c"] txt = "23 января" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 164 y = 406 w = 286 h = 20 f = ["#242e29"] txt = "Приказ ведомства" ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 479 y = 405 w = 62 h = 23 f = ["#8d4235"] txt = "−2" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 grow = "auto-height" }
+    { n = "Разделитель" t = rectangle x = 28 y = 444 w = 511 h = 1 f = ["#bdaf92"] }
+    { t = text x = 28 y = 456 w = 130 h = 18 f = ["#57594c"] txt = "1 января" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 164 y = 454 w = 286 h = 20 f = ["#242e29"] txt = "Приход за месяц" ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 479 y = 453 w = 62 h = 23 f = ["#365847"] txt = "+7" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Влияние / Влияние на нуле" {
+  w = 482 h = 110
+  el = [
+    { n = "Влияние / Влияние на нуле" t = board x = 0 y = 0 w = 482 h = 110 f = ["#1b2523"] }
+    { t = text x = 23 y = 17 w = 430 h = 29 f = ["#d2b77d"] txt = "Влияние на нуле" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 23 y = 59 w = 435 h = 20 f = ["#f3ead6"] txt = "Действия за влияние временно недоступны." ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Влияние / Влияние у предела" {
+  w = 482 h = 110
+  el = [
+    { n = "Влияние / Влияние у предела" t = board x = 0 y = 0 w = 482 h = 110 f = ["#1b2523"] }
+    { t = text x = 23 y = 17 w = 430 h = 29 f = ["#d2b77d"] txt = "Влияние у предела" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 grow = "auto-height" }
+    { t = text x = 23 y = 59 w = 435 h = 20 f = ["#f3ead6"] txt = "Излишек следующего прихода будет потерян." ff = "PT Sans Caption" fs = 16 fw = 400 lh = 1.25 grow = "auto-height" }
   ]
 }

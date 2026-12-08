@@ -1,5 +1,5 @@
 format_version = 1
-# Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "Ревью · Отношения рода (#536)" (snapshot 2026-12-07).
+# Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "Ревью · Отношения рода (#536)" (snapshot 2026-12-08).
 # Relations of the house: character relations, house council conflicts (#536).
 # Each board lists its visible layers depth-first (hidden layers and icon internals are skipped).
 # Keys: n layer name, t type, x y offset from the board's top-left in px at the 1920x1080 reference, w h size,
@@ -1528,5 +1528,262 @@ board "Прототип · Смягчение обиды Марии" {
     { n = "Поверхность" t = rectangle x = 441 y = 328 w = 181 h = 44 f = ["#365847"] s = [{ c = "#365847" w = 1 a = inner }] r = 2 }
     { n = "Значок · Смягчить за 30 ₽" t = group x = 453 y = 340 w = 20 h = 20 s = [{ c = "#f3ead6" w = 1.5 }] paths = 2 }
     { n = "Надпись" t = text x = 483 y = 328 w = 127 h = 44 f = ["#f3ead6"] txt = "Смягчить за 30 ₽" ff = "PT Sans Caption" fs = 15 fw = 400 lh = 1.2 }
+  ]
+}
+
+board "91 / Событие · Соперничество" {
+  w = 1920 h = 1080
+  el = [
+    { n = "91 / Событие · Соперничество" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] }
+    { n = "Верхняя панель" t = rectangle x = 0 y = 0 w = 1920 h = 96 f = ["#1b2523"] }
+    { n = "Разделитель" t = rectangle x = 0 y = 94 w = 1920 h = 1 f = ["#d2b77d"] }
+    { t = text x = 32 y = 22 w = 280 h = 44.8 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 }
+    { t = text x = 34 y = 57 w = 270 h = 19.2 f = ["#d2b77d"] txt = "РОД ГОЛИЦЫНЫХ" ff = "PT Sans Caption" fs = 12 fw = 700 lh = 1.25 }
+    { t = text x = 320 y = 33 w = 900 h = 20.8 f = ["#bac1b1"] txt = "СОБЫТИЕ И ПОСЛЕДСТВИЯ" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+    { t = text x = 96 y = 134 w = 1680 h = 75.2 f = ["#f3ead6"] txt = "Соперничество за наследие" ff = "PT Serif" fs = 47 fw = 400 lh = 1.25 }
+    { t = text x = 98 y = 195 w = 1660 h = 28.8 f = ["#bac1b1"] txt = "Спор о первенстве охладил отношения в доме." ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 }
+    { n = "Разделитель" t = rectangle x = 96 y = 236 w = 1728 h = 1 f = ["#c3b695"] }
+    { n = "Карточка события" t = rectangle x = 96 y = 278 w = 1098 h = 620 f = ["#25312d"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { n = "Значок отношения / Уровень" t = board x = 132 y = 316 w = 44 h = 44 }
+    { n = "Основа" t = rectangle x = 132 y = 316 w = 44 h = 44 f = ["#e1d6bf"] s = [{ c = "#d2b77d" w = 1 a = inner }] r = 22 }
+    { t = text x = 132 y = 321 w = 44 h = 36.8 f = ["#d2b77d"] txt = "◆" ff = "PT Sans Caption" fs = 23 fw = 700 lh = 1.25 ta = center }
+    { n = "Значок / СОПЕРНИЧЕСТВО" t = rectangle x = 194 y = 320 w = 260 h = 30 f = ["#34423b"] r = 2 }
+    { t = text x = 202 y = 325 w = 244 h = 20.8 f = ["#d2b77d"] txt = "СОПЕРНИЧЕСТВО" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+    { t = text x = 132 y = 398 w = 1018 h = 35.2 f = ["#f3ead6"] txt = "Иван и Пётр оба претендуют на место при дворе. Каждый считает, что заслуги другого переоценены." ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 }
+    { n = "Разделитель" t = rectangle x = 132 y = 506 w = 1018 h = 1 f = ["#c3b695"] }
+    { t = text x = 132 y = 533 w = 400 h = 22.4 f = ["#d2b77d"] txt = "Причины" ff = "PT Sans Caption" fs = 14 fw = 700 lh = 1.25 }
+    { t = text x = 132 y = 568 w = 940 h = 28.8 f = ["#bac1b1"] txt = "Соперничество наследников   −17\nРазница в расположении государя   −8" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 }
+    { n = "Последствие" t = rectangle x = 132 y = 704 w = 1018 h = 125 f = ["#34423b"] r = 2 }
+    { t = text x = 158 y = 730 w = 966 h = 30.4 f = ["#f3ead6"] txt = "Отношение достигло уровня «Соперничество». Действия друг против друга могут быть менее успешны." ff = "PT Sans Caption" fs = 19 fw = 400 lh = 1.25 }
+    { n = "Вариант события" t = rectangle x = 1228 y = 278 w = 596 h = 620 f = ["#eee5d2"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { t = text x = 1260 y = 310 w = 520 h = 22.4 f = ["#365847"] txt = "Вариант ответа" ff = "PT Sans Caption" fs = 14 fw = 700 lh = 1.25 }
+    { t = text x = 1260 y = 346 w = 520 h = 43.2 f = ["#242e29"] txt = "Не раздувать спор" ff = "PT Serif" fs = 27 fw = 400 lh = 1.25 }
+    { t = text x = 1260 y = 400 w = 520 h = 27.2 f = ["#626658"] txt = "Глава рода не поддерживает ни одну сторону. Обида может утихнуть со временем." ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Кнопка / Оставить без решения" t = rectangle x = 1260 y = 790 w = 520 h = 48 f = ["#365847"] s = [{ c = "#365847" w = 1 a = inner }] r = 2 }
+    { t = text x = 1272 y = 803 w = 496 h = 24 f = ["#f3ead6"] txt = "Оставить без решения" ff = "PT Sans Caption" fs = 15 fw = 700 lh = 1.25 ta = center }
+    { n = "Text" t = text x = 1260 y = 568 w = 520 h = 23 f = ["#57594c"] txt = "Или дать спору другое продолжение" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Ответ · Поговорить с обоими" t = board x = 1260 y = 717 w = 520 h = 46 f = ["#e1d6bf"] }
+    { n = "Text" t = text x = 1276 y = 728 w = 490 h = 23 f = ["#242e29"] txt = "Поговорить с обоими" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "90 / Событие · Вражда" {
+  w = 1920 h = 1080
+  el = [
+    { n = "90 / Событие · Вражда" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] }
+    { n = "Верхняя панель" t = rectangle x = 0 y = 0 w = 1920 h = 96 f = ["#1b2523"] }
+    { n = "Разделитель" t = rectangle x = 0 y = 94 w = 1920 h = 1 f = ["#d2b77d"] }
+    { t = text x = 32 y = 22 w = 280 h = 44.8 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 }
+    { t = text x = 34 y = 57 w = 270 h = 19.2 f = ["#d2b77d"] txt = "РОД ГОЛИЦЫНЫХ" ff = "PT Sans Caption" fs = 12 fw = 700 lh = 1.25 }
+    { t = text x = 320 y = 33 w = 900 h = 20.8 f = ["#bac1b1"] txt = "СОБЫТИЕ И ПОСЛЕДСТВИЯ" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+    { t = text x = 96 y = 134 w = 1680 h = 75.2 f = ["#f3ead6"] txt = "Вражда между братьями" ff = "PT Serif" fs = 47 fw = 400 lh = 1.25 }
+    { t = text x = 98 y = 195 w = 1660 h = 28.8 f = ["#bac1b1"] txt = "Слова и притязания обострили давнюю обиду." ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 }
+    { n = "Разделитель" t = rectangle x = 96 y = 236 w = 1728 h = 1 f = ["#c3b695"] }
+    { n = "Карточка события" t = rectangle x = 96 y = 278 w = 1098 h = 620 f = ["#25312d"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { n = "Значок отношения / Уровень" t = board x = 132 y = 316 w = 44 h = 44 }
+    { n = "Основа" t = rectangle x = 132 y = 316 w = 44 h = 44 f = ["#e6b59f"] s = [{ c = "#8d4235" w = 1 a = inner }] r = 22 }
+    { t = text x = 132 y = 321 w = 44 h = 36.8 f = ["#8d4235"] txt = "×" ff = "PT Sans Caption" fs = 23 fw = 700 lh = 1.25 ta = center }
+    { n = "Значок / ВРАЖДА" t = rectangle x = 194 y = 320 w = 260 h = 30 f = ["#34423b"] r = 2 }
+    { t = text x = 202 y = 325 w = 244 h = 20.8 f = ["#e6b59f"] txt = "ВРАЖДА" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+    { t = text x = 132 y = 398 w = 1018 h = 35.2 f = ["#f3ead6"] txt = "Пётр Голицын отказался признать право брата распоряжаться семейной вотчиной. В ответ Иван публично оспорил его слово перед родственниками." ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 }
+    { n = "Разделитель" t = rectangle x = 132 y = 506 w = 1018 h = 1 f = ["#c3b695"] }
+    { t = text x = 132 y = 533 w = 400 h = 22.4 f = ["#d2b77d"] txt = "Причины" ff = "PT Sans Caption" fs = 14 fw = 700 lh = 1.25 }
+    { t = text x = 132 y = 568 w = 940 h = 28.8 f = ["#bac1b1"] txt = "Спор о наследстве   −24\nПубличное оскорбление   −18\nИное   −9" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 }
+    { n = "Последствие" t = rectangle x = 132 y = 704 w = 1018 h = 125 f = ["#e6b59f"] r = 2 }
+    { t = text x = 158 y = 730 w = 966 h = 30.4 f = ["#8d4235"] txt = "Отношение достигло уровня «Вражда». Назначение, сватовство и поручения друг другу недоступны." ff = "PT Sans Caption" fs = 19 fw = 400 lh = 1.25 }
+    { n = "Вариант события" t = rectangle x = 1228 y = 278 w = 596 h = 620 f = ["#eee5d2"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { t = text x = 1260 y = 310 w = 520 h = 22.4 f = ["#365847"] txt = "Вариант ответа" ff = "PT Sans Caption" fs = 14 fw = 700 lh = 1.25 }
+    { t = text x = 1260 y = 346 w = 520 h = 43.2 f = ["#242e29"] txt = "Сохранить достоинство рода" ff = "PT Serif" fs = 27 fw = 400 lh = 1.25 }
+    { t = text x = 1260 y = 400 w = 520 h = 27.2 f = ["#626658"] txt = "Глава рода призывает братьев к сдержанности. Единство ослаблено, а конфликт останется заметным." ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Кнопка / Потребовать сдержанности" t = rectangle x = 1260 y = 790 w = 520 h = 48 f = ["#365847"] s = [{ c = "#365847" w = 1 a = inner }] r = 2 }
+    { t = text x = 1272 y = 803 w = 496 h = 24 f = ["#f3ead6"] txt = "Потребовать сдержанности" ff = "PT Sans Caption" fs = 15 fw = 700 lh = 1.25 ta = center }
+    { n = "Text" t = text x = 1260 y = 568 w = 520 h = 23 f = ["#57594c"] txt = "Или дать спору другое продолжение" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Ответ · Отложить разбирательство" t = board x = 1260 y = 717 w = 520 h = 46 f = ["#e1d6bf"] }
+    { n = "Text" t = text x = 1276 y = 728 w = 490 h = 23 f = ["#242e29"] txt = "Отложить разбирательство" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Тост · Охлаждение" {
+  w = 1920 h = 1080
+  el = [
+    { n = "Тост · Охлаждение" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] }
+    { n = "Верхняя панель" t = rectangle x = 0 y = 0 w = 1920 h = 96 f = ["#1b2523"] }
+    { n = "Разделитель" t = rectangle x = 0 y = 94 w = 1920 h = 1 f = ["#d2b77d"] }
+    { t = text x = 32 y = 22 w = 280 h = 44.8 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 }
+    { t = text x = 34 y = 57 w = 270 h = 19.2 f = ["#d2b77d"] txt = "РОД ГОЛИЦЫНЫХ" ff = "PT Sans Caption" fs = 12 fw = 700 lh = 1.25 }
+    { t = text x = 320 y = 33 w = 900 h = 20.8 f = ["#bac1b1"] txt = "УВЕДОМЛЕНИЕ" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+    { t = text x = 96 y = 134 w = 1680 h = 75.2 f = ["#f3ead6"] txt = "Охлаждение" ff = "PT Serif" fs = 47 fw = 400 lh = 1.25 }
+    { t = text x = 98 y = 195 w = 1660 h = 28.8 f = ["#bac1b1"] txt = "Компонент тоста · состояние изменения уровня отношения" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 }
+    { n = "Разделитель" t = rectangle x = 96 y = 236 w = 1728 h = 1 f = ["#c3b695"] }
+    { n = "Предпросмотр уведомления" t = rectangle x = 96 y = 306 w = 760 h = 126 f = ["#25312d"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { n = "Значок отношения / Уровень" t = board x = 120 y = 346 w = 44 h = 44 }
+    { n = "Основа" t = rectangle x = 120 y = 346 w = 44 h = 44 f = ["#34423b"] s = [{ c = "#bac1b1" w = 1 a = inner }] r = 22 }
+    { t = text x = 120 y = 351 w = 44 h = 36.8 f = ["#bac1b1"] txt = "−" ff = "PT Sans Caption" fs = 23 fw = 700 lh = 1.25 ta = center }
+    { t = text x = 182 y = 326 w = 600 h = 36.8 f = ["#f3ead6"] txt = "Охлаждение" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 }
+    { t = text x = 184 y = 366 w = 630 h = 27.2 f = ["#bac1b1"] txt = "Отношения Ивана и Петра охладели." ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Индикатор уровня" t = rectangle x = 96 y = 306 w = 4 h = 126 f = ["#bac1b1"] }
+    { t = text x = 98 y = 476 w = 740 h = 27.2 f = ["#626658"] txt = "Появляется при смене выведенного уровня; текст называет обе стороны. Не содержит случайного обвинения или насилия." ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Значок / УРОВЕНЬ ОТНОШЕНИЯ" t = rectangle x = 98 y = 540 w = 230 h = 30 f = ["#34423b"] r = 2 }
+    { t = text x = 106 y = 545 w = 214 h = 20.8 f = ["#bac1b1"] txt = "УРОВЕНЬ ОТНОШЕНИЯ" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+  ]
+}
+
+board "Тост · Соперничество" {
+  w = 1920 h = 1080
+  el = [
+    { n = "Тост · Соперничество" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] }
+    { n = "Верхняя панель" t = rectangle x = 0 y = 0 w = 1920 h = 96 f = ["#1b2523"] }
+    { n = "Разделитель" t = rectangle x = 0 y = 94 w = 1920 h = 1 f = ["#d2b77d"] }
+    { t = text x = 32 y = 22 w = 280 h = 44.8 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 }
+    { t = text x = 34 y = 57 w = 270 h = 19.2 f = ["#d2b77d"] txt = "РОД ГОЛИЦЫНЫХ" ff = "PT Sans Caption" fs = 12 fw = 700 lh = 1.25 }
+    { t = text x = 320 y = 33 w = 900 h = 20.8 f = ["#bac1b1"] txt = "УВЕДОМЛЕНИЕ" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+    { t = text x = 96 y = 134 w = 1680 h = 75.2 f = ["#f3ead6"] txt = "Соперничество" ff = "PT Serif" fs = 47 fw = 400 lh = 1.25 }
+    { t = text x = 98 y = 195 w = 1660 h = 28.8 f = ["#bac1b1"] txt = "Компонент тоста · состояние изменения уровня отношения" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 }
+    { n = "Разделитель" t = rectangle x = 96 y = 236 w = 1728 h = 1 f = ["#c3b695"] }
+    { n = "Предпросмотр уведомления" t = rectangle x = 96 y = 306 w = 760 h = 126 f = ["#25312d"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { n = "Значок отношения / Уровень" t = board x = 120 y = 346 w = 44 h = 44 }
+    { n = "Основа" t = rectangle x = 120 y = 346 w = 44 h = 44 f = ["#e1d6bf"] s = [{ c = "#d2b77d" w = 1 a = inner }] r = 22 }
+    { t = text x = 120 y = 351 w = 44 h = 36.8 f = ["#d2b77d"] txt = "◆" ff = "PT Sans Caption" fs = 23 fw = 700 lh = 1.25 ta = center }
+    { t = text x = 182 y = 326 w = 600 h = 36.8 f = ["#f3ead6"] txt = "Соперничество" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 }
+    { t = text x = 184 y = 366 w = 630 h = 27.2 f = ["#bac1b1"] txt = "Иван и Пётр стали соперниками." ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Индикатор уровня" t = rectangle x = 96 y = 306 w = 4 h = 126 f = ["#d2b77d"] }
+    { t = text x = 98 y = 476 w = 740 h = 27.2 f = ["#626658"] txt = "Появляется при смене выведенного уровня; текст называет обе стороны. Не содержит случайного обвинения или насилия." ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Значок / УРОВЕНЬ ОТНОШЕНИЯ" t = rectangle x = 98 y = 540 w = 230 h = 30 f = ["#34423b"] r = 2 }
+    { t = text x = 106 y = 545 w = 214 h = 20.8 f = ["#d2b77d"] txt = "УРОВЕНЬ ОТНОШЕНИЯ" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+  ]
+}
+
+board "Тост · Вражда" {
+  w = 1920 h = 1080
+  el = [
+    { n = "Тост · Вражда" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] }
+    { n = "Верхняя панель" t = rectangle x = 0 y = 0 w = 1920 h = 96 f = ["#1b2523"] }
+    { n = "Разделитель" t = rectangle x = 0 y = 94 w = 1920 h = 1 f = ["#d2b77d"] }
+    { t = text x = 32 y = 22 w = 280 h = 44.8 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 }
+    { t = text x = 34 y = 57 w = 270 h = 19.2 f = ["#d2b77d"] txt = "РОД ГОЛИЦЫНЫХ" ff = "PT Sans Caption" fs = 12 fw = 700 lh = 1.25 }
+    { t = text x = 320 y = 33 w = 900 h = 20.8 f = ["#bac1b1"] txt = "УВЕДОМЛЕНИЕ" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+    { t = text x = 96 y = 134 w = 1680 h = 75.2 f = ["#f3ead6"] txt = "Вражда" ff = "PT Serif" fs = 47 fw = 400 lh = 1.25 }
+    { t = text x = 98 y = 195 w = 1660 h = 28.8 f = ["#bac1b1"] txt = "Компонент тоста · состояние изменения уровня отношения" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 }
+    { n = "Разделитель" t = rectangle x = 96 y = 236 w = 1728 h = 1 f = ["#c3b695"] }
+    { n = "Предпросмотр уведомления" t = rectangle x = 96 y = 306 w = 760 h = 126 f = ["#25312d"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { n = "Значок отношения / Уровень" t = board x = 120 y = 346 w = 44 h = 44 }
+    { n = "Основа" t = rectangle x = 120 y = 346 w = 44 h = 44 f = ["#e6b59f"] s = [{ c = "#8d4235" w = 1 a = inner }] r = 22 }
+    { t = text x = 120 y = 351 w = 44 h = 36.8 f = ["#8d4235"] txt = "×" ff = "PT Sans Caption" fs = 23 fw = 700 lh = 1.25 ta = center }
+    { t = text x = 182 y = 326 w = 600 h = 36.8 f = ["#f3ead6"] txt = "Вражда" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 }
+    { t = text x = 184 y = 366 w = 630 h = 27.2 f = ["#bac1b1"] txt = "Иван и Пётр враждуют." ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Индикатор уровня" t = rectangle x = 96 y = 306 w = 4 h = 126 f = ["#8d4235"] }
+    { t = text x = 98 y = 476 w = 740 h = 27.2 f = ["#626658"] txt = "Появляется при смене выведенного уровня; текст называет обе стороны. Не содержит случайного обвинения или насилия." ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Значок / УРОВЕНЬ ОТНОШЕНИЯ" t = rectangle x = 98 y = 540 w = 230 h = 30 f = ["#e6b59f"] r = 2 }
+    { t = text x = 106 y = 545 w = 214 h = 20.8 f = ["#8d4235"] txt = "УРОВЕНЬ ОТНОШЕНИЯ" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+  ]
+}
+
+board "Компоненты · Уровни отношений" {
+  w = 1920 h = 1080
+  el = [
+    { n = "Компоненты · Уровни отношений" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] }
+    { n = "Верхняя панель" t = rectangle x = 0 y = 0 w = 1920 h = 96 f = ["#1b2523"] }
+    { n = "Разделитель" t = rectangle x = 0 y = 94 w = 1920 h = 1 f = ["#d2b77d"] }
+    { t = text x = 32 y = 22 w = 280 h = 44.8 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 }
+    { t = text x = 34 y = 57 w = 270 h = 19.2 f = ["#d2b77d"] txt = "РОД ГОЛИЦЫНЫХ" ff = "PT Sans Caption" fs = 12 fw = 700 lh = 1.25 }
+    { t = text x = 320 y = 33 w = 900 h = 20.8 f = ["#bac1b1"] txt = "БИБЛИОТЕКА КОМПОНЕНТОВ" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+    { t = text x = 96 y = 134 w = 1680 h = 75.2 f = ["#f3ead6"] txt = "Уровни отношения и вражды" ff = "PT Serif" fs = 47 fw = 400 lh = 1.25 }
+    { t = text x = 98 y = 195 w = 1660 h = 28.8 f = ["#bac1b1"] txt = "Значки и состояния для карточек семьи, тултипов и журнала" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 }
+    { n = "Разделитель" t = rectangle x = 96 y = 236 w = 1728 h = 1 f = ["#c3b695"] }
+    { n = "Значок отношения / Patriarch / Отношения / Охлаждение" t = board x = 120 y = 320 w = 44 h = 44 }
+    { n = "Основа" t = rectangle x = 120 y = 320 w = 44 h = 44 f = ["#34423b"] s = [{ c = "#bac1b1" w = 1 a = inner }] r = 22 }
+    { t = text x = 120 y = 325 w = 44 h = 36.8 f = ["#bac1b1"] txt = "−" ff = "PT Sans Caption" fs = 23 fw = 700 lh = 1.25 ta = center }
+    { t = text x = 120 y = 386 w = 420 h = 41.6 f = ["#f3ead6"] txt = "Охлаждение" ff = "PT Serif" fs = 26 fw = 400 lh = 1.25 }
+    { t = text x = 120 y = 434 w = 420 h = 27.2 f = ["#bac1b1"] txt = "Порог мнения: −20" ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Значок отношения / Patriarch / Отношения / Соперничество" t = board x = 670 y = 320 w = 44 h = 44 }
+    { n = "Основа" t = rectangle x = 670 y = 320 w = 44 h = 44 f = ["#e1d6bf"] s = [{ c = "#d2b77d" w = 1 a = inner }] r = 22 }
+    { t = text x = 670 y = 325 w = 44 h = 36.8 f = ["#d2b77d"] txt = "◆" ff = "PT Sans Caption" fs = 23 fw = 700 lh = 1.25 ta = center }
+    { t = text x = 670 y = 386 w = 420 h = 41.6 f = ["#f3ead6"] txt = "Соперничество" ff = "PT Serif" fs = 26 fw = 400 lh = 1.25 }
+    { t = text x = 670 y = 434 w = 420 h = 27.2 f = ["#bac1b1"] txt = "Порог мнения: −40" ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Значок отношения / Patriarch / Отношения / Вражда" t = board x = 1220 y = 320 w = 44 h = 44 }
+    { n = "Основа" t = rectangle x = 1220 y = 320 w = 44 h = 44 f = ["#e6b59f"] s = [{ c = "#8d4235" w = 1 a = inner }] r = 22 }
+    { t = text x = 1220 y = 325 w = 44 h = 36.8 f = ["#8d4235"] txt = "×" ff = "PT Sans Caption" fs = 23 fw = 700 lh = 1.25 ta = center }
+    { t = text x = 1220 y = 386 w = 420 h = 41.6 f = ["#f3ead6"] txt = "Вражда" ff = "PT Serif" fs = 26 fw = 400 lh = 1.25 }
+    { t = text x = 1220 y = 434 w = 420 h = 27.2 f = ["#bac1b1"] txt = "Порог мнения: −65" ff = "PT Sans Caption" fs = 17 fw = 400 lh = 1.25 }
+    { n = "Перемирие" t = rectangle x = 120 y = 540 w = 470 h = 84 f = ["#34423b"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { t = text x = 144 y = 556 w = 360 h = 35.2 f = ["#f3ead6"] txt = "Перемирие" ff = "PT Sans Caption" fs = 22 fw = 700 lh = 1.25 }
+    { t = text x = 144 y = 590 w = 390 h = 22.4 f = ["#bac1b1"] txt = "Отдельная метка срока перемирия" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 }
+  ]
+}
+
+board "Состояния · Действия недоступны из-за вражды" {
+  w = 1920 h = 1080
+  el = [
+    { n = "Состояния · Действия недоступны из-за вражды" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] }
+    { n = "Верхняя панель" t = rectangle x = 0 y = 0 w = 1920 h = 96 f = ["#1b2523"] }
+    { n = "Разделитель" t = rectangle x = 0 y = 94 w = 1920 h = 1 f = ["#d2b77d"] }
+    { t = text x = 32 y = 22 w = 280 h = 44.8 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 28 fw = 400 lh = 1.25 }
+    { t = text x = 34 y = 57 w = 270 h = 19.2 f = ["#d2b77d"] txt = "РОД ГОЛИЦЫНЫХ" ff = "PT Sans Caption" fs = 12 fw = 700 lh = 1.25 }
+    { t = text x = 320 y = 33 w = 900 h = 20.8 f = ["#bac1b1"] txt = "СОСТОЯНИЕ КНОПОК" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 }
+    { t = text x = 96 y = 134 w = 1680 h = 75.2 f = ["#f3ead6"] txt = "Вражда ограничивает взаимодействие" ff = "PT Serif" fs = 47 fw = 400 lh = 1.25 }
+    { t = text x = 98 y = 195 w = 1660 h = 28.8 f = ["#bac1b1"] txt = "Недоступное действие показывает причину непосредственно рядом с контролом" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 }
+    { n = "Разделитель" t = rectangle x = 96 y = 236 w = 1728 h = 1 f = ["#c3b695"] }
+    { n = "Пример действия / Назначить" t = rectangle x = 96 y = 310 w = 920 h = 112 f = ["#25312d"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { t = text x = 126 y = 328 w = 590 h = 36.8 f = ["#f3ead6"] txt = "Назначить" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 }
+    { n = "Недоступно / Назначить" t = rectangle x = 760 y = 330 w = 218 h = 42 f = ["#e1d6bf"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { t = text x = 770 y = 341 w = 198 h = 20.8 f = ["#626658"] txt = "Недоступно" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 ta = center }
+    { t = text x = 1040 y = 333 w = 640 h = 28.8 f = ["#8d4235"] txt = "Недоступно из-за вражды" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 }
+    { t = text x = 1040 y = 364 w = 640 h = 22.4 f = ["#626658"] txt = "Отношения между участниками: Вражда" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 }
+    { n = "Пример действия / Сватовство" t = rectangle x = 96 y = 460 w = 920 h = 112 f = ["#25312d"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { t = text x = 126 y = 478 w = 590 h = 36.8 f = ["#f3ead6"] txt = "Сватовство" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 }
+    { n = "Недоступно / Сватовство" t = rectangle x = 760 y = 480 w = 218 h = 42 f = ["#e1d6bf"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { t = text x = 770 y = 491 w = 198 h = 20.8 f = ["#626658"] txt = "Недоступно" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 ta = center }
+    { t = text x = 1040 y = 483 w = 640 h = 28.8 f = ["#8d4235"] txt = "Недоступно из-за вражды" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 }
+    { t = text x = 1040 y = 514 w = 640 h = 22.4 f = ["#626658"] txt = "Отношения между участниками: Вражда" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 }
+    { n = "Пример действия / Приказать" t = rectangle x = 96 y = 610 w = 920 h = 112 f = ["#25312d"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { t = text x = 126 y = 628 w = 590 h = 36.8 f = ["#f3ead6"] txt = "Приказать" ff = "PT Serif" fs = 23 fw = 400 lh = 1.25 }
+    { n = "Недоступно / Приказать" t = rectangle x = 760 y = 630 w = 218 h = 42 f = ["#e1d6bf"] s = [{ c = "#c3b695" w = 1 a = inner }] r = 2 }
+    { t = text x = 770 y = 641 w = 198 h = 20.8 f = ["#626658"] txt = "Недоступно" ff = "PT Sans Caption" fs = 13 fw = 700 lh = 1.25 ta = center }
+    { t = text x = 1040 y = 633 w = 640 h = 28.8 f = ["#8d4235"] txt = "Недоступно из-за вражды" ff = "PT Sans Caption" fs = 18 fw = 700 lh = 1.25 }
+    { t = text x = 1040 y = 664 w = 640 h = 22.4 f = ["#626658"] txt = "Отношения между участниками: Вражда" ff = "PT Sans Caption" fs = 14 fw = 400 lh = 1.25 }
+  ]
+}
+
+board "Ответ / Спор услышан" {
+  w = 720 h = 277
+  el = [
+    { n = "Ответ / Спор услышан" t = board x = 0 y = 0 w = 720 h = 277 f = ["#eee5d2"] }
+    { n = "Text" t = text x = 24 y = 23 w = 665 h = 44 f = ["#365847"] txt = "Спор услышан" ff = "PT Serif" fs = 35 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Text" t = text x = 24 y = 87 w = 655 h = 55 f = ["#242e29"] txt = "Глава рода выслушал обе стороны. Соперничество сохраняется, пока братья не договорятся." ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Закрыть" t = board x = 456 y = 195 w = 226 h = 47 f = ["#365847"] }
+    { n = "Text" t = text x = 471 y = 206 w = 196 h = 23 f = ["#f3ead6"] txt = "Закрыть" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Ответ / Спор продолжается" {
+  w = 720 h = 277
+  el = [
+    { n = "Ответ / Спор продолжается" t = board x = 0 y = 0 w = 720 h = 277 f = ["#eee5d2"] }
+    { n = "Text" t = text x = 24 y = 23 w = 665 h = 44 f = ["#365847"] txt = "Спор продолжается" ff = "PT Serif" fs = 35 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Text" t = text x = 24 y = 87 w = 655 h = 55 f = ["#242e29"] txt = "Глава рода оставил дело открытым. Соперничество по-прежнему видно в отношениях." ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Закрыть" t = board x = 456 y = 195 w = 226 h = 47 f = ["#365847"] }
+    { n = "Text" t = text x = 471 y = 206 w = 196 h = 23 f = ["#f3ead6"] txt = "Закрыть" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Ответ / Разбирательство отложено" {
+  w = 720 h = 277
+  el = [
+    { n = "Ответ / Разбирательство отложено" t = board x = 0 y = 0 w = 720 h = 277 f = ["#eee5d2"] }
+    { n = "Text" t = text x = 24 y = 23 w = 665 h = 44 f = ["#365847"] txt = "Разбирательство отложено" ff = "PT Serif" fs = 35 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Text" t = text x = 24 y = 87 w = 655 h = 55 f = ["#242e29"] txt = "Спор о вотчине пока остаётся открытым. Вражда продолжает ограничивать действия." ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Закрыть" t = board x = 456 y = 195 w = 226 h = 47 f = ["#365847"] }
+    { n = "Text" t = text x = 471 y = 206 w = 196 h = 23 f = ["#f3ead6"] txt = "Закрыть" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 grow = "auto-height" }
+  ]
+}
+
+board "Ответ / Требование услышано" {
+  w = 720 h = 277
+  el = [
+    { n = "Ответ / Требование услышано" t = board x = 0 y = 0 w = 720 h = 277 f = ["#eee5d2"] }
+    { n = "Text" t = text x = 24 y = 23 w = 665 h = 44 f = ["#365847"] txt = "Требование услышано" ff = "PT Serif" fs = 35 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Text" t = text x = 24 y = 87 w = 655 h = 55 f = ["#242e29"] txt = "Глава призвал братьев к сдержанности. Ограничения вражды сохраняются." ff = "PT Sans Caption" fs = 22 fw = 400 lh = 1.25 grow = "auto-height" }
+    { n = "Закрыть" t = board x = 456 y = 195 w = 226 h = 47 f = ["#365847"] }
+    { n = "Text" t = text x = 471 y = 206 w = 196 h = 23 f = ["#f3ead6"] txt = "Закрыть" ff = "PT Sans Caption" fs = 18 fw = 400 lh = 1.25 grow = "auto-height" }
   ]
 }

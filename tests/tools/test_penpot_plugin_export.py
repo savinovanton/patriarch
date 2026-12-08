@@ -233,6 +233,16 @@ class PluginExportTest(unittest.TestCase):
         with self.assertRaises(ppe.pe.SnapshotError):
             ppe.select_boards([sample_board()], ["Нет такой"])
 
+    def test_boards_with_a_shared_name_are_picked_by_occurrence(self):
+        first, second = sample_board(), sample_board()
+        first["id"], second["id"] = "first", "second"
+        with self.assertRaises(ppe.pe.SnapshotError):
+            ppe.select_boards([first, second], [first["name"]])  # ambiguous without "nth"
+        picked = ppe.select_boards([first, second], [{"name": first["name"], "nth": 2}])
+        self.assertEqual([b["id"] for b in picked], ["second"])
+        with self.assertRaises(ppe.pe.SnapshotError):
+            ppe.select_boards([first, second], [{"name": first["name"], "nth": 3}])
+
 
 if __name__ == "__main__":
     unittest.main()

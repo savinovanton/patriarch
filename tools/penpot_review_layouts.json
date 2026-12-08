@@ -1,5 +1,5 @@
 {
-  "comment": "Output layout files and the Penpot review pages behind them (UI-D14). 'source' is the page dump NN.json, 'boards' (optional) lists board names, default is every board of the page. Run: python -I tools/penpot_plugin_export.py <review-dir> --manifest tools/penpot_review_layouts.json --out-dir data/ui/layout --snapshot-date 2026-12-07",
+  "comment": "Output layout files and the Penpot review pages behind them (UI-D14). 'source' is the page dump NN.json, 'boards' (optional) lists board names, default is every board of the page. Run: python -I tools/penpot_plugin_export.py <review-dir> --manifest tools/penpot_review_layouts.json --out-dir data/ui/layout --snapshot-date 2026-12-08",
   "files": [
     {
       "file": "review_influence_hud.pd",
@@ -116,6 +116,53 @@
         "Северный фронт",
         "Контингент · просмотр",
         "Контингент отправлен"
+      ]
+    },
+    {
+      "file": "review_army_history.pd",
+      "source": "16.json",
+      "description": "Army: orders accepted, disband/split/merge, siege, move, commander card, battle history (#646).",
+      "boards": [
+        {
+          "name": "Войско · Приказ принят",
+          "nth": 1
+        },
+        "Войско · Распустить родовой полк",
+        {
+          "name": "Войско · Приказ принят",
+          "nth": 2
+        },
+        {
+          "name": "Войско · Приказ принят",
+          "nth": 3
+        },
+        {
+          "name": "Войско · Отделить часть полка",
+          "nth": 1
+        },
+        {
+          "name": "Войско · Отделить часть полка",
+          "nth": 2
+        },
+        {
+          "name": "Войско · Приказ принят",
+          "nth": 4
+        },
+        "Войско · Объединить полки",
+        {
+          "name": "Войско · Приказ принят",
+          "nth": 5
+        },
+        "Войско · Начать осаду",
+        {
+          "name": "Войско · Приказ принят",
+          "nth": 6
+        },
+        "Войско · Двигаться к цели",
+        "Войско · Михаил Голицын",
+        "Войско · История боёв / victory",
+        "Войско · История боёв",
+        "Войско · Родовой полк"
       ]
     },
     {
