@@ -746,13 +746,15 @@ bool World::die(CharacterId id, CauseOfDeath cause, bool track_unrecorded_widow)
     erase_opinion_holder(id);
     erase_feud_pairs_of(id);  // R-8: no pair with the dead (E7-T26)
     ai_on_death(id);          // no commitment, candidate or cooldown aims at the dead (E17-T02)
+    diplomacy_on_death(id);   // no treaty or offer aims at the dead (E15-T02)
     family_on_death(id, spouse);
     archive_sum_ += archive_row_hash(i);
     if (retired && dynasty.valid()) {
         append_chronicle(dynasty, {today(), ChronicleKind::Death, id, {}, static_cast<std::int32_t>(cause)});
         if (dynasty_extinct(dynasty)) {
             append_chronicle(dynasty, {today(), ChronicleKind::Extinction, id, {}, 0});
-            ai_drop_house(dynasty);  // an extinct house has no agent (E17-T02)
+            ai_drop_house(dynasty);            // an extinct house has no agent (E17-T02)
+            diplomacy_on_extinction(dynasty);  // no offer or favour of an extinct house (E15-T02)
         }
     }
     return retired;
@@ -2085,6 +2087,7 @@ std::vector<std::string> World::check_invariants() const {
     check_game_tables(bad);
     check_army_tables(bad);
     check_ai_tables(bad);
+    check_diplomacy_tables(bad);
     return bad;
 }
 

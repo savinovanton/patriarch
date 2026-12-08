@@ -19,6 +19,7 @@ add_library(patriarch_sim STATIC
     army/province_graph.cpp
     include/pat/sim/diplomacy/rules.hpp
     include/pat/sim/diplomacy/text.hpp
+    include/pat/sim/diplomacy/tables.hpp
     diplomacy/rules.cpp
     include/pat/sim/religion/rules.hpp
     include/pat/sim/religion/text.hpp
@@ -224,6 +225,7 @@ add_library(patriarch_sim STATIC
     world_game.cpp
     world_army.cpp
     world_ai.cpp
+    world_diplomacy.cpp
     world_army_io.cpp
     world_ai_io.cpp
     game_query.cpp
