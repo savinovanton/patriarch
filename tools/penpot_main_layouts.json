@@ -1,5 +1,5 @@
 {
-  "comment": "Old layout files (boards 00-13, МЕНЮ, tooltips, scenario) from the page '00 · Сквозной прототип' (UI-D13). 'source' page:00 is the page whose name starts with '00' in a chunked dump (index.json + PP_SSS.json, outside the repository); 'icon_names' adds the group-name pattern that collapses icons ('Icon / …'). Run: python -I tools/penpot_plugin_export.py <dump-dir> --manifest tools/penpot_main_layouts.json --out-dir data/ui/layout --snapshot-date 2026-12-07 [--only board_01_map_province.pd]",
+  "comment": "Old layout files (boards 00-13, МЕНЮ, tooltips, scenario) from the page '00 · Сквозной прототип' (UI-D13). 'source' page:00 is the page whose name starts with '00' in a chunked dump (index.json + PP_SSS.json, outside the repository); 'icon_names' adds the group-name pattern that collapses icons ('Icon / …'). Run: python -I tools/penpot_plugin_export.py <dump-dir> --manifest tools/penpot_main_layouts.json --out-dir data/ui/layout --snapshot-date 2026-12-08 [--only board_01_map_province.pd]",
   "files": [
     {
       "file": "board_00_foundation.pd",
@@ -154,6 +154,34 @@
         "МЕНЮ / Подготовка мира / свой род",
         "МЕНЮ / Мир готов / свой род",
         "МЕНЮ / Обзор стартовых экранов"
+      ],
+      "icon_names": "Icon"
+    },
+    {
+      "file": "court.pd",
+      "source": "page:00",
+      "boards": [
+        "30 / Двор",
+        "31 / Двор",
+        "32 / Двор",
+        "75 / Кандидаты на должность",
+        "76 / Кандидаты на должность"
+      ],
+      "icon_names": "Icon"
+    },
+    {
+      "file": "court_gifts_petitions.pd",
+      "source": "page:00",
+      "boards": [
+        "Двор / Подарок государю · 100 ₽",
+        "Двор / Подарок государю · 500 ₽",
+        "Двор / Подарок государю · 1000 ₽",
+        "Двор / Подарок государю · 1500 ₽",
+        "Двор / Подарок отправлен",
+        "Челобитная / Хлопоты · 0",
+        "Челобитная / Хлопоты · 2",
+        "Челобитная / Хлопоты · 4",
+        "Челобитная / Хлопоты · 30"
       ],
       "icon_names": "Icon"
     },

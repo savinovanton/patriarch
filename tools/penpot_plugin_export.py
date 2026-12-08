@@ -259,11 +259,18 @@ def select_boards(boards: list[dict[str, Any]], names: list[str] | None) -> list
     if not names:
         return boards
     out = []
-    for name in names:
+    for selector in names:
+        # A plain string must match exactly one board; {"name": ..., "nth": k} picks the k-th (1-based) of boards sharing a name.
+        name, nth = (selector["name"], selector["nth"]) if isinstance(selector, dict) else (selector, None)
         found = [b for b in boards if b.get("name") == name]
-        if len(found) != 1:
-            raise pe.SnapshotError(f"board {name!r}: {len(found)} matches")
-        out.append(found[0])
+        if nth is None:
+            if len(found) != 1:
+                raise pe.SnapshotError(f"board {name!r}: {len(found)} matches")
+            out.append(found[0])
+        else:
+            if not 1 <= nth <= len(found):
+                raise pe.SnapshotError(f"board {name!r}: no occurrence {nth} (found {len(found)})")
+            out.append(found[nth - 1])
     return out
 
 
