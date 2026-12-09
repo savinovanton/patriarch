@@ -1,5 +1,6 @@
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/opinion.hpp"
+#include "pat/sim/relations_causes.hpp"
 #include "pat/sim/relations_rules.hpp"
 #include "pat/sim/relations_systems.hpp"
 #include "pat/sim/save.hpp"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -179,6 +181,76 @@ TEST_CASE("relations systems: proud brothers reach rivalry under the section 5.4
     CHECK(std::ranges::any_of(sources, [](const OpinionSource& row) { return row.reason == 48; }));
     CHECK(sim.world().dynasties().unity[house.index()] < points(50));
     CHECK(sim.world().rng().save() == rng);
+}
+
+TEST_CASE("relations systems: the two ranked claimants gain capped monthly rivalry until resolution") {
+    House h(Date::from_ymd(1703, 1, 1));
+    const auto [head, second, first, third] =
+        std::tuple{h.members[0], h.members[1], h.members[2], h.members[3]};
+    REQUIRE(h.world.die(head, CauseOfDeath::Illness));
+    family::Dispute dispute;
+    dispute.dynasty = h.dynasty;
+    dispute.predecessor = head;
+    dispute.opened = h.world.today();
+    dispute.resolve_by = Date::from_ymd(1704, 1, 1);
+    dispute.claimants_n = 3;
+    dispute.claimants = {{{first, 30}, {second, 20}, {third, 10}}};
+    REQUIRE(h.world.set_family_dispute(dispute));
+    REQUIRE(h.world.begin_truce(first, second, Date::from_ymd(1703, 2, 1)));
+    const auto rng = h.world.rng().save();
+    Simulation sim(std::move(h.world));
+    install_relations_systems(sim);
+
+    advance_to(sim, Date::from_ymd(1703, 2, 2));
+    CHECK(sim.world().get_opinion(second, first) == points(-4));
+    CHECK(sim.world().get_opinion(first, second) == points(0));
+    (void)sim.tick();
+    CHECK(sim.world().get_opinion(first, second) == points(-4));
+    CHECK(sim.world().get_opinion(third, first) == points(0));
+    advance_to(sim, Date::from_ymd(1703, 12, 4));
+    REQUIRE(sim.world().opinion_sources(first, second).size() == 1);
+    CHECK(sim.world().opinion_sources(first, second).front() ==
+          OpinionSource{kOpinionReasonHeirRivalry, points(-40)});
+    CHECK(sim.world().get_opinion(second, first) == points(-40));
+    CHECK(sim.world().rng().save() == rng);
+
+    auto resolved = sim.world();
+    REQUIRE(resolved.clear_family_dispute(h.dynasty));
+    REQUIRE(resolved.add_opinion(first, second, points(4), kOpinionReasonHeirRivalry));
+    REQUIRE(resolved.add_opinion(second, first, points(4), kOpinionReasonHeirRivalry));
+    sim.restore_state(std::move(resolved), {});
+    advance_to(sim, Date::from_ymd(1704, 1, 4));
+    CHECK(sim.world().get_opinion(first, second) == points(-36));
+    CHECK(sim.world().get_opinion(second, first) == points(-36));
+}
+
+TEST_CASE("relations systems: explicit defiance is capped independently of ordinary opinions and marriage") {
+    House h(Date::from_ymd(1703, 1, 1));
+    const auto head = h.members[0];
+    const auto member = h.members[1];
+    const auto bride_house = h.world.create_dynasty({});
+    CharacterInit init;
+    init.dynasty = bride_house;
+    init.sex = Sex::Female;
+    init.birth_date = Date::from_ymd(1675, 1, 1);
+    const auto bride = h.world.create_character(init);
+    const auto rules = RelationsRules::defaults();
+    const CommandContent content{.relations = &rules};
+
+    const Command ordinary{{}, cmd::Marry{member, bride}};
+    REQUIRE(validate(h.world, ordinary, content).has_value());
+    apply(h.world, ordinary, content);
+    CHECK(h.world.opinion_sources(head, member).empty());
+    const Command event{{}, cmd::AdjustOpinion{head, member, points(-25), relations::kDefiedHead}};
+    REQUIRE(validate(h.world, event, content).has_value());
+    apply(h.world, event, content);
+    apply(h.world, event, content);
+    REQUIRE(h.world.opinion_sources(head, member).size() == 1);
+    CHECK(h.world.opinion_sources(head, member).front() ==
+          OpinionSource{relations::kDefiedHead, points(-40)});
+    const auto* pair = h.world.feud_pair(head, member);
+    REQUIRE(pair != nullptr);
+    CHECK((pair->flags & kFeudFlagDirty) != 0);
 }
 
 TEST_CASE("relations systems: unity counts each pair once, mutual feud and the house cap") {

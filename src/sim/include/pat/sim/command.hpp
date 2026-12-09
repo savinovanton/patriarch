@@ -22,6 +22,7 @@ struct TraitCatalog;
 struct MarriageRules;
 struct SuccessionRules;
 struct CourtRules;
+struct RelationsRules;
 class FaithPolicy;
 class EmperorSource;
 struct CourtJournal;
@@ -944,6 +945,8 @@ struct CommandContent {
     const ServantNames* servant_names = nullptr;
     const events::EventSet* event_set = nullptr;
     bool developer_mode = false;
+    /// Enables command hooks for house relations. Null keeps the legacy command behavior.
+    const RelationsRules* relations = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>

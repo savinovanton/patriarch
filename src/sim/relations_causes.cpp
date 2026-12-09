@@ -1,0 +1,224 @@
+#include "pat/sim/relations_causes.hpp"
+
+#include "pat/sim/economy/breakdown.hpp"
+#include "pat/sim/kinship.hpp"
+#include "pat/sim/marriage_envoy.hpp"
+
+#include <algorithm>
+#include <array>
+#include <tuple>
+#include <vector>
+
+#include "relations_trait_slots.hpp"
+
+namespace pat::sim::relations {
+namespace {
+
+using core::Fixed32;
+using enum TraitSlot;
+
+constexpr std::array kReasonKeys{
+    economy::TermKey{kHeirPassedOver, "relations.reason.code_41"},
+    economy::TermKey{kOpinionReasonHeirRivalry, "relations.reason.code_42"},
+    economy::TermKey{kFavouritism, "relations.reason.code_44"},
+    economy::TermKey{kUnwantedMatch, "relations.reason.code_45"},
+    economy::TermKey{kDefiedHead, "relations.reason.code_46"},
+    economy::TermKey{kShamedHouse, "relations.reason.code_47"},
+    economy::TermKey{kCompensated, "relations.reason.code_53"},
+};
+
+bool can_be_overlooked(const World& world, CharacterId id) {
+    const auto* status = world.family_status(id);
+    return adulthood_date(world.characters().birth_date[id.index()]) <= world.today() &&
+           !world.is_tonsured(id) && (status == nullptr || (status->flags & family::kPersonDisowned) == 0);
+}
+
+/// Keep blood relatives in degree order, with stable IDs breaking ties.
+std::vector<std::pair<std::uint8_t, CharacterId>>
+rank_relatives(const World& world, CharacterId member, std::span<const CharacterId> candidates) {
+    std::vector<std::pair<std::uint8_t, CharacterId>> relatives;
+    for (const auto relative : candidates) {
+        if (const auto degree = kin::blood_degree(world, member, relative); degree != 0) {
+            relatives.emplace_back(degree, relative);
+        }
+    }
+    std::ranges::sort(relatives);
+    return relatives;
+}
+
+CharacterId strongest_enemy(const World& world, CharacterId member) {
+    CharacterId enemy;
+    Fixed32 lowest;
+    for (const auto& entry : world.opinions_from(member)) {
+        if (!world.feud_pair_ok(member, entry.target) ||
+            world.feud_level(member, entry.target) < FeudLevel::Cooling) {
+            continue;
+        }
+        const auto opinion = entry.total();
+        if (!enemy.valid() || std::tuple{opinion, entry.target} < std::tuple{lowest, enemy}) {
+            enemy = entry.target;
+            lowest = opinion;
+        }
+    }
+    return enemy;
+}
+
+int unwanted_match_signs(const World& world, CharacterId member, CharacterId spouse, int spouse_rank_delta) {
+    const auto& people = world.characters();
+    const auto a = people.birth_date[member.index()];
+    const auto b = people.birth_date[spouse.index()];
+    const auto has_trait = [&](CharacterId character, TraitSlot trait) {
+        return std::ranges::find(people.traits[character.index()], trait) !=
+               people.traits[character.index()].end();
+    };
+    return static_cast<int>(spouse_rank_delta <= -2) +
+           static_cast<int>(age_years(std::min(a, b), std::max(a, b)) >= 20) +
+           static_cast<int>(spouse_rank_delta < 0 && has_trait(member, Proud)) +
+           static_cast<int>(world.get_opinion(member, spouse) <= Fixed32::from_int(-10)) +
+           static_cast<int>((has_trait(member, Freethinker) && has_trait(spouse, Devout)) ||
+                            (has_trait(member, Devout) && has_trait(spouse, Freethinker)));
+}
+
+}  // namespace
+
+std::string_view reason_key(OpinionReason reason) noexcept {
+    return economy::find_term_key(kReasonKeys, reason);
+}
+
+void apply_cause(World& world,
+                 CharacterId holder,
+                 CharacterId target,
+                 OpinionReason reason,
+                 Fixed32 step,
+                 Fixed32 cap,
+                 CauseKind kind) {
+    if (kind == CauseKind::Pressure && step < Fixed32{}) {
+        if (const auto* pair = world.feud_pair(holder, target);
+            pair != nullptr && pair->has_truce(world.today())) {
+            return;
+        }
+    }
+    const auto sources = world.opinion_sources(holder, target);
+    const auto source = std::ranges::find(sources, reason, &OpinionSource::reason);
+    const auto contribution = source == sources.end() ? Fixed32{} : core::abs(source->value);
+    const auto magnitude = std::min(core::abs(step), cap - contribution);
+    if (magnitude <= Fixed32{}) {
+        return;
+    }
+    const auto before = kind == CauseKind::OneOff ? world.get_opinion(holder, target) : Fixed32{};
+    const auto delta = step < Fixed32{} ? -magnitude : magnitude;
+    if (world.add_opinion(holder, target, delta, reason) && kind == CauseKind::OneOff &&
+        world.get_opinion(holder, target) != before) {
+        (void)world.mark_feud_dirty(holder, target);
+    }
+}
+
+void apply_favouritism(World& world,
+                       const RelationsRules& rules,
+                       CharacterId head,
+                       CharacterId recipient,
+                       std::span<const CharacterId> prior_recipients) {
+    if (!world.feud_pair_ok(head, recipient)) {
+        return;
+    }
+    const auto& people = world.characters();
+    if (people.sex[recipient.index()] != Sex::Male) {
+        return;
+    }
+    auto peers = kin::children_of(world, head);
+    if (std::ranges::find(peers, recipient) == peers.end()) {
+        peers = kin::siblings_of(world, head);
+        if (std::ranges::find(peers, recipient) == peers.end()) {
+            return;
+        }
+    }
+    std::erase_if(peers, [&](CharacterId peer) {
+        return peer == recipient || !world.feud_pair_ok(head, peer) ||
+               people.sex[peer.index()] != Sex::Male || !can_be_overlooked(world, peer) ||
+               std::ranges::find(prior_recipients, peer) != prior_recipients.end();
+    });
+    const auto& cause = rules.causes;
+    const auto relatives = rank_relatives(world, recipient, peers);
+    const auto limit = std::min(relatives.size(), static_cast<std::size_t>(cause.favouritism_max_members));
+    for (std::size_t i = 0; i < limit; ++i) {
+        const auto peer = relatives[i].second;
+        apply_cause(world,
+                    peer,
+                    head,
+                    kFavouritism,
+                    -Fixed32::from_int(cause.favouritism_head),
+                    Fixed32::from_int(cause.favouritism_head_cap));
+        apply_cause(world,
+                    peer,
+                    recipient,
+                    kFavouritism,
+                    -Fixed32::from_int(cause.favouritism_member),
+                    Fixed32::from_int(cause.favouritism_member_cap));
+    }
+}
+
+void apply_wedding_causes(World& world,
+                          const RelationsRules& rules,
+                          CharacterId member,
+                          CharacterId spouse,
+                          CharacterId head,
+                          int spouse_rank_delta) {
+    const auto& cause = rules.causes;
+    if (head.valid()) {
+        apply_cause(world,
+                    member,
+                    head,
+                    kUnwantedMatch,
+                    -Fixed32::from_int(unwanted_match_signs(world, member, spouse, spouse_rank_delta) *
+                                       cause.unwanted_match_per_sign),
+                    Fixed32::from_int(cause.unwanted_match_cap));
+    }
+    if (spouse_rank_delta <= 0) {
+        return;
+    }
+    const auto enemy = strongest_enemy(world, member);
+    if (!enemy.valid()) {
+        return;
+    }
+    const auto cap = Fixed32::from_int(cause.compensated_cap);
+    apply_cause(world, member, head, kCompensated, Fixed32::from_int(cause.compensated_head), cap);
+    apply_cause(world, member, enemy, kCompensated, Fixed32::from_int(cause.compensated_enemy), cap);
+}
+
+void apply_defied_head(
+    World& world, const RelationsRules& rules, CharacterId head, CharacterId member, Fixed32 delta) {
+    if (delta < Fixed32{} && world.is_alive(member) && world.is_alive(head) &&
+        head == family_acting_head(world, world.characters().dynasty[member.index()])) {
+        apply_cause(world, head, member, kDefiedHead, delta, Fixed32::from_int(rules.causes.defied_head_cap));
+    }
+}
+
+void apply_shamed_house(
+    World& world, const RelationsRules& rules, CharacterId head, CharacterId member, int honor_delta) {
+    if (honor_delta > -20) {
+        return;
+    }
+    const auto house = world.characters().dynasty[member.index()];
+    const auto& cause = rules.causes;
+    const auto cap = Fixed32::from_int(cause.shamed_house_cap);
+    apply_cause(world, head, member, kShamedHouse, -Fixed32::from_int(cause.shamed_house_head), cap);
+    std::vector<CharacterId> candidates;
+    for (const auto relative : world.members_of(house)) {
+        if (relative != member && relative != head &&
+            adulthood_date(world.characters().birth_date[relative.index()]) <= world.today()) {
+            candidates.push_back(relative);
+        }
+    }
+    const auto relatives = rank_relatives(world, member, candidates);
+    const auto limit = std::min(relatives.size(), static_cast<std::size_t>(cause.shamed_house_max_members));
+    for (std::size_t i = 0; i < limit; ++i) {
+        apply_cause(world,
+                    relatives[i].second,
+                    member,
+                    kShamedHouse,
+                    -Fixed32::from_int(cause.shamed_house_member),
+                    cap);
+    }
+}
+
+}  // namespace pat::sim::relations

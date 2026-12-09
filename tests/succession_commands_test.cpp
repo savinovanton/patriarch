@@ -1,5 +1,6 @@
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/economy/taxes.hpp"
+#include "pat/sim/relations_causes.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/sim/succession_commands.hpp"
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <span>
 
 #include "marriage_test_fixture.hpp"
 
@@ -19,6 +21,7 @@ using economy::AccountRef;
 
 struct Scene : pat::test::marriage::Scene {
     SuccessionRules rules = SuccessionRules::defaults();
+    const RelationsRules* relations = nullptr;
     CharacterId head;
     CharacterId elder;
     CharacterId younger;
@@ -32,7 +35,7 @@ struct Scene : pat::test::marriage::Scene {
         REQUIRE(world.enable_economy());
         REQUIRE(world.set_initial_treasury(AccountRef::of(groom_house), 90000));
     }
-    CommandContent content() const { return {nullptr, nullptr, nullptr, &rules}; }
+    CommandContent content() const { return {.succession = &rules, .relations = relations}; }
     void execute(const Command& command) {
         REQUIRE(validate(world, command, content()).has_value());
         apply(world, command, content());
@@ -97,6 +100,37 @@ TEST_CASE("succession commands: reform preview is pure and matches applied resol
     // Reactions target the excluded predecessor; the entire forecast remains exact.
     CHECK(resolve_successor(s.world, s.rules, s.groom_house, s.head) == preview.after);
     s.rejected(cmd::ChangeSuccessionLaw{SuccessionLaw::Partition, {}}, Denial::ReformCooldown);
+}
+
+TEST_CASE("succession commands: an overlooked son resents the appointed heir under a separate capped cause") {
+    Scene s;
+    const auto rules = RelationsRules::defaults();
+    s.relations = &rules;
+    const auto rng = s.world.rng().save();
+
+    s.execute({s.groom_house, cmd::ChangeSuccessionLaw{SuccessionLaw::Appointment, s.younger}});
+    CHECK(s.world.get_opinion(s.elder, s.head) == Fixed32::from_int(-25));
+    REQUIRE(s.world.opinion_sources(s.elder, s.younger).size() == 1);
+    CHECK(s.world.opinion_sources(s.elder, s.younger).front() ==
+          OpinionSource{relations::kHeirPassedOver, Fixed32::from_int(-12)});
+    const auto* dirty = s.world.feud_pair(s.elder, s.younger);
+    REQUIRE(dirty != nullptr);
+    CHECK((dirty->flags & kFeudFlagDirty) != 0);
+
+    s.execute({s.groom_house, cmd::SetHeir{s.younger, {}}});
+    CHECK(s.world.get_opinion(s.elder, s.younger) == Fixed32::from_int(-12));
+
+    for (int appointment = 0; appointment < 2; ++appointment) {
+        s.execute({s.groom_house, cmd::SetHeir{s.elder, {}}});
+        s.execute({s.groom_house, cmd::SetHeir{s.younger, {}}});
+    }
+    REQUIRE(s.world.opinion_sources(s.elder, s.head).size() == 1);
+    CHECK(s.world.opinion_sources(s.elder, s.head).front() ==
+          OpinionSource{kOpinionReasonLawReformLoser, Fixed32::from_int(-55)});
+    REQUIRE(s.world.opinion_sources(s.elder, s.younger).size() == 1);
+    CHECK(s.world.opinion_sources(s.elder, s.younger).front() ==
+          OpinionSource{relations::kHeirPassedOver, Fixed32::from_int(-30)});
+    CHECK(s.world.rng().save() == rng);
 }
 
 TEST_CASE("succession commands: reform rejects each policy, heir and affordability failure atomically") {
@@ -360,6 +394,37 @@ TEST_CASE("estate grants: authority, replacement, income attribution and release
     s.execute({{}, cmd::SetProvinceOwner{province, s.bride_house}});
     CHECK(s.world.family_land_grant(province) == nullptr);
     CHECK_FALSE(s.world.economy().provinces.administrator[province.index()].valid());
+}
+
+TEST_CASE("estate grants: favouritism affects four eligible peers without an earlier appanage") {
+    Scene s;
+    const auto rules = RelationsRules::defaults();
+    const auto province = s.world.create_province({}, s.groom_house, {});
+    s.execute({s.groom_house, cmd::GrantLand{province, s.elder}});
+    REQUIRE(s.world.set_province_administrator(province, s.groom));
+    REQUIRE(s.world.family_land_grant(province) == nullptr);
+    const auto child = s.person(s.groom_house, Sex::Male, Date::from_ymd(1698, 1, 1), s.head);
+    const auto disowned = s.person(s.groom_house, Sex::Male, Date::from_ymd(1671, 1, 1), s.head);
+    s.status(disowned, family::kPersonDisowned);
+    std::array<CharacterId, 5> peers;
+    for (auto& peer : peers) {
+        peer = s.person(s.groom_house, Sex::Male, Date::from_ymd(1672, 1, 1), s.head);
+    }
+
+    s.relations = &rules;
+    s.execute({s.groom_house, cmd::GrantLand{province, s.younger}});
+    for (const auto peer : std::span(peers).first(4)) {
+        REQUIRE(s.world.opinion_sources(peer, s.head).size() == 1);
+        CHECK(s.world.opinion_sources(peer, s.head).front() ==
+              OpinionSource{relations::kFavouritism, Fixed32::from_int(-5)});
+        REQUIRE(s.world.opinion_sources(peer, s.younger).size() == 1);
+        CHECK(s.world.opinion_sources(peer, s.younger).front() ==
+              OpinionSource{relations::kFavouritism, Fixed32::from_int(-2)});
+    }
+    for (const auto peer : {s.groom, s.elder, child, disowned, peers.back()}) {
+        CHECK(s.world.opinion_sources(peer, s.head).empty());
+        CHECK(s.world.opinion_sources(peer, s.younger).empty());
+    }
 }
 
 TEST_CASE("estate partition: accepted succession uses the predecessor's land, then saves and replays") {

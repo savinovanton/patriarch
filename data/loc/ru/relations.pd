@@ -13,3 +13,11 @@ relations.term.code_15101 = "Движение к обычному единств
 relations.term.code_15102 = "Охлаждение и соперничество"
 relations.term.code_15103 = "Вражда"
 relations.term.code_15104 = "Месячный предел давления"
+
+relations.reason.code_41 = "Обошли при назначении наследника"
+relations.reason.code_42 = "Соперничество за наследство"
+relations.reason.code_44 = "Фаворитизм"
+relations.reason.code_45 = "Нежеланный брак"
+relations.reason.code_46 = "Неповиновение главе рода"
+relations.reason.code_47 = "Урон чести рода"
+relations.reason.code_53 = "Возмещение браком"
