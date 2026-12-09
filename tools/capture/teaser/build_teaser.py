@@ -442,17 +442,37 @@ def normalise_audio(ffmpeg: str, music: Path, out: Path, env: dict) -> None:
     run([ffmpeg, "-hide_banner", "-y", "-i", str(music), "-af", flt, "-ar", "48000", str(out)], env)
 
 
-def zoom_filter(motion: str, n: int) -> str:
-    """Slow eased motion (smoothstep, 3-5 % scale) on a 3840x2160 upscale of a still: sub-pixel smooth after downscale."""
-    e = f"(on/{n})*(on/{n})*(3-2*on/{n})"  # smoothstep of the shot progress
-    cx, cy = "x='iw/2-(iw/zoom/2)'", "y='ih/2-(ih/zoom/2)'"
-    z = {
-        "push": f"z='1+0.04*{e}':{cx}:{cy}",
-        "pull": f"z='1.04-0.04*{e}':{cx}:{cy}",
-        "panright": f"z='1.05':x='(iw-iw/zoom)*{e}':{cy}",
-        "panleft": f"z='1.05':x='(iw-iw/zoom)*(1-{e})':{cy}",
-    }[motion]
-    return f"scale=3840:2160:flags=lanczos,zoompan={z}:d=1:s=1920x1080:fps=60"
+def smoothstep(x: float) -> float:
+    return x * x * (3 - 2 * x)
+
+
+def motion_frames(still: Path, motion: str, n: int, out_dir: Path) -> Path:
+    """Slow eased move on a still (starts at scale 1.0 with zero velocity, ends at rest): 3-5 % scale, rendered with
+    sub-pixel bicubic resampling. (ffmpeg zoompan rounds the crop to whole pixels, which showed as 4-frame judder.)
+    Frames are cached by still, motion and length."""
+    key = f"{still.stem}_{motion}_{n}_{int(still.stat().st_mtime)}_{still.stat().st_size}"
+    d = out_dir / key
+    if (d / f"frame_{n:05d}.png").exists():
+        return d
+    d.mkdir(parents=True, exist_ok=True)
+    im = Image.open(still).convert("RGB").resize((1920, 1080), Image.LANCZOS)
+    for k in range(n):
+        e = smoothstep(k / max(1, n - 1))
+        if motion == "push":
+            z, fx = 1 + 0.04 * e, 0.5
+        elif motion == "pull":
+            z, fx = 1.04 - 0.04 * e, 0.5
+        elif motion == "panright":
+            z, fx = 1.05, e
+        elif motion == "panleft":
+            z, fx = 1.05, 1 - e
+        else:
+            raise SystemExit(f"unknown motion {motion}")
+        cw, ch = 1920 / z, 1080 / z
+        x0, y0 = (1920 - cw) * fx, (1080 - ch) / 2
+        im.transform((1920, 1080), Image.EXTENT, (x0, y0, x0 + cw, y0 + ch), resample=Image.BICUBIC).save(
+            d / f"frame_{k + 1:05d}.png", compress_level=1)
+    return d
 
 
 def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot], ffmpeg: str, env: dict,
@@ -520,22 +540,27 @@ def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot]
     inputs, fc = [], []
     for k, s in enumerate(shots):
         n = round(s.dur * 60)
-        if s.kind in ("map", "ui") and not s.placeholder:
-            inputs += ["-framerate", "60", "-start_number", str(s.first), "-i", str(s.src / "frame_%05d.png")]
+        frames = s.src if (s.kind in ("map", "ui") and not s.placeholder) else None
+        if s.kind == "concept" and not s.placeholder and s.motion != "none":
+            frames = motion_frames(s.src, s.motion, n + 1, a.tmp / "motion")
+            s.first = 1
+        if frames is not None:
+            inputs += ["-framerate", "60", "-start_number", str(s.first), "-i", str(frames / "frame_%05d.png")]
             chain = "tpad=stop_mode=clone:stop_duration=12,trim=duration=%.3f,setpts=PTS-STARTPTS," % s.dur
             chain += "scale=1920:1080:flags=lanczos,"
-        else:  # concept still or placeholder
+            if s.kind == "map":  # gentle vignette on map footage only: the UI frames keep their HUD edges untouched
+                chain += "vignette=angle=1.15,"
+        else:  # still without motion, or placeholder
             inputs += ["-loop", "1", "-framerate", "60", "-t", f"{s.dur:.3f}", "-i", str(s.src)]
-            chain = (zoom_filter(s.motion, n) + ",") if (s.kind == "concept" and not s.placeholder and s.motion != "none") \
-                else "scale=1920:1080:flags=lanczos,"
+            chain = "scale=1920:1080:flags=lanczos,"
         fc.append(f"[{k}:v]{chain}setsar=1,format=yuv420p,fps=60[s{k}]")
     prev = "[s0]"
     for k in range(1, len(shots)):
         tr, xd = shots[k].xin
         fc.append(f"{prev}[s{k}]xfade=transition={tr}:duration={xd:.4f}:offset={shots[k].start:.4f}[x{k}]")
         prev = f"[x{k}]"
-    # gentle vignette and very light, seeded (deterministic) grain over every shot for cohesion; text is added after
-    tail = f"{prev}vignette=angle=1.15,noise=alls=4:allf=t:all_seed=7,tpad=stop_mode=clone:stop_duration={tl.banner}"
+    # very light, seeded (deterministic) grain over every shot for cohesion (vignette is per map shot); text is added after
+    tail = f"{prev}noise=alls=4:allf=t:all_seed=7,tpad=stop_mode=clone:stop_duration={tl.banner}"
     if lay.v:
         fc.append(f"{tail},fps=30,split=2[pa][pb]")
         fc.append("[pa]scale=-2:480,crop=270:480,boxblur=6:2,scale=1080:1920:flags=bicubic,eq=brightness=-0.32:saturation=0.8[bg]")

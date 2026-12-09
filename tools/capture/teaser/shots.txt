@@ -1,6 +1,7 @@
 # Teaser timeline, in film order. Kinds (frame folders are <name>_1920x1080_60fps\frame_%05d.png):
 #   map <name> <seconds|auto> [first frame]           engine map shot from the --frames roots (first hit wins); with a first
 #                                                     frame (1-based) a segment is cut out of one long continuous sequence
+#   (real UI scenes: character_family court_gift court_petition event_choice hud_map, 300 frames = 5 s each)
 #   ui <name> <seconds|auto>                          real UI footage from <--ui-frames>_<lang> (ru falls back to the plain folder)
 #   concept <name> <seconds> <push|pull|panleft|panright|none>   still <name>.png from <--concepts>_<lang> (ru: plain folder) with slow motion
 #   any shot may end its line with xin=cut | xin=fade:<s> | xin=fadeblack:<s>: the transition INTO it (cut = 2 frames,
@@ -16,11 +17,12 @@
 map teaser_a 6 481
 map teaser_a 8 1441
 map teaser_a 4 1921
-ui ui_dynasty 5 xin=fadeblack:0.8
+ui character_family 4 xin=fadeblack:0.8
 concept 02_dynasty 4 push
 concept 03_event 4 panright
 concept 04_marriage_search 4 push
-ui ui_court 4
+ui court_petition 3.5
+ui event_choice 3.5
 concept 32_court 4 pull
 concept dipl_inbox 4 panleft xin=cut@39.615
 concept dipl_terms_alliance 4 push xin=cut@42.282
