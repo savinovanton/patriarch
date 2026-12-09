@@ -4,7 +4,9 @@
 // that need CourtRules are check_court_invariants() (court_invariants.cpp); the commands and systems are
 // E10-T05 and later; persistence and hashing are E10-T03.
 
+#include "pat/core/assert.hpp"
 #include "pat/sim/court/portfolio.hpp"
+#include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/court/tables.hpp"
 #include "pat/sim/influence.hpp"
 #include "pat/sim/world.hpp"
@@ -90,7 +92,9 @@ bool favor_shape(const court::Favor& row) {
     return row.favor_x100 >= court::kMinFavorX100 && row.favor_x100 <= court::kMaxFavorX100 &&
            static_cast<std::uint8_t>(row.party) <= court::kLastParty &&
            is_sane_date_or_none(row.party_support_on) && row.gift_month >= -1 && row.gift_points_x100 >= 0 &&
-           row.pressure_band <= court::kMaxPressureBand;
+           row.pressure_band <= court::kMaxPressureBand && row.last_quota_month >= -1 &&
+           row.quota_met_streak <= court::kQuotaMonthsPerService &&
+           (row.last_quota_month != -1 || row.quota_met_streak == 0);
 }
 
 std::pair<court::OfficeTypeId, std::uint32_t> portfolio_key(const court::Portfolio& row) {
@@ -445,6 +449,24 @@ bool World::set_court_favor(const court::Favor& row) {
 
 const court::Favor* World::court_favor_row(DynastyId dynasty) const {
     return find_row(court_.favor, dynasty, &court::Favor::dynasty);
+}
+
+void World::record_court_quota(DynastyId dynasty, Date settled_on, bool shortfall) {
+    const auto month = court_month(settled_on);
+    if (!dynasty_mode() || month < 0 || dynasty == economy_.meta.crown_dynasty) {
+        return;
+    }
+    const auto* previous = court_favor_row(dynasty);
+    auto row = previous == nullptr ? court::Favor{.dynasty = dynasty} : *previous;
+    if (row.last_quota_month != month) {
+        const auto streak = row.last_quota_month == month - 1 ? row.quota_met_streak : 0;
+        row.quota_met_streak = static_cast<std::uint8_t>(streak % court::kQuotaMonthsPerService + 1);
+        row.last_quota_month = month;
+    }
+    if (shortfall) {
+        row.quota_met_streak = 0;
+    }
+    PAT_VERIFY(set_court_favor(row));
 }
 
 std::int32_t World::court_favor_x100(DynastyId dynasty) const {

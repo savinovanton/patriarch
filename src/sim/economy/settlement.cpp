@@ -103,8 +103,11 @@ std::vector<Kopecks> building_upkeep_by_account(const World& world, const Buildi
     return by_account;
 }
 
-SettlementReport
-settle_month(World& world, const EconomyRules& rules, const ExpenseSources& sources, Date month_start) {
+SettlementReport settle_month(World& world,
+                              const EconomyRules& rules,
+                              const ExpenseSources& sources,
+                              Date month_start,
+                              bool track_court) {
     SettlementReport report;
     if (!world.economy_present() || !is_sane_date(month_start) || month_start.day() != 1 ||
         month_start <= world.economy().meta.open_month_start) {
@@ -157,8 +160,8 @@ settle_month(World& world, const EconomyRules& rules, const ExpenseSources& sour
     }
 
     // Step 2: quotas in quota-id order, then interest and first overdue dates in loan-id order.
-    report.refused_kop = saturating_add(report.refused_kop,
-                                        world.settle_quotas(rules.recruit.quota_penalty_honor, month_start));
+    report.refused_kop = saturating_add(
+        report.refused_kop, world.settle_quotas(rules.recruit.quota_penalty_honor, month_start, track_court));
     const LoanSettlementReport loans = world.settle_loans(rules.loans, month_start);
     report.loan_interest = loans.interest_kop;
     report.refused_kop = saturating_add(report.refused_kop, loans.refused_kop);

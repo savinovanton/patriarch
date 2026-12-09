@@ -58,7 +58,7 @@ std::optional<std::uint32_t> World::set_quota(
     return id;
 }
 
-economy::Kopecks World::settle_quotas(std::int32_t penalty_honor, Date month_start) {
+economy::Kopecks World::settle_quotas(std::int32_t penalty_honor, Date month_start, bool track_court) {
     using namespace economy;
     if (!economy_present() || !is_sane_date(month_start) || month_start.day() != 1 ||
         month_start <= economy_.meta.open_month_start) {
@@ -88,15 +88,19 @@ economy::Kopecks World::settle_quotas(std::int32_t penalty_honor, Date month_sta
         }
 
         std::uint8_t flags = 0;
-        if (delivered < amount) {
+        const bool shortfall = delivered < amount;
+        if (shortfall) {
             flags = kQuotaOutcomeShort;
             if (penalty_honor > 0) {
                 add_honor(dynasty, -penalty_honor, kStandingReasonQuotaShort);
                 flags |= kQuotaOutcomePenalty;
             }
-            const auto shortfall = static_cast<std::int32_t>(
+            const auto missing = static_cast<std::int32_t>(
                 std::min<std::int64_t>(amount - delivered, std::numeric_limits<std::int32_t>::max()));
-            (void)log_incident(IncidentKind::QuotaShort, ProvinceId(), dynasty, shortfall);
+            (void)log_incident(IncidentKind::QuotaShort, ProvinceId(), dynasty, missing);
+        }
+        if (track_court) {
+            record_court_quota(dynasty, month_start, shortfall);
         }
         if (outcomes.size() == kQuotaOutcomeRingSize) {
             remove_quota_row(0,

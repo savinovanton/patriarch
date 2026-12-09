@@ -4,6 +4,7 @@
 #include "pat/sim/influence.hpp"
 #include "pat/sim/world.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +13,7 @@
 
 #include "state_sections.hpp"
 
-// E10-T03. Version-1 sections 64..71 of the court (docs/dev/court-model.md sections 13.1 and 20.13) and
+// E10-T03. Sections 64..71 of the court (docs/dev/court-model.md sections 13.1 and 20.13) and
 // section 10 of the influence (docs/dev/influence-model.md section 17), with the extended hash parts
 // 32..37, 39 (court) and 40 (influence). A table that is empty is not written and its hash part is 0
 // (ADR-0006 D6/D7), so a world without a court saves and hashes exactly as before schema 14.
@@ -37,6 +38,7 @@
 //                       u8 skill, u8 loyalty, u16 wage_kop, u8 arrears, u8 portrait}
 //   69 court_favor      {u32 dynasty, i32 favor_x100, u8 services, u8 party, i32 party_support_on,
 //                       i32 gift_month, i32 gift_points_x100, u8 pressure_band}
+//                       v2 adds a nonempty quota progress table {u32 dynasty, i32 month, u8 streak}
 //   70 court_portfolio  {u8 type, u32 locus, u8 course, i32 course_since, u32 controller, u32 set_by,
 //                       u32 target, u8 state, i32 next_step, 4 x i32 order_ready, u8 flags}
 //   71 court_orders     ring {u32 seq, u8 type, u32 locus, u8 order, u32 issuer, u32 holder, i32 date,
@@ -59,6 +61,7 @@ constexpr std::size_t kDecisionRowBytes = 4 + 4 + 1 + 4 + 4 + 1 + 1;  // without
 constexpr std::size_t kPetitionRowBytes = 4 + 4 + 4 + 4 + 4 + 8 + 1 + 4;
 constexpr std::size_t kServantRowBytes = 4 + 4 + 4 + 2 + 2 + 1 + 1 + 1 + 1 + 2 + 1 + 1;
 constexpr std::size_t kFavorRowBytes = 4 + 4 + 1 + 1 + 4 + 4 + 4 + 1;
+constexpr std::size_t kQuotaProgressRowBytes = 4 + 4 + 1;
 constexpr std::size_t kPortfolioRowBytes =
     1 + 4 + 1 + 4 + 4 + 4 + 4 + 1 + 4 + 4 * court::kMaxOrdersPerPortfolio + 1;
 constexpr std::size_t kOrderRowBytes = 4 + 1 + 4 + 1 + 4 + 4 + 4 + 4 + 8 + 4 + 2 + 2 + 2;
@@ -240,6 +243,23 @@ void write_meta(Sink& out, const court::Meta& meta) {
 }
 
 template <class Sink>
+void write_favor(Sink& out, const std::vector<court::Favor>& rows) {
+    write_rows(out, rows);
+    const auto progress =
+        std::ranges::count_if(rows, [](const court::Favor& row) { return row.last_quota_month >= 0; });
+    if (progress != 0) {
+        out.u32(static_cast<std::uint32_t>(progress));
+        for (const auto& row : rows) {
+            if (row.last_quota_month >= 0) {
+                out.u32(row.dynasty.value());
+                out.i32(row.last_quota_month);
+                out.u8(row.quota_met_streak);
+            }
+        }
+    }
+}
+
+template <class Sink>
 void write_body(Sink& out, std::uint16_t id, const court::State& state) {
     switch (id) {
         case detail::kSectionCourtMeta:
@@ -260,7 +280,7 @@ void write_body(Sink& out, std::uint16_t id, const court::State& state) {
             write_servants(out, state.servants);
             break;
         case detail::kSectionCourtFavor:
-            write_rows(out, state.favor);
+            write_favor(out, state.favor);
             break;
         case detail::kSectionCourtPortfolio:
             write_rows(out, state.portfolios);
@@ -373,6 +393,30 @@ bool read_row(core::ByteReader& in, court::Favor& row) {
     row.gift_month = in.i32();
     row.gift_points_x100 = in.i32();
     row.pressure_band = in.u8();
+    return in.ok();
+}
+
+bool read_quota_progress(core::ByteReader& in, std::vector<court::Favor>& rows) {
+    const auto count = in.u32();
+    if (count == 0 || count > rows.size() || !in.can_hold(count, kQuotaProgressRowBytes)) {
+        return false;
+    }
+    auto next = rows.begin();
+    for (std::uint32_t index = 0; index < count; ++index) {
+        const DynastyId dynasty(in.u32());
+        const auto month = in.i32();
+        const auto streak = in.u8();
+        while (next != rows.end() && next->dynasty < dynasty) {
+            ++next;
+        }
+        if (next == rows.end() || next->dynasty != dynasty || month < 0 ||
+            streak > court::kQuotaMonthsPerService) {
+            return false;
+        }
+        next->last_quota_month = month;
+        next->quota_met_streak = streak;
+        ++next;
+    }
     return in.ok();
 }
 
@@ -514,13 +558,18 @@ void World::court_write_sections(std::vector<StateSection>& sections) const {
     for (std::uint16_t id = detail::kSectionCourtMeta; id <= detail::kSectionCourtOrders; ++id) {
         if (court_section_present(id)) {
             StateSection section{id, 1, {}};
+            if (id == detail::kSectionCourtFavor && std::ranges::any_of(court_.favor, [](const auto& row) {
+                    return row.last_quota_month >= 0;
+                })) {
+                section.version = 2;
+            }
             write_body(section.body, id, court_);
             sections.push_back(std::move(section));
         }
     }
 }
 
-const char* World::court_read_section(std::uint16_t id, core::ByteReader& in) {
+const char* World::court_read_section(std::uint16_t id, std::uint16_t version, core::ByteReader& in) {
     court::State& c = court_;
     switch (id) {
         case detail::kSectionCourtMeta: {
@@ -575,6 +624,9 @@ const char* World::court_read_section(std::uint16_t id, core::ByteReader& in) {
             std::vector<court::Favor> rows;
             if (!read_rows(in, rows, dynasties_.size(), kFavorRowBytes, &court::Favor::dynasty)) {
                 return "invalid court favor section";
+            }
+            if (version == 2 && !read_quota_progress(in, rows)) {
+                return "invalid court quota progress";
             }
             c.favor = std::move(rows);
             break;

@@ -39,7 +39,7 @@
 | 1125 | `has_quota` | dynasty | `kind`: any \| money \| recruits (необяз.) | `tooltip.trigger.has_quota`, `tooltip.trigger.has_quota.not`, `tooltip.trigger.has_quota.fail` | `has_quota = recruits` | — |
 | 1200 | `has_office` | character | `type`: ссылка `office:` (необяз.) | `tooltip.trigger.has_office`, `tooltip.trigger.has_office.not`, `tooltip.trigger.has_office.fail` | `has_office = yes` | заглушка до E10: «нет данных» |
 
-## Значения (31)
+## Значения (32)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -74,8 +74,9 @@
 | 1122 | `group_size` | province | вид: nobility \| clergy \| townsfolk \| peasants \| cossacks \| natives | `tooltip.trigger.group_size`, `tooltip.trigger.group_size.fail` | `group_size.peasants >= 20000` | — |
 | 1123 | `group_mood` | province | вид: nobility \| clergy \| townsfolk \| peasants \| cossacks \| natives | `tooltip.trigger.group_mood`, `tooltip.trigger.group_mood.fail` | `group_mood.nobility < -20` | — |
 | 1124 | `debt` | dynasty | — | `tooltip.trigger.debt`, `tooltip.trigger.debt.fail` | `debt > 1000` | — |
+| 1205 | `favor` | dynasty | — | `tooltip.trigger.favor`, `tooltip.trigger.favor.fail` | `favor >= 60` | — |
 
-## Эффекты (33)
+## Эффекты (34)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -112,6 +113,7 @@
 | 2107 | `receive` | dynasty | `value`: число | `tooltip.effect.receive` | `receive = 50.5` | — |
 | 2108 | `start_construction` | province | `building`: ссылка `building:` | `tooltip.effect.start_construction` | `start_construction = mill` | — |
 | 2109 | `conscript` | province | `count`: число | `tooltip.effect.conscript` | `conscript = 200` | — |
+| 2302 | `adjust_favor` | dynasty | `delta`: число; `service`: число (необяз.) | `tooltip.effect.adjust_favor` | `adjust_favor = { delta = 2.5 service = 1 }` | — |
 
 ## Операции состояния (13)
 

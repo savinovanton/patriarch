@@ -137,5 +137,8 @@ tooltip.trigger.unity.fail = "Требуется: единство рода {nee
 tooltip.trigger.prestige = "Престиж рода {need}"
 tooltip.trigger.prestige.fail = "Требуется: престиж рода {need} (сейчас {have})"
 
+tooltip.trigger.favor = "Милость государя {need}"
+tooltip.trigger.favor.fail = "Требуется милость государя {need} (сейчас {have})"
+
 tooltip.trigger.treasury = "Казна рода {need} ₽"
 tooltip.trigger.treasury.fail = "Требуется: казна рода {need} ₽ (сейчас {have} ₽)"

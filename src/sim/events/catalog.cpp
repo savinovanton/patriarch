@@ -328,7 +328,7 @@ constexpr OnSpec kOnActions[] = {
     {100, "on_office_assigned", "holder:c house:d", "appointer:c province:p petitioner:d", false},
     {101, "on_office_removed", "holder:c house:d", "province:p appointer:c", false},
     {102, "on_petition_decided", "petitioner:d candidate:c", "", true},
-    {103, "on_favor_threshold", "dynasty:d", "", true},
+    {103, "on_favor_threshold", "dynasty:d", "", false},
     {104, "on_servant_hired", "dynasty:d", "", false},
     {105, "on_servant_left", "dynasty:d", "", false},
     {106, "on_portfolio_course", "holder:c house:d", "", true},

@@ -111,8 +111,11 @@ struct SettlementReport {
 /// `closed == false`) in a world without economy, when `month_start` is not the first day of a month,
 /// or when the open month is not earlier than it (the month is already closed). Missed months are
 /// skipped without back-charging: one month of expenses is posted per call.
-SettlementReport
-settle_month(World& world, const EconomyRules& rules, const ExpenseSources& sources, Date month_start);
+SettlementReport settle_month(World& world,
+                              const EconomyRules& rules,
+                              const ExpenseSources& sources,
+                              Date month_start,
+                              bool track_court = false);
 
 // ---- affordability --------------------------------------------------------------------------------
 
