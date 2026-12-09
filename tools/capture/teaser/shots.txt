@@ -1,13 +1,16 @@
 # Teaser timeline, in film order. Kinds (frame folders are <name>_1920x1080_60fps\frame_%05d.png):
-#   map <name> <seconds|auto>                         engine map shot, searched in the --frames roots (first hit wins)
-#   ui <name> <seconds|auto>                          real UI footage, searched in --ui-frames
-#   concept <name> <seconds> <push|pull|panleft|panright|none>   still <name>.png from --concepts with slow motion
+#   map <name> <seconds|auto> [first frame]           engine map shot from the --frames roots (first hit wins); with a first
+#                                                     frame (1-based) a segment is cut out of one long continuous sequence
+#   ui <name> <seconds|auto>                          real UI footage from <--ui-frames>_<lang> (ru falls back to the plain folder)
+#   concept <name> <seconds> <push|pull|panleft|panright|none>   still <name>.png from <--concepts>_<lang> (ru: plain folder) with slow motion
 #   xfade <s>   banner <s>                            cross-fade length, end-banner length
 # Anything missing on disk becomes a marked PLACEHOLDER. Total should be about 58-62 s; the music climax (38-46 s)
 # falls on the UI / concept montage. Title times in titles_<lang>.txt are absolute film seconds.
-map teaser_a1 6
-map teaser_a2 8
-map teaser_a3w 4
+# frames_v2 teaser_a = one 64 s sequence (60 fps): 481 = 8 s winter coast, 1441 = 24 s Volga spring, 1921 = 32 s green hills,
+# 2401 = 40 s taiga autumn. Avoid: the highest part (0-4 s, black settlement dots), grey winter carpet, Baikal, final pull-back.
+map teaser_a 6 481
+map teaser_a 8 1441
+map teaser_a 4 1921
 ui ui_dynasty 5
 concept 02_dynasty 4 push
 concept 03_event 4 panright
@@ -16,7 +19,7 @@ ui ui_court 4
 concept 32_court 4 pull
 concept dipl_inbox 4 panleft
 concept dipl_terms_alliance 4 push
-map teaser_a4b 3
-map teaser_a5 4
+map teaser_a 3 2401
+map teaser_a 4 1681
 xfade 0.5
 banner 9

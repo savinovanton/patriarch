@@ -22,6 +22,7 @@ logo exported from Penpot page 04. Fonts: OFL files from assets/fonts (assets/LI
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import re
@@ -267,6 +268,7 @@ class Shot:
         self.src: Path | None = None  # frame folder or still; None = placeholder
         self.start = 0.0
         self.placeholder = False
+        self.first = 1  # first frame (1-based) when a long continuous sequence is cut into segments
 
 
 class Timeline:
@@ -284,7 +286,9 @@ def read_shots(path: Path) -> Timeline:
             continue
         dur = lambda i: float(s[i]) if len(s) > i and s[i] != "auto" else None  # noqa: E731
         if s[0] in ("map", "ui"):
-            t.shots.append(Shot(s[0], s[1], dur(2)))
+            sh = Shot(s[0], s[1], dur(2))
+            sh.first = int(s[3]) if len(s) > 3 else 1  # optional first frame: cut a segment out of a long sequence
+            t.shots.append(sh)
         elif s[0] == "concept":
             t.shots.append(Shot("concept", s[1], dur(2), s[3] if len(s) > 3 else "push"))
         elif s[0] == "xfade":
@@ -395,7 +399,7 @@ def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot]
     for k, s in enumerate(shots):
         n = round(s.dur * 60)
         if s.kind in ("map", "ui") and not s.placeholder:
-            inputs += ["-framerate", "60", "-start_number", "1", "-i", str(s.src / "frame_%05d.png")]
+            inputs += ["-framerate", "60", "-start_number", str(s.first), "-i", str(s.src / "frame_%05d.png")]
             chain = "tpad=stop_mode=clone:stop_duration=12,trim=duration=%.3f,setpts=PTS-STARTPTS," % s.dur
             chain += "scale=1920:1080:flags=lanczos,"
         else:  # concept still or placeholder
@@ -457,6 +461,38 @@ def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot]
     print(f"done: {out} ({out.stat().st_size / 1e6:.1f} MB)")
 
 
+def lang_dir(base: Path, lang: str) -> Path | None:
+    """Per-language input folder: <base>_<lang>; ru falls back to the plain <base> (the original Russian set)."""
+    p = base.with_name(base.name + "_" + lang)
+    if p.is_dir():
+        return p
+    return base if lang == "ru" and base.is_dir() else None
+
+
+def resolve(tl: Timeline, a, lang: str) -> list[Shot]:
+    """Sources of every shot for a language; whatever is missing becomes a clearly marked PLACEHOLDER."""
+    ph = a.tmp / "placeholders" / lang
+    ph.mkdir(parents=True, exist_ok=True)
+    ui_dir, con_dir = lang_dir(a.ui_frames, lang), lang_dir(a.concepts, lang)
+    shots = copy.deepcopy(tl.shots)
+    for s in shots:
+        if s.kind in ("map", "ui"):
+            roots = a.frames if s.kind == "map" else ([ui_dir] if ui_dir else [])
+            s.src = find_dir(roots, s.name)
+            if s.src is not None and s.dur is None:
+                s.dur = (len(list(s.src.glob("frame_*.png"))) - s.first + 1) / 60
+        else:
+            p = con_dir / f"{s.name}.png" if con_dir else None
+            s.src = p if p and p.exists() else None
+        if s.src is None:
+            s.placeholder = True
+            s.dur = s.dur or 4.0
+            s.src = ph / f"{s.kind}_{s.name}.png"
+            render_placeholder(s.src, f"{lang} {s.kind}: {s.name}")
+            print(f"PLACEHOLDER [{lang}] for {s.kind} {s.name}")
+    return shots
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     here = Path(__file__).resolve().parent
@@ -486,35 +522,19 @@ def main() -> None:
     fonts = Fonts(a.fonts)
     tl = read_shots(a.shots)
 
-    # resolve sources; whatever is missing becomes a clearly marked placeholder
-    ph = a.tmp / "placeholders"
-    ph.mkdir(exist_ok=True)
-    for s in tl.shots:
-        if s.kind in ("map", "ui"):
-            s.src = find_dir(a.frames if s.kind == "map" else [a.ui_frames], s.name)
-            if s.src is not None and s.dur is None:
-                s.dur = len(list(s.src.glob("frame_*.png"))) / 60
-        else:
-            p = a.concepts / f"{s.name}.png"
-            s.src = p if p.exists() else None
-        if s.src is None:
-            s.placeholder = True
-            s.dur = s.dur or 4.0
-            s.src = ph / f"{s.kind}_{s.name}.png"
-            render_placeholder(s.src, f"{s.kind}: {s.name}")
-            print(f"PLACEHOLDER for {s.kind} {s.name}")
     norm = a.tmp / "music_norm.wav"
     normalise_audio(a.ffmpeg, a.music, norm, env)
 
     if a.all:
+        shots_by_lang = {lg: resolve(tl, a, lg) for lg in ("ru", "en")}
         a.out_dir = a.out_dir or a.out.parent
         for lang in ("ru", "en"):
             for fmt in ("16x9", "9x16"):
                 nm = f"teaser_{lang}_youtube_1080p60" if fmt == "16x9" else f"teaser_{lang}_instagram_1080x1920"
                 out = a.out_dir / (nm + (f"_{a.tag}" if a.tag else "") + ".mp4")
-                build_one(a, lang, fmt, out, tl, tl.shots, a.ffmpeg, env, fonts, norm)
+                build_one(a, lang, fmt, out, tl, shots_by_lang[lang], a.ffmpeg, env, fonts, norm)
     else:
-        build_one(a, a.lang, a.format, a.out, tl, tl.shots, a.ffmpeg, env, fonts, norm)
+        build_one(a, a.lang, a.format, a.out, tl, resolve(tl, a, a.lang), a.ffmpeg, env, fonts, norm)
 
 
 if __name__ == "__main__":
