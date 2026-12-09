@@ -657,6 +657,9 @@ def resolve(tl: Timeline, a, lang: str) -> list[Shot]:
             s.src = ph / f"{s.kind}_{s.name}.png"
             render_placeholder(s.src, f"{lang} {s.kind}: {s.name}")
             print(f"PLACEHOLDER [{lang}] for {s.kind} {s.name}")
+    if a.strict and any(s.placeholder for s in shots):
+        raise SystemExit(f"[{lang}] placeholders left, refusing to build a final: "
+                         + ", ".join(s.name for s in shots if s.placeholder))
     return shots
 
 
@@ -682,6 +685,7 @@ def main() -> None:
     ap.add_argument("--crf", type=int, default=18)
     ap.add_argument("--stills", action="store_true", help="also export a PNG still of each card")
     ap.add_argument("--no-720", action="store_true")
+    ap.add_argument("--strict", action="store_true", help="fail when any shot is a placeholder (use for final builds)")
     a = ap.parse_args()
 
     a.tmp.mkdir(parents=True, exist_ok=True)
