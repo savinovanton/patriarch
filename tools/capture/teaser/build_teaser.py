@@ -600,17 +600,19 @@ def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot]
             fc.append(f"[{idx}:v]format=rgba,setpts=PTS-STARTPTS+{c.start + 0.7:.3f}/TB[sw{j}]")
             fc.append(f"{cur}[sw{j}]overlay=x={sx}:y={sy}:eof_action=pass[sb{j}]")
             cur, idx = f"[sb{j}]", idx + 1
-    fc.append(f"{cur}fade=t=in:st=0:d=0.6:color={INK_HEX},fade=t=out:st={total - 1.5:.3f}:d=1.5:color={INK_HEX},format=yuv420p[v]")
+    fc.append(f"{cur}fade=t=in:st=0:d=0.6:color={INK_HEX},fade=t=out:st={total - 1.5:.3f}:d=1.5:color={INK_HEX},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]")
     script = a.tmp / f"filter_{lang}_{fmt}.txt"
     script.write_text(";\n".join(fc), encoding="utf-8")
 
     afl = f"apad=whole_dur={total:.3f},afade=t=in:st=0:d=1,afade=t=out:st={total - 4:.3f}:d=4"
-    venc = (["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-profile:v", "high", "-maxrate", "12M", "-bufsize", "24M"]
+    # Reels: Instagram recompresses on upload, so feed it a rich source (10-12 Mbps target); keyframe every 2 s
+    venc = (["-c:v", "libx264", "-preset", "slow", "-b:v", "11M", "-profile:v", "high", "-maxrate", "14M", "-bufsize", "28M", "-g", "60"]
             if lay.v else ["-c:v", "libx264", "-preset", "medium", "-crf", str(a.crf)])
+    venc += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
     out.parent.mkdir(parents=True, exist_ok=True)
     run([ffmpeg, "-hide_banner", "-y", *inputs, "-i", str(norm), "-/filter_complex", str(script),
          "-map", "[v]", "-map", f"{idx}:a", "-af", afl, "-t", f"{total:.3f}", "-r", str(lay.fps), *venc,
-         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "320k", "-ar", "48000", "-movflags", "+faststart", str(out)], env)
+         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k" if lay.v else "320k", "-ar", "48000", "-movflags", "+faststart", str(out)], env)
 
     if not a.no_720:
         light = out.with_name(out.stem + "_720p.mp4")
@@ -685,6 +687,7 @@ def main() -> None:
     ap.add_argument("--crf", type=int, default=18)
     ap.add_argument("--stills", action="store_true", help="also export a PNG still of each card")
     ap.add_argument("--no-720", action="store_true")
+    ap.add_argument("--only", choices=["16x9", "9x16"], help="--all: build just this format")
     ap.add_argument("--strict", action="store_true", help="fail when any shot is a placeholder (use for final builds)")
     a = ap.parse_args()
 
@@ -701,6 +704,8 @@ def main() -> None:
         a.out_dir = a.out_dir or a.out.parent
         for lang in ("ru", "en"):
             for fmt in ("16x9", "9x16"):
+                if a.only and fmt != a.only:
+                    continue
                 nm = f"teaser_{lang}_youtube_1080p60" if fmt == "16x9" else f"teaser_{lang}_instagram_1080x1920"
                 out = a.out_dir / (nm + (f"_{a.tag}" if a.tag else "") + ".mp4")
                 build_one(a, lang, fmt, out, tl, shots_by_lang[lang], a.ffmpeg, env, fonts, norm)
