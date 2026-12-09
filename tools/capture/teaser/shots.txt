@@ -5,6 +5,9 @@
 #   concept <name> <seconds> <push|pull|panleft|panright|none>   still <name>.png from <--concepts>_<lang> (ru: plain folder) with slow motion
 #   any shot may end its line with xin=cut | xin=fade:<s> | xin=fadeblack:<s>: the transition INTO it (cut = 2 frames,
 #   used on the music accents at about 38-46 s); default is the cross-dissolve of `xfade`.
+#   @<film s> after a transition: it starts exactly there and the previous shot is stretched/trimmed to fit. The marks
+#   below are bar lines of the v2 score (tools/soundtrack, weight-of-the-crown-v2.mid; tempo map read from the MIDI):
+#   bars at 36.89 39.62 42.28 44.89 47.56 s. Total (shots + banner) must stay <= 60 s for Reels.
 #   xfade <s>   banner <s>                            cross-fade length, end-banner length
 # Anything missing on disk becomes a marked PLACEHOLDER. Total should be about 58-62 s; the music climax (38-46 s)
 # falls on the UI / concept montage. Title times in titles_<lang>.txt are absolute film seconds.
@@ -19,9 +22,9 @@ concept 03_event 4 panright
 concept 04_marriage_search 4 push
 ui ui_court 4
 concept 32_court 4 pull
-concept dipl_inbox 4 panleft xin=cut
-concept dipl_terms_alliance 4 push xin=cut
-map teaser_a 3 2401 xin=cut
-map teaser_a 3.5 1681
+concept dipl_inbox 4 panleft xin=cut@39.615
+concept dipl_terms_alliance 4 push xin=cut@42.282
+map teaser_a 3 2401 xin=cut@44.891
+map teaser_a 3.5 1681 xin=fade:0.5@47.557
 xfade 0.5
-banner 9
+banner 8.5

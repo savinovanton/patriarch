@@ -368,6 +368,7 @@ class Shot:
         self.src: Path | None = None  # frame folder or still; None = placeholder
         self.start = 0.0
         self.placeholder = False
+        self.at: float | None = None  # film time at which the transition into this shot starts (beat alignment)
         self.xin: tuple[str, float] | None = None  # (xfade transition, seconds) into this shot; None = timeline default
         self.first = 1  # first frame (1-based) when a long continuous sequence is cut into segments
 
@@ -385,20 +386,22 @@ def read_shots(path: Path) -> Timeline:
         s = line.split("#")[0].split()
         if not s:
             continue
-        xin = None
-        for tok in [x for x in s if x.startswith("xin=")]:  # xin=cut | xin=fadeblack:0.8 | xin=fade:0.5
+        xin, at = None, None
+        for tok in [x for x in s if x.startswith("xin=")]:  # xin=cut | xin=fadeblack:0.8 | xin=fade:0.5, optional @<film s>
             s.remove(tok)
+            tok, _, atv = tok.partition("@")
+            at = float(atv) if atv else None
             name, _, d = tok[4:].partition(":")
             xin = ("fade", 2 / 60) if name == "cut" else (name, float(d or 0.5))
         dur = lambda i: float(s[i]) if len(s) > i and s[i] != "auto" else None  # noqa: E731
         if s[0] in ("map", "ui"):
             sh = Shot(s[0], s[1], dur(2))
             sh.first = int(s[3]) if len(s) > 3 else 1  # optional first frame: cut a segment out of a long sequence
-            sh.xin = xin
+            sh.xin, sh.at = xin, at
             t.shots.append(sh)
         elif s[0] == "concept":
             sh = Shot("concept", s[1], dur(2), s[3] if len(s) > 3 else "push")
-            sh.xin = xin
+            sh.xin, sh.at = xin, at
             t.shots.append(sh)
         elif s[0] == "xfade":
             t.xfade = float(s[1])
@@ -463,6 +466,9 @@ def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot]
             if s.xin is None:
                 s.xin = ("fade", tl.xfade)
             t -= s.xin[1]
+            if s.at is not None:  # beat alignment: the previous shot is stretched or trimmed so the transition starts at `at`
+                shots[k - 1].dur = s.at - shots[k - 1].start + s.xin[1]
+                t = s.at
         s.start = t
         t += s.dur
     body = t
