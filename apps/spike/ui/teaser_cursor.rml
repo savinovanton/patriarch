@@ -1,0 +1,9 @@
+<rml>
+<head>
+    <title>Teaser cursor</title>
+    <link type="text/rcss" href="teaser_cursor.rcss"/>
+</head>
+<body>
+<div id="cursor"><svg id="cursor-arrow" src="teaser_cursor.svg"/></div>
+</body>
+</rml>

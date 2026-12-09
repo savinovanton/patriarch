@@ -88,6 +88,7 @@ add_executable(patriarch_tests
     save_container_test.cpp
     save_corruption_test.cpp
     capture_content_test.cpp
+    capture_ui_script_test.cpp
     save_fixture_test.cpp
     credits_content_test.cpp
     history_content_test.cpp

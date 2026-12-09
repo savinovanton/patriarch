@@ -1,0 +1,27 @@
+format_version = 1
+
+# English strings of the income and unrest breakdowns of the estate window (keys of data/loc/ru/economy.pd).
+
+building.mill = "Mill"
+
+economy.control.base = "Base"
+economy.control.target = "Target control"
+economy.corruption.base = "Base"
+economy.corruption.target = "Target corruption"
+economy.mood.administrator = "Steward"
+economy.mood.base = "Base"
+economy.mood.recruit_pressure = "Recruitment pressure"
+economy.mood.target = "Target mood"
+economy.output.income = "Estate income"
+economy.output.value = "Value"
+economy.tax.base = "Base tax"
+economy.tax.control = "Control"
+economy.tax.leak = "Leakage"
+economy.tax.total = "Tax to the owner"
+economy.unrest.clergy = "Clergy"
+economy.unrest.cossacks = "Cossacks"
+economy.unrest.natives = "Natives"
+economy.unrest.nobility = "Nobility"
+economy.unrest.peasants = "Peasants"
+economy.unrest.target = "Target unrest"
+economy.unrest.townsfolk = "Townsfolk"

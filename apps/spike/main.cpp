@@ -61,6 +61,11 @@
 #include "pat/ui/agenda_panel.hpp"
 #include "pat/ui/component_gallery.hpp"
 #include "pat/ui/credits_window.hpp"
+// The court dialogs (UI-D16) join the teaser scenes once they are on main; until then the scenes work without them.
+#if __has_include("pat/ui/court_dialogs.hpp")
+#include "pat/ui/court_dialogs.hpp"
+#define PAT_SPIKE_HAS_COURT_DIALOGS 1
+#endif
 #include "pat/ui/event_window.hpp"
 #include "pat/ui/hud_window.hpp"
 #include "pat/ui/map_overlays.hpp"
@@ -101,6 +106,8 @@
 #include <utility>
 #include <variant>
 #include <vector>
+
+#include "teaser_scene.hpp"
 
 #ifndef PATRIARCH_SPIKE_FONT_DIR
 #define PATRIARCH_SPIKE_FONT_DIR ""
@@ -188,6 +195,9 @@ struct Options {
     std::string shot_preset;       // --shot-preset NAME: one preset of data/capture, saved to --shot FILE or the capture directory
     std::string capture_set;       // --capture-set NAMES|all: a batch of presets in one run (one PNG each)
     std::string flythrough;        // --flythrough NAME|A,B,C: a camera flight, a PNG sequence
+    std::string ui_scene;          // --ui-scene NAME|a,b,c|all: teaser scenes, real windows over the map (capture-howto section 7)
+    int shutter = 2;               // --shutter N: draws blended into one frame of a scene (temporal supersampling)
+    std::string lang;              // --lang CODE: the language of the interface (en reads apps/spike/teaser-data, no fallback to ru)
     bool list_presets = false;     // --list-presets: print the presets and flights, exit
     int capture_fps = 60;          // --fps N: frame rate of a flight (frames are stepped by 1/N s, not by the real clock)
     float capture_seconds = -1.0f; // --seconds N: length of a flight (default: the one of the flight, else 10)
@@ -419,6 +429,16 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.capture_set = argv[++i];
         } else if (arg == "--flythrough" && i + 1 < argc) {
             out.flythrough = argv[++i];
+        } else if (arg == "--ui-scene" && i + 1 < argc) {
+            out.ui_scene = argv[++i];
+        } else if (arg == "--lang" && i + 1 < argc) {
+            out.lang = argv[++i];
+            if (out.lang != "ru" && out.lang != "en") {
+                std::fprintf(stderr, "--lang must be ru or en\n");
+                return false;
+            }
+        } else if (arg == "--shutter" && i + 1 < argc) {
+            out.shutter = std::clamp(std::atoi(argv[++i]), 1, 16);
         } else if (arg == "--list-presets") {
             out.list_presets = true;
         } else if (arg == "--fps" && i + 1 < argc) {
@@ -474,7 +494,7 @@ bool parse_options(int argc, char** argv, Options& out) {
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
-                         "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C]\n"
+                         "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C | --ui-scene NAMES|all [--shutter N]]\n"
                          "                       [--fps N] [--seconds N] [--capture-dir DIR] [--warmup N] [--settle N]\n");
             return false;
         }
@@ -505,16 +525,17 @@ bool parse_options(int argc, char** argv, Options& out) {
     // Capture mode (E5-A14): any capture task turns it on. The frame is the map alone (no interface unless the
     // flags ask for a window), offscreen at a fixed size, and the world stays where it is (paused).
     const int capture_tasks = static_cast<int>(!out.shot_preset.empty()) + static_cast<int>(!out.capture_set.empty()) +
-                              static_cast<int>(!out.flythrough.empty());
+                              static_cast<int>(!out.flythrough.empty()) + static_cast<int>(!out.ui_scene.empty());
     if (capture_tasks > 1) {
-        std::fprintf(stderr, "choose one of --shot-preset, --capture-set and --flythrough\n");
+        std::fprintf(stderr, "choose one of --shot-preset, --capture-set, --flythrough and --ui-scene\n");
         return false;
     }
     if (capture_tasks == 1 || out.list_presets) {
         out.capture = true;
     }
     if (out.capture) {
-        const bool window_asked = out.menu != 0 || out.event || out.gallery || out.gallery_tips;
+        const bool window_asked =
+            out.menu != 0 || out.event || out.gallery || out.gallery_tips || !out.ui_scene.empty();
         if (out.ui_mode == 0 || (out.ui_mode < 0 && !window_asked)) {
             out.no_ui = true;
         } else if (out.ui_mode == 1) {
@@ -553,8 +574,33 @@ struct CaptureTask {
     pat::game::CameraFlight path;                       // one key for a still frame
     pat::game::FrameSchedule schedule;                  // one frame for a still frame
     bool flight = false;
+    const pat::content::CaptureUiScene* scene = nullptr;  // a teaser scene: the script of the windows (a flight of its own)
+    int samples = 1;  // draws blended into one saved frame (temporal supersampling of a scene)
     std::filesystem::path out;  // the PNG file of a still frame, the directory of the PNG sequence of a flight
 };
+
+#ifdef PAT_SPIKE_HAS_COURT_DIALOGS
+/// The gift window of a teaser scene: the amounts of the board with the favour they bring (demo numbers).
+pat::ui::GiftSnapshot teaser_gift() {
+    constexpr std::int64_t kTreasury = 2340;
+    pat::ui::GiftSnapshot gift;
+    for (const auto& [rubles, favor] : {std::pair<std::int64_t, std::int32_t>{100, 25}, {500, 90}, {1000, 150}, {1500, 200}}) {
+        gift.steps.push_back({rubles, favor, kTreasury - rubles, rubles <= kTreasury});
+    }
+    gift.selected = 1;
+    return gift;
+}
+
+pat::ui::PetitionSnapshot teaser_petition() {
+    pat::ui::PetitionSnapshot petition;
+    petition.influence = 45;
+    petition.per_weight = 5;
+    petition.max_spend = 20;
+    petition.steps = {0, 5, 10, 20};
+    petition.selected = 0;
+    return petition;
+}
+#endif
 
 std::vector<std::string> split_list(const std::string& text) {
     std::vector<std::string> out;
@@ -606,6 +652,47 @@ std::string build_capture_tasks(const Options& opt, const pat::content::CaptureS
                 }
                 still(*preset);
             }
+        }
+    } else if (!opt.ui_scene.empty()) {
+        std::vector<std::string> names;
+        if (opt.ui_scene == "all") {
+            for (const auto& scene : set.ui_scenes) {
+                names.push_back(scene.id);
+            }
+        } else {
+            names = split_list(opt.ui_scene);
+        }
+        for (const std::string& name : names) {
+            const auto* scene = set.find_ui_scene(name);
+            if (scene == nullptr) {
+                std::string known;
+                for (const auto& each : set.ui_scenes) {
+                    known += (known.empty() ? "" : ", ") + each.id;
+                }
+                return "unknown ui scene '" + name + "' (known: " + known + ")";
+            }
+            const auto* from = set.find_preset(scene->preset);
+            if (from == nullptr) {
+                return unknown(scene->preset);
+            }
+            std::vector<pat::content::CapturePose> keys{from->pose};
+            if (!scene->preset_to.empty()) {
+                const auto* to = set.find_preset(scene->preset_to);
+                if (to == nullptr) {
+                    return unknown(scene->preset_to);
+                }
+                keys.push_back(to->pose);
+            }
+            CaptureTask task;
+            task.name = scene->id;
+            task.look = from;
+            task.path = pat::game::CameraFlight(std::move(keys), false);
+            task.schedule = pat::game::FrameSchedule::make(
+                opt.capture_fps, opt.capture_seconds > 0.0f ? opt.capture_seconds : scene->seconds);
+            task.flight = true;
+            task.scene = scene;
+            task.samples = opt.shutter;
+            tasks.push_back(std::move(task));
         }
     } else if (!opt.flythrough.empty()) {
         std::vector<std::string> poses;
@@ -773,6 +860,10 @@ int main(int argc, char** argv) {
             for (const auto& preset : capture_presets.presets) {
                 std::printf("preset      %-22s %s\n", preset.id.c_str(), preset.title.c_str());
             }
+            for (const auto& scene : capture_presets.ui_scenes) {
+                std::printf("ui scene    %-22s %s (%zu cues, %.0f s)\n", scene.id.c_str(), scene.title.c_str(),
+                            scene.script.cues().size(), static_cast<double>(scene.seconds));
+            }
             for (const auto& flight : capture_presets.flythroughs) {
                 std::printf("flythrough  %-22s %s (%zu poses, %.0f s)\n", flight.id.c_str(), flight.title.c_str(),
                             flight.poses.size(), static_cast<double>(flight.seconds));
@@ -867,7 +958,17 @@ int main(int argc, char** argv) {
     const auto map_to_world =
         m1 ? std::span<const pat::sim::ProvinceId>(m1->map_to_world) : std::span<const pat::sim::ProvinceId>{};
     pat::content::M1HotReload::Snapshot presentation;
+    // The English teaser spells the places in Latin letters (capture-only; the game reads names from the tables).
+    std::vector<std::string> latin_province_names;
+    if (m1 && opt.lang == "en") {
+        for (const std::string& name : m1->province_names) {
+            latin_province_names.push_back(name == "Москва" ? std::string("Moscow") : pat::spike::teaser_latin(name));
+        }
+    }
     const auto m1_province_names = [&]() -> std::span<const std::string> {
+        if (!latin_province_names.empty()) {
+            return latin_province_names;
+        }
         return presentation ? presentation->province_names : m1->province_names;
     };
 
@@ -1061,8 +1162,13 @@ int main(int argc, char** argv) {
     pat::data::DirectorySource ui_loc_source(opt.data_root);
     const pat::data::DirectorySource event_demo_source(PATRIARCH_SPIKE_EVENT_DEMO_DIR);
     const pat::data::ContentSource* event_demo_roots[] = {&ui_loc_source, &event_demo_source};
+    // English (teaser scenes): the table of the screens the teaser shows, a root of its own next to the base game.
+    const pat::data::DirectorySource teaser_data_source(PATRIARCH_SPIKE_TEASER_DATA_DIR);
+    const pat::data::ContentSource* teaser_roots[] = {&ui_loc_source, &teaser_data_source};
     pat::loc::LocLoadResult ui_loc_load = opt.live_event ? pat::loc::load_localization(event_demo_roots)
-                                                         : pat::loc::load_localization(ui_loc_source);
+                                          : (opt.lang == "en" || !opt.ui_scene.empty())
+                                              ? pat::loc::load_localization(teaser_roots)
+                                                             : pat::loc::load_localization(ui_loc_source);
     if (opt.live_event && !ui_loc_load.ok()) {
         for (const pat::loc::LocError& error : ui_loc_load.errors) {
             PAT_LOG_ERROR("spike", "event demo localisation: {}", error.format());
@@ -1073,6 +1179,11 @@ int main(int argc, char** argv) {
         PAT_LOG_WARN("spike", "localisation: {}", e.format());
     }
     pat::loc::Localizer& ui_loc = ui_loc_load.localizer;
+    if (opt.lang == "en") {
+        // No fallback to Russian: a missing English text shows as [[key]] and is listed at the end of the run.
+        const std::string_view only_english[] = {"en"};
+        ui_loc.set_chain(only_english);
+    }
 
     // ---- UI overlay (RmlUi) and map labels use the game fonts from assets/fonts (PT Serif, PT Sans Caption; OFL-1.1).
     const std::filesystem::path font_dir = PATRIARCH_SPIKE_FONT_DIR;
@@ -1206,6 +1317,9 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::CreditsWindow> credits;      // likewise: the "Титры" window, opened from the menu
     std::unique_ptr<pat::ui::ComponentGallery> gallery;   // likewise: the page of the shared components (--gallery)
     std::unique_ptr<pat::ui::EventWindow> event_window;   // likewise: the important event (--event), UI-D07
+#ifdef PAT_SPIKE_HAS_COURT_DIALOGS
+    std::unique_ptr<pat::ui::CourtDialogs> court_dialogs;  // likewise: the court windows of the teaser scenes
+#endif
     int speed_before_event = 0;                           // the speed the open event paused the game at (0: it did not)
     std::unique_ptr<pat::ui::MenuWindow> menu;            // likewise: the start menu (--menu), UI-D12
     std::unique_ptr<pat::ui::AgendaPanel> agenda;    // likewise: "Дела рода" over the map (UI-D05)
@@ -1269,7 +1383,7 @@ int main(int argc, char** argv) {
             overview_owned_fill = pat::ui::color_hex(*owned);
         }
         pat::ui::install_theme(*ui, std::make_shared<const pat::ui::Theme>(std::move(theme).value()));
-        if (!m1) {
+        if (!m1 || !opt.ui_scene.empty()) {  // the teaser scenes also show the character window over the m1 world
             const std::filesystem::path ui_dir = PATRIARCH_SPIKE_UI_DIR;
             Rml::ElementDocument* doc = ui->load_document(ui_dir / "demo.rml");
             if (doc != nullptr) {
@@ -1470,7 +1584,8 @@ int main(int argc, char** argv) {
                 PAT_LOG_WARN("spike", "time bar: {}", bar.error().message);
             }
         }
-        if (character || province) {
+        // The scripted teaser cursor does not feed the tooltip manager: its tooltips would pop up in odd places.
+        if ((character || province) && opt.ui_scene.empty()) {
             auto tooltip_result = pat::ui::TooltipManager::create(*ui, PATRIARCH_SPIKE_UI_DIR);
             if (tooltip_result) {
                 tooltips = std::move(tooltip_result).value();
@@ -1531,7 +1646,7 @@ int main(int argc, char** argv) {
             event_window->set_choice_handler(
                 [&](std::size_t index) { (void)live_event->choose(*runner, index); });
         }
-        if (opt.event && ui != nullptr) {
+        if ((opt.event || !opt.ui_scene.empty()) && ui != nullptr) {
             // The important event (UI-D07): a PLACEHOLDER event of the mockup until the event engine (E11) delivers
             // them. Modal; the game is paused while it is open (the autopause) and resumes at the choice.
             auto event_result = pat::ui::EventWindow::create(
@@ -1555,7 +1670,9 @@ int main(int argc, char** argv) {
                     }
                     *before = 0;
                 });
-                event_window->show_event(pat::ui::make_placeholder_event(ui_loc));
+                if (opt.event) {  // a teaser scene opens it by its script
+                    event_window->show_event(pat::ui::make_placeholder_event(ui_loc));
+                }
             } else {
                 PAT_LOG_WARN("spike", "event window: {}", event_result.error().message);
             }
@@ -1646,6 +1763,130 @@ int main(int argc, char** argv) {
     std::uint16_t selected = interactive(static_cast<std::uint16_t>(std::clamp(opt.select_id, 0, 65535)));
     bool key_w = false, key_a = false, key_s = false, key_d = false, key_q = false, key_e = false;
 
+    // ---- teaser scenes (docs/dev/capture-howto.md section 7): the windows the scripts may open, and what they do
+    std::unique_ptr<pat::spike::TeaserDirector> teaser;
+    if (ui && !opt.ui_scene.empty()) {
+        const std::filesystem::path ui_dir = PATRIARCH_SPIKE_UI_DIR;
+        teaser = std::make_unique<pat::spike::TeaserDirector>(*ui, ui_dir / "teaser_cursor.rml");
+        using pat::spike::TeaserDirector;
+        const auto show_document = [](Rml::ElementDocument* doc, bool open) {
+            if (doc != nullptr) {
+                if (open) {
+                    doc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+                } else {
+                    doc->Hide();
+                }
+            }
+        };
+        if (hud) {
+            teaser->add_window("hud", {[&] { return hud->document(); }, [&](bool open, const std::string&) { hud->show(open); }});
+        }
+        if (time_bar) {
+            teaser->add_window("time", {[&] { return time_bar->document(); },
+                                        [&, show_document](bool open, const std::string&) {
+                                            show_document(time_bar->document(), open);
+                                        }});
+        }
+        if (agenda) {
+            teaser->add_window("agenda", {[&] { return agenda->document(); }, [&](bool open, const std::string&) { agenda->show(open); }});
+        }
+        if (overlays) {
+            teaser->add_window("overlays", {[&] { return overlays->document(); }, [&](bool open, const std::string&) { overlays->show(open); }});
+        }
+        if (province) {
+            teaser->add_window("province", {[&] { return province->document(); },
+                                            [&](bool open, const std::string&) {
+                                                province_open = open;
+                                                province_dirty = true;
+                                                province->show(open);
+                                            }});
+        }
+        if (character) {
+            character->set_snapshot(pat::spike::make_teaser_character(ui_loc));
+            teaser->add_window("character", {[&] { return character->document(); },
+                                             [&](bool open, const std::string& variant) {
+                                                 character_visible = open;
+                                                 if (open && !variant.empty()) {
+                                                     character->set_tab(variant);
+                                                 }
+                                                 character->show(open);
+                                             }});
+        }
+        if (event_window) {
+            event_window->set_close_on_choice(false);  // the scene fades the window out itself after the click
+            teaser->add_window("event", {[&] { return event_window->document(); },
+                                         [&](bool open, const std::string&) {
+                                             if (open) {
+                                                 event_window->show_event(pat::ui::make_placeholder_event(ui_loc));
+                                             } else {
+                                                 event_window->close();
+                                             }
+                                         }});
+        }
+#ifdef PAT_SPIKE_HAS_COURT_DIALOGS
+        {
+            auto court_result = pat::ui::CourtDialogs::create(*ui, ui_dir / "court_dialogs.rml", ui_loc);
+            if (court_result) {
+                court_dialogs = std::move(court_result).value();
+                // The real flow of the window: "send" is answered with the "sent" sheet (the host does it in the game).
+                court_dialogs->set_gift_handler([&court_dialogs](std::int64_t) { court_dialogs->show_gift_sent(); });
+                teaser->add_window("court", {[&] { return court_dialogs->document(); },
+                                             [&](bool open, const std::string& variant) {
+                                                 if (!open) {
+                                                     court_dialogs->close();
+                                                 } else if (variant == "sent") {
+                                                     court_dialogs->show_gift_sent();
+                                                 } else if (variant == "petition") {
+                                                     court_dialogs->show_petition(teaser_petition());
+                                                 } else {
+                                                     court_dialogs->show_gift(teaser_gift());
+                                                 }
+                                             }});
+            } else {
+                PAT_LOG_WARN("spike", "court dialogs: {}", court_result.error().message);
+            }
+        }
+#endif
+        TeaserDirector::SceneHooks hooks;
+        hooks.count = [&](std::string_view resource, std::int64_t value) {
+            if (!hud) {
+                return;
+            }
+            pat::ui::HudSnapshot shown = hud->snapshot();
+            for (pat::ui::HudResource& r : shown.resources) {
+                if (r.key == resource) {
+                    r.value = value;
+                }
+            }
+            hud->set_snapshot(shown);
+        };
+        hooks.date = [&](const pat::content::UiDate& start, std::int32_t days) {
+            if (time_bar) {
+                time_bar->set_date(pat::game::format_date(
+                    ui_loc, pat::sim::Date::from_ymd(start.year, start.month, start.day) + days));
+                time_bar->set_speed(2);  // the date is running: the bar shows a speed, not the pause
+            }
+        };
+        hooks.select = [&](std::int32_t id, const std::string& key) {
+            if (!key.empty()) {
+                // A province named by its key (ru_moskva): keys[i] of the map belongs to province i + 1.
+                id = 0;
+                for (std::size_t i = 0; i < map_keys.size(); ++i) {
+                    if (map_keys[i] == key || pat::mapdata::province_content_id(map_keys[i]) == key) {
+                        id = static_cast<std::int32_t>(i + 1);
+                        break;
+                    }
+                }
+                if (id == 0) {
+                    PAT_LOG_WARN("spike", "teaser: no province with the key '{}' on this map", key);
+                }
+            }
+            selected = id > 0 ? interactive(static_cast<std::uint16_t>(id)) : 0;
+            province_dirty = true;
+        };
+        teaser->set_hooks(std::move(hooks));
+    }
+
     // ---- capture mode (E5-A14): the look of a preset on top of the command line, and the position in the work
     const bool base_date_set = opt.date_set;
     const pat::sim::Date base_date = opt.date_override;
@@ -1678,6 +1919,16 @@ int main(int argc, char** argv) {
     bool capture_task_started = false;
     int capture_saved = 0;
     int capture_failed = 0;
+    // Temporal supersampling of a teaser frame: the samples of one frame are summed here, then averaged.
+    std::vector<std::uint32_t> capture_accum;
+    const auto add_capture_sample = [&capture_accum](const std::vector<std::uint8_t>& rgba, bool first) {
+        if (first || capture_accum.size() != rgba.size()) {
+            capture_accum.assign(rgba.size(), 0u);
+        }
+        for (std::size_t i = 0; i < rgba.size(); ++i) {
+            capture_accum[i] += rgba[i];
+        }
+    };
 
     std::optional<pat::data::DirectorySource> reload_source;
     std::optional<pat::content::M1HotReload> hot_reload;
@@ -2084,6 +2335,10 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         const CaptureTask* capture_task = nullptr;
         float capture_time_s = 0.0f;
         bool capture_save = false;
+        int capture_samples = 1;           // draws blended into the saved frame
+        bool capture_sample_draw = false;  // this draw is one of several samples of the frame
+        bool capture_first_sample = false;
+        double capture_scene_s = 0.0;  // the time of a scene at this draw
         if (capturing) {
             if (capture_index >= capture_tasks.size()) {
                 running = false;
@@ -2096,11 +2351,36 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     capture_pass = 0;
                     PAT_LOG_INFO("spike", "capture {}: {} ({} frame(s))", capture_index + 1, capture_task->name,
                                  capture_task->schedule.frames);
+                    if (capture_task->scene != nullptr) {
+                        if (!teaser) {
+                            PAT_LOG_ERROR("spike", "ui scene '{}' needs the interface (--scenario m1, no --no-ui)",
+                                          capture_task->name);
+                            return 1;
+                        }
+                        const auto missing = teaser->begin(capture_task->scene->script);
+                        if (!missing.empty()) {
+                            PAT_LOG_ERROR("spike", "ui scene '{}': the game has no window '{}'", capture_task->name,
+                                          missing.front());
+                            return 1;
+                        }
+                    }
                 }
-                pat::game::apply_pose(camera, capture_task->path.sample(capture_task->schedule.path_u(capture_frame)), geometry);
-                capture_time_s = capture_task->schedule.time_s(capture_frame);
-                const int draws = (capture_frame == 0 ? opt.warmup_frames : opt.settle_frames) + 1;
-                capture_save = capture_pass + 1 >= draws;
+                // The instant of this draw: the frame itself, or (a supersampled scene) the middle of the part of
+                // the frame this sample stands for. Settling draws wait at the instant of the first sample, so the
+                // time of a scene never steps back (a press that flickered would give a second click).
+                const int settle_draws = capture_frame == 0 ? opt.warmup_frames : opt.settle_frames;
+                const int samples = std::max(capture_task->samples, 1);
+                const int sample = capture_pass - settle_draws;  // < 0 while settling
+                capture_samples = samples;
+                capture_sample_draw = sample >= 0 && samples > 1;
+                capture_first_sample = sample == 0;
+                const double position = std::max(
+                    0.0, static_cast<double>(capture_frame) + (std::max(sample, 0) + 0.5) / samples - 0.5);
+                pat::game::apply_pose(camera, capture_task->path.sample(capture_task->schedule.path_u_at(position)), geometry);
+                capture_scene_s = position / static_cast<double>(capture_task->schedule.fps);
+                capture_time_s =
+                    samples > 1 ? static_cast<float>(capture_scene_s) : capture_task->schedule.time_s(capture_frame);
+                capture_save = capture_pass + 1 >= settle_draws + samples;
             }
         }
 
@@ -2131,6 +2411,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     return {};
                 };
                 // Use the rules installed in the simulation; --dev presentation reloads cannot replace them.
+                if (opt.lang == "en") {
+                    options.dynasty_name = [&](pat::sim::DynastyId dynasty) {
+                        return pat::spike::teaser_latin_house(pat::game::dynasty_name(dynasty));
+                    };
+                }
                 const auto& rules = m1 ? *m1->economy_rules : province_default_rules;
                 province->set_snapshot(
                     pat::game::province_snapshot(ui_loc, *world_snapshot, id, rules, options));
@@ -2173,16 +2458,20 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         }
                         return {};
                     };
-                    hud->set_snapshot(
-                        pat::game::make_hud(*world_snapshot, pat::game::first_owner(*world_snapshot), hud_options));
+                    pat::ui::HudSnapshot made =
+                        pat::game::make_hud(*world_snapshot, pat::game::first_owner(*world_snapshot), hud_options);
+                    if (opt.lang == "en") {
+                        made.house = pat::spike::teaser_latin_house(made.house);
+                    }
+                    hud->set_snapshot(made);
                 }
             }
-            if (time_bar && runner) {
+            if (time_bar && runner && !teaser) {
                 const pat::sim::Speed sp = runner->speed();
                 time_bar->set_speed(sp == pat::sim::Speed::Unlimited ? 5 : static_cast<int>(sp));
             }
             character_refresh += frame_dt;
-            if (character && character_refresh >= 0.25f) {
+            if (character && character_refresh >= 0.25f && !teaser) {
                 character_refresh = 0.0f;
                 if (!shown_character.valid() || !world_snapshot->is_alive(shown_character)) {
                     shown_character = pat::game::pick_character(*world_snapshot, 7);
@@ -2420,6 +2709,12 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     tooltips->update(frame_dt);
                 }
                 const std::int64_t ui_t1 = now_ns();
+                if (capture_task != nullptr && capture_task->scene != nullptr && teaser) {
+                    // A teaser scene: the UI clock is the time of the scene, and the script puts the windows where
+                    // they are at this moment (docs/dev/capture-howto.md section 7).
+                    ui->set_fixed_time(capture_scene_s);
+                    teaser->apply(capture_scene_s);
+                }
                 ui->update();
                 if (menu) {
                     if (menu_prepare >= 0.0f && menu->visible()) {
@@ -2444,8 +2739,18 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 renderer->pop_marker();
             }
             if (capture_task != nullptr) {
+                if (capture_sample_draw && !capture_save) {
+                    add_capture_sample(renderer->capture(), capture_first_sample);
+                }
                 if (capture_save) {
-                    const std::vector<std::uint8_t> rgba = renderer->capture();
+                    std::vector<std::uint8_t> rgba = renderer->capture();
+                    if (capture_samples > 1) {
+                        add_capture_sample(rgba, capture_first_sample);
+                        const auto count = static_cast<std::uint32_t>(capture_samples);
+                        for (std::size_t i = 0; i < rgba.size(); ++i) {
+                            rgba[i] = static_cast<std::uint8_t>((capture_accum[i] + count / 2) / count);
+                        }
+                    }
                     const PixelSize size = renderer->size();
                     std::filesystem::path file = capture_task->out;
                     if (capture_task->flight) {
@@ -2465,6 +2770,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     if (capture_frame >= capture_task->schedule.frames) {
                         ++capture_index;
                         capture_task_started = false;
+                        if (capture_task->scene != nullptr && teaser) {
+                            teaser->finish();
+                        }
                     }
                 } else {
                     ++capture_pass;
@@ -2628,6 +2936,18 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
     }
 
     PAT_LOG_INFO("spike", "exit after {} frames, {} logic steps", clock.frame_count(), logic_steps);
+    if (capturing && opt.lang == "en") {
+        // The English frames must not show Russian or [[key]]: every key a window asked for has an English text.
+        // An empty key is an element without a text (it prints nothing in either language).
+        std::vector<std::string> missing = ui_loc.requested_missing_keys();
+        std::erase(missing, std::string());
+        for (const std::string& key : missing) {
+            PAT_LOG_ERROR("spike", "English text missing for key '{}'", key);
+        }
+        if (!missing.empty()) {
+            return 1;
+        }
+    }
     if (capturing) {
         PAT_LOG_INFO("spike", "capture: {} file(s) saved, {} failed", capture_saved, capture_failed);
         const bool done = capture_index >= capture_tasks.size();

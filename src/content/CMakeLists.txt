@@ -8,6 +8,8 @@ add_library(patriarch_content STATIC
     include/pat/content/religion_content.hpp
     religion_content.cpp
     include/pat/content/capture_content.hpp
+    include/pat/content/capture_ui_script.hpp
+    capture_ui_script.cpp
     include/pat/content/court_content.hpp
     include/pat/content/credits_content.hpp
     include/pat/content/history_content.hpp

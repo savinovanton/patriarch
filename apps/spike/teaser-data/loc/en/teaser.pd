@@ -1,0 +1,20 @@
+format_version = 1
+
+# Demo data of the teaser scenes (apps/spike/teaser_scene.cpp, docs/dev/capture-howto.md section 7): fictional
+# members of the house shown by the character window. This table lives outside data/ because only the capture
+# mode needs it.
+
+teaser.char.given = "Ivan"
+teaser.char.patronymic = "Mikhailovich"
+teaser.char.surname = "Golitsyn"
+teaser.char.dynasty = "House of Golitsyn"
+teaser.char.trait.cautious = "Cautious"
+teaser.char.trait.learned = "Scholarly"
+teaser.char.kin.father.name = "Mikhail Golitsyn"
+teaser.char.kin.father.kin = "Father · Head of the house"
+teaser.char.kin.mother.name = "Anna Golitsyna"
+teaser.char.kin.mother.kin = "Mother"
+teaser.char.kin.brother.name = "Pyotr Golitsyn"
+teaser.char.kin.brother.kin = "Brother"
+teaser.char.kin.sister.name = "Maria Golitsyna"
+teaser.char.kin.sister.kin = "Sister"

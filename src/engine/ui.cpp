@@ -122,8 +122,15 @@ public:
     }
 
     double GetElapsedTime() override {
+        if (fixed_time_) {
+            return *fixed_time_;
+        }
         return std::chrono::duration<double>(std::chrono::steady_clock::now() - start_).count();
     }
+
+    /// Capture mode: the UI clock is a number the caller sets, so transitions and animations of documents
+    /// run on the frame number and not on the wall clock.
+    void set_fixed_time(std::optional<double> seconds) { fixed_time_ = seconds; }
 
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override {
         switch (type) {
@@ -199,6 +206,7 @@ public:
 private:
     Window* window_;
     std::chrono::steady_clock::time_point start_;
+    std::optional<double> fixed_time_;
     std::map<SDL_SystemCursor, SDL_Cursor*> cursors_;
 };
 
@@ -460,6 +468,10 @@ bool UiContext::reload_if_changed() {
         reloaded = true;
     }
     return reloaded;
+}
+
+void UiContext::set_fixed_time(std::optional<double> seconds) {
+    impl_->system.set_fixed_time(seconds);
 }
 
 void UiContext::update() {

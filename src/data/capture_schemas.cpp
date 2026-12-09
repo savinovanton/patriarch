@@ -78,11 +78,39 @@ ObjectSchema flythrough_schema() {
     return s;
 }
 
+ObjectSchema ui_scene_schema() {
+    ObjectSchema s{std::string(kCaptureUiSceneKind)};
+    s.intern_last().describe_kind(
+        "Сцена тизера (E5-A14, `docs/dev/capture-howto.md` §7): настоящие окна игры поверх карты и сценарий "
+        "их "
+        "движения, существующий только для видео. Камера стоит в позе пресета `preset` (он же задаёт дату, "
+        "свет, "
+        "режим карты и выбранную провинцию) и медленно дрейфует к `preset_to`, если он указан. Запускается "
+        "`--ui-scene ИМЯ --fps N` (кадры шагают по номеру кадра, без реальных часов).");
+    s.optional("title", Type::string()).describe("Название сцены для журнала (необязательно).");
+    s.required("preset", Type::reference(std::string(kCapturePresetKind)))
+        .describe("Пресет начальной позы камеры и вида карты (дата, свет, режим, выбор провинции, подписи).");
+    s.optional("preset_to", Type::reference(std::string(kCapturePresetKind)))
+        .describe(
+            "Пресет, к позе которого камера плавно уходит за всю сцену (дрейф); без поля камера стоит.");
+    s.optional("seconds", Type::fixed32(core::Fixed64::from_int(1), whole(120)))
+        .describe("Длительность сцены в секундах (по умолчанию 6); флаг `--seconds` её заменяет.");
+    s.required("cues", Type::list(Type::string()))
+        .describe(
+            "Сценарий: список строк-реплик `<секунда> <действие> [цель] [ключ=значение …]`. Действия: "
+            "`show`/`hide ОКНО[/селектор]` (`anim=fade|slide_left|slide_right|slide_up|slide_down|rise`, "
+            "`dur=С`, `variant=ИМЯ`), `pointer x,y | ОКНО:селектор | off` (`dur=С`), `click` (`hold=С`), "
+            "`count РЕСУРС from=N to=N` (`dur=С`), `date start=Г.ММ.ДД days=N` (`dur=С`), `select N|КЛЮЧ`. "
+            "Окна: hud, time, agenda, overlays, province, character, event, court.");
+    return s;
+}
+
 }  // namespace
 
 void add_capture_schemas(SchemaSet& set) {
     set.add(preset_schema());
     set.add(flythrough_schema());
+    set.add(ui_scene_schema());
 }
 
 }  // namespace pat::data

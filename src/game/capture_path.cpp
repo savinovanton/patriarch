@@ -101,11 +101,15 @@ float FrameSchedule::time_s(std::int32_t index) const noexcept {
 }
 
 float FrameSchedule::path_u(std::int32_t index) const noexcept {
+    return path_u_at(static_cast<double>(index));
+}
+
+float FrameSchedule::path_u_at(double position) const noexcept {
     const std::int32_t span = loop ? frames : frames - 1;
     if (span <= 0) {
         return 0.0f;
     }
-    const float t = std::clamp(static_cast<float>(index) / static_cast<float>(span), 0.0f, 1.0f);
+    const float t = std::clamp(static_cast<float>(position) / static_cast<float>(span), 0.0f, 1.0f);
     if (loop) {
         return t;  // a closed path is endless: no stop at the seam
     }
