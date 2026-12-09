@@ -13,8 +13,10 @@ title | 42.0 | 46.0 | Forge alliances.
 
 # End banner. OWNER TO CONFIRM: wishlist and release dates and the store list are the owner's decision (they come from
 # the Codex scenario; the M1 forecast is later in 2027). Change the texts here, not in the script.
-banner_logo | 1.0 | 9.0 | PATRIARCH
-banner_tagline | 2.0 | 9.0 | A Dynastic Crisis in Russia
-banner_wishlist | 3.0 | 9.0 | Wishlist opens — January 2027
-banner_stores | 4.0 | 9.0 | Steam · VK Play · Epic Games Store
-banner_release | 5.0 | 9.0 | Planned release Q3 2027
+banner_logo | 0.8 | 9.0 | PATRIARCH
+banner_tagline | 1.5 | 9.0 | A Dynastic Crisis in Russia
+banner_wishlist | 2.3 | 9.0 | Wishlist opens — January 2027
+banner_stores | 3.0 | 9.0 | Steam · VK Play · Epic Games Store
+banner_release | 3.5 | 9.0 | Planned release Q3 2027
+# Community links: 'Label — url | Label — url' (a row on 16:9, two lines on 9:16); same in both languages.
+banner_links | 4.0 | 9.0 | VK — vk.ru/patriarch_game | Telegram — t.me/patriarch_game

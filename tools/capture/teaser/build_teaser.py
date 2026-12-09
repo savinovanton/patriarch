@@ -222,6 +222,34 @@ def render_banner_part(fonts: Fonts, lay: Lay, brand: Path, kind: str, text: str
         draw_tracked(d, (cx, rule + off[kind]), T, fit_caption(fonts, T, 22, 5, maxw), QUIET + (255,), 5)
     elif kind == "banner_release":
         draw_tracked(d, (cx, rule + off[kind]), T, fit_caption(fonts, T, 20, 5, maxw, bold=False), QUIET + (230,), 5)
+    elif kind == "banner_links":  # "Label — url | Label — url": one row on 16:9, stacked lines on 9:16
+        items = [tuple(x.strip() for x in it.split(" — ", 1)) for it in text.split(" | ")]
+        size = 26
+        while True:
+            fl, fu = fonts.caption(size, bold=True), fonts.caption(size, bold=False)
+            widths = [fl.getlength(lb) + 14 + fu.getlength(u) for lb, u in items]
+            gap = 0 if lay.v else 90
+            if (max(widths) if lay.v else sum(widths) + gap * (len(items) - 1)) <= maxw or size <= 14:
+                break
+            size -= 2
+        y0 = rule + (500 if lay.v else 440)
+        rows, xs = [], []
+        if lay.v:
+            for i, ((lb, u), w) in enumerate(zip(items, widths)):
+                rows.append((lb, u, y0 + i * 62))
+                xs.append((lay.W - w) / 2)
+        else:
+            x = (lay.W - (sum(widths) + gap * (len(items) - 1))) / 2
+            for (lb, u), w in zip(items, widths):
+                rows.append((lb, u, y0))
+                xs.append(x)
+                x += w + gap
+        for (lb, u, y), x in zip(rows, xs):
+            d.text((x, y), lb, font=fl, fill=GOLD + (255,), anchor="lm")
+            d.text((x + fl.getlength(lb) + 14, y), u, font=fu, fill=LIGHT + (235,), anchor="lm")
+        if not lay.v:  # thin brass divider between the two links
+            sx = xs[0] + widths[0] + gap / 2
+            d.rectangle((sx, y0 - 14, sx + 1, y0 + 14), fill=GOLD + (160,))
     else:
         raise SystemExit(f"unknown banner kind {kind}")
     return img
