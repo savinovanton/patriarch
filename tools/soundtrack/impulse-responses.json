@@ -1,0 +1,14 @@
+[
+  {
+    "file": "church_kalvtrask.wav",
+    "description": "Kalvtrask church, Sweden: stereo impulse response from recorded balloon pops, RT60 about 2.4 s",
+    "source_page": "https://familjenpalo.se/vpo/ir-recordings/",
+    "archive_url": "https://familjenpalo.se/sites/default/files/reverbs/KalvtraskChurchIR.rar",
+    "archive_sha256": "b6ac0e5f0f15d8c1fef9d54fa8f7bd07fe1e90245c33a0c918870de7018ece4e",
+    "member": "KalvtraskChurchIR/Kalvtrask1Stereo24-44100.wav",
+    "sha256": "6cfa01c5003e2087ca819f4db8200a382391bb9cc4f2be274d13c202fe4e77cc",
+    "retrieved": "2026-12-08",
+    "license": "Public domain (the author's statement on the source page)",
+    "license_url": "https://familjenpalo.se/vpo/ir-recordings/"
+  }
+]
