@@ -126,7 +126,8 @@ def vignette(lay: Lay, cx: float, cy: float, rx: float, ry: float, alpha: int) -
     return layer
 
 
-def render_title(fonts: Fonts, lay: Lay, text: str, style: str) -> Image.Image:
+def render_title(fonts: Fonts, lay: Lay, text: str, style: str):
+    """Returns (RGBA layer, (cx, y) of the brass rule drawn in by the filter graph or None)."""
     if lay.v:  # in the free top band, between the Reels top zone and the picture
         font = fonts.serif(76)
         lines = wrap(font, text, lay.W - 140)
@@ -141,9 +142,7 @@ def render_title(fonts: Fonts, lay: Lay, text: str, style: str) -> Image.Image:
         img = shadow_layer(lay, draw, 8)
         d = ImageDraw.Draw(img)
         draw(d, LIGHT + (255,))
-        ry = y0 + lh * (len(lines) - 1) + 62
-        d.rectangle((lay.W / 2 - 48, ry, lay.W / 2 + 48, ry + 1), fill=GOLD + (255,))
-        return img
+        return img, (lay.W / 2, y0 + lh * (len(lines) - 1) + 62)
     if style == "plate":  # over UI footage / concept boards: dark paper-like plate as in the panels, lower third
         font = fonts.serif(56)
         tw = font.getlength(text)
@@ -153,7 +152,7 @@ def render_title(fonts: Fonts, lay: Lay, text: str, style: str) -> Image.Image:
         d.rounded_rectangle((cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), radius=2, fill=INK + (232,))
         d.rectangle((cx - bw / 2, cy - bh / 2, cx + bw / 2, cy - bh / 2 + 1), fill=GOLD + (255,))
         d.text((cx, cy + 2), text, font=font, fill=LIGHT + (255,), anchor="mm")
-        return img
+        return img, None
     font = fonts.serif(88)
     cx, cy = lay.W / 2, lay.H * 0.5
     img = vignette(lay, cx, cy, font.getlength(text) / 2 + 260, 190, 150)
@@ -164,8 +163,7 @@ def render_title(fonts: Fonts, lay: Lay, text: str, style: str) -> Image.Image:
     img.alpha_composite(shadow_layer(lay, draw, 12))
     d = ImageDraw.Draw(img)
     d.text((cx, cy), text, font=font, fill=LIGHT + (255,), anchor="mm")
-    d.rectangle((cx - 48, cy + 74, cx + 48, cy + 75), fill=GOLD + (255,))  # brass rule, as the dividers of the system
-    return img
+    return img, (cx, cy + 74)  # brass rule, as the dividers of the system, drawn in by the graph
 
 
 def render_caption(fonts: Fonts, lay: Lay, text: str) -> Image.Image:
@@ -194,6 +192,77 @@ def crop_logo(path: Path, width: int) -> Image.Image:
     return logo.resize((width, round(logo.height * width / logo.width)), Image.LANCZOS)
 
 
+ICONS = {"steam": "steam", "epic games store": "epicgames", "epic games": "epicgames", "vk": "vk", "telegram": "telegram"}
+
+
+def load_icon(brand: Path, label: str, color, height: int) -> Image.Image | None:
+    """Single-colour platform mark, or None (then the row shows the name only, e.g. VK Play has no mark here)."""
+    name = ICONS.get(label.strip().lower())
+    path = brand / "platforms" / f"{name}.png" if name else None
+    if not path or not path.exists():
+        return None
+    im = Image.open(path).convert("RGBA")
+    a = im.getchannel("A")
+    a = a.crop(a.getbbox())
+    h = height
+    w = max(1, round(a.width * h / a.height))
+    a = a.resize((w, h), Image.LANCZOS)
+    out = Image.new("RGBA", (w, h), color[:3] + (255,))
+    out.putalpha(a)
+    return out
+
+
+def render_logo_sweep(lay: Lay, brand: Path, out_dir: Path, nframes: int):
+    """Frames of a short soft light sweep clipped to the logo; returns (frame pattern, (x, y)) for the overlay."""
+    from PIL import ImageChops
+
+    lw = 840 if lay.v else 760
+    logo = crop_logo(brand / "logo_light.png", lw)
+    lh = logo.height
+    tmpl = Image.new("L", (3 * lw, lh), 0)
+    band = [(1.5 * lw - 40 + lh * 0.45, 0), (1.5 * lw + 40 + lh * 0.45, 0), (1.5 * lw + 40 - lh * 0.45, lh), (1.5 * lw - 40 - lh * 0.45, lh)]
+    ImageDraw.Draw(tmpl).polygon(band, fill=255)
+    tmpl = tmpl.filter(ImageFilter.GaussianBlur(16))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for k in range(nframes):
+        pr = k / max(1, nframes - 1)
+        e = pr * pr * (3 - 2 * pr)  # smoothstep
+        x0 = round(2 * lw * (1 - e))
+        m = ImageChops.multiply(tmpl.crop((x0, 0, x0 + lw, lh)), logo.getchannel("A")).point(lambda v: int(v * 0.85))
+        fr = Image.new("RGBA", (lw, lh), (255, 247, 222, 0))
+        fr.putalpha(m)
+        fr.save(out_dir / f"sweep_{k + 1:03d}.png")
+    top = 400 if lay.v else 170
+    return out_dir / "sweep_%03d.png", (round((lay.W - lw) / 2), top)
+
+
+def draw_icon_row(d, img, brand: Path, items, y: float, size: int, tracking: float, maxw: float, color, gap: int,
+                  fonts: Fonts, bold: bool = True) -> None:
+    """Centred row of [mark] NAME entries separated by small brass dots; shrinks to fit maxw."""
+    while True:
+        f = fonts.caption(size, bold)
+        icons = [load_icon(brand, it, color, round(size * 1.15)) for it in items]
+        ws = [(ic.width + 12 if ic else 0) + tracked_width(f, it.upper(), tracking) for ic, it in zip(icons, items)]
+        total = sum(ws) + gap * (len(items) - 1)
+        if total <= maxw or size <= 12:
+            break
+        size -= 2
+        tracking = max(1.0, tracking - 0.3)
+    x = (img.width - total) / 2
+    for i, (ic, it, w) in enumerate(zip(icons, items, ws)):
+        tx = x
+        if ic:
+            img.alpha_composite(ic, (round(x), round(y + size * 0.62 - ic.height / 2)))
+            tx = x + ic.width + 12
+        for ch in it.upper():
+            d.text((tx, y), ch, font=f, fill=color, anchor="la")
+            tx += f.getlength(ch) + tracking
+        x += w
+        if i < len(items) - 1:
+            d.ellipse((x + gap / 2 - 2, y + size * 0.62 - 2, x + gap / 2 + 2, y + size * 0.62 + 2), fill=GOLD + (200,))
+            x += gap
+
+
 def render_banner_part(fonts: Fonts, lay: Lay, brand: Path, kind: str, text: str) -> Image.Image:
     img = Image.new("RGBA", (lay.W, lay.H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -219,7 +288,7 @@ def render_banner_part(fonts: Fonts, lay: Lay, brand: Path, kind: str, text: str
         d.rounded_rectangle((x0, y0, x0 + bw, y0 + bh), radius=2, fill=GREEN + (255,), outline=GOLD + (200,), width=1)
         draw_tracked(d, (cx, y0 + 38 - f.size * 0.62), T, f, LIGHT + (255,), 4)
     elif kind == "banner_stores":
-        draw_tracked(d, (cx, rule + off[kind]), T, fit_caption(fonts, T, 22, 5, maxw), QUIET + (255,), 5)
+        draw_icon_row(d, img, brand, [x.strip() for x in text.split(" · ")], rule + off[kind], 22, 5, maxw, QUIET + (255,), 44, fonts)
     elif kind == "banner_release":
         draw_tracked(d, (cx, rule + off[kind]), T, fit_caption(fonts, T, 20, 5, maxw, bold=False), QUIET + (230,), 5)
     elif kind == "banner_links":  # "Label — url | Label — url": one row on 16:9, stacked lines on 9:16
@@ -227,7 +296,8 @@ def render_banner_part(fonts: Fonts, lay: Lay, brand: Path, kind: str, text: str
         size = 26
         while True:
             fl, fu = fonts.caption(size, bold=True), fonts.caption(size, bold=False)
-            widths = [fl.getlength(lb) + 14 + fu.getlength(u) for lb, u in items]
+            icons = [load_icon(brand, lb, GOLD, round(size * 1.05)) for lb, _ in items]
+            widths = [(ic.width + 10 if ic else 0) + fl.getlength(lb) + 14 + fu.getlength(u) for (lb, u), ic in zip(items, icons)]
             gap = 0 if lay.v else 90
             if (max(widths) if lay.v else sum(widths) + gap * (len(items) - 1)) <= maxw or size <= 14:
                 break
@@ -244,7 +314,10 @@ def render_banner_part(fonts: Fonts, lay: Lay, brand: Path, kind: str, text: str
                 rows.append((lb, u, y0))
                 xs.append(x)
                 x += w + gap
-        for (lb, u, y), x in zip(rows, xs):
+        for (lb, u, y), x, ic in zip(rows, xs, icons):
+            if ic:
+                img.alpha_composite(ic, (round(x), round(y - ic.height / 2)))
+                x += ic.width + 10
             d.text((x, y), lb, font=fl, fill=GOLD + (255,), anchor="lm")
             d.text((x + fl.getlength(lb) + 14, y), u, font=fu, fill=LIGHT + (235,), anchor="lm")
         if not lay.v:  # thin brass divider between the two links
@@ -274,6 +347,8 @@ class Card:
         self.kind, self.start, self.end, self.text = kind, start, end, text
         self.png: Path | None = None
         self.style = "center"
+        self.rule = None
+        self.sweep = None
 
 
 def read_titles(path: Path) -> list[Card]:
@@ -296,6 +371,7 @@ class Shot:
         self.src: Path | None = None  # frame folder or still; None = placeholder
         self.start = 0.0
         self.placeholder = False
+        self.xin: tuple[str, float] | None = None  # (xfade transition, seconds) into this shot; None = timeline default
         self.first = 1  # first frame (1-based) when a long continuous sequence is cut into segments
 
 
@@ -312,13 +388,21 @@ def read_shots(path: Path) -> Timeline:
         s = line.split("#")[0].split()
         if not s:
             continue
+        xin = None
+        for tok in [x for x in s if x.startswith("xin=")]:  # xin=cut | xin=fadeblack:0.8 | xin=fade:0.5
+            s.remove(tok)
+            name, _, d = tok[4:].partition(":")
+            xin = ("fade", 2 / 60) if name == "cut" else (name, float(d or 0.5))
         dur = lambda i: float(s[i]) if len(s) > i and s[i] != "auto" else None  # noqa: E731
         if s[0] in ("map", "ui"):
             sh = Shot(s[0], s[1], dur(2))
             sh.first = int(s[3]) if len(s) > 3 else 1  # optional first frame: cut a segment out of a long sequence
+            sh.xin = xin
             t.shots.append(sh)
         elif s[0] == "concept":
-            t.shots.append(Shot("concept", s[1], dur(2), s[3] if len(s) > 3 else "push"))
+            sh = Shot("concept", s[1], dur(2), s[3] if len(s) > 3 else "push")
+            sh.xin = xin
+            t.shots.append(sh)
         elif s[0] == "xfade":
             t.xfade = float(s[1])
         elif s[0] == "banner":
@@ -359,13 +443,14 @@ def normalise_audio(ffmpeg: str, music: Path, out: Path, env: dict) -> None:
 
 
 def zoom_filter(motion: str, n: int) -> str:
-    """Slow motion on a 3840x2160 upscale of a still (sub-pixel smooth after the downscale to 1920x1080)."""
+    """Slow eased motion (smoothstep, 3-5 % scale) on a 3840x2160 upscale of a still: sub-pixel smooth after downscale."""
+    e = f"(on/{n})*(on/{n})*(3-2*on/{n})"  # smoothstep of the shot progress
     cx, cy = "x='iw/2-(iw/zoom/2)'", "y='ih/2-(ih/zoom/2)'"
     z = {
-        "push": f"z='1+0.07*on/{n}':{cx}:{cy}",
-        "pull": f"z='1.07-0.07*on/{n}':{cx}:{cy}",
-        "panright": f"z='1.08':x='(iw-iw/zoom)*on/{n}':{cy}",
-        "panleft": f"z='1.08':x='(iw-iw/zoom)*(1-on/{n})':{cy}",
+        "push": f"z='1+0.04*{e}':{cx}:{cy}",
+        "pull": f"z='1.04-0.04*{e}':{cx}:{cy}",
+        "panright": f"z='1.05':x='(iw-iw/zoom)*{e}':{cy}",
+        "panleft": f"z='1.05':x='(iw-iw/zoom)*(1-{e})':{cy}",
     }[motion]
     return f"scale=3840:2160:flags=lanczos,zoompan={z}:d=1:s=1920x1080:fps=60"
 
@@ -374,15 +459,18 @@ def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot]
               fonts: Fonts, norm: Path) -> None:
     lay = Lay(fmt)
     cards = read_titles(a.titles_dir / f"titles_{lang}.txt")
-    body = sum(s.dur for s in shots) - tl.xfade * (len(shots) - 1)
+    # shot start times: every shot overlaps the previous one by its transition (xin) or the default cross-dissolve
+    t = 0.0
+    for k, s in enumerate(shots):
+        if k:
+            if s.xin is None:
+                s.xin = ("fade", tl.xfade)
+            t -= s.xin[1]
+        s.start = t
+        t += s.dur
+    body = t
     total = body + tl.banner
     print(f"[{lang} {fmt}] body {body:.2f} s + banner {tl.banner:.1f} s = {total:.2f} s")
-
-    # shot start times (xfade overlaps) and automatic corner captions per run of same-kind shots
-    t = 0.0
-    for s in shots:
-        s.start = t
-        t += s.dur - tl.xfade
 
     def kind_at(time: float) -> str:
         for s in shots:
@@ -415,13 +503,16 @@ def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot]
             img = render_banner_part(fonts, lay, a.brand, c.kind, c.text)
         elif c.kind == "title":
             c.style = "plate" if kind_at((c.start + c.end) / 2) in ("ui", "concept", "placeholder") else "center"
-            img = render_title(fonts, lay, c.text, c.style)
+            img, c.rule = render_title(fonts, lay, c.text, c.style)
         elif c.kind == "caption":
             img = render_caption(fonts, lay, c.text)
         else:
             raise SystemExit(f"unknown card kind {c.kind}")
         c.png = ov / f"{i:02d}_{c.kind}.png"
         img.save(c.png)
+        if c.kind == "banner_logo":
+            nfr = round(0.9 * lay.fps)
+            c.sweep = render_logo_sweep(lay, a.brand, ov / "sweep", nfr)
 
     inputs, fc = [], []
     for k, s in enumerate(shots):
@@ -435,12 +526,13 @@ def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot]
             chain = (zoom_filter(s.motion, n) + ",") if (s.kind == "concept" and not s.placeholder and s.motion != "none") \
                 else "scale=1920:1080:flags=lanczos,"
         fc.append(f"[{k}:v]{chain}setsar=1,format=yuv420p,fps=60[s{k}]")
-    prev, off = "[s0]", 0.0
+    prev = "[s0]"
     for k in range(1, len(shots)):
-        off += shots[k - 1].dur - tl.xfade
-        fc.append(f"{prev}[s{k}]xfade=transition=fade:duration={tl.xfade}:offset={off:.3f}[x{k}]")
+        tr, xd = shots[k].xin
+        fc.append(f"{prev}[s{k}]xfade=transition={tr}:duration={xd:.4f}:offset={shots[k].start:.4f}[x{k}]")
         prev = f"[x{k}]"
-    tail = f"{prev}tpad=stop_mode=clone:stop_duration={tl.banner}"
+    # gentle vignette and very light, seeded (deterministic) grain over every shot for cohesion; text is added after
+    tail = f"{prev}vignette=angle=1.15,noise=alls=4:allf=t:all_seed=7,tpad=stop_mode=clone:stop_duration={tl.banner}"
     if lay.v:
         fc.append(f"{tail},fps=30,split=2[pa][pb]")
         fc.append("[pa]scale=-2:480,crop=270:480,boxblur=6:2,scale=1080:1920:flags=bicubic,eq=brightness=-0.32:saturation=0.8[bg]")
@@ -455,12 +547,31 @@ def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot]
     cur, idx = "[b0]", idx + 1
     for j, c in enumerate(cards):
         dur = c.end - c.start
+        banner = c.kind.startswith("banner_")
+        fade = 0.6 if banner else FADE
+        slide = 0 if c.kind == "banner_logo" else (10 if c.kind == "caption" else 22)  # px, eased ease-out cubic
         inputs += ["-loop", "1", "-framerate", str(lay.fps), "-t", f"{dur:.3f}", "-i", str(c.png)]
-        fo = max(0.0, dur - FADE)
-        fc.append(f"[{idx}:v]format=rgba,fade=t=in:st=0:d={FADE}:alpha=1,fade=t=out:st={fo:.3f}:d={FADE}:alpha=1,"
+        fo = max(0.0, dur - fade)
+        fc.append(f"[{idx}:v]format=rgba,fade=t=in:st=0:d={fade}:alpha=1,fade=t=out:st={fo:.3f}:d={fade}:alpha=1,"
                   f"setpts=PTS-STARTPTS+{c.start:.3f}/TB[o{j}]")
-        fc.append(f"{cur}[o{j}]overlay=eof_action=pass[b{j + 1}]")
+        ease = f"pow(1-min(1,max(0,(t-{c.start:.3f})/0.8)),3)"
+        fc.append(f"{cur}[o{j}]overlay=x=0:y='{slide}*{ease}':eof_action=pass[b{j + 1}]")
         cur, idx = f"[b{j + 1}]", idx + 1
+        if c.rule:  # brass hairline that draws in under the title, 0.35 s after it appears
+            rx, ry = c.rule
+            inputs += ["-f", "lavfi", "-i", f"color=c=0x{GOLD[0]:02x}{GOLD[1]:02x}{GOLD[2]:02x}:s=96x2:r={lay.fps}:d={dur:.3f}"]
+            grow = "pow(1-min(1,max(0,(T-0.35)/0.7)),3)"
+            fc.append(f"[{idx}:v]format=gbrap,geq=r={GOLD[0]}:g={GOLD[1]}:b={GOLD[2]}:"
+                      f"a='255*lt(abs(X-47.5),48*(1-{grow}))',format=rgba,"
+                      f"fade=t=out:st={fo:.3f}:d={fade}:alpha=1,setpts=PTS-STARTPTS+{c.start:.3f}/TB[r{j}]")
+            fc.append(f"{cur}[r{j}]overlay=x={rx - 48:.1f}:y={ry:.1f}:eof_action=pass[rb{j}]")
+            cur, idx = f"[rb{j}]", idx + 1
+        if getattr(c, "sweep", None):  # short light sweep over the logo
+            pat, (sx, sy) = c.sweep
+            inputs += ["-framerate", str(lay.fps), "-i", str(pat)]
+            fc.append(f"[{idx}:v]format=rgba,setpts=PTS-STARTPTS+{c.start + 0.7:.3f}/TB[sw{j}]")
+            fc.append(f"{cur}[sw{j}]overlay=x={sx}:y={sy}:eof_action=pass[sb{j}]")
+            cur, idx = f"[sb{j}]", idx + 1
     fc.append(f"{cur}fade=t=in:st=0:d=0.6:color={INK_HEX},fade=t=out:st={total - 1.5:.3f}:d=1.5:color={INK_HEX},format=yuv420p[v]")
     script = a.tmp / f"filter_{lang}_{fmt}.txt"
     script.write_text(";\n".join(fc), encoding="utf-8")

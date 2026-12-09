@@ -1,7 +1,7 @@
 # Cards for the RU version. One line per card: kind | start s | end s | text   (UTF-8; times are absolute film seconds,
 # see shots.txt). kinds: title (centre card; lower plate automatically over UI/concept shots), caption_engine
 # (corner label, shown automatically over runs of real engine map / UI shots only; times '-'),
-# banner_* (end banner; times RELATIVE to the banner start).
+# banner_* (end banner; times RELATIVE to the banner start; the build-up is staggered ~0.25 s, ease-out).
 caption_engine | - | - | Pre-alpha · съёмка в движке
 title | 1.0 | 5.0 | Россия, 1703.
 title | 8.0 | 13.0 | Государства создают императоры.
@@ -13,10 +13,10 @@ title | 42.0 | 46.0 | Заключайте союзы.
 
 # End banner. OWNER TO CONFIRM: wishlist and release dates and the store list are the owner's decision (they come from
 # the Codex scenario; the M1 forecast is later in 2027). Change the texts here, not in the script.
-banner_logo | 0.8 | 9.0 | PATRIARCH
-banner_tagline | 1.5 | 9.0 | Династический кризис в России
-banner_wishlist | 2.3 | 9.0 | Вишлист открывается в январе 2027
-banner_stores | 3.0 | 9.0 | Steam · VK Play · Epic Games Store
-banner_release | 3.5 | 9.0 | Релиз запланирован на 3 кв. 2027
+banner_logo | 0.6 | 9.0 | PATRIARCH
+banner_tagline | 1.0 | 9.0 | Династический кризис в России
+banner_wishlist | 1.3 | 9.0 | Вишлист открывается в январе 2027
+banner_stores | 1.6 | 9.0 | Steam · VK Play · Epic Games Store
+banner_release | 1.85 | 9.0 | Релиз запланирован на 3 кв. 2027
 # Community links: 'Label — url | Label — url' (a row on 16:9, two lines on 9:16); same in both languages.
-banner_links | 4.0 | 9.0 | VK — vk.ru/patriarch_game | Telegram — t.me/patriarch_game
+banner_links | 2.1 | 9.0 | VK — vk.ru/patriarch_game | Telegram — t.me/patriarch_game

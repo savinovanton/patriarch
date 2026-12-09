@@ -3,6 +3,8 @@
 #                                                     frame (1-based) a segment is cut out of one long continuous sequence
 #   ui <name> <seconds|auto>                          real UI footage from <--ui-frames>_<lang> (ru falls back to the plain folder)
 #   concept <name> <seconds> <push|pull|panleft|panright|none>   still <name>.png from <--concepts>_<lang> (ru: plain folder) with slow motion
+#   any shot may end its line with xin=cut | xin=fade:<s> | xin=fadeblack:<s>: the transition INTO it (cut = 2 frames,
+#   used on the music accents at about 38-46 s); default is the cross-dissolve of `xfade`.
 #   xfade <s>   banner <s>                            cross-fade length, end-banner length
 # Anything missing on disk becomes a marked PLACEHOLDER. Total should be about 58-62 s; the music climax (38-46 s)
 # falls on the UI / concept montage. Title times in titles_<lang>.txt are absolute film seconds.
@@ -11,15 +13,15 @@
 map teaser_a 6 481
 map teaser_a 8 1441
 map teaser_a 4 1921
-ui ui_dynasty 5
+ui ui_dynasty 5 xin=fadeblack:0.8
 concept 02_dynasty 4 push
 concept 03_event 4 panright
 concept 04_marriage_search 4 push
 ui ui_court 4
 concept 32_court 4 pull
-concept dipl_inbox 4 panleft
-concept dipl_terms_alliance 4 push
-map teaser_a 3 2401
-map teaser_a 4 1681
+concept dipl_inbox 4 panleft xin=cut
+concept dipl_terms_alliance 4 push xin=cut
+map teaser_a 3 2401 xin=cut
+map teaser_a 3.5 1681
 xfade 0.5
 banner 9
