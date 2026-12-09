@@ -7,6 +7,8 @@
 
 namespace pat::sim {
 
+struct RelationsRules;
+
 inline constexpr StandingReason kStandingReasonThirdMarriage = 102;
 inline constexpr StandingReason kStandingReasonBetrothalBroken = 103;
 inline constexpr StandingReason kStandingReasonWeddingRank = 105;
@@ -35,7 +37,10 @@ void apply_break_betrothal(World& world,
                            const MarriageRules& rules,
                            DynastyId actor,
                            const cmd::BreakBetrothal& payload);
-void apply_wed(World& world, const MarriageRules& rules, const cmd::Wed& payload);
+void apply_wed(World& world,
+               const MarriageRules& rules,
+               const cmd::Wed& payload,
+               const RelationsRules* relations = nullptr);
 /// Shared chronicle record for a wedding and the simple Marry command when events are installed.
 void record_wedding_chronicle(
     World& world, DynastyId groom_house, DynastyId bride_house, CharacterId groom, CharacterId bride);

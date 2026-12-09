@@ -18,6 +18,7 @@
 #include "pat/sim/marriage_negotiations.hpp"
 #include "pat/sim/marriage_tonsure.hpp"
 #include "pat/sim/marriage_weddings.hpp"
+#include "pat/sim/relations_causes.hpp"
 #include "pat/sim/succession_commands.hpp"
 #include "pat/sim/succession_disputes.hpp"
 #include "pat/sim/succession_regency.hpp"
@@ -1239,10 +1240,10 @@ struct Applier {
         apply_break_betrothal(world, rules_or_default(marriage), actor, c);
     }
     void operator()(const cmd::SetHeir& c) const {
-        apply_succession_command(world, succession_or_default(succession), actor, c);
+        apply_succession_command(world, succession_or_default(succession), actor, c, content.relations);
     }
     void operator()(const cmd::ChangeSuccessionLaw& c) const {
-        apply_succession_command(world, succession_or_default(succession), actor, c);
+        apply_succession_command(world, succession_or_default(succession), actor, c, content.relations);
     }
     void operator()(const cmd::OpenSuccessionDispute& c) const {
         apply_succession_step(world, succession_or_default(succession), c);
@@ -1266,7 +1267,7 @@ struct Applier {
         apply_succession_command(world, succession_or_default(succession), actor, c);
     }
     void operator()(const cmd::GrantLand& c) const {
-        apply_succession_command(world, succession_or_default(succession), actor, c);
+        apply_succession_command(world, succession_or_default(succession), actor, c, content.relations);
     }
     void operator()(const cmd::PartitionEstate& c) const {
         apply_estate_partition(world, succession_or_default(succession), c);
@@ -1274,7 +1275,9 @@ struct Applier {
     void operator()(const cmd::Tonsure& c) const {
         apply_tonsure(world, rules_or_default(marriage), actor, c);
     }
-    void operator()(const cmd::Wed& c) const { apply_wed(world, rules_or_default(marriage), c); }
+    void operator()(const cmd::Wed& c) const {
+        apply_wed(world, rules_or_default(marriage), c, content.relations);
+    }
     void operator()(const cmd::SettleWidowhood& c) const {
         apply_settle_widowhood(world, rules_or_default(marriage), c);
     }
@@ -1363,6 +1366,10 @@ struct Applier {
         (void)world.record_chronicle_note(c.dynasty, c.a, c.b, c.param);
     }
     void operator()(const cmd::AdjustOpinion& c) const {
+        if (content.relations != nullptr && c.reason == relations::kDefiedHead) {
+            relations::apply_defied_head(world, *content.relations, c.from, c.to, c.delta);
+            return;
+        }
         (void)world.add_opinion(c.from, c.to, c.delta, c.reason);
     }
     void operator()(const cmd::SetFeudLevel& c) const {
