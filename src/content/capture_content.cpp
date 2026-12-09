@@ -99,6 +99,15 @@ private:
         flight.title = text_of(object, "title");
         flight.seconds = number_or(object, "seconds", 10.0f);
         flight.loop = flag_of(object, "loop").value_or(false);
+        flight.blend_dates = flag_of(object, "blend_dates").value_or(false);
+        flight.ground_smooth = number_or(object, "ground_smooth", 0.0f);
+        if (const auto* list = value_of<data::TypedList>(object.object.body, "times")) {
+            for (const data::TypedValue& value : *list) {
+                if (const auto* number = value.get_if<core::Fixed32>()) {
+                    flight.times.push_back(static_cast<float>(number->to_double()));
+                }
+            }
+        }
         if (const auto* list = value_of<data::TypedList>(object.object.body, "poses")) {
             for (const data::TypedValue& value : *list) {
                 if (const auto* ref = value.get_if<data::RefValue>()) {
@@ -110,6 +119,20 @@ private:
             errors_.fail(object,
                          field_pos(object, "poses"),
                          std::format("flythrough '{}' needs at least two poses", flight.id));
+        }
+        if (!flight.times.empty()) {
+            bool ok = flight.times.size() == flight.poses.size() && flight.times.front() == 0.0f;
+            for (std::size_t i = 1; ok && i < flight.times.size(); ++i) {
+                ok = flight.times[i] > flight.times[i - 1];
+            }
+            if (!ok) {
+                errors_.fail(
+                    object,
+                    field_pos(object, "times"),
+                    std::format("flythrough '{}': times must match the poses, start at 0 and increase",
+                                flight.id));
+            }
+            flight.seconds = flight.times.back();
         }
         set_.flythroughs.push_back(std::move(flight));
     }

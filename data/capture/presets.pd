@@ -143,174 +143,126 @@ capture_flythrough "volga_run" {
     seconds = 8
 }
 
-# Тизер A (#921): короткие позы-пары для медленного дрейфа камеры; пролёты teaser_a_* склеиваются в монтаже.
+# Тизер A (#921): один непрерывный пролёт teaser_a без склеек. Позы идут по годовому кругу: зима над Невой и
+# Москвой, весна и лето на Волге, осень в тайге, снова зима на Байкале. Дата интерполируется между позами
+# (blend_dates), высота земли под точкой взгляда сглажена (ground_smooth), скорость между ключами гладкая.
+# Остальные ключи пролёта берут свет у первого пресета: golden у teaser_p0 держит золотой час весь ролик.
 
-capture_preset "teaser_end" {
-    title = "Тизер: отдаление к дальнему плану"
-    focus_x = 0.32
-    focus_y = 0.46
-    distance = 0.42
-    yaw = -20
-    tilt = -30
-    date = 1703.01.25
-    lighting = golden
-}
-
-capture_preset "teaser_volga_w1" {
-    title = "Тизер: Волга зимой, начало"
-    focus_x = 0.185
-    focus_y = 0.5395
-    distance = 0.016
-    yaw = -35
-    tilt = -10
-    date = 1703.02.05
-    lighting = golden
-}
-
-capture_preset "teaser_volga_w2" {
-    title = "Тизер: Волга зимой, конец"
-    focus_x = 0.2
-    focus_y = 0.5388
-    distance = 0.016
-    yaw = -30
-    tilt = -10
-    date = 1703.02.05
-    lighting = golden
-}
-
-capture_preset "teaser_volga_s1" {
-    title = "Тизер: Волга летом, начало"
-    focus_x = 0.2
-    focus_y = 0.5388
-    distance = 0.016
-    yaw = -35
-    tilt = -10
-    season = summer
-    lighting = default
-    time = 16
-}
-
-capture_preset "teaser_volga_s2" {
-    title = "Тизер: Волга летом, конец"
-    focus_x = 0.213
-    focus_y = 0.5385
-    distance = 0.016
-    yaw = -30
-    tilt = -10
-    season = summer
-    lighting = default
-    time = 16
-}
-
-capture_preset "teaser_volga_a1" {
-    title = "Тизер: Волга осенью, начало"
-    focus_x = 0.213
-    focus_y = 0.5385
-    distance = 0.016
-    yaw = -35
-    tilt = -10
-    season = autumn
-    lighting = default
-    time = 17
-}
-
-capture_preset "teaser_volga_a2" {
-    title = "Тизер: Волга осенью, конец"
-    focus_x = 0.226
-    focus_y = 0.538
-    distance = 0.016
-    yaw = -30
-    tilt = -10
-    season = autumn
-    lighting = default
-    time = 17
-}
-
-capture_preset "teaser_neva_2" {
-    title = "Тизер: Нева, конец"
-    focus_x = 0.14
-    focus_y = 0.464
-    distance = 0.0185
-    yaw = 10
-    tilt = -6
+capture_preset "teaser_p0" {
+    title = "Тизер: вид на Россию зимой"
+    focus_x = 0.45
+    focus_y = 0.45
+    distance = 0.62
+    yaw = 0
+    tilt = 0
     date = 1703.01.15
     lighting = golden
 }
 
-capture_preset "teaser_taiga_2" {
-    title = "Тизер: тайга, конец"
-    focus_x = 0.483
-    focus_y = 0.4535
-    distance = 0.0072
-    yaw = 15
-    tilt = -5
-    date = 1703.01.10
+capture_preset "teaser_p1" {
+    title = "Тизер: снижение, дальний план с небом"
+    focus_x = 0.22
+    focus_y = 0.44
+    distance = 0.2
+    yaw = 10
+    tilt = -38
+    date = 1703.01.20
 }
 
-capture_preset "teaser_baikal_2" {
-    title = "Тизер: Байкал, конец"
-    focus_x = 0.541
-    focus_y = 0.603
-    distance = 0.045
-    yaw = 45
+capture_preset "teaser_p2" {
+    title = "Тизер: Нева и Ладога подо льдом"
+    focus_x = 0.139
+    focus_y = 0.466
+    distance = 0.0195
+    yaw = 5
+    tilt = -8
+    date = 1703.01.25
+}
+
+capture_preset "teaser_p3" {
+    title = "Тизер: золотой час над Подмосковьем"
+    focus_x = 0.1748
+    focus_y = 0.5416
+    distance = 0.0125
+    yaw = 20
     tilt = -12
-    date = 1703.01.30
-    lighting = golden
+    date = 1703.02.10
 }
 
-# Тизер A: 52 с в сумме (6+12+3x4+3x4+10).
-
-capture_flythrough "teaser_a1" {
-    title = "Тизер A, 1: зима, вид на Россию"
-    poses = [ winter_overview, far_panorama ]
-    seconds = 6
+capture_preset "teaser_p4" {
+    title = "Тизер: Волга в половодье"
+    focus_x = 0.2066
+    focus_y = 0.5387
+    distance = 0.016
+    yaw = -35
+    tilt = -10
+    date = 1703.04.25
 }
 
-capture_flythrough "teaser_a2" {
-    title = "Тизер A, 2: снижение к Подмосковью"
-    poses = [ far_panorama, golden_moscow ]
-    seconds = 12
+capture_preset "teaser_p5" {
+    title = "Тизер: Волга летом"
+    focus_x = 0.235
+    focus_y = 0.536
+    distance = 0.02
+    yaw = -30
+    tilt = -10
+    date = 1703.07.10
 }
 
-capture_flythrough "teaser_a3w" {
-    title = "Тизер A, 3: Волга зимой"
-    poses = [ teaser_volga_w1, teaser_volga_w2 ]
-    seconds = 4
+capture_preset "teaser_p6" {
+    title = "Тизер: подъём над равниной осенью"
+    focus_x = 0.33
+    focus_y = 0.5
+    distance = 0.09
+    yaw = -10
+    tilt = -22
+    date = 1703.09.20
 }
 
-capture_flythrough "teaser_a3s" {
-    title = "Тизер A, 3: Волга летом"
-    poses = [ teaser_volga_s1, teaser_volga_s2 ]
-    seconds = 4
+capture_preset "teaser_p7" {
+    title = "Тизер: тайга"
+    focus_x = 0.479
+    focus_y = 0.4516
+    distance = 0.018
+    yaw = 5
+    tilt = -8
+    date = 1703.10.15
 }
 
-capture_flythrough "teaser_a3a" {
-    title = "Тизер A, 3: Волга осенью"
-    poses = [ teaser_volga_a1, teaser_volga_a2 ]
-    seconds = 4
+capture_preset "teaser_p7b" {
+    title = "Тизер: перелёт к Байкалу"
+    focus_x = 0.51
+    focus_y = 0.53
+    distance = 0.08
+    yaw = 15
+    tilt = -22
+    date = 1703.11.10
 }
 
-capture_flythrough "teaser_a4n" {
-    title = "Тизер A, 4: Нева и Ладога"
-    poses = [ frozen_river, teaser_neva_2 ]
-    seconds = 4
+capture_preset "teaser_p8" {
+    title = "Тизер: Байкал под первым льдом"
+    focus_x = 0.5388
+    focus_y = 0.6063
+    distance = 0.05
+    yaw = 30
+    tilt = -12
+    date = 1703.12.05
 }
 
-capture_flythrough "teaser_a4t" {
-    title = "Тизер A, 4: тайга"
-    poses = [ taiga, teaser_taiga_2 ]
-    seconds = 4
+capture_preset "teaser_p9" {
+    title = "Тизер: отдаление к дальнему плану"
+    focus_x = 0.5
+    focus_y = 0.5
+    distance = 0.5
+    yaw = -15
+    tilt = -30
+    date = 1703.12.20
 }
 
-capture_flythrough "teaser_a4b" {
-    title = "Тизер A, 4: Байкал"
-    poses = [ baikal, teaser_baikal_2 ]
-    seconds = 4
+capture_flythrough "teaser_a" {
+    title = "Тизер A: один год над Россией, без склеек (64 с)"
+    poses = [ teaser_p0, teaser_p1, teaser_p2, teaser_p3, teaser_p4, teaser_p5, teaser_p6, teaser_p7, teaser_p7b, teaser_p8, teaser_p9 ]
+    times = [ 0, 6, 12, 17, 23, 29, 37, 45, 50, 56, 64 ]
+    blend_dates = yes
+    ground_smooth = 3
 }
-
-capture_flythrough "teaser_a5" {
-    title = "Тизер A, 5: отдаление"
-    poses = [ golden_moscow, teaser_end, winter_overview ]
-    seconds = 10
-}
-
