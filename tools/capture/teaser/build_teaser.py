@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
-"""Teaser post-production: frames + titles + corner caption + end banner + music -> mp4 (issue #921).
+"""Teaser post-production: shots + titles + caption + end banner + music -> mp4 (issue #921).
 
-Everything big stays outside the repo. Inputs are parameters, so the same script builds from the v1 frames and from
-a smoother re-render later:
+Everything big stays outside the repo. Inputs are parameters; the timeline (shots.txt) and texts (titles_<lang>.txt)
+are plain files next to this script.
 
-  python build_teaser.py --frames D:/patriarch-teaser/frames --music D:/patriarch-teaser/music/x.wav \
-      --titles titles.txt --shots shots.txt --brand D:/patriarch-teaser/brand --out D:/patriarch-teaser/teaser_A_final.mp4
+  # one video
+  python build_teaser.py --lang en --format 16x9 --frames D:/patriarch-teaser/frames_v2 D:/patriarch-teaser/frames \
+      --ui-frames D:/patriarch-teaser/frames_ui --concepts D:/patriarch-teaser/concepts \
+      --music D:/patriarch-teaser/music/x.wav --brand D:/patriarch-teaser/brand --out D:/patriarch-teaser/x.mp4
+  # all four (ru/en x 16x9/9x16) + 720p copies into a folder; --tag preview gives *_preview.mp4, no tag = final names
+  python build_teaser.py --all --out-dir D:/patriarch-teaser/out --tag preview ...same inputs...
+
+Formats: 16x9 = 1920x1080 @60 (YouTube); 9x16 = 1080x1920 @30 (Reels): the 16:9 picture is contained in the middle
+over a blurred, darkened, zoomed copy of itself, titles/caption/banner are laid out natively in the free bands and
+keep out of the Reels UI zones (top 12 %, bottom 20 %).
 
 Look: the design system "Rodovaya kantselyariya" (docs/dev/ui-design.md, data/ui/theme.pd): PT Serif for titles,
-PT Sans Caption (bold, tracked, upper case) for labels, colours ink / light / gold / green; the brand logo exported
-from Penpot page 04. Fonts are the OFL files from assets/fonts (assets/LICENSES.csv). Needs Pillow and ffmpeg.
+PT Sans Caption (bold, tracked, upper case) for labels, colours light / gold / green / cover ink #172b23, the brand
+logo exported from Penpot page 04. Fonts: OFL files from assets/fonts (assets/LICENSES.csv). Needs Pillow and ffmpeg.
 """
 from __future__ import annotations
 
@@ -23,8 +31,6 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-W, H = 1920, 1080
-FPS = 60
 # Tokens (data/ui/theme.pd) and the brand colours of the Penpot cover boards (page 04).
 INK = (0x17, 0x2B, 0x23)  # cover background #172b23 (brand dark green; theme "ink" is #1B2523)
 LIGHT = (0xF3, 0xEA, 0xD6)
@@ -32,11 +38,24 @@ GOLD = (0xD2, 0xB7, 0x7D)
 QUIET = (0xBA, 0xC1, 0xB1)
 GREEN = (0x36, 0x58, 0x47)
 FADE = 0.8  # card fade in/out, seconds
+INK_HEX = "0x%02x%02x%02x" % INK
+
+
+class Lay:
+    """Output canvas. 9x16: the 1920x1080 picture sits in a 1080x608 window with free bands above and below."""
+
+    def __init__(self, fmt: str):
+        self.v = fmt == "9x16"
+        self.W, self.H = (1080, 1920) if self.v else (1920, 1080)
+        self.fps = 30 if self.v else 60
+        self.pic_y = 656  # (1920 - 608) / 2
+        # Reels safe zones: text stays in y 230 (12 %) .. 1536 (80 %)
+        self.safe_top, self.safe_bottom = round(self.H * 0.12), round(self.H * 0.80)
 
 
 def find_repo_fonts() -> Path:
     here = Path(__file__).resolve()
-    for p in [here.parents[3] / "assets" / "fonts", Path("D:/Projects/patriarch/assets/fonts")]:
+    for p in [*[q / "assets" / "fonts" for q in here.parents], Path("D:/Projects/patriarch/assets/fonts")]:
         if p.is_dir():
             return p
     return Path("assets/fonts")
@@ -46,8 +65,8 @@ class Fonts:
     def __init__(self, root: Path):
         self.root = root
 
-    def serif(self, size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
-        return ImageFont.truetype(str(self.root / "pt-serif" / ("PT_Serif-Web-Bold.ttf" if bold else "PT_Serif-Web-Regular.ttf")), size)
+    def serif(self, size: int) -> ImageFont.FreeTypeFont:
+        return ImageFont.truetype(str(self.root / "pt-serif" / "PT_Serif-Web-Regular.ttf"), size)
 
     def caption(self, size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
         n = "PT_Sans-Caption-Web-Bold.ttf" if bold else "PT_Sans-Caption-Web-Regular.ttf"
@@ -58,58 +77,112 @@ def tracked_width(font, text: str, tracking: float) -> float:
     return sum(font.getlength(c) for c in text) + tracking * (len(text) - 1)
 
 
-def draw_tracked(draw, xy, text, font, fill, tracking: float, anchor_center: bool = True):
+def draw_tracked(draw, xy, text, font, fill, tracking: float):
     x, y = xy
-    if anchor_center:
-        x -= tracked_width(font, text, tracking) / 2
+    x -= tracked_width(font, text, tracking) / 2
     for c in text:
         draw.text((x, y), c, font=font, fill=fill)
         x += font.getlength(c) + tracking
 
 
-def text_layer(draw_fn, shadow: int = 10, shadow_alpha: int = 170) -> Image.Image:
-    """Transparent full-frame layer with a soft drop shadow under whatever draw_fn draws (ink, alpha-aware)."""
-    mask = Image.new("L", (W, H), 0)
+def fit_caption(fonts: Fonts, text: str, size: int, tracking: float, maxw: float, bold: bool = True):
+    while size > 12:
+        f = fonts.caption(size, bold)
+        if tracked_width(f, text, tracking) <= maxw:
+            return f
+        size -= 2
+        tracking = max(1.0, tracking - 0.3)
+    return fonts.caption(size, bold)
+
+
+def wrap(font, text: str, maxw: float) -> list[str]:
+    lines, cur = [], ""
+    for w in text.split():
+        t = (cur + " " + w).strip()
+        if cur and font.getlength(t) > maxw:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = t
+    return lines + [cur]
+
+
+def shadow_layer(lay: Lay, draw_fn, radius: int = 10) -> Image.Image:
+    mask = Image.new("L", (lay.W, lay.H), 0)
     draw_fn(ImageDraw.Draw(mask), 255)
-    glow = mask.filter(ImageFilter.GaussianBlur(shadow)).point(lambda v: min(255, int(v * shadow_alpha / 255 * 2)))
-    layer = Image.new("RGBA", (W, H), INK + (0,))
+    glow = mask.filter(ImageFilter.GaussianBlur(radius)).point(lambda v: min(255, int(v * 1.3)))
+    layer = Image.new("RGBA", (lay.W, lay.H), INK + (0,))
     layer.putalpha(glow)
     return layer
 
 
-def vignette(cx: float, cy: float, rx: float, ry: float, alpha: int) -> Image.Image:
-    m = Image.new("L", (W, H), 0)
+def vignette(lay: Lay, cx: float, cy: float, rx: float, ry: float, alpha: int) -> Image.Image:
+    m = Image.new("L", (lay.W, lay.H), 0)
     ImageDraw.Draw(m).ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=alpha)
     m = m.filter(ImageFilter.GaussianBlur(min(rx, ry) * 0.45))
-    layer = Image.new("RGBA", (W, H), INK + (0,))
+    layer = Image.new("RGBA", (lay.W, lay.H), INK + (0,))
     layer.putalpha(m)
     return layer
 
 
-def render_title(fonts: Fonts, text: str) -> Image.Image:
+def render_title(fonts: Fonts, lay: Lay, text: str, style: str) -> Image.Image:
+    if lay.v:  # in the free top band, between the Reels top zone and the picture
+        font = fonts.serif(76)
+        lines = wrap(font, text, lay.W - 140)
+        lh = 92
+        cy = (lay.safe_top + lay.pic_y) / 2 - 10
+        y0 = cy - lh * (len(lines) - 1) / 2
+
+        def draw(d, fill):
+            for i, ln in enumerate(lines):
+                d.text((lay.W / 2, y0 + i * lh), ln, font=font, fill=fill, anchor="mm")
+
+        img = shadow_layer(lay, draw, 8)
+        d = ImageDraw.Draw(img)
+        draw(d, LIGHT + (255,))
+        ry = y0 + lh * (len(lines) - 1) + 62
+        d.rectangle((lay.W / 2 - 48, ry, lay.W / 2 + 48, ry + 1), fill=GOLD + (255,))
+        return img
+    if style == "plate":  # over UI footage / concept boards: dark paper-like plate as in the panels, lower third
+        font = fonts.serif(56)
+        tw = font.getlength(text)
+        cx, cy, bw, bh = lay.W / 2, 905, tw + 128, 112
+        img = Image.new("RGBA", (lay.W, lay.H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle((cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), radius=2, fill=INK + (232,))
+        d.rectangle((cx - bw / 2, cy - bh / 2, cx + bw / 2, cy - bh / 2 + 1), fill=GOLD + (255,))
+        d.text((cx, cy + 2), text, font=font, fill=LIGHT + (255,), anchor="mm")
+        return img
     font = fonts.serif(88)
-    tw = font.getlength(text)
-    cx, cy = W / 2, H * 0.5
-    img = vignette(cx, cy, tw / 2 + 260, 190, 150)
+    cx, cy = lay.W / 2, lay.H * 0.5
+    img = vignette(lay, cx, cy, font.getlength(text) / 2 + 260, 190, 150)
 
     def draw(d, fill):
         d.text((cx, cy), text, font=font, fill=fill, anchor="mm")
 
-    img.alpha_composite(text_layer(draw, shadow=12))
+    img.alpha_composite(shadow_layer(lay, draw, 12))
     d = ImageDraw.Draw(img)
     d.text((cx, cy), text, font=font, fill=LIGHT + (255,), anchor="mm")
-    # short brass rule under the text, as the gold dividers of the design system
-    d.rectangle((cx - 48, cy + 74, cx + 48, cy + 75), fill=GOLD + (255,))
+    d.rectangle((cx - 48, cy + 74, cx + 48, cy + 75), fill=GOLD + (255,))  # brass rule, as the dividers of the system
     return img
 
 
-def render_caption(fonts: Fonts, text: str) -> Image.Image:
+def render_caption(fonts: Fonts, lay: Lay, text: str) -> Image.Image:
+    if lay.v:  # centred in the free band under the picture, above the Reels bottom zone
+        font = fonts.caption(30, bold=False)
+        tw = font.getlength(text)
+        x = (lay.W - tw - 18) / 2
+        y = lay.pic_y + 608 + 56
+        img = Image.new("RGBA", (lay.W, lay.H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rectangle((x, y - 15, x + 2, y + 15), fill=GOLD + (255,))
+        d.text((x + 18, y), text, font=font, fill=LIGHT + (235,), anchor="lm")
+        return img
     font = fonts.caption(22, bold=False)
-    x, y = 64, H - 64  # safe margin ~3.3 % (title-safe for 16:9)
-    img = vignette(x + 230, y, 420, 90, 120)
+    x, y = 64, lay.H - 64  # safe margin ~3.3 % (title-safe for 16:9)
+    img = vignette(lay, x + 230, y, 420, 90, 120)
     d = ImageDraw.Draw(img)
-    # thin gold tick before the text (rule of the panels)
-    d.rectangle((x, y - 12, x + 2, y + 12), fill=GOLD + (255,))
+    d.rectangle((x, y - 12, x + 2, y + 12), fill=GOLD + (255,))  # thin brass tick, rule of the panels
     d.text((x + 16, y), text, font=font, fill=LIGHT + (230,), anchor="lm")
     return img
 
@@ -120,38 +193,58 @@ def crop_logo(path: Path, width: int) -> Image.Image:
     return logo.resize((width, round(logo.height * width / logo.width)), Image.LANCZOS)
 
 
-def render_banner_part(fonts: Fonts, brand: Path, kind: str, text: str) -> Image.Image:
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+def render_banner_part(fonts: Fonts, lay: Lay, brand: Path, kind: str, text: str) -> Image.Image:
+    img = Image.new("RGBA", (lay.W, lay.H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    cx = W / 2
+    cx = lay.W / 2
+    lw = 840 if lay.v else 760
+    logo = crop_logo(brand / "logo_light.png", lw)  # cream logo reads on the dark plate
+    top = 400 if lay.v else 170
+    rule = top + logo.height + (48 if lay.v else 44)
+    off = dict(banner_tagline=80, banner_wishlist=190, banner_stores=350, banner_release=410) if lay.v else dict(
+        banner_tagline=75, banner_wishlist=165, banner_stores=295, banner_release=345)
+    maxw = lay.W - 140
+    T = text.upper()
     if kind == "banner_logo":
-        logo = crop_logo(brand / "logo_light.png", 760)  # cream logo reads on the dark plate
-        top = 170
         img.alpha_composite(logo, (round(cx - logo.width / 2), top))
-        ry = top + logo.height + 44
-        d.rectangle((cx - 48, ry, cx + 48, ry + 1), fill=GOLD + (255,))
+        d.rectangle((cx - 48, rule, cx + 48, rule + 1), fill=GOLD + (255,))
     elif kind == "banner_tagline":
-        draw_tracked(d, (cx, 560), text.upper(), fonts.caption(30), GOLD + (255,), 7)
+        f = fit_caption(fonts, T, 30, 7, maxw)
+        draw_tracked(d, (cx, rule + off[kind]), T, f, GOLD + (255,), 7)
     elif kind == "banner_wishlist":
-        font = fonts.caption(32)
-        tw = tracked_width(font, text.upper(), 4)
-        bw, bh = max(760, tw + 96), 76
-        x0, y0 = cx - bw / 2, 650
+        f = fit_caption(fonts, T, 32, 4, maxw - 96)
+        bw, bh = max(lw, tracked_width(f, T, 4) + 96), 76
+        x0, y0 = cx - bw / 2, rule + off[kind]
         d.rounded_rectangle((x0, y0, x0 + bw, y0 + bh), radius=2, fill=GREEN + (255,), outline=GOLD + (200,), width=1)
-        draw_tracked(d, (cx, y0 + 18), text.upper(), font, LIGHT + (255,), 4)
+        draw_tracked(d, (cx, y0 + 38 - f.size * 0.62), T, f, LIGHT + (255,), 4)
     elif kind == "banner_stores":
-        draw_tracked(d, (cx, 780), text.upper(), fonts.caption(22), QUIET + (255,), 5)
+        draw_tracked(d, (cx, rule + off[kind]), T, fit_caption(fonts, T, 22, 5, maxw), QUIET + (255,), 5)
     elif kind == "banner_release":
-        draw_tracked(d, (cx, 830), text.upper(), fonts.caption(20, bold=False), QUIET + (230,), 5)
+        draw_tracked(d, (cx, rule + off[kind]), T, fit_caption(fonts, T, 20, 5, maxw, bold=False), QUIET + (230,), 5)
     else:
         raise SystemExit(f"unknown banner kind {kind}")
     return img
 
 
+def render_placeholder(path: Path, label: str) -> None:
+    """Clearly marked stand-in for a shot whose frames or still do not exist yet."""
+    img = Image.new("RGB", (1920, 1080), (0x3A, 0x1E, 0x24))
+    d = ImageDraw.Draw(img)
+    for x in range(-1080, 1920, 60):
+        d.line((x, 1080, x + 1080, 0), fill=(0x4A, 0x2A, 0x30), width=6)
+    f = ImageFont.truetype(str(find_repo_fonts() / "pt-sans-caption" / "PT_Sans-Caption-Web-Bold.ttf"), 64)
+    d.text((960, 500), "PLACEHOLDER", font=f, fill=(255, 255, 255), anchor="mm")
+    d.text((960, 600), label, font=f, fill=(0xE6, 0xB5, 0x9F), anchor="mm")
+    img.save(path)
+
+
+# ---------------------------------------------------------------- inputs: titles and timeline
+
 class Card:
-    def __init__(self, kind: str, start: float, end: float, text: str):
+    def __init__(self, kind: str, start: float | None, end: float | None, text: str):
         self.kind, self.start, self.end, self.text = kind, start, end, text
         self.png: Path | None = None
+        self.style = "center"
 
 
 def read_titles(path: Path) -> list[Card]:
@@ -160,18 +253,27 @@ def read_titles(path: Path) -> list[Card]:
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        parts = [p.strip() for p in line.split("|", 3)]
-        if len(parts) != 4:
+        p = [x.strip() for x in line.split("|", 3)]
+        if len(p) != 4:
             raise SystemExit(f"{path}:{n}: expected 'kind | start | end | text'")
-        cards.append(Card(parts[0], float(parts[1]), float(parts[2]), parts[3]))
+        num = lambda s: None if s in ("-", "") else float(s)  # noqa: E731
+        cards.append(Card(p[0], num(p[1]), num(p[2]), p[3]))
     return cards
+
+
+class Shot:
+    def __init__(self, kind: str, name: str, dur: float | None, motion: str = "none"):
+        self.kind, self.name, self.dur, self.motion = kind, name, dur, motion
+        self.src: Path | None = None  # frame folder or still; None = placeholder
+        self.start = 0.0
+        self.placeholder = False
 
 
 class Timeline:
     def __init__(self):
-        self.shots: list[tuple[str, float | None]] = []
+        self.shots: list[Shot] = []
         self.xfade = 0.5
-        self.banner = 10.0
+        self.banner = 9.0
 
 
 def read_shots(path: Path) -> Timeline:
@@ -180,8 +282,11 @@ def read_shots(path: Path) -> Timeline:
         s = line.split("#")[0].split()
         if not s:
             continue
-        if s[0] == "shot":
-            t.shots.append((s[1], float(s[2]) if len(s) > 2 and s[2] != "auto" else None))
+        dur = lambda i: float(s[i]) if len(s) > i and s[i] != "auto" else None  # noqa: E731
+        if s[0] in ("map", "ui"):
+            t.shots.append(Shot(s[0], s[1], dur(2)))
+        elif s[0] == "concept":
+            t.shots.append(Shot("concept", s[1], dur(2), s[3] if len(s) > 3 else "push"))
         elif s[0] == "xfade":
             t.xfade = float(s[1])
         elif s[0] == "banner":
@@ -191,17 +296,19 @@ def read_shots(path: Path) -> Timeline:
     return t
 
 
-def shot_dir(frames: Path, name: str) -> Path:
-    c = sorted(frames.glob(f"{name}_*x*_{FPS}fps"))
-    if not c:
-        c = sorted(frames.glob(f"{name}_*"))
-    if not c:
-        raise SystemExit(f"no frame folder for shot {name} in {frames}")
-    return c[0]
+def find_dir(roots: list[Path], name: str) -> Path | None:
+    for r in roots:
+        c = sorted(r.glob(f"{name}_*x*_60fps")) or sorted(r.glob(f"{name}_*"))
+        c = [x for x in c if x.is_dir() and any(x.glob("frame_*.png"))]
+        if c:
+            return c[0]
+    return None
 
+
+# ---------------------------------------------------------------- ffmpeg
 
 def run(cmd: list[str], env: dict, capture: bool = False) -> str:
-    print(">", " ".join(f'"{c}"' if " " in c else c for c in cmd)[:400], flush=True)
+    print(">", " ".join(f'"{c}"' if " " in c else c for c in cmd)[:300], flush=True)
     r = subprocess.run(cmd, env=env, capture_output=capture, text=True, encoding="utf-8", errors="replace")
     if r.returncode:
         sys.stderr.write((r.stderr or "")[-3000:])
@@ -219,20 +326,158 @@ def normalise_audio(ffmpeg: str, music: Path, out: Path, env: dict) -> None:
     run([ffmpeg, "-hide_banner", "-y", "-i", str(music), "-af", flt, "-ar", "48000", str(out)], env)
 
 
+def zoom_filter(motion: str, n: int) -> str:
+    """Slow motion on a 3840x2160 upscale of a still (sub-pixel smooth after the downscale to 1920x1080)."""
+    cx, cy = "x='iw/2-(iw/zoom/2)'", "y='ih/2-(ih/zoom/2)'"
+    z = {
+        "push": f"z='1+0.07*on/{n}':{cx}:{cy}",
+        "pull": f"z='1.07-0.07*on/{n}':{cx}:{cy}",
+        "panright": f"z='1.08':x='(iw-iw/zoom)*on/{n}':{cy}",
+        "panleft": f"z='1.08':x='(iw-iw/zoom)*(1-on/{n})':{cy}",
+    }[motion]
+    return f"scale=3840:2160:flags=lanczos,zoompan={z}:d=1:s=1920x1080:fps=60"
+
+
+def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot], ffmpeg: str, env: dict,
+              fonts: Fonts, norm: Path) -> None:
+    lay = Lay(fmt)
+    cards = read_titles(a.titles_dir / f"titles_{lang}.txt")
+    body = sum(s.dur for s in shots) - tl.xfade * (len(shots) - 1)
+    total = body + tl.banner
+    print(f"[{lang} {fmt}] body {body:.2f} s + banner {tl.banner:.1f} s = {total:.2f} s")
+
+    # shot start times (xfade overlaps) and automatic corner captions per run of same-kind shots
+    t = 0.0
+    for s in shots:
+        s.start = t
+        t += s.dur - tl.xfade
+
+    def kind_at(time: float) -> str:
+        for s in shots:
+            if s.start <= time < s.start + s.dur:
+                return "placeholder" if s.placeholder else s.kind
+        return "map"
+
+    cap = {c.kind: c for c in cards if c.kind.startswith("caption_")}
+    for s in shots:
+        s.group = "placeholder" if s.placeholder else ("concept" if s.kind == "concept" else "engine")  # type: ignore[attr-defined]
+    runs: list[list[Shot]] = []
+    for s in shots:
+        if runs and runs[-1][0].group == s.group:  # type: ignore[attr-defined]
+            runs[-1].append(s)
+        else:
+            runs.append([s])
+    cards = [c for c in cards if not c.kind.startswith("caption_")]
+    for r in runs:
+        g = r[0].group  # type: ignore[attr-defined]
+        if g == "placeholder":
+            continue
+        c = Card("caption", r[0].start + 0.4, r[-1].start + r[-1].dur - 0.1, cap[f"caption_{g}"].text)
+        cards.append(c)
+
+    ov = a.tmp / "overlays" / f"{lang}_{fmt}"
+    ov.mkdir(parents=True, exist_ok=True)
+    for i, c in enumerate(cards):
+        if c.kind.startswith("banner_"):
+            c.start, c.end = body + c.start, min(total, body + c.end)
+            img = render_banner_part(fonts, lay, a.brand, c.kind, c.text)
+        elif c.kind == "title":
+            c.style = "plate" if kind_at((c.start + c.end) / 2) in ("ui", "concept", "placeholder") else "center"
+            img = render_title(fonts, lay, c.text, c.style)
+        elif c.kind == "caption":
+            img = render_caption(fonts, lay, c.text)
+        else:
+            raise SystemExit(f"unknown card kind {c.kind}")
+        c.png = ov / f"{i:02d}_{c.kind}.png"
+        img.save(c.png)
+
+    inputs, fc = [], []
+    for k, s in enumerate(shots):
+        n = round(s.dur * 60)
+        if s.kind in ("map", "ui") and not s.placeholder:
+            inputs += ["-framerate", "60", "-start_number", "1", "-i", str(s.src / "frame_%05d.png")]
+            chain = "tpad=stop_mode=clone:stop_duration=12,trim=duration=%.3f,setpts=PTS-STARTPTS," % s.dur
+            chain += "scale=1920:1080:flags=lanczos,"
+        else:  # concept still or placeholder
+            inputs += ["-loop", "1", "-framerate", "60", "-t", f"{s.dur:.3f}", "-i", str(s.src)]
+            chain = (zoom_filter(s.motion, n) + ",") if (s.kind == "concept" and not s.placeholder and s.motion != "none") \
+                else "scale=1920:1080:flags=lanczos,"
+        fc.append(f"[{k}:v]{chain}setsar=1,format=yuv420p,fps=60[s{k}]")
+    prev, off = "[s0]", 0.0
+    for k in range(1, len(shots)):
+        off += shots[k - 1].dur - tl.xfade
+        fc.append(f"{prev}[s{k}]xfade=transition=fade:duration={tl.xfade}:offset={off:.3f}[x{k}]")
+        prev = f"[x{k}]"
+    tail = f"{prev}tpad=stop_mode=clone:stop_duration={tl.banner}"
+    if lay.v:
+        fc.append(f"{tail},fps=30,split=2[pa][pb]")
+        fc.append("[pa]scale=-2:480,crop=270:480,boxblur=6:2,scale=1080:1920:flags=bicubic,eq=brightness=-0.32:saturation=0.8[bg]")
+        fc.append("[pb]scale=1080:608:flags=lanczos[fg]")
+        fc.append(f"[bg][fg]overlay=0:{lay.pic_y},format=rgba[base]")
+    else:
+        fc.append(f"{tail},format=rgba[base]")
+    idx = len(shots)
+    inputs += ["-f", "lavfi", "-i", f"color=c={INK_HEX}:s={lay.W}x{lay.H}:r={lay.fps}:d={tl.banner}"]
+    fc.append(f"[{idx}:v]format=rgba,colorchannelmixer=aa={0.985 if lay.v else 0.93},fade=t=in:st=0:d=2.5:alpha=1,setpts=PTS-STARTPTS+{body:.3f}/TB[dim]")
+    fc.append("[base][dim]overlay=eof_action=pass[b0]")
+    cur, idx = "[b0]", idx + 1
+    for j, c in enumerate(cards):
+        dur = c.end - c.start
+        inputs += ["-loop", "1", "-framerate", str(lay.fps), "-t", f"{dur:.3f}", "-i", str(c.png)]
+        fo = max(0.0, dur - FADE)
+        fc.append(f"[{idx}:v]format=rgba,fade=t=in:st=0:d={FADE}:alpha=1,fade=t=out:st={fo:.3f}:d={FADE}:alpha=1,"
+                  f"setpts=PTS-STARTPTS+{c.start:.3f}/TB[o{j}]")
+        fc.append(f"{cur}[o{j}]overlay=eof_action=pass[b{j + 1}]")
+        cur, idx = f"[b{j + 1}]", idx + 1
+    fc.append(f"{cur}fade=t=in:st=0:d=0.6:color={INK_HEX},fade=t=out:st={total - 1.5:.3f}:d=1.5:color={INK_HEX},format=yuv420p[v]")
+    script = a.tmp / f"filter_{lang}_{fmt}.txt"
+    script.write_text(";\n".join(fc), encoding="utf-8")
+
+    afl = f"apad=whole_dur={total:.3f},afade=t=in:st=0:d=1,afade=t=out:st={total - 4:.3f}:d=4"
+    venc = (["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-profile:v", "high", "-maxrate", "12M", "-bufsize", "24M"]
+            if lay.v else ["-c:v", "libx264", "-preset", "medium", "-crf", str(a.crf)])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    run([ffmpeg, "-hide_banner", "-y", *inputs, "-i", str(norm), "-/filter_complex", str(script),
+         "-map", "[v]", "-map", f"{idx}:a", "-af", afl, "-t", f"{total:.3f}", "-r", str(lay.fps), *venc,
+         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "320k", "-ar", "48000", "-movflags", "+faststart", str(out)], env)
+
+    if not a.no_720:
+        light = out.with_name(out.stem + "_720p.mp4")
+        sc = "scale=720:1280:flags=lanczos" if lay.v else "scale=1280:720:flags=lanczos,fps=30"
+        run([ffmpeg, "-hide_banner", "-y", "-i", str(out), "-vf", sc, "-c:v", "libx264", "-preset", "slow",
+             "-b:v", "3300k", "-maxrate", "3800k", "-bufsize", "7600k", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(light)], env)
+        print(f"720p copy: {light} ({light.stat().st_size / 1e6:.1f} MB)")
+    if a.stills:
+        sd = out.parent / (out.stem + "_stills")
+        sd.mkdir(exist_ok=True)
+        for k, c in enumerate(cards):
+            run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{(c.start + c.end) / 2:.2f}", "-i", str(out),
+                 "-frames:v", "1", "-update", "1", str(sd / f"{k:02d}_{c.kind}.png")], env)
+    print(f"done: {out} ({out.stat().st_size / 1e6:.1f} MB)")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     here = Path(__file__).resolve().parent
-    ap.add_argument("--frames", required=True, type=Path, help="folder with <shot>_1920x1080_60fps/frame_%%05d.png")
-    ap.add_argument("--music", required=True, type=Path, help="WAV (or anything ffmpeg reads) to mux")
-    ap.add_argument("--titles", type=Path, default=here / "titles.txt")
-    ap.add_argument("--shots", type=Path, default=here / "shots.txt", help="shot timeline")
+    ap.add_argument("--lang", choices=["ru", "en"], default="en")
+    ap.add_argument("--format", choices=["16x9", "9x16"], default="16x9")
+    ap.add_argument("--all", action="store_true", help="ru+en x 16x9+9x16 into --out-dir")
+    ap.add_argument("--frames", required=True, type=Path, nargs="+", help="map frame roots, searched in order")
+    ap.add_argument("--ui-frames", type=Path, default=Path(r"D:\patriarch-teaser\frames_ui"))
+    ap.add_argument("--concepts", type=Path, default=Path(r"D:\patriarch-teaser\concepts"))
+    ap.add_argument("--music", required=True, type=Path)
+    ap.add_argument("--titles-dir", dest="titles_dir", type=Path, default=here, help="folder with titles_ru.txt / titles_en.txt")
+    ap.add_argument("--shots", type=Path, default=here / "shots.txt")
     ap.add_argument("--brand", required=True, type=Path, help="folder with logo_light.png exported from Penpot")
-    ap.add_argument("--out", required=True, type=Path, help="1080p60 mp4; a 720p30 copy is written next to it (_720p)")
+    ap.add_argument("--out", type=Path, help="single build: output mp4 (a *_720p copy is written next to it)")
+    ap.add_argument("--out-dir", type=Path, help="--all: folder")
+    ap.add_argument("--tag", default="", help="--all: file name tag, e.g. preview (no tag = final names)")
     ap.add_argument("--fonts", type=Path, default=find_repo_fonts())
     ap.add_argument("--ffmpeg", default=r"D:\patriarch-teaser\ffmpeg\ffmpeg-9.1-essentials_build\bin\ffmpeg.exe")
     ap.add_argument("--tmp", type=Path, default=Path(r"D:\patriarch-teaser\tmp"))
     ap.add_argument("--crf", type=int, default=18)
-    ap.add_argument("--stills", action="store_true", help="also export a PNG still of each card over its mid frame")
+    ap.add_argument("--stills", action="store_true", help="also export a PNG still of each card")
     ap.add_argument("--no-720", action="store_true")
     a = ap.parse_args()
 
@@ -240,94 +485,36 @@ def main() -> None:
     env = dict(os.environ, TEMP=str(a.tmp), TMP=str(a.tmp))  # never write big temp files to C:
     fonts = Fonts(a.fonts)
     tl = read_shots(a.shots)
-    cards = read_titles(a.titles)
 
-    # shot durations (default: frame count / fps)
-    shots = []
-    for name, dur in tl.shots:
-        d = shot_dir(a.frames, name)
-        n = len(list(d.glob("frame_*.png")))
-        shots.append((name, d, dur if dur is not None else n / FPS, n))
-        if dur is not None and n < round(dur * FPS):
-            raise SystemExit(f"shot {name}: {n} frames, timeline wants {dur} s")
-    body = sum(s[2] for s in shots) - tl.xfade * (len(shots) - 1)
-    total = body + tl.banner
-    print(f"video body {body:.2f} s + banner {tl.banner:.1f} s = {total:.2f} s")
-
-    # overlays
-    ov = a.tmp / "overlays"
-    ov.mkdir(exist_ok=True)
-    for i, c in enumerate(cards):
-        if c.kind.startswith("banner_"):
-            c.start += body
-            c.end += body
-            img = render_banner_part(fonts, a.brand, c.kind, c.text)
-        elif c.kind == "title":
-            img = render_title(fonts, c.text)
-        elif c.kind == "caption":
-            img = render_caption(fonts, c.text)
+    # resolve sources; whatever is missing becomes a clearly marked placeholder
+    ph = a.tmp / "placeholders"
+    ph.mkdir(exist_ok=True)
+    for s in tl.shots:
+        if s.kind in ("map", "ui"):
+            s.src = find_dir(a.frames if s.kind == "map" else [a.ui_frames], s.name)
+            if s.src is not None and s.dur is None:
+                s.dur = len(list(s.src.glob("frame_*.png"))) / 60
         else:
-            raise SystemExit(f"unknown card kind {c.kind}")
-        if c.kind.startswith("banner_") and c.end > total + 1e-6:
-            c.end = total
-        c.png = ov / f"{i:02d}_{c.kind}.png"
-        img.save(c.png)
-
-    # filter graph
-    inputs, fc = [], []
-    for name, d, dur, n in shots:
-        inputs += ["-framerate", str(FPS), "-start_number", "1", "-i", str(d / "frame_%05d.png")]
-    prev, off = "[0:v]", 0.0
-    for k in range(1, len(shots)):
-        off += shots[k - 1][2] - tl.xfade
-        fc.append(f"{prev}[{k}:v]xfade=transition=fade:duration={tl.xfade}:offset={off:.3f}[x{k}]")
-        prev = f"[x{k}]"
-    fc.append(f"{prev}tpad=stop_mode=clone:stop_duration={tl.banner},format=rgba[base]")
-    cur = "[base]"
-    idx = len(shots)
-    # dim plate for the end banner: ink at 93 %, fades in over 2.5 s after the body, hides the frozen frame
-    inputs += ["-f", "lavfi", "-i", f"color=c=0x{INK[0]:02x}{INK[1]:02x}{INK[2]:02x}:s={W}x{H}:r={FPS}:d={tl.banner}"]
-    fc.append(f"[{idx}:v]format=rgba,colorchannelmixer=aa=0.93,fade=t=in:st=0:d=2.5:alpha=1,setpts=PTS-STARTPTS+{body:.3f}/TB[dim]")
-    fc.append(f"{cur}[dim]overlay=eof_action=pass[b0]")
-    cur, idx = "[b0]", idx + 1
-    for j, c in enumerate(cards):
-        dur = c.end - c.start
-        inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(c.png)]
-        fo = max(0.0, dur - FADE)
-        fc.append(f"[{idx}:v]format=rgba,fade=t=in:st=0:d={FADE}:alpha=1,fade=t=out:st={fo:.3f}:d={FADE}:alpha=1,"
-                  f"setpts=PTS-STARTPTS+{c.start:.3f}/TB[o{j}]")
-        fc.append(f"{cur}[o{j}]overlay=eof_action=pass[b{j + 1}]")
-        cur, idx = f"[b{j + 1}]", idx + 1
-    fc.append(f"{cur}fade=t=in:st=0:d=0.6:color=0x{INK[0]:02x}{INK[1]:02x}{INK[2]:02x},"
-              f"fade=t=out:st={total - 1.5:.3f}:d=1.5:color=0x{INK[0]:02x}{INK[1]:02x}{INK[2]:02x},format=yuv420p[v]")
-    script = a.tmp / "filter.txt"
-    script.write_text(";\n".join(fc), encoding="utf-8")
-
-    # audio
+            p = a.concepts / f"{s.name}.png"
+            s.src = p if p.exists() else None
+        if s.src is None:
+            s.placeholder = True
+            s.dur = s.dur or 4.0
+            s.src = ph / f"{s.kind}_{s.name}.png"
+            render_placeholder(s.src, f"{s.kind}: {s.name}")
+            print(f"PLACEHOLDER for {s.kind} {s.name}")
     norm = a.tmp / "music_norm.wav"
     normalise_audio(a.ffmpeg, a.music, norm, env)
-    afl = f"apad=whole_dur={total:.3f},afade=t=in:st=0:d=1,afade=t=out:st={total - 4:.3f}:d=4"
 
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    run([a.ffmpeg, "-hide_banner", "-y", *inputs, "-i", str(norm), "-/filter_complex", str(script),
-         "-map", "[v]", "-map", f"{idx + 0}:a", "-af", afl, "-t", f"{total:.3f}", "-r", str(FPS),
-         "-c:v", "libx264", "-preset", "medium", "-crf", str(a.crf), "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "320k", "-ar", "48000", "-movflags", "+faststart", str(a.out)], env)
-
-    if not a.no_720:
-        light = a.out.with_name(a.out.stem + "_720p.mp4")
-        run([a.ffmpeg, "-hide_banner", "-y", "-i", str(a.out), "-vf", "scale=1280:720:flags=lanczos,fps=30",
-             "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-maxrate", "6M", "-bufsize", "12M", "-pix_fmt", "yuv420p",
-             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(light)], env)
-        print(f"720p copy: {light} ({light.stat().st_size / 1e6:.1f} MB)")
-
-    if a.stills:
-        sd = a.out.parent / (a.out.stem + "_stills")
-        sd.mkdir(exist_ok=True)
-        marks = {f"{c.kind}_{k}": (c.start + c.end) / 2 for k, c in enumerate(cards)}
-        for nme, t in marks.items():
-            run([a.ffmpeg, "-hide_banner", "-y", "-ss", f"{t:.2f}", "-i", str(a.out), "-frames:v", "1", "-update", "1", str(sd / f"{nme}.png")], env)
-    print(f"done: {a.out} ({a.out.stat().st_size / 1e6:.1f} MB)")
+    if a.all:
+        a.out_dir = a.out_dir or a.out.parent
+        for lang in ("ru", "en"):
+            for fmt in ("16x9", "9x16"):
+                nm = f"teaser_{lang}_youtube_1080p60" if fmt == "16x9" else f"teaser_{lang}_instagram_1080x1920"
+                out = a.out_dir / (nm + (f"_{a.tag}" if a.tag else "") + ".mp4")
+                build_one(a, lang, fmt, out, tl, tl.shots, a.ffmpeg, env, fonts, norm)
+    else:
+        build_one(a, a.lang, a.format, a.out, tl, tl.shots, a.ffmpeg, env, fonts, norm)
 
 
 if __name__ == "__main__":

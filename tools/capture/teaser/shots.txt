@@ -1,14 +1,22 @@
-# Shot timeline of teaser A: shot <folder prefix under --frames> <seconds | auto>. Order = order in the film.
-# 'auto' = number of frames / 60. A shot may use fewer seconds than it has frames; never more.
-shot teaser_a1 6
-shot teaser_a2 12
-shot teaser_a3w 4
-shot teaser_a3s 4
-shot teaser_a3a 4
-shot teaser_a4n 4
-shot teaser_a4t 4
-shot teaser_a4b 4
-shot teaser_a5 10
+# Teaser timeline, in film order. Kinds (frame folders are <name>_1920x1080_60fps\frame_%05d.png):
+#   map <name> <seconds|auto>                         engine map shot, searched in the --frames roots (first hit wins)
+#   ui <name> <seconds|auto>                          real UI footage, searched in --ui-frames
+#   concept <name> <seconds> <push|pull|panleft|panright|none>   still <name>.png from --concepts with slow motion
+#   xfade <s>   banner <s>                            cross-fade length, end-banner length
+# Anything missing on disk becomes a marked PLACEHOLDER. Total should be about 58-62 s; the music climax (38-46 s)
+# falls on the UI / concept montage. Title times in titles_<lang>.txt are absolute film seconds.
+map teaser_a1 6
+map teaser_a2 8
+map teaser_a3w 4
+ui ui_dynasty 5
+concept 02_dynasty 4 push
+concept 03_event 4 panright
+concept 04_marriage_search 4 push
+ui ui_court 4
+concept 32_court 4 pull
+concept dipl_inbox 4 panleft
+concept dipl_terms_alliance 4 push
+map teaser_a4b 3
+map teaser_a5 4
 xfade 0.5
-# end banner length, seconds (frozen last frame under the dark plate)
-banner 10
+banner 9
