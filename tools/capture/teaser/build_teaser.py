@@ -192,7 +192,7 @@ def crop_logo(path: Path, width: int) -> Image.Image:
     return logo.resize((width, round(logo.height * width / logo.width)), Image.LANCZOS)
 
 
-ICONS = {"steam": "steam", "epic games store": "epicgames", "epic games": "epicgames", "vk": "vk", "telegram": "telegram"}
+ICONS = {"steam": "steam", "epic games store": "epicgames", "epic games": "epicgames", "vk": "vk", "telegram": "telegram", "youtube": "youtube", "instagram": "instagram"}
 
 
 def load_icon(brand: Path, label: str, color, height: int) -> Image.Image | None:
@@ -291,38 +291,35 @@ def render_banner_part(fonts: Fonts, lay: Lay, brand: Path, kind: str, text: str
         draw_icon_row(d, img, brand, [x.strip() for x in text.split(" · ")], rule + off[kind], 22, 5, maxw, QUIET + (255,), 44, fonts)
     elif kind == "banner_release":
         draw_tracked(d, (cx, rule + off[kind]), T, fit_caption(fonts, T, 20, 5, maxw, bold=False), QUIET + (230,), 5)
-    elif kind == "banner_links":  # "Label — url | Label — url": one row on 16:9, stacked lines on 9:16
+    elif kind == "banner_links":  # "Label — url | ...": 2x2 grid on 16:9, one line per link on 9:16
         items = [tuple(x.strip() for x in it.split(" — ", 1)) for it in text.split(" | ")]
-        size = 26
+        size, gap = 26, 90
         while True:
             fl, fu = fonts.caption(size, bold=True), fonts.caption(size, bold=False)
             icons = [load_icon(brand, lb, GOLD, round(size * 1.05)) for lb, _ in items]
             widths = [(ic.width + 10 if ic else 0) + fl.getlength(lb) + 14 + fu.getlength(u) for (lb, u), ic in zip(items, icons)]
-            gap = 0 if lay.v else 90
-            if (max(widths) if lay.v else sum(widths) + gap * (len(items) - 1)) <= maxw or size <= 14:
+            colw = [max(widths[c::2]) for c in (0, 1)]
+            need = max(widths) if lay.v else sum(colw) + gap
+            if need <= maxw or size <= 14:
                 break
             size -= 2
-        y0 = rule + (500 if lay.v else 440)
-        rows, xs = [], []
-        if lay.v:
-            for i, ((lb, u), w) in enumerate(zip(items, widths)):
-                rows.append((lb, u, y0 + i * 62))
-                xs.append((lay.W - w) / 2)
-        else:
-            x = (lay.W - (sum(widths) + gap * (len(items) - 1))) / 2
-            for (lb, u), w in zip(items, widths):
-                rows.append((lb, u, y0))
-                xs.append(x)
-                x += w + gap
-        for (lb, u, y), x, ic in zip(rows, xs, icons):
+        step = 54 if lay.v else 56
+        y0 = rule + (500 if lay.v else 425)
+        pos = []
+        for i in range(len(items)):
+            if lay.v:
+                pos.append(((lay.W - widths[i]) / 2, y0 + i * step))
+            else:
+                pos.append(((lay.W - sum(colw) - gap) / 2 + (i % 2) * (colw[0] + gap), y0 + (i // 2) * step))
+        for (lb, u), (x, y), ic in zip(items, pos, icons):
             if ic:
                 img.alpha_composite(ic, (round(x), round(y - ic.height / 2)))
                 x += ic.width + 10
             d.text((x, y), lb, font=fl, fill=GOLD + (255,), anchor="lm")
             d.text((x + fl.getlength(lb) + 14, y), u, font=fu, fill=LIGHT + (235,), anchor="lm")
-        if not lay.v:  # thin brass divider between the two links
-            sx = xs[0] + widths[0] + gap / 2
-            d.rectangle((sx, y0 - 14, sx + 1, y0 + 14), fill=GOLD + (160,))
+        if not lay.v:  # thin brass divider between the two columns
+            sx = pos[0][0] + colw[0] + gap / 2
+            d.rectangle((sx, y0 - 16, sx + 1, y0 + step + 16), fill=GOLD + (160,))
     else:
         raise SystemExit(f"unknown banner kind {kind}")
     return img

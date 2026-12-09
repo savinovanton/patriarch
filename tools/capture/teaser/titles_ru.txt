@@ -19,4 +19,4 @@ banner_wishlist | 1.3 | 9.0 | Вишлист открывается в янва�
 banner_stores | 1.6 | 9.0 | Steam · VK Play · Epic Games Store
 banner_release | 1.85 | 9.0 | Релиз запланирован на 3 кв. 2027
 # Community links: 'Label — url | Label — url' (a row on 16:9, two lines on 9:16); same in both languages.
-banner_links | 2.1 | 9.0 | VK — vk.ru/patriarch_game | Telegram — t.me/patriarch_game
+banner_links | 2.1 | 9.0 | VK — vk.ru/patriarch_game | Telegram — t.me/patriarch_game | YouTube — youtube.com/@savinovgames | Instagram — @savinovgames
