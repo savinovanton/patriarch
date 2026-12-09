@@ -1,9 +1,8 @@
 # Cards for the EN version. One line per card: kind | start s | end s | text   (UTF-8; times are absolute film seconds,
-# see shots.txt). kinds: title (centre card; lower plate automatically over UI/concept shots), caption_engine and
-# caption_concept (corner label, shown automatically over runs of engine / concept shots; times '-'),
+# see shots.txt). kinds: title (centre card; lower plate automatically over UI/concept shots), caption_engine
+# (corner label, shown automatically over runs of real engine map / UI shots only; times '-'),
 # banner_* (end banner; times RELATIVE to the banner start).
 caption_engine | - | - | Pre-alpha footage · In-engine capture
-caption_concept | - | - | Interface concept
 title | 1.0 | 5.0 | Russia, 1703.
 title | 8.0 | 13.0 | Empires are built by emperors.
 title | 17.5 | 21.5 | The fate of a state is decided by its houses.

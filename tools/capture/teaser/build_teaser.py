@@ -374,7 +374,7 @@ def build_one(a, lang: str, fmt: str, out: Path, tl: Timeline, shots: list[Shot]
     cards = [c for c in cards if not c.kind.startswith("caption_")]
     for r in runs:
         g = r[0].group  # type: ignore[attr-defined]
-        if g == "placeholder":
+        if g != "engine":  # no caption on concept shots (owner decision) and none on placeholders
             continue
         c = Card("caption", r[0].start + 0.4, r[-1].start + r[-1].dur - 0.1, cap[f"caption_{g}"].text)
         cards.append(c)
