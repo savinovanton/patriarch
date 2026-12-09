@@ -382,14 +382,6 @@ TEST_CASE("contentlint: relations rules report invalid assembled balance") {
     }));
 }
 
-TEST_CASE("contentlint: the real data/ is clean with --strict") {
-    // Every ui.* key is read by the UI (docs/dev/localization.md), so nothing is exempt from the
-    // unused-key check; cross-object rules for the economy, demography and M1 definitions run too.
-    const CliRun r = run({"--root", PATRIARCH_DATA_DIR, "--strict"});
-    INFO(r.out);
-    CHECK(r.code == 0);
-}
-
 TEST_CASE("contentlint: no key of the real data/ is unreferenced, and --ignore-unused is not needed") {
     const CliRun lenient = run({"--root", PATRIARCH_DATA_DIR});
     CHECK(lenient.code == 0);

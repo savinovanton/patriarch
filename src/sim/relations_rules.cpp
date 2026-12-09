@@ -8,30 +8,15 @@
 #include <array>
 #include <cstddef>
 
+#include "relations_trait_slots.hpp"
+
 namespace pat::sim {
 
 namespace {
 
 using core::Fixed32;
 
-// Stable slots declared by the shipped trait catalogue (data/traits/m1.pd).
-enum TraitSlot : std::uint16_t {
-    Ambitious = 1,
-    Cautious = 2,
-    Cruel = 3,
-    Merciful = 4,
-    Generous = 5,
-    Greedy = 6,
-    Devout = 7,
-    Freethinker = 8,
-    Proud = 9,
-    Lazy = 10,
-    Scholar = 11,
-    Warrior = 12,
-    Steward = 13,
-    Courtier = 14,
-    Diplomat = 15,
-};
+using enum relations::TraitSlot;
 
 constexpr auto kClashCap = Fixed32::from_int(20);
 constexpr auto kKindredCap = Fixed32::from_int(15);
@@ -40,7 +25,7 @@ constexpr auto kClashStrong = Fixed32::from_int(-2);
 constexpr auto kClashMedium = Fixed32::from_ratio(-3, 2);
 constexpr auto kClashMild = Fixed32::from_int(-1);
 
-constexpr auto kindred(TraitSlot trait) noexcept {
+constexpr auto kindred(relations::TraitSlot trait) noexcept {
     return RelationTraitPair{trait, trait, kKindredPressure, kKindredPressure, kKindredCap};
 }
 

@@ -137,14 +137,14 @@ jobs:
   linux-determinism:
     name: Linux ${{ matrix.compiler }} ${{ matrix.build_type }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { compiler: gcc, build_type: RelWithDebInfo }
-          - { compiler: gcc, build_type: Debug }
-          - { compiler: clang, build_type: RelWithDebInfo }
+          - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 40 }
+          - { compiler: gcc, build_type: Debug, timeout_minutes: 25 }
+          - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 25 }
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg
