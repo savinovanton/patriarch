@@ -737,6 +737,11 @@ TEST_CASE("economy content: broken text never crashes") {
         REQUIRE_FALSE(result.has_value());
         CHECK(result.error().front().diagnostic.code == data::ErrorCode::UnreadableSource);
     }
+}
+
+TEST_CASE("economy content extended: mutations and truncation never crash") {
+    const Files files = shipped_files();
+
     SUBCASE("every file cut at many places") {
         for (const auto& [path, text] : files) {
             for (std::size_t cut = 0; cut < text.size(); cut += 83) {

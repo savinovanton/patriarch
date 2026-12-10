@@ -50,6 +50,7 @@ struct SimulationConfig {
     std::shared_ptr<const CourtRules> court_rules = {};
     std::shared_ptr<const EmperorSource> emperor_source = {};
     std::shared_ptr<const ServantNames> servant_names = {};
+    std::shared_ptr<const RelationsRules> relations_rules = {};
 };
 
 struct SystemRun {
@@ -117,6 +118,11 @@ public:
                                 std::shared_ptr<const SuccessionPolicy> policy) {
         config_.succession_rules = std::move(rules);
         config_.succession_policy = std::move(policy);
+    }
+
+    /// Shares the relations balance with commands. Set when installing the relations systems.
+    void set_relations_content(std::shared_ptr<const RelationsRules> rules) {
+        config_.relations_rules = std::move(rules);
     }
 
     /// Shares the settings of the event engine with its commands. Call before the first tick.

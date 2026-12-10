@@ -5,6 +5,8 @@
 
 namespace pat::sim {
 
+struct RelationsRules;
+
 /// Stable specification section 7.4 codes. New structural reasons append after the issued block.
 enum class SuccessionDenial : std::uint16_t {
     NoActingHead = 1,
@@ -97,11 +99,13 @@ struct LawChangePreview {
 void apply_succession_command(World& world,
                               const SuccessionRules& rules,
                               DynastyId actor,
-                              const cmd::SetHeir& command);
+                              const cmd::SetHeir& command,
+                              const RelationsRules* relations = nullptr);
 void apply_succession_command(World& world,
                               const SuccessionRules& rules,
                               DynastyId actor,
-                              const cmd::ChangeSuccessionLaw& command);
+                              const cmd::ChangeSuccessionLaw& command,
+                              const RelationsRules* relations = nullptr);
 void apply_succession_command(World& world,
                               const SuccessionRules& rules,
                               DynastyId actor,
@@ -109,7 +113,8 @@ void apply_succession_command(World& world,
 void apply_succession_command(World& world,
                               const SuccessionRules& rules,
                               DynastyId actor,
-                              const cmd::GrantLand& command);
+                              const cmd::GrantLand& command,
+                              const RelationsRules* relations = nullptr);
 
 /// Called while the predecessor still holds office, since death releases their administrators.
 [[nodiscard]] std::vector<ProvinceId>

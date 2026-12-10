@@ -160,7 +160,8 @@ const TickReport& Simulation::tick() {
                                  config_.emperor_source.get(),
                                  config_.servant_names.get(),
                                  event_set_.get(),
-                                 developer_mode_};
+                                 developer_mode_,
+                                 config_.relations_rules.get()};
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();
