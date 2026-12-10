@@ -118,3 +118,14 @@
 | Лимит | 60 | 75 |
 
 Факт (PR #891, прогон 47865914057, все job зелёные): шард 1 - 43.3 мин (Build 18.7, Test 23.5), шард 2 - 32.4 мин (Build 13.9, Test 17.4). Критический путь ASan 43 мин вместо 53-57, запас до лимита 75 мин - 32 мин (было 3-7). Шард 1 тяжелее (чётные/нечётные номера не идеально делят тяжёлые кейсы), при необходимости шарды можно перебалансировать (три шарда или явный список).
+
+### Targeted diagnostics after the test inventory
+
+- Layout geometry assertions reuse the immutable parsed board file within a test
+  process. The renderer, UI fixture and individual geometry checks are unchanged.
+- `ctest --test-dir <build> -C Debug -L extended_content --output-on-failure`
+  runs the full demography and economy truncation and numeric-mutation corpora
+  independently. Ordinary CI still runs these cases; the label is not an exclusion.
+- The production graph check is reported as skipped when `PAT_M1_MAP` is absent.
+  Point it at a real map directory or its province PMD2 file to execute the
+  comparison. An invalid path or an unequal graph is a failure, not a skip.

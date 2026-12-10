@@ -2,6 +2,7 @@
 #include "pat/sim/family_systems.hpp"
 #include "pat/sim/marriage_check.hpp"
 #include "pat/sim/marriage_text.hpp"
+#include "pat/sim/relations_causes.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
 
@@ -21,6 +22,7 @@ using BreakReason = family::BetrothalBreakReason;
 
 struct Scene : pat::test::marriage::Scene {
     MarriageRules rules = MarriageRules::defaults();
+    const RelationsRules* relations = nullptr;
 
     explicit Scene(Date today = Date::from_ymd(1703, 5, 20),
                    Date groom_birth = Date::from_ymd(1670, 1, 1),
@@ -31,7 +33,7 @@ struct Scene : pat::test::marriage::Scene {
         REQUIRE(world.set_dynasty_head(bride_house, bride_head));
     }
 
-    CommandContent content() const { return {nullptr, nullptr, &rules}; }
+    CommandContent content() const { return {.marriage = &rules, .relations = relations}; }
 
     void execute(const Command& command) {
         REQUIRE(validate(world, command, content()).has_value());
@@ -287,6 +289,87 @@ TEST_CASE("marriage weddings: the third union pays penance and the fourth is ref
     scene.reject(Command{DynastyId(), cmd::Betroth{scene.groom, fourth, 0, scene.third_house, false}});
     const auto denials = check_marriage(scene.world, scene.rules, scene.groom, fourth);
     CHECK(std::find(denials.begin(), denials.end(), MarriageDenial::MarriageLimit) != denials.end());
+}
+
+TEST_CASE("marriage weddings: unwanted and compensatory matches use the original houses and ranks") {
+    Scene s(Date::from_ymd(1703, 5, 20), Date::from_ymd(1649, 1, 1));
+    const auto relations_rules = RelationsRules::defaults();
+    s.relations = &relations_rules;
+    const auto groom_head = s.person(s.groom_house, Sex::Male, Date::from_ymd(1625, 1, 1));
+    REQUIRE(s.world.set_dynasty_head(s.groom_house, groom_head));
+    const auto bride_head = s.world.dynasties().head[s.bride_house.index()];
+    const auto first_enemy = s.person(s.bride_house, Sex::Male);
+    const auto second_enemy = s.person(s.bride_house, Sex::Male);
+    s.world.add_honor(s.groom_house, 500);  // Two ranks above the bride's house.
+    REQUIRE(s.world.set_character_traits(s.groom, std::array<std::uint16_t, 2>{7, 9}));  // Devout, proud.
+    REQUIRE(s.world.set_character_traits(s.bride, std::array<std::uint16_t, 1>{8}));     // Freethinker.
+    REQUIRE(s.world.add_opinion(s.groom, s.bride, pat::core::Fixed32::from_int(-10), 101));
+    for (const auto enemy : {second_enemy, first_enemy}) {
+        REQUIRE(s.world.add_opinion(s.bride, enemy, pat::core::Fixed32::from_int(-45), 203));
+        REQUIRE(s.world.set_feud_level(s.bride, enemy, FeudLevel::Rivalry, s.world.today()));
+    }
+
+    const auto row = s.engage();
+    const auto head_opinion = s.world.get_opinion(s.bride, bride_head);
+    const auto enemy_opinion = s.world.get_opinion(s.bride, first_enemy);
+    const auto other_opinion = s.world.get_opinion(s.bride, second_enemy);
+    const auto rng = s.world.rng().save();
+    s.execute({{}, cmd::Wed{row.id}});
+    REQUIRE(s.world.opinion_sources(s.groom, groom_head).size() == 1);
+    CHECK(s.world.opinion_sources(s.groom, groom_head).front() ==
+          OpinionSource{relations::kUnwantedMatch, pat::core::Fixed32::from_int(-16)});
+    // The bride gains 10 towards her head and loses 8 for the age gap and opposed doctrines.
+    // The positive contribution survives only after offsetting those 8 points.
+    CHECK((s.world.get_opinion(s.bride, bride_head) - head_opinion).raw() ==
+          pat::core::Fixed32::from_int(2).raw());
+    CHECK(relations::reason_key(relations::kCompensated) == "relations.reason.code_53");
+    CHECK((s.world.get_opinion(s.bride, first_enemy) - enemy_opinion).raw() ==
+          pat::core::Fixed32::from_int(5).raw());
+    CHECK(s.world.get_opinion(s.bride, second_enemy) == other_opinion);
+    CHECK(s.world.characters().dynasty[s.bride.index()] == s.groom_house);
+    CHECK(s.world.get_opinion(groom_head, bride_head) ==
+          pat::core::Fixed32::from_int(s.rules.consequences.married_into_opinion));
+    CHECK(s.world.rng().save() == rng);
+}
+
+TEST_CASE("marriage weddings: only qualifying attributable honor losses shame the house") {
+    Scene s;
+    const auto relations_rules = RelationsRules::defaults();
+    s.relations = &relations_rules;
+    const auto head = s.person(s.groom_house, Sex::Male, Date::from_ymd(1648, 1, 1));
+    REQUIRE(s.world.set_dynasty_head(s.groom_house, head));
+    std::array<CharacterId, 5> adult_children;
+    for (auto& child : adult_children) {
+        child = s.person(s.groom_house, Sex::Male, Date::from_ymd(1687, 1, 1), s.groom);
+    }
+    const auto minor = s.person(s.groom_house, Sex::Male, Date::from_ymd(1698, 1, 1), s.groom);
+    for (int previous = 0; previous < 2; ++previous) {
+        const auto spouse = s.person(s.third_house, Sex::Female);
+        REQUIRE(s.world.marry(s.groom, spouse));
+        REQUIRE(s.world.end_marriage(s.groom));
+    }
+    bool severe = false;
+    SUBCASE("standard third-wedding penalty") {}
+    SUBCASE("third wedding costing twenty honor points") {
+        s.rules.consequences.third_marriage_honor = 20;
+        severe = true;
+    }
+
+    const auto row = s.engage();
+    s.execute({{}, cmd::Wed{row.id}});
+    CHECK(s.world.dynasties().honor[s.groom_house.index()] == -s.rules.consequences.third_marriage_honor);
+    const auto sources = s.world.opinion_sources(head, s.groom);
+    if (severe) {
+        REQUIRE(sources.size() == 1);
+        CHECK(sources.front() == OpinionSource{relations::kShamedHouse, pat::core::Fixed32::from_int(-8)});
+    } else {
+        CHECK(sources.empty());
+    }
+    for (const auto relative : std::span(adult_children).first(4)) {
+        CHECK(s.world.get_opinion(relative, s.groom) == pat::core::Fixed32::from_int(severe ? -3 : 0));
+    }
+    CHECK(s.world.opinion_sources(adult_children.back(), s.groom).empty());
+    CHECK(s.world.opinion_sources(minor, s.groom).empty());
 }
 
 TEST_CASE("marriage weddings: widowhood sets mourning and a single chronicle fact") {
