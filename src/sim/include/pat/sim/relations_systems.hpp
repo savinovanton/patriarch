@@ -9,8 +9,8 @@ namespace pat::sim {
 class Simulation;
 struct SuccessionRules;
 
-/// Installs daily feud assessment and monthly unity pressure. Call after family and court
-/// systems, before economy and events. Null rules use the default relations balance and the
+/// Enables command causes and installs daily feud assessment and monthly unity pressure. Call after family
+/// and court systems, before economy and events. Null rules use the default relations balance and the
 /// simulation's succession content (or its defaults), respectively.
 void install_relations_systems(Simulation& simulation,
                                std::shared_ptr<const RelationsRules> rules = {},

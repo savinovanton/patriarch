@@ -391,7 +391,7 @@ TEST_CASE("army graph: the M1 graph.pd covers every M1 province of 1703 and is c
 TEST_CASE("army graph: graph.pd equals the export of the real 1703 map (PAT_M1_MAP)") {
     // The real map (physical.pmd is 26 MB) is not in Git, so CI cannot run this check; it needs
     // PAT_M1_MAP=<dir or file of the map set, e.g. <out>/provinces.pmd> and is run by hand after every
-    // map change (docs/dev/history-1703.md section 14). Without the variable the test does nothing.
+    // map change (docs/dev/history-1703.md section 14). CTest reports this case as skipped without it.
     const char* map_path = std::getenv("PAT_M1_MAP");
     if (map_path == nullptr) {
         MESSAGE("PAT_M1_MAP is not set: graph.pd is not compared with the map");

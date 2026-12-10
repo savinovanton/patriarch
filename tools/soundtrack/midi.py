@@ -2,10 +2,12 @@
 
 import struct
 
-from score import BEATS_PER_BAR, PARTS, SECTIONS, TITLE, tempos
+import score
 
 
 PPQ = 960
+# Families whose MIDI tracks carry no bow-style expression controllers.
+PLUCKED_OR_STRUCK = ("harpsichord", "timpani")
 
 
 def variable_length(value):
@@ -44,21 +46,21 @@ def expression_at(expression, progress):
     return peak + (last - peak) * ((progress - 0.4) / 0.6)
 
 
-def write_midi(path, notes):
-    tempo_map = tempos()
-    bar_ticks = BEATS_PER_BAR * PPQ
+def write_midi(path, notes, piece=score):
+    tempo_map = piece.tempos()
+    bar_ticks = piece.BEATS_PER_BAR * PPQ
     end = len(tempo_map) * bar_ticks
     conductor = [
-        (0, 0, meta(0x03, TITLE.encode("ascii"))),
+        (0, 0, meta(0x03, piece.TITLE.encode("ascii"))),
         (0, 0, meta(0x58, bytes((4, 2, 24, 8)))),
-        (0, 0, meta(0x59, bytes((255, 1)))),
+        (0, 0, meta(0x59, bytes((piece.KEY_SIGNATURE[0] & 0xff, piece.KEY_SIGNATURE[1])))),
     ]
     for bar, tempo in enumerate(tempo_map):
         conductor.append((bar * bar_ticks, 0, meta(0x51, tempo.to_bytes(3, "big"))))
-    for bar, name in SECTIONS:
+    for bar, name in piece.SECTIONS:
         conductor.append((bar * bar_ticks, 0, meta(0x06, name.encode("ascii"))))
     tracks = [track(conductor, end)]
-    for channel, part in enumerate(PARTS):
+    for channel, part in enumerate(piece.PARTS):
         control = 0xb0 | channel
         events = [
             (0, 0, meta(0x03, part.name.encode("ascii"))),
@@ -71,7 +73,7 @@ def write_midi(path, notes):
             start, stop = bounds(note)
             events.append((start, 3, bytes((0x90 | channel, note.pitch, note.velocity))))
             events.append((stop, 1, bytes((0x80 | channel, note.pitch, 0))))
-            if part.family == "harpsichord":
+            if part.family in PLUCKED_OR_STRUCK:
                 continue
             steps = max(2, round(note.length * 5))
             for step in range(steps):
