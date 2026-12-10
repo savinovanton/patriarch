@@ -9,6 +9,7 @@ import re
 TITLE = "Before the Council"
 SLUG = "before-the-council"
 BEATS_PER_BAR = 4
+KEY_SIGNATURE = (-1, 1)  # one flat, minor
 TAIL_SECONDS = 3.2
 
 # Bar numbers are zero-based. Tempo is interpolated between these points.
@@ -53,6 +54,11 @@ class Note:
     velocity: int
     expression: tuple[int, int, int]
     articulation: str
+    # Optional performance details; the defaults reproduce the original rendering.
+    peak: float = 0.4  # where the expression curve peaks, as a fraction of the note
+    detune: float = 0.0  # cents, for ensemble spread
+    layer: int = 0  # round-robin pick among equally near recordings
+    attack: float = 1.0  # multiplier for the fade-in
 
 
 def pitch(value):
@@ -150,13 +156,13 @@ ROWS = (
 )
 
 
-def tempos():
+def tempos(points=TEMPO_POINTS):
     result = []
-    for (start, first), (end, last) in zip(TEMPO_POINTS, TEMPO_POINTS[1:]):
+    for (start, first), (end, last) in zip(points, points[1:]):
         for bar in range(start, end):
             bpm = first + (last - first) * (bar - start) / (end - start)
             result.append(round(60_000_000 / bpm))
-    result.append(round(60_000_000 / TEMPO_POINTS[-1][1]))
+    result.append(round(60_000_000 / points[-1][1]))
     return tuple(result)
 
 

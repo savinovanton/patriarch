@@ -5,6 +5,7 @@
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_negotiations.hpp"
 #include "pat/sim/marriage_score.hpp"
+#include "pat/sim/relations_causes.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -265,7 +266,10 @@ void apply_break_betrothal(World& world,
     }
 }
 
-void apply_wed(World& world, const MarriageRules& rules, const cmd::Wed& payload) {
+void apply_wed(World& world,
+               const MarriageRules& rules,
+               const cmd::Wed& payload,
+               const RelationsRules* relation_rules) {
     const auto* pending = world.find_family_betrothal(payload.betrothal);
     if (pending == nullptr || !wedding_writable(world, *pending)) {
         return;
@@ -309,6 +313,23 @@ void apply_wed(World& world, const MarriageRules& rules, const cmd::Wed& payload
     PAT_ASSERT(id.has_value(), "a preflighted wedding always stores its marriage record");
     if (!id) {
         return;
+    }
+    if (relation_rules != nullptr) {
+        // Use the betrothed's original households and opinions before the bride moves
+        // or the two heads receive the existing MarriedInto modifier.
+        relations::apply_wedding_causes(
+            world, *relation_rules, row.groom, row.bride, groom_head, bride_rank - groom_rank);
+        relations::apply_wedding_causes(
+            world, *relation_rules, row.bride, row.groom, bride_head, groom_rank - bride_rank);
+        const auto third_marriage_penalty = -rules.consequences.third_marriage_honor;
+        if (groom_third) {
+            relations::apply_shamed_house(
+                world, *relation_rules, groom_head, row.groom, third_marriage_penalty);
+        }
+        if (bride_third) {
+            relations::apply_shamed_house(
+                world, *relation_rules, bride_head, row.bride, third_marriage_penalty);
+        }
     }
     clear_mourning(world, row.groom);
     clear_mourning(world, row.bride);
