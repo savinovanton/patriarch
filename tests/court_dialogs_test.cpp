@@ -267,7 +267,7 @@ TEST_CASE("court dialogs: minus and plus walk along the steps and send hands ove
     CHECK(f.gifts.size() == 1);
 }
 
-TEST_CASE("court dialogs: the answer Подарок отправлен sits where the board puts it") {
+TEST_CASE("court dialogs: the gift sent confirmation sits where the board puts it") {
     if (!fonts_ok()) {
         return;
     }
