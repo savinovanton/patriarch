@@ -5,6 +5,7 @@
 #include "pat/sim/economy/taxes.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_negotiations.hpp"
+#include "pat/sim/relations_causes.hpp"
 
 #include <algorithm>
 #include <tuple>
@@ -264,6 +265,17 @@ CharacterId skipped_son(const World& world, const SuccessionRules& rules, Dynast
     return {};
 }
 
+void apply_passed_over(World& world, const RelationsRules& rules, CharacterId skipped, CharacterId heir) {
+    if (skipped.valid()) {
+        relations::apply_cause(world,
+                               skipped,
+                               heir,
+                               relations::kHeirPassedOver,
+                               -core::Fixed32::from_int(rules.causes.heir_passed_over),
+                               core::Fixed32::from_int(rules.causes.heir_passed_over_cap));
+    }
+}
+
 void explain_cost(const LawChangePreview& preview, economy::Breakdown* points, economy::Breakdown* money) {
     if (points != nullptr) {
         std::int64_t opinion = 0;
@@ -364,7 +376,8 @@ LawChangePreview preview_law_change(const World& world,
 void apply_succession_command(World& world,
                               const SuccessionRules& rules,
                               DynastyId actor,
-                              const cmd::SetHeir& command) {
+                              const cmd::SetHeir& command,
+                              const RelationsRules* relation_rules) {
     auto state = state_of(world, actor);
     const auto skipped = state.designated_heir == command.heir
                              ? CharacterId{}
@@ -381,6 +394,9 @@ void apply_succession_command(World& world,
                                 family_acting_head(world, actor),
                                 -rules.appointment_skip_opinion,
                                 kOpinionReasonLawReformLoser);
+        if (relation_rules != nullptr) {
+            apply_passed_over(world, *relation_rules, skipped, command.heir);
+        }
     }
     PAT_VERIFY(world.record_chronicle_note(actor, command.heir, family_acting_head(world, actor), 215));
 }
@@ -388,7 +404,8 @@ void apply_succession_command(World& world,
 void apply_succession_command(World& world,
                               const SuccessionRules& rules,
                               DynastyId actor,
-                              const cmd::ChangeSuccessionLaw& command) {
+                              const cmd::ChangeSuccessionLaw& command,
+                              const RelationsRules* relation_rules) {
     const auto preview = law_change_effects(world, rules, actor, command.law, command.heir, nullptr, nullptr);
     const auto head = family_acting_head(world, actor);
     auto state = state_of(world, actor);
@@ -406,6 +423,10 @@ void apply_succession_command(World& world,
     for (const auto& loser : preview.losers)
         add_family_head_opinion(
             world, loser.character, head, loser.opinion_delta, kOpinionReasonLawReformLoser);
+    const auto heir = preview.after.winner;
+    if (relation_rules != nullptr && heir.valid() && preview.before.winner != heir) {
+        apply_passed_over(world, *relation_rules, skipped_son(world, rules, actor, heir), heir);
+    }
     PAT_VERIFY(
         world.record_chronicle_note(actor, head, command.heir, 210 + static_cast<std::uint8_t>(command.law)));
 }
@@ -434,12 +455,28 @@ void apply_succession_command(World& world,
 void apply_succession_command(World& world,
                               const SuccessionRules& rules,
                               DynastyId actor,
-                              const cmd::GrantLand& command) {
+                              const cmd::GrantLand& command,
+                              const RelationsRules* relation_rules) {
     if (const auto* former = world.family_land_grant(command.province);
         former != nullptr && world.is_alive(former->holder)) {
         adjust_loyalty(world, former->holder, -rules.revoked_grant_loyalty);
     }
-    grant_land(world, actor, family_acting_head(world, actor), command);
+    const auto head = family_acting_head(world, actor);
+    if (relation_rules != nullptr) {
+        std::vector<CharacterId> prior_recipients;
+        for (const auto& grant : world.family().land_grants) {
+            if (world.characters().dynasty[grant.holder.index()] == actor) {
+                prior_recipients.push_back(grant.holder);
+            }
+        }
+        for (const auto& entry : world.chronicle(actor)) {
+            if (entry.kind == ChronicleKind::Note && entry.param == kNoteGrantLand) {
+                prior_recipients.push_back(entry.a);
+            }
+        }
+        relations::apply_favouritism(world, *relation_rules, head, command.holder, prior_recipients);
+    }
+    grant_land(world, actor, head, command);
     adjust_loyalty(world, command.holder, rules.grant_loyalty);
 }
 
