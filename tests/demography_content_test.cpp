@@ -1043,6 +1043,11 @@ TEST_CASE("demography content: broken text never crashes") {
         REQUIRE_FALSE(result2.has_value());
         CHECK(result2.error().front().diagnostic.code == data::ErrorCode::WrongType);
     }
+}
+
+TEST_CASE("demography content extended: mutations and truncation never crash") {
+    const Files files = shipped_files();
+
     SUBCASE("the file cut at many places") {
         const std::string& text = files.at(kFile);
         for (std::size_t cut = 0; cut < text.size(); cut += 37) {

@@ -298,6 +298,10 @@ struct Writer {
     void operator()(const cmd::AdjustHonorWithReason& c) const {
         standing_change(c.dynasty, c.delta, c.reason);
     }
+    void operator()(const cmd::AdjustInfluence& c) const {
+        standing_change(c.dynasty, c.delta_x100, static_cast<std::uint16_t>(c.reason));
+    }
+
     void operator()(const cmd::AdjustSkill& c) const {
         out.u32(c.character.value());
         out.u8(c.skill);
@@ -916,6 +920,10 @@ bool read_command(core::ByteReader& in, Command& out) {
             break;
         case CommandType::AdjustHonorWithReason:
             out.payload = cmd::AdjustHonorWithReason{DynastyId(in.u32()), in.i32(), in.u16()};
+            break;
+        case CommandType::AdjustInfluence:
+            out.payload =
+                cmd::AdjustInfluence{DynastyId(in.u32()), in.i32(), static_cast<InfluenceReason>(in.u16())};
             break;
         case CommandType::AdjustSkill:
             out.payload = cmd::AdjustSkill{CharacterId(in.u32()), in.u8(), core::Fixed32::from_raw(in.i32())};

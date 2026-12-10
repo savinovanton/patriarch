@@ -32,6 +32,7 @@ add_executable(patriarch_tests
     demography_test.cpp
     dynasty_standing_test.cpp
     dynasty_relation_test.cpp
+    influence_command_test.cpp
     influence_rules_test.cpp
     relations_rules_test.cpp
     relations_systems_test.cpp
@@ -253,7 +254,7 @@ include(CTest)
 include(${doctest_DIR}/doctest.cmake)
 doctest_discover_tests(patriarch_tests)
 set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/save_corruption_timeout.cmake")
+    "${CMAKE_CURRENT_SOURCE_DIR}/doctest_case_properties.cmake")
 
 # doctest 2.5.3 splits literal semicolons in names during discovery. CTest can
 # mark the resulting empty invocations as passed; compare the actual registration.
