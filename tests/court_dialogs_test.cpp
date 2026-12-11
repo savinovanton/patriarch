@@ -171,11 +171,54 @@ struct Fixture {
         CHECK(std::abs(e->GetOffsetWidth() - board.w) <= 1.0);
         CHECK(std::abs(e->GetOffsetHeight() - board.h) <= 6.0);
     }
+    [[nodiscard]] std::vector<std::uint8_t> frame() {
+        REQUIRE(renderer->begin_frame({0, 0, 0, 1}));
+        ui->update();
+        ui->render();
+        auto pixels = renderer->capture();
+        renderer->end_frame();
+        REQUIRE(pixels.size() == 1920u * 1080u * 4u);
+        return pixels;
+    }
     [[nodiscard]] std::string text(const char* id) const { return el(id)->GetInnerRML(); }
 };
 
 }  // namespace
 
+TEST_CASE("court dialogs: the gift button paints its caption") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f;
+    f.window->show_gift(gift_snapshot(0));
+    f.settle();
+    auto* button = f.el("court-gift-send");
+    const auto left = static_cast<std::size_t>(button->GetAbsoluteLeft()) + 6u;
+    const auto top = static_cast<std::size_t>(button->GetAbsoluteTop()) + 6u;
+    const auto right = left + static_cast<std::size_t>(button->GetOffsetWidth()) - 12u;
+    const auto bottom = top + static_cast<std::size_t>(button->GetOffsetHeight()) - 12u;
+    REQUIRE(left < right);
+    REQUIRE(top < bottom);
+    REQUIRE(right <= 1920u);
+    REQUIRE(bottom <= 1080u);
+    const auto with_caption = f.frame();
+    CHECK(f.frame() == with_caption);
+    button->SetInnerRML("");
+    f.settle();
+    const auto without_caption = f.frame();
+    std::size_t changed = 0;
+    for (auto y = top; y < bottom; ++y) {
+        for (auto x = left; x < right; ++x) {
+            const auto idx = (y * 1920u + x) * 4u;
+            if (with_caption[idx] != without_caption[idx] ||
+                with_caption[idx + 1] != without_caption[idx + 1] ||
+                with_caption[idx + 2] != without_caption[idx + 2]) {
+                ++changed;
+            }
+        }
+    }
+    CHECK(changed > 24u);
+}
 TEST_CASE("court dialogs: the gift window sits where the boards put it for every amount") {
     if (!fonts_ok()) {
         return;
@@ -224,7 +267,8 @@ TEST_CASE("court dialogs: the gift window sits where the boards put it for every
         f.check_text("court-gift-favor", text_layer(board, "Недостаточно денег"), sheet);
         f.check_text("court-gift-treasury", text_layer(board, "В казне 1 248 ₽ · Не хватает 252 ₽."), sheet);
         f.check_rect("court-gift-send", layer(board, "Подарок недоступен"), sheet);
-        CHECK(f.text("court-gift-send") == "Подарок недоступен");
+        REQUIRE(f.el("court-gift-send")->GetChild(0) != nullptr);
+        CHECK(f.el("court-gift-send")->GetChild(0)->GetInnerRML() == "Подарок недоступен");
         CHECK(f.el("court-gift-plus")->IsClassSet("limit"));
         CHECK_FALSE(f.el("court-gift-minus")->IsClassSet("limit"));
         CHECK(f.el("court-gift-favor")->IsClassSet("is-short"));
