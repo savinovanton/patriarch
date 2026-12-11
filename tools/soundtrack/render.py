@@ -5,16 +5,21 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from math import cos, log10, pi, sin, sqrt
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import wave
 
 from midi import PPQ, bounds
-from score import BEATS_PER_BAR, PARTS, TAIL_SECONDS, tempos
+import score
 
 
 SAMPLE_RATE = 44_100
 PEAK = 10 ** (-1.5 / 20)
-RELEASE = {"cello": 0.18, "violin": 0.15, "bass": 0.24, "harpsichord": 0.10}
-ATTACK = {"cello": 0.055, "violin": 0.065, "bass": 0.10, "harpsichord": 0.004}
+RELEASE = {"cello": 0.18, "violin": 0.15, "bass": 0.24, "harpsichord": 0.10,
+           "cellospic": 0.12, "timpani": 0.70, "violinsection": 0.19, "violintrem": 0.22}
+ATTACK = {"cello": 0.055, "violin": 0.065, "bass": 0.10, "harpsichord": 0.004,
+          "cellospic": 0.003, "timpani": 0.002, "violinsection": 0.08, "violintrem": 0.06}
 
 
 @dataclass(frozen=True)
@@ -60,12 +65,12 @@ def read_sample(path, entry):
     return Sample(entry["root"], rate, entry.get("tune_cents", 0.0), left, right, gain)
 
 
-def timeline():
-    bar_ticks = BEATS_PER_BAR * PPQ
-    tempo_map = tempos()
+def timeline(piece=score):
+    bar_ticks = piece.BEATS_PER_BAR * PPQ
+    tempo_map = piece.tempos()
     anchors = [0]
     for tempo in tempo_map:
-        anchors.append(anchors[-1] + tempo * BEATS_PER_BAR)
+        anchors.append(anchors[-1] + tempo * piece.BEATS_PER_BAR)
     starts = list(range(0, len(anchors) * bar_ticks, bar_ticks))
 
     def seconds_at(tick):
@@ -77,28 +82,36 @@ def timeline():
     return seconds_at, anchors[-1] / 1e6
 
 
-def mix_note(note, sample, seconds_at, output_left, output_right):
-    part = PARTS[note.part]
+def mix_note(note, sample, seconds_at, output_left, output_right, parts=score.PARTS, vibrato=None):
+    part = parts[note.part]
     start_tick, stop_tick = bounds(note)
     start = round(seconds_at(start_tick) * SAMPLE_RATE)
     held = round(seconds_at(stop_tick) * SAMPLE_RATE) - start
     short = note.articulation == "short"
-    attack = round(ATTACK[part.family] * SAMPLE_RATE * (0.55 if short else 1))
+    attack = round(ATTACK[part.family] * SAMPLE_RATE * (0.55 if short else 1) * note.attack)
     release = round(RELEASE[part.family] * SAMPLE_RATE * (0.66 if short else 1))
     pan = part.pan / 127
     left_pan, right_pan = cos(pan * pi / 2), sin(pan * pi / 2)
     gain = sample.gain * part.gain * (note.velocity / 79) ** 1.65
-    cents = sample.tune + (-2.0 if note.part == 2 else 0.0)
+    cents = sample.tune + (-2.0 if note.part == 2 else 0.0) + note.detune
     speed = sample.rate / SAMPLE_RATE * 2 ** ((note.pitch - sample.root + cents / 100) / 12)
     source_left, source_right = sample.left, sample.right
-    length = min(held + release, int((len(source_left) - 2) / speed))
+    vibrato = vibrato if vibrato and note.articulation == "bowed" and held > 0.6 * SAMPLE_RATE else None
+    length = min(held + release, int((len(source_left) - (10 if vibrato else 2)) / speed))
     fade_at = min(held, max(0, length - release))
-    peak_at = max(1, round(held * 0.4))
+    peak_at = max(1, round(held * note.peak))
     first, peak, last = (level / 107 for level in note.expression)
     rising = (peak - first) / peak_at
     falling = (peak - last) / max(1, held - peak_at)
     phase = 0.0
     width = 0.24 if part.family == "bass" else 0.48
+    if vibrato:
+        # Gentle delayed vibrato; the rate varies a little from note to note.
+        depth, rate, delay = vibrato
+        depth *= 2 ** (1 / 1200) - 1
+        omega = 2 * pi * rate * (0.94 + 0.12 * ((note.pitch * 7 + start) % 13) / 12) / SAMPLE_RATE
+        onset = round(delay * SAMPLE_RATE)
+        ramp = round(0.45 * SAMPLE_RATE)
     for i in range(length):
         index = int(phase)
         fraction = phase - index
@@ -115,7 +128,10 @@ def mix_note(note, sample, seconds_at, output_left, output_right):
         frame = start + i
         output_left[frame] += (center + side) * level * left_pan
         output_right[frame] += (center - side) * level * right_pan
-        phase += speed
+        if vibrato:
+            phase += speed * (1 + depth * min(1.0, max(0.0, (i - onset) / ramp)) * sin(omega * i))
+        else:
+            phase += speed
 
 
 def chamber(left, right):
@@ -136,6 +152,15 @@ def chamber(left, right):
         left[i] = dry_l + 0.12 * input_b[eb] + 0.23 * low_a
         right[i] = dry_r + 0.12 * input_a[ea] + 0.23 * low_b
         input_a[ea], input_b[eb] = dry_l, dry_r
+
+
+def fade_out(left, right, start, end):
+    # Cosine fade between two times in seconds; everything after it is silent.
+    first, last = round(start * SAMPLE_RATE), round(end * SAMPLE_RATE)
+    for i in range(first, len(left)):
+        gain = 0.5 + 0.5 * cos(pi * min(1.0, (i - first) / (last - first)))
+        left[i] *= gain
+        right[i] *= gain
 
 
 def write_wave(path, left, right):
@@ -159,19 +184,67 @@ def write_wave(path, left, right):
     return 20 * log10(rms)
 
 
-def render(path, notes, entries, sample_dir):
+def convolve_room(left, right, impulse, sample_dir, ffmpeg):
+    """Add a recorded room: FFmpeg convolves the dry mix, then it is mixed back in.
+
+    The wet signal is scaled so that its RMS is a fixed fraction of the dry RMS,
+    which keeps the result independent of the impulse response's own level.
+    """
+    if sys.byteorder != "little":
+        raise ValueError("Raw float exchange with FFmpeg needs a little-endian host")
+    frames = len(left)
+    with TemporaryDirectory(dir=sample_dir) as work:
+        dry_file, wet_file = Path(work) / "dry.f32", Path(work) / "wet.f32"
+        mixed = array("f", [0.0]) * (2 * frames)
+        mixed[0::2], mixed[1::2] = left, right
+        dry_file.write_bytes(mixed.tobytes())
+        graph = (f"[1:a]aresample={SAMPLE_RATE}[ir];[0:a][ir]afir=gtype=none:length=1:dry=1:wet=1,"
+                 f"lowpass=f={impulse['cutoff']}")
+        subprocess.run([
+            ffmpeg, "-hide_banner", "-nostdin", "-y", "-f", "f32le", "-ar", str(SAMPLE_RATE),
+            "-ac", "2", "-i", str(dry_file), "-i", str(Path(sample_dir) / impulse["file"]),
+            "-filter_complex", graph, "-f", "f32le", "-ar", str(SAMPLE_RATE), "-ac", "2",
+            str(wet_file),
+        ], check=True, capture_output=True)
+        wet = array("f")
+        wet.frombytes(wet_file.read_bytes())
+    wet_left, wet_right = wet[0::2], wet[1::2]
+    dry_power = sum(x * x for x in left) + sum(x * x for x in right)
+    wet_power = sum(x * x for x in wet_left) + sum(x * x for x in wet_right)
+    if wet_power == 0:
+        raise ValueError("The convolved room is silent")
+    scale = impulse["wet"] * sqrt(dry_power / wet_power)
+    shift = round(impulse["predelay"] * SAMPLE_RATE)
+    for i in range(min(frames, len(wet_left) + shift) - shift):
+        left[i + shift] += wet_left[i] * scale
+        right[i + shift] += wet_right[i] * scale
+
+
+def render(path, notes, entries, sample_dir, piece=score, ffmpeg="ffmpeg"):
     bank = {}
     for entry in entries:
         sample_path = Path(sample_dir) / entry["file"]
         if not sample_path.is_file():
             raise ValueError(f"Missing sample: {sample_path}. Run 'fetch' first.")
         bank.setdefault(entry["family"], []).append(read_sample(sample_path, entry))
-    seconds_at, duration = timeline()
-    frames = round((duration + TAIL_SECONDS) * SAMPLE_RATE)
+    seconds_at, duration = timeline(piece)
+    frames = round((duration + piece.TAIL_SECONDS) * SAMPLE_RATE)
     left, right = array("f", [0.0]) * frames, array("f", [0.0]) * frames
+    vibrato = getattr(piece, "VIBRATO", {})
     for note in notes:
-        choices = bank[PARTS[note.part].family]
-        sample = min(choices, key=lambda source: abs(source.root - note.pitch))
-        mix_note(note, sample, seconds_at, left, right)
-    chamber(left, right)
+        family = piece.PARTS[note.part].family
+        if note.articulation == "tremolo":
+            family = piece.TREMOLO_FAMILY
+        nearest = min(abs(source.root - note.pitch) for source in bank[family])
+        choices = [source for source in bank[family] if abs(source.root - note.pitch) == nearest]
+        sample = choices[note.layer % len(choices)]
+        mix_note(note, sample, seconds_at, left, right, piece.PARTS, vibrato.get(note.part))
+    impulse = getattr(piece, "IMPULSE", None)
+    if impulse:
+        convolve_room(left, right, impulse, sample_dir, ffmpeg)
+    else:
+        chamber(left, right)
+    fade = getattr(piece, "FADE_OUT", None)
+    if fade:
+        fade_out(left, right, *fade)
     return frames / SAMPLE_RATE, write_wave(path, left, right)

@@ -22,6 +22,7 @@ struct TraitCatalog;
 struct MarriageRules;
 struct SuccessionRules;
 struct CourtRules;
+struct RelationsRules;
 class FaithPolicy;
 class EmperorSource;
 struct CourtJournal;
@@ -65,6 +66,7 @@ enum class CommandType : std::uint16_t {
     SetFeudLevel = 22,                 // E7-T28
     MediateFeud = 23,                  // E7-T26 (structure; rules E7-T31)
     GiftToMember = 24,                 // E7-T26 (structure; rules E7-T31)
+    AdjustInfluence = 28,              // E7-T41
     SetTaxPolicy = 32,                 // E9-T12
     SetRecruitPolicy = 33,             // E9-T12
     ConscriptRecruits = 34,            // E9-T13
@@ -233,6 +235,14 @@ struct AdjustHonorWithReason {
     std::int32_t delta = 0;
     StandingReason reason = kStandingReasonUnspecified;
     [[nodiscard]] bool operator==(const AdjustHonorWithReason&) const = default;
+};
+
+/// System-only change in hundredths of an influence point; nonzero delta in [-30000, 30000].
+struct AdjustInfluence {
+    DynastyId dynasty;
+    std::int32_t delta_x100 = 0;
+    InfluenceReason reason = InfluenceReason::Scenario;
+    [[nodiscard]] bool operator==(const AdjustInfluence&) const = default;
 };
 
 /// Full character creation (scenarios, births): every column of CharacterInit. Unlike
@@ -823,6 +833,7 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::AdjustUnity,
                                     cmd::AdjustPrestige,
                                     cmd::AdjustHonorWithReason,
+                                    cmd::AdjustInfluence,
                                     cmd::AssignProvinceAdministrator,
                                     cmd::SetTaxPolicy,
                                     cmd::SetRecruitPolicy,
@@ -934,6 +945,8 @@ struct CommandContent {
     const ServantNames* servant_names = nullptr;
     const events::EventSet* event_set = nullptr;
     bool developer_mode = false;
+    /// Enables command hooks for house relations. Null keeps the legacy command behavior.
+    const RelationsRules* relations = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>
