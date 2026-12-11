@@ -1,0 +1,160 @@
+format_version = 1
+
+# Сцены тизера с настоящим интерфейсом (E5-A14, docs/dev/capture-howto.md §7, вид capture_ui_scene).
+# Запуск: patriarch_spike --scenario m1 --map <physical.pmd> --ui-scene ИМЯ|all --fps 60 --offscreen 1920x1080
+#         [--lang en] [--shutter 2] --capture-dir DIR
+# Камера стоит в позе preset и медленно дрейфует к preset_to; окна двигает сценарий cues.
+# Позы заданы долями карты России (см. presets.pd), поэтому на процедурной карте кадры другие.
+
+capture_preset "teaser_ui_a" {
+    title = "Золотой час над Подмосковьем, подложка сцен"
+    focus_x = 0.1732
+    focus_y = 0.5410
+    distance = 0.022
+    yaw = 14
+    tilt = -16
+    date = 1703.01.12
+    lighting = golden
+    mode = owners
+}
+
+capture_preset "teaser_ui_b" {
+    title = "Золотой час над Подмосковьем, конец дрейфа"
+    focus_x = 0.1742
+    focus_y = 0.5404
+    distance = 0.0205
+    yaw = 18
+    tilt = -16
+    date = 1703.01.12
+    lighting = golden
+    mode = owners
+}
+
+# Сцены по 5 секунд при 60 к/с. Курсор идёт к цели по дуге 0.45 с, зависает на 0.2 с (подсветка наведения
+# окна настоящая), нажимает (click держит кнопку 0.14 с) и окно реагирует так же, как на мышь игрока.
+
+capture_ui_scene "hud_map" {
+    title = "Карта: панели, цифры, бегущая дата, выбор провинции, вкладка Доходы"
+    preset = teaser_ui_a
+    preset_to = teaser_ui_b
+    seconds = 5
+    cues = [
+        "0 date start=1703.01.12 days=12 dur=5",
+        "0.2 show hud/#topbar anim=slide_down dur=0.6",
+        "0.35 show hud/#nav anim=slide_left dur=0.6",
+        "0.5 show hud/#statusbar anim=slide_up dur=0.6",
+        "0.7 show time anim=slide_down dur=0.5",
+        "0.5 count treasury from=0 to=2340 dur=1.4",
+        "0.6 count prestige from=0 to=120 dur=1.4",
+        "0.7 count influence from=0 to=45 dur=1.4",
+        "0.8 count piety from=0 to=60 dur=1.4",
+        "0.9 count militia from=0 to=380 dur=1.4",
+        "1.0 count suspicion from=0 to=12 dur=1.4",
+        "1.5 select ru_zvenigorod",
+        "1.6 show overlays anim=fade dur=0.5",
+        "2.0 show province anim=slide_left dur=0.6",
+        "2.6 pointer 1150,520 dur=0",
+        "2.9 pointer province:#province-tab-income dur=0.45",
+        "3.55 click",
+        "4.6 pointer off"
+    ]
+}
+
+capture_ui_scene "character_family" {
+    title = "Окно персонажа: Обзор, затем вкладка Семья и связи"
+    preset = teaser_ui_b
+    preset_to = teaser_ui_a
+    seconds = 5
+    cues = [
+        "0 show hud dur=0",
+        "0 show time dur=0",
+        "0 date start=1703.01.12 days=0 dur=1",
+        "0 count treasury from=2340 to=2340 dur=0",
+        "0 count prestige from=120 to=120 dur=0",
+        "0 count influence from=45 to=45 dur=0",
+        "0 count piety from=60 to=60 dur=0",
+        "0 count militia from=380 to=380 dur=0",
+        "0 count suspicion from=12 to=12 dur=0",
+        "0 show character variant=overview anim=rise dur=0.7",
+        "1.0 pointer 1250,640 dur=0",
+        "1.3 pointer character:#tab-family dur=0.45",
+        "1.95 click",
+        "4.4 hide character anim=fade dur=0.5",
+        "4.2 pointer off"
+    ]
+}
+
+capture_ui_scene "event_choice" {
+    title = "Важное событие: наведение на выбор и решение"
+    preset = teaser_ui_a
+    preset_to = teaser_ui_b
+    seconds = 5
+    cues = [
+        "0 show hud dur=0",
+        "0 show time dur=0",
+        "0 date start=1703.01.12 days=0 dur=1",
+        "0 count treasury from=2340 to=2340 dur=0",
+        "0 count prestige from=120 to=120 dur=0",
+        "0 count influence from=45 to=45 dur=0",
+        "0 count piety from=60 to=60 dur=0",
+        "0 count militia from=380 to=380 dur=0",
+        "0 count suspicion from=12 to=12 dur=0",
+        "0 show event anim=rise dur=0.7",
+        "1.3 pointer 1350,820 dur=0",
+        "1.6 pointer event:#event-opt-1 dur=0.45",
+        "2.6 pointer event:#event-opt-0 dur=0.4",
+        "3.2 click",
+        "3.5 hide event anim=fade dur=0.5",
+        "3.4 pointer off"
+    ]
+}
+
+capture_ui_scene "court_gift" {
+    title = "Двор: Подарок государю, сумма и отправка"
+    preset = teaser_ui_b
+    preset_to = teaser_ui_a
+    seconds = 5
+    cues = [
+        "0 show hud dur=0",
+        "0 show time dur=0",
+        "0 date start=1703.01.12 days=0 dur=1",
+        "0 count treasury from=2340 to=2340 dur=0",
+        "0 count prestige from=120 to=120 dur=0",
+        "0 count influence from=45 to=45 dur=0",
+        "0 count piety from=60 to=60 dur=0",
+        "0 count militia from=380 to=380 dur=0",
+        "0 count suspicion from=12 to=12 dur=0",
+        "0 show court variant=gift anim=rise dur=0.6",
+        "0.9 pointer 1100,700 dur=0",
+        "1.1 pointer court:#court-gift-plus dur=0.45",
+        "1.75 click",
+        "2.3 pointer court:#court-gift-send dur=0.45",
+        "2.95 click",
+        "4.4 hide court anim=fade dur=0.5",
+        "4.2 pointer off"
+    ]
+}
+
+capture_ui_scene "court_petition" {
+    title = "Двор: Хлопоты, выбор влияния для челобитной"
+    preset = teaser_ui_a
+    preset_to = teaser_ui_b
+    seconds = 5
+    cues = [
+        "0 show hud dur=0",
+        "0 show time dur=0",
+        "0 date start=1703.01.12 days=0 dur=1",
+        "0 count treasury from=2340 to=2340 dur=0",
+        "0 count prestige from=120 to=120 dur=0",
+        "0 count influence from=45 to=45 dur=0",
+        "0 count piety from=60 to=60 dur=0",
+        "0 count militia from=380 to=380 dur=0",
+        "0 count suspicion from=12 to=12 dur=0",
+        "0 show court variant=petition anim=rise dur=0.6",
+        "0.9 pointer 1100,700 dur=0",
+        "1.1 pointer court:#court-step-2 dur=0.45",
+        "1.75 click",
+        "4.4 hide court anim=fade dur=0.5",
+        "4.2 pointer off"
+    ]
+}

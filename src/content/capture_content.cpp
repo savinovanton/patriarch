@@ -58,11 +58,17 @@ public:
                 add_flythrough(object);
             }
         }
+        if (const ContentTable* table = registry_.table(data::kCaptureUiSceneKind)) {
+            for (const ContentObject& object : table->objects()) {
+                add_ui_scene(object);
+            }
+        }
         if (!errors_.empty()) {
             return CaptureSetResult::err(errors_.take());
         }
         std::ranges::sort(set_.presets, {}, &CapturePreset::id);
         std::ranges::sort(set_.flythroughs, {}, &CaptureFlythrough::id);
+        std::ranges::sort(set_.ui_scenes, {}, &CaptureUiScene::id);
         return CaptureSetResult::ok(std::move(set_));
     }
 
@@ -136,6 +142,46 @@ private:
         }
         set_.flythroughs.push_back(std::move(flight));
     }
+
+    void add_ui_scene(const ContentObject& object) {
+        CaptureUiScene scene;
+        scene.id = object.object.id;
+        scene.title = text_of(object, "title");
+        scene.seconds = number_or(object, "seconds", 6.0f);
+        if (const auto* ref = value_of<data::RefValue>(object.object.body, "preset")) {
+            scene.preset = ref->id;
+        }
+        if (const auto* ref = value_of<data::RefValue>(object.object.body, "preset_to")) {
+            scene.preset_to = ref->id;
+        }
+        std::vector<std::string> lines;
+        if (const auto* list = value_of<data::TypedList>(object.object.body, "cues")) {
+            for (const data::TypedValue& value : *list) {
+                if (const auto* text = value.get_if<std::string>()) {
+                    lines.push_back(*text);
+                }
+            }
+        }
+        auto script = UiScript::parse(lines);
+        if (!script.has_value()) {
+            errors_.fail(
+                object, field_pos(object, "cues"), std::format("scene '{}': {}", scene.id, script.error()));
+        } else {
+            scene.script = std::move(script).value();
+            for (const UiCue& cue : scene.script.cues()) {
+                if (cue.at > static_cast<double>(scene.seconds)) {
+                    errors_.fail(object,
+                                 field_pos(object, "cues"),
+                                 std::format("scene '{}': a cue at {} s is after the end of the scene ({} s)",
+                                             scene.id,
+                                             cue.at,
+                                             scene.seconds));
+                    break;
+                }
+            }
+        }
+        set_.ui_scenes.push_back(std::move(scene));
+    }
 };
 
 }  // namespace
@@ -148,6 +194,11 @@ const CapturePreset* CaptureSet::find_preset(std::string_view id) const noexcept
 const CaptureFlythrough* CaptureSet::find_flythrough(std::string_view id) const noexcept {
     const auto it = std::ranges::find(flythroughs, id, &CaptureFlythrough::id);
     return it == flythroughs.end() ? nullptr : &*it;
+}
+
+const CaptureUiScene* CaptureSet::find_ui_scene(std::string_view id) const noexcept {
+    const auto it = std::ranges::find(ui_scenes, id, &CaptureUiScene::id);
+    return it == ui_scenes.end() ? nullptr : &*it;
 }
 
 CaptureSetResult build_capture_set(const data::ContentRegistry& registry) {

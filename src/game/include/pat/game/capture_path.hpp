@@ -74,6 +74,8 @@ struct FrameSchedule {
     [[nodiscard]] float time_s(std::int32_t index) const noexcept;
     /// Position of frame `index` along the path in [0, 1], with a soft start and a soft stop.
     [[nodiscard]] float path_u(std::int32_t index) const noexcept;
+    /// The same at a fractional frame position (the sub-frames of a supersampled teaser frame).
+    [[nodiscard]] float path_u_at(double position) const noexcept;
 };
 
 /// Puts `camera` at `pose`: the focus and the distance scale with the map, the angles are in degrees.
