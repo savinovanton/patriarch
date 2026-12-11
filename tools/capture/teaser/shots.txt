@@ -1,0 +1,32 @@
+# Teaser timeline, in film order. Kinds (frame folders are <name>_1920x1080_60fps\frame_%05d.png):
+#   map <name> <seconds|auto> [first frame]           engine map shot from the --frames roots (first hit wins); with a first
+#                                                     frame (1-based) a segment is cut out of one long continuous sequence
+#   (real UI scenes: character_family court_gift court_petition event_choice hud_map, 300 frames = 5 s each)
+#   ui <name> <seconds|auto>                          real UI footage from <--ui-frames>_<lang> (ru falls back to the plain folder)
+#   concept <name> <seconds> <push|pull|panleft|panright|none>   still <name>.png from <--concepts>_<lang> (ru: plain folder) with slow motion
+#   any shot may end its line with xin=cut | xin=fade:<s> | xin=fadeblack:<s>: the transition INTO it (cut = 2 frames,
+#   used on the music accents at about 38-46 s); default is the cross-dissolve of `xfade`.
+#   @<film s> after a transition: it starts exactly there and the previous shot is stretched/trimmed to fit. The marks
+#   below are bar lines of the v2 score (tools/soundtrack, weight-of-the-crown-v2.mid; tempo map read from the MIDI):
+#   bars at 36.89 39.62 42.28 44.89 47.56 s. Total (shots + banner) must stay <= 60 s for Reels.
+#   xfade <s>   banner <s>                            cross-fade length, end-banner length
+# Anything missing on disk becomes a marked PLACEHOLDER. Total should be about 58-62 s; the music climax (38-46 s)
+# falls on the UI / concept montage. Title times in titles_<lang>.txt are absolute film seconds.
+# frames_v2 teaser_a = one 64 s sequence (60 fps): 481 = 8 s winter coast, 1441 = 24 s Volga spring, 1921 = 32 s green hills,
+# 2401 = 40 s taiga autumn. Avoid: the highest part (0-4 s, black settlement dots), grey winter carpet, Baikal, final pull-back.
+map teaser_a 6 481
+map teaser_a 8 1441
+map teaser_a 4 1921
+ui character_family 4 xin=fadeblack:0.8
+concept 02_dynasty 4 push
+concept 03_event 4 panright
+concept 04_marriage_search 4 push
+ui court_petition 3.5
+ui event_choice 3.5
+concept 32_court 4 pull
+concept dipl_inbox 4 panleft xin=cut@39.615
+concept dipl_terms_alliance 4 push xin=cut@42.282
+map teaser_a 3 2401 xin=cut@44.891
+map teaser_a 3.5 1681 xin=fade:0.5@47.557
+xfade 0.5
+banner 8.5
