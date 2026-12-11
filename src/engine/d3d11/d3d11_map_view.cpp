@@ -707,7 +707,8 @@ private:
         if (layout.sites.empty()) {
             return core::Result<void>::ok();
         }
-        const SettlementMeshes meshes = build_settlement_meshes();
+        const SettlementMeshes meshes =
+            desc_.city_silhouette ? build_city_silhouette(*desc_.city_silhouette) : build_settlement_meshes();
         for (std::size_t k = 0; k < kBuildingKindCount; ++k) {
             for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
                 building_capacity_[k * kBuildingLodCount + lod] = layout.per_kind[k];
