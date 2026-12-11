@@ -31,6 +31,7 @@ add_library(patriarch_content STATIC
     include/pat/content/province_bindings.hpp
     include/pat/content/session_assembly.hpp
     include/pat/content/settlement_sites.hpp
+    include/pat/content/road_network.hpp
     include/pat/content/traits_content.hpp
     capture_content.cpp
     court_content.cpp
@@ -39,6 +40,7 @@ add_library(patriarch_content STATIC
     history_content.cpp
     history_map.cpp
     settlement_sites.cpp
+    road_network.cpp
     demography_content.cpp
     dynasty_scenario.cpp
     influence_content.cpp

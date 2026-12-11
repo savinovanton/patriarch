@@ -921,6 +921,46 @@ TEST_CASE("succession laws: eligibility and female policies use eligible adult m
     CHECK(f.resolve(head).winner == man);
 }
 
+TEST_CASE("succession eligibility agrees with the candidate pool under every law") {
+    Family f;
+    const auto head = f.person(60);
+    const auto girl = f.person(0, Sex::Female, head);
+    const auto boy = f.person(0, Sex::Male, head);
+    const auto adult = f.person(30, Sex::Male, head);
+    const auto illegitimate = f.person(25, Sex::Male, head);
+    const auto tonsured = f.person(35, Sex::Male, head);
+    const auto disowned = f.person(40, Sex::Male, head);
+    const auto foreign_house = f.world.create_dynasty(pat::core::StringId(2));
+    const auto foreigner = f.person(25, Sex::Male, {}, {}, foreign_house);
+    f.world.set_character_legitimacy(illegitimate, Legitimacy::Illegitimate);
+    f.status(tonsured, family::kPersonTonsured);
+    f.status(disowned, family::kPersonDisowned);
+    f.retire(head);
+
+    // Check membership, not rank: making an exception to the female preference must neither
+    // appoint anyone nor let a designation bypass the hard exclusions.
+    for (std::uint8_t law = 0; law < kSuccessionLawCount; ++law) {
+        f.law(static_cast<SuccessionLaw>(law));
+        for (const auto policy :
+             {FemaleSuccession::Never, FemaleSuccession::IfNoAdultMale, FemaleSuccession::Always}) {
+            f.rules.female_succession = policy;
+            for (const bool allow_illegitimate : {false, true}) {
+                f.rules.illegitimate_inherit = allow_illegitimate;
+                for (const auto designated : {CharacterId{}, girl, disowned}) {
+                    f.designate(designated);
+                    const auto order = order_ids(f.resolve(head));
+                    for (const auto candidate :
+                         {head, girl, boy, adult, illegitimate, tonsured, disowned, foreigner}) {
+                        const bool in_order = std::ranges::find(order, candidate) != order.end();
+                        CHECK(succession_inheritance_eligible(f.world, f.rules, f.dynasty, head, candidate) ==
+                              in_order);
+                    }
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("succession laws: an ineligible appointment reports a proposal even with one claimant") {
     Family f;
     const auto head = f.person(60);
