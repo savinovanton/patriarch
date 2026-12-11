@@ -6,7 +6,7 @@
 
 Столбцы: **Код** — стабильный числовой код записи (не меняется и не переиспользуется); **Области** — где запись допустима без перехода; **Аргументы** — подписи аргументов в блоке `имя = { аргумент = … }` (главный аргумент можно писать как `имя = значение`); **Ключи тултипа** — шаблоны на русском в `data/loc/ru/events/` (`.not` — предикат с `= no`, `.fail` — причина недоступности варианта); **Пример** — запись в файле события. Запись с пометкой «заглушка» уже допустима в файлах событий, но система за ней ещё не создана: вычислитель отвечает «нет данных» (значение 0).
 
-## Предикаты (триггеры) (27)
+## Предикаты (триггеры) (28)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -26,6 +26,7 @@
 | 1014 | `is_regent` | character | — | `tooltip.trigger.is_regent`, `tooltip.trigger.is_regent.not`, `tooltip.trigger.is_regent.fail` | `is_regent = yes` | — |
 | 1015 | `is_betrothed` | character | — | `tooltip.trigger.is_betrothed`, `tooltip.trigger.is_betrothed.not`, `tooltip.trigger.is_betrothed.fail` | `is_betrothed = yes` | — |
 | 1016 | `is_disowned` | character | — | `tooltip.trigger.is_disowned`, `tooltip.trigger.is_disowned.not`, `tooltip.trigger.is_disowned.fail` | `is_disowned = no` | — |
+| 1017 | `can_inherit_dynasty` | character | — | `tooltip.trigger.can_inherit_dynasty`, `tooltip.trigger.can_inherit_dynasty.not`, `tooltip.trigger.can_inherit_dynasty.fail` | `can_inherit_dynasty = yes` | — |
 | 1035 | `has_succession_law` | dynasty | `law`: majorat \| minorat \| partition \| family_council \| appointment | `tooltip.trigger.has_succession_law`, `tooltip.trigger.has_succession_law.not`, `tooltip.trigger.has_succession_law.fail` | `has_succession_law = majorat` | — |
 | 1101 | `has_flag` | любая | `flag`: имя | `tooltip.trigger.has_flag`, `tooltip.trigger.has_flag.not`, `tooltip.trigger.has_flag.fail` | `has_flag = hushed_theft` | — |
 | 1102 | `has_global_flag` | любая | `flag`: имя | `tooltip.trigger.has_global_flag`, `tooltip.trigger.has_global_flag.not`, `tooltip.trigger.has_global_flag.fail` | `has_global_flag = poltava_won` | — |

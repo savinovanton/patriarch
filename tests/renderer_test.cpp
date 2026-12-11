@@ -15,6 +15,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -765,6 +766,63 @@ TEST_CASE("Map view: settlements - buildings near the camera, markers far away, 
     CHECK(towns->last_building_count() < near_count);
     CHECK(towns->last_building_count() <= towns->settlement_site_count());
     CHECK(differing_pixels(far_plain, far_towns) > 0);
+}
+
+TEST_CASE(
+    "Map view: six procedural city silhouettes use the production atlas and preserve frame determinism") {
+    MapFixture fx;
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    const auto largest = std::max_element(fx.map.province_list.begin(),
+                                          fx.map.province_list.end(),
+                                          [](const auto& a, const auto& b) { return a.area_px < b.area_px; });
+    const auto anchor = pat::mapdata::province_anchor(fx.map, *largest);
+    pat::mapdata::SettlementSite site;
+    site.x = static_cast<float>(anchor.x) + 0.5f;
+    site.y = static_cast<float>(anchor.y) + 0.5f;
+    site.province = largest->id;
+    site.seed = 1703;
+    fx.camera.set_focus(site.x, site.y);
+    fx.camera.set_distance(20.0f);
+    auto frame = fx.frame();
+    frame.style = pat::engine::seasonal_style(0.0f, 0.0f);
+    frame.style.forest = 0.0f;
+    frame.style.farmland = 0.0f;
+    frame.style.smoke = 0.0f;
+    frame.style.mist = 0.0f;
+    const auto render = [&](pat::engine::IMapView& view) {
+        REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
+        view.draw(frame);
+        auto pixels = fx.renderer->capture();
+        fx.renderer->end_frame();
+        return pixels;
+    };
+    const auto plain = render(*fx.view);
+    std::vector<std::vector<std::uint8_t>> variants;
+    for (const auto rank : {pat::mapdata::SettlementRank::Capital, pat::mapdata::SettlementRank::Town}) {
+        for (const auto style : {pat::engine::CitySilhouetteStyle::Masonry,
+                                 pat::engine::CitySilhouetteStyle::TentRoof,
+                                 pat::engine::CitySilhouetteStyle::Timber}) {
+            site.rank = rank;
+            pat::engine::MapViewDesc desc;
+            desc.settlements = std::span(&site, 1);
+            pat::engine::CitySilhouetteDesc shape;
+            shape.rank = rank;
+            shape.style = style;
+            shape.seed = site.seed;
+            desc.city_silhouette = shape;
+            auto created = fx.renderer->create_map_view(fx.map, desc);
+            REQUIRE(created.has_value());
+            auto view = std::move(created).value();
+            view->set_mode(pat::engine::MapMode::Terrain);
+            auto pixels = render(*view);
+            CHECK(differing_pixels(plain, pixels) > 100);
+            CHECK(differing_pixels(pixels, render(*view)) == 0);
+            for (const auto& previous : variants) {
+                CHECK(differing_pixels(previous, pixels) > 0);
+            }
+            variants.push_back(std::move(pixels));
+        }
+    }
 }
 
 TEST_CASE("Map view: painted borders - thin ink lines, soft gold contour and fill of the selected province") {

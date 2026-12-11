@@ -10,6 +10,7 @@
 #include "pat/sim/events/character_triggers.hpp"
 #include "pat/sim/events/vm.hpp"
 #include "pat/sim/family/tables.hpp"
+#include "pat/sim/succession.hpp"
 
 #include <doctest/doctest.h>
 
@@ -242,23 +243,12 @@ Catalog t07_catalog() {
 TEST_CASE("character triggers: the table of section 8.2 is registered with stable codes") {
     const Catalog c = t07_catalog();
     const std::map<std::uint16_t, std::string_view> predicates{
-        {1001, "is_adult"},
-        {1002, "is_female"},
-        {1003, "is_married"},
-        {1004, "is_pregnant"},
-        {1005, "is_head_of_dynasty"},
-        {1006, "is_heir"},
-        {1007, "is_tonsured"},
-        {1008, "is_widowed"},
-        {1009, "has_trait"},
-        {1010, "has_education"},
-        {1011, "same_dynasty"},
-        {1012, "is_alive"},
-        {1013, "has_living_child"},
-        {1014, "is_regent"},
-        {1015, "is_betrothed"},
-        {1016, "is_disowned"},
-        {1035, "has_succession_law"},
+        {1001, "is_adult"},         {1002, "is_female"},           {1003, "is_married"},
+        {1004, "is_pregnant"},      {1005, "is_head_of_dynasty"},  {1006, "is_heir"},
+        {1007, "is_tonsured"},      {1008, "is_widowed"},          {1009, "has_trait"},
+        {1010, "has_education"},    {1011, "same_dynasty"},        {1012, "is_alive"},
+        {1013, "has_living_child"}, {1014, "is_regent"},           {1015, "is_betrothed"},
+        {1016, "is_disowned"},      {1017, "can_inherit_dynasty"}, {1035, "has_succession_law"},
         {1200, "has_office"},
     };
     const std::map<std::uint16_t, std::string_view> values{
@@ -505,6 +495,31 @@ TEST_CASE("character triggers: has_trait, has_education, same_dynasty, has_livin
     CHECK(pred(env, ch(s.wife), kTrigHasLivingChild));
     CHECK_FALSE(pred(env, ch(s.son), kTrigHasLivingChild));
     CHECK_FALSE(pred(env, ch(s.stranger), kTrigHasLivingChild));
+}
+
+TEST_CASE("character triggers: inheritance uses configured law and does not require designation") {
+    Scenario s;
+    const auto newborn = s.add(s.house_a, Sex::Male, s.world.today(), s.head, s.wife);
+    auto env = s.env();
+    const auto missing_rules = eval_character_predicate(env, ch(newborn), kTrigCanInheritDynasty, {});
+    REQUIRE(missing_rules.has_value());
+    CHECK(missing_rules->value == 0);
+    CHECK_FALSE(missing_rules->has_data);
+
+    auto rules = SuccessionRules::defaults();
+    env.succession = &rules;
+    CHECK(pred(env, ch(newborn), kTrigCanInheritDynasty));
+    CHECK_FALSE(pred(env, ch(newborn), kTrigIsHeir));
+    CHECK_FALSE(pred(env, ch(s.head), kTrigCanInheritDynasty));
+    CHECK_FALSE(pred(env, ch(s.brother), kTrigCanInheritDynasty));
+    CHECK_FALSE(pred(env, ch(s.late), kTrigCanInheritDynasty));
+
+    s.world.set_character_legitimacy(newborn, Legitimacy::Illegitimate);
+    rules.illegitimate_inherit = false;
+    CHECK_FALSE(pred(env, ch(newborn), kTrigCanInheritDynasty));
+    rules.illegitimate_inherit = true;
+    CHECK(pred(env, ch(newborn), kTrigCanInheritDynasty));
+    CHECK(pred(env, ch(s.son), kTrigIsHeir));
 }
 
 TEST_CASE("character triggers: has_succession_law and the office stub") {

@@ -4,6 +4,7 @@
 #include "pat/engine/dpi.hpp"
 #include "pat/engine/math.hpp"
 #include "pat/engine/sdf_font.hpp"
+#include "pat/engine/settlements.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/engine/terrain.hpp"
 #include "pat/mapdata/map_data.hpp"
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -71,6 +73,9 @@ struct MapViewDesc {
     std::span<const mapdata::River> rivers;
     /// Settlements of the provinces (E5-A11): laid out into buildings while the view is created, not kept.
     std::span<const mapdata::SettlementSite> settlements;
+    /// Optional shared procedural architecture (E36-T11). Empty preserves the original A11 atlas.
+    /// Named, per-city landmark selection is added by E36-T12, outside the map/sim file formats.
+    std::optional<CitySilhouetteDesc> city_silhouette;
 };
 
 /// Per-frame inputs of the map renderer.
