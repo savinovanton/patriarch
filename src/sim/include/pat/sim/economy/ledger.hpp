@@ -58,6 +58,11 @@ enum class LedgerCode : std::uint16_t {
     LoanCollected = 203,
     QuotaCollected = 204,
     InterestCollected = 205,
+    // E15-T03: the pledge of peace kept by the crown (diplomacy-model.md section 11, two pairs)
+    PledgePosted = 206,    // a house puts a pledge with the crown (pair with PledgeHeld)
+    PledgeHeld = 207,      // the crown takes it in
+    PledgeReleased = 208,  // the crown pays a pledge out: back to the depositor or to the wronged house
+    PledgePaid = 209,      // a house receives a pledge (its own back, or another's after a breach)
     // service line: scenario opening balances, tests, debugging
     Adjustment = 300,
 };
@@ -76,7 +81,8 @@ inline constexpr std::array kLedgerCodes = {
     LedgerCode::RaidLoss,          LedgerCode::DowryOut,      LedgerCode::MarriageEnvoy,
     LedgerCode::EventExpense,      LedgerCode::LoanTaken,     LedgerCode::LoanRepaid,
     LedgerCode::LoanIssued,        LedgerCode::LoanCollected, LedgerCode::QuotaCollected,
-    LedgerCode::InterestCollected, LedgerCode::Adjustment,
+    LedgerCode::InterestCollected, LedgerCode::PledgePosted,  LedgerCode::PledgeHeld,
+    LedgerCode::PledgeReleased,    LedgerCode::PledgePaid,    LedgerCode::Adjustment,
 };
 
 /// Number of lines of one statement.
@@ -158,6 +164,10 @@ inline constexpr std::array kLedgerPairs = {
     // a payment of an event (E11-T10, PostEventMoney): the payer -> the payee, one of them a house and the
     // other the crown (`pay`: house -> crown, `receive`: crown -> house), so no event makes money
     LedgerPair{LedgerCode::EventExpense, LedgerCode::EventIncome},
+    // the pledge of peace (E15-T03, Q15.4 A): the depositor -> the crown, then the crown -> the depositor
+    // (term) or -> the wronged house (breach)
+    LedgerPair{LedgerCode::PledgePosted, LedgerCode::PledgeHeld},
+    LedgerPair{LedgerCode::PledgeReleased, LedgerCode::PledgePaid},
 };
 
 [[nodiscard]] constexpr bool is_ledger_pair(LedgerCode out, LedgerCode in) noexcept {
