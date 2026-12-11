@@ -24,11 +24,15 @@ if(PATRIARCH_BUILD_TESTS)
         COMMAND contentlint --root "${CL_CORPUS}/good" --no-rules --strict)
     set_tests_properties(contentlint_data_clean contentlint_good_corpus PROPERTIES TIMEOUT 60)
 
-    # Each error corpus must make the linter exit with 1 (the doctest suite checks the exact codes).
+    # Match the CLI contract (lint errors = 1, setup/argument errors = 2).
+    # The doctest corpus also verifies the diagnostics themselves.
     foreach(bad IN ITEMS schema reference loc_duplicate loc_plural events_unreachable events_cycle
                          events_options events_refs events_version events_draft)
         add_test(NAME contentlint_detects_${bad}
-            COMMAND contentlint --root "${CL_CORPUS}/bad/${bad}" --no-rules --strict)
-        set_tests_properties(contentlint_detects_${bad} PROPERTIES WILL_FAIL TRUE TIMEOUT 60)
+            COMMAND "${CMAKE_COMMAND}"
+                "-DCONTENTLINT=$<TARGET_FILE:contentlint>"
+                "-DCORPUS=${CL_CORPUS}/bad/${bad}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/expect_lint_error.cmake")
+        set_tests_properties(contentlint_detects_${bad} PROPERTIES TIMEOUT 60)
     endforeach()
 endif()

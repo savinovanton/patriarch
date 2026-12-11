@@ -132,10 +132,39 @@ capture_flythrough "ab" {
     };
     fails_with("capture_preset \"a\" {}\ncapture_flythrough \"f\" { poses = [ a ] }\n", "at least two poses");
     fails_with("capture_preset \"a\" {}\ncapture_flythrough \"f\" { poses = [ a, nowhere ] }\n", "nowhere");
+    fails_with("capture_preset \"a\" {}\ncapture_flythrough \"f\" { poses = [ a, a ] times = [ 0, 5, 9 ] }\n",
+               "times must match the poses");
+    fails_with("capture_preset \"a\" {}\ncapture_flythrough \"f\" { poses = [ a, a ] times = [ 1, 5 ] }\n",
+               "start at 0");
     fails_with("capture_preset \"a\" { focus_x = 1.5 }\n", "out of range");
     fails_with("capture_preset \"a\" { mode = fog }\n", "unknown value");
     fails_with("capture_preset \"a\" { date = 1703.02.30 }\n", "Julian calendar");
     fails_with("capture_preset \"a\" { time = 25 }\n", "out of range");
+}
+
+TEST_CASE("Capture presets: a timed flight reads times, date blending and ground smoothing") {
+    const CaptureSetResult ok = load_text(R"(
+capture_preset "a" {
+    date = 1703.01.15
+}
+capture_preset "b" {
+    date = 1703.07.15
+}
+capture_flythrough "ab" {
+    poses = [ a, b ]
+    times = [ 0, 7.5 ]
+    blend_dates = yes
+    ground_smooth = 3
+}
+)");
+    INFO((ok.has_value() ? std::string() : content::format_errors(ok.error())));
+    REQUIRE(ok.has_value());
+    const content::CaptureFlythrough* flight = ok.value().find_flythrough("ab");
+    REQUIRE(flight != nullptr);
+    CHECK(flight->times == std::vector<float>{0.0f, 7.5f});
+    CHECK(flight->seconds == doctest::Approx(7.5f));
+    CHECK(flight->blend_dates);
+    CHECK(flight->ground_smooth == doctest::Approx(3.0f));
 }
 
 TEST_CASE("Capture presets: the shipped file has the shots of the store pages and sound flights") {

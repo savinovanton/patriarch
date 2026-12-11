@@ -1,5 +1,6 @@
 #include "pat/sim/relations_systems.hpp"
 
+#include "pat/sim/relations_causes.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/succession.hpp"
 
@@ -48,14 +49,35 @@ bool adult(const World& world, CharacterId character) {
     return adulthood_date(world.characters().birth_date[character.index()]) <= world.today();
 }
 
-void add_pressure(
-    World& world, CharacterId holder, CharacterId target, OpinionReason reason, Fixed32 step, Fixed32 cap) {
-    const auto sources = world.opinion_sources(holder, target);
-    const auto source = std::ranges::find(sources, reason, &OpinionSource::reason);
-    const auto contribution = source == sources.end() ? Fixed32{} : core::abs(source->value);
-    const auto magnitude = std::min(core::abs(step), std::max(Fixed32{}, cap - contribution));
-    if (magnitude != Fixed32{}) {
-        (void)world.add_opinion(holder, target, step < Fixed32{} ? -magnitude : magnitude, reason);
+void apply_dispute_pressure(World& world,
+                            const RelationsRules& rules,
+                            const SuccessionRules& succession,
+                            CharacterId holder,
+                            const family::Dispute& dispute,
+                            WorkBudget& budget) {
+    CharacterId first;
+    for (std::size_t i = 0; i < dispute.claimants_n; ++i) {
+        const auto candidate = dispute.claimants[i].character;
+        budget.spend(1);
+        if (!succession_candidate_eligible(
+                world, succession, dispute.dynasty, dispute.predecessor, candidate)) {
+            continue;
+        }
+        if (!first.valid()) {
+            first = candidate;
+            continue;
+        }
+        const auto rival = holder == first ? candidate : holder == candidate ? first : CharacterId{};
+        if (rival.valid()) {
+            relations::apply_cause(world,
+                                   holder,
+                                   rival,
+                                   kOpinionReasonHeirRivalry,
+                                   -Fixed32::from_int(rules.causes.heir_rivalry_dispute),
+                                   Fixed32::from_int(rules.causes.heir_rivalry_dispute_cap),
+                                   relations::CauseKind::Pressure);
+        }
+        return;
     }
 }
 
@@ -66,8 +88,7 @@ CharacterId close_heir(const World& world,
                        SuccessionCache& cache,
                        WorkBudget& budget) {
     const auto head = world.dynasties().head[house.index()];
-    // Pressure between ranked dispute claimants (42b) is separate from the pre-dispute rivalry.
-    if (holder == head || !head.valid() || world.family_dispute(house) != nullptr ||
+    if (holder == head || !head.valid() ||
         !has_heir_rivalry_trait(world.characters().traits[holder.index()])) {
         return {};
     }
@@ -133,7 +154,13 @@ void apply_monthly_pressure(World& world,
             const auto& traits = world.characters().traits[target.index()];
             for (const auto& pressure : pressures) {
                 if (std::ranges::find(traits, pressure.target_trait) != traits.end()) {
-                    add_pressure(world, holder, target, reason, pressure.step, pressure.cap);
+                    relations::apply_cause(world,
+                                           holder,
+                                           target,
+                                           reason,
+                                           pressure.step,
+                                           pressure.cap,
+                                           relations::CauseKind::Pressure);
                 }
             }
         };
@@ -146,21 +173,17 @@ void apply_monthly_pressure(World& world,
         if (target != heir && !trait_pressure) {
             continue;
         }
-        const auto* row = world.feud_pair(holder, target);
-        if (row == nullptr || !row->has_truce(world.today())) {
-            if (target == heir) {
-                add_pressure(world,
-                             holder,
-                             target,
-                             kOpinionReasonHeirRivalry,
-                             -Fixed32::from_int(rules.causes.heir_rivalry_close),
-                             Fixed32::from_int(rules.causes.heir_rivalry_close_cap));
-            }
-            if (trait_pressure) {
-                apply_traits(clashes, target, kOpinionReasonTraitClash);
-            }
+        if (target == heir) {
+            relations::apply_cause(world,
+                                   holder,
+                                   target,
+                                   kOpinionReasonHeirRivalry,
+                                   -Fixed32::from_int(rules.causes.heir_rivalry_close),
+                                   Fixed32::from_int(rules.causes.heir_rivalry_close_cap),
+                                   relations::CauseKind::Pressure);
         }
         if (trait_pressure) {
+            apply_traits(clashes, target, kOpinionReasonTraitClash);
             apply_traits(kindred, target, kOpinionReasonKindred);
         }
     }
@@ -299,8 +322,15 @@ private:
             if (!world.exists(house)) {
                 continue;
             }
+            const auto* dispute = world.family_dispute(house);
+            if (dispute != nullptr) {
+                apply_dispute_pressure(world, *rules_, *succession_, holder, *dispute, context.budget);
+            }
             if (adult(world, holder)) {
-                const auto heir = close_heir(world, *succession_, holder, house, succession, context.budget);
+                const auto heir =
+                    dispute == nullptr
+                        ? close_heir(world, *succession_, holder, house, succession, context.budget)
+                        : CharacterId{};
                 apply_monthly_pressure(world, *rules_, holder, house, heir, clashes, kindred, context.budget);
             }
             for (const auto& entry : world.opinions_from(holder)) {
@@ -383,6 +413,7 @@ void install_relations_systems(Simulation& simulation,
     if (succession == nullptr) {
         succession = std::make_shared<const SuccessionRules>(SuccessionRules::defaults());
     }
+    simulation.set_relations_content(rules);
     simulation.add_system(std::make_unique<DynastyRelationsSystem>(rules, std::move(succession)));
     simulation.add_system(std::make_unique<RelationsUnitySystem>(std::move(rules)));
 }
