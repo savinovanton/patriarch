@@ -20,7 +20,7 @@ make_events_dispatch_system(std::shared_ptr<events::Dispatcher> dispatcher);
 
 /// Registers `events.dispatch` after every system already registered (it must be the last one: it reads
 /// what the others did on this tick) and baselines the dispatcher on the world of `simulation`. Call before
-/// the first tick. Returns the dispatcher.
+/// the first tick. Configure E8 succession first if events query inheritance. Returns the dispatcher.
 std::shared_ptr<events::Dispatcher> install_event_systems(Simulation& simulation,
                                                           std::shared_ptr<const events::EventSet> set,
                                                           events::Catalog catalog,

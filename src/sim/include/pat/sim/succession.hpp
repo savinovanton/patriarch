@@ -147,6 +147,13 @@ struct SuccessionResult {
                                                  CharacterId predecessor,
                                                  CharacterId candidate);
 
+/// Membership in the current law's candidate pool, including sex restrictions; does not rank or appoint.
+[[nodiscard]] bool succession_inheritance_eligible(const World& world,
+                                                   const SuccessionRules& rules,
+                                                   DynastyId dynasty,
+                                                   CharacterId predecessor,
+                                                   CharacterId candidate);
+
 /// Scores any living member, including a member currently excluded from inheriting; unknown,
 /// archived or foreign candidates return zero. The resolver uses this same calculation in bulk.
 [[nodiscard]] CouncilScore council_score(const World& world,
