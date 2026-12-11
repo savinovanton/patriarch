@@ -318,7 +318,7 @@ core ← engine ← ui ← game (читает const World, форматируе�
 | 203 | `loan_collected` | возврат займа короной | ✓ | `RepayLoan` |
 | 204 | `quota_collected` | квота, полученная короной | ✓ | settlement |
 | 205 | `interest_collected` | проценты, полученные короной | ✓ | settlement |
-| 206 | `pledge_posted` | залог мира, внесённый родом на хранение короне (пара с 207; [diplomacy-model.md](diplomacy-model.md) §11, выпущен E15-T01, в коде — E15-T03) | 0 | E15 |
+| 206 | `pledge_posted` | залог мира, внесённый родом на хранение короне (пара с 207; [diplomacy-model.md](diplomacy-model.md) §11, выпущен E15-T01, в коде с E15-T03, схема 20) | 0 | E15 |
 | 207 | `pledge_held` | залог, принятый короной | 0 | E15 |
 | 208 | `pledge_released` | выдача залога короной: возврат вносителю или передача пострадавшему (пара с 209) | 0 | E15 |
 | 209 | `pledge_paid` | залог, полученный родом | 0 | E15 |
