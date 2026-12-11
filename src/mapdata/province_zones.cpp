@@ -330,21 +330,42 @@ zone_provinces(const ZoneSet& zones, std::span<const std::uint8_t> land, const Z
     out.province_id.assign(n, 0);
     const auto zone_at = [&](std::size_t i) { return zones.zone[i]; };
 
-    // Seeds: snap to land of their own zone, then claim the pixel.
+    if (zones.seeds.size() > std::numeric_limits<std::uint16_t>::max()) {
+        return R::err(zones_error("more than 65535 provinces"));
+    }
+
+    // Reserve all original land positions first. A relocated seed cannot displace another seed
+    // already on land, even if that seed comes later in the descriptor.
     std::vector<std::size_t> seed_pixels;
     seed_pixels.reserve(zones.seeds.size());
     for (std::size_t k = 0; k < zones.seeds.size(); ++k) {
         const ZoneSeed& s = zones.seeds[k];
-        const auto fits = [&](std::size_t i) { return land[i] != 0 && zone_at(i) == s.zone; };
-        std::size_t at = static_cast<std::size_t>(s.y) * w + s.x;
-        if (!fits(at)) {
-            bool found = false;
-            for (std::uint32_t r = 1; r <= kZoneSeedSnapRadius && !found; ++r) {
+        const std::size_t at = static_cast<std::size_t>(s.y) * w + s.x;
+        if (land[at] == 0 || zone_at(at) != s.zone) {
+            seed_pixels.push_back(n);
+            continue;
+        }
+        const std::uint16_t claimed = out.province_id[at];
+        if (claimed != 0) {
+            return R::err(zones_error("seeds '" + zones.seeds[claimed - 1U].key + "' and '" + s.key +
+                                      "' fall on one pixel"));
+        }
+        out.province_id[at] = static_cast<std::uint16_t>(k + 1);
+        seed_pixels.push_back(at);
+    }
+
+    // Resolve the remaining seeds in descriptor order. Keep the existing ring search (row-major
+    // within each ring) and the original seed order for province IDs and weighted growth.
+    for (std::size_t k = 0; k < zones.seeds.size(); ++k) {
+        const ZoneSeed& s = zones.seeds[k];
+        if (seed_pixels[k] == n) {
+            std::size_t at = n;
+            for (std::uint32_t r = 1; r <= kZoneSeedSnapRadius && at == n; ++r) {
                 const auto y0 = static_cast<std::int64_t>(s.y) - r;
                 const auto y1 = static_cast<std::int64_t>(s.y) + r;
                 const auto x0 = static_cast<std::int64_t>(s.x) - r;
                 const auto x1 = static_cast<std::int64_t>(s.x) + r;
-                for (std::int64_t y = y0; y <= y1 && !found; ++y) {
+                for (std::int64_t y = y0; y <= y1 && at == n; ++y) {
                     if (y < 0 || y >= static_cast<std::int64_t>(h)) {
                         continue;
                     }
@@ -353,32 +374,24 @@ zone_provinces(const ZoneSet& zones, std::span<const std::uint8_t> land, const Z
                         if (x >= 0 && x < static_cast<std::int64_t>(w)) {
                             const std::size_t i =
                                 static_cast<std::size_t>(y) * w + static_cast<std::size_t>(x);
-                            if (fits(i)) {
+                            if (land[i] != 0 && zone_at(i) == s.zone && out.province_id[i] == 0) {
                                 at = i;
-                                found = true;
                                 break;
                             }
                         }
                     }
                 }
             }
-            if (!found) {
-                return R::err(zones_error("seed '" + s.key + "' has no land of its zone within " +
+            if (at == n) {
+                return R::err(zones_error("seed '" + s.key + "' has no free land of its zone within " +
                                           std::to_string(kZoneSeedSnapRadius) + " px"));
             }
+            out.province_id[at] = static_cast<std::uint16_t>(k + 1);
+            seed_pixels[k] = at;
             ++out.snapped;
         }
-        if (out.province_id[at] != 0) {
-            return R::err(zones_error("seeds '" + out.keys[out.province_id[at] - 1U] + "' and '" + s.key +
-                                      "' fall on one pixel"));
-        }
-        if (k + 1 > std::numeric_limits<std::uint16_t>::max()) {
-            return R::err(zones_error("more than 65535 provinces"));
-        }
-        out.province_id[at] = static_cast<std::uint16_t>(k + 1);
         out.keys.push_back(s.key);
         out.colors.push_back(jitter(zones.zones[s.zone - 1U].color_rgb, s.key));
-        seed_pixels.push_back(at);
     }
     out.seeded = zones.seeds.size();
 

@@ -209,3 +209,31 @@ TEST_CASE("Capture style: explicit winter survives preset dates and seasons") {
     // Later --season/--date flags retain their normal ordering even with --style winter.
     CHECK(game::capture_season_date(preset, summer, true) == summer);
 }
+
+TEST_CASE("Camera flight: a timed flight passes through the keys at their times with continuous speed") {
+    const std::vector<CapturePose> keys = sample_keys();
+    const CameraFlight flight(keys, {0.0f, 4.0f, 10.0f}, {100.0f, 150.0f, 250.0f});
+    REQUIRE(flight.timed());
+    CHECK(flight.duration() == doctest::Approx(10.0f));
+    check_same(flight.sample(0.0f), keys[0]);
+    check_same(flight.sample(0.4f), keys[1]);
+    check_same(flight.sample(1.0f), keys[2]);
+    // No overshoot: the focus stays between its keys and the speed has no jumps (no step above a few
+    // percent).
+    float previous = flight.sample(0.0f).focus_x;
+    float previous_step = 0.0f;
+    for (int i = 1; i <= 400; ++i) {  // the first segment: 0.5 down to 0.2
+        const float x = flight.sample(static_cast<float>(i) / 1000.0f).focus_x;
+        CHECK(x <= keys[0].focus_x + 1e-5f);
+        CHECK(x >= keys[1].focus_x - 1e-5f);
+        const float step = std::abs(x - previous);
+        CHECK(std::abs(step - previous_step) < 0.01f);
+        previous = x;
+        previous_step = step;
+    }
+    // The season is linear between the dates of the keys.
+    CHECK(flight.day_at(0.0f).value() == doctest::Approx(100.0f));
+    CHECK(flight.day_at(0.2f).value() == doctest::Approx(125.0f));
+    CHECK(flight.day_at(1.0f).value() == doctest::Approx(250.0f));
+    CHECK_FALSE(CameraFlight(keys, false).day_at(0.5f).has_value());
+}
