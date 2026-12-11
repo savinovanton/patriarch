@@ -22,6 +22,48 @@ float catmull_rom(float p0, float p1, float p2, float p3, float t) {
                    (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
 }
 
+/// PCHIP slope at key `i` of the values `v` at times `t` (Fritsch-Carlson): zero at the ends and at turning
+/// points.
+float pchip_slope(const std::vector<float>& t, const std::vector<float>& v, std::size_t i) {
+    const std::size_t n = t.size();
+    if (i == 0 || i + 1 == n) {
+        return 0.0f;
+    }
+    const float h0 = t[i] - t[i - 1];
+    const float h1 = t[i + 1] - t[i];
+    const float s0 = (v[i] - v[i - 1]) / h0;
+    const float s1 = (v[i + 1] - v[i]) / h1;
+    if (s0 * s1 <= 0.0f) {
+        return 0.0f;
+    }
+    const float w1 = 2.0f * h1 + h0;
+    const float w2 = h1 + 2.0f * h0;
+    return (w1 + w2) / (w1 / s0 + w2 / s1);
+}
+
+/// Value at time `x` of the PCHIP curve through (t, v).
+float pchip_eval(const std::vector<float>& t, const std::vector<float>& v, float x) {
+    const std::size_t n = t.size();
+    if (x <= t.front()) {
+        return v.front();
+    }
+    if (x >= t.back()) {
+        return v.back();
+    }
+    std::size_t i = 0;
+    while (i + 2 < n && x >= t[i + 1]) {
+        ++i;
+    }
+    const float h = t[i + 1] - t[i];
+    const float s = (x - t[i]) / h;
+    const float s2 = s * s;
+    const float s3 = s2 * s;
+    const float m0 = pchip_slope(t, v, i) * h;
+    const float m1 = pchip_slope(t, v, i + 1) * h;
+    return (2.0f * s3 - 3.0f * s2 + 1.0f) * v[i] + (s3 - 2.0f * s2 + s) * m0 +
+           (-2.0f * s3 + 3.0f * s2) * v[i + 1] + (s3 - s2) * m1;
+}
+
 }  // namespace
 
 std::optional<sim::Date> capture_season_date(const content::CapturePreset& preset,
@@ -47,9 +89,53 @@ std::optional<sim::Date> capture_season_date(const content::CapturePreset& prese
 CameraFlight::CameraFlight(std::vector<content::CapturePose> keys, bool loop)
     : keys_(std::move(keys)), loop_(loop && keys_.size() >= 2) {}
 
+CameraFlight::CameraFlight(std::vector<content::CapturePose> keys,
+                           std::vector<float> times,
+                           std::vector<float> days)
+    : keys_(std::move(keys)), times_(std::move(times)), days_(std::move(days)) {
+    if (keys_.size() < 2 || times_.size() != keys_.size()) {
+        times_.clear();
+    }
+    if (days_.size() != keys_.size()) {
+        days_.clear();
+    }
+}
+
+std::optional<float> CameraFlight::day_at(float u) const {
+    if (times_.empty() || days_.empty()) {
+        return std::nullopt;
+    }
+    const float x = std::clamp(u, 0.0f, 1.0f) * times_.back();
+    std::size_t i = 0;
+    while (i + 2 < times_.size() && x >= times_[i + 1]) {
+        ++i;
+    }
+    const float s = std::clamp((x - times_[i]) / (times_[i + 1] - times_[i]), 0.0f, 1.0f);
+    return days_[i] + (days_[i + 1] - days_[i]) * s;
+}
+
 content::CapturePose CameraFlight::sample(float u) const {
     if (keys_.empty()) {
         return {};
+    }
+    if (!times_.empty()) {
+        const float x = std::clamp(u, 0.0f, 1.0f) * times_.back();
+        const auto channel = [&](auto get) {
+            std::vector<float> v;
+            v.reserve(keys_.size());
+            for (const content::CapturePose& k : keys_) {
+                v.push_back(get(k));
+            }
+            return pchip_eval(times_, v, x);
+        };
+        content::CapturePose out;
+        out.focus_x = channel([](const content::CapturePose& k) { return k.focus_x; });
+        out.focus_y = channel([](const content::CapturePose& k) { return k.focus_y; });
+        out.yaw_deg = channel([](const content::CapturePose& k) { return k.yaw_deg; });
+        out.tilt_deg = channel([](const content::CapturePose& k) { return k.tilt_deg; });
+        out.distance = std::exp(
+            channel([](const content::CapturePose& k) { return std::log(std::max(k.distance, 1.0e-4f)); }));
+        return out;
     }
     if (keys_.size() == 1) {
         return keys_.front();

@@ -374,10 +374,21 @@ TEST_CASE("economy world: ledger codes are stable, ascending and mapped to dense
     CHECK(static_cast<int>(LedgerCode::DowryOut) == 111);
     CHECK(static_cast<int>(LedgerCode::MarriageEnvoy) == 112);
     CHECK(static_cast<int>(LedgerCode::InterestCollected) == 205);
+    CHECK(static_cast<int>(LedgerCode::PledgePosted) == 206);  // E15-T03 (schema 20)
+    CHECK(static_cast<int>(LedgerCode::PledgeHeld) == 207);
+    CHECK(static_cast<int>(LedgerCode::PledgeReleased) == 208);
+    CHECK(static_cast<int>(LedgerCode::PledgePaid) == 209);
     CHECK(static_cast<int>(LedgerCode::Adjustment) == 300);
     CHECK(is_ledger_pair(LedgerCode::LoanIssued, LedgerCode::LoanTaken));
     CHECK_FALSE(is_ledger_pair(LedgerCode::LoanTaken, LedgerCode::LoanIssued));
     CHECK(is_ledger_pair(LedgerCode::DowryOut, LedgerCode::DowryIn));
+    CHECK(is_ledger_pair(LedgerCode::PledgePosted, LedgerCode::PledgeHeld));
+    CHECK(is_ledger_pair(LedgerCode::PledgeReleased, LedgerCode::PledgePaid));
+    CHECK_FALSE(is_ledger_pair(LedgerCode::PledgePosted, LedgerCode::PledgePaid));
+    // A gift and a favour of the diplomacy are two single postings (diplomacy-model.md D11, F1): no pair.
+    CHECK_FALSE(is_ledger_pair(LedgerCode::GiftsBribes, LedgerCode::GrantsIn));
+    CHECK_FALSE(is_transfer_code(LedgerCode::GiftsBribes));
+    CHECK_FALSE(is_transfer_code(LedgerCode::GrantsIn));
     CHECK_FALSE(is_ledger_pair(LedgerCode::DowryIn, LedgerCode::DowryOut));
     CHECK(is_transfer_code(LedgerCode::DowryOut));
     CHECK(is_transfer_code(LedgerCode::DowryIn));
@@ -436,8 +447,10 @@ TEST_CASE("economy world: bad postings change nothing") {
     // The codes of a transfer pair are posted by transfer() only: alone they would unbalance the pair.
     CHECK(world.post_money(AccountRef::crown(), LedgerCode::LoanIssued, 100) == 0);
     CHECK(world.post_money(AccountRef::of(DynastyId(0)), LedgerCode::InterestCollected, -100) == 0);
+    CHECK(world.post_money(AccountRef::of(DynastyId(0)), LedgerCode::PledgePosted, -100) == 0);
+    CHECK(world.post_money(AccountRef::crown(), LedgerCode::PledgeHeld, 100) == 0);
 #if PAT_ASSERTS_ENABLED
-    CHECK(g_assert_calls == 6);
+    CHECK(g_assert_calls == 8);
 #endif
     CHECK(world.economy() == before);
 
@@ -621,8 +634,9 @@ TEST_CASE("economy world: transfers reject wrong pairs, bad amounts and unknown 
     CHECK(world.transfer(crown, d0, LedgerCode::LoanTaken, LedgerCode::LoanIssued, 10) == 0);  // reversed
     CHECK(world.transfer(crown, d0, LedgerCode::TaxPeasants, LedgerCode::Adjustment, 10) == 0);
     CHECK(world.transfer(crown, d0, LedgerCode::LoanIssued, LedgerCode::LoanCollected, 10) == 0);  // mixed
+    CHECK(world.transfer(d0, crown, LedgerCode::PledgePosted, LedgerCode::PledgePaid, 10) == 0);   // mixed
 #if PAT_ASSERTS_ENABLED
-    CHECK(g_assert_calls == 3);
+    CHECK(g_assert_calls == 4);
 #endif
     CHECK(world.transfer(crown, d0, LedgerCode::LoanIssued, LedgerCode::LoanTaken, 0) == 0);
     CHECK(world.transfer(crown, d0, LedgerCode::LoanIssued, LedgerCode::LoanTaken, -10) == 0);

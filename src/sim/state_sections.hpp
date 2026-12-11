@@ -15,12 +15,14 @@
 // (sections 1..7), world_family_io.cpp (sections 16..23), world_economy_io.cpp (sections 32..40),
 // world_events_io.cpp (sections 48..57), world_court_io.cpp (sections 10 and 64..71), world_feud_io.cpp
 // (section 8), world_crisis_io.cpp (sections 72..78), world_game_io.cpp (sections 84..87) and
-// world_army_io.cpp (sections 96..102) and world_ai_io.cpp (sections 104..109).
+// world_army_io.cpp (sections 96..102), world_ai_io.cpp (sections 104..109) and world_diplomacy_io.cpp
+// (sections 112..118).
 //
 // Ids are stable forever and are only ever added. Blocks: 1..15 E7 (8: feuds, E7-T26; 10: influence,
 // E10-T03), 16..31 E8 (E8 uses 16..23), 32..47 E9, 48..63 E11 (event tables, 48..57 used by E11-T03), 64..71
 // E10 (court), 72..83 E12 (throne crisis; 72..78 used by E12-T03), 84..91 E30 (the game; 84..87 used by
-// E30-T03), 96..103 E16 (armies; 96..102 used by E16-T03), 104..111 E17 (the AI; 104..109 used by E17-T03).
+// E30-T03), 96..103 E16 (armies; 96..102 used by E16-T03), 104..111 E17 (the AI; 104..109 used by E17-T03),
+// 112..119 E15 (diplomacy; 112..118 used by E15-T03).
 
 namespace pat::sim::detail {
 
@@ -114,6 +116,15 @@ inline constexpr std::uint16_t kSectionAiGoals = 106;
 inline constexpr std::uint16_t kSectionAiFrames = 107;
 inline constexpr std::uint16_t kSectionAiCooldowns = 108;
 inline constexpr std::uint16_t kSectionAiLog = 109;  ///< the rings of the decision log, one group per agent
+
+// ---- E15-T03: the diplomacy (schema >= 20). Default (empty) sections are omitted; 119 is reserved. ----
+inline constexpr std::uint16_t kSectionDiplMeta = 112;
+inline constexpr std::uint16_t kSectionDiplRelations = 113;
+inline constexpr std::uint16_t kSectionDiplMods = 114;
+inline constexpr std::uint16_t kSectionDiplTreaties = 115;
+inline constexpr std::uint16_t kSectionDiplOffers = 116;
+inline constexpr std::uint16_t kSectionDiplFavors = 117;
+inline constexpr std::uint16_t kSectionDiplLog = 118;  ///< the ring of the journal
 
 /// A part of the hash that has content is never 0 (0 means "absent" and stays out of `total`).
 [[nodiscard]] constexpr std::uint64_t nonzero(std::uint64_t hash) noexcept {
