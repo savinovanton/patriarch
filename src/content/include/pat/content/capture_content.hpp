@@ -66,6 +66,17 @@ struct CaptureFlythrough {
     std::vector<std::string> poses;  ///< Preset ids, at least two.
     float seconds = 10.0f;
     bool loop = false;
+    /// Arrival time of every pose in seconds (same count as `poses`, strictly increasing, from 0): the flight
+    /// is then timed (C1 monotone cubic through the poses at those times, constant speed between them; the
+    /// clip length is the last time and `--seconds` rescales it). Empty: uniform spacing and soft ends as
+    /// before.
+    std::vector<float> times;
+    /// The date of every pose (presets with a `date`) is interpolated over the flight, so the season changes
+    /// continuously (timed flights only).
+    bool blend_dates = false;
+    /// Seconds of the window that smooths the ground height under the camera target; 0 = raw height per
+    /// frame.
+    float ground_smooth = 0.0f;
 };
 
 /// A teaser scene (docs/dev/capture-howto.md section 7): real game windows over the map, moved by a script

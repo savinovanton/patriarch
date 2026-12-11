@@ -195,8 +195,8 @@ struct Options {
     std::string shot_preset;       // --shot-preset NAME: one preset of data/capture, saved to --shot FILE or the capture directory
     std::string capture_set;       // --capture-set NAMES|all: a batch of presets in one run (one PNG each)
     std::string flythrough;        // --flythrough NAME|A,B,C: a camera flight, a PNG sequence
-    std::string ui_scene;          // --ui-scene NAME|a,b,c|all: teaser scenes, real windows over the map (capture-howto section 7)
-    int shutter = 2;               // --shutter N: draws blended into one frame of a scene (temporal supersampling)
+    std::string ui_scene;          // --ui-scene NAME|a,b,c|all: teaser scenes, real windows over the map (capture-howto section 8)
+    int ui_samples = 2;  // --ui-samples N: draws blended into one frame of a scene (temporal supersampling)
     std::string lang;              // --lang CODE: the language of the interface (en reads apps/spike/teaser-data, no fallback to ru)
     bool list_presets = false;     // --list-presets: print the presets and flights, exit
     int capture_fps = 60;          // --fps N: frame rate of a flight (frames are stepped by 1/N s, not by the real clock)
@@ -204,6 +204,9 @@ struct Options {
     std::filesystem::path capture_dir = "capture";  // --capture-dir DIR: where the files go
     int warmup_frames = 12;        // --warmup N: frames drawn before a shot is saved (streaming, shaders)
     int settle_frames = 1;         // --settle N: extra draws before every saved frame of a flight
+    int subframes = 1;             // --subframes N: motion blur by temporal supersampling (N draws averaged per frame)
+    float shutter = 0.5f;          // --shutter X: the shutter is open for X of a frame interval (0.5 = 180 degrees)
+    std::filesystem::path capture_log;  // --capture-log FILE: CSV with the camera of every frame of a flight
     int select_id = 0;             // --select ID: start with this province selected (for --shot)
     float view_fx = 0.5f, view_fy = 0.5f, view_dist = -1.0f, view_yaw = 0.0f;  // --view start camera
     float view_tilt_deg = 0.0f;    // --tilt DEG: tilt bias of the start camera (negative = towards the horizon; for sky shots)
@@ -437,8 +440,8 @@ bool parse_options(int argc, char** argv, Options& out) {
                 std::fprintf(stderr, "--lang must be ru or en\n");
                 return false;
             }
-        } else if (arg == "--shutter" && i + 1 < argc) {
-            out.shutter = std::clamp(std::atoi(argv[++i]), 1, 16);
+        } else if (arg == "--ui-samples" && i + 1 < argc) {
+            out.ui_samples = std::clamp(std::atoi(argv[++i]), 1, 16);
         } else if (arg == "--list-presets") {
             out.list_presets = true;
         } else if (arg == "--fps" && i + 1 < argc) {
@@ -451,6 +454,12 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.warmup_frames = std::clamp(std::atoi(argv[++i]), 0, 600);
         } else if (arg == "--settle" && i + 1 < argc) {
             out.settle_frames = std::clamp(std::atoi(argv[++i]), 0, 60);
+        } else if (arg == "--subframes" && i + 1 < argc) {
+            out.subframes = std::clamp(std::atoi(argv[++i]), 1, 16);
+        } else if (arg == "--shutter" && i + 1 < argc) {
+            out.shutter = std::clamp(static_cast<float>(std::atof(argv[++i])), 0.0f, 1.0f);
+        } else if (arg == "--capture-log" && i + 1 < argc) {
+            out.capture_log = std::filesystem::u8path(argv[++i]);
         } else if (arg == "--tilt" && i + 1 < argc) {
             out.view_tilt_deg = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--view" && i + 1 < argc) {
@@ -494,8 +503,8 @@ bool parse_options(int argc, char** argv, Options& out) {
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
-                         "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C | --ui-scene NAMES|all [--shutter N]]\n"
-                         "                       [--fps N] [--seconds N] [--capture-dir DIR] [--warmup N] [--settle N]\n");
+                         "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C | --ui-scene NAMES|all [--ui-samples N]]\n"
+                         "                       [--fps N] [--seconds N] [--capture-dir DIR] [--warmup N] [--settle N] [--subframes N] [--shutter X] [--capture-log FILE]\n");
             return false;
         }
     }
@@ -574,7 +583,10 @@ struct CaptureTask {
     pat::game::CameraFlight path;                       // one key for a still frame
     pat::game::FrameSchedule schedule;                  // one frame for a still frame
     bool flight = false;
-    const pat::content::CaptureUiScene* scene = nullptr;  // a teaser scene: the script of the windows (a flight of its own)
+    float ground_smooth_s =
+        0.0f;  // seconds of the window that smooths the ground height under the target (0 = raw)
+    const pat::content::CaptureUiScene* scene =
+        nullptr;      // a teaser scene: the script of the windows (a flight of its own)
     int samples = 1;  // draws blended into one saved frame (temporal supersampling of a scene)
     std::filesystem::path out;  // the PNG file of a still frame, the directory of the PNG sequence of a flight
 };
@@ -691,7 +703,7 @@ std::string build_capture_tasks(const Options& opt, const pat::content::CaptureS
                 opt.capture_fps, opt.capture_seconds > 0.0f ? opt.capture_seconds : scene->seconds);
             task.flight = true;
             task.scene = scene;
-            task.samples = opt.shutter;
+            task.samples = opt.ui_samples;
             tasks.push_back(std::move(task));
         }
     } else if (!opt.flythrough.empty()) {
@@ -709,22 +721,47 @@ std::string build_capture_tasks(const Options& opt, const pat::content::CaptureS
             }
         }
         std::vector<pat::content::CapturePose> keys;
+        std::vector<float> days;
         for (const std::string& name : poses) {
             const auto* preset = set.find_preset(name);
             if (preset == nullptr) {
                 return unknown(name);
             }
             keys.push_back(preset->pose);
+            if (preset->date) {
+                days.push_back(static_cast<float>(
+                    pat::sim::Date::from_ymd(preset->date->year, preset->date->month, preset->date->day).days()));
+            }
         }
+        const auto* named = set.find_flythrough(opt.flythrough);
         CaptureTask task;
         task.name = set.find_flythrough(opt.flythrough) != nullptr ? opt.flythrough : "flight";
         task.look = set.find_preset(poses.front());
-        task.path = pat::game::CameraFlight(std::move(keys), loop);
+        if (named != nullptr && !named->times.empty()) {
+            task.path = pat::game::CameraFlight(std::move(keys), named->times,
+                                                named->blend_dates ? std::move(days) : std::vector<float>{});
+        } else {
+            task.path = pat::game::CameraFlight(std::move(keys), loop);
+        }
+        task.ground_smooth_s = named != nullptr ? named->ground_smooth : 0.0f;
         task.schedule = pat::game::FrameSchedule::make(opt.capture_fps, opt.capture_seconds > 0.0f ? opt.capture_seconds : seconds, loop);
         task.flight = true;
         tasks.push_back(std::move(task));
     }
     return {};
+}
+
+/// Path parameter in [0, 1] of the frame position `frame` (fractional for a sub-frame) of a task. Timed flights run
+/// at their own pace (the ease is in the curve); the others keep the soft start and stop of the schedule.
+float capture_u(const CaptureTask& task, float frame) {
+    const auto& schedule = task.schedule;
+    const float span = static_cast<float>(std::max(schedule.frames - 1, 1));
+    const float t = std::clamp(frame / span, 0.0f, 1.0f);
+    if (task.path.timed() || schedule.loop) {
+        return t;
+    }
+    const float smooth = t * t * (3.0f - 2.0f * t);
+    return t + (smooth - t) * 0.6f;
 }
 
 std::int64_t now_ns() {
@@ -1919,6 +1956,10 @@ int main(int argc, char** argv) {
     bool capture_task_started = false;
     int capture_saved = 0;
     int capture_failed = 0;
+    int capture_sub = 0;                // sub-frame of the current frame (--subframes)
+    std::vector<float> capture_ground;  // smoothed ground height under the target, per frame of a flight
+    std::FILE* capture_log_file = nullptr;
+    float capture_day_frac = 0.0f;  // fraction of a day between the season date and the next day
     // Temporal supersampling of a teaser frame: the samples of one frame are summed here, then averaged.
     std::vector<std::uint32_t> capture_accum;
     const auto add_capture_sample = [&capture_accum](const std::vector<std::uint8_t>& rgba, bool first) {
@@ -2334,6 +2375,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         // Capture mode: the task of this draw, its look at the first frame and the pose of its frame.
         const CaptureTask* capture_task = nullptr;
         float capture_time_s = 0.0f;
+        float capture_u_frames = 0.0f;  // timeline position of this draw, in frames
         bool capture_save = false;
         int capture_samples = 1;           // draws blended into the saved frame
         bool capture_sample_draw = false;  // this draw is one of several samples of the frame
@@ -2349,38 +2391,117 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     capture_task_started = true;
                     capture_frame = 0;
                     capture_pass = 0;
+                    capture_sub = 0;
                     PAT_LOG_INFO("spike", "capture {}: {} ({} frame(s))", capture_index + 1, capture_task->name,
                                  capture_task->schedule.frames);
                     if (capture_task->scene != nullptr) {
                         if (!teaser) {
-                            PAT_LOG_ERROR("spike", "ui scene '{}' needs the interface (--scenario m1, no --no-ui)",
+                            PAT_LOG_ERROR("spike",
+                                          "ui scene '{}' needs the interface (--scenario m1, no --no-ui)",
                                           capture_task->name);
                             return 1;
                         }
                         const auto missing = teaser->begin(capture_task->scene->script);
                         if (!missing.empty()) {
-                            PAT_LOG_ERROR("spike", "ui scene '{}': the game has no window '{}'", capture_task->name,
+                            PAT_LOG_ERROR("spike",
+                                          "ui scene '{}': the game has no window '{}'",
+                                          capture_task->name,
                                           missing.front());
                             return 1;
                         }
                     }
+                    capture_ground.clear();
+                    if (capture_task->flight && capture_task->ground_smooth_s > 0.0f) {
+                        // Ground height under the target, smoothed along the flight with a zero-phase box
+                        // filter (three passes, about a gaussian), so the camera altitude does not follow
+                        // every bump.
+                        const auto& sched = capture_task->schedule;
+                        std::vector<float> raw(static_cast<std::size_t>(sched.frames));
+                        for (std::int32_t i = 0; i < sched.frames; ++i) {
+                            const auto pose =
+                                capture_task->path.sample(capture_u(*capture_task, static_cast<float>(i)));
+                            raw[static_cast<std::size_t>(i)] = picker.height_at(
+                                geometry.width * pose.focus_x, geometry.height * pose.focus_y);
+                        }
+                        const int half = std::max(1,
+                                                  static_cast<int>(capture_task->ground_smooth_s *
+                                                                   static_cast<float>(sched.fps) / 3.0f));
+                        const int last = static_cast<int>(raw.size()) - 1;
+                        for (int pass = 0; pass < 3; ++pass) {
+                            std::vector<float> next(raw.size());
+                            for (int i = 0; i <= last; ++i) {
+                                double sum = 0.0;
+                                for (int k = -half; k <= half; ++k) {
+                                    sum += raw[static_cast<std::size_t>(std::clamp(i + k, 0, last))];
+                                }
+                                next[static_cast<std::size_t>(i)] = static_cast<float>(sum / (2 * half + 1));
+                            }
+                            raw = std::move(next);
+                        }
+                        capture_ground = std::move(raw);
+                    }
+                    if (!opt.capture_log.empty() && capture_task->flight && capture_task->scene == nullptr &&
+                        capture_log_file == nullptr) {
+                        capture_log_file = std::fopen(pat::core::path_to_utf8(opt.capture_log).c_str(), "w");
+                        if (capture_log_file != nullptr) {
+                            std::fprintf(capture_log_file,
+                                         "shot,frame,eye_x,eye_y,eye_z,focus_x,focus_y,focus_z,focus_raw_z,"
+                                         "eye_ground_z,"
+                                         "distance,pitch,fov,day\n");
+                        }
+                    }
+                    capture_day_frac = 0.0f;
                 }
-                // The instant of this draw: the frame itself, or (a supersampled scene) the middle of the part of
-                // the frame this sample stands for. Settling draws wait at the instant of the first sample, so the
-                // time of a scene never steps back (a press that flickered would give a second click).
-                const int settle_draws = capture_frame == 0 ? opt.warmup_frames : opt.settle_frames;
-                const int samples = std::max(capture_task->samples, 1);
-                const int sample = capture_pass - settle_draws;  // < 0 while settling
-                capture_samples = samples;
-                capture_sample_draw = sample >= 0 && samples > 1;
-                capture_first_sample = sample == 0;
-                const double position = std::max(
-                    0.0, static_cast<double>(capture_frame) + (std::max(sample, 0) + 0.5) / samples - 0.5);
-                pat::game::apply_pose(camera, capture_task->path.sample(capture_task->schedule.path_u_at(position)), geometry);
-                capture_scene_s = position / static_cast<double>(capture_task->schedule.fps);
-                capture_time_s =
-                    samples > 1 ? static_cast<float>(capture_scene_s) : capture_task->schedule.time_s(capture_frame);
-                capture_save = capture_pass + 1 >= settle_draws + samples;
+                if (capture_task->scene != nullptr) {
+                    // The instant of this draw: the frame itself, or (a supersampled scene) the middle of the
+                    // part of the frame this sample stands for. Settling draws wait at the instant of the
+                    // first sample, so the time of a scene never steps back (a press that flickered would
+                    // give a second click).
+                    const int settle_draws = capture_frame == 0 ? opt.warmup_frames : opt.settle_frames;
+                    const int samples = std::max(capture_task->samples, 1);
+                    const int sample = capture_pass - settle_draws;  // < 0 while settling
+                    capture_samples = samples;
+                    capture_sample_draw = sample >= 0 && samples > 1;
+                    capture_first_sample = sample == 0;
+                    const double position = std::max(0.0,
+                                                     static_cast<double>(capture_frame) +
+                                                         (std::max(sample, 0) + 0.5) / samples - 0.5);
+                    pat::game::apply_pose(
+                        camera,
+                        capture_task->path.sample(capture_task->schedule.path_u_at(position)),
+                        geometry);
+                    capture_scene_s = position / static_cast<double>(capture_task->schedule.fps);
+                    capture_time_s = samples > 1 ? static_cast<float>(capture_scene_s)
+                                                 : capture_task->schedule.time_s(capture_frame);
+                    capture_save = capture_pass + 1 >= settle_draws + samples;
+                } else {
+                    // Position of this draw on the timeline, in frames: the shutter is centred on the frame
+                    // time.
+                    const float shutter_offset =
+                        opt.subframes > 1
+                            ? ((static_cast<float>(capture_sub) + 0.5f) / static_cast<float>(opt.subframes) -
+                               0.5f) *
+                                  opt.shutter
+                            : 0.0f;
+                    const float timeline = static_cast<float>(capture_frame) + shutter_offset;
+                    capture_u_frames = timeline;
+                    const float path_u = capture_u(*capture_task, timeline);
+                    pat::game::apply_pose(camera, capture_task->path.sample(path_u), geometry);
+                    if (const auto day = capture_task->path.day_at(path_u)) {
+                        const float whole_day = std::floor(*day);
+                        opt.date_set = true;
+                        opt.date_override = pat::sim::Date::from_days(static_cast<std::int32_t>(whole_day));
+                        capture_day_frac = *day - whole_day;
+                    }
+                    capture_time_s =
+                        std::max(static_cast<float>(static_cast<double>(timeline) /
+                                                    static_cast<double>(capture_task->schedule.fps)),
+                                 0.0f);
+                    const int draws =
+                        (capture_sub > 0 ? 0 : (capture_frame == 0 ? opt.warmup_frames : opt.settle_frames)) +
+                        1;
+                    capture_save = capture_pass + 1 >= draws;
+                }
             }
         }
 
@@ -2507,6 +2628,14 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             camera.update(frame_dt);
         }
         camera.set_focus_height(picker.height_at(camera.focus().x, camera.focus().y));
+        if (capture_task != nullptr && !capture_ground.empty()) {
+            // Smoothed ground (see above), interpolated between the frames for a sub-frame.
+            const float f = std::clamp(capture_u_frames, 0.0f, static_cast<float>(capture_ground.size() - 1));
+            const auto i0 = static_cast<std::size_t>(f);
+            const std::size_t i1 = std::min(i0 + 1, capture_ground.size() - 1);
+            camera.set_focus_height(capture_ground[i0] +
+                                    (capture_ground[i1] - capture_ground[i0]) * (f - static_cast<float>(i0)));
+        }
 
         if (overlays) {
             // Overlays follow the camera and the date: the view rectangle and the scale of the minimap, the season,
@@ -2629,7 +2758,13 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         // The season of the date (E5-A4): winter share and autumn tint feed the style of the map.
         pat::engine::MapStyle map_style = opt.style;
         if (opt.season_follows_date) {
-            const pat::game::SeasonLook look = pat::game::season_look(season_date);
+            pat::game::SeasonLook look = pat::game::season_look(season_date);
+            if (capturing && capture_day_frac > 0.0f) {
+                // A flight that changes the season: blend the looks of two consecutive days (no daily steps).
+                const pat::game::SeasonLook next = pat::game::season_look(season_date + 1);
+                look.winter += (next.winter - look.winter) * capture_day_frac;
+                look.autumn += (next.autumn - look.autumn) * capture_day_frac;
+            }
             map_style.winter = look.winter;
             map_style.autumn = look.autumn;
         }
@@ -2742,15 +2877,56 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (capture_sample_draw && !capture_save) {
                     add_capture_sample(renderer->capture(), capture_first_sample);
                 }
+                bool capture_write = capture_save;
+                std::vector<std::uint8_t> rgba;
                 if (capture_save) {
-                    std::vector<std::uint8_t> rgba = renderer->capture();
-                    if (capture_samples > 1) {
+                    if (capture_task->scene == nullptr && capture_task->flight &&
+                        capture_log_file != nullptr && capture_sub == 0) {
+                        const pat::engine::Vec3 eye = camera.eye();
+                        const pat::engine::Vec3 fc = camera.focus();
+                        std::fprintf(capture_log_file,
+                                     "%s,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.5f,%.5f,%.3f\n",
+                                     capture_task->name.c_str(),
+                                     capture_frame + 1,
+                                     eye.x,
+                                     eye.y,
+                                     eye.z,
+                                     fc.x,
+                                     fc.y,
+                                     fc.z,
+                                     picker.height_at(fc.x, fc.y),
+                                     picker.height_at(eye.x, eye.y),
+                                     camera.distance(),
+                                     camera.pitch(),
+                                     camera.fov_y(),
+                                     static_cast<double>(opt.date_override.days()) +
+                                         static_cast<double>(capture_day_frac));
+                    }
+                    rgba = renderer->capture();
+                    if (capture_task->scene != nullptr && capture_samples > 1) {
                         add_capture_sample(rgba, capture_first_sample);
                         const auto count = static_cast<std::uint32_t>(capture_samples);
                         for (std::size_t i = 0; i < rgba.size(); ++i) {
                             rgba[i] = static_cast<std::uint8_t>((capture_accum[i] + count / 2) / count);
                         }
+                    } else if (capture_task->scene == nullptr && opt.subframes > 1 && capture_task->flight) {
+                        // Motion blur: sum the sub-frames of this frame; the last one writes the averaged
+                        // PNG.
+                        add_capture_sample(rgba, capture_sub == 0);
+                        if (capture_sub + 1 < opt.subframes) {
+                            ++capture_sub;
+                            capture_pass = 0;
+                            capture_write = false;
+                        } else {
+                            const auto n = static_cast<std::uint32_t>(opt.subframes);
+                            for (std::size_t i = 0; i < rgba.size(); ++i) {
+                                rgba[i] = static_cast<std::uint8_t>((capture_accum[i] + n / 2) / n);
+                            }
+                            capture_sub = 0;
+                        }
                     }
+                }
+                if (capture_write) {
                     const PixelSize size = renderer->size();
                     std::filesystem::path file = capture_task->out;
                     if (capture_task->flight) {
@@ -2774,7 +2950,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                             teaser->finish();
                         }
                     }
-                } else {
+                } else if (!capture_save) {
                     ++capture_pass;
                 }
             }
@@ -2949,6 +3125,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
     }
     if (capturing) {
+        if (capture_log_file != nullptr) {
+            std::fclose(capture_log_file);
+        }
         PAT_LOG_INFO("spike", "capture: {} file(s) saved, {} failed", capture_saved, capture_failed);
         const bool done = capture_index >= capture_tasks.size();
         return capture_failed == 0 && done ? 0 : 1;

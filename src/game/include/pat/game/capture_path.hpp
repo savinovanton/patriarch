@@ -31,6 +31,18 @@ class CameraFlight {
 public:
     CameraFlight() = default;
     CameraFlight(std::vector<content::CapturePose> keys, bool loop);
+    /// A timed flight: `times` are the arrival seconds of the keys (as many as keys, strictly increasing).
+    /// Every channel runs on a monotone cubic Hermite curve (PCHIP: C1, no overshoot, zero speed at the two
+    /// ends) over those times, so the speed is continuous at the keys. `days` (optional, one per key) are
+    /// the calendar days of the keys: the season is interpolated linearly between them.
+    CameraFlight(std::vector<content::CapturePose> keys,
+                 std::vector<float> times,
+                 std::vector<float> days = {});
+
+    [[nodiscard]] bool timed() const noexcept { return !times_.empty(); }
+    [[nodiscard]] float duration() const noexcept { return times_.empty() ? 0.0f : times_.back(); }
+    /// Calendar day (Date::days()) at the path parameter `u` in [0, 1] of a timed flight with dates.
+    [[nodiscard]] std::optional<float> day_at(float u) const;
 
     [[nodiscard]] std::size_t key_count() const noexcept { return keys_.size(); }
     [[nodiscard]] bool loop() const noexcept { return loop_; }
@@ -41,6 +53,8 @@ public:
 
 private:
     std::vector<content::CapturePose> keys_;
+    std::vector<float> times_;
+    std::vector<float> days_;
     bool loop_ = false;
 };
 
