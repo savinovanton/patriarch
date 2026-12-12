@@ -21,8 +21,8 @@
 // densities of the vegetation layer (A7), whether a tree stands there and of which kind - so the forest is
 // the same in every frame and on every machine, without any per-tree state. Trees are drawn with procedural
 // models (build_tree_meshes: spruce, pine, birch; a full model near the camera and a simpler one further
-// away) and shrink away at the distance where they would be a few pixels high; beyond it the terrain shader
-// paints the forest as a colour ("cap"), so there is no seam.
+// away) and shrink away at the distance where they would be a few pixels high; the terrain shader blends
+// to the distant crowns over the same range.
 
 namespace pat::engine {
 
@@ -52,6 +52,10 @@ struct TreeMeshes {
 
 /// The low-poly models of all kinds and levels in one vertex and one index buffer.
 [[nodiscard]] TreeMeshes build_tree_meshes();
+
+inline constexpr int kCanopyTextureSize = 128;
+/// Seamlessly tiling crown relief for the distant forest: RGBA8 signed slopes in RG, crown height in B.
+[[nodiscard]] std::vector<std::uint32_t> build_canopy_texture();
 
 /// Size of TreeInstance in terrain.hlsl (written by the compute pass, read by the tree vertex shader).
 inline constexpr std::size_t kTreeInstanceBytes = 32;

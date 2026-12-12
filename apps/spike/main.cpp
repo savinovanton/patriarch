@@ -347,6 +347,8 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.style.borders = std::string_view(argv[++i]) != "off";
         } else if (arg == "--painterly" && i + 1 < argc) {
             out.style.painterly = parse_style_strength(argv[++i]);
+        } else if (arg == "--vessels" && i + 1 < argc) {
+            out.style.vessels = parse_style_strength(argv[++i]);
         } else if (arg == "--roads" && i + 1 < argc) {
             out.style.roads = parse_style_strength(argv[++i]);
         } else if (arg == "--rivers" && i + 1 < argc) {
@@ -357,12 +359,16 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.style.farmland = parse_style_strength(argv[++i]);
         } else if (arg == "--forest" && i + 1 < argc) {
             out.style.forest = parse_style_strength(argv[++i]);
+        } else if (arg == "--far-forest" && i + 1 < argc) {
+            out.style.far_forest = parse_style_strength(argv[++i]);
         } else if (arg == "--settlements" && i + 1 < argc) {
             out.style.settlements = parse_style_strength(argv[++i]);
         } else if (arg == "--smoke" && i + 1 < argc) {
             out.style.smoke = parse_style_strength(argv[++i]);
         } else if (arg == "--mist" && i + 1 < argc) {
             out.style.mist = parse_style_strength(argv[++i]);
+        } else if (arg == "--precipitation" && i + 1 < argc) {
+            out.style.precipitation = parse_style_strength(argv[++i]);
         } else if (arg == "--capital" && i + 1 < argc) {
             out.capital = argv[++i];
         } else if (arg == "--forest-range" && i + 1 < argc) {
@@ -507,8 +513,9 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
+                         "                       [--vessels on|off|X]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C | --ui-scene NAMES|all [--ui-samples N]]\n"
                          "                       [--fps N] [--seconds N] [--capture-dir DIR] [--warmup N] [--settle N] [--subframes N] [--shutter X] [--capture-log FILE]\n");
@@ -2862,6 +2869,12 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             pat::engine::apply_shadow_level(shadow_level, light);
             frame.light = light;
             frame.style = map_style;
+            const pat::ui::Season season = pat::game::season_of(season_date);
+            using pat::engine::PrecipitationKind;
+            frame.precipitation_kind = season == pat::ui::Season::Winter ? PrecipitationKind::Snow
+                                       : season == pat::ui::Season::Summer ? PrecipitationKind::Drizzle
+                                                                          : PrecipitationKind::Rain;
+            frame.weather_day = season_date.days();
             frame.time_s = capturing ? capture_time_s : (static_cast<float>(logic_steps) + step.alpha) / 60.0f;
             renderer->push_marker("map");
             view->draw(frame);
