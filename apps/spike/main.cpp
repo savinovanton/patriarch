@@ -156,7 +156,7 @@ struct Options {
     int lighting_mode = 0;                  // 0 = by style (golden with the winter look), 1 = default, 2 = golden hour
     bool sun_set = false, shadows_set = false, haze_set = false;  // explicit flags win over the golden-hour preset
     std::string capital;  // --capital KEY: province key of the capital (settlement rank, E5-A11)
-    pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style off|winter|auto  --grade X  --vignette X  --borders on|off  --painterly on|off|X  --wind DEG  --farmland on|off|X  --rivers on|off|X  --forest on|off|X  --forest-range X  --settlements on|off|X
+    pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style and per-layer overrides
     bool capture_style_winter = false;  // explicit --style winter keeps its date over capture presets
     bool season_follows_date = true;  // palette and grading follow the date (E5-A4); off with --style off
     bool date_set = false;            // --date YYYY-MM-DD / --season NAME: a fixed date instead of the simulation's
@@ -212,6 +212,11 @@ struct Options {
     std::uint32_t gen_height = 4096;
     std::uint32_t provinces = 400;
 };
+
+float parse_style_strength(const char* text) {
+    const std::string_view value = text;
+    return value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(text));
+}
 
 bool parse_options(int argc, char** argv, Options& out) {
     for (int i = 1; i < argc; ++i) {
@@ -331,43 +336,35 @@ bool parse_options(int argc, char** argv, Options& out) {
         } else if (arg == "--borders" && i + 1 < argc) {
             out.style.borders = std::string_view(argv[++i]) != "off";
         } else if (arg == "--painterly" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.painterly = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.painterly = parse_style_strength(argv[++i]);
         } else if (arg == "--roads" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.roads = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.roads = parse_style_strength(argv[++i]);
         } else if (arg == "--rivers" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.rivers = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.rivers = parse_style_strength(argv[++i]);
         } else if (arg == "--outskirts" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.outskirts = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.outskirts = parse_style_strength(argv[++i]);
         } else if (arg == "--farmland" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.farmland = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.farmland = parse_style_strength(argv[++i]);
         } else if (arg == "--forest" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.forest = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.forest = parse_style_strength(argv[++i]);
         } else if (arg == "--settlements" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.settlements =
-                value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.settlements = parse_style_strength(argv[++i]);
         } else if (arg == "--smoke" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.smoke = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.smoke = parse_style_strength(argv[++i]);
         } else if (arg == "--mist" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.mist = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.mist = parse_style_strength(argv[++i]);
         } else if (arg == "--precipitation" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.precipitation =
-                value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.precipitation = parse_style_strength(argv[++i]);
         } else if (arg == "--capital" && i + 1 < argc) {
             out.capital = argv[++i];
         } else if (arg == "--forest-range" && i + 1 < argc) {
             out.style.forest_range = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--wind" && i + 1 < argc) {
             out.style.wind_azimuth_deg = static_cast<float>(std::atof(argv[++i]));
+        } else if (arg == "--wind-strength" && i + 1 < argc) {
+            out.style.wind = parse_style_strength(argv[++i]);
+        } else if (arg == "--clouds" && i + 1 < argc) {
+            out.style.clouds = parse_style_strength(argv[++i]);
         } else if (arg == "--select" && i + 1 < argc) {
             out.select_id = std::atoi(argv[++i]);
         } else if (arg == "--gallery-tips") {
@@ -492,7 +489,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C]\n"

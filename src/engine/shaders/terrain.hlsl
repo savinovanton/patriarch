@@ -29,6 +29,7 @@ cbuffer FrameConstants : register(b0) {
     float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801), y = rivers and ice (E5-A10)
     float4 forest_info;   // x = forest strength (E5-A8), y = distance where the trees start to shrink away, z = where they
                           // are gone, w = 1 when the vegetation texture is bound
+    float4 motion_info;   // xy = sway coefficients, z = cloud shadow strength, w = cloud drift in texels (E36-T05)
     float4 forest_uv;     // xy = texel position to vegetation uv, z = distance beyond which the simple tree models are drawn
     float4 road_info;     // x = road strength (E36-T03), y = detail range
     float4 backdrop_info; // x = 1 when background polities are set (E5-A15), y = first palette row of the backdrop
@@ -850,6 +851,12 @@ float4 ps_main(VsOut input) : SV_Target {
     if (coc > 0.0) {
         shadow = lerp(shadow, 1.0, 0.35 * coc);  // behind the focus the relief shading flattens
     }
+    [branch] if (motion_info.z > 0.0) {
+        // One broad, softly edged noise field advects along the wind in map space. Only sunlight is blocked.
+        const float2 clouds_uv = (texf - paint_info.yz * motion_info.w) * (1.0 / 128.0) + float2(13.2, 31.7);
+        const float clouds = smoothstep(0.39, 0.75, value_noise(clouds_uv));
+        shadow *= 1.0 - 0.30 * motion_info.z * clouds;
+    }
     const float3 ground_light = lerp(float3(0.30, 0.28, 0.25), float3(0.38, 0.36, 0.33), style_info.x);  // snow bounce
     const float3 sky_light = lerp(float3(0.40, 0.47, 0.58), float3(0.46, 0.47, 0.50), style_info.x);      // overcast, not blue
     const float3 ambient = lerp(ground_light, sky_light, n.z * 0.5 + 0.5) * 0.9;
@@ -1218,7 +1225,13 @@ TreeOut vs_tree(ModelVertexIn v, uint instance : SV_InstanceID) {
     const float width = 0.85 + 0.3 * frac(t.seed * 7.31);
     const float2 p = float2(v.pos.x * cs.x - v.pos.y * cs.y, v.pos.x * cs.y + v.pos.y * cs.x) * width;
     const float2 n = float2(v.normal.x * cs.x - v.normal.y * cs.y, v.normal.x * cs.y + v.normal.y * cs.x);
-    const float3 world = t.base + float3(p, v.pos.z) * t.height;
+    float3 world = t.base + float3(p, v.pos.z) * t.height;
+    [branch] if (any(motion_info.xy != 0.0)) {
+        // Use the site seed for the phase and a quadratic bend to keep the root fixed on the ground.
+        const float height = max(v.pos.z, 0.0);
+        const float sway = dot(cs, motion_info.xy) * height * height * t.height;
+        world.xy += paint_info.yz * sway;
+    }
 
     const bool crown = v.part.x > 0.5;
     float3 albedo;
