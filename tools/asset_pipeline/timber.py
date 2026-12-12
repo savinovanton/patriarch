@@ -85,8 +85,19 @@ class Frame:
         self.solid([add(a, p) for p in offsets], [add(b, p) for p in offsets],
                    mat, "Cut" if sides and mat in ("Oak", "Pine", "Cedar") else mat, d)
 
+    def map_box(self, x, y, z, w, d, h, m, roof):
+        base = [(x+dx*w/2, y+dy*d/2, z) for dx,dy in ((-1,-1),(1,-1),(1,1),(-1,1))]
+        top = [add(p, (0,0,h)) for p in base]
+        self.solid(base, top, m, cap=False)
+        if roof:
+            self.face(m, top)
+
     def box(self, x, y, z, w, d, h, m="Oak"):
         # z is the base. Choose the long axis for the grain.
+        if not self.fine:
+            # The map camera always looks down. Do not send undersides of boxes.
+            self.map_box(x,y,z,w,d,h,m,roof=True)
+            return
         if h > max(w, d):
             self.beam((x,y,z), (x,y,z+h), w, d, m, across=(0,1,0))
         elif w >= d:
@@ -99,7 +110,7 @@ class Frame:
 
     def wall(self, x, y, z, w, d, h, m="Oak"):
         if not self.fine:
-            self.box(x,y,z,w,d,h,m)
+            self.map_box(x,y,z,w,d,h,m,roof=False)
             return
         count = round(h/.252)
         step = h/count
@@ -113,13 +124,14 @@ class Frame:
                 self.log((xx,y-d/2-end,level), (xx,y+d/2+end,level), step*1.13)
         self.box(x,y,z,w-.10,d-.10,h,"Pitch")
 
-    def gable(self, x, y, z, length, width, rise, e=.45, m="Shake"):
+    def gable(self, x, y, z, length, width, rise, e=.45, m="Shake", ridge_extension=0):
         # Ridge along X. Ends close with progressively shorter logs.
         half = width/2+e
         a, b = x-length/2-e, x+length/2+e
         for xx in (x-length/2,x+length/2):
             self.weld = {}
-            tri = [(xx,y-half,z), (xx,y+half,z), (xx,y,z+rise)]
+            tip = xx if self.fine else xx + (ridge_extension if xx>x else -ridge_extension)
+            tri = [(xx,y-half,z), (xx,y+half,z), (tip,y,z+rise)]
             self.face("Oak", tri if xx>x else tri[::-1])
             if self.fine:
                 count = max(2, round(rise/.24))
@@ -131,8 +143,15 @@ class Frame:
             yy = y+sign*half
             if not self.fine:
                 self.weld = {}
-                pts = [(a,yy,z),(b,yy,z),(b,y,z+rise),(a,y,z+rise)]
+                pts = [(a,yy,z),(b,yy,z),(b+ridge_extension,y,z+rise),(a-ridge_extension,y,z+rise)]
                 self.face(m, pts if sign<0 else pts[::-1])
+                if self.near:
+                    # Fascia and dark ridge: two strokes that remain readable after minification.
+                    lip = [(a,yy,z-.14),(b,yy,z-.14),pts[1],pts[0]]
+                    self.face("Trim", lip if sign<0 else lip[::-1])
+                    strip = [lerp(pts[0],pts[3],.93),lerp(pts[1],pts[2],.93),pts[2],pts[3]]
+                    strip = [add(p,(0,0,.035)) for p in strip]
+                    self.face("Pitch",strip if sign<0 else strip[::-1])
                 continue
             count = round((b-a)/.235)
             step = (b-a)/count
@@ -173,14 +192,21 @@ class Frame:
         if not self.fine:
             if self.near:
                 sign = 1 if rear else -1
-                def corner(dx, dz):
+                def corner(dx, dz, offset=.055):
                     if side:
-                        return x+side*.025,y+dx,z+dz
-                    return x+dx,y+sign*.025,z+dz
+                        return x+side*offset,y+dx,z+dz
+                    return x+dx,y+sign*offset,z+dz
                 self.weld = {}
                 rect = [corner(-width/2,0),corner(width/2,0),
                         corner(width/2,height),corner(-width/2,height)]
-                self.face("Pitch",rect[::-1] if side<0 or rear else rect)
+                reverse = side<0 or rear
+                self.face("Pitch",rect[::-1] if reverse else rect)
+                if ornate or door or (height >= .6 and width >= .56 and side==0 and not rear):
+                    pad = .12
+                    frame = [corner(dx, dz, .025) for dx,dz in (
+                        (-width/2-pad,-pad),(width/2+pad,-pad),
+                        (width/2+pad,height+pad),(-width/2-pad,height+pad))]
+                    self.face("Lime" if ornate else "Trim",frame[::-1] if reverse else frame)
             return
 
         def board(dx, out, dz, w, d, h, m):
@@ -216,7 +242,14 @@ class Frame:
     def steps(self,x,y,h,w,run):
         if not self.fine:
             if self.near:
-                self.beam((x,y-run,.04),(x,y,h),w,.16)
+                # A ramp and two solid cheeks instead of a floating beam.
+                left, right = x-w/2, x+w/2
+                a,b = (left,y-run,0),(right,y-run,0)
+                c,d = (right,y,h),(left,y,h)
+                self.weld = {}
+                self.face("Trim",[a,b,c,d])
+                self.face("Oak",[a,d,(left,y,0)])
+                self.face("Oak",[b,(right,y,0),c])
             return
         n = max(3,round(h/.19))
         for i in range(n):

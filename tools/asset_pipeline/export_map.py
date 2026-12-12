@@ -9,7 +9,7 @@ from models import TYPES, build
 HEIGHTS = {"izba":1., "manor":2.25, "church":3.75, "mill":1.85, "tower":2.2}
 BUILDING = {"Oak":0, "Trim":0, "Pitch":0, "Shake":1, "SlateWood":1,
             "Stone":2, "Lime":2, "Brick":3, "Verdigris":4, "Aspen":5, "Brass":6, "Canvas":7}
-VESSEL = {"Hull":0, "Pitch":0, "Deck":1, "Shake":2, "Oak":3, "Bale":3}
+VESSEL = {"Trim":1, "Hull":0, "Pitch":0, "Deck":1, "Shake":2, "Oak":3, "Bale":3}
 KINDS = {"izba":"Izba", "church":"TentChurch", "tower":"WoodTower", "mill":"Windmill",
          "manor":None, "barge":"Barge"}
 
@@ -34,6 +34,9 @@ def flatten(name, lod):
                 elif z==0:
                     z = -height*.10
                 shade = max(.45,min(1.,.79+.18*z/height+.1*nz))
+                if material == "Oak" and abs(nz) < .1:
+                    # Bake contact shading into the existing vertex channel.
+                    shade *= .68 + .32 * max(0., min(1., z / (.26 * height)))
                 if material=="Pitch":
                     shade *= .29
                 # Blender north +Y -> map south +Y. Reverse triangle winding too.
@@ -46,8 +49,7 @@ def flatten(name, lod):
     return list(vertices),indices
 
 
-def emit(out):
-    out.mkdir(exist_ok=True,parents=True)
+def tables():
     lines = ['#pragma once', '#include "pat/engine/model_mesh.hpp"',
              'namespace pat::engine::pilot {']
     report = {}
@@ -69,8 +71,13 @@ def emit(out):
             report[name][f"lod{lod}"] = dict(vertices=len(verts),triangles=len(idx)//3,
                                              bytes=32*len(verts)+2*len(idx))
     lines.append("}  // namespace pat::engine::pilot")
-    (out/"pilot.hpp").write_text("\n".join(lines)+"\n",encoding="utf-8")
-    (out/"meshes.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+    return {"pilot.hpp": "\n".join(lines)+"\n", "meshes.json": json.dumps(report,indent=2)+"\n"}
+
+
+def emit(out):
+    out.mkdir(exist_ok=True,parents=True)
+    for name, content in tables().items():
+        (out/name).write_text(content,encoding="utf-8")
 
 
 if __name__=="__main__":

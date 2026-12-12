@@ -1,7 +1,7 @@
 """Original composite types for the 1703 art review. No external geometry."""
 from math import cos, sin, tau
 
-from timber import Frame, add, lerp, ring
+from timber import Frame, add, lerp, ring, sub
 
 
 def porch(f, x, y, h, width, run, ornate=False):
@@ -13,7 +13,10 @@ def porch(f, x, y, h, width, run, ornate=False):
     if f.near:
         for s in (-1,1):
             xx = x+s*(width/2-.14)
-            f.box(xx,y-1.46,0,.20,.20,h+2.18,"Trim")
+            if f.fine:
+                f.box(xx,y-1.46,0,.20,.20,h+2.18,"Trim")
+            else:
+                f.map_box(xx,y-1.46,0,.20,.20,h+2.18,"Trim",roof=False)
             if f.fine:
                 for t in (0,.18,.82,1.89,2.01):
                     f.box(xx,y-1.46,h+t,.28,.28,.094,"Lime" if ornate else "Trim")
@@ -34,8 +37,11 @@ def hearth(f,x,y,z):
 
 
 def izba(f):
-    f.wall(0,0,.18,7.8,5.25,3.04)
-    f.box(0,0,0,7.79,5.19,.25,"Stone")
+    if f.fine:
+        f.wall(0,0,.18,7.8,5.25,3.04)
+        f.box(0,0,0,7.79,5.19,.25,"Stone")
+    else:
+        f.wall(0,0,0,7.8,5.25,3.19)
     f.group = "Roof"
     f.gable(0,0,3.19,7.8,5.25,2.43,.57)
     for x in (-.4,1.1,2.55):
@@ -52,6 +58,11 @@ def izba(f):
             for s in (-1,1):
                 f.box(-3.59+i*.598,s*2.59,0,.57,.45,f.rng.uniform(.22,.32),"Stone")
     porch(f,-2.53,-2.63,.65,1.89,1.1)
+    if f.lod == 0:
+        f.group = "Firewood"
+        f.map_box(.4,-3.16,0,3.24,.98,1.29,"Oak",roof=False)
+        f.face("Shake",[(-1.3,-3.74,1.25),(2.1,-3.74,1.25),
+                        (2.1,-2.61,1.42),(-1.3,-2.61,1.42)])
     if f.fine:
         f.group = "Firewood"
         for k in range(6):
@@ -67,7 +78,7 @@ def manor(f):
     f.group = "Great hall"
     f.box(0,.15,0,10.05,6.27,1.83,"Lime")
     f.wall(0,.15,1.83,10,6.25,3.58)
-    f.gable(0,.15,5.41,8.52,6.25,3.32,.48,"Verdigris")
+    f.gable(0,.15,5.41,8.52,6.25,3.32,.48,"Verdigris", ridge_extension=.91)
     for x in (-3.13,-1.62,1.62,3.13):
         f.opening(x,-2.975,2.92,.82,1.24,ornate=True)
     f.opening(0,-2.975,1.86,1.26,2.05,door=True,ornate=True)
@@ -85,9 +96,9 @@ def manor(f):
         f.spire(x,0,top,4.07,4.85,.29,4,"Verdigris")
         if not f.fine and f.near:
             for i in (-1,0,1):
-                f.opening(x+i*1.25,-2.825,top-2.67,.75,1.31)
-                f.opening(x+i*1.25,2.825,top-2.67,.75,1.31,rear=True)
-                f.opening(x+2.5*s,i*1.43,top-2.67,.75,1.31,s)
+                f.opening(x+i*1.25,-2.825,top-2.67,.75,1.31,ornate=True)
+                f.opening(x+i*1.25,2.825,top-2.67,.75,1.31,ornate=True,rear=True)
+                f.opening(x+2.5*s,i*1.43,top-2.67,.75,1.31,s,True)
         if f.fine:
             for z in (1.72,top-.63,top-.25,top-.055):
                 f.box(x,0,z,5.65,6.29,.135,"Lime" if z<top-.3 else "Ochre")
@@ -131,14 +142,26 @@ def church(f):
         f.gable(-8.68,0,3.68,1.85,3.04,1.71,.32)
         f.steps(-8.73,-1.47,1.0,1.68,1.82)
     f.group = "Sanctuary"
-    f.spire(5.36,0,0,4.18,2.33,2.33,8,"Oak",False)
-    f.spire(5.36,0,4.18,2.42,2.86,.42)
+    apse_sides = 8 if f.near else 4
+    f.spire(5.36,0,0,4.18,2.33,2.33,apse_sides,"Oak",False)
+    f.spire(5.36,0,4.18,2.42,2.86,.42,apse_sides)
     f.group = "Nave"
     f.wall(1.34,0,0,6.56,6.56,7.26)
     for x in (-.58,1.34,3.26):
         f.opening(x,3.28,3.54,.82,1.6,rear=True)
         f.opening(x,-3.28,3.54,.82,1.6,ornate=True)
     f.spire(1.34,0,7.26,1.04,5.58,3.02,4)
+    if not f.near:
+        # Under 16 pixels the apse and cupola matter more than the trim rings.
+        f.spire(1.34,0,7.85,4.2,3.44,3.7,6,"Oak",False)
+        f.spire(1.34,0,12.05,10.2,4.36,.63,6,"SlateWood")
+        f.spire(1.34,0,22.25,.78,.63,1.07,4,"Aspen",False)
+        f.spire(1.34,0,23.03,1.37,1.07,.10,4,"Aspen",False)
+        for dx,dy in ((.10,0),(0,.10)):
+            f.weld = {}
+            f.face("Brass",[(1.34-dx,-dy,24.3),(1.34+dx,dy,24.3),
+                            (1.34+dx,dy,26.76),(1.34-dx,-dy,26.76)])
+        return
     if f.fine:
         for x,y,z,r,h in [(5.36,0,0,2.33,4.18),(1.34,0,7.76,3.35,3.76)]:
             for j in range(round(h/.25)):
@@ -154,7 +177,10 @@ def church(f):
         f.opening(5.36,-2.16,1.98,.65,1.23)
         f.opening(1.34,-3.10,9.17,.73,1.15)
     else:
-        f.spire(1.34,0,7.85,3.64,3.38,3.38,8 if f.near else 6,"Oak",False)
+        f.spire(1.34,0,7.85,3.64,3.38,3.38,8,"Oak",False)
+        for s in (-1,1):
+            f.opening(1.34+3.13*s,0,9.17,.82,1.32,s)
+            f.opening(1.34,3.13*s,9.17,.82,1.32,rear=s>0)
     f.group = "Tent"
     f.spire(1.34,0,11.38,.67,3.34,3.92,8,"Trim",False)
     f.spire(1.34,0,12.05,1,4.36,3.28)
@@ -166,7 +192,7 @@ def church(f):
         profile = [(0,.65),(.64,1.05),(1.35,.61),(2.15,.06)]
     for (z,r),(zz,rr) in zip(profile,profile[1:]):
         if not f.fine:
-            f.spire(1.34,0,22.25+z,zz-z,r,rr,8 if f.near else 5,"Aspen",False)
+            f.spire(1.34,0,22.25+z,zz-z,r,rr,8,"Aspen",False)
             continue
         for row in range(2):
             a,b = row/2,(row+1)/2
@@ -176,6 +202,17 @@ def church(f):
                 f.weld = {}
                 mid = add(lerp(bottom[i-1],bottom[i],.5),(0,0,-.055))
                 f.face(f.rng.choice(["Aspen","Aspen","Silver"]),[bottom[i-1],mid,bottom[i],top[i],top[i-1]])
+    if f.lod == 0:
+        # Keep all three bars, but use two crossed planes per beam.
+        for start,end in [((1.34,0,24.34),(1.34,0,26.76)),
+                          ((1.34,-.75,25.84),(1.34,.75,25.84)),
+                          ((1.34,-.38,26.42),(1.34,.38,26.42)),
+                          ((1.34,-.44,24.83),(1.34,.44,25.21))]:
+            f.weld = {}
+            offsets = [(.086,0,0), (0,0,.086) if start[1]!=end[1] else (0,.086,0)]
+            for delta in offsets:
+                f.face("Brass",[add(start,delta),add(end,delta),sub(end,delta),sub(start,delta)])
+        return
     f.box(1.34,0,24.34,.116,.116,2.42,"Brass")
     if f.near:
         f.box(1.34,0,25.79,.105,1.49,.105,"Brass")
@@ -221,6 +258,9 @@ def mill(f):
                 f.box(x,y,3.53,.21,.23,4.42,"Pitch")
         for x in (-2.22,2.22):
             f.beam((x,-1.92,3.82),(x,1.92,7.46),.18,.21,"Trim")
+    if f.lod == 0:
+        f.opening(0,2.5,3.67,1.16,1.92,door=True,rear=True)
+        f.opening(-2.05,.41,5.23,.56,.58,-1)
     f.group = "Rotor"
     z = 7.09
     f.beam((0,-3.76,z),(0,-2.36,z),.71,mat="Pitch",sides=12 if f.fine else 4)
@@ -234,7 +274,12 @@ def mill(f):
         def pt(t,b=0,y=0):
             return (t*cos(a)-b*sin(a),-3.23+y+.18*b,z+t*sin(a)+b*cos(a))
 
-        if f.near:
+        if f.lod == 0:
+            # One broad spar plus a dark trailing rail, both two-sided on the map.
+            for lo,hi,start in ((-.13,.125,.05),(1.04,1.15,2.4)):
+                f.weld = {}
+                f.face("Oak",[pt(start,lo),pt(6.41,lo),pt(6.41,hi),pt(start,hi)])
+        if f.fine:
             f.beam(pt(0),pt(6.41),.185,.18,"Oak",across=(0,1,0))
         if f.fine:
             for t in (.51,.63,1.11,1.21):
@@ -281,6 +326,11 @@ def tower(f):
                     f.box(s*3.81,i*1.24,9.59,.22,.23,1.29,"Trim")
     else:
         f.box(0,0,9.63,7.62,7.62,1.06)
+    if f.lod == 0:
+        for side in (-1,1):
+            for i in (-1,0,1):
+                f.opening(2.94*side,i*1.72,5.43,.34,.81,side)
+                f.opening(i*1.72,2.94*side,5.43,.34,.81,rear=side>0)
     f.group = "Watch roof"
     f.spire(0,0,10.64,1.03,6.42,4.81,4)
     f.spire(0,0,11.67,5.05,4.81,.87,4,"SlateWood")
@@ -343,6 +393,13 @@ def barge(f):
             for s in (-1,1):
                 f.beam((x,0,4.49),(x,s*2.45,3.25),.067,mat="Rope",sides=6)
                 f.beam((x,s*2.45,3.25),(x,s*2.76,1.5),.067,mat="Rope",sides=6)
+    if f.lod == 0:
+        for x in (-7.81,-3.4,1.0):
+            for side in (-1,1):
+                f.weld = {}
+                panel = [(x-.09,0,4.29),(x+.09,0,4.29),
+                         (x+.09,side*2.35,3.19),(x-.09,side*2.35,3.19)]
+                f.face("Pitch",panel if side>0 else panel[::-1])
     f.group = "Cargo"
     if not f.fine:
         f.box(7.21,0,1.12,2.13,3.54,1.28,"Bale")

@@ -1,12 +1,10 @@
 """Run with plain Python 3.10+ from the repository root."""
 import math
 import unittest
-from pathlib import Path
-import tempfile
 
 from timber import sub, dot, cross
 from models import build, TYPES
-from export_map import emit, flatten, HEIGHTS, VESSEL, BUILDING
+from export_map import tables, flatten, HEIGHTS, VESSEL, BUILDING
 
 
 class Pilot(unittest.TestCase):
@@ -54,13 +52,23 @@ class Pilot(unittest.TestCase):
         # Pilot allocation only, not the combined city atlas budget.
         self.assertLessEqual(atlas,1536)
 
+    def test_dense_scene(self):
+        # A fixed stress mix, not a prediction of visibility or frame time.
+        counts = {"izba":8000, "manor":400, "church":300, "mill":800, "tower":500}
+        near = far = mixed = 0
+        for name, count in counts.items():
+            n, f = [len(flatten(name, lod)[1]) // 3 for lod in (0, 1)]
+            near += n * count
+            far += f * count
+            mixed += n * (count // 10) + f * (count - count // 10)
+        self.assertLessEqual(near, 1_195_000)
+        self.assertLessEqual(far, 250_000)
+        self.assertLessEqual(mixed, 350_000)
+
     def test_repeatable(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            a,b = Path(tmp)/"a",Path(tmp)/"b"
-            emit(a)
-            emit(b)
-            for path in a.iterdir():
-                self.assertEqual(path.read_bytes(),(b/path.name).read_bytes())
+        data = tables()
+        self.assertEqual(set(data), {"pilot.hpp","meshes.json"})
+        self.assertEqual(data, tables())
 
 
 if __name__=="__main__":
