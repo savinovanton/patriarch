@@ -465,6 +465,7 @@ TEST_CASE(
         const pat::game::SeasonLook look = pat::game::season_look(pat::sim::Date::from_ymd(1703, month, day));
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(look.winter, look.autumn);
+        f.style.precipitation = 0.0f;  // Compare just the seasonal palette.
         return fx.render(f);
     };
     const auto january = frame_of(1, 1);
@@ -751,6 +752,51 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
                            render(*flooded.value(), 0.0f, 1.0f, 1.0f)) == 0);
 }
 
+TEST_CASE("Map view: tree wind and cloud shadows follow only the capture frame time") {
+    MapFixture fx;
+    // Keep moving waves out of the comparison and put visible trees over flat land.
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    fx.map.vegetation = pat::mapdata::generate_vegetation(fx.map);
+    auto& conifers = fx.map.vegetation.density[static_cast<std::size_t>(pat::mapdata::Vegetation::Conifer)];
+    std::fill(conifers.begin(), conifers.end(), std::uint8_t{255});
+    auto wooded = fx.renderer->create_map_view(fx.map, {});
+    REQUIRE(wooded.has_value());
+    fx.view = std::move(wooded).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_distance(32.0f);
+
+    const auto schedule = pat::game::FrameSchedule::make(24, 8.0f);
+    auto frame = fx.frame();
+    CHECK(frame.style.wind == 0.0f);
+    CHECK(frame.style.clouds == 0.0f);
+    CHECK(pat::engine::winter_style_1703().wind == 1.0f);
+    CHECK(pat::engine::winter_style_1703().clouds == 1.0f);
+    frame.style.forest = 1.0f;
+    frame.light.shadow_steps = 0;
+    const auto render = [&](int index, float wind, float clouds) {
+        frame.time_s = schedule.time_s(index);
+        frame.style.wind = wind;
+        frame.style.clouds = clouds;
+        return fx.render(frame);
+    };
+
+    const auto still = render(18, 0.0f, 0.0f);
+    REQUIRE(fx.view->last_forest_tile_count() > 0);
+    CHECK(still == render(174, 0.0f, 0.0f));
+
+    const auto wind = render(18, 1.0f, 0.0f);
+    CHECK(differing_pixels(still, wind) > 20);
+    CHECK(differing_pixels(wind, render(174, 1.0f, 0.0f)) > 20);
+    CHECK(wind == render(18, 1.0f, 0.0f));
+
+    const auto clouds = render(18, 0.0f, 1.0f);
+    CHECK(differing_pixels(still, clouds) > 500);
+    CHECK(differing_pixels(clouds, render(174, 0.0f, 1.0f)) > 500);
+    CHECK(clouds == render(18, 0.0f, 1.0f));
+    CHECK(still == render(18, 0.0f, 0.0f));
+}
+
 TEST_CASE("Map view: smoke over the izbas, nothing when off, the same in every frame") {
     MapFixture fx;
     pat::content::SettlementInputs inputs;
@@ -774,8 +820,10 @@ TEST_CASE("Map view: smoke over the izbas, nothing when off, the same in every f
         f.style = pat::engine::seasonal_style(1.0f, 0.0f);
         f.style.forest = 0.0f;
         f.style.farmland = 0.0f;
+        f.style.clouds = 0.0f;
         f.style.smoke = smoke;
         f.style.mist = mist;
+        f.style.precipitation = 0.0f;
         f.time_s = time;
         f.light.sun_elevation_deg = 8.0f;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
@@ -1299,6 +1347,40 @@ TEST_CASE(
     CHECK(differing_pixels(before, fx.render(plain)) == 0);
 }
 
+TEST_CASE("Map view: seasonal precipitation is visible, sparse in summer and reproducible") {
+    using pat::engine::PrecipitationKind;
+    MapFixture fx;
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    pat::engine::MapFrame frame = fx.frame();
+    frame.weather_day = pat::sim::Date::from_ymd(1703, 1, 15).days();
+    const auto clear = fx.render(frame);
+
+    frame.style.precipitation = 1.0f;
+    const auto snow = fx.render(frame);
+    CHECK(differing_pixels(clear, snow) > 40);
+    frame.precipitation_kind = PrecipitationKind::Rain;
+    const auto rain = fx.render(frame);
+    CHECK(differing_pixels(clear, rain) > 40);
+    CHECK(differing_pixels(snow, rain) > 80);
+    frame.precipitation_kind = PrecipitationKind::Drizzle;
+    const auto drizzle = fx.render(frame);
+    CHECK(differing_pixels(clear, drizzle) > 10);
+    CHECK(total_difference(clear, drizzle) < total_difference(clear, rain));
+
+    frame.precipitation_kind = PrecipitationKind::Snow;
+    ++frame.weather_day;
+    CHECK(differing_pixels(snow, fx.render(frame)) > 40);
+    --frame.weather_day;
+    frame.style.half_precipitation_density = true;
+    const auto low = fx.render(frame);
+    CHECK(differing_pixels(clear, low) > 20);
+    CHECK(differing_pixels(clear, low) < differing_pixels(clear, snow));
+    frame.style.half_precipitation_density = false;
+    CHECK(differing_pixels(snow, fx.render(frame)) == 0);
+    frame.style.precipitation = 0.0f;
+    CHECK(differing_pixels(clear, fx.render(frame)) == 0);
+}
+
 // ---- capture mode (E5-A14): the same pose and time give the same frame, down to the bytes of the PNG
 
 namespace {
@@ -1353,8 +1435,7 @@ TEST_CASE(
     CHECK(differing_pixels(first, moved) > 2000);
     CHECK(differing_pixels(first, capture_frame(fx, pose, 0.0f)) == 0);
 
-    // The clock of the frame moves the sea and nothing else; it is a number of the schedule, not the real
-    // time.
+    // The clock moves the sea, snow and cloud shadows. It comes from the capture schedule.
     const pat::game::FrameSchedule schedule = pat::game::FrameSchedule::make(60, 2.0f);
     const auto at_0 = capture_frame(fx, pose, schedule.time_s(0));
     const auto at_90 = capture_frame(fx, pose, schedule.time_s(90));
