@@ -1473,6 +1473,44 @@ float4 ps_building(BuildingOut input) : SV_Target {
     return finish(color, input.world, input.pos.xy);
 }
 
+// Seasonal bird flocks (E36-T07). The CPU supplies the world pose and independent wing phase.
+struct BirdOut {
+    float4 pos : SV_Position;
+    float3 world : TEXCOORD0;
+    float3 color : TEXCOORD1;
+};
+
+BirdOut vs_bird(ModelVertexIn v, float4 pose : TEXCOORD1, float4 flight : TEXCOORD2) {
+    float3 local = v.pos;
+    float3 n = v.normal;
+    if (v.part.x > 0.5) {
+        // Mirror the shoulder rotation so both wing tips rise on the upstroke.
+        const float side = sign(local.y);
+        const float s = side * flight.z;
+        const float c = sqrt(saturate(1.0 - s * s));
+        const float hinge = side * 0.105;
+        const float2 offset = float2(local.y - hinge, local.z - 0.015);
+        local.yz = float2(dot(offset, float2(c, -s)) + hinge, dot(offset, float2(s, c)) + 0.015);
+        n.yz = float2(dot(n.yz, float2(c, -s)), dot(n.yz, float2(s, c)));
+    }
+    const float2 forward = flight.xy;
+    const float2 across = float2(-forward.y, forward.x);
+    const float3 world = pose.xyz + float3(local.x * forward + local.y * across, local.z) * pose.w;
+    const float3 normal = float3(n.x * forward + n.y * across, n.z);
+    const float3 albedo = flight.w < 0.5 ? float3(0.055, 0.064, 0.078)
+                        : flight.w < 1.5 ? float3(0.75, 0.73, 0.66) : float3(0.55, 0.44, 0.31);
+    const float diffuse = abs(dot(normal, sun_dir.xyz)) * saturate(sun_dir.z * 8.0);
+    BirdOut o;
+    o.pos = mul(view_proj, float4(world, 1.0));
+    o.world = world;
+    o.color = albedo * v.part.y * (0.65 * ambient_mul.rgb + 0.42 * sun_color.rgb * diffuse);
+    return o;
+}
+
+float4 ps_bird(BirdOut input) : SV_Target {
+    return finish(input.color, input.world, input.pos.xy);
+}
+
 // Chimney smoke and mist over water (E5-A12, src/engine/smoke_mist.hpp): puffs are quads in the instance pool of
 // one mesh; cs_smoke appends the puffs of the lit izbas (from the building sites at t8), cs_mist flat patches along
 // the mist sites (t9); vs_puff turns the quad into a billboard (smoke) or a flat patch (mist). Everything depends on

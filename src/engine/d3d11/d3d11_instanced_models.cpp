@@ -1,6 +1,7 @@
 #include "d3d11_instanced_models.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 
 namespace pat::engine::d3d11 {
@@ -8,7 +9,9 @@ namespace pat::engine::d3d11 {
 core::Result<void> InstancedModels::create(ID3D11Device* device, const Desc& desc) {
     using R = core::Result<void>;
     const std::size_t meshes = desc.meshes.size();
-    if (meshes == 0 || desc.capacities.size() != meshes || desc.vertices.empty() || desc.indices.empty()) {
+    const bool cpu_placed = desc.cpu_instance_capacity > 0;
+    if (meshes == 0 || (!cpu_placed && desc.capacities.size() != meshes) || desc.vertices.empty() ||
+        desc.indices.empty() || desc.instance_bytes == 0) {
         return R::err(core::Error{desc.error_base, std::string(desc.name) + ": no models to create"});
     }
     D3D11_BUFFER_DESC bd{};
@@ -42,7 +45,25 @@ core::Result<void> InstancedModels::create(ID3D11Device* device, const Desc& des
         args[3] = static_cast<UINT>(range.base_vertex);
         args[4] = 0;
         offsets_[m] = total;
-        total += std::max<UINT>(desc.capacities[m], 1U);
+        if (!cpu_placed) {
+            total += std::max<UINT>(desc.capacities[m], 1U);
+        }
+    }
+
+    if (cpu_placed) {
+        bd = {};
+        bd.ByteWidth = desc.instance_bytes * desc.cpu_instance_capacity;
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        hr = device->CreateBuffer(&bd, nullptr, &instances_);
+        if (FAILED(hr)) {
+            return R::err(make_error(desc.error_base + 2, "model instance buffer creation failed", hr));
+        }
+        cpu_capacity_ = desc.cpu_instance_capacity;
+        cpu_stride_ = desc.instance_bytes;
+        bytes_ = bd.ByteWidth + desc.vertices.size_bytes() + desc.indices.size_bytes();
+        return R::ok();
     }
 
     bd = {};
@@ -116,11 +137,10 @@ void InstancedModels::reset(ID3D11DeviceContext* ctx) {
     ctx->UpdateSubresource(args_.Get(), 0, nullptr, args_init_.data(), 0, 0);
 }
 
-void InstancedModels::draw(ID3D11DeviceContext* ctx,
-                           ID3D11InputLayout* layout,
-                           ID3D11VertexShader* vs,
-                           ID3D11PixelShader* ps,
-                           UINT srv_slot) {
+void InstancedModels::bind_mesh(ID3D11DeviceContext* ctx,
+                                ID3D11InputLayout* layout,
+                                ID3D11VertexShader* vs,
+                                ID3D11PixelShader* ps) {
     const UINT stride = sizeof(ModelVertex);
     const UINT offset = 0;
     ID3D11Buffer* vb = vb_.Get();
@@ -129,6 +149,14 @@ void InstancedModels::draw(ID3D11DeviceContext* ctx,
     ctx->IASetIndexBuffer(ib_.Get(), DXGI_FORMAT_R16_UINT, 0);
     ctx->VSSetShader(vs, nullptr, 0);
     ctx->PSSetShader(ps, nullptr, 0);
+}
+
+void InstancedModels::draw(ID3D11DeviceContext* ctx,
+                           ID3D11InputLayout* layout,
+                           ID3D11VertexShader* vs,
+                           ID3D11PixelShader* ps,
+                           UINT srv_slot) {
+    bind_mesh(ctx, layout, vs, ps);
     for (std::size_t m = 0; m < srvs_.size(); ++m) {
         ID3D11ShaderResourceView* srv = srvs_[m].Get();
         ctx->VSSetShaderResources(srv_slot, 1, &srv);
@@ -142,6 +170,37 @@ void InstancedModels::draw(ID3D11DeviceContext* ctx,
     stats_filled_[slot] = true;
     stats_age_[slot] = stats_frame_;
     ++stats_frame_;
+}
+
+UINT InstancedModels::upload_cpu(ID3D11DeviceContext* ctx, std::span<const std::byte> instances) {
+    if (cpu_capacity_ == 0 || instances.empty() || instances.size_bytes() % cpu_stride_ != 0 ||
+        instances.size_bytes() / cpu_stride_ > cpu_capacity_) {
+        return 0;
+    }
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(ctx->Map(instances_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        return 0;
+    }
+    std::memcpy(mapped.pData, instances.data(), instances.size_bytes());
+    ctx->Unmap(instances_.Get(), 0);
+    return static_cast<UINT>(instances.size_bytes() / cpu_stride_);
+}
+
+void InstancedModels::draw_cpu(ID3D11DeviceContext* ctx,
+                               ID3D11InputLayout* layout,
+                               ID3D11VertexShader* vs,
+                               ID3D11PixelShader* ps,
+                               std::size_t mesh,
+                               UINT count) {
+    if (count == 0 || count > cpu_capacity_ || mesh >= mesh_count()) {
+        return;
+    }
+    bind_mesh(ctx, layout, vs, ps);
+    const UINT offset = 0;
+    ID3D11Buffer* vb = instances_.Get();
+    ctx->IASetVertexBuffers(1, 1, &vb, &cpu_stride_, &offset);
+    const UINT* args = &args_init_[mesh * kArgsPerDraw];
+    ctx->DrawIndexedInstanced(args[0], count, args[2], static_cast<INT>(args[3]), 0);
 }
 
 std::size_t InstancedModels::instance_count(ID3D11DeviceContext* ctx) const {

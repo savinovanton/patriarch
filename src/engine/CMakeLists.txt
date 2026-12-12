@@ -3,6 +3,7 @@ find_package(RmlUi CONFIG REQUIRED)
 find_package(freetype CONFIG REQUIRED)
 
 add_library(patriarch_engine STATIC
+    include/pat/engine/bird_flocks.hpp
     include/pat/engine/camera.hpp
     include/pat/engine/dpi.hpp
     include/pat/engine/events.hpp
@@ -25,6 +26,7 @@ add_library(patriarch_engine STATIC
     shaders/terrain.hlsl
     shaders/text.hlsl
     shaders/ui.hlsl
+    bird_flocks.cpp
     camera.cpp
     forest.cpp
     model_mesh.cpp

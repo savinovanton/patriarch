@@ -1,6 +1,7 @@
 #include "d3d11_map_view.hpp"
 
 #include "pat/core/log.hpp"
+#include "pat/engine/bird_flocks.hpp"
 #include "pat/engine/camera.hpp"
 #include "pat/engine/forest.hpp"
 #include "pat/engine/river_mesh.hpp"
@@ -220,14 +221,19 @@ public:
                 return r;
             }
             const SettlementLayout layout = layout_settlements(desc_.settlements, *map_, rivers.vertices);
+            const std::vector<MistSite> mist = layout_mist_sites(*map_, rivers.vertices);
+            bird_flocks_ = layout_bird_flocks(*map_, geometry_, desc_.settlements, mist);
             desc_.settlements = {};  // not kept, like the rivers
+            if (auto r = create_birds(); !r) {
+                return r;
+            }
             if (auto r = create_settlements(layout); !r) {
                 return r;
             }
             if (auto r = create_forest(rivers, layout.clearings); !r) {
                 return r;
             }
-            if (auto r = create_puffs(layout, layout_mist_sites(*map_, rivers.vertices)); !r) {
+            if (auto r = create_puffs(layout, mist); !r) {
                 return r;
             }
         }
@@ -414,6 +420,23 @@ public:
             ctx->Unmap(frame_cb_.Get(), 0);
         }
 
+        UINT bird_count = 0;
+        BirdKind bird_kind = BirdKind::Crow;
+        if (birds_.ready() && frame.style.birds > 0.0f) {
+            // Complete the CPU placement and upload before submitting the map passes.
+            const float pixels = pixels_per_unit(frame.view_proj, cb.view_info[1]) * frame.style.detail_range;
+            bird_kind = place_birds(bird_flocks_,
+                                    frustum,
+                                    frame.eye,
+                                    pixels,
+                                    cb.style_info[0],
+                                    cb.season_info[0],
+                                    frame.style.birds,
+                                    frame.time_s,
+                                    bird_instances_);
+            bird_count = birds_.upload_cpu(ctx, std::as_bytes(std::span(bird_instances_)));
+        }
+
         // Pipeline state for the terrain pass.
         ID3D11Buffer* vbs[2] = {grid_vb_.Get(), instance_vb_.Get()};
         const UINT strides[2] = {sizeof(float) * 2, sizeof(float) * 4};
@@ -461,6 +484,15 @@ public:
 
         if (river_.count > 0 && cb.water_info[1] > 0.0f) {
             draw_ribbon(ctx, river_, shaders_.river_vs.Get(), shaders_.river_ps.Get());
+        }
+
+        if (bird_count > 0) {
+            birds_.draw_cpu(ctx,
+                            shaders_.bird_layout.Get(),
+                            shaders_.bird_vs.Get(),
+                            shaders_.bird_ps.Get(),
+                            static_cast<std::size_t>(bird_kind),
+                            bird_count);
         }
 
         if (frame.light.sky) {
@@ -537,6 +569,9 @@ private:
         ComPtr<ID3D11VertexShader> puff_vs;
         ComPtr<ID3D11PixelShader> puff_ps;
         ComPtr<ID3D11InputLayout> puff_layout;
+        ComPtr<ID3D11VertexShader> bird_vs;
+        ComPtr<ID3D11PixelShader> bird_ps;
+        ComPtr<ID3D11InputLayout> bird_layout;
     };
 
     /// River ribbons (E5-A10) over the terrain just drawn: same constants and textures, alpha blended (soft
@@ -857,6 +892,23 @@ private:
                         shaders_.building_vs.Get(),
                         shaders_.building_ps.Get(),
                         kTreeSrvSlot);
+    }
+
+    [[nodiscard]] core::Result<void> create_birds() {
+        if (bird_flocks_.towns.empty() && bird_flocks_.water.empty()) {
+            return core::Result<void>::ok();
+        }
+        const BirdMeshes mesh = build_bird_meshes();
+        InstancedModels::Desc models;
+        models.vertices = mesh.vertices;
+        models.indices = mesh.indices;
+        models.meshes = mesh.ranges;
+        models.instance_bytes = sizeof(BirdInstance);
+        models.cpu_instance_capacity = kMaxBirdInstances;
+        models.error_base = 130;
+        models.name = "bird";
+        bird_instances_.reserve(kMaxBirdInstances);
+        return birds_.create(shared_.device.Get(), models);
     }
 
     /// Pool of the smoke puffs and mist patches (E5-A12): one quad mesh, the instance region sized for the
@@ -1432,6 +1484,25 @@ private:
                 return r;
             }
         }
+        if (birds_.ready()) {
+            const auto model_elements = InstancedModels::input_layout();
+            std::vector<D3D11_INPUT_ELEMENT_DESC> bird_elements(model_elements.begin(), model_elements.end());
+            bird_elements.push_back(
+                {"TEXCOORD", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1});
+            bird_elements.push_back(
+                {"TEXCOORD", 2, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1});
+            if (auto r = build_model_draw_shaders(source.value(),
+                                                  "vs_bird",
+                                                  "ps_bird",
+                                                  133,
+                                                  bird_elements,
+                                                  next.bird_vs,
+                                                  next.bird_ps,
+                                                  next.bird_layout);
+                !r) {
+                return r;
+            }
+        }
         const D3D11_INPUT_ELEMENT_DESC elements[] = {
             {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
             {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
@@ -1460,6 +1531,25 @@ private:
         if (!cs_blob) {
             return core::Result<void>::err(cs_blob.error());
         }
+        const HRESULT hr = shared_.device->CreateComputeShader(
+            cs_blob.value()->GetBufferPointer(), cs_blob.value()->GetBufferSize(), nullptr, &cs);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(
+                make_error(error_base, "model placement shader creation failed", hr));
+        }
+        return build_model_draw_shaders(
+            source, vs_entry, ps_entry, error_base + 1, InstancedModels::input_layout(), vs, ps, layout);
+    }
+
+    [[nodiscard]] core::Result<void>
+    build_model_draw_shaders(const std::string& source,
+                             const char* vs_entry,
+                             const char* ps_entry,
+                             int error_base,
+                             std::span<const D3D11_INPUT_ELEMENT_DESC> elements,
+                             ComPtr<ID3D11VertexShader>& vs,
+                             ComPtr<ID3D11PixelShader>& ps,
+                             ComPtr<ID3D11InputLayout>& layout) {
         auto vs_blob = compile_hlsl(source, kTerrainShaderFile, vs_entry, "vs_5_0");
         if (!vs_blob) {
             return core::Result<void>::err(vs_blob.error());
@@ -1468,25 +1558,17 @@ private:
         if (!ps_blob) {
             return core::Result<void>::err(ps_blob.error());
         }
-        HRESULT hr = shared_.device->CreateComputeShader(
-            cs_blob.value()->GetBufferPointer(), cs_blob.value()->GetBufferSize(), nullptr, &cs);
-        if (FAILED(hr)) {
-            return core::Result<void>::err(
-                make_error(error_base, "model placement shader creation failed", hr));
-        }
-        hr = shared_.device->CreateVertexShader(
+        HRESULT hr = shared_.device->CreateVertexShader(
             vs_blob.value()->GetBufferPointer(), vs_blob.value()->GetBufferSize(), nullptr, &vs);
         if (FAILED(hr)) {
-            return core::Result<void>::err(
-                make_error(error_base + 1, "model vertex shader creation failed", hr));
+            return core::Result<void>::err(make_error(error_base, "model vertex shader creation failed", hr));
         }
         hr = shared_.device->CreatePixelShader(
             ps_blob.value()->GetBufferPointer(), ps_blob.value()->GetBufferSize(), nullptr, &ps);
         if (FAILED(hr)) {
             return core::Result<void>::err(
-                make_error(error_base + 2, "model pixel shader creation failed", hr));
+                make_error(error_base + 1, "model pixel shader creation failed", hr));
         }
-        const std::span<const D3D11_INPUT_ELEMENT_DESC> elements = InstancedModels::input_layout();
         hr = shared_.device->CreateInputLayout(elements.data(),
                                                static_cast<UINT>(elements.size()),
                                                vs_blob.value()->GetBufferPointer(),
@@ -1494,7 +1576,7 @@ private:
                                                &layout);
         if (FAILED(hr)) {
             return core::Result<void>::err(
-                make_error(error_base + 3, "model input layout creation failed", hr));
+                make_error(error_base + 2, "model input layout creation failed", hr));
         }
         return core::Result<void>::ok();
     }
@@ -1545,6 +1627,9 @@ private:
     ComPtr<ID3D11Buffer> puff_cb_;
     std::size_t smoke_capacity_ = 0;
     std::size_t mist_count_ = 0;
+    BirdFlockLayout bird_flocks_;
+    std::vector<BirdInstance> bird_instances_;
+    InstancedModels birds_;
     ShaderSet shaders_;
 
     std::array<std::vector<std::uint32_t>, static_cast<std::size_t>(MapMode::Count)> palettes_;

@@ -588,6 +588,7 @@ TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the f
     const auto render = [&fx](pat::engine::IMapView& view, float winter, float strength) {
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(winter, 0.0f);
+        f.style.birds = 0.0f;
         f.style.rivers = strength;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(f);
@@ -800,6 +801,7 @@ TEST_CASE("Map view: smoke over the izbas, nothing when off, the same in every f
         f.style.forest = 0.0f;
         f.style.farmland = 0.0f;
         f.style.clouds = 0.0f;
+        f.style.birds = 0.0f;
         f.style.smoke = smoke;
         f.style.mist = mist;
         f.time_s = time;
@@ -818,6 +820,41 @@ TEST_CASE("Map view: smoke over the izbas, nothing when off, the same in every f
     CHECK(differing_pixels(smoke, render(1.0f, 0.0f, 3.0f)) == 0);  // by site and time only
     CHECK(differing_pixels(smoke, render(1.0f, 0.0f, 4.7f)) > 0);   // and it moves
     CHECK(differing_pixels(none, render(0.0f, 0.0f, 3.0f)) == 0);   // off: nothing is drawn
+}
+
+TEST_CASE("Map view: bird flocks draw and repeat at the same frame time") {
+    MapFixture fx;
+    pat::content::SettlementInputs inputs;
+    inputs.capital = "p0001";
+    const auto sites = pat::content::build_settlement_sites(fx.map, inputs);
+    const auto capital = std::find_if(sites.begin(), sites.end(), [](const auto& site) {
+        return site.rank == pat::mapdata::SettlementRank::Capital;
+    });
+    REQUIRE(capital != sites.end());
+    pat::engine::MapViewDesc desc;
+    desc.settlements = std::span(&*capital, 1);
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.camera.set_focus(capital->x, capital->y);
+    fx.camera.set_distance(32.0f);
+
+    pat::engine::MapFrame frame = fx.frame();
+    frame.style.winter = 1.0f;
+    frame.time_s = 2.0f;
+    const auto off = fx.render(frame);
+    frame.style.birds = 1.0f;
+    const auto at_two = fx.render(frame);
+    CHECK(differing_pixels(off, at_two) > 10);
+    frame.time_s = 3.0f;
+    CHECK(differing_pixels(at_two, fx.render(frame)) > 10);
+    frame.time_s = 2.0f;
+    CHECK(differing_pixels(at_two, fx.render(frame)) == 0);
+
+    frame.style.winter = 0.0f;
+    const auto summer = fx.render(frame);
+    frame.style.birds = 0.0f;
+    CHECK(differing_pixels(summer, fx.render(frame)) == 0);  // no river or lake
 }
 
 TEST_CASE("Map view: settlements - buildings near the camera, markers far away, nothing when off") {
