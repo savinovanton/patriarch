@@ -22,6 +22,7 @@ namespace pat::sim {
 
 struct OfficeChange;
 struct ServantChange;
+struct FavorChange;
 
 /// How often a system runs (ADR-0002 P2). Heavy per-entity work inside a periodic system should
 /// still be spread with the stagger helpers of calendar.hpp.
@@ -60,6 +61,10 @@ struct TickContext {
     std::span<const OfficeChange> office_changes{};
     /// Servant metadata for E11 whose command indices refer to applied_commands.
     std::span<const ServantChange> servant_changes{};
+    /// Threshold crossings use the real change at the command boundary, including clamping.
+    std::span<const FavorChange> favor_changes{};
+    /// Enables settlement bookkeeping for the installed court rules.
+    bool court_enabled = false;
 
     /// Queues a command (for example from AI). It is validated and applied at the start of the next
     /// tick, before any system runs, and recorded in the command log as Internal.

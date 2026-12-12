@@ -116,6 +116,8 @@ enum class CommandType : std::uint16_t {
     DismissOffice = 130,               // E10-T06
     HireServant = 134,                 // E10-T12
     FireServant = 135,                 // E10-T12
+    GiftToEmperor = 136,               // E10-T14
+    AdjustFavor = 137,                 // E10-T14
     SetServantMarket = 142,            // E10-T12
 };
 
@@ -173,6 +175,21 @@ struct SetServantMarket {
     std::int32_t month = 0;
     std::uint64_t seed = 0;
     [[nodiscard]] bool operator==(const SetServantMarket&) const = default;
+};
+
+struct GiftToEmperor {
+    DynastyId dynasty;
+    std::int64_t amount_kop;
+    [[nodiscard]] bool operator==(const GiftToEmperor&) const = default;
+};
+
+struct AdjustFavor {
+    DynastyId dynasty;
+    std::int32_t delta_x100;
+    std::int8_t service_delta = 0;
+    std::uint16_t reason = 0;
+    std::int8_t crossed = 0;  ///< -1 below the low threshold, +1 above the high threshold
+    [[nodiscard]] bool operator==(const AdjustFavor&) const = default;
 };
 
 struct GrantTrait {
@@ -881,6 +898,8 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::DismissOffice,
                                     cmd::HireServant,
                                     cmd::FireServant,
+                                    cmd::GiftToEmperor,
+                                    cmd::AdjustFavor,
                                     cmd::SetServantMarket,
                                     cmd::FireEvent,
                                     cmd::SetEventFlag,

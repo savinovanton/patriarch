@@ -49,6 +49,7 @@ inline constexpr std::int32_t kMinFavorX100 = 0;
 inline constexpr std::int32_t kMaxFavorX100 = 10000;
 /// The favor of a dynasty without a row (a code constant, not data; section 4.8).
 inline constexpr std::int32_t kDefaultFavorX100 = 5000;
+inline constexpr std::uint8_t kQuotaMonthsPerService = 12;
 inline constexpr std::uint8_t kMaxServantLoyalty = 100;
 inline constexpr std::uint8_t kMaxServantSkill = 20;
 inline constexpr std::uint8_t kMaxPressureBand = 3;
@@ -258,6 +259,9 @@ struct Favor {
     std::int32_t gift_month = -1;
     std::int32_t gift_points_x100 = 0;
     std::uint8_t pressure_band = 0;
+    std::int32_t last_quota_month = -1;
+    /// 0 if any quota was short in last_quota_month, otherwise consecutive fully met months.
+    std::uint8_t quota_met_streak = 0;
 
     [[nodiscard]] bool operator==(const Favor&) const = default;
 };

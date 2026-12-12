@@ -357,6 +357,17 @@ struct Writer {
         out.u32(c.servant);
         out.u8(static_cast<std::uint8_t>(c.reason));
     }
+    void operator()(const cmd::GiftToEmperor& c) const {
+        out.u32(c.dynasty.value());
+        out.i64(c.amount_kop);
+    }
+    void operator()(const cmd::AdjustFavor& c) const {
+        out.u32(c.dynasty.value());
+        out.i32(c.delta_x100);
+        out.u8(static_cast<std::uint8_t>(c.service_delta));
+        out.u16(c.reason);
+        out.u8(static_cast<std::uint8_t>(c.crossed));
+    }
     void operator()(const cmd::SetServantMarket& c) const {
         out.i32(c.month);
         out.u64(c.seed);
@@ -980,6 +991,16 @@ bool read_command(core::ByteReader& in, Command& out) {
             break;
         case CommandType::FireServant:
             out.payload = cmd::FireServant{in.u32(), static_cast<cmd::ServantFireReason>(in.u8())};
+            break;
+        case CommandType::GiftToEmperor:
+            out.payload = cmd::GiftToEmperor{DynastyId(in.u32()), in.i64()};
+            break;
+        case CommandType::AdjustFavor:
+            out.payload = cmd::AdjustFavor{DynastyId(in.u32()),
+                                           in.i32(),
+                                           static_cast<std::int8_t>(in.u8()),
+                                           in.u16(),
+                                           static_cast<std::int8_t>(in.u8())};
             break;
         case CommandType::SetServantMarket:
             out.payload = cmd::SetServantMarket{in.i32(), in.u64()};

@@ -530,7 +530,10 @@
 | Поддержка партии | слагаемое 8; запоминает `party_support_on` | не чаще раза в `party_support_cooldown_days` (365); нужна партия |
 | Компромат | зарезервировано (`evidence`), в M1 не используется | E14 |
 
-Источник «услуг» и UI подкреплений — вопрос [#509](https://github.com/savinovanton/patriarch/issues/509).
+Род получает одну услугу за 12 месяцев подряд с полностью выполненными квотами
+или через эффект события `adjust_favor`. Максимум — пять услуг. Расчёт
+месяца учитывает все обязательства рода до записи в ограниченное кольцо результатов.
+Пропуск месяца или недобор прерывает серию. [Решение #509](https://github.com/savinovanton/patriarch/issues/509)
 
 ### 8.5 Милость `favor` (T14)
 
@@ -821,7 +824,7 @@ servant_role "steward" {
 | 66 | `court_vacancies` | вакансии `{u32 id, u8 type, u32 locus, i32 opened, i32 decide_by, u8 reason, u32 previous_holder, u8 postponed}`; затем `u32 ring (≤ 32)` и записи `{u32 seq, u32 vacancy, u8 type, u32 locus, i32 decided, u8 result, u8 n, n × {u32 candidate, u32 dynasty, i32 score, 8×i32 terms, u32 petition}}` |
 | 67 | `court_petitions` | `{u32 id, u32 vacancy, u32 petitioner, u32 candidate, i32 submitted, i64 gift_kop, u8 flags, u32 evidence}` |
 | 68 | `court_servants` | `{u32 id, u32 dynasty, u32 name, u16 birth_year, u16 hired_month, u8 role, u8 sex, u8 skill, u8 loyalty, u16 wage_kop, u8 arrears, u8 portrait}` (24 байта) |
-| 69 | `court_favor` | `{u32 dynasty, i32 favor_x100, u8 services, u8 party, i32 party_support_on, i32 gift_month, i32 gift_points_x100, u8 pressure_band}` (`pressure_band` — E10-T22) |
+| 69 | `court_favor` | v1 `{u32 dynasty, i32 favor_x100, u8 services, u8 party, i32 party_support_on, i32 gift_month, i32 gift_points_x100, u8 pressure_band}` (`pressure_band` — E10-T22). В v2 после прежних строк следует разреженная таблица прогресса квот `u32 count` и `{u32 dynasty, i32 last_quota_month, u8 quota_met_streak}` |
 | 70 | `court_portfolio` | портфели `{u8 type, u32 locus, u8 course, i32 course_since, u32 controller, u32 set_by, u32 target, u8 state, i32 next_step, 4×i32 order_ready, u8 flags}` (§20.13) |
 | 71 | `court_orders` | кольцо приказов (64) `{u32 seq, u8 type, u32 locus, u8 order, u32 issuer, u32 holder, i32 date, u32 target, i64 cost_kop, i32 cost_favor_x100, i16 power, i16 execution, i16 noise}` (§20.13) |
 | — | — | блок E10 64…71 **исчерпан**; дальнейшее — блок ≥ 96 (ADR-0011 §5.2 п. 3) |

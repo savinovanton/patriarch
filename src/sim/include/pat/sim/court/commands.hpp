@@ -18,7 +18,8 @@ public:
     [[nodiscard]] virtual CharacterId current(const World& world) const;
 };
 
-/// Installs court content, the court.holders boundary pass and the monthly servant market.
+/// Installs court content, the court.holders boundary pass and the monthly court systems.
+/// If the economy is installed, register it before calling this function.
 void install_court_systems(Simulation& simulation,
                            std::shared_ptr<const CourtRules> rules,
                            std::shared_ptr<const EmperorSource> emperor = {},
@@ -47,12 +48,34 @@ struct ServantChange {
     std::uint8_t end_reason = 0;
 };
 
+struct FavorChange {
+    std::size_t command_index = 0;
+    DynastyId dynasty;
+    std::int8_t crossed = 0;
+};
+
 /// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
 struct CourtJournal {
     std::size_t begin = 0;
     std::vector<OfficeChange> offices = {};
     std::vector<ServantChange> servants = {};
+    std::vector<FavorChange> favor = {};
 };
+
+[[nodiscard]] core::Result<void, CommandError> validate_favor_command(const World& world,
+                                                                      DynastyId actor,
+                                                                      const cmd::GiftToEmperor& command,
+                                                                      const CommandContent& content);
+[[nodiscard]] core::Result<void, CommandError> validate_favor_command(const World& world,
+                                                                      DynastyId actor,
+                                                                      const cmd::AdjustFavor& command,
+                                                                      const CommandContent& content);
+[[nodiscard]] std::int8_t
+apply_favor_command(World& world, const cmd::GiftToEmperor& command, const CourtRules& rules);
+[[nodiscard]] std::int8_t
+apply_favor_command(World& world, const cmd::AdjustFavor& command, const CourtRules& rules);
+
+[[nodiscard]] CharacterId court_emperor(const World& world, const EmperorSource* source);
 
 [[nodiscard]] core::Result<void, CommandError> validate_office_command(const World& world,
                                                                        DynastyId actor,
