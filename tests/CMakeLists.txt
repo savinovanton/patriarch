@@ -63,6 +63,9 @@ add_executable(patriarch_tests
     event_state_logic_test.cpp
     event_player_queue_test.cpp
     family_head_illness_test.cpp
+    family_birth_education_test.cpp
+    family_estate_court_test.cpp
+    family_succession_test.cpp
     court_state_test.cpp
     crisis_state_test.cpp
     crisis_save_test.cpp
@@ -77,6 +80,7 @@ add_executable(patriarch_tests
     court_save_test.cpp
     court_eligibility_test.cpp
     court_commands_test.cpp
+    court_favor_test.cpp
     servant_market_test.cpp
     feud_state_test.cpp
     feud_save_test.cpp
@@ -106,6 +110,7 @@ add_executable(patriarch_tests
     mapdata_test.cpp
     nature_layer_test.cpp
     rivers_test.cpp
+    roads_test.cpp
     vegetation_test.cpp
     physical_layer_test.cpp
     pmd2_container_test.cpp
@@ -198,6 +203,7 @@ if(PATRIARCH_BUILD_ENGINE)
         smoke_mist_test.cpp
         map_quality_test.cpp
         character_window_test.cpp
+        court_dialogs_test.cpp
         credits_window_test.cpp
         frame_clock_test.cpp
         game_bridge_test.cpp

@@ -60,6 +60,7 @@ namespace pat::sim {
 class World;
 struct OfficeChange;
 struct ServantChange;
+struct FavorChange;
 }  // namespace pat::sim
 
 namespace pat::sim::events {
@@ -97,6 +98,7 @@ inline constexpr std::uint16_t kRegencyStarted = 58;
 inline constexpr std::uint16_t kRegencyEnded = 59;
 inline constexpr std::uint16_t kOfficeAssigned = 100;
 inline constexpr std::uint16_t kOfficeRemoved = 101;
+inline constexpr std::uint16_t kFavorThreshold = 103;
 inline constexpr std::uint16_t kServantHired = 104;
 inline constexpr std::uint16_t kServantLeft = 105;
 }  // namespace action
@@ -287,6 +289,8 @@ struct DispatchConfig {
     std::shared_ptr<const economy::EconomyRules> economy;
     /// The choice of the AI (E17); empty: choose_by_ai_chance.
     EventChooser chooser;
+    /// Installed command/succession rules, shared with the event predicate.
+    std::shared_ptr<const SuccessionRules> succession;
 
     /// What the evaluators of the catalog read (character_triggers.hpp).
     [[nodiscard]] TriggerEnv trigger_env(const World& world) const {
@@ -296,6 +300,7 @@ struct DispatchConfig {
         env.trait_slots = trait_slots;
         env.building_slots = building_slots;
         env.economy = economy.get();
+        env.succession = succession.get();
         return env;
     }
 };
@@ -330,7 +335,8 @@ public:
              std::span<const LoggedCommand> applied,
              WorkBudget* budget = nullptr,
              std::span<const OfficeChange> office_changes = {},
-             std::span<const ServantChange> servant_changes = {});
+             std::span<const ServantChange> servant_changes = {},
+             std::span<const FavorChange> favor_changes = {});
 
     // The stages of run(), public for the benchmark and the tests (call in this order).
     void begin(World& world);        // resets the pass
@@ -338,11 +344,12 @@ public:
     void collect_occurrences(World& world,
                              std::span<const LoggedCommand> applied,
                              std::span<const OfficeChange> office_changes = {},
-                             std::span<const ServantChange> servant_changes = {});  // stage 1
-    void collect_candidates(World& world);                                          // stage 2 (rolls)
-    void gate(World& world);                                                        // stage 3
-    void fire(World& world);                                                        // stages 4 and 5
-    void finish(World& world);                                                      // cursors, owners
+                             std::span<const ServantChange> servant_changes = {},
+                             std::span<const FavorChange> favor_changes = {});  // stage 1
+    void collect_candidates(World& world);                                      // stage 2 (rolls)
+    void gate(World& world);                                                    // stage 3
+    void fire(World& world);                                                    // stages 4 and 5
+    void finish(World& world);                                                  // cursors, owners
     /// Stage -1 (`events.resolve`, before stage 0): the Chosen instances are resolved, in instance order,
     /// after their option is checked again (a refused one waits again with a new mask); the deferred ones
     /// whose day came are back in the queue (under the monthly limit when they were deferred by it).

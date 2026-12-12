@@ -1,6 +1,8 @@
-// Character window tests (E3-T07): data binding, tabs, the virtualised 1000-row list, commands and hot
+// Character window tests (UI-D13c, boards 10-13 "Иван Голицын"): data binding, geometry compared with
+// data/ui/layout/board_1x_character_*.pd (1 px at 1920x1080), tabs, the "envoy sent" state, buttons and hot
 // reload, on an offscreen WARP target. Text uses the game fonts from assets/fonts.
 
+#include "pat/engine/dpi.hpp"
 #include "pat/engine/renderer.hpp"
 #include "pat/engine/ui.hpp"
 #include "pat/ui/character_window.hpp"
@@ -15,23 +17,38 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "test_fonts.hpp"
+#include "ui_layout_fixture.hpp"
 #include "ui_theme_fixture.hpp"
 
 namespace {
 
 using namespace pat::engine;
+using pat::test::find_layer;
+using pat::test::Layer;
 using pat::ui::CharacterSnapshot;
 using pat::ui::CharacterWindow;
+using pat::ui::RelativeCard;
 
-constexpr int kW = 900;
-constexpr int kH = 700;
+constexpr const char* kOverview = "board_10_character_overview.pd";
+constexpr const char* kFamily = "board_11_character_family.pd";
+constexpr const char* kNegotiating = "board_12_character_negotiating.pd";
+constexpr const char* kOverviewBoard = "10 / Иван Голицын — обзор";
+constexpr const char* kFamilyBoard = "11 / Иван Голицын — семья и связи";
+constexpr const char* kNegotiatingBoard = "12 / Иван — переговоры идут";
+
+Layer layer(const char* file, const char* board, const std::string& name, int occurrence = 0) {
+    return find_layer(file, name, false, board, occurrence);
+}
+Layer text_layer(const char* file, const char* board, const std::string& text, int occurrence = 0) {
+    return find_layer(file, text, true, board, occurrence);
+}
 
 bool have_font() {
     return pat::test::game_fonts_present();
@@ -44,40 +61,72 @@ void touch_newer(const std::filesystem::path& p) {
         p, std::filesystem::file_time_type::clock::now() + std::chrono::seconds(10 * generation));
 }
 
+/// The character of boards 10-11: an heir with four relatives.
+CharacterSnapshot board_character(const pat::loc::Localizer& loc) {
+    CharacterSnapshot s = pat::ui::make_test_character(loc, 3, 0);
+    s.given_name = "Иван";
+    s.patronymic = "Михайлович";
+    s.surname = "Голицын";
+    s.role = "ui.character.role.stolnik";
+    s.age = 22;
+    s.skills = {9, 14, 7, 9, 8};
+    s.traits = {"Честолюбивый", "Осторожный", "Дипломат"};
+    s.summary = "Силен в переговорах.";
+    s.family.clear();
+    s.family.push_back({"Михаил Голицын", "Отец · Глава рода", 46, "ui.character.opinion.favourable"});
+    s.family.push_back({"Анна Голицына", "Мать · 42 года", 38, "ui.character.opinion.favourable"});
+    s.family.push_back({"Мария Голицына", "Сестра · 19 лет", 31, "ui.character.opinion.good"});
+    s.family.push_back({"Пётр Голицын", "Брат · 14 лет", 24, "ui.character.opinion.good"});
+    s.education_done = true;
+    s.can_designate_heir = false;
+    s.envoy_sent = false;
+    s.patrons.clear();
+    return s;
+}
+
 struct Fixture {
-    std::filesystem::path dir;
+    std::filesystem::path dir;  // a private copy of the document, for the hot reload test
     std::unique_ptr<IRenderer> renderer;
     std::unique_ptr<UiContext> ui;
     std::unique_ptr<CharacterWindow> window;
     pat::loc::Localizer loc = pat::test::load_ui_localizer_with_english();
+    std::vector<std::string> commands;
 
-    explicit Fixture(const char* name, float scale = 1.0f) {
+    explicit Fixture(const char* name, PixelSize size = {1920, 1080}) {
         dir = std::filesystem::temp_directory_path() / name;
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
         const std::filesystem::path source(PATRIARCH_SPIKE_UI_DIR);
-        std::filesystem::copy_file(source / "character.rml", dir / "character.rml");
-        std::filesystem::copy_file(source / "character.rcss", dir / "character.rcss");
+        for (const char* file : {"character.rml", "character.rcss", "components.rcss"}) {
+            std::filesystem::copy_file(source / file, dir / file);
+        }
 
         RendererDesc rd;
-        rd.size = {kW, kH};
+        rd.size = size;
         rd.software = true;
         auto created = create_renderer(rd);
         REQUIRE(created.has_value());
         renderer = std::move(created).value();
 
         UiDesc ud;
-        ud.size = {kW, kH};
-        ud.ui_scale = scale;
+        ud.size = size;
+        ud.ui_scale = design_ui_scale(size);
         ud.font_files = pat::test::game_font_files();
         auto ui_created = UiContext::create(*renderer, nullptr, ud);
         REQUIRE(ui_created.has_value());
         ui = std::move(ui_created).value();
         pat::test::install_game_theme(*ui);
 
-        auto w = CharacterWindow::create(*ui, dir / "character.rml", loc);
+        auto w = CharacterWindow::create(*ui,
+                                         dir / "character.rml",
+                                         std::filesystem::path(PATRIARCH_ASSETS_DIR) / "ui" / "patriarch" /
+                                             "icons",
+                                         loc);
         REQUIRE(w.has_value());
         window = std::move(w).value();
+        window->set_command_handler([this](const std::string& id) { commands.push_back(id); });
+        window->set_snapshot(board_character(loc));
+        frame();
     }
 
     ~Fixture() {
@@ -88,258 +137,436 @@ struct Fixture {
         std::filesystem::remove_all(dir, ec);
     }
 
-    /// One UI frame: window bookkeeping, layout, and a render so scrolling geometry exists.
+    /// One UI frame: layout and a render so the geometry exists.
     void frame() {
-        window->update();
         ui->update();
         if (renderer->begin_frame({0, 0, 0, 1})) {
             ui->render();
             renderer->end_frame();
         }
+        ui->update();
+    }
+
+    void show(const CharacterSnapshot& s, const char* tab) {
+        window->set_snapshot(s);
+        window->set_tab(tab);
+        frame();
     }
 
     Rml::Element* by_id(const char* id) {
         Rml::ElementDocument* doc = window->document();
-        return doc != nullptr ? doc->GetElementById(id) : nullptr;
+        Rml::Element* e = doc != nullptr ? doc->GetElementById(id) : nullptr;
+        REQUIRE_MESSAGE(e != nullptr, "no element #" << id);
+        return e;
     }
 
-    /// Elements of a class that are actually shown: RmlUi keeps the hidden template element of a
-    /// data-for loop and hides (display: none) elements of a false data-if instead of removing them.
-    std::size_t count_class(const char* cls) {
+    /// Is the element there and laid out (data-if hides with display: none)?
+    bool has(const char* id) {
+        Rml::ElementDocument* doc = window->document();
+        Rml::Element* e = doc != nullptr ? doc->GetElementById(id) : nullptr;
+        return e != nullptr && e->GetComputedValues().display() != Rml::Style::Display::None &&
+               e->IsVisible(true);
+    }
+
+    /// Elements of a class that are laid out (RmlUi keeps the hidden template element of a data-for loop).
+    std::vector<Rml::Element*> shown(const char* cls) {
         Rml::ElementList list;
         window->document()->GetElementsByClassName(list, cls);
-        std::size_t shown = 0;
-        for (Rml::Element* el : list) {
-            shown += el->IsVisible(true) ? 1U : 0U;
+        std::vector<Rml::Element*> out;
+        for (Rml::Element* e : list) {
+            if (e->IsVisible(true) && e->GetOffsetWidth() > 0) {
+                out.push_back(e);
+            }
         }
-        return shown;
-    }
-
-    /// The element if it exists and is shown, else null.
-    Rml::Element* shown_by_id(const char* id) {
-        Rml::Element* el = by_id(id);
-        return (el != nullptr && el->IsVisible(true)) ? el : nullptr;
+        return out;
     }
 
     void click(Rml::Element* el) {
         const float x = el->GetAbsoluteLeft() + el->GetOffsetWidth() * 0.5f;
         const float y = el->GetAbsoluteTop() + el->GetOffsetHeight() * 0.5f;
         ui->handle_event(event::MouseMove{x, y, 0, 0});
+        frame();
         ui->handle_event(event::MouseButton{1, true, 1, x, y});
         ui->handle_event(event::MouseButton{1, false, 1, x, y});
+        frame();
     }
 };
 
+void check_rect(Rml::Element* e, const Layer& board, double tolerance = 1.0) {
+    REQUIRE(board.found);
+    CHECK(std::abs(e->GetAbsoluteLeft() - board.x) <= tolerance);
+    CHECK(std::abs(e->GetAbsoluteTop() - board.y) <= tolerance);
+    CHECK(std::abs(e->GetOffsetWidth() - board.w) <= tolerance);
+    CHECK(std::abs(e->GetOffsetHeight() - board.h) <= tolerance);
+}
+
+// A text layer: the box of Penpot is the line box of its font, RmlUi's differs by a few pixels in height.
+void check_text(Rml::Element* e, const Layer& board) {
+    REQUIRE(board.found);
+    CHECK(std::abs(e->GetAbsoluteLeft() - board.x) <= 1.0);
+    CHECK(std::abs(e->GetAbsoluteTop() - board.y) <= 1.0);
+    CHECK(std::abs(e->GetOffsetHeight() - board.h) <= 2.0);
+}
+
 }  // namespace
 
-TEST_CASE("CharacterWindow: snapshot data is bound into the document and updates live") {
+TEST_CASE("CharacterWindow: boards 10 - the sheet, header, tabs and identity column sit where the board puts "
+          "them") {
     if (!have_font()) {
         MESSAGE("Game fonts not found, skipping");
         return;
     }
-    Fixture fx("patriarch_char_binding");
-    CharacterSnapshot s = pat::ui::make_test_character(pat::test::ui_localizer(), 3);
-    fx.window->set_snapshot(s);
-    fx.frame();
+    Fixture f("patriarch_char_board10");
+    const auto L = [](const std::string& n, int o = 0) { return layer(kOverview, kOverviewBoard, n, o); };
+    const auto T = [](const std::string& n, int o = 0) {
+        return text_layer(kOverview, kOverviewBoard, n, o);
+    };
 
-    CHECK(fx.by_id("name")->GetInnerRML() == s.full_name());
-    CHECK(fx.by_id("subtitle")->GetInnerRML().find(std::to_string(s.age)) != std::string::npos);
-    CHECK(fx.count_class("skill") == pat::ui::kSkillCount);
-    CHECK(fx.count_class("trait") == s.traits.size());
+    check_rect(f.by_id("window"), L("Character window / Иван"));
+    check_text(f.by_id("eyebrow"), T("РОД / НАСЛЕДНИК"));
+    check_text(f.by_id("name"), T("Иван Михайлович Голицын"));
+    check_text(f.by_id("subtitle"), T("Князь · 22 года · Род Голицыных · Православие"));
+    check_rect(f.by_id("btn-tree-top"), L("Button / К древу рода"));
+    check_rect(f.by_id("tab-overview"), L("Character tab / Обзор"));
+    check_rect(f.by_id("tab-family"), L("Character tab / Семья и связи"));
+    check_rect(f.by_id("tab-rule"), L("Selected tab rule"));
+    check_rect(f.by_id("identity"), L("Character identity"));
+    check_rect(f.by_id("portrait"), L("Portrait / Иван, 22 года"));
+    check_text(f.by_id("role-title"), T("Наследник рода"));
+    check_rect(f.by_id("badge"), L("Badge / ПЕРВЫЙ В ОЧЕРЕДИ"));
+    check_text(f.by_id("marital-label"), T("Семейное положение"));
+    check_text(f.by_id("marital"), T("Не женат · Детей нет"));
+    check_text(f.by_id("lineage"), T("Законный сын главы рода"));
+    CHECK(f.by_id("eyebrow")->GetInnerRML() == "РОД / НАСЛЕДНИК");
+    CHECK(f.by_id("tab-family")->GetInnerRML() == "Семья и связи");
+    CHECK(f.by_id("btn-tree-top")->GetInnerRML().find("К древу рода") != std::string::npos);
+    CHECK(f.by_id("window")->GetComputedValues().background_color().red == 0xEE);  // paper
+}
 
-    // Bar fills are proportional to the skill values.
-    Rml::ElementList fills;
-    Rml::ElementList bars;
-    {
-        Rml::ElementList all_fills;
-        Rml::ElementList all_bars;
-        fx.window->document()->GetElementsByClassName(all_fills, "fill");
-        fx.window->document()->GetElementsByClassName(all_bars, "bar");
-        for (Rml::Element* e : all_fills) {
-            if (e->IsVisible(true)) {
-                fills.push_back(e);
-            }
-        }
-        for (Rml::Element* e : all_bars) {
-            if (e->IsVisible(true)) {
-                bars.push_back(e);
-            }
-        }
+TEST_CASE("CharacterWindow: board 10 - skills, traits, condition, office and claims") {
+    if (!have_font()) {
+        return;
     }
-    REQUIRE(fills.size() == pat::ui::kSkillCount);
+    Fixture f("patriarch_char_overview");
+    const auto L = [](const std::string& n, int o = 0) { return layer(kOverview, kOverviewBoard, n, o); };
+    const auto T = [](const std::string& n, int o = 0) {
+        return text_layer(kOverview, kOverviewBoard, n, o);
+    };
+
+    check_text(f.by_id("h-skills"), T("СПОСОБНОСТИ"));
+    check_text(f.by_id("h-scale"), T("Шкала 0–20 · нажмите для разбора"));
+    const auto skills = f.shown("skill");
+    REQUIRE(skills.size() == pat::ui::kSkillCount);
+    const char* names[] = {"stewardship", "diplomacy", "martial", "intrigue", "learning"};
     for (std::size_t i = 0; i < pat::ui::kSkillCount; ++i) {
-        const float full = bars[i]->GetClientWidth();
-        CHECK(fills[i]->GetOffsetWidth() ==
-              doctest::Approx(full * static_cast<float>(s.skills[i]) / pat::ui::kSkillMax)
-                  .epsilon(0.02)
-                  .scale(full));
+        check_rect(skills[i], L(std::string("Skill / ") + names[i]));
     }
+    // The bar is proportional to the value and the best skill is green (the board draws diplomacy green).
+    CHECK(skills[1]->IsClassSet("strong"));
+    CHECK_FALSE(skills[0]->IsClassSet("strong"));
+    Rml::ElementList bars;
+    skills[1]->GetElementsByClassName(bars, "bar");
+    Rml::ElementList fills;
+    skills[1]->GetElementsByClassName(fills, "fill");
+    REQUIRE((bars.size() == 1 && fills.size() == 1));
+    check_rect(bars[0], L("Skill track", 1));
+    CHECK(fills[0]->GetOffsetWidth() == doctest::Approx(102.2).epsilon(0.01));
+    CHECK(skills[1]->GetComputedValues().background_color().red == 0xE1);  // paper2
 
-    // The model drives the view: a new snapshot changes text and bars without touching the DOM by hand.
+    check_text(f.by_id("h-traits"), T("ЧЕРТЫ И ОБРАЗОВАНИЕ"));
+    const auto traits = f.shown("trait");
+    REQUIRE(traits.size() == 3);
+    {
+        const Layer chip = L("Trait / ambitious");  // the width follows the text, the rest is the board's
+        CHECK(std::abs(traits[0]->GetAbsoluteLeft() - chip.x) <= 1.0);
+        CHECK(std::abs(traits[0]->GetOffsetHeight() - chip.h) <= 1.0);
+    }
+    CHECK(std::abs(traits[0]->GetAbsoluteTop() - 589) <= 1.0);
+    CHECK(traits[1]->GetAbsoluteLeft() > traits[0]->GetAbsoluteLeft() + traits[0]->GetOffsetWidth());
+    check_text(f.by_id("summary"), T("Силен в переговорах. Обдумывает риски и стремится к высокой службе."));
+
+    check_text(f.by_id("h-condition"), T("СОСТОЯНИЕ"));
+    const auto conditions = f.shown("cond");
+    REQUIRE(conditions.size() == 3);
+    check_rect(conditions[0], L("Condition / health"));
+    check_rect(conditions[1], L("Condition / stress"));
+    check_rect(conditions[2], L("Condition / piety"));
+    check_rect(f.by_id("office"), L("Office summary"));
+    check_rect(f.by_id("claims"), L("Claims summary"));
+    CHECK(f.by_id("office-text")->GetInnerRML() == "Должность не занимает");
+    CHECK(f.by_id("claims-text")->GetInnerRML() == "Не заявлены");
+    check_text(f.by_id("office-text"), T("Должность не занимает"));
+}
+
+TEST_CASE("CharacterWindow: board 10 - the column of the position in the house and the actions") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_side");
+    CharacterSnapshot s = board_character(f.loc);
+    s.standing = "ui.character.standing.first_heir";
+    s.standing_note = "ui.character.standing.majorat_eldest";
+    s.loyalty = 52;
+    s.succession_note = "ui.character.succession.majorat";
+    f.show(s, "overview");
+    const auto L = [](const std::string& n, int o = 0) { return layer(kOverview, kOverviewBoard, n, o); };
+    const auto T = [](const std::string& n, int o = 0) {
+        return text_layer(kOverview, kOverviewBoard, n, o);
+    };
+
+    check_rect(f.by_id("side-divider"), L("Character actions divider"));
+    check_text(f.by_id("h-position"), T("ПОЛОЖЕНИЕ В РОДУ"));
+    check_text(f.by_id("standing"), T("Первый наследник"));
+    check_text(f.by_id("standing-note"), T("Майорат · Старший сын"));
+    check_text(f.by_id("loyalty"), T("+52"));
+    CHECK(f.by_id("loyalty")->GetInnerRML() == "+52");
+    check_text(f.by_id("h-actions"), T("ДЕЙСТВИЯ"));
+    check_rect(f.by_id("btn-marry"), L("Button / Подобрать брачную пару"));
+    check_rect(f.by_id("btn-tree"), L("Button / Открыть древо рода"));
+    check_rect(f.by_id("btn-educate-off"), L("Button / Продолжить образование"));
+    check_text(f.by_id("educate-note"), T("Образование завершено."));
+    check_rect(f.by_id("btn-heir-off"), L("Button / Назначить наследником"));
+    check_text(f.by_id("succession-note"), T("При майорате очередь определяется\nстаршинством сыновей."));
+    check_rect(f.by_id("info-succession"), L("Info / succession"));
+    CHECK(f.by_id("btn-marry")->GetComputedValues().background_color().red == 0x36);     // green
+    CHECK(f.by_id("btn-heir-off")->GetComputedValues().background_color().red == 0xE1);  // dimmed: paper2
+}
+
+TEST_CASE("CharacterWindow: board 11 - the family tab: relatives, opinions and the empty court connections") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_family");
+    f.window->set_tab("family");
+    f.frame();
+    const auto L = [](const std::string& n, int o = 0) { return layer(kFamily, kFamilyBoard, n, o); };
+    const auto T = [](const std::string& n, int o = 0) { return text_layer(kFamily, kFamilyBoard, n, o); };
+
+    CHECK_FALSE(f.has("h-skills"));  // the overview is gone
+    CHECK(f.shown("skill").empty());
+    check_rect(f.by_id("tab-family"), L("Character tab / Семья и связи"));
+    check_rect(f.by_id("tab-rule"), L("Selected tab rule"));
+    check_text(f.by_id("h-family"), T("СЕМЬЯ"));
+    check_text(f.by_id("h-opinion"), T("ИХ МНЕНИЕ ОБ ИВАНЕ"));  // geometry only: the window says "о нём"
+    CHECK(f.by_id("h-opinion")->GetInnerRML() == "ИХ МНЕНИЕ О НЁМ");
+
+    const auto relatives = f.shown("relative");
+    REQUIRE(relatives.size() == 4);
+    const char* cards[] = {"Relative / Михаил Голицын",
+                           "Relative / Анна Голицына",
+                           "Relative / Мария Голицына",
+                           "Relative / Пётр Голицын"};
+    for (std::size_t i = 0; i < 4; ++i) {
+        check_rect(relatives[i], L(cards[i]));
+    }
+    const auto badges = f.shown("rel-badge");
+    REQUIRE(badges.size() == 4);
+    check_rect(badges[0], L("Badge / +46 · Благосклонен"));
+    check_rect(badges[3], L("Badge / +24 · Добрые отношения"));
+    // U+2212 is the true minus; a plus is written as is.
+    CHECK(badges[0]->GetInnerRML().find("+46 · Благосклонен") != std::string::npos);
+    CHECK(badges[2]->GetInnerRML().find("+31 · Добрые отношения") != std::string::npos);
+    const auto initials = f.shown("rel-initials");
+    REQUIRE(initials.size() == 4);
+    CHECK(initials[1]->GetInnerRML() == "АГ");
+    check_rect(f.shown("rel-portrait")[2], L("Portrait monogram", 1));
+
+    check_text(f.by_id("h-court"), T("СВЯЗИ ПРИ ДВОРЕ"));
+    check_rect(f.by_id("court"), L("Court connections / empty state"));
+    CHECK(f.has("court-empty"));
+    CHECK(f.by_id("court-empty")->GetInnerRML().find("Личных покровителей пока нет") != std::string::npos);
+
+    // With connections the empty state gives way to the lines.
+    CharacterSnapshot s = board_character(f.loc);
+    s.patrons = {"Фёдор Апраксин - покровитель"};
+    f.show(s, "family");
+    CHECK_FALSE(f.has("court-empty"));  // data-if keeps the hidden block in the document
+    CHECK(f.by_id("court")->GetInnerRML().find("Фёдор Апраксин") != std::string::npos);
+
+    // More relatives than the board holds are cut to four; a relative without an opinion has no badge.
+    s = board_character(f.loc);
+    for (int i = 0; i < 3; ++i) {
+        s.family.push_back({"Дальний родич", "Родич", 0, ""});
+    }
+    s.family[0].opinion_key.clear();
+    f.show(s, "family");
+    CHECK(f.shown("relative").size() == 4);
+    CHECK(f.shown("rel-badge").size() == 3);
+    s.family.clear();
+    f.show(s, "family");
+    CHECK(f.shown("relative").empty());
+}
+
+TEST_CASE(
+    "CharacterWindow: boards 12-13 - negotiations are on: the marry button is dimmed and does nothing") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_envoy");
+    CharacterSnapshot s = board_character(f.loc);
+    s.envoy_sent = true;
+    f.show(s, "overview");
+    const auto L = [](const std::string& n, int o = 0) {
+        return layer(kNegotiating, kNegotiatingBoard, n, o);
+    };
+    const auto T = [](const std::string& n, int o = 0) {
+        return text_layer(kNegotiating, kNegotiatingBoard, n, o);
+    };
+
+    CHECK_FALSE(f.has("btn-marry"));
+    REQUIRE(f.has("btn-envoy"));
+    check_rect(f.by_id("btn-envoy"), L("Button / intermediary already sent"));
+    CHECK(f.by_id("btn-envoy")->GetInnerRML().find("Посредник уже отправлен") != std::string::npos);
+    check_text(f.by_id("h-actions"), T("ПЕРЕГОВОРЫ ИДУТ"));
+    CHECK(f.by_id("h-actions")->GetInnerRML() == "ПЕРЕГОВОРЫ ИДУТ");
+    CHECK(f.by_id("btn-envoy")->GetComputedValues().background_color().red == 0xE1);  // paper2
+    f.click(f.by_id("btn-envoy"));
+    CHECK(f.commands.empty());
+
+    // Board 13: the same state on the family tab.
+    f.window->set_tab("family");
+    f.frame();
+    CHECK(f.shown("relative").size() == 4);
+    CHECK(f.has("btn-envoy"));
+
+    // The negotiation ends: the live button is back.
+    s.envoy_sent = false;
+    f.show(s, "overview");
+    CHECK(f.has("btn-marry"));
+    CHECK(f.by_id("h-actions")->GetInnerRML() == "ДЕЙСТВИЯ");
+}
+
+TEST_CASE("CharacterWindow: tabs and buttons give their command ids") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_commands");
+    CHECK(f.window->tab() == "overview");
+    f.click(f.by_id("tab-family"));
+    CHECK(f.window->tab() == "family");
+    CHECK(f.by_id("tab-family")->IsClassSet("active"));
+    CHECK_FALSE(f.by_id("tab-overview")->IsClassSet("active"));
+    f.click(f.by_id("tab-overview"));
+    CHECK(f.window->tab() == "overview");
+    CHECK(f.shown("skill").size() == pat::ui::kSkillCount);
+
+    f.click(f.by_id("btn-marry"));
+    f.click(f.by_id("btn-tree"));
+    f.click(f.by_id("btn-tree-top"));
+    REQUIRE(f.commands.size() == 3);
+    CHECK(f.commands[0] == "marry");
+    CHECK(f.commands[1] == "tree");
+    CHECK(f.commands[2] == "tree");
+
+    // Dimmed buttons ignore the mouse; live ones call the handler.
+    f.click(f.by_id("btn-educate-off"));
+    f.click(f.by_id("btn-heir-off"));
+    CHECK(f.commands.size() == 3);
+    CharacterSnapshot s = board_character(f.loc);
+    s.education_done = false;
+    s.can_designate_heir = true;
+    f.show(s, "overview");
+    CHECK(f.by_id("educate-note")->GetInnerRML().empty());
+    f.click(f.by_id("btn-educate"));
+    f.click(f.by_id("btn-heir"));
+    REQUIRE(f.commands.size() == 5);
+    CHECK(f.commands[3] == "educate");
+    CHECK(f.commands[4] == "heir");
+}
+
+TEST_CASE("CharacterWindow: the snapshot drives the view and fields the world cannot fill are hidden") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_binding");
+    CharacterSnapshot s = board_character(f.loc);
+    CHECK(f.by_id("name")->GetInnerRML() == "Иван Михайлович Голицын");
+    CHECK(f.shown("trait").size() == 3);
+    CHECK(f.has("badge"));
+
     CharacterSnapshot next = s;
-    ++next.age;
-    next.skills[0] = 20;
     next.given_name = "Пётр";
+    next.heir = false;
+    next.badge.clear();
+    next.marital.clear();
+    next.lineage.clear();
+    next.standing.clear();
+    next.stress_label.clear();
     next.traits.push_back("Щедрый");
-    fx.window->set_snapshot(next);
-    fx.frame();
-    CHECK(fx.by_id("name")->GetInnerRML() == next.full_name());
-    CHECK(fx.by_id("subtitle")->GetInnerRML().find(std::to_string(next.age)) != std::string::npos);
-    CHECK(fx.count_class("trait") == next.traits.size());
-    CHECK(fills[0]->GetOffsetWidth() == doctest::Approx(bars[0]->GetClientWidth()).epsilon(0.02));
+    next.skills[0] = 20;
+    f.show(next, "overview");
+    CHECK(f.by_id("name")->GetInnerRML() == next.full_name());
+    CHECK(f.by_id("eyebrow")->GetInnerRML() == "РОД / РОДИЧ");
+    CHECK(f.shown("trait").size() == 4);
+    CHECK_FALSE(f.has("badge"));
+    CHECK_FALSE(f.has("marital"));
+    CHECK_FALSE(f.has("lineage"));
+    CHECK_FALSE(f.has("standing"));
+    CHECK(f.has("h-actions"));  // the actions are always there
+    // The unknown stress is a dash with an empty bar.
+    const auto conditions = f.shown("cond");
+    REQUIRE(conditions.size() == 3);
+    CHECK(conditions[1]->GetInnerRML().find("—") != std::string::npos);
+    const auto skills = f.shown("skill");
+    Rml::ElementList fills;
+    skills[0]->GetElementsByClassName(fills, "fill");
+    Rml::ElementList bars;
+    skills[0]->GetElementsByClassName(bars, "bar");
+    CHECK(fills[0]->GetOffsetWidth() == doctest::Approx(bars[0]->GetOffsetWidth()).epsilon(0.02));
+
+    // The window only reads the snapshot: the skill explanation is behind the tooltip key.
+    REQUIRE(f.window->explanation("skill:2") != nullptr);
+    CHECK(f.window->explanation("skill:5") == nullptr);
+    CHECK(f.window->explanation("nope") == nullptr);
 }
 
-TEST_CASE("CharacterWindow: tabs switch the content") {
+TEST_CASE("CharacterWindow: captions come from the string table, a missing key shows as [[key]]") {
     if (!have_font()) {
         return;
     }
-    Fixture fx("patriarch_char_tabs");
-    const CharacterSnapshot s = pat::ui::make_test_character(pat::test::ui_localizer(), 5);
-    fx.window->set_snapshot(s);
-    fx.frame();
-    CHECK(fx.window->tab() == "overview");
-    CHECK(fx.shown_by_id("rel_list") == nullptr);
-    CHECK(fx.count_class("skill") == pat::ui::kSkillCount);
+    Fixture f("patriarch_char_loc");
+    CharacterSnapshot s = board_character(f.loc);
+    s.dynasty_name = "Род Голицыных";
+    s.faith = "ui.faith.orthodox";
+    s.role = "ui.character.role.stolnik";
+    s.age = 42;
+    f.show(s, "overview");
+    CHECK(f.by_id("subtitle")->GetInnerRML() == "стольник · 42 года · Род Голицыных · Православие");
+    CHECK(f.by_id("tab-overview")->GetInnerRML() == "Обзор");
+    CHECK(f.by_id("h-skills")->GetInnerRML() == "СПОСОБНОСТИ");
+    const auto names = f.shown("skill-name");
+    REQUIRE(names.size() == pat::ui::kSkillCount);
+    CHECK(names[0]->GetInnerRML() == "Хозяйство");
+    CHECK(names[4]->GetInnerRML() == "Учёность");
 
-    fx.window->set_tab("family");
-    fx.frame();
-    CHECK(fx.count_class("skill") == 0);
-    CHECK(fx.count_class("line") == s.family.size());
+    // Another language: relocalize() rewrites the captions (the plural is the English one); keys that the
+    // English table does not have fall back to Russian.
+    const std::string_view english[] = {"en", "ru"};
+    REQUIRE(f.loc.set_chain(english) == 2);
+    f.window->relocalize();
+    f.frame();
+    CHECK(f.by_id("subtitle")->GetInnerRML() == "stolnik - 42 years - Род Голицыных - Православие");
+    CHECK(f.by_id("tab-overview")->GetInnerRML() == "Overview");
+    CHECK(f.by_id("tab-family")->GetInnerRML() == "Семья и связи");
 
-    // Tabs are clickable.
-    fx.click(fx.by_id("tab-relations"));
-    fx.frame();
-    CHECK(fx.window->tab() == "relations");
-    CHECK(fx.shown_by_id("rel_list") != nullptr);
-    fx.click(fx.by_id("tab-overview"));
-    fx.frame();
-    CHECK(fx.window->tab() == "overview");
-    CHECK(fx.count_class("skill") == pat::ui::kSkillCount);
-}
-
-TEST_CASE("CharacterWindow: the 1000-row list is virtual - few DOM rows, full scroll range") {
-    if (!have_font()) {
-        return;
-    }
-    for (const float scale : {1.0f, 1.5f, 2.0f}) {
-        Fixture fx("patriarch_char_list", scale);
-        const CharacterSnapshot s = pat::ui::make_test_character(pat::test::ui_localizer(), 9, 1000);
-        fx.window->set_snapshot(s);
-        fx.window->set_tab("relations");
-        fx.frame();
-        fx.frame();  // layout, then the window sizes the row window from the real viewport
-
-        Rml::Element* list = fx.by_id("rel_list");
-        REQUIRE(list != nullptr);
-        CHECK(fx.by_id("rel-total")->GetInnerRML() == "Знакомые и мнения (всего: 1000)");
-
-        const std::size_t rows = fx.window->rows_in_document();
-        CHECK(rows > 5);
-        CHECK(rows < 60);  // a window around the viewport, not 1000 elements
-        CHECK(fx.count_class("row") == rows);
-
-        // The spacers keep the scrollable height equal to 1000 rows at any scale.
-        const float row_px = CharacterWindow::kRowHeightDp * scale;
-        CHECK(list->GetScrollHeight() == doctest::Approx(1000.0f * row_px).epsilon(0.01));
-
-        // Scroll to the middle: the row window follows, the first visible row has the right text.
-        list->SetScrollTop(500.0f * row_px);
-        fx.frame();
-        fx.frame();
-        CHECK(fx.window->first_row_in_document() >= 490);
-        CHECK(fx.window->first_row_in_document() <= 500);
-        CHECK(fx.window->rows_in_document() < 60);
-        Rml::ElementList rows_now;
-        fx.window->document()->GetElementsByClassName(rows_now, "row");
-        bool found_501 = false;
-        for (Rml::Element* r : rows_now) {
-            found_501 = found_501 || r->GetInnerRML().rfind("501. ", 0) == 0;
-        }
-        CHECK(found_501);
-        CHECK(list->GetScrollHeight() == doctest::Approx(1000.0f * row_px).epsilon(0.01));  // unchanged
-
-        // Scroll to the very end: the last row exists.
-        list->SetScrollTop(list->GetScrollHeight());
-        fx.frame();
-        fx.frame();
-        rows_now.clear();
-        fx.window->document()->GetElementsByClassName(rows_now, "row");
-        bool found_last = false;
-        for (Rml::Element* r : rows_now) {
-            found_last = found_last || r->GetInnerRML().rfind("1000. ", 0) == 0;
-        }
-        CHECK(found_last);
-        CHECK(fx.window->first_row_in_document() + fx.window->rows_in_document() == 1000);
-    }
-}
-
-TEST_CASE("CharacterWindow: wheel scrolls the list, small and empty lists work") {
-    if (!have_font()) {
-        return;
-    }
-    Fixture fx("patriarch_char_wheel");
-    fx.window->set_snapshot(pat::ui::make_test_character(pat::test::ui_localizer(), 2, 1000));
-    fx.window->set_tab("relations");
-    fx.frame();
-    fx.frame();
-    Rml::Element* list = fx.by_id("rel_list");
-    const float x = list->GetAbsoluteLeft() + 50.0f;
-    const float y = list->GetAbsoluteTop() + 50.0f;
-    CHECK(fx.ui->handle_event(event::MouseMove{x, y, 0, 0}));
-    for (int i = 0; i < 10; ++i) {
-        CHECK(fx.ui->handle_event(event::MouseWheel{0.0f, -1.0f}));  // one notch each
-    }
-    // RmlUi scrolls smoothly over real time, so let some frames pass.
-    for (int i = 0; i < 40; ++i) {
-        fx.frame();
-        std::this_thread::sleep_for(std::chrono::milliseconds(16));
-    }
-    CHECK(list->GetScrollTop() > 100.0f);
-    CHECK(fx.window->first_row_in_document() > 0);
-
-    for (const std::size_t count : {std::size_t{0}, std::size_t{1}, std::size_t{7}}) {
-        fx.window->set_snapshot(pat::ui::make_test_character(pat::test::ui_localizer(), 4, count));
-        fx.frame();
-        fx.frame();
-        CHECK(fx.window->rows_in_document() == count);
-        CHECK(fx.by_id("rel-total")->GetInnerRML() ==
-              "Знакомые и мнения (всего: " + std::to_string(count) + ")");
-    }
-}
-
-TEST_CASE("CharacterWindow: command buttons call the handler and show a status") {
-    if (!have_font()) {
-        return;
-    }
-    Fixture fx("patriarch_char_commands");
-    fx.window->set_snapshot(pat::ui::make_test_character(pat::test::ui_localizer(), 6));
-    std::vector<std::string> received;
-    fx.window->set_command_handler([&](const std::string& id) { received.push_back(id); });
-    fx.frame();
-
-    fx.click(fx.by_id("cmd-marry"));
-    fx.frame();
-    fx.click(fx.by_id("cmd-educate"));
-    fx.frame();
-    REQUIRE(received.size() == 2);
-    CHECK(received[0] == "marry");
-    CHECK(received[1] == "educate");
-    CHECK(fx.by_id("statusbar")->GetInnerRML().find("educate") != std::string::npos);
+    f.loc = pat::test::load_empty_localizer();  // same object, so the window keeps reading it
+    f.window->relocalize();
+    f.frame();
+    CHECK(f.by_id("tab-overview")->GetInnerRML() == "[[ui.character.tab.overview]]");
+    CHECK(f.by_id("subtitle")->GetInnerRML().find("[[ui.character.subtitle]]") != std::string::npos);
+    CHECK(f.by_id("name")->GetInnerRML() == s.full_name());
+    const auto missing = f.loc.requested_missing_keys();
+    CHECK(std::find(missing.begin(), missing.end(), "ui.character.tab.overview") != missing.end());
 }
 
 TEST_CASE("CharacterWindow: survives a hot reload of its document") {
     if (!have_font()) {
         return;
     }
-    Fixture fx("patriarch_char_reload");
-    const CharacterSnapshot s = pat::ui::make_test_character(pat::test::ui_localizer(), 8);
-    fx.window->set_snapshot(s);
-    fx.window->set_tab("relations");
-    fx.frame();
-    fx.frame();
-
-    // Edit the stylesheet: a new accent colour for the name.
-    const auto rcss = fx.dir / "character.rcss";
+    Fixture f("patriarch_char_reload");
+    f.window->set_tab("family");
+    f.frame();
+    const auto rcss = f.dir / "character.rcss";
     std::string text;
     {
         std::ifstream in(rcss, std::ios::binary);
@@ -352,78 +579,34 @@ TEST_CASE("CharacterWindow: survives a hot reload of its document") {
     }
     touch_newer(rcss);
 
-    CHECK(fx.ui->reload_if_changed());
-    fx.frame();
-    fx.frame();
-    REQUIRE(fx.window->document() != nullptr);
-    CHECK(fx.by_id("name")->GetInnerRML() == s.full_name());  // still bound to the model
-    CHECK(fx.shown_by_id("rel_list") != nullptr);             // tab state lives in the model
-    CHECK(fx.window->rows_in_document() < 60);
+    CHECK(f.ui->reload_if_changed());
+    f.frame();
+    f.frame();
+    REQUIRE(f.window->document() != nullptr);
+    CHECK(f.by_id("name")->GetInnerRML() == "Иван Михайлович Голицын");  // still bound to the model
+    CHECK(f.shown("relative").size() == 4);                              // the tab lives in the model
 }
 
-TEST_CASE("CharacterWindow: captions, subtitle and statuses come from the string table") {
+TEST_CASE("CharacterWindow: other resolutions scale the 1920 layout (1280x720 and 21:9)") {
     if (!have_font()) {
-        MESSAGE("Game fonts not found, skipping");
         return;
     }
-    Fixture fx("patriarch_char_loc");
-    CharacterSnapshot s = pat::ui::make_test_character(pat::test::ui_localizer(), 4);
-    s.role = "ui.character.role.stolnik";
-    s.health = "ui.health.strong";
-    s.age = 42;
-    fx.window->set_snapshot(s);
-    fx.frame();
-
-    CHECK(fx.by_id("subtitle")->GetInnerRML() == "стольник · 42 года · здоровье: крепкое");
-    CHECK(fx.by_id("tab-overview")->GetInnerRML() == "Обзор");
-    CHECK(fx.by_id("cmd-marry")->GetInnerRML() == "Предложить брак");
-    Rml::ElementList names;
-    fx.window->document()->GetElementsByClassName(names, "skill-name");
-    std::vector<std::string> skill_names;
-    for (Rml::Element* e : names) {
-        if (e->IsVisible(true)) {
-            skill_names.push_back(e->GetInnerRML());
-        }
+    {
+        Fixture f("patriarch_char_720", {1280, 720});
+        const float scale = design_ui_scale({1280, 720});
+        Rml::Element* window = f.by_id("window");
+        CHECK(window->GetAbsoluteLeft() == doctest::Approx(124.0f * scale).epsilon(0.01));
+        CHECK(window->GetAbsoluteTop() == doctest::Approx(136.0f * scale).epsilon(0.01));
+        CHECK(window->GetOffsetWidth() == doctest::Approx(1764.0f * scale).epsilon(0.01));
+        CHECK(f.shown("skill").size() == pat::ui::kSkillCount);
     }
-    REQUIRE(skill_names.size() == pat::ui::kSkillCount);
-    CHECK(skill_names[0] == "Хозяйство");
-    CHECK(skill_names[4] == "Учёность");
-
-    // A command press writes the status line with the id as a parameter.
-    fx.click(fx.by_id("cmd-educate"));
-    fx.frame();
-    CHECK(fx.by_id("statusbar")->GetInnerRML() == "Команда: educate (заглушка)");
-
-    // Another language: relocalize() rewrites captions, subtitle (with its plural) and the status line.
-    const std::string_view english[] = {"en", "ru"};
-    REQUIRE(fx.loc.set_chain(english) == 2);
-    fx.window->relocalize();
-    fx.frame();
-    CHECK(fx.by_id("subtitle")->GetInnerRML() == "stolnik - 42 years - health: sturdy");
-    CHECK(fx.by_id("tab-overview")->GetInnerRML() == "Overview");
-    CHECK(fx.by_id("tab-family")->GetInnerRML() == "Семья");  // not in the English table: falls back
-    CHECK(fx.by_id("statusbar")->GetInnerRML() == "Команда: educate (заглушка)");
-    s.age = 1;
-    fx.window->set_snapshot(s);
-    fx.frame();
-    CHECK(fx.by_id("subtitle")->GetInnerRML() == "stolnik - 1 year - health: sturdy");  // English plural
-}
-
-TEST_CASE("CharacterWindow: a missing key shows as [[key]] and does not break the window") {
-    if (!have_font()) {
-        MESSAGE("Game fonts not found, skipping");
-        return;
+    {
+        Fixture f("patriarch_char_wide", {2560, 1080});
+        const float scale = design_ui_scale({2560, 1080});
+        CHECK(scale == doctest::Approx(1.0f));
+        CHECK(f.by_id("window")->GetAbsoluteLeft() == doctest::Approx(124.0f).epsilon(0.01));
+        CHECK(f.by_id("window")->GetOffsetHeight() == doctest::Approx(866.0f).epsilon(0.01));
     }
-    Fixture fx("patriarch_char_missing");
-    fx.loc = pat::test::load_empty_localizer();  // same object, so the window keeps reading it
-    CharacterSnapshot s = pat::ui::make_test_character(pat::test::ui_localizer(), 4);
-    fx.window->set_snapshot(s);
-    fx.frame();
-    CHECK(fx.by_id("tab-overview")->GetInnerRML() == "[[ui.character.tab.overview]]");
-    CHECK(fx.by_id("subtitle")->GetInnerRML().find("[[ui.character.subtitle]]") != std::string::npos);
-    CHECK(fx.by_id("name")->GetInnerRML() == s.full_name());
-    const auto missing = fx.loc.requested_missing_keys();
-    CHECK(std::find(missing.begin(), missing.end(), "ui.character.tab.overview") != missing.end());
 }
 
 #endif  // _WIN32

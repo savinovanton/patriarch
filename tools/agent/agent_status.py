@@ -11,7 +11,7 @@ Subcommands:
                        Exit 0 = all checks pass (or none), 1 = failed, 2 = pending.
 
 Usage:
-    python tools/agent/agent_status.py claim 609 [--agent claude]
+    python tools/agent/agent_status.py claim 609 [--agent codex]
     python tools/agent/agent_status.py pr 612 --wait
 
 See docs/dev/agents-workflow.md section 3.1 and docs/dev/usage-audit.md.
@@ -168,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("claim", help="is the task free?")
     c.add_argument("issue", type=int)
-    c.add_argument("--agent", default="claude", help="own agent label suffix (claude|codex)")
+    c.add_argument("--agent", default="codex", help="own agent label suffix (default: codex)")
     p = sub.add_parser("pr", help="PR state and CI summary")
     p.add_argument("pr", type=int)
     p.add_argument("--wait", action="store_true", help="block until checks finish")

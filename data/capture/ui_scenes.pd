@@ -1,8 +1,8 @@
 format_version = 1
 
-# Сцены тизера с настоящим интерфейсом (E5-A14, docs/dev/capture-howto.md §7, вид capture_ui_scene).
+# Сцены тизера с настоящим интерфейсом (E5-A14, docs/dev/capture-howto.md §9, вид capture_ui_scene).
 # Запуск: patriarch_spike --scenario m1 --map <physical.pmd> --ui-scene ИМЯ|all --fps 60 --offscreen 1920x1080
-#         [--lang en] [--shutter 2] --capture-dir DIR
+#         [--lang en] [--ui-samples 2] --capture-dir DIR
 # Камера стоит в позе preset и медленно дрейфует к preset_to; окна двигает сценарий cues.
 # Позы заданы долями карты России (см. presets.pd), поэтому на процедурной карте кадры другие.
 

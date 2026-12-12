@@ -66,12 +66,12 @@ constexpr std::array<const char*, 12> kTraits = {"Честолюбивый",
                                                  "Верный",
                                                  "Корыстолюбивый",
                                                  "Тщеславный"};
-constexpr std::array<const char*, 6> kKin = {"ui.character.family.father",
-                                             "ui.character.family.mother",
-                                             "ui.character.family.wife",
-                                             "ui.character.family.son",
-                                             "ui.character.family.daughter",
-                                             "ui.character.family.brother"};
+constexpr std::array<const char*, 6> kKin = {"ui.character.kin.father",
+                                             "ui.character.kin.mother",
+                                             "ui.character.kin.wife",
+                                             "ui.character.kin.son",
+                                             "ui.character.kin.daughter",
+                                             "ui.character.kin.brother"};
 
 template <class A>
 const char* pick(core::Pcg32& rng, const A& list) {
@@ -173,11 +173,33 @@ make_test_character(const loc::Localizer& loc, std::uint32_t seed, std::size_t r
     }
     const int kin_count = static_cast<int>(rng.range(3, 6));
     for (int i = 0; i < kin_count; ++i) {
-        const char* kin = pick(rng, kKin);
-        const std::string person =
-            std::string(pick(rng, kGivenNames)) + " " + pick(rng, kPatronymics) + " " + c.surname;
-        c.family.push_back(loc.format(kin, {Arg("person", person)}));
+        RelativeCard card;
+        card.name = std::string(pick(rng, kGivenNames)) + " " + c.surname;
+        card.kinship = loc.format(pick(rng, kKin));
+        card.opinion = static_cast<int>(rng.range(0, 90)) - 20;
+        card.opinion_key = card.opinion >= 40   ? "ui.character.opinion.favourable"
+                           : card.opinion >= 10 ? "ui.character.opinion.good"
+                                                : "ui.character.opinion.cool";
+        c.family.push_back(std::move(card));
     }
+    // Placeholders for the fields no bridge fills yet (docs/dev/ui-design.md section 12.5, UI-D13c).
+    c.female = false;
+    c.dynasty_name = loc.format("ui.character.dynasty_name", {Arg("name", c.surname)});
+    c.faith = "ui.faith.orthodox";
+    c.heir = true;
+    c.role_title = "ui.character.title.heir";
+    c.badge = "ui.character.badge.first_in_line";
+    c.marital = "ui.character.marital.single";
+    c.lineage = "ui.character.lineage.legitimate_son";
+    c.standing = "ui.character.standing.first_heir";
+    c.standing_note = "ui.character.standing.majorat_eldest";
+    c.loyalty = static_cast<int>(rng.range(0, 80)) - 10;
+    c.health_value = static_cast<int>(rng.range(30, 95));
+    c.stress = static_cast<int>(rng.range(5, 70));
+    c.stress_label = c.stress >= 50 ? "ui.character.level.high" : "ui.character.level.low";
+    c.piety = static_cast<int>(rng.range(10, 90));
+    c.piety_label = "ui.character.piety.personal";
+    c.succession_note = "ui.character.succession.majorat";
     c.relations.reserve(relation_count);
     for (std::size_t i = 0; i < relation_count; ++i) {
         const int opinion = static_cast<int>(rng.range(0, 100)) - 50;

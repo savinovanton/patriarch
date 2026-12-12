@@ -1,0 +1,70 @@
+format_version = 1
+
+event "life.pregnancy_loss" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = on_pregnancy_lost.mother
+
+    trigger = { is_alive = yes }
+
+    option "support" {
+        ai_chance = 60
+        effect {
+            dynasty = { pay = 3 }
+            change_health = 4
+            change_stress = -6
+        }
+    }
+
+    option "family_ceremony" {
+        ai_chance = 40
+        default = yes
+        effect {
+            change_stress = -2
+            dynasty = { change_unity = 1 }
+        }
+    }
+}
+
+event "life.heir_education" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = monthly_pulse
+    once = scope
+
+    trigger {
+        is_heir = yes
+        age >= 7
+        age <= 12
+        not = { has_education = stewardship }
+        not = { has_education = diplomacy }
+        not = { has_education = martial }
+        not = { has_education = intrigue }
+        not = { has_education = learning }
+    }
+
+    option "court" {
+        ai_chance = 50
+        effect {
+            if = {
+                # A long-pending choice must leave room for the next command tick before age 16.
+                limit = { is_heir = yes age <= 14 }
+                set_education = { focus = diplomacy }
+            }
+        }
+    }
+
+    option "estate" {
+        ai_chance = 50
+        effect {
+            if = {
+                limit = { is_heir = yes age <= 14 }
+                set_education = { focus = stewardship }
+            }
+        }
+    }
+}

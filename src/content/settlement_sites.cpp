@@ -93,16 +93,9 @@ place_in(const mapdata::MapData& map, const mapdata::Province& p, double x, doub
     if (in_province(map, px, py, p.id)) {
         return {static_cast<float>(x), static_cast<float>(y)};
     }
-    const auto r_max = static_cast<std::int64_t>(kSeatSnapRadius);
-    for (std::int64_t r = 1; r <= r_max; ++r) {
-        for (std::int64_t yy = py - r; yy <= py + r; ++yy) {
-            for (std::int64_t xx = px - r; xx <= px + r; ++xx) {
-                if (std::max(std::abs(xx - px), std::abs(yy - py)) != r || !in_province(map, xx, yy, p.id)) {
-                    continue;
-                }
-                return {static_cast<float>(xx) + 0.5f, static_cast<float>(yy) + 0.5f};
-            }
-        }
+    if (const auto nearest = mapdata::nearest_province_pixel(
+            map, p.id, px, py, kSeatSnapRadius, [](mapdata::PixelPoint) { return true; })) {
+        return {static_cast<float>(nearest->x) + 0.5f, static_cast<float>(nearest->y) + 0.5f};
     }
     const mapdata::PixelPoint a = mapdata::province_anchor(map, p);
     return {static_cast<float>(a.x) + 0.5f, static_cast<float>(a.y) + 0.5f};

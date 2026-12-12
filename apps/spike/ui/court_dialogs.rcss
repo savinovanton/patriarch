@@ -1,0 +1,272 @@
+/* The small court windows (UI-D16; geometry in data/ui/layout/court_gifts_petitions.pd, snapshot 2026-12-08):
+   "Двор / Подарок государю" 734x404, "Двор / Подарок отправлен" 734x264, "Челобитная / Хлопоты" 630x358. Each
+   sheet is centred on the screen; everything inside is placed in design pixels from the corner of the sheet, as
+   on the board. Text boxes use the board's line height 1.25. */
+#court-dim {
+    position: absolute;
+    left: 96dp;
+    top: 96dp;
+    right: 0;
+    bottom: 44dp;
+    background-color: $ink_a76;
+    pointer-events: auto;
+}
+
+.court-sheet {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    background-color: $paper;
+    pointer-events: auto;
+    color: $text;
+}
+
+#court-gift {
+    width: 734dp;
+    height: 404dp;
+    margin-left: -367dp;
+    margin-top: -202dp;
+}
+
+#court-sent {
+    width: 734dp;
+    height: 264dp;
+    margin-left: -367dp;
+    margin-top: -132dp;
+}
+
+#court-petition {
+    width: 630dp;
+    height: 358dp;
+    margin-left: -315dp;
+    margin-top: -179dp;
+}
+
+.court-title,
+.court-line,
+.court-amount,
+.court-favor,
+.court-sent-text,
+.court-pet-value {
+    position: absolute;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.court-title {
+    font-family: $serif;
+    font-size: $type_34;
+    color: $text;
+}
+
+.court-title-green {
+    font-size: 35dp;
+    color: $green;
+}
+
+#court-gift-title {
+    left: 27dp;
+    top: 24dp;
+    width: 584dp;
+}
+
+#court-sent-title {
+    left: 27dp;
+    top: 24dp;
+    width: 622dp;
+}
+
+#court-pet-title {
+    left: 24dp;
+    top: 19dp;
+    width: 532dp;
+    font-size: $type_32;
+}
+
+.court-line {
+    font-size: $type_19;
+}
+
+.court-sub {
+    color: $muted;
+}
+
+#court-gift-sub {
+    left: 29dp;
+    top: 74dp;
+    width: 650dp;
+}
+
+#court-gift-treasury {
+    left: 28dp;
+    top: 250dp;
+    width: 650dp;
+}
+
+.court-amount {
+    left: 30dp;
+    top: 119dp;
+    width: 330dp;
+    font-family: $serif;
+    font-size: $type_43;
+}
+
+.court-rule {
+    position: absolute;
+    left: 28dp;
+    top: 185dp;
+    width: 674dp;
+    height: $stroke_hairline;
+    background-color: $line;
+}
+
+.court-favor {
+    left: 28dp;
+    top: 207dp;
+    width: 661dp;
+    font-size: $type_23;
+    font-weight: bold;
+    white-space: pre;
+    color: $green;
+}
+
+/* ---- buttons: centred caption, no side padding (the board gives their exact widths) */
+.court-close,
+.court-step,
+.court-pet-step,
+.court-go {
+    position: absolute;
+    padding: 0;
+    justify-content: center;
+    font-size: $type_16;
+}
+
+.kbd .court-close:focus,
+.kbd .court-step:focus,
+.kbd .court-pet-step:focus,
+.kbd .court-go:focus {
+    padding: 0;
+}
+
+.court-close {
+    top: 22dp;
+    width: 44dp;
+    height: 44dp;
+    background-color: $paper;
+}
+
+#court-gift-close,
+#court-sent-close {
+    left: 660dp;
+}
+
+#court-pet-close {
+    left: 557dp;
+    top: 20dp;
+}
+
+.court-step {
+    top: 122dp;
+    width: 77dp;
+    height: 44dp;
+    background-color: $paper;
+}
+
+#court-gift-minus {
+    left: 506dp;
+}
+
+/* the end of the steps: sand instead of light paper */
+.court-step.limit {
+    background-color: $paper2;
+}
+
+#court-gift-plus {
+    left: 599dp;
+}
+
+.court-close:hover,
+.court-step:hover {
+    background-color: $paper2;
+}
+
+.court-go {
+    background-color: $green;
+}
+
+.court-go.is-disabled,
+.court-go.is-disabled:hover {
+    background-color: $paper2;
+    border-color: $paper2;
+    color: $text;
+}
+
+.court-favor.is-short {
+    color: $red;
+}
+
+#court-gift-send {
+    left: 395dp;
+    top: 328dp;
+    width: 309dp;
+    height: 47dp;
+}
+
+#court-sent-court {
+    left: 455dp;
+    top: 167dp;
+    width: 248dp;
+    height: 44dp;
+}
+
+#court-sent-text {
+    left: 29dp;
+    top: 90dp;
+    width: 650dp;
+    font-size: $type_20;
+}
+
+/* ---- petition */
+#court-pet-rate {
+    left: 26dp;
+    top: 78dp;
+    width: 548dp;
+    font-size: $type_17;
+}
+
+.court-pet-value {
+    left: 25dp;
+    top: 122dp;
+    width: 564dp;
+    font-family: $serif;
+    font-size: $type_33;
+    white-space: pre;
+    color: $green;
+}
+
+#court-pet-rest {
+    left: 26dp;
+    top: 182dp;
+    width: 550dp;
+    font-size: $type_18;
+}
+
+.court-pet-step {
+    top: 241dp;
+    width: 133dp;
+    height: 44dp;
+    background-color: $paper;
+}
+
+.court-pet-step.btn-primary {
+    background-color: $green;
+    justify-content: center;
+}
+
+#court-pet-note {
+    left: 25dp;
+    top: 308dp;
+    width: 558dp;
+    font-size: $type_15;
+    color: $muted;
+}

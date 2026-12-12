@@ -46,6 +46,36 @@ float seed_of(std::uint16_t id) {
     return static_cast<float>(h & 0xFFFFU) / 65535.0f;
 }
 
+void append_strip(RiverMesh& mesh, std::span<const P> points, float seed) {
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    float along = 0.0f;
+    for (std::size_t k = 0; k < points.size(); ++k) {
+        const P& prev = points[k > 0 ? k - 1 : 0];
+        const P& next = points[std::min(k + 1, points.size() - 1)];
+        float tx = next.x - prev.x;
+        float ty = next.y - prev.y;
+        const float len = std::hypot(tx, ty);
+        if (len > 1e-6f) {
+            tx /= len;
+            ty /= len;
+        } else {
+            tx = 1.0f;
+            ty = 0.0f;
+        }
+        if (k > 0) {
+            along += std::hypot(points[k].x - points[k - 1].x, points[k].y - points[k - 1].y);
+        }
+        for (const float side : {-1.0f, 1.0f}) {
+            mesh.vertices.push_back(
+                RiverVertex{points[k].x, points[k].y, tx, ty, points[k].w, along, side, seed});
+        }
+    }
+    for (std::uint32_t k = 0; k + 1 < static_cast<std::uint32_t>(points.size()); ++k) {
+        const std::uint32_t a = base + 2 * k;
+        mesh.indices.insert(mesh.indices.end(), {a, a + 1, a + 2, a + 1, a + 3, a + 2});
+    }
+}
+
 }  // namespace
 
 float river_width_texels(std::uint8_t width_class) noexcept {
@@ -84,33 +114,25 @@ RiverMesh build_river_mesh(std::span<const mapdata::River> rivers) {
         }
 
         const float seed = seed_of(river.id);
-        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        float along = 0.0f;
-        for (std::size_t k = 0; k < fine.size(); ++k) {
-            const P& prev = fine[k > 0 ? k - 1 : 0];
-            const P& next = fine[std::min(k + 1, fine.size() - 1)];
-            float tx = next.x - prev.x;
-            float ty = next.y - prev.y;
-            const float len = std::hypot(tx, ty);
-            if (len > 1e-6f) {
-                tx /= len;
-                ty /= len;
-            } else {
-                tx = 1.0f;
-                ty = 0.0f;
-            }
-            if (k > 0) {
-                along += std::hypot(fine[k].x - fine[k - 1].x, fine[k].y - fine[k - 1].y);
-            }
-            for (const float side : {-1.0f, 1.0f}) {
-                mesh.vertices.push_back(
-                    RiverVertex{fine[k].x, fine[k].y, tx, ty, fine[k].w, along, side, seed});
-            }
+        append_strip(mesh, fine, seed);
+    }
+    return mesh;
+}
+
+RiverMesh build_road_mesh(std::span<const mapdata::RoadPolyline> roads) {
+    RiverMesh mesh;
+    for (const auto& road : roads) {
+        if (road.points.size() < 2) {
+            continue;
         }
-        for (std::uint32_t k = 0; k + 1 < static_cast<std::uint32_t>(fine.size()); ++k) {
-            const std::uint32_t a = base + 2 * k;
-            mesh.indices.insert(mesh.indices.end(), {a, a + 1, a + 2, a + 1, a + 3, a + 2});
+        const bool tract = road.connection.kind == mapdata::RoadKind::Tract;
+        std::vector<P> points;
+        points.reserve(road.points.size());
+        for (const auto& p : road.points) {
+            points.push_back(
+                {static_cast<float>(p.x) + 0.5f, static_cast<float>(p.y) + 0.5f, tract ? 0.42f : 0.22f});
         }
+        append_strip(mesh, points, tract ? 1.0f : 0.0f);
     }
     return mesh;
 }

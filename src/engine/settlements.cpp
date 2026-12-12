@@ -12,6 +12,13 @@ namespace {
 
 constexpr float kPi = 3.14159265f;
 
+struct SilhouetteShape {
+    int merlons = 3;
+    int dome_sides = 10;
+    int domes = 5;
+    bool tent_domes = false;
+};
+
 float m(BuildingMaterial material) {
     return static_cast<float>(material);
 }
@@ -31,7 +38,18 @@ void cross(ModelMeshBuilder& b, float z0, float z1, float half, Vec3 c = {}) {
 }
 
 /// An onion dome on a drum: the bulge `r` at `z` above the drum top `z0`, the tip at `z1`.
-void onion(ModelMeshBuilder& b, int sides, float z0, float r, float z1, BuildingMaterial part, Vec3 c = {}) {
+void onion(ModelMeshBuilder& b,
+           int sides,
+           float z0,
+           float r,
+           float z1,
+           BuildingMaterial part,
+           Vec3 c = {},
+           bool tent = false) {
+    if (tent) {
+        b.pyramid(sides, r, z0, z1, 0.0f, m(part), c);
+        return;
+    }
     const float h = z1 - z0;
     const std::pair<float, float> rings[] = {
         {z0 + 0.22f * h, r * 0.95f}, {z0 + 0.48f * h, r * 0.78f}, {z0 + 0.72f * h, r * 0.36f}};
@@ -72,14 +90,14 @@ void izba(SettlementMeshes& out) {
     }
 }
 
-void tent_church(SettlementMeshes& out) {
+void tent_church(SettlementMeshes& out, const SilhouetteShape& shape) {
     {
         ModelMeshBuilder b(out.vertices, out.indices);
         b.box({-0.6f, -0.6f, -0.3f}, {0.6f, 0.6f, 1.0f}, m(BuildingMaterial::Log), 0.7f);
         b.prism(8, 0.58f, 1.0f, 1.8f, kPi / 8.0f, m(BuildingMaterial::Log));
         b.pyramid(8, 0.66f, 1.8f, 3.0f, kPi / 8.0f, m(BuildingMaterial::Roof));
         b.prism(8, 0.1f, 2.95f, 3.15f, 0.0f, m(BuildingMaterial::Roof));
-        onion(b, 8, 3.12f, 0.17f, 3.55f, BuildingMaterial::Dome);
+        onion(b, shape.dome_sides - 2, 3.12f, 0.17f, 3.55f, BuildingMaterial::Dome, {}, shape.tent_domes);
         cross(b, 3.5f, 3.75f, 0.015f);
         b.box({-1.6f, -0.45f, -0.3f}, {-0.6f, 0.45f, 0.75f}, m(BuildingMaterial::Log), 0.7f);
         b.gable_roof(
@@ -98,7 +116,7 @@ void tent_church(SettlementMeshes& out) {
     }
 }
 
-void church(SettlementMeshes& out) {
+void church(SettlementMeshes& out, const SilhouetteShape& shape) {
     const Vec3 belfry{-2.0f, 0.0f, 0.0f};
     {
         ModelMeshBuilder b(out.vertices, out.indices);
@@ -112,7 +130,7 @@ void church(SettlementMeshes& out) {
                      m(BuildingMaterial::GreenRoof),
                      m(BuildingMaterial::Whitewash));
         b.prism(8, 0.32f, 1.45f, 2.2f, 0.0f, m(BuildingMaterial::Whitewash));
-        onion(b, 10, 2.15f, 0.42f, 3.05f, BuildingMaterial::Dome);
+        onion(b, shape.dome_sides, 2.15f, 0.42f, 3.05f, BuildingMaterial::Dome, {}, shape.tent_domes);
         cross(b, 3.0f, 3.3f, 0.02f);
         b.box({-1.7f, -0.5f, -0.3f}, {-0.9f, 0.5f, 0.9f}, m(BuildingMaterial::Whitewash), 0.75f);
         b.gable_roof(-1.7f,
@@ -136,7 +154,7 @@ void church(SettlementMeshes& out) {
     }
 }
 
-void cathedral(SettlementMeshes& out) {
+void cathedral(SettlementMeshes& out, const SilhouetteShape& shape) {
     constexpr float kCorner = 0.7f;
     {
         ModelMeshBuilder b(out.vertices, out.indices);
@@ -144,13 +162,23 @@ void cathedral(SettlementMeshes& out) {
         b.box({1.2f, -0.6f, -0.3f}, {1.6f, 0.6f, 1.4f}, m(BuildingMaterial::Whitewash), 0.75f);
         b.pyramid(4, 1.75f, 1.9f, 2.3f, kPi / 4.0f, m(BuildingMaterial::GreenRoof));
         b.prism(8, 0.42f, 2.0f, 3.0f, 0.0f, m(BuildingMaterial::Whitewash));
-        onion(b, 10, 2.95f, 0.55f, 4.05f, BuildingMaterial::Gold);
+        onion(b, shape.dome_sides, 2.95f, 0.55f, 4.05f, BuildingMaterial::Gold, {}, shape.tent_domes);
         cross(b, 4.0f, 4.35f, 0.025f);
         for (const float sx : {-kCorner, kCorner}) {
             for (const float sy : {-kCorner, kCorner}) {
+                if (shape.domes == 1 || (shape.domes == 3 && sx != sy)) {
+                    continue;
+                }
                 const Vec3 c{sx, sy, 0.0f};
                 b.prism(8, 0.26f, 2.0f, 2.7f, 0.0f, m(BuildingMaterial::Whitewash), c);
-                onion(b, 8, 2.65f, 0.34f, 3.35f, BuildingMaterial::Dome, c);
+                onion(b,
+                      shape.dome_sides - 2,
+                      2.65f,
+                      0.34f,
+                      3.35f,
+                      BuildingMaterial::Dome,
+                      c,
+                      shape.tent_domes);
             }
         }
         out.meshes[mesh_index(BuildingKind::Cathedral, 0)] = b.finish();
@@ -165,14 +193,14 @@ void cathedral(SettlementMeshes& out) {
     }
 }
 
-void bell_tower(SettlementMeshes& out) {
+void bell_tower(SettlementMeshes& out, const SilhouetteShape& shape) {
     {
         ModelMeshBuilder b(out.vertices, out.indices);
         b.prism(8, 0.65f, -0.3f, 1.6f, kPi / 8.0f, m(BuildingMaterial::Whitewash));
         b.prism(8, 0.55f, 1.6f, 3.0f, kPi / 8.0f, m(BuildingMaterial::Whitewash));
         b.prism(8, 0.45f, 3.0f, 4.2f, kPi / 8.0f, m(BuildingMaterial::Whitewash));
         b.prism(8, 0.3f, 4.2f, 4.9f, kPi / 8.0f, m(BuildingMaterial::Whitewash));
-        onion(b, 10, 4.85f, 0.4f, 5.8f, BuildingMaterial::Gold);
+        onion(b, shape.dome_sides, 4.85f, 0.4f, 5.8f, BuildingMaterial::Gold, {}, shape.tent_domes);
         cross(b, 5.75f, 6.1f, 0.025f);
         out.meshes[mesh_index(BuildingKind::BellTower, 0)] = b.finish();
     }
@@ -207,13 +235,18 @@ void windmill(SettlementMeshes& out) {
     }
 }
 
-void walls(SettlementMeshes& out) {
+void walls(SettlementMeshes& out, const SilhouetteShape& shape) {
     {  // Brick wall: the swallowtail merlons of the Moscow Kremlin, reduced to blocks on both edges.
         ModelMeshBuilder b(out.vertices, out.indices);
         b.box({-0.5f, -0.17f, -0.6f}, {0.5f, 0.17f, 0.7f}, m(BuildingMaterial::Brick), 0.7f);
-        for (const float x : {-0.33f, 0.0f, 0.33f}) {
-            b.box({x - 0.07f, -0.17f, 0.7f}, {x + 0.07f, -0.08f, 0.85f}, m(BuildingMaterial::Brick), 0.95f);
-            b.box({x - 0.07f, 0.08f, 0.7f}, {x + 0.07f, 0.17f, 0.85f}, m(BuildingMaterial::Brick), 0.95f);
+        for (int i = 0; i < shape.merlons; ++i) {
+            // Preserve the original atlas exactly for the default three merlons.
+            const float x = shape.merlons == 3
+                                ? (static_cast<float>(i) - 1.0f) * 0.33f
+                                : (static_cast<float>(i) + 0.5f) / static_cast<float>(shape.merlons) - 0.5f;
+            const float half = std::min(0.07f, 0.3f / static_cast<float>(shape.merlons));
+            b.box({x - half, -0.17f, 0.7f}, {x + half, -0.08f, 0.85f}, m(BuildingMaterial::Brick), 0.95f);
+            b.box({x - half, 0.08f, 0.7f}, {x + half, 0.17f, 0.85f}, m(BuildingMaterial::Brick), 0.95f);
         }
         out.meshes[mesh_index(BuildingKind::StoneWall, 0)] = b.finish();
     }
@@ -381,9 +414,48 @@ public:
         s.rank = static_cast<float>(rank_);
         out_.sites.push_back(s);
         ++out_.per_kind[static_cast<std::size_t>(kind)];
-        tallest_ = std::max(tallest_, kBuildingHeights[static_cast<std::size_t>(kind)] * size);
-        extent_ = std::max(extent_, std::sqrt(dx * dx + dy * dy) + size);
+        if (kind == BuildingKind::Outskirts) {
+            out_.clearings.push_back({x, y, 5.2f * size + 1.0f});
+        } else {
+            tallest_ = std::max(tallest_, kBuildingHeights[static_cast<std::size_t>(kind)] * size);
+            extent_ = std::max(extent_, std::sqrt(dx * dx + dy * dy) + size);
+        }
         return true;
+    }
+
+    /// Seeded separately so adding decoration never changes the A11 house/hamlet plan.
+    void outskirts(const mapdata::SettlementSite& site) {
+        core::Pcg32 rng(site.seed, 0x4F555453U);
+        const float radius = site.rank == mapdata::SettlementRank::Capital ? 18.0f
+                             : site.rank == mapdata::SettlementRank::Town  ? 12.0f
+                                                                           : 7.5f;
+        const float start = between(rng, 0.0f, 2.0f * kPi);
+        for (int plot = 0; plot < 3; ++plot) {
+            const float a = start + static_cast<float>(plot) * 2.0f * kPi / 3.0f;
+            const float dx = std::cos(a) * radius;
+            const float dy = std::sin(a) * radius;
+            const float x = cx_ + dx;
+            const float y = cy_ + dy;
+            // Same A9 farmland mask, with the plains fallback on maps without A7.
+            if (!free(x, y, 5.2f) || !land(x, y, site.province)) {
+                continue;
+            }
+            const auto ix = static_cast<std::uint32_t>(x);
+            const auto iy = static_cast<std::uint32_t>(y);
+            if (map_.vegetation.empty()
+                    ? (map_.materials[map_.index(ix, iy)] & 15U) !=
+                          static_cast<std::uint8_t>(mapdata::Material::Plains)
+                    : map_.vegetation.at(mapdata::Vegetation::Farmland, ix, iy, map_.width) <= 20U) {
+                continue;
+            }
+            const auto height = [&](std::uint32_t hx, std::uint32_t hy) {
+                return static_cast<float>(map_.heights[map_.index(hx, hy)]);
+            };
+            const float gx = height(ix + 1U, iy) - height(ix - 1U, iy);
+            const float gy = height(ix, iy + 1U) - height(ix, iy - 1U);
+            const float turn = gx * gx + gy * gy > 1.0f ? std::atan2(gy, gx) + 0.5f * kPi : a;
+            (void)put(BuildingKind::Outskirts, dx, dy, turn, 1.0f, 1.0f, unit(rng));
+        }
     }
 
     /// Closes the settlement: its marker (none for a hamlet) and the clearing of the forest.
@@ -568,6 +640,42 @@ void lay_out(Planner& p, core::Pcg32& rng, mapdata::SettlementRank rank) {
     }
 }
 
+/// One bounded atlas entry: long strips and the garden at the edge of a field.
+void outskirts_mesh(SettlementMeshes& out) {
+    for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        const int strips = lod == 0 ? 6 : 3;
+        for (int i = 0; i < strips; ++i) {
+            const float y = -2.0f + 4.0f * static_cast<float>(i) / static_cast<float>(strips);
+            const float end = y + 4.0f / static_cast<float>(strips) - 0.12f;
+            b.quad({-4.0f, y, 0.03f},
+                   {4.0f, y, 0.03f},
+                   {4.0f, end, 0.03f},
+                   {-4.0f, end, 0.03f},
+                   {0.0f, 0.0f, -1.0f},
+                   m(BuildingMaterial::Field),
+                   0.86f + 0.02f * static_cast<float>(i));
+        }
+        // Split rails with posts, no fortress silhouette.
+        b.box({-4.0f, 2.2f, 0.22f}, {4.0f, 2.28f, 0.32f}, m(BuildingMaterial::Fence));
+        const int posts = lod == 0 ? 5 : 2;
+        for (int i = 0; i < posts; ++i) {
+            const float x = -4.0f + 8.0f * static_cast<float>(i) / static_cast<float>(posts - 1);
+            b.box({x - 0.05f, 2.18f, -0.15f}, {x + 0.05f, 2.30f, 0.55f}, m(BuildingMaterial::Fence));
+        }
+        b.cone(lod == 0 ? 8 : 4, 0.0f, 0.65f, 1.4f, 0.0f, 0.8f, m(BuildingMaterial::Hay));
+        // Garden trees sit beside the cropped strips, leaving the haystack a yard.
+        const int trees = lod == 0 ? 3 : 2;
+        for (int i = 0; i < trees; ++i) {
+            const Vec3 c{-3.0f + 3.0f * static_cast<float>(i), 3.0f, 0.0f};
+            b.prism(4, 0.06f, -0.1f, 0.7f, 0.0f, m(BuildingMaterial::Fence), c);
+            const std::pair<float, float> rings[] = {{0.65f, 0.5f}, {1.0f, 0.55f}};
+            b.blob(lod == 0 ? 6 : 4, 0.4f, rings, 1.35f, 0.0f, m(BuildingMaterial::Orchard), c);
+        }
+        out.meshes[mesh_index(BuildingKind::Outskirts, lod)] = b.finish();
+    }
+}
+
 /// Hamlets around a settlement of this rank, and how far out they lie.
 struct HamletPlan {
     int count = 0;
@@ -593,16 +701,77 @@ HamletPlan hamlets_of(mapdata::SettlementRank rank) {
 
 }  // namespace
 
-SettlementMeshes build_settlement_meshes() {
+namespace {
+
+SettlementMeshes build_meshes(const SilhouetteShape& shape) {
     SettlementMeshes out;
     izba(out);
-    tent_church(out);
-    church(out);
-    cathedral(out);
-    bell_tower(out);
+    tent_church(out, shape);
+    church(out, shape);
+    cathedral(out, shape);
+    bell_tower(out, shape);
     windmill(out);
-    walls(out);
+    walls(out, shape);
+    outskirts_mesh(out);
     marker(out);
+    return out;
+}
+
+float bounded_scale(float value) {
+    return std::isfinite(value) ? std::clamp(value, 0.65f, 1.0f) : 1.0f;
+}
+
+}  // namespace
+
+SettlementMeshes build_settlement_meshes() {
+    return build_meshes({});
+}
+
+SettlementMeshes build_city_silhouette(const CitySilhouetteDesc& desc) {
+    SilhouetteShape shape;
+    shape.merlons = static_cast<int>(std::clamp(desc.wall_merlons, 1U, 8U));
+    shape.dome_sides = static_cast<int>(std::clamp(desc.dome_sides, 6U, 12U));
+    shape.domes = desc.rank == mapdata::SettlementRank::Capital ? 5
+                  : desc.rank == mapdata::SettlementRank::Town  ? 3
+                                                                : 1;
+    shape.tent_domes = desc.style == CitySilhouetteStyle::TentRoof;
+    SettlementMeshes out = build_meshes(shape);
+    core::Pcg32 rng(desc.seed, 11U);
+    // Architectural variation is generated once. Never exceeds the existing culling/marker heights.
+    const float tower = bounded_scale(desc.tower_height) * between(rng, 0.94f, 1.0f);
+    const float width = bounded_scale(desc.church_width) * between(rng, 0.94f, 1.0f);
+    for (std::size_t kind = 0; kind < kBuildingKindCount; ++kind) {
+        const bool tower_kind = kind == static_cast<std::size_t>(BuildingKind::StoneTower) ||
+                                kind == static_cast<std::size_t>(BuildingKind::WoodTower) ||
+                                kind == static_cast<std::size_t>(BuildingKind::BellTower);
+        const bool church_kind = kind == static_cast<std::size_t>(BuildingKind::Church) ||
+                                 kind == static_cast<std::size_t>(BuildingKind::TentChurch) ||
+                                 kind == static_cast<std::size_t>(BuildingKind::Cathedral);
+        const float xy = church_kind ? width : 1.0f;
+        const float z = tower_kind ? tower : 1.0f;
+        for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
+            const std::size_t mesh = kind * kBuildingLodCount + lod;
+            const std::size_t begin = static_cast<std::size_t>(out.meshes[mesh].base_vertex);
+            const std::size_t end = static_cast<std::size_t>(out.meshes[mesh + 1].base_vertex);
+            for (std::size_t i = begin; i < end; ++i) {
+                ModelVertex& v = out.vertices[i];
+                v.x *= xy;
+                v.y *= xy;
+                v.z *= z;
+                const Vec3 normal = normalize({v.nx / xy, v.ny / xy, v.nz / z});
+                v.nx = normal.x;
+                v.ny = normal.y;
+                v.nz = normal.z;
+                if (desc.style == CitySilhouetteStyle::Timber) {
+                    if (v.part == m(BuildingMaterial::Brick) || v.part == m(BuildingMaterial::Whitewash)) {
+                        v.part = m(BuildingMaterial::Log);
+                    } else if (v.part == m(BuildingMaterial::GreenRoof)) {
+                        v.part = m(BuildingMaterial::Roof);
+                    }
+                }
+            }
+        }
+    }
     return out;
 }
 
@@ -635,6 +804,7 @@ SettlementLayout layout_settlements(std::span<const mapdata::SettlementSite> set
         planner.begin(s.x, s.y, s.rank);
         lay_out(planner, rng, s.rank);
         planner.end(s.rank != mapdata::SettlementRank::Village);
+        planner.outskirts(s);
 
         const HamletPlan plan = hamlets_of(s.rank);
         for (int h = 0; h < plan.count; ++h) {
@@ -709,7 +879,10 @@ SiteLook site_look(const BuildingSite& site, float distance, float pixels_per_un
         return look;
     }
     const auto kind = static_cast<std::size_t>(std::clamp(site.kind, 0.0f, kMarkerKind - 1.0f) + 0.5f);
-    const float px = kBuildingHeights[kind] * site.size * texel_px;
+    const float look_height = kind == static_cast<std::size_t>(BuildingKind::Outskirts)
+                                  ? kOutskirtsLookHeight
+                                  : kBuildingHeights[kind];
+    const float px = look_height * site.size * texel_px;
     look.scale = shown(px);
     look.mesh = kind * kBuildingLodCount + (px < kBuildingLodPixels ? 1U : 0U);
     return look;

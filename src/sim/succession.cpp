@@ -231,6 +231,25 @@ bool base_eligible(const World& world,
            world.characters().legitimacy[id.index()] != Legitimacy::Illegitimate;
 }
 
+bool permitted_by_female_policy(const SuccessionRules& rules,
+                                bool female,
+                                bool has_adult_male,
+                                bool appointed) {
+    return !female ||
+           (rules.female_succession != FemaleSuccession::Never &&
+            (rules.female_succession != FemaleSuccession::IfNoAdultMale || !has_adult_male || appointed));
+}
+
+bool has_adult_male_candidate(const World& world,
+                              const SuccessionRules& rules,
+                              DynastyId dynasty,
+                              CharacterId predecessor) {
+    return std::ranges::any_of(world.members_of(dynasty), [&](CharacterId id) {
+        return succession_candidate_eligible(world, rules, dynasty, predecessor, id) &&
+               world.characters().sex[id.index()] == Sex::Male && adult(world, rules, id);
+    });
+}
+
 struct LineageOrder {
     const World& world;
     bool youngest_first;
@@ -455,6 +474,33 @@ bool succession_candidate_eligible(const World& world,
            world.characters().dynasty[candidate.index()] == dynasty;
 }
 
+bool succession_inheritance_eligible(const World& world,
+                                     const SuccessionRules& rules,
+                                     DynastyId dynasty,
+                                     CharacterId predecessor,
+                                     CharacterId candidate) {
+    if (!world.exists(dynasty)) {
+        return false;
+    }
+    predecessor = predecessor.valid() ? predecessor : succession_predecessor(world, dynasty);
+    if (!succession_candidate_eligible(world, rules, dynasty, predecessor, candidate)) {
+        return false;
+    }
+    const auto law = world.dynasties().succession_law[dynasty.index()];
+    if (static_cast<std::uint8_t>(law) >= kSuccessionLawCount ||
+        (predecessor.valid() && !world.exists(predecessor))) {
+        return false;
+    }
+    const bool female = world.characters().sex[candidate.index()] == Sex::Female;
+    const auto* state = world.family_succession(dynasty);
+    const bool appointed =
+        law == SuccessionLaw::Appointment && state != nullptr && state->designated_heir == candidate;
+    const bool has_adult_male = female && !appointed &&
+                                rules.female_succession == FemaleSuccession::IfNoAdultMale &&
+                                has_adult_male_candidate(world, rules, dynasty, predecessor);
+    return permitted_by_female_policy(rules, female, has_adult_male, appointed);
+}
+
 SuccessionResult resolve_successor(const World& world,
                                    const SuccessionRules& rules,
                                    DynastyId dynasty,
@@ -470,10 +516,7 @@ SuccessionResult resolve_successor(const World& world,
     result.predecessor = predecessor.valid() ? predecessor : succession_predecessor(world, dynasty);
     const auto& t = world.characters();
     const auto members = world.members_of(dynasty);
-    const bool has_adult_male = std::ranges::any_of(members, [&](CharacterId id) {
-        return succession_candidate_eligible(world, rules, dynasty, result.predecessor, id) &&
-               t.sex[id.index()] == Sex::Male && adult(world, rules, id);
-    });
+    const bool has_adult_male = has_adult_male_candidate(world, rules, dynasty, result.predecessor);
     const Relations relations(world, result.predecessor);
     const CouncilOpinions opinions(world, rules, dynasty);
     for (const CharacterId id : members) {
@@ -482,9 +525,7 @@ SuccessionResult resolve_successor(const World& world,
         }
         const bool female = t.sex[id.index()] == Sex::Female;
         const bool appointed = law == SuccessionLaw::Appointment && id == designated;
-        if (female &&
-            (rules.female_succession == FemaleSuccession::Never ||
-             (rules.female_succession == FemaleSuccession::IfNoAdultMale && has_adult_male && !appointed))) {
+        if (!permitted_by_female_policy(rules, female, has_adult_male, appointed)) {
             continue;
         }
         result.order.push_back({id,

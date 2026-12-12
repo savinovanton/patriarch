@@ -1,0 +1,22 @@
+# Cards for the EN version. One line per card: kind | start s | end s | text   (UTF-8; times are absolute film seconds,
+# see shots.txt). kinds: title (centre card; lower plate automatically over UI/concept shots), caption_engine
+# (corner label, shown automatically over runs of real engine map / UI shots only; times '-'),
+# banner_* (end banner; times RELATIVE to the banner start; the build-up is staggered ~0.25 s, ease-out).
+caption_engine | - | - | Pre-alpha footage · In-engine capture
+title | 1.0 | 5.0 | Russia, 1703.
+title | 8.0 | 13.0 | Empires are built by emperors.
+title | 17.5 | 21.5 | The fate of a state is decided by its houses.
+title | 21.6 | 25.0 | Lead your dynasty.
+title | 25.6 | 29.0 | Every decision has a price.
+title | 29.6 | 33.0 | Every person has a will of their own.
+title | 42.0 | 46.0 | Forge alliances.
+
+# End banner. Texts (wishlist January 2027, planned release Q3 2027, stores Steam / VK Play / Epic) and the platform marks
+# were confirmed by the owner on 2026-12-09. Change the texts here, not in the script.
+banner_logo | 0.6 | 9.0 | PATRIARCH
+banner_tagline | 1.0 | 9.0 | A Dynastic Crisis in Russia
+banner_wishlist | 1.3 | 9.0 | Wishlist opens — January 2027
+banner_stores | 1.6 | 9.0 | Steam · VK Play · Epic Games Store
+banner_release | 1.85 | 9.0 | Planned release Q3 2027
+# Community links: 'Label — url | Label — url' (a row on 16:9, two lines on 9:16); same in both languages.
+banner_links | 2.1 | 9.0 | VK — vk.ru/patriarch_game | Telegram — t.me/patriarch_game | YouTube — youtube.com/@savinovgames | Instagram — @savinovgames

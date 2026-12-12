@@ -22,6 +22,10 @@
 //
 // Nothing here changes the World, uses floating point or keeps state.
 
+namespace pat::sim {
+struct SuccessionRules;
+}
+
 namespace pat::sim::events {
 
 // Predicates (section 8.2; the codes are stable).
@@ -41,6 +45,7 @@ inline constexpr std::uint16_t kTrigHasLivingChild = 1013;
 inline constexpr std::uint16_t kTrigIsRegent = 1014;
 inline constexpr std::uint16_t kTrigIsBetrothed = 1015;
 inline constexpr std::uint16_t kTrigIsDisowned = 1016;
+inline constexpr std::uint16_t kTrigCanInheritDynasty = 1017;
 inline constexpr std::uint16_t kTrigHasSuccessionLaw = 1035;
 inline constexpr std::uint16_t kTrigHasOffice = 1200;  // E10 owns the block 1200..1249; a stub until E10-T06
 
@@ -80,6 +85,8 @@ struct TriggerEnv {
     std::span<const std::uint8_t> building_slots;
     /// The rules of the economy: `unrest_state` needs the thresholds. Null: `unrest_state` has no data.
     const economy::EconomyRules* economy = nullptr;
+    /// The installed E8 rules. Null: inheritance eligibility has no data.
+    const SuccessionRules* succession = nullptr;
 };
 
 struct TriggerResult {

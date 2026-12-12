@@ -41,6 +41,7 @@ enum class BuildingKind : std::uint8_t {
     StoneTower,  ///< Brick kremlin tower with a green tent roof.
     Palisade,    ///< One segment of a wooden wall (unit length along x).
     WoodTower,   ///< Wooden tower with a tent roof.
+    Outskirts,   ///< Terrain-following field strips, fence, haystack and garden trees.
     Count
 };
 inline constexpr std::size_t kBuildingKindCount = static_cast<std::size_t>(BuildingKind::Count);
@@ -64,6 +65,10 @@ enum class BuildingMaterial : std::uint8_t {
     Gold,       ///< Crosses and the gilded main domes.
     Canvas,     ///< Windmill sails.
     Ink,        ///< The far marker.
+    Field,      ///< A9 crop palette.
+    Hay,
+    Orchard,
+    Fence,
     Count
 };
 
@@ -79,6 +84,7 @@ inline constexpr std::array<float, kBuildingKindCount> kBuildingHeights = {
     2.7f,   // StoneTower
     0.68f,  // Palisade
     2.2f,   // WoodTower
+    1.4f,   // Outskirts
 };
 
 struct SettlementMeshes {
@@ -90,6 +96,31 @@ struct SettlementMeshes {
 /// The low-poly models of all kinds and levels and the marker in one vertex and one index buffer. Model
 /// space: texels at size 1, z up from the ground; walls and towers reach below it (they stand on slopes).
 [[nodiscard]] SettlementMeshes build_settlement_meshes();
+
+/// Procedural architecture, independent of named cities (landmark data belongs to E36-T12).
+enum class CitySilhouetteStyle : std::uint8_t { Masonry, TentRoof, Timber };
+
+struct CitySilhouetteDesc {
+    /// Capital: five cathedral domes; town: three; other ranks: one (full LOD).
+    mapdata::SettlementRank rank = mapdata::SettlementRank::Capital;
+    CitySilhouetteStyle style = CitySilhouetteStyle::Masonry;
+    std::uint64_t seed = 0;
+    /// Bounded generation: 1..8 merlons per edge, 6..12 sides on the main onion dome.
+    std::uint32_t wall_merlons = 3;
+    std::uint32_t dome_sides = 10;
+    /// Clamped to 0.65..1; non-finite values use 1. Heights remain within kBuildingHeights.
+    float tower_height = 1.0f;
+    float church_width = 1.0f;
+};
+
+/// Entire reusable atlas, including both LODs and the unchanged far marker. A11 has 2018 vertices;
+/// bounded variants fit 4096 vertices and 4096 triangles (152 KiB at most), the same shared atlas (23
+/// meshes/draws including outskirts).
+inline constexpr std::size_t kCitySilhouetteMaxVertices = 4096;
+inline constexpr std::size_t kCitySilhouetteMaxTriangles = 4096;
+/// Reuses the A11 building generators and layout/instancing contract; no map, assets or sim state needed.
+/// The same descriptor yields identical vertices, normals, materials, indices and mesh ranges.
+[[nodiscard]] SettlementMeshes build_city_silhouette(const CitySilhouetteDesc& desc);
 
 /// One building (or the marker of a settlement) on the map, as the placement pass reads it. Must match
 /// BuildingSite in terrain.hlsl (32 bytes).
@@ -115,10 +146,11 @@ struct SettlementClearing {
 };
 
 struct SettlementLayout {
-    std::vector<BuildingSite> sites;  ///< Buildings in settlement order, each settlement's marker after them.
-    std::vector<SettlementClearing> clearings;  ///< One per settlement (hamlets included).
-    std::size_t settlements = 0;                ///< Settlements laid out (input sites that stand on land).
-    std::size_t hamlets = 0;                    ///< Hamlets added around them.
+    std::vector<BuildingSite> sites;  ///< Buildings/marker followed by outskirts, in settlement order.
+    std::vector<SettlementClearing>
+        clearings;                ///< Settlement/hamlet circles and localized outskirts footprints.
+    std::size_t settlements = 0;  ///< Settlements laid out (input sites that stand on land).
+    std::size_t hamlets = 0;      ///< Hamlets added around them.
     /// Sites of each BuildingKind (the marker last): the most instances a mesh of that kind can get.
     std::array<std::uint32_t, kBuildingKindCount + 1> per_kind{};
 };
@@ -135,6 +167,7 @@ struct SettlementLayout {
 void clear_forest(ForestTexture& texture, std::span<const SettlementClearing> clearings);
 
 // Look on screen [предл.]: sizes for the screen like the trees, not for life (a texel is about a kilometre).
+inline constexpr float kOutskirtsLookHeight = 6.0f;
 inline constexpr float kBuildingFadePixels = 3.0f;  ///< Buildings are gone where they would be this high.
 inline constexpr float kBuildingLodPixels = 16.0f;  ///< Below this height the simple model is drawn.
 /// Height of the marker on screen by mapdata::SettlementRank (a village has none).

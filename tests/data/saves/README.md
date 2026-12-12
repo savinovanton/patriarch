@@ -75,3 +75,15 @@ out/win-msvc/tools/Debug/simcli.exe --scenario m1 --seed 7 --days 365 --save m1_
 Миграцию 19 → 20 (дипломатии нет, прежний хеш, строки ведомости 206…209 нулевые) проверяет `tests/diplomacy_save_test.cpp`.
 
 `dynasty_v20_diplomacy.psv` — мир режима династии с экономикой, у которого непусты все таблицы дипломатии (союз, залог мира с суммой на счёте короны, брачный договор, поддержка претензии, четыре открытых предложения, модификаторы, долги услуг, полное кольцо журнала из 64 записей после 70 добавленных). Её строит `make_dipl_world()` в `tests/diplomacy_save_test.cpp`; запись — `PAT_REGEN_SAVE_FIXTURES=1 patriarch_tests -tc="diplomacy save: regenerate*"`, закреплённый хеш части 62 — в том же файле. После следующего подъёма схемы файл историческая фикстура и не пересоздаётся.
+
+## Схема 21: фикстура предшественника
+
+`20/m1_seed7_day365.psv` записана через `tools/make_save_fixture` с писателем и сценарием `m1` из базового коммита E10-T14 `0761c568ed52601f97b2934c194911cc097145ae` (схема 20, до изменения раздела милости). Исходный `WorldHash::total` — `7255b74200c4c61b`. SHA-256 файла — `8408f3133cdaf67e38013ccad95b4ee2580fefe12502ad2814b9536d6d8d4e70`.
+
+Команда из корня ветки E10-T14 после сборки `simcli` в Debug из указанного коммита (`$schema20_checkout` — путь к его отдельной рабочей копии):
+
+```powershell
+python tools/make_save_fixture --simcli "$schema20_checkout/out/fixture-v20/tools/Debug/simcli.exe" --scenario m1 --seed 7 --days 365
+```
+
+Загрузку схемы 20 текущим читателем с сохранением исходного хеша проверяет `save fixtures: all supported schemas load with their pinned hashes` в `tests/save_fixture_test.cpp`; ожидаемый хеш берётся из сводки PSV v2, дополнительная запись в `expected_hashes.txt` не нужна.

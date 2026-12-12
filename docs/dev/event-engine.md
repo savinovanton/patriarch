@@ -651,6 +651,7 @@ struct VmHost {
 | 1014 | `is_regent` | P | character | регент своего рода (`Regency.regent`) |
 | 1015 | `is_betrothed` | P | character | есть помолвка (`family_betrothal_of`) |
 | 1016 | `is_disowned` | P | character | лишён наследства (`PersonStatus`) |
+| 1017 | `can_inherit_dynasty` | P | character | входит в круг наследования при текущем законе рода и действующих правилах E8, не обязательно назначенный наследник; без установленных правил — нет данных |
 | 1028 | `fertility` | V | character | 0…100 (эффективная, с чертами) |
 | 1029 | `ambition` | V | character | −100…100 |
 | 1030 | `loyalty_head` | V | character | −100…100, лояльность главе рода |

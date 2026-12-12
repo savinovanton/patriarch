@@ -1,0 +1,95 @@
+format_version = 1
+
+event "life.elder_son_estate" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = yearly_pulse
+    once = scope
+
+    trigger {
+        is_adult = yes
+        is_female = no
+        is_tonsured = no
+        is_disowned = no
+        is_head_of_dynasty = no
+        father = {
+            is_head_of_dynasty = yes
+            same_dynasty = root
+            # The engine exposes completed years, not exact birth dates. A tie is not proof of seniority.
+            not = { any_child = { count >= 2 is_alive = yes is_female = no age >= root.age } }
+        }
+        dynasty = { any_owned_province = {} }
+    }
+
+    option "review" {
+        ai_chance = 60
+        effect {
+            set_flag = { name = life_estate_review_promised years = 1 }
+            change_opinion = { target = root.father value = 5 }
+        }
+    }
+
+    option "refuse" {
+        ai_chance = 40
+        default = yes
+        effect = { change_opinion = { target = root.father value = -8 } }
+    }
+}
+
+event "life.heir_comes_of_age" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = on_coming_of_age.character
+    once = scope
+
+    trigger { is_heir = yes }
+
+    option "introduce" {
+        ai_chance = 55
+        effect = { change_skill = { skill = diplomacy delta = 2 } }
+    }
+
+    option "stay" {
+        ai_chance = 45
+        default = yes
+        effect = { change_skill = { skill = stewardship delta = 2 } }
+    }
+}
+
+event "life.wedding_reception" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = [on_marriage.groom, on_marriage.bride]
+
+    # One host per ceremony: ordinarily the groom; the bride if only her house is the player's.
+    trigger {
+        or = {
+            and = {
+                is_female = no
+                or = { is_player_controlled = yes spouse = { is_player_controlled = no } }
+            }
+            and = {
+                is_female = yes
+                is_player_controlled = yes
+                spouse = { is_player_controlled = no }
+            }
+        }
+    }
+
+    option "lavish" {
+        ai_chance = 55
+        effect = { dynasty = { pay = 20 change_prestige = 4 } }
+    }
+
+    option "modest" {
+        ai_chance = 45
+        default = yes
+        effect = { dynasty = { change_unity = 2 } }
+    }
+}

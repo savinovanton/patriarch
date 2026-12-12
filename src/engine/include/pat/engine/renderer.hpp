@@ -4,17 +4,20 @@
 #include "pat/engine/dpi.hpp"
 #include "pat/engine/math.hpp"
 #include "pat/engine/sdf_font.hpp"
+#include "pat/engine/settlements.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/engine/terrain.hpp"
 #include "pat/mapdata/map_data.hpp"
 #include "pat/mapdata/map_places.hpp"
 #include "pat/mapdata/nature_layer.hpp"
+#include "pat/mapdata/roads.hpp"
 
 #include <RmlUi/Core/RenderInterface.h>
 
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -69,8 +72,13 @@ struct MapViewDesc {
     /// Rivers drawn as ribbons (E5-A10): the RVEC of the map file or mapdata::trace_rivers. Read while the
     /// view is created (the mesh is built then), not kept.
     std::span<const mapdata::River> rivers;
+    /// Derived land routes (E36-T03), consumed at creation; never stored in the world or map file.
+    std::span<const mapdata::RoadPolyline> roads;
     /// Settlements of the provinces (E5-A11): laid out into buildings while the view is created, not kept.
     std::span<const mapdata::SettlementSite> settlements;
+    /// Optional shared procedural architecture (E36-T11). Empty preserves the original A11 atlas.
+    /// Named, per-city landmark selection is added by E36-T12, outside the map/sim file formats.
+    std::optional<CitySilhouetteDesc> city_silhouette;
 };
 
 /// Per-frame inputs of the map renderer.
@@ -127,17 +135,26 @@ struct MapStyle {
     /// brush texture on bare ground), broad colour variations, small details smoothed away in the distance
     /// and a depth-of-field-like softening behind the point the camera looks at.
     float painterly = 0.0f;
-    /// Direction the wind blows towards, degrees clockwise from north; the snow strokes run along it (on
-    /// slopes they turn along the contour lines).
+    /// Direction the wind blows towards, degrees clockwise from north. Snow strokes run along it (on slopes
+    /// they turn along the contour lines), and the animation of the canopy and clouds follows it.
     float wind_azimuth_deg = 60.0f;
+    /// Tree sway amplitude (E36-T05), 0 = still .. 1 = full; uses the forest instances and frame time.
+    float wind = 0.0f;
+    /// Drifting cloud shadows across the land (E36-T05), 0 = none .. 1 = full; uses frame time.
+    float clouds = 0.0f;
     /// Farmland in strips near the camera (E5-A9), 0 = none .. 1 = full: patches of the three-field rotation
     /// on the plains, ploughed in strips along a hash of the patch or the contour lines; green and yellow in
     /// summer, stubble and ploughland in autumn, a faint ochre trace of the furrows under the snow.
     float farmland = 0.0f;
+    /// Settlement outskirts (E36-T04): strips, fences, hay and gardens. Low quality suppresses them.
+    float outskirts = 0.0f;
     /// Rivers and ice (E5-A10), 0 = none .. 1 = full: river ribbons (steel-grey water, flow streaks near the
     /// camera); with the winter factor ice floes along the banks, then rivers and lakes frozen over and fast
     /// ice along northern coasts.
     float rivers = 0.0f;
+    /// Terrain ribbons for tracts and trails (E36-T03); 0 preserves the original frame.
+    /// Packed snow ruts in winter, thaw mud in spring, dusty earth in summer.
+    float roads = 0.0f;
     /// Forest (E5-A8), 0 = none .. 1 = full: instanced spruces, pines and birches by the densities of the
     /// vegetation layer near the camera, painted as a forest colour further away; birches turn gold in autumn
     /// and bare in winter, snow lies on the conifers. Needs a map with a vegetation layer
@@ -169,8 +186,12 @@ struct MapStyle {
     style.vignette = 0.35f;
     style.borders = true;
     style.painterly = 1.0f;
+    style.wind = 1.0f;
+    style.clouds = 1.0f;
     style.farmland = 1.0f;
+    style.outskirts = 1.0f;
     style.rivers = 1.0f;
+    style.roads = 1.0f;
     style.forest = 1.0f;
     style.settlements = 1.0f;
     style.smoke = 1.0f;
@@ -193,7 +214,7 @@ struct MapFrame {
     float zoom_fraction = 1.0f;  ///< 0 = fully zoomed in, 1 = fully zoomed out; scales the political tint.
     std::uint16_t hovered = 0;   ///< Province under the cursor (0 = none).
     std::uint16_t selected = 0;  ///< Selected province (0 = none).
-    float time_s = 0.0f;
+    float time_s = 0.0f;  ///< Animation timeline in seconds; in capture mode it comes from the frame index.
     MapLighting light;
     MapStyle style;
 };

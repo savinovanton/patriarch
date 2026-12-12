@@ -17,6 +17,7 @@
 #include "pat/content/m1_hot_reload.hpp"
 #include "pat/content/m1_scenario.hpp"
 #include "pat/content/settlement_sites.hpp"
+#include "pat/content/road_network.hpp"
 #include "pat/sim/economy/systems.hpp"
 #include "pat/core/log.hpp"
 #include "pat/core/path_utf8.hpp"
@@ -38,6 +39,7 @@
 #include "pat/mapdata/map_format.hpp"
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/rivers.hpp"
+#include "pat/mapdata/province_layer.hpp"
 #include "pat/mapdata/vegetation.hpp"
 #include "pat/game/capture_path.hpp"
 #include "pat/game/credits_view.hpp"
@@ -161,7 +163,7 @@ struct Options {
     int lighting_mode = 0;                  // 0 = by style (golden with the winter look), 1 = default, 2 = golden hour
     bool sun_set = false, shadows_set = false, haze_set = false;  // explicit flags win over the golden-hour preset
     std::string capital;  // --capital KEY: province key of the capital (settlement rank, E5-A11)
-    pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style off|winter|auto  --grade X  --vignette X  --borders on|off  --painterly on|off|X  --wind DEG  --farmland on|off|X  --rivers on|off|X  --forest on|off|X  --forest-range X  --settlements on|off|X
+    pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style and per-layer overrides
     bool capture_style_winter = false;  // explicit --style winter keeps its date over capture presets
     bool season_follows_date = true;  // palette and grading follow the date (E5-A4); off with --style off
     bool date_set = false;            // --date YYYY-MM-DD / --season NAME: a fixed date instead of the simulation's
@@ -220,6 +222,11 @@ struct Options {
     std::uint32_t gen_height = 4096;
     std::uint32_t provinces = 400;
 };
+
+float parse_style_strength(const char* text) {
+    const std::string_view value = text;
+    return value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(text));
+}
 
 bool parse_options(int argc, char** argv, Options& out) {
     for (int i = 1; i < argc; ++i) {
@@ -339,33 +346,33 @@ bool parse_options(int argc, char** argv, Options& out) {
         } else if (arg == "--borders" && i + 1 < argc) {
             out.style.borders = std::string_view(argv[++i]) != "off";
         } else if (arg == "--painterly" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.painterly = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.painterly = parse_style_strength(argv[++i]);
+        } else if (arg == "--roads" && i + 1 < argc) {
+            out.style.roads = parse_style_strength(argv[++i]);
         } else if (arg == "--rivers" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.rivers = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.rivers = parse_style_strength(argv[++i]);
+        } else if (arg == "--outskirts" && i + 1 < argc) {
+            out.style.outskirts = parse_style_strength(argv[++i]);
         } else if (arg == "--farmland" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.farmland = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.farmland = parse_style_strength(argv[++i]);
         } else if (arg == "--forest" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.forest = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.forest = parse_style_strength(argv[++i]);
         } else if (arg == "--settlements" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.settlements =
-                value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.settlements = parse_style_strength(argv[++i]);
         } else if (arg == "--smoke" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.smoke = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.smoke = parse_style_strength(argv[++i]);
         } else if (arg == "--mist" && i + 1 < argc) {
-            const std::string_view value = argv[++i];
-            out.style.mist = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+            out.style.mist = parse_style_strength(argv[++i]);
         } else if (arg == "--capital" && i + 1 < argc) {
             out.capital = argv[++i];
         } else if (arg == "--forest-range" && i + 1 < argc) {
             out.style.forest_range = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--wind" && i + 1 < argc) {
             out.style.wind_azimuth_deg = static_cast<float>(std::atof(argv[++i]));
+        } else if (arg == "--wind-strength" && i + 1 < argc) {
+            out.style.wind = parse_style_strength(argv[++i]);
+        } else if (arg == "--clouds" && i + 1 < argc) {
+            out.style.clouds = parse_style_strength(argv[++i]);
         } else if (arg == "--select" && i + 1 < argc) {
             out.select_id = std::atoi(argv[++i]);
         } else if (arg == "--gallery-tips") {
@@ -500,7 +507,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C | --ui-scene NAMES|all [--ui-samples N]]\n"
@@ -1101,13 +1108,10 @@ int main(int argc, char** argv) {
     std::vector<mapdata::SettlementSite> settlements;
     {
         const auto t_towns = std::chrono::steady_clock::now();
-        std::vector<std::string> keys;
+        const auto& keys = map_keys;
         std::vector<pat::content::SeatPoint> seats;
         std::optional<mapdata::GeoProjection> projection;
         if (!opt.map_file.empty()) {
-            if (auto k = mapdata::load_map_province_keys(opt.map_file)) {
-                keys = std::move(k).value();
-            }
             if (auto g = mapdata::load_map_georef(opt.map_file)) {
                 if (auto created_projection = mapdata::GeoProjection::create(g.value())) {
                     projection.emplace(created_projection.value());
@@ -1146,8 +1150,64 @@ int main(int argc, char** argv) {
             }
         }
     }
+    // E36-T03: derived once at load, using the same settlement anchors as the visible towns.
+    mapdata::RoadNetwork roads;
+    if (opt.style.roads > 0.0f) {
+        std::optional<pat::content::ProvinceGraphContent> graph;
+        if (m1) {
+            auto built = pat::content::build_province_graph(m1->registry, pat::content::kM1GraphId);
+            if (built) {
+                graph.emplace(std::move(built).value());
+            } else {
+                PAT_LOG_WARN("spike", "roads: province graph unavailable, drawing local trails only");
+            }
+        } else {
+            const pat::data::DirectorySource source(opt.data_root);
+            auto loaded = pat::content::load_province_graph_content(source, pat::content::kM1GraphId);
+            if (loaded) {
+                graph.emplace(std::move(loaded).value());
+            } else {
+                PAT_LOG_WARN("spike", "roads: province graph unavailable, drawing local trails only");
+            }
+        }
+        std::vector<std::uint8_t> ranks;
+        bool ranks_ok = true;
+        if (!opt.map_file.empty() && !map_keys.empty()) {
+            mapdata::Pmd2OpenOptions open;
+            open.inspect = true;
+            auto container = mapdata::Pmd2Reader::open_file(opt.map_file, open);
+            if (container && container.value().header().kind == mapdata::Pmd2Kind::provinces) {
+                container = mapdata::Pmd2Reader::open_file(
+                    std::filesystem::path(opt.map_file).parent_path() / mapdata::kPhysicalFileName, open);
+            }
+            const auto rivr = mapdata::pmd2_chunk_id('R', 'I', 'V', 'R');
+            if (!container) {
+                PAT_LOG_WARN("spike", "roads disabled: {}", container.error().message);
+                ranks_ok = false;
+            } else if (container.value().find(rivr)) {
+                auto raster = container.value().read_raster_u8(rivr);
+                if (!raster) {
+                    PAT_LOG_WARN("spike", "roads disabled: {}", raster.error().message);
+                    ranks_ok = false;
+                } else {
+                    ranks = std::move(raster).value();
+                }
+            }
+        }
+        if (ranks_ok) {
+            auto built = pat::content::build_render_roads(
+                map, map_keys, settlements, graph ? &*graph : nullptr, {}, ranks);
+            if (!built) {
+                PAT_LOG_WARN("spike", "roads disabled: {}", built.error().message);
+            } else {
+                roads = std::move(built).value();
+            }
+        }
+        PAT_LOG_INFO("spike", "roads: {} routed, {} unrouted", roads.roads.size(), roads.unrouted.size());
+    }
     MapViewDesc view_desc;
     view_desc.rivers = rivers;
+    view_desc.roads = roads.roads;
     view_desc.settlements = settlements;
     auto view_result = renderer->create_map_view(map, view_desc);
     if (!view_result) {
@@ -1433,7 +1493,8 @@ int main(int argc, char** argv) {
                 PAT_LOG_WARN("spike", "UI demo document not found in '{}'", PATRIARCH_SPIKE_UI_DIR);
             }
 
-            auto window_result = pat::ui::CharacterWindow::create(*ui, ui_dir / "character.rml", ui_loc);
+            auto window_result = pat::ui::CharacterWindow::create(
+                *ui, ui_dir / "character.rml", std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR), ui_loc);
             if (window_result) {
                 character = std::move(window_result).value();
                 character->set_snapshot(pat::ui::make_test_character(ui_loc, 7));  // replaced by a real character below
@@ -2827,18 +2888,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 renderer->push_marker("ui");
                 const std::int64_t ui_t0 = now_ns();
                 if (character && opt.bench) {
-                    // Benchmark: show the 1000-row relations list and scroll it up and down.
-                    character->set_tab("relations");
-                    if (Rml::ElementDocument* d = character->document()) {
-                        if (Rml::Element* list = d->GetElementById("rel_list")) {
-                            const float u2 = static_cast<float>(bench_frame % 300) / 300.0f;
-                            const float tri = u2 < 0.5f ? u2 * 2.0f : 2.0f - u2 * 2.0f;
-                            list->SetScrollTop(tri * (list->GetScrollHeight() - list->GetClientHeight()));
-                        }
-                    }
-                }
-                if (character) {
-                    character->update();
+                    // Benchmark: the family tab of the character window (cards and badges) under the other layers.
+                    character->set_tab("family");
                 }
                 if (tooltips) {
                     tooltips->update(frame_dt);

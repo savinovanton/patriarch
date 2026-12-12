@@ -197,11 +197,12 @@ void Dispatcher::run(World& world,
                      std::span<const LoggedCommand> applied,
                      WorkBudget* budget,
                      std::span<const OfficeChange> office_changes,
-                     std::span<const ServantChange> servant_changes) {
+                     std::span<const ServantChange> servant_changes,
+                     std::span<const FavorChange> favor_changes) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
-    collect_occurrences(world, applied, office_changes, servant_changes);
+    collect_occurrences(world, applied, office_changes, servant_changes, favor_changes);
     fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
@@ -257,7 +258,8 @@ void add_occurrence(std::vector<Occurrence>& out,
 void Dispatcher::collect_occurrences(World& world,
                                      std::span<const LoggedCommand> applied,
                                      std::span<const OfficeChange> office_changes,
-                                     std::span<const ServantChange> servant_changes) {
+                                     std::span<const ServantChange> servant_changes,
+                                     std::span<const FavorChange> favor_changes) {
     const Date today = world.today();
     const State& state = world.event_state();
     const CharacterTable& chars = world.characters();
@@ -483,6 +485,12 @@ void Dispatcher::collect_occurrences(World& world,
                                static_cast<std::int32_t>(servant.role) + 256 * servant.end_reason,
                                {dynasty_scope(servant.dynasty)});
                 servant_changes = servant_changes.subspan(1);
+            }
+            if (!favor_changes.empty() && favor_changes.front().command_index == index) {
+                const auto& change = favor_changes.front();
+                add_occurrence(
+                    occurrences_, action::kFavorThreshold, change.crossed, {dynasty_scope(change.dynasty)});
+                favor_changes = favor_changes.subspan(1);
             }
         }
     }

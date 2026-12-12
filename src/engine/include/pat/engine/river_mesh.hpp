@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/mapdata/nature_layer.hpp"
+#include "pat/mapdata/roads.hpp"
 
 #include <cstdint>
 #include <span>
@@ -41,5 +42,9 @@ struct RiverMesh {
 inline constexpr float kRiverMaxSegment = 2.0f;
 
 [[nodiscard]] RiverMesh build_river_mesh(std::span<const mapdata::River> rivers);
+
+/// Land ribbons using the same GPU layout as rivers. No smoothing or simplification may shortcut
+/// the terrain checked by the router; kind controls width, seed carries 0 (trail) or 1 (tract).
+[[nodiscard]] RiverMesh build_road_mesh(std::span<const mapdata::RoadPolyline> roads);
 
 }  // namespace pat::engine

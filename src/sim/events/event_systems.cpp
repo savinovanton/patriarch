@@ -20,7 +20,8 @@ public:
                          context.applied_commands,
                          &context.budget,
                          context.office_changes,
-                         context.servant_changes);
+                         context.servant_changes,
+                         context.favor_changes);
         for (const Command& command : dispatcher_->commands()) {
             context.emit(command);  // the effects of `immediate`, applied at the next tick boundary
         }
@@ -41,6 +42,7 @@ std::shared_ptr<events::Dispatcher> install_event_systems(Simulation& simulation
                                                           std::shared_ptr<const events::EventSet> set,
                                                           events::Catalog catalog,
                                                           events::DispatchConfig config) {
+    config.succession = simulation.succession_rules();
     auto dispatcher = std::make_shared<events::Dispatcher>(set, std::move(catalog), std::move(config));
     simulation.set_event_dispatcher(std::move(set), dispatcher);
     dispatcher->rebaseline(simulation.world());
