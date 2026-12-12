@@ -11,6 +11,7 @@ TEST_CASE("map quality: medium leaves the style and the lighting as they are") {
     apply_map_quality(MapQuality::Medium, style, light);
     CHECK(style.painterly == before.painterly);
     CHECK(style.farmland == before.farmland);
+    CHECK(style.outskirts == before.outskirts);
     CHECK(style.smoke == before.smoke);
     CHECK(style.mist == before.mist);
     CHECK(style.forest_range == before.forest_range);
@@ -24,6 +25,7 @@ TEST_CASE("map quality: low drops the costly effects and the distance, high stre
     apply_map_quality(MapQuality::Low, low, low_light);
     CHECK(low.painterly == 0.0f);
     CHECK(low.farmland == 0.0f);
+    CHECK(low.outskirts == 0.0f);
     CHECK(low.smoke == 0.0f);
     CHECK(low.mist == 0.0f);
     CHECK(low.forest_range < 1.0f);

@@ -41,6 +41,7 @@ enum class BuildingKind : std::uint8_t {
     StoneTower,  ///< Brick kremlin tower with a green tent roof.
     Palisade,    ///< One segment of a wooden wall (unit length along x).
     WoodTower,   ///< Wooden tower with a tent roof.
+    Outskirts,   ///< Terrain-following field strips, fence, haystack and garden trees.
     Count
 };
 inline constexpr std::size_t kBuildingKindCount = static_cast<std::size_t>(BuildingKind::Count);
@@ -64,6 +65,10 @@ enum class BuildingMaterial : std::uint8_t {
     Gold,       ///< Crosses and the gilded main domes.
     Canvas,     ///< Windmill sails.
     Ink,        ///< The far marker.
+    Field,      ///< A9 crop palette.
+    Hay,
+    Orchard,
+    Fence,
     Count
 };
 
@@ -79,6 +84,7 @@ inline constexpr std::array<float, kBuildingKindCount> kBuildingHeights = {
     2.7f,   // StoneTower
     0.68f,  // Palisade
     2.2f,   // WoodTower
+    1.4f,   // Outskirts
 };
 
 struct SettlementMeshes {
@@ -108,7 +114,8 @@ struct CitySilhouetteDesc {
 };
 
 /// Entire reusable atlas, including both LODs and the unchanged far marker. A11 has 2018 vertices;
-/// bounded variants fit 4096 vertices and 4096 triangles (152 KiB at most), the same 21 meshes/draws.
+/// bounded variants fit 4096 vertices and 4096 triangles (152 KiB at most), the same shared atlas (23
+/// meshes/draws including outskirts).
 inline constexpr std::size_t kCitySilhouetteMaxVertices = 4096;
 inline constexpr std::size_t kCitySilhouetteMaxTriangles = 4096;
 /// Reuses the A11 building generators and layout/instancing contract; no map, assets or sim state needed.
@@ -139,10 +146,11 @@ struct SettlementClearing {
 };
 
 struct SettlementLayout {
-    std::vector<BuildingSite> sites;  ///< Buildings in settlement order, each settlement's marker after them.
-    std::vector<SettlementClearing> clearings;  ///< One per settlement (hamlets included).
-    std::size_t settlements = 0;                ///< Settlements laid out (input sites that stand on land).
-    std::size_t hamlets = 0;                    ///< Hamlets added around them.
+    std::vector<BuildingSite> sites;  ///< Buildings/marker followed by outskirts, in settlement order.
+    std::vector<SettlementClearing>
+        clearings;                ///< Settlement/hamlet circles and localized outskirts footprints.
+    std::size_t settlements = 0;  ///< Settlements laid out (input sites that stand on land).
+    std::size_t hamlets = 0;      ///< Hamlets added around them.
     /// Sites of each BuildingKind (the marker last): the most instances a mesh of that kind can get.
     std::array<std::uint32_t, kBuildingKindCount + 1> per_kind{};
 };
@@ -159,6 +167,7 @@ struct SettlementLayout {
 void clear_forest(ForestTexture& texture, std::span<const SettlementClearing> clearings);
 
 // Look on screen [предл.]: sizes for the screen like the trees, not for life (a texel is about a kilometre).
+inline constexpr float kOutskirtsLookHeight = 6.0f;
 inline constexpr float kBuildingFadePixels = 3.0f;  ///< Buildings are gone where they would be this high.
 inline constexpr float kBuildingLodPixels = 16.0f;  ///< Below this height the simple model is drawn.
 /// Height of the marker on screen by mapdata::SettlementRank (a village has none).

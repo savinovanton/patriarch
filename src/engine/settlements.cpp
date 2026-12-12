@@ -414,9 +414,48 @@ public:
         s.rank = static_cast<float>(rank_);
         out_.sites.push_back(s);
         ++out_.per_kind[static_cast<std::size_t>(kind)];
-        tallest_ = std::max(tallest_, kBuildingHeights[static_cast<std::size_t>(kind)] * size);
-        extent_ = std::max(extent_, std::sqrt(dx * dx + dy * dy) + size);
+        if (kind == BuildingKind::Outskirts) {
+            out_.clearings.push_back({x, y, 5.2f * size + 1.0f});
+        } else {
+            tallest_ = std::max(tallest_, kBuildingHeights[static_cast<std::size_t>(kind)] * size);
+            extent_ = std::max(extent_, std::sqrt(dx * dx + dy * dy) + size);
+        }
         return true;
+    }
+
+    /// Seeded separately so adding decoration never changes the A11 house/hamlet plan.
+    void outskirts(const mapdata::SettlementSite& site) {
+        core::Pcg32 rng(site.seed, 0x4F555453U);
+        const float radius = site.rank == mapdata::SettlementRank::Capital ? 18.0f
+                             : site.rank == mapdata::SettlementRank::Town  ? 12.0f
+                                                                           : 7.5f;
+        const float start = between(rng, 0.0f, 2.0f * kPi);
+        for (int plot = 0; plot < 3; ++plot) {
+            const float a = start + static_cast<float>(plot) * 2.0f * kPi / 3.0f;
+            const float dx = std::cos(a) * radius;
+            const float dy = std::sin(a) * radius;
+            const float x = cx_ + dx;
+            const float y = cy_ + dy;
+            // Same A9 farmland mask, with the plains fallback on maps without A7.
+            if (!free(x, y, 5.2f) || !land(x, y, site.province)) {
+                continue;
+            }
+            const auto ix = static_cast<std::uint32_t>(x);
+            const auto iy = static_cast<std::uint32_t>(y);
+            if (map_.vegetation.empty()
+                    ? (map_.materials[map_.index(ix, iy)] & 15U) !=
+                          static_cast<std::uint8_t>(mapdata::Material::Plains)
+                    : map_.vegetation.at(mapdata::Vegetation::Farmland, ix, iy, map_.width) <= 20U) {
+                continue;
+            }
+            const auto height = [&](std::uint32_t hx, std::uint32_t hy) {
+                return static_cast<float>(map_.heights[map_.index(hx, hy)]);
+            };
+            const float gx = height(ix + 1U, iy) - height(ix - 1U, iy);
+            const float gy = height(ix, iy + 1U) - height(ix, iy - 1U);
+            const float turn = gx * gx + gy * gy > 1.0f ? std::atan2(gy, gx) + 0.5f * kPi : a;
+            (void)put(BuildingKind::Outskirts, dx, dy, turn, 1.0f, 1.0f, unit(rng));
+        }
     }
 
     /// Closes the settlement: its marker (none for a hamlet) and the clearing of the forest.
@@ -601,6 +640,42 @@ void lay_out(Planner& p, core::Pcg32& rng, mapdata::SettlementRank rank) {
     }
 }
 
+/// One bounded atlas entry: long strips and the garden at the edge of a field.
+void outskirts_mesh(SettlementMeshes& out) {
+    for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        const int strips = lod == 0 ? 6 : 3;
+        for (int i = 0; i < strips; ++i) {
+            const float y = -2.0f + 4.0f * static_cast<float>(i) / static_cast<float>(strips);
+            const float end = y + 4.0f / static_cast<float>(strips) - 0.12f;
+            b.quad({-4.0f, y, 0.03f},
+                   {4.0f, y, 0.03f},
+                   {4.0f, end, 0.03f},
+                   {-4.0f, end, 0.03f},
+                   {0.0f, 0.0f, -1.0f},
+                   m(BuildingMaterial::Field),
+                   0.86f + 0.02f * static_cast<float>(i));
+        }
+        // Split rails with posts, no fortress silhouette.
+        b.box({-4.0f, 2.2f, 0.22f}, {4.0f, 2.28f, 0.32f}, m(BuildingMaterial::Fence));
+        const int posts = lod == 0 ? 5 : 2;
+        for (int i = 0; i < posts; ++i) {
+            const float x = -4.0f + 8.0f * static_cast<float>(i) / static_cast<float>(posts - 1);
+            b.box({x - 0.05f, 2.18f, -0.15f}, {x + 0.05f, 2.30f, 0.55f}, m(BuildingMaterial::Fence));
+        }
+        b.cone(lod == 0 ? 8 : 4, 0.0f, 0.65f, 1.4f, 0.0f, 0.8f, m(BuildingMaterial::Hay));
+        // Garden trees sit beside the cropped strips, leaving the haystack a yard.
+        const int trees = lod == 0 ? 3 : 2;
+        for (int i = 0; i < trees; ++i) {
+            const Vec3 c{-3.0f + 3.0f * static_cast<float>(i), 3.0f, 0.0f};
+            b.prism(4, 0.06f, -0.1f, 0.7f, 0.0f, m(BuildingMaterial::Fence), c);
+            const std::pair<float, float> rings[] = {{0.65f, 0.5f}, {1.0f, 0.55f}};
+            b.blob(lod == 0 ? 6 : 4, 0.4f, rings, 1.35f, 0.0f, m(BuildingMaterial::Orchard), c);
+        }
+        out.meshes[mesh_index(BuildingKind::Outskirts, lod)] = b.finish();
+    }
+}
+
 /// Hamlets around a settlement of this rank, and how far out they lie.
 struct HamletPlan {
     int count = 0;
@@ -637,6 +712,7 @@ SettlementMeshes build_meshes(const SilhouetteShape& shape) {
     bell_tower(out, shape);
     windmill(out);
     walls(out, shape);
+    outskirts_mesh(out);
     marker(out);
     return out;
 }
@@ -728,6 +804,7 @@ SettlementLayout layout_settlements(std::span<const mapdata::SettlementSite> set
         planner.begin(s.x, s.y, s.rank);
         lay_out(planner, rng, s.rank);
         planner.end(s.rank != mapdata::SettlementRank::Village);
+        planner.outskirts(s);
 
         const HamletPlan plan = hamlets_of(s.rank);
         for (int h = 0; h < plan.count; ++h) {
@@ -802,7 +879,10 @@ SiteLook site_look(const BuildingSite& site, float distance, float pixels_per_un
         return look;
     }
     const auto kind = static_cast<std::size_t>(std::clamp(site.kind, 0.0f, kMarkerKind - 1.0f) + 0.5f);
-    const float px = kBuildingHeights[kind] * site.size * texel_px;
+    const float look_height = kind == static_cast<std::size_t>(BuildingKind::Outskirts)
+                                  ? kOutskirtsLookHeight
+                                  : kBuildingHeights[kind];
+    const float px = look_height * site.size * texel_px;
     look.scale = shown(px);
     look.mesh = kind * kBuildingLodCount + (px < kBuildingLodPixels ? 1U : 0U);
     return look;
