@@ -542,9 +542,12 @@ bool World::set_initial_treasury(economy::AccountRef account, Kopecks amount_kop
     return true;
 }
 
-Kopecks World::preview_posting(std::size_t account, std::size_t line, Kopecks amount) const noexcept {
+Kopecks
+World::preview_posting(std::size_t account, std::size_t line, Kopecks amount, bool chunks) const noexcept {
     const economy::AccountTable& t = economy_.accounts;
-    amount = std::clamp(amount, -economy::kMaxPostingKop, economy::kMaxPostingKop);
+    if (!chunks) {
+        amount = std::clamp(amount, -economy::kMaxPostingKop, economy::kMaxPostingKop);
+    }
     Kopecks applied = economy::apply_posting(t.treasury_[account], amount).applied;
     // The line stays within its own bound too (a line can drift when other lines cancel it out).
     const Kopecks current = t.open_lines_[account * economy::kLedgerLineCount + line];
@@ -556,13 +559,14 @@ Kopecks World::preview_posting(std::size_t account, std::size_t line, Kopecks am
 
 Kopecks World::preview_money_posting(economy::AccountRef account,
                                      economy::LedgerCode code,
-                                     Kopecks amount_kop) const noexcept {
+                                     Kopecks amount_kop,
+                                     bool chunks) const noexcept {
     const auto row = resolve_account(account);
     const auto line = economy::ledger_index(code);
     if (!row || !line || amount_kop == 0 || economy::is_transfer_code(code)) {
         return 0;
     }
-    return preview_posting(*row, *line, amount_kop);
+    return preview_posting(*row, *line, amount_kop, chunks);
 }
 
 Kopecks World::post_money(economy::AccountRef account, economy::LedgerCode code, Kopecks amount_kop) {

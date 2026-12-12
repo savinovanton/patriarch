@@ -1,8 +1,10 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/eligibility.hpp"
+#include "pat/sim/court/favor.hpp"
 #include "pat/sim/court/invariants.hpp"
 #include "pat/sim/court/servant_market.hpp"
+#include "pat/sim/economy/settlement.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/traits.hpp"
@@ -58,10 +60,7 @@ OfficeResult court_available(const World& world, const CommandContent& content) 
 }
 
 CharacterId emperor_of(const World& world, const CommandContent& content) {
-    static const EmperorSource crown;
-    const EmperorSource& source = content.emperor == nullptr ? crown : *content.emperor;
-    const CharacterId emperor = source.current(world);
-    return world.is_alive(emperor) ? emperor : CharacterId{};
+    return court_emperor(world, content.emperor);
 }
 
 bool regional(const OfficeDef& def) {
@@ -203,14 +202,65 @@ CharacterId EmperorSource::current(const World& world) const {
     return family_acting_head(world, world.economy().meta.crown_dynasty);
 }
 
+CharacterId court_emperor(const World& world, const EmperorSource* source) {
+    static const EmperorSource crown;
+    const CharacterId emperor = (source == nullptr ? crown : *source).current(world);
+    return world.is_alive(emperor) ? emperor : CharacterId{};
+}
+
 void install_court_systems(Simulation& simulation,
                            std::shared_ptr<const CourtRules> rules,
                            std::shared_ptr<const EmperorSource> emperor,
                            std::shared_ptr<const ServantNames> names) {
     if (rules != nullptr) {
         simulation.add_system(std::make_unique<ServantMarketSystem>());
+        court::install_favor_system(simulation, rules, emperor);
     }
     simulation.set_court_content(std::move(rules), std::move(emperor), std::move(names));
+}
+
+OfficeResult validate_favor_command(const World& world,
+                                    DynastyId actor,
+                                    const cmd::GiftToEmperor& command,
+                                    const CommandContent& content) {
+    const auto available = court_available(world, content);
+    if (!available) {
+        return available;
+    }
+    if (actor != command.dynasty || !world.exists(actor)) {
+        return deny(CourtDenial::NotInHouse, Rejection::NotAuthorized);
+    }
+    if (command.amount_kop <= 0) {
+        return deny(CourtDenial::GiftNonPositive, Rejection::InvalidArgument);
+    }
+    if (world.economy_present() &&
+        !economy::can_afford(world, economy::AccountRef::of(actor), command.amount_kop)) {
+        return deny(CourtDenial::CannotAfford);
+    }
+    if (!emperor_of(world, content).valid()) {
+        return deny(CourtDenial::NoEmperor);
+    }
+    return OfficeResult::ok();
+}
+
+OfficeResult validate_favor_command(const World& world,
+                                    DynastyId actor,
+                                    const cmd::AdjustFavor& command,
+                                    const CommandContent& content) {
+    const auto available = court_available(world, content);
+    if (!available) {
+        return available;
+    }
+    if (actor.valid()) {
+        return deny(CourtDenial::InternalOnly, Rejection::NotAuthorized);
+    }
+    if (!world.exists(command.dynasty)) {
+        return deny(CourtDenial::NotInHouse, Rejection::UnknownEntity);
+    }
+    if (command.crossed < -1 || command.crossed > 1) {
+        return reject(Rejection::InvalidArgument, "invalid favor threshold crossing");
+    }
+    return OfficeResult::ok();
 }
 
 OfficeResult validate_office_command(const World& world,

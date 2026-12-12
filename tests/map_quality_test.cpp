@@ -12,6 +12,7 @@ TEST_CASE("map quality: medium leaves the style and the lighting as they are") {
     CHECK(style.painterly == before.painterly);
     CHECK(style.farmland == before.farmland);
     CHECK(style.outskirts == before.outskirts);
+    CHECK(style.roads == before.roads);
     CHECK(style.smoke == before.smoke);
     CHECK(style.mist == before.mist);
     CHECK(style.forest_range == before.forest_range);
@@ -26,6 +27,8 @@ TEST_CASE("map quality: low drops the costly effects and the distance, high stre
     CHECK(low.painterly == 0.0f);
     CHECK(low.farmland == 0.0f);
     CHECK(low.outskirts == 0.0f);
+    CHECK(low.roads > 0.0f);
+    CHECK(low.roads < 1.0f);
     CHECK(low.smoke == 0.0f);
     CHECK(low.mist == 0.0f);
     CHECK(low.forest_range < 1.0f);
@@ -40,6 +43,7 @@ TEST_CASE("map quality: low drops the costly effects and the distance, high stre
     MapStyle high = winter_style_1703();
     MapLighting high_light = golden_hour_lighting();
     apply_map_quality(MapQuality::High, high, high_light);
+    CHECK(high.roads == 1.0f);
     CHECK(high.forest_range > 1.0f);
     CHECK(high.detail_range > 1.0f);
     CHECK(high_light.shadow_steps > golden_hour_lighting().shadow_steps);

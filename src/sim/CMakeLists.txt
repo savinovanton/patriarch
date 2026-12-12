@@ -163,6 +163,7 @@ add_library(patriarch_sim STATIC
     events/catalog_state_effects.cpp
     events/catalog_standard.cpp
     events/character_effects.cpp
+    events/court.cpp
     events/character_triggers.cpp
     events/disasm.cpp
     events/dispatch.cpp
@@ -237,6 +238,7 @@ add_library(patriarch_sim STATIC
     court_eligibility.cpp
     include/pat/sim/court/commands.hpp
     court_commands.cpp
+    court_favor.cpp
     servant_market.cpp
     world_family.cpp
     world_family_io.cpp

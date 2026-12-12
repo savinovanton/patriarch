@@ -1,6 +1,7 @@
 #include "pat/sim/events/catalog.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/events/character_triggers.hpp"
+#include "pat/sim/events/court.hpp"
 #include "pat/sim/events/realm_effects.hpp"
 #include "pat/sim/events/realm_triggers.hpp"
 #include "pat/sim/events/state_effects.hpp"
@@ -17,6 +18,7 @@ Catalog Catalog::standard() {
     register_character_effects(c);
     register_realm_effects(c);
     register_state_effects(c);
+    register_court_entries(c);
     return c;
 }
 

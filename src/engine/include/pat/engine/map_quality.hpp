@@ -29,15 +29,16 @@ struct MapQualityPreset {
     float forest_range = 1.0f;  ///< x MapStyle::forest_range (distance degradation of the trees)
     float detail_range = 1.0f;  ///< x MapStyle::detail_range (buildings, smoke, mist)
     float outskirts = 1.0f;     ///< x MapStyle::outskirts
+    float roads = 1.0f;         ///< x MapStyle::roads (also fades with detail_range)
     float shadow_steps = 1.0f;  ///< x MapLighting::shadow_steps (ray march of the terrain shadows)
 };
 
 [[nodiscard]] constexpr MapQualityPreset map_quality_preset(MapQuality quality) noexcept {
     switch (quality) {
         case MapQuality::Low:
-            return {0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.6f, 0.0f, 0.5f};
+            return {0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.6f, 0.0f, 0.65f, 0.5f};
         case MapQuality::High:
-            return {1.0f, 1.0f, 1.0f, 1.0f, 1.3f, 1.3f, 1.0f, 1.5f};
+            return {1.0f, 1.0f, 1.0f, 1.0f, 1.3f, 1.3f, 1.0f, 1.0f, 1.5f};
         case MapQuality::Medium:
             break;
     }
@@ -53,6 +54,7 @@ inline void apply_map_quality(MapQuality quality, MapStyle& style, MapLighting& 
     style.outskirts *= p.outskirts;
     style.smoke *= p.smoke;
     style.mist *= p.mist;
+    style.roads *= p.roads;
     style.forest_range *= p.forest_range;
     style.detail_range *= p.detail_range;
     light.shadow_steps =
