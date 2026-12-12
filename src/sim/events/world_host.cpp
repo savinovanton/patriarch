@@ -1,6 +1,7 @@
 #include "pat/sim/events/world_host.hpp"
 
 #include "pat/sim/economy/tables.hpp"
+#include "pat/sim/events/court.hpp"
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/kinship.hpp"
 
@@ -145,6 +146,9 @@ Word WorldVmHost::load(Scope scope, std::uint16_t code, std::span<const Word> ar
     }
     if (const std::optional<TriggerResult> r = eval_realm_value(env_, scope, code, args)) {
         return r->value;
+    }
+    if (code == kValFavor) {
+        return eval_favor(world_, scope).value;
     }
     return 0;
 }

@@ -17,6 +17,7 @@
 #include "pat/content/m1_hot_reload.hpp"
 #include "pat/content/m1_scenario.hpp"
 #include "pat/content/settlement_sites.hpp"
+#include "pat/content/road_network.hpp"
 #include "pat/sim/economy/systems.hpp"
 #include "pat/core/log.hpp"
 #include "pat/core/path_utf8.hpp"
@@ -38,6 +39,7 @@
 #include "pat/mapdata/map_format.hpp"
 #include "pat/mapdata/map_migrate.hpp"
 #include "pat/mapdata/rivers.hpp"
+#include "pat/mapdata/province_layer.hpp"
 #include "pat/mapdata/vegetation.hpp"
 #include "pat/game/capture_path.hpp"
 #include "pat/game/credits_view.hpp"
@@ -331,6 +333,9 @@ bool parse_options(int argc, char** argv, Options& out) {
         } else if (arg == "--painterly" && i + 1 < argc) {
             const std::string_view value = argv[++i];
             out.style.painterly = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
+        } else if (arg == "--roads" && i + 1 < argc) {
+            const std::string_view value = argv[++i];
+            out.style.roads = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
         } else if (arg == "--rivers" && i + 1 < argc) {
             const std::string_view value = argv[++i];
             out.style.rivers = value == "off" ? 0.0f : value == "on" ? 1.0f : static_cast<float>(std::atof(argv[i]));
@@ -480,7 +485,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--farmland on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C]\n"
@@ -998,13 +1003,10 @@ int main(int argc, char** argv) {
     std::vector<mapdata::SettlementSite> settlements;
     {
         const auto t_towns = std::chrono::steady_clock::now();
-        std::vector<std::string> keys;
+        const auto& keys = map_keys;
         std::vector<pat::content::SeatPoint> seats;
         std::optional<mapdata::GeoProjection> projection;
         if (!opt.map_file.empty()) {
-            if (auto k = mapdata::load_map_province_keys(opt.map_file)) {
-                keys = std::move(k).value();
-            }
             if (auto g = mapdata::load_map_georef(opt.map_file)) {
                 if (auto created_projection = mapdata::GeoProjection::create(g.value())) {
                     projection.emplace(created_projection.value());
@@ -1043,8 +1045,64 @@ int main(int argc, char** argv) {
             }
         }
     }
+    // E36-T03: derived once at load, using the same settlement anchors as the visible towns.
+    mapdata::RoadNetwork roads;
+    if (opt.style.roads > 0.0f) {
+        std::optional<pat::content::ProvinceGraphContent> graph;
+        if (m1) {
+            auto built = pat::content::build_province_graph(m1->registry, pat::content::kM1GraphId);
+            if (built) {
+                graph.emplace(std::move(built).value());
+            } else {
+                PAT_LOG_WARN("spike", "roads: province graph unavailable, drawing local trails only");
+            }
+        } else {
+            const pat::data::DirectorySource source(opt.data_root);
+            auto loaded = pat::content::load_province_graph_content(source, pat::content::kM1GraphId);
+            if (loaded) {
+                graph.emplace(std::move(loaded).value());
+            } else {
+                PAT_LOG_WARN("spike", "roads: province graph unavailable, drawing local trails only");
+            }
+        }
+        std::vector<std::uint8_t> ranks;
+        bool ranks_ok = true;
+        if (!opt.map_file.empty() && !map_keys.empty()) {
+            mapdata::Pmd2OpenOptions open;
+            open.inspect = true;
+            auto container = mapdata::Pmd2Reader::open_file(opt.map_file, open);
+            if (container && container.value().header().kind == mapdata::Pmd2Kind::provinces) {
+                container = mapdata::Pmd2Reader::open_file(
+                    std::filesystem::path(opt.map_file).parent_path() / mapdata::kPhysicalFileName, open);
+            }
+            const auto rivr = mapdata::pmd2_chunk_id('R', 'I', 'V', 'R');
+            if (!container) {
+                PAT_LOG_WARN("spike", "roads disabled: {}", container.error().message);
+                ranks_ok = false;
+            } else if (container.value().find(rivr)) {
+                auto raster = container.value().read_raster_u8(rivr);
+                if (!raster) {
+                    PAT_LOG_WARN("spike", "roads disabled: {}", raster.error().message);
+                    ranks_ok = false;
+                } else {
+                    ranks = std::move(raster).value();
+                }
+            }
+        }
+        if (ranks_ok) {
+            auto built = pat::content::build_render_roads(
+                map, map_keys, settlements, graph ? &*graph : nullptr, {}, ranks);
+            if (!built) {
+                PAT_LOG_WARN("spike", "roads disabled: {}", built.error().message);
+            } else {
+                roads = std::move(built).value();
+            }
+        }
+        PAT_LOG_INFO("spike", "roads: {} routed, {} unrouted", roads.roads.size(), roads.unrouted.size());
+    }
     MapViewDesc view_desc;
     view_desc.rivers = rivers;
+    view_desc.roads = roads.roads;
     view_desc.settlements = settlements;
     auto view_result = renderer->create_map_view(map, view_desc);
     if (!view_result) {

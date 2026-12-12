@@ -20,6 +20,10 @@ if(PATRIARCH_BUILD_TESTS)
     # Headless smoke run: opens a hidden window on SDL's dummy video driver, pumps 30 frames, exits 0.
     add_test(NAME spike_smoke COMMAND patriarch_spike --hidden --frames 30)
     set_tests_properties(spike_smoke PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy")
+    if(MSVC AND PATRIARCH_SANITIZE_ADDRESS)
+        # Instrumented headless startup can exceed the normal CI smoke timeout.
+        set_property(TEST spike_smoke PROPERTY TIMEOUT 120)
+    endif()
     add_test(NAME spike_m1_smoke COMMAND patriarch_spike --scenario m1 --hidden --frames 4)
     set_tests_properties(spike_m1_smoke PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_VIDEODRIVER=dummy")
     if(WIN32)

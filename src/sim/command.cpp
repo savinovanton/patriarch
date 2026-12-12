@@ -2,6 +2,7 @@
 
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/court/favor.hpp"
 #include "pat/sim/court_text.hpp"
 #include "pat/sim/economy/construction.hpp"
 #include "pat/sim/economy/loans.hpp"
@@ -41,6 +42,9 @@ concept OfficeCommand = std::same_as<C, cmd::AssignOffice> || std::same_as<C, cm
 
 template <class C>
 concept ServantChangeCommand = std::same_as<C, cmd::HireServant> || std::same_as<C, cmd::FireServant>;
+
+template <class C>
+concept FavorCommand = std::same_as<C, cmd::GiftToEmperor> || std::same_as<C, cmd::AdjustFavor>;
 
 constexpr core::Fixed32 kZeroFixed = core::Fixed32::zero();
 
@@ -158,6 +162,9 @@ struct Validator {
     }
     Result<void, CommandError> operator()(const cmd::SetServantMarket& c) const {
         return validate_servant_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const FavorCommand auto& c) const {
+        return validate_favor_command(world, actor, c, content);
     }
 
     Result<void, CommandError> operator()(const cmd::SendMarriageEnvoy& c) const {
@@ -1223,6 +1230,12 @@ struct Applier {
     void operator()(const cmd::SetServantMarket& c) const {
         PAT_VERIFY(world.set_court_market(c.month, c.seed));
     }
+    void operator()(const FavorCommand auto& c) const {
+        const auto crossed = apply_favor_command(world, c, *content.court);
+        if (crossed != 0) {
+            record(FavorChange{.dynasty = c.dynasty, .crossed = crossed}, &CourtJournal::favor);
+        }
+    }
 
     void operator()(const cmd::SendMarriageEnvoy& c) const {
         (void)send_marriage_envoy(
@@ -1815,6 +1828,14 @@ struct CommandTag<cmd::FireServant> {
     static constexpr CommandType value = CommandType::FireServant;
 };
 template <>
+struct CommandTag<cmd::GiftToEmperor> {
+    static constexpr CommandType value = CommandType::GiftToEmperor;
+};
+template <>
+struct CommandTag<cmd::AdjustFavor> {
+    static constexpr CommandType value = CommandType::AdjustFavor;
+};
+template <>
 struct CommandTag<cmd::SetServantMarket> {
     static constexpr CommandType value = CommandType::SetServantMarket;
 };
@@ -1978,6 +1999,10 @@ std::string_view to_string(CommandType type) noexcept {
             return "HireServant";
         case CommandType::FireServant:
             return "FireServant";
+        case CommandType::GiftToEmperor:
+            return "GiftToEmperor";
+        case CommandType::AdjustFavor:
+            return "AdjustFavor";
         case CommandType::SetServantMarket:
             return "SetServantMarket";
         case CommandType::ChooseEventOption:
@@ -2132,6 +2157,7 @@ ApplyStats process_commands(World& world,
         const auto* fire = std::get_if<cmd::FireServant>(&command.payload);
         const bool internal_court = holder_release ||
                                     (fire != nullptr && fire->reason != cmd::ServantFireReason::Dismissed) ||
+                                    std::holds_alternative<cmd::AdjustFavor>(command.payload) ||
                                     std::holds_alternative<cmd::SetServantMarket>(command.payload);
         const bool internal_step =
             std::holds_alternative<cmd::Succeed>(command.payload) ||
@@ -2225,6 +2251,10 @@ ApplyStats process_commands(World& world,
                         }
                     }
                 }
+            }
+            if (auto* change = std::get_if<cmd::AdjustFavor>(&entry.command.payload)) {
+                change->crossed =
+                    court::favor_crossing(world, *content.court, change->dynasty, change->delta_x100);
             }
             apply_command(world, command, content, court_journal, log.size());
             ++stats.applied;

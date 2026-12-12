@@ -34,8 +34,11 @@ public:
         if (!world.economy_present()) {
             return;
         }
-        (void)settle_month(
-            world, rules_, expenses_, Date::from_ymd(context.date.year(), context.date.month(), 1));
+        (void)settle_month(world,
+                           rules_,
+                           expenses_,
+                           Date::from_ymd(context.date.year(), context.date.month(), 1),
+                           context.court_enabled);
     }
 
 private:
