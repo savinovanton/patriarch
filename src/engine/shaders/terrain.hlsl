@@ -29,9 +29,12 @@ cbuffer FrameConstants : register(b0) {
     float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801), y = rivers and ice (E5-A10)
     float4 forest_info;   // x = forest strength (E5-A8), y = distance where the trees start to shrink away, z = where they
                           // are gone, w = 1 when the vegetation texture is bound
+    float4 motion_info;   // xy = sway coefficients, z = cloud shadow strength, w = cloud drift in texels (E36-T05)
     float4 forest_uv;     // xy = texel position to vegetation uv, z = distance beyond which the simple tree models are drawn
     float4 road_info;     // x = road strength (E36-T03), y = detail range
     float4 backdrop_info; // x = 1 when background polities are set (E5-A15), y = first palette row of the backdrop
+    uint4 precipitation_grid; // x = side, y = stride along x, z = PrecipitationKind, w = day seed
+    float4 weather_info;      // x = precipitation strength
 };
 
 cbuffer MaterialConstants : register(b1) {
@@ -848,6 +851,12 @@ float4 ps_main(VsOut input) : SV_Target {
     if (coc > 0.0) {
         shadow = lerp(shadow, 1.0, 0.35 * coc);  // behind the focus the relief shading flattens
     }
+    [branch] if (motion_info.z > 0.0) {
+        // One broad, softly edged noise field advects along the wind in map space. Only sunlight is blocked.
+        const float2 clouds_uv = (texf - paint_info.yz * motion_info.w) * (1.0 / 128.0) + float2(13.2, 31.7);
+        const float clouds = smoothstep(0.39, 0.75, value_noise(clouds_uv));
+        shadow *= 1.0 - 0.30 * motion_info.z * clouds;
+    }
     const float3 ground_light = lerp(float3(0.30, 0.28, 0.25), float3(0.38, 0.36, 0.33), style_info.x);  // snow bounce
     const float3 sky_light = lerp(float3(0.40, 0.47, 0.58), float3(0.46, 0.47, 0.50), style_info.x);      // overcast, not blue
     const float3 ambient = lerp(ground_light, sky_light, n.z * 0.5 + 0.5) * 0.9;
@@ -1230,7 +1239,13 @@ TreeOut vs_tree(ModelVertexIn v, uint instance : SV_InstanceID) {
     const float width = 0.85 + 0.3 * frac(t.seed * 7.31);
     const float2 p = float2(v.pos.x * cs.x - v.pos.y * cs.y, v.pos.x * cs.y + v.pos.y * cs.x) * width;
     const float2 n = float2(v.normal.x * cs.x - v.normal.y * cs.y, v.normal.x * cs.y + v.normal.y * cs.x);
-    const float3 world = t.base + float3(p, v.pos.z) * t.height;
+    float3 world = t.base + float3(p, v.pos.z) * t.height;
+    [branch] if (any(motion_info.xy != 0.0)) {
+        // Use the site seed for the phase and a quadratic bend to keep the root fixed on the ground.
+        const float height = max(v.pos.z, 0.0);
+        const float sway = dot(cs, motion_info.xy) * height * height * t.height;
+        world.xy += paint_info.yz * sway;
+    }
 
     const bool crown = v.part.x > 0.5;
     float3 albedo;
@@ -1876,4 +1891,81 @@ float4 ps_sky(SkyOut input) : SV_Target {
     // A little noise hides the 8-bit banding of the very soft gradient.
     c += (hash21(input.pos.xy) - 0.5) * (1.0 / 255.0);
     return float4(saturate(apply_style(c, input.pos.xy)), 1.0);
+}
+
+
+// E36-T06: sample a moving world-space grid only around the camera. Camera motion changes which cells
+// are visited, while the date and the world cell fix each particle's jitter. Fade out at the edge shared
+// by consecutive neighborhoods so no visible particle pops in as the grid moves by one cell.
+struct PrecipitationOut {
+    float4 pos : SV_Position;
+    float2 uv : TEXCOORD0;
+    nointerpolation float4 color : COLOR0;
+};
+
+PrecipitationOut vs_precipitation(uint vertex : SV_VertexID, uint instance : SV_InstanceID) {
+    const bool snow = precipitation_grid.z == 0;
+    const bool drizzle = precipitation_grid.z == 2;
+    const float cell_size = 5.0;
+    const float time = select_info.w;
+    const float3 velocity = float3(paint_info.yz * (snow ? 1.2 : 5.5), snow ? -3.2 : drizzle ? -16.0 : -25.0);
+    const float3 travel = velocity * time;
+    const float3 center = eye_zoom.xyz + view_proj[3].xyz * 24.0;
+    const uint side = precipitation_grid.x;
+    const uint stride = precipitation_grid.y;
+    const uint columns = side / stride;
+    const uint row = instance / columns;
+    int3 cell = int3(floor((center - travel) / cell_size)) - int(side / 2);
+    cell += int3((instance % columns) * stride, row % side, row / side);
+    // Keep the same subset of world cells as the camera moves. The half-density grid is a subset of full.
+    cell.x += int(uint(-(cell.x + cell.y + cell.z)) % stride);
+
+    uint seed = tree_hash(uint2(cell.xy) ^ uint2(uint(cell.z), precipitation_grid.w));
+    const float jitter_x = next_unit(seed);
+    const float jitter_y = next_unit(seed);
+    const float jitter_z = next_unit(seed);
+    const float size = next_unit(seed);
+    const float opacity = next_unit(seed);
+    float3 world = (float3(cell) + float3(jitter_x, jitter_y, jitter_z)) * cell_size + travel;
+    if (snow) {
+        world.xy += float2(-paint_info.z, paint_info.y) * (0.4 * sin(time * 2.4 + opacity * 6.2831853));
+    }
+
+    const float3 offset = abs(world - center);
+    const float edge = max(offset.x, max(offset.y, offset.z));
+    float4 clip = mul(view_proj, float4(world, 1.0));
+    PrecipitationOut o = (PrecipitationOut)0;
+    if (clip.w <= 5.0 || edge >= 24.0) {
+        return o;
+    }
+    const float fade = (1.0 - smoothstep(18.0, 24.0, edge)) * smoothstep(5.0, 10.0, clip.w);
+    const float alpha = weather_info.x * fade * lerp(0.65, 1.0, opacity);
+    const float light = lerp(0.45, 1.0, saturate(sun_dir.z * 6.0));
+    const float2 corner = float2(vertex & 1, vertex >> 1) * 2.0 - 1.0;
+    const float pixel_scale = clamp(24.0 / clip.w, 0.65, 1.8) * (view_info.y / 1080.0);
+    float2 pixels;
+    if (snow) {
+        pixels = corner * lerp(1.7, 3.7, size);
+        o.color = float4(float3(0.90, 0.93, 0.97) * light, alpha * 0.75);
+    } else {
+        const float4 motion = mul(view_proj, float4(velocity, 0.0));
+        const float2 axis = (motion.xy - clip.xy * (motion.w / clip.w)) * view_info.xy;
+        const float2 along = axis * rsqrt(max(dot(axis, axis), 1.0e-6));
+        const float2 across = float2(along.y, -along.x);
+        pixels = across * (corner.x * lerp(0.85, 1.45, size)) +
+                 along * (corner.y * lerp(3.0, 8.5, size) * (drizzle ? 0.55 : 1.0));
+        o.color = float4(float3(0.75, 0.81, 0.88) * light, alpha * (drizzle ? 0.30 : 0.52));
+    }
+    clip.xy += pixels * (2.0 * pixel_scale * view_info.zw * clip.w);
+    // At overview zoom the terrain's near plane recedes. Particles on its camera side are in front
+    // of all visible scene geometry, so pin their depth to that plane to keep the near layer visible.
+    clip.z = max(clip.z, 0.0);
+    o.pos = clip;
+    o.uv = corner;
+    return o;
+}
+
+float4 ps_precipitation(PrecipitationOut input) : SV_Target {
+    const float falloff = saturate(1.0 - dot(input.uv, input.uv));
+    return float4(input.color.rgb, input.color.a * falloff * falloff);
 }

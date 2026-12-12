@@ -64,9 +64,12 @@ struct FrameCB {
                            // y = rivers and ice strength (E5-A10)
     float forest_info[4];  // x = forest strength (E5-A8), y = trees start to shrink, z = trees gone, w =
                            // vegetation bound
+    float motion_info[4];  // xy = sway coefficients, z = cloud shadow strength, w = cloud drift in texels
     float forest_uv[4];    // xy = texel to vegetation uv, z = distance of the simple tree models
     float road_info[4];    // x = strength, y = detail range
     float backdrop_info[4];  // x = 1 when background polities are set (E5-A15), y = first palette row of them
+    std::uint32_t precipitation_grid[4];  // side, x stride, kind, day seed
+    float weather_info[4];                // x = precipitation strength
 };
 static_assert(sizeof(FrameCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -385,8 +388,20 @@ public:
         cb.water_info[0] = water_srv_ ? 1.0f : 0.0f;
         cb.backdrop_info[0] = backdrop_on_ ? 1.0f : 0.0f;
         cb.backdrop_info[1] = static_cast<float>(palette_rows_);
+        const PrecipitationGrid precipitation =
+            precipitation_grid(frame.precipitation_kind, frame.style.half_precipitation_density);
+        cb.precipitation_grid[0] = PrecipitationGrid::kSide;
+        cb.precipitation_grid[1] = precipitation.x_stride;
+        cb.precipitation_grid[2] = static_cast<std::uint32_t>(frame.precipitation_kind);
+        cb.precipitation_grid[3] = static_cast<std::uint32_t>(frame.weather_day);
+        cb.weather_info[0] = std::clamp(frame.style.precipitation, 0.0f, 1.0f);
         cb.road_info[0] = std::clamp(frame.style.roads, 0.0f, 1.0f);
         cb.road_info[1] = std::max(frame.style.detail_range, 0.01f);
+        if (cb.sun_dir[2] > 0.0f) {
+            constexpr float kCloudTexelsPerSecond = 4.0f;
+            cb.motion_info[2] = std::clamp(frame.style.clouds, 0.0f, 1.0f);
+            cb.motion_info[3] = frame.time_s * kCloudTexelsPerSecond;
+        }
         cb.water_info[1] = std::clamp(frame.style.rivers, 0.0f, 1.0f);
         {
             const bool known = shared_.target_size != nullptr;
@@ -416,6 +431,16 @@ public:
             }
         }
         last_forest_tiles_ = forest_tiles_.size();
+        if (last_forest_tiles_ > 0 && frame.style.wind > 0.0f) {
+            // The tree vertex shader already needs sin/cos of the seed angle. Combine them with these
+            // coefficients to get sin(time phase + seed angle) without another per-vertex trig calculation.
+            constexpr float kSwayRadiansPerSecond = 1.65f;
+            constexpr float kSwayHeightFraction = 0.12f;
+            const float amplitude = kSwayHeightFraction * std::clamp(frame.style.wind, 0.0f, 1.0f);
+            const float phase = frame.time_s * kSwayRadiansPerSecond;
+            cb.motion_info[0] = amplitude * std::sin(phase);
+            cb.motion_info[1] = amplitude * std::cos(phase);
+        }
 
         if (SUCCEEDED(ctx->Map(frame_cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
             std::memcpy(mapped.pData, &cb, sizeof(cb));
@@ -481,6 +506,9 @@ public:
         // After the sky: the puffs are blended over whatever is behind them, the sky included.
         if (puffs_.ready() && (frame.style.smoke > 0.0f || frame.style.mist > 0.0f)) {
             draw_puffs(frame, frustum, ctx, srvs);
+        }
+        if (cb.weather_info[0] > 0.0f) {
+            draw_precipitation(ctx, precipitation.instance_count());
         }
 
         // Leave no terrain resources bound (the quad pass and later passes expect a clean slate).
@@ -552,6 +580,8 @@ private:
         ComPtr<ID3D11VertexShader> puff_vs;
         ComPtr<ID3D11PixelShader> puff_ps;
         ComPtr<ID3D11InputLayout> puff_layout;
+        ComPtr<ID3D11VertexShader> precipitation_vs;
+        ComPtr<ID3D11PixelShader> precipitation_ps;
     };
 
     /// River ribbons (E5-A10) over the terrain just drawn: same constants and textures, alpha blended (soft
@@ -1058,6 +1088,20 @@ private:
         ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
     }
 
+    void draw_precipitation(ID3D11DeviceContext* ctx, UINT instance_count) {
+        const float blend_factor[4] = {0, 0, 0, 0};
+        ctx->OMSetBlendState(blend_alpha_.Get(), blend_factor, 0xFFFFFFFFu);
+        ctx->OMSetDepthStencilState(depth_test_only_.Get(), 0);
+        ctx->IASetInputLayout(nullptr);
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        ctx->VSSetShader(shaders_.precipitation_vs.Get(), nullptr, 0);
+        ctx->PSSetShader(shaders_.precipitation_ps.Get(), nullptr, 0);
+        ctx->DrawInstanced(4, instance_count, 0, 0);
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx->OMSetBlendState(nullptr, blend_factor, 0xFFFFFFFFu);
+        ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
+    }
+
     /// The sky behind the map (E5-A5): one fullscreen triangle at the far plane, drawn after the terrain with
     /// the same depth test, so only the pixels the landscape left empty are shaded (the covered ones fail
     /// early).
@@ -1524,6 +1568,30 @@ private:
             elements, 2, vs_blob.value()->GetBufferPointer(), vs_blob.value()->GetBufferSize(), &next.layout);
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(54, "terrain input layout creation failed", hr));
+        }
+        auto precipitation_vs =
+            compile_hlsl(source.value(), kTerrainShaderFile, "vs_precipitation", "vs_5_0");
+        if (!precipitation_vs) {
+            return core::Result<void>::err(precipitation_vs.error());
+        }
+        auto precipitation_ps =
+            compile_hlsl(source.value(), kTerrainShaderFile, "ps_precipitation", "ps_5_0");
+        if (!precipitation_ps) {
+            return core::Result<void>::err(precipitation_ps.error());
+        }
+        hr = shared_.device->CreateVertexShader(precipitation_vs.value()->GetBufferPointer(),
+                                                precipitation_vs.value()->GetBufferSize(),
+                                                nullptr,
+                                                &next.precipitation_vs);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(85, "precipitation vertex shader creation failed", hr));
+        }
+        hr = shared_.device->CreatePixelShader(precipitation_ps.value()->GetBufferPointer(),
+                                               precipitation_ps.value()->GetBufferSize(),
+                                               nullptr,
+                                               &next.precipitation_ps);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(86, "precipitation pixel shader creation failed", hr));
         }
         shaders_ = std::move(next);
         return core::Result<void>::ok();
