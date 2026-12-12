@@ -122,6 +122,7 @@ using detail::kSectionStanding;
 // raised from 32 to 96 in E13-T03 and to 128 in E16-T03, whose sections 96..102 lie above the old limit;
 // the layout of existing files is unchanged).
 constexpr std::uint16_t kMaxSections = 128;
+constexpr std::uint32_t kCourtFavorQuotaSchema = 21;
 constexpr std::size_t kPersonRowBytes = 90;
 constexpr std::size_t kDynastyRowBytes = 9;
 constexpr std::size_t kBranchRowBytes = 8;
@@ -737,8 +738,11 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
             previous_id = id;
             const bool test_section = is_test_section(id);
             const SectionInfo* info = test_section ? nullptr : find_section(id);
+            const bool quota_progress =
+                id == detail::kSectionCourtFavor && version == 2 && schema >= kCourtFavorQuotaSchema;
             if (test_section ? version != 1
-                             : (info == nullptr || info->version != version || info->min_schema > schema)) {
+                             : (info == nullptr || (!quota_progress && info->version != version) ||
+                                info->min_schema > schema)) {
                 return fail_section("unknown or unsupported world state section");
             }
             const std::span<const std::uint8_t> bytes = in.bytes(length);
@@ -990,7 +994,7 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                     return fail_section(problem);
                 }
             } else if (id >= detail::kSectionCourtMeta && id <= detail::kSectionCourtOrders) {
-                if (const char* problem = world.court_read_section(id, sr)) {
+                if (const char* problem = world.court_read_section(id, version, sr)) {
                     return fail_section(problem);
                 }
             } else if (id >= detail::kSectionGameSetup && id <= detail::kSectionScoreHistory) {
