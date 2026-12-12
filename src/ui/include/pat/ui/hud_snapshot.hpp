@@ -26,6 +26,7 @@ struct HudResource {
     std::int64_t delta = 0;     // change per month, for HudNote::Delta
     std::int64_t capacity = 0;  // for HudNote::Capacity
     HudNote note = HudNote::Delta;
+    bool ready = true;  // false: no number or change to report yet
 };
 
 /// A province of the player's house (list of holdings).
@@ -42,6 +43,25 @@ struct HudGrain {
     std::int64_t delta = 0;  // change per month, units (signed)
 };
 
+/// The bridge supplies active warnings in priority order (influence-model.md, section 11).
+enum class AlertTone : std::uint8_t { Attention, Danger };
+struct HudAlert {
+    std::string key;
+    AlertTone tone = AlertTone::Attention;
+    std::int64_t a = 0;
+    std::int64_t b = 0;
+};
+
+struct InfluenceEntry {
+    int day = 0;
+    std::string month_key;  // ui.month.march, etc.
+    std::string reason_key;
+    std::int64_t delta = 0;
+};
+
+/// The host controls the lifetime and thresholds of notifications, including dismissal.
+enum class InfluenceNotice : std::uint8_t { None, Empty, NearLimit };
+
 /// Everything the heads-up display shows: plain data, no pointers into the simulation.
 struct HudSnapshot {
     std::string
@@ -49,6 +69,9 @@ struct HudSnapshot {
     std::vector<HudResource> resources;
     HudGrain grain;
     std::vector<HudHolding> holdings;
+    std::vector<HudAlert> alerts;
+    std::vector<InfluenceEntry> influence_history;  // newest first, balance from resources
+    InfluenceNotice influence_notice = InfluenceNotice::None;
 };
 
 /// Placeholder content matching the mockup (board 01): six resources (board "HUD · Влияние") with the numbers
