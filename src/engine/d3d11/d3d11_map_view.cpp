@@ -785,6 +785,7 @@ private:
         sc.info[0] = static_cast<float>(site_count_);
         sc.info[1] = pixels_per_unit(frame.view_proj, target_h) * std::max(frame.style.detail_range, 0.0f);
         sc.info[2] = strength;
+        sc.info[3] = std::clamp(frame.style.outskirts, 0.0f, 1.0f);
         sc.lod[0] = kBuildingFadePixels;
         sc.lod[1] = kBuildingLodPixels;
         for (std::size_t k = 0; k < kBuildingKindCount; ++k) {
