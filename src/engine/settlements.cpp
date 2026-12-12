@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <utility>
 
 namespace pat::engine {
@@ -11,6 +12,8 @@ namespace pat::engine {
 namespace {
 
 constexpr float kPi = 3.14159265f;
+constexpr float kRiverMargin = 0.5f;
+constexpr float kWatermillFoot = 0.58f;
 
 struct SilhouetteShape {
     int merlons = 3;
@@ -45,7 +48,8 @@ void onion(ModelMeshBuilder& b,
            float z1,
            BuildingMaterial part,
            Vec3 c = {},
-           bool tent = false) {
+           bool tent = false,
+           bool simple = false) {
     if (tent) {
         b.pyramid(sides, r, z0, z1, 0.0f, m(part), c);
         return;
@@ -53,40 +57,75 @@ void onion(ModelMeshBuilder& b,
     const float h = z1 - z0;
     const std::pair<float, float> rings[] = {
         {z0 + 0.22f * h, r * 0.95f}, {z0 + 0.48f * h, r * 0.78f}, {z0 + 0.72f * h, r * 0.36f}};
-    b.blob(sides, z0, rings, z1, 0.0f, m(part), c);
+    const std::span profile =
+        simple ? std::span{rings}.first(1) : std::span<const std::pair<float, float>>{rings};
+    b.blob(sides, z0, profile, z1, 0.0f, m(part), c);
 }
 
-/// A sail of a windmill: a flat blade in the plane y = `y` from radius r0 to r1 around the hub at angle `a`.
-void blade(ModelMeshBuilder& b, Vec3 hub, float a, float r0, float r1, float half_width) {
-    const Vec3 dir{std::cos(a), 0.0f, std::sin(a)};
-    const Vec3 side{-std::sin(a) * half_width, 0.0f, std::cos(a) * half_width};
-    const auto at = [&](float r, float s) {
-        return Vec3{hub.x + dir.x * r + side.x * s, hub.y, hub.z + dir.z * r + side.z * s};
-    };
+/// A radial board parallel to the x-z plane, used for sails and wheel spokes.
+void radial_board(ModelMeshBuilder& b,
+                  Vec3 hub,
+                  float angle,
+                  float r0,
+                  float r1,
+                  float half_width,
+                  BuildingMaterial material) {
+    const Vec3 dir{std::cos(angle), 0.0f, std::sin(angle)};
+    const Vec3 side{-dir.z * half_width, 0.0f, dir.x * half_width};
+    const auto at = [&](float r, float s) { return hub + dir * r + side * s; };
     b.quad(at(r0, -1.0f),
            at(r1, -1.0f),
            at(r1, 1.0f),
            at(r0, 1.0f),
            {hub.x, hub.y - 1.0f, hub.z},
-           m(BuildingMaterial::Canvas),
+           m(material),
            0.95f);
 }
 
-void izba(SettlementMeshes& out) {
-    {
+/// A dark opening sits on the face of the wall, with a small offset to avoid z-fighting.
+void opening(ModelMeshBuilder& b, float x, float y, float z, float half_width, float height) {
+    const float face = y + std::copysign(0.004f, y);
+    b.quad({x - half_width, face, z},
+           {x + half_width, face, z},
+           {x + half_width, face, z + height},
+           {x - half_width, face, z + height},
+           {x, 0.0f, z},
+           m(BuildingMaterial::Ink),
+           0.9f);
+}
+
+void izba(SettlementMeshes& out, BuildingKind kind) {
+    const bool raised = kind == BuildingKind::RaisedIzba;
+    const float half_x = raised ? 0.54f : 0.5f;
+    const float half_y = raised ? 0.42f : 0.36f;
+    const float eaves = raised ? 0.62f : 0.5f;
+    const float ridge = raised ? 0.96f : 0.9f;
+    const float floor = raised ? 0.23f : -0.3f;
+    for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
         ModelMeshBuilder b(out.vertices, out.indices);
-        b.box({-0.5f, -0.36f, -0.3f}, {0.5f, 0.36f, 0.5f}, m(BuildingMaterial::Log), 0.7f);
-        b.gable_roof(
-            -0.5f, 0.5f, 0.36f, 0.5f, 0.9f, 0.08f, m(BuildingMaterial::Roof), m(BuildingMaterial::Log));
-        b.box({0.15f, -0.07f, 0.55f}, {0.27f, 0.07f, 1.0f}, m(BuildingMaterial::Brick), 0.9f);
-        out.meshes[mesh_index(BuildingKind::Izba, 0)] = b.finish();
-    }
-    {
-        ModelMeshBuilder b(out.vertices, out.indices);
-        b.box({-0.5f, -0.36f, -0.3f}, {0.5f, 0.36f, 0.5f}, m(BuildingMaterial::Log), 0.7f);
-        b.gable_roof(
-            -0.5f, 0.5f, 0.36f, 0.5f, 0.9f, 0.0f, m(BuildingMaterial::Roof), m(BuildingMaterial::Log));
-        out.meshes[mesh_index(BuildingKind::Izba, 1)] = b.finish();
+        const bool full = lod == 0;
+        if (raised) {
+            b.box({-half_x, -half_y, -0.3f}, {half_x, half_y, floor}, m(BuildingMaterial::Roof), 0.66f);
+        }
+        b.box({-half_x, -half_y, floor}, {half_x, half_y, eaves}, m(BuildingMaterial::Log), 0.72f);
+        b.gable_roof(-half_x,
+                     half_x,
+                     half_y,
+                     eaves,
+                     ridge,
+                     full ? 0.08f : 0.025f,
+                     m(BuildingMaterial::Roof),
+                     m(BuildingMaterial::Log));
+        if (full) {
+            // Shared chimney coordinates keep smoke aligned in both izba variants.
+            b.box({0.15f, -0.07f, 0.55f}, {0.27f, 0.07f, 1.0f}, m(BuildingMaterial::Brick), 0.9f);
+            for (float side : {-half_y, half_y}) {
+                for (float x : {-0.21f, 0.21f}) {
+                    opening(b, x, side, eaves - 0.24f, 0.064f, 0.13f);
+                }
+            }
+        }
+        out.meshes[mesh_index(kind, lod)] = b.finish();
     }
 }
 
@@ -110,7 +149,8 @@ void tent_church(SettlementMeshes& out, const SilhouetteShape& shape) {
     {
         ModelMeshBuilder b(out.vertices, out.indices);
         b.box({-0.6f, -0.6f, -0.3f}, {0.6f, 0.6f, 1.2f}, m(BuildingMaterial::Log), 0.7f);
-        b.pyramid(4, 0.85f, 1.2f, 3.3f, kPi / 4.0f, m(BuildingMaterial::Roof));
+        b.pyramid(4, 0.85f, 1.2f, 3.05f, kPi / 4.0f, m(BuildingMaterial::Roof));
+        onion(b, 5, 2.99f, 0.17f, 3.55f, BuildingMaterial::Dome, {}, shape.tent_domes, true);
         b.box({-1.5f, -0.45f, -0.3f}, {-0.6f, 0.45f, 0.9f}, m(BuildingMaterial::Log), 0.7f);
         out.meshes[mesh_index(BuildingKind::TentChurch, 1)] = b.finish();
     }
@@ -148,48 +188,66 @@ void church(SettlementMeshes& out, const SilhouetteShape& shape) {
     {
         ModelMeshBuilder b(out.vertices, out.indices);
         b.box({-1.7f, -0.6f, -0.3f}, {0.7f, 0.6f, 1.3f}, m(BuildingMaterial::Whitewash), 0.75f);
-        b.prism(6, 0.32f, 1.3f, 2.2f, 0.0f, m(BuildingMaterial::Whitewash));
-        b.pyramid(6, 0.42f, 2.2f, 3.0f, 0.0f, m(BuildingMaterial::Dome));
+        b.gable_roof(-1.7f,
+                     0.7f,
+                     0.6f,
+                     1.3f,
+                     1.65f,
+                     0.0f,
+                     m(BuildingMaterial::GreenRoof),
+                     m(BuildingMaterial::Whitewash));
+        b.prism(5, 0.32f, 1.5f, 2.2f, 0.0f, m(BuildingMaterial::Whitewash));
+        onion(b, 5, 2.15f, 0.42f, 3.05f, BuildingMaterial::Dome, {}, shape.tent_domes, true);
+        b.prism(4, 0.34f, -0.3f, 2.0f, kPi / 4.0f, m(BuildingMaterial::Whitewash), belfry);
+        b.pyramid(4, 0.33f, 2.0f, 2.7f, kPi / 4.0f, m(BuildingMaterial::GreenRoof), belfry);
         out.meshes[mesh_index(BuildingKind::Church, 1)] = b.finish();
     }
 }
 
-void cathedral(SettlementMeshes& out, const SilhouetteShape& shape) {
+void cathedral(SettlementMeshes& out, BuildingKind kind, const SilhouetteShape& shape) {
     constexpr float kCorner = 0.7f;
-    {
+    const int domes = kind == BuildingKind::TownCathedral ? std::min(3, shape.domes) : shape.domes;
+    for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
         ModelMeshBuilder b(out.vertices, out.indices);
+        const bool full = lod == 0;
         b.box({-1.2f, -1.2f, -0.3f}, {1.2f, 1.2f, 1.9f}, m(BuildingMaterial::Whitewash), 0.75f);
-        b.box({1.2f, -0.6f, -0.3f}, {1.6f, 0.6f, 1.4f}, m(BuildingMaterial::Whitewash), 0.75f);
         b.pyramid(4, 1.75f, 1.9f, 2.3f, kPi / 4.0f, m(BuildingMaterial::GreenRoof));
-        b.prism(8, 0.42f, 2.0f, 3.0f, 0.0f, m(BuildingMaterial::Whitewash));
-        onion(b, shape.dome_sides, 2.95f, 0.55f, 4.05f, BuildingMaterial::Gold, {}, shape.tent_domes);
-        cross(b, 4.0f, 4.35f, 0.025f);
+        b.prism(full ? 8 : 5, 0.42f, 2.0f, 3.0f, 0.0f, m(BuildingMaterial::Whitewash));
+        onion(b,
+              full ? shape.dome_sides : 6,
+              2.95f,
+              0.55f,
+              4.05f,
+              BuildingMaterial::Gold,
+              {},
+              shape.tent_domes,
+              !full);
+        if (full) {
+            b.box({1.2f, -0.6f, -0.3f}, {1.6f, 0.6f, 1.4f}, m(BuildingMaterial::Whitewash), 0.75f);
+            cross(b, 4.0f, 4.35f, 0.025f);
+        }
         for (const float sx : {-kCorner, kCorner}) {
             for (const float sy : {-kCorner, kCorner}) {
-                if (shape.domes == 1 || (shape.domes == 3 && sx != sy)) {
+                if (domes == 1 || (domes == 3 && sx != sy)) {
                     continue;
                 }
                 const Vec3 c{sx, sy, 0.0f};
-                b.prism(8, 0.26f, 2.0f, 2.7f, 0.0f, m(BuildingMaterial::Whitewash), c);
-                onion(b,
-                      shape.dome_sides - 2,
-                      2.65f,
-                      0.34f,
-                      3.35f,
-                      BuildingMaterial::Dome,
-                      c,
-                      shape.tent_domes);
+                if (full) {
+                    b.prism(8, 0.26f, 2.0f, 2.7f, 0.0f, m(BuildingMaterial::Whitewash), c);
+                    onion(b,
+                          shape.dome_sides - 2,
+                          2.65f,
+                          0.34f,
+                          3.35f,
+                          BuildingMaterial::Dome,
+                          c,
+                          shape.tent_domes);
+                } else {
+                    onion(b, 5, 2.15f, 0.34f, 3.35f, BuildingMaterial::Dome, c, shape.tent_domes, true);
+                }
             }
         }
-        out.meshes[mesh_index(BuildingKind::Cathedral, 0)] = b.finish();
-    }
-    {
-        ModelMeshBuilder b(out.vertices, out.indices);
-        b.box({-1.2f, -1.2f, -0.3f}, {1.2f, 1.2f, 1.9f}, m(BuildingMaterial::Whitewash), 0.75f);
-        b.pyramid(4, 1.75f, 1.9f, 2.3f, kPi / 4.0f, m(BuildingMaterial::GreenRoof));
-        b.prism(6, 0.42f, 2.0f, 3.0f, 0.0f, m(BuildingMaterial::Whitewash));
-        b.pyramid(6, 0.55f, 3.0f, 4.0f, 0.0f, m(BuildingMaterial::Gold));
-        out.meshes[mesh_index(BuildingKind::Cathedral, 1)] = b.finish();
+        out.meshes[mesh_index(kind, lod)] = b.finish();
     }
 }
 
@@ -213,25 +271,116 @@ void bell_tower(SettlementMeshes& out, const SilhouetteShape& shape) {
 }
 
 void windmill(SettlementMeshes& out) {
-    const Vec3 hub{0.0f, 0.29f, 1.0f};
+    constexpr Vec3 kHub{0.0f, 0.36f, 1.0f};
     constexpr float kTurn = 0.35f;
-    {
+    for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
         ModelMeshBuilder b(out.vertices, out.indices);
-        b.pyramid(4, 0.5f, -0.3f, 0.55f, kPi / 4.0f, m(BuildingMaterial::Log));
-        b.box({-0.3f, -0.25f, 0.45f}, {0.3f, 0.25f, 1.15f}, m(BuildingMaterial::Log), 0.8f);
-        b.gable_roof(
-            -0.3f, 0.3f, 0.25f, 1.15f, 1.4f, 0.04f, m(BuildingMaterial::Roof), m(BuildingMaterial::Log));
-        for (int k = 0; k < 4; ++k) {
-            blade(b, hub, kTurn + static_cast<float>(k) * 0.5f * kPi, 0.08f, 0.85f, 0.07f);
+        const bool full = lod == 0;
+        if (full) {
+            b.prism(4, 0.36f, -0.3f, 0.5f, kPi / 4.0f, m(BuildingMaterial::Roof));
+            b.box({-0.085f, 0.22f, 0.915f}, {0.085f, 0.37f, 1.085f}, m(BuildingMaterial::Log));
         }
-        out.meshes[mesh_index(BuildingKind::Windmill, 0)] = b.finish();
+        b.box({-0.3f, -0.25f, full ? 0.42f : -0.3f}, {0.3f, 0.25f, 1.15f}, m(BuildingMaterial::Log), 0.8f);
+        b.gable_roof(-0.3f,
+                     0.3f,
+                     0.25f,
+                     1.15f,
+                     1.4f,
+                     full ? 0.04f : 0.0f,
+                     m(BuildingMaterial::Roof),
+                     m(BuildingMaterial::Log));
+        for (int k = 0; k < (full ? 4 : 2); ++k) {
+            const float angle = kTurn + static_cast<float>(k) * 0.5f * kPi;
+            radial_board(b, kHub, angle, full ? 0.08f : -0.85f, 0.85f, 0.07f, BuildingMaterial::Canvas);
+            if (full) {
+                radial_board(
+                    b, kHub + Vec3{0.0f, 0.006f, 0.0f}, angle, 0.0f, 0.89f, 0.021f, BuildingMaterial::Log);
+            }
+        }
+        out.meshes[mesh_index(BuildingKind::Windmill, lod)] = b.finish();
     }
-    {
+}
+
+void watermill(SettlementMeshes& out) {
+    // The local +y side faces the water. Its apron bridges the gap to the wheel.
+    constexpr Vec3 kHub{0.0f, 1.17f, 0.49f};
+    for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
         ModelMeshBuilder b(out.vertices, out.indices);
-        b.box({-0.3f, -0.25f, -0.3f}, {0.3f, 0.25f, 1.25f}, m(BuildingMaterial::Log), 0.8f);
-        blade(b, hub, kTurn, -0.85f, 0.85f, 0.07f);
-        blade(b, hub, kTurn + 0.5f * kPi, -0.85f, 0.85f, 0.07f);
-        out.meshes[mesh_index(BuildingKind::Windmill, 1)] = b.finish();
+        const bool full = lod == 0;
+        b.box({-0.53f, -0.37f, -0.3f}, {0.53f, 0.37f, 0.85f}, m(BuildingMaterial::Log));
+        b.gable_roof(-0.53f,
+                     0.53f,
+                     0.37f,
+                     0.85f,
+                     1.4f,
+                     full ? 0.09f : 0.02f,
+                     m(BuildingMaterial::Roof),
+                     m(BuildingMaterial::Log));
+        const int paddles = full ? 10 : 6;
+        const auto rim = [&](int i, float y, float radius) {
+            const float a = static_cast<float>(i) * 2.0f * kPi / static_cast<float>(paddles);
+            return kHub + Vec3{std::cos(a) * radius, y, std::sin(a) * radius};
+        };
+        for (int i = 0; i < paddles; ++i) {
+            b.quad(rim(i, 0.0f, 0.54f),
+                   rim(i + 1, 0.0f, 0.54f),
+                   rim(i + 1, 0.0f, 0.43f),
+                   rim(i, 0.0f, 0.43f),
+                   {kHub.x, kHub.y - 1.0f, kHub.z},
+                   m(BuildingMaterial::Roof),
+                   0.9f);
+            if (full) {
+                b.quad(rim(i, -0.21f, 0.54f),
+                       rim(i, 0.21f, 0.54f),
+                       rim(i, 0.21f, 0.40f),
+                       rim(i, -0.21f, 0.40f),
+                       kHub,
+                       m(BuildingMaterial::Log),
+                       0.95f);
+            }
+        }
+        for (int i = 0; i < (full ? 4 : 2); ++i) {
+            radial_board(b,
+                         kHub,
+                         static_cast<float>(i) * kPi / (full ? 4.0f : 2.0f),
+                         -0.48f,
+                         0.48f,
+                         0.035f,
+                         BuildingMaterial::Log);
+        }
+        b.box({-0.08f, 0.30f, 0.41f}, {0.08f, full ? 1.40f : kHub.y, 0.57f}, m(BuildingMaterial::Log));
+        if (full) {
+            b.box({-0.25f, 0.31f, -0.2f}, {0.25f, 0.93f, 0.09f}, m(BuildingMaterial::Roof));
+            opening(b, -0.16f, -0.37f, 0.31f, 0.08f, 0.28f);
+        }
+        out.meshes[mesh_index(BuildingKind::Watermill, lod)] = b.finish();
+    }
+}
+
+void wood_chapel(SettlementMeshes& out, const SilhouetteShape& shape) {
+    for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        const bool full = lod == 0;
+        b.box({-0.77f, -0.48f, -0.3f}, {0.66f, 0.48f, 0.93f}, m(BuildingMaterial::Log), 0.72f);
+        b.gable_roof(-0.77f,
+                     0.66f,
+                     0.48f,
+                     0.93f,
+                     1.64f,
+                     full ? 0.1f : 0.03f,
+                     m(BuildingMaterial::Roof),
+                     m(BuildingMaterial::Log));
+        b.prism(full ? 6 : 4, 0.13f, 1.57f, 1.91f, 0.0f, m(BuildingMaterial::Roof));
+        if (full) {
+            onion(b, shape.dome_sides - 2, 1.88f, 0.21f, 2.23f, BuildingMaterial::Dome, {}, shape.tent_domes);
+            cross(b, 2.19f, 2.4f, 0.014f);
+            for (float y : {-0.48f, 0.48f}) {
+                opening(b, -0.18f, y, 0.43f, 0.07f, 0.30f);
+            }
+        } else {
+            b.pyramid(6, 0.21f, 1.9f, 2.24f, 0.0f, m(BuildingMaterial::Dome));
+        }
+        out.meshes[mesh_index(BuildingKind::WoodChapel, lod)] = b.finish();
     }
 }
 
@@ -324,30 +473,46 @@ public:
         cells_.reserve(rivers.size());
         for (std::size_t i = 0; i < rivers.size(); ++i) {
             cells_.emplace_back(key(rivers[i].x, rivers[i].y), static_cast<std::uint32_t>(i));
+            max_half_width_ = std::max(max_half_width_, rivers[i].half_width);
         }
         std::sort(cells_.begin(), cells_.end());
     }
 
-    /// True when a disc of `radius` around (x, y) comes within the half width plus a margin of a river.
-    [[nodiscard]] bool near(float x, float y, float radius) const {
-        constexpr float kMargin = 0.5f;
-        const auto cx = static_cast<std::int64_t>(std::floor(x / kCell));
-        const auto cy = static_cast<std::int64_t>(std::floor(y / kCell));
-        for (std::int64_t dy = -1; dy <= 1; ++dy) {
-            for (std::int64_t dx = -1; dx <= 1; ++dx) {
-                const std::uint64_t k = pack(cx + dx, cy + dy);
+    /// Calls visit for points in the intersecting cells, including half-width and bank margin.
+    /// A true result from visit stops the search.
+    template <class Visit>
+    bool visit_near(float x, float y, float radius, Visit visit) const {
+        if (cells_.empty()) {
+            return false;
+        }
+        const float reach = radius + max_half_width_ + kRiverMargin;
+        const auto min_x = static_cast<std::int64_t>(std::floor((x - reach) / kCell));
+        const auto max_x = static_cast<std::int64_t>(std::floor((x + reach) / kCell));
+        const auto min_y = static_cast<std::int64_t>(std::floor((y - reach) / kCell));
+        const auto max_y = static_cast<std::int64_t>(std::floor((y + reach) / kCell));
+        for (std::int64_t cy = min_y; cy <= max_y; ++cy) {
+            for (std::int64_t cx = min_x; cx <= max_x; ++cx) {
+                const std::uint64_t k = pack(cx, cy);
                 auto it = std::lower_bound(
                     cells_.begin(), cells_.end(), std::pair<std::uint64_t, std::uint32_t>{k, 0});
                 for (; it != cells_.end() && it->first == k; ++it) {
-                    const RiverVertex& v = rivers_[it->second];
-                    const float r = v.half_width + kMargin + radius;
-                    if ((v.x - x) * (v.x - x) + (v.y - y) * (v.y - y) < r * r) {
+                    if (visit(rivers_[it->second])) {
                         return true;
                     }
                 }
             }
         }
         return false;
+    }
+
+    /// True when a disc of radius around (x, y) touches a river's ribbon and its bank margin.
+    [[nodiscard]] bool near(float x, float y, float radius) const {
+        return visit_near(x, y, radius, [&](const RiverVertex& v) {
+            const float dx = v.x - x;
+            const float dy = v.y - y;
+            const float r = v.half_width + kRiverMargin + radius;
+            return dx * dx + dy * dy < r * r;
+        });
     }
 
 private:
@@ -362,6 +527,7 @@ private:
 
     std::span<const RiverVertex> rivers_;
     std::vector<std::pair<std::uint64_t, std::uint32_t>> cells_;
+    float max_half_width_ = 0.0f;
 };
 
 class Planner {
@@ -385,10 +551,20 @@ public:
                land(x, y - radius) && !rivers_.near(x, y, radius);
     }
 
-    void begin(float x, float y, mapdata::SettlementRank rank) {
+    void begin(float x, float y, std::uint16_t province, mapdata::SettlementRank rank) {
         cx_ = x;
         cy_ = y;
+        province_ = province;
         rank_ = rank;
+        const auto ix = static_cast<std::uint32_t>(x);
+        const auto iy = static_cast<std::uint32_t>(y);
+        const auto material = static_cast<mapdata::Material>(map_.materials[map_.index(ix, iy)] & 15U);
+        const auto density = [&](mapdata::Vegetation kind) {
+            return map_.vegetation.at(kind, ix, iy, map_.width);
+        };
+        wooded_ = material == mapdata::Material::Forest ||
+                  (!map_.vegetation.empty() &&
+                   density(mapdata::Vegetation::Conifer) + density(mapdata::Vegetation::Birch) >= 64);
         first_ = out_.sites.size();
         tallest_ = 0.0f;
         extent_ = 2.0f;
@@ -398,8 +574,19 @@ public:
     bool put(BuildingKind kind, float dx, float dy, float turn, float size, float length, float seed) {
         const float x = cx_ + dx;
         const float y = cy_ + dy;
-        const float radius =
-            0.45f * size * (kind == BuildingKind::StoneWall || kind == BuildingKind::Palisade ? 0.4f : 1.0f);
+        if (kind == BuildingKind::Izba) {
+            const bool urban = rank_ >= mapdata::SettlementRank::Town;
+            const float raised_chance = (wooded_ ? 0.72f : 0.12f) + (urban ? 0.16f : 0.0f);
+            if (seed < raised_chance) {
+                kind = BuildingKind::RaisedIzba;
+            }
+        } else if (kind == BuildingKind::TentChurch &&
+                   (rank_ == mapdata::SettlementRank::Village ||
+                    (!wooded_ && rank_ <= mapdata::SettlementRank::Ostrog && seed < 0.75f))) {
+            kind = BuildingKind::WoodChapel;
+        }
+        const bool wall = kind == BuildingKind::StoneWall || kind == BuildingKind::Palisade;
+        const float radius = size * (kind == BuildingKind::Watermill ? kWatermillFoot : wall ? 0.18f : 0.45f);
         if (!free(x, y, radius)) {
             return false;
         }
@@ -420,6 +607,54 @@ public:
             tallest_ = std::max(tallest_, kBuildingHeights[static_cast<std::size_t>(kind)] * size);
             extent_ = std::max(extent_, std::sqrt(dx * dx + dy * dy) + size);
         }
+        return true;
+    }
+
+    /// Replaces one windmill plot when a dry bank in the same province is reachable from the settlement.
+    bool watermill(core::Pcg32& rng, float r0, float r1, float size) {
+        constexpr float kBankGap = kRiverMargin + 0.04f;
+        const float radius = kWatermillFoot * size;
+        const float preferred = 0.5f * (r0 + r1);
+        float best = r1 - r0;
+        BuildingSite site;
+        rivers_.visit_near(cx_, cy_, r1 + radius + 0.04f, [&](const RiverVertex& v) {
+            if (v.side > 0.0f || (v.tx == 0.0f && v.ty == 0.0f)) {
+                return false;
+            }
+            const float bank_offset = v.half_width + kBankGap + radius;
+            for (float side : {-1.0f, 1.0f}) {
+                const float nx = -v.ty * side;
+                const float ny = v.tx * side;
+                const float x = v.x + nx * bank_offset;
+                const float y = v.y + ny * bank_offset;
+                const float distance = std::hypot(x - cx_, y - cy_);
+                const float score = std::abs(distance - preferred);
+                if (distance < r0 || distance > r1 || score >= best || !land(x, y, province_) ||
+                    !free(x, y, radius)) {
+                    continue;
+                }
+                const bool occupied =
+                    std::any_of(watermills_.begin(), watermills_.end(), [&](const auto& mill) {
+                        const float dx = mill.first - x;
+                        const float dy = mill.second - y;
+                        return dx * dx + dy * dy < 4.0f;
+                    });
+                if (!occupied) {
+                    best = score;
+                    site.x = x;
+                    site.y = y;
+                    site.turn = std::atan2(nx, -ny);
+                }
+            }
+            return best == 0.0f;
+        });
+        if (best == r1 - r0) {
+            return false;
+        }
+        if (!put(BuildingKind::Watermill, site.x - cx_, site.y - cy_, site.turn, size, 1.0f, unit(rng))) {
+            return false;
+        }
+        watermills_.emplace_back(site.x, site.y);
         return true;
     }
 
@@ -482,7 +717,10 @@ private:
     SettlementLayout& out_;
     float cx_ = 0.0f;
     float cy_ = 0.0f;
+    std::uint16_t province_ = 0;
     mapdata::SettlementRank rank_ = mapdata::SettlementRank::Village;
+    bool wooded_ = false;
+    std::vector<std::pair<float, float>> watermills_;
     std::size_t first_ = 0;
     float tallest_ = 0.0f;
     float extent_ = 0.0f;
@@ -577,6 +815,12 @@ void put_somewhere(Planner& p, core::Pcg32& rng, BuildingKind kind, float r0, fl
     }
 }
 
+void put_mill(Planner& p, core::Pcg32& rng, float r0, float r1, float size) {
+    if (!p.watermill(rng, r0, r1, size)) {
+        put_somewhere(p, rng, BuildingKind::Windmill, r0, r1, size);
+    }
+}
+
 void lay_out(Planner& p, core::Pcg32& rng, mapdata::SettlementRank rank) {
     using mapdata::SettlementRank;
     switch (rank) {
@@ -598,19 +842,21 @@ void lay_out(Planner& p, core::Pcg32& rng, mapdata::SettlementRank rank) {
                 put_somewhere(p, rng, BuildingKind::TentChurch, 6.0f, 12.0f, 0.85f);
             }
             walls_around(p, rng, 13.5f, 12, 0.12f, BuildingKind::Palisade, BuildingKind::WoodTower, 1.0f);
-            for (int i = 0; i < 4; ++i) {
+            put_mill(p, rng, 14.5f, 17.0f, 1.0f);
+            for (int i = 0; i < 3; ++i) {
                 put_somewhere(p, rng, BuildingKind::Windmill, 14.5f, 17.0f, 1.0f);
             }
             break;
         }
         case SettlementRank::Town: {
             walls_around(p, rng, 2.2f, 6, 0.25f, BuildingKind::Palisade, BuildingKind::WoodTower, 0.9f);
-            (void)p.put(BuildingKind::Cathedral, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.75f, 1.0f, unit(rng));
+            (void)p.put(
+                BuildingKind::TownCathedral, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.75f, 1.0f, unit(rng));
             put_somewhere(p, rng, BuildingKind::BellTower, 1.2f, 1.5f, 0.55f);
             posad(p, rng, 6, 22, 3.1f, 6.8f, 1.0f);
             put_somewhere(p, rng, BuildingKind::Church, 3.5f, 6.0f, 0.8f);
             put_somewhere(p, rng, BuildingKind::TentChurch, 3.5f, 6.5f, 0.75f);
-            put_somewhere(p, rng, BuildingKind::Windmill, 7.2f, 8.8f, 1.0f);
+            put_mill(p, rng, 7.2f, 8.8f, 1.0f);
             put_somewhere(p, rng, BuildingKind::Windmill, 7.2f, 8.8f, 1.0f);
             break;
         }
@@ -623,14 +869,14 @@ void lay_out(Planner& p, core::Pcg32& rng, mapdata::SettlementRank rank) {
         case SettlementRank::Sloboda: {
             (void)p.put(BuildingKind::TentChurch, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.8f, 1.0f, unit(rng));
             posad(p, rng, 3 + static_cast<int>(rng.bounded(2)), 11, 1.6f, 4.8f, 0.95f);
-            put_somewhere(p, rng, BuildingKind::Windmill, 5.0f, 6.0f, 0.95f);
+            put_mill(p, rng, 5.0f, 6.0f, 0.95f);
             break;
         }
         case SettlementRank::Village:
         case SettlementRank::Count: {
             posad(p, rng, 2, 4 + static_cast<int>(rng.bounded(4)), 0.6f, 2.8f, 0.9f);
             if (unit(rng) < 0.3f) {
-                put_somewhere(p, rng, BuildingKind::Windmill, 3.0f, 3.8f, 0.9f);
+                put_mill(p, rng, 3.0f, 3.8f, 0.9f);
             }
             if (unit(rng) < 0.15f) {
                 put_somewhere(p, rng, BuildingKind::TentChurch, 1.0f, 2.0f, 0.55f);
@@ -705,14 +951,18 @@ namespace {
 
 SettlementMeshes build_meshes(const SilhouetteShape& shape) {
     SettlementMeshes out;
-    izba(out);
+    izba(out, BuildingKind::Izba);
     tent_church(out, shape);
     church(out, shape);
-    cathedral(out, shape);
+    cathedral(out, BuildingKind::Cathedral, shape);
     bell_tower(out, shape);
     windmill(out);
     walls(out, shape);
     outskirts_mesh(out);
+    watermill(out);
+    izba(out, BuildingKind::RaisedIzba);
+    wood_chapel(out, shape);
+    cathedral(out, BuildingKind::TownCathedral, shape);
     marker(out);
     return out;
 }
@@ -746,7 +996,9 @@ SettlementMeshes build_city_silhouette(const CitySilhouetteDesc& desc) {
                                 kind == static_cast<std::size_t>(BuildingKind::BellTower);
         const bool church_kind = kind == static_cast<std::size_t>(BuildingKind::Church) ||
                                  kind == static_cast<std::size_t>(BuildingKind::TentChurch) ||
-                                 kind == static_cast<std::size_t>(BuildingKind::Cathedral);
+                                 kind == static_cast<std::size_t>(BuildingKind::WoodChapel) ||
+                                 kind == static_cast<std::size_t>(BuildingKind::Cathedral) ||
+                                 kind == static_cast<std::size_t>(BuildingKind::TownCathedral);
         const float xy = church_kind ? width : 1.0f;
         const float z = tower_kind ? tower : 1.0f;
         for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
@@ -801,7 +1053,7 @@ SettlementLayout layout_settlements(std::span<const mapdata::SettlementSite> set
         }
         ++out.settlements;
         core::Pcg32 rng(s.seed, static_cast<std::uint64_t>(s.rank) + 1U);
-        planner.begin(s.x, s.y, s.rank);
+        planner.begin(s.x, s.y, s.province, s.rank);
         lay_out(planner, rng, s.rank);
         planner.end(s.rank != mapdata::SettlementRank::Village);
         planner.outskirts(s);
@@ -817,7 +1069,7 @@ SettlementLayout layout_settlements(std::span<const mapdata::SettlementSite> set
                     continue;
                 }
                 core::Pcg32 hamlet(rng.next_u64(), 1U);
-                planner.begin(x, y, mapdata::SettlementRank::Village);
+                planner.begin(x, y, s.province, mapdata::SettlementRank::Village);
                 lay_out(planner, hamlet, mapdata::SettlementRank::Village);
                 planner.end(false);
                 centres.emplace_back(x, y);
