@@ -428,23 +428,22 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
         s.role = t.sex[i] == sim::Sex::Female ? "ui.character.role.noblewoman" : "ui.character.role.stolnik";
     }
 
-    // Family: parents and children.
+    // Family: parents and children (the opinion of the relatives has no bridge yet: no badge on the card).
     s.family.clear();
-    const auto describe = [&](sim::CharacterId other) {
-        return loc.format("ui.character.person",
-                          {loc::Arg("name", person_name(world, other)),
-                           loc::Arg("age", age_in_years(t.birth_date[other.index()], today))});
-    };
-    const auto kin_line = [&](const char* key, sim::CharacterId other) {
-        return loc.format(key, {loc::Arg("person", describe(other))});
+    const auto card = [&](const char* kin_key, sim::CharacterId other) {
+        ui::RelativeCard c;
+        c.name = person_name(world, other);
+        c.kinship = loc.format("ui.character.kin_age",
+                               {loc::Arg("kin", loc.format(kin_key)),
+                                loc::Arg("age", age_in_years(t.birth_date[other.index()], today))});
+        return c;
     };
     if (t.father[i].valid() && world.is_alive(t.father[i])) {
-        s.family.push_back(kin_line("ui.character.family.father", t.father[i]));
+        s.family.push_back(card("ui.character.kin.father", t.father[i]));
     }
     if (t.mother[i].valid() && world.is_alive(t.mother[i])) {
-        s.family.push_back(kin_line("ui.character.family.mother", t.mother[i]));
+        s.family.push_back(card("ui.character.kin.mother", t.mother[i]));
     }
-    s.family.push_back(loc.format("ui.character.family.dynasty", {loc::Arg("name", dynasty_name(dynasty))}));
     if (dynasty.valid()) {
         for (const sim::CharacterId member : world.members_of(dynasty)) {
             if (member == character) {
@@ -452,12 +451,32 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
             }
             const std::size_t m = member.index();
             if (t.father[m] == character || t.mother[m] == character) {
-                s.family.push_back(kin_line(t.sex[m] == sim::Sex::Female ? "ui.character.family.daughter"
-                                                                         : "ui.character.family.son",
-                                            member));
+                s.family.push_back(
+                    card(t.sex[m] == sim::Sex::Female ? "ui.character.kin.daughter" : "ui.character.kin.son",
+                         member));
             }
         }
     }
+    // Fields of boards 10-13 that the world cannot answer yet stay empty (the window hides them).
+    s.female = t.sex[i] == sim::Sex::Female;
+    s.dynasty_name = loc.format("ui.character.dynasty_name", {loc::Arg("name", dynasty_name(dynasty))});
+    s.heir = false;
+    s.role_title.clear();
+    s.badge.clear();
+    s.marital.clear();
+    s.lineage.clear();
+    s.standing.clear();
+    s.standing_note.clear();
+    s.loyalty = 0;
+    s.stress_label.clear();
+    s.piety_label.clear();
+    s.succession_note.clear();
+    s.health_value = s.health == "ui.health.strong" ? 90
+                     : s.health == "ui.health.good" ? 70
+                     : s.health == "ui.health.weak" ? 40
+                                                    : 20;
+    s.stress = 0;
+    s.piety = 0;
 
     // Relations: kin first, then everybody else alive (capped to keep the list a reasonable size).
     s.relations.clear();
