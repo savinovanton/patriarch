@@ -36,6 +36,7 @@ constexpr UINT kTerrainSrvCount = 7;  // t0..t6 of terrain.hlsl
 constexpr UINT kTreeSrvSlot = 7;      // t7: the model instances (E5-A8 trees, E5-A11 buildings)
 constexpr UINT kSiteSrvSlot = 8;      // t8: the building sites of the settlements (E5-A11)
 constexpr UINT kMistSrvSlot = 9;      // t9: the mist sites (E5-A12)
+constexpr UINT kCanopySrvSlot = 10;   // t10: small tiling crown relief (E36-T10)
 
 // Must match FrameConstants in terrain.hlsl (all members are float4-aligned).
 struct FrameCB {
@@ -44,7 +45,7 @@ struct FrameCB {
     float map_info[4];
     float select_info[4];
     float lod_ranges[kMaxLevels];
-    float patch_info[4];
+    float patch_info[4];   // x = cells per patch edge, y = maximum canopy height
     float sun_dir[4];      // xyz = unit vector towards the sun (x east, y south, z up)
     float light_info[4];   // x = shadow strength, y = shadow steps, z = haze, w = longest shadow in texels
     float sun_color[4];    // rgb = sunlight colour times intensity
@@ -61,7 +62,8 @@ struct FrameCB {
     float forest_info[4];  // x = forest strength (E5-A8), y = trees start to shrink, z = trees gone, w =
                            // vegetation bound
     float motion_info[4];  // xy = sway coefficients, z = cloud shadow strength, w = cloud drift in texels
-    float forest_uv[4];    // xy = texel to vegetation uv, z = distance of the simple tree models
+    float forest_uv[4];    // xy = texel to vegetation uv, z = distance of the simple tree models, w = far
+                           // forest strength
     float road_info[4];    // x = strength, y = detail range
     float backdrop_info[4];  // x = 1 when background polities are set (E5-A15), y = first palette row of them
     std::uint32_t precipitation_grid[4];  // side, x stride, kind, day seed
@@ -402,6 +404,8 @@ public:
             cb.forest_uv[0] = forest_uv_scale_[0];
             cb.forest_uv[1] = forest_uv_scale_[1];
             cb.forest_uv[2] = range.lod;
+            cb.forest_uv[3] = strength > 0.0f ? std::clamp(frame.style.far_forest, 0.0f, 1.0f) : 0.0f;
+            cb.patch_info[1] = kTreeHeightTexels;
             if (strength > 0.0f) {
                 select_forest_tiles(geometry_, frame.eye, frustum, range.end, forest_tiles_);
             }
@@ -436,18 +440,20 @@ public:
         ID3D11Buffer* cbs[2] = {frame_cb_.Get(), material_cb_.Get()};
         ctx->VSSetConstantBuffers(0, 2, cbs);
         ctx->PSSetConstantBuffers(0, 2, cbs);
-        ID3D11ShaderResourceView* srvs[kTerrainSrvCount] = {height_srv_.Get(),
-                                                            normal_srv_.Get(),
-                                                            province_srv_.Get(),
-                                                            material_srv_.Get(),
-                                                            palette_srv_.Get(),
-                                                            water_srv_.Get(),
-                                                            vegetation_srv_.Get()};
-        ctx->VSSetShaderResources(0, kTerrainSrvCount, srvs);
-        ctx->PSSetShaderResources(0, kTerrainSrvCount, srvs);
-        ID3D11SamplerState* samplers[1] = {sampler_.Get()};
-        ctx->VSSetSamplers(0, 1, samplers);
-        ctx->PSSetSamplers(0, 1, samplers);
+        ID3D11ShaderResourceView* srvs[kCanopySrvSlot + 1] = {height_srv_.Get(),
+                                                              normal_srv_.Get(),
+                                                              province_srv_.Get(),
+                                                              material_srv_.Get(),
+                                                              palette_srv_.Get(),
+                                                              water_srv_.Get(),
+                                                              vegetation_srv_.Get()};
+        const bool canopy = cb.forest_uv[3] > 0.0f;
+        srvs[kCanopySrvSlot] = canopy ? canopy_srv_.Get() : nullptr;
+        ctx->VSSetShaderResources(0, kCanopySrvSlot + 1, srvs);
+        ctx->PSSetShaderResources(0, kCanopySrvSlot + 1, srvs);
+        ID3D11SamplerState* samplers[2] = {sampler_.Get(), canopy ? canopy_sampler_.Get() : nullptr};
+        ctx->VSSetSamplers(0, 2, samplers);
+        ctx->PSSetSamplers(0, 2, samplers);
         const float blend_factor[4] = {0, 0, 0, 0};
         ctx->OMSetBlendState(nullptr, blend_factor, 0xFFFFFFFFu);
         ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
@@ -634,6 +640,19 @@ private:
         }
         forest_uv_scale_[0] = 1.0f / static_cast<float>(tex.width * tex.cell);
         forest_uv_scale_[1] = 1.0f / static_cast<float>(tex.height * tex.cell);
+
+        const auto canopy = build_canopy_texture();
+        if (auto r = make_texture<std::uint32_t>(DXGI_FORMAT_R8G8B8A8_UNORM,
+                                                 canopy.data(),
+                                                 4,
+                                                 canopy_srv_,
+                                                 "canopy texture creation failed",
+                                                 kCanopyTextureSize,
+                                                 kCanopyTextureSize,
+                                                 true);
+            !r) {
+            return r;
+        }
 
         const TreeMeshes meshes = build_tree_meshes();
         std::array<std::uint32_t, kTreeMeshCount> capacities{};
@@ -1054,29 +1073,38 @@ private:
                                                   ComPtr<ID3D11ShaderResourceView>& srv,
                                                   const char* what,
                                                   std::uint32_t width = 0,  // 0: the map size
-                                                  std::uint32_t height = 0) {
+                                                  std::uint32_t height = 0,
+                                                  bool mipmapped = false) {
         width = width == 0 ? map_->width : width;
         height = height == 0 ? map_->height : height;
         D3D11_TEXTURE2D_DESC td{};
         td.Width = width;
         td.Height = height;
-        td.MipLevels = 1;
+        td.MipLevels = mipmapped ? 0U : 1U;
         td.ArraySize = 1;
         td.Format = format;
         td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_IMMUTABLE;
+        td.Usage = mipmapped ? D3D11_USAGE_DEFAULT : D3D11_USAGE_IMMUTABLE;
         td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        if (mipmapped) {
+            td.BindFlags |= D3D11_BIND_RENDER_TARGET;
+            td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+        }
         D3D11_SUBRESOURCE_DATA init{};
         init.pSysMem = data;
         init.SysMemPitch = width * bytes_per_texel;
         ComPtr<ID3D11Texture2D> tex;
-        HRESULT hr = shared_.device->CreateTexture2D(&td, &init, &tex);
+        HRESULT hr = shared_.device->CreateTexture2D(&td, mipmapped ? nullptr : &init, &tex);
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(40, what, hr));
         }
         hr = shared_.device->CreateShaderResourceView(tex.Get(), nullptr, &srv);
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(41, what, hr));
+        }
+        if (mipmapped) {
+            shared_.context->UpdateSubresource(tex.Get(), 0, nullptr, data, init.SysMemPitch, 0);
+            shared_.context->GenerateMips(srv.Get());
         }
         return core::Result<void>::ok();
     }
@@ -1258,6 +1286,15 @@ private:
         hr = shared_.device->CreateSamplerState(&sd, &sampler_);
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(49, "sampler creation failed", hr));
+        }
+        if (canopy_srv_) {
+            sd.Filter = D3D11_FILTER_ANISOTROPIC;
+            sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+            sd.MaxAnisotropy = 4;
+            hr = shared_.device->CreateSamplerState(&sd, &canopy_sampler_);
+            if (FAILED(hr)) {
+                return core::Result<void>::err(make_error(49, "canopy sampler creation failed", hr));
+            }
         }
 
         D3D11_RASTERIZER_DESC rd{};
@@ -1579,6 +1616,8 @@ private:
     RibbonBuffers road_;
     // Forest (E5-A8); all null without a vegetation layer.
     ComPtr<ID3D11ShaderResourceView> vegetation_srv_;
+    ComPtr<ID3D11ShaderResourceView> canopy_srv_;
+    ComPtr<ID3D11SamplerState> canopy_sampler_;
     InstancedModels trees_;
     ComPtr<ID3D11Buffer> forest_cb_;
     float forest_uv_scale_[2] = {0.0f, 0.0f};

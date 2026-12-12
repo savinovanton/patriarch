@@ -18,6 +18,7 @@ TEST_CASE("map quality: medium leaves the style and the lighting as they are") {
     CHECK(style.wind == before.wind);
     CHECK(style.clouds == before.clouds);
     CHECK(style.forest_range == before.forest_range);
+    CHECK(style.far_forest == before.far_forest);
     CHECK(style.detail_range == before.detail_range);
     CHECK(light.shadow_steps == golden_hour_lighting().shadow_steps);
 }
@@ -36,6 +37,7 @@ TEST_CASE("map quality: low drops the costly effects and the distance, high stre
     CHECK(low.wind == 0.0f);
     CHECK(low.clouds == 0.0f);
     CHECK(low.forest_range < 1.0f);
+    CHECK(low.far_forest == 0.0f);
     CHECK(low.detail_range < 1.0f);
     CHECK(low_light.shadow_steps < golden_hour_lighting().shadow_steps);
     // the look stays: grading, borders, rivers, forest and settlements are not part of the quality
@@ -51,6 +53,7 @@ TEST_CASE("map quality: low drops the costly effects and the distance, high stre
     CHECK(high.wind == 1.0f);
     CHECK(high.clouds == 1.0f);
     CHECK(high.forest_range > 1.0f);
+    CHECK(high.far_forest == 1.0f);
     CHECK(high.detail_range > 1.0f);
     CHECK(high_light.shadow_steps > golden_hour_lighting().shadow_steps);
 }

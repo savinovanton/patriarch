@@ -692,11 +692,13 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     CHECK(pat::engine::winter_style_1703().forest > 0.0f);  // the reference look has it
     CHECK(pat::engine::MapStyle{}.forest == 0.0f);
 
-    const auto render = [&fx](pat::engine::IMapView& view, float winter, float strength) {
+    const auto render = [&fx](
+                            pat::engine::IMapView& view, float winter, float strength, float canopy = 0.0f) {
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(winter, 0.0f);
         f.style.farmland = 0.0f;  // the fields take the farmland density of the layer: not part of this test
         f.style.forest = strength;
+        f.style.far_forest = canopy;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(f);
         auto px = fx.renderer->capture();
@@ -730,6 +732,24 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     const auto far_forest = render(*forest, 0.0f, 1.0f);
     CHECK(forest->last_forest_tile_count() == 0);
     CHECK(differing_pixels(far_plain, far_forest) > 1000);
+
+    CHECK(pat::engine::MapStyle{}.far_forest == 0.0f);
+    CHECK(pat::engine::winter_style_1703().far_forest == 1.0f);
+    CHECK(differing_pixels(far_plain, render(*fx.view, 0.0f, 1.0f, 1.0f)) == 0);
+    CHECK(differing_pixels(far_plain, render(*forest, 0.0f, 0.0f, 1.0f)) == 0);
+    const auto canopy = render(*forest, 0.0f, 1.0f, 1.0f);
+    CHECK(differing_pixels(far_forest, canopy) > 100);
+    CHECK(differing_pixels(canopy, render(*forest, 0.0f, 1.0f, 1.0f)) == 0);
+
+    // Even an inconsistent vegetation layer full of trees must leave inland water at its mirror.
+    wooded.water_body.assign(wooded.pixel_count(), 1);
+    wooded.water_surfaces = {{true, 20000}};
+    auto& conifers = wooded.vegetation.density[static_cast<std::size_t>(pat::mapdata::Vegetation::Conifer)];
+    std::fill(conifers.begin(), conifers.end(), std::uint8_t{255});
+    auto flooded = fx.renderer->create_map_view(wooded, {});
+    REQUIRE(flooded.has_value());
+    CHECK(differing_pixels(render(*flooded.value(), 0.0f, 1.0f),
+                           render(*flooded.value(), 0.0f, 1.0f, 1.0f)) == 0);
 }
 
 TEST_CASE("Map view: tree wind and cloud shadows follow only the capture frame time") {
