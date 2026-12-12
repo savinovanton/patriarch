@@ -60,6 +60,7 @@ struct FrameCB {
                            // y = rivers and ice strength (E5-A10)
     float forest_info[4];  // x = forest strength (E5-A8), y = trees start to shrink, z = trees gone, w =
                            // vegetation bound
+    float motion_info[4];  // xy = sway coefficients, z = cloud shadow strength, w = cloud drift in texels
     float forest_uv[4];    // xy = texel to vegetation uv, z = distance of the simple tree models
     float road_info[4];    // x = strength, y = detail range
     float backdrop_info[4];  // x = 1 when background polities are set (E5-A15), y = first palette row of them
@@ -363,6 +364,11 @@ public:
         cb.backdrop_info[1] = static_cast<float>(palette_rows_);
         cb.road_info[0] = std::clamp(frame.style.roads, 0.0f, 1.0f);
         cb.road_info[1] = std::max(frame.style.detail_range, 0.01f);
+        if (cb.sun_dir[2] > 0.0f) {
+            constexpr float kCloudTexelsPerSecond = 4.0f;
+            cb.motion_info[2] = std::clamp(frame.style.clouds, 0.0f, 1.0f);
+            cb.motion_info[3] = frame.time_s * kCloudTexelsPerSecond;
+        }
         cb.water_info[1] = std::clamp(frame.style.rivers, 0.0f, 1.0f);
         {
             const bool known = shared_.target_size != nullptr;
@@ -392,6 +398,16 @@ public:
             }
         }
         last_forest_tiles_ = forest_tiles_.size();
+        if (last_forest_tiles_ > 0 && frame.style.wind > 0.0f) {
+            // The tree vertex shader already needs sin/cos of the seed angle. Combine them with these
+            // coefficients to get sin(time phase + seed angle) without another per-vertex trig calculation.
+            constexpr float kSwayRadiansPerSecond = 1.65f;
+            constexpr float kSwayHeightFraction = 0.12f;
+            const float amplitude = kSwayHeightFraction * std::clamp(frame.style.wind, 0.0f, 1.0f);
+            const float phase = frame.time_s * kSwayRadiansPerSecond;
+            cb.motion_info[0] = amplitude * std::sin(phase);
+            cb.motion_info[1] = amplitude * std::cos(phase);
+        }
 
         if (SUCCEEDED(ctx->Map(frame_cb_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
             std::memcpy(mapped.pData, &cb, sizeof(cb));
@@ -807,6 +823,7 @@ private:
         sc.info[0] = static_cast<float>(site_count_);
         sc.info[1] = pixels_per_unit(frame.view_proj, target_h) * std::max(frame.style.detail_range, 0.0f);
         sc.info[2] = strength;
+        sc.info[3] = std::clamp(frame.style.outskirts, 0.0f, 1.0f);
         sc.lod[0] = kBuildingFadePixels;
         sc.lod[1] = kBuildingLodPixels;
         for (std::size_t k = 0; k < kBuildingKindCount; ++k) {

@@ -1,9 +1,13 @@
 """Check M1 golden hashes, replay, save continuation and content validation through simcli."""
+import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+
+from provenance_cli_test import H, W, write_stage1
 
 
 exe, mapgen, data, start_hash, run_hash = sys.argv[1:]
@@ -22,6 +26,32 @@ def run(*args, data_dir=data, exit_code=0):
 def expect_hash(expected, *args):
     actual = run(*args).stdout.strip()
     assert actual == expected, (args, expected, actual)
+
+
+def write_keyed_map(directory):
+    stage1 = directory / "stage1"
+    write_stage1(stage1)
+    definitions = (Path(data) / "provinces" / "m1.pd").read_text(encoding="utf-8")
+    keys = [key.replace("_", "-") for key in re.findall(r'^province "([^"]+)"', definitions, re.M)]
+    assert len(keys) == 324
+    # Scramble PMD IDs and add a region outside the scenario: ordinal binding cannot pass.
+    keys = ["test-background", *reversed(keys)]
+    points = [(x, y) for y in range(H) for x in range(8, W) if not (30 <= x <= 33 and 10 <= y <= 12)]
+    (stage1 / "zones.u16").write_bytes(b"\x01\x00" * (W * H))
+    zones = {
+        "format": "patriarch-geo-zones", "format_version": 1, "projection_id": "lcc",
+        "width": W, "height": H, "raster": {"path": "zones.u16", "type": "uint16le"},
+        "zones": [{"id": 1, "key": "test", "color_rgb": 0xDDEEFF}],
+        "seeds": [{"key": key, "zone": 1, "x": x, "y": y} for key, (x, y) in zip(keys, points)],
+    }
+    zones_path = stage1 / "zones.json"
+    zones_path.write_text(json.dumps(zones), encoding="utf-8")
+    output = directory / "keyed"
+    subprocess.run(
+        [mapgen, "--import", str(stage1), str(output), "--zones", str(zones_path), "--threads", "1"],
+        check=True, capture_output=True, timeout=120,
+    )
+    return output
 
 
 def expect_stale_content(data_dir, save, replay):
@@ -44,11 +74,22 @@ with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
         check=True, capture_output=True, timeout=120,
     )
     expect_hash(start_hash, "--map", map_file, "--seed", seed, "--days", 0)
-    expect_hash(run_hash, "--seed", seed, "--days", run_days, "--record", replay)
-    expect_hash(run_hash, "--replay", replay)
+    keyed = write_keyed_map(root)
+    expect_hash(start_hash, "--map", keyed / "physical.pmd", "--seed", seed, "--days", 0)
+    unkeyed = root / "procedural-pmd2"
+    subprocess.run([mapgen, "--migrate", str(map_file), str(unkeyed)], check=True,
+                   capture_output=True, timeout=120)
+    invalid_keys = run("--map", unkeyed / "provinces.pmd", "--days", 0, exit_code=1)
+    assert "has no map province" in invalid_keys.stderr, invalid_keys.stderr
+    expect_hash(run_hash, "--map", keyed / "provinces.pmd", "--seed", seed, "--days", run_days,
+                "--record", replay)
+    expect_hash(run_hash, "--map", keyed / "physical.pmd", "--replay", replay)
     expect_hash(run_hash, "--seed", seed, "--days", run_days, "--verify-determinism", "--quiet")
     saved_hash = run("--seed", seed, "--days", save_days, "--save", save).stdout.strip()
-    expect_hash(run_hash, "--load", save, "--days", run_days - save_days)
+    expect_hash(run_hash, "--map", keyed / "provinces.pmd", "--load", save, "--days", run_days - save_days)
+    (keyed / "physical.pmd").rename(keyed / "physical.pmd.hidden")
+    missing_pair = run("--map", keyed / "provinces.pmd", "--days", 0, exit_code=1)
+    assert "physical.pmd next to the file" in missing_pair.stderr, missing_pair.stderr
     demo_load = [exe, "--load", str(save), "--hash-only"]
     inspect = subprocess.run(
         [*demo_load, "--days", "0", "--speed", "5"],

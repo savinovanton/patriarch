@@ -29,6 +29,7 @@ cbuffer FrameConstants : register(b0) {
     float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801), y = rivers and ice (E5-A10)
     float4 forest_info;   // x = forest strength (E5-A8), y = distance where the trees start to shrink away, z = where they
                           // are gone, w = 1 when the vegetation texture is bound
+    float4 motion_info;   // xy = sway coefficients, z = cloud shadow strength, w = cloud drift in texels (E36-T05)
     float4 forest_uv;     // xy = texel position to vegetation uv, z = distance beyond which the simple tree models are drawn
     float4 road_info;     // x = road strength (E36-T03), y = detail range
     float4 backdrop_info; // x = 1 when background polities are set (E5-A15), y = first palette row of the backdrop
@@ -848,6 +849,12 @@ float4 ps_main(VsOut input) : SV_Target {
     if (coc > 0.0) {
         shadow = lerp(shadow, 1.0, 0.35 * coc);  // behind the focus the relief shading flattens
     }
+    [branch] if (motion_info.z > 0.0) {
+        // One broad, softly edged noise field advects along the wind in map space. Only sunlight is blocked.
+        const float2 clouds_uv = (texf - paint_info.yz * motion_info.w) * (1.0 / 128.0) + float2(13.2, 31.7);
+        const float clouds = smoothstep(0.39, 0.75, value_noise(clouds_uv));
+        shadow *= 1.0 - 0.30 * motion_info.z * clouds;
+    }
     const float3 ground_light = lerp(float3(0.30, 0.28, 0.25), float3(0.38, 0.36, 0.33), style_info.x);  // snow bounce
     const float3 sky_light = lerp(float3(0.40, 0.47, 0.58), float3(0.46, 0.47, 0.50), style_info.x);      // overcast, not blue
     const float3 ambient = lerp(ground_light, sky_light, n.z * 0.5 + 0.5) * 0.9;
@@ -1216,7 +1223,13 @@ TreeOut vs_tree(ModelVertexIn v, uint instance : SV_InstanceID) {
     const float width = 0.85 + 0.3 * frac(t.seed * 7.31);
     const float2 p = float2(v.pos.x * cs.x - v.pos.y * cs.y, v.pos.x * cs.y + v.pos.y * cs.x) * width;
     const float2 n = float2(v.normal.x * cs.x - v.normal.y * cs.y, v.normal.x * cs.y + v.normal.y * cs.x);
-    const float3 world = t.base + float3(p, v.pos.z) * t.height;
+    float3 world = t.base + float3(p, v.pos.z) * t.height;
+    [branch] if (any(motion_info.xy != 0.0)) {
+        // Use the site seed for the phase and a quadratic bend to keep the root fixed on the ground.
+        const float height = max(v.pos.z, 0.0);
+        const float sway = dot(cs, motion_info.xy) * height * height * t.height;
+        world.xy += paint_info.yz * sway;
+    }
 
     const bool crown = v.part.x > 0.5;
     float3 albedo;
@@ -1271,11 +1284,11 @@ float4 ps_tree(TreeOut input) : SV_Target {
 // are gone, its marker is drawn at a constant size on screen instead. Mirrors engine::site_look.
 cbuffer SettlementConstants : register(b4) {
     float4 town_planes[6];     // (n, d): inside when dot(n, p) + d >= 0
-    float4 town_info;          // x = site count, y = pixels of one texel at distance 1, z = strength
+    float4 town_info;          // x = site count, y = pixels of one texel at distance 1, z = strength, w = outskirts strength
     float4 town_lod;           // x = buildings are gone below this height (px), y = simple models below this
-    float4 town_heights[10];   // x = model height of each BuildingKind at size 1
+    float4 town_heights[11];   // x = model height of each BuildingKind at size 1
     float4 town_marker[5];     // per SettlementRank: x = marker height (px), y = least pixels per texel (0 = always)
-    float4 town_regions[21];   // per mesh: x = first instance, y = capacity
+    float4 town_regions[23];   // per mesh: x = first instance, y = capacity
 };
 
 struct BuildingSite {
@@ -1284,14 +1297,15 @@ struct BuildingSite {
     float size;    // scale of the model
     float length;  // extra scale along x; for a marker the height of the settlement's tallest building
     float seed;    // 0..1
-    float kind;    // BuildingKind, 10 = marker
+    float kind;    // BuildingKind, 11 = marker
     float rank;    // SettlementRank
 };
 
 StructuredBuffer<BuildingSite> building_sites : register(t8);
 
-static const uint kBuildingKinds = 10;
-static const uint kMarkerMesh = 20;
+static const uint kBuildingKinds = 11;
+static const uint kOutskirtsKind = 10;
+static const uint kMarkerMesh = 22;
 
 // 0 where a building would be lower than town_lod.x pixels, 1 from 1.5 times that.
 float town_shown(float px) {
@@ -1304,6 +1318,7 @@ void cs_settlements(uint3 id : SV_DispatchThreadID) {
         return;
     }
     const BuildingSite s = building_sites[id.x];
+    if ((uint)(s.kind + 0.5) == kOutskirtsKind && town_info.w <= 0.0) { return; }
     const float3 base = float3(s.xy, surface_z(s.xy));
     const float d = max(distance(eye_zoom.xyz, base), 1.0e-3);
     const float texel_px = town_info.y / d;
@@ -1326,14 +1341,15 @@ void cs_settlements(uint3 id : SV_DispatchThreadID) {
         extent = 0.4 * scale;
         mesh = kMarkerMesh;
     } else {
-        const float px = town_heights[kind].x * s.size * texel_px;
-        const float shown = town_shown(px) * town_info.z;
+        const bool outskirts = kind == kOutskirtsKind;
+        const float px = (outskirts ? 6.0 : town_heights[kind].x) * s.size * texel_px;
+        const float shown = town_shown(px) * town_info.z * (outskirts ? town_info.w : 1.0);
         if (shown <= 0.0) {
             return;
         }
         scale = s.size * shown;
         height = town_heights[kind].x * scale;
-        extent = max(1.0, 0.6 * s.length) * 2.0 * scale;
+        extent = (outskirts ? 5.2 : max(1.0, 0.6 * s.length) * 2.0) * scale;
         mesh = kind * 2u + (px < town_lod.y ? 1u : 0u);
     }
     const float3 centre = base + float3(0.0, 0.0, 0.5 * height);
@@ -1400,7 +1416,8 @@ BuildingOut vs_building(ModelVertexIn v, uint instance : SV_InstanceID) {
     const float2 cs = float2(cos(t.p0), sin(t.p0));
     const float2 local = float2(v.pos.x * t.p1, v.pos.y);
     const float2 p = float2(local.x * cs.x - local.y * cs.y, local.x * cs.y + local.y * cs.x) * t.height;
-    const float3 world = t.base + float3(p, v.pos.z * t.height);
+    float3 world = t.base + float3(p, v.pos.z * t.height);
+    if (v.part.x >= 9.0) { world.z = surface_z(world.xy) + v.pos.z * t.height; }
     // Stretching x scales the normal's x by the inverse.
     const float2 nl = float2(v.normal.x / max(t.p1, 1.0e-3), v.normal.y);
     const float3 n = float3(nl.x * cs.x - nl.y * cs.y, nl.x * cs.y + nl.y * cs.x, v.normal.z);
@@ -1418,6 +1435,10 @@ BuildingOut vs_building(ModelVertexIn v, uint instance : SV_InstanceID) {
         case 5: albedo = dome_color(t.seed); gilded = all(albedo == kGilding) ? 1.0 : 0.0; break;
         case 6: albedo = kGilding; gilded = 1.0; break;
         case 7: albedo = kCanvas; snow = 0.3; break;
+        case 9: albedo = lerp(kFieldSummer[min((uint)(t.seed * 3.0), 2u)], kFieldAutumn[min((uint)(t.seed * 3.0), 2u)], season_info.x); snow = 0.97; break;
+        case 10: albedo = kFieldSummer[0] * 0.85; snow = 0.9; break;
+        case 11: albedo = lerp(float3(0.27, 0.39, 0.19), float3(0.49, 0.37, 0.19), season_info.x); snow = 0.85; break;
+        case 12: albedo = kLogWall; snow = 0.8; break;
         default: albedo = kInk; break;
     }
     if (backdrop_info.x > 0.5) {
