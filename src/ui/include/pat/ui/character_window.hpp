@@ -17,24 +17,27 @@ class ElementDocument;
 
 namespace pat::ui {
 
-/// The "character" window (E3-T07): portrait placeholder, name, age, five skill bars, traits, tabs
-/// (overview / family / relations), command buttons and a virtualised list for the relations tab.
+/// The "character" window (boards 10-13 of the mockup, UI-D13c): a 1764 x 866 sheet over the map with the
+/// header (eyebrow, name, one-line summary, "К древу рода"), two tabs (overview, family and connections),
+/// the identity column (portrait placeholder, title, badge, marital status), the tab body (five skill cards,
+/// traits, condition, office and claims; or the relatives and the court connections) and the column of the
+/// position in the house with the actions. While marriage negotiations are on (`envoy_sent`) the marry button
+/// is replaced by a dimmed "envoy already sent" one (boards 12-13).
 ///
 /// The window is bound to a CharacterSnapshot through an RmlUi data model: set_snapshot() replaces the
-/// data and the document updates itself. The relations list can hold thousands of rows because only
-/// the rows around the scroll position exist in the document (fixed row height, spacer elements).
-///
-/// Every caption (tabs, headings, buttons, skill names, the subtitle with role, age and health) comes
-/// from the string table (`ui.*` keys, docs/dev/localization.md); a missing key shows as [[key]].
+/// data and the document updates itself. Every caption comes from the string table (`ui.*` keys,
+/// docs/dev/localization.md); a missing key shows as [[key]]. The window only reads the snapshot: the buttons
+/// pass a command id to the handler, the host turns it into a command.
 class CharacterWindow {
 public:
-    /// Row height of the virtual list in dp; the document's CSS must use the same value.
-    static constexpr float kRowHeightDp = 24.0f;
-
-    /// Creates the data model and loads `document` into `ui`. `loc` supplies the texts and must outlive
-    /// the window. Destroy before the UiContext.
+    /// Creates the data model and loads `document` into `ui`. `icons` is the directory with the SVG icons
+    /// (`assets/ui/patriarch/icons`). `loc` supplies the texts and must outlive the window. Destroy before
+    /// the UiContext.
     [[nodiscard]] static core::Result<std::unique_ptr<CharacterWindow>>
-    create(engine::UiContext& ui, const std::filesystem::path& document, const loc::Localizer& loc);
+    create(engine::UiContext& ui,
+           const std::filesystem::path& document,
+           const std::filesystem::path& icons,
+           const loc::Localizer& loc);
     ~CharacterWindow();
     CharacterWindow(const CharacterWindow&) = delete;
     CharacterWindow& operator=(const CharacterWindow&) = delete;
@@ -42,28 +45,24 @@ public:
     void set_snapshot(const CharacterSnapshot& snapshot);
     [[nodiscard]] const CharacterSnapshot& snapshot() const;
 
-    /// Re-reads every caption from the Localizer (after a language change). Lines the snapshot carries
-    /// as text (family, relations, breakdowns) keep the language they were built in: rebuild the snapshot.
+    /// Re-reads every caption from the Localizer (after a language change). Texts the snapshot carries as
+    /// ready lines (office, claims, kinship, breakdowns) keep the language they were built in: rebuild it.
     void relocalize();
 
     /// Explanation behind a tooltip key of this window ("skill:0" ...); null for unknown keys. Meant as
     /// the provider of a TooltipManager.
     [[nodiscard]] const Explanation* explanation(std::string_view key) const;
 
-    /// "overview", "family" or "relations".
+    /// "overview" or "family".
     void set_tab(std::string_view tab);
     [[nodiscard]] std::string_view tab() const;
 
-    /// Called with the command id ("marry", "appoint", "educate") when a command button is pressed.
+    /// Called with the command id when a button is pressed: "marry", "tree" (both tree buttons), "educate",
+    /// "heir". Dimmed buttons do not call it.
     void set_command_handler(std::function<void(const std::string&)> handler);
 
-    /// Per-frame work before UiContext::update(): keeps the virtual list in step with its scroll position.
-    void update();
-
-    /// Number of relation rows that currently exist in the document (a small window, not all of them).
-    [[nodiscard]] std::size_t rows_in_document() const;
-    /// Index (0-based) of the first relation row in the document.
-    [[nodiscard]] std::size_t first_row_in_document() const;
+    /// Kept for the host loop (nothing to do per frame any more).
+    void update() {}
 
     [[nodiscard]] Rml::ElementDocument* document() const;
     void show(bool visible);

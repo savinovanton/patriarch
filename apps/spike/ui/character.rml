@@ -2,60 +2,130 @@
 <head>
     <title>Character</title>
     <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
     <link type="text/rcss" href="character.rcss"/>
 </head>
+<!-- The character window (UI-D13c, boards 10-13 "Иван Голицын"): a 1764 x 866 sheet at 124,136 of 1920 x 1080. Every
+     element is placed in design pixels from the corner of the sheet (board position minus 124,136). Decorative art
+     whose images have no recorded rights (paper grain, engraved corners, chapter illustration, medallion, wreath,
+     portrait photo) is not drawn: see issue 896. -->
 <body data-model="character">
 <div id="window">
-    <div id="header">
-        <div id="portrait"><div class="initials">{{ initials }}</div></div>
-        <div id="title">
-            <h1 id="name">{{ full_name }}</h1>
-            <p class="sub" id="subtitle">{{ subtitle }}</p>
+    <div id="window-frame"></div>
+    <div id="window-rule"></div>
+
+    <!-- header -->
+    <div class="t cap" id="eyebrow" style="left:30dp; top:23dp; width:1300dp; letter-spacing:2dp;">{{ t.eyebrow }}</div>
+    <h1 class="t" id="name">{{ full_name }}</h1>
+    <div class="t muted t14" id="subtitle" style="left:30dp; top:112dp; width:1000dp;">{{ t.subtitle }}</div>
+    <button class="btn" id="btn-tree-top" style="left:1528dp; top:35dp; width:206dp; height:44dp;" data-event-click="command('tree')"><span>{{ t.to_tree }}</span></button>
+
+    <!-- tabs -->
+    <button class="tab" id="tab-overview" data-class-active="tab == 'overview'" style="left:30dp; width:112dp;" data-event-click="set_tab('overview')">{{ t.tab_overview }}</button>
+    <button class="tab" id="tab-family" data-class-active="tab == 'family'" style="left:166dp; width:226dp;" data-event-click="set_tab('family')">{{ t.tab_family }}</button>
+    <div id="tab-rule" data-class-second="tab == 'family'"></div>
+    <div class="hr" id="tabs-divider" style="left:30dp; top:190dp; width:1704dp;"></div>
+
+    <!-- identity column -->
+    <div id="identity">
+        <div id="portrait"><div id="portrait-initials">{{ initials }}</div></div>
+        <div class="t serif27" id="role-title" style="left:24dp; top:371dp; width:260dp;">{{ t.role_title }}</div>
+        <div id="badge" data-if="has_badge"><span>{{ t.badge }}</span></div>
+        <div data-if="has_marital">
+            <div class="t muted t13" id="marital-label" style="left:24dp; top:478dp; width:260dp;">{{ t.marital_label }}</div>
+            <div class="t t18" id="marital" style="left:24dp; top:507dp; width:260dp;">{{ t.marital }}</div>
+        </div>
+        <div class="hr" id="identity-divider" data-if="has_lineage" style="left:24dp; top:550dp; width:260dp;"></div>
+        <div class="t muted t15" id="lineage" data-if="has_lineage" style="left:24dp; top:574dp; width:260dp;">{{ t.lineage }}</div>
+    </div>
+
+    <!-- overview tab -->
+    <div id="overview" data-if="tab == 'overview'">
+        <div class="t cap" id="h-skills" style="left:370dp; top:216dp; width:690dp; letter-spacing:1.5dp;">{{ t.h_skills }}</div>
+        <div class="t muted t12 right" id="h-scale" style="left:1012dp; top:216dp; width:306dp;">{{ t.h_scale }}</div>
+        <div class="skill" data-for="skill : skills" data-style-left="skill.left" data-attr-data-tip="skill.tip" data-class-strong="skill.strong">
+            <svg class="skill-icon" data-attr-src="skill.icon"/>
+            <div class="t t14 skill-name">{{ skill.name }}</div>
+            <div class="skill-value">{{ skill.value }}</div>
+            <div class="t muted t14 skill-of">{{ skill.of }}</div>
+            <div class="bar"><div class="fill" data-style-width="skill.width"></div></div>
+        </div>
+
+        <div class="t cap" id="h-traits" style="left:370dp; top:417dp; width:948dp; letter-spacing:1.5dp;">{{ t.h_traits }}</div>
+        <div id="traits">
+            <div class="trait" data-for="trait : traits"><span>{{ trait }}</span></div>
+        </div>
+        <div class="t serif18" id="summary" data-if="has_summary" style="left:370dp; top:515dp; width:948dp;">{{ t.summary }}</div>
+
+        <div class="t cap" id="h-condition" style="left:370dp; top:572dp; width:948dp; letter-spacing:1.5dp;">{{ t.h_condition }}</div>
+        <div class="cond" data-for="cond : conditions" data-style-left="cond.left">
+            <div class="t muted t14 cond-label">{{ cond.label }}</div>
+            <svg class="cond-icon" data-attr-src="cond.icon"/>
+            <div class="cond-value">{{ cond.value }}</div>
+            <div class="t muted t13 cond-of">{{ cond.of }}</div>
+            <div class="t muted t13 right cond-word">{{ cond.word }}</div>
+            <div class="cond-track"><div class="cond-fill" data-style-width="cond.width"></div></div>
+        </div>
+
+        <div class="card" id="office" style="left:370dp; top:746dp; width:462dp; height:88dp;">
+            <div class="t serif19" style="left:16dp; top:13dp; width:430dp;">{{ t.office_title }}</div>
+            <div class="t muted t15" id="office-text" style="left:16dp; top:48dp; width:430dp;">{{ t.office }}</div>
+        </div>
+        <div class="card" id="claims" style="left:856dp; top:746dp; width:462dp; height:88dp;">
+            <div class="t serif19" style="left:16dp; top:13dp; width:430dp;">{{ t.claims_title }}</div>
+            <div class="t muted t15" id="claims-text" style="left:16dp; top:48dp; width:430dp;">{{ t.claims }}</div>
         </div>
     </div>
 
-    <div id="tabs">
-        <button class="tab" id="tab-overview" data-class-active="tab == 'overview'" data-event-click="set_tab('overview')">{{ t.tab_overview }}</button>
-        <button class="tab" id="tab-family" data-class-active="tab == 'family'" data-event-click="set_tab('family')">{{ t.tab_family }}</button>
-        <button class="tab" id="tab-relations" data-class-active="tab == 'relations'" data-event-click="set_tab('relations')">{{ t.tab_relations }}</button>
-    </div>
-
-    <div id="content">
-        <div data-if="tab == 'overview'">
-            <h2>{{ t.heading_skills }}</h2>
-            <div class="skill" data-for="skill : skills" data-attr-data-tip="skill.tip">
-                <span class="skill-name">{{ skill.name }}</span>
-                <div class="bar"><div class="fill" data-style-width="skill.width"></div></div>
-                <span class="skill-value">{{ skill.value }}</span>
-            </div>
-            <h2>{{ t.heading_traits }}</h2>
-            <div id="traits">
-                <span class="trait" data-for="t : traits">{{ t }}</span>
-            </div>
-            <h2>{{ t.heading_actions }}</h2>
-            <div id="commands">
-                <button class="btn" id="cmd-marry" data-event-click="command('marry')">{{ t.cmd_marry }}</button>
-                <button class="btn" id="cmd-appoint" data-event-click="command('appoint')">{{ t.cmd_appoint }}</button>
-                <button class="btn" id="cmd-educate" data-event-click="command('educate')">{{ t.cmd_educate }}</button>
-            </div>
+    <!-- family and connections tab -->
+    <div id="family" data-if="tab == 'family'">
+        <div class="t cap" id="h-family" style="left:370dp; top:216dp; width:500dp; letter-spacing:1.5dp;">{{ t.h_family }}</div>
+        <div class="t muted t12 right" id="h-opinion" style="left:870dp; top:216dp; width:448dp;">{{ t.h_opinion }}</div>
+        <div class="relative" data-for="rel : relatives" data-style-left="rel.left" data-style-top="rel.top" data-style-height="rel.height">
+            <div class="rel-portrait"><div class="rel-initials">{{ rel.initials }}</div></div>
+            <div class="t serif22 rel-name">{{ rel.name }}</div>
+            <div class="t muted t15 rel-kin">{{ rel.kin }}</div>
+            <div class="rel-badge" data-if="rel.badge != ''"><span>{{ rel.badge }}</span></div>
         </div>
 
-        <div data-if="tab == 'family'">
-            <h2>{{ t.heading_family }}</h2>
-            <div class="line" data-for="f : family">{{ f }}</div>
-        </div>
-
-        <div data-if="tab == 'relations'">
-            <h2 id="rel-total">{{ t.heading_relations }}</h2>
-            <div id="rel_list">
-                <div class="pad" data-style-height="pad_top"></div>
-                <div class="row" data-for="r : relation_rows">{{ r.text }}</div>
-                <div class="pad" data-style-height="pad_bottom"></div>
+        <div class="t cap" id="h-court" style="left:370dp; top:621dp; width:948dp; letter-spacing:1.5dp;">{{ t.h_court }}</div>
+        <div class="card" id="court" style="left:370dp; top:657dp; width:948dp; height:177dp;">
+            <div id="court-empty" data-if="!has_patrons">
+                <svg class="court-icon" data-attr-src="crown_icon"/>
+                <div class="t serif25" style="left:65dp; top:20dp; width:853dp;">{{ t.court_title }}</div>
+                <div class="t muted t17" style="left:24dp; top:83dp; width:900dp;">{{ t.court_text }}</div>
+                <div class="t muted t13" style="left:24dp; top:133dp; width:900dp;">{{ t.court_note }}</div>
+            </div>
+            <div data-if="has_patrons">
+                <div class="t t17 patron" data-for="p : patrons">{{ p }}</div>
             </div>
         </div>
     </div>
 
-    <div id="statusbar">{{ last_command }}</div>
+    <!-- position in the house and the actions -->
+    <div id="side-divider"></div>
+    <div id="side">
+        <div data-if="has_standing">
+            <div class="t cap" id="h-position" style="left:0dp; top:0dp; width:368dp; letter-spacing:1.3dp;">{{ t.h_position }}</div>
+            <div class="t serif27" id="standing" style="left:0dp; top:35dp; width:334dp;">{{ t.standing }}</div>
+            <div class="t muted t16" id="standing-note" style="left:0dp; top:81dp; width:368dp;">{{ t.standing_note }}</div>
+            <div class="t muted t14" style="left:0dp; top:132dp; width:270dp;">{{ t.loyalty_label }}</div>
+            <div class="t serif24 green right" id="loyalty" style="left:282dp; top:126dp; width:86dp;">{{ t.loyalty }}</div>
+            <div class="info" id="info-succession"><span>i</span></div>
+            <div class="hr" style="left:0dp; top:179dp; width:368dp;"></div>
+        </div>
+        <div class="t cap" id="h-actions" style="left:0dp; top:202dp; width:368dp; letter-spacing:1.5dp;">{{ t.h_actions }}</div>
+        <button class="btn btn-primary" id="btn-marry" data-if="!envoy_sent" style="left:0dp; top:238dp; width:368dp; height:52dp;" data-event-click="command('marry')"><span>{{ t.cmd_marry }}</span></button>
+        <div class="btn is-disabled" id="btn-envoy" data-if="envoy_sent" style="left:0dp; top:238dp; width:368dp; height:52dp;"><span>{{ t.cmd_marry }}</span></div>
+        <button class="btn" id="btn-tree" style="left:0dp; top:308dp; width:368dp; height:46dp;" data-event-click="command('tree')"><span>{{ t.cmd_tree }}</span></button>
+        <div class="hr" style="left:0dp; top:380dp; width:368dp;"></div>
+        <button class="btn" id="btn-educate" data-if="can_educate" style="left:0dp; top:400dp; width:368dp; height:43dp;" data-event-click="command('educate')"><span>{{ t.cmd_educate }}</span></button>
+        <div class="btn is-disabled" id="btn-educate-off" data-if="!can_educate" style="left:0dp; top:400dp; width:368dp; height:43dp;"><span>{{ t.cmd_educate }}</span></div>
+        <div class="t muted t13" id="educate-note" style="left:0dp; top:453dp; width:368dp;">{{ t.educate_note }}</div>
+        <button class="btn" id="btn-heir" data-if="can_heir" style="left:0dp; top:506dp; width:368dp; height:43dp;" data-event-click="command('heir')"><span>{{ t.cmd_heir }}</span></button>
+        <div class="btn is-disabled" id="btn-heir-off" data-if="!can_heir" style="left:0dp; top:506dp; width:368dp; height:43dp;"><span>{{ t.cmd_heir }}</span></div>
+        <div class="t muted t13" id="succession-note" style="left:0dp; top:559dp; width:368dp; white-space:pre-line;">{{ t.succession_note }}</div>
+    </div>
 </div>
 </body>
 </rml>

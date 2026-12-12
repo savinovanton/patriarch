@@ -1,5 +1,6 @@
 // Nested tooltips over RmlUi (E3-T08) on an offscreen WARP target. Uses the game fonts from assets/fonts.
 
+#include "pat/engine/dpi.hpp"
 #include "pat/engine/renderer.hpp"
 #include "pat/engine/ui.hpp"
 #include "pat/ui/character_window.hpp"
@@ -40,12 +41,12 @@ struct Fixture {
     CharacterSnapshot snapshot;
     std::size_t skill_with_depth = 0;
 
-    explicit Fixture(const char* name, int w = 1280, int h = 720, float scale = 1.0f) : width(w), height(h) {
+    explicit Fixture(const char* name, int w = 1280, int h = 720, float scale = 0.0f) : width(w), height(h) {
         dir = std::filesystem::temp_directory_path() / name;
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
         const std::filesystem::path source(PATRIARCH_SPIKE_UI_DIR);
-        for (const char* f : {"character.rml", "character.rcss", "tooltip.rcss"}) {
+        for (const char* f : {"character.rml", "character.rcss", "components.rcss", "tooltip.rcss"}) {
             std::filesystem::copy_file(source / f, dir / f);
         }
 
@@ -72,14 +73,18 @@ struct Fixture {
 
         UiDesc ud;
         ud.size = {w, h};
-        ud.ui_scale = scale;
+        ud.ui_scale = scale > 0.0f ? scale : design_ui_scale({w, h});
         ud.font_files = pat::test::game_font_files();
         auto ui_created = UiContext::create(*renderer, nullptr, ud);
         REQUIRE(ui_created.has_value());
         ui = std::move(ui_created).value();
         pat::test::install_game_theme(*ui);
 
-        auto cw = CharacterWindow::create(*ui, dir / "character.rml", pat::test::ui_localizer());
+        auto cw = CharacterWindow::create(*ui,
+                                          dir / "character.rml",
+                                          std::filesystem::path(PATRIARCH_ASSETS_DIR) / "ui" / "patriarch" /
+                                              "icons",
+                                          pat::test::ui_localizer());
         REQUIRE(cw.has_value());
         window = std::move(cw).value();
         window->set_snapshot(snapshot);
@@ -349,7 +354,7 @@ TEST_CASE("TooltipManager: tooltips stay on screen near the edges and on a small
         return;
     }
     // A small viewport forces the tooltip to flip and be clamped; the character window is right-aligned.
-    Fixture fx("patriarch_tip_edges", 640, 400);
+    Fixture fx("patriarch_tip_edges", 960, 540);
     Rml::ElementDocument* doc = fx.window->document();
     for (std::size_t i = 0; i < kSkillCount; ++i) {
         fx.hover_class(doc, "skill", i);
@@ -358,8 +363,8 @@ TEST_CASE("TooltipManager: tooltips stay on screen near the edges and on a small
         const RectF rect = fx.tooltips->level_rect(0);
         CHECK(rect.x >= 0.0f);
         CHECK(rect.y >= 0.0f);
-        CHECK(rect.right() <= 640.0f);
-        CHECK(rect.bottom() <= 400.0f);
+        CHECK(rect.right() <= 960.0f);
+        CHECK(rect.bottom() <= 540.0f);
         CHECK_FALSE(rect.contains(fx.cursor_x, fx.cursor_y));
         fx.move_cursor(2.0f, 2.0f);
         fx.run(0.6f);
@@ -396,13 +401,13 @@ TEST_CASE("TooltipManager: scaled UI keeps tooltips usable (200%)") {
     if (!have_font()) {
         return;
     }
-    Fixture fx("patriarch_tip_scale", 1600, 900, 2.0f);
+    Fixture fx("patriarch_tip_scale", 1920, 1080, 2.0f);
     fx.hover_class(fx.window->document(), "skill", 0);
     fx.run(0.6f);
     REQUIRE(fx.tooltips->open_levels() == 1);
     const RectF rect = fx.tooltips->level_rect(0);
-    CHECK(rect.right() <= 1600.0f);
-    CHECK(rect.bottom() <= 900.0f);
+    CHECK(rect.right() <= 1920.0f);
+    CHECK(rect.bottom() <= 1080.0f);
     CHECK_FALSE(rect.contains(fx.cursor_x, fx.cursor_y));
     // 366dp wide (the board width, border included) at 200% is 732 px.
     CHECK(rect.w == doctest::Approx(2 * 366.0f).epsilon(0.02));

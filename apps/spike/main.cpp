@@ -1317,7 +1317,8 @@ int main(int argc, char** argv) {
                 PAT_LOG_WARN("spike", "UI demo document not found in '{}'", PATRIARCH_SPIKE_UI_DIR);
             }
 
-            auto window_result = pat::ui::CharacterWindow::create(*ui, ui_dir / "character.rml", ui_loc);
+            auto window_result = pat::ui::CharacterWindow::create(
+                *ui, ui_dir / "character.rml", std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR), ui_loc);
             if (window_result) {
                 character = std::move(window_result).value();
                 character->set_snapshot(pat::ui::make_test_character(ui_loc, 7));  // replaced by a real character below
@@ -2508,18 +2509,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 renderer->push_marker("ui");
                 const std::int64_t ui_t0 = now_ns();
                 if (character && opt.bench) {
-                    // Benchmark: show the 1000-row relations list and scroll it up and down.
-                    character->set_tab("relations");
-                    if (Rml::ElementDocument* d = character->document()) {
-                        if (Rml::Element* list = d->GetElementById("rel_list")) {
-                            const float u2 = static_cast<float>(bench_frame % 300) / 300.0f;
-                            const float tri = u2 < 0.5f ? u2 * 2.0f : 2.0f - u2 * 2.0f;
-                            list->SetScrollTop(tri * (list->GetScrollHeight() - list->GetClientHeight()));
-                        }
-                    }
-                }
-                if (character) {
-                    character->update();
+                    // Benchmark: the family tab of the character window (cards and badges) under the other layers.
+                    character->set_tab("family");
                 }
                 if (tooltips) {
                     tooltips->update(frame_dt);

@@ -127,8 +127,10 @@ TEST_CASE("character snapshots describe real characters of a world") {
         CHECK(s.age >= 0);
         CHECK(test::ui_localizer().resolves(s.health));  // keys of the string table, not text
         CHECK(test::ui_localizer().resolves(s.role));
-        CHECK_FALSE(s.family.empty());  // at least "род: ..."
-        CHECK(s.family.back().find("[[") == std::string::npos);
+        CHECK(s.dynasty_name.find("[[") == std::string::npos);
+        for (const ui::RelativeCard& card : s.family) {
+            CHECK(card.kinship.find("[[") == std::string::npos);
+        }
         CHECK(s.relations.front().find("[[") == std::string::npos);
         CHECK(s.relations.size() <= 400);
         CHECK(s.relations.size() >= 5);  // kin and acquaintances

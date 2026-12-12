@@ -6,8 +6,9 @@
 #include <RmlUi/Core.h>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
-#include <cmath>
+#include <cstdio>
 
 namespace pat::ui {
 
@@ -16,38 +17,85 @@ namespace {
 using loc::Arg;
 
 constexpr const char* kModelName = "character";
-constexpr int kBufferRows = 4;  // extra rows above and below the visible ones
+constexpr std::size_t kMaxRelatives = 4;  // the board holds two rows of two cards
 
-struct SkillRow {
+// Icons of the skill cards (board 10): the file name suffix picks the colour.
+constexpr std::array<const char*, kSkillCount> kSkillIcons = {"coin", "globe", "sword", "quill", "scroll"};
+
+struct SkillCard {
     Rml::String name;
     int value = 0;
-    int max = kSkillMax;
-    Rml::String width;  // CSS width of the bar fill, e.g. "65%"
-    Rml::String tip;    // tooltip key of this row, e.g. "skill:0"
+    Rml::String of;       // "/ 20"
+    Rml::String width;    // CSS width of the bar fill, e.g. "65%"
+    Rml::String tip;      // tooltip key, e.g. "skill:0"
+    Rml::String icon;     // path of the icon file
+    Rml::String left;     // CSS left of the card in design pixels
+    bool strong = false;  // the best skill is drawn green
+};
+
+struct ConditionCard {
+    Rml::String label;
+    Rml::String value;  // "78", or a dash when the world cannot say
+    Rml::String of;     // "/ 100", empty for the dash
+    Rml::String word;   // "Хорошее"
+    Rml::String width;
+    Rml::String icon;
+    Rml::String left;
+};
+
+struct RelativeView {
+    Rml::String name;
+    Rml::String kin;
+    Rml::String badge;  // "+46 · Благосклонен", empty: none
+    Rml::String initials;
+    Rml::String left;
+    Rml::String top;
+    Rml::String height;
 };
 
 /// Captions of the window (one struct so the document reads them as `t.name`).
 struct CharacterTexts {
+    Rml::String eyebrow;
+    Rml::String subtitle;
+    Rml::String to_tree;
     Rml::String tab_overview;
     Rml::String tab_family;
-    Rml::String tab_relations;
-    Rml::String heading_skills;
-    Rml::String heading_traits;
-    Rml::String heading_actions;
-    Rml::String heading_family;
-    Rml::String heading_relations;
+    Rml::String h_skills;
+    Rml::String h_scale;
+    Rml::String h_traits;
+    Rml::String h_condition;
+    Rml::String h_position;
+    Rml::String h_actions;
+    Rml::String h_family;
+    Rml::String h_opinion;
+    Rml::String h_court;
+    Rml::String role_title;
+    Rml::String badge;
+    Rml::String marital_label;
+    Rml::String marital;
+    Rml::String lineage;
+    Rml::String standing;
+    Rml::String standing_note;
+    Rml::String loyalty_label;
+    Rml::String loyalty;
+    Rml::String summary;
+    Rml::String office_title;
+    Rml::String office;
+    Rml::String claims_title;
+    Rml::String claims;
     Rml::String cmd_marry;
-    Rml::String cmd_appoint;
+    Rml::String cmd_tree;
     Rml::String cmd_educate;
-};
-
-struct RelationRow {
-    int index = 0;
-    Rml::String text;
+    Rml::String cmd_heir;
+    Rml::String educate_note;
+    Rml::String succession_note;
+    Rml::String court_title;
+    Rml::String court_text;
+    Rml::String court_note;
 };
 
 /// UTF-8 aware first letter of a string (the portrait placeholder shows initials).
-std::string first_letter(const std::string& s) {
+std::string first_letter(std::string_view s) {
     if (s.empty()) {
         return {};
     }
@@ -60,13 +108,26 @@ std::string first_letter(const std::string& s) {
     } else if (lead >= 0xC0) {
         n = 2;
     }
-    return s.substr(0, std::min(n, s.size()));
+    return std::string(s.substr(0, std::min(n, s.size())));
 }
 
-std::string dp_string(float dp) {
+/// "Анна Голицына" -> "АГ": the first letters of the first two words.
+std::string monogram(const std::string& name) {
+    const std::size_t space = name.find(' ');
+    if (space == std::string::npos) {
+        return upper_text(first_letter(name));
+    }
+    return upper_text(first_letter(name) + first_letter(std::string_view(name).substr(space + 1)));
+}
+
+std::string dp(double v) {
     char buf[32];
-    std::snprintf(buf, sizeof(buf), "%.0fdp", static_cast<double>(dp));
+    std::snprintf(buf, sizeof(buf), "%.0fdp", v);
     return buf;
+}
+
+std::string percent(int value, int max) {
+    return std::to_string(std::clamp(value, 0, max) * 100 / max) + "%";
 }
 
 }  // namespace
@@ -76,6 +137,7 @@ struct CharacterWindow::Impl {
     const loc::Localizer* loc = nullptr;
     Rml::DataModelHandle handle;
     std::string source_url;  // identifies the document even after a hot reload replaced it
+    std::string icons_rel;
     CharacterSnapshot snapshot;
     std::function<void(const std::string&)> on_command;
 
@@ -83,18 +145,22 @@ struct CharacterWindow::Impl {
     CharacterTexts t;
     Rml::String full_name;
     Rml::String initials;
-    Rml::String subtitle;  // "стольник · 42 года · здоровье: крепкое"
-    std::vector<SkillRow> skills;
-    std::vector<Rml::String> traits;
-    std::vector<Rml::String> family;
     Rml::String tab = "overview";
-    Rml::String last_command;
-    std::string last_command_id;  // kept so the status line can be written again in another language
-    int relation_total = 0;
-    std::vector<RelationRow> relation_rows;  // only the rows around the scroll position
-    Rml::String pad_top = "0dp";
-    Rml::String pad_bottom = "0dp";
-    std::size_t first_row = 0;
+    Rml::String crown_icon;
+    std::vector<SkillCard> skills;
+    std::vector<ConditionCard> conditions;
+    std::vector<Rml::String> traits;
+    std::vector<RelativeView> relatives;
+    std::vector<Rml::String> patrons;
+    bool has_badge = false;
+    bool has_standing = false;
+    bool has_summary = false;
+    bool has_lineage = false;
+    bool has_marital = false;
+    bool can_educate = false;
+    bool can_heir = false;
+    bool envoy_sent = false;
+    bool has_patrons = false;
 
     [[nodiscard]] Rml::ElementDocument* find_document() const {
         Rml::Context* ctx = ui->context();
@@ -110,80 +176,157 @@ struct CharacterWindow::Impl {
     [[nodiscard]] std::string text(std::string_view key, std::initializer_list<Arg> args = {}) const {
         return loc->format(key, args);
     }
-
-    void refresh_chrome() {
-        t.tab_overview = text("ui.character.tab.overview");
-        t.tab_family = text("ui.character.tab.family");
-        t.tab_relations = text("ui.character.tab.relations");
-        t.heading_skills = text("ui.character.heading.skills");
-        t.heading_traits = text("ui.character.heading.traits");
-        t.heading_actions = text("ui.character.heading.actions");
-        t.heading_family = text("ui.character.heading.family");
-        t.heading_relations =
-            text("ui.character.heading.relations", {Arg("total", snapshot.relations.size())});
-        t.cmd_marry = text("ui.character.cmd.marry");
-        t.cmd_appoint = text("ui.character.cmd.appoint");
-        t.cmd_educate = text("ui.character.cmd.educate");
-        last_command = last_command_id.empty() ? std::string{}
-                                               : text("ui.character.cmd.stub", {Arg("id", last_command_id)});
-        handle.DirtyVariable("t");
-        handle.DirtyVariable("last_command");
+    [[nodiscard]] std::string key_text(const std::string& key) const {
+        return key.empty() ? std::string{} : text(key);
     }
 
     void refresh_snapshot_variables() {
-        full_name = snapshot.full_name();
-        initials = first_letter(snapshot.given_name) + first_letter(snapshot.surname);
-        subtitle = text("ui.character.subtitle",
-                        {Arg("role", text(snapshot.role)),
-                         Arg("age", text("ui.age.years", {Arg("n", snapshot.age)})),
-                         Arg("health", text(snapshot.health))});
-        refresh_chrome();
+        const CharacterSnapshot& s = snapshot;
+        full_name = s.full_name();
+        initials = first_letter(s.given_name) + first_letter(s.surname);
+
+        t.eyebrow = text(s.heir ? "ui.character.eyebrow.heir" : "ui.character.eyebrow.member");
+        t.subtitle = text("ui.character.subtitle",
+                          {Arg("role", text(s.role)),
+                           Arg("age", text("ui.age.years", {Arg("n", s.age)})),
+                           Arg("dynasty", s.dynasty_name),
+                           Arg("faith", key_text(s.faith))});
+        t.to_tree = text("ui.character.to_tree");
+        t.tab_overview = text("ui.character.tab.overview");
+        t.tab_family = text("ui.character.tab.family");
+        t.h_skills = text("ui.character.heading.skills");
+        t.h_scale = text("ui.character.heading.skills_scale", {Arg("max", kSkillMax)});
+        t.h_traits = text("ui.character.heading.traits");
+        t.h_condition = text("ui.character.heading.condition");
+        t.h_position = text("ui.character.heading.position");
+        t.h_actions =
+            text(s.envoy_sent ? "ui.character.heading.negotiating" : "ui.character.heading.actions");
+        t.h_family = text("ui.character.heading.family");
+        t.h_opinion = text(s.female ? "ui.character.heading.opinion_f" : "ui.character.heading.opinion_m");
+        t.h_court = text("ui.character.heading.court");
+        t.role_title = key_text(s.role_title);
+        t.badge = key_text(s.badge);
+        t.marital_label = text("ui.character.marital.label");
+        t.marital = key_text(s.marital);
+        t.lineage = key_text(s.lineage);
+        t.standing = key_text(s.standing);
+        t.standing_note = key_text(s.standing_note);
+        t.loyalty_label = text("ui.character.loyalty");
+        t.loyalty = format_delta(*loc, s.loyalty);
+        t.summary = s.summary;
+        t.office_title = text("ui.character.office.title");
+        t.office = s.office.empty() ? text("ui.character.office.none") : s.office;
+        t.claims_title = text("ui.character.claims.title");
+        t.claims = s.claims.empty() ? text("ui.character.claims.none") : s.claims;
+        t.cmd_marry = text(s.envoy_sent ? "ui.character.cmd.envoy_sent" : "ui.character.cmd.marry");
+        t.cmd_tree = text("ui.character.cmd.tree");
+        t.cmd_educate = text("ui.character.cmd.educate");
+        t.cmd_heir = text("ui.character.cmd.heir");
+        t.educate_note = s.education_done ? text("ui.character.cmd.educate_done") : std::string{};
+        t.succession_note = key_text(s.succession_note);
+        t.court_title = text("ui.character.court.empty.title");
+        t.court_text = text("ui.character.court.empty.text");
+        t.court_note = text("ui.character.court.empty.note");
+        has_badge = !s.badge.empty();
+        has_standing = !s.standing.empty();
+        has_summary = !s.summary.empty();
+        has_lineage = !s.lineage.empty();
+        has_marital = !s.marital.empty();
+        can_educate = !s.education_done;
+        can_heir = s.can_designate_heir;
+        envoy_sent = s.envoy_sent;
+        has_patrons = !s.patrons.empty();
+
+        std::size_t best = 0;
+        for (std::size_t i = 1; i < kSkillCount; ++i) {
+            best = s.skills[i] > s.skills[best] ? i : best;
+        }
         skills.clear();
         for (std::size_t i = 0; i < kSkillCount; ++i) {
-            SkillRow row;
-            row.name = text(kSkillKeys[i]);
-            row.value = snapshot.skills[i];
-            row.width = std::to_string(snapshot.skills[i] * 100 / kSkillMax) + "%";
-            row.tip = "skill:" + std::to_string(i);
-            skills.push_back(std::move(row));
+            SkillCard card;
+            card.name = text(kSkillKeys[i]);
+            card.value = s.skills[i];
+            card.of = text("ui.character.of", {Arg("max", kSkillMax)});
+            card.width = percent(s.skills[i], kSkillMax);
+            card.tip = "skill:" + std::to_string(i);
+            card.strong = i == best;
+            card.icon = icons_rel + "/" + kSkillIcons[i] + (card.strong ? "@green.svg" : "@muted.svg");
+            card.left = dp(370.0 + 192.0 * static_cast<double>(i));
+            skills.push_back(std::move(card));
         }
-        traits.assign(snapshot.traits.begin(), snapshot.traits.end());
-        family.assign(snapshot.family.begin(), snapshot.family.end());
-        relation_total = static_cast<int>(snapshot.relations.size());
-        rebuild_rows(first_row, count_wanted(), /*force=*/true);
-        for (const char* name :
-             {"full_name", "initials", "subtitle", "skills", "traits", "family", "relation_total"}) {
+
+        conditions.clear();
+        const auto condition = [&](const char* label,
+                                   int value,
+                                   const std::string& word,
+                                   const char* icon,
+                                   double left,
+                                   bool known) {
+            ConditionCard c;
+            c.label = text(label);
+            c.value = known ? std::to_string(value) : text("ui.character.condition.unknown");
+            c.of = known ? text("ui.character.of", {Arg("max", 100)}) : std::string{};
+            c.word = word;
+            c.width = known ? percent(value, 100) : std::string("0%");
+            c.icon = icons_rel + "/" + icon + "@green.svg";
+            c.left = dp(left);
+            conditions.push_back(std::move(c));
+        };
+        condition("ui.character.condition.health", s.health_value, text(s.health), "people", 370.0, true);
+        condition("ui.character.condition.stress",
+                  s.stress,
+                  key_text(s.stress_label),
+                  "quill",
+                  690.0,
+                  !s.stress_label.empty());
+        condition("ui.character.condition.piety",
+                  s.piety,
+                  key_text(s.piety_label),
+                  "church",
+                  1010.0,
+                  !s.piety_label.empty());
+
+        traits.assign(s.traits.begin(), s.traits.end());
+        patrons.assign(s.patrons.begin(), s.patrons.end());
+
+        relatives.clear();
+        for (std::size_t i = 0; i < std::min(s.family.size(), kMaxRelatives); ++i) {
+            const RelativeCard& r = s.family[i];
+            RelativeView v;
+            v.name = r.name;
+            v.kin = r.kinship;
+            if (!r.opinion_key.empty()) {
+                v.badge =
+                    text("ui.character.opinion.badge",
+                         {Arg("value", format_delta(*loc, r.opinion)), Arg("word", text(r.opinion_key))});
+            }
+            v.initials = monogram(r.name);
+            const std::size_t row = i / 2;
+            v.left = dp(i % 2 == 0 ? 370.0 : 856.0);
+            v.top = dp(row == 0 ? 256.0 : 438.0);  // board 11: 392 and 574 on a sheet that starts at 136
+            v.height = dp(row == 0 ? 160.0 : 146.0);
+            relatives.push_back(std::move(v));
+        }
+
+        for (const char* name : {"t",
+                                 "full_name",
+                                 "initials",
+                                 "skills",
+                                 "conditions",
+                                 "traits",
+                                 "relatives",
+                                 "patrons",
+                                 "has_badge",
+                                 "has_standing",
+                                 "has_summary",
+                                 "has_lineage",
+                                 "has_marital",
+                                 "can_educate",
+                                 "can_heir",
+                                 "envoy_sent",
+                                 "has_patrons"}) {
             handle.DirtyVariable(name);
         }
-    }
-
-    [[nodiscard]] std::size_t count_wanted() const {
-        Rml::ElementDocument* doc = find_document();
-        Rml::Element* list = doc != nullptr ? doc->GetElementById("rel_list") : nullptr;
-        const float dp = ui->context()->GetDensityIndependentPixelRatio();
-        const float view = list != nullptr ? list->GetClientHeight() : 0.0f;
-        const auto visible = static_cast<int>(std::ceil(view / (kRowHeightDp * dp)));
-        return static_cast<std::size_t>(std::max(visible, 1) + 2 * kBufferRows);
-    }
-
-    void rebuild_rows(std::size_t first, std::size_t count, bool force) {
-        const std::size_t total = snapshot.relations.size();
-        first = std::min(first, total == 0 ? 0 : total - 1);
-        count = std::min(count, total - first);
-        if (!force && first == first_row && count == relation_rows.size()) {
-            return;
-        }
-        first_row = first;
-        relation_rows.clear();
-        relation_rows.reserve(count);
-        for (std::size_t i = 0; i < count; ++i) {
-            relation_rows.push_back({static_cast<int>(first + i), snapshot.relations[first + i]});
-        }
-        pad_top = dp_string(static_cast<float>(first) * kRowHeightDp);
-        pad_bottom = dp_string(static_cast<float>(total - first - count) * kRowHeightDp);
-        handle.DirtyVariable("relation_rows");
-        handle.DirtyVariable("pad_top");
-        handle.DirtyVariable("pad_bottom");
     }
 };
 
@@ -202,58 +345,118 @@ CharacterWindow::~CharacterWindow() {
 
 core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::UiContext& ui,
                                                                        const std::filesystem::path& document,
+                                                                       const std::filesystem::path& icons,
                                                                        const loc::Localizer& loc) {
     using R = core::Result<std::unique_ptr<CharacterWindow>>;
     auto impl = std::make_unique<Impl>();
     impl->ui = &ui;
     impl->loc = &loc;
+    {
+        std::error_code ec;
+        const std::filesystem::path rel = std::filesystem::relative(
+            std::filesystem::absolute(icons), std::filesystem::absolute(document).parent_path(), ec);
+        impl->icons_rel = ec ? icons.generic_string() : rel.generic_string();
+        impl->crown_icon = impl->icons_rel + "/crown@muted.svg";
+    }
 
     Rml::DataModelConstructor ctor = ui.context()->CreateDataModel(kModelName);
     if (!ctor) {
         return R::err(core::Error{90, "cannot create the character data model"});
     }
     if (auto texts = ctor.RegisterStruct<CharacterTexts>()) {
-        texts.RegisterMember("tab_overview", &CharacterTexts::tab_overview);
-        texts.RegisterMember("tab_family", &CharacterTexts::tab_family);
-        texts.RegisterMember("tab_relations", &CharacterTexts::tab_relations);
-        texts.RegisterMember("heading_skills", &CharacterTexts::heading_skills);
-        texts.RegisterMember("heading_traits", &CharacterTexts::heading_traits);
-        texts.RegisterMember("heading_actions", &CharacterTexts::heading_actions);
-        texts.RegisterMember("heading_family", &CharacterTexts::heading_family);
-        texts.RegisterMember("heading_relations", &CharacterTexts::heading_relations);
-        texts.RegisterMember("cmd_marry", &CharacterTexts::cmd_marry);
-        texts.RegisterMember("cmd_appoint", &CharacterTexts::cmd_appoint);
-        texts.RegisterMember("cmd_educate", &CharacterTexts::cmd_educate);
+#define PAT_CHAR_TEXT(name) texts.RegisterMember(#name, &CharacterTexts::name)
+        PAT_CHAR_TEXT(eyebrow);
+        PAT_CHAR_TEXT(subtitle);
+        PAT_CHAR_TEXT(to_tree);
+        PAT_CHAR_TEXT(tab_overview);
+        PAT_CHAR_TEXT(tab_family);
+        PAT_CHAR_TEXT(h_skills);
+        PAT_CHAR_TEXT(h_scale);
+        PAT_CHAR_TEXT(h_traits);
+        PAT_CHAR_TEXT(h_condition);
+        PAT_CHAR_TEXT(h_position);
+        PAT_CHAR_TEXT(h_actions);
+        PAT_CHAR_TEXT(h_family);
+        PAT_CHAR_TEXT(h_opinion);
+        PAT_CHAR_TEXT(h_court);
+        PAT_CHAR_TEXT(role_title);
+        PAT_CHAR_TEXT(badge);
+        PAT_CHAR_TEXT(marital_label);
+        PAT_CHAR_TEXT(marital);
+        PAT_CHAR_TEXT(lineage);
+        PAT_CHAR_TEXT(standing);
+        PAT_CHAR_TEXT(standing_note);
+        PAT_CHAR_TEXT(loyalty_label);
+        PAT_CHAR_TEXT(loyalty);
+        PAT_CHAR_TEXT(summary);
+        PAT_CHAR_TEXT(office_title);
+        PAT_CHAR_TEXT(office);
+        PAT_CHAR_TEXT(claims_title);
+        PAT_CHAR_TEXT(claims);
+        PAT_CHAR_TEXT(cmd_marry);
+        PAT_CHAR_TEXT(cmd_tree);
+        PAT_CHAR_TEXT(cmd_educate);
+        PAT_CHAR_TEXT(cmd_heir);
+        PAT_CHAR_TEXT(educate_note);
+        PAT_CHAR_TEXT(succession_note);
+        PAT_CHAR_TEXT(court_title);
+        PAT_CHAR_TEXT(court_text);
+        PAT_CHAR_TEXT(court_note);
+#undef PAT_CHAR_TEXT
     }
-    if (auto skill = ctor.RegisterStruct<SkillRow>()) {
-        skill.RegisterMember("name", &SkillRow::name);
-        skill.RegisterMember("value", &SkillRow::value);
-        skill.RegisterMember("max", &SkillRow::max);
-        skill.RegisterMember("width", &SkillRow::width);
-        skill.RegisterMember("tip", &SkillRow::tip);
+    if (auto skill = ctor.RegisterStruct<SkillCard>()) {
+        skill.RegisterMember("name", &SkillCard::name);
+        skill.RegisterMember("value", &SkillCard::value);
+        skill.RegisterMember("of", &SkillCard::of);
+        skill.RegisterMember("width", &SkillCard::width);
+        skill.RegisterMember("tip", &SkillCard::tip);
+        skill.RegisterMember("icon", &SkillCard::icon);
+        skill.RegisterMember("left", &SkillCard::left);
+        skill.RegisterMember("strong", &SkillCard::strong);
     }
-    ctor.RegisterArray<std::vector<SkillRow>>();
-    if (auto relation = ctor.RegisterStruct<RelationRow>()) {
-        relation.RegisterMember("index", &RelationRow::index);
-        relation.RegisterMember("text", &RelationRow::text);
+    ctor.RegisterArray<std::vector<SkillCard>>();
+    if (auto cond = ctor.RegisterStruct<ConditionCard>()) {
+        cond.RegisterMember("label", &ConditionCard::label);
+        cond.RegisterMember("value", &ConditionCard::value);
+        cond.RegisterMember("of", &ConditionCard::of);
+        cond.RegisterMember("word", &ConditionCard::word);
+        cond.RegisterMember("width", &ConditionCard::width);
+        cond.RegisterMember("icon", &ConditionCard::icon);
+        cond.RegisterMember("left", &ConditionCard::left);
     }
-    ctor.RegisterArray<std::vector<RelationRow>>();
+    ctor.RegisterArray<std::vector<ConditionCard>>();
+    if (auto rel = ctor.RegisterStruct<RelativeView>()) {
+        rel.RegisterMember("name", &RelativeView::name);
+        rel.RegisterMember("kin", &RelativeView::kin);
+        rel.RegisterMember("badge", &RelativeView::badge);
+        rel.RegisterMember("initials", &RelativeView::initials);
+        rel.RegisterMember("left", &RelativeView::left);
+        rel.RegisterMember("top", &RelativeView::top);
+        rel.RegisterMember("height", &RelativeView::height);
+    }
+    ctor.RegisterArray<std::vector<RelativeView>>();
     ctor.RegisterArray<std::vector<Rml::String>>();
 
     Impl* m = impl.get();
     ctor.Bind("t", &m->t);
     ctor.Bind("full_name", &m->full_name);
     ctor.Bind("initials", &m->initials);
-    ctor.Bind("subtitle", &m->subtitle);
-    ctor.Bind("skills", &m->skills);
-    ctor.Bind("traits", &m->traits);
-    ctor.Bind("family", &m->family);
     ctor.Bind("tab", &m->tab);
-    ctor.Bind("last_command", &m->last_command);
-    ctor.Bind("relation_total", &m->relation_total);
-    ctor.Bind("relation_rows", &m->relation_rows);
-    ctor.Bind("pad_top", &m->pad_top);
-    ctor.Bind("pad_bottom", &m->pad_bottom);
+    ctor.Bind("crown_icon", &m->crown_icon);
+    ctor.Bind("skills", &m->skills);
+    ctor.Bind("conditions", &m->conditions);
+    ctor.Bind("traits", &m->traits);
+    ctor.Bind("relatives", &m->relatives);
+    ctor.Bind("patrons", &m->patrons);
+    ctor.Bind("has_badge", &m->has_badge);
+    ctor.Bind("has_standing", &m->has_standing);
+    ctor.Bind("has_summary", &m->has_summary);
+    ctor.Bind("has_lineage", &m->has_lineage);
+    ctor.Bind("has_marital", &m->has_marital);
+    ctor.Bind("can_educate", &m->can_educate);
+    ctor.Bind("can_heir", &m->can_heir);
+    ctor.Bind("envoy_sent", &m->envoy_sent);
+    ctor.Bind("has_patrons", &m->has_patrons);
     m->handle = ctor.GetModelHandle();
 
     ctor.BindEventCallback("set_tab", [m](Rml::DataModelHandle h, Rml::Event&, const Rml::VariantList& args) {
@@ -262,16 +465,9 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
             h.DirtyVariable("tab");
         }
     });
-    ctor.BindEventCallback("command", [m](Rml::DataModelHandle h, Rml::Event&, const Rml::VariantList& args) {
-        if (args.empty()) {
-            return;
-        }
-        const Rml::String id = args[0].Get<Rml::String>();
-        m->last_command_id = id;
-        m->last_command = m->text("ui.character.cmd.stub", {Arg("id", id)});
-        h.DirtyVariable("last_command");
-        if (m->on_command) {
-            m->on_command(id);
+    ctor.BindEventCallback("command", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty() && m->on_command) {
+            m->on_command(args[0].Get<Rml::String>());
         }
     });
 
@@ -324,31 +520,6 @@ std::string_view CharacterWindow::tab() const {
 
 void CharacterWindow::set_command_handler(std::function<void(const std::string&)> handler) {
     impl_->on_command = std::move(handler);
-}
-
-void CharacterWindow::update() {
-    Impl& m = *impl_;
-    Rml::ElementDocument* doc = m.find_document();
-    if (doc == nullptr || m.tab != "relations") {
-        return;
-    }
-    Rml::Element* list = doc->GetElementById("rel_list");
-    if (list == nullptr) {
-        return;
-    }
-    const float dp = m.ui->context()->GetDensityIndependentPixelRatio();
-    const float row_px = kRowHeightDp * dp;
-    const auto top_row = static_cast<std::size_t>(std::max(0.0f, std::floor(list->GetScrollTop() / row_px)));
-    const std::size_t first = top_row > static_cast<std::size_t>(kBufferRows) ? top_row - kBufferRows : 0;
-    m.rebuild_rows(first, m.count_wanted(), /*force=*/false);
-}
-
-std::size_t CharacterWindow::rows_in_document() const {
-    return impl_->relation_rows.size();
-}
-
-std::size_t CharacterWindow::first_row_in_document() const {
-    return impl_->first_row;
 }
 
 Rml::ElementDocument* CharacterWindow::document() const {
