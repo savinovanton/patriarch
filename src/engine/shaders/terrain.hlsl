@@ -23,7 +23,7 @@ cbuffer FrameConstants : register(b0) {
     float4 haze_color;    // rgb = colour of the haze and the horizon
     float4 style_info;    // x = winter palette (0..1), y = colour grading strength, z = vignette, w = painted borders (0/1)
     float4 view_info;     // x, y = target size in pixels, z, w = their reciprocals
-    float4 season_info;   // x = autumn tint (0..1)
+    float4 season_info;   // x = autumn tint (0..1), y = capture depth of field strength (0..1)
     float4 paint_info;    // x = painterly strength (0..1), y, z = wind direction (unit, x east, y south), w = focus distance
     float4 farm_info;     // x = farmland strips strength (0..1)
     float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801), y = rivers and ice (E5-A10)
@@ -814,15 +814,14 @@ float4 ps_main(VsOut input) : SV_Target {
     const float2 dtex_dy = ddy(texf);
     const float footprint = max(length(dtex_dx), length(dtex_dy));  // texels per pixel
 
-    // Painterly softening (E5-A6): far behind the point the camera looks at (paint_info.w) the picture softens
-    // like a shallow depth of field - nothing in front of 1.15x the focus distance, full at 2.75x - and where a
-    // texel is smaller than a pixel the material is averaged over the pixel's footprint instead of being point
-    // sampled, so small details do not shimmer. Both only widen one rotated-grid set of four taps (the same
-    // number of material loads as the bilinear blend), so no extra pass is needed; behind the focus the relief
-    // shading and the colours are also softened below. (Averaging the normals as well cost +0.3 ms for little.)
+    // Capture depth of field reuses the E5-A6 softening behind the focus: it starts at 1.15x the focus
+    // distance and reaches full strength at 2.75x. Painterly filtering limits material shimmer when the
+    // pixel footprint spans multiple texels. Both widen the same rotated-grid material taps.
     const float paint = paint_info.x;
-    const float coc =
-        paint > 0.0 ? paint * saturate((distance(eye_zoom.xyz, input.world) / paint_info.w - 1.15) / 1.6) : 0.0;
+    float coc = 0.0;
+    [branch] if (season_info.y > 0.0) {
+        coc = season_info.y * saturate((distance(eye_zoom.xyz, input.world) / paint_info.w - 1.15) / 1.6);
+    }
     const float spread = paint * 0.5 * saturate(footprint - 1.0) + 1.25 * coc;  // radius of the taps in pixels
     const float blur = saturate((footprint - 0.75) * 4.0) * saturate(spread * 8.0);
 

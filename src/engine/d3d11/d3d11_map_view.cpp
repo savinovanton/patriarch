@@ -54,7 +54,7 @@ struct FrameCB {
     float haze_color[4];   // rgb = colour of the haze
     float style_info[4];   // x = winter palette, y = grading strength, z = vignette, w = painted borders
     float view_info[4];    // x, y = target size in pixels, z, w = their reciprocals
-    float season_info[4];  // x = autumn tint
+    float season_info[4];  // x = autumn tint, y = capture depth of field strength
     float paint_info[4];   // x = painterly strength, y, z = wind direction (unit, x east, y south), w = focus
                            // distance
     float farm_info[4];    // x = farmland strips strength
@@ -160,8 +160,8 @@ void write_frustum_planes(const Frustum& frustum, float (&planes)[6][4]) {
 }
 
 /// Distance from the eye to the ground (sea level) under the centre of the screen: the point the camera looks
-/// at stays sharp, the painterly depth of field (E5-A6) softens what lies far behind it. Very large when the
-/// centre of the screen is above the horizon (nothing is softened then).
+/// at stays sharp, and capture depth of field softens what lies far behind it. Very large when the centre
+/// of the screen is above the horizon.
 float focus_distance(const MapFrame& frame) {
     constexpr float kNoFocus = 1.0e9f;
     Vec3 origin;
@@ -379,12 +379,15 @@ public:
         cb.style_info[2] = std::clamp(frame.style.vignette, 0.0f, 1.0f);
         cb.style_info[3] = frame.style.borders ? 1.0f : 0.0f;
         cb.season_info[0] = std::clamp(frame.style.autumn, 0.0f, 1.0f);
+        cb.season_info[1] = std::clamp(frame.style.capture_dof, 0.0f, 1.0f);
         {
             constexpr float kDegToRad = 3.14159265f / 180.0f;
             const float wind = frame.style.wind_azimuth_deg * kDegToRad;
             cb.paint_info[0] = std::clamp(frame.style.painterly, 0.0f, 1.0f);
             cb.paint_info[1] = std::sin(wind);
             cb.paint_info[2] = -std::cos(wind);
+        }
+        if (cb.season_info[1] > 0.0f) {
             cb.paint_info[3] = focus_distance(frame);
         }
         cb.farm_info[0] = std::clamp(frame.style.farmland, 0.0f, 1.0f);

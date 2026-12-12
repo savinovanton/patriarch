@@ -534,6 +534,35 @@ TEST_CASE("Map view: painterly details - strokes follow the strength, the season
     CHECK(differing_pixels(winter_paint, render(1.0f, 1.0f, 150.0f)) > 2000);
 }
 
+TEST_CASE("Map view: capture depth of field softens the distance independently of the brush") {
+    MapFixture fx;
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_distance(45.0f);
+    fx.camera.set_tilt_bias(-0.5f);  // oblique view leaves a band of terrain behind the focus
+    pat::engine::MapFrame frame = fx.frame();
+    frame.style.winter = 1.0f;
+    frame.time_s = 1.25f;
+    CHECK(pat::engine::winter_style_1703().capture_dof == 0.0f);
+    const auto clear = fx.render(frame);
+
+    frame.style.capture_dof = 1.0f;
+    const auto soft = fx.render(frame);
+    CHECK(differing_pixels(clear, soft) > 0);
+    // The bottom quarter lies in front of the focus.
+    constexpr auto foreground = 640 * 270 * 4;
+    CHECK(std::equal(clear.begin() + foreground, clear.end(), soft.begin() + foreground));
+
+    frame.style.painterly = 1.0f;
+    const auto paint_soft = fx.render(frame);
+    frame.style.capture_dof = 0.0f;
+    const auto paint_clear = fx.render(frame);
+    CHECK(differing_pixels(clear, paint_clear) > 0);
+    CHECK(differing_pixels(paint_clear, paint_soft) > 0);
+    frame.style.painterly = 0.0f;
+    frame.style.capture_dof = 2.0f;
+    CHECK(differing_pixels(soft, fx.render(frame)) == 0);  // clamped and stable across intervening frames
+}
+
 TEST_CASE("Map view: farmland strips - only up close, by strength and season, faint under snow") {
     MapFixture fx;
     fx.view->set_mode(pat::engine::MapMode::Terrain);
@@ -1454,6 +1483,7 @@ std::vector<std::uint8_t> capture_frame(MapFixture& fx, const CapturePose& pose,
     pat::game::apply_pose(fx.camera, pose, fx.view->geometry());
     pat::engine::MapFrame f = fx.frame();
     f.style = pat::engine::winter_style_1703();
+    f.style.capture_dof = f.style.painterly;
     f.light = pat::engine::golden_hour_lighting();
     f.time_s = time_s;
     return fx.render(f);

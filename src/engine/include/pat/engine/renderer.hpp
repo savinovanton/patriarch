@@ -133,9 +133,10 @@ struct MapStyle {
     bool borders =
         false;  ///< Painted borders: smooth thin ink lines, gold contour and fill of the selected province.
     /// Painterly details (E5-A6), 0 = none .. 1 = full: long wind-swept strokes and swirls on snow (a lighter
-    /// brush texture on bare ground), broad colour variations, small details smoothed away in the distance
-    /// and a depth-of-field-like softening behind the point the camera looks at.
+    /// brush texture on bare ground), broad colour variations and footprint filtering of small details.
     float painterly = 0.0f;
+    /// Capture depth of field (E36-T16), 0 = off .. 1 = full softening behind the center of focus.
+    float capture_dof = 0.0f;
     /// Direction the wind blows towards, degrees clockwise from north. Snow strokes run along it (on slopes
     /// they turn along the contour lines), and the animation of the canopy and clouds follows it.
     float wind_azimuth_deg = 60.0f;
