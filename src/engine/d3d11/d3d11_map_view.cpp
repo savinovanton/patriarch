@@ -863,7 +863,8 @@ private:
     /// most puffs the sites can make, and the mist sites (t9).
     [[nodiscard]] core::Result<void> create_puffs(const SettlementLayout& layout,
                                                   const std::vector<MistSite>& mist) {
-        const std::size_t izbas = layout.per_kind[static_cast<std::size_t>(BuildingKind::Izba)];
+        const std::size_t izbas = layout.per_kind[static_cast<std::size_t>(BuildingKind::Izba)] +
+                                  layout.per_kind[static_cast<std::size_t>(BuildingKind::RaisedIzba)];
         smoke_capacity_ = std::min<std::size_t>(izbas * kPuffsPerChimney, 24576);
         mist_count_ = mist.size();
         if (smoke_capacity_ + mist_count_ == 0) {

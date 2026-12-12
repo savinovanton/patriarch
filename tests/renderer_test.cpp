@@ -867,7 +867,11 @@ TEST_CASE("Map view: settlements - buildings near the camera, markers far away, 
     const std::size_t near_count = towns->last_building_count();
     CHECK(near_count > 10);
 
-    // Far away: markers (one per settlement or hamlet) instead of the buildings.
+    // At the intermediate distance the smaller silhouettes use their simpler meshes.
+    fx.camera.set_distance(65.0f);
+    CHECK(differing_pixels(render(*fx.view, 1.0f), render(*towns, 1.0f)) > 100);
+
+    // Far away: one marker per main settlement.
     fx.camera.set_focus(128.0f, 64.0f);
     fx.camera.set_distance(480.0f);
     const auto far_plain = render(*fx.view, 1.0f);

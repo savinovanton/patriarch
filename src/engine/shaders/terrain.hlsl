@@ -1286,9 +1286,9 @@ cbuffer SettlementConstants : register(b4) {
     float4 town_planes[6];     // (n, d): inside when dot(n, p) + d >= 0
     float4 town_info;          // x = site count, y = pixels of one texel at distance 1, z = strength, w = outskirts strength
     float4 town_lod;           // x = buildings are gone below this height (px), y = simple models below this
-    float4 town_heights[11];   // x = model height of each BuildingKind at size 1
+    float4 town_heights[15];   // x = model height of each BuildingKind at size 1
     float4 town_marker[5];     // per SettlementRank: x = marker height (px), y = least pixels per texel (0 = always)
-    float4 town_regions[23];   // per mesh: x = first instance, y = capacity
+    float4 town_regions[31];   // per mesh: x = first instance, y = capacity
 };
 
 struct BuildingSite {
@@ -1297,15 +1297,16 @@ struct BuildingSite {
     float size;    // scale of the model
     float length;  // extra scale along x; for a marker the height of the settlement's tallest building
     float seed;    // 0..1
-    float kind;    // BuildingKind, 11 = marker
+    float kind;    // BuildingKind, kBuildingKinds = marker
     float rank;    // SettlementRank
 };
 
 StructuredBuffer<BuildingSite> building_sites : register(t8);
 
-static const uint kBuildingKinds = 11;
+static const uint kBuildingKinds = 15;
 static const uint kOutskirtsKind = 10;
-static const uint kMarkerMesh = 22;
+static const uint kRaisedIzbaKind = 12;
+static const uint kMarkerMesh = kBuildingKinds * 2;
 
 // 0 where a building would be lower than town_lod.x pixels, 1 from 1.5 times that.
 float town_shown(float px) {
@@ -1531,7 +1532,8 @@ void cs_smoke(uint3 id : SV_DispatchThreadID) {
         return;
     }
     const BuildingSite s = building_sites[id.x];
-    if ((uint)(s.kind + 0.5) != 0u) {
+    const uint kind = (uint)(s.kind + 0.5);
+    if (kind != 0u && kind != kRaisedIzbaKind) {
         return;  // izbas only
     }
     const uint rank = min((uint)(s.rank + 0.5), 4u);
