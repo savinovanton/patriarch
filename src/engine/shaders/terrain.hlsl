@@ -30,6 +30,7 @@ cbuffer FrameConstants : register(b0) {
     float4 forest_info;   // x = forest strength (E5-A8), y = distance where the trees start to shrink away, z = where they
                           // are gone, w = 1 when the vegetation texture is bound
     float4 forest_uv;     // xy = texel position to vegetation uv, z = distance beyond which the simple tree models are drawn
+    float4 road_info;     // x = road strength (E36-T03), y = detail range
     float4 backdrop_info; // x = 1 when background polities are set (E5-A15), y = first palette row of the backdrop
 };
 
@@ -1005,6 +1006,48 @@ float4 ps_river(RiverOut input) : SV_Target {
         color = lerp(water, ice_color, ice);
     }
     color *= flat_light(sun_shadow(float3(input.ground.xy, input.ground.z + 0.2)));
+    return float4(finish(color, input.ground, input.pos.xy).rgb, alpha);
+}
+
+// Derived land routes (E36-T03): the checked pixel chain is never smoothed across water.
+// Share the ribbon projection/terrain lift with rivers; only the narrow earth material differs.
+RiverOut vs_road(RiverIn v) {
+    return vs_river(v);
+}
+
+float4 ps_road(RiverOut input) : SV_Target {
+    const float px = input.strip.w;
+    const float drawn = input.strip.y;
+    const float across = input.strip.x / drawn;
+    float alpha = saturate((drawn - abs(input.strip.x)) * px + 0.5) *
+                  saturate(input.strip.z / drawn) * road_info.x;
+    // Pixel scale includes distance/perspective; Low's detail_range makes trails disappear earlier.
+    alpha *= smoothstep(0.18, 0.95, px * road_info.y);
+    const float2 xy = input.ground.xy;
+    const int2 cell = clamp(int2(floor(xy)), int2(0, 0), int2(map_info.xy) - 1);
+    if (water_info.x > 0.5) {
+        if (water_mask.Load(int3(cell, 0)) > 0.1) {
+            discard;
+        }
+    } else if (heights.Load(int3(cell, 0)) <= map_info.w) {
+        discard;
+    }
+    if (alpha <= 0.002) {
+        discard;
+    }
+    const float winter = saturate(style_info.x);
+    const float autumn = saturate(season_info.x);
+    const float thaw = 4.0 * winter * (1.0 - winter) * (1.0 - autumn);
+    const float near = smoothstep(1.0, 4.0, px);
+    const float rough = value_noise(float2(input.flow.x * 0.7, across * 4.0));
+    // Two compressed wheel tracks; verge and centre retain snow/grass, never asphalt.
+    const float rut = 1.0 - smoothstep(0.10, 0.27, abs(abs(across) - 0.48));
+    float3 earth = lerp(float3(0.39, 0.30, 0.18), float3(0.26, 0.20, 0.13), autumn);
+    earth = lerp(earth, float3(0.20, 0.17, 0.12), thaw);
+    const float3 snow = lerp(float3(0.65, 0.65, 0.61), float3(0.40, 0.42, 0.41), rut * near);
+    float3 color = lerp(earth, snow, smoothstep(0.55, 1.0, winter));
+    color *= 1.0 + (rough - 0.5) * 0.12 * near - rut * near * 0.12 * (1.0 - winter);
+    color *= flat_light(sun_shadow(float3(xy, input.ground.z + 0.2)));
     return float4(finish(color, input.ground, input.pos.xy).rgb, alpha);
 }
 

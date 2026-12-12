@@ -612,6 +612,72 @@ TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the f
     CHECK(total_difference(winter_plain, winter) != total_difference(plain, summer));
 }
 
+TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no water coverage") {
+    MapFixture fx;
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    std::fill(fx.map.materials.begin(),
+              fx.map.materials.end(),
+              static_cast<std::uint8_t>(pat::mapdata::Material::Plains));
+    pat::mapdata::RoadPolyline road;
+    road.connection.kind = pat::mapdata::RoadKind::Tract;
+    for (std::uint16_t x = 108; x <= 148; ++x) {
+        road.points.push_back({x, 64});
+    }
+    auto plain = fx.renderer->create_map_view(fx.map, {});
+    REQUIRE(plain.has_value());
+    pat::engine::MapViewDesc desc;
+    desc.roads = std::span(&road, 1);
+    auto routed = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(routed.has_value());
+    plain.value()->set_mode(pat::engine::MapMode::Terrain);
+    routed.value()->set_mode(pat::engine::MapMode::Terrain);
+    CHECK(pat::engine::MapStyle{}.roads == 0.0f);
+    CHECK(pat::engine::winter_style_1703().roads == 1.0f);
+    const auto render = [&](pat::engine::IMapView& view, float winter, float autumn, float strength) {
+        auto frame = fx.frame();
+        frame.style.winter = winter;
+        frame.style.autumn = autumn;
+        frame.style.roads = strength;
+        REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
+        view.draw(frame);
+        auto pixels = fx.renderer->capture();
+        fx.renderer->end_frame();
+        return pixels;
+    };
+    fx.camera.set_distance(65.0f);
+    const auto bare = render(*plain.value(), 0, 0, 0);
+    CHECK(differing_pixels(bare, render(*routed.value(), 0, 0, 0)) == 0);
+    const auto summer = render(*routed.value(), 0, 0, 1);
+    CHECK(differing_pixels(summer, render(*routed.value(), 0, 0, 1)) == 0);
+    const auto near_difference = total_difference(bare, summer);
+    CHECK(near_difference > 0);
+    CHECK(total_difference(bare, render(*routed.value(), 0, 0, 0.5f)) < near_difference);
+    std::vector<std::uint64_t> seasons;
+    for (const auto& look : std::array<std::array<float, 2>, 4>{{{1, 0}, {0.4f, 0}, {0, 0}, {0, 1}}}) {
+        const auto difference = total_difference(render(*plain.value(), look[0], look[1], 0),
+                                                 render(*routed.value(), look[0], look[1], 1));
+        CHECK(difference > 0);
+        seasons.push_back(difference);
+    }
+    CHECK(seasons[0] != seasons[1]);
+    CHECK(seasons[1] != seasons[2]);
+    CHECK(seasons[2] != seasons[3]);
+    fx.camera.set_distance(500.0f);
+    CHECK(total_difference(render(*plain.value(), 0, 0, 0), render(*routed.value(), 0, 0, 1)) <
+          near_difference);
+    // The mask is authoritative even when water lies above sea level.
+    fx.map.water_body.assign(fx.map.pixel_count(), 1);
+    fx.map.water_surfaces = {{true, 20000}};
+    auto water_plain = fx.renderer->create_map_view(fx.map, {});
+    auto water_roads = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(water_plain.has_value());
+    REQUIRE(water_roads.has_value());
+    fx.camera.set_distance(65.0f);
+    CHECK(differing_pixels(render(*water_plain.value(), 0, 0, 0), render(*water_roads.value(), 0, 0, 1)) ==
+          0);
+}
+
 TEST_CASE("Map view: forest - trees near the camera, the forest colour further away, only with a vegetation "
           "layer") {
     MapFixture fx;
