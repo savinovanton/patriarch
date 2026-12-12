@@ -34,7 +34,7 @@ struct MapQualityPreset {
     float wind = 1.0f;          ///< x MapStyle::wind
     float clouds = 1.0f;        ///< x MapStyle::clouds
     bool half_precipitation_density = false;
-    float far_forest = 1.0f;    ///< x MapStyle::far_forest (distant crown relief)
+    float far_forest = 1.0f;  ///< x MapStyle::far_forest (distant crown relief)
 };
 
 [[nodiscard]] constexpr MapQualityPreset map_quality_preset(MapQuality quality) noexcept {
