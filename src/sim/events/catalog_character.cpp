@@ -42,6 +42,7 @@ void register_character_triggers(Catalog& c) {
     add_predicate(c, kTrigIsRegent, "is_regent", kC, "is_regent = yes");
     add_predicate(c, kTrigIsBetrothed, "is_betrothed", kC, "is_betrothed = yes");
     add_predicate(c, kTrigIsDisowned, "is_disowned", kC, "is_disowned = no");
+    add_predicate(c, kTrigCanInheritDynasty, "can_inherit_dynasty", kC, "can_inherit_dynasty = yes");
     // The block 1200..1249 belongs to E10; the evaluator arrives with E10-T06 (court-model.md section 10.2).
     add_predicate(
         c, kTrigHasOffice, "has_office", kC, "has_office = yes", {arg_ref("type", "office", false)}, "E10");

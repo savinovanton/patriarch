@@ -4,7 +4,7 @@
 
 Околополитический симулятор-стратегия о династии в России начала XVIII века (старт 1703). Одиночная игра, PC (Windows), **объёмная 3D-карта в стиле Victoria 3**, собственный движок на C++20 (Direct3D 11, RmlUi).
 
-## Для ИИ-агентов (Codex, Claude Code)
+## Для Codex
 
 Начните с [AGENTS.md](AGENTS.md), затем [docs/dev/status.md](docs/dev/status.md) — там состояние проекта, правила, команды сборки и ближайшие задачи.
 
@@ -43,7 +43,7 @@ ctest --preset win-msvc-debug
 | [docs/dev/status.md](docs/dev/status.md) | Состояние проекта и ближайшие шаги |
 | [docs/dev/store-pages.md](docs/dev/store-pages.md) | Путь к вишлисту: чеклист страниц Steam, VK Play, EGS (условия, ассеты, сроки, ИИ-отметка, статусы) |
 | [docs/dev/capture-howto.md](docs/dev/capture-howto.md) | Режим съёмки спайка: пресеты камеры, пакет кадров, пролёт, 4K, сборка mp4, чеклист (E5-A14) |
-| [docs/dev/agents-workflow.md](docs/dev/agents-workflow.md) | Работа двух агентов (Claude, Codex) через Issues, метки, вехи, PR |
+| [docs/dev/agents-workflow.md](docs/dev/agents-workflow.md) | Работа Codex и техническая координация через Issues, метки, вехи, PR |
 | [docs/gdd/01-dynasty.md](docs/gdd/01-dynasty.md) | GDD: Династия и персонажи (E7, E8, E30) |
 | [docs/gdd/02-throne-crisis.md](docs/gdd/02-throne-crisis.md) | GDD: Престол, стабильность и кризис (E12, E18) |
 | [docs/gdd/03-holdings-economy.md](docs/gdd/03-holdings-economy.md) | GDD: Владения и экономика (E9, E19, E21) |

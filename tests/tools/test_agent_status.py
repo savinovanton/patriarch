@@ -1,5 +1,6 @@
 import importlib.util
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "tools" / "agent" / "agent_status.py"
@@ -10,6 +11,13 @@ spec.loader.exec_module(agent_status)
 
 def issue(labels=(), title="E13-T04: SaveCatalog", state="OPEN", number=376):
     return {"number": number, "title": title, "state": state, "labels": [{"name": n} for n in labels]}
+
+
+class ClaimCliTest(unittest.TestCase):
+    def test_default_agent_is_codex(self):
+        with patch.object(agent_status, "cmd_claim", return_value=0) as claim:
+            self.assertEqual(agent_status.main(["claim", "701"]), 0)
+        self.assertEqual(claim.call_args.args[0].agent, "codex")
 
 
 class TaskIdTest(unittest.TestCase):

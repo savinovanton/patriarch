@@ -20,6 +20,7 @@ add_library(patriarch_mapdata STATIC
     include/pat/mapdata/pmd2_container.hpp
     include/pat/mapdata/province_layer.hpp
     include/pat/mapdata/rivers.hpp
+    include/pat/mapdata/roads.hpp
     include/pat/mapdata/vegetation.hpp
     map_format.cpp
     geo_projection.cpp
@@ -36,6 +37,7 @@ add_library(patriarch_mapdata STATIC
     province_layer.cpp
     province_zones.cpp
     rivers.cpp
+    roads.cpp
     vegetation.cpp)
 add_library(patriarch::mapdata ALIAS patriarch_mapdata)
 

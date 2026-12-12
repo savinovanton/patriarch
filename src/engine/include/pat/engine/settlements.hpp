@@ -91,6 +91,30 @@ struct SettlementMeshes {
 /// space: texels at size 1, z up from the ground; walls and towers reach below it (they stand on slopes).
 [[nodiscard]] SettlementMeshes build_settlement_meshes();
 
+/// Procedural architecture, independent of named cities (landmark data belongs to E36-T12).
+enum class CitySilhouetteStyle : std::uint8_t { Masonry, TentRoof, Timber };
+
+struct CitySilhouetteDesc {
+    /// Capital: five cathedral domes; town: three; other ranks: one (full LOD).
+    mapdata::SettlementRank rank = mapdata::SettlementRank::Capital;
+    CitySilhouetteStyle style = CitySilhouetteStyle::Masonry;
+    std::uint64_t seed = 0;
+    /// Bounded generation: 1..8 merlons per edge, 6..12 sides on the main onion dome.
+    std::uint32_t wall_merlons = 3;
+    std::uint32_t dome_sides = 10;
+    /// Clamped to 0.65..1; non-finite values use 1. Heights remain within kBuildingHeights.
+    float tower_height = 1.0f;
+    float church_width = 1.0f;
+};
+
+/// Entire reusable atlas, including both LODs and the unchanged far marker. A11 has 2018 vertices;
+/// bounded variants fit 4096 vertices and 4096 triangles (152 KiB at most), the same 21 meshes/draws.
+inline constexpr std::size_t kCitySilhouetteMaxVertices = 4096;
+inline constexpr std::size_t kCitySilhouetteMaxTriangles = 4096;
+/// Reuses the A11 building generators and layout/instancing contract; no map, assets or sim state needed.
+/// The same descriptor yields identical vertices, normals, materials, indices and mesh ranges.
+[[nodiscard]] SettlementMeshes build_city_silhouette(const CitySilhouetteDesc& desc);
+
 /// One building (or the marker of a settlement) on the map, as the placement pass reads it. Must match
 /// BuildingSite in terrain.hlsl (32 bytes).
 struct BuildingSite {
