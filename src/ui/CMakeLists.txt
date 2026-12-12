@@ -7,6 +7,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/court_dialogs.hpp
     include/pat/ui/credits_window.hpp
     include/pat/ui/event_window.hpp
+    include/pat/ui/feud_window.hpp
     include/pat/ui/explanation.hpp
     include/pat/ui/focus_visibility.hpp
     include/pat/ui/hud_snapshot.hpp
@@ -28,6 +29,7 @@ add_library(patriarch_ui STATIC
     court_dialogs.cpp
     credits_window.cpp
     event_window.cpp
+    feud_window.cpp
     explanation.cpp
     focus_visibility.cpp
     hud_window.cpp
