@@ -58,3 +58,27 @@ TEST_CASE("build_river_mesh: a strip of two vertices per point, smoothed and spl
     CHECK(build_river_mesh({}).vertices.empty());
     CHECK(river_width_texels(27) == doctest::Approx(3.0f));
 }
+
+TEST_CASE("roads mesh: checked chain stays at pixel centres and tracts are wider than trails") {
+    pat::mapdata::RoadPolyline road;
+    road.points = {{5, 5}, {6, 5}, {6, 6}, {7, 7}};
+    const auto trail = build_road_mesh(std::span(&road, 1));
+    REQUIRE(trail.vertices.size() == road.points.size() * 2);
+    CHECK(trail.indices.size() == (road.points.size() - 1) * 6);
+    road.connection.kind = pat::mapdata::RoadKind::Tract;
+    const auto tract = build_road_mesh(std::span(&road, 1));
+    for (std::size_t k = 0; k < road.points.size(); ++k) {
+        CHECK(trail.vertices[2 * k].x == static_cast<float>(road.points[k].x) + 0.5f);
+        CHECK(trail.vertices[2 * k].y == static_cast<float>(road.points[k].y) + 0.5f);
+        CHECK(tract.vertices[2 * k].half_width > trail.vertices[2 * k].half_width);
+        CHECK(std::hypot(trail.vertices[2 * k].tx, trail.vertices[2 * k].ty) == doctest::Approx(1.0f));
+    }
+    for (auto index : tract.indices) {
+        CHECK(index < tract.vertices.size());
+    }
+    CHECK(trail.vertices.front().along == 0.0f);
+    CHECK(trail.vertices.back().along == doctest::Approx(2.0f + std::sqrt(2.0f)));
+    CHECK(build_road_mesh({}).indices.empty());
+    road.points.resize(1);
+    CHECK(build_road_mesh(std::span(&road, 1)).indices.empty());
+}

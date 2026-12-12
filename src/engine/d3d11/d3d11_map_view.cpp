@@ -61,6 +61,7 @@ struct FrameCB {
     float forest_info[4];  // x = forest strength (E5-A8), y = trees start to shrink, z = trees gone, w =
                            // vegetation bound
     float forest_uv[4];    // xy = texel to vegetation uv, z = distance of the simple tree models
+    float road_info[4];    // x = strength, y = detail range
     float backdrop_info[4];  // x = 1 when background polities are set (E5-A15), y = first palette row of them
 };
 static_assert(sizeof(FrameCB) % 16 == 0, "constant buffers are 16-byte aligned");
@@ -208,10 +209,15 @@ public:
         {
             const RiverMesh rivers = build_river_mesh(desc_.rivers);
             desc_.rivers = {};  // not kept: the caller's storage may go away after the view is created
-            if (auto r = create_rivers(rivers); !r) {
+            if (auto r = create_ribbon(rivers, river_); !r) {
                 return r;
             }
             // Settlements first: the forest gives way to them.
+            const RiverMesh roads = build_road_mesh(desc_.roads);
+            desc_.roads = {};
+            if (auto r = create_ribbon(roads, road_); !r) {
+                return r;
+            }
             const SettlementLayout layout = layout_settlements(desc_.settlements, *map_, rivers.vertices);
             desc_.settlements = {};  // not kept, like the rivers
             if (auto r = create_settlements(layout); !r) {
@@ -355,6 +361,8 @@ public:
         cb.water_info[0] = water_srv_ ? 1.0f : 0.0f;
         cb.backdrop_info[0] = backdrop_on_ ? 1.0f : 0.0f;
         cb.backdrop_info[1] = static_cast<float>(palette_rows_);
+        cb.road_info[0] = std::clamp(frame.style.roads, 0.0f, 1.0f);
+        cb.road_info[1] = std::max(frame.style.detail_range, 0.01f);
         cb.water_info[1] = std::clamp(frame.style.rivers, 0.0f, 1.0f);
         {
             const bool known = shared_.target_size != nullptr;
@@ -422,6 +430,9 @@ public:
 
         ctx->DrawIndexedInstanced(index_count_, static_cast<UINT>(nodes_.size()), 0, 0, 0);
 
+        if (road_.count > 0 && cb.road_info[0] > 0.0f) {
+            draw_ribbon(ctx, road_, shaders_.road_vs.Get(), shaders_.road_ps.Get());
+        }
         if (!forest_tiles_.empty() && shaders_.tree_cs) {
             draw_forest(frustum, ctx, srvs);
         }
@@ -432,8 +443,8 @@ public:
             draw_settlements(frame, frustum, town_strength, ctx, srvs);
         }
 
-        if (river_index_count_ > 0 && cb.water_info[1] > 0.0f) {
-            draw_rivers(ctx);
+        if (river_.count > 0 && cb.water_info[1] > 0.0f) {
+            draw_ribbon(ctx, river_, shaders_.river_vs.Get(), shaders_.river_ps.Get());
         }
 
         if (frame.light.sky) {
@@ -495,6 +506,8 @@ private:
         ComPtr<ID3D11VertexShader> river_vs;
         ComPtr<ID3D11PixelShader> river_ps;
         ComPtr<ID3D11InputLayout> river_layout;
+        ComPtr<ID3D11VertexShader> road_vs;
+        ComPtr<ID3D11PixelShader> road_ps;
         ComPtr<ID3D11ComputeShader> tree_cs;
         ComPtr<ID3D11VertexShader> tree_vs;
         ComPtr<ID3D11PixelShader> tree_ps;
@@ -512,24 +525,33 @@ private:
 
     /// River ribbons (E5-A10) over the terrain just drawn: same constants and textures, alpha blended (soft
     /// edges, thin far rivers fade instead of breaking up), depth tested but not written.
-    void draw_rivers(ID3D11DeviceContext* ctx) {
+    struct RibbonBuffers {
+        ComPtr<ID3D11Buffer> vb;
+        ComPtr<ID3D11Buffer> ib;
+        UINT count = 0;
+    };
+
+    void draw_ribbon(ID3D11DeviceContext* ctx,
+                     const RibbonBuffers& ribbon,
+                     ID3D11VertexShader* vs,
+                     ID3D11PixelShader* ps) {
         const UINT stride = sizeof(RiverVertex);
         const UINT offset = 0;
-        ID3D11Buffer* vb = river_vb_.Get();
+        ID3D11Buffer* vb = ribbon.vb.Get();
         ctx->IASetInputLayout(shaders_.river_layout.Get());
         ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
-        ctx->IASetIndexBuffer(river_ib_.Get(), DXGI_FORMAT_R32_UINT, 0);
-        ctx->VSSetShader(shaders_.river_vs.Get(), nullptr, 0);
-        ctx->PSSetShader(shaders_.river_ps.Get(), nullptr, 0);
+        ctx->IASetIndexBuffer(ribbon.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+        ctx->VSSetShader(vs, nullptr, 0);
+        ctx->PSSetShader(ps, nullptr, 0);
         const float blend_factor[4] = {0, 0, 0, 0};
         ctx->OMSetBlendState(blend_alpha_.Get(), blend_factor, 0xFFFFFFFFu);
         ctx->OMSetDepthStencilState(depth_test_only_.Get(), 0);
-        ctx->DrawIndexed(river_index_count_, 0, 0);
+        ctx->DrawIndexed(ribbon.count, 0, 0);
         ctx->OMSetBlendState(nullptr, blend_factor, 0xFFFFFFFFu);
         ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
     }
 
-    [[nodiscard]] core::Result<void> create_rivers(const RiverMesh& mesh) {
+    [[nodiscard]] core::Result<void> create_ribbon(const RiverMesh& mesh, RibbonBuffers& ribbon) {
         if (mesh.indices.empty()) {
             return core::Result<void>::ok();
         }
@@ -539,20 +561,20 @@ private:
         bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
         D3D11_SUBRESOURCE_DATA init{};
         init.pSysMem = mesh.vertices.data();
-        HRESULT hr = shared_.device->CreateBuffer(&bd, &init, &river_vb_);
+        HRESULT hr = shared_.device->CreateBuffer(&bd, &init, &ribbon.vb);
         if (FAILED(hr)) {
-            return core::Result<void>::err(make_error(58, "river vertex buffer creation failed", hr));
+            return core::Result<void>::err(make_error(58, "ribbon vertex buffer creation failed", hr));
         }
         bd.ByteWidth = static_cast<UINT>(mesh.indices.size() * sizeof(std::uint32_t));
         bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
         init.pSysMem = mesh.indices.data();
-        hr = shared_.device->CreateBuffer(&bd, &init, &river_ib_);
+        hr = shared_.device->CreateBuffer(&bd, &init, &ribbon.ib);
         if (FAILED(hr)) {
-            return core::Result<void>::err(make_error(59, "river index buffer creation failed", hr));
+            return core::Result<void>::err(make_error(59, "ribbon index buffer creation failed", hr));
         }
-        river_index_count_ = static_cast<UINT>(mesh.indices.size());
+        ribbon.count = static_cast<UINT>(mesh.indices.size());
         PAT_LOG_INFO(kLogCat,
-                     "rivers: {} vertices, {} triangles ({:.1f} MiB)",
+                     "ribbon: {} vertices, {} triangles ({:.1f} MiB)",
                      mesh.vertices.size(),
                      mesh.indices.size() / 3,
                      static_cast<double>(mesh.vertices.size() * sizeof(RiverVertex) +
@@ -1314,6 +1336,28 @@ private:
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(64, "river input layout creation failed", hr));
         }
+        auto road_vs_blob = compile_hlsl(source.value(), kTerrainShaderFile, "vs_road", "vs_5_0");
+        if (!road_vs_blob) {
+            return core::Result<void>::err(road_vs_blob.error());
+        }
+        auto road_ps_blob = compile_hlsl(source.value(), kTerrainShaderFile, "ps_road", "ps_5_0");
+        if (!road_ps_blob) {
+            return core::Result<void>::err(road_ps_blob.error());
+        }
+        hr = shared_.device->CreateVertexShader(road_vs_blob.value()->GetBufferPointer(),
+                                                road_vs_blob.value()->GetBufferSize(),
+                                                nullptr,
+                                                &next.road_vs);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(62, "road vertex shader creation failed", hr));
+        }
+        hr = shared_.device->CreatePixelShader(road_ps_blob.value()->GetBufferPointer(),
+                                               road_ps_blob.value()->GetBufferSize(),
+                                               nullptr,
+                                               &next.road_ps);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(63, "road pixel shader creation failed", hr));
+        }
         if (vegetation_srv_) {  // only maps with a vegetation layer have a forest to draw
             if (auto r = build_model_shaders(source.value(),
                                              "cs_trees",
@@ -1462,9 +1506,8 @@ private:
     ComPtr<ID3D11DepthStencilState> depth_on_;
     ComPtr<ID3D11DepthStencilState> depth_test_only_;  ///< Rivers: tested against the terrain, not written.
     ComPtr<ID3D11BlendState> blend_alpha_;
-    ComPtr<ID3D11Buffer> river_vb_;
-    ComPtr<ID3D11Buffer> river_ib_;
-    UINT river_index_count_ = 0;
+    RibbonBuffers river_;
+    RibbonBuffers road_;
     // Forest (E5-A8); all null without a vegetation layer.
     ComPtr<ID3D11ShaderResourceView> vegetation_srv_;
     InstancedModels trees_;
