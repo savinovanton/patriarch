@@ -267,7 +267,9 @@ const TickReport& Simulation::tick() {
                         telemetry_.get(),
                         log_.entries().subspan(log_begin),
                         court_journal.offices,
-                        court_journal.servants};
+                        court_journal.servants,
+                        court_journal.favor,
+                        content.court != nullptr};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

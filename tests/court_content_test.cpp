@@ -371,7 +371,7 @@ TEST_CASE("court localisation: every key the rules and the code name exists in t
             require_key(key);
         }
     }
-    CHECK(terms == 37);  // families 14000...14600 of court-model section 9
+    CHECK(terms == 38);  // families 14000...14600 of court-model section 9
     const std::pair<sim::CourtReasonKind, std::uint8_t> reason_kinds[] = {{sim::CourtReasonKind::Vacancy, 7},
                                                                           {sim::CourtReasonKind::Resign, 5},
                                                                           {sim::CourtReasonKind::Dismiss, 4},

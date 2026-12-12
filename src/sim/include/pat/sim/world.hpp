@@ -769,7 +769,7 @@ public:
     [[nodiscard]] std::optional<std::uint32_t> set_quota(
         DynastyId dynasty, economy::QuotaKind kind, std::int64_t amount, Date period_start, Date deadline);
     /// Settles due quotas before the books rotate. Returns the payable kopecks refused by the ledger.
-    economy::Kopecks settle_quotas(std::int32_t penalty_honor, Date month_start);
+    economy::Kopecks settle_quotas(std::int32_t penalty_honor, Date month_start, bool track_court = false);
     /// The sub-hashes of the economy (economy::EconomyHashPart order); all 0 without economy. A
     /// diagnostic: `compute_hash().ext[ExtPart::Economy]` is the hash of these nine numbers.
     [[nodiscard]] std::array<std::uint64_t, economy::kEconomyHashPartCount> economy_hash_parts() const;
@@ -858,9 +858,11 @@ public:
     economy::Kopecks
     post_money(economy::AccountRef account, economy::LedgerCode code, economy::Kopecks amount_kop);
     /// Pure equivalent of post_money's applied amount, including account and ledger saturation.
+    /// With chunks enabled, previews a sequence of same-direction postings on that line.
     [[nodiscard]] economy::Kopecks preview_money_posting(economy::AccountRef account,
                                                          economy::LedgerCode code,
-                                                         economy::Kopecks amount_kop) const noexcept;
+                                                         economy::Kopecks amount_kop,
+                                                         bool chunks = false) const noexcept;
     /// THE way to move money between two accounts: `amount_kop` (> 0) leaves `from` under `out_code`
     /// and enters `to` under `in_code`; the pair must be one of economy::kLedgerPairs. If either side
     /// would saturate, the smaller amount moves on both sides, so the pair sums to zero (E-M3).
@@ -1515,7 +1517,7 @@ public:
     ///  19  + sections 104..109 (E17 dynasty AI); older files start without the AI (disabled)
     ///  20  + sections 112..118 (E15 diplomacy) and the ledger codes 206..209 (the pledge of peace); older
     ///      files start without diplomacy (disabled) and with zero lines for the new codes
-    static constexpr std::uint32_t kStateSchema = 20;
+    static constexpr std::uint32_t kStateSchema = 21;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1676,7 +1678,9 @@ private:
     /// Appends the non-empty court sections 64..71 in ascending order (world_court_io.cpp).
     void court_write_sections(std::vector<StateSection>& sections) const;
     /// Reads raw rows of one court section; the caller checks the invariants after the whole load.
-    [[nodiscard]] const char* court_read_section(std::uint16_t id, core::ByteReader& in);
+    [[nodiscard]] const char*
+    court_read_section(std::uint16_t id, std::uint16_t version, core::ByteReader& in);
+    void record_court_quota(DynastyId dynasty, Date settled_on, bool shortfall);
     /// Parts 32..39 in order (38 is always 0 here); empty content yields zero, outside the total.
     [[nodiscard]] std::array<std::uint64_t, 8> court_hash_parts() const;
     /// Appends section 10 when the influence has a balance or a log entry (world_court_io.cpp).
@@ -1762,8 +1766,10 @@ private:
     /// belongs to the house of the new dynasty owner (E9 #242; the rule of AssignProvinceAdministrator).
     void economy_release_foreign_administrator(ProvinceId province) noexcept;
     /// What a posting of `amount` would really change on line `line` of `account` (see post_money).
-    [[nodiscard]] economy::Kopecks
-    preview_posting(std::size_t account, std::size_t line, economy::Kopecks amount) const noexcept;
+    [[nodiscard]] economy::Kopecks preview_posting(std::size_t account,
+                                                   std::size_t line,
+                                                   economy::Kopecks amount,
+                                                   bool chunks = false) const noexcept;
     /// Applies a posting to line `line` of account row `row` (what post_money and transfer end in).
     economy::Kopecks post_line(std::size_t row, std::size_t line, economy::Kopecks amount_kop);
     void check_economy_invariants(std::vector<std::string>& bad) const;

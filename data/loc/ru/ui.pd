@@ -751,3 +751,23 @@ ui.event.placeholder.postpone.tip.title = "Если отложить решен�
 ui.event.placeholder.postpone.tip.note = "Письмо останется в журнале дел рода"
 ui.event.placeholder.postpone.tip.term1.label = "Казна"
 ui.event.placeholder.postpone.tip.term1.value = "0 ₽"
+
+# ---- Малые окна двора: подарок государю и хлопоты (UI-D16, #897: доски «Двор / Подарок государю», «Подарок отправлен», «Челобитная / Хлопоты») ----
+
+ui.court.gift.title = "Подарок государю"
+ui.court.gift.subtitle = "Дар Петру I от имени рода"
+ui.court.gift.amount = "{n} ₽"
+ui.court.gift.favor = "Милость   +{value}"
+ui.court.gift.treasury = "В казне после дара {n} ₽"
+ui.court.gift.send = "Отправить подарок"
+ui.court.gift.short = "Недостаточно денег"
+ui.court.gift.treasury_short = "В казне {have:group} ₽ · Не хватает {missing:group} ₽."
+ui.court.gift.unavailable = "Подарок недоступен"
+ui.court.sent.title = "Подарок отправлен"
+ui.court.sent.text = "Сумма списана, милость государя обновлена."
+ui.court.sent.to_court = "Ко двору"
+ui.court.petition.title = "Хлопоты (влияние)"
+ui.court.petition.rate = "{per} влияния за +1 к весу · Максимум {max}"
+ui.court.petition.value = "{n} влияния    +{w} к весу"
+ui.court.petition.rest = "Остаток после подачи {n}"
+ui.court.petition.note = "Подкрепление учитывается при подаче челобитной."

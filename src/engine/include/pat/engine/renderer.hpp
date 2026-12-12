@@ -10,6 +10,7 @@
 #include "pat/mapdata/map_data.hpp"
 #include "pat/mapdata/map_places.hpp"
 #include "pat/mapdata/nature_layer.hpp"
+#include "pat/mapdata/roads.hpp"
 
 #include <RmlUi/Core/RenderInterface.h>
 
@@ -71,6 +72,8 @@ struct MapViewDesc {
     /// Rivers drawn as ribbons (E5-A10): the RVEC of the map file or mapdata::trace_rivers. Read while the
     /// view is created (the mesh is built then), not kept.
     std::span<const mapdata::River> rivers;
+    /// Derived land routes (E36-T03), consumed at creation; never stored in the world or map file.
+    std::span<const mapdata::RoadPolyline> roads;
     /// Settlements of the provinces (E5-A11): laid out into buildings while the view is created, not kept.
     std::span<const mapdata::SettlementSite> settlements;
     /// Optional shared procedural architecture (E36-T11). Empty preserves the original A11 atlas.
@@ -143,6 +146,9 @@ struct MapStyle {
     /// camera); with the winter factor ice floes along the banks, then rivers and lakes frozen over and fast
     /// ice along northern coasts.
     float rivers = 0.0f;
+    /// Terrain ribbons for tracts and trails (E36-T03); 0 preserves the original frame.
+    /// Packed snow ruts in winter, thaw mud in spring, dusty earth in summer.
+    float roads = 0.0f;
     /// Forest (E5-A8), 0 = none .. 1 = full: instanced spruces, pines and birches by the densities of the
     /// vegetation layer near the camera, painted as a forest colour further away; birches turn gold in autumn
     /// and bare in winter, snow lies on the conifers. Needs a map with a vegetation layer
@@ -176,6 +182,7 @@ struct MapStyle {
     style.painterly = 1.0f;
     style.farmland = 1.0f;
     style.rivers = 1.0f;
+    style.roads = 1.0f;
     style.forest = 1.0f;
     style.settlements = 1.0f;
     style.smoke = 1.0f;

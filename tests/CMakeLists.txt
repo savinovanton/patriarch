@@ -80,6 +80,7 @@ add_executable(patriarch_tests
     court_save_test.cpp
     court_eligibility_test.cpp
     court_commands_test.cpp
+    court_favor_test.cpp
     servant_market_test.cpp
     feud_state_test.cpp
     feud_save_test.cpp
@@ -201,6 +202,7 @@ if(PATRIARCH_BUILD_ENGINE)
         smoke_mist_test.cpp
         map_quality_test.cpp
         character_window_test.cpp
+        court_dialogs_test.cpp
         credits_window_test.cpp
         frame_clock_test.cpp
         game_bridge_test.cpp
