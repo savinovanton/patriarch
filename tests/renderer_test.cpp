@@ -465,6 +465,7 @@ TEST_CASE(
         const pat::game::SeasonLook look = pat::game::season_look(pat::sim::Date::from_ymd(1703, month, day));
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(look.winter, look.autumn);
+        f.style.precipitation = 0.0f;  // Compare just the seasonal palette.
         return fx.render(f);
     };
     const auto january = frame_of(1, 1);
@@ -802,6 +803,7 @@ TEST_CASE("Map view: smoke over the izbas, nothing when off, the same in every f
         f.style.clouds = 0.0f;
         f.style.smoke = smoke;
         f.style.mist = mist;
+        f.style.precipitation = 0.0f;
         f.time_s = time;
         f.light.sun_elevation_deg = 8.0f;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
@@ -1325,6 +1327,40 @@ TEST_CASE(
     CHECK(differing_pixels(before, fx.render(plain)) == 0);
 }
 
+TEST_CASE("Map view: seasonal precipitation is visible, sparse in summer and reproducible") {
+    using pat::engine::PrecipitationKind;
+    MapFixture fx;
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    pat::engine::MapFrame frame = fx.frame();
+    frame.weather_day = pat::sim::Date::from_ymd(1703, 1, 15).days();
+    const auto clear = fx.render(frame);
+
+    frame.style.precipitation = 1.0f;
+    const auto snow = fx.render(frame);
+    CHECK(differing_pixels(clear, snow) > 40);
+    frame.precipitation_kind = PrecipitationKind::Rain;
+    const auto rain = fx.render(frame);
+    CHECK(differing_pixels(clear, rain) > 40);
+    CHECK(differing_pixels(snow, rain) > 80);
+    frame.precipitation_kind = PrecipitationKind::Drizzle;
+    const auto drizzle = fx.render(frame);
+    CHECK(differing_pixels(clear, drizzle) > 10);
+    CHECK(total_difference(clear, drizzle) < total_difference(clear, rain));
+
+    frame.precipitation_kind = PrecipitationKind::Snow;
+    ++frame.weather_day;
+    CHECK(differing_pixels(snow, fx.render(frame)) > 40);
+    --frame.weather_day;
+    frame.style.half_precipitation_density = true;
+    const auto low = fx.render(frame);
+    CHECK(differing_pixels(clear, low) > 20);
+    CHECK(differing_pixels(clear, low) < differing_pixels(clear, snow));
+    frame.style.half_precipitation_density = false;
+    CHECK(differing_pixels(snow, fx.render(frame)) == 0);
+    frame.style.precipitation = 0.0f;
+    CHECK(differing_pixels(clear, fx.render(frame)) == 0);
+}
+
 // ---- capture mode (E5-A14): the same pose and time give the same frame, down to the bytes of the PNG
 
 namespace {
@@ -1379,7 +1415,7 @@ TEST_CASE(
     CHECK(differing_pixels(first, moved) > 2000);
     CHECK(differing_pixels(first, capture_frame(fx, pose, 0.0f)) == 0);
 
-    // The clock moves the sea and cloud shadows. It comes from the capture schedule.
+    // The clock moves the sea, snow and cloud shadows. It comes from the capture schedule.
     const pat::game::FrameSchedule schedule = pat::game::FrameSchedule::make(60, 2.0f);
     const auto at_0 = capture_frame(fx, pose, schedule.time_s(0));
     const auto at_90 = capture_frame(fx, pose, schedule.time_s(90));
