@@ -590,6 +590,7 @@ TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the f
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(winter, 0.0f);
         f.style.rivers = strength;
+        f.style.vessels = 0.0f;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(f);
         auto px = fx.renderer->capture();
@@ -611,6 +612,63 @@ TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the f
     const auto winter = render(*with_rivers, 1.0f, 1.0f);
     CHECK(differing_pixels(winter_plain, winter) > 300);
     CHECK(total_difference(winter_plain, winter) != total_difference(plain, summer));
+}
+
+TEST_CASE("Map view: river vessels - capture moves them downstream and winter or water hides them") {
+    MapFixture fx;
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    using pat::mapdata::River;
+    const std::array rivers = {River{1, 27, "volga", {{83 * 16, 64 * 16, 27}, {173 * 16, 64 * 16, 27}}},
+                               River{2, 8, "small", {{83 * 16, 67 * 16, 8}, {173 * 16, 67 * 16, 8}}}};
+    pat::engine::MapViewDesc desc;
+    desc.rivers = rivers;
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_distance(32.0f);
+    fx.camera.set_focus_height(fx.view->geometry().world_z(20000));
+    CHECK(pat::engine::MapStyle{}.vessels == 0.0f);
+    CHECK(pat::engine::seasonal_style(0.0f, 0.0f).vessels == 1.0f);
+
+    auto frame = fx.frame();
+    frame.style.rivers = 1.0f;
+    const auto changes = [&] {
+        frame.style.vessels = 0.0f;
+        const auto water = fx.render(frame);
+        frame.style.vessels = 1.0f;
+        const auto traffic = fx.render(frame);
+        std::vector<std::size_t> changed;
+        for (std::size_t p = 0; p < water.size(); p += 4) {
+            if (!std::equal(water.begin() + p, water.begin() + p + 4, traffic.begin() + p)) {
+                changed.push_back(p / 4);
+            }
+        }
+        return changed;
+    };
+    const auto summer = changes();
+    CHECK(summer.size() > 5);
+    frame.time_s = 5.0f;
+    const auto later = changes();
+    CHECK(later.size() > 5);
+    CHECK(summer != later);
+    frame.time_s = 0.0f;
+    CHECK(summer == changes());
+    frame.style.winter = 1.0f;
+    CHECK(changes().empty());
+    frame.style.winter = 0.0f;
+    frame.style.rivers = 0.0f;
+    CHECK(changes().empty());
+
+    fx.map.water_body.assign(fx.map.pixel_count(), 1);
+    fx.map.water_surfaces = {{true, 20000}};
+    auto submerged = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(submerged.has_value());
+    fx.view = std::move(submerged).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    frame.style.rivers = 1.0f;
+    CHECK(changes().empty());
 }
 
 TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no water coverage") {

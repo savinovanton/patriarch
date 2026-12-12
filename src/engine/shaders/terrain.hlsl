@@ -1006,6 +1006,27 @@ float2 screen_px(float4 clip) {
     return clip.xy / max(clip.w, 1e-4) * 0.5 * view_info.xy;
 }
 
+float3 lift_river_surface(float3 ground) {
+    const float3 to_eye = eye_zoom.xyz - ground;
+    const float dist = length(to_eye);
+    return ground + to_eye / max(dist, 1e-3) * (0.3 + 0.003 * dist);
+}
+
+float river_water_cover(float2 xy) {
+    float lake;
+    return water_info.x > 0.5
+               ? mask_cover(xy, lake)
+               : saturate((map_info.w - heights.SampleLevel(linear_clamp, xy / map_info.xy, 0)) * 4000.0 + 0.5);
+}
+
+float river_ice_band(float winter) {
+    return smoothstep(0.05, 0.55, winter) * 0.7;
+}
+
+float river_shore_ice(float band, float across, float floes) {
+    return smoothstep(-0.04, 0.04, across - (1.0 - band) + (floes - 0.5) * 0.9 * band) * smoothstep(0.0, 0.1, band);
+}
+
 RiverOut vs_river(RiverIn v) {
     const float2 n = float2(-v.tangent.y, v.tangent.x);
     const float zc = surface_z(v.pos);
@@ -1015,11 +1036,8 @@ RiverOut vs_river(RiverIn v) {
     const float offset = v.info.z * (drawn + 1.0 / px);
     const float2 xy = v.pos + n * offset;
     const float3 ground = float3(xy, max(surface_z(xy), zc));
-    const float3 to_eye = eye_zoom.xyz - ground;
-    const float dist = length(to_eye);
-    const float3 lifted = ground + to_eye / max(dist, 1e-3) * (0.3 + 0.003 * dist);
     RiverOut o;
-    o.pos = mul(view_proj, float4(lifted, 1.0));
+    o.pos = mul(view_proj, float4(lift_river_surface(ground), 1.0));
     o.ground = ground;
     o.strip = float4(offset, drawn, v.info.x, px);
     o.flow = v.info.yw;
@@ -1035,10 +1053,7 @@ float4 ps_river(RiverOut input) : SV_Target {
 
     // No ribbon over open water: the lakes on the river's way and the sea at its mouth.
     const float2 texf = input.ground.xy;
-    float lake;
-    const float cover = water_info.x > 0.5
-                            ? mask_cover(texf, lake)
-                            : saturate((map_info.w - heights.SampleLevel(linear_clamp, texf / map_info.xy, 0)) * 4000.0 + 0.5);
+    const float cover = river_water_cover(texf);
     alpha *= 1.0 - smoothstep(0.3, 0.6, cover);
     if (alpha <= 0.002) {
         discard;
@@ -1061,9 +1076,8 @@ float4 ps_river(RiverOut input) : SV_Target {
     // river keeps a faint trace of its channel.
     const float stretch = value_noise(float2(along * 0.012 + seed * 91.0, seed * 13.0));
     const float frozen = smoothstep(-0.04, 0.04, winter - 0.55 - 0.3 * stretch);
-    const float band = smoothstep(0.05, 0.55, winter) * 0.7;
     const float floes = value_noise(float2(along * 1.3, across * 2.0 + seed * 53.0));
-    const float shore = smoothstep(-0.04, 0.04, u - (1.0 - band) + (floes - 0.5) * 0.9 * band) * smoothstep(0.0, 0.1, band);
+    const float shore = river_shore_ice(river_ice_band(winter), u, floes);
     const float ice = max(frozen, shore);
     float3 color = water;
     if (ice > 0.0) {
@@ -1529,6 +1543,194 @@ float4 ps_building(BuildingOut input) : SV_Target {
     const float3 h = normalize(sun_dir.xyz + normalize(eye_zoom.xyz - input.world));
     color += input.info.w * sun_color.rgb * kGilding * 0.6 * pow(saturate(dot(n, h)), 12.0) * input.info.x;
     return finish(color, input.world, input.pos.xy);
+}
+
+// E36-T08. The traffic reaches reference A10's smoothed, tessellated path and true strip width.
+cbuffer VesselConstants : register(b6) {
+    float4 vessel_planes[6];
+    float4 vessel_info;        // site count, pixels per texel at distance one, strength
+    float4 vessel_regions[3];  // first instance of each mesh
+};
+
+struct VesselSite {
+    uint first;
+    uint last;
+    uint kind;
+    float seed;
+    float lane;
+    float phase;
+    float speed;
+    float min_half_width;
+    float2 centre;
+    float radius;
+    float reserved;
+};
+
+struct VesselPoint {
+    float2 xy;
+    float2 tangent;
+    float half_width;
+    float along;
+    float side;
+    float seed;
+};
+
+StructuredBuffer<VesselSite> vessel_sites : register(t11);
+StructuredBuffer<VesselPoint> vessel_points : register(t12);
+
+float2 vessel_bank_offset(VesselPoint p) {
+    return float2(-p.tangent.y, p.tangent.x) * p.half_width;
+}
+
+float vessel_edge_distance_sq(float2 xy, float2 a, float2 b) {
+    const float2 edge = b - a;
+    const float2 to_centre = xy - a;
+    const float2 delta = to_centre - edge * saturate(dot(to_centre, edge) / max(dot(edge, edge), 1e-8));
+    return dot(delta, delta);
+}
+
+// Fit the model's bounding circle inside a local section of the true river strip. Both banks and the
+// two cross-sections closing the section count as edges, even if they fold on a very sharp turn.
+float vessel_clearance(VesselSite site, uint left, uint right, float2 xy, float along, float max_radius) {
+    while (left > site.first && along - vessel_points[left].along < 2.0 * max_radius) {
+        --left;
+    }
+    while (right < site.last && vessel_points[right].along - along < 2.0 * max_radius) {
+        ++right;
+    }
+    VesselPoint a = vessel_points[left];
+    float2 na = vessel_bank_offset(a);
+    float clearance_sq = vessel_edge_distance_sq(xy, a.xy - na, a.xy + na);
+    for (uint j = left + 1; j <= right; ++j) {
+        const VesselPoint b = vessel_points[j];
+        const float2 nb = vessel_bank_offset(b);
+        clearance_sq = min(clearance_sq, vessel_edge_distance_sq(xy, a.xy - na, b.xy - nb));
+        clearance_sq = min(clearance_sq, vessel_edge_distance_sq(xy, a.xy + na, b.xy + nb));
+        a = b;
+        na = nb;
+    }
+    return sqrt(min(clearance_sq, vessel_edge_distance_sq(xy, a.xy - na, a.xy + na)));
+}
+
+[numthreads(64, 1, 1)]
+void cs_vessels(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)vessel_info.x) {
+        return;
+    }
+    const VesselSite site = vessel_sites[id.x];
+    const float max_scale = site.kind == 2u ? min(site.min_half_width * 0.80, 0.67) : 1.30;
+    const float nearest = length(eye_zoom.xy - site.centre) - site.radius;
+    if (nearest > max_scale * vessel_info.y) {
+        return;
+    }
+
+    const float start = vessel_points[site.first].along;
+    const float reach_length = vessel_points[site.last].along - start;
+    const float u = frac(site.phase + select_info.w * site.speed / reach_length);
+    const float along = start + u * reach_length;
+    uint left = site.first;
+    uint right = site.last;
+    while (right - left > 1u) {
+        const uint mid = left + (right - left) / 2u;
+        if (vessel_points[mid].along <= along) {
+            left = mid;
+        } else {
+            right = mid;
+        }
+    }
+    const VesselPoint a = vessel_points[left];
+    const VesselPoint b = vessel_points[right];
+    const float t = saturate((along - a.along) / max(b.along - a.along, 1e-6));
+    const float2 centre = lerp(a.xy, b.xy, t);
+    const float2 na = vessel_bank_offset(a);
+    const float2 nb = vessel_bank_offset(b);
+    const float2 bank = lerp(na, nb, t);
+    const float across = site.lane * 0.5 + 0.5;
+    // Same diagonal as append_strip: the lane stays in one of the drawn triangles even at folds.
+    const float2 xy = centre + (t + across <= 1.0 ? na * (2.0 * across - 1.0 + t) - nb * t
+                                                   : na * (1.0 - t) + nb * (2.0 * across - 2.0 + t));
+    const float half_width = lerp(a.half_width, b.half_width, t);
+    const float2 heading = lerp(a.tangent, b.tangent, t);
+    const float2 direction = normalize(dot(heading, heading) > 1e-6 ? heading : b.xy - a.xy);
+
+    const float ground = surface_z(xy);
+    const float3 base = float3(xy, ground);
+    [unroll] for (int p = 0; p < 6; ++p) {
+        if (dot(vessel_planes[p].xyz, base) + vessel_planes[p].w < -2.0) {
+            return;
+        }
+    }
+    const float texel_px = vessel_info.y / max(distance(eye_zoom.xyz, base), 1e-3);
+    const float nominal = min(half_width * 0.86, max_scale) * vessel_info.z;
+    if (nominal * texel_px <= 1.0 || river_water_cover(xy) > 0.30) {
+        return;
+    }
+    const float clearance = vessel_clearance(site, left, right, xy, along, nominal);
+    const float fit = min(nominal, clearance * 0.88);
+    // Let the hull clear the reach before its phase wraps back to the start.
+    const float end_fade = smoothstep(0.0, 0.07, min(u, 1.0 - u));
+    const float scale = fit * smoothstep(1.0, 1.55, fit * texel_px) * end_fade;
+    if (scale <= 0.0) {
+        return;
+    }
+
+    // At this season the channel cannot freeze across. Test the strongest possible shore floe against
+    // the hull's circle, including the reduction of bank clearance caused by it.
+    const float widest = vessel_points[site.last].half_width;
+    const float outer = saturate(1.0 - (clearance - scale) / widest);
+    if (river_shore_ice(river_ice_band(style_info.x), outer, 1.0) > 0.0) {
+        return;
+    }
+
+    // Conservative rectangle for the footprint, with the half width taken from the widest model.
+    // Keep the entire footprint off lake/sea transitions where the river ribbon fades out.
+    const float2 side = float2(-direction.y, direction.x);
+    float water_z = ground;
+    [unroll] for (int x = -1; x <= 1; x += 2) {
+        [unroll] for (int y = -1; y <= 1; y += 2) {
+            const float2 corner = xy + scale * (direction * (0.94 * (float)x) + side * (0.35 * (float)y));
+            if (river_water_cover(corner) > 0.30) {
+                return;
+            }
+            water_z = max(water_z, surface_z(corner));
+        }
+    }
+    const float centre_z = surface_z(centre);
+    const float left_z = max(surface_z(centre - bank), centre_z);
+    const float right_z = max(surface_z(centre + bank), centre_z);
+
+    ModelInstance model;
+    model.base = float3(xy, max(lerp(left_z, right_z, across), water_z) + 0.035);
+    model.height = scale;
+    model.shadow = sun_dir.z > 0.0 ? sun_shadow(model.base + float3(0, 0, 0.2)) : 0.0;
+    model.seed = site.seed;
+    model.p0 = direction.x;
+    model.p1 = direction.y;
+    uint slot;
+    model_args.InterlockedAdd(site.kind * kArgsStride + kArgsInstanceCount, 1u, slot);
+    model_out[(uint)vessel_regions[site.kind].x + slot] = model;
+}
+
+BuildingOut vs_vessel(ModelVertexIn v, uint instance : SV_InstanceID) {
+    const ModelInstance model = model_instances[instance];
+    const float2 direction = float2(model.p0, model.p1);
+    const float2 side = float2(-direction.y, direction.x);
+    const float3 world = model.base + float3(v.pos.x * direction + v.pos.y * side, v.pos.z) * model.height;
+    float3 albedo;
+    switch ((uint)v.part.x) {
+        case 0: albedo = float3(0.19, 0.095, 0.048); break;  // tarred hull
+        case 1: albedo = float3(0.55, 0.35, 0.17); break;    // boards and timber
+        case 2: albedo = float3(0.92, 0.81, 0.60); break;    // flax canvas
+        case 3: albedo = float3(0.54, 0.25, 0.12); break;    // cargo and barge cabin
+        default: albedo = kLogWall; break;
+    }
+    BuildingOut o;
+    o.pos = mul(view_proj, float4(lift_river_surface(world), 1.0));
+    o.world = world;
+    o.normal = float3(v.normal.x * direction + v.normal.y * side, v.normal.z);
+    o.albedo = albedo * lerp(0.90, 1.10, model.seed);
+    o.info = float4(model.shadow, 0.0, v.part.y, 0.0);
+    return o;
 }
 
 // Chimney smoke and mist over water (E5-A12, src/engine/smoke_mist.hpp): puffs are quads in the instance pool of

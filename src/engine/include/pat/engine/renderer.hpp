@@ -153,6 +153,8 @@ struct MapStyle {
     /// camera); with the winter factor ice floes along the banks, then rivers and lakes frozen over and fast
     /// ice along northern coasts.
     float rivers = 0.0f;
+    /// River traffic (E36-T08), 0 = off .. 1 = full size. Needs visible, unfrozen river ribbons.
+    float vessels = 0.0f;
     /// Terrain ribbons for tracts and trails (E36-T03); 0 preserves the original frame.
     /// Packed snow ruts in winter, thaw mud in spring, dusty earth in summer.
     float roads = 0.0f;
@@ -199,6 +201,7 @@ struct MapStyle {
     style.farmland = 1.0f;
     style.outskirts = 1.0f;
     style.rivers = 1.0f;
+    style.vessels = 1.0f;
     style.roads = 1.0f;
     style.forest = 1.0f;
     style.far_forest = 1.0f;
