@@ -201,6 +201,7 @@ if(PATRIARCH_BUILD_ENGINE)
         smoke_mist_test.cpp
         map_quality_test.cpp
         character_window_test.cpp
+        court_dialogs_test.cpp
         credits_window_test.cpp
         frame_clock_test.cpp
         game_bridge_test.cpp
