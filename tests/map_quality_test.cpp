@@ -49,6 +49,25 @@ TEST_CASE("map quality: low drops the costly effects and the distance, high stre
     CHECK(high_light.shadow_steps > golden_hour_lighting().shadow_steps);
 }
 
+TEST_CASE("map quality: low draws exactly half the precipitation particles of each season") {
+    MapLighting light;
+    MapStyle medium = winter_style_1703();
+    apply_map_quality(MapQuality::Medium, medium, light);
+    MapStyle low = winter_style_1703();
+    apply_map_quality(MapQuality::Low, low, light);
+    CHECK(MapStyle{}.precipitation == 0.0f);
+    CHECK(medium.precipitation == 1.0f);
+    CHECK(low.precipitation == medium.precipitation);
+    for (const auto kind : {PrecipitationKind::Snow, PrecipitationKind::Rain, PrecipitationKind::Drizzle}) {
+        const auto full = precipitation_grid(kind, medium.half_precipitation_density);
+        const auto half = precipitation_grid(kind, low.half_precipitation_density);
+        CHECK(full.instance_count() > 0);
+        CHECK(half.instance_count() * 2 == full.instance_count());
+    }
+    CHECK(precipitation_grid(PrecipitationKind::Drizzle, false).instance_count() <
+          precipitation_grid(PrecipitationKind::Rain, false).instance_count());
+}
+
 TEST_CASE("map quality: menu indices and the shadow levels") {
     CHECK(map_quality_from_index(0) == MapQuality::Low);
     CHECK(map_quality_from_index(1) == MapQuality::Medium);

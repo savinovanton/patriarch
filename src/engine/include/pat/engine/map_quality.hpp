@@ -31,14 +31,15 @@ struct MapQualityPreset {
     float outskirts = 1.0f;     ///< x MapStyle::outskirts
     float roads = 1.0f;         ///< x MapStyle::roads (also fades with detail_range)
     float shadow_steps = 1.0f;  ///< x MapLighting::shadow_steps (ray march of the terrain shadows)
+    bool half_precipitation_density = false;
 };
 
 [[nodiscard]] constexpr MapQualityPreset map_quality_preset(MapQuality quality) noexcept {
     switch (quality) {
         case MapQuality::Low:
-            return {0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.6f, 0.0f, 0.65f, 0.5f};
+            return {0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.6f, 0.0f, 0.65f, 0.5f, true};
         case MapQuality::High:
-            return {1.0f, 1.0f, 1.0f, 1.0f, 1.3f, 1.3f, 1.0f, 1.0f, 1.5f};
+            return {1.0f, 1.0f, 1.0f, 1.0f, 1.3f, 1.3f, 1.0f, 1.0f, 1.5f, false};
         case MapQuality::Medium:
             break;
     }
@@ -57,6 +58,7 @@ inline void apply_map_quality(MapQuality quality, MapStyle& style, MapLighting& 
     style.roads *= p.roads;
     style.forest_range *= p.forest_range;
     style.detail_range *= p.detail_range;
+    style.half_precipitation_density |= p.half_precipitation_density;
     light.shadow_steps =
         static_cast<int>(std::lround(static_cast<float>(light.shadow_steps) * p.shadow_steps));
 }

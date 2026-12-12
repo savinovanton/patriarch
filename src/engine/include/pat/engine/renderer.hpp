@@ -3,6 +3,7 @@
 #include "pat/core/result.hpp"
 #include "pat/engine/dpi.hpp"
 #include "pat/engine/math.hpp"
+#include "pat/engine/precipitation.hpp"
 #include "pat/engine/sdf_font.hpp"
 #include "pat/engine/settlements.hpp"
 #include "pat/engine/sky.hpp"
@@ -172,6 +173,10 @@ struct MapStyle {
     /// settlements, the chimney smoke and the mist are drawn (they end where they would be about 3 px high);
     /// below 1 they vanish sooner. Set by the quality presets (map_quality.hpp).
     float detail_range = 1.0f;
+    /// Camera-near seasonal particles (E36-T06), 0 = off .. 1 = full opacity.
+    float precipitation = 0.0f;
+    /// Low quality draws exactly half of each season's particles.
+    bool half_precipitation_density = false;
 };
 
 /// The reference look of the new design (winter terrain concept of board 01): everything on.
@@ -190,6 +195,7 @@ struct MapStyle {
     style.settlements = 1.0f;
     style.smoke = 1.0f;
     style.mist = 1.0f;
+    style.precipitation = 1.0f;
     return style;
 }
 
@@ -211,6 +217,8 @@ struct MapFrame {
     float time_s = 0.0f;
     MapLighting light;
     MapStyle style;
+    PrecipitationKind precipitation_kind = PrecipitationKind::Snow;
+    std::int32_t weather_day = 0;  ///< Calendar day used to seed precipitation.
 };
 
 /// The volumetric landscape with the province layer draped over it (ADR-0003, phase P1).
