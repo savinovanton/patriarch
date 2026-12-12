@@ -4,6 +4,7 @@
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/succession.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -175,6 +176,17 @@ eval_character_predicate(const TriggerEnv& env, Scope scope, std::uint16_t code,
             return yes(alive && world.family_betrothal_of(person->id) != nullptr);
         case kTrigIsDisowned:
             return yes(person && has_status(world, person->id, family::kPersonDisowned));
+        case kTrigCanInheritDynasty: {
+            if (env.succession == nullptr) {
+                return TriggerResult{0, false};
+            }
+            if (!alive || !person->dynasty.valid()) {
+                return yes(false);
+            }
+            const auto head = world.dynasties().head[person->dynasty.index()];
+            return yes(
+                succession_inheritance_eligible(world, *env.succession, person->dynasty, head, person->id));
+        }
         case kTrigHasSuccessionLaw: {
             const DynastyId d =
                 scope.kind == ScopeKind::Dynasty ? dynasty_of_scope(world, scope) : DynastyId{};

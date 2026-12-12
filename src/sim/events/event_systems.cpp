@@ -41,6 +41,7 @@ std::shared_ptr<events::Dispatcher> install_event_systems(Simulation& simulation
                                                           std::shared_ptr<const events::EventSet> set,
                                                           events::Catalog catalog,
                                                           events::DispatchConfig config) {
+    config.succession = simulation.succession_rules();
     auto dispatcher = std::make_shared<events::Dispatcher>(set, std::move(catalog), std::move(config));
     simulation.set_event_dispatcher(std::move(set), dispatcher);
     dispatcher->rebaseline(simulation.world());

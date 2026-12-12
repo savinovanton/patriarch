@@ -287,6 +287,8 @@ struct DispatchConfig {
     std::shared_ptr<const economy::EconomyRules> economy;
     /// The choice of the AI (E17); empty: choose_by_ai_chance.
     EventChooser chooser;
+    /// Installed command/succession rules, shared with the event predicate.
+    std::shared_ptr<const SuccessionRules> succession;
 
     /// What the evaluators of the catalog read (character_triggers.hpp).
     [[nodiscard]] TriggerEnv trigger_env(const World& world) const {
@@ -296,6 +298,7 @@ struct DispatchConfig {
         env.trait_slots = trait_slots;
         env.building_slots = building_slots;
         env.economy = economy.get();
+        env.succession = succession.get();
         return env;
     }
 };
