@@ -547,8 +547,10 @@ TEST_CASE("HUD: warnings, influence notices and piety hint follow the active sna
     }
     auto snap = pat::ui::make_test_hud();
     snap.resources[3].ready = false;
-    snap.alerts = {
-        {"ui.hud.alert.suspicion"}, {"ui.hud.alert.discord"}, {"ui.hud.alert.debt"}, {"ui.hud.alert.debt"}};
+    snap.alerts = {{pat::ui::HudAlert::kSuspicion},
+                   {pat::ui::HudAlert::kDiscord},
+                   {pat::ui::HudAlert::kDebt},
+                   {pat::ui::HudAlert::kDebt}};
     snap.influence_notice = pat::ui::InfluenceNotice::Empty;
     snap.resources[2].value = 0;
     HudFixture fx(pat::test::ui_localizer(), snap);
@@ -601,15 +603,15 @@ TEST_CASE("HUD: influence history shows the latest eight rows and drops stale da
         return;
     }
     auto snap = pat::ui::make_test_hud();
-    snap.influence_history = {{1, "ui.month.march", "ui.hud.influence.monthly", 7},
-                              {26, "ui.month.february", "ui.hud.influence.petition", -4},
-                              {20, "ui.month.february", "ui.hud.influence.gift", -6},
-                              {12, "ui.month.february", "ui.hud.influence.event", 5},
-                              {9, "ui.month.february", "ui.hud.influence.mediation", -3},
-                              {1, "ui.month.february", "ui.hud.influence.monthly", 7},
-                              {23, "ui.month.january", "ui.hud.influence.order", -2},
-                              {1, "ui.month.january", "ui.hud.influence.monthly", 7},
-                              {31, "ui.month.december", "ui.hud.influence.event", 10}};
+    snap.influence_history = {{1, "ui.month.march", pat::ui::InfluenceEntry::kMonthly, 7},
+                              {26, "ui.month.february", pat::ui::InfluenceEntry::kPetition, -4},
+                              {20, "ui.month.february", pat::ui::InfluenceEntry::kGift, -6},
+                              {12, "ui.month.february", pat::ui::InfluenceEntry::kEvent, 5},
+                              {9, "ui.month.february", pat::ui::InfluenceEntry::kMediation, -3},
+                              {1, "ui.month.february", pat::ui::InfluenceEntry::kMonthly, 7},
+                              {23, "ui.month.january", pat::ui::InfluenceEntry::kOrder, -2},
+                              {1, "ui.month.january", pat::ui::InfluenceEntry::kMonthly, 7},
+                              {31, "ui.month.december", pat::ui::InfluenceEntry::kEvent, 10}};
     HudFixture fx(pat::test::ui_localizer(), snap);
     fx.click("res-treasury");
     CHECK_FALSE(fx.by_id("influence-history")->IsVisible());

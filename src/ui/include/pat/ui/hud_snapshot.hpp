@@ -46,6 +46,11 @@ struct HudGrain {
 /// The bridge supplies active warnings in priority order (influence-model.md, section 11).
 enum class AlertTone : std::uint8_t { Attention, Danger };
 struct HudAlert {
+    // Shared localization keys for the bridge and snapshot producers.
+    static constexpr char kSuspicion[] = "ui.hud.alert.suspicion";
+    static constexpr char kDiscord[] = "ui.hud.alert.discord";
+    static constexpr char kDebt[] = "ui.hud.alert.debt";
+
     std::string key;
     AlertTone tone = AlertTone::Attention;
     std::int64_t a = 0;
@@ -53,6 +58,14 @@ struct HudAlert {
 };
 
 struct InfluenceEntry {
+    // Shared localization keys for the bridge and snapshot producers.
+    static constexpr char kMonthly[] = "ui.hud.influence.monthly";
+    static constexpr char kPetition[] = "ui.hud.influence.petition";
+    static constexpr char kGift[] = "ui.hud.influence.gift";
+    static constexpr char kEvent[] = "ui.hud.influence.event";
+    static constexpr char kMediation[] = "ui.hud.influence.mediation";
+    static constexpr char kOrder[] = "ui.hud.influence.order";
+
     int day = 0;
     std::string month_key;  // ui.month.march, etc.
     std::string reason_key;

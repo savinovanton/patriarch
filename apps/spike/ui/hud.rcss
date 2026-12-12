@@ -473,7 +473,7 @@
     top: 0;
     width: 511dp;
     height: 1dp;
-    background-color: #bdaf92;
+    background-color: $line;
 }
 
 .history-date {
@@ -481,7 +481,7 @@
     top: 12dp;
     width: 130dp;
     height: 18dp;
-    color: #57594c;
+    color: $muted;
     font-size: $type_14;
 }
 
