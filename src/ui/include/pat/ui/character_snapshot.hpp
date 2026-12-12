@@ -22,6 +22,17 @@ inline constexpr int kSkillMax = 20;
 inline constexpr std::array<const char*, kSkillCount> kSkillKeys = {
     "ui.skill.economy", "ui.skill.diplomacy", "ui.skill.martial", "ui.skill.intrigue", "ui.skill.learning"};
 
+/// One relative card of the family tab (board 11): the name, how he or she is related, and the opinion of
+/// him or her about the shown character.
+struct RelativeCard {
+    std::string name;
+    std::string kinship;  ///< ready text, e.g. "Отец · Глава рода"
+    int opinion = 0;      ///< signed opinion value
+    std::string
+        opinion_key;  ///< string-table key of the opinion word, e.g. "ui.character.opinion.favourable"
+    [[nodiscard]] bool operator==(const RelativeCard&) const = default;
+};
+
 struct CharacterSnapshot {
     std::string given_name;
     std::string patronymic;
@@ -30,11 +41,39 @@ struct CharacterSnapshot {
     std::string health;  ///< string-table key, e.g. "ui.health.strong"
     int age = 0;
     std::array<int, kSkillCount> skills{};
-    std::vector<std::string> traits;  ///< content names, ready to show
-    std::vector<std::string> family;  ///< one line per relative, written in the language it was built in
+    std::vector<std::string> traits;   ///< content names, ready to show
+    std::vector<RelativeCard> family;  ///< relatives of the family tab (the window shows the first four)
     /// How each skill value is composed (for tooltips); the root value equals the skill value.
     std::array<Explanation, kSkillCount> skill_explanations;
-    std::vector<std::string> relations;  ///< one line per acquaintance (the 1000-row list of the spike)
+    std::vector<std::string>
+        relations;  ///< one line per acquaintance (kept for the bridge; no window shows it)
+
+    // ---- Windows of boards 10-13 (UI-D13c, #888). Fields without a bridge yet are placeholders, see the
+    // issue "character window bridge" in docs/dev/ui-design.md section 12.5.
+    bool female = false;       ///< picks "их мнение о нём / о ней"
+    std::string dynasty_name;  ///< ready text, "Род Голицыных"
+    std::string faith;         ///< string-table key, "ui.faith.orthodox"
+    bool heir = false;       ///< first in line: the eyebrow says "наследник" and the position block is filled
+    std::string role_title;  ///< key under the portrait ("Наследник рода"); empty: the role of the subtitle
+    std::string badge;       ///< key of the green badge under the title ("ПЕРВЫЙ В ОЧЕРЕДИ"); empty: none
+    std::string marital;     ///< key of "Не женат · Детей нет"
+    std::string lineage;     ///< key under the divider of the identity column ("Законный сын главы рода")
+    std::string standing;    ///< key of the position in the house ("Первый наследник")
+    std::string standing_note;        ///< key of the line under it ("Майорат · Старший сын")
+    int loyalty = 0;                  ///< loyalty to the head of the house, signed
+    int health_value = 0;             ///< 0-100, the bar of the condition card
+    int stress = 0;                   ///< 0-100
+    std::string stress_label;         ///< key, "Невысокое"
+    int piety = 0;                    ///< 0-100
+    std::string piety_label;          ///< key, "Личное"
+    std::string summary;              ///< one or two sentences under the traits; empty: none
+    std::string office;               ///< ready text of the office; empty: "Должность не занимает"
+    std::string claims;               ///< ready text of the claims; empty: "Не заявлены"
+    bool education_done = true;       ///< the "continue education" button is dimmed with a note
+    bool can_designate_heir = false;  ///< the "make heir" button is live
+    std::string succession_note;      ///< key of the note under the last button
+    bool envoy_sent = false;  ///< marriage negotiations are on (boards 12-13): the marry button is dimmed
+    std::vector<std::string> patrons;  ///< connections at court, ready lines; empty shows the empty state
 
     [[nodiscard]] std::string full_name() const;
     [[nodiscard]] bool operator==(const CharacterSnapshot&) const = default;
