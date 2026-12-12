@@ -38,9 +38,6 @@ constexpr UINT kTreeSrvSlot = 7;      // t7: the model instances (E5-A8 trees, E
 constexpr UINT kSiteSrvSlot = 8;      // t8: the building sites of the settlements (E5-A11)
 constexpr UINT kMistSrvSlot = 9;      // t9: the mist sites (E5-A12)
 constexpr UINT kCanopySrvSlot = 10;   // t10: small tiling crown relief (E36-T10)
-constexpr UINT kVesselSiteSrvSlot = 11;
-constexpr UINT kVesselPointSrvSlot = 12;
-constexpr UINT kVesselCbSlot = 6;
 
 // Must match FrameConstants in terrain.hlsl (all members are float4-aligned).
 struct FrameCB {
@@ -110,6 +107,10 @@ struct PuffCB {
 static_assert(sizeof(PuffCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
 // Must match VesselConstants in terrain.hlsl (E36-T08).
+constexpr UINT kVesselSiteSrvSlot = 11;
+constexpr UINT kVesselPointSrvSlot = 12;
+constexpr UINT kVesselCbSlot = 6;
+
 struct VesselCB {
     float frustum[6][4];
     float info[4];                       // x = site count, y = pixels per texel at distance 1, z = strength
