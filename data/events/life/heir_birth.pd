@@ -1,0 +1,27 @@
+format_version = 1
+
+event "life.heir_birth" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = on_birth.child
+
+    trigger = { can_inherit_dynasty = yes }
+
+    option "court" {
+        ai_chance = 50
+        effect {
+            dynasty = {
+                pay = 3
+                change_prestige = 2
+            }
+        }
+    }
+
+    option "family" {
+        ai_chance = 50
+        default = yes
+        effect { dynasty = { change_unity = 1 } }
+    }
+}
