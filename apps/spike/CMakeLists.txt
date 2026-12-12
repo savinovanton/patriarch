@@ -1,6 +1,6 @@
 find_package(SDL3 CONFIG REQUIRED)
 
-add_executable(patriarch_spike main.cpp live_event_demo.cpp live_event_demo.hpp)
+add_executable(patriarch_spike main.cpp live_event_demo.cpp live_event_demo.hpp teaser_scene.cpp teaser_scene.hpp)
 target_link_libraries(patriarch_spike PRIVATE patriarch::engine patriarch::ui patriarch::game
     patriarch::content SDL3::SDL3)
 # Development builds load shaders from the source tree so they can be hot-reloaded (F5 or on save).
@@ -8,6 +8,7 @@ target_compile_definitions(patriarch_spike PRIVATE
     PATRIARCH_M1_DATA_DIR="${PROJECT_SOURCE_DIR}/data"
     PATRIARCH_SPIKE_SHADER_DIR="${PATRIARCH_ENGINE_SHADER_DIR}"
     PATRIARCH_SPIKE_EVENT_DEMO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/event-demo-data"
+    PATRIARCH_SPIKE_TEASER_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/teaser-data"
     PATRIARCH_SPIKE_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui"
     PATRIARCH_SPIKE_OLIVE_DIR="${CMAKE_SOURCE_DIR}/assets/ui/olive"
     PATRIARCH_SPIKE_ICONS_DIR="${CMAKE_SOURCE_DIR}/assets/ui/patriarch/icons"
