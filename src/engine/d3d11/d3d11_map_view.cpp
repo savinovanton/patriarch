@@ -4,6 +4,7 @@
 #include "pat/engine/camera.hpp"
 #include "pat/engine/forest.hpp"
 #include "pat/engine/river_mesh.hpp"
+#include "pat/engine/river_vessels.hpp"
 #include "pat/engine/settlements.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/engine/smoke_mist.hpp"
@@ -36,6 +37,9 @@ constexpr UINT kTerrainSrvCount = 7;  // t0..t6 of terrain.hlsl
 constexpr UINT kTreeSrvSlot = 7;      // t7: the model instances (E5-A8 trees, E5-A11 buildings)
 constexpr UINT kSiteSrvSlot = 8;      // t8: the building sites of the settlements (E5-A11)
 constexpr UINT kMistSrvSlot = 9;      // t9: the mist sites (E5-A12)
+constexpr UINT kVesselSiteSrvSlot = 10;
+constexpr UINT kVesselPointSrvSlot = 11;
+constexpr UINT kVesselCbSlot = 6;
 
 // Must match FrameConstants in terrain.hlsl (all members are float4-aligned).
 struct FrameCB {
@@ -100,6 +104,14 @@ struct PuffCB {
 };
 static_assert(sizeof(PuffCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
+// Must match VesselConstants in terrain.hlsl (E36-T08).
+struct VesselCB {
+    float frustum[6][4];
+    float info[4];                       // x = site count, y = pixels per texel at distance 1, z = strength
+    float regions[kVesselKindCount][4];  // x = first instance of the kind
+};
+static_assert(sizeof(VesselCB) % 16 == 0, "constant buffers are 16-byte aligned");
+
 // Must match SkyConstants in terrain.hlsl (E5-A5).
 struct SkyCB {
     float inv_view_proj[16];
@@ -130,6 +142,15 @@ std::uint32_t hash_id(std::uint32_t id, std::uint32_t salt) {
     h *= 0x297A2D39U;
     h ^= h >> 15U;
     return h;
+}
+
+void write_frustum_planes(const Frustum& frustum, float (&planes)[6][4]) {
+    for (std::size_t i = 0; i < frustum.planes.size(); ++i) {
+        planes[i][0] = frustum.planes[i].x;
+        planes[i][1] = frustum.planes[i].y;
+        planes[i][2] = frustum.planes[i].z;
+        planes[i][3] = frustum.planes[i].w;
+    }
 }
 
 /// Distance from the eye to the ground (sea level) under the centre of the screen: the point the camera looks
@@ -208,6 +229,9 @@ public:
         }
         {
             const RiverMesh rivers = build_river_mesh(desc_.rivers);
+            if (auto r = create_vessels(layout_river_vessels(rivers, desc_.rivers)); !r) {
+                return r;
+            }
             desc_.rivers = {};  // not kept: the caller's storage may go away after the view is created
             if (auto r = create_ribbon(rivers, river_); !r) {
                 return r;
@@ -445,6 +469,9 @@ public:
 
         if (river_.count > 0 && cb.water_info[1] > 0.0f) {
             draw_ribbon(ctx, river_, shaders_.river_vs.Get(), shaders_.river_ps.Get());
+            if (vessels_.ready() && frame.style.vessels > 0.0f && cb.style_info[0] < 0.50f) {
+                draw_vessels(frame, frustum, ctx, srvs);
+            }
         }
 
         if (frame.light.sky) {
@@ -506,6 +533,10 @@ private:
         ComPtr<ID3D11VertexShader> river_vs;
         ComPtr<ID3D11PixelShader> river_ps;
         ComPtr<ID3D11InputLayout> river_layout;
+        ComPtr<ID3D11ComputeShader> vessel_cs;
+        ComPtr<ID3D11VertexShader> vessel_vs;
+        ComPtr<ID3D11PixelShader> vessel_ps;
+        ComPtr<ID3D11InputLayout> vessel_layout;
         ComPtr<ID3D11VertexShader> road_vs;
         ComPtr<ID3D11PixelShader> road_ps;
         ComPtr<ID3D11ComputeShader> tree_cs;
@@ -643,12 +674,7 @@ private:
                      ID3D11DeviceContext* ctx,
                      ID3D11ShaderResourceView* const* terrain_srvs) {
         ForestCB fc{};
-        for (std::size_t i = 0; i < 6; ++i) {
-            fc.frustum[i][0] = frustum.planes[i].x;
-            fc.frustum[i][1] = frustum.planes[i].y;
-            fc.frustum[i][2] = frustum.planes[i].z;
-            fc.frustum[i][3] = frustum.planes[i].w;
-        }
+        write_frustum_planes(frustum, fc.frustum);
         fc.grid[0] = kForestTileTexels;
         fc.grid[1] = static_cast<float>(kForestSlotsPerTile);
         fc.grid[2] = kTreeHeightTexels;
@@ -702,13 +728,15 @@ private:
                UINT groups_x,
                UINT groups_y,
                UINT groups_z,
-               UINT input_slot = kSiteSrvSlot) {
-        ID3D11Buffer* cbs[6] = {frame_cb_.Get(), material_cb_.Get(), nullptr, nullptr, nullptr, nullptr};
+               UINT input_slot = kSiteSrvSlot,
+               ID3D11ShaderResourceView* input_next = nullptr) {
+        ID3D11Buffer* cbs[kVesselCbSlot + 1] = {frame_cb_.Get(), material_cb_.Get()};
         cbs[pass_slot] = pass_cb;
-        ctx->CSSetConstantBuffers(0, 6, cbs);
+        ctx->CSSetConstantBuffers(0, pass_slot + 1, cbs);
         ctx->CSSetShaderResources(0, kTerrainSrvCount, terrain_srvs);
         if (input != nullptr) {
-            ctx->CSSetShaderResources(input_slot, 1, &input);
+            ID3D11ShaderResourceView* inputs[] = {input, input_next};
+            ctx->CSSetShaderResources(input_slot, input_next != nullptr ? 2 : 1, inputs);
         }
         ID3D11SamplerState* samplers[1] = {sampler_.Get()};
         ctx->CSSetSamplers(0, 1, samplers);
@@ -718,9 +746,102 @@ private:
         ctx->Dispatch(groups_x, groups_y, groups_z);
         ID3D11UnorderedAccessView* no_uavs[2] = {};
         ctx->CSSetUnorderedAccessViews(0, 2, no_uavs, nullptr);
-        ID3D11ShaderResourceView* no_srvs[kMistSrvSlot + 1] = {};
-        ctx->CSSetShaderResources(0, kMistSrvSlot + 1, no_srvs);
+        ID3D11ShaderResourceView* no_srvs[kVesselPointSrvSlot + 1] = {};
+        const UINT srv_count =
+            input != nullptr ? input_slot + (input_next != nullptr ? 2 : 1) : kTerrainSrvCount;
+        ctx->CSSetShaderResources(0, srv_count, no_srvs);
         ctx->CSSetShader(nullptr, nullptr, 0);
+    }
+
+    template <typename Entry>
+    HRESULT create_structured_view(std::span<const Entry> entries, ComPtr<ID3D11ShaderResourceView>& view) {
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = static_cast<UINT>(entries.size_bytes());
+        bd.Usage = D3D11_USAGE_IMMUTABLE;
+        bd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+        bd.StructureByteStride = sizeof(Entry);
+        D3D11_SUBRESOURCE_DATA init{};
+        init.pSysMem = entries.data();
+        ComPtr<ID3D11Buffer> buffer;
+        const HRESULT hr = shared_.device->CreateBuffer(&bd, &init, &buffer);
+        return FAILED(hr) ? hr : shared_.device->CreateShaderResourceView(buffer.Get(), nullptr, &view);
+    }
+
+    [[nodiscard]] core::Result<void> create_vessels(const VesselLayout& layout) {
+        if (layout.sites.empty()) {
+            return core::Result<void>::ok();
+        }
+        const VesselMeshes meshes = build_vessel_meshes();
+        InstancedModels::Desc models;
+        models.vertices = meshes.vertices;
+        models.indices = meshes.indices;
+        models.meshes = meshes.meshes;
+        models.capacities = layout.per_kind;
+        models.error_base = 114;
+        models.name = "river vessels";
+        models.keep_statistics = false;
+        if (auto r = vessels_.create(shared_.device.Get(), models); !r) {
+            return r;
+        }
+        HRESULT hr = create_structured_view(std::span(layout.sites), vessel_sites_srv_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(119, "river vessel site view creation failed", hr));
+        }
+        hr = create_structured_view(std::span(layout.points), vessel_points_srv_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(120, "river vessel path view creation failed", hr));
+        }
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = sizeof(VesselCB);
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        hr = shared_.device->CreateBuffer(&bd, nullptr, &vessel_cb_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(
+                make_error(121, "river vessel constant buffer creation failed", hr));
+        }
+        vessel_count_ = static_cast<UINT>(layout.sites.size());
+        return core::Result<void>::ok();
+    }
+
+    void draw_vessels(const MapFrame& frame,
+                      const Frustum& frustum,
+                      ID3D11DeviceContext* ctx,
+                      ID3D11ShaderResourceView* const* srvs) {
+        VesselCB vc{};
+        write_frustum_planes(frustum, vc.frustum);
+        const float target_h =
+            shared_.target_size ? static_cast<float>(std::max(shared_.target_size->h, 1)) : 1.0f;
+        vc.info[0] = static_cast<float>(vessel_count_);
+        vc.info[1] = pixels_per_unit(frame.view_proj, target_h) * std::max(frame.style.detail_range, 0.0f);
+        vc.info[2] = std::clamp(frame.style.vessels, 0.0f, 1.0f) * std::clamp(frame.style.rivers, 0.0f, 1.0f);
+        const auto offsets = vessels_.offsets();
+        for (std::size_t i = 0; i < offsets.size(); ++i) {
+            vc.regions[i][0] = static_cast<float>(offsets[i]);
+        }
+        if (!upload(ctx, vessel_cb_.Get(), &vc, sizeof(vc))) {
+            return;
+        }
+        vessels_.reset(ctx);
+        place(ctx,
+              shaders_.vessel_cs.Get(),
+              vessel_cb_.Get(),
+              kVesselCbSlot,
+              srvs,
+              vessel_sites_srv_.Get(),
+              vessels_,
+              (vessel_count_ + 63U) / 64U,
+              1,
+              1,
+              kVesselSiteSrvSlot,
+              vessel_points_srv_.Get());
+        vessels_.draw(ctx,
+                      shaders_.vessel_layout.Get(),
+                      shaders_.vessel_vs.Get(),
+                      shaders_.vessel_ps.Get(),
+                      kTreeSrvSlot);
     }
 
     /// Settlement resources (E5-A11): the building models, the static list of building sites (t8) and the
@@ -748,24 +869,11 @@ private:
         if (auto r = buildings_.create(shared_.device.Get(), models); !r) {
             return r;
         }
-        D3D11_BUFFER_DESC bd{};
-        bd.ByteWidth = static_cast<UINT>(layout.sites.size() * sizeof(BuildingSite));
-        bd.Usage = D3D11_USAGE_IMMUTABLE;
-        bd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
-        bd.StructureByteStride = sizeof(BuildingSite);
-        D3D11_SUBRESOURCE_DATA init{};
-        init.pSysMem = layout.sites.data();
-        ComPtr<ID3D11Buffer> sites;
-        HRESULT hr = shared_.device->CreateBuffer(&bd, &init, &sites);
-        if (FAILED(hr)) {
-            return core::Result<void>::err(make_error(95, "building site buffer creation failed", hr));
-        }
-        hr = shared_.device->CreateShaderResourceView(sites.Get(), nullptr, &site_srv_);
+        HRESULT hr = create_structured_view(std::span(layout.sites), site_srv_);
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(95, "building site view creation failed", hr));
         }
-        bd = {};
+        D3D11_BUFFER_DESC bd{};
         bd.ByteWidth = sizeof(SettlementCB);
         bd.Usage = D3D11_USAGE_DYNAMIC;
         bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
@@ -796,12 +904,7 @@ private:
                           ID3D11DeviceContext* ctx,
                           ID3D11ShaderResourceView* const* terrain_srvs) {
         SettlementCB sc{};
-        for (std::size_t i = 0; i < 6; ++i) {
-            sc.frustum[i][0] = frustum.planes[i].x;
-            sc.frustum[i][1] = frustum.planes[i].y;
-            sc.frustum[i][2] = frustum.planes[i].z;
-            sc.frustum[i][3] = frustum.planes[i].w;
-        }
+        write_frustum_planes(frustum, sc.frustum);
         const float target_h =
             shared_.target_size != nullptr ? static_cast<float>(std::max(shared_.target_size->h, 1)) : 1.0f;
         sc.info[0] = static_cast<float>(site_count_);
@@ -878,19 +981,7 @@ private:
             return core::Result<void>::err(make_error(104, "puff constant buffer creation failed", hr));
         }
         if (!mist.empty()) {
-            bd = {};
-            bd.ByteWidth = static_cast<UINT>(mist.size() * sizeof(MistSite));
-            bd.Usage = D3D11_USAGE_IMMUTABLE;
-            bd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-            bd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
-            bd.StructureByteStride = sizeof(MistSite);
-            D3D11_SUBRESOURCE_DATA init{};
-            init.pSysMem = mist.data();
-            ComPtr<ID3D11Buffer> buffer;
-            hr = shared_.device->CreateBuffer(&bd, &init, &buffer);
-            if (SUCCEEDED(hr)) {
-                hr = shared_.device->CreateShaderResourceView(buffer.Get(), nullptr, &mist_srv_);
-            }
+            hr = create_structured_view(std::span(mist), mist_srv_);
             if (FAILED(hr)) {
                 return core::Result<void>::err(make_error(105, "mist site buffer creation failed", hr));
             }
@@ -916,12 +1007,7 @@ private:
             return;
         }
         PuffCB pc{};
-        for (std::size_t i = 0; i < 6; ++i) {
-            pc.frustum[i][0] = frustum.planes[i].x;
-            pc.frustum[i][1] = frustum.planes[i].y;
-            pc.frustum[i][2] = frustum.planes[i].z;
-            pc.frustum[i][3] = frustum.planes[i].w;
-        }
+        write_frustum_planes(frustum, pc.frustum);
         const float target_h =
             shared_.target_size != nullptr ? static_cast<float>(std::max(shared_.target_size->h, 1)) : 1.0f;
         pc.info[0] = static_cast<float>(site_count_);
@@ -1416,6 +1502,20 @@ private:
                 return r;
             }
         }
+        if (vessels_.ready()) {
+            if (auto r = build_model_shaders(source.value(),
+                                             "cs_vessels",
+                                             "vs_vessel",
+                                             "ps_building",
+                                             122,
+                                             next.vessel_cs,
+                                             next.vessel_vs,
+                                             next.vessel_ps,
+                                             next.vessel_layout);
+                !r) {
+                return r;
+            }
+        }
         const D3D11_INPUT_ELEMENT_DESC elements[] = {
             {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
             {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
@@ -1508,6 +1608,11 @@ private:
     ComPtr<ID3D11DepthStencilState> depth_test_only_;  ///< Rivers: tested against the terrain, not written.
     ComPtr<ID3D11BlendState> blend_alpha_;
     RibbonBuffers river_;
+    InstancedModels vessels_;
+    ComPtr<ID3D11ShaderResourceView> vessel_sites_srv_;
+    ComPtr<ID3D11ShaderResourceView> vessel_points_srv_;
+    ComPtr<ID3D11Buffer> vessel_cb_;
+    UINT vessel_count_ = 0;
     RibbonBuffers road_;
     // Forest (E5-A8); all null without a vegetation layer.
     ComPtr<ID3D11ShaderResourceView> vegetation_srv_;

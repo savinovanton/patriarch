@@ -85,7 +85,8 @@ float river_width_texels(std::uint8_t width_class) noexcept {
 RiverMesh build_river_mesh(std::span<const mapdata::River> rivers) {
     RiverMesh mesh;
     constexpr float kSub = static_cast<float>(mapdata::kRiverSubpixel);
-    for (const mapdata::River& river : rivers) {
+    for (std::size_t river_index = 0; river_index < rivers.size(); ++river_index) {
+        const mapdata::River& river = rivers[river_index];
         if (river.points.size() < 2) {
             continue;
         }
@@ -114,7 +115,9 @@ RiverMesh build_river_mesh(std::span<const mapdata::River> rivers) {
         }
 
         const float seed = seed_of(river.id);
+        const std::size_t first_vertex = mesh.vertices.size();
         append_strip(mesh, fine, seed);
+        mesh.strips.push_back({river_index, first_vertex, mesh.vertices.size()});
     }
     return mesh;
 }
