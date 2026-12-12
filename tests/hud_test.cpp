@@ -9,6 +9,8 @@
 
 #include <doctest/doctest.h>
 
+#include <limits>
+
 #include "ui_layout_fixture.hpp"
 #include "ui_loc_fixture.hpp"
 
@@ -31,6 +33,8 @@ TEST_CASE("text helpers: the minus sign of a delta and upper case for Latin and 
     const pat::loc::Localizer& loc = pat::test::ui_localizer();
     CHECK(pat::ui::format_delta(loc, 42) == "+42");
     CHECK(pat::ui::format_delta(loc, 0) == "0");
+    CHECK(pat::ui::format_delta(loc, std::numeric_limits<std::int64_t>::min()) ==
+          "−9\u00a0223\u00a0372\u00a0036\u00a0854\u00a0775\u00a0808");
     CHECK(pat::ui::format_delta(loc, -12) == "\xE2\x88\x92"
                                              "12");  // U+2212, not a hyphen
     CHECK(pat::ui::upper_text("Голицыных") == "ГОЛИЦЫНЫХ");
@@ -511,6 +515,147 @@ TEST_CASE("HUD: a missing key shows as [[key]] and does not break the window") {
     CHECK(near_px(fx.by_id("topbar")->GetOffsetHeight(), 96.0));
     const auto missing = empty.requested_missing_keys();
     CHECK(std::find(missing.begin(), missing.end(), "ui.nav.dynasty") != missing.end());
+}
+
+// RmlUi keeps a hidden template node alongside each data-for list.
+Rml::ElementList visible_rows(Rml::Element* parent, const char* cls) {
+    Rml::ElementList rows;
+    parent->GetElementsByClassName(rows, cls);
+    std::erase_if(rows, [](Rml::Element* row) { return !row->IsVisible(); });
+    return rows;
+}
+
+// Boards for small sheets give local coordinates, while RmlUi reports screen coordinates.
+void check_sheet(Rml::Element* sheet, const std::string& board) {
+    Layer rect = find_layer(kHudFile, board, false, board);
+    rect.x = sheet->GetAbsoluteLeft();
+    rect.y = sheet->GetAbsoluteTop();
+    check_rect(sheet, rect, board.c_str());
+}
+
+void check_caption(Rml::Element* sheet, Rml::Element* caption, const std::string& board, int occurrence = 0) {
+    const std::string text = caption->GetInnerRML();
+    Layer rect = find_layer(kHudFile, text, true, board, occurrence);
+    rect.x += sheet->GetAbsoluteLeft();
+    rect.y += sheet->GetAbsoluteTop();
+    check_rect(caption, rect, text.c_str());
+}
+
+TEST_CASE("HUD: warnings, influence notices and piety hint follow the active snapshot (UI-D17)") {
+    if (!fonts_ok()) {
+        return;
+    }
+    auto snap = pat::ui::make_test_hud();
+    snap.resources[3].ready = false;
+    snap.alerts = {
+        {"ui.hud.alert.suspicion"}, {"ui.hud.alert.discord"}, {"ui.hud.alert.debt"}, {"ui.hud.alert.debt"}};
+    snap.influence_notice = pat::ui::InfluenceNotice::Empty;
+    snap.resources[2].value = 0;
+    HudFixture fx(pat::test::ui_localizer(), snap);
+    fx.ui->update();
+    const char* warnings = "HUD / Предупреждения · до трёх";
+    const auto chips = visible_rows(fx.by_id("hud-alerts"), "hud-alert");
+    REQUIRE(chips.size() == 3);
+    for (auto* chip : chips) {
+        auto* caption = chip->GetFirstChild();
+        REQUIRE(caption != nullptr);
+        auto label = caption->GetInnerRML();
+        check_rect(chip, find_layer(kHudFile, label, false, warnings), "warning");
+        check_rect(caption, find_layer(kHudFile, label, true, warnings), "warning label");
+    }
+    const auto check_notice = [&](const char* board) {
+        auto* notice = fx.by_id("influence-notice");
+        REQUIRE(notice->IsVisible());
+        check_sheet(notice, board);
+        check_caption(notice, fx.by_id("notice-title"), board);
+        check_caption(notice, fx.by_id("notice-note"), board);
+    };
+    check_notice("Влияние / Влияние на нуле");
+    auto* piety = fx.by_id("res-piety");
+    CHECK(fx.first_of(piety, "res-value")->GetInnerRML() == "—");
+    auto* tip = fx.first_of(piety, "piety-tip");
+    CHECK_FALSE(tip->IsVisible());
+    fx.ui->handle_event(event::MouseMove{piety->GetAbsoluteLeft() + 10, 30, 0, 0});
+    fx.ui->update();
+    REQUIRE(tip->IsVisible());
+    check_sheet(tip, "HUD / Подсказка благочестия");
+    check_caption(tip, tip->GetFirstChild(), "HUD / Подсказка благочестия");
+
+    snap.resources[2].value = 100;
+    snap.resources[3].ready = true;
+    snap.alerts.clear();
+    snap.influence_notice = pat::ui::InfluenceNotice::NearLimit;
+    fx.hud->set_snapshot(snap);
+    fx.ui->update();
+    check_notice("Влияние / Влияние у предела");
+    CHECK_FALSE(fx.first_of(fx.by_id("res-piety"), "piety-tip")->IsVisible());
+    CHECK(visible_rows(fx.by_id("hud-alerts"), "hud-alert").empty());
+    snap.influence_notice = pat::ui::InfluenceNotice::None;
+    fx.hud->set_snapshot(snap);
+    fx.ui->update();
+    CHECK_FALSE(fx.by_id("influence-notice")->IsVisible());
+}
+
+TEST_CASE("HUD: influence history shows the latest eight rows and drops stale data (UI-D17)") {
+    if (!fonts_ok()) {
+        return;
+    }
+    auto snap = pat::ui::make_test_hud();
+    snap.influence_history = {{1, "ui.month.march", "ui.hud.influence.monthly", 7},
+                              {26, "ui.month.february", "ui.hud.influence.petition", -4},
+                              {20, "ui.month.february", "ui.hud.influence.gift", -6},
+                              {12, "ui.month.february", "ui.hud.influence.event", 5},
+                              {9, "ui.month.february", "ui.hud.influence.mediation", -3},
+                              {1, "ui.month.february", "ui.hud.influence.monthly", 7},
+                              {23, "ui.month.january", "ui.hud.influence.order", -2},
+                              {1, "ui.month.january", "ui.hud.influence.monthly", 7},
+                              {31, "ui.month.december", "ui.hud.influence.event", 10}};
+    HudFixture fx(pat::test::ui_localizer(), snap);
+    fx.click("res-treasury");
+    CHECK_FALSE(fx.by_id("influence-history")->IsVisible());
+    fx.click("res-influence");
+    auto* sheet = fx.by_id("influence-history");
+    REQUIRE(sheet->IsVisible());
+    const char* board = "Влияние / История · 8 записей";
+    check_sheet(sheet, board);
+    check_caption(sheet, fx.by_id("history-title"), board);
+    check_caption(sheet, fx.by_id("history-balance"), board);
+    const auto rows = visible_rows(sheet, "history-row");
+    REQUIRE(rows.size() == 8);
+    int monthly = 0;
+    for (auto* row : rows) {
+        check_caption(sheet, fx.first_of(row, "history-date"), board);
+        auto* delta = fx.first_of(row, "history-delta");
+        const bool income = delta->GetInnerRML() == "+7";
+        check_caption(sheet, delta, board, income ? monthly : 0);
+        check_caption(sheet, fx.first_of(row, "history-reason"), board, income ? monthly : 0);
+        if (income) {
+            ++monthly;
+        }
+    }
+    CHECK(monthly == 3);
+    CHECK(fx.first_of(rows[1], "history-delta")->IsClassSet("negative"));
+    snap.influence_history.clear();
+    snap.resources[2].value = 27;
+    fx.hud->set_snapshot(snap);
+    fx.ui->update();
+    CHECK(fx.by_id("history-balance")->GetInnerRML() == "Остаток: 27");
+    CHECK(visible_rows(sheet, "history-row").empty());
+    fx.click("res-influence");
+    CHECK_FALSE(sheet->IsVisible());
+    fx.click("res-influence");
+    REQUIRE(sheet->IsVisible());
+    fx.ui->handle_event(event::MouseMove{400, 400, 0, 0});
+    fx.ui->handle_event(event::MouseButton{1, true, 1, 400, 400});
+    fx.ui->handle_event(event::MouseButton{1, false, 1, 400, 400});
+    fx.ui->update();
+    CHECK_FALSE(sheet->IsVisible());
+    fx.click("res-influence");
+    REQUIRE(sheet->IsVisible());
+    snap.resources.clear();
+    fx.hud->set_snapshot(snap);
+    fx.ui->update();
+    CHECK_FALSE(sheet->IsVisible());
 }
 
 }  // namespace
