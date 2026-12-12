@@ -15,7 +15,7 @@ cbuffer FrameConstants : register(b0) {
     float4 map_info;      // x = width, y = height (texels), z = relief (world height of full scale), w = sea level (0..1)
     float4 select_info;   // x = hovered id, y = selected id, z = tint enabled (0/1), w = time
     float4 lod_ranges[4]; // 16 per-level split ranges (float4 packed)
-    float4 patch_info;    // x = cells per patch edge
+    float4 patch_info;    // x = cells per patch edge, y = maximum canopy height
     float4 sun_dir;       // xyz = unit vector towards the sun
     float4 light_info;    // x = shadow strength, y = shadow steps, z = haze, w = longest shadow (texels)
     float4 sun_color;     // rgb = sunlight colour times intensity (0 at night), w = 1 when the sky is drawn
@@ -29,7 +29,7 @@ cbuffer FrameConstants : register(b0) {
     float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801), y = rivers and ice (E5-A10)
     float4 forest_info;   // x = forest strength (E5-A8), y = distance where the trees start to shrink away, z = where they
                           // are gone, w = 1 when the vegetation texture is bound
-    float4 forest_uv;     // xy = texel position to vegetation uv, z = distance beyond which the simple tree models are drawn
+    float4 forest_uv;     // xy = texel position to vegetation uv, z = distance of the simple tree models, w = far forest strength
     float4 road_info;     // x = road strength (E36-T03), y = detail range
     float4 backdrop_info; // x = 1 when background polities are set (E5-A15), y = first palette row of the backdrop
 };
@@ -47,7 +47,9 @@ Texture2D<float4> palette : register(t4);
 Texture2D<float> water_mask : register(t5);
 // Vegetation densities (E5-A7/A8, only bound when forest_info.w is set): r = conifer, g = birch, b = bog, a = farmland.
 Texture2D<float4> vegetation : register(t6);
+Texture2D<float4> forest_canopy : register(t10); // RG = slopes, B = crown height
 SamplerState linear_clamp : register(s0);
+SamplerState canopy_wrap : register(s1);
 
 struct VsIn {
     float2 grid : POSITION;       // per vertex: (0..cells, 0..cells)
@@ -70,6 +72,49 @@ float surface_z(float2 world_xy) {
     return max(raw - map_info.w, 0.0) * map_info.z;  // raw is height / 65535, relief the world height of full scale
 }
 
+// 1 where the trees are at full height, 0 where the distant crowns fully take over.
+float tree_visibility(float d) {
+    return saturate((forest_info.z - d) / max(forest_info.z - forest_info.y, 1.0e-3));
+}
+
+static const float kCanopyUv = 1.0 / 64.0;  // map texels to a repeat of the crown texture
+
+float canopy_coverage(float2 trees) {
+    return smoothstep(0.0, 0.6, trees.x + trees.y);  // the same cover as the forest floor
+}
+
+float canopy_land(float z, float slope_sq) {
+    // Soften the A8 placement limits at treeline and rock.
+    const float relative_height = z / max(map_info.z * (1.0 - map_info.w), 1.0e-3);
+    return (1.0 - smoothstep(0.52, 0.64, relative_height)) * (1.0 - smoothstep(0.30, 0.42, slope_sq));
+}
+
+float canopy_height(float3 world) {
+    const float d = distance(eye_zoom.xyz, world);
+    const float fade = 1.0 - tree_visibility(d);
+    float height = 0.0;
+    [branch] if (fade > 0.0) {
+        const float2 trees = vegetation.SampleLevel(linear_clamp, world.xy * forest_uv.xy, 0).rg;
+        const float cover = canopy_coverage(trees);
+        [branch] if (cover > 0.0) {
+            const float2 uv = world.xy / map_info.xy;
+            // Lake texels are 0.5 and sea texels 1; lifting only below 0.2 keeps water vertices flat.
+            const float inland = water_info.x > 0.5
+                                    ? 1.0 - smoothstep(0.0, 0.2, water_mask.SampleLevel(linear_clamp, uv, 0))
+                                    : smoothstep(0.0, 0.4, world.z);
+            const float2 normal = normals.SampleLevel(linear_clamp, uv, 0);
+            const float land = inland * canopy_land(world.z, dot(normal, normal));
+            // Filter by distance, independent of the patch level, so matching morphed vertices stay matched.
+            const float mip = log2(max(1.0, d * (1.0 / 80.0)));
+            const float relief = forest_canopy.SampleLevel(canopy_wrap, world.xy * kCanopyUv, mip).b;
+            const float winter_birch = style_info.x * (trees.y / max(trees.x + trees.y, 1.0e-4));
+            height = patch_info.y * forest_info.x * forest_uv.w * fade * cover * land *
+                     lerp(0.35, 1.0, relief) * (1.0 - 0.62 * winter_birch);
+        }
+    }
+    return height;
+}
+
 VsOut vs_main(VsIn input) {
     const uint level = (uint)(input.node.w + 0.5);
     const float cell = input.node.z / patch_info.x;
@@ -87,9 +132,13 @@ VsOut vs_main(VsIn input) {
 
     const float z = surface_z(xy);
     VsOut o;
-    o.pos = mul(view_proj, float4(xy, z, 1.0));
     o.uv = xy / map_info.xy;
     o.world = float3(xy, z);
+    float canopy_z = z;
+    [branch] if (forest_uv.w > 0.0) {
+        canopy_z += canopy_height(o.world);
+    }
+    o.pos = mul(view_proj, float4(xy, canopy_z, 1.0));
     return o;
 }
 
@@ -690,15 +739,10 @@ float3 birch_crown() {
     return lerp(lerp(kBirchSummer, kBirchAutumn, season_info.x), kBirchWinter, style_info.x);
 }
 
-// 1 where the trees are drawn in full, 0 where they are gone (the forest is a colour beyond).
-float tree_visibility(float d) {
-    return saturate((forest_info.z - d) / max(forest_info.z - forest_info.y, 1.0e-3));
-}
-
 // The ground of the forest: far away the "cap" - the crowns seen from above (snow on the conifers in winter, the
 // floor showing through bare birches) - near the camera, where the trees stand as models, the floor between them.
 // Bogs are olive-brown in summer and a flat snow field in winter.
-float3 forest_ground(float3 color, float2 texf, float3 world) {
+float3 forest_ground(float3 color, float2 texf, float3 world, float slope_sq, float2 dx, float2 dy) {
     const float4 v = vegetation.SampleLevel(linear_clamp, texf * forest_uv.xy, 0);
     const float amount = forest_info.x;
     const float3 bog = lerp(lerp(kBogSummer, kBogAutumn, season_info.x), kBogWinter, style_info.x);
@@ -711,9 +755,21 @@ float3 forest_ground(float3 color, float2 texf, float3 world) {
     const float3 conifer = lerp(conifer_crown(0.3), kTreeSnow, 0.22 * style_info.x);
     const float3 birch = lerp(birch_crown(), floor_color, 0.45 * style_info.x);
     const float3 crowns = lerp(birch, conifer, v.r / max(v.r + v.g, 1.0e-4));
-    const float3 cap = lerp(floor_color, crowns, 0.8);
-    const float3 ground = lerp(cap, floor_color, tree_visibility(distance(eye_zoom.xyz, world)));
-    return lerp(color, ground, smoothstep(0.0, 0.6, trees) * amount);
+    float3 cap = lerp(floor_color, crowns, 0.8);
+    const float visible = tree_visibility(distance(eye_zoom.xyz, world));
+    [branch] if (forest_uv.w > 0.0 && visible < 1.0) {
+        const float3 relief = forest_canopy.SampleGrad(canopy_wrap, texf * kCanopyUv,
+                                                      dx * kCanopyUv, dy * kCanopyUv).rgb;
+        const float2 crown_normal = relief.rg * 2.0 - 1.0;
+        const float diffuse = dot(crown_normal, sun_dir.xy) * saturate(sun_dir.z * 5.0);
+        const float shade = 0.78 + 0.72 * relief.b + 0.42 * diffuse;
+        const float conifers = v.r / max(v.r + v.g, 1.0e-4);
+        const float snow = 0.16 * style_info.x * conifers * smoothstep(0.45, 0.9, relief.b);
+        const float strength = forest_uv.w * canopy_land(world.z, slope_sq) * lerp(1.0, 0.34, style_info.x * (1.0 - conifers));
+        cap = lerp(cap, lerp(cap * shade, kTreeSnow, snow), strength);
+    }
+    const float3 ground = lerp(cap, floor_color, visible);
+    return lerp(color, ground, canopy_coverage(v.rg) * amount);
 }
 
 float4 ps_main(VsOut input) : SV_Target {
@@ -802,7 +858,7 @@ float4 ps_main(VsOut input) : SV_Target {
 
     // Forest of the vegetation layer (E5-A8): the floor under the trees near the camera, the cap further away.
     if (forest_info.x > 0.0 && forest_info.w > 0.5) {
-        color = forest_ground(color, texf, input.world);
+        color = forest_ground(color, texf, input.world, dot(n2, n2), dtex_dx, dtex_dy);
     }
 
     // Albedo variation fades out with distance (it would alias), rock on steep slopes, snow on high ground.

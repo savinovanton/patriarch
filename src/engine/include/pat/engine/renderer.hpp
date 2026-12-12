@@ -159,6 +159,9 @@ struct MapStyle {
     /// Draw distance of the trees, 1 = default (they end where they would be about 5 px high); below 1 fewer
     /// trees and less GPU time (quality presets), above 1 more.
     float forest_range = 1.0f;
+    /// Distant forest crown relief and silhouette (E36-T10), 0 = A8 forest alone, 1 = full.
+    /// Fades in as the trees shrink and shares the forest strength and vegetation layer.
+    float far_forest = 0.0f;
     /// Settlements (E5-A11), 0 = none .. 1 = full: izbas, churches, mills, kremlins and ostrog walls as
     /// procedural models near the camera, a marker of each town further away. Needs MapViewDesc::settlements.
     float settlements = 0.0f;
@@ -187,6 +190,7 @@ struct MapStyle {
     style.rivers = 1.0f;
     style.roads = 1.0f;
     style.forest = 1.0f;
+    style.far_forest = 1.0f;
     style.settlements = 1.0f;
     style.smoke = 1.0f;
     style.mist = 1.0f;
