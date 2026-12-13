@@ -6,6 +6,7 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#include <span>
 
 // Helpers for the sparse World tables that keep their rows in ascending key order (family tables,
 // E8-T02; event tables, E11-T02; court tables, E10-T02; crisis tables, E12-T02). Internal to src/sim.
@@ -43,6 +44,24 @@ bool erase_row(Rows& rows, const Key& key, Projection projection) {
     }
     rows.erase(position);
     return true;
+}
+
+/// The rows of one house in a table sorted by (house, ...): a contiguous range.
+template <class Rows>
+auto rows_of(Rows& rows, const auto& house) {
+    return std::ranges::equal_range(rows, house, {}, &Rows::value_type::dynasty);
+}
+
+template <class Rows>
+std::span<const typename Rows::value_type> span_of(const Rows& rows, const auto& house) {
+    const auto range = rows_of(rows, house);
+    return {range.begin(), range.end()};
+}
+
+template <class Rows>
+void erase_rows_of(Rows& rows, const auto& house) {
+    const auto range = rows_of(rows, house);
+    rows.erase(range.begin(), range.end());
 }
 
 /// Inserts a value into a sorted vector of plain values (a derived index of pairs).

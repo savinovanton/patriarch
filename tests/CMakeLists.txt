@@ -3,6 +3,7 @@ find_package(zstd CONFIG REQUIRED)
 
 add_executable(patriarch_tests
     main.cpp
+    ai_framework_test.cpp
     ai_content_test.cpp
     army_content_test.cpp
     diplomacy_content_test.cpp

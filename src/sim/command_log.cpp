@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/core/hash_stream.hpp"
+#include "pat/sim/ai/commands.hpp"
 
 #include <algorithm>
 #include <array>
@@ -54,6 +55,7 @@ void write_init(core::ByteWriter& out, const CharacterInit& i) {
 struct Writer {
     core::ByteWriter& out;
 
+    void operator()(const ai::FrameworkCommand auto& c) const { ai::write_command(out, c); }
     void operator()(const cmd::SetProvinceOwner& c) const {
         out.u32(c.province.value());
         out.u32(c.new_owner.value());
@@ -1002,6 +1004,12 @@ bool read_command(core::ByteReader& in, Command& out) {
                                            in.u16(),
                                            static_cast<std::int8_t>(in.u8())};
             break;
+        case CommandType::ConfigureAgent:
+        case CommandType::AgentDeliberated:
+        case CommandType::AgentCommandRejected:
+        case CommandType::SetAgentTier:
+        case CommandType::SetAiOptions:
+            return ai::read_command(in, static_cast<CommandType>(tag), out.payload);
         case CommandType::SetServantMarket:
             out.payload = cmd::SetServantMarket{in.i32(), in.u64()};
             break;

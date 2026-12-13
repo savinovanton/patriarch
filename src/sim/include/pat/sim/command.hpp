@@ -119,6 +119,11 @@ enum class CommandType : std::uint16_t {
     GiftToEmperor = 136,               // E10-T14
     AdjustFavor = 137,                 // E10-T14
     SetServantMarket = 142,            // E10-T12
+    ConfigureAgent = 192,
+    AgentDeliberated = 193,
+    AgentCommandRejected = 194,
+    SetAgentTier = 195,
+    SetAiOptions = 196,
 };
 
 static_assert(static_cast<std::uint16_t>(CommandType::AssignOffice) == 128);
@@ -130,6 +135,65 @@ enum class MarriageEnd : std::uint8_t { Annulment, Tonsure };
 inline constexpr std::uint8_t kMarriageEndCount = 2;
 
 namespace cmd {
+
+inline constexpr std::uint8_t kResetAgent = 1U << 0;
+inline constexpr std::uint8_t kRemoveAgent = 1U << 1;
+
+struct ConfigureAgent {
+    DynastyId dynasty;
+    ai::AgentKind kind = ai::AgentKind::Dynasty;
+    HouseAiMode mode = HouseAiMode::Agent;
+    std::uint8_t base_tier = 1;
+    ai::Archetype archetype = ai::Archetype::Ambitious;
+    std::uint8_t flags = 0;
+    bool operator==(const ConfigureAgent&) const = default;
+};
+
+enum class AgentPassOutcome : std::uint8_t { Complete = 1, Partial = 2 };
+
+struct AgentDeliberated {
+    DynastyId dynasty;
+    AgentPassOutcome outcome = AgentPassOutcome::Complete;
+    /// After the pass source date, and not before the following commit boundary.
+    Date next_due = kNoDate;
+    std::uint16_t ap = 0;
+    Date ap_month = kNoDate;
+    std::uint32_t wu = 0;
+    std::uint8_t issued = 0;
+    ai::Frame frame;
+    std::vector<ai::Goal> goals;
+    std::uint8_t commit_goal = 0;
+    std::uint64_t commit_object = 0;
+    Date commit_since = kNoDate;
+    std::int32_t commit_utility = 0;
+    std::vector<ai::LogEntry> log;
+    std::vector<ai::Cooldown> cooldowns;
+    bool operator==(const AgentDeliberated&) const = default;
+};
+
+struct AgentCommandRejected {
+    DynastyId dynasty;
+    std::uint16_t tag = 0;
+    std::uint16_t denial = 0;
+    std::uint64_t object = 0;
+    std::uint8_t goal = 0;
+    bool operator==(const AgentCommandRejected&) const = default;
+};
+
+struct SetAgentTier {
+    DynastyId dynasty;
+    std::uint8_t tier = 1;
+    Date until = kNoDate;
+    std::uint16_t reason = 0;
+    bool operator==(const SetAgentTier&) const = default;
+};
+
+struct SetAiOptions {
+    std::uint8_t enabled = 1;
+    ai::Difficulty difficulty = ai::Difficulty::Realistic;
+    std::uint8_t flags = 0;
+    bool operator==(const SetAiOptions&) const = default;
+};
 
 struct AssignOffice {
     court::OfficeTypeId type = 0;
@@ -901,6 +965,11 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::GiftToEmperor,
                                     cmd::AdjustFavor,
                                     cmd::SetServantMarket,
+                                    cmd::ConfigureAgent,
+                                    cmd::AgentDeliberated,
+                                    cmd::AgentCommandRejected,
+                                    cmd::SetAgentTier,
+                                    cmd::SetAiOptions,
                                     cmd::FireEvent,
                                     cmd::SetEventFlag,
                                     cmd::SetEventVariable,
@@ -966,6 +1035,7 @@ struct CommandContent {
     bool developer_mode = false;
     /// Enables command hooks for house relations. Null keeps the legacy command behavior.
     const RelationsRules* relations = nullptr;
+    const ai::AiRules* ai = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>
