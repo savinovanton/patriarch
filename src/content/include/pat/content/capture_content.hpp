@@ -53,7 +53,9 @@ struct CapturePreset {
     std::optional<CaptureDate> date;  ///< Wins over `season`.
     CaptureSeason season = CaptureSeason::Auto;
     CaptureLighting lighting = CaptureLighting::Auto;
-    std::optional<float> time_hour;  ///< Solar hour 0..24 for the sun, when set.
+    std::optional<float> time_hour;    ///< Solar hour 0..24 for the sun, when set.
+    std::optional<float> haze;         ///< Distance haze scale, 0 = clear air.
+    std::optional<float> capture_dof;  ///< Capture-only focus effect strength, 0..1.
     CaptureMode mode = CaptureMode::Terrain;
     std::int32_t select = 0;  ///< Selected province of the map, 0 = none.
     std::optional<bool> labels;
