@@ -5,6 +5,7 @@
 #include "pat/engine/forest.hpp"
 #include "pat/engine/river_mesh.hpp"
 #include "pat/engine/river_vessels.hpp"
+#include "pat/engine/road_traffic.hpp"
 #include "pat/engine/settlements.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/engine/smoke_mist.hpp"
@@ -117,6 +118,19 @@ struct VesselCB {
     float regions[kVesselKindCount][4];  // x = first instance of the kind
 };
 static_assert(sizeof(VesselCB) % 16 == 0, "constant buffers are 16-byte aligned");
+
+// Must match RoadTrafficConstants in terrain.hlsl (E36-T14).
+constexpr UINT kRoadTrafficSiteSrvSlot = kVesselPointSrvSlot + 1;
+constexpr UINT kRoadTrafficPointSrvSlot = kRoadTrafficSiteSrvSlot + 1;
+constexpr UINT kRoadTrafficCbSlot = 7;
+
+struct RoadTrafficCB {
+    float frustum[6][4];
+    std::array<std::uint32_t, kRoadTrafficKindCount> offsets;
+    std::array<std::uint32_t, kRoadTrafficKindCount> capacities;
+    float info[4];  // x = site count, y = pixels per texel at distance one, z = traffic strength
+};
+static_assert(sizeof(RoadTrafficCB) == 144, "RoadTrafficConstants must match terrain.hlsl");
 
 // Must match SkyConstants in terrain.hlsl (E5-A5).
 struct SkyCB {
@@ -247,6 +261,9 @@ public:
                 return r;
             }
             if (auto r = create_ribbon(build_road_crossing_mesh(desc_.roads), road_crossing_); !r) {
+                return r;
+            }
+            if (auto r = create_road_traffic(layout_road_traffic(desc_.roads, desc_.settlements)); !r) {
                 return r;
             }
             desc_.roads = {};
@@ -514,6 +531,11 @@ public:
                 draw_vessels(frame, frustum, ctx, srvs);
             }
         }
+        const float road_traffic_strength =
+            std::clamp(frame.style.road_traffic, 0.0f, 1.0f) * cb.road_info[0];
+        if (road_traffic_.ready() && road_traffic_strength > 0.0f) {
+            draw_road_traffic(frame, frustum, road_traffic_strength, ctx, srvs);
+        }
 
         if (frame.light.sky) {
             draw_sky(frame, ctx);
@@ -584,6 +606,10 @@ private:
         ComPtr<ID3D11VertexShader> road_vs;
         ComPtr<ID3D11PixelShader> road_ps;
         ComPtr<ID3D11PixelShader> road_crossing_ps;
+        ComPtr<ID3D11ComputeShader> road_traffic_cs;
+        ComPtr<ID3D11VertexShader> road_traffic_vs;
+        ComPtr<ID3D11PixelShader> road_traffic_ps;
+        ComPtr<ID3D11InputLayout> road_traffic_layout;
         ComPtr<ID3D11ComputeShader> tree_cs;
         ComPtr<ID3D11VertexShader> tree_vs;
         ComPtr<ID3D11PixelShader> tree_ps;
@@ -790,7 +816,7 @@ private:
                UINT groups_z,
                UINT input_slot = kSiteSrvSlot,
                ID3D11ShaderResourceView* input_next = nullptr) {
-        ID3D11Buffer* cbs[kVesselCbSlot + 1] = {frame_cb_.Get(), material_cb_.Get()};
+        ID3D11Buffer* cbs[kRoadTrafficCbSlot + 1] = {frame_cb_.Get(), material_cb_.Get()};
         cbs[pass_slot] = pass_cb;
         ctx->CSSetConstantBuffers(0, pass_slot + 1, cbs);
         ctx->CSSetShaderResources(0, kTerrainSrvCount, terrain_srvs);
@@ -806,7 +832,7 @@ private:
         ctx->Dispatch(groups_x, groups_y, groups_z);
         ID3D11UnorderedAccessView* no_uavs[2] = {};
         ctx->CSSetUnorderedAccessViews(0, 2, no_uavs, nullptr);
-        ID3D11ShaderResourceView* no_srvs[kVesselPointSrvSlot + 1] = {};
+        ID3D11ShaderResourceView* no_srvs[kRoadTrafficPointSrvSlot + 1] = {};
         const UINT srv_count =
             input != nullptr ? input_slot + (input_next != nullptr ? 2 : 1) : kTerrainSrvCount;
         ctx->CSSetShaderResources(0, srv_count, no_srvs);
@@ -902,6 +928,83 @@ private:
                       shaders_.vessel_vs.Get(),
                       shaders_.vessel_ps.Get(),
                       kTreeSrvSlot);
+    }
+
+    [[nodiscard]] core::Result<void> create_road_traffic(const RoadTrafficLayout& layout) {
+        if (layout.sites.empty()) {
+            return core::Result<void>::ok();
+        }
+        const RoadTrafficMeshes meshes = build_road_traffic_meshes();
+        InstancedModels::Desc models;
+        models.vertices = meshes.vertices;
+        models.indices = meshes.indices;
+        models.meshes = meshes.meshes;
+        models.capacities = layout.capacities;
+        models.error_base = 128;
+        models.name = "road traffic";
+        models.keep_statistics = false;
+        if (auto r = road_traffic_.create(shared_.device.Get(), models); !r) {
+            return r;
+        }
+        HRESULT hr = create_structured_view(std::span(layout.sites), road_traffic_sites_srv_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(133, "road traffic site view creation failed", hr));
+        }
+        hr = create_structured_view(std::span(layout.points), road_traffic_points_srv_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(134, "road traffic path view creation failed", hr));
+        }
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = sizeof(RoadTrafficCB);
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        hr = shared_.device->CreateBuffer(&bd, nullptr, &road_traffic_cb_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(
+                make_error(135, "road traffic constant buffer creation failed", hr));
+        }
+        road_traffic_capacity_ = layout.capacities;
+        road_traffic_count_ = static_cast<UINT>(layout.sites.size());
+        PAT_LOG_INFO(kLogCat, "road traffic: {} sites", road_traffic_count_);
+        return core::Result<void>::ok();
+    }
+
+    void draw_road_traffic(const MapFrame& frame,
+                           const Frustum& frustum,
+                           float strength,
+                           ID3D11DeviceContext* ctx,
+                           ID3D11ShaderResourceView* const* srvs) {
+        RoadTrafficCB cb{};
+        write_frustum_planes(frustum, cb.frustum);
+        std::ranges::copy(road_traffic_.offsets(), cb.offsets.begin());
+        cb.capacities = road_traffic_capacity_;
+        cb.info[0] = static_cast<float>(road_traffic_count_);
+        const float target_h =
+            shared_.target_size ? static_cast<float>(std::max(shared_.target_size->h, 1)) : 1.0f;
+        cb.info[1] = pixels_per_unit(frame.view_proj, target_h) * std::max(frame.style.detail_range, 0.0f);
+        cb.info[2] = strength;
+        if (!upload(ctx, road_traffic_cb_.Get(), &cb, sizeof(cb))) {
+            return;
+        }
+        road_traffic_.reset(ctx);
+        place(ctx,
+              shaders_.road_traffic_cs.Get(),
+              road_traffic_cb_.Get(),
+              kRoadTrafficCbSlot,
+              srvs,
+              road_traffic_sites_srv_.Get(),
+              road_traffic_,
+              (road_traffic_count_ + 63U) / 64U,
+              1,
+              1,
+              kRoadTrafficSiteSrvSlot,
+              road_traffic_points_srv_.Get());
+        road_traffic_.draw(ctx,
+                           shaders_.road_traffic_layout.Get(),
+                           shaders_.road_traffic_vs.Get(),
+                           shaders_.road_traffic_ps.Get(),
+                           kTreeSrvSlot);
     }
 
     /// Settlement resources (E5-A11): the building models, the static list of building sites (t8) and the
@@ -1622,6 +1725,20 @@ private:
                 return r;
             }
         }
+        if (road_traffic_.ready()) {
+            if (auto r = build_model_shaders(source.value(),
+                                             "cs_road_traffic",
+                                             "vs_building",
+                                             "ps_building",
+                                             136,
+                                             next.road_traffic_cs,
+                                             next.road_traffic_vs,
+                                             next.road_traffic_ps,
+                                             next.road_traffic_layout);
+                !r) {
+                return r;
+            }
+        }
         const D3D11_INPUT_ELEMENT_DESC elements[] = {
             {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
             {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
@@ -1745,6 +1862,12 @@ private:
     UINT vessel_count_ = 0;
     RibbonBuffers road_;
     RibbonBuffers road_crossing_;
+    InstancedModels road_traffic_;
+    ComPtr<ID3D11ShaderResourceView> road_traffic_sites_srv_;
+    ComPtr<ID3D11ShaderResourceView> road_traffic_points_srv_;
+    ComPtr<ID3D11Buffer> road_traffic_cb_;
+    std::array<std::uint32_t, kRoadTrafficKindCount> road_traffic_capacity_{};
+    UINT road_traffic_count_ = 0;
     // Forest (E5-A8); all null without a vegetation layer.
     ComPtr<ID3D11ShaderResourceView> vegetation_srv_;
     ComPtr<ID3D11ShaderResourceView> canopy_srv_;

@@ -2,9 +2,11 @@
 
 #include "pat/engine/river_mesh.hpp"
 #include "pat/engine/river_vessels.hpp"
+#include "pat/engine/road_traffic.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -171,6 +173,90 @@ TEST_CASE("river vessels: width selects the vessel and each key fixes its traffi
     }
     CHECK(wide == wide_only.sites.size());
     CHECK(layout_river_vessels({}, {}).sites.empty());
+}
+
+TEST_CASE("road traffic: tract carts and settlement traffic stay on the checked path") {
+    pat::mapdata::RoadPolyline road;
+    road.connection.a = 1;
+    road.connection.b = 2;
+    road.connection.kind = pat::mapdata::RoadKind::Tract;
+    for (std::uint32_t x = 0; x <= 30; ++x) {
+        road.points.push_back({x, x < 5 ? 2U : 3U});
+    }
+    using pat::mapdata::SettlementRank;
+    const pat::mapdata::SettlementSite settlements[] = {{.province = 1, .rank = SettlementRank::Capital},
+                                                        {.province = 2, .rank = SettlementRank::Village}};
+    const auto roads = std::span(&road, 1);
+    const auto layout = layout_road_traffic(roads, settlements);
+    CHECK(layout.sites == layout_road_traffic(roads, settlements).sites);
+    REQUIRE(layout.sites.size() == 3);
+    CHECK(layout.sites[0].kind == RoadTrafficKind::Cart);
+    CHECK(layout.sites[1].kind == RoadTrafficKind::Pedestrians);
+    CHECK(layout.sites[2].kind == RoadTrafficKind::Herd);
+
+    REQUIRE(layout.points.size() == road.points.size());
+    CHECK(layout.points.front().along == 0.0f);
+    for (std::size_t k = 0; k < layout.points.size(); ++k) {
+        const auto& point = layout.points[k];
+        CHECK(point.x == static_cast<float>(road.points[k].x) + 0.5f);
+        CHECK(point.y == static_cast<float>(road.points[k].y) + 0.5f);
+        if (k > 0) {
+            const auto& previous = layout.points[k - 1];
+            const float length = std::hypot(point.x - previous.x, point.y - previous.y);
+            CHECK(point.along == doctest::Approx(previous.along + length));
+        }
+    }
+    for (const auto& site : layout.sites) {
+        REQUIRE(site.first < site.last);
+        REQUIRE(site.last < layout.points.size());
+        CHECK(site.phase >= 0.0f);
+        CHECK(site.phase < 1.0f);
+        CHECK(site.speed > 0.0f);
+        for (std::size_t k = site.first; k <= site.last; ++k) {
+            const auto& point = layout.points[k];
+            CHECK(std::hypot(point.x - site.x, point.y - site.y) <= site.radius + 1e-5f);
+        }
+    }
+    CHECK(layout.points[layout.sites[1].last].along <= 10.0f);
+    CHECK(layout.points[layout.sites[2].first].along >= layout.points.back().along - 7.0f);
+    CHECK(layout_road_traffic(roads, {}).sites.size() < layout.sites.size());
+
+    road.connection.kind = pat::mapdata::RoadKind::Trail;
+    const auto trail = layout_road_traffic(roads, settlements);
+    CHECK(trail.capacities[static_cast<std::size_t>(RoadTrafficKind::Cart)] == 0);
+    CHECK(trail.sites.size() == 2);
+
+    road.points[2] = road.points[1];
+    CHECK(layout_road_traffic(roads, settlements).sites.empty());
+    road.points[2] = {999, 999};
+    CHECK(layout_road_traffic(roads, settlements).points.empty());
+    CHECK(layout_road_traffic({}, {}).sites.empty());
+}
+
+TEST_CASE("road traffic: route sampling is stable across input order and caps both seasons") {
+    constexpr auto kRoutes = static_cast<std::uint32_t>(kMaxRoadTrafficInstances) + 64;
+    std::vector<pat::mapdata::RoadPolyline> roads(kRoutes);
+    for (std::uint32_t i = 0; i < kRoutes; ++i) {
+        auto& road = roads[i];
+        road.connection.a = static_cast<std::uint16_t>(i + 1);
+        road.connection.b = static_cast<std::uint16_t>(i + 2);
+        road.connection.kind = pat::mapdata::RoadKind::Tract;
+        road.points = {{5, i}, {6, i}};
+    }
+    const auto layout = layout_road_traffic(roads, {});
+    REQUIRE(layout.sites.size() == kMaxRoadTrafficInstances);
+    CHECK(layout.capacities[static_cast<std::size_t>(RoadTrafficKind::Cart)] == kMaxRoadTrafficInstances);
+    CHECK(layout.capacities[static_cast<std::size_t>(RoadTrafficKind::Sleigh)] == kMaxRoadTrafficInstances);
+    CHECK(layout.capacities[static_cast<std::size_t>(RoadTrafficKind::Herd)] == 0);
+    CHECK(layout.capacities[static_cast<std::size_t>(RoadTrafficKind::Pedestrians)] == 0);
+    CHECK(std::ranges::any_of(layout.sites, [](const auto& site) {
+        return site.y >= static_cast<float>(kMaxRoadTrafficInstances);
+    }));
+
+    std::reverse(roads.begin(), roads.end());
+    const auto reversed = layout_road_traffic(roads, {});
+    CHECK(reversed.sites == layout.sites);
+    CHECK(reversed.points == layout.points);
 }
 
 TEST_CASE("river vessels: procedural indexed models fit their unit footprint") {

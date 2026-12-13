@@ -37,6 +37,8 @@ add_library(patriarch_engine STATIC
     png_file.cpp
     river_mesh.cpp
     river_vessels.cpp
+    road_traffic.cpp
+    road_traffic_mesh.cpp
     sdf_font.cpp
     terrain.cpp
     ui.cpp
