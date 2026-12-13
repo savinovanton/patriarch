@@ -368,6 +368,15 @@ struct Writer {
         out.u16(c.reason);
         out.u8(static_cast<std::uint8_t>(c.crossed));
     }
+    void operator()(const cmd::AdjustRelation& c) const {
+        out.u32(c.a.value());
+        out.u32(c.b.value());
+        out.u16(c.reason);
+        out.u16(static_cast<std::uint16_t>(c.value));
+        out.u8(c.months);
+        out.u16(static_cast<std::uint16_t>(c.trust_delta));
+        out.u8(static_cast<std::uint8_t>(c.favor_delta));
+    }
     void operator()(const cmd::SetServantMarket& c) const {
         out.i32(c.month);
         out.u64(c.seed);
@@ -1001,6 +1010,15 @@ bool read_command(core::ByteReader& in, Command& out) {
                                            static_cast<std::int8_t>(in.u8()),
                                            in.u16(),
                                            static_cast<std::int8_t>(in.u8())};
+            break;
+        case CommandType::AdjustRelation:
+            out.payload = cmd::AdjustRelation{DynastyId(in.u32()),
+                                              DynastyId(in.u32()),
+                                              in.u16(),
+                                              static_cast<std::int16_t>(in.u16()),
+                                              in.u8(),
+                                              static_cast<std::int16_t>(in.u16()),
+                                              static_cast<std::int8_t>(in.u8())};
             break;
         case CommandType::SetServantMarket:
             out.payload = cmd::SetServantMarket{in.i32(), in.u64()};

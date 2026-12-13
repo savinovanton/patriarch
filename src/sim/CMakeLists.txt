@@ -20,7 +20,11 @@ add_library(patriarch_sim STATIC
     include/pat/sim/diplomacy/rules.hpp
     include/pat/sim/diplomacy/text.hpp
     include/pat/sim/diplomacy/tables.hpp
+    include/pat/sim/diplomacy/opinion.hpp
+    include/pat/sim/diplomacy/relations.hpp
     diplomacy/rules.cpp
+    diplomacy/opinion.cpp
+    diplomacy/relations.cpp
     include/pat/sim/religion/rules.hpp
     include/pat/sim/religion/text.hpp
     include/pat/sim/text_key.hpp

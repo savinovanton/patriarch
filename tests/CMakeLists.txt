@@ -74,6 +74,7 @@ add_executable(patriarch_tests
     army_state_test.cpp
     ai_state_test.cpp
     diplomacy_state_test.cpp
+    diplomacy_opinion_test.cpp
     ai_save_test.cpp
     diplomacy_save_test.cpp
     army_save_test.cpp

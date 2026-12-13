@@ -7,6 +7,7 @@
 // needs are "pinned": they are never driven out and never dropped as idle.
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/calendar.hpp"
 #include "pat/sim/diplomacy/tables.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/world.hpp"
@@ -327,7 +328,7 @@ bool World::bump_diplomacy_counter(diplomacy::Counter counter) {
 
 // ---- relations -------------------------------------------------------------------------------------------
 
-bool World::dipl_room_for(std::span<const Pair> pairs) const {
+bool World::dipl_room_for(std::span<const Pair> pairs, std::size_t per_house_limit) const {
     const diplomacy::State& s = diplomacy_;
     std::vector<Pair> pinned;  // built on the first full house
     bool pinned_ready = false;
@@ -337,7 +338,7 @@ bool World::dipl_room_for(std::span<const Pair> pairs) const {
             continue;
         }
         const auto range = rows_with_a(s.relations, p.first);
-        if (static_cast<std::size_t>(range.size()) >= diplomacy::kMaxRelationsPerHouse) {
+        if (static_cast<std::size_t>(range.size()) >= per_house_limit) {
             if (!pinned_ready) {
                 pinned = pinned_pairs(s);
                 pinned_ready = true;
@@ -354,13 +355,13 @@ bool World::dipl_room_for(std::span<const Pair> pairs) const {
     return s.relations.size() + extra <= diplomacy::kMaxRelationRows;
 }
 
-void World::dipl_create_relation(DynastyId a, DynastyId b) {
+void World::dipl_create_relation(DynastyId a, DynastyId b, std::size_t per_house_limit) {
     diplomacy::State& s = diplomacy_;
     if (find_relation(a, b) != nullptr) {
         return;
     }
     const auto range = rows_with_a(s.relations, a);
-    if (static_cast<std::size_t>(range.size()) >= diplomacy::kMaxRelationsPerHouse) {
+    if (static_cast<std::size_t>(range.size()) >= per_house_limit) {
         const std::vector<Pair> pinned = pinned_pairs(s);
         const diplomacy::RelationRow* victim = nullptr;
         std::int32_t victim_weight = 0;
@@ -388,17 +389,20 @@ void World::dipl_create_relation(DynastyId a, DynastyId b) {
     replace_row(s.relations, row, &diplomacy::RelationRow::key);
 }
 
-bool World::set_relation(const diplomacy::RelationRow& row) {
-    if (!dipl_writable() || dipl_relation_problem(row, true) != nullptr) {
+bool World::can_set_relation(const diplomacy::RelationRow& row, std::size_t per_house_limit) const {
+    if (per_house_limit == 0 || per_house_limit > diplomacy::kMaxRelationsPerHouse || !dipl_writable() ||
+        dipl_relation_problem(row, true) != nullptr) {
         return false;
     }
-    if (find_relation(row.a, row.b) == nullptr) {
-        const Pair pair{row.a, row.b};
-        if (!dipl_room_for({&pair, 1})) {
-            return false;
-        }
-        dipl_create_relation(row.a, row.b);
+    const Pair pair{row.a, row.b};
+    return dipl_room_for({&pair, 1}, per_house_limit);
+}
+
+bool World::set_relation(const diplomacy::RelationRow& row, std::size_t per_house_limit) {
+    if (!can_set_relation(row, per_house_limit)) {
+        return false;
     }
+    dipl_create_relation(row.a, row.b, per_house_limit);
     replace_row(diplomacy_.relations, row, &diplomacy::RelationRow::key);
     return true;
 }
@@ -435,7 +439,7 @@ bool World::remove_relation(DynastyId a, DynastyId b) {
     return erase_row(diplomacy_.relations, Pair{a, b}, &diplomacy::RelationRow::key);
 }
 
-std::size_t World::drop_idle_relations() {
+std::size_t World::drop_idle_relations(std::optional<Date> monthly_slot, std::uint8_t default_trust) {
     if (!dipl_writable()) {
         return 0;
     }
@@ -443,8 +447,8 @@ std::size_t World::drop_idle_relations() {
     const std::vector<Pair> pinned = pinned_pairs(s);
     const Date t = today();
     return std::erase_if(s.relations, [&](const diplomacy::RelationRow& r) {
-        return r.trust == diplomacy::kDefaultTrust && r.flags == 0 &&
-               (r.gift_ready == kNoDate || r.gift_ready <= t) &&
+        return (!monthly_slot || is_monthly_slot(r.a.value(), *monthly_slot)) && r.trust == default_trust &&
+               r.flags == 0 && (r.gift_ready == kNoDate || r.gift_ready <= t) &&
                (r.propose_ready == kNoDate || r.propose_ready <= t) && !is_pinned(pinned, r.a, r.b) &&
                mods_of_pair(s.mods, r.a, r.b).empty();
     });
@@ -461,11 +465,11 @@ std::span<const diplomacy::RelationRow> World::relations_of(DynastyId a) const {
 
 // ---- modifiers -------------------------------------------------------------------------------------------
 
-bool World::set_relation_mod(const diplomacy::RelationMod& input) {
+bool World::set_relation_mod(const diplomacy::RelationMod& input, std::size_t per_relation_limit) {
     diplomacy::RelationMod row = input;
     row.slot = 0;  // the slot is chosen below
-    if (!dipl_writable() || dipl_mod_problem(row) != nullptr || dynasty_extinct(row.a) ||
-        dynasty_extinct(row.b)) {
+    if (per_relation_limit == 0 || per_relation_limit > diplomacy::kMaxModsPerRelation || !dipl_writable() ||
+        dipl_mod_problem(row) != nullptr || dynasty_extinct(row.a) || dynasty_extinct(row.b)) {
         return false;
     }
     diplomacy::State& s = diplomacy_;
@@ -484,7 +488,7 @@ bool World::set_relation_mod(const diplomacy::RelationMod& input) {
             return true;
         }
     }
-    if (static_cast<std::size_t>(range.size()) >= diplomacy::kMaxModsPerRelation) {
+    if (static_cast<std::size_t>(range.size()) >= per_relation_limit) {
         // The one with the least |value now| leaves (the lower slot on a tie); the slots close up.
         auto victim = range.begin();
         for (auto it = range.begin(); it != range.end(); ++it) {
