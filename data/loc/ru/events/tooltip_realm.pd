@@ -94,3 +94,14 @@ tooltip.trigger.debt.fail = "Требуется: долг казне {need} ₽ 
 tooltip.trigger.has_quota = "Есть разнарядка от казны"
 tooltip.trigger.has_quota.not = "Нет разнарядки от казны"
 tooltip.trigger.has_quota.fail = "Требуется: разнарядка от казны"
+
+# ---- Влияние рода ----
+tooltip.trigger.influence = "Влияние рода {need}"
+tooltip.trigger.influence.fail = "Требуется: влияние рода {need} (сейчас {have})"
+tooltip.trigger.influence_cap = "Предел влияния {need}"
+tooltip.trigger.influence_cap.fail = "Требуется: предел влияния {need} (сейчас {have})"
+tooltip.trigger.influence_income = "Прирост влияния в месяц {need}"
+tooltip.trigger.influence_income.fail = "Требуется: прирост влияния в месяц {need} (сейчас {have})"
+tooltip.trigger.can_afford_influence = "Хватает влияния: {value}"
+tooltip.trigger.can_afford_influence.not = "Не хватает влияния: {value}"
+tooltip.trigger.can_afford_influence.fail = "Требуется влияние: {value}"
