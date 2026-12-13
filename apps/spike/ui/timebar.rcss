@@ -136,3 +136,32 @@
     color: $quiet;
     white-space: nowrap;
 }
+
+/* HUD / Pause hint. It must not intercept clicks on the map below the button. */
+#pause-tip {
+    display: none;
+    position: absolute;
+    top: 76dp;
+    right: -54dp;
+    width: 310dp;
+    height: 62dp;
+    background-color: $ink;
+    color: $light;
+    pointer-events: none;
+}
+
+#pause:hover #pause-tip, .kbd #pause:focus #pause-tip {
+    display: block;
+}
+
+#pause-tip div {
+    position: absolute;
+    left: 18dp;
+    top: 17dp;
+    width: 278dp;
+    height: 23dp;
+    font-size: $type_18;
+    font-weight: bold;
+    line-height: 1.25;
+    white-space: nowrap;
+}
