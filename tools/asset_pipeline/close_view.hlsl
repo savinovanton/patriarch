@@ -6,7 +6,7 @@ struct Projection {
 };
 cbuffer Views : register(b0) {
     Projection views[18];  // camera, sunlight, 16 sky samples
-    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing, 11-14 regional)
+    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing, 11-14 regional, 15-19 town)
 };
 cbuffer PassIndex : register(b1) {
     uint viewIndex;
@@ -184,7 +184,18 @@ float4 surface(Vertex v) : SV_Target {
         if (p.z < -.01) {
             float2 q = p.xy;
             float d = abs(q.x) + max(0.,q.y+2.);
-            if (settings.w > 13.5) d = min(d*.77,abs(q.y+11.5)*.57);
+            if (settings.w > 18.5) {
+                d = min(pathDistance(q,float2(0,-90),float2(2,1))*.58,
+                        pathDistance(q,float2(-17,4),float2(17,4))*.8);
+                d = min(d,pathDistance(q,float2(-10,-12),float2(1,-12)));
+            } else if (settings.w > 17.5) d = min(d,abs(q.y+5)*.84);
+            else if (settings.w > 16.5) d = min(d*.68,abs(q.y+11)*.72);
+            else if (settings.w > 15.5) d = min(d*.89,abs(q.y+9.4)*.79);
+            else if (settings.w > 14.5) {
+                d = abs(q.x)*.51 + max(0.,q.y-7.);
+                d = min(d,abs(max(abs(q.x),abs(q.y))-6.5)*.63);
+                d = min(d,abs(q.y+16.5)*.66);
+            } else if (settings.w > 13.5) d = min(d*.77,abs(q.y+11.5)*.57);
             else if (settings.w > 12.5) {
                 d = min(pathDistance(q,float2(0,-95),float2(0,-4)),pathDistance(q,float2(0,-4),float2(-1.25,-2)));
                 d = min(d,pathDistance(q,float2(0,-4),float2(4.75,-.5)));
