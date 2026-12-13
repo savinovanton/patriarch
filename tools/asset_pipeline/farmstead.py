@@ -8,7 +8,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from models import build
-from timber import Frame, add, lerp, ring
+from timber import Frame, add, lerp
 
 
 def part(frame, name):
@@ -37,7 +37,7 @@ def place(scene, module, label, xy, turns=0, height=0):
 def barrel(f, x, y, z, s=1):
     for a, b, r, t in ((0, .42, .32, .39), (.42, .88, .39, .32)):
         f.spire(x, y, z+s*a, s*(b-a), s*r, s*t, 14, "Cedar", False)
-    f.face("Trim", ring(x, y, z+.88*s, .32*s, 14, tau/28))
+    # Fine spires already include their end caps. A second lid fails Mesh.validate().
     for h, radius in ((.09, .35), (.39, .401), (.73, .36)):
         f.spire(x, y, z+s*h, .052*s, s*radius, s*radius, 14, "Iron", False)
 

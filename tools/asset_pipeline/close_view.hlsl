@@ -6,7 +6,7 @@ struct Projection {
 };
 cbuffer Views : register(b0) {
     Projection views[18];  // camera, sunlight, 16 sky samples
-    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad)
+    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing)
 };
 cbuffer PassIndex : register(b1) {
     uint viewIndex;
@@ -180,7 +180,29 @@ float4 surface(Vertex v) : SV_Target {
         base *= .86 + .21*noise(uv*float2(2,8)) + .09*noise(uv*float2(5,34));
         glint = .09;
     }
-    if (settings.w > 3.5 && (kind == 5 || kind == 6) && p.z < -.01) {
+    if (settings.w > 6.5 && (kind == 5 || kind == 6)) {
+        if (p.z < -.01 || (settings.w > 8.5 && p.z <= 1.141 && p.z >= 0)) {
+            float grit = .6*noise(p.xy*1.57)+.4*noise(p.xy*12);
+            float d = abs(p.x)*.66;
+            if (settings.w > 9.5) d = abs(p.y)*.56;
+            else if (settings.w > 8.5) d = pathDistance(p.xy,float2(-1,-55),float2(-1,-4))*.73;
+            else if (settings.w > 7.5) d = min(pathDistance(p.xy,float2(0,-55),float2(0,-1))*.66,abs(p.y+6.6)*.59);
+            else d = min(pathDistance(p.xy,float2(-1.5,-50),float2(-1.5,-1))*.81,abs(p.y+4)*.69);
+            float3 turf = lerp(float3(.21,.26,.13),float3(.43,.42,.23),noise(p.xy*.28));
+            float grass = smoothstep(.49,2,d+grit-.5);
+            base = lerp(float3(.45,.36,.25),turf,grass)*(.49+grit);
+            if (kind == 6) base = lerp(float3(.63,.61,.57),float3(.9,.94,.98),grass)*(.88+.21*grit);
+            if (settings.w > 8.5 && p.z >= -.01) {
+                float3 soil = lerp(float3(.21,.17,.13),float3(.44,.40,.32),grit);
+                base = lerp(soil,base,smoothstep(.35,1.14,p.z+.22*(grit-.5)));
+            }
+            if (settings.w > 8.5 && p.z < -.01) base = float3(.66,.79,.87)*(.82+.21*noise(p.xy*.6));
+        }
+    } else if (settings.w > 8.5 && kind == 7) {
+        float ripple = noise(p.xy*float2(7,1.3))*.75+noise(p.xy*float2(19,5))*.25;
+        base = lerp(float3(.105,.21,.23),float3(.32,.44,.44),ripple);
+        glint = .08;
+    } else if (settings.w > 3.5 && (kind == 5 || kind == 6) && p.z < -.01) {
         base = estateGround(p.xy, kind == 6);
     } else if (settings.w > 2.5 && kind == 6 && p.z > 1.12 && p.z < 1.131) {
         base = float3(.84,.87,.89)*(.95+.1*noise(p.xy*3));
