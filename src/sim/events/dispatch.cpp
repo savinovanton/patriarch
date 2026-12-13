@@ -297,6 +297,14 @@ void Dispatcher::collect_occurrences(World& world,
         }
     };
     const auto visitor = Overloaded{
+        [&](const cmd::SetRealmState& c) {
+            if (c.kind == 2 && c.crossed != 0) {
+                add_occurrence(occurrences_,
+                               action::kStabilityThreshold,
+                               static_cast<std::int32_t>(c.band) * c.crossed,
+                               {kRealm});
+            }
+        },
         [&](const cmd::Die& c) {
             const DynastyId house = house_of(world, c.character);
             add_occurrence(occurrences_,

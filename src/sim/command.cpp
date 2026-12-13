@@ -4,6 +4,7 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court_text.hpp"
+#include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/economy/construction.hpp"
 #include "pat/sim/economy/loans.hpp"
 #include "pat/sim/economy/mood.hpp"
@@ -154,6 +155,12 @@ struct Validator {
     const events::EventSettings* events;
     const CommandContent& content;
 
+    Result<void, CommandError> operator()(const cmd::SetRealmState& c) const {
+        return crisis::validate_realm_command(world, actor, c, content.crisis);
+    }
+    Result<void, CommandError> operator()(const cmd::SetRealmInput& c) const {
+        return crisis::validate_realm_command(world, actor, c);
+    }
     Result<void, CommandError> operator()(const OfficeCommand auto& c) const {
         return validate_office_command(world, actor, c, content);
     }
@@ -1218,6 +1225,8 @@ struct Applier {
             (court_journal->*journal).push_back(change);
         }
     }
+    void operator()(const cmd::SetRealmState& c) const { crisis::apply_realm_command(world, c); }
+    void operator()(const cmd::SetRealmInput& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const OfficeCommand auto& c) const {
         record(apply_office_command(world, actor, c, content), &CourtJournal::offices);
     }
@@ -1832,6 +1841,14 @@ struct CommandTag<cmd::GiftToEmperor> {
     static constexpr CommandType value = CommandType::GiftToEmperor;
 };
 template <>
+struct CommandTag<cmd::SetRealmState> {
+    static constexpr CommandType value = CommandType::SetRealmState;
+};
+template <>
+struct CommandTag<cmd::SetRealmInput> {
+    static constexpr CommandType value = CommandType::SetRealmInput;
+};
+template <>
 struct CommandTag<cmd::AdjustFavor> {
     static constexpr CommandType value = CommandType::AdjustFavor;
 };
@@ -2003,6 +2020,10 @@ std::string_view to_string(CommandType type) noexcept {
             return "GiftToEmperor";
         case CommandType::AdjustFavor:
             return "AdjustFavor";
+        case CommandType::SetRealmState:
+            return "SetRealmState";
+        case CommandType::SetRealmInput:
+            return "SetRealmInput";
         case CommandType::SetServantMarket:
             return "SetServantMarket";
         case CommandType::ChooseEventOption:
@@ -2180,6 +2201,11 @@ ApplyStats process_commands(World& world,
              std::holds_alternative<cmd::SetEventFlag>(command.payload) ||
              std::holds_alternative<cmd::SetEventVariable>(command.payload))) {
             verdict = reject(Rejection::NotAuthorized, "external event commands require the developer actor");
+        }
+        if (verdict && source == CommandSource::External &&
+            (std::holds_alternative<cmd::SetRealmState>(command.payload) ||
+             std::holds_alternative<cmd::SetRealmInput>(command.payload))) {
+            verdict = reject(Rejection::NotAuthorized, "realm commands are system only");
         }
         if (verdict && source == CommandSource::External && internal_court) {
             constexpr auto code = CourtDenial::InternalOnly;

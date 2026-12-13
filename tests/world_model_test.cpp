@@ -894,6 +894,9 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::RepayLoan& /*c*/) { return false; }
     // The generator does not issue imperial quota commands (covered by economy_quotas_test).
     bool apply(DynastyId /*actor*/, const cmd::SetQuota& /*c*/) { return false; }
+    // The model has no installed crisis rules or realm systems.
+    bool apply(DynastyId /*actor*/, const cmd::SetRealmState& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SetRealmInput& /*c*/) { return false; }
     // The commands of the event effects (E11-T09, T10) have their own tests; the model never issues them.
     bool apply(DynastyId /*actor*/, const cmd::AdjustSkill& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::AdjustHealth& /*c*/) { return false; }

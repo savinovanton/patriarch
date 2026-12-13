@@ -392,6 +392,10 @@ TEST_CASE("crisis localisation: every key the rules and the code name exists in 
         require_key(sim::crisis::band_key(band));
     }
     CHECK(sim::crisis::band_key(4).empty());
+    for (std::size_t i = 0; i < sim::crisis::term_code_count(); ++i) {
+        require_key(sim::crisis::term_key(sim::crisis::term_code_at(i)));
+    }
+    CHECK(sim::crisis::term_key(16099).empty());
     for (const auto& project : sim::crisis::CrisisRules::defaults().projects) {
         require_key(project.name_key);
         require_key(project.desc_key);
