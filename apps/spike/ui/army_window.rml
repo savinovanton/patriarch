@@ -1,0 +1,101 @@
+<rml>
+<head>
+    <title>army</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="review_sheet.rcss"/>
+    <link type="text/rcss" href="army_window.rcss"/>
+</head>
+<body id="army_window" data-model="army_window" data-event-keydown="key()">
+<div id="canvas">
+    <div id="sheet"></div>
+    <div id="edge"></div>
+    <div id="section" class="caption">{{ section }}</div>
+    <div id="heading">{{ heading }}</div>
+    <div id="subtitle">{{ subtitle }}</div>
+    <div id="divider"></div>
+    <div class="page" data-if="page == 'regiment'">
+        <div id="strength-caption" class="caption">{{ strength_caption }}</div>
+        <div id="strength" class="stat">{{ strength }}</div>
+        <div id="morale-caption" class="caption">{{ morale_caption }}</div>
+        <div id="morale" class="stat">{{ morale }}</div>
+        <div id="supply-caption" class="caption">{{ supply_caption }}</div>
+        <div id="supply" class="stat">{{ supply }}</div>
+        <div id="stat-rule"></div>
+        <div id="composition" class="panel-bg">
+            <div class="panel-heading">{{ composition_caption }}</div>
+            <div class="panel-body">{{ composition }}</div>
+        </div>
+        <div id="commander" class="panel-bg">
+            <div class="panel-heading">{{ commander_caption }}</div>
+            <div class="panel-body">{{ commander_summary }}</div>
+        </div>
+        <button id="card" class="btn" data-class-is-disabled="!has_commander" data-event-click="act('card')"><span>{{ card }}</span></button>
+        <button id="move" class="btn order btn-primary" data-class-is-disabled="!can_move" data-event-click="act('move')"><span>{{ move }}</span></button>
+        <button id="siege" class="btn order" data-class-is-disabled="!can_siege" data-event-click="act('siege')"><span>{{ siege }}</span></button>
+        <button id="merge" class="btn order" data-class-is-disabled="!can_merge" data-event-click="act('merge')"><span>{{ merge }}</span></button>
+        <button id="split" class="btn order" data-class-is-disabled="!can_split" data-event-click="act('split')"><span>{{ split }}</span></button>
+        <button id="dismiss" class="btn order" data-class-is-disabled="!can_dismiss" data-event-click="act('dismiss')"><span>{{ dismiss }}</span></button>
+        <button id="history" class="btn" data-event-click="act('history')"><span>{{ history }}</span></button>
+    </div>
+
+    <div class="page" data-if="page == 'card'">
+        <div id="portrait" data-style-decorator="portrait">{{ initials }}</div>
+        <div id="skill">{{ skill }}</div>
+        <div id="level">{{ level }}</div>
+        <div id="other-skills">{{ other_skills }}</div>
+        <div id="traits-caption" class="caption">{{ traits_caption }}</div>
+        <div id="traits">{{ traits }}</div>
+        <div id="skill-rule"></div>
+        <div id="honor" class="panel-bg">
+            <div class="panel-heading">{{ honor_caption }}</div>
+            <div class="panel-body">{{ honor }}</div>
+        </div>
+        <div id="office" class="panel-bg">
+            <div class="panel-heading">{{ office_caption }}</div>
+            <div class="panel-body">{{ office }}</div>
+        </div>
+        <div id="eligibility" class="note">{{ eligibility }}</div>
+    </div>
+
+    <div class="page" data-if="page == 'history'">
+        <button id="all" class="btn" data-class-btn-primary="!victories_only" data-event-click="act('all')"><span>{{ all_reports }}</span></button>
+        <button id="victories" class="btn" data-class-btn-primary="victories_only" data-event-click="act('victories')"><span>{{ victories }}</span></button>
+        <div id="empty" class="note" data-if="!has_top">{{ empty_message }}</div>
+        <div id="top-report" class="report panel-bg" data-if="has_top">
+            <div class="report-heading" id="top-title">{{ top_title }}</div>
+            <div class="report-body">{{ top_summary }}</div>
+            <button id="top-open" class="btn open" data-class-is-disabled="!can_top" data-event-click="act('top')"><span>{{ open_report }}</span></button>
+        </div>
+        <div id="bottom-report" class="report panel-bg" data-if="has_bottom">
+            <div class="report-heading" id="bottom-title">{{ bottom_title }}</div>
+            <div class="report-body">{{ bottom_summary }}</div>
+            <button id="bottom-open" class="btn open" data-class-is-disabled="!can_bottom" data-event-click="act('bottom')"><span>{{ open_report }}</span></button>
+        </div>
+        <div id="journal" class="note">{{ journal }}</div>
+    </div>
+
+    <div id="preview" class="page" data-if="page == 'order' || page == 'receipt'"
+         data-class-divide="kind == 'split'" data-class-disband="kind == 'dismiss'"
+         data-class-combine="kind == 'merge'" data-class-siege="kind == 'siege'">
+        <div id="question" data-if="question != ''">{{ question }}</div>
+        <button id="small" class="btn" data-if="split_buttons" data-class-is-disabled="busy" data-class-btn-primary="!large" data-event-click="act('small')"><span>{{ small_amount }}</span></button>
+        <button id="large" class="btn" data-if="split_buttons" data-class-is-disabled="busy" data-class-btn-primary="large" data-event-click="act('large')"><span>{{ large_amount }}</span></button>
+        <div id="primary" class="panel-bg">
+            <div class="panel-heading" id="primary-title">{{ primary_title }}</div>
+            <div class="panel-body">{{ primary }}</div>
+        </div>
+        <div id="secondary" class="panel-bg" data-if="paired">
+            <div class="panel-heading">{{ secondary_title }}</div>
+            <div class="panel-body">{{ secondary }}</div>
+        </div>
+        <div id="explanation">{{ explanation }}</div>
+        <div id="warning" class="warning">{{ warning }}</div>
+        <button id="confirm" class="btn btn-primary" data-class-is-disabled="blocked" data-event-click="act('confirm')"><span>{{ confirm }}</span></button>
+    </div>
+    <button id="back" class="btn" data-if="show_back" data-class-is-disabled="busy" data-event-click="act('back')"><span>{{ back }}</span></button>
+    <button id="prev" class="btn" data-if="has_prev" data-class-is-disabled="busy" data-event-click="act('prev')"><span>{{ prev }}</span></button>
+    <button id="next" class="btn" data-if="has_next" data-class-is-disabled="busy" data-event-click="act('next')"><span>{{ next }}</span></button>
+</div>
+</body>
+</rml>

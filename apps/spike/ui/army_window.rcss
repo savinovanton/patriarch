@@ -1,0 +1,69 @@
+/* review_army_history.pd. The document is centred at design_ui_scale. */
+.stat { top: 370dp; width: 510dp; height: 67dp; font-family: $serif; font-size: 51dp; }
+#strength-caption { left: 166dp; top: 334dp; width: 500dp; height: 16dp; }
+#strength { left: 164dp; }
+#morale-caption { left: 731dp; top: 334dp; width: 500dp; height: 16dp; }
+#morale { left: 729dp; }
+#supply-caption { left: 1296dp; top: 334dp; width: 500dp; height: 16dp; }
+#supply { left: 1294dp; }
+#stat-rule { top: 455dp; left: 156dp; width: 1700dp; height: 1dp; background-color: $line; }
+#composition { top: 491dp; left: 156dp; width: 1020dp; height: 170dp; }
+#commander { top: 491dp; left: 1214dp; width: 640dp; height: 170dp; }
+#card { top: 687dp; left: 1244dp; width: 580dp; }
+.order { top: 790dp; width: 320dp; }
+#move { left: 156dp; }
+#siege { left: 498dp; }
+#merge { left: 840dp; }
+#split { left: 1182dp; }
+#dismiss { left: 1524dp; }
+#history { top: 924dp; left: 156dp; width: 400dp; }
+
+#portrait {
+    left: 156dp; top: 334dp; width: 300dp; height: 390dp;
+    background-color: $panel; color: $light; font-family: $serif; font-size: $type_50;
+    text-align: center; line-height: 390dp;
+}
+#skill { left: 504dp; top: 339dp; width: 850dp; height: 43dp; font-family: $serif; font-size: $type_33; }
+#level { left: 504dp; top: 395dp; width: 850dp; height: 91dp; font-family: $serif; font-size: 70dp; color: $green; }
+#other-skills { left: 504dp; top: 491dp; width: 1320dp; height: 28dp; font-size: $type_21; }
+#traits-caption { left: 504dp; top: 559dp; width: 1000dp; height: 16dp; }
+#traits { left: 504dp; top: 598dp; width: 1320dp; height: 33dp; font-size: $type_25; }
+#skill-rule { left: 504dp; top: 667dp; width: 1320dp; height: 1dp; background-color: $line; }
+#honor { left: 504dp; top: 697dp; width: 770dp; height: 180dp; }
+#office { left: 1304dp; top: 697dp; width: 520dp; height: 180dp; }
+#eligibility { left: 156dp; top: 796dp; width: 300dp; height: 125dp; font-size: $type_16; }
+
+#all, #victories { top: 322dp; width: 350dp; }
+#all { left: 156dp; }
+#victories { left: 526dp; }
+.report { left: 156dp; width: 1700dp; height: 158dp; }
+#top-report, #empty { top: 418dp; }
+#empty { left: 156dp; width: 1700dp; }
+#bottom-report { top: 608dp; background-color: $paper; border: 1dp $line; }
+.report-heading { left: 22dp; top: 22dp; width: 1300dp; height: 41dp; font-family: $serif; font-size: $type_31; }
+.report-body { left: 22dp; top: 80dp; width: 1260dp; height: 26dp; font-size: $type_20; color: $muted; }
+.open { left: 1328dp; top: 55dp; width: 340dp; }
+#journal { left: 156dp; top: 839dp; width: 1670dp; height: 24dp; }
+
+#question { left: 156dp; top: 346dp; width: 1600dp; height: 59dp; font-family: $serif; font-size: 45dp; }
+#small, #large { top: 446dp; width: 400dp; }
+#small { left: 156dp; }
+#large { left: 578dp; }
+#primary, #secondary { top: 346dp; height: 210dp; }
+#primary { left: 156dp; width: 1030dp; }
+#secondary { left: 1224dp; width: 630dp; }
+#explanation { left: 156dp; top: 626dp; width: 1660dp; height: 65dp; font-size: $type_25; white-space: pre-wrap; }
+#warning { left: 156dp; top: 764dp; width: 1660dp; height: 25dp; }
+.divide #primary, .divide #secondary { top: 546dp; }
+.divide #explanation { top: 800dp; height: 52dp; font-size: $type_20; color: $muted; }
+.divide #warning { top: 864dp; }
+.disband #question { height: 63dp; font-size: $type_48; }
+.disband #primary { top: 466dp; width: 1700dp; height: 160dp; }
+.disband #explanation { top: 684dp; }
+.siege #primary { width: 1700dp; height: 200dp; }
+.siege #explanation { top: 616dp; }
+.combine #primary, .combine #secondary { height: 220dp; }
+.combine #explanation { height: 60dp; font-size: $type_23; }
+#prev, #next { top: 924dp; width: 236dp; }
+#prev { left: 610dp; }
+#next { left: 872dp; }
