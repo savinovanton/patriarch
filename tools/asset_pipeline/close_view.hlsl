@@ -6,7 +6,7 @@ struct Projection {
 };
 cbuffer Views : register(b0) {
     Projection views[18];  // camera, sunlight, 16 sky samples
-    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing, 11-14 regional, 15-19 town)
+    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing, 11-14 regional, 15-19 town, 20-24 industry)
 };
 cbuffer PassIndex : register(b1) {
     uint viewIndex;
@@ -180,7 +180,27 @@ float4 surface(Vertex v) : SV_Target {
         base *= .86 + .21*noise(uv*float2(2,8)) + .09*noise(uv*float2(5,34));
         glint = .09;
     }
-    if (settings.w > 10.5 && (kind == 5 || kind == 6)) {
+    if (settings.w > 19.5 && (kind == 5 || kind == 6)) {
+        bool river = settings.w < 21.5;
+        if (river && kind == 6 && p.z < -.01) {
+            base = float3(.66,.79,.87)*(.82+.21*noise(p.xy*.6));
+        } else if ((river && p.z <= 1.141) || p.z < -.01) {
+            float2 q = p.xy;
+            float d = abs(q.y+4.3)*.65;
+            if (settings.w > 23.5) d = min(d,abs(q.x-1.42)*.74);
+            else if (settings.w > 22.5) d = min(abs(q.x)*.71,abs(q.y+8.8)*.72);
+            else if (settings.w > 21.5) d = min(d,abs(q.x-1.3)*.68);
+            else if (settings.w > 20.5) d = min(abs(q.y+4.42)*.81,abs(q.x+1.3));
+            else d = abs(abs(q.y)-5.59)*.72;
+            float grain = noise(q*2)*.57 + noise(q*9)*.3 + noise(q*35)*.13;
+            float grass = smoothstep(.47,2.4,d+grain-.5);
+            float3 turf = lerp(float3(.21,.26,.13),float3(.39,.405,.21),noise(q*.27));
+            float3 earth = settings.w > 23.5 ? float3(.51,.32,.2) : float3(.44,.36,.27);
+            base = lerp(earth,turf,grass)*(.49+grain);
+            if (kind == 6) base = lerp(float3(.59,.57,.53),float3(.88,.92,.95),grass)*(.85+.26*grain);
+            if (river) base = lerp(float3(.28,.225,.168)*(.46+grain),base,smoothstep(.35,1.14,p.z+.22*(grain-.5)));
+        }
+    } else if (settings.w > 10.5 && (kind == 5 || kind == 6)) {
         if (p.z < -.01) {
             float2 q = p.xy;
             float d = abs(q.x) + max(0.,q.y+2.);
