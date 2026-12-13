@@ -1,0 +1,151 @@
+// Offline D3D11 reference for close views. All coordinates in Blender metres.
+struct Projection {
+    float4 right;
+    float4 up;
+    float4 depth;
+};
+cbuffer Views : register(b0) {
+    Projection views[18];  // camera, sunlight, 16 sky samples
+    float4 settings;       // light span, sky span, flat palette switch, reserved
+};
+cbuffer PassIndex : register(b1) {
+    uint viewIndex;
+};
+Texture2D<float> sunDepth : register(t0);
+Texture2D<float> skyDepth : register(t1);
+
+struct Input {
+    float3 pos : POSITION;
+    float3 normal : NORMAL;
+    float2 uv : TEXCOORD;
+    float4 tint : COLOR;
+};
+struct Vertex {
+    float4 pos : SV_Position;
+    float3 world : TEXCOORD0;
+    float3 normal : TEXCOORD1;
+    float2 uv : TEXCOORD2;
+    float4 tint : COLOR;
+};
+
+float3 project(float3 p, uint i) {
+    float4 v = float4(p, 1);
+    return float3(dot(v, views[i].right), dot(v, views[i].up), dot(v, views[i].depth));
+}
+
+Vertex vertex(Input v) {
+    Vertex o;
+    o.pos = float4(project(v.pos, viewIndex), 1);
+    o.world = v.pos;
+    o.normal = v.normal;
+    o.uv = v.uv;
+    o.tint = v.tint;
+    return o;
+}
+
+float depthOnly(Vertex v) : SV_Target {
+    return v.pos.z;
+}
+
+float hash(float2 p) {
+    float3 q = frac(p.xyx * float3(.1031, .1030, .0973));
+    q += dot(q, q.yzx + 33.33);
+    return frac((q.x + q.y) * q.z);
+}
+
+float noise(float2 p) {
+    float2 ip = floor(p);
+    float2 t = frac(p);
+    t = t*t*(3-2*t);
+    return lerp(lerp(hash(ip), hash(ip+float2(1,0)), t.x),
+                lerp(hash(ip+float2(0,1)), hash(ip+1), t.x), t.y);
+}
+
+float fibres(float2 uv) {
+    float2 p = uv * float2(2.4, 45);
+    p.y += 1.4*noise(uv*float2(.85, 5)) + .48*noise(uv*float2(2, 9));
+    return .44*noise(p) + .28*noise(p*2.15) + .18*noise(p*4.5) + .10*noise(p*8.6);
+}
+
+float visibility(float3 p, float3 n) {
+    float3 q = project(p + n*settings.x*.0009, 1);
+    float2 tc = q.xy * float2(.5,-.5)+.5;
+    if (any(tc < .005) || any(tc > .995)) return 1;
+    float sum = 0;
+    float sz = 1.5;
+    [unroll] for (int k = 0; k < 32; ++k) {
+        float a = k*2.399963;
+        float2 delta = float2(cos(a),sin(a))*sqrt((k+.5)/32.0);
+        float z = sunDepth.Load(int3(tc*2048 + delta*sz,0));
+        float distance = (q.z - z)*settings.x*2;
+        sum += distance < settings.x*.00072 ? 1 : 0;
+        if (k == 0) sz = clamp(distance*8, 1.5, 16);
+    }
+    return sum/32;
+}
+
+float skylight(float3 p, float3 n) {
+    float total = 0, visible = 0;
+    [unroll] for (uint j = 0; j < 16; ++j) {
+        uint i = j+2;
+        float w = saturate(dot(n, -normalize(views[i].depth.xyz)));
+        float3 q = project(p + n*settings.y*.002, i);
+        float2 tc = q.xy*float2(.5,-.5)+.5;
+        int2 tile = int2(j%4,j/4);
+        float z = skyDepth.Load(int3(tile*512+clamp(int2(tc*512),0,511),0));
+        float gap = (q.z-z)*2*settings.y;
+        float open = gap < settings.y*.0011 || any(tc<=0) || any(tc>=1) ? 1 : 0;
+        total += w;
+        visible += open*w;
+    }
+    return (visible+.25)/(total+.25);
+}
+
+float4 surface(Vertex v) : SV_Target {
+    float3 n = normalize(v.normal);
+    float3 eye = -normalize(views[0].depth.xyz);
+    if (dot(n,eye) < 0) n = -n;
+    float3 p = v.world;
+    float3 sun = -normalize(views[1].depth.xyz);
+    float2 uv = v.uv;
+    uint kind = (uint)round(v.tint.a);
+    float3 base = v.tint.rgb;
+    float cloud = noise(p.xy*.53 + p.z*.32)*.65 + noise(p.xz*1.6+p.y*.63)*.35;
+    float grain = fibres(uv);
+    float glint = .015;
+    if (kind == 0) {
+        base *= clamp(.96 + (grain-.5)*1.12 + (cloud-.5)*.45, .35, 1.45);
+    } else if (kind == 1) {
+        float rings = sin(170*length(uv*.74)+noise(uv*4)*4);
+        base *= .93 + .14*noise(uv*36) + .055*rings;
+    } else if (kind == 2) {
+        base *= .78 + .23*noise(uv*17) + .16*cloud;
+    } else if (kind == 3) {
+        glint = .32;
+        base *= float3(.82,1,1.1);
+    } else if (kind == 4) {
+        glint = .55;
+    } else if (kind == 5) {
+        base *= .92 + .16*noise(uv*.36) + .045*(noise(uv*16)-.5);
+    } else if (kind == 6) {
+        base *= .97 + .05*noise(uv*12);
+    } else {
+        base *= .86 + .21*noise(uv*float2(2,8)) + .09*noise(uv*float2(5,34));
+        glint = .09;
+    }
+    if (settings.z > .5 && kind != 5 && kind != 7) {
+        base = v.tint.rgb;
+        glint = 0;
+    }
+    float direct = saturate(dot(n,sun));
+    float vis = visibility(p,n);
+    float sky = skylight(p,n);
+    float3 ambient = lerp(float3(.21,.19,.17),float3(.39,.45,.57),n.z*.5+.5);
+    ambient *= .12 + .88*sky;
+    float3 lighting = ambient + float3(1.38,1.13,.83)*direct*vis;
+    float3 litColor = pow(max(base,0),2.2)*lighting;
+    litColor += glint*pow(saturate(dot(n,normalize(sun+eye))),42)*vis*direct;
+    float3 c = litColor*1.72;
+    c = c/(1+.70*c);
+    return float4(pow(saturate(c),1.0/2.2),1);
+}
