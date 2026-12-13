@@ -1763,6 +1763,106 @@ BuildingOut vs_vessel(ModelVertexIn v, uint instance : SV_InstanceID) {
     return o;
 }
 
+// E36-T14. Each site travels along a section of the checked T02 pixel chain and turns back at its ends.
+cbuffer RoadTrafficConstants : register(b7) {
+    float4 road_traffic_planes[6];
+    uint4 road_traffic_offsets;
+    uint4 road_traffic_capacity;
+    float4 road_traffic_info;  // x = site count, y = pixel scale times detail range, z = strength
+};
+
+struct RoadTrafficSite {
+    uint first;
+    uint last;
+    uint kind;
+    float seed;
+    float phase;
+    float speed;
+    float scale;
+    float reserved;
+    float2 centre;
+    float radius;
+    float reserved_tail;
+};
+
+struct RoadTrafficPoint {
+    float2 xy;
+    float along;
+    float reserved;
+};
+
+StructuredBuffer<RoadTrafficSite> road_traffic_sites : register(t13);
+StructuredBuffer<RoadTrafficPoint> road_traffic_points : register(t14);
+
+[numthreads(64, 1, 1)]
+void cs_road_traffic(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)road_traffic_info.x) {
+        return;
+    }
+    const RoadTrafficSite site = road_traffic_sites[id.x];
+    const float nominal = site.scale * road_traffic_info.z;
+    const float nearest = length(eye_zoom.xy - site.centre) - site.radius;
+    if (nearest * 0.85 >= nominal * road_traffic_info.y) {
+        return;
+    }
+
+    const float start = road_traffic_points[site.first].along;
+    const float length_along = road_traffic_points[site.last].along - start;
+    if (length_along <= 1e-6) {
+        return;
+    }
+    const float phase = frac(site.phase + select_info.w * site.speed / (2.0 * length_along));
+    const float along = start + length_along * (1.0 - abs(2.0 * phase - 1.0));
+    uint left = site.first;
+    uint right = site.last;
+    while (right - left > 1u) {
+        const uint mid = left + (right - left) / 2u;
+        if (road_traffic_points[mid].along <= along) {
+            left = mid;
+        } else {
+            right = mid;
+        }
+    }
+    const RoadTrafficPoint a = road_traffic_points[left];
+    const RoadTrafficPoint b = road_traffic_points[right];
+    const float t = saturate((along - a.along) / max(b.along - a.along, 1e-6));
+    const float2 xy = lerp(a.xy, b.xy, t);
+    if (!road_is_land(xy)) {
+        return;
+    }
+    const float3 base = float3(xy, surface_z(xy) + 0.02);
+    [unroll] for (int p = 0; p < 6; ++p) {
+        if (dot(road_traffic_planes[p].xyz, base) + road_traffic_planes[p].w < -2.0 * nominal) {
+            return;
+        }
+    }
+    const float texel_px = road_traffic_info.y / max(distance(eye_zoom.xyz, base), 1e-3);
+    const float scale = nominal * smoothstep(0.85, 1.65, nominal * texel_px);
+    if (scale <= 0.0) {
+        return;
+    }
+
+    // RoadTrafficKind: a cart site switches to the sleigh mesh when snow has settled.
+    const uint mesh = site.kind == 0u && style_info.x >= 0.72 ? 1u : site.kind;
+    const uint count = mesh * kArgsStride + kArgsInstanceCount;
+    uint slot;
+    model_args.InterlockedAdd(count, 1u, slot);
+    if (slot >= road_traffic_capacity[mesh]) {
+        uint ignored;
+        model_args.InterlockedAdd(count, 0xFFFFFFFFu, ignored);
+        return;
+    }
+    const float2 direction = phase < 0.5 ? b.xy - a.xy : a.xy - b.xy;
+    ModelInstance model;
+    model.base = base;
+    model.height = scale;
+    model.shadow = sun_dir.z > 0.0 ? sun_shadow(base + float3(0, 0, 0.2)) : 0.0;
+    model.seed = site.seed;
+    model.p0 = atan2(direction.y, direction.x);
+    model.p1 = 1.0;
+    model_out[road_traffic_offsets[mesh] + slot] = model;
+}
+
 // Chimney smoke and mist over water (E5-A12, src/engine/smoke_mist.hpp): puffs are quads in the instance pool of
 // one mesh; cs_smoke appends the puffs of the lit izbas (from the building sites at t8), cs_mist flat patches along
 // the mist sites (t9); vs_puff turns the quad into a billboard (smoke) or a flat patch (mist). Everything depends on
