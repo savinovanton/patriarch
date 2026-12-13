@@ -1,4 +1,5 @@
 find_package(SDL3 CONFIG REQUIRED)
+find_package(OpusFile CONFIG REQUIRED)
 find_package(RmlUi CONFIG REQUIRED)
 find_package(freetype CONFIG REQUIRED)
 
@@ -13,6 +14,7 @@ add_library(patriarch_engine STATIC
     include/pat/engine/frame_clock.hpp
     include/pat/engine/label_layout.hpp
     include/pat/engine/map_labels.hpp
+    include/pat/engine/menu_music.hpp
     include/pat/engine/math.hpp
     include/pat/engine/png_file.hpp
     include/pat/engine/renderer.hpp
@@ -34,6 +36,7 @@ add_library(patriarch_engine STATIC
     frame_clock.cpp
     label_layout.cpp
     map_labels.cpp
+    menu_music.cpp
     png_file.cpp
     river_mesh.cpp
     river_vessels.cpp
@@ -47,7 +50,7 @@ target_include_directories(patriarch_engine PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 # engine may depend on core and mapdata only; it must never depend on sim (and sim never on engine) - ADR-0001.
 # SDL3 and the graphics API are private: no SDL/D3D types appear in engine headers.
-target_link_libraries(patriarch_engine PUBLIC patriarch::core patriarch::mapdata RmlUi::RmlUi PRIVATE SDL3::SDL3 freetype)
+target_link_libraries(patriarch_engine PUBLIC patriarch::core patriarch::mapdata RmlUi::RmlUi PRIVATE SDL3::SDL3 OpusFile::opusfile freetype)
 
 # Directory with the shader sources, for hot reload in development builds (RendererDesc::shader_dir).
 set(PATRIARCH_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders" CACHE INTERNAL "")
