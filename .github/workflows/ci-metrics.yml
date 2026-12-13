@@ -1,0 +1,27 @@
+name: Integration metrics
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+jobs:
+  metrics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/agent/ci_metrics.py > metrics.json
+          sed 's/^/    /' metrics.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: integration-metrics
+          path: metrics.json
+          retention-days: 60
