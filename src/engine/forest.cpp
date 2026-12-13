@@ -1,5 +1,7 @@
 #include "pat/engine/forest.hpp"
 
+#include "pat/core/rng.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <tuple>
@@ -58,6 +60,60 @@ TreeMeshes build_tree_meshes() {
         out.meshes[mesh_index(TreeKind::Birch, 1)] = b.finish();
     }
     return out;
+}
+
+std::vector<std::uint32_t> build_canopy_texture() {
+    // The highest of several overlapping, unevenly spaced crowns gives the texture its ridges and gaps.
+    // Wrap the crown grid and the finite differences to keep both height and slope continuous.
+    constexpr int kCrowns = 16;
+    constexpr int kSize = kCanopyTextureSize;
+    constexpr int kCell = kSize / kCrowns;
+    struct Crown {
+        float x, y, radius, height;
+    };
+    std::array<Crown, kCrowns * kCrowns> crowns{};
+    core::Pcg32 rng(935, 36);
+    const auto unit = [&rng] { return static_cast<float>(rng.next_u32() >> 16U) * (1.0f / 65536.0f); };
+    for (Crown& crown : crowns) {
+        crown = {0.15f + 0.7f * unit(), 0.15f + 0.7f * unit(), 0.65f + 0.4f * unit(), 0.4f + 0.6f * unit()};
+    }
+
+    std::vector<float> heights(static_cast<std::size_t>(kSize * kSize));
+    const auto at = [&heights](int x, int y) -> float& {
+        return heights[static_cast<std::size_t>(((y + kSize) % kSize) * kSize + (x + kSize) % kSize)];
+    };
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 0; x < kSize; ++x) {
+            const float px = (static_cast<float>(x) + 0.5f) / kCell;
+            const float py = (static_cast<float>(y) + 0.5f) / kCell;
+            for (int cy = y / kCell - 1; cy <= y / kCell + 1; ++cy) {
+                for (int cx = x / kCell - 1; cx <= x / kCell + 1; ++cx) {
+                    const auto i = ((cy + kCrowns) % kCrowns) * kCrowns + (cx + kCrowns) % kCrowns;
+                    const Crown& crown = crowns[static_cast<std::size_t>(i)];
+                    const float dx = px - (static_cast<float>(cx) + crown.x);
+                    const float dy = py - (static_cast<float>(cy) + crown.y);
+                    const float h =
+                        std::max(1.0f - (dx * dx + dy * dy) / (crown.radius * crown.radius), 0.0f);
+                    at(x, y) = std::max(at(x, y), crown.height * h * h);
+                }
+            }
+        }
+    }
+
+    const auto quantize = [](float x) {
+        return static_cast<std::uint32_t>(std::lround(255.0f * std::clamp(x, 0.0f, 1.0f)));
+    };
+    std::vector<std::uint32_t> texels;
+    texels.reserve(heights.size());
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 0; x < kSize; ++x) {
+            const float dx = at(x - 1, y) - at(x + 1, y);
+            const float dy = at(x, y - 1) - at(x, y + 1);
+            texels.push_back(quantize(0.5f + dx) | (quantize(0.5f + dy) << 8U) | (quantize(at(x, y)) << 16U) |
+                             0xFF000000U);
+        }
+    }
+    return texels;
 }
 
 ForestTexture build_forest_texture(const mapdata::MapData& map, std::span<const RiverVertex> river_vertices) {

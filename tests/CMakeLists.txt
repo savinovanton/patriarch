@@ -93,6 +93,7 @@ add_executable(patriarch_tests
     save_container_test.cpp
     save_corruption_test.cpp
     capture_content_test.cpp
+    capture_ui_script_test.cpp
     save_fixture_test.cpp
     credits_content_test.cpp
     history_content_test.cpp
@@ -204,14 +205,17 @@ if(PATRIARCH_BUILD_ENGINE)
         character_window_test.cpp
         court_dialogs_test.cpp
         credits_window_test.cpp
+        department_window_test.cpp
         frame_clock_test.cpp
         game_bridge_test.cpp
+        diplomacy_window_test.cpp
         economy_palette_test.cpp
         economy_snapshot_test.cpp
         event_log_view_test.cpp
         event_option_view_test.cpp
         event_view_test.cpp
         event_window_test.cpp
+        feud_window_test.cpp
         labels_test.cpp
         map_overlays_test.cpp
         map_overview_test.cpp

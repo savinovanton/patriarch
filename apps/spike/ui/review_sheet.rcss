@@ -1,0 +1,22 @@
+/* Frame shared by the army and diplomacy review sheets. Leave the live HUD and map underneath. */
+div, button { position: absolute; box-sizing: border-box; line-height: 1.3; }
+#canvas {
+    width: 1920dp; height: 1080dp; left: 50%; top: 50%; margin-left: -960dp; margin-top: -540dp;
+    color: $text; pointer-events: auto;
+}
+#sheet { left: 124dp; top: 126dp; width: 1764dp; height: 878dp; background-color: $paper; }
+#edge { left: 124dp; top: 126dp; width: 1764dp; height: 4dp; background-color: $gold; }
+#section { left: 156dp; top: 151dp; width: 1000dp; height: 16dp; }
+#heading { left: 154dp; top: 184dp; width: 1680dp; height: 56dp; font-family: $serif; font-size: $type_43; }
+#subtitle { left: 156dp; top: 248dp; width: 1680dp; height: 23dp; font-size: $type_17; color: $muted; }
+#divider { left: 156dp; top: 295dp; width: 1700dp; height: 1dp; background-color: $line; }
+.page { left: 0; top: 0; width: 100%; height: 100%; }
+button.btn { height: 48dp; justify-content: flex-start; font-size: $type_16; }
+.caption { color: $green; font-size: $type_12; font-weight: bold; }
+.note { color: $muted; font-size: $type_18; white-space: pre-wrap; }
+.warning { color: $red; font-size: $type_18; white-space: pre-wrap; }
+.panel-bg { background-color: $paper2; }
+.panel-heading { left: 22dp; right: 22dp; top: 18dp; height: 33dp; font-family: $serif; font-size: $type_25; }
+.panel-body { left: 22dp; right: 22dp; top: 64dp; bottom: 8dp; color: $muted; font-size: $type_17; white-space: pre-wrap; }
+#back { left: 156dp; top: 924dp; width: 320dp; }
+#confirm { left: 1414dp; top: 924dp; width: 440dp; }

@@ -15,7 +15,7 @@ cbuffer FrameConstants : register(b0) {
     float4 map_info;      // x = width, y = height (texels), z = relief (world height of full scale), w = sea level (0..1)
     float4 select_info;   // x = hovered id, y = selected id, z = tint enabled (0/1), w = time
     float4 lod_ranges[4]; // 16 per-level split ranges (float4 packed)
-    float4 patch_info;    // x = cells per patch edge
+    float4 patch_info;    // x = cells per patch edge, y = maximum canopy height
     float4 sun_dir;       // xyz = unit vector towards the sun
     float4 light_info;    // x = shadow strength, y = shadow steps, z = haze, w = longest shadow (texels)
     float4 sun_color;     // rgb = sunlight colour times intensity (0 at night), w = 1 when the sky is drawn
@@ -23,16 +23,18 @@ cbuffer FrameConstants : register(b0) {
     float4 haze_color;    // rgb = colour of the haze and the horizon
     float4 style_info;    // x = winter palette (0..1), y = colour grading strength, z = vignette, w = painted borders (0/1)
     float4 view_info;     // x, y = target size in pixels, z, w = their reciprocals
-    float4 season_info;   // x = autumn tint (0..1)
+    float4 season_info;   // x = autumn tint (0..1), y = capture depth of field strength (0..1)
     float4 paint_info;    // x = painterly strength (0..1), y, z = wind direction (unit, x east, y south), w = focus distance
     float4 farm_info;     // x = farmland strips strength (0..1)
     float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801), y = rivers and ice (E5-A10)
     float4 forest_info;   // x = forest strength (E5-A8), y = distance where the trees start to shrink away, z = where they
                           // are gone, w = 1 when the vegetation texture is bound
     float4 motion_info;   // xy = sway coefficients, z = cloud shadow strength, w = cloud drift in texels (E36-T05)
-    float4 forest_uv;     // xy = texel position to vegetation uv, z = distance beyond which the simple tree models are drawn
-    float4 road_info;     // x = road strength (E36-T03), y = detail range
+    float4 forest_uv;     // xy = texel position to vegetation uv, z = distance of the simple tree models, w = far forest strength
+    float4 road_info;     // x = road strength (E36-T03), y = detail range, z = crossing strength (E36-T09)
     float4 backdrop_info; // x = 1 when background polities are set (E5-A15), y = first palette row of the backdrop
+    uint4 precipitation_grid; // x = side, y = stride along x, z = PrecipitationKind, w = day seed
+    float4 weather_info;      // x = precipitation strength
 };
 
 cbuffer MaterialConstants : register(b1) {
@@ -48,7 +50,9 @@ Texture2D<float4> palette : register(t4);
 Texture2D<float> water_mask : register(t5);
 // Vegetation densities (E5-A7/A8, only bound when forest_info.w is set): r = conifer, g = birch, b = bog, a = farmland.
 Texture2D<float4> vegetation : register(t6);
+Texture2D<float4> forest_canopy : register(t10); // RG = slopes, B = crown height
 SamplerState linear_clamp : register(s0);
+SamplerState canopy_wrap : register(s1);
 
 struct VsIn {
     float2 grid : POSITION;       // per vertex: (0..cells, 0..cells)
@@ -71,6 +75,49 @@ float surface_z(float2 world_xy) {
     return max(raw - map_info.w, 0.0) * map_info.z;  // raw is height / 65535, relief the world height of full scale
 }
 
+// 1 where the trees are at full height, 0 where the distant crowns fully take over.
+float tree_visibility(float d) {
+    return saturate((forest_info.z - d) / max(forest_info.z - forest_info.y, 1.0e-3));
+}
+
+static const float kCanopyUv = 1.0 / 64.0;  // map texels to a repeat of the crown texture
+
+float canopy_coverage(float2 trees) {
+    return smoothstep(0.0, 0.6, trees.x + trees.y);  // the same cover as the forest floor
+}
+
+float canopy_land(float z, float slope_sq) {
+    // Soften the A8 placement limits at treeline and rock.
+    const float relative_height = z / max(map_info.z * (1.0 - map_info.w), 1.0e-3);
+    return (1.0 - smoothstep(0.52, 0.64, relative_height)) * (1.0 - smoothstep(0.30, 0.42, slope_sq));
+}
+
+float canopy_height(float3 world) {
+    const float d = distance(eye_zoom.xyz, world);
+    const float fade = 1.0 - tree_visibility(d);
+    float height = 0.0;
+    [branch] if (fade > 0.0) {
+        const float2 trees = vegetation.SampleLevel(linear_clamp, world.xy * forest_uv.xy, 0).rg;
+        const float cover = canopy_coverage(trees);
+        [branch] if (cover > 0.0) {
+            const float2 uv = world.xy / map_info.xy;
+            // Lake texels are 0.5 and sea texels 1; lifting only below 0.2 keeps water vertices flat.
+            const float inland = water_info.x > 0.5
+                                    ? 1.0 - smoothstep(0.0, 0.2, water_mask.SampleLevel(linear_clamp, uv, 0))
+                                    : smoothstep(0.0, 0.4, world.z);
+            const float2 normal = normals.SampleLevel(linear_clamp, uv, 0);
+            const float land = inland * canopy_land(world.z, dot(normal, normal));
+            // Filter by distance, independent of the patch level, so matching morphed vertices stay matched.
+            const float mip = log2(max(1.0, d * (1.0 / 80.0)));
+            const float relief = forest_canopy.SampleLevel(canopy_wrap, world.xy * kCanopyUv, mip).b;
+            const float winter_birch = style_info.x * (trees.y / max(trees.x + trees.y, 1.0e-4));
+            height = patch_info.y * forest_info.x * forest_uv.w * fade * cover * land *
+                     lerp(0.35, 1.0, relief) * (1.0 - 0.62 * winter_birch);
+        }
+    }
+    return height;
+}
+
 VsOut vs_main(VsIn input) {
     const uint level = (uint)(input.node.w + 0.5);
     const float cell = input.node.z / patch_info.x;
@@ -88,9 +135,13 @@ VsOut vs_main(VsIn input) {
 
     const float z = surface_z(xy);
     VsOut o;
-    o.pos = mul(view_proj, float4(xy, z, 1.0));
     o.uv = xy / map_info.xy;
     o.world = float3(xy, z);
+    float canopy_z = z;
+    [branch] if (forest_uv.w > 0.0) {
+        canopy_z += canopy_height(o.world);
+    }
+    o.pos = mul(view_proj, float4(xy, canopy_z, 1.0));
     return o;
 }
 
@@ -691,15 +742,10 @@ float3 birch_crown() {
     return lerp(lerp(kBirchSummer, kBirchAutumn, season_info.x), kBirchWinter, style_info.x);
 }
 
-// 1 where the trees are drawn in full, 0 where they are gone (the forest is a colour beyond).
-float tree_visibility(float d) {
-    return saturate((forest_info.z - d) / max(forest_info.z - forest_info.y, 1.0e-3));
-}
-
 // The ground of the forest: far away the "cap" - the crowns seen from above (snow on the conifers in winter, the
 // floor showing through bare birches) - near the camera, where the trees stand as models, the floor between them.
 // Bogs are olive-brown in summer and a flat snow field in winter.
-float3 forest_ground(float3 color, float2 texf, float3 world) {
+float3 forest_ground(float3 color, float2 texf, float3 world, float slope_sq, float2 dx, float2 dy) {
     const float4 v = vegetation.SampleLevel(linear_clamp, texf * forest_uv.xy, 0);
     const float amount = forest_info.x;
     const float3 bog = lerp(lerp(kBogSummer, kBogAutumn, season_info.x), kBogWinter, style_info.x);
@@ -712,9 +758,21 @@ float3 forest_ground(float3 color, float2 texf, float3 world) {
     const float3 conifer = lerp(conifer_crown(0.3), kTreeSnow, 0.22 * style_info.x);
     const float3 birch = lerp(birch_crown(), floor_color, 0.45 * style_info.x);
     const float3 crowns = lerp(birch, conifer, v.r / max(v.r + v.g, 1.0e-4));
-    const float3 cap = lerp(floor_color, crowns, 0.8);
-    const float3 ground = lerp(cap, floor_color, tree_visibility(distance(eye_zoom.xyz, world)));
-    return lerp(color, ground, smoothstep(0.0, 0.6, trees) * amount);
+    float3 cap = lerp(floor_color, crowns, 0.8);
+    const float visible = tree_visibility(distance(eye_zoom.xyz, world));
+    [branch] if (forest_uv.w > 0.0 && visible < 1.0) {
+        const float3 relief = forest_canopy.SampleGrad(canopy_wrap, texf * kCanopyUv,
+                                                      dx * kCanopyUv, dy * kCanopyUv).rgb;
+        const float2 crown_normal = relief.rg * 2.0 - 1.0;
+        const float diffuse = dot(crown_normal, sun_dir.xy) * saturate(sun_dir.z * 5.0);
+        const float shade = 0.78 + 0.72 * relief.b + 0.42 * diffuse;
+        const float conifers = v.r / max(v.r + v.g, 1.0e-4);
+        const float snow = 0.16 * style_info.x * conifers * smoothstep(0.45, 0.9, relief.b);
+        const float strength = forest_uv.w * canopy_land(world.z, slope_sq) * lerp(1.0, 0.34, style_info.x * (1.0 - conifers));
+        cap = lerp(cap, lerp(cap * shade, kTreeSnow, snow), strength);
+    }
+    const float3 ground = lerp(cap, floor_color, visible);
+    return lerp(color, ground, canopy_coverage(v.rg) * amount);
 }
 
 float4 ps_main(VsOut input) : SV_Target {
@@ -756,15 +814,14 @@ float4 ps_main(VsOut input) : SV_Target {
     const float2 dtex_dy = ddy(texf);
     const float footprint = max(length(dtex_dx), length(dtex_dy));  // texels per pixel
 
-    // Painterly softening (E5-A6): far behind the point the camera looks at (paint_info.w) the picture softens
-    // like a shallow depth of field - nothing in front of 1.15x the focus distance, full at 2.75x - and where a
-    // texel is smaller than a pixel the material is averaged over the pixel's footprint instead of being point
-    // sampled, so small details do not shimmer. Both only widen one rotated-grid set of four taps (the same
-    // number of material loads as the bilinear blend), so no extra pass is needed; behind the focus the relief
-    // shading and the colours are also softened below. (Averaging the normals as well cost +0.3 ms for little.)
+    // Capture depth of field reuses the E5-A6 softening behind the focus: it starts at 1.15x the focus
+    // distance and reaches full strength at 2.75x. Painterly filtering limits material shimmer when the
+    // pixel footprint spans multiple texels. Both widen the same rotated-grid material taps.
     const float paint = paint_info.x;
-    const float coc =
-        paint > 0.0 ? paint * saturate((distance(eye_zoom.xyz, input.world) / paint_info.w - 1.15) / 1.6) : 0.0;
+    float coc = 0.0;
+    [branch] if (season_info.y > 0.0) {
+        coc = season_info.y * saturate((distance(eye_zoom.xyz, input.world) / paint_info.w - 1.15) / 1.6);
+    }
     const float spread = paint * 0.5 * saturate(footprint - 1.0) + 1.25 * coc;  // radius of the taps in pixels
     const float blur = saturate((footprint - 0.75) * 4.0) * saturate(spread * 8.0);
 
@@ -803,7 +860,7 @@ float4 ps_main(VsOut input) : SV_Target {
 
     // Forest of the vegetation layer (E5-A8): the floor under the trees near the camera, the cap further away.
     if (forest_info.x > 0.0 && forest_info.w > 0.5) {
-        color = forest_ground(color, texf, input.world);
+        color = forest_ground(color, texf, input.world, dot(n2, n2), dtex_dx, dtex_dy);
     }
 
     // Albedo variation fades out with distance (it would alias), rock on steep slopes, snow on high ground.
@@ -948,6 +1005,27 @@ float2 screen_px(float4 clip) {
     return clip.xy / max(clip.w, 1e-4) * 0.5 * view_info.xy;
 }
 
+float3 lift_river_surface(float3 ground) {
+    const float3 to_eye = eye_zoom.xyz - ground;
+    const float dist = length(to_eye);
+    return ground + to_eye / max(dist, 1e-3) * (0.3 + 0.003 * dist);
+}
+
+float river_water_cover(float2 xy) {
+    float lake;
+    return water_info.x > 0.5
+               ? mask_cover(xy, lake)
+               : saturate((map_info.w - heights.SampleLevel(linear_clamp, xy / map_info.xy, 0)) * 4000.0 + 0.5);
+}
+
+float river_ice_band(float winter) {
+    return smoothstep(0.05, 0.55, winter) * 0.7;
+}
+
+float river_shore_ice(float band, float across, float floes) {
+    return smoothstep(-0.04, 0.04, across - (1.0 - band) + (floes - 0.5) * 0.9 * band) * smoothstep(0.0, 0.1, band);
+}
+
 RiverOut vs_river(RiverIn v) {
     const float2 n = float2(-v.tangent.y, v.tangent.x);
     const float zc = surface_z(v.pos);
@@ -957,11 +1035,8 @@ RiverOut vs_river(RiverIn v) {
     const float offset = v.info.z * (drawn + 1.0 / px);
     const float2 xy = v.pos + n * offset;
     const float3 ground = float3(xy, max(surface_z(xy), zc));
-    const float3 to_eye = eye_zoom.xyz - ground;
-    const float dist = length(to_eye);
-    const float3 lifted = ground + to_eye / max(dist, 1e-3) * (0.3 + 0.003 * dist);
     RiverOut o;
-    o.pos = mul(view_proj, float4(lifted, 1.0));
+    o.pos = mul(view_proj, float4(lift_river_surface(ground), 1.0));
     o.ground = ground;
     o.strip = float4(offset, drawn, v.info.x, px);
     o.flow = v.info.yw;
@@ -977,10 +1052,7 @@ float4 ps_river(RiverOut input) : SV_Target {
 
     // No ribbon over open water: the lakes on the river's way and the sea at its mouth.
     const float2 texf = input.ground.xy;
-    float lake;
-    const float cover = water_info.x > 0.5
-                            ? mask_cover(texf, lake)
-                            : saturate((map_info.w - heights.SampleLevel(linear_clamp, texf / map_info.xy, 0)) * 4000.0 + 0.5);
+    const float cover = river_water_cover(texf);
     alpha *= 1.0 - smoothstep(0.3, 0.6, cover);
     if (alpha <= 0.002) {
         discard;
@@ -1003,9 +1075,8 @@ float4 ps_river(RiverOut input) : SV_Target {
     // river keeps a faint trace of its channel.
     const float stretch = value_noise(float2(along * 0.012 + seed * 91.0, seed * 13.0));
     const float frozen = smoothstep(-0.04, 0.04, winter - 0.55 - 0.3 * stretch);
-    const float band = smoothstep(0.05, 0.55, winter) * 0.7;
     const float floes = value_noise(float2(along * 1.3, across * 2.0 + seed * 53.0));
-    const float shore = smoothstep(-0.04, 0.04, u - (1.0 - band) + (floes - 0.5) * 0.9 * band) * smoothstep(0.0, 0.1, band);
+    const float shore = river_shore_ice(river_ice_band(winter), u, floes);
     const float ice = max(frozen, shore);
     float3 color = water;
     if (ice > 0.0) {
@@ -1022,21 +1093,34 @@ RiverOut vs_road(RiverIn v) {
     return vs_river(v);
 }
 
-float4 ps_road(RiverOut input) : SV_Target {
+float road_ribbon_alpha(RiverOut input, float strength) {
     const float px = input.strip.w;
     const float drawn = input.strip.y;
-    const float across = input.strip.x / drawn;
-    float alpha = saturate((drawn - abs(input.strip.x)) * px + 0.5) *
-                  saturate(input.strip.z / drawn) * road_info.x;
+    const float alpha = saturate((drawn - abs(input.strip.x)) * px + 0.5) *
+                        saturate(input.strip.z / drawn) * strength;
     // Pixel scale includes distance/perspective; Low's detail_range makes trails disappear earlier.
-    alpha *= smoothstep(0.18, 0.95, px * road_info.y);
-    const float2 xy = input.ground.xy;
+    return alpha * smoothstep(0.18, 0.95, px * road_info.y);
+}
+
+bool road_is_land(float2 xy) {
     const int2 cell = clamp(int2(floor(xy)), int2(0, 0), int2(map_info.xy) - 1);
-    if (water_info.x > 0.5) {
-        if (water_mask.Load(int3(cell, 0)) > 0.1) {
-            discard;
-        }
-    } else if (heights.Load(int3(cell, 0)) <= map_info.w) {
+    return water_info.x > 0.5 ? water_mask.Load(int3(cell, 0)) <= 0.1 : heights.Load(int3(cell, 0)) > map_info.w;
+}
+
+float road_rut(float across) {
+    return 1.0 - smoothstep(0.10, 0.27, abs(abs(across) - 0.48));
+}
+
+float4 finish_road(float3 color, RiverOut input, float alpha) {
+    color *= flat_light(sun_shadow(float3(input.ground.xy, input.ground.z + 0.2)));
+    return float4(finish(color, input.ground, input.pos.xy).rgb, alpha);
+}
+
+float4 ps_road(RiverOut input) : SV_Target {
+    const float px = input.strip.w;
+    const float across = input.strip.x / input.strip.y;
+    const float alpha = road_ribbon_alpha(input, road_info.x);
+    if (!road_is_land(input.ground.xy)) {
         discard;
     }
     if (alpha <= 0.002) {
@@ -1048,14 +1132,31 @@ float4 ps_road(RiverOut input) : SV_Target {
     const float near = smoothstep(1.0, 4.0, px);
     const float rough = value_noise(float2(input.flow.x * 0.7, across * 4.0));
     // Two compressed wheel tracks; verge and centre retain snow/grass, never asphalt.
-    const float rut = 1.0 - smoothstep(0.10, 0.27, abs(abs(across) - 0.48));
+    const float rut = road_rut(across);
     float3 earth = lerp(float3(0.39, 0.30, 0.18), float3(0.26, 0.20, 0.13), autumn);
     earth = lerp(earth, float3(0.20, 0.17, 0.12), thaw);
     const float3 snow = lerp(float3(0.65, 0.65, 0.61), float3(0.40, 0.42, 0.41), rut * near);
     float3 color = lerp(earth, snow, smoothstep(0.55, 1.0, winter));
     color *= 1.0 + (rough - 0.5) * 0.12 * near - rut * near * 0.12 * (1.0 - winter);
-    color *= flat_light(sun_shadow(float3(xy, input.ground.z + 0.2)));
-    return float4(finish(color, input.ground, input.pos.xy).rgb, alpha);
+    return finish_road(color, input, alpha);
+}
+
+float4 ps_road_crossing(RiverOut input) : SV_Target {
+    // The full channel can still be freezing below 0.55 + 0.3 + 0.04 in ps_river.
+    const float winter = smoothstep(0.89, 0.98, style_info.x);
+    const float bank_distance = min(input.flow.x, 1.0 - input.flow.x);
+    const float ford = 0.85 * smoothstep(0.19, 0.37, bank_distance);
+    const float detail = smoothstep(1.0, 4.0, input.strip.w);
+    const float rut = road_rut(input.strip.x / input.strip.y);
+    // The short summer mark denotes the shallows; in winter the worn ruts reach both banks.
+    const float tracks = smoothstep(0.0, 0.17, bank_distance) * lerp(0.72, 0.24 + 0.76 * rut, detail);
+    const float alpha = road_ribbon_alpha(input, road_info.x * road_info.z) * water_info.y *
+                        lerp(ford, tracks, winter);
+    if (alpha <= 0.002 || !road_is_land(input.ground.xy)) {
+        discard;
+    }
+    const float3 color = lerp(float3(0.48, 0.40, 0.28), float3(0.33, 0.38, 0.42), winter);
+    return finish_road(color, input, alpha);
 }
 
 // Trees (E5-A8, src/engine/forest.hpp). cs_trees visits a fixed grid of candidate places in each forest tile
@@ -1286,9 +1387,9 @@ cbuffer SettlementConstants : register(b4) {
     float4 town_planes[6];     // (n, d): inside when dot(n, p) + d >= 0
     float4 town_info;          // x = site count, y = pixels of one texel at distance 1, z = strength, w = outskirts strength
     float4 town_lod;           // x = buildings are gone below this height (px), y = simple models below this
-    float4 town_heights[11];   // x = model height of each BuildingKind at size 1
+    float4 town_heights[15];   // x = model height of each BuildingKind at size 1
     float4 town_marker[5];     // per SettlementRank: x = marker height (px), y = least pixels per texel (0 = always)
-    float4 town_regions[23];   // per mesh: x = first instance, y = capacity
+    float4 town_regions[31];   // per mesh: x = first instance, y = capacity
 };
 
 struct BuildingSite {
@@ -1297,15 +1398,16 @@ struct BuildingSite {
     float size;    // scale of the model
     float length;  // extra scale along x; for a marker the height of the settlement's tallest building
     float seed;    // 0..1
-    float kind;    // BuildingKind, 11 = marker
+    float kind;    // BuildingKind, kBuildingKinds = marker
     float rank;    // SettlementRank
 };
 
 StructuredBuffer<BuildingSite> building_sites : register(t8);
 
-static const uint kBuildingKinds = 11;
+static const uint kBuildingKinds = 15;
 static const uint kOutskirtsKind = 10;
-static const uint kMarkerMesh = 22;
+static const uint kRaisedIzbaKind = 12;
+static const uint kMarkerMesh = kBuildingKinds * 2;
 
 // 0 where a building would be lower than town_lod.x pixels, 1 from 1.5 times that.
 float town_shown(float px) {
@@ -1473,6 +1575,194 @@ float4 ps_building(BuildingOut input) : SV_Target {
     return finish(color, input.world, input.pos.xy);
 }
 
+// E36-T08. The traffic reaches reference A10's smoothed, tessellated path and true strip width.
+cbuffer VesselConstants : register(b6) {
+    float4 vessel_planes[6];
+    float4 vessel_info;        // site count, pixels per texel at distance one, strength
+    float4 vessel_regions[3];  // first instance of each mesh
+};
+
+struct VesselSite {
+    uint first;
+    uint last;
+    uint kind;
+    float seed;
+    float lane;
+    float phase;
+    float speed;
+    float min_half_width;
+    float2 centre;
+    float radius;
+    float reserved;
+};
+
+struct VesselPoint {
+    float2 xy;
+    float2 tangent;
+    float half_width;
+    float along;
+    float side;
+    float seed;
+};
+
+StructuredBuffer<VesselSite> vessel_sites : register(t11);
+StructuredBuffer<VesselPoint> vessel_points : register(t12);
+
+float2 vessel_bank_offset(VesselPoint p) {
+    return float2(-p.tangent.y, p.tangent.x) * p.half_width;
+}
+
+float vessel_edge_distance_sq(float2 xy, float2 a, float2 b) {
+    const float2 edge = b - a;
+    const float2 to_centre = xy - a;
+    const float2 delta = to_centre - edge * saturate(dot(to_centre, edge) / max(dot(edge, edge), 1e-8));
+    return dot(delta, delta);
+}
+
+// Fit the model's bounding circle inside a local section of the true river strip. Both banks and the
+// two cross-sections closing the section count as edges, even if they fold on a very sharp turn.
+float vessel_clearance(VesselSite site, uint left, uint right, float2 xy, float along, float max_radius) {
+    while (left > site.first && along - vessel_points[left].along < 2.0 * max_radius) {
+        --left;
+    }
+    while (right < site.last && vessel_points[right].along - along < 2.0 * max_radius) {
+        ++right;
+    }
+    VesselPoint a = vessel_points[left];
+    float2 na = vessel_bank_offset(a);
+    float clearance_sq = vessel_edge_distance_sq(xy, a.xy - na, a.xy + na);
+    for (uint j = left + 1; j <= right; ++j) {
+        const VesselPoint b = vessel_points[j];
+        const float2 nb = vessel_bank_offset(b);
+        clearance_sq = min(clearance_sq, vessel_edge_distance_sq(xy, a.xy - na, b.xy - nb));
+        clearance_sq = min(clearance_sq, vessel_edge_distance_sq(xy, a.xy + na, b.xy + nb));
+        a = b;
+        na = nb;
+    }
+    return sqrt(min(clearance_sq, vessel_edge_distance_sq(xy, a.xy - na, a.xy + na)));
+}
+
+[numthreads(64, 1, 1)]
+void cs_vessels(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)vessel_info.x) {
+        return;
+    }
+    const VesselSite site = vessel_sites[id.x];
+    const float max_scale = site.kind == 2u ? min(site.min_half_width * 0.80, 0.67) : 1.30;
+    const float nearest = length(eye_zoom.xy - site.centre) - site.radius;
+    if (nearest > max_scale * vessel_info.y) {
+        return;
+    }
+
+    const float start = vessel_points[site.first].along;
+    const float reach_length = vessel_points[site.last].along - start;
+    const float u = frac(site.phase + select_info.w * site.speed / reach_length);
+    const float along = start + u * reach_length;
+    uint left = site.first;
+    uint right = site.last;
+    while (right - left > 1u) {
+        const uint mid = left + (right - left) / 2u;
+        if (vessel_points[mid].along <= along) {
+            left = mid;
+        } else {
+            right = mid;
+        }
+    }
+    const VesselPoint a = vessel_points[left];
+    const VesselPoint b = vessel_points[right];
+    const float t = saturate((along - a.along) / max(b.along - a.along, 1e-6));
+    const float2 centre = lerp(a.xy, b.xy, t);
+    const float2 na = vessel_bank_offset(a);
+    const float2 nb = vessel_bank_offset(b);
+    const float2 bank = lerp(na, nb, t);
+    const float across = site.lane * 0.5 + 0.5;
+    // Same diagonal as append_strip: the lane stays in one of the drawn triangles even at folds.
+    const float2 xy = centre + (t + across <= 1.0 ? na * (2.0 * across - 1.0 + t) - nb * t
+                                                   : na * (1.0 - t) + nb * (2.0 * across - 2.0 + t));
+    const float half_width = lerp(a.half_width, b.half_width, t);
+    const float2 heading = lerp(a.tangent, b.tangent, t);
+    const float2 direction = normalize(dot(heading, heading) > 1e-6 ? heading : b.xy - a.xy);
+
+    const float ground = surface_z(xy);
+    const float3 base = float3(xy, ground);
+    [unroll] for (int p = 0; p < 6; ++p) {
+        if (dot(vessel_planes[p].xyz, base) + vessel_planes[p].w < -2.0) {
+            return;
+        }
+    }
+    const float texel_px = vessel_info.y / max(distance(eye_zoom.xyz, base), 1e-3);
+    const float nominal = min(half_width * 0.86, max_scale) * vessel_info.z;
+    if (nominal * texel_px <= 1.0 || river_water_cover(xy) > 0.30) {
+        return;
+    }
+    const float clearance = vessel_clearance(site, left, right, xy, along, nominal);
+    const float fit = min(nominal, clearance * 0.88);
+    // Let the hull clear the reach before its phase wraps back to the start.
+    const float end_fade = smoothstep(0.0, 0.07, min(u, 1.0 - u));
+    const float scale = fit * smoothstep(1.0, 1.55, fit * texel_px) * end_fade;
+    if (scale <= 0.0) {
+        return;
+    }
+
+    // At this season the channel cannot freeze across. Test the strongest possible shore floe against
+    // the hull's circle, including the reduction of bank clearance caused by it.
+    const float widest = vessel_points[site.last].half_width;
+    const float outer = saturate(1.0 - (clearance - scale) / widest);
+    if (river_shore_ice(river_ice_band(style_info.x), outer, 1.0) > 0.0) {
+        return;
+    }
+
+    // Conservative rectangle for the footprint, with the half width taken from the widest model.
+    // Keep the entire footprint off lake/sea transitions where the river ribbon fades out.
+    const float2 side = float2(-direction.y, direction.x);
+    float water_z = ground;
+    [unroll] for (int x = -1; x <= 1; x += 2) {
+        [unroll] for (int y = -1; y <= 1; y += 2) {
+            const float2 corner = xy + scale * (direction * (0.94 * (float)x) + side * (0.35 * (float)y));
+            if (river_water_cover(corner) > 0.30) {
+                return;
+            }
+            water_z = max(water_z, surface_z(corner));
+        }
+    }
+    const float centre_z = surface_z(centre);
+    const float left_z = max(surface_z(centre - bank), centre_z);
+    const float right_z = max(surface_z(centre + bank), centre_z);
+
+    ModelInstance model;
+    model.base = float3(xy, max(lerp(left_z, right_z, across), water_z) + 0.035);
+    model.height = scale;
+    model.shadow = sun_dir.z > 0.0 ? sun_shadow(model.base + float3(0, 0, 0.2)) : 0.0;
+    model.seed = site.seed;
+    model.p0 = direction.x;
+    model.p1 = direction.y;
+    uint slot;
+    model_args.InterlockedAdd(site.kind * kArgsStride + kArgsInstanceCount, 1u, slot);
+    model_out[(uint)vessel_regions[site.kind].x + slot] = model;
+}
+
+BuildingOut vs_vessel(ModelVertexIn v, uint instance : SV_InstanceID) {
+    const ModelInstance model = model_instances[instance];
+    const float2 direction = float2(model.p0, model.p1);
+    const float2 side = float2(-direction.y, direction.x);
+    const float3 world = model.base + float3(v.pos.x * direction + v.pos.y * side, v.pos.z) * model.height;
+    float3 albedo;
+    switch ((uint)v.part.x) {
+        case 0: albedo = float3(0.19, 0.095, 0.048); break;  // tarred hull
+        case 1: albedo = float3(0.55, 0.35, 0.17); break;    // boards and timber
+        case 2: albedo = float3(0.92, 0.81, 0.60); break;    // flax canvas
+        case 3: albedo = float3(0.54, 0.25, 0.12); break;    // cargo and barge cabin
+        default: albedo = kLogWall; break;
+    }
+    BuildingOut o;
+    o.pos = mul(view_proj, float4(lift_river_surface(world), 1.0));
+    o.world = world;
+    o.normal = float3(v.normal.x * direction + v.normal.y * side, v.normal.z);
+    o.albedo = albedo * lerp(0.90, 1.10, model.seed);
+    o.info = float4(model.shadow, 0.0, v.part.y, 0.0);
+    return o;
+}
+
 // Chimney smoke and mist over water (E5-A12, src/engine/smoke_mist.hpp): puffs are quads in the instance pool of
 // one mesh; cs_smoke appends the puffs of the lit izbas (from the building sites at t8), cs_mist flat patches along
 // the mist sites (t9); vs_puff turns the quad into a billboard (smoke) or a flat patch (mist). Everything depends on
@@ -1480,7 +1770,7 @@ float4 ps_building(BuildingOut input) : SV_Target {
 cbuffer PuffConstants : register(b5) {
     float4 puff_planes[6];  // (n, d): inside when dot(n, p) + d >= 0
     float4 puff_info;       // x = building site count, y = pixels of one texel at distance 1, z = smoke, w = mist strength
-    float4 puff_misc;       // x = share of the chimneys that smoke, y = mist site count, z = capacity of the pool
+    float4 puff_misc;       // x = share of chimneys that smoke, y = mist site count, z = pool capacity, w = capture
 };
 
 struct MistSite {
@@ -1505,16 +1795,23 @@ bool puff_in_view(float3 centre, float radius) {
     return true;
 }
 
-bool puff_append(ModelInstance t) {
+void puff_append(ModelInstance t, inout uint capture_count) {
+    const uint capacity = (uint)puff_misc.z;
+    if (puff_misc.w > 0.0) {
+        if (capture_count < capacity) {
+            model_out[capture_count] = t;
+            ++capture_count;
+        }
+        return;
+    }
     uint slot;
     model_args.InterlockedAdd(kArgsInstanceCount, 1u, slot);
-    if (slot >= (uint)puff_misc.z) {
+    if (slot >= capacity) {
         uint ignored;
         model_args.InterlockedAdd(kArgsInstanceCount, 0xFFFFFFFFu, ignored);
-        return false;
+        return;
     }
     model_out[slot] = t;
-    return true;
 }
 
 float2 puff_wind() {
@@ -1525,13 +1822,10 @@ float2 puff_wind() {
     return w;
 }
 
-[numthreads(64, 1, 1)]
-void cs_smoke(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= (uint)puff_info.x) {
-        return;
-    }
-    const BuildingSite s = building_sites[id.x];
-    if ((uint)(s.kind + 0.5) != 0u) {
+void emit_smoke(uint index, inout uint capture_count) {
+    const BuildingSite s = building_sites[index];
+    const uint kind = (uint)(s.kind + 0.5);
+    if (kind != 0u && kind != kRaisedIzbaKind) {
         return;  // izbas only
     }
     const uint rank = min((uint)(s.rank + 0.5), 4u);
@@ -1562,16 +1856,12 @@ void cs_smoke(uint3 id : SV_DispatchThreadID) {
         t.seed = frac(s.seed + (float)i * 0.31);
         t.p0 = 0.0;
         t.p1 = age;
-        puff_append(t);
+        puff_append(t, capture_count);
     }
 }
 
-[numthreads(64, 1, 1)]
-void cs_mist(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= (uint)puff_misc.y) {
-        return;
-    }
-    const MistSite m = mist_sites[id.x];
+void emit_mist(uint index, inout uint capture_count) {
+    const MistSite m = mist_sites[index];
     const float surface = surface_z(m.xy);
     const float d = max(distance(eye_zoom.xyz, float3(m.xy, surface)), 1.0e-3);
     const float texel_px = puff_info.y / d;
@@ -1589,7 +1879,44 @@ void cs_mist(uint3 id : SV_DispatchThreadID) {
     t.seed = m.seed;
     t.p0 = 1.0;
     t.p1 = atan2(m.dir.y, m.dir.x);
-    puff_append(t);
+    puff_append(t, capture_count);
+}
+
+void emit_puffs(uint index, bool mist, inout uint capture_count) {
+    if (mist) {
+        emit_mist(index, capture_count);
+    } else {
+        emit_smoke(index, capture_count);
+    }
+}
+
+void place_puffs(uint index, bool mist) {
+    const uint site_count = (uint)(mist ? puff_misc.y : puff_info.x);
+    if (puff_misc.w > 0.0) {
+        if (index != 0u) {
+            return;
+        }
+        // A single lane compacts in site order for capture. The mist pass appends after smoke.
+        // The indirect draw reads only the prefix initialized in these passes.
+        uint count = model_args.Load(kArgsInstanceCount);
+        [loop] for (uint site = 0u; site < site_count && count < (uint)puff_misc.z; ++site) {
+            emit_puffs(site, mist, count);
+        }
+        model_args.Store(kArgsInstanceCount, count);
+    } else if (index < site_count) {
+        uint unused = 0u;
+        emit_puffs(index, mist, unused);
+    }
+}
+
+[numthreads(64, 1, 1)]
+void cs_smoke(uint3 id : SV_DispatchThreadID) {
+    place_puffs(id.x, false);
+}
+
+[numthreads(64, 1, 1)]
+void cs_mist(uint3 id : SV_DispatchThreadID) {
+    place_puffs(id.x, true);
 }
 
 struct PuffOut {
@@ -1687,4 +2014,81 @@ float4 ps_sky(SkyOut input) : SV_Target {
     // A little noise hides the 8-bit banding of the very soft gradient.
     c += (hash21(input.pos.xy) - 0.5) * (1.0 / 255.0);
     return float4(saturate(apply_style(c, input.pos.xy)), 1.0);
+}
+
+
+// E36-T06: sample a moving world-space grid only around the camera. Camera motion changes which cells
+// are visited, while the date and the world cell fix each particle's jitter. Fade out at the edge shared
+// by consecutive neighborhoods so no visible particle pops in as the grid moves by one cell.
+struct PrecipitationOut {
+    float4 pos : SV_Position;
+    float2 uv : TEXCOORD0;
+    nointerpolation float4 color : COLOR0;
+};
+
+PrecipitationOut vs_precipitation(uint vertex : SV_VertexID, uint instance : SV_InstanceID) {
+    const bool snow = precipitation_grid.z == 0;
+    const bool drizzle = precipitation_grid.z == 2;
+    const float cell_size = 5.0;
+    const float time = select_info.w;
+    const float3 velocity = float3(paint_info.yz * (snow ? 1.2 : 5.5), snow ? -3.2 : drizzle ? -16.0 : -25.0);
+    const float3 travel = velocity * time;
+    const float3 center = eye_zoom.xyz + view_proj[3].xyz * 24.0;
+    const uint side = precipitation_grid.x;
+    const uint stride = precipitation_grid.y;
+    const uint columns = side / stride;
+    const uint row = instance / columns;
+    int3 cell = int3(floor((center - travel) / cell_size)) - int(side / 2);
+    cell += int3((instance % columns) * stride, row % side, row / side);
+    // Keep the same subset of world cells as the camera moves. The half-density grid is a subset of full.
+    cell.x += int(uint(-(cell.x + cell.y + cell.z)) % stride);
+
+    uint seed = tree_hash(uint2(cell.xy) ^ uint2(uint(cell.z), precipitation_grid.w));
+    const float jitter_x = next_unit(seed);
+    const float jitter_y = next_unit(seed);
+    const float jitter_z = next_unit(seed);
+    const float size = next_unit(seed);
+    const float opacity = next_unit(seed);
+    float3 world = (float3(cell) + float3(jitter_x, jitter_y, jitter_z)) * cell_size + travel;
+    if (snow) {
+        world.xy += float2(-paint_info.z, paint_info.y) * (0.4 * sin(time * 2.4 + opacity * 6.2831853));
+    }
+
+    const float3 offset = abs(world - center);
+    const float edge = max(offset.x, max(offset.y, offset.z));
+    float4 clip = mul(view_proj, float4(world, 1.0));
+    PrecipitationOut o = (PrecipitationOut)0;
+    if (clip.w <= 5.0 || edge >= 24.0) {
+        return o;
+    }
+    const float fade = (1.0 - smoothstep(18.0, 24.0, edge)) * smoothstep(5.0, 10.0, clip.w);
+    const float alpha = weather_info.x * fade * lerp(0.65, 1.0, opacity);
+    const float light = lerp(0.45, 1.0, saturate(sun_dir.z * 6.0));
+    const float2 corner = float2(vertex & 1, vertex >> 1) * 2.0 - 1.0;
+    const float pixel_scale = clamp(24.0 / clip.w, 0.65, 1.8) * (view_info.y / 1080.0);
+    float2 pixels;
+    if (snow) {
+        pixels = corner * lerp(1.7, 3.7, size);
+        o.color = float4(float3(0.90, 0.93, 0.97) * light, alpha * 0.75);
+    } else {
+        const float4 motion = mul(view_proj, float4(velocity, 0.0));
+        const float2 axis = (motion.xy - clip.xy * (motion.w / clip.w)) * view_info.xy;
+        const float2 along = axis * rsqrt(max(dot(axis, axis), 1.0e-6));
+        const float2 across = float2(along.y, -along.x);
+        pixels = across * (corner.x * lerp(0.85, 1.45, size)) +
+                 along * (corner.y * lerp(3.0, 8.5, size) * (drizzle ? 0.55 : 1.0));
+        o.color = float4(float3(0.75, 0.81, 0.88) * light, alpha * (drizzle ? 0.30 : 0.52));
+    }
+    clip.xy += pixels * (2.0 * pixel_scale * view_info.zw * clip.w);
+    // At overview zoom the terrain's near plane recedes. Particles on its camera side are in front
+    // of all visible scene geometry, so pin their depth to that plane to keep the near layer visible.
+    clip.z = max(clip.z, 0.0);
+    o.pos = clip;
+    o.uv = corner;
+    return o;
+}
+
+float4 ps_precipitation(PrecipitationOut input) : SV_Target {
+    const float falloff = saturate(1.0 - dot(input.uv, input.uv));
+    return float4(input.color.rgb, input.color.a * falloff * falloff);
 }

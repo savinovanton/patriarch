@@ -65,6 +65,11 @@ public:
     /// Reloads documents whose .rml/.rcss files changed on disk. Returns true if anything was reloaded.
     bool reload_if_changed();
 
+    /// Replaces the clock RmlUi animates by (transitions, animations) with `seconds`, or returns it to the
+    /// wall clock with nullopt. The capture mode (docs/dev/capture-howto.md) sets it to the time of the
+    /// frame before every update(), so the same scene gives the same pixels.
+    void set_fixed_time(std::optional<double> seconds);
+
     /// Runs layout/animation. Call once per frame before render().
     void update();
     /// Draws the UI into the renderer's current target (between begin_frame and end_frame).
