@@ -94,7 +94,8 @@ def summarize_checks(checks: list[dict]) -> tuple[str, int, list[str]]:
             m = RUN_ID_RE.search(c["link"])
             if m and m.group(1) not in failed_runs:
                 failed_runs.append(m.group(1))
-    code = 1 if bad else 2 if "pending" in buckets else 0
+    incomplete = any(k in buckets for k in ("pending", "skipping", "skipped", "neutral"))
+    code = 1 if bad else 2 if incomplete else 0
     return line, code, failed_runs
 
 
@@ -148,9 +149,14 @@ def cmd_pr(ns) -> int:
     if ns.wait:
         subprocess.run(["gh", "pr", "checks", str(ns.pr), "--watch", "--interval", "30"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    view = gh_json(["pr", "view", str(ns.pr), "--json", "state,mergeable,mergeStateStatus,headRefName"]) or {}
+    view = gh_json(["pr", "view", str(ns.pr), "--json",
+                    "state,mergeable,mergeStateStatus,headRefName,isDraft"])
+    if not isinstance(view, dict) or not isinstance(view.get("isDraft"), bool):
+        print(f"ERROR: cannot read PR #{ns.pr} draft state")
+        return 2
     print(f"PR #{ns.pr} {view.get('headRefName', '?')}: state={view.get('state', '?')} "
-          f"mergeable={view.get('mergeable', '?')} merge_state={view.get('mergeStateStatus', '?')}")
+          f"mergeable={view.get('mergeable', '?')} merge_state={view.get('mergeStateStatus', '?')} "
+          f"draft={str(view['isDraft']).lower()}")
     checks = gh_json(["pr", "checks", str(ns.pr), "--json", "name,state,bucket,link"]) or []
     line, code, failed_runs = summarize_checks(checks)
     print(line)
@@ -160,6 +166,9 @@ def cmd_pr(ns) -> int:
         print(f"run {rid}: {len(lines)} error line(s)")
         for t in lines:
             print("  " + t)
+    if view["isDraft"] and code == 0:
+        print("Draft PR: preview checks are not a full pre-merge run.")
+        return 2
     return code
 
 

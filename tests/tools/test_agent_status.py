@@ -82,6 +82,28 @@ class ChecksTest(unittest.TestCase):
         _, code, _ = agent_status.summarize_checks([{"name": "a", "bucket": "pending"}])
         self.assertEqual(code, 2)
 
+    def test_skipped_is_not_green(self):
+        for bucket in ("skipping", "skipped", "neutral"):
+            with self.subTest(bucket=bucket):
+                _, code, _ = agent_status.summarize_checks([
+                    {"name": "format", "bucket": "pass"},
+                    {"name": "MSVC debug", "bucket": bucket},
+                ])
+                self.assertEqual(code, 2)
+
+    def test_green_draft_is_only_a_preview(self):
+        for draft, expected_exit in ((True, 2), (False, 0)):
+            with self.subTest(draft=draft):
+                with patch.object(agent_status, "gh_json", side_effect=[
+                    {"state": "OPEN", "isDraft": draft},
+                    [{"name": "format", "bucket": "pass"}],
+                ]), patch("builtins.print"):
+                    self.assertEqual(agent_status.main(["pr", "1"]), expected_exit)
+
+    def test_missing_draft_state_is_not_green(self):
+        with patch.object(agent_status, "gh_json", return_value=None), patch("builtins.print"):
+            self.assertEqual(agent_status.main(["pr", "1"]), 2)
+
     def test_error_lines(self):
         log = ("build\tcompile\t2026-11-17T10:00:00.0Z foo.cpp(3): error C2065: x\n"
                "build\tcompile\t2026-11-17T10:00:01.0Z ok line\n"
