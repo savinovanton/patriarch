@@ -6,7 +6,7 @@ struct Projection {
 };
 cbuffer Views : register(b0) {
     Projection views[18];  // camera, sunlight, 16 sky samples
-    float4 settings;       // light span, sky span, flat palette switch, farmstead ground
+    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank)
 };
 cbuffer PassIndex : register(b1) {
     uint viewIndex;
@@ -124,6 +124,17 @@ float3 yardGround(float2 p, bool winter) {
     return lerp(dirt,grass,edge);
 }
 
+float3 estateGround(float2 p, bool winter) {
+    float grain = noise(p*4)*.5 + noise(p*11)*.3 + noise(p*35)*.2;
+    float damp = noise(p*.22);
+    float d = min(pathDistance(p,float2(0,-95),float2(0,-1.7))*.65,
+                  pathDistance(p,float2(-8,-3.4),float2(10,-3.4)));
+    float path = smoothstep(.5, 1.65, d+(grain-.5)*1.3+(damp-.5)*.8);
+    float3 turf = lerp(float3(.21,.26,.13),float3(.39,.405,.21),damp);
+    if (winter) return lerp(float3(.58,.55,.49),float3(.88,.92,.95),path)*(.85+.26*grain);
+    return lerp(float3(.44,.36,.27),turf,path)*(.55+.91*grain);
+}
+
 float4 surface(Vertex v) : SV_Target {
     float3 n = normalize(v.normal);
     float3 eye = -normalize(views[0].depth.xyz);
@@ -156,7 +167,20 @@ float4 surface(Vertex v) : SV_Target {
         base *= .86 + .21*noise(uv*float2(2,8)) + .09*noise(uv*float2(5,34));
         glint = .09;
     }
-    if (settings.w > .5 && ((kind == 5 || kind == 6) && p.z < -.01))
+    if (settings.w > 2.5 && kind == 6 && p.z > 1.12 && p.z < 1.131) {
+        base = float3(.84,.87,.89)*(.95+.1*noise(p.xy*3));
+    } else if (settings.w > 2.5 && kind == 5 && p.z > -.01) {
+        float d = min(pathDistance(p.xy,float2(-8,1),float2(8,1)),
+                      pathDistance(p.xy,float2(2,1),float2(5,70)));
+        d = min(d, pathDistance(p.xy,float2(-8,3.8),float2(.5,3.8)));
+        float detail = noise(p.xy*1.2)*.55 + noise(p.xy*13)*.45;
+        float3 bank = lerp(float3(.29,.30,.15),float3(.43,.39,.255),noise(p.xy*.34));
+        base = lerp(float3(.42,.34,.23), bank, smoothstep(.5,3,d+detail-.7))*(.45+detail);
+    } else if (settings.w > 2.5 && kind == 6 && p.z < -.01) {
+        base *= float3(.75,.86,.92)*(.88+.17*noise(p.xy*.6));
+    } else if (settings.w > 1.5 && (kind == 5 || kind == 6) && p.z < -.01)
+        base = estateGround(p.xy, kind == 6);
+    else if (settings.w > .5 && ((kind == 5 || kind == 6) && p.z < -.01))
         base = yardGround(p.xy, kind == 6);
     if (settings.z > .5 && kind != 5 && kind != 7) {
         base = v.tint.rgb;

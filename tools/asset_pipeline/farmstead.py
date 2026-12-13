@@ -16,7 +16,7 @@ def part(frame, name):
     frame.weld = {}
 
 
-def place(scene, module, label, xy, turns=0):
+def place(scene, module, label, xy, turns=0, height=0):
     """Rigid quarter turns preserve the local grain coordinates."""
     def rotate(p):
         x, y, z = p
@@ -29,7 +29,7 @@ def place(scene, module, label, xy, turns=0):
         if name in scene.parts:
             raise ValueError(name)
         scene.parts[name] = (
-            [add(rotate(p), (*xy, 0)) for p in points],
+            [add(rotate(p), (*xy, height)) for p in points],
             [(mat, ids, uv, rotate(normal)) for mat, ids, uv, normal in faces],
         )
 
@@ -174,7 +174,7 @@ def capture(frame, view, size):
     return png(size, pixels)
 
 
-def save_blend(frame, destination):
+def save_blend(frame, destination, *, label="Farmstead", water=False):
     import bpy
     from mathutils import Vector
     from studio import compose, material, realize
@@ -188,11 +188,11 @@ def save_blend(frame, destination):
     scene.world = bpy.data.worlds.new("Sky")
     scene.world.color = (.36, .41, .5)
     mats = {name: material(name) for name in PALETTE}
-    collection = bpy.data.collections.new("Farmstead")
+    collection = bpy.data.collections.new(label)
     scene.collection.children.link(collection)
     realize(frame, collection, mats)
     bpy.ops.mesh.primitive_plane_add(size=220, location=(0, 0, -.015))
-    bpy.context.object.data.materials.append(mats["Ground"])
+    bpy.context.object.data.materials.append(mats["Water" if water else "Ground"])
     bpy.ops.object.light_add(type="SUN", location=(0, 0, 35))
     light = bpy.context.object
     light.data.energy = 4.1
@@ -202,7 +202,7 @@ def save_blend(frame, destination):
     cam = scene.camera = bpy.context.object
     cam.data.type = "ORTHO"
     scene.render.resolution_x = scene.render.resolution_y = 1600
-    compose(cam, light, [Vector(p) for vertices, _ in frame.parts.values() for p in vertices], 22, 31)
+    compose(cam, light, [Vector(p) for group, (vertices, _) in frame.parts.items() if group != "Shore" for p in vertices], 22, 31)
     bpy.ops.wm.save_as_mainfile(filepath=str(destination.resolve()), compress=True)
 
 
