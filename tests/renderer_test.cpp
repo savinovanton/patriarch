@@ -766,6 +766,63 @@ TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no wat
           0);
 }
 
+TEST_CASE("Map view: road crossings - a local mark in summer and winter, hidden with roads or rivers") {
+    MapFixture fx;
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    const std::array rivers = {
+        pat::mapdata::River{1, 6, "ford", {{128 * 16 + 8, 34 * 16, 6}, {128 * 16 + 8, 94 * 16, 6}}}};
+    pat::mapdata::RoadPolyline road;
+    road.connection.kind = pat::mapdata::RoadKind::Tract;
+    for (std::uint16_t x = 113; x <= 143; ++x) {
+        road.points.push_back({x, 64});
+    }
+    road.fords = {15};
+    pat::engine::MapViewDesc desc;
+    desc.rivers = rivers;
+    desc.roads = std::span(&road, 1);
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_focus(128.5f, 64.5f);
+    fx.camera.set_focus_height(fx.view->geometry().world_z(20000));
+    fx.camera.set_distance(32.0f);
+
+    const auto render = [&fx](float winter, float crossings, float roads, float river) {
+        auto frame = fx.frame();
+        frame.style.winter = winter;
+        frame.style.road_crossings = crossings;
+        frame.style.roads = roads;
+        frame.style.rivers = river;
+        return fx.render(frame);
+    };
+    for (const float winter : {0.0f, 1.0f}) {
+        CAPTURE(winter);
+        const auto bare = render(winter, 0.0f, 1.0f, 1.0f);
+        const auto marked = render(winter, 1.0f, 1.0f, 1.0f);
+        const auto changed = differing_pixels(bare, marked);
+        CHECK(changed > 10);
+        CHECK(changed < 640U * 360U / 100U);
+        // Only the annotated ford near the camera focus may change.
+        bool outside_unchanged = true;
+        for (int y = 0; y < 360; ++y) {
+            const auto row = static_cast<std::size_t>(y) * 640U * 4U;
+            const auto begin = bare.begin() + row;
+            const auto other = marked.begin() + row;
+            if (y < 132 || y >= 228) {
+                outside_unchanged &= std::equal(begin, begin + 640 * 4, other);
+            } else {
+                outside_unchanged &= std::equal(begin, begin + 272 * 4, other);
+                outside_unchanged &= std::equal(begin + 368 * 4, begin + 640 * 4, other + 368 * 4);
+            }
+        }
+        CHECK(outside_unchanged);
+        CHECK(differing_pixels(render(winter, 0.0f, 0.0f, 1.0f), render(winter, 1.0f, 0.0f, 1.0f)) == 0);
+        CHECK(differing_pixels(render(winter, 0.0f, 1.0f, 0.0f), render(winter, 1.0f, 1.0f, 0.0f)) == 0);
+    }
+}
+
 TEST_CASE("Map view: forest - trees near the camera, the forest colour further away, only with a vegetation "
           "layer") {
     MapFixture fx;

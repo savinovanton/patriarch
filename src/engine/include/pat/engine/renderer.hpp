@@ -159,6 +159,7 @@ struct MapStyle {
     /// Terrain ribbons for tracts and trails (E36-T03); 0 preserves the original frame.
     /// Packed snow ruts in winter, thaw mud in spring, dusty earth in summer.
     float roads = 0.0f;
+    float road_crossings = 1.0f;  ///< Seasonal ford details, scaled by the road and river strengths.
     /// Forest (E5-A8), 0 = none .. 1 = full: instanced spruces, pines and birches by the densities of the
     /// vegetation layer near the camera, painted as a forest colour further away; birches turn gold in autumn
     /// and bare in winter, snow lies on the conifers. Needs a map with a vegetation layer
