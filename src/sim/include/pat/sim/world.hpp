@@ -759,7 +759,8 @@ public:
     bool set_dynasty_recruit_policy(DynastyId dynasty, std::uint8_t level);
     /// Conscription (E9-T13, the effect of ConscriptRecruits): takes `count` people out of the recruit
     /// pool of a province, out of the peasants, cossacks and townsfolk (economy::split_conscription),
-    /// and adds the same number to the manpower reserve of the owner dynasty. Returns the number really
+    /// and adds the same number to the manpower reserve of the owner dynasty (or the explicitly
+    /// enabled E16 crown for a state province). Returns the number really
     /// conscripted: `count`, or less when the pool, the people of the recruit groups or the room in the
     /// reserve are fewer; 0 without economy, for an unknown province or one that no dynasty owns.
     std::uint32_t conscript_recruits(ProvinceId province, std::uint32_t count);
@@ -1267,6 +1268,9 @@ public:
     std::uint32_t add_manpower(const army::Owner& owner, std::uint32_t count);
     /// Moves the cursors of the economy journals forward (never back, never past the journals).
     bool set_army_cursors(std::uint32_t incident_cursor, std::uint32_t quota_cursor);
+    /// Transfers unconsumed E9 delivered recruit outcomes to the enabled crown reserve.
+    /// Returns false if the next whole outcome cannot fit; never consumes it partially.
+    bool receive_army_recruit_quotas();
     /// Records the monthly passes (never back, not after today; kNoDate keeps the value).
     bool set_army_monthly_dates(Date last_upkeep, Date last_front);
 

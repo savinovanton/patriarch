@@ -6,6 +6,9 @@ add_library(patriarch_sim STATIC
     include/pat/sim/army/text.hpp
     include/pat/sim/army/rules.hpp
     army/rules.cpp
+    include/pat/sim/army/command_types.hpp
+    include/pat/sim/army/commands.hpp
+    army/commands.cpp
     include/pat/sim/house_ai_mode.hpp
     include/pat/sim/ai/tables.hpp
     include/pat/sim/ai/invariants.hpp

@@ -970,6 +970,12 @@ private:
     }
     /// Conscription (E9-T13): a province held by a dynasty, owned by the actor or the system, 1 or more
     /// people, no more than the pool, the people of the recruit groups and the room in the reserve.
+    // The model runs with the army subsystem disabled.
+    bool apply(DynastyId /*actor*/, const cmd::RaiseArmy& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::DisbandArmy& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::MergeArmies& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SplitArmy& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::AssignCommander& /*c*/) { return false; }
     bool apply(DynastyId actor, const cmd::ConscriptRecruits& c) {
         if (!economy_ || !known(c.province)) {
             return false;

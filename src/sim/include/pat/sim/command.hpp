@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/core/result.hpp"
+#include "pat/sim/army/command_types.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/world.hpp"
 
@@ -118,7 +119,12 @@ enum class CommandType : std::uint16_t {
     FireServant = 135,                 // E10-T12
     GiftToEmperor = 136,               // E10-T14
     AdjustFavor = 137,                 // E10-T14
-    SetServantMarket = 142,            // E10-T12
+    RaiseArmy = 176,
+    DisbandArmy = 177,
+    MergeArmies = 178,
+    SplitArmy = 179,
+    AssignCommander = 180,
+    SetServantMarket = 142,  // E10-T12
 };
 
 static_assert(static_cast<std::uint16_t>(CommandType::AssignOffice) == 128);
@@ -904,7 +910,12 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::FireEvent,
                                     cmd::SetEventFlag,
                                     cmd::SetEventVariable,
-                                    cmd::EventSetReloaded>;
+                                    cmd::EventSetReloaded,
+                                    cmd::RaiseArmy,
+                                    cmd::DisbandArmy,
+                                    cmd::MergeArmies,
+                                    cmd::SplitArmy,
+                                    cmd::AssignCommander>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};
@@ -966,6 +977,7 @@ struct CommandContent {
     bool developer_mode = false;
     /// Enables command hooks for house relations. Null keeps the legacy command behavior.
     const RelationsRules* relations = nullptr;
+    const army::ArmyRules* army = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>
