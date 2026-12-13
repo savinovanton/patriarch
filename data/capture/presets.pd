@@ -72,6 +72,18 @@ capture_preset "frozen_river" {
     lighting = golden
 }
 
+# E36-T09: existing annotated ford on road 23–261 across river 320 in the EQC 1703 map.
+capture_preset "frozen_ford" {
+    title = "Зимник через речной брод"
+    focus_x = 0.160995484
+    focus_y = 0.455444336
+    distance = 0.009765625
+    yaw = 0
+    tilt = -14
+    date = 1703.01.15
+    lighting = golden
+}
+
 capture_preset "baikal" {
     title = "Байкал"
     focus_x = 0.538804
