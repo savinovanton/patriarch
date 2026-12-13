@@ -1,6 +1,7 @@
 // River ribbons (E5-A10): the CPU strip that vs_river lays on the terrain.
 
 #include "pat/engine/river_mesh.hpp"
+#include "pat/engine/river_vessels.hpp"
 
 #include <doctest/doctest.h>
 
@@ -81,4 +82,61 @@ TEST_CASE("roads mesh: checked chain stays at pixel centres and tracts are wider
     CHECK(build_road_mesh({}).indices.empty());
     road.points.resize(1);
     CHECK(build_road_mesh(std::span(&road, 1)).indices.empty());
+}
+
+TEST_CASE("river vessels: width selects the vessel and each key fixes its traffic independently") {
+    const auto river = [](std::uint16_t id, const char* key, std::uint8_t width, int y) {
+        return River{id, width, key, {{0, y * 16, width}, {360 * 16, y * 16, width}}};
+    };
+    const std::vector<River> rivers = {river(1, "volga", 27, 8), river(2, "small", 6, 12)};
+    const auto layout = layout_river_vessels(build_river_mesh(rivers), rivers);
+    CHECK(layout.sites == layout_river_vessels(build_river_mesh(rivers), rivers).sites);
+    for (const auto count : layout.per_kind) {
+        CHECK(count > 0);
+    }
+
+    const auto wide_only =
+        layout_river_vessels(build_river_mesh(std::span(rivers).first(1)), std::span(rivers).first(1));
+    std::size_t wide = 0;
+    for (const VesselSite& site : layout.sites) {
+        REQUIRE(site.first < site.last);
+        REQUIRE(site.last < layout.points.size());
+        const auto& a = layout.points[site.first];
+        const auto& b = layout.points[site.last];
+        CHECK(a.y == b.y);
+        CHECK(b.along > a.along);
+        CHECK(site.speed > 0.0f);
+        CHECK(site.phase > 0.0f);
+        CHECK(site.phase < 1.0f);
+        CHECK(std::abs(site.lane) < 1.0f);
+        if (a.y == 8.0f) {
+            CHECK(site.kind != VesselKind::Raft);
+            REQUIRE(wide < wide_only.sites.size());
+            CHECK(site == wide_only.sites[wide++]);
+        } else {
+            CHECK(site.kind == VesselKind::Raft);
+        }
+    }
+    CHECK(wide == wide_only.sites.size());
+    CHECK(layout_river_vessels({}, {}).sites.empty());
+}
+
+TEST_CASE("river vessels: procedural indexed models fit their unit footprint") {
+    const VesselMeshes meshes = build_vessel_meshes();
+    for (std::size_t kind = 0; kind < meshes.meshes.size(); ++kind) {
+        const ModelMeshRange& mesh = meshes.meshes[kind];
+        CHECK(mesh.index_count > 0);
+        CHECK(mesh.index_count % 3 == 0);
+        REQUIRE(mesh.first_index + mesh.index_count <= meshes.indices.size());
+        const auto end_vertex = kind + 1 == meshes.meshes.size()
+                                    ? meshes.vertices.size()
+                                    : static_cast<std::size_t>(meshes.meshes[kind + 1].base_vertex);
+        for (std::uint32_t i = mesh.first_index; i < mesh.first_index + mesh.index_count; ++i) {
+            const auto v = static_cast<std::size_t>(mesh.base_vertex) + meshes.indices[i];
+            REQUIRE(v < end_vertex);
+            const ModelVertex& vertex = meshes.vertices[v];
+            CHECK(std::hypot(vertex.x, vertex.y) <= 1.0f);
+            CHECK(vertex.z >= 0.0f);
+        }
+    }
 }

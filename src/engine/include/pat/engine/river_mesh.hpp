@@ -29,8 +29,15 @@ struct RiverVertex {
 static_assert(sizeof(RiverVertex) == 32, "RiverVertex must match RiverIn in terrain.hlsl");
 
 struct RiverMesh {
+    struct Strip {
+        std::size_t river;
+        std::size_t first_vertex;
+        std::size_t end_vertex;
+    };
+
     std::vector<RiverVertex> vertices;
     std::vector<std::uint32_t> indices;  ///< Triangle list.
+    std::vector<Strip> strips;           ///< River ranges, in input order.
 };
 
 /// Full width of a river in texels for its width class [предл.]: 0.3 + 0.1 per class, so a Natural Earth

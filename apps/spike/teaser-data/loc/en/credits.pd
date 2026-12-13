@@ -1,0 +1,12 @@
+format_version = 1
+
+# English strings of the credits window (keys of data/loc/ru/credits.pd).
+
+credits.authors.name = "The game Patriarch"
+credits.authors.text = "Author, development and interface design: savinovanton (project owner)."
+credits.natural_earth.name = "Natural Earth"
+credits.natural_earth.text = "Coastlines and land outlines. Made with Natural Earth: public-domain data."
+credits.openhistoricalmap.name = "OpenHistoricalMap"
+credits.openhistoricalmap.text = "State borders for 1703 and dated settlements: OpenHistoricalMap contributors, CC0 data."
+credits.rnb.name = "Russian National Library"
+credits.rnb.text = "Historical maps and records from which borders and names were digitised."

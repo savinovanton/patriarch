@@ -3,6 +3,7 @@
 #include "pat/core/result.hpp"
 #include "pat/engine/dpi.hpp"
 #include "pat/engine/math.hpp"
+#include "pat/engine/precipitation.hpp"
 #include "pat/engine/sdf_font.hpp"
 #include "pat/engine/settlements.hpp"
 #include "pat/engine/sky.hpp"
@@ -135,17 +136,25 @@ struct MapStyle {
     /// brush texture on bare ground), broad colour variations, small details smoothed away in the distance
     /// and a depth-of-field-like softening behind the point the camera looks at.
     float painterly = 0.0f;
-    /// Direction the wind blows towards, degrees clockwise from north; the snow strokes run along it (on
-    /// slopes they turn along the contour lines).
+    /// Direction the wind blows towards, degrees clockwise from north. Snow strokes run along it (on slopes
+    /// they turn along the contour lines), and the animation of the canopy and clouds follows it.
     float wind_azimuth_deg = 60.0f;
+    /// Tree sway amplitude (E36-T05), 0 = still .. 1 = full; uses the forest instances and frame time.
+    float wind = 0.0f;
+    /// Drifting cloud shadows across the land (E36-T05), 0 = none .. 1 = full; uses frame time.
+    float clouds = 0.0f;
     /// Farmland in strips near the camera (E5-A9), 0 = none .. 1 = full: patches of the three-field rotation
     /// on the plains, ploughed in strips along a hash of the patch or the contour lines; green and yellow in
     /// summer, stubble and ploughland in autumn, a faint ochre trace of the furrows under the snow.
     float farmland = 0.0f;
+    /// Settlement outskirts (E36-T04): strips, fences, hay and gardens. Low quality suppresses them.
+    float outskirts = 0.0f;
     /// Rivers and ice (E5-A10), 0 = none .. 1 = full: river ribbons (steel-grey water, flow streaks near the
     /// camera); with the winter factor ice floes along the banks, then rivers and lakes frozen over and fast
     /// ice along northern coasts.
     float rivers = 0.0f;
+    /// River traffic (E36-T08), 0 = off .. 1 = full size. Needs visible, unfrozen river ribbons.
+    float vessels = 0.0f;
     /// Terrain ribbons for tracts and trails (E36-T03); 0 preserves the original frame.
     /// Packed snow ruts in winter, thaw mud in spring, dusty earth in summer.
     float roads = 0.0f;
@@ -157,6 +166,9 @@ struct MapStyle {
     /// Draw distance of the trees, 1 = default (they end where they would be about 5 px high); below 1 fewer
     /// trees and less GPU time (quality presets), above 1 more.
     float forest_range = 1.0f;
+    /// Distant forest crown relief and silhouette (E36-T10), 0 = A8 forest alone, 1 = full.
+    /// Fades in as the trees shrink and shares the forest strength and vegetation layer.
+    float far_forest = 0.0f;
     /// Settlements (E5-A11), 0 = none .. 1 = full: izbas, churches, mills, kremlins and ostrog walls as
     /// procedural models near the camera, a marker of each town further away. Needs MapViewDesc::settlements.
     float settlements = 0.0f;
@@ -170,6 +182,10 @@ struct MapStyle {
     /// settlements, the chimney smoke and the mist are drawn (they end where they would be about 3 px high);
     /// below 1 they vanish sooner. Set by the quality presets (map_quality.hpp).
     float detail_range = 1.0f;
+    /// Camera-near seasonal particles (E36-T06), 0 = off .. 1 = full opacity.
+    float precipitation = 0.0f;
+    /// Low quality draws exactly half of each season's particles.
+    bool half_precipitation_density = false;
 };
 
 /// The reference look of the new design (winter terrain concept of board 01): everything on.
@@ -180,13 +196,19 @@ struct MapStyle {
     style.vignette = 0.35f;
     style.borders = true;
     style.painterly = 1.0f;
+    style.wind = 1.0f;
+    style.clouds = 1.0f;
     style.farmland = 1.0f;
+    style.outskirts = 1.0f;
     style.rivers = 1.0f;
+    style.vessels = 1.0f;
     style.roads = 1.0f;
     style.forest = 1.0f;
+    style.far_forest = 1.0f;
     style.settlements = 1.0f;
     style.smoke = 1.0f;
     style.mist = 1.0f;
+    style.precipitation = 1.0f;
     return style;
 }
 
@@ -205,9 +227,11 @@ struct MapFrame {
     float zoom_fraction = 1.0f;  ///< 0 = fully zoomed in, 1 = fully zoomed out; scales the political tint.
     std::uint16_t hovered = 0;   ///< Province under the cursor (0 = none).
     std::uint16_t selected = 0;  ///< Selected province (0 = none).
-    float time_s = 0.0f;
+    float time_s = 0.0f;  ///< Animation timeline in seconds; in capture mode it comes from the frame index.
     MapLighting light;
     MapStyle style;
+    PrecipitationKind precipitation_kind = PrecipitationKind::Snow;
+    std::int32_t weather_day = 0;  ///< Calendar day used to seed precipitation.
 };
 
 /// The volumetric landscape with the province layer draped over it (ADR-0003, phase P1).

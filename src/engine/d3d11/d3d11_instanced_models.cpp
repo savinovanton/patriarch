@@ -100,11 +100,13 @@ core::Result<void> InstancedModels::create(ID3D11Device* device, const Desc& des
     bd.ByteWidth = args_bytes;
     bd.Usage = D3D11_USAGE_STAGING;
     bd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    for (ComPtr<ID3D11Buffer>& staging : stats_) {
-        hr = device->CreateBuffer(&bd, nullptr, &staging);
-        if (FAILED(hr)) {
-            args_.Reset();
-            return R::err(make_error(desc.error_base + 4, "model statistics buffer creation failed", hr));
+    if (desc.keep_statistics) {
+        for (ComPtr<ID3D11Buffer>& staging : stats_) {
+            hr = device->CreateBuffer(&bd, nullptr, &staging);
+            if (FAILED(hr)) {
+                args_.Reset();
+                return R::err(make_error(desc.error_base + 4, "model statistics buffer creation failed", hr));
+            }
         }
     }
     bytes_ = static_cast<std::size_t>(desc.instance_bytes) * total + desc.vertices.size_bytes() +
@@ -137,11 +139,13 @@ void InstancedModels::draw(ID3D11DeviceContext* ctx,
     ID3D11ShaderResourceView* none = nullptr;
     ctx->VSSetShaderResources(srv_slot, 1, &none);
 
-    const std::size_t slot = stats_frame_ % kStatsLag;
-    ctx->CopyResource(stats_[slot].Get(), args_.Get());
-    stats_filled_[slot] = true;
-    stats_age_[slot] = stats_frame_;
-    ++stats_frame_;
+    if (stats_[0]) {
+        const std::size_t slot = stats_frame_ % kStatsLag;
+        ctx->CopyResource(stats_[slot].Get(), args_.Get());
+        stats_filled_[slot] = true;
+        stats_age_[slot] = stats_frame_;
+        ++stats_frame_;
+    }
 }
 
 std::size_t InstancedModels::instance_count(ID3D11DeviceContext* ctx) const {

@@ -12,6 +12,7 @@
 #include "pat/core/log.hpp"
 #include "pat/mapdata/map_format.hpp"
 #include "pat/mapdata/map_gen.hpp"
+#include "pat/mapdata/map_migrate.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/events/dev_console.hpp"
@@ -99,7 +100,7 @@ Scenario:
   --provinces N         demo: number of provinces (default 80)
   --characters N        demo: initial characters per dynasty (default 6)
   --data DIR            M1: content directory (default: the project's data directory)
-  --map FILE            M1: read a PMD1 map (default: generate the 20-province M1 map)
+  --map FILE            M1: read PMD1 or either file of a keyed PMD2 map (default: generated M1 map)
 
 Run:
   --days N              number of days to simulate (default 365)
@@ -412,20 +413,30 @@ pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::u
     }
 
     pat::mapdata::MapData map;
+    std::vector<std::string> map_keys;
     if (options.map_path) {
-        auto loaded_map = pat::mapdata::read_map_file(*options.map_path);
+        auto loaded_map = pat::mapdata::load_map(*options.map_path);
         if (!loaded_map) {
             return Result::err(
                 {loaded_map.error().code,
                  std::format("cannot read M1 map {}: {}", *options.map_path, loaded_map.error().message)});
         }
         map = std::move(loaded_map).value();
+        auto loaded_keys = pat::mapdata::load_map_province_keys(*options.map_path);
+        if (!loaded_keys) {
+            return Result::err({loaded_keys.error().code,
+                                std::format("cannot read M1 map keys {}: {}",
+                                            *options.map_path,
+                                            loaded_keys.error().message)});
+        }
+        // PMD1 has no keys. PMD2 key errors must never fall back to ordinal binding.
+        map_keys = std::move(loaded_keys).value();
     } else {
         map = pat::mapdata::generate_map(pat::content::m1_map_params());
     }
 
     const std::filesystem::path root = options.data_path.value_or(PATRIARCH_M1_DATA_DIR);
-    auto loaded = pat::content::load_m1_scenario(root, map, seed);
+    auto loaded = pat::content::load_m1_scenario(root, map, seed, map_keys);
     if (!loaded) {
         return Result::err(
             {loaded.error().code, std::format("cannot load M1 scenario: {}", loaded.error().message)});

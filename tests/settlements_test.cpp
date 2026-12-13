@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -57,7 +58,24 @@ std::size_t count_kind(const SettlementLayout& layout, BuildingKind kind) {
 
 }  // namespace
 
-TEST_CASE("build_settlement_meshes: every kind has a full and a simpler model of its height, and a marker") {
+TEST_CASE("build_settlement_meshes: both levels fit their triangle budgets and heights") {
+    constexpr std::array<std::array<unsigned, kBuildingLodCount>, kBuildingKindCount> kTriangleBudgets{{
+        {36, 16},   // Izba
+        {170, 40},  // TentChurch
+        {160, 60},  // Church
+        {420, 84},  // Cathedral
+        {180, 24},  // BellTower
+        {56, 20},   // Windmill
+        {70, 10},   // StoneWall
+        {28, 14},   // StoneTower
+        {16, 10},   // Palisade
+        {24, 14},   // WoodTower
+        {190, 96},  // Outskirts
+        {88, 42},   // Watermill
+        {46, 26},   // RaisedIzba
+        {110, 34},  // WoodChapel
+        {276, 64},  // TownCathedral
+    }};
     const SettlementMeshes meshes = build_settlement_meshes();
     REQUIRE_FALSE(meshes.vertices.empty());
     REQUIRE(meshes.vertices.size() < 65536U);  // 16-bit indices
@@ -80,10 +98,13 @@ TEST_CASE("build_settlement_meshes: every kind has a full and a simpler model of
         }
         if (m == kMarkerMesh) {
             CHECK(top == doctest::Approx(1.0f));
-        } else if (m % kBuildingLodCount == 0) {
-            const float h = kBuildingHeights[m / kBuildingLodCount];
+        } else {
+            const std::size_t kind = m / kBuildingLodCount;
+            const std::size_t lod = m % kBuildingLodCount;
+            const float h = kBuildingHeights[kind];
             CHECK(top <= h + 1e-3f);
             CHECK(top >= 0.9f * h);
+            CHECK(r.index_count / 3 <= kTriangleBudgets[kind][lod]);
         }
     }
     for (std::size_t k = 0; k < kBuildingKindCount; ++k) {
@@ -112,21 +133,24 @@ TEST_CASE("layout_settlements: the rank decides what stands there, the same ever
     CHECK(count_kind(capital, BuildingKind::BellTower) == 1);
     CHECK(count_kind(town, BuildingKind::Palisade) > 0);
     CHECK(count_kind(town, BuildingKind::StoneWall) == 0);
-    CHECK(count_kind(town, BuildingKind::Cathedral) == 1);
+    CHECK(count_kind(town, BuildingKind::TownCathedral) == 1);
     CHECK(count_kind(ostrog, BuildingKind::WoodTower) >= 3);
-    CHECK(count_kind(ostrog, BuildingKind::TentChurch) >= 1);
+    CHECK(count_kind(ostrog, BuildingKind::TentChurch) + count_kind(ostrog, BuildingKind::WoodChapel) >= 1);
     CHECK(count_kind(sloboda, BuildingKind::Palisade) == 0);
-    CHECK(count_kind(sloboda, BuildingKind::TentChurch) >= 1);
+    CHECK(count_kind(sloboda, BuildingKind::TentChurch) + count_kind(sloboda, BuildingKind::WoodChapel) >= 1);
     CHECK(count_kind(village, BuildingKind::Cathedral) == 0);
     // Bigger settlements have more izbas.
-    CHECK(count_kind(capital, BuildingKind::Izba) > count_kind(town, BuildingKind::Izba));
-    CHECK(count_kind(town, BuildingKind::Izba) > count_kind(sloboda, BuildingKind::Izba));
-    CHECK(count_kind(sloboda, BuildingKind::Izba) > 0);
+    const auto houses = [](const SettlementLayout& layout) {
+        return count_kind(layout, BuildingKind::Izba) + count_kind(layout, BuildingKind::RaisedIzba);
+    };
+    CHECK(houses(capital) > houses(town));
+    CHECK(houses(town) > houses(sloboda));
+    CHECK(houses(sloboda) > 0);
     // A marker per settlement (not for a village); hamlets around the larger ones.
     CHECK(count_kind(town, static_cast<BuildingKind>(kBuildingKindCount)) == 1);
     CHECK(count_kind(village, static_cast<BuildingKind>(kBuildingKindCount)) == 0);
     CHECK(capital.hamlets > 0);
-    CHECK(capital.clearings.size() == 1 + capital.hamlets);
+    CHECK(capital.clearings.size() == 1 + capital.hamlets + count_kind(capital, BuildingKind::Outskirts));
     // The marker knows the tallest building of its settlement.
     const auto marker = std::find_if(
         town.sites.begin(), town.sites.end(), [](const BuildingSite& s) { return s.kind == kMarkerKind; });
@@ -191,6 +215,51 @@ TEST_CASE("layout_settlements: buildings keep out of the rivers and off the wate
     at_sea.x = 0.5f;
     at_sea.y = 0.5f;
     CHECK(layout_settlements(std::span<const SettlementSite>(&at_sea, 1), map, {}).sites.empty());
+}
+
+TEST_CASE("layout_settlements: local timber architecture and bank mills are seeded") {
+    using pat::mapdata::Material;
+    pat::mapdata::MapData map;
+    map.width = 128;
+    map.height = 128;
+    map.heights.assign(map.pixel_count(), 20);
+    map.provinces.assign(map.pixel_count(), 1);
+    map.materials.assign(map.pixel_count(), static_cast<std::uint8_t>(Material::Steppe));
+    const SettlementSite site{64.5f, 64.5f, 1, SettlementRank::Sloboda, 1703};
+    const auto lay = [&](std::span<const RiverVertex> rivers = {}) {
+        return layout_settlements(std::span(&site, 1), map, rivers);
+    };
+    const SettlementLayout steppe = lay();
+    std::fill(map.materials.begin(), map.materials.end(), static_cast<std::uint8_t>(Material::Forest));
+    const SettlementLayout forest = lay();
+    CHECK(count_kind(steppe, BuildingKind::RaisedIzba) < count_kind(forest, BuildingKind::RaisedIzba));
+    CHECK(count_kind(forest, BuildingKind::TentChurch) >= 1);
+    CHECK(count_kind(forest, BuildingKind::Windmill) >= 1);
+    CHECK(count_kind(forest, BuildingKind::Watermill) == 0);
+
+    const float river_x = site.x + 5.0f;
+    const auto river_tx = static_cast<std::int32_t>(16.0f * river_x);
+    const auto river = build_river_mesh(std::array{
+        pat::mapdata::River{1, 10, "mill-stream", {{river_tx, 52 * 16, 10}, {river_tx, 77 * 16, 10}}}});
+    const SettlementLayout wet = lay(river.vertices);
+    REQUIRE(count_kind(wet, BuildingKind::Watermill) >= 1);
+    const auto mill = std::find_if(wet.sites.begin(), wet.sites.end(), [](const BuildingSite& s) {
+        return s.kind == static_cast<float>(BuildingKind::Watermill);
+    });
+    REQUIRE(mill != wet.sites.end());
+    CHECK(mill->x < river_x - 0.5f * river_width_texels(10));
+    CHECK(std::sin(mill->turn) == doctest::Approx(-1.0f));          // Local +y points toward the river.
+    CHECK(std::hypot(mill->x - site.x, mill->y - site.y) <= 6.0f);  // Replaces the seat's mill.
+    const SettlementLayout again = lay(river.vertices);
+    REQUIRE(wet.sites.size() == again.sites.size());
+    CHECK(std::memcmp(wet.sites.data(), again.sites.data(), wet.sites.size() * sizeof(BuildingSite)) == 0);
+
+    const std::size_t full = static_cast<std::size_t>(BuildingKind::Watermill) * kBuildingLodCount;
+    CHECK(site_look(*mill, 40.0f, 1000.0f).mesh == full);
+    const SiteLook mid = site_look(*mill, 100.0f, 1000.0f);
+    CHECK(mid.scale > 0.0f);
+    CHECK(mid.mesh == full + 1);
+    CHECK(site_look(*mill, 1000.0f, 1000.0f).scale == 0.0f);
 }
 
 TEST_CASE("clear_forest: no trees inside the clearings, farmland stays") {
@@ -422,4 +491,79 @@ TEST_CASE("city silhouette: invalid size/topology inputs are bounded before gene
     const auto capital = build_city_silhouette(desc);
     CHECK(low.meshes[cathedral].index_count < town.meshes[cathedral].index_count);
     CHECK(town.meshes[cathedral].index_count < capital.meshes[cathedral].index_count);
+}
+
+TEST_CASE("outskirts: seeded plots follow contours, farmland masks and river exclusions") {
+    pat::mapdata::MapData map;
+    map.width = 128;
+    map.height = 128;
+    map.heights.resize(map.pixel_count());
+    map.provinces.assign(map.pixel_count(), 1);
+    map.materials.assign(map.pixel_count(), static_cast<std::uint8_t>(pat::mapdata::Material::Plains));
+    for (std::uint32_t y = 0; y < map.height; ++y) {
+        for (std::uint32_t x = 0; x < map.width; ++x) {
+            map.heights[map.index(x, y)] = static_cast<std::uint16_t>(100 + x * 10);
+        }
+    }
+    const SettlementSite site{64.5f, 64.5f, 1, SettlementRank::Sloboda, 1703};
+    const auto lay = [&](const SettlementSite& s) {
+        return layout_settlements(std::span<const SettlementSite>(&s, 1), map, {});
+    };
+    const SettlementLayout first = lay(site);
+    REQUIRE(count_kind(first, BuildingKind::Outskirts) == 3);
+    const SettlementLayout again = lay(site);
+    REQUIRE(first.sites.size() == again.sites.size());
+    CHECK(std::memcmp(first.sites.data(), again.sites.data(), first.sites.size() * sizeof(BuildingSite)) ==
+          0);
+    for (const BuildingSite& s : first.sites) {
+        if (s.kind == static_cast<float>(BuildingKind::Outskirts)) {
+            CHECK(std::abs(std::cos(s.turn)) < 1e-5f);  // Along contours of the eastward slope.
+            CHECK(std::hypot(s.x - site.x, s.y - site.y) == doctest::Approx(7.5f));
+            CHECK(site_look(s, 100.0f, 100.0f).scale > 0.0f);  // Medium footprint: one pixel per texel.
+            CHECK(site_look(s, 1000.0f, 100.0f).scale == 0.0f);
+        }
+    }
+    for (auto& density : map.vegetation.density) {
+        density.assign(map.pixel_count(), 0);
+    }
+    const SettlementLayout masked = lay(site);
+    CHECK(count_kind(masked, BuildingKind::Outskirts) == 0);
+    std::vector<BuildingSite> original_sites;
+    for (const BuildingSite& s : first.sites) {
+        if (s.kind != static_cast<float>(BuildingKind::Outskirts)) {
+            original_sites.push_back(s);
+        }
+    }
+    REQUIRE(original_sites.size() == masked.sites.size());
+    CHECK(std::memcmp(
+              original_sites.data(), masked.sites.data(), original_sites.size() * sizeof(BuildingSite)) == 0);
+    const auto centre_circle = [&](const SettlementClearing& c) { return c.x == site.x && c.y == site.y; };
+    const auto decorated_circle = std::find_if(first.clearings.begin(), first.clearings.end(), centre_circle);
+    const auto original_circle =
+        std::find_if(masked.clearings.begin(), masked.clearings.end(), centre_circle);
+    REQUIRE(decorated_circle != first.clearings.end());
+    REQUIRE(original_circle != masked.clearings.end());
+    CHECK(decorated_circle->radius == original_circle->radius);
+    CHECK(first.clearings.size() == masked.clearings.size() + 3);
+    map.vegetation.density[static_cast<std::size_t>(pat::mapdata::Vegetation::Farmland)].assign(
+        map.pixel_count(), 255);
+    CHECK(count_kind(lay(site), BuildingKind::Outskirts) == 3);
+    std::vector<RiverVertex> rivers;
+    for (const BuildingSite& s : first.sites) {
+        if (s.kind == static_cast<float>(BuildingKind::Outskirts)) {
+            RiverVertex v;
+            v.x = s.x;
+            v.y = s.y;
+            v.half_width = 1.0f;
+            rivers.push_back(v);
+        }
+    }
+    CHECK(count_kind(layout_settlements(std::span<const SettlementSite>(&site, 1), map, rivers),
+                     BuildingKind::Outskirts) == 0);
+    for (const SettlementRank rank :
+         {SettlementRank::Village, SettlementRank::Town, SettlementRank::Ostrog, SettlementRank::Capital}) {
+        SettlementSite ranked = site;
+        ranked.rank = rank;
+        CHECK(count_kind(lay(ranked), BuildingKind::Outskirts) == 3);
+    }
 }

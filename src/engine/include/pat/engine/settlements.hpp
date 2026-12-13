@@ -20,7 +20,8 @@
 // bell tower for the capital, a wooden kremlin with a stone cathedral for a town, a palisade with towers for
 // an ostrog, izbas along a few streets with a wooden church and a windmill for a sloboda - and a few hamlets
 // of izbas are added around. The seed of the settlement (a hash of its province key) varies the plan, the
-// sizes and the colours of the domes, so a town looks the same in every frame and on every machine.
+// sizes and the colours of the domes. Local terrain and rank vary the timber architecture, and eligible
+// mill sites can use the riverbank instead of the windmill plot.
 //
 // The buildings are procedural low-poly models (build_settlement_meshes, the shared ModelMeshBuilder of the
 // trees) drawn with the instancing of the forest: a compute pass culls the static list of building sites
@@ -31,16 +32,21 @@
 namespace pat::engine {
 
 enum class BuildingKind : std::uint8_t {
-    Izba = 0,    ///< Log house with a gable roof and a chimney.
-    TentChurch,  ///< Wooden church with an octagonal tent roof.
-    Church,      ///< Whitewashed stone church with one onion dome and a small belfry.
-    Cathedral,   ///< Five-domed stone cathedral.
-    BellTower,   ///< Tall octagonal bell tower with a gilded dome.
-    Windmill,    ///< Post mill with four sails.
-    StoneWall,   ///< One segment of a brick kremlin wall (unit length along x, stretched by the site).
-    StoneTower,  ///< Brick kremlin tower with a green tent roof.
-    Palisade,    ///< One segment of a wooden wall (unit length along x).
-    WoodTower,   ///< Wooden tower with a tent roof.
+    Izba = 0,       ///< Log house with a gable roof and a chimney.
+    TentChurch,     ///< Wooden church with an octagonal tent roof.
+    Church,         ///< Whitewashed stone church with one onion dome and a small belfry.
+    Cathedral,      ///< Five-domed stone cathedral.
+    BellTower,      ///< Tall octagonal bell tower with a gilded dome.
+    Windmill,       ///< Post mill with four sails.
+    StoneWall,      ///< One segment of a brick kremlin wall (unit length along x, stretched by the site).
+    StoneTower,     ///< Brick kremlin tower with a green tent roof.
+    Palisade,       ///< One segment of a wooden wall (unit length along x).
+    WoodTower,      ///< Wooden tower with a tent roof.
+    Outskirts,      ///< Terrain-following field strips, fence, haystack and garden trees.
+    Watermill,      ///< Bank-side mill with an exposed paddle wheel.
+    RaisedIzba,     ///< Timber house over a raised undercroft.
+    WoodChapel,     ///< Small log church with a steep gabled roof and cupola.
+    TownCathedral,  ///< Three-domed stone cathedral of a provincial town.
     Count
 };
 inline constexpr std::size_t kBuildingKindCount = static_cast<std::size_t>(BuildingKind::Count);
@@ -64,6 +70,10 @@ enum class BuildingMaterial : std::uint8_t {
     Gold,       ///< Crosses and the gilded main domes.
     Canvas,     ///< Windmill sails.
     Ink,        ///< The far marker.
+    Field,      ///< A9 crop palette.
+    Hay,
+    Orchard,
+    Fence,
     Count
 };
 
@@ -79,6 +89,11 @@ inline constexpr std::array<float, kBuildingKindCount> kBuildingHeights = {
     2.7f,   // StoneTower
     0.68f,  // Palisade
     2.2f,   // WoodTower
+    1.4f,   // Outskirts
+    1.4f,   // Watermill
+    1.0f,   // RaisedIzba
+    2.4f,   // WoodChapel
+    4.35f,  // TownCathedral
 };
 
 struct SettlementMeshes {
@@ -107,8 +122,8 @@ struct CitySilhouetteDesc {
     float church_width = 1.0f;
 };
 
-/// Entire reusable atlas, including both LODs and the unchanged far marker. A11 has 2018 vertices;
-/// bounded variants fit 4096 vertices and 4096 triangles (152 KiB at most), the same 21 meshes/draws.
+/// Entire reusable atlas, including both LODs and the far marker. Bounded variants fit 4096 vertices
+/// and 4096 triangles (152 KiB at most).
 inline constexpr std::size_t kCitySilhouetteMaxVertices = 4096;
 inline constexpr std::size_t kCitySilhouetteMaxTriangles = 4096;
 /// Reuses the A11 building generators and layout/instancing contract; no map, assets or sim state needed.
@@ -139,10 +154,11 @@ struct SettlementClearing {
 };
 
 struct SettlementLayout {
-    std::vector<BuildingSite> sites;  ///< Buildings in settlement order, each settlement's marker after them.
-    std::vector<SettlementClearing> clearings;  ///< One per settlement (hamlets included).
-    std::size_t settlements = 0;                ///< Settlements laid out (input sites that stand on land).
-    std::size_t hamlets = 0;                    ///< Hamlets added around them.
+    std::vector<BuildingSite> sites;  ///< Buildings/marker followed by outskirts, in settlement order.
+    std::vector<SettlementClearing>
+        clearings;                ///< Settlement/hamlet circles and localized outskirts footprints.
+    std::size_t settlements = 0;  ///< Settlements laid out (input sites that stand on land).
+    std::size_t hamlets = 0;      ///< Hamlets added around them.
     /// Sites of each BuildingKind (the marker last): the most instances a mesh of that kind can get.
     std::array<std::uint32_t, kBuildingKindCount + 1> per_kind{};
 };
@@ -159,6 +175,7 @@ struct SettlementLayout {
 void clear_forest(ForestTexture& texture, std::span<const SettlementClearing> clearings);
 
 // Look on screen [предл.]: sizes for the screen like the trees, not for life (a texel is about a kilometre).
+inline constexpr float kOutskirtsLookHeight = 6.0f;
 inline constexpr float kBuildingFadePixels = 3.0f;  ///< Buildings are gone where they would be this high.
 inline constexpr float kBuildingLodPixels = 16.0f;  ///< Below this height the simple model is drawn.
 /// Height of the marker on screen by mapdata::SettlementRank (a village has none).
