@@ -61,7 +61,7 @@ class ClaimTest(unittest.TestCase):
 class ChecksTest(unittest.TestCase):
     def test_none(self):
         line, code, runs = agent_status.summarize_checks([])
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 2)
         self.assertEqual(runs, [])
         self.assertIn("none", line)
 
@@ -91,14 +91,36 @@ class ChecksTest(unittest.TestCase):
                 ])
                 self.assertEqual(code, 2)
 
-    def test_green_draft_is_only_a_preview(self):
-        for draft, expected_exit in ((True, 2), (False, 0)):
-            with self.subTest(draft=draft):
-                with patch.object(agent_status, "gh_json", side_effect=[
-                    {"state": "OPEN", "isDraft": draft},
-                    [{"name": "format", "bucket": "pass"}],
-                ]), patch("builtins.print"):
-                    self.assertEqual(agent_status.main(["pr", "1"]), expected_exit)
+    def check_row(self, name, run_id=7):
+        return {"name": name, "workflow": "CI", "bucket": "pass", "state": "SUCCESS",
+                "link": f"https://github.com/example/project/actions/runs/{run_id}/job/2"}
+
+    def full_checks(self):
+        return [self.check_row(name) for name in sorted(agent_status.CI_JOBS)]
+
+    def pr_status(self, checks, draft=False):
+        with patch.object(agent_status, "gh_json", side_effect=[
+            {"state": "OPEN", "isDraft": draft},
+            checks,
+        ]), patch("builtins.print"):
+            return agent_status.main(["pr", "1"])
+
+    def test_unavailable_or_partial_checks_are_not_green(self):
+        for checks in (None, {}, [], [None], [self.check_row("clang-format")]):
+            with self.subTest(checks=checks):
+                self.assertEqual(self.pr_status(checks), 2)
+
+    def test_all_expected_jobs_from_one_run(self):
+        rows = self.full_checks()
+        self.assertEqual(len(rows), 14)
+        self.assertEqual(self.pr_status(rows), 0)
+        self.assertEqual(self.pr_status(rows, draft=True), 2)
+        self.assertEqual(self.pr_status(rows[:-1] + [self.check_row(rows[-1]["name"], 8)]), 2)
+
+    def test_success_bucket_is_not_proof_of_a_finished_job(self):
+        rows = self.full_checks()
+        rows[-1]["state"] = "SKIPPED"
+        self.assertEqual(self.pr_status(rows), 2)
 
     def test_missing_draft_state_is_not_green(self):
         with patch.object(agent_status, "gh_json", return_value=None), patch("builtins.print"):

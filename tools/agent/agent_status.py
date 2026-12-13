@@ -8,7 +8,8 @@ Subcommands:
   pr <pr> [--wait]     PR state and CI summary. With --wait blocks in the foreground
                        until checks finish (gh output is suppressed), then prints the
                        summary and up to --max-lines error lines from failed jobs.
-                       Exit 0 = all checks pass (or none), 1 = failed, 2 = pending.
+                       Exit 0 = full CI reported green, 1 = failed, 2 = incomplete.
+                       Always verify the exact merge candidate separately.
 
 Usage:
     python tools/agent/agent_status.py claim 609 [--agent codex]
@@ -74,10 +75,31 @@ def parse_ls_remote(text: str) -> list[str]:
     return out
 
 
+# Keep the expected check names in sync with .github/workflows/ci.yml.
+# A green preview or a partially published check suite is not the full matrix.
+CI_JOBS = frozenset({
+    "clang-format", "asset license registry", "contentlint (data/ and localisation)",
+    "MSVC debug", "MSVC relwithdebinfo", "clang-cl debug", "clang-cl relwithdebinfo",
+    "Linux clang RelWithDebInfo", "Linux gcc Debug", "Linux gcc RelWithDebInfo",
+    "Linux gcc Tracy client", "clang-tidy (report only)",
+    "MSVC AddressSanitizer (shard 1/2)", "MSVC AddressSanitizer (shard 2/2)",
+})
+
+
+def full_ci_reported(checks: list[dict]) -> bool:
+    successful_by_run: dict[str, set[str]] = {}
+    for check in checks:
+        if check.get("workflow") == "CI" and check.get("state") == "SUCCESS":
+            run_id = RUN_ID_RE.search(check.get("link") or "")
+            if run_id:
+                successful_by_run.setdefault(run_id.group(1), set()).add(check.get("name", ""))
+    return any(CI_JOBS <= names for names in successful_by_run.values())
+
+
 def summarize_checks(checks: list[dict]) -> tuple[str, int, list[str]]:
     """Returns (summary line, exit code, run ids of failed checks)."""
     if not checks:
-        return "checks: none reported (markdown-only change?)", 0, []
+        return "checks: none reported (not evidence of a full CI run)", 2, []
     buckets: dict[str, list[str]] = {}
     for c in checks:
         buckets.setdefault(c.get("bucket") or c.get("state", "?").lower(), []).append(c.get("name", "?"))
@@ -94,7 +116,7 @@ def summarize_checks(checks: list[dict]) -> tuple[str, int, list[str]]:
             m = RUN_ID_RE.search(c["link"])
             if m and m.group(1) not in failed_runs:
                 failed_runs.append(m.group(1))
-    incomplete = any(k in buckets for k in ("pending", "skipping", "skipped", "neutral"))
+    incomplete = any(k != "pass" for k in buckets)
     code = 1 if bad else 2 if incomplete else 0
     return line, code, failed_runs
 
@@ -157,7 +179,10 @@ def cmd_pr(ns) -> int:
     print(f"PR #{ns.pr} {view.get('headRefName', '?')}: state={view.get('state', '?')} "
           f"mergeable={view.get('mergeable', '?')} merge_state={view.get('mergeStateStatus', '?')} "
           f"draft={str(view['isDraft']).lower()}")
-    checks = gh_json(["pr", "checks", str(ns.pr), "--json", "name,state,bucket,link"]) or []
+    checks = gh_json(["pr", "checks", str(ns.pr), "--json", "name,state,bucket,link,workflow"])
+    if not isinstance(checks, list) or not all(isinstance(check, dict) for check in checks):
+        print(f"Cannot confirm CI for PR #{ns.pr}: check data is unavailable.")
+        return 2
     line, code, failed_runs = summarize_checks(checks)
     print(line)
     for rid in failed_runs[:3]:
@@ -166,9 +191,13 @@ def cmd_pr(ns) -> int:
         print(f"run {rid}: {len(lines)} error line(s)")
         for t in lines:
             print("  " + t)
-    if view["isDraft"] and code == 0:
-        print("Draft PR: preview checks are not a full pre-merge run.")
-        return 2
+    if code == 0:
+        if view["isDraft"]:
+            print("Draft PR: preview checks are not a full pre-merge run.")
+            return 2
+        if not full_ci_reported(checks):
+            print("Full CI is not confirmed: expected successful jobs from a single CI run.")
+            return 2
     return code
 
 
