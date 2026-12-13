@@ -205,6 +205,7 @@ if(PATRIARCH_BUILD_ENGINE)
         character_window_test.cpp
         court_dialogs_test.cpp
         credits_window_test.cpp
+        department_window_test.cpp
         frame_clock_test.cpp
         game_bridge_test.cpp
         diplomacy_window_test.cpp

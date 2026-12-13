@@ -67,7 +67,8 @@
 #next { left: 436dp; }
 #confirm { left: 1404dp; width: 450dp; }
 #confirm.giving { left: 1424dp; width: 400dp; }
-#message { left: 494dp; top: 926dp; width: 890dp; height: 52dp; }
+#message { left: 494dp; top: 926dp; width: 890dp; height: 52dp; pointer-events: none; }
+#message.footer { left: 714dp; }
 
 #shade { background-color: $quiet; }
 #tip { left: 635dp; top: 215dp; width: 650dp; height: 650dp; background-color: $paper; }

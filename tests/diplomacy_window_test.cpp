@@ -87,6 +87,7 @@ struct DiplomacyFixture : pat::test::UiWindowFixture<DiplomacyWindow> {
         settle();
     }
     void press(const char* id) {
+        INFO(id);
         REQUIRE(has(id));
         click(el(id));
     }
@@ -139,9 +140,11 @@ TEST_CASE_FIXTURE(DiplomacyFixture, "diplomacy: directed opinions, filters, stab
     CHECK(text("name-0") == "Бестужевы");
     press("sort");
     CHECK(text("name-0") == "Долгоруковы");
+    CHECK_FALSE(has("message"));
     press("next");
     CHECK(text("name-0") == "Шереметевы");
     press("prev");
+    CHECK(text("name-0") == "Долгоруковы");
     press("friendly");
     CHECK_FALSE(has("name-2"));
     snapshot.houses.clear();
