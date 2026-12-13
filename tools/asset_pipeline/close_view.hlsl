@@ -6,7 +6,7 @@ struct Projection {
 };
 cbuffer Views : register(b0) {
     Projection views[18];  // camera, sunlight, 16 sky samples
-    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing, 11-14 regional, 15-19 town, 20-24 industry, 25-30 farms)
+    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing, 11-14 regional, 15-19 town, 20-24 industry, 25-30 farms, 31 overview)
 };
 cbuffer PassIndex : register(b1) {
     uint viewIndex;
@@ -198,6 +198,19 @@ float4 surface(Vertex v) : SV_Target {
             if (settings.w < 26.5) d = abs(q.y+8.8)*.74;
             else if (settings.w > 28.5 && settings.w < 29.5)
                 d = min(d, pathDistance(q,float2(-5,-1),float2(5,-1))*.51);
+            else if (settings.w > 30.5) {
+                float track = abs(q.y - 1.15*sin(q.x*.115) - .17*sin(q.x*.39));
+                float ruts = abs(track-.79);
+                d = min(track*.82,.75+ruts);
+                d = min(d, pathDistance(q,float2(-21,-1),float2(-21,9))*.75);
+                d = min(d, pathDistance(q,float2(-21,-1),float2(-23,-19))*.88);
+                d = min(d, pathDistance(q,float2(-3,0),float2(-3,10))*.71);
+                d = min(d, pathDistance(q,float2(14,1),float2(14,6))*.79);
+                d = min(d, pathDistance(q,float2(10,1),float2(12,-10)));
+                d = min(d, pathDistance(q,float2(12,-10),float2(15,-55)));
+                damp = damp*.58 + .42*noise(q*.083);
+                grain = .78*grain + .22*noise(q*.46) - .18*(1-smoothstep(.04,.25,ruts));
+            }
             else if (settings.w > 29.5) d = abs(q.x)*1.1;
             float grass = smoothstep(.49,2.1,d+grain-.5);
             float3 turf = lerp(float3(.21,.26,.115),float3(.39,.405,.21),damp);

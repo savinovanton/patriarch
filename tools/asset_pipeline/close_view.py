@@ -58,11 +58,11 @@ class Device:
     def command(self, slot, types, *args):
         invoke(self.ctx, slot, None, types, *args)
 
-    def shader(self, name, vertex=False):
+    def shader(self, name, vertex=False, *, source=SHADER, layout_elements=None):
         compile_shader = C.WinDLL("d3dcompiler_47").D3DCompile
         compile_shader.argtypes = [C.c_char_p, C.c_size_t, P, P, P, C.c_char_p, C.c_char_p, U, U, P, P]
         out, error = P(), P()
-        hr = compile_shader(SHADER, len(SHADER), None, None, None, name,
+        hr = compile_shader(source, len(source), None, None, None, name,
                             b"vs_5_0" if vertex else b"ps_5_0", 0, 0, ref(out), ref(error))
         if error:
             self.objects.append(error)
@@ -72,10 +72,10 @@ class Device:
         self.objects.append(out)
         data, size = invoke(out, 3, P, []), invoke(out, 4, C.c_size_t, [])
         if vertex:
-            elements = (Element*4)(
+            elements = layout_elements if layout_elements is not None else (Element*4)(
                 Element(b"POSITION", 0, 6, 0, 0, 0, 0), Element(b"NORMAL", 0, 6, 0, 12, 0, 0),
                 Element(b"TEXCOORD", 0, 16, 0, 24, 0, 0), Element(b"COLOR", 0, 2, 0, 32, 0, 0))
-            layout = self.create(11, [P, U, P, C.c_size_t], elements, 4, data, size)
+            layout = self.create(11, [P, U, P, C.c_size_t], elements, len(elements), data, size)
             self.command(17, [P], layout)
         return self.create(12 if vertex else 15, [P, C.c_size_t, P], data, size, None)
 
@@ -130,7 +130,7 @@ def projection(points, yaw, elevation, pad):
             row(eye, -.5/span, .5+.5*z/span)], span
 
 
-def mesh(frame, winter, water):
+def mesh(frame, winter, water, *, isolated=False):
     vertices, indices = bytearray(), bytearray()
 
     def face(points, uv, normal, name):
@@ -146,17 +146,20 @@ def mesh(frame, winter, water):
     for points, faces in frame.parts.values():
         for material, ids, uv, normal in faces:
             face([points[i] for i in ids], uv, normal, material)
+    if isolated:
+        return bytes(vertices), bytes(indices)
     ground = [(-120, -120), (120, -120), (120, 120), (-120, 120)]
     face([(x, y, -.015) for x, y in ground], ground, (0, 0, 1),
          "Water" if water else "Snow" if winter else "Ground")
     return bytes(vertices), bytes(indices)
 
 
-def render(d, frame, points, size, yaw, elevation, winter=False, water=False, flat=False, farmstead=False):
+def render(d, frame, points, size, yaw, elevation, winter=False, water=False, flat=False, farmstead=False, *,
+           isolated=False):
     vs = d.shader(b"vertex", True)
     depth_shader = d.shader(b"depthOnly")
     color_shader = d.shader(b"surface")
-    vertices, indices = mesh(frame, winter, water)
+    vertices, indices = mesh(frame, winter, water, isolated=isolated)
     vb, ib = d.buffer(vertices, 1), d.buffer(indices, 2)
     cmd = d.command
     cmd(18, [U, U, P, P, P], 0, 1, ref(vb), ref(U(48)), ref(U(0)))
@@ -193,7 +196,7 @@ def render(d, frame, points, size, yaw, elevation, winter=False, water=False, fl
         rt = d.create(9, [P, P], img, None)
         ds = d.create(10, [P, P], d.texture(width, 45, 64), None)
         cmd(33, [U, P, P], 1, ref(rt), ds)
-        cmd(50, [P, P], rt, (F*4)(1, 1, 1, 1))
+        cmd(50, [P, P], rt, (F*4)(1, 1, 1, 1) if shadow or not isolated else (F*4)())
         cmd(53, [P, U, F, U], ds, 1, 1, 0)
         return img
 
