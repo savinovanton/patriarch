@@ -6,7 +6,7 @@ struct Projection {
 };
 cbuffer Views : register(b0) {
     Projection views[18];  // camera, sunlight, 16 sky samples
-    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing)
+    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing, 11-14 regional)
 };
 cbuffer PassIndex : register(b1) {
     uint viewIndex;
@@ -180,7 +180,24 @@ float4 surface(Vertex v) : SV_Target {
         base *= .86 + .21*noise(uv*float2(2,8)) + .09*noise(uv*float2(5,34));
         glint = .09;
     }
-    if (settings.w > 6.5 && (kind == 5 || kind == 6)) {
+    if (settings.w > 10.5 && (kind == 5 || kind == 6)) {
+        if (p.z < -.01) {
+            float2 q = p.xy;
+            float d = abs(q.x) + max(0.,q.y+2.);
+            if (settings.w > 13.5) d = min(d*.77,abs(q.y+11.5)*.57);
+            else if (settings.w > 12.5) {
+                d = min(pathDistance(q,float2(0,-95),float2(0,-4)),pathDistance(q,float2(0,-4),float2(-1.25,-2)));
+                d = min(d,pathDistance(q,float2(0,-4),float2(4.75,-.5)));
+            } else if (settings.w < 11.5) d = min(d,pathDistance(q,float2(0,-13),float2(4.44,-10.8))*.75);
+            float grain = noise(q*3)*.51 + noise(q*11)*.29 + noise(q*35)*.2;
+            float damp = noise(q*.28);
+            float path = smoothstep(.5,1.66,d+(grain-.5)*1.3+(damp-.5)*.8);
+            float3 turf = lerp(float3(.21,.26,.13),float3(.39,.405,.21),damp);
+            if (settings.w > 11.5 && settings.w < 12.5) turf *= float3(1.21,1.05,.94);
+            base = lerp(float3(.44,.36,.27),turf,path)*(.55+.91*grain);
+            if (kind == 6) base = lerp(float3(.58,.55,.49),float3(.88,.92,.95),path)*(.85+.26*grain);
+        }
+    } else if (settings.w > 6.5 && (kind == 5 || kind == 6)) {
         if (p.z < -.01 || (settings.w > 8.5 && p.z <= 1.141 && p.z >= 0)) {
             float grit = .6*noise(p.xy*1.57)+.4*noise(p.xy*12);
             float d = abs(p.x)*.66;
