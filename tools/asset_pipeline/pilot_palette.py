@@ -5,6 +5,9 @@ PALETTE = {
     "Mica":"213135", "Door":"69402b", "Brick":"994c36", "Stone":"6a635a",
     "Aspen":"a5a49a", "Silver":"8d938f", "Brass":"c38f41", "Iron":"343332",
     "Rope":"715233", "Canvas":"bfaf89", "Deck":"a08763", "Hull":"74452b",
+    "Hay":"ba9351", "Straw":"d8b566", "Stubble":"937448", "Soil":"795139",
+    "Rye":"c8a84e", "Shoots":"87934b", "Leaf":"536833", "Sunleaf":"788337",
+    "DeepLeaf":"3f542c", "Apple":"ae4625", "Hide":"814128", "Cream":"d5c6a9",
     "Bale":"b99866", "Ground":"6c7064", "Water":"223e42", "Snow":"e2edf2",
 }
 

@@ -32,7 +32,7 @@ def material(name):
     stretch = nt.nodes.new("ShaderNodeVectorMath")
     stretch.operation = "MULTIPLY"
     stretch.location = (-990,90)
-    plain = name in ("Stone","Snow","Ground","Lime","Cut","Water","Brick","Bale","Canvas")
+    plain = name in ("Leaf","DeepLeaf","Sunleaf","Apple","Hide","Cream","Soil","Stone","Snow","Ground","Lime","Cut","Water","Brick","Bale","Canvas")
     stretch.inputs[1].default_value = ((55,190,1) if name=="Water" else
                                       (5,6,1) if plain else (1.05,16,1))
     nt.links.new(tex.outputs["UV"],stretch.inputs[0])

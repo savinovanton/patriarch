@@ -6,7 +6,7 @@ struct Projection {
 };
 cbuffer Views : register(b0) {
     Projection views[18];  // camera, sunlight, 16 sky samples
-    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing, 11-14 regional, 15-19 town, 20-24 industry)
+    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad, 7-10 crossing, 11-14 regional, 15-19 town, 20-24 industry, 25-30 farms)
 };
 cbuffer PassIndex : register(b1) {
     uint viewIndex;
@@ -180,7 +180,33 @@ float4 surface(Vertex v) : SV_Target {
         base *= .86 + .21*noise(uv*float2(2,8)) + .09*noise(uv*float2(5,34));
         glint = .09;
     }
-    if (settings.w > 19.5 && (kind == 5 || kind == 6)) {
+    if (kind >= 8) {
+        float2 v2 = float2(p.x+p.z*.61,p.y-p.z*.47);
+        float fine = noise(v2*19)*.49 + noise(v2*43)*.51;
+        glint = .007;
+        if (kind == 8) base = v.tint.rgb*(.25+fine*1.12+cloud*.39);
+        if (kind == 9) base = v.tint.rgb*(.58+.59*fine+.21*cloud);
+        if (kind == 10) base = v.tint.rgb*(.37+noise(float2(p.x+p.y,p.z)*float2(21,3))*.67+.59*fine);
+        if (kind == 11) base = v.tint.rgb*(.53+.66*fine+.21*cloud);
+    }
+    if (settings.w > 24.5 && (kind == 5 || kind == 6)) {
+        if (p.z < -.01) {
+            float2 q = p.xy;
+            float d = pathDistance(q,float2(0,-95),float2(0,0))*.76;
+            float grain = noise(q*2.7)*.5 + noise(q*11)*.27 + noise(q*33)*.23;
+            float damp = noise(q*.28);
+            if (settings.w < 26.5) d = abs(q.y+8.8)*.74;
+            else if (settings.w > 28.5 && settings.w < 29.5)
+                d = min(d, pathDistance(q,float2(-5,-1),float2(5,-1))*.51);
+            else if (settings.w > 29.5) d = abs(q.x)*1.1;
+            float grass = smoothstep(.49,2.1,d+grain-.5);
+            float3 turf = lerp(float3(.21,.26,.115),float3(.39,.405,.21),damp);
+            if (settings.w > 25.5 && settings.w < 26.5)
+                turf *= 1+.17*sin(q.y*3+.4*sin(q.x*.62))*(1-smoothstep(5,8,abs(q.y)));
+            base = lerp(float3(.43,.34,.235),turf,grass)*(.49+grain);
+            if (kind == 6) base = lerp(float3(.64,.62,.56),float3(.88,.92,.95),grass)*(.87+.22*grain);
+        }
+    } else if (settings.w > 19.5 && (kind == 5 || kind == 6)) {
         bool river = settings.w < 21.5;
         if (river && kind == 6 && p.z < -.01) {
             base = float3(.66,.79,.87)*(.82+.21*noise(p.xy*.6));

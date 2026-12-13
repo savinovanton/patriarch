@@ -102,7 +102,9 @@ class Device:
 
 def tint(material):
     kind = {"Cut": 1, "Stone": 2, "Lime": 2, "Brick": 2, "Bale": 2, "Canvas": 2,
-            "Mica": 3, "Brass": 4, "Iron": 4, "Silver": 4, "Ground": 5, "Snow": 6, "Water": 7}
+            "Mica": 3, "Brass": 4, "Iron": 4, "Silver": 4, "Ground": 5, "Snow": 6, "Water": 7,
+            "Leaf": 8, "Sunleaf": 8, "DeepLeaf": 8, "Rye": 9, "Shoots": 9,
+            "Hay": 10, "Straw": 10, "Stubble": 10, "Soil": 11, "Apple": 2, "Hide": 2, "Cream": 2}
     return (*(v/255 for v in bytes.fromhex(PALETTE[material])), kind.get(material, 0))
 
 
