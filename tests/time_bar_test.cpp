@@ -145,6 +145,36 @@ TEST_CASE("TimeBar: the controls are laid out like the board HUD 1920x1080 (UI-D
     CHECK(near_px(fx.by_id("hint")->GetAbsoluteLeft() + fx.by_id("hint")->GetOffsetWidth(), 1896.0));
 }
 
+TEST_CASE("TimeBar: hover hint follows the pause state (UI-D17)") {
+    if (!fonts_ok()) {
+        return;
+    }
+    BarFixture fx(pat::test::ui_localizer());
+    auto* tip = fx.by_id("pause-tip");
+    CHECK_FALSE(tip->IsVisible());
+    fx.bar->set_speed(0);
+    fx.ui->handle_event(event::MouseMove{1810, 40, 0, 0});
+    fx.ui->update();
+    REQUIRE(tip->IsVisible());
+    const char* board = "HUD / Подсказка паузы";
+    Layer rect = find_layer(kHudFile, board, false, board);
+    rect.x = tip->GetAbsoluteLeft();
+    rect.y = tip->GetAbsoluteTop();
+    check_rect(tip, rect, board);
+    auto* label = tip->GetFirstChild();
+    REQUIRE(label != nullptr);
+    Layer caption = find_layer(kHudFile, label->GetInnerRML(), true, board);
+    caption.x += rect.x;
+    caption.y += rect.y;
+    check_rect(label, caption, "resume");
+    fx.bar->set_speed(3);
+    fx.ui->update();
+    CHECK(label->GetInnerRML() == "Пробел — пауза");
+    fx.ui->handle_event(event::MouseMove{20, 200, 0, 0});
+    fx.ui->update();
+    CHECK_FALSE(tip->IsVisible());
+}
+
 TEST_CASE("TimeBar: shows the date, the pause state and the speed, and reports presses") {
     if (!fonts_ok()) {
         return;

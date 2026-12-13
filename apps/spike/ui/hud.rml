@@ -14,11 +14,16 @@
     <div id="house">{{ t.house }}</div>
     <div class="vdiv" id="divider-house"></div>
     <div id="resources">
-        <div class="res" data-for="r : resources" data-attr-id="'res-' + r.key" data-attr-title="r.tooltip">
-            <svg data-attr-src="r.icon"/>
-            <div class="res-label">{{ r.label }}</div>
-            <div class="res-value">{{ r.value }}</div>
-            <div class="res-note" data-class-pos="r.tone == 'pos'" data-class-neg="r.tone == 'neg'">{{ r.note }}</div>
+        <!-- Bind per-row attributes one level below data-for so removed rows are detached first. -->
+        <div data-for="r : resources">
+            <div class="res" data-attr-id="'res-' + r.key" data-attr-title="r.tooltip"
+                 data-class-unavailable="!r.ready" data-event-click="toggle_history(r.key)">
+                <svg data-attr-src="r.icon"/>
+                <div class="piety-tip" data-if="r.piety_hint != ''"><div>{{ r.piety_hint }}</div></div>
+                <div class="res-label">{{ r.label }}</div>
+                <div class="res-value">{{ r.value }}</div>
+                <div class="res-note" data-class-pos="r.tone == 'pos'" data-class-neg="r.tone == 'neg'">{{ r.note }}</div>
+            </div>
         </div>
     </div>
     <div class="vdiv" id="divider-date"></div>
@@ -47,6 +52,31 @@
              data-class-is-disabled="!m.available" data-attr-title="m.hint" data-event-click="mode(m.key)">{{ m.name }}</div>
     </div>
     <div id="hints">{{ t.hints }}</div>
+</div>
+
+<div id="hud-alerts">
+    <div data-for="a : alerts">
+        <div class="hud-alert" data-class-danger="a.danger"><div>{{ a.caption }}</div></div>
+    </div>
+</div>
+
+<div id="influence-notice" data-if="t.notice != ''">
+    <div id="notice-title">{{ t.notice }}</div>
+    <div id="notice-note">{{ t.notice_note }}</div>
+</div>
+
+<div id="history-dismiss" data-if="history_open" data-event-click="toggle_history('influence')"></div>
+<div id="influence-history" data-if="history_open">
+    <div id="history-title">{{ t.history_title }}</div>
+    <div id="history-balance">{{ t.balance }}</div>
+    <div id="history-rows">
+        <div class="history-row" data-for="entry : history">
+            <div class="history-rule"></div>
+            <div class="history-date">{{ entry.date }}</div>
+            <div class="history-reason">{{ entry.reason }}</div>
+            <div class="history-delta" data-class-negative="entry.negative">{{ entry.delta }}</div>
+        </div>
+    </div>
 </div>
 
 </body>
