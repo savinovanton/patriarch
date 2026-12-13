@@ -92,6 +92,8 @@ private:
         preset.season = static_cast<CaptureSeason>(enum_index_of(object, "season"));
         preset.lighting = static_cast<CaptureLighting>(enum_index_of(object, "lighting"));
         preset.time_hour = number_of(object, "time");
+        preset.haze = number_of(object, "haze");
+        preset.capture_dof = number_of(object, "capture_dof");
         preset.mode = static_cast<CaptureMode>(enum_index_of(object, "mode"));
         preset.select = detail::i32_of(object, "select", 0);
         preset.labels = flag_of(object, "labels");

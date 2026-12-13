@@ -22,7 +22,7 @@ enum class MapQuality { Low = 0, Medium = 1, High = 2 };
 /// What a quality does to the style. Strengths multiply the ones of the MapStyle (so an explicit
 /// `--forest 0.5` stays a half of whatever the quality allows), the ranges multiply the draw distances.
 struct MapQualityPreset {
-    float painterly = 1.0f;     ///< x MapStyle::painterly (strokes, swirls, depth-of-field softening)
+    float painterly = 1.0f;     ///< x MapStyle::painterly (strokes, swirls, footprint filtering)
     float farmland = 1.0f;      ///< x MapStyle::farmland
     float smoke = 1.0f;         ///< x MapStyle::smoke
     float mist = 1.0f;          ///< x MapStyle::mist
