@@ -755,7 +755,8 @@ bool World::die(CharacterId id, CauseOfDeath cause, bool track_unrecorded_widow)
         append_chronicle(dynasty, {today(), ChronicleKind::Death, id, {}, static_cast<std::int32_t>(cause)});
         if (dynasty_extinct(dynasty)) {
             append_chronicle(dynasty, {today(), ChronicleKind::Extinction, id, {}, 0});
-            ai_drop_house(dynasty);            // an extinct house has no agent (E17-T02)
+            ai_drop_house(dynasty);  // an extinct house has no agent (E17-T02)
+            (void)erase_dynasty_faith(dynasty);
             diplomacy_on_extinction(dynasty);  // no offer or favour of an extinct house (E15-T02)
         }
     }
@@ -2091,6 +2092,7 @@ std::vector<std::string> World::check_invariants() const {
     check_army_tables(bad);
     check_ai_tables(bad);
     check_diplomacy_tables(bad);
+    check_religion_tables(bad);
     return bad;
 }
 
