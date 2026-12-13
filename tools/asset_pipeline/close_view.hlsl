@@ -6,7 +6,7 @@ struct Projection {
 };
 cbuffer Views : register(b0) {
     Projection views[18];  // camera, sunlight, 16 sky samples
-    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank)
+    float4 settings;       // light span, sky span, flat palette switch, ground mode (1 farm, 2 estate, 3 bank, 4-6 posad)
 };
 cbuffer PassIndex : register(b1) {
     uint viewIndex;
@@ -129,6 +129,19 @@ float3 estateGround(float2 p, bool winter) {
     float damp = noise(p*.22);
     float d = min(pathDistance(p,float2(0,-95),float2(0,-1.7))*.65,
                   pathDistance(p,float2(-8,-3.4),float2(10,-3.4)));
+    if (settings.w > 5.5) {
+        d = min(pathDistance(p,float2(-85,-5.7),float2(85,-5.7))*.62,
+                pathDistance(float2(abs(p.x),p.y),float2(5,-6),float2(5,-1))*.72);
+        d = min(d, pathDistance(p,float2(-8,-1.7),float2(8,-1.7)));
+    } else if (settings.w > 4.5) {
+        d = min(pathDistance(p,float2(0,-95),float2(0,2))*.73,
+                pathDistance(p,float2(-4,-2.7),float2(6.6,-2.3)));
+    } else if (settings.w > 3.5) {
+        d = min(pathDistance(p,float2(0,-95),float2(0,1.9))*.54,
+                pathDistance(float2(abs(p.x),p.y),float2(4,-6),float2(4,2))*.72);
+        d = min(d, pathDistance(p,float2(-4,1),float2(4,1)));
+        d = min(d, pathDistance(p,float2(-4,-6),float2(4,-6)));
+    }
     float path = smoothstep(.5, 1.65, d+(grain-.5)*1.3+(damp-.5)*.8);
     float3 turf = lerp(float3(.21,.26,.13),float3(.39,.405,.21),damp);
     if (winter) return lerp(float3(.58,.55,.49),float3(.88,.92,.95),path)*(.85+.26*grain);
@@ -167,7 +180,9 @@ float4 surface(Vertex v) : SV_Target {
         base *= .86 + .21*noise(uv*float2(2,8)) + .09*noise(uv*float2(5,34));
         glint = .09;
     }
-    if (settings.w > 2.5 && kind == 6 && p.z > 1.12 && p.z < 1.131) {
+    if (settings.w > 3.5 && (kind == 5 || kind == 6) && p.z < -.01) {
+        base = estateGround(p.xy, kind == 6);
+    } else if (settings.w > 2.5 && kind == 6 && p.z > 1.12 && p.z < 1.131) {
         base = float3(.84,.87,.89)*(.95+.1*noise(p.xy*3));
     } else if (settings.w > 2.5 && kind == 5 && p.z > -.01) {
         float d = min(pathDistance(p.xy,float2(-8,1),float2(8,1)),
