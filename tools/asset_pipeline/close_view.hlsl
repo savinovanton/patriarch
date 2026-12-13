@@ -6,7 +6,7 @@ struct Projection {
 };
 cbuffer Views : register(b0) {
     Projection views[18];  // camera, sunlight, 16 sky samples
-    float4 settings;       // light span, sky span, flat palette switch, reserved
+    float4 settings;       // light span, sky span, flat palette switch, farmstead ground
 };
 cbuffer PassIndex : register(b1) {
     uint viewIndex;
@@ -101,6 +101,29 @@ float skylight(float3 p, float3 n) {
     return (visible+.25)/(total+.25);
 }
 
+float pathDistance(float2 p, float2 a, float2 b) {
+    float2 v = b-a;
+    return length(p-a-v*saturate(dot(p-a,v)/dot(v,v)));
+}
+
+// Surface wear follows the paths from the gate to the three buildings.
+float3 yardGround(float2 p, bool winter) {
+    float broad = noise(p*.48);
+    float detail = noise(p*4)*.5 + noise(p*11)*.3 + noise(p*44)*.2;
+    float2 q = p + .39*(float2(broad,noise(p*.7))-.5);
+    float2 fork = float2(2.35,-3.6);
+    float d = min(pathDistance(q,float2(3.2,-85),fork)*.72,
+                  pathDistance(q,fork,float2(-5.1,-2)));
+    d = min(d, pathDistance(q, fork, float2(5.78,-.31)));
+    d = min(d, pathDistance(q, float2(-4.75,-2.62),float2(-7.3,-1.7))*1.28);
+    float edge = smoothstep(.33,1.37,d+(detail-.5)*1.6);
+    float3 dirt = float3(.42,.34,.25)*(.59+.75*detail);
+    float3 grass = lerp(float3(.24,.26,.155),float3(.39,.37,.22),broad);
+    grass *= .54 + .92*detail;
+    if (winter) return lerp(float3(.56,.55,.49),float3(.88,.92,.95),edge)*(.88+.21*detail);
+    return lerp(dirt,grass,edge);
+}
+
 float4 surface(Vertex v) : SV_Target {
     float3 n = normalize(v.normal);
     float3 eye = -normalize(views[0].depth.xyz);
@@ -133,6 +156,8 @@ float4 surface(Vertex v) : SV_Target {
         base *= .86 + .21*noise(uv*float2(2,8)) + .09*noise(uv*float2(5,34));
         glint = .09;
     }
+    if (settings.w > .5 && ((kind == 5 || kind == 6) && p.z < -.01))
+        base = yardGround(p.xy, kind == 6);
     if (settings.z > .5 && kind != 5 && kind != 7) {
         base = v.tint.rgb;
         glint = 0;

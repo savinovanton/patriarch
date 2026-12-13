@@ -150,7 +150,7 @@ def mesh(frame, winter, water):
     return bytes(vertices), bytes(indices)
 
 
-def render(d, frame, points, size, yaw, elevation, winter=False, water=False, flat=False):
+def render(d, frame, points, size, yaw, elevation, winter=False, water=False, flat=False, farmstead=False):
     vs = d.shader(b"vertex", True)
     depth_shader = d.shader(b"depthOnly")
     color_shader = d.shader(b"surface")
@@ -175,7 +175,7 @@ def render(d, frame, points, size, yaw, elevation, winter=False, water=False, fl
         rows, span = projection(points, j*137.50776, math.degrees(math.asin((j+.5)/16)), 1.55)
         views.extend(rows)
         spans.append(span)
-    views.append((sun_span, sum(spans)/16, float(flat), 0))
+    views.append((sun_span, sum(spans)/16, float(flat), float(farmstead)))
     constants = d.buffer(b"".join(struct.pack("<4f", *row) for row in views), 4)
     cmd(7, [U, U, P], 0, 1, ref(constants))
     cmd(16, [U, U, P], 0, 1, ref(constants))
