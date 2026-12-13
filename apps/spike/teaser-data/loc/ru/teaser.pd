@@ -1,0 +1,19 @@
+format_version = 1
+
+# Демо-данные сцен тизера (apps/spike/teaser_scene.cpp, docs/dev/capture-howto.md §7): вымышленные люди рода,
+# которых показывает окно персонажа. Таблица лежит вне data/, потому что нужна только режиму съёмки.
+
+teaser.char.given = "Иван"
+teaser.char.patronymic = "Михайлович"
+teaser.char.surname = "Голицын"
+teaser.char.dynasty = "Род Голицыных"
+teaser.char.trait.cautious = "Осторожный"
+teaser.char.trait.learned = "Учёный"
+teaser.char.kin.father.name = "Михаил Голицын"
+teaser.char.kin.father.kin = "Отец · Глава рода"
+teaser.char.kin.mother.name = "Анна Голицына"
+teaser.char.kin.mother.kin = "Мать"
+teaser.char.kin.brother.name = "Пётр Голицын"
+teaser.char.kin.brother.kin = "Брат"
+teaser.char.kin.sister.name = "Мария Голицына"
+teaser.char.kin.sister.kin = "Сестра"
