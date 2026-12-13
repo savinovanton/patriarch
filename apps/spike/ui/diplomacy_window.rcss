@@ -1,0 +1,80 @@
+#all-houses, #friendly, #hostile, #sort, #inbox { top: 320dp; width: 250dp; }
+#all-houses { left: 156dp; }
+#friendly { left: 426dp; }
+#hostile { left: 696dp; }
+#sort { left: 1344dp; }
+#inbox { left: 1614dp; width: 240dp; }
+#house-caption, #opinion-caption, #trust-caption, #actions-caption { top: 401dp; width: 440dp; height: 16dp; }
+#house-caption { left: 178dp; }
+#opinion-caption { left: 664dp; }
+#trust-caption { left: 894dp; }
+#actions-caption { left: 1174dp; }
+.house { left: 156dp; width: 1700dp; height: 112dp; }
+.house-name { left: 22dp; top: 20dp; width: 440dp; height: 38dp; font-family: $serif; font-size: 29dp; }
+.house-status { left: 22dp; top: 67dp; width: 460dp; height: 19dp; color: $muted; font-size: 14dp; }
+.opinion { left: 508dp; top: 28dp; width: 190dp; height: 39dp; font-family: $serif; font-size: 30dp; color: $green; text-align: left; cursor: pointer; }
+.negative { color: $red; }
+.opinion:hover { text-decoration: underline; }
+.trust { left: 738dp; top: 33dp; width: 220dp; height: 29dp; font-size: 22dp; }
+.gift { left: 1018dp; top: 30dp; width: 270dp; }
+.treaty { left: 1308dp; top: 30dp; width: 340dp; }
+#hint { left: 156dp; top: 861dp; width: 1700dp; height: 21dp; color: $muted; font-size: 16dp; }
+
+.tab { top: 320dp; width: 405dp; }
+#alliance { left: 156dp; }
+#pledge { left: 581dp; }
+#claim { left: 1006dp; }
+#marriage { left: 1431dp; }
+.details { top: 0; left: 0; width: 100%; height: 0; }
+#terms { left: 156dp; top: 416dp; width: 1010dp; height: 235dp; }
+#forecast { left: 1204dp; top: 416dp; width: 650dp; height: 235dp; }
+#why { left: 30dp; top: 169dp; width: 560dp; }
+#summary { left: 156dp; top: 700dp; width: 1660dp; height: 30dp; font-size: 22dp; }
+#proposal-note { left: 156dp; top: 772dp; width: 1660dp; height: 55dp; font-size: 21dp; }
+#marriage-heading { left: 188dp; top: 441dp; width: 1550dp; height: 55dp; font-family: $serif; font-size: 42dp; }
+#marriage-body { left: 188dp; top: 536dp; width: 1550dp; height: 60dp; font-size: 23dp; }
+#marriage-terms { left: 188dp; top: 686dp; width: 1560dp; height: 150dp; }
+
+#amount { left: 188dp; top: 351dp; width: 700dp; height: 107dp; font-family: $serif; font-size: 82dp; }
+#treasury { left: 188dp; top: 503dp; width: 700dp; height: 150dp; }
+#effect, #cooldown { left: 948dp; width: 840dp; height: 150dp; }
+#effect { top: 351dp; }
+#cooldown { top: 533dp; }
+#gift-note { left: 188dp; top: 761dp; width: 1600dp; height: 29dp; font-size: 22dp; }
+
+.offer { left: 156dp; width: 500dp; height: 130dp; background-color: $paper2; cursor: pointer; color: $text; text-align: left; }
+.offer:hover, .offer.selected { background-color: $green; color: $paper; }
+.offer-name { left: 20dp; top: 17dp; width: 460dp; height: 37dp; font-family: $serif; font-size: 28dp; }
+.offer-status { left: 20dp; top: 62dp; width: 460dp; height: 23dp; font-size: 17dp; }
+#offer-title { left: 714dp; top: 346dp; width: 1100dp; height: 47dp; font-family: $serif; font-size: 36dp; }
+#offer-terms { left: 714dp; top: 431dp; width: 1080dp; height: 60dp; font-size: 23dp; }
+#deadline { left: 714dp; top: 586dp; width: 1080dp; height: 170dp; }
+#agree { left: 714dp; top: 813dp; width: 300dp; }
+#agree.wide { width: 360dp; }
+#refuse { left: 1044dp; top: 813dp; width: 300dp; }
+#refuse.shifted { left: 1104dp; width: 280dp; }
+#counter { left: 1374dp; top: 813dp; width: 420dp; }
+#no-counter { left: 714dp; top: 889dp; width: 1000dp; height: 21dp; color: $muted; font-size: 16dp; }
+
+#result-title { left: 188dp; top: 426dp; width: 1550dp; height: 63dp; font-family: $serif; font-size: 46dp; }
+#result-detail { left: 188dp; top: 546dp; width: 1550dp; height: 65dp; font-size: 24dp; }
+#result-title.sent { top: 416dp; width: 1600dp; }
+#result-detail.sent { top: 523dp; height: 68dp; }
+#waiting { left: 188dp; top: 691dp; width: 1550dp; height: 150dp; }
+#prev, #next { top: 815dp; width: 220dp; }
+#prev.footer, #next.footer { top: 924dp; }
+#prev { left: 156dp; }
+#next { left: 436dp; }
+#confirm { left: 1404dp; width: 450dp; }
+#confirm.giving { left: 1424dp; width: 400dp; }
+#message { left: 494dp; top: 926dp; width: 890dp; height: 52dp; }
+
+#shade { background-color: $quiet; }
+#tip { left: 635dp; top: 215dp; width: 650dp; height: 650dp; background-color: $paper; }
+#tip-title { left: 26dp; top: 24dp; width: 598dp; height: 39dp; font-family: $serif; font-size: 30dp; }
+#factors { left: 0; top: 102dp; width: 650dp; height: 340dp; overflow-y: auto; }
+.factor { left: 0; width: 624dp; height: 44dp; }
+.factor-label { left: 28dp; top: 0; width: 475dp; height: 23dp; font-size: 17dp; }
+.factor-score { left: 523dp; top: 0; width: 100dp; height: 28dp; font-size: 21dp; text-align: right; }
+#tip-note { left: 28dp; top: 462dp; width: 594dp; height: 75dp; white-space: pre-wrap; color: $muted; font-size: 16dp; }
+#dismiss { left: 28dp; top: 568dp; width: 594dp; }

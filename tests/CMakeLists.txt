@@ -207,6 +207,7 @@ if(PATRIARCH_BUILD_ENGINE)
         credits_window_test.cpp
         frame_clock_test.cpp
         game_bridge_test.cpp
+        diplomacy_window_test.cpp
         economy_palette_test.cpp
         economy_snapshot_test.cpp
         event_log_view_test.cpp

@@ -1,0 +1,124 @@
+<rml>
+<head>
+    <title>diplomacy</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="review_sheet.rcss"/>
+    <link type="text/rcss" href="diplomacy_window.rcss"/>
+</head>
+<body id="diplomacy_window" data-model="diplomacy_window" data-event-keydown="key()">
+<div id="canvas">
+    <div id="sheet"></div>
+    <div id="edge"></div>
+    <div id="section" class="caption">{{ section }}</div>
+    <div id="heading">{{ heading }}</div>
+    <div id="subtitle">{{ subtitle }}</div>
+    <div id="divider"></div>
+    <div class="page" data-if="page == 'houses'">
+        <button id="all-houses" class="btn" data-class-btn-primary="filter_mode == 0" data-event-click="act('all')"><span>{{ all_houses }}</span></button>
+        <button id="friendly" class="btn" data-class-btn-primary="filter_mode == 1" data-event-click="act('friendly')"><span>{{ friendly }}</span></button>
+        <button id="hostile" class="btn" data-class-btn-primary="filter_mode == 2" data-event-click="act('hostile')"><span>{{ hostile }}</span></button>
+        <button id="sort" class="btn" data-event-click="act('sort')"><span>{{ sort_caption }}</span></button>
+        <button id="inbox" class="btn" data-class-is-disabled="!incoming" data-event-click="act('inbox')"><span>{{ inbox_label }}</span></button>
+        <div id="house-caption" class="caption">{{ house_caption }}</div>
+        <div id="opinion-caption" class="caption">{{ opinion_caption }}</div>
+        <div id="trust-caption" class="caption">{{ trust_caption }}</div>
+        <div id="actions-caption" class="caption">{{ actions_caption }}</div>
+        <div class="house panel-bg" data-for="row : houses" data-attr-id="'house-' + row.slot" data-style-top="row.top">
+            <div class="house-name" data-attr-id="'name-' + row.slot">{{ row.title }}</div>
+            <div class="house-status">{{ row.detail }}</div>
+            <button class="opinion" data-attr-id="'opinion-' + row.slot" data-class-negative="row.negative" data-event-click="act('opinion' + row.slot)">{{ row.score }}</button>
+            <div class="trust">{{ row.trust }}</div>
+            <button class="btn gift" data-attr-id="'gift-' + row.slot" data-event-click="act('gift' + row.slot)"><span>{{ gift }}</span></button>
+            <button class="btn treaty" data-attr-id="'treaty-' + row.slot" data-event-click="act('treaty' + row.slot)"><span>{{ treaty }}</span></button>
+        </div>
+        <div id="hint">{{ directory_note }}</div>
+    </div>
+    <div class="page" data-if="page == 'terms'">
+        <button id="alliance" class="btn tab" data-class-btn-primary="tab_index == 0" data-event-click="act('alliance')"><span>{{ alliance }}</span></button>
+        <button id="pledge" class="btn tab" data-class-btn-primary="tab_index == 1" data-event-click="act('pledge')"><span>{{ pledge }}</span></button>
+        <button id="claim" class="btn tab" data-class-btn-primary="tab_index == 2" data-event-click="act('claim')"><span>{{ claim }}</span></button>
+        <button id="marriage" class="btn tab" data-class-btn-primary="tab_index == 3" data-event-click="act('marriage')"><span>{{ marriage }}</span></button>
+        <div class="details" data-if="tab_index != 3">
+            <div id="terms" class="panel-bg">
+                <div class="panel-heading">{{ terms_title }}</div>
+                <div class="panel-body">{{ terms_text }}</div>
+            </div>
+            <div id="forecast" class="panel-bg">
+                <div class="panel-heading">{{ forecast_caption }}</div>
+                <div class="panel-body">{{ forecast }}</div>
+                <button id="why" class="btn" data-if="explainable" data-event-click="act('why')"><span>{{ why_label }}</span></button>
+            </div>
+            <div id="summary">{{ summary }}</div>
+            <div id="proposal-note" class="note">{{ proposal_note }}</div>
+        </div>
+        <div class="details" data-if="tab_index == 3">
+            <div id="marriage-heading">{{ marriage_heading }}</div>
+            <div id="marriage-body" class="note">{{ marriage_body }}</div>
+            <div id="marriage-terms" class="panel-bg">
+                <div class="panel-heading">{{ terms_caption }}</div>
+                <div class="panel-body">{{ marriage_terms }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="page" data-if="page == 'gift' || page == 'delivered'">
+        <div id="amount">{{ amount }}</div>
+        <div id="treasury" class="panel-bg">
+            <div class="panel-heading">{{ treasury_caption }}</div>
+            <div class="panel-body" id="treasury-text">{{ treasury_text }}</div>
+        </div>
+        <div id="effect" class="panel-bg">
+            <div class="panel-heading">{{ effect_caption }}</div>
+            <div class="panel-body" id="effect-text">{{ effect_text }}</div>
+        </div>
+        <div id="cooldown" class="panel-bg">
+            <div class="panel-heading">{{ cooldown_caption }}</div>
+            <div class="panel-body" id="cooldown-text">{{ cooldown_text }}</div>
+        </div>
+        <div id="gift-note" class="note">{{ gift_note }}</div>
+    </div>
+    <div class="page" data-if="page == 'inbox'">
+        <button class="offer" data-for="item : offers" data-attr-id="'offer-' + item.slot" data-style-top="item.top" data-class-selected="item.selected" data-event-click="act('offer' + item.slot)">
+            <div class="offer-name">{{ item.title }}</div>
+            <div class="offer-status">{{ item.detail }}</div>
+        </button>
+        <div id="offer-title">{{ offer_title }}</div>
+        <div id="offer-terms" class="note">{{ offer_terms }}</div>
+        <div id="deadline" class="panel-bg">
+            <div class="panel-heading">{{ deadline_caption }}</div>
+            <div class="panel-body">{{ deadline }}</div>
+        </div>
+        <button id="agree" class="btn btn-primary" data-class-wide="!ordinary" data-class-is-disabled="blocked || busy" data-event-click="act('agree')"><span>{{ agree_label }}</span></button>
+        <button id="refuse" class="btn" data-class-shifted="!ordinary" data-class-is-disabled="blocked || busy" data-event-click="act('refuse')"><span>{{ refuse }}</span></button>
+        <button id="counter" class="btn" data-if="can_counter" data-class-is-disabled="blocked || busy" data-event-click="act('counter')"><span>{{ counter_label }}</span></button>
+        <div id="no-counter" data-if="is_counter">{{ no_counter }}</div>
+    </div>
+    <div class="page" data-if="page == 'sent' || page == 'reply'">
+        <div id="result-title" data-class-sent="page == 'sent'">{{ result_title }}</div>
+        <div id="result-detail" class="note" data-class-sent="page == 'sent'">{{ result_detail }}</div>
+        <div id="waiting" class="panel-bg" data-if="page == 'sent'">
+            <div class="panel-heading">{{ waiting_caption }}</div>
+            <div class="panel-body">{{ waiting_note }}</div>
+        </div>
+    </div>
+    <button id="prev" class="btn" data-class-footer="page == 'houses'" data-if="has_prev" data-event-click="act('prev')"><span>{{ prev }}</span></button>
+    <button id="next" class="btn" data-class-footer="page == 'houses'" data-if="has_next" data-event-click="act('next')"><span>{{ next }}</span></button>
+    <button id="back" class="btn" data-if="show_back" data-event-click="act('escape')"><span>{{ back_label }}</span></button>
+    <button id="confirm" class="btn btn-primary" data-class-giving="page == 'gift' || page == 'delivered'" data-if="show_confirm" data-class-is-disabled="blocked || busy" data-event-click="act('confirm')"><span>{{ confirm }}</span></button>
+    <div id="message" class="warning">{{ message }}</div>
+    <div id="shade" class="page" data-if="tip_open">
+        <div id="tip">
+            <div id="tip-title">{{ tip_title }}</div>
+            <div id="factors">
+            <div class="factor" data-for="part : factors" data-style-top="part.top">
+                <div class="factor-label" data-attr-id="'factor-' + part.slot">{{ part.title }}</div>
+                <div class="factor-score" data-attr-id="'value-' + part.slot">{{ part.detail }}</div>
+            </div>
+            </div>
+            <div id="tip-note">{{ tip_note }}</div>
+            <button id="dismiss" class="btn" data-event-click="act('dismiss')"><span>{{ dismiss }}</span></button>
+        </div>
+    </div>
+</div>
+</body>
+</rml>

@@ -4,6 +4,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/economy_snapshot.hpp
     include/pat/ui/character_window.hpp
     include/pat/ui/component_gallery.hpp
+    include/pat/ui/diplomacy_window.hpp
     include/pat/ui/court_dialogs.hpp
     include/pat/ui/credits_window.hpp
     include/pat/ui/event_window.hpp
@@ -25,6 +26,7 @@ add_library(patriarch_ui STATIC
     character_snapshot.cpp
     character_window.cpp
     component_gallery.cpp
+    diplomacy_window.cpp
     court_dialogs.cpp
     credits_window.cpp
     event_window.cpp
@@ -34,6 +36,7 @@ add_library(patriarch_ui STATIC
     map_overlays.cpp
     menu.cpp
     province_window.cpp
+    review_sheet.hpp
     settings_file.cpp
     text.cpp
     theme.cpp
