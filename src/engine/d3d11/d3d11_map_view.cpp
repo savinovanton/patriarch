@@ -65,7 +65,7 @@ struct FrameCB {
     float motion_info[4];  // xy = sway coefficients, z = cloud shadow strength, w = cloud drift in texels
     float forest_uv[4];    // xy = texel to vegetation uv, z = distance of the simple tree models, w = far
                            // forest strength
-    float road_info[4];    // x = strength, y = detail range
+    float road_info[4];    // x = strength, y = detail range, z = crossing strength
     float backdrop_info[4];  // x = 1 when background polities are set (E5-A15), y = first palette row of them
     std::uint32_t precipitation_grid[4];  // side, x stride, kind, day seed
     float weather_info[4];                // x = precipitation strength
@@ -243,11 +243,13 @@ public:
                 return r;
             }
             // Settlements first: the forest gives way to them.
-            const RiverMesh roads = build_road_mesh(desc_.roads);
-            desc_.roads = {};
-            if (auto r = create_ribbon(roads, road_); !r) {
+            if (auto r = create_ribbon(build_road_mesh(desc_.roads), road_); !r) {
                 return r;
             }
+            if (auto r = create_ribbon(build_road_crossing_mesh(desc_.roads), road_crossing_); !r) {
+                return r;
+            }
+            desc_.roads = {};
             const SettlementLayout layout = layout_settlements(desc_.settlements, *map_, rivers.vertices);
             desc_.settlements = {};  // not kept, like the rivers
             if (auto r = create_settlements(layout); !r) {
@@ -400,6 +402,7 @@ public:
         cb.weather_info[0] = std::clamp(frame.style.precipitation, 0.0f, 1.0f);
         cb.road_info[0] = std::clamp(frame.style.roads, 0.0f, 1.0f);
         cb.road_info[1] = std::max(frame.style.detail_range, 0.01f);
+        cb.road_info[2] = std::clamp(frame.style.road_crossings, 0.0f, 1.0f);
         if (cb.sun_dir[2] > 0.0f) {
             constexpr float kCloudTexelsPerSecond = 4.0f;
             cb.motion_info[2] = std::clamp(frame.style.clouds, 0.0f, 1.0f);
@@ -501,6 +504,9 @@ public:
 
         if (river_.count > 0 && cb.water_info[1] > 0.0f) {
             draw_ribbon(ctx, river_, shaders_.river_vs.Get(), shaders_.river_ps.Get());
+            if (road_crossing_.count > 0 && cb.road_info[0] > 0.0f && cb.road_info[2] > 0.0f) {
+                draw_ribbon(ctx, road_crossing_, shaders_.road_vs.Get(), shaders_.road_crossing_ps.Get());
+            }
             if (vessels_.ready() && frame.style.vessels > 0.0f && cb.style_info[0] < 0.50f) {
                 draw_vessels(frame, frustum, ctx, srvs);
             }
@@ -574,6 +580,7 @@ private:
         ComPtr<ID3D11InputLayout> vessel_layout;
         ComPtr<ID3D11VertexShader> road_vs;
         ComPtr<ID3D11PixelShader> road_ps;
+        ComPtr<ID3D11PixelShader> road_crossing_ps;
         ComPtr<ID3D11ComputeShader> tree_cs;
         ComPtr<ID3D11VertexShader> tree_vs;
         ComPtr<ID3D11PixelShader> tree_ps;
@@ -1528,6 +1535,18 @@ private:
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(63, "road pixel shader creation failed", hr));
         }
+        if (road_crossing_.count > 0) {
+            auto ps = compile_hlsl(source.value(), kTerrainShaderFile, "ps_road_crossing", "ps_5_0");
+            if (!ps) {
+                return core::Result<void>::err(ps.error());
+            }
+            hr = shared_.device->CreatePixelShader(
+                ps.value()->GetBufferPointer(), ps.value()->GetBufferSize(), nullptr, &next.road_crossing_ps);
+            if (FAILED(hr)) {
+                return core::Result<void>::err(
+                    make_error(65, "road crossing pixel shader creation failed", hr));
+            }
+        }
         if (vegetation_srv_) {  // only maps with a vegetation layer have a forest to draw
             if (auto r = build_model_shaders(source.value(),
                                              "cs_trees",
@@ -1721,6 +1740,7 @@ private:
     ComPtr<ID3D11Buffer> vessel_cb_;
     UINT vessel_count_ = 0;
     RibbonBuffers road_;
+    RibbonBuffers road_crossing_;
     // Forest (E5-A8); all null without a vegetation layer.
     ComPtr<ID3D11ShaderResourceView> vegetation_srv_;
     ComPtr<ID3D11ShaderResourceView> canopy_srv_;
