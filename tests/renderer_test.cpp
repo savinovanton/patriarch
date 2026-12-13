@@ -698,6 +698,7 @@ TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no wat
         frame.style.winter = winter;
         frame.style.autumn = autumn;
         frame.style.roads = strength;
+        frame.style.road_traffic = 0.0f;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(frame);
         auto pixels = fx.renderer->capture();
@@ -792,6 +793,63 @@ TEST_CASE("Map view: road crossings - a local mark in summer and winter, hidden 
         CHECK(differing_pixels(render(winter, 0.0f, 0.0f, 1.0f), render(winter, 1.0f, 0.0f, 1.0f)) == 0);
         CHECK(differing_pixels(render(winter, 0.0f, 1.0f, 0.0f), render(winter, 1.0f, 1.0f, 0.0f)) == 0);
     }
+}
+
+TEST_CASE("Map view: road traffic - independently switches off, moves, and uses a sleigh in winter") {
+    MapFixture fx;
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    std::fill(fx.map.materials.begin(),
+              fx.map.materials.end(),
+              static_cast<std::uint8_t>(pat::mapdata::Material::Plains));
+    pat::mapdata::RoadPolyline road;
+    road.connection = {1, 2, {108, 64}, {148, 64}, pat::mapdata::RoadKind::Tract};
+    for (std::uint16_t x = 108; x <= 148; ++x) {
+        road.points.push_back({x, 64});
+    }
+    // Two forts on the tract leave exactly one traffic site, the cart that becomes a sleigh.
+    using pat::mapdata::SettlementRank;
+    using pat::mapdata::SettlementSite;
+    const std::array settlements = {SettlementSite{108.5f, 64.5f, 1, SettlementRank::Ostrog, 1},
+                                    SettlementSite{148.5f, 64.5f, 2, SettlementRank::Ostrog, 2}};
+    pat::engine::MapViewDesc desc;
+    desc.roads = std::span(&road, 1);
+    desc.settlements = settlements;
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_focus(128.5f, 64.5f);
+    fx.camera.set_focus_height(fx.view->geometry().world_z(20000));
+    fx.camera.set_distance(32.0f);
+
+    const auto render = [&fx](float time, float winter, float traffic, float roads = 1.0f) {
+        auto frame = fx.frame();
+        frame.time_s = time;
+        frame.style.winter = winter;
+        frame.style.road_traffic = traffic;
+        frame.style.roads = roads;
+        return fx.render(frame);
+    };
+    const auto bare = render(0.0f, 0.0f, 0.0f);
+    const auto moving = render(0.0f, 0.0f, 1.0f);
+    CHECK(differing_pixels(bare, moving) > 5);
+    const auto later = render(8.0f, 0.0f, 1.0f);
+    CHECK(differing_pixels(moving, later) > 5);
+    CHECK(differing_pixels(bare, render(8.0f, 0.0f, 0.0f)) == 0);
+    CHECK(differing_pixels(moving, render(0.0f, 0.0f, 1.0f)) == 0);
+    CHECK(differing_pixels(render(0.0f, 0.0f, 0.0f, 0.0f), render(0.0f, 0.0f, 1.0f, 0.0f)) == 0);
+
+    // A one-ULP season step across the sleigh threshold leaves the road look essentially the same.
+    constexpr float sleigh_threshold = 0.72f;
+    const float just_below = std::nextafter(sleigh_threshold, 0.0f);
+    const auto without_cart = render(0.0f, just_below, 0.0f);
+    const auto cart = render(0.0f, just_below, 1.0f);
+    const auto without_sleigh = render(0.0f, sleigh_threshold, 0.0f);
+    const auto sleigh = render(0.0f, sleigh_threshold, 1.0f);
+    CHECK(differing_pixels(without_cart, cart) > 5);
+    CHECK(differing_pixels(without_sleigh, sleigh) > 5);
+    CHECK(differing_pixels(cart, sleigh) > differing_pixels(without_cart, without_sleigh) + 5);
 }
 
 TEST_CASE("Map view: forest - trees near the camera, the forest colour further away, only with a vegetation "
