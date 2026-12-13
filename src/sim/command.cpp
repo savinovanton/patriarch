@@ -20,6 +20,7 @@
 #include "pat/sim/marriage_tonsure.hpp"
 #include "pat/sim/marriage_weddings.hpp"
 #include "pat/sim/relations_causes.hpp"
+#include "pat/sim/relations_commands.hpp"
 #include "pat/sim/succession_commands.hpp"
 #include "pat/sim/succession_disputes.hpp"
 #include "pat/sim/succession_regency.hpp"
@@ -690,11 +691,11 @@ struct Validator {
         }
         return accept();
     }
-    Result<void, CommandError> operator()(const cmd::MediateFeud& /*c*/) const {
-        return reject(Rejection::InvalidState, "mediation is not available yet (E7-T31)");
+    Result<void, CommandError> operator()(const cmd::MediateFeud& c) const {
+        return validate_relations_command(world, actor, c, content);
     }
-    Result<void, CommandError> operator()(const cmd::GiftToMember& /*c*/) const {
-        return reject(Rejection::InvalidState, "gifts to members are not available yet (E7-T31)");
+    Result<void, CommandError> operator()(const cmd::GiftToMember& c) const {
+        return validate_relations_command(world, actor, c, content);
     }
 
     Result<void, CommandError> operator()(const cmd::AssignProvinceAdministrator& c) const {
@@ -1400,9 +1401,8 @@ struct Applier {
             PAT_VERIFY(world.record_chronicle_note(house, c.holder, c.target, note));
         }
     }
-    // Never reached: validation rejects mediation and gifts until E7-T31.
-    void operator()(const cmd::MediateFeud& /*c*/) const {}
-    void operator()(const cmd::GiftToMember& /*c*/) const {}
+    void operator()(const cmd::MediateFeud& c) const { apply_relations_command(world, actor, c, content); }
+    void operator()(const cmd::GiftToMember& c) const { apply_relations_command(world, actor, c, content); }
     void operator()(const cmd::AdjustSkill& c) const {
         const auto skill = static_cast<Skill>(c.skill);
         world.set_character_skill(
@@ -2071,7 +2071,9 @@ validate(const World& world, const Command& command, const CommandContent& conte
         !std::holds_alternative<cmd::BreakBetrothal>(command.payload) &&
         !std::holds_alternative<cmd::SetHeir>(command.payload) &&
         !std::holds_alternative<cmd::ChangeSuccessionLaw>(command.payload) &&
-        !std::holds_alternative<cmd::Disown>(command.payload)) {
+        !std::holds_alternative<cmd::Disown>(command.payload) &&
+        !std::holds_alternative<cmd::MediateFeud>(command.payload) &&
+        !std::holds_alternative<cmd::GiftToMember>(command.payload)) {
         return reject(Rejection::UnknownEntity, "unknown actor");
     }
     return std::visit(Validator{world,

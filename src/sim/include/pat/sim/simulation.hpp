@@ -51,6 +51,7 @@ struct SimulationConfig {
     std::shared_ptr<const EmperorSource> emperor_source = {};
     std::shared_ptr<const ServantNames> servant_names = {};
     std::shared_ptr<const RelationsRules> relations_rules = {};
+    std::shared_ptr<const InfluenceRules> influence_rules = {};
 };
 
 struct SystemRun {

@@ -15,6 +15,27 @@ namespace {
 using core::Fixed32;
 constexpr auto kDecayPerMonth = Fixed32::from_int(1);
 
+auto eviction_key(const OpinionEntry& entry) {
+    return std::tuple{std::abs(entry.total().raw()), entry.target};
+}
+
+bool admits_new_opinion(const World& world,
+                        std::span<const OpinionEntry> entries,
+                        CharacterId target,
+                        Fixed32 value) {
+    const OpinionEntry* victim = nullptr;
+    std::size_t alive = 0;
+    for (const auto& entry : entries) {
+        if (world.is_alive(entry.target)) {
+            ++alive;
+            if (victim == nullptr || eviction_key(entry) < eviction_key(*victim)) {
+                victim = &entry;
+            }
+        }
+    }
+    return alive < kMaxOpinions || std::tuple{std::abs(value.raw()), target} >= eviction_key(*victim);
+}
+
 void pack_sources(OpinionEntry& entry) {
     std::ranges::sort(entry.sources, {}, [](const OpinionSource& source) {
         return std::pair{source.value == Fixed32{}, source.reason};
@@ -94,6 +115,49 @@ void change_sources(OpinionEntry& entry, Fixed32 delta, OpinionReason reason) {
     }
 }
 
+void change_opinion_entries(const World& world,
+                            std::vector<OpinionEntry>& entries,
+                            CharacterId to,
+                            Fixed32 delta,
+                            OpinionReason reason) {
+    if (delta == Fixed32{}) {
+        return;
+    }
+    auto position = std::ranges::lower_bound(entries, to, {}, &OpinionEntry::target);
+    if (position != entries.end() && position->target == to) {
+        const Fixed32 old_value = position->total();
+        const auto next_raw =
+            std::clamp<std::int64_t>(static_cast<std::int64_t>(old_value.raw()) + delta.raw(),
+                                     -kOpinionLimit.raw(),
+                                     kOpinionLimit.raw());
+        const auto next = Fixed32::from_raw(static_cast<std::int32_t>(next_raw));
+        if (next == Fixed32{}) {
+            entries.erase(position);
+        } else if (next != old_value) {
+            change_sources(*position, next - old_value, reason);
+        }
+        return;
+    }
+
+    const Fixed32 value = std::clamp(delta, -kOpinionLimit, kOpinionLimit);
+    if (entries.size() == kMaxOpinions) {
+        std::erase_if(entries, [&](const OpinionEntry& entry) { return !world.is_alive(entry.target); });
+        position = std::ranges::lower_bound(entries, to, {}, &OpinionEntry::target);
+    }
+    if (entries.size() == kMaxOpinions) {
+        if (!admits_new_opinion(world, entries, to, value)) {
+            return;
+        }
+        const auto victim = std::ranges::min_element(entries, {}, eviction_key);
+        entries.erase(victim);
+        position = std::ranges::lower_bound(entries, to, {}, &OpinionEntry::target);
+    }
+    OpinionEntry entry{to, {}};
+    entry.sources.front() = {reason, value};
+    entries.insert(position, entry);
+    return;
+}
+
 void decay_entry(OpinionEntry& entry) {
     const auto total = entry.total().raw();
     const auto magnitude = std::abs(total);
@@ -117,6 +181,22 @@ void decay_entry(OpinionEntry& entry) {
 
 }  // namespace
 
+Fixed32 World::preview_opinion_delta(CharacterId from, CharacterId to, Fixed32 delta) const {
+    if (!dynasty_mode() || from == to || !is_alive(from) || !is_alive(to)) {
+        return {};
+    }
+    const auto entries = opinions_from(from);
+    const auto entry = std::ranges::find(entries, to, &OpinionEntry::target);
+    if (entry == entries.end()) {
+        const auto value = std::clamp(delta, -kOpinionLimit, kOpinionLimit);
+        return admits_new_opinion(*this, entries, to, value) ? value : Fixed32{};
+    }
+    const auto before = entry->total();
+    const auto next = std::clamp<std::int64_t>(
+        static_cast<std::int64_t>(before.raw()) + delta.raw(), -kOpinionLimit.raw(), kOpinionLimit.raw());
+    return Fixed32::from_raw(static_cast<std::int32_t>(next)) - before;
+}
+
 Fixed32 OpinionEntry::total() const noexcept {
     Fixed32 sum;
     for (const auto& source : sources) {
@@ -132,51 +212,30 @@ bool World::add_opinion(CharacterId from, CharacterId to, Fixed32 delta, Opinion
     if (delta == Fixed32{}) {
         return true;
     }
-
     auto row = std::ranges::lower_bound(opinions_, from, {}, &OpinionRow::holder);
     if (row == opinions_.end() || row->holder != from) {
         row = opinions_.insert(row, OpinionRow{from, {}});
     }
-    auto& entries = row->entries;
-    auto position = std::ranges::lower_bound(entries, to, {}, &OpinionEntry::target);
-    if (position != entries.end() && position->target == to) {
-        const Fixed32 old_value = position->total();
-        const auto next_raw =
-            std::clamp<std::int64_t>(static_cast<std::int64_t>(old_value.raw()) + delta.raw(),
-                                     -kOpinionLimit.raw(),
-                                     kOpinionLimit.raw());
-        const auto next = Fixed32::from_raw(static_cast<std::int32_t>(next_raw));
-        if (next == Fixed32{}) {
-            entries.erase(position);
-            if (entries.empty()) {
-                opinions_.erase(row);
-            }
-        } else if (next != old_value) {
-            change_sources(*position, next - old_value, reason);
-        }
-        return true;
+    change_opinion_entries(*this, row->entries, to, delta, reason);
+    if (row->entries.empty()) {
+        opinions_.erase(row);
     }
-
-    const Fixed32 value = std::clamp(delta, -kOpinionLimit, kOpinionLimit);
-    if (entries.size() == kMaxOpinions) {
-        std::erase_if(entries, [&](const OpinionEntry& entry) { return !is_alive(entry.target); });
-        position = std::ranges::lower_bound(entries, to, {}, &OpinionEntry::target);
-    }
-    if (entries.size() == kMaxOpinions) {
-        const auto key = [](const OpinionEntry& entry) {
-            return std::tuple{std::abs(entry.total().raw()), entry.target};
-        };
-        const auto victim = std::ranges::min_element(entries, {}, key);
-        if (std::tuple{std::abs(value.raw()), to} < key(*victim)) {
-            return true;
-        }
-        entries.erase(victim);
-        position = std::ranges::lower_bound(entries, to, {}, &OpinionEntry::target);
-    }
-    OpinionEntry entry{to, {}};
-    entry.sources.front() = {reason, value};
-    entries.insert(position, entry);
     return true;
+}
+
+std::vector<OpinionEntry> World::preview_opinion_changes(CharacterId holder,
+                                                         std::span<const OpinionChange> changes) const {
+    const auto existing = opinions_from(holder);
+    std::vector<OpinionEntry> entries(existing.begin(), existing.end());
+    if (!dynasty_mode() || !is_alive(holder)) {
+        return entries;
+    }
+    for (const auto& change : changes) {
+        if (change.target != holder && is_alive(change.target)) {
+            change_opinion_entries(*this, entries, change.target, change.delta, change.reason);
+        }
+    }
+    return entries;
 }
 
 std::span<const OpinionEntry> World::opinions_from(CharacterId holder) const {

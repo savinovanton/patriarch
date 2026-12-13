@@ -23,6 +23,7 @@ struct MarriageRules;
 struct SuccessionRules;
 struct CourtRules;
 struct RelationsRules;
+struct InfluenceRules;
 class FaithPolicy;
 class EmperorSource;
 struct CourtJournal;
@@ -64,8 +65,8 @@ enum class CommandType : std::uint16_t {
     AdjustPrestige = 20,               // E7-T14
     AdjustHonorWithReason = 21,        // E7-T14
     SetFeudLevel = 22,                 // E7-T28
-    MediateFeud = 23,                  // E7-T26 (structure; rules E7-T31)
-    GiftToMember = 24,                 // E7-T26 (structure; rules E7-T31)
+    MediateFeud = 23,                  // E7-T31
+    GiftToMember = 24,                 // E7-T31
     AdjustInfluence = 28,              // E7-T41
     SetTaxPolicy = 32,                 // E9-T12
     SetRecruitPolicy = 33,             // E9-T12
@@ -387,7 +388,7 @@ struct SetFeudLevel {
 };
 
 /// The head of the actor's house mediates between members `a` and `b` (section 7.2), paid in money or
-/// influence. Structure only (E7-T26); the rules are E7-T31, until then it is rejected (InvalidState).
+/// influence. The shared preview and command rules are in relations_commands.hpp (E7-T31).
 struct MediateFeud {
     CharacterId a;
     CharacterId b;
@@ -398,8 +399,7 @@ struct MediateFeud {
 };
 
 /// A gift of the actor's house to a member (section 7.4): `amount` in kopecks (Money) or hundredths of a
-/// point (Influence). Structure only (E7-T26); the rules are E7-T31, until then it is rejected
-/// (InvalidState).
+/// point (Influence). Shared preview and command rules are in relations_commands.hpp (E7-T31).
 struct GiftToMember {
     CharacterId recipient;
     FeudPayment pay = FeudPayment::Money;
@@ -966,6 +966,8 @@ struct CommandContent {
     bool developer_mode = false;
     /// Enables command hooks for house relations. Null keeps the legacy command behavior.
     const RelationsRules* relations = nullptr;
+    /// Prices of influence payments; null uses InfluenceRules::defaults().
+    const InfluenceRules* influence = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>
