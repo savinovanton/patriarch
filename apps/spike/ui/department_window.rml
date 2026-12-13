@@ -1,0 +1,76 @@
+<rml>
+<head>
+    <title>Departments</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="department_window.rcss"/>
+</head>
+<body id="department_window" data-model="department_window" data-event-keydown="key()">
+<div id="sheet" data-if="opened" data-class-foreign="hostile">
+    <div id="brand">{{ brand }}</div>
+    <div id="date">{{ date }}</div>
+    <div id="paper"></div>
+    <div id="section">{{ section }}</div>
+    <div id="title">{{ title }}</div>
+    <div id="title-rule"></div>
+    <div id="card"></div>
+    <div id="category">{{ category }}</div>
+    <div id="subject">{{ subject }}</div>
+    <div id="holder">{{ holder }}</div>
+    <div id="education" data-if="educator">{{ education }}</div>
+    <div id="track" data-if="educator">
+        <div id="progress" data-style-width="percent + '%'"></div>
+    </div>
+    <div id="score" data-if="educator">{{ score }}</div>
+    <div id="opinion" data-if="educator">{{ opinion }}</div>
+    <div id="control" class="metric" data-if="governor">{{ control }}</div>
+    <div id="control-value" class="amount" data-if="governor">{{ control_value }}</div>
+    <div id="unrest" class="metric" data-if="governor">{{ unrest }}</div>
+    <div id="unrest-value" class="amount" data-if="governor">{{ unrest_value }}</div>
+    <div id="corruption" class="metric" data-if="governor">{{ corruption }}</div>
+    <div id="corruption-value" class="amount" data-if="governor">{{ corruption_value }}</div>
+    <div id="read-only" data-if="hostile">{{ read_only }}</div>
+    <div id="course">{{ course }}</div>
+    <div id="effects">{{ effects }}</div>
+    <div id="course-rule"></div>
+    <div id="orders">{{ orders }}</div>
+    <button id="first" class="btn" data-class-is-disabled="first_off" data-event-click="choose(0)"><span>{{ first }}</span></button>
+    <div id="vacancy" data-if="hostile">{{ vacancy }}</div>
+    <button id="second" class="btn" data-class-btn-primary="hostile" data-class-is-disabled="second_off" data-event-click="choose(1)"><span>{{ second }}</span></button>
+</div>
+
+<div id="loss" data-if="lost">
+    <div id="loss-title">{{ loss_title }}</div>
+    <div id="inertia">{{ inertia }}</div>
+    <div id="rollback">{{ rollback }}</div>
+</div>
+<div id="pressure" data-if="show_tip" data-style-left="tip_x" data-style-top="tip_y">
+    <div id="pressure-title">{{ pressure_title }}</div>
+    <div id="band">{{ band }}</div>
+    <div class="line" id="row-offices">
+        <div class="source-label" id="offices">{{ offices }}</div>
+        <div class="value" id="offices-value">{{ offices_value }}</div>
+    </div>
+    <div class="line" id="row-noise">
+        <div class="source-label" id="noise">{{ noise }}</div>
+        <div class="value" id="noise-value">{{ noise_value }}</div>
+    </div>
+    <div class="line" id="row-recent">
+        <div class="source-label" id="recent">{{ recent }}</div>
+        <div class="value" id="recent-value">{{ recent_value }}</div>
+    </div>
+    <div class="line" id="row-favor">
+        <div class="source-label" id="favor">{{ favor }}</div>
+        <div class="value" id="favor-value">{{ favor_value }}</div>
+    </div>
+    <div class="line" id="row-suspicion">
+        <div class="source-label" id="suspicion">{{ suspicion }}</div>
+        <div class="value" id="suspicion-value">{{ suspicion_value }}</div>
+    </div>
+    <div class="line" id="row-envy">
+        <div class="source-label" id="envy">{{ envy }}</div>
+        <div class="value" id="envy-value">{{ envy_value }}</div>
+    </div>
+</div>
+</body>
+</rml>

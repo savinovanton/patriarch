@@ -17,6 +17,7 @@ add_library(patriarch_engine STATIC
     include/pat/engine/png_file.hpp
     include/pat/engine/renderer.hpp
     include/pat/engine/river_mesh.hpp
+    include/pat/engine/river_vessels.hpp
     include/pat/engine/sdf_font.hpp
     include/pat/engine/terrain.hpp
     include/pat/engine/ui.hpp
@@ -35,6 +36,7 @@ add_library(patriarch_engine STATIC
     map_labels.cpp
     png_file.cpp
     river_mesh.cpp
+    river_vessels.cpp
     sdf_font.cpp
     terrain.cpp
     ui.cpp

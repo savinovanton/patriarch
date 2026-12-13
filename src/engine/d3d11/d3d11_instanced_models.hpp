@@ -33,6 +33,7 @@ public:
         /// Error codes: vertex buffer, index buffer, instances, views, arguments = error_base + 0..4.
         int error_base = 0;
         const char* name = "model";
+        bool keep_statistics = true;
     };
 
     [[nodiscard]] core::Result<void> create(ID3D11Device* device, const Desc& desc);

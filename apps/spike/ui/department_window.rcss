@@ -1,0 +1,60 @@
+/* UI-D18: review_departments.pd, 1920 x 1080 reference. */
+div, button { position: absolute; box-sizing: border-box; line-height: 1.25; }
+#sheet {
+    width: 1920dp; height: 1080dp; left: 50%; top: 50%;
+    margin-left: -960dp; margin-top: -540dp;
+    background-color: $panel; color: $text; pointer-events: auto;
+}
+#brand, #date, #title, #subject, .amount, #score, #course, #orders, #pressure-title, #loss-title { font-family: $serif; }
+#brand { left: 112dp; top: 27dp; width: 246dp; height: 35dp; font-size: $type_28; color: $light; }
+#date { left: 1460dp; top: 29dp; width: 346dp; height: 33dp; font-size: $type_26; color: $light; }
+#paper { left: 112dp; top: 116dp; width: 1696dp; height: 848dp; background-color: $paper; }
+#section { left: 154dp; top: 150dp; width: 700dp; height: 22dp; font-size: $type_17; font-weight: bold; color: $green; }
+#title { left: 153dp; top: 189dp; width: 1475dp; height: 63dp; font-size: $type_50; }
+#title-rule { left: 154dp; top: 275dp; width: 1612dp; height: 1dp; background-color: $line; }
+#card { left: 154dp; top: 301dp; width: 530dp; height: 546dp; background-color: $ink; }
+#category { left: 181dp; top: 338dp; width: 465dp; height: 20dp; font-size: $type_16; font-weight: bold; color: $gold; }
+#subject { left: 179dp; top: 380dp; width: 472dp; height: 45dp; font-size: $type_36; color: $light; }
+#holder { left: 181dp; top: 463dp; width: 462dp; height: 25dp; font-size: $type_20; color: $quiet; }
+#education { left: 181dp; top: 552dp; width: 380dp; height: 25dp; font-size: $type_20; color: $light; }
+#track { left: 181dp; top: 599dp; width: 443dp; height: 8dp; background-color: $panel; }
+#progress { top: 0; left: 0; height: 8dp; background-color: $gold; }
+#score { left: 181dp; top: 624dp; width: 410dp; height: 30dp; font-size: $type_24; color: $light; }
+#opinion { left: 181dp; top: 715dp; width: 458dp; height: 28dp; font-size: $type_22; color: $light; }
+.metric { left: 182dp; width: 276dp; height: 24dp; font-size: $type_19; color: $quiet; }
+.amount { left: 474dp; width: 180dp; height: 32dp; font-size: $type_25; color: $light; }
+#control { top: 551dp; }
+#unrest { top: 623dp; }
+#corruption { top: 695dp; }
+#control-value { top: 546dp; }
+#unrest-value { top: 618dp; }
+#corruption-value { top: 690dp; }
+#read-only { left: 182dp; top: 554dp; width: 436dp; height: 83dp; font-size: $type_22; color: $light; }
+#course { left: 746dp; top: 323dp; width: 973dp; height: 44dp; font-size: 35dp; }
+#effects { left: 746dp; top: 391dp; width: 968dp; height: 28dp; font-size: $type_22; }
+.foreign #effects { color: $red; }
+#course-rule { left: 746dp; top: 474dp; width: 1016dp; height: 1dp; background-color: $line; }
+#orders { left: 746dp; top: 510dp; width: 972dp; height: 40dp; font-size: $type_32; }
+button.btn { left: 746dp; width: 986dp; height: 68dp; justify-content: flex-start; font-size: $type_16; }
+#first { top: 583dp; }
+#second { top: 699dp; }
+.foreign #first { top: 588dp; width: 500dp; height: 56dp; }
+.foreign #second { top: 735dp; width: 409dp; height: 56dp; }
+#vacancy { left: 746dp; top: 664dp; width: 945dp; height: 24dp; font-size: $type_19; color: $muted; }
+#pressure, #loss { background-color: $ink; color: $light; pointer-events: none; }
+#pressure { width: 540dp; height: 392dp; }
+#pressure-title { left: 23dp; top: 18dp; width: 492dp; height: 37dp; font-size: $type_29; }
+#band { left: 23dp; top: 63dp; width: 492dp; height: 24dp; font-size: $type_19; font-weight: bold; color: $gold; }
+.line { left: 21dp; width: 497dp; height: 1dp; background-color: $line; font-size: 15dp; }
+#row-offices { top: 111dp; }
+#row-noise { top: 153dp; }
+#row-recent { top: 195dp; }
+#row-favor { top: 237dp; }
+#row-suspicion { top: 279dp; }
+#row-envy { top: 321dp; }
+.source-label { left: 2dp; top: 9dp; width: 337dp; height: 19dp; }
+.value { left: 350dp; top: 9dp; width: 145dp; height: 19dp; font-weight: bold; color: $gold; }
+#loss { left: 50%; margin-left: -315dp; top: 96dp; width: 630dp; height: 135dp; }
+#loss-title { left: 23dp; top: 16dp; width: 576dp; height: 34dp; font-size: $type_27; color: $gold; }
+#inertia { left: 23dp; top: 60dp; width: 576dp; height: 22dp; font-size: $type_17; }
+#rollback { left: 23dp; top: 93dp; width: 576dp; height: 20dp; font-size: $type_16; color: $quiet; }
