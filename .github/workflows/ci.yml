@@ -15,7 +15,7 @@ concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   # Pull-request runs are superseded by a newer push to the same branch. Runs on main queue instead, so
   # a quick follow-up merge does not cancel the previous main run (docs/dev/ci-audit.md, #618/#630).
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
@@ -267,6 +267,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-flavor: clangcl
       - name: Toolchain versions
         shell: pwsh
         run: |

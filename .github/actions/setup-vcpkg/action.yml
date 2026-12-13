@@ -18,9 +18,10 @@ runs:
       uses: actions/cache@v6
       with:
         path: .vcpkg-downloads
-        key: vcpkg-downloads-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-flavor }}-${{ hashFiles('vcpkg.json') }}
+        key: vcpkg-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
         restore-keys: |
-          vcpkg-downloads-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-flavor }}-
+          vcpkg-downloads-${{ runner.os }}-${{ runner.arch }}-
+          vcpkg-downloads-${{ runner.os }}-
 
     - name: Fetch vcpkg at the pinned baseline
       id: fetch
@@ -74,3 +75,4 @@ runs:
         restore-keys: |
           vcpkg-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.fetch.outputs.image }}-${{ inputs.cache-flavor }}-
           vcpkg-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.fetch.outputs.image }}-
+          vcpkg-bin-${{ runner.os }}-${{ steps.fetch.outputs.image }}-
