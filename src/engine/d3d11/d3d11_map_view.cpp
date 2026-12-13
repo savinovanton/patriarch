@@ -102,7 +102,7 @@ struct PuffCB {
     float frustum[6][4];
     float
         info[4];  // x = building site count, y = pixels per texel at distance 1, z = smoke, w = mist strength
-    float misc[4];  // x = share of the chimneys that smoke, y = mist site count, z = capacity of the pool
+    float misc[4];  // x = share of chimneys that smoke, y = mist site count, z = pool capacity, w = capture
 };
 static_assert(sizeof(PuffCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -1050,7 +1050,7 @@ private:
     }
 
     /// Smoke and mist (E5-A12): two compute passes append puffs to the pool, one indirect draw blends them
-    /// over the finished frame (no depth write, no sorting).
+    /// over the finished frame. Capture compacts by site order to keep the alpha blend stable.
     void draw_puffs(const MapFrame& frame,
                     const Frustum& frustum,
                     ID3D11DeviceContext* ctx,
@@ -1074,6 +1074,7 @@ private:
         pc.misc[0] = smoke_density(frame.style.winter);
         pc.misc[1] = static_cast<float>(mist_count_);
         pc.misc[2] = static_cast<float>(smoke_capacity_ + mist_count_);
+        pc.misc[3] = frame.capture_mode ? 1.0f : 0.0f;
         if (!upload(ctx, puff_cb_.Get(), &pc, sizeof(pc))) {
             return;
         }
@@ -1086,7 +1087,7 @@ private:
                   terrain_srvs,
                   site_srv_.Get(),
                   puffs_,
-                  static_cast<UINT>((site_count_ + 63U) / 64U),
+                  frame.capture_mode ? 1U : static_cast<UINT>((site_count_ + 63U) / 64U),
                   1,
                   1);
         }
@@ -1098,7 +1099,7 @@ private:
                   terrain_srvs,
                   mist_srv_.Get(),
                   puffs_,
-                  static_cast<UINT>((mist_count_ + 63U) / 64U),
+                  frame.capture_mode ? 1U : static_cast<UINT>((mist_count_ + 63U) / 64U),
                   1,
                   1,
                   kMistSrvSlot);

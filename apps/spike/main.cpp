@@ -2890,6 +2890,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                                                           : PrecipitationKind::Rain;
             frame.weather_day = season_date.days();
             frame.time_s = capturing ? capture_time_s : (static_cast<float>(logic_steps) + step.alpha) / 60.0f;
+            frame.capture_mode = opt.capture;
             renderer->push_marker("map");
             view->draw(frame);
             if (labels && labels_on) {

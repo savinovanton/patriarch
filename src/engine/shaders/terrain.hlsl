@@ -1740,7 +1740,7 @@ BuildingOut vs_vessel(ModelVertexIn v, uint instance : SV_InstanceID) {
 cbuffer PuffConstants : register(b5) {
     float4 puff_planes[6];  // (n, d): inside when dot(n, p) + d >= 0
     float4 puff_info;       // x = building site count, y = pixels of one texel at distance 1, z = smoke, w = mist strength
-    float4 puff_misc;       // x = share of the chimneys that smoke, y = mist site count, z = capacity of the pool
+    float4 puff_misc;       // x = share of chimneys that smoke, y = mist site count, z = pool capacity, w = capture
 };
 
 struct MistSite {
@@ -1765,16 +1765,23 @@ bool puff_in_view(float3 centre, float radius) {
     return true;
 }
 
-bool puff_append(ModelInstance t) {
+void puff_append(ModelInstance t, inout uint capture_count) {
+    const uint capacity = (uint)puff_misc.z;
+    if (puff_misc.w > 0.0) {
+        if (capture_count < capacity) {
+            model_out[capture_count] = t;
+            ++capture_count;
+        }
+        return;
+    }
     uint slot;
     model_args.InterlockedAdd(kArgsInstanceCount, 1u, slot);
-    if (slot >= (uint)puff_misc.z) {
+    if (slot >= capacity) {
         uint ignored;
         model_args.InterlockedAdd(kArgsInstanceCount, 0xFFFFFFFFu, ignored);
-        return false;
+        return;
     }
     model_out[slot] = t;
-    return true;
 }
 
 float2 puff_wind() {
@@ -1785,12 +1792,8 @@ float2 puff_wind() {
     return w;
 }
 
-[numthreads(64, 1, 1)]
-void cs_smoke(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= (uint)puff_info.x) {
-        return;
-    }
-    const BuildingSite s = building_sites[id.x];
+void emit_smoke(uint index, inout uint capture_count) {
+    const BuildingSite s = building_sites[index];
     const uint kind = (uint)(s.kind + 0.5);
     if (kind != 0u && kind != kRaisedIzbaKind) {
         return;  // izbas only
@@ -1823,16 +1826,12 @@ void cs_smoke(uint3 id : SV_DispatchThreadID) {
         t.seed = frac(s.seed + (float)i * 0.31);
         t.p0 = 0.0;
         t.p1 = age;
-        puff_append(t);
+        puff_append(t, capture_count);
     }
 }
 
-[numthreads(64, 1, 1)]
-void cs_mist(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= (uint)puff_misc.y) {
-        return;
-    }
-    const MistSite m = mist_sites[id.x];
+void emit_mist(uint index, inout uint capture_count) {
+    const MistSite m = mist_sites[index];
     const float surface = surface_z(m.xy);
     const float d = max(distance(eye_zoom.xyz, float3(m.xy, surface)), 1.0e-3);
     const float texel_px = puff_info.y / d;
@@ -1850,7 +1849,44 @@ void cs_mist(uint3 id : SV_DispatchThreadID) {
     t.seed = m.seed;
     t.p0 = 1.0;
     t.p1 = atan2(m.dir.y, m.dir.x);
-    puff_append(t);
+    puff_append(t, capture_count);
+}
+
+void emit_puffs(uint index, bool mist, inout uint capture_count) {
+    if (mist) {
+        emit_mist(index, capture_count);
+    } else {
+        emit_smoke(index, capture_count);
+    }
+}
+
+void place_puffs(uint index, bool mist) {
+    const uint site_count = (uint)(mist ? puff_misc.y : puff_info.x);
+    if (puff_misc.w > 0.0) {
+        if (index != 0u) {
+            return;
+        }
+        // A single lane compacts in site order for capture. The mist pass appends after smoke.
+        // The indirect draw reads only the prefix initialized in these passes.
+        uint count = model_args.Load(kArgsInstanceCount);
+        [loop] for (uint site = 0u; site < site_count && count < (uint)puff_misc.z; ++site) {
+            emit_puffs(site, mist, count);
+        }
+        model_args.Store(kArgsInstanceCount, count);
+    } else if (index < site_count) {
+        uint unused = 0u;
+        emit_puffs(index, mist, unused);
+    }
+}
+
+[numthreads(64, 1, 1)]
+void cs_smoke(uint3 id : SV_DispatchThreadID) {
+    place_puffs(id.x, false);
+}
+
+[numthreads(64, 1, 1)]
+void cs_mist(uint3 id : SV_DispatchThreadID) {
+    place_puffs(id.x, true);
 }
 
 struct PuffOut {

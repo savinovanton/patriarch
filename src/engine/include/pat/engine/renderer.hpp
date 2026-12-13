@@ -233,6 +233,7 @@ struct MapFrame {
     MapStyle style;
     PrecipitationKind precipitation_kind = PrecipitationKind::Snow;
     std::int32_t weather_day = 0;  ///< Calendar day used to seed precipitation.
+    bool capture_mode = false;     ///< Use stable placement order for translucent smoke and mist.
 };
 
 /// The volumetric landscape with the province layer draped over it (ADR-0003, phase P1).
