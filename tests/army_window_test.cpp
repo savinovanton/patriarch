@@ -105,6 +105,7 @@ TEST_CASE_FIXTURE(ArmyFixture, "army sheet: regiment, commander, journal filters
     refresh();
     press("all");
     press("next");
+    refresh();
     press("top-open");
     REQUIRE(reports.size() == 2);
     CHECK(reports.back() == "last");
@@ -177,6 +178,7 @@ TEST_CASE_FIXTURE(ArmyFixture,
              {"merge", Kind::Merge, "Объединить полки", "Резервная рота", "Объединённый родовой полк"},
              {"dismiss", Kind::Dismiss, "Распустить родовой полк", "Резерв рода", "Резерв рода"}}) {
         INFO(item.button);
+        ++army.revision;
         refresh();
         press(item.button);
         geometry(item.board, "primary", item.panel);
@@ -222,4 +224,36 @@ TEST_CASE_FIXTURE(ArmyFixture, "army sheet: denials, alternate targets and inval
     press("move");
     CHECK(text("heading") == army.title);
     CHECK(sent.size() == 1);
+}
+
+TEST_CASE_FIXTURE(ArmyFixture, "army sheet: closing cannot cancel or duplicate a queued order") {
+    press("move");
+    press("confirm");
+    REQUIRE(sent.size() == 1);
+    key(Rml::Input::KI_ESCAPE);
+    CHECK_FALSE(window->document()->IsVisible());
+    refresh();
+    press("move");
+    CHECK(text("heading") == army.title);
+    REQUIRE(window->reject(sent.front(), "Отклонено"));
+    settle();
+    press("move");
+    press("confirm");
+    REQUIRE(sent.size() == 2);
+    window->close();
+    REQUIRE(window->accept(sent.back(), ArmyOrderReceipt{}));
+    settle();
+    CHECK_FALSE(window->document()->IsVisible());
+    refresh();
+    press("move");
+    CHECK(text("heading") == army.title);
+    ++army.revision;
+    refresh();
+    press("move");
+    press("confirm");
+    REQUIRE(sent.size() == 3);
+    army.regiment = "other";
+    refresh();
+    CHECK_FALSE(window->accept(sent.back(), ArmyOrderReceipt{}));
+    CHECK(text("heading") == army.title);
 }

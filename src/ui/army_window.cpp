@@ -20,6 +20,7 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
     ReportHandler report_handler;
     std::uint64_t serial = 0;
     std::optional<ArmyOrderRequest> pending;
+    bool consumed = false;
     std::array<bool, 5> enabled{};
     bool has_commander = false;
     bool show_back = false;
@@ -75,7 +76,7 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
 
     void regiment() {
         fields["heading"] = snapshot.title;
-        fields["subtitle"] = snapshot.subtitle;
+        fields["subtitle"] = pending ? text("queued") : consumed ? text("refresh") : snapshot.subtitle;
         fields["strength"] = format_number(*loc, snapshot.strength);
         fields["morale"] = text("score", {Arg("n", snapshot.morale)});
         fields["supply"] = text("score", {Arg("n", snapshot.supply)});
@@ -84,6 +85,7 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
         has_commander = snapshot.commander.has_value();
         for (std::size_t i = 0; i < enabled.size(); ++i) {
             enabled[i] =
+                !pending && !consumed &&
                 std::any_of(snapshot.previews.begin(), snapshot.previews.end(), [i](const auto& item) {
                     return item.kind == static_cast<ArmyOrderKind>(i);
                 });
@@ -181,8 +183,15 @@ struct ArmyWindow::Impl : detail::ReviewSheet {
     }
 
     void act(const std::string& action) {
-        if (page.empty() || busy)
+        if (page.empty())
             return;
+        if (busy) {
+            if (action == "escape") {
+                busy = false;
+                go("");
+            }
+            return;
+        }
         if (action == "escape" || action == "back") {
             if (show_back)
                 regiment();
@@ -359,15 +368,19 @@ void ArmyWindow::show(const ArmySnapshot& snapshot) {
         return;
     }
     // The outer HUD may publish the same revision every frame.
-    if ((m.page == "order" || m.page == "receipt") && m.snapshot.regiment == snapshot.regiment &&
-        m.snapshot.revision == snapshot.revision)
-        return;
-    m.pending.reset();
-    m.busy = false;
     const bool same = m.snapshot.regiment == snapshot.regiment;
+    const bool unchanged = same && m.snapshot.revision == snapshot.revision;
+    if (unchanged && (m.page == "order" || m.page == "receipt"))
+        return;
+    if (!unchanged) {
+        m.pending.reset();
+        m.consumed = false;
+        m.busy = false;
+    }
     m.snapshot = snapshot;
     if (same && m.page == "history") {
-        m.offset = 0;
+        if (!unchanged)
+            m.offset = 0;
         m.history();
     } else if (same && m.page == "card" && snapshot.commander)
         m.card();
@@ -376,7 +389,7 @@ void ArmyWindow::show(const ArmySnapshot& snapshot) {
 }
 
 void ArmyWindow::close() {
-    impl_->pending.reset();
+    // Hiding the modal does not cancel a command already queued by the host.
     impl_->busy = false;
     impl_->go("");
 }
@@ -387,6 +400,12 @@ bool ArmyWindow::accept(const ArmyOrderRequest& request, const ArmyOrderReceipt&
         return false;
     m.pending.reset();
     m.busy = false;
+    m.consumed = true;
+    if (m.page != "order") {
+        if (m.page == "regiment")
+            m.regiment();
+        return true;
+    }
     m.blocked = false;
     m.split_buttons = false;
     m.fields["heading"] = m.text("accepted");
@@ -409,6 +428,11 @@ bool ArmyWindow::reject(const ArmyOrderRequest& request, const std::string& reas
         return false;
     m.pending.reset();
     m.busy = false;
+    if (m.page != "order") {
+        if (m.page == "regiment")
+            m.regiment();
+        return true;
+    }
     m.preview();
     m.fields["warning"] = reason.empty() ? m.text("failed") : reason;
     m.model.DirtyAllVariables();

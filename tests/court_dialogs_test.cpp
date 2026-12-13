@@ -47,7 +47,7 @@ TEST_CASE("court dialogs: every text key of the windows resolves") {
 
 #include "test_fonts.hpp"
 #include "ui_layout_fixture.hpp"
-#include "ui_theme_fixture.hpp"
+#include "ui_window_fixture.hpp"
 
 namespace {
 
@@ -84,103 +84,16 @@ GiftSnapshot gift_snapshot(std::size_t selected) {
     return s;
 }
 
-struct Fixture {
-    std::unique_ptr<IRenderer> renderer;
-    std::unique_ptr<UiContext> ui;
-    std::unique_ptr<CourtDialogs> window;
+struct Fixture : pat::test::UiWindowFixture<CourtDialogs> {
     std::vector<std::int64_t> gifts;
     std::vector<std::int32_t> spent;
     int closed = 0;
 
-    Fixture() {
-        const PixelSize size{1920, 1080};
-        RendererDesc rd;
-        rd.size = size;
-        rd.software = true;
-        auto created = create_renderer(rd);
-        REQUIRE(created.has_value());
-        renderer = std::move(created).value();
-        UiDesc ud;
-        ud.size = size;
-        ud.ui_scale = design_ui_scale(size);
-        ud.font_files = pat::test::game_font_files();
-        auto ui_created = UiContext::create(*renderer, nullptr, ud);
-        REQUIRE(ui_created.has_value());
-        ui = std::move(ui_created).value();
-        pat::test::install_game_theme(*ui);
-        auto w = CourtDialogs::create(*ui,
-                                      std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "court_dialogs.rml",
-                                      pat::test::ui_localizer());
-        REQUIRE(w.has_value());
-        window = std::move(w).value();
+    Fixture() : UiWindowFixture("court_dialogs.rml") {
         window->set_gift_handler([this](std::int64_t rubles) { gifts.push_back(rubles); });
         window->set_petition_handler([this](std::int32_t influence) { spent.push_back(influence); });
         window->set_closed_handler([this] { ++closed; });
     }
-    ~Fixture() {
-        window.reset();
-        ui.reset();
-        renderer.reset();
-    }
-
-    void settle() {
-        ui->update();
-        ui->update();
-    }
-    Rml::Element* el(const char* id) const {
-        Rml::Element* e = window->document()->GetElementById(id);
-        REQUIRE_MESSAGE(e != nullptr, "no element #" << id);
-        return e;
-    }
-    [[nodiscard]] bool has(const char* id) const {
-        Rml::Element* e = window->document()->GetElementById(id);
-        return e != nullptr && e->GetComputedValues().display() != Rml::Style::Display::None &&
-               e->GetOffsetWidth() > 0;
-    }
-    void click(Rml::Element* e) {
-        const float x = e->GetAbsoluteLeft() + e->GetOffsetWidth() * 0.5f;
-        const float y = e->GetAbsoluteTop() + e->GetOffsetHeight() * 0.5f;
-        ui->handle_event(event::MouseMove{x, y, 0, 0});
-        settle();
-        ui->handle_event(event::MouseButton{1, true, 1, x, y});
-        ui->handle_event(event::MouseButton{1, false, 1, x, y});
-        settle();
-    }
-    void key(Rml::Input::KeyIdentifier k) {
-        ui->context()->ProcessKeyDown(k, 0);
-        ui->context()->ProcessKeyUp(k, 0);
-        settle();
-    }
-    // A layer of the board is measured from the corner of its sheet.
-    void check_rect(const char* id, const Layer& board, const char* sheet) const {
-        REQUIRE(board.found);
-        Rml::Element* e = el(id);
-        Rml::Element* s = el(sheet);
-        CHECK(std::abs(e->GetAbsoluteLeft() - s->GetAbsoluteLeft() - board.x) <= 1.0);
-        CHECK(std::abs(e->GetAbsoluteTop() - s->GetAbsoluteTop() - board.y) <= 1.0);
-        CHECK(std::abs(e->GetOffsetWidth() - board.w) <= 1.0);
-        CHECK(std::abs(e->GetOffsetHeight() - board.h) <= 1.0);
-    }
-    // A text layer: the box of Penpot is the line box of its font, RmlUi's differs by a few pixels in height.
-    void check_text(const char* id, const Layer& board, const char* sheet) const {
-        REQUIRE(board.found);
-        Rml::Element* e = el(id);
-        Rml::Element* s = el(sheet);
-        CHECK(std::abs(e->GetAbsoluteLeft() - s->GetAbsoluteLeft() - board.x) <= 1.0);
-        CHECK(std::abs(e->GetAbsoluteTop() - s->GetAbsoluteTop() - board.y) <= 1.0);
-        CHECK(std::abs(e->GetOffsetWidth() - board.w) <= 1.0);
-        CHECK(std::abs(e->GetOffsetHeight() - board.h) <= 6.0);
-    }
-    [[nodiscard]] std::vector<std::uint8_t> frame() {
-        REQUIRE(renderer->begin_frame({0, 0, 0, 1}));
-        ui->update();
-        ui->render();
-        auto pixels = renderer->capture();
-        renderer->end_frame();
-        REQUIRE(pixels.size() == 1920u * 1080u * 4u);
-        return pixels;
-    }
-    [[nodiscard]] std::string text(const char* id) const { return el(id)->GetInnerRML(); }
 };
 
 }  // namespace
