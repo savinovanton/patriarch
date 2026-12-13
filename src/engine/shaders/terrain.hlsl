@@ -23,7 +23,7 @@ cbuffer FrameConstants : register(b0) {
     float4 haze_color;    // rgb = colour of the haze and the horizon
     float4 style_info;    // x = winter palette (0..1), y = colour grading strength, z = vignette, w = painted borders (0/1)
     float4 view_info;     // x, y = target size in pixels, z, w = their reciprocals
-    float4 season_info;   // x = autumn tint (0..1)
+    float4 season_info;   // x = autumn tint (0..1), y = capture depth of field strength (0..1)
     float4 paint_info;    // x = painterly strength (0..1), y, z = wind direction (unit, x east, y south), w = focus distance
     float4 farm_info;     // x = farmland strips strength (0..1)
     float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801), y = rivers and ice (E5-A10)
@@ -31,7 +31,7 @@ cbuffer FrameConstants : register(b0) {
                           // are gone, w = 1 when the vegetation texture is bound
     float4 motion_info;   // xy = sway coefficients, z = cloud shadow strength, w = cloud drift in texels (E36-T05)
     float4 forest_uv;     // xy = texel position to vegetation uv, z = distance of the simple tree models, w = far forest strength
-    float4 road_info;     // x = road strength (E36-T03), y = detail range
+    float4 road_info;     // x = road strength (E36-T03), y = detail range, z = crossing strength (E36-T09)
     float4 backdrop_info; // x = 1 when background polities are set (E5-A15), y = first palette row of the backdrop
     uint4 precipitation_grid; // x = side, y = stride along x, z = PrecipitationKind, w = day seed
     float4 weather_info;      // x = precipitation strength
@@ -814,15 +814,14 @@ float4 ps_main(VsOut input) : SV_Target {
     const float2 dtex_dy = ddy(texf);
     const float footprint = max(length(dtex_dx), length(dtex_dy));  // texels per pixel
 
-    // Painterly softening (E5-A6): far behind the point the camera looks at (paint_info.w) the picture softens
-    // like a shallow depth of field - nothing in front of 1.15x the focus distance, full at 2.75x - and where a
-    // texel is smaller than a pixel the material is averaged over the pixel's footprint instead of being point
-    // sampled, so small details do not shimmer. Both only widen one rotated-grid set of four taps (the same
-    // number of material loads as the bilinear blend), so no extra pass is needed; behind the focus the relief
-    // shading and the colours are also softened below. (Averaging the normals as well cost +0.3 ms for little.)
+    // Capture depth of field reuses the E5-A6 softening behind the focus: it starts at 1.15x the focus
+    // distance and reaches full strength at 2.75x. Painterly filtering limits material shimmer when the
+    // pixel footprint spans multiple texels. Both widen the same rotated-grid material taps.
     const float paint = paint_info.x;
-    const float coc =
-        paint > 0.0 ? paint * saturate((distance(eye_zoom.xyz, input.world) / paint_info.w - 1.15) / 1.6) : 0.0;
+    float coc = 0.0;
+    [branch] if (season_info.y > 0.0) {
+        coc = season_info.y * saturate((distance(eye_zoom.xyz, input.world) / paint_info.w - 1.15) / 1.6);
+    }
     const float spread = paint * 0.5 * saturate(footprint - 1.0) + 1.25 * coc;  // radius of the taps in pixels
     const float blur = saturate((footprint - 0.75) * 4.0) * saturate(spread * 8.0);
 
@@ -1094,21 +1093,34 @@ RiverOut vs_road(RiverIn v) {
     return vs_river(v);
 }
 
-float4 ps_road(RiverOut input) : SV_Target {
+float road_ribbon_alpha(RiverOut input, float strength) {
     const float px = input.strip.w;
     const float drawn = input.strip.y;
-    const float across = input.strip.x / drawn;
-    float alpha = saturate((drawn - abs(input.strip.x)) * px + 0.5) *
-                  saturate(input.strip.z / drawn) * road_info.x;
+    const float alpha = saturate((drawn - abs(input.strip.x)) * px + 0.5) *
+                        saturate(input.strip.z / drawn) * strength;
     // Pixel scale includes distance/perspective; Low's detail_range makes trails disappear earlier.
-    alpha *= smoothstep(0.18, 0.95, px * road_info.y);
-    const float2 xy = input.ground.xy;
+    return alpha * smoothstep(0.18, 0.95, px * road_info.y);
+}
+
+bool road_is_land(float2 xy) {
     const int2 cell = clamp(int2(floor(xy)), int2(0, 0), int2(map_info.xy) - 1);
-    if (water_info.x > 0.5) {
-        if (water_mask.Load(int3(cell, 0)) > 0.1) {
-            discard;
-        }
-    } else if (heights.Load(int3(cell, 0)) <= map_info.w) {
+    return water_info.x > 0.5 ? water_mask.Load(int3(cell, 0)) <= 0.1 : heights.Load(int3(cell, 0)) > map_info.w;
+}
+
+float road_rut(float across) {
+    return 1.0 - smoothstep(0.10, 0.27, abs(abs(across) - 0.48));
+}
+
+float4 finish_road(float3 color, RiverOut input, float alpha) {
+    color *= flat_light(sun_shadow(float3(input.ground.xy, input.ground.z + 0.2)));
+    return float4(finish(color, input.ground, input.pos.xy).rgb, alpha);
+}
+
+float4 ps_road(RiverOut input) : SV_Target {
+    const float px = input.strip.w;
+    const float across = input.strip.x / input.strip.y;
+    const float alpha = road_ribbon_alpha(input, road_info.x);
+    if (!road_is_land(input.ground.xy)) {
         discard;
     }
     if (alpha <= 0.002) {
@@ -1120,14 +1132,31 @@ float4 ps_road(RiverOut input) : SV_Target {
     const float near = smoothstep(1.0, 4.0, px);
     const float rough = value_noise(float2(input.flow.x * 0.7, across * 4.0));
     // Two compressed wheel tracks; verge and centre retain snow/grass, never asphalt.
-    const float rut = 1.0 - smoothstep(0.10, 0.27, abs(abs(across) - 0.48));
+    const float rut = road_rut(across);
     float3 earth = lerp(float3(0.39, 0.30, 0.18), float3(0.26, 0.20, 0.13), autumn);
     earth = lerp(earth, float3(0.20, 0.17, 0.12), thaw);
     const float3 snow = lerp(float3(0.65, 0.65, 0.61), float3(0.40, 0.42, 0.41), rut * near);
     float3 color = lerp(earth, snow, smoothstep(0.55, 1.0, winter));
     color *= 1.0 + (rough - 0.5) * 0.12 * near - rut * near * 0.12 * (1.0 - winter);
-    color *= flat_light(sun_shadow(float3(xy, input.ground.z + 0.2)));
-    return float4(finish(color, input.ground, input.pos.xy).rgb, alpha);
+    return finish_road(color, input, alpha);
+}
+
+float4 ps_road_crossing(RiverOut input) : SV_Target {
+    // The full channel can still be freezing below 0.55 + 0.3 + 0.04 in ps_river.
+    const float winter = smoothstep(0.89, 0.98, style_info.x);
+    const float bank_distance = min(input.flow.x, 1.0 - input.flow.x);
+    const float ford = 0.85 * smoothstep(0.19, 0.37, bank_distance);
+    const float detail = smoothstep(1.0, 4.0, input.strip.w);
+    const float rut = road_rut(input.strip.x / input.strip.y);
+    // The short summer mark denotes the shallows; in winter the worn ruts reach both banks.
+    const float tracks = smoothstep(0.0, 0.17, bank_distance) * lerp(0.72, 0.24 + 0.76 * rut, detail);
+    const float alpha = road_ribbon_alpha(input, road_info.x * road_info.z) * water_info.y *
+                        lerp(ford, tracks, winter);
+    if (alpha <= 0.002 || !road_is_land(input.ground.xy)) {
+        discard;
+    }
+    const float3 color = lerp(float3(0.48, 0.40, 0.28), float3(0.33, 0.38, 0.42), winter);
+    return finish_road(color, input, alpha);
 }
 
 // Trees (E5-A8, src/engine/forest.hpp). cs_trees visits a fixed grid of candidate places in each forest tile
@@ -1734,6 +1763,106 @@ BuildingOut vs_vessel(ModelVertexIn v, uint instance : SV_InstanceID) {
     return o;
 }
 
+// E36-T14. Each site travels along a section of the checked T02 pixel chain and turns back at its ends.
+cbuffer RoadTrafficConstants : register(b7) {
+    float4 road_traffic_planes[6];
+    uint4 road_traffic_offsets;
+    uint4 road_traffic_capacity;
+    float4 road_traffic_info;  // x = site count, y = pixel scale times detail range, z = strength
+};
+
+struct RoadTrafficSite {
+    uint first;
+    uint last;
+    uint kind;
+    float seed;
+    float phase;
+    float speed;
+    float scale;
+    float reserved;
+    float2 centre;
+    float radius;
+    float reserved_tail;
+};
+
+struct RoadTrafficPoint {
+    float2 xy;
+    float along;
+    float reserved;
+};
+
+StructuredBuffer<RoadTrafficSite> road_traffic_sites : register(t13);
+StructuredBuffer<RoadTrafficPoint> road_traffic_points : register(t14);
+
+[numthreads(64, 1, 1)]
+void cs_road_traffic(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)road_traffic_info.x) {
+        return;
+    }
+    const RoadTrafficSite site = road_traffic_sites[id.x];
+    const float nominal = site.scale * road_traffic_info.z;
+    const float nearest = length(eye_zoom.xy - site.centre) - site.radius;
+    if (nearest * 0.85 >= nominal * road_traffic_info.y) {
+        return;
+    }
+
+    const float start = road_traffic_points[site.first].along;
+    const float length_along = road_traffic_points[site.last].along - start;
+    if (length_along <= 1e-6) {
+        return;
+    }
+    const float phase = frac(site.phase + select_info.w * site.speed / (2.0 * length_along));
+    const float along = start + length_along * (1.0 - abs(2.0 * phase - 1.0));
+    uint left = site.first;
+    uint right = site.last;
+    while (right - left > 1u) {
+        const uint mid = left + (right - left) / 2u;
+        if (road_traffic_points[mid].along <= along) {
+            left = mid;
+        } else {
+            right = mid;
+        }
+    }
+    const RoadTrafficPoint a = road_traffic_points[left];
+    const RoadTrafficPoint b = road_traffic_points[right];
+    const float t = saturate((along - a.along) / max(b.along - a.along, 1e-6));
+    const float2 xy = lerp(a.xy, b.xy, t);
+    if (!road_is_land(xy)) {
+        return;
+    }
+    const float3 base = float3(xy, surface_z(xy) + 0.02);
+    [unroll] for (int p = 0; p < 6; ++p) {
+        if (dot(road_traffic_planes[p].xyz, base) + road_traffic_planes[p].w < -2.0 * nominal) {
+            return;
+        }
+    }
+    const float texel_px = road_traffic_info.y / max(distance(eye_zoom.xyz, base), 1e-3);
+    const float scale = nominal * smoothstep(0.85, 1.65, nominal * texel_px);
+    if (scale <= 0.0) {
+        return;
+    }
+
+    // RoadTrafficKind: a cart site switches to the sleigh mesh when snow has settled.
+    const uint mesh = site.kind == 0u && style_info.x >= 0.72 ? 1u : site.kind;
+    const uint count = mesh * kArgsStride + kArgsInstanceCount;
+    uint slot;
+    model_args.InterlockedAdd(count, 1u, slot);
+    if (slot >= road_traffic_capacity[mesh]) {
+        uint ignored;
+        model_args.InterlockedAdd(count, 0xFFFFFFFFu, ignored);
+        return;
+    }
+    const float2 direction = phase < 0.5 ? b.xy - a.xy : a.xy - b.xy;
+    ModelInstance model;
+    model.base = base;
+    model.height = scale;
+    model.shadow = sun_dir.z > 0.0 ? sun_shadow(base + float3(0, 0, 0.2)) : 0.0;
+    model.seed = site.seed;
+    model.p0 = atan2(direction.y, direction.x);
+    model.p1 = 1.0;
+    model_out[road_traffic_offsets[mesh] + slot] = model;
+}
+
 // Chimney smoke and mist over water (E5-A12, src/engine/smoke_mist.hpp): puffs are quads in the instance pool of
 // one mesh; cs_smoke appends the puffs of the lit izbas (from the building sites at t8), cs_mist flat patches along
 // the mist sites (t9); vs_puff turns the quad into a billboard (smoke) or a flat patch (mist). Everything depends on
@@ -1741,7 +1870,7 @@ BuildingOut vs_vessel(ModelVertexIn v, uint instance : SV_InstanceID) {
 cbuffer PuffConstants : register(b5) {
     float4 puff_planes[6];  // (n, d): inside when dot(n, p) + d >= 0
     float4 puff_info;       // x = building site count, y = pixels of one texel at distance 1, z = smoke, w = mist strength
-    float4 puff_misc;       // x = share of the chimneys that smoke, y = mist site count, z = capacity of the pool
+    float4 puff_misc;       // x = share of chimneys that smoke, y = mist site count, z = pool capacity, w = capture
 };
 
 struct MistSite {
@@ -1766,16 +1895,23 @@ bool puff_in_view(float3 centre, float radius) {
     return true;
 }
 
-bool puff_append(ModelInstance t) {
+void puff_append(ModelInstance t, inout uint capture_count) {
+    const uint capacity = (uint)puff_misc.z;
+    if (puff_misc.w > 0.0) {
+        if (capture_count < capacity) {
+            model_out[capture_count] = t;
+            ++capture_count;
+        }
+        return;
+    }
     uint slot;
     model_args.InterlockedAdd(kArgsInstanceCount, 1u, slot);
-    if (slot >= (uint)puff_misc.z) {
+    if (slot >= capacity) {
         uint ignored;
         model_args.InterlockedAdd(kArgsInstanceCount, 0xFFFFFFFFu, ignored);
-        return false;
+        return;
     }
     model_out[slot] = t;
-    return true;
 }
 
 float2 puff_wind() {
@@ -1786,12 +1922,8 @@ float2 puff_wind() {
     return w;
 }
 
-[numthreads(64, 1, 1)]
-void cs_smoke(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= (uint)puff_info.x) {
-        return;
-    }
-    const BuildingSite s = building_sites[id.x];
+void emit_smoke(uint index, inout uint capture_count) {
+    const BuildingSite s = building_sites[index];
     const uint kind = (uint)(s.kind + 0.5);
     if (kind != 0u && kind != kRaisedIzbaKind) {
         return;  // izbas only
@@ -1824,16 +1956,12 @@ void cs_smoke(uint3 id : SV_DispatchThreadID) {
         t.seed = frac(s.seed + (float)i * 0.31);
         t.p0 = 0.0;
         t.p1 = age;
-        puff_append(t);
+        puff_append(t, capture_count);
     }
 }
 
-[numthreads(64, 1, 1)]
-void cs_mist(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= (uint)puff_misc.y) {
-        return;
-    }
-    const MistSite m = mist_sites[id.x];
+void emit_mist(uint index, inout uint capture_count) {
+    const MistSite m = mist_sites[index];
     const float surface = surface_z(m.xy);
     const float d = max(distance(eye_zoom.xyz, float3(m.xy, surface)), 1.0e-3);
     const float texel_px = puff_info.y / d;
@@ -1851,7 +1979,44 @@ void cs_mist(uint3 id : SV_DispatchThreadID) {
     t.seed = m.seed;
     t.p0 = 1.0;
     t.p1 = atan2(m.dir.y, m.dir.x);
-    puff_append(t);
+    puff_append(t, capture_count);
+}
+
+void emit_puffs(uint index, bool mist, inout uint capture_count) {
+    if (mist) {
+        emit_mist(index, capture_count);
+    } else {
+        emit_smoke(index, capture_count);
+    }
+}
+
+void place_puffs(uint index, bool mist) {
+    const uint site_count = (uint)(mist ? puff_misc.y : puff_info.x);
+    if (puff_misc.w > 0.0) {
+        if (index != 0u) {
+            return;
+        }
+        // A single lane compacts in site order for capture. The mist pass appends after smoke.
+        // The indirect draw reads only the prefix initialized in these passes.
+        uint count = model_args.Load(kArgsInstanceCount);
+        [loop] for (uint site = 0u; site < site_count && count < (uint)puff_misc.z; ++site) {
+            emit_puffs(site, mist, count);
+        }
+        model_args.Store(kArgsInstanceCount, count);
+    } else if (index < site_count) {
+        uint unused = 0u;
+        emit_puffs(index, mist, unused);
+    }
+}
+
+[numthreads(64, 1, 1)]
+void cs_smoke(uint3 id : SV_DispatchThreadID) {
+    place_puffs(id.x, false);
+}
+
+[numthreads(64, 1, 1)]
+void cs_mist(uint3 id : SV_DispatchThreadID) {
+    place_puffs(id.x, true);
 }
 
 struct PuffOut {

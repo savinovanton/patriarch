@@ -165,6 +165,7 @@ struct Options {
     bool sun_set = false, shadows_set = false, haze_set = false;  // explicit flags win over the golden-hour preset
     std::string capital;  // --capital KEY: province key of the capital (settlement rank, E5-A11)
     pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style and per-layer overrides
+    std::optional<float> capture_dof;  // --capture-dof: overrides the preset's strength in capture
     bool capture_style_winter = false;  // explicit --style winter keeps its date over capture presets
     bool season_follows_date = true;  // palette and grading follow the date (E5-A4); off with --style off
     bool date_set = false;            // --date YYYY-MM-DD / --season NAME: a fixed date instead of the simulation's
@@ -348,10 +349,16 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.style.borders = std::string_view(argv[++i]) != "off";
         } else if (arg == "--painterly" && i + 1 < argc) {
             out.style.painterly = parse_style_strength(argv[++i]);
+        } else if (arg == "--capture-dof" && i + 1 < argc) {
+            out.capture_dof = parse_style_strength(argv[++i]);
         } else if (arg == "--vessels" && i + 1 < argc) {
             out.style.vessels = parse_style_strength(argv[++i]);
         } else if (arg == "--roads" && i + 1 < argc) {
             out.style.roads = parse_style_strength(argv[++i]);
+        } else if (arg == "--road-crossings" && i + 1 < argc) {
+            out.style.road_crossings = parse_style_strength(argv[++i]);
+        } else if (arg == "--road-traffic" && i + 1 < argc) {
+            out.style.road_traffic = parse_style_strength(argv[++i]);
         } else if (arg == "--rivers" && i + 1 < argc) {
             out.style.rivers = parse_style_strength(argv[++i]);
         } else if (arg == "--outskirts" && i + 1 < argc) {
@@ -516,8 +523,9 @@ bool parse_options(int argc, char** argv, Options& out) {
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
-                         "                       [--vessels on|off|X]\n"
+                         "                       [--vessels on|off|X] [--road-crossings on|off|X] [--road-traffic on|off|X]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
+                         "                       [--capture-dof on|off|X]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C | --ui-scene NAMES|all [--ui-samples N]]\n"
                          "                       [--fps N] [--seconds N] [--capture-dir DIR] [--warmup N] [--settle N] [--subframes N] [--shutter X] [--capture-log FILE]\n");
             return false;
@@ -2026,6 +2034,8 @@ int main(int argc, char** argv) {
     const std::uint16_t base_selected = selected;
     const bool base_labels_on = labels_on;
     const bool base_borders = opt.style.borders;
+    std::optional<float> preset_haze;
+    std::optional<float> preset_dof;
     const auto apply_look = [&](const pat::content::CapturePreset& preset) {
         using pat::content::CaptureLighting;
         const auto date = pat::game::capture_season_date(
@@ -2035,6 +2045,8 @@ int main(int argc, char** argv) {
         opt.lighting_mode = preset.lighting == CaptureLighting::Golden    ? 2
                             : preset.lighting == CaptureLighting::Default ? 1
                                                                           : base_lighting;
+        preset_haze = preset.haze;
+        preset_dof = preset.capture_dof;
         sun_by_time = preset.time_hour.has_value() || base_sun_by_time;
         solar_hour = preset.time_hour.value_or(base_solar_hour);
         view->set_mode(static_cast<MapMode>(preset.mode));
@@ -2899,6 +2911,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                 (opt.lighting_mode == 0 && (opt.season_follows_date || opt.style.winter > 0.0f) &&
                                  map_style.winter >= 0.5f);
             pat::engine::MapLighting light = golden ? opt.golden_light : opt.light;
+            if (!opt.haze_set && preset_haze) {
+                light.haze = *preset_haze;
+            }
             if (sun_by_time) {
                 if (day_seconds > 0.0f) {
                     solar_hour = std::fmod(solar_hour + frame_dt * 24.0f / day_seconds, 24.0f);
@@ -2908,6 +2923,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 light.sun_elevation_deg = sun.elevation_deg;
             }
             pat::engine::apply_map_quality(pat::engine::map_quality_from_index(map_quality_index), map_style, light);
+            if (opt.capture) {
+                map_style.capture_dof = opt.capture_dof.value_or(preset_dof.value_or(map_style.painterly));
+            }
             pat::engine::apply_shadow_level(shadow_level, light);
             frame.light = light;
             frame.style = map_style;
@@ -2918,6 +2936,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                                                           : PrecipitationKind::Rain;
             frame.weather_day = season_date.days();
             frame.time_s = capturing ? capture_time_s : (static_cast<float>(logic_steps) + step.alpha) / 60.0f;
+            frame.capture_mode = opt.capture;
             renderer->push_marker("map");
             view->draw(frame);
             if (labels && labels_on) {

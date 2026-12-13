@@ -4,10 +4,12 @@ add_library(patriarch_ui STATIC
     include/pat/ui/economy_snapshot.hpp
     include/pat/ui/character_window.hpp
     include/pat/ui/component_gallery.hpp
+    include/pat/ui/diplomacy_window.hpp
     include/pat/ui/court_dialogs.hpp
     include/pat/ui/credits_window.hpp
     include/pat/ui/department_window.hpp
     include/pat/ui/event_window.hpp
+    include/pat/ui/feud_window.hpp
     include/pat/ui/explanation.hpp
     include/pat/ui/focus_visibility.hpp
     include/pat/ui/hud_snapshot.hpp
@@ -26,16 +28,19 @@ add_library(patriarch_ui STATIC
     character_snapshot.cpp
     character_window.cpp
     component_gallery.cpp
+    diplomacy_window.cpp
     court_dialogs.cpp
     credits_window.cpp
     department_window.cpp
     event_window.cpp
+    feud_window.cpp
     explanation.cpp
     focus_visibility.cpp
     hud_window.cpp
     map_overlays.cpp
     menu.cpp
     province_window.cpp
+    review_sheet.hpp
     settings_file.cpp
     text.cpp
     theme.cpp

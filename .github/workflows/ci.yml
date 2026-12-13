@@ -7,14 +7,15 @@ on:
     branches: [main]
     paths: ['**', '!**/*.md', 'docs/dev/data-reference.md']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths: ['**', '!**/*.md', 'docs/dev/data-reference.md']
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   # Pull-request runs are superseded by a newer push to the same branch. Runs on main queue instead, so
   # a quick follow-up merge does not cancel the previous main run (docs/dev/ci-audit.md, #618/#630).
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
@@ -28,6 +29,7 @@ env:
 # timeout-minutes: about 1.5-2x the slowest successful run (docs/dev/ci-audit.md), so a hung test frees the
 # runner instead of holding it for the default 6 hours.
 jobs:
+  # Drafts get fast feedback without reserving the full build matrix. Marking the PR ready runs it.
   format:
     name: clang-format
     runs-on: ubuntu-latest
@@ -42,6 +44,8 @@ jobs:
         run: ./tools/format.ps1 -Check
 
   assets:
+    outputs:
+      lint: ${{ steps.paths.outputs.lint }}
     name: asset license registry
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -49,6 +53,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2 # includes the base of the PR merge commit
+      - name: Select preview checks
+        id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 tools/agent/ci_paths.py
+      - name: Validate geometry, UVs and LOD tables
+        if: steps.paths.outputs.geometry == 'true'
+        run: python3 tools/asset_pipeline/test_pilot.py
       - name: Require predecessor save fixtures for schema bumps
         if: github.event_name == 'pull_request'
         env:
@@ -70,6 +82,8 @@ jobs:
   # annotations show up on the changed lines of the pull request. The corpus tests (the linter must fail on
   # broken input) run in the ctest runs of the build jobs.
   contentlint:
+    needs: assets
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || needs.assets.outputs.lint != 'false'
     name: contentlint (data/ and localisation)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -86,6 +100,7 @@ jobs:
         run: out/linux-gcc/tools/contentlint/contentlint --root data --strict --format github
 
   windows-msvc:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: MSVC ${{ matrix.preset }}
     # windows-2022 ships Visual Studio 2022 (the "Visual Studio 17 2022" generator used by the presets).
     # Do not use windows-latest/windows-2025: those labels now point to the Visual Studio 2026 image.
@@ -135,6 +150,7 @@ jobs:
   # without the engine (no SDL3/RmlUi) with GCC and Clang, and the hashes must equal the golden values
   # that were pinned on MSVC.
   linux-determinism:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Linux ${{ matrix.compiler }} ${{ matrix.build_type }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout_minutes }}
@@ -148,6 +164,39 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg
+      - name: Prepare pinned compiler cache for GCC Debug
+        if: matrix.compiler == 'gcc' && matrix.build_type == 'Debug'
+        id: compiler
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          pkg=sccache-v0.10.0-x86_64-unknown-linux-musl
+          if ! curl -fsSL --retry 2 --max-time 30 "https://github.com/mozilla/sccache/releases/download/v0.10.0/$pkg.tar.gz" -o sc.tar.gz; then
+            echo "::warning::Compiler cache unavailable, compiling directly"
+            exit 0
+          fi
+          echo "1fbb35e135660d04a2d5e42b59c7874d39b3deb17de56330b25b713ec59f849b  sc.tar.gz" | sha256sum -c -
+          tar xzf sc.tar.gz "$pkg/sccache"
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sc-data" >> "$GITHUB_ENV"
+          echo "SCCACHE_CACHE_SIZE=256M" >> "$GITHUB_ENV"
+          echo "launcher=$RUNNER_TEMP/$pkg/sccache" >> "$GITHUB_OUTPUT"
+          echo "key=sc-v1-$ImageVersion-gcc-debug-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        if: steps.compiler.outputs.launcher != ''
+        id: objects
+        with:
+          path: ${{ runner.temp }}/sc-data
+          key: ${{ steps.compiler.outputs.key }}
+      - name: Start compiler cache
+        if: steps.compiler.outputs.launcher != ''
+        env:
+          LAUNCHER: ${{ steps.compiler.outputs.launcher }}
+        run: |
+          if "$LAUNCHER" --start-server; then
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=$LAUNCHER" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Cache startup failed, compiling directly"
+          fi
       - name: Toolchain versions
         run: |
           cmake --version
@@ -164,6 +213,14 @@ jobs:
         run: ctest --preset linux-${{ matrix.compiler }}
       - name: Compare hashes with the golden values
         run: python3 tools/check_golden_hash.py out/linux-${{ matrix.compiler }}/tools/simcli
+      - name: Record compiler cache statistics
+        if: env.CMAKE_CXX_COMPILER_LAUNCHER != ''
+        run: '"$CMAKE_CXX_COMPILER_LAUNCHER" --show-stats | sed "s/^/    /" >> "$GITHUB_STEP_SUMMARY"'
+      - uses: actions/cache/save@v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.CMAKE_CXX_COMPILER_LAUNCHER != '' && steps.objects.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/sc-data
+          key: ${{ steps.compiler.outputs.key }}
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v7
@@ -177,6 +234,7 @@ jobs:
   # (zones in core/sim) and must not change the simulation: all tests, including the golden hashes, pass.
   # Linux/GCC without the engine keeps it cheap; the engine zones are compiled locally (docs/dev/profiling.md).
   linux-tracy:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Linux gcc Tracy client
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -198,6 +256,7 @@ jobs:
   # Visual Studio 2022 image (ClangCL platform toolset). The whole project including the engine is built with
   # warnings as errors; the golden hashes pinned on MSVC must come out identical (NFR-DET-1).
   windows-clangcl:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: clang-cl ${{ matrix.preset }}
     runs-on: windows-2022
     timeout-minutes: 45
@@ -208,6 +267,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-flavor: clangcl
       - name: Toolchain versions
         shell: pwsh
         run: |
@@ -247,6 +308,7 @@ jobs:
   # written to the job summary and the full log is uploaded. Only src/ is analysed, using the compile database of
   # the Linux Clang preset (Ninja writes compile_commands.json; the Visual Studio generator cannot).
   clang-tidy:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: clang-tidy (report only)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -285,6 +347,7 @@ jobs:
   # 60 min limit. ctest -I <shard>,,2 takes every second test by number, so the slow neighbouring
   # menu/ui tests are spread over both shards. Together the shards run exactly the tests of one full run.
   windows-asan:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: MSVC AddressSanitizer (shard ${{ matrix.shard }}/2)
     runs-on: windows-2022
     timeout-minutes: 75
