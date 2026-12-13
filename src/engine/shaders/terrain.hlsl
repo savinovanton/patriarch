@@ -23,7 +23,7 @@ cbuffer FrameConstants : register(b0) {
     float4 haze_color;    // rgb = colour of the haze and the horizon
     float4 style_info;    // x = winter palette (0..1), y = colour grading strength, z = vignette, w = painted borders (0/1)
     float4 view_info;     // x, y = target size in pixels, z, w = their reciprocals
-    float4 season_info;   // x = autumn tint (0..1)
+    float4 season_info;   // x = autumn tint (0..1), y = capture depth of field strength (0..1)
     float4 paint_info;    // x = painterly strength (0..1), y, z = wind direction (unit, x east, y south), w = focus distance
     float4 farm_info;     // x = farmland strips strength (0..1)
     float4 water_info;    // x = 1 when the water comes from water_mask (map with a water mask, #801), y = rivers and ice (E5-A10)
@@ -814,15 +814,14 @@ float4 ps_main(VsOut input) : SV_Target {
     const float2 dtex_dy = ddy(texf);
     const float footprint = max(length(dtex_dx), length(dtex_dy));  // texels per pixel
 
-    // Painterly softening (E5-A6): far behind the point the camera looks at (paint_info.w) the picture softens
-    // like a shallow depth of field - nothing in front of 1.15x the focus distance, full at 2.75x - and where a
-    // texel is smaller than a pixel the material is averaged over the pixel's footprint instead of being point
-    // sampled, so small details do not shimmer. Both only widen one rotated-grid set of four taps (the same
-    // number of material loads as the bilinear blend), so no extra pass is needed; behind the focus the relief
-    // shading and the colours are also softened below. (Averaging the normals as well cost +0.3 ms for little.)
+    // Capture depth of field reuses the E5-A6 softening behind the focus: it starts at 1.15x the focus
+    // distance and reaches full strength at 2.75x. Painterly filtering limits material shimmer when the
+    // pixel footprint spans multiple texels. Both widen the same rotated-grid material taps.
     const float paint = paint_info.x;
-    const float coc =
-        paint > 0.0 ? paint * saturate((distance(eye_zoom.xyz, input.world) / paint_info.w - 1.15) / 1.6) : 0.0;
+    float coc = 0.0;
+    [branch] if (season_info.y > 0.0) {
+        coc = season_info.y * saturate((distance(eye_zoom.xyz, input.world) / paint_info.w - 1.15) / 1.6);
+    }
     const float spread = paint * 0.5 * saturate(footprint - 1.0) + 1.25 * coc;  // radius of the taps in pixels
     const float blur = saturate((footprint - 0.75) * 4.0) * saturate(spread * 8.0);
 
@@ -1871,7 +1870,7 @@ void cs_road_traffic(uint3 id : SV_DispatchThreadID) {
 cbuffer PuffConstants : register(b5) {
     float4 puff_planes[6];  // (n, d): inside when dot(n, p) + d >= 0
     float4 puff_info;       // x = building site count, y = pixels of one texel at distance 1, z = smoke, w = mist strength
-    float4 puff_misc;       // x = share of the chimneys that smoke, y = mist site count, z = capacity of the pool
+    float4 puff_misc;       // x = share of chimneys that smoke, y = mist site count, z = pool capacity, w = capture
 };
 
 struct MistSite {
@@ -1896,16 +1895,23 @@ bool puff_in_view(float3 centre, float radius) {
     return true;
 }
 
-bool puff_append(ModelInstance t) {
+void puff_append(ModelInstance t, inout uint capture_count) {
+    const uint capacity = (uint)puff_misc.z;
+    if (puff_misc.w > 0.0) {
+        if (capture_count < capacity) {
+            model_out[capture_count] = t;
+            ++capture_count;
+        }
+        return;
+    }
     uint slot;
     model_args.InterlockedAdd(kArgsInstanceCount, 1u, slot);
-    if (slot >= (uint)puff_misc.z) {
+    if (slot >= capacity) {
         uint ignored;
         model_args.InterlockedAdd(kArgsInstanceCount, 0xFFFFFFFFu, ignored);
-        return false;
+        return;
     }
     model_out[slot] = t;
-    return true;
 }
 
 float2 puff_wind() {
@@ -1916,12 +1922,8 @@ float2 puff_wind() {
     return w;
 }
 
-[numthreads(64, 1, 1)]
-void cs_smoke(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= (uint)puff_info.x) {
-        return;
-    }
-    const BuildingSite s = building_sites[id.x];
+void emit_smoke(uint index, inout uint capture_count) {
+    const BuildingSite s = building_sites[index];
     const uint kind = (uint)(s.kind + 0.5);
     if (kind != 0u && kind != kRaisedIzbaKind) {
         return;  // izbas only
@@ -1954,16 +1956,12 @@ void cs_smoke(uint3 id : SV_DispatchThreadID) {
         t.seed = frac(s.seed + (float)i * 0.31);
         t.p0 = 0.0;
         t.p1 = age;
-        puff_append(t);
+        puff_append(t, capture_count);
     }
 }
 
-[numthreads(64, 1, 1)]
-void cs_mist(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= (uint)puff_misc.y) {
-        return;
-    }
-    const MistSite m = mist_sites[id.x];
+void emit_mist(uint index, inout uint capture_count) {
+    const MistSite m = mist_sites[index];
     const float surface = surface_z(m.xy);
     const float d = max(distance(eye_zoom.xyz, float3(m.xy, surface)), 1.0e-3);
     const float texel_px = puff_info.y / d;
@@ -1981,7 +1979,44 @@ void cs_mist(uint3 id : SV_DispatchThreadID) {
     t.seed = m.seed;
     t.p0 = 1.0;
     t.p1 = atan2(m.dir.y, m.dir.x);
-    puff_append(t);
+    puff_append(t, capture_count);
+}
+
+void emit_puffs(uint index, bool mist, inout uint capture_count) {
+    if (mist) {
+        emit_mist(index, capture_count);
+    } else {
+        emit_smoke(index, capture_count);
+    }
+}
+
+void place_puffs(uint index, bool mist) {
+    const uint site_count = (uint)(mist ? puff_misc.y : puff_info.x);
+    if (puff_misc.w > 0.0) {
+        if (index != 0u) {
+            return;
+        }
+        // A single lane compacts in site order for capture. The mist pass appends after smoke.
+        // The indirect draw reads only the prefix initialized in these passes.
+        uint count = model_args.Load(kArgsInstanceCount);
+        [loop] for (uint site = 0u; site < site_count && count < (uint)puff_misc.z; ++site) {
+            emit_puffs(site, mist, count);
+        }
+        model_args.Store(kArgsInstanceCount, count);
+    } else if (index < site_count) {
+        uint unused = 0u;
+        emit_puffs(index, mist, unused);
+    }
+}
+
+[numthreads(64, 1, 1)]
+void cs_smoke(uint3 id : SV_DispatchThreadID) {
+    place_puffs(id.x, false);
+}
+
+[numthreads(64, 1, 1)]
+void cs_mist(uint3 id : SV_DispatchThreadID) {
+    place_puffs(id.x, true);
 }
 
 struct PuffOut {
