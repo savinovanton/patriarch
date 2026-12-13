@@ -66,9 +66,27 @@ struct HudTexts {
     Rml::String house;
     Rml::String map_title;
     Rml::String hints;
+    Rml::String history_title;
+    Rml::String balance;
+    Rml::String notice;
+    Rml::String notice_note;
+};
+
+struct AlertRow {
+    Rml::String caption;
+    bool danger = false;
+};
+
+struct HistoryRow {
+    Rml::String date;
+    Rml::String reason;
+    Rml::String delta;
+    bool negative = false;
 };
 
 struct ResourceRow {
+    bool ready = true;
+    Rml::String piety_hint;
     Rml::String key;
     Rml::String label;
     Rml::String value;
@@ -125,6 +143,10 @@ struct HudWindow::Impl {
     Rml::String active = "";
     Rml::String mode = "political";
     std::vector<ResourceRow> resources;
+    std::vector<AlertRow> alerts;
+    std::vector<HistoryRow> history;
+    bool history_open = false;
+    bool has_influence = false;
     std::vector<NavRow> nav;  // the nine entries
     NavRow system;            // settings
     std::vector<ModeRow> modes;
@@ -191,12 +213,56 @@ struct HudWindow::Impl {
         handle.DirtyVariable("modes");
     }
 
+    void refresh_overlays() {
+        alerts.clear();
+        for (const HudAlert& alert : snapshot.alerts) {
+            if (alerts.size() == 3) {
+                break;
+            }
+            alerts.push_back(
+                {text(alert.key, {Arg("a", alert.a), Arg("b", alert.b)}), alert.tone == AlertTone::Danger});
+        }
+        handle.DirtyVariable("alerts");
+
+        const auto influence = std::ranges::find(snapshot.resources, "influence", &HudResource::key);
+        has_influence = influence != snapshot.resources.end() && influence->ready;
+        if (!has_influence) {
+            history_open = false;
+            handle.DirtyVariable("history_open");
+        }
+        history.clear();
+        t.history_title.clear();
+        t.balance.clear();
+        t.notice.clear();
+        t.notice_note.clear();
+        if (has_influence && history_open) {
+            t.history_title = text("ui.hud.influence.title");
+            t.balance = text("ui.hud.influence.balance", {Arg("n", influence->value)});
+            for (const InfluenceEntry& entry : snapshot.influence_history) {
+                if (history.size() == 8) {
+                    break;
+                }
+                history.push_back({text("ui.hud.influence.date",
+                                        {Arg("day", entry.day), Arg("month", text(entry.month_key))}),
+                                   text(entry.reason_key),
+                                   format_delta(*loc, entry.delta),
+                                   entry.delta < 0});
+            }
+        } else if (has_influence && snapshot.influence_notice != InfluenceNotice::None) {
+            const bool empty = snapshot.influence_notice == InfluenceNotice::Empty;
+            t.notice = text(empty ? "ui.hud.influence.empty" : "ui.hud.influence.limit");
+            t.notice_note = text(empty ? "ui.hud.influence.empty_note" : "ui.hud.influence.limit_note");
+        }
+        handle.DirtyVariable("history");
+        handle.DirtyVariable("t");
+    }
+
     void refresh() {
         t.logo = text("ui.hud.logo");
         t.house = text("ui.hud.house", {Arg("name", upper_text(snapshot.house))});
         t.map_title = text("ui.hud.map_title");
         t.hints = text("ui.hud.hints");
-        handle.DirtyVariable("t");
+        refresh_overlays();
         refresh_nav();
 
         resources.clear();
@@ -222,6 +288,18 @@ struct HudWindow::Impl {
             row.icon = icon_path(resource_icon(r.key), "gold");
             row.tooltip = text("ui.res.tooltip",
                                {Arg("label", row.label), Arg("value", row.value), Arg("note", row.note)});
+            row.ready = r.ready;
+            if (!r.ready) {
+                row.value = text("ui.hud.unavailable");
+                row.tone = "zero";
+                if (r.note != HudNote::Caption) {
+                    row.note.clear();
+                }
+                row.tooltip.clear();
+                if (r.key == "piety") {
+                    row.piety_hint = text("ui.hud.piety_hint");
+                }
+            }
             resources.push_back(std::move(row));
         }
         handle.DirtyVariable("resources");
@@ -260,6 +338,8 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
         return R::err(core::Error{94, "cannot create the HUD data model"});
     }
     if (auto res = ctor.RegisterStruct<ResourceRow>()) {
+        res.RegisterMember("ready", &ResourceRow::ready);
+        res.RegisterMember("piety_hint", &ResourceRow::piety_hint);
         res.RegisterMember("key", &ResourceRow::key);
         res.RegisterMember("label", &ResourceRow::label);
         res.RegisterMember("value", &ResourceRow::value);
@@ -274,7 +354,23 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
         texts.RegisterMember("house", &HudTexts::house);
         texts.RegisterMember("map_title", &HudTexts::map_title);
         texts.RegisterMember("hints", &HudTexts::hints);
+        texts.RegisterMember("history_title", &HudTexts::history_title);
+        texts.RegisterMember("balance", &HudTexts::balance);
+        texts.RegisterMember("notice", &HudTexts::notice);
+        texts.RegisterMember("notice_note", &HudTexts::notice_note);
     }
+    if (auto alert = ctor.RegisterStruct<AlertRow>()) {
+        alert.RegisterMember("caption", &AlertRow::caption);
+        alert.RegisterMember("danger", &AlertRow::danger);
+    }
+    ctor.RegisterArray<std::vector<AlertRow>>();
+    if (auto entry = ctor.RegisterStruct<HistoryRow>()) {
+        entry.RegisterMember("date", &HistoryRow::date);
+        entry.RegisterMember("reason", &HistoryRow::reason);
+        entry.RegisterMember("delta", &HistoryRow::delta);
+        entry.RegisterMember("negative", &HistoryRow::negative);
+    }
+    ctor.RegisterArray<std::vector<HistoryRow>>();
     if (auto item = ctor.RegisterStruct<NavRow>()) {
         item.RegisterMember("key", &NavRow::key);
         item.RegisterMember("name", &NavRow::name);
@@ -310,6 +406,17 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
     ctor.Bind("t", &m->t);
     ctor.Bind("logo_icon", &m->logo_icon);
     ctor.Bind("resources", &m->resources);
+    ctor.Bind("alerts", &m->alerts);
+    ctor.Bind("history", &m->history);
+    ctor.Bind("history_open", &m->history_open);
+    ctor.BindEventCallback(
+        "toggle_history", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+            if (m->has_influence && !args.empty() && args[0].Get<Rml::String>() == "influence") {
+                m->history_open = !m->history_open;
+                m->handle.DirtyVariable("history_open");
+                m->refresh_overlays();
+            }
+        });
     ctor.Bind("nav", &m->nav);
     ctor.Bind("system", &m->system);
     ctor.Bind("active", &m->active);
@@ -467,6 +574,11 @@ void HudWindow::show(bool visible) {
         if (visible) {
             doc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
         } else {
+            if (impl_->history_open) {
+                impl_->history_open = false;
+                impl_->handle.DirtyVariable("history_open");
+                impl_->refresh_overlays();
+            }
             doc->Hide();
         }
     }
