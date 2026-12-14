@@ -183,6 +183,8 @@ add_library(patriarch_sim STATIC
     events/world_host.cpp
     health.cpp
     court_rules.cpp
+    court_portfolio_rules.cpp
+    include/pat/sim/court/portfolio_rules.hpp
     influence_rules.cpp
     influence_systems.cpp
     relations_causes.cpp
