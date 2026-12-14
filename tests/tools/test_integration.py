@@ -88,6 +88,9 @@ class QueueTests(unittest.TestCase):
             self.assertEqual(queue.status("sha", set()), "wait")
 
     def test_paths(self):
+        self.assertEqual(ci_paths.classify(["README.md", "docs/dev/a.md"]), {"docs"})
+        self.assertNotEqual(ci_paths.classify(["README.md", "src/game/a.cpp"]), {"docs"})
+        self.assertNotEqual(ci_paths.classify(["README.md", "docs/dev/data-reference.md"]), {"docs"})
         self.assertEqual(ci_paths.classify(["assets/a", "src/ui/b", "data/a", "src/core/b"]),
                          {"geometry", "graphics", "content", "simulation"})
         self.assertEqual(ci_paths.classify(["docs/dev/data-reference.md"]), {"schema"})
