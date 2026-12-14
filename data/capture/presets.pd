@@ -72,6 +72,18 @@ capture_preset "frozen_river" {
     lighting = golden
 }
 
+# E36-T09: existing annotated ford on road 23–261 across river 320 in the EQC 1703 map.
+capture_preset "frozen_ford" {
+    title = "Зимник через речной брод"
+    focus_x = 0.160995484
+    focus_y = 0.455444336
+    distance = 0.009765625
+    yaw = 0
+    tilt = -14
+    date = 1703.01.15
+    lighting = golden
+}
+
 capture_preset "baikal" {
     title = "Байкал"
     focus_x = 0.538804
@@ -141,6 +153,167 @@ capture_flythrough "volga_run" {
     title = "Вдоль Волги от Подмосковья"
     poses = [ golden_moscow, golden_volga ]
     seconds = 8
+}
+
+# E36-T16: пролёт через Москву. Центральная точка взята из data/history/1703/seats.geojson.
+capture_preset "city_flyover_approach" {
+    title = "Москва с юго-запада"
+    focus_x = 0.171999
+    focus_y = 0.551859
+    distance = 0.012
+    yaw = 32
+    tilt = -13
+    date = 1703.01.20
+    lighting = golden
+    haze = 0.8
+    capture_dof = 0.5
+}
+
+capture_preset "city_flyover_center" {
+    title = "Над Москвой"
+    focus_x = 0.173152
+    focus_y = 0.550814
+    distance = 0.0076
+    yaw = 46
+    tilt = -9
+    date = 1703.01.20
+    lighting = golden
+    haze = 0.8
+    capture_dof = 0.5
+}
+
+capture_preset "city_flyover_departure" {
+    title = "Москва с северо-востока"
+    focus_x = 0.174305
+    focus_y = 0.549768
+    distance = 0.0105
+    yaw = 64
+    tilt = -12
+    date = 1703.01.20
+    lighting = golden
+    haze = 0.8
+    capture_dof = 0.5
+}
+
+capture_flythrough "city_flyover" {
+    title = "Золотой час над Москвой"
+    poses = [ city_flyover_approach, city_flyover_center, city_flyover_departure ]
+    times = [ 0, 5, 10 ]
+    ground_smooth = 1.5
+}
+
+# Волга от Балахны через устье Оки к изгибу ниже Нижнего Новгорода.
+capture_preset "river_pan_upstream" {
+    title = "Волга у Балахны"
+    focus_x = 0.204485
+    focus_y = 0.535340
+    distance = 0.015
+    yaw = -48
+    tilt = -14
+    date = 1703.07.10
+    lighting = default
+    time = 16
+    haze = 1.15
+    capture_dof = 0.35
+}
+
+capture_preset "river_pan_confluence" {
+    title = "Волга и Ока у Нижнего Новгорода"
+    focus_x = 0.206566
+    focus_y = 0.538668
+    distance = 0.013
+    yaw = -34
+    tilt = -11
+    date = 1703.07.10
+    lighting = default
+    time = 16
+    haze = 1.15
+    capture_dof = 0.35
+}
+
+capture_preset "river_pan_downstream" {
+    title = "Волга ниже Нижнего Новгорода"
+    focus_x = 0.208467
+    focus_y = 0.541822
+    distance = 0.017
+    yaw = -20
+    tilt = -14
+    date = 1703.07.10
+    lighting = default
+    time = 16
+    haze = 1.15
+    capture_dof = 0.35
+}
+
+capture_flythrough "river_pan" {
+    title = "Вдоль Волги через устье Оки"
+    poses = [ river_pan_upstream, river_pan_confluence, river_pan_downstream ]
+    times = [ 0, 6, 12 ]
+    ground_smooth = 2
+}
+
+# Один ракурс и один солнечный час на протяжении четырёх сезонов. У всех ключей задана юлианская дата.
+capture_preset "seasons_cycle_winter" {
+    title = "Волга зимой"
+    focus_x = 0.206566
+    focus_y = 0.538668
+    distance = 0.021
+    yaw = -35
+    tilt = -12
+    date = 1703.01.20
+    lighting = default
+    time = 13
+    haze = 0.85
+    capture_dof = 0
+}
+
+capture_preset "seasons_cycle_spring" {
+    title = "Волга весной"
+    focus_x = 0.206566
+    focus_y = 0.538668
+    distance = 0.021
+    yaw = -35
+    tilt = -12
+    date = 1703.04.25
+    lighting = default
+    time = 13
+    haze = 0.85
+    capture_dof = 0
+}
+
+capture_preset "seasons_cycle_summer" {
+    title = "Волга летом"
+    focus_x = 0.206566
+    focus_y = 0.538668
+    distance = 0.021
+    yaw = -35
+    tilt = -12
+    date = 1703.07.10
+    lighting = default
+    time = 13
+    haze = 0.85
+    capture_dof = 0
+}
+
+capture_preset "seasons_cycle_autumn" {
+    title = "Волга осенью"
+    focus_x = 0.206566
+    focus_y = 0.538668
+    distance = 0.021
+    yaw = -35
+    tilt = -12
+    date = 1703.10.15
+    lighting = default
+    time = 13
+    haze = 0.85
+    capture_dof = 0
+}
+
+capture_flythrough "seasons_cycle" {
+    title = "Четыре сезона над Волгой"
+    poses = [ seasons_cycle_winter, seasons_cycle_spring, seasons_cycle_summer, seasons_cycle_autumn ]
+    times = [ 0, 5, 10, 15 ]
+    blend_dates = yes
 }
 
 # Тизер A (#921): один непрерывный пролёт teaser_a без склеек. Позы идут по годовому кругу: зима над Невой и
