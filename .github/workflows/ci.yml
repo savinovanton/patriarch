@@ -23,6 +23,8 @@ env:
   # job count, so ctest ran them one at a time. Hosted runners have 4 vCPUs; scratch files in tests/ are
   # named per test case, so the cases can run side by side.
   CTEST_PARALLEL_LEVEL: 4
+  # Keep source locations for backtraces while reducing the debug data passed to the linker.
+  GCC_DEBUG_CMAKE_OPTION: -DCMAKE_CXX_FLAGS_DEBUG=-g1
 
 # timeout-minutes: about 1.5-2x the slowest successful run (docs/dev/ci-audit.md), so a hung test frees the
 # runner instead of holding it for the default 6 hours.
@@ -200,7 +202,7 @@ jobs:
           echo "SCCACHE_DIR=$RUNNER_TEMP/sc-data" >> "$GITHUB_ENV"
           echo "SCCACHE_CACHE_SIZE=256M" >> "$GITHUB_ENV"
           echo "launcher=$RUNNER_TEMP/$pkg/sccache" >> "$GITHUB_OUTPUT"
-          echo "key=sc-v1-$ImageVersion-gcc-debug-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+          echo "key=sc-v2-$ImageVersion-gcc-debug-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         if: steps.compiler.outputs.launcher != ''
         id: objects
@@ -227,7 +229,9 @@ jobs:
         if: needs.assets.outputs.docs != 'true'
         uses: ./.github/actions/cmake-configure
         with:
-          args: --preset linux-${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          args: >-
+            --preset linux-${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+            ${{ matrix.compiler == 'gcc' && matrix.build_type == 'Debug' && env.GCC_DEBUG_CMAKE_OPTION || '' }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
         # -k 0: report every compile error of a run, not just the first batch.
@@ -272,7 +276,9 @@ jobs:
       - name: Configure
         uses: ./.github/actions/cmake-configure
         with:
-          args: --preset linux-gcc -B out/linux-tracy -DCMAKE_BUILD_TYPE=Debug -DPATRIARCH_ENABLE_TRACY=ON -DVCPKG_MANIFEST_FEATURES=tracy
+          args: >-
+            --preset linux-gcc -B out/linux-tracy -DCMAKE_BUILD_TYPE=Debug
+            ${{ env.GCC_DEBUG_CMAKE_OPTION }} -DPATRIARCH_ENABLE_TRACY=ON -DVCPKG_MANIFEST_FEATURES=tracy
       - name: Build
         run: cmake --build out/linux-tracy -- -k 0
       - name: Test
