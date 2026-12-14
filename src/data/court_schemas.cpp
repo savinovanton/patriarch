@@ -262,11 +262,106 @@ const std::vector<CourtBalanceField>& court_balance_fields() {
     return kBalanceFields;
 }
 
+void add_portfolio_schemas(SchemaSet& set) {
+    ObjectSchema course("portfolio_course");
+    course.required("rollback_to", Type::identifier())
+        .describe("Следующий курс отката, не более трёх шагов до умолчания.")
+        .optional("target", Type::enumeration({"none", "dynasty", "province", "character"}))
+        .describe("Вид цели курса; пропуск — нет цели.")
+        .optional("mods", Type::map(Type::integer()))
+        .describe("Целочисленные эффекты курса; допустимые ключи зависят от области.")
+        .optional("favor_per_month_x100", Type::integer(-10000, 10000))
+        .describe("Изменение милости за месяц, сотые доли.")
+        .optional("noise_x100", Type::integer(0, 1000000))
+        .describe("Шум, сотые доли очка давления.")
+        .optional("target_opinion", Type::integer(-100, 100))
+        .describe("Месячное изменение мнения целевого рода.");
+    ObjectSchema cost("portfolio_cost");
+    cost.optional("money_kop", Type::integer(0, 100000000))
+        .describe("Денежная часть цены, копейки.")
+        .optional("influence_x100", Type::integer(0, 10000))
+        .describe("Цена влиянием, сотые доли очка (#578).")
+        .optional("favor_x100", Type::integer(0, 10000))
+        .describe("Цена милостью, сотые доли очка.")
+        .optional("fee_permille", Type::integer(0, 1000))
+        .describe("Комиссия от суммы ссуды, промилле.");
+    ObjectSchema order("portfolio_order");
+    order.optional("target", Type::enumeration({"none", "dynasty", "province", "character"}))
+        .describe("Вид цели приказа; пропуск — нет цели.")
+        .required("cost", Type::block(cost))
+        .describe("Вектор цены: деньги, влияние, милость и комиссия ссуды.")
+        .required("cooldown_days", Type::integer(1, 36500))
+        .describe("Базовая перезарядка в днях.")
+        .optional("noise_x100", Type::integer(0, 1000000))
+        .describe("Шум приказа, сотые доли очка.")
+        .optional("ai_only", Type::boolean())
+        .describe("Приказ доступен только ИИ.")
+        .optional("min_unrest", Type::integer(0, 100))
+        .describe("Минимальная смута целевой провинции.")
+        .required("effect", Type::map(Type::integer()))
+        .describe("Немедленные эффекты; ключи ограничены областью.");
+    ObjectSchema portfolio("portfolio");
+    portfolio.intern_last();
+    portfolio.describe_kind("Портфель должности (court-model §20.10), правила без состояния.");
+    portfolio.required("office", Type::reference("office"))
+        .describe("Тип должности, один портфель на тип.")
+        .required("domain", Type::enumeration({"treasury", "education", "province"}))
+        .describe("Область: казна, воспитание или губерния.")
+        .required("skill", Type::reference("skill"))
+        .describe("Навык исполнения держателя.")
+        .required("weight", Type::integer(0, 10000))
+        .describe("Вес должности в давлении.")
+        .required("inertia_months", Type::integer(0, 36))
+        .describe("Длительность инерции в месяцах.")
+        .optional("from_date", Type::date())
+        .describe("Первый день доступности; не раньше открытия должности.")
+        .required("default_course", Type::identifier())
+        .describe("Название курса по умолчанию.")
+        .repeatable_labeled("course", Type::block(course))
+        .describe("От двух до восьми именованных курсов.")
+        .repeatable_labeled("order", Type::block(order))
+        .describe("От нуля до четырёх именованных приказов.");
+    set.add(std::move(portfolio));
+    ObjectSchema balance("portfolio_balance");
+    balance.intern_last();
+    balance.describe_kind("Баланс портфелей (court-model §20.10); ровно один объект.");
+    balance.required("course_change_cooldown_days", Type::integer(0, 36500))
+        .describe("Баланс портфелей: course_change_cooldown_days.");
+    balance.required("full_at", Type::integer(1, 1000)).describe("Баланс портфелей: full_at.");
+    balance.required("refuse_below", Type::integer(0, 1000)).describe("Баланс портфелей: refuse_below.");
+    balance.required("skill_power_per_level", Type::integer(0, 100))
+        .describe("Баланс портфелей: skill_power_per_level.");
+    balance.required("skill_cost_per_level", Type::integer(0, 100))
+        .describe("Баланс портфелей: skill_cost_per_level.");
+    balance.required("skill_cd_per_level", Type::integer(0, 100))
+        .describe("Баланс портфелей: skill_cd_per_level.");
+    balance.required("inertia_power_permille", Type::integer(0, 1000))
+        .describe("Баланс портфелей: inertia_power_permille.");
+    balance.required("heat_days", Type::integer(1, 36500)).describe("Баланс портфелей: heat_days.");
+    balance.required("pressure_free", Type::integer(0, 10000)).describe("Баланс портфелей: pressure_free.");
+    balance.required("suspicion_per_pt_permille", Type::integer(0, 1000))
+        .describe("Баланс портфелей: suspicion_per_pt_permille.");
+    balance.required("suspicion_month_cap", Type::integer(0, 100))
+        .describe("Баланс портфелей: suspicion_month_cap.");
+    balance.required("envy_free", Type::integer(0, 10000)).describe("Баланс портфелей: envy_free.");
+    balance.required("envy_max_rivals", Type::integer(0, 1000))
+        .describe("Баланс портфелей: envy_max_rivals.");
+    balance.required("envy_cap", Type::integer(0, 100)).describe("Баланс портфелей: envy_cap.");
+    balance.required("convexity_permille", Type::integer(0, 10000))
+        .describe("Баланс портфелей: convexity_permille.");
+    balance.required("hostile_opinion", Type::integer(-100, 100))
+        .describe("Баланс портфелей: hostile_opinion.");
+    balance.required("bands", Type::list(Type::integer(0, 10000)))
+        .describe("Три возрастающих порога давления.");
+    set.add(std::move(balance));
+}
+
 void add_court_schemas(SchemaSet& set) {
     set.add(office_schema());
     set.add(servant_role_schema());
     set.add(court_party_schema());
     set.add(court_balance_schema());
+    add_portfolio_schemas(set);
 }
 
 }  // namespace pat::data

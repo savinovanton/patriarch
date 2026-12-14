@@ -37,6 +37,8 @@ add_library(patriarch_content STATIC
     include/pat/content/traits_content.hpp
     capture_content.cpp
     court_content.cpp
+    portfolio_content.cpp
+    include/pat/content/portfolio_content.hpp
     crisis_content.cpp
     credits_content.cpp
     history_content.cpp
