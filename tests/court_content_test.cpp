@@ -1,5 +1,6 @@
 // Court rules, data files, schema and localisation (E10-T04).
 #include "pat/content/court_content.hpp"
+#include "pat/content/portfolio_content.hpp"
 #include "pat/data/content_loader.hpp"
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/court_schemas.hpp"
@@ -250,8 +251,12 @@ TEST_CASE("court content: missing and repeated objects are rejected") {
     }
     SUBCASE("a second balance object") {
         std::string text = shipped_text(kBalance);
-        std::string second = text.substr(text.find("court_balance \"main\""));
-        replace_once(second, "\"main\"", "\"extra\"");
+        const auto start = text.find("court_balance \"main\"");
+        REQUIRE(start != std::string::npos);
+        const auto end = text.find("\nportfolio_balance ", start);
+        REQUIRE(end != std::string::npos);
+        std::string second = text.substr(start, end - start);
+        replace_once(second, "court_balance \"main\"", "court_balance \"extra\"");
         const auto result = load_with(kBalance, text + "\n" + second);
         REQUIRE_FALSE(result.has_value());
         INFO(content::format_errors(result.error()));
@@ -389,4 +394,224 @@ TEST_CASE("court localisation: every key the rules and the code name exists in t
     }
     CHECK(sim::court_chronicle_key(3005).empty());
     CHECK(sim::court_chronicle_key(4105).empty());
+}
+
+TEST_CASE("portfolio content: shipped rules equal standalone defaults and keep stable M1 slots") {
+    auto source = shipped_source();
+    const data::ContentSource* roots[] = {&source};
+    const auto loaded = data::load_content(roots, data::content_schemas());
+    REQUIRE(loaded.errors.empty());
+    const auto built = content::build_portfolio_rules(loaded.registry);
+    if (!built) {
+        INFO(content::format_errors(built.error()));
+    }
+    REQUIRE(built);
+    CHECK(built.value() == sim::PortfolioRules::defaults());
+    REQUIRE(sim::validate(built.value()));
+    const auto& rules = built.value();
+    REQUIRE(rules.portfolios.size() == 3);
+    CHECK(rules.find(3)->skill == static_cast<std::uint8_t>(sim::Skill::Learning));
+    CHECK(rules.find(6)->from_date == sim::Date::from_ymd(1708, 12, 18));
+    CHECK(rules.find(11)->skill == static_cast<std::uint8_t>(sim::Skill::Stewardship));
+    CHECK(rules.find(9) == nullptr);
+    CHECK(rules.find(3)->orders[2].ai_only);
+    CHECK(rules.find(11)->orders[1].cost.favor_x100 == 200);
+    CHECK(rules.find(11)->orders[1].cost.fee_permille == 20);
+    CHECK(rules.find(6)->orders[0].min_unrest == 40);
+}
+
+TEST_CASE("portfolio content: bad data reports the source key, including nested effects and rollback") {
+    constexpr std::string_view path = "court/portfolios.pd";
+    auto text = shipped_text(path);
+    auto source = shipped_source();
+    std::string anchor, key;
+    auto code = data::ErrorCode::ContentRule;
+    SUBCASE("unknown office") {
+        replace_once(text, "office = office:treasurer", "office = office:missing");
+        anchor = "portfolio \"treasurer\"";
+        key = "office:missing";
+        code = data::ErrorCode::UnresolvedReference;
+    }
+    SUBCASE("wrong effect domain") {
+        replace_once(text,
+                     "mods = { crown_tax_shift = -1 quota_permille = 850",
+                     "mods = { education = 8 quota_permille = 850");
+        anchor = "course \"lenient\"";
+        key = "mods";
+    }
+    SUBCASE("unknown effect") {
+        replace_once(text,
+                     "mods = { crown_tax_shift = -1 quota_permille = 850",
+                     "mods = { unknown_effect = -1 quota_permille = 850");
+        anchor = "course \"lenient\"";
+        key = "unknown_effect";
+    }
+    SUBCASE("effect corridor") {
+        replace_once(text, "feeding_permille = 80", "feeding_permille = 1001");
+        anchor = "course \"feeding\"";
+        key = "feeding_permille";
+    }
+    SUBCASE("rollback cycle") {
+        replace_once(text,
+                     "course \"lenient\" { rollback_to = standard",
+                     "course \"lenient\" { rollback_to = lenient");
+        anchor = "course \"lenient\"";
+        key = "rollback_to";
+    }
+    SUBCASE("missing default") {
+        const auto start = text.find("portfolio \"treasurer\"");
+        text.insert(text.find("default_course = standard", start) + std::string("default_course = ").size(),
+                    "missing_");
+        anchor = "portfolio \"treasurer\"";
+        key = "default_course";
+    }
+    SUBCASE("course target mismatch") {
+        replace_once(text,
+                     "course \"patronage\" { rollback_to = standard target = dynasty",
+                     "course \"patronage\" { rollback_to = standard target = province");
+        anchor = "course \"patronage\"";
+        key = "target";
+    }
+    SUBCASE("order target mismatch") {
+        replace_once(text, "order \"audit\" { target = province", "order \"audit\" { target = dynasty");
+        anchor = "order \"audit\"";
+        key = "target";
+    }
+    SUBCASE("date outside office window") {
+        replace_once(text, "from_date = 1708.12.18", "from_date = 1703.01.01");
+        anchor = "portfolio \"governor\"";
+        key = "from_date";
+    }
+    SUBCASE("too many orders") {
+        const auto at = text.find("    order \"defer_quota\"");
+        text.insert(at,
+                    "    order \"extra1\" { target = dynasty cost = {} cooldown_days = 1 effect = { "
+                    "defer_quota_days = 1 } }\n    order \"extra2\" { target = dynasty cost = {} "
+                    "cooldown_days = 1 effect = { defer_quota_days = 1 } }\n");
+        anchor = "portfolio \"treasurer\"";
+        key = "order";
+    }
+    REQUIRE_FALSE(anchor.empty());
+    source.add(std::string(path), text);
+    const data::ContentSource* roots[] = {&source};
+    const auto loaded = data::load_content(roots, data::content_schemas());
+    auto errors = loaded.errors;
+    if (errors.empty()) {
+        const auto built = content::build_portfolio_rules(loaded.registry);
+        REQUIRE_FALSE(built);
+        errors = built.error();
+    }
+    REQUIRE_FALSE(errors.empty());
+    const auto expected = position_after(text, anchor, key);
+    CHECK(errors.front().file == path);
+    CHECK(errors.front().diagnostic.code == code);
+    CHECK(errors.front().diagnostic.pos == expected);
+}
+
+TEST_CASE("portfolio content: balance, price triple and compatibility hash are independent of runtime") {
+    auto source = shipped_source();
+    const data::ContentSource* roots[] = {&source};
+    const auto baseline = data::load_content(roots, data::content_schemas());
+    REQUIRE(baseline.errors.empty());
+    auto text = shipped_text("court/portfolios.pd");
+    replace_once(text,
+                 "money_kop = 50000 influence_x100 = 200 favor_x100 = 0",
+                 "money_kop = 50001 influence_x100 = 125 favor_x100 = 150");
+    source.add("court/portfolios.pd", text);
+    auto balance = shipped_text(kBalance);
+    replace_once(balance, "course_change_cooldown_days = 90", "course_change_cooldown_days = 91");
+    source.add(std::string(kBalance), balance);
+    const auto edited = data::load_content(roots, data::content_schemas());
+    REQUIRE(edited.errors.empty());
+    CHECK(edited.registry.content_hash() == baseline.registry.content_hash());
+    CHECK(edited.registry.content_hash_excluding(data::kCourtKinds) ==
+          baseline.registry.content_hash_excluding(data::kCourtKinds));
+    const auto built = content::build_portfolio_rules(edited.registry);
+    REQUIRE(built);
+    CHECK(built.value().course_change_cooldown_days == 91);
+    const auto& cost = built.value().find(6)->orders[0].cost;
+    CHECK(cost.money_kop == 50001);
+    CHECK(cost.influence_x100 == 125);
+    CHECK(cost.favor_x100 == 150);
+    replace_once(balance, "bands = [20 40 60]", "bands = [40 20 60]");
+    source.add(std::string(kBalance), balance);
+    const auto invalid = data::load_content(roots, data::content_schemas());
+    REQUIRE(invalid.errors.empty());
+    const auto bad = content::build_portfolio_rules(invalid.registry);
+    REQUIRE_FALSE(bad);
+    CHECK(bad.error().front().file == kBalance);
+    CHECK(bad.error().front().diagnostic.pos == position_after(balance, "portfolio_balance", "bands"));
+}
+
+TEST_CASE("portfolio content: all course tradeoffs, orders, denials and breakdowns have Russian text") {
+    const data::DirectorySource source(PATRIARCH_DATA_DIR);
+    const auto loaded = loc::load_localization(source);
+    REQUIRE(loaded.errors.empty());
+    const auto& strings = loaded.localizer;
+    for (const auto& p : sim::PortfolioRules::defaults().portfolios) {
+        const auto prefix = "portfolio." + p.id;
+        CHECK(strings.contains("ru", prefix + ".name"));
+        for (const auto& c : p.courses)
+            for (const auto suffix : {"name", "desc", "good", "bad"})
+                CHECK(strings.contains("ru", prefix + ".course." + c.id + "." + suffix));
+        for (const auto& o : p.orders)
+            for (const auto suffix : {"name", "desc"})
+                CHECK(strings.contains("ru", prefix + ".order." + o.id + "." + suffix));
+    }
+    for (const auto name : {"no_portfolio",
+                            "portfolio_closed",
+                            "not_portfolio_owner",
+                            "course_unknown",
+                            "course_same",
+                            "course_cooldown",
+                            "target_required",
+                            "target_invalid",
+                            "order_unknown",
+                            "order_cooldown",
+                            "order_condition_unmet",
+                            "favor_too_low",
+                            "holder_refuses",
+                            "system_not_ready",
+                            "portfolio_window_closed"})
+        CHECK(strings.contains("ru", std::string("court.denial.") + name));
+    for (const auto code :
+         {14700, 14701, 14702, 14703, 14704, 14705, 14750, 14751, 14752, 14753, 14754, 14755, 14760,
+          14761, 14762, 14800, 14801, 14802, 14803, 14804, 14805, 14806, 14810, 14811, 14812, 14813})
+        CHECK(strings.contains("ru", "court.term.t" + std::to_string(code)));
+}
+
+TEST_CASE("portfolio content: standalone rules reject unsafe shapes and rollback longer than three") {
+    auto rules = sim::PortfolioRules::defaults();
+    SUBCASE("count bounds") {
+        rules.portfolios[0].courses.resize(1);
+        CHECK_FALSE(sim::validate(rules));
+        rules = sim::PortfolioRules::defaults();
+        rules.portfolios[0].orders.resize(5);
+        CHECK_FALSE(sim::validate(rules));
+    }
+    SUBCASE("duplicate office") {
+        rules.portfolios[1].office = rules.portfolios[0].office;
+        CHECK_FALSE(sim::validate(rules));
+    }
+    SUBCASE("duplicate order") {
+        rules.portfolios[0].orders[1].id = rules.portfolios[0].orders[0].id;
+        CHECK_FALSE(sim::validate(rules));
+    }
+    SUBCASE("three rollback steps accepted, four rejected") {
+        auto& courses = rules.portfolios[0].courses;
+        courses[1].rollback_to = 0;
+        courses[2].rollback_to = 1;
+        courses[3].rollback_to = 2;
+        REQUIRE(sim::validate(rules));
+        courses[4].rollback_to = 3;
+        CHECK_FALSE(sim::validate(rules));
+    }
+    SUBCASE("balance thresholds") {
+        rules.refuse_below = rules.full_at;
+        CHECK_FALSE(sim::validate(rules));
+    }
+    SUBCASE("negative price") {
+        rules.portfolios[0].orders[0].cost.influence_x100 = -1;
+        CHECK_FALSE(sim::validate(rules));
+    }
 }
