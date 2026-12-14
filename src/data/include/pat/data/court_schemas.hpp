@@ -20,6 +20,8 @@ inline constexpr std::string_view kOfficeKind = "office";
 inline constexpr std::string_view kServantRoleKind = "servant_role";
 inline constexpr std::string_view kCourtPartyKind = "court_party";
 inline constexpr std::string_view kCourtBalanceKind = "court_balance";
+inline constexpr std::string_view kPortfolioKind = "portfolio";
+inline constexpr std::string_view kPortfolioBalanceKind = "portfolio_balance";
 
 /// The kinds of the court. They stay out of the simulation compatibility hash of M1 until the court
 /// systems are installed in the scenario (E10-T20, court-model.md section 13.2).
