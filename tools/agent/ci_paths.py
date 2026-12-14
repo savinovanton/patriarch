@@ -32,5 +32,6 @@ if __name__ == "__main__":
     groups = classify(paths)
     print("Categories:", ", ".join(sorted(groups)))
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        print("docs=" + str(groups == {"docs"}).lower(), file=out)
         print("lint=" + str(bool(groups - {"geometry", "graphics", "docs"})).lower(), file=out)
         print("geometry=" + str(bool(groups & {"geometry", "graphics", "full"})).lower(), file=out)
