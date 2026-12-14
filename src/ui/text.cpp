@@ -15,11 +15,11 @@ std::string format_thousands(const loc::Localizer& loc, std::int64_t n) {
 }
 
 std::string format_delta(const loc::Localizer& loc, std::int64_t n) {
-    if (n < 0) {
-        // U+2212 MINUS SIGN, as in the mockup (a hyphen is too short next to digits).
-        return std::string("\xE2\x88\x92") + format_number(loc, -n);
+    // Let the localizer group the signed value: negating INT64_MIN would overflow.
+    std::string text = format_number(loc, n);
+    if (n < 0 && text.starts_with('-')) {
+        text.replace(0, 1, "\xE2\x88\x92");  // U+2212
     }
-    const std::string text = format_number(loc, n);
     return n > 0 ? "+" + text : text;
 }
 
