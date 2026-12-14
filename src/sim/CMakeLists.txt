@@ -90,6 +90,7 @@ add_library(patriarch_sim STATIC
     include/pat/sim/game/tables.hpp
     include/pat/sim/influence.hpp
     include/pat/sim/influence_rules.hpp
+    include/pat/sim/influence_systems.hpp
     include/pat/sim/relations_causes.hpp
     include/pat/sim/relations_rules.hpp
     include/pat/sim/relations_systems.hpp
@@ -183,6 +184,7 @@ add_library(patriarch_sim STATIC
     health.cpp
     court_rules.cpp
     influence_rules.cpp
+    influence_systems.cpp
     relations_causes.cpp
     relations_rules.cpp
     relations_trait_slots.hpp
