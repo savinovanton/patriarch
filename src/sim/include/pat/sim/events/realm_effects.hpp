@@ -38,6 +38,7 @@ inline constexpr std::uint16_t kEffPay = 2106;
 inline constexpr std::uint16_t kEffReceive = 2107;
 inline constexpr std::uint16_t kEffStartConstruction = 2108;
 inline constexpr std::uint16_t kEffConscript = 2109;
+inline constexpr std::uint16_t kEffAdjustInfluence = 2352;
 
 /// Registers the entries of E11-T10 in `catalog` (after Catalog::engine()).
 void register_realm_effects(Catalog& catalog);
