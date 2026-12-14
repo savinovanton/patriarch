@@ -30,6 +30,9 @@ struct ServantNames;
 namespace economy {
 struct EconomyRules;
 }
+namespace diplomacy {
+struct DiplomacyRules;
+}
 namespace events {
 class EventSet;
 struct EventSettings;
@@ -119,6 +122,7 @@ enum class CommandType : std::uint16_t {
     GiftToEmperor = 136,               // E10-T14
     AdjustFavor = 137,                 // E10-T14
     SetServantMarket = 142,            // E10-T12
+    AdjustRelation = 209,              // E15-T05
 };
 
 static_assert(static_cast<std::uint16_t>(CommandType::AssignOffice) == 128);
@@ -826,6 +830,18 @@ struct EventSetReloaded {
     [[nodiscard]] bool operator==(const EventSetReloaded&) const = default;
 };
 
+/// Internal adjustment to the directed diplomacy relation a -> b. A zero reason omits the modifier.
+struct AdjustRelation {
+    DynastyId a;
+    DynastyId b;
+    std::uint16_t reason = 0;
+    std::int16_t value = 0;
+    std::uint8_t months = 0;
+    std::int16_t trust_delta = 0;
+    std::int8_t favor_delta = 0;  ///< A positive number adds to the favours a owes b.
+    [[nodiscard]] bool operator==(const AdjustRelation&) const = default;
+};
+
 }  // namespace cmd
 
 using CommandPayload = std::variant<cmd::SetProvinceOwner,
@@ -904,7 +920,8 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::FireEvent,
                                     cmd::SetEventFlag,
                                     cmd::SetEventVariable,
-                                    cmd::EventSetReloaded>;
+                                    cmd::EventSetReloaded,
+                                    cmd::AdjustRelation>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};
@@ -966,6 +983,8 @@ struct CommandContent {
     bool developer_mode = false;
     /// Enables command hooks for house relations. Null keeps the legacy command behavior.
     const RelationsRules* relations = nullptr;
+    /// Null uses the default diplomacy balance.
+    const diplomacy::DiplomacyRules* diplomacy = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>
