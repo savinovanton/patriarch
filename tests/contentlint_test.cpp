@@ -883,3 +883,28 @@ name_form "ru.province.test" { gen = "Теста" dat = "Тесту" acc = "Те
         CHECK(complete.exit_code() == 0);
     }
 }
+
+TEST_CASE("contentlint: portfolio missing text and invalid effects use existing diagnostics") {
+    namespace fx = pat::court_fixture;
+    auto source = fx::shipped_source();
+    auto text = fx::shipped_text("court/portfolios.pd");
+    fx::replace_once(text, "feeding_permille = 80", "feeding_permille = 1001");
+    source.add("court/portfolios.pd", text);
+    // Deliberately omit portfolio strings: the structural key check must catch even
+    // keys which never appear in a source-code scan.
+    source.add("loc/ru/test.pd", "format_version = 1\n unrelated = \"Есть\"\n");
+    Options options;
+    options.check_unused = false;
+    const auto report = lint_memory(source, options);
+    const auto finding = std::ranges::find_if(report.findings, [](const Finding& f) {
+        return f.code == "PD115" && f.message.find("feeding_permille") != std::string::npos;
+    });
+    REQUIRE(finding != report.findings.end());
+    const auto pos = fx::position_after(text, "course \"feeding\"", "feeding_permille");
+    CHECK(finding->line == pos.line);
+    CHECK(finding->column == pos.column);
+    CHECK(std::ranges::any_of(report.findings, [](const Finding& f) {
+        return f.code == "CL005" &&
+               f.message.find("portfolio.governor.course.feeding.bad") != std::string::npos;
+    }));
+}

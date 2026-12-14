@@ -84,7 +84,8 @@ public:
     /// the kinds, ids and typed values of the effective objects, not on file names, source positions,
     /// comments, formatting or on which root provided an object. Meant for save files (a save made
     /// with other content is detected by comparing it). Computed also when loading reported errors,
-    /// but only meaningful for an error-free load.
+    /// but only meaningful for an error-free load. Portfolio definitions and portfolio_balance stay
+    /// outside this hash (court-model section 20.10, D15; CourtRules::hash integration is E10-T32).
     [[nodiscard]] std::uint64_t content_hash() const noexcept { return content_hash_; }
     /// Same canonical hash with one non-simulation kind omitted.
     [[nodiscard]] std::uint64_t content_hash_excluding(std::string_view kind) const;

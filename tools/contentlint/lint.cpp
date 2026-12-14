@@ -15,6 +15,7 @@
 #include "pat/content/m1_economy_content.hpp"
 #include "pat/content/marriage_content.hpp"
 #include "pat/content/names_content.hpp"
+#include "pat/content/portfolio_content.hpp"
 #include "pat/content/relations_content.hpp"
 #include "pat/content/religion_content.hpp"
 #include "pat/content/scenario_content.hpp"
@@ -22,6 +23,7 @@
 #include "pat/data/army_schemas.hpp"
 #include "pat/data/content_loader.hpp"
 #include "pat/data/content_schemas.hpp"
+#include "pat/data/court_schemas.hpp"
 #include "pat/data/diplomacy_schemas.hpp"
 #include "pat/data/influence_schemas.hpp"
 #include "pat/data/relations_schemas.hpp"
@@ -296,6 +298,13 @@ Report lint(std::span<const data::ContentSource* const> roots,
                 for (const data::LoadError& error : marriage.error())
                     findings.push_back(from_load_error(error));
             }
+            if (const auto* portfolios = loaded.registry.table(data::kPortfolioKind);
+                portfolios && !portfolios->empty()) {
+                const auto rules = content::build_portfolio_rules(loaded.registry);
+                if (!rules)
+                    for (const auto& error : rules.error())
+                        findings.push_back(from_load_error(error));
+            }
             const content::CourtRulesResult court = content::build_court_rules(loaded.registry);
             if (!court) {
                 for (const data::LoadError& error : court.error())
@@ -418,6 +427,38 @@ Report lint(std::span<const data::ContentSource* const> roots,
     for (const loc::LocError& error : localized.errors)
         findings.push_back(from_loc_error(error));
     const loc::Localizer& localizer = localized.localizer;
+    // Portfolio text keys are structural, so they cannot rely on the heuristic source scan.
+    std::set<std::string> portfolio_used_keys;
+    if (const auto* portfolios = loaded.registry.table(data::kPortfolioKind)) {
+        for (const auto& object : portfolios->objects()) {
+            const auto require_key = [&](std::string key, data::SourcePos pos) {
+                portfolio_used_keys.insert(key);
+                if (!localizer.contains(options.default_language, key))
+                    findings.push_back(
+                        make_finding(Severity::Error,
+                                     object.file,
+                                     pos,
+                                     "CL005",
+                                     std::format("portfolio localisation key '{}' is missing in '{}'",
+                                                 key,
+                                                 options.default_language)));
+            };
+            const auto prefix = "portfolio." + object.object.id;
+            require_key(prefix + ".name", object.object.pos);
+            for (const auto& field : object.object.body.fields) {
+                if (field.name != "course" && field.name != "order")
+                    continue;
+                const auto key = prefix + "." + field.name + "." + field.label;
+                require_key(key + ".name", field.pos);
+                require_key(key + ".desc", field.pos);
+                if (field.name == "course") {
+                    require_key(key + ".good", field.pos);
+                    require_key(key + ".bad", field.pos);
+                }
+            }
+        }
+    }
+
     std::set<std::string> event_used_keys;
     if (loaded.ok()) {
         std::vector<data::LoadError> event_errors;
@@ -531,6 +572,7 @@ Report lint(std::span<const data::ContentSource* const> roots,
 
         std::set<std::string> used(scan.keys.begin(), scan.keys.end());
         used.insert(event_used_keys.begin(), event_used_keys.end());
+        used.insert(portfolio_used_keys.begin(), portfolio_used_keys.end());
         for (const UsedKey& entry : options.used_keys)
             used.insert(entry.key);
         const std::vector<std::string_view> used_views(used.begin(), used.end());
