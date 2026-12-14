@@ -69,18 +69,27 @@ bool in_disgrace(const World& world, CharacterId character) noexcept {
     return disgrace != nullptr && disgrace->until > world.today();
 }
 
-OfficeIncome offices_of(const World& world, const InfluenceRules& rules, DynastyId dynasty) noexcept {
-    OfficeIncome offices;
+template <typename FindOfficeIncome>
+void collect_offices(const World& world, const InfluenceRules& rules, FindOfficeIncome find) noexcept {
     for (const auto& office : world.court().offices) {
-        if (!world.is_alive(office.holder) || world.characters().dynasty[office.holder.index()] != dynasty)
+        if (!world.is_alive(office.holder))
             continue;
-        ++offices.holding_count;
+        auto* offices = find(world.characters().dynasty[office.holder.index()]);
+        if (offices == nullptr)
+            continue;
+        ++offices->holding_count;
         if (!in_disgrace(world, office.holder)) {
             // Keep room in the breakdown for the other income terms even with modded office types.
             const auto bucket = std::min<std::size_t>(office.type, kBuiltInOfficeCount + 1) - 1;
-            offices.income_x100[bucket] += rules.office_x100[office.type];
+            offices->income_x100[bucket] += rules.office_x100[office.type];
         }
     }
+}
+
+OfficeIncome offices_of(const World& world, const InfluenceRules& rules, DynastyId dynasty) noexcept {
+    OfficeIncome offices;
+    collect_offices(
+        world, rules, [&](DynastyId holder_house) { return holder_house == dynasty ? &offices : nullptr; });
     return offices;
 }
 
@@ -117,23 +126,15 @@ apply_cap(const InfluenceRules& rules, std::int32_t income, std::int32_t balance
     return result;
 }
 
-}  // namespace
-
-InfluenceIncome influence_income(const World& world,
-                                 const InfluenceRules& rules,
-                                 const MarriageRules& marriage_rules,
-                                 DynastyId dynasty,
-                                 Breakdown* breakdown) noexcept {
-    if (!world.exists(dynasty)) {
-        if (breakdown != nullptr)
-            breakdown->begin(term::kIncome, Unit::Hundredths, 0);
-        return {};
-    }
-
+InfluenceIncome income_with_offices(const World& world,
+                                    const InfluenceRules& rules,
+                                    const MarriageRules& marriage_rules,
+                                    DynastyId dynasty,
+                                    const OfficeIncome& offices,
+                                    Breakdown* breakdown) noexcept {
     const auto& dynasties = world.dynasties();
     const auto rank = honor_rank(marriage_rules, dynasties.honor[dynasty.index()]);
     const auto members = world.members_of(dynasty);
-    const auto offices = offices_of(world, rules, dynasty);
     const auto office_sum = std::accumulate(offices.income_x100.begin(), offices.income_x100.end(), 0);
     const auto office_income = std::min(rules.office_cap_x100, office_sum);
     const bool crown = world.economy_present() && world.economy().meta.crown_dynasty == dynasty;
@@ -181,6 +182,37 @@ InfluenceIncome influence_income(const World& world,
             breakdown->add_step(kRootNode, term::kBalanceFloor, income, result.delta_x100);
     }
     return result;
+}
+
+}  // namespace
+
+InfluenceIncome influence_income(const World& world,
+                                 const InfluenceRules& rules,
+                                 const MarriageRules& marriage_rules,
+                                 DynastyId dynasty,
+                                 Breakdown* breakdown) noexcept {
+    if (!world.exists(dynasty)) {
+        if (breakdown != nullptr)
+            breakdown->begin(term::kIncome, Unit::Hundredths, 0);
+        return {};
+    }
+    return income_with_offices(
+        world, rules, marriage_rules, dynasty, offices_of(world, rules, dynasty), breakdown);
+}
+
+std::vector<InfluenceIncome>
+influence_income_all(const World& world, const InfluenceRules& rules, const MarriageRules& marriage_rules) {
+    std::vector<OfficeIncome> offices(world.dynasties().size());
+    collect_offices(world, rules, [&](DynastyId house) {
+        return world.exists(house) ? &offices[house.index()] : nullptr;
+    });
+    std::vector<InfluenceIncome> incomes;
+    incomes.reserve(offices.size());
+    for (std::size_t i = 0; i < offices.size(); ++i) {
+        const DynastyId dynasty(static_cast<std::uint32_t>(i));
+        incomes.push_back(income_with_offices(world, rules, marriage_rules, dynasty, offices[i], nullptr));
+    }
+    return incomes;
 }
 
 std::int32_t influence_cap(const World& world,

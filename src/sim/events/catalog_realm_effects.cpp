@@ -23,6 +23,8 @@ std::vector<std::string> group_names() {
 }  // namespace
 
 void register_realm_effects(Catalog& c) {
+    add_effect(
+        c, kEffAdjustInfluence, "adjust_influence", kD, "adjust_influence = -2", {arg_number("value")});
     // ---- the province ----
     add_effect(c,
                kEffSetProvinceOwner,
