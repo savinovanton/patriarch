@@ -1,0 +1,69 @@
+<rml>
+<head>
+    <title>House conflicts</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="feud_window.rcss"/>
+</head>
+<body id="feud_window" data-model="feud_window" data-event-keydown="key()">
+<div id="canvas" data-if="shown == 1 || shown == 4 || shown == 5">
+    <div id="top-rule"></div>
+    <div id="title-rule"></div>
+    <div id="brand">{{ brand }}</div>
+    <div id="house">{{ house }}</div>
+    <div id="section">{{ section }}</div>
+    <div id="headline">{{ title }}</div>
+    <div id="subtitle">{{ subtitle }}</div>
+
+    <div id="event" data-if="shown == 1" data-class-enemy="level == 2" data-class-rival="level == 1">
+        <div id="story" class="card"></div>
+        <div class="mark" id="event-mark">{{ rows[level].mark }}</div>
+        <div id="badge">{{ badge }}</div>
+        <div id="narrative">{{ narrative }}</div>
+        <div id="causes-rule"></div>
+        <div id="causes">{{ causes }}</div>
+        <div id="reasons">{{ reasons }}</div>
+        <div id="effect">{{ effect }}</div>
+        <div id="options" class="card"></div>
+        <div id="option">{{ option }}</div>
+        <div id="summary">{{ summary }}</div>
+        <div id="detail">{{ detail }}</div>
+        <div id="alternative">{{ alternative }}</div>
+        <button id="upper" class="btn" data-class-is-disabled="upper_off" data-event-click="choose(0)"><span>{{ upper }}</span></button>
+        <button id="lower" class="btn btn-primary" data-class-is-disabled="lower_off" data-event-click="choose(1)"><span>{{ lower }}</span></button>
+    </div>
+
+    <div data-if="shown == 4">
+        <div class="restriction" data-for="row : rows" data-attr-id="'blocked-' + row.index" data-style-top="310 + row.index * 150 + 'dp'">
+            <div class="card action" data-attr-id="'action-' + row.index">{{ row.action }}</div>
+            <button class="btn is-disabled" data-attr-id="'inactive-' + row.index" disabled="disabled"><span>{{ unavailable }}</span></button>
+            <div class="why">{{ explanation }}</div>
+            <div class="relation">{{ relation }}</div>
+        </div>
+    </div>
+
+    <div data-if="shown == 5">
+        <div class="sample" data-for="row : rows" data-class-rival="row.index == 1" data-class-enemy="row.index == 2" data-attr-id="'sample-' + row.index" data-style-left="120 + row.index * 550 + 'dp'">
+            <div class="mark" data-attr-id="'mark-' + row.index">{{ row.mark }}</div>
+            <div class="level-name">{{ row.name }}</div>
+            <div class="threshold">{{ row.threshold }}</div>
+        </div>
+        <div id="truce" class="card" data-if="until != ''">{{ truce }}<div id="until">{{ until }}</div></div>
+    </div>
+</div>
+
+<div id="toast" data-if="shown == 2" data-class-enemy="level == 2" data-class-rival="level == 1">
+    <div class="card"></div>
+    <div id="indicator"></div>
+    <div class="mark" id="toast-mark">{{ rows[level].mark }}</div>
+    <div id="toast-name">{{ rows[level].name }}</div>
+    <div id="toast-text">{{ narrative }}</div>
+</div>
+
+<div id="answer" data-if="shown == 3">
+    <div id="answer-title">{{ title }}</div>
+    <div id="answer-text">{{ narrative }}</div>
+    <button class="btn btn-primary" id="dismiss" data-event-click="close()"><span>{{ dismiss }}</span></button>
+</div>
+</body>
+</rml>

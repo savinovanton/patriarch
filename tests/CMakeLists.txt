@@ -209,12 +209,14 @@ if(PATRIARCH_BUILD_ENGINE)
         department_window_test.cpp
         frame_clock_test.cpp
         game_bridge_test.cpp
+        diplomacy_window_test.cpp
         economy_palette_test.cpp
         economy_snapshot_test.cpp
         event_log_view_test.cpp
         event_option_view_test.cpp
         event_view_test.cpp
         event_window_test.cpp
+        feud_window_test.cpp
         labels_test.cpp
         map_overlays_test.cpp
         map_overview_test.cpp

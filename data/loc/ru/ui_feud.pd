@@ -1,0 +1,63 @@
+format_version = 1
+
+# UI-D19. Названия, события и ответы по review_relations.pd.
+ui.feud.cooling.name = "Охлаждение"
+ui.feud.cooling.mark = "−"
+ui.feud.cooling.toast = "Отношения {first} и {second} охладели."
+ui.feud.rivalry.name = "Соперничество"
+ui.feud.rivalry.mark = "◆"
+ui.feud.rivalry.toast = "{first} и {second} стали соперниками."
+ui.feud.feud.name = "Вражда"
+ui.feud.feud.mark = "×"
+ui.feud.feud.toast = "{first} и {second} враждуют."
+
+ui.feud.rivalry.section = "СОБЫТИЕ И ПОСЛЕДСТВИЯ"
+ui.feud.rivalry.title = "Соперничество за наследие"
+ui.feud.rivalry.subtitle = "Спор о первенстве охладил отношения в доме."
+ui.feud.rivalry.effect = "Отношение достигло уровня «Соперничество». Действия друг против друга могут быть менее успешны."
+ui.feud.rivalry.summary = "Не раздувать спор"
+ui.feud.rivalry.detail = "Глава рода не поддерживает ни одну сторону. Обида может утихнуть со временем."
+
+ui.feud.feud.section = "СОБЫТИЕ И ПОСЛЕДСТВИЯ"
+ui.feud.feud.title = "Вражда между братьями"
+ui.feud.feud.subtitle = "Слова и притязания обострили давнюю обиду."
+ui.feud.feud.effect = "Отношение достигло уровня «Вражда». Назначение, сватовство и поручения друг другу недоступны."
+ui.feud.feud.summary = "Сохранить достоинство рода"
+ui.feud.feud.detail = "Глава рода призывает братьев к сдержанности. Единство ослаблено, а конфликт останется заметным."
+
+ui.feud.levels.section = "БИБЛИОТЕКА КОМПОНЕНТОВ"
+ui.feud.levels.title = "Уровни отношения и вражды"
+ui.feud.levels.subtitle = "Значки и состояния для карточек семьи, тултипов и журнала"
+
+ui.feud.blocked.section = "СОСТОЯНИЕ КНОПОК"
+ui.feud.blocked.title = "Вражда ограничивает взаимодействие"
+ui.feud.blocked.subtitle = "Недоступное действие показывает причину непосредственно рядом с контролом"
+
+ui.feud.causes = "Причины"
+ui.feud.option = "Вариант ответа"
+ui.feud.alternative = "Или дать спору другое продолжение"
+ui.feud.truce = "Перемирие"
+ui.feud.appoint = "Назначить"
+ui.feud.marriage = "Сватовство"
+ui.feud.order = "Приказать"
+ui.feud.unavailable = "Недоступно"
+ui.feud.explanation = "Недоступно из-за вражды"
+ui.feud.relation = "Отношения между участниками: Вражда"
+ui.feud.close = "Закрыть"
+ui.feud.threshold = "Порог мнения: {n}"
+
+ui.feud.talk = "Поговорить с обоими"
+ui.feud.talk.title = "Спор услышан"
+ui.feud.talk.body = "Глава рода выслушал обе стороны. Соперничество сохраняется, пока братья не договорятся."
+
+ui.feud.open = "Оставить без решения"
+ui.feud.open.title = "Спор продолжается"
+ui.feud.open.body = "Глава рода оставил дело открытым. Соперничество по-прежнему видно в отношениях."
+
+ui.feud.postpone = "Отложить разбирательство"
+ui.feud.postpone.title = "Разбирательство отложено"
+ui.feud.postpone.body = "Спор о вотчине пока остаётся открытым. Вражда продолжает ограничивать действия."
+
+ui.feud.restrain = "Потребовать сдержанности"
+ui.feud.restrain.title = "Требование услышано"
+ui.feud.restrain.body = "Глава призвал братьев к сдержанности. Ограничения вражды сохраняются."

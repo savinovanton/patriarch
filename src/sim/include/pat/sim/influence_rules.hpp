@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace pat::sim {
 
@@ -80,6 +81,9 @@ struct InfluenceIncome {
                                                const MarriageRules& marriage_rules,
                                                DynastyId dynasty,
                                                economy::Breakdown* breakdown = nullptr) noexcept;
+/// Same calculation for all dynasties, in id order, with a single pass over court offices.
+[[nodiscard]] std::vector<InfluenceIncome>
+influence_income_all(const World& world, const InfluenceRules& rules, const MarriageRules& marriage_rules);
 [[nodiscard]] std::int32_t influence_cap(const World& world,
                                          const InfluenceRules& rules,
                                          const MarriageRules& marriage_rules,
