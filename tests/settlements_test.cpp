@@ -422,6 +422,41 @@ void check_city_budget(const SettlementMeshes& atlas) {
 
 }  // namespace
 
+TEST_CASE("settlement atlas: imported windmill, timber tower and open tent belfry retain both LODs") {
+    const auto atlas = build_settlement_meshes();
+    check_city_budget(atlas);
+    const auto triangles = [&](BuildingKind kind, std::size_t lod) {
+        return atlas.meshes[static_cast<std::size_t>(kind) * kBuildingLodCount + lod].index_count / 3U;
+    };
+    CHECK(triangles(BuildingKind::Windmill, 0) == 56U);
+    CHECK(triangles(BuildingKind::Windmill, 1) == 20U);
+    CHECK(triangles(BuildingKind::WoodTower, 0) == 24U);
+    CHECK(triangles(BuildingKind::WoodTower, 1) == 12U);
+    CHECK(triangles(BuildingKind::BellTower, 0) == 168U);
+    CHECK(triangles(BuildingKind::BellTower, 1) == 24U);
+
+    const auto has_part = [](const SettlementMeshes& meshes, std::size_t lod, BuildingMaterial part) {
+        const auto& range =
+            meshes.meshes[static_cast<std::size_t>(BuildingKind::BellTower) * kBuildingLodCount + lod];
+        for (std::uint32_t i = 0; i < range.index_count; ++i) {
+            const auto idx =
+                static_cast<std::size_t>(range.base_vertex) + meshes.indices[range.first_index + i];
+            if (meshes.vertices[idx].part == static_cast<float>(part)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
+        CHECK(has_part(atlas, lod, BuildingMaterial::GreenRoof));
+        CHECK(has_part(atlas, lod, BuildingMaterial::Brick));
+    }
+    CitySilhouetteDesc desc;
+    CHECK_FALSE(has_part(build_city_silhouette(desc), 0, BuildingMaterial::GreenRoof));
+    desc.style = CitySilhouetteStyle::TentRoof;
+    CHECK(has_part(build_city_silhouette(desc), 0, BuildingMaterial::GreenRoof));
+}
+
 TEST_CASE("city silhouette: six rank/style variants are deterministic and fit the A11 atlas budget") {
     std::vector<SettlementMeshes> variants;
     const SettlementMeshes legacy = build_settlement_meshes();

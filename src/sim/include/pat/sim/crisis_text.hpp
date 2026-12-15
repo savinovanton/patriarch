@@ -2,6 +2,7 @@
 
 #include "pat/sim/crisis_rules.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -50,5 +51,10 @@ inline constexpr std::uint8_t kStabilityReasonCount = 20;
 
 /// `crisis.band.<name>` of the stability band 0...3 (order, tension, crisis, collapse).
 [[nodiscard]] std::string_view band_key(std::uint8_t band) noexcept;
+
+/// Issued T05 additive explanation terms (16100/17000 families).
+[[nodiscard]] std::string_view term_key(std::uint16_t code) noexcept;
+[[nodiscard]] std::size_t term_code_count() noexcept;
+[[nodiscard]] std::uint16_t term_code_at(std::size_t index) noexcept;
 
 }  // namespace pat::sim::crisis

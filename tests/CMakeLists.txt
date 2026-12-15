@@ -73,8 +73,10 @@ add_executable(patriarch_tests
     game_save_test.cpp
     game_state_test.cpp
     army_state_test.cpp
+    army_commands_test.cpp
     ai_state_test.cpp
     diplomacy_state_test.cpp
+    diplomacy_opinion_test.cpp
     ai_save_test.cpp
     diplomacy_save_test.cpp
     army_save_test.cpp
@@ -196,8 +198,10 @@ endif()
 
 if(PATRIARCH_BUILD_ENGINE)
     target_sources(patriarch_tests PRIVATE
+        army_window_test.cpp
         camera_terrain_test.cpp
         capture_path_test.cpp
+        bird_flocks_test.cpp
         river_mesh_test.cpp
         forest_test.cpp
         settlements_test.cpp

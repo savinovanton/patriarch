@@ -47,6 +47,18 @@ std::optional<EffectStatus> realm_effect_commands(const EffectEnv& env,
         return EffectStatus::Issued;
     };
     switch (code) {
+        case kEffAdjustInfluence: {
+            const DynastyId house = dynasty_of_scope(*env.triggers.world, target);
+            if (target.kind != ScopeKind::Dynasty || !house.valid()) {
+                return EffectStatus::BadScope;
+            }
+            const auto delta = economy::roubles_to_kopecks(fixed_from_word(effect_arg(args, 0)));
+            if (delta == 0 || delta < -kMaxInfluenceX100 || delta > kMaxInfluenceX100) {
+                return EffectStatus::BadArgument;
+            }
+            return issue(
+                cmd::AdjustInfluence{house, static_cast<std::int32_t>(delta), InfluenceReason::Event});
+        }
         case kEffPay:
         case kEffReceive: {
             const DynastyId house = dynasty_of_scope(*env.triggers.world, target);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/core/result.hpp"
+#include "pat/sim/army/command_types.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/world.hpp"
 
@@ -29,6 +30,9 @@ struct CourtJournal;
 struct ServantNames;
 namespace economy {
 struct EconomyRules;
+}
+namespace diplomacy {
+struct DiplomacyRules;
 }
 namespace events {
 class EventSet;
@@ -118,12 +122,20 @@ enum class CommandType : std::uint16_t {
     FireServant = 135,                 // E10-T12
     GiftToEmperor = 136,               // E10-T14
     AdjustFavor = 137,                 // E10-T14
+    SetRealmState = 144,               // E12-T05 (Monthly; Init/Illness reserved)
+    SetRealmInput = 160,               // E12-T05
     SetServantMarket = 142,            // E10-T12
+    RaiseArmy = 176,
+    DisbandArmy = 177,
+    MergeArmies = 178,
+    SplitArmy = 179,
+    AssignCommander = 180,
     ConfigureAgent = 192,
     AgentDeliberated = 193,
     AgentCommandRejected = 194,
     SetAgentTier = 195,
     SetAiOptions = 196,
+    AdjustRelation = 209,  // E15-T05
 };
 
 static_assert(static_cast<std::uint16_t>(CommandType::AssignOffice) == 128);
@@ -193,6 +205,35 @@ struct SetAiOptions {
     ai::Difficulty difficulty = ai::Difficulty::Realistic;
     std::uint8_t flags = 0;
     bool operator==(const SetAiOptions&) const = default;
+};
+
+/// Tag 144: only Monthly is emitted by T05. Init (1) belongs to T16 and Illness (3) to T07.
+struct SetRealmState {
+    std::uint8_t kind = 2;
+    std::int32_t stability_x100 = 0;
+    std::int32_t delta_x100 = 0;
+    std::array<std::int32_t, crisis::kStabilitySlots> contrib_x100{};
+    std::array<std::int32_t, crisis::kStabilitySlots> target_x100{};
+    std::array<std::uint16_t, crisis::kComponentCount> reason{};
+    std::uint8_t band = 0;
+    std::int8_t crossed = 0;
+    std::int32_t authority_x100 = 0;
+    std::int32_t war_fatigue_x100 = 0;
+    std::int32_t church_conflict_x100 = 0;
+    std::int32_t external_pressure_x100 = 0;
+    std::int32_t purge_heat_x100 = 0;
+    Date last_calc = kNoDate;
+    std::uint32_t quota_cursor = 0;
+    std::uint32_t incident_cursor = 0;
+    [[nodiscard]] bool operator==(const SetRealmState&) const = default;
+};
+
+/// Tag 160: point values use hundredths; flag slots use kRealmFlagMask bits.
+struct SetRealmInput {
+    std::uint8_t slot = 1;  ///< war, church, external pressure, authority, set flags, clear flags
+    std::uint8_t mode = 1;  ///< 1 set, 2 add (flag slots accept set only)
+    std::int32_t value = 0;
+    [[nodiscard]] bool operator==(const SetRealmInput&) const = default;
 };
 
 struct AssignOffice {
@@ -890,6 +931,18 @@ struct EventSetReloaded {
     [[nodiscard]] bool operator==(const EventSetReloaded&) const = default;
 };
 
+/// Internal adjustment to the directed diplomacy relation a -> b. A zero reason omits the modifier.
+struct AdjustRelation {
+    DynastyId a;
+    DynastyId b;
+    std::uint16_t reason = 0;
+    std::int16_t value = 0;
+    std::uint8_t months = 0;
+    std::int16_t trust_delta = 0;
+    std::int8_t favor_delta = 0;  ///< A positive number adds to the favours a owes b.
+    [[nodiscard]] bool operator==(const AdjustRelation&) const = default;
+};
+
 }  // namespace cmd
 
 using CommandPayload = std::variant<cmd::SetProvinceOwner,
@@ -965,15 +1018,23 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::GiftToEmperor,
                                     cmd::AdjustFavor,
                                     cmd::SetServantMarket,
+                                    cmd::SetRealmState,
+                                    cmd::SetRealmInput,
+                                    cmd::FireEvent,
+                                    cmd::SetEventFlag,
+                                    cmd::SetEventVariable,
+                                    cmd::EventSetReloaded,
+                                    cmd::AdjustRelation,
+                                    cmd::RaiseArmy,
+                                    cmd::DisbandArmy,
+                                    cmd::MergeArmies,
+                                    cmd::SplitArmy,
+                                    cmd::AssignCommander,
                                     cmd::ConfigureAgent,
                                     cmd::AgentDeliberated,
                                     cmd::AgentCommandRejected,
                                     cmd::SetAgentTier,
-                                    cmd::SetAiOptions,
-                                    cmd::FireEvent,
-                                    cmd::SetEventFlag,
-                                    cmd::SetEventVariable,
-                                    cmd::EventSetReloaded>;
+                                    cmd::SetAiOptions>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};
@@ -1035,6 +1096,10 @@ struct CommandContent {
     bool developer_mode = false;
     /// Enables command hooks for house relations. Null keeps the legacy command behavior.
     const RelationsRules* relations = nullptr;
+    /// Null uses the default diplomacy balance.
+    const diplomacy::DiplomacyRules* diplomacy = nullptr;
+    const army::ArmyRules* army = nullptr;
+    const crisis::CrisisRules* crisis = nullptr;
     const ai::AiRules* ai = nullptr;
 };
 

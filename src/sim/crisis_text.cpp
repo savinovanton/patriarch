@@ -1,11 +1,32 @@
 #include "pat/sim/crisis_text.hpp"
 
+#include "pat/sim/economy/breakdown.hpp"
+
 #include <array>
 #include <cstddef>
 
 namespace pat::sim::crisis {
 
 namespace {
+
+constexpr std::array<economy::TermKey, 43> kTerms{{
+    {16100, "crisis.term.id16100"}, {16101, "crisis.term.id16101"}, {16102, "crisis.term.id16102"},
+    {16103, "crisis.term.id16103"}, {16104, "crisis.term.id16104"}, {16105, "crisis.term.id16105"},
+    {16106, "crisis.term.id16106"}, {16107, "crisis.term.id16107"}, {16108, "crisis.term.id16108"},
+    {16109, "crisis.term.id16109"}, {16110, "crisis.term.id16110"}, {16111, "crisis.term.id16111"},
+    {17000, "crisis.term.id17000"}, {17001, "crisis.term.id17001"}, {17002, "crisis.term.id17002"},
+    {17003, "crisis.term.id17003"}, {17009, "crisis.term.id17009"}, {17010, "crisis.term.id17010"},
+    {17011, "crisis.term.id17011"}, {17019, "crisis.term.id17019"}, {17020, "crisis.term.id17020"},
+    {17021, "crisis.term.id17021"}, {17022, "crisis.term.id17022"}, {17029, "crisis.term.id17029"},
+    {17030, "crisis.term.id17030"}, {17031, "crisis.term.id17031"}, {17039, "crisis.term.id17039"},
+    {17040, "crisis.term.id17040"}, {17041, "crisis.term.id17041"}, {17042, "crisis.term.id17042"},
+    {17043, "crisis.term.id17043"}, {17044, "crisis.term.id17044"}, {17049, "crisis.term.id17049"},
+    {17050, "crisis.term.id17050"}, {17051, "crisis.term.id17051"}, {17059, "crisis.term.id17059"},
+    {17060, "crisis.term.id17060"}, {17061, "crisis.term.id17061"}, {17062, "crisis.term.id17062"},
+    {17069, "crisis.term.id17069"}, {17070, "crisis.term.id17070"}, {17071, "crisis.term.id17071"},
+    {17079, "crisis.term.id17079"},
+}};
+static_assert(economy::is_sorted_term_table(kTerms));
 
 constexpr std::array<std::string_view, kComponentCount> kComponents{"crisis.component.fiscal",
                                                                     "crisis.component.war",
@@ -65,6 +86,16 @@ std::string_view phase_hint_key(std::uint8_t phase) noexcept {
 
 std::string_view band_key(std::uint8_t band) noexcept {
     return band < kBands.size() ? kBands[band] : std::string_view{};
+}
+
+std::string_view term_key(std::uint16_t code) noexcept {
+    return economy::find_term_key(kTerms, code);
+}
+std::size_t term_code_count() noexcept {
+    return kTerms.size();
+}
+std::uint16_t term_code_at(std::size_t index) noexcept {
+    return index < kTerms.size() ? kTerms[index].code : 0;
 }
 
 }  // namespace pat::sim::crisis

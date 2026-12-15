@@ -21,16 +21,20 @@
 #include "pat/sim/economy/unrest.hpp"
 #include "pat/sim/events/catalog.hpp"
 #include "pat/sim/events/character_effects.hpp"
+#include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/effects.hpp"
 #include "pat/sim/events/realm_effects.hpp"
+#include "pat/sim/events/realm_triggers.hpp"
 #include "pat/sim/events/vm.hpp"
 #include "pat/sim/events/world_host.hpp"
+#include "pat/sim/influence_rules.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/simulation.hpp"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -312,6 +316,7 @@ const std::map<std::uint16_t, std::string_view>& table() {
         {2107, "receive"},
         {2108, "start_construction"},
         {2109, "conscript"},
+        {2352, "adjust_influence"},
     };
     return effects;
 }
@@ -319,6 +324,160 @@ const std::map<std::uint16_t, std::string_view>& table() {
 }  // namespace
 
 // ---- the table -----------------------------------------------------------------------------------------
+
+TEST_CASE("influence events: queries use installed rules and balances remain available without them") {
+    Scenario s;
+    REQUIRE(s.world.add_influence(s.house_a, 275, InfluenceReason::Start).has_value());
+    DispatchConfig config;
+    InfluenceRules rules = InfluenceRules::defaults();
+    rules.cap_base_x100 += 25;
+    config.influence = std::make_shared<InfluenceRules>(rules);
+    config.marriage = std::make_shared<MarriageRules>(MarriageRules::defaults());
+    TriggerEnv env = config.trigger_env(s.world);
+    const Scope target = house(s.house_a);
+    const auto value = [&](std::uint16_t code) {
+        const auto result = eval_realm_value(env, target, code, {});
+        REQUIRE(result.has_value());
+        return *result;
+    };
+    CHECK(value(kValInfluence).value == word_from_int(2));
+    CHECK(value(kValInfluenceCap).has_data);
+    CHECK(value(kValInfluenceIncome).has_data);
+    const auto cap = influence_cap(s.world, *config.influence, *config.marriage, s.house_a);
+    REQUIRE(cap % 100 == 25);
+    CHECK(value(kValInfluenceCap).value == word_from_fixed(pat::core::Fixed64::from_ratio(cap, 100)));
+    CHECK(value(kValInfluenceIncome).value ==
+          word_from_int(
+              influence_income(s.world, *config.influence, *config.marriage, s.house_a).income_x100 / 100));
+    const auto affordable = [&](Scope scope, pat::core::Fixed64 price) {
+        const std::array args{word_from_fixed(price)};
+        const auto result = eval_realm_predicate(env, scope, kTrigCanAffordInfluence, args);
+        REQUIRE(result.has_value());
+        CHECK(result->has_data);
+        return result->value != 0;
+    };
+    CHECK(affordable(target, pat::core::Fixed64::from_ratio(11, 4)));
+    CHECK_FALSE(affordable(target, pat::core::Fixed64::from_int(3)));
+    CHECK_FALSE(affordable(target, pat::core::Fixed64::min()));
+    CHECK_FALSE(affordable(target, pat::core::Fixed64::max()));
+    CHECK_FALSE(affordable(ch(s.head), pat::core::Fixed64::zero()));
+    CHECK_FALSE(affordable(house(DynastyId(999)), pat::core::Fixed64::zero()));
+    CHECK(affordable(house(s.house_b), pat::core::Fixed64::zero()));
+    env.influence = nullptr;
+    CHECK_FALSE(value(kValInfluenceCap).has_data);
+    CHECK_FALSE(value(kValInfluenceIncome).has_data);
+    env.influence = config.influence.get();
+    env.marriage = nullptr;
+    CHECK_FALSE(value(kValInfluenceCap).has_data);
+    CHECK_FALSE(value(kValInfluenceIncome).has_data);
+    env.influence = nullptr;
+    CHECK(value(kValInfluence).has_data);
+    CHECK(value(kValInfluence).value == word_from_int(2));
+    CHECK(affordable(target, pat::core::Fixed64::from_int(2)));
+    CHECK(eval_realm_value(env, ch(s.head), kValInfluence, {})->value == 0);
+    CHECK(eval_realm_value(env, house(DynastyId(999)), kValInfluence, {})->value == 0);
+}
+
+TEST_CASE("influence events: accept petitioner compiles, previews and applies the same command") {
+    // «Принять просителя»: a fixture example, deliberately not installed in the production schedule.
+    const auto compiled = pat::event_fixture::compile_event_files(
+        {{"events/petitioner.pd",
+          pat::event_fixture::character_event(
+              "trigger { dynasty = { influence >= 2 influence_cap >= 0 influence_income >= -2 } }",
+              R"(option "accept_petitioner" {
+                trigger { dynasty = { can_afford_influence = 2 } }
+                effect { dynasty = { adjust_influence = -2 } }
+            })",
+              "t.accept_petitioner")}},
+        {},
+        Catalog::standard());
+    INFO(compiled.all_errors());
+    REQUIRE(compiled.ok());
+    REQUIRE(compiled.set->events.size() == 1);
+    const OptionDef& option = compiled.set->events.front().options.front();
+    REQUIRE(option.available.has_value());
+    REQUIRE(option.effect.has_value());
+    Scenario s;
+    REQUIRE(s.world.add_influence(s.house_a, 250, InfluenceReason::Start).has_value());
+    const Catalog catalog = Catalog::standard();
+    EffectEnv env = s.env();
+    const InfluenceRules influence = InfluenceRules::defaults();
+    const MarriageRules marriage = MarriageRules::defaults();
+    env.triggers.influence = &influence;
+    env.triggers.marriage = &marriage;
+    WorldVmHost host(s.world, catalog, env.triggers);
+    RunOptions options;
+    options.root = ch(s.head);
+    options.kind = Kind::Trigger;
+    Vm vm;
+    REQUIRE(compiled.set->events.front().trigger.has_value());
+    CHECK(vm.run(*compiled.set->events.front().trigger, host, options).truthy());
+    CHECK(vm.run(*option.available, host, options).truthy());
+    options.kind = Kind::Effect;
+    const RunResult run = vm.run(*option.effect, host, options);
+    REQUIRE(run.ok);
+    std::vector<Command> commands;
+    CHECK(effects_to_commands(env, run.commands, commands) == 1);
+    REQUIRE(commands.size() == 1);
+    CHECK_FALSE(commands.front().actor.valid());
+    REQUIRE(std::holds_alternative<cmd::AdjustInfluence>(commands.front().payload));
+    CHECK(std::get<cmd::AdjustInfluence>(commands.front().payload) ==
+          cmd::AdjustInfluence{s.house_a, -200, InfluenceReason::Event});
+    PreviewRecorder sink;
+    options.mode = Mode::Preview;
+    options.preview = &sink;
+    REQUIRE(vm.run(*option.effect, host, options).ok);
+    std::vector<Command> preview;
+    for (const PreviewEvent& line : sink.events()) {
+        if (line.type == PreviewEvent::Type::Line && line.line_kind == PreviewLineKind::Effect) {
+            CHECK(effect_commands(env, line.code, line.scope, line.args, preview) == EffectStatus::Issued);
+        }
+    }
+    CHECK(preview == commands);
+    CommandLog log;
+    CHECK(process_commands(s.world, commands, CommandSource::Internal, log, s.content()).applied == 1);
+    CHECK(s.world.influence_x100(s.house_a) == 50);
+    REQUIRE_FALSE(s.world.influence_state().log.empty());
+    CHECK(s.world.influence_state().log.back().reason == InfluenceReason::Event);
+    options.mode = Mode::Run;
+    options.preview = nullptr;
+    options.kind = Kind::Trigger;
+    CHECK_FALSE(vm.run(*option.available, host, options).truthy());
+    pat::test::require_valid(s.world);
+}
+
+TEST_CASE("influence events: signed effect amounts reject zero and overflow before narrowing") {
+    Scenario s;
+    const auto env = s.env();
+    const auto amount = [&](pat::core::Fixed64 points, EffectStatus expected, std::int32_t delta = 0) {
+        const std::array args{word_from_fixed(points)};
+        std::vector<Command> out;
+        CHECK(effect_commands(env, kEffAdjustInfluence, house(s.house_a), args, out) == expected);
+        if (expected == EffectStatus::Issued) {
+            REQUIRE(out.size() == 1);
+            CHECK(std::get<cmd::AdjustInfluence>(out.front().payload).delta_x100 == delta);
+        } else {
+            CHECK(out.empty());
+        }
+    };
+    using pat::core::Fixed64;
+    amount(Fixed64::from_ratio(5, 2), EffectStatus::Issued, 250);
+    amount(Fixed64::from_ratio(-5, 2), EffectStatus::Issued, -250);
+    amount(Fixed64::from_int(300), EffectStatus::Issued, kMaxInfluenceX100);
+    amount(Fixed64::from_int(-300), EffectStatus::Issued, -kMaxInfluenceX100);
+    amount(Fixed64::zero(), EffectStatus::BadArgument);
+    amount(Fixed64::from_raw(1), EffectStatus::BadArgument);
+    amount(Fixed64::from_int(301), EffectStatus::BadArgument);
+    amount(Fixed64::from_int(-301), EffectStatus::BadArgument);
+    amount(Fixed64::max(), EffectStatus::BadArgument);
+    amount(Fixed64::min(), EffectStatus::BadArgument);
+    std::vector<Command> out;
+    const std::array args{word_from_int(2)};
+    CHECK(effect_commands(env, kEffAdjustInfluence, ch(s.head), args, out) == EffectStatus::BadScope);
+    CHECK(effect_commands(env, kEffAdjustInfluence, house(DynastyId(999)), args, out) ==
+          EffectStatus::BadScope);
+    CHECK(out.empty());
+}
 
 TEST_CASE("realm effects: the table of section 8.3 is registered with stable codes") {
     Catalog c = Catalog::engine();
@@ -336,9 +495,8 @@ TEST_CASE("realm effects: the table of section 8.3 is registered with stable cod
         CHECK_FALSE(e.example.empty());
         CHECK(e.stub.empty());
         CHECK(e.from != 0);
-        // the codes stay in the block of T10, clear of T09 (2001...2024), T11 (2201...) and the epics
-        // (2300...)
-        CHECK((e.code >= 2101 && e.code <= 2109));
+        // T10 and the influence hook of E7-T43, clear of the other effect blocks.
+        CHECK(((e.code >= 2101 && e.code <= 2109) || e.code == 2352));
     }
     CHECK(registered == table().size());
     const Catalog standard = Catalog::standard();
@@ -404,6 +562,7 @@ TEST_CASE("realm effects: every entry has a Russian template, golden strings") {
         {strings.format("tooltip.effect.start_construction", {Arg("building", "мельница")}),
          "Начинается постройка: мельница"},
         {strings.format("tooltip.effect.conscript", {Arg("count", "200")}), "Набор рекрутов: 200"},
+        {strings.format("tooltip.effect.adjust_influence", {Arg("value", "−2")}), "Влияние рода: −2"},
     };
     CHECK(golden.size() == effects);
     for (const auto& [have, want] : golden) {

@@ -618,6 +618,7 @@ TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the f
     const auto render = [&fx](pat::engine::IMapView& view, float winter, float strength) {
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(winter, 0.0f);
+        f.style.birds = 0.0f;
         f.style.rivers = strength;
         f.style.vessels = 0.0f;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
@@ -727,6 +728,7 @@ TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no wat
         frame.style.winter = winter;
         frame.style.autumn = autumn;
         frame.style.roads = strength;
+        frame.style.road_traffic = 0.0f;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(frame);
         auto pixels = fx.renderer->capture();
@@ -764,6 +766,120 @@ TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no wat
     fx.camera.set_distance(65.0f);
     CHECK(differing_pixels(render(*water_plain.value(), 0, 0, 0), render(*water_roads.value(), 0, 0, 1)) ==
           0);
+}
+
+TEST_CASE("Map view: road crossings - a local mark in summer and winter, hidden with roads or rivers") {
+    MapFixture fx;
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    const std::array rivers = {
+        pat::mapdata::River{1, 6, "ford", {{128 * 16 + 8, 34 * 16, 6}, {128 * 16 + 8, 94 * 16, 6}}}};
+    pat::mapdata::RoadPolyline road;
+    road.connection.kind = pat::mapdata::RoadKind::Tract;
+    for (std::uint16_t x = 113; x <= 143; ++x) {
+        road.points.push_back({x, 64});
+    }
+    road.fords = {15};
+    pat::engine::MapViewDesc desc;
+    desc.rivers = rivers;
+    desc.roads = std::span(&road, 1);
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_focus(128.5f, 64.5f);
+    fx.camera.set_focus_height(fx.view->geometry().world_z(20000));
+    fx.camera.set_distance(32.0f);
+
+    const auto render = [&fx](float winter, float crossings, float roads, float river) {
+        auto frame = fx.frame();
+        frame.style.winter = winter;
+        frame.style.road_crossings = crossings;
+        frame.style.roads = roads;
+        frame.style.rivers = river;
+        return fx.render(frame);
+    };
+    for (const float winter : {0.0f, 1.0f}) {
+        CAPTURE(winter);
+        const auto bare = render(winter, 0.0f, 1.0f, 1.0f);
+        const auto marked = render(winter, 1.0f, 1.0f, 1.0f);
+        const auto changed = differing_pixels(bare, marked);
+        CHECK(changed > 10);
+        CHECK(changed < 640U * 360U / 100U);
+        // Only the annotated ford near the camera focus may change.
+        bool outside_unchanged = true;
+        for (int y = 0; y < 360; ++y) {
+            const auto row = static_cast<std::size_t>(y) * 640U * 4U;
+            const auto begin = bare.begin() + row;
+            const auto other = marked.begin() + row;
+            if (y < 132 || y >= 228) {
+                outside_unchanged &= std::equal(begin, begin + 640 * 4, other);
+            } else {
+                outside_unchanged &= std::equal(begin, begin + 272 * 4, other);
+                outside_unchanged &= std::equal(begin + 368 * 4, begin + 640 * 4, other + 368 * 4);
+            }
+        }
+        CHECK(outside_unchanged);
+        CHECK(differing_pixels(render(winter, 0.0f, 0.0f, 1.0f), render(winter, 1.0f, 0.0f, 1.0f)) == 0);
+        CHECK(differing_pixels(render(winter, 0.0f, 1.0f, 0.0f), render(winter, 1.0f, 1.0f, 0.0f)) == 0);
+    }
+}
+
+TEST_CASE("Map view: road traffic - independently switches off, moves, and uses a sleigh in winter") {
+    MapFixture fx;
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    std::fill(fx.map.materials.begin(),
+              fx.map.materials.end(),
+              static_cast<std::uint8_t>(pat::mapdata::Material::Plains));
+    pat::mapdata::RoadPolyline road;
+    road.connection = {1, 2, {108, 64}, {148, 64}, pat::mapdata::RoadKind::Tract};
+    for (std::uint16_t x = 108; x <= 148; ++x) {
+        road.points.push_back({x, 64});
+    }
+    // Two forts on the tract leave exactly one traffic site, the cart that becomes a sleigh.
+    using pat::mapdata::SettlementRank;
+    using pat::mapdata::SettlementSite;
+    const std::array settlements = {SettlementSite{108.5f, 64.5f, 1, SettlementRank::Ostrog, 1},
+                                    SettlementSite{148.5f, 64.5f, 2, SettlementRank::Ostrog, 2}};
+    pat::engine::MapViewDesc desc;
+    desc.roads = std::span(&road, 1);
+    desc.settlements = settlements;
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_focus(128.5f, 64.5f);
+    fx.camera.set_focus_height(fx.view->geometry().world_z(20000));
+    fx.camera.set_distance(32.0f);
+
+    const auto render = [&fx](float time, float winter, float traffic, float roads = 1.0f) {
+        auto frame = fx.frame();
+        frame.time_s = time;
+        frame.style.winter = winter;
+        frame.style.road_traffic = traffic;
+        frame.style.roads = roads;
+        return fx.render(frame);
+    };
+    const auto bare = render(0.0f, 0.0f, 0.0f);
+    const auto moving = render(0.0f, 0.0f, 1.0f);
+    CHECK(differing_pixels(bare, moving) > 5);
+    const auto later = render(8.0f, 0.0f, 1.0f);
+    CHECK(differing_pixels(moving, later) > 5);
+    CHECK(differing_pixels(bare, render(8.0f, 0.0f, 0.0f)) == 0);
+    CHECK(differing_pixels(moving, render(0.0f, 0.0f, 1.0f)) == 0);
+    CHECK(differing_pixels(render(0.0f, 0.0f, 0.0f, 0.0f), render(0.0f, 0.0f, 1.0f, 0.0f)) == 0);
+
+    // A one-ULP season step across the sleigh threshold leaves the road look essentially the same.
+    constexpr float sleigh_threshold = 0.72f;
+    const float just_below = std::nextafter(sleigh_threshold, 0.0f);
+    const auto without_cart = render(0.0f, just_below, 0.0f);
+    const auto cart = render(0.0f, just_below, 1.0f);
+    const auto without_sleigh = render(0.0f, sleigh_threshold, 0.0f);
+    const auto sleigh = render(0.0f, sleigh_threshold, 1.0f);
+    CHECK(differing_pixels(without_cart, cart) > 5);
+    CHECK(differing_pixels(without_sleigh, sleigh) > 5);
+    CHECK(differing_pixels(cart, sleigh) > differing_pixels(without_cart, without_sleigh) + 5);
 }
 
 TEST_CASE("Map view: forest - trees near the camera, the forest colour further away, only with a vegetation "
@@ -913,6 +1029,7 @@ TEST_CASE("Map view: smoke and mist in play and fixed-time capture") {
         f.style.forest = 0.0f;
         f.style.farmland = 0.0f;
         f.style.clouds = 0.0f;
+        f.style.birds = 0.0f;
         if (capture_mode) {
             f.style.rivers = 0.0f;
         }
@@ -959,6 +1076,41 @@ TEST_CASE("Map view: smoke and mist in play and fixed-time capture") {
     CHECK(captured_smoke == render(1.0f, 0.0f, 3.0f, true));
     CHECK(captured_clear == render(0.0f, 0.0f, 3.0f, true));
     CHECK(captured_puffs == render(1.0f, 1.0f, 3.0f, true));
+}
+
+TEST_CASE("Map view: bird flocks draw and repeat at the same frame time") {
+    MapFixture fx;
+    pat::content::SettlementInputs inputs;
+    inputs.capital = "p0001";
+    const auto sites = pat::content::build_settlement_sites(fx.map, inputs);
+    const auto capital = std::find_if(sites.begin(), sites.end(), [](const auto& site) {
+        return site.rank == pat::mapdata::SettlementRank::Capital;
+    });
+    REQUIRE(capital != sites.end());
+    pat::engine::MapViewDesc desc;
+    desc.settlements = std::span(&*capital, 1);
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.camera.set_focus(capital->x, capital->y);
+    fx.camera.set_distance(32.0f);
+
+    pat::engine::MapFrame frame = fx.frame();
+    frame.style.winter = 1.0f;
+    frame.time_s = 2.0f;
+    const auto off = fx.render(frame);
+    frame.style.birds = 1.0f;
+    const auto at_two = fx.render(frame);
+    CHECK(differing_pixels(off, at_two) > 10);
+    frame.time_s = 3.0f;
+    CHECK(differing_pixels(at_two, fx.render(frame)) > 10);
+    frame.time_s = 2.0f;
+    CHECK(differing_pixels(at_two, fx.render(frame)) == 0);
+
+    frame.style.winter = 0.0f;
+    const auto summer = fx.render(frame);
+    frame.style.birds = 0.0f;
+    CHECK(differing_pixels(summer, fx.render(frame)) == 0);  // no river or lake
 }
 
 TEST_CASE("Map view: settlements - buildings near the camera, markers far away, nothing when off") {

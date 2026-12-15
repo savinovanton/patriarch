@@ -876,6 +876,7 @@ private:
                planned_death_is_valid(people_[c.character.index()].birth, c.date);
     }
     bool apply(DynastyId /*actor*/, const cmd::AdjustInfluence& /*c*/) { return false; }  // not generated
+    bool apply(DynastyId /*actor*/, const cmd::AdjustRelation& /*c*/) { return false; }   // not generated
     bool apply(DynastyId /*actor*/, const cmd::GiftToEmperor& /*c*/) { return false; }    // not generated
     bool apply(DynastyId /*actor*/, const cmd::AdjustFavor& /*c*/) { return false; }      // not generated
     bool apply(DynastyId /*actor*/, const cmd::RecordChronicle& /*c*/) { return false; }  // not generated
@@ -894,6 +895,9 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::RepayLoan& /*c*/) { return false; }
     // The generator does not issue imperial quota commands (covered by economy_quotas_test).
     bool apply(DynastyId /*actor*/, const cmd::SetQuota& /*c*/) { return false; }
+    // The model has no installed crisis rules or realm systems.
+    bool apply(DynastyId /*actor*/, const cmd::SetRealmState& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SetRealmInput& /*c*/) { return false; }
     // The commands of the event effects (E11-T09, T10) have their own tests; the model never issues them.
     bool apply(DynastyId /*actor*/, const cmd::AdjustSkill& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::AdjustHealth& /*c*/) { return false; }
@@ -975,6 +979,12 @@ private:
     }
     /// Conscription (E9-T13): a province held by a dynasty, owned by the actor or the system, 1 or more
     /// people, no more than the pool, the people of the recruit groups and the room in the reserve.
+    // The model runs with the army subsystem disabled.
+    bool apply(DynastyId /*actor*/, const cmd::RaiseArmy& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::DisbandArmy& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::MergeArmies& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SplitArmy& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::AssignCommander& /*c*/) { return false; }
     bool apply(DynastyId actor, const cmd::ConscriptRecruits& c) {
         if (!economy_ || !known(c.province)) {
             return false;

@@ -31,6 +31,7 @@
 #include "pat/engine/frame_clock.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/engine/map_labels.hpp"
+#include "pat/engine/menu_music.hpp"
 #include "pat/engine/renderer.hpp"
 #include "pat/engine/terrain.hpp"
 #include "pat/engine/ui.hpp"
@@ -354,6 +355,10 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.style.vessels = parse_style_strength(argv[++i]);
         } else if (arg == "--roads" && i + 1 < argc) {
             out.style.roads = parse_style_strength(argv[++i]);
+        } else if (arg == "--road-crossings" && i + 1 < argc) {
+            out.style.road_crossings = parse_style_strength(argv[++i]);
+        } else if (arg == "--road-traffic" && i + 1 < argc) {
+            out.style.road_traffic = parse_style_strength(argv[++i]);
         } else if (arg == "--rivers" && i + 1 < argc) {
             out.style.rivers = parse_style_strength(argv[++i]);
         } else if (arg == "--outskirts" && i + 1 < argc) {
@@ -370,6 +375,8 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.style.smoke = parse_style_strength(argv[++i]);
         } else if (arg == "--mist" && i + 1 < argc) {
             out.style.mist = parse_style_strength(argv[++i]);
+        } else if (arg == "--birds" && i + 1 < argc) {
+            out.style.birds = parse_style_strength(argv[++i]);
         } else if (arg == "--precipitation" && i + 1 < argc) {
             out.style.precipitation = parse_style_strength(argv[++i]);
         } else if (arg == "--capital" && i + 1 < argc) {
@@ -516,9 +523,9 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--birds on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
-                         "                       [--vessels on|off|X]\n"
+                         "                       [--vessels on|off|X] [--road-crossings on|off|X] [--road-traffic on|off|X]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
                          "                       [--capture-dof on|off|X]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C | --ui-scene NAMES|all [--ui-samples N]]\n"
@@ -1429,6 +1436,11 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::CourtDialogs> court_dialogs;  // likewise: the court windows of the teaser scenes
 #endif
     int speed_before_event = 0;                           // the speed the open event paused the game at (0: it did not)
+    std::unique_ptr<MenuMusic> menu_music;
+    bool menu_music_visible = false;
+    int menu_master_volume = settings_file.model.master_volume;
+    int menu_music_volume = settings_file.model.music_volume;
+    std::int64_t menu_quit_deadline_ns = 0;
     std::unique_ptr<pat::ui::MenuWindow> menu;            // likewise: the start menu (--menu), UI-D12
     std::unique_ptr<pat::ui::AgendaPanel> agenda;    // likewise: "Дела рода" over the map (UI-D05)
     std::unique_ptr<pat::ui::MapOverlays> overlays;  // likewise: season badge, realm caption, plate, minimap
@@ -1823,12 +1835,13 @@ int main(int argc, char** argv) {
                     PAT_LOG_INFO("spike", "menu: enter the game (stub)");
                     menu->close();
                 };
-                // The UI scale and the quality of the map (map quality, shadows; the flags --quality and
-                // --shadow-level win) are applied; the other values are a stub until the systems that read them
-                // exist, but all of them are written to settings.pd.
+                // Settings are persisted together so future consumers receive their saved values as well.
                 actions.apply_settings = [&](const pat::ui::SettingsModel& settings) {
-                    PAT_LOG_INFO("spike", "menu: apply settings, UI scale {}%, map quality {}, shadows {} (the rest is a stub)",
-                                 settings.ui_scale, settings.map_quality, settings.shadows);
+                    PAT_LOG_INFO("spike",
+                                 "menu: apply settings, UI scale {}%, map quality {}, shadows {}",
+                                 settings.ui_scale,
+                                 settings.map_quality,
+                                 settings.shadows);
                     if (opt.quality < 0) {
                         map_quality_index = settings.map_quality;
                     }
@@ -1847,9 +1860,27 @@ int main(int argc, char** argv) {
                         ui->resize(renderer->size(), ui_scale);
                     }
                 };
-                actions.quit = [&running] { running = false; };
+                actions.quit = [&] {
+                    if (menu_music && menu_music->playing()) {
+                        menu->close();
+                        menu_quit_deadline_ns = now_ns() + 1'000'000'000LL;
+                    } else {
+                        running = false;
+                    }
+                };
                 menu->set_actions(std::move(actions));
                 open_menu_screen(*menu, opt.menu == 3 ? "overview" : opt.menu_screen);
+                if (!desc.hidden && !capturing && opt.shot_file.empty() && opt.bench == 0) {
+                    auto music = MenuMusic::create(std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) /
+                                                       "before-the-council.opus",
+                                                   settings.master_volume,
+                                                   settings.music_volume);
+                    if (music) {
+                        menu_music = std::move(music).value();
+                    } else {
+                        PAT_LOG_WARN("spike", "menu music: {}", music.error().message);
+                    }
+                }
             } else {
                 PAT_LOG_WARN("spike", "menu: {}", menu_result.error().message);
             }
@@ -2135,6 +2166,23 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
     const std::int64_t live_smoke_deadline = now_ns() + 15'000'000'000LL;
     while (running) {
         const std::int64_t frame_start = now_ns();
+        if (menu_music) {
+            const bool visible = menu->visible();
+            const auto& volume = visible ? menu->pending_settings() : menu->settings();
+            if (volume.master_volume != menu_master_volume || volume.music_volume != menu_music_volume) {
+                menu_master_volume = volume.master_volume;
+                menu_music_volume = volume.music_volume;
+                menu_music->set_volume(menu_master_volume, menu_music_volume);
+            }
+            if (visible != menu_music_visible) {
+                menu_music->set_menu_visible(visible);
+                menu_music_visible = visible;
+            }
+            if (menu_quit_deadline_ns != 0 &&
+                (frame_start >= menu_quit_deadline_ns || !menu_music->playing())) {
+                break;
+            }
+        }
         bool reload_status_changed = false;
         if (hot_reload && frame_start >= next_reload_poll_ns) {
             const auto reloaded = hot_reload->poll();

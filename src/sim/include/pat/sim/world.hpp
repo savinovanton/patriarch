@@ -759,7 +759,8 @@ public:
     bool set_dynasty_recruit_policy(DynastyId dynasty, std::uint8_t level);
     /// Conscription (E9-T13, the effect of ConscriptRecruits): takes `count` people out of the recruit
     /// pool of a province, out of the peasants, cossacks and townsfolk (economy::split_conscription),
-    /// and adds the same number to the manpower reserve of the owner dynasty. Returns the number really
+    /// and adds the same number to the manpower reserve of the owner dynasty (or the explicitly
+    /// enabled E16 crown for a state province). Returns the number really
     /// conscripted: `count`, or less when the pool, the people of the recruit groups or the room in the
     /// reserve are fewer; 0 without economy, for an unknown province or one that no dynasty owns.
     std::uint32_t conscript_recruits(ProvinceId province, std::uint32_t count);
@@ -1267,6 +1268,9 @@ public:
     std::uint32_t add_manpower(const army::Owner& owner, std::uint32_t count);
     /// Moves the cursors of the economy journals forward (never back, never past the journals).
     bool set_army_cursors(std::uint32_t incident_cursor, std::uint32_t quota_cursor);
+    /// Transfers unconsumed E9 delivered recruit outcomes to the enabled crown reserve.
+    /// Returns false if the next whole outcome cannot fit; never consumes it partially.
+    bool receive_army_recruit_quotas();
     /// Records the monthly passes (never back, not after today; kNoDate keeps the value).
     bool set_army_monthly_dates(Date last_upkeep, Date last_front);
 
@@ -1399,19 +1403,24 @@ public:
     /// Counts an event of the telemetry; false when the diplomacy is off or the counter is full.
     bool bump_diplomacy_counter(diplomacy::Counter counter);
 
-    /// Inserts or replaces a relation row (both houses alive). A new row for a house that holds
-    /// diplomacy::kMaxRelationsPerHouse drives out the unpinned row of the least significance
+    /// Inserts or replaces a relation row (both houses alive). When a house is at its limit, a new row
+    /// drives out the unpinned row of the least significance
     /// (|sum of the modifiers| + |trust - 50|, the greater `b` on a tie); with none to drive out it is
     /// refused.
-    bool set_relation(const diplomacy::RelationRow& row);
+    bool set_relation(const diplomacy::RelationRow& row,
+                      std::size_t per_house_limit = diplomacy::kMaxRelationsPerHouse);
+    /// Whether a relation can be written, including capacity and possible eviction.
+    [[nodiscard]] bool can_set_relation(const diplomacy::RelationRow& row,
+                                        std::size_t per_house_limit = diplomacy::kMaxRelationsPerHouse) const;
     /// Creates a default row when there is none (the room as in set_relation); true when the row exists
     /// after.
     bool ensure_relation(DynastyId a, DynastyId b);
     /// Removes a row with its modifiers; false when it is pinned or absent.
     bool remove_relation(DynastyId a, DynastyId b);
     /// Removes the rows that hold nothing (default trust, no feud, no date ahead, no modifier) and are not
-    /// pinned; returns their number.
-    std::size_t drop_idle_relations();
+    /// pinned; returns their number. With monthly_slot, only the holders in that day's slot are processed.
+    std::size_t drop_idle_relations(std::optional<Date> monthly_slot = std::nullopt,
+                                    std::uint8_t default_trust = diplomacy::kDefaultTrust);
     [[nodiscard]] const diplomacy::RelationRow* find_relation(DynastyId a, DynastyId b) const;
     /// The rows of a house, ascending `b`.
     [[nodiscard]] std::span<const diplomacy::RelationRow> relations_of(DynastyId a) const;
@@ -1419,10 +1428,11 @@ public:
     [[nodiscard]] bool relation_pinned(DynastyId a, DynastyId b) const;
 
     /// Adds a modifier to a pair of houses (the row is created if need be): a modifier of the same reason
-    /// is replaced in its slot; otherwise it takes the next slot, and with diplomacy::kMaxModsPerRelation
-    /// already there the one with the least |value now| leaves (the lower slot on a tie) and the slots
+    /// is replaced in its slot; otherwise it takes the next slot, and at the limit the one with the
+    /// least |value now| leaves (the lower slot on a tie) and the slots
     /// close up. `row.slot` is ignored.
-    bool set_relation_mod(const diplomacy::RelationMod& row);
+    bool set_relation_mod(const diplomacy::RelationMod& row,
+                          std::size_t per_relation_limit = diplomacy::kMaxModsPerRelation);
     bool remove_relation_mod(DynastyId a, DynastyId b, std::uint16_t reason);
     [[nodiscard]] const diplomacy::RelationMod*
     find_relation_mod(DynastyId a, DynastyId b, std::uint16_t reason) const;
@@ -1613,9 +1623,12 @@ private:
     [[nodiscard]] bool dipl_writable() const noexcept;
     /// True when every pair of rows can exist after creating the missing ones (a free place or a row to drive
     /// out).
-    [[nodiscard]] bool dipl_room_for(std::span<const std::pair<DynastyId, DynastyId>> pairs) const;
+    [[nodiscard]] bool dipl_room_for(std::span<const std::pair<DynastyId, DynastyId>> pairs,
+                                     std::size_t per_house_limit = diplomacy::kMaxRelationsPerHouse) const;
     /// Creates a default row after dipl_room_for said yes.
-    void dipl_create_relation(DynastyId a, DynastyId b);
+    void dipl_create_relation(DynastyId a,
+                              DynastyId b,
+                              std::size_t per_house_limit = diplomacy::kMaxRelationsPerHouse);
     /// Drops the references to a person who died (die): treaties and offers that aim at them.
     void diplomacy_on_death(CharacterId person);
     /// Drops what an extinct house leaves behind (offers, favours, unpinned rows).

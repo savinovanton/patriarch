@@ -2,6 +2,7 @@ name: Performance
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'src/core/**'
       - 'src/sim/**'
@@ -21,11 +22,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: performance-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: performance-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   regression:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Performance regression
     runs-on: windows-2022
     timeout-minutes: 40
