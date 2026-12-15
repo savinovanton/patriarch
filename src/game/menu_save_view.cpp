@@ -37,8 +37,7 @@ void fill_summary(ui::MenuSave& save, const sim::SaveSummary& summary, const loc
         const std::string key = "dynasty." + summary.dynasty_key + ".name";
         if (loc.resolves(key)) {
             save.house = loc.format(key);
-            const std::string gen = key + "_gen";
-            save.house_gen = loc.resolves(gen) ? loc.format(gen) : clan_genitive(save.house);
+            save.house_gen = clan_genitive(save.house);
         }
     }
     if (!summary.head_name.empty()) {

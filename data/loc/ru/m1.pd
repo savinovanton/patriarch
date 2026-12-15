@@ -6,16 +6,12 @@ format_version = 1
 # ---- Dynasty names ----------------------------------------------------------------------------
 
 dynasty.menshikov.name = "Меншиковы"
-dynasty.menshikov.name_gen = "Меншиковых"
 dynasty.menshikov.desc = "Честь и будущее рода зависят от решений его главы."
 dynasty.sheremetev.name = "Шереметевы"
-dynasty.sheremetev.name_gen = "Шереметевых"
 dynasty.sheremetev.desc = "Судьба рода складывается из союзов, службы и семейных решений."
 dynasty.golitsyn.name = "Голицыны"
-dynasty.golitsyn.name_gen = "Голицыных"
 dynasty.golitsyn.desc = "Новые поколения продолжают историю рода."
 dynasty.naryshkin.name = "Нарышкины"
-dynasty.naryshkin.name_gen = "Нарышкиных"
 dynasty.naryshkin.desc = "Каждый союз и каждая служба оставляют след в истории рода."
 
 # ---- Skills -----------------------------------------------------------------------------------
