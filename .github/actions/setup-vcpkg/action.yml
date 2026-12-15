@@ -18,8 +18,9 @@ runs:
       uses: actions/cache@v6
       with:
         path: .vcpkg-downloads
-        key: vcpkg-downloads-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
+        key: vcpkg-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
         restore-keys: |
+          vcpkg-downloads-${{ runner.os }}-${{ runner.arch }}-
           vcpkg-downloads-${{ runner.os }}-
 
     - name: Fetch vcpkg at the pinned baseline
@@ -27,7 +28,7 @@ runs:
       shell: pwsh
       run: |
         $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
-        if (-not $baseline) { throw 'vcpkg.json has no builtin-baseline' }
+        if ($baseline -notmatch '^[0-9a-f]{40}$') { throw 'vcpkg.json has no builtin-baseline' }
         $root = Join-Path $env:RUNNER_TEMP 'vcpkg'
         git init $root
         git -C $root remote add origin https://github.com/microsoft/vcpkg.git
@@ -70,7 +71,8 @@ runs:
       uses: actions/cache@v6
       with:
         path: .vcpkg-binary-cache
-        key: vcpkg-bin-${{ runner.os }}-${{ steps.fetch.outputs.image }}-${{ inputs.cache-flavor }}-${{ hashFiles('vcpkg.json', 'CMakePresets.json') }}
+        key: vcpkg-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.fetch.outputs.image }}-${{ inputs.cache-flavor }}-${{ hashFiles('vcpkg*.json', 'CMakePresets.json', 'cmake/triplets/**', 'ports/**') }}
         restore-keys: |
-          vcpkg-bin-${{ runner.os }}-${{ steps.fetch.outputs.image }}-${{ inputs.cache-flavor }}-
+          vcpkg-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.fetch.outputs.image }}-${{ inputs.cache-flavor }}-
+          vcpkg-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.fetch.outputs.image }}-
           vcpkg-bin-${{ runner.os }}-${{ steps.fetch.outputs.image }}-

@@ -1,0 +1,75 @@
+/* review_relations.pd, boards 90/91 and related states. The toast is a component,
+   not the full demonstration screen. It never blocks the mouse or takes focus. */
+div, button { position: absolute; line-height: 1.25; box-sizing: border-box; }
+button.btn { justify-content: center; font-size: $type_18; font-weight: normal; }
+#canvas {
+    width: 1920dp; height: 1080dp; left: 50%; top: 50%;
+    margin-left: -960dp; margin-top: -540dp; background-color: $ink; pointer-events: auto;
+}
+#top-rule { top: 94dp; width: 1920dp; height: 1dp; background-color: $gold; }
+#title-rule { left: 96dp; top: 236dp; width: 1728dp; height: 1dp; background-color: $line; }
+#causes-rule { left: 132dp; top: 506dp; width: 1018dp; height: 1dp; background-color: $line; }
+#brand { left: 32dp; top: 22dp; font-family: $serif; font-size: $type_28; }
+#house { left: 34dp; top: 57dp; font-size: $type_12; font-weight: bold; color: $gold; }
+#section { left: 320dp; top: 33dp; font-size: $type_13; color: $quiet; font-weight: bold; }
+#headline { left: 96dp; top: 134dp; width: 1680dp; font-family: $serif; font-size: 47dp; }
+#subtitle { left: 98dp; top: 195dp; width: 1660dp; font-size: $type_18; color: $quiet; }
+.card { border: $stroke_hairline $line; background-color: $panel; border-radius: $radius; }
+#story { left: 96dp; top: 278dp; width: 1098dp; height: 620dp; }
+.mark {
+    width: 44dp; height: 44dp; border-radius: 22dp; border: $stroke_hairline $quiet;
+    color: $quiet; background-color: $raised; text-align: center;
+    font-size: $type_23; font-weight: bold; line-height: 42dp;
+}
+.rival .mark { color: $gold; background-color: $paper2; border-color: $gold; }
+.enemy .mark { color: $red; background-color: $softred; border-color: $red; }
+#event-mark { left: 132dp; top: 316dp; }
+#badge {
+    left: 194dp; top: 320dp; width: 260dp; height: 30dp;
+    font-size: $type_13; font-weight: bold; color: $gold; background-color: $raised;
+    border-radius: $radius; padding: 5dp 8dp;
+}
+.enemy #badge { color: $softred; }
+#narrative { left: 132dp; top: 398dp; width: 1018dp; height: 108dp; font-size: $type_22; overflow: auto; }
+#causes { left: 132dp; top: 533dp; width: 400dp; font-weight: bold; color: $gold; }
+#reasons {
+    left: 132dp; top: 568dp; width: 940dp; height: 125dp; font-size: $type_18;
+    color: $quiet; white-space: pre-wrap; overflow: auto;
+}
+#effect {
+    left: 132dp; top: 704dp; width: 1018dp; height: 125dp; padding: 26dp;
+    font-size: $type_19; background-color: $raised; border-radius: $radius;
+}
+.enemy #effect { color: $red; background-color: $softred; }
+#options { left: 1228dp; top: 278dp; width: 596dp; height: 620dp; background-color: $paper; }
+#option { left: 1260dp; top: 310dp; width: 520dp; font-weight: bold; color: $green; }
+#summary { left: 1260dp; top: 346dp; width: 520dp; font-family: $serif; font-size: $type_27; color: $text; }
+#detail { left: 1260dp; top: 400dp; width: 520dp; font-size: $type_17; color: $text; }
+#alternative { left: 1260dp; top: 568dp; width: 520dp; font-size: $type_18; color: $muted; }
+#upper { left: 1260dp; top: 717dp; width: 520dp; height: 46dp; justify-content: flex-start; }
+#lower { left: 1260dp; top: 790dp; width: 520dp; height: 48dp; }
+#toast { left: 96dp; top: 306dp; width: 760dp; height: 126dp; }
+#toast .card { width: 100%; height: 100%; }
+#indicator { width: 4dp; height: 126dp; background-color: $quiet; }
+.rival #indicator { background-color: $gold; }
+.enemy #indicator { background-color: $red; }
+#toast-mark { left: 24dp; top: 40dp; }
+#toast-name { left: 86dp; top: 20dp; width: 600dp; font-size: $type_23; font-family: $serif; }
+#toast-text { left: 88dp; top: 60dp; width: 630dp; font-size: $type_17; color: $quiet; }
+#answer {
+    left: 50%; top: 50%; margin-left: -360dp; margin-top: -138.5dp; width: 720dp;
+    height: 277dp; pointer-events: auto; background-color: $paper; color: $text;
+}
+#answer-title { left: 24dp; top: 23dp; width: 665dp; font-family: $serif; font-size: 35dp; color: $green; }
+#answer-text { left: 24dp; top: 87dp; width: 655dp; font-size: $type_22; }
+#dismiss { left: 456dp; top: 195dp; width: 226dp; height: 47dp; }
+.restriction { left: 96dp; width: 1584dp; height: 112dp; }
+.action { width: 920dp; height: 112dp; font-family: $serif; font-size: $type_23; padding: 17dp 29dp; }
+.restriction .btn { left: 664dp; top: 20dp; width: 218dp; height: 42dp; font-size: $type_13; }
+.why { left: 944dp; top: 23dp; width: 640dp; color: $softred; font-size: $type_18; }
+.relation { left: 944dp; top: 54dp; width: 640dp; color: $quiet; }
+.sample { top: 320dp; width: 420dp; height: 150dp; }
+.level-name { top: 66dp; font-size: $type_26; font-family: $serif; }
+.threshold { top: 114dp; font-size: $type_17; color: $quiet; }
+#truce { left: 120dp; top: 540dp; width: 470dp; height: 84dp; padding: 15dp 23dp; background-color: $raised; font-size: $type_22; }
+#until { left: 23dp; top: 49dp; font-size: $type_14; color: $quiet; }

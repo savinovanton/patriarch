@@ -6,7 +6,7 @@
 
 Столбцы: **Код** — стабильный числовой код записи (не меняется и не переиспользуется); **Области** — где запись допустима без перехода; **Аргументы** — подписи аргументов в блоке `имя = { аргумент = … }` (главный аргумент можно писать как `имя = значение`); **Ключи тултипа** — шаблоны на русском в `data/loc/ru/events/` (`.not` — предикат с `= no`, `.fail` — причина недоступности варианта); **Пример** — запись в файле события. Запись с пометкой «заглушка» уже допустима в файлах событий, но система за ней ещё не создана: вычислитель отвечает «нет данных» (значение 0).
 
-## Предикаты (триггеры) (28)
+## Предикаты (триггеры) (29)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -38,8 +38,9 @@
 | 1121 | `has_cooldown` | любая | `name`: имя | `tooltip.trigger.has_cooldown`, `tooltip.trigger.has_cooldown.not`, `tooltip.trigger.has_cooldown.fail` | `has_cooldown = theft_found` | — |
 | 1125 | `has_quota` | dynasty | `kind`: any \| money \| recruits (необяз.) | `tooltip.trigger.has_quota`, `tooltip.trigger.has_quota.not`, `tooltip.trigger.has_quota.fail` | `has_quota = recruits` | — |
 | 1200 | `has_office` | character | `type`: ссылка `office:` (необяз.) | `tooltip.trigger.has_office`, `tooltip.trigger.has_office.not`, `tooltip.trigger.has_office.fail` | `has_office = yes` | заглушка до E10: «нет данных» |
+| 1263 | `can_afford_influence` | dynasty | `value`: число | `tooltip.trigger.can_afford_influence`, `tooltip.trigger.can_afford_influence.not`, `tooltip.trigger.can_afford_influence.fail` | `can_afford_influence = 2` | — |
 
-## Значения (32)
+## Значения (35)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -75,8 +76,11 @@
 | 1123 | `group_mood` | province | вид: nobility \| clergy \| townsfolk \| peasants \| cossacks \| natives | `tooltip.trigger.group_mood`, `tooltip.trigger.group_mood.fail` | `group_mood.nobility < -20` | — |
 | 1124 | `debt` | dynasty | — | `tooltip.trigger.debt`, `tooltip.trigger.debt.fail` | `debt > 1000` | — |
 | 1205 | `favor` | dynasty | — | `tooltip.trigger.favor`, `tooltip.trigger.favor.fail` | `favor >= 60` | — |
+| 1260 | `influence` | dynasty | — | `tooltip.trigger.influence`, `tooltip.trigger.influence.fail` | `influence >= 2` | — |
+| 1261 | `influence_cap` | dynasty | — | `tooltip.trigger.influence_cap`, `tooltip.trigger.influence_cap.fail` | `influence_cap >= 60` | — |
+| 1262 | `influence_income` | dynasty | — | `tooltip.trigger.influence_income`, `tooltip.trigger.influence_income.fail` | `influence_income >= 1` | — |
 
-## Эффекты (34)
+## Эффекты (35)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -114,6 +118,7 @@
 | 2108 | `start_construction` | province | `building`: ссылка `building:` | `tooltip.effect.start_construction` | `start_construction = mill` | — |
 | 2109 | `conscript` | province | `count`: число | `tooltip.effect.conscript` | `conscript = 200` | — |
 | 2302 | `adjust_favor` | dynasty | `delta`: число; `service`: число (необяз.) | `tooltip.effect.adjust_favor` | `adjust_favor = { delta = 2.5 service = 1 }` | — |
+| 2352 | `adjust_influence` | dynasty | `value`: число | `tooltip.effect.adjust_influence` | `adjust_influence = -2` | — |
 
 ## Операции состояния (13)
 
