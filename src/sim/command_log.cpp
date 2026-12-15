@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/core/hash_stream.hpp"
+#include "pat/sim/ai/commands.hpp"
 
 #include <algorithm>
 #include <array>
@@ -54,6 +55,7 @@ void write_init(core::ByteWriter& out, const CharacterInit& i) {
 struct Writer {
     core::ByteWriter& out;
 
+    void operator()(const ai::FrameworkCommand auto& c) const { ai::write_command(out, c); }
     void operator()(const cmd::RaiseArmy& c) const {
         out.u8(static_cast<std::uint8_t>(c.owner_kind));
         out.u32(c.dynasty.value());
@@ -1108,6 +1110,12 @@ bool read_command(core::ByteReader& in, Command& out) {
                                            in.u16(),
                                            static_cast<std::int8_t>(in.u8())};
             break;
+        case CommandType::ConfigureAgent:
+        case CommandType::AgentDeliberated:
+        case CommandType::AgentCommandRejected:
+        case CommandType::SetAgentTier:
+        case CommandType::SetAiOptions:
+            return ai::read_command(in, static_cast<CommandType>(tag), out.payload);
         case CommandType::SetRealmState: {
             cmd::SetRealmState c;
             c.kind = in.u8();

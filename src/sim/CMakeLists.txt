@@ -1,4 +1,8 @@
 add_library(patriarch_sim STATIC
+    ai/commands.cpp
+    ai/command_io.cpp
+    ai/framework.cpp
+    ai/view.cpp
     include/pat/sim/ai/rules.hpp
     ai/rules.cpp
     include/pat/sim/ai/text.hpp

@@ -1325,6 +1325,14 @@ public:
     [[nodiscard]] bool ai_enabled() const noexcept { return ai_.meta.enabled != 0; }
     /// Enables the AI (the scenario, once): dynasty mode, a known difficulty, known flags.
     bool enable_ai(ai::Difficulty difficulty, std::uint8_t flags);
+    /// A key of an object a goal aims at: of a known form, and alive if World owns its lifetime.
+    [[nodiscard]] bool ai_object_ok(std::uint64_t key) const;
+    /// Disables AI and clears its state, restoring the opt-in hash behavior.
+    void disable_ai();
+    /// Validates staged AI tables against this immutable world, using the storage invariants.
+    [[nodiscard]] std::vector<std::string> validate_ai_state(const ai::State& state) const;
+    /// Atomic replacement after validation; no other world table is copied or changed.
+    bool replace_ai_state(ai::State state);
     /// Changes the difficulty and the flags of an enabled AI. Clearing kAllowPlayerAutopilot needs no
     /// agent in the Autopilot mode.
     bool set_ai_options(ai::Difficulty difficulty, std::uint8_t flags);
@@ -1602,7 +1610,7 @@ private:
     void check_crisis_tables(std::vector<std::string>& bad) const;
     void check_game_tables(std::vector<std::string>& bad) const;
     void check_army_tables(std::vector<std::string>& bad) const;
-    void check_ai_tables(std::vector<std::string>& bad) const;
+    void check_ai_tables(std::vector<std::string>& bad, const ai::State* state = nullptr) const;
     void check_diplomacy_tables(std::vector<std::string>& bad) const;
     /// Shape and references of the rows of the diplomacy (world_diplomacy.cpp), shared by the writers and the
     /// invariants. `writing`: both houses must be alive (an extinct house may stay in a pinned row).
@@ -1626,13 +1634,12 @@ private:
     /// Drops what an extinct house leaves behind (offers, favours, unpinned rows).
     void diplomacy_on_extinction(DynastyId house);
     /// Shape and references of the rows of the AI (world_ai.cpp), shared by the writers and the invariants.
-    [[nodiscard]] const char* ai_agent_problem(const ai::Agent& row) const;
-    [[nodiscard]] const char* ai_goal_problem(const ai::Goal& row) const;
-    [[nodiscard]] const char* ai_frame_problem(const ai::Frame& row) const;
-    [[nodiscard]] const char* ai_cooldown_problem(const ai::Cooldown& row) const;
-    [[nodiscard]] const char* ai_log_problem(const ai::LogEntry& row) const;
-    /// A key of an object a goal aims at: of a known form, and alive if World owns its lifetime.
-    [[nodiscard]] bool ai_object_ok(std::uint64_t key) const;
+    [[nodiscard]] const char* ai_agent_problem(const ai::Agent& row, const ai::State* state = nullptr) const;
+    [[nodiscard]] const char* ai_goal_problem(const ai::Goal& row, const ai::State* state = nullptr) const;
+    [[nodiscard]] const char* ai_frame_problem(const ai::Frame& row, const ai::State* state = nullptr) const;
+    [[nodiscard]] const char* ai_cooldown_problem(const ai::Cooldown& row,
+                                                  const ai::State* state = nullptr) const;
+    [[nodiscard]] const char* ai_log_problem(const ai::LogEntry& row, const ai::State* state = nullptr) const;
     [[nodiscard]] bool ai_tables_writable() const noexcept;
     /// Drops the references to a person who died (die): commitment, best candidate, cooldowns.
     void ai_on_death(CharacterId person);

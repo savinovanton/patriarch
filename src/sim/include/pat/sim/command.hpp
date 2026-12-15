@@ -130,6 +130,11 @@ enum class CommandType : std::uint16_t {
     MergeArmies = 178,
     SplitArmy = 179,
     AssignCommander = 180,
+    ConfigureAgent = 192,
+    AgentDeliberated = 193,
+    AgentCommandRejected = 194,
+    SetAgentTier = 195,
+    SetAiOptions = 196,
     AdjustRelation = 209,  // E15-T05
 };
 
@@ -142,6 +147,65 @@ enum class MarriageEnd : std::uint8_t { Annulment, Tonsure };
 inline constexpr std::uint8_t kMarriageEndCount = 2;
 
 namespace cmd {
+
+inline constexpr std::uint8_t kResetAgent = 1U << 0;
+inline constexpr std::uint8_t kRemoveAgent = 1U << 1;
+
+struct ConfigureAgent {
+    DynastyId dynasty;
+    ai::AgentKind kind = ai::AgentKind::Dynasty;
+    HouseAiMode mode = HouseAiMode::Agent;
+    std::uint8_t base_tier = 1;
+    ai::Archetype archetype = ai::Archetype::Ambitious;
+    std::uint8_t flags = 0;
+    bool operator==(const ConfigureAgent&) const = default;
+};
+
+enum class AgentPassOutcome : std::uint8_t { Complete = 1, Partial = 2 };
+
+struct AgentDeliberated {
+    DynastyId dynasty;
+    AgentPassOutcome outcome = AgentPassOutcome::Complete;
+    /// After the pass source date, and not before the following commit boundary.
+    Date next_due = kNoDate;
+    std::uint16_t ap = 0;
+    Date ap_month = kNoDate;
+    std::uint32_t wu = 0;
+    std::uint8_t issued = 0;
+    ai::Frame frame;
+    std::vector<ai::Goal> goals;
+    std::uint8_t commit_goal = 0;
+    std::uint64_t commit_object = 0;
+    Date commit_since = kNoDate;
+    std::int32_t commit_utility = 0;
+    std::vector<ai::LogEntry> log;
+    std::vector<ai::Cooldown> cooldowns;
+    bool operator==(const AgentDeliberated&) const = default;
+};
+
+struct AgentCommandRejected {
+    DynastyId dynasty;
+    std::uint16_t tag = 0;
+    std::uint16_t denial = 0;
+    std::uint64_t object = 0;
+    std::uint8_t goal = 0;
+    bool operator==(const AgentCommandRejected&) const = default;
+};
+
+struct SetAgentTier {
+    DynastyId dynasty;
+    std::uint8_t tier = 1;
+    Date until = kNoDate;
+    std::uint16_t reason = 0;
+    bool operator==(const SetAgentTier&) const = default;
+};
+
+struct SetAiOptions {
+    std::uint8_t enabled = 1;
+    ai::Difficulty difficulty = ai::Difficulty::Realistic;
+    std::uint8_t flags = 0;
+    bool operator==(const SetAiOptions&) const = default;
+};
 
 /// Tag 144: only Monthly is emitted by T05. Init (1) belongs to T16 and Illness (3) to T07.
 struct SetRealmState {
@@ -965,7 +1029,12 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::DisbandArmy,
                                     cmd::MergeArmies,
                                     cmd::SplitArmy,
-                                    cmd::AssignCommander>;
+                                    cmd::AssignCommander,
+                                    cmd::ConfigureAgent,
+                                    cmd::AgentDeliberated,
+                                    cmd::AgentCommandRejected,
+                                    cmd::SetAgentTier,
+                                    cmd::SetAiOptions>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};
@@ -1031,6 +1100,7 @@ struct CommandContent {
     const diplomacy::DiplomacyRules* diplomacy = nullptr;
     const army::ArmyRules* army = nullptr;
     const crisis::CrisisRules* crisis = nullptr;
+    const ai::AiRules* ai = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>

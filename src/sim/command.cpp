@@ -1,5 +1,6 @@
 #include "pat/sim/command.hpp"
 
+#include "pat/sim/ai/commands.hpp"
 #include "pat/sim/army/commands.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/court/commands.hpp"
@@ -163,6 +164,9 @@ struct Validator {
     const events::EventSettings* events;
     const CommandContent& content;
 
+    Result<void, CommandError> operator()(const ai::FrameworkCommand auto& c) const {
+        return ai::validate_command(world, actor, c, content);
+    }
     Result<void, CommandError> operator()(const cmd::SetRealmState& c) const {
         return crisis::validate_realm_command(world, actor, c, content.crisis);
     }
@@ -1245,6 +1249,7 @@ struct Applier {
             (court_journal->*journal).push_back(change);
         }
     }
+    void operator()(const ai::FrameworkCommand auto& c) const { ai::apply_command(world, c, content); }
     void operator()(const cmd::SetRealmState& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const cmd::SetRealmInput& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const OfficeCommand auto& c) const {
@@ -1896,6 +1901,27 @@ struct CommandTag<cmd::AdjustFavor> {
     static constexpr CommandType value = CommandType::AdjustFavor;
 };
 template <>
+struct CommandTag<cmd::ConfigureAgent> {
+    static constexpr CommandType value = CommandType::ConfigureAgent;
+};
+template <>
+struct CommandTag<cmd::AgentDeliberated> {
+    static constexpr CommandType value = CommandType::AgentDeliberated;
+};
+template <>
+struct CommandTag<cmd::AgentCommandRejected> {
+    static constexpr CommandType value = CommandType::AgentCommandRejected;
+};
+template <>
+struct CommandTag<cmd::SetAgentTier> {
+    static constexpr CommandType value = CommandType::SetAgentTier;
+};
+template <>
+struct CommandTag<cmd::SetAiOptions> {
+    static constexpr CommandType value = CommandType::SetAiOptions;
+};
+
+template <>
 struct CommandTag<cmd::SetServantMarket> {
     static constexpr CommandType value = CommandType::SetServantMarket;
 };
@@ -2086,6 +2112,17 @@ std::string_view to_string(CommandType type) noexcept {
             return "AdjustRelation";
         case CommandType::SetServantMarket:
             return "SetServantMarket";
+        case CommandType::ConfigureAgent:
+            return "ConfigureAgent";
+        case CommandType::AgentDeliberated:
+            return "AgentDeliberated";
+        case CommandType::AgentCommandRejected:
+            return "AgentCommandRejected";
+        case CommandType::SetAgentTier:
+            return "SetAgentTier";
+        case CommandType::SetAiOptions:
+            return "SetAiOptions";
+
         case CommandType::ChooseEventOption:
             return "ChooseEventOption";
         case CommandType::DeferEvent:

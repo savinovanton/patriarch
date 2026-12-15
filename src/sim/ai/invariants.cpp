@@ -13,10 +13,10 @@
 
 namespace pat::sim::ai {
 
-std::vector<std::string> check_ai_invariants(const World& world, const AiRules& rules) {
+std::vector<std::string> check_ai_invariants(const World& world, const AiRules& rules, const State* state) {
     std::vector<std::string> bad;
     const auto fail = [&bad](std::string message) { bad.push_back(std::move(message)); };
-    const State& s = world.ai();
+    const State& s = state ? *state : world.ai();
     if (s.meta.enabled == 0) {
         return bad;  // the structural check keeps the tables empty
     }
