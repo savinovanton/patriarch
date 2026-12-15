@@ -196,6 +196,7 @@ endif()
 
 if(PATRIARCH_BUILD_ENGINE)
     target_sources(patriarch_tests PRIVATE
+        army_window_test.cpp
         camera_terrain_test.cpp
         capture_path_test.cpp
         river_mesh_test.cpp
