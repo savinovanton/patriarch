@@ -435,23 +435,26 @@ TEST_CASE("settlement atlas: imported windmill, timber tower and open tent belfr
     CHECK(triangles(BuildingKind::BellTower, 0) == 168U);
     CHECK(triangles(BuildingKind::BellTower, 1) == 24U);
 
-    const auto has_roof = [](const SettlementMeshes& meshes) {
+    const auto has_part = [](const SettlementMeshes& meshes, std::size_t lod, BuildingMaterial part) {
         const auto& range =
-            meshes.meshes[static_cast<std::size_t>(BuildingKind::BellTower) * kBuildingLodCount];
+            meshes.meshes[static_cast<std::size_t>(BuildingKind::BellTower) * kBuildingLodCount + lod];
         for (std::uint32_t i = 0; i < range.index_count; ++i) {
             const auto idx =
                 static_cast<std::size_t>(range.base_vertex) + meshes.indices[range.first_index + i];
-            if (meshes.vertices[idx].part == static_cast<float>(BuildingMaterial::GreenRoof)) {
+            if (meshes.vertices[idx].part == static_cast<float>(part)) {
                 return true;
             }
         }
         return false;
     };
-    CHECK(has_roof(atlas));
+    for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
+        CHECK(has_part(atlas, lod, BuildingMaterial::GreenRoof));
+        CHECK(has_part(atlas, lod, BuildingMaterial::Brick));
+    }
     CitySilhouetteDesc desc;
-    CHECK_FALSE(has_roof(build_city_silhouette(desc)));
+    CHECK_FALSE(has_part(build_city_silhouette(desc), 0, BuildingMaterial::GreenRoof));
     desc.style = CitySilhouetteStyle::TentRoof;
-    CHECK(has_roof(build_city_silhouette(desc)));
+    CHECK(has_part(build_city_silhouette(desc), 0, BuildingMaterial::GreenRoof));
 }
 
 TEST_CASE("city silhouette: six rank/style variants are deterministic and fit the A11 atlas budget") {

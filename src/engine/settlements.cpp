@@ -281,8 +281,29 @@ void tent_belfry(SettlementMeshes& out) {
     }
     {
         ModelMeshBuilder b(out.vertices, out.indices);
-        b.prism(4, 0.86f, -0.3f, 3.62f, kPi / 4.0f, lime);
-        b.pyramid(8, 0.87f, 3.62f, 5.81f, kTurn, roof);
+        // The roof hides the tops. Spend those triangles on keeping the brick base at both LODs.
+        for (const float side : {-0.62f, 0.62f}) {
+            const auto walls_at = [&](float lo, float hi, float part) {
+                const Vec3 inside{0.0f, 0.0f, (lo + hi) * 0.5f};
+                b.quad({side, -0.62f, lo},
+                       {side, 0.62f, lo},
+                       {side, 0.62f, hi},
+                       {side, -0.62f, hi},
+                       inside,
+                       part,
+                       0.9f);
+                b.quad({-0.62f, side, lo},
+                       {0.62f, side, lo},
+                       {0.62f, side, hi},
+                       {-0.62f, side, hi},
+                       inside,
+                       part,
+                       0.9f);
+            };
+            walls_at(-0.3f, 1.67f, m(BuildingMaterial::Brick));
+            walls_at(1.67f, 3.62f, lime);
+        }
+        b.pyramid(4, 0.95f, 3.62f, 5.81f, kPi / 4.0f, roof);
         b.pyramid(4, 0.13f, 5.72f, 6.1f, 0.0f, m(BuildingMaterial::Gold));
         out.meshes[mesh_index(BuildingKind::BellTower, 1)] = b.finish();
     }
