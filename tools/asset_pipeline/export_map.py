@@ -22,6 +22,11 @@ def flatten(name, lod, *, compact=False):
     vessel = name=="barge"
     scale = .93/12.2 if vessel else HEIGHTS[name]/height
     palette = VESSEL if vessel else BUILDING
+    return pack(name, parts, height, scale, palette, vessel)
+
+
+def pack(name, parts, height, scale, palette, vessel=False):
+    """Convert source groups to the engine vertex layout and relative uint16 indices."""
     vertices, indices = {}, []
     for points,faces in parts:
         for material,ids,_,(nx,ny,nz) in faces:
