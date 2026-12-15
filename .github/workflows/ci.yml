@@ -109,11 +109,16 @@ jobs:
     # windows-2022 ships Visual Studio 2022 (the "Visual Studio 17 2022" generator used by the presets).
     # Do not use windows-latest/windows-2025: those labels now point to the Visual Studio 2026 image.
     runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
-    timeout-minutes: 40
+    # RelWithDebInfo can spend over 37 minutes compiling on a cold runner. Leave time for CTest and golden hashes.
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
-        preset: [debug, relwithdebinfo]
+        include:
+          - preset: debug
+            timeout_minutes: 40
+          - preset: relwithdebinfo
+            timeout_minutes: 50
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
       - name: Confirm documentation-only change

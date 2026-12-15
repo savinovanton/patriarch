@@ -67,6 +67,8 @@ economy::Kopecks World::settle_quotas(std::int32_t penalty_honor, Date month_sta
     auto& q = economy_.quotas;
     auto& outcomes = economy_.outcomes;
     Kopecks refused_kop = 0;
+    // E16 is opt-in. The old no-army quota path and its hashes stay unchanged.
+    const bool crown_ready = !army_enabled() || receive_army_recruit_quotas();
     for (std::size_t row = 0; row < q.size() && economy_.meta.next_outcome_seq != kExhaustedSeq;) {
         if (q.deadline[row] > month_start) {
             ++row;
@@ -82,9 +84,13 @@ economy::Kopecks World::settle_quotas(std::int32_t penalty_honor, Date month_sta
                 payer, AccountRef::crown(), LedgerCode::QuotaMoney, LedgerCode::QuotaCollected, payable);
             refused_kop = saturating_add(refused_kop, payable - delivered);
         } else {
-            delivered = spend_manpower(dynasty,
-                                       static_cast<std::uint32_t>(std::min<std::int64_t>(
-                                           amount, std::numeric_limits<std::uint32_t>::max())));
+            std::uint32_t requested = static_cast<std::uint32_t>(
+                std::min<std::int64_t>(amount, std::numeric_limits<std::uint32_t>::max()));
+            if (army_enabled()) {
+                const auto room = std::numeric_limits<std::uint32_t>::max() - army_.meta.crown_manpower;
+                requested = crown_ready ? std::min(requested, room) : 0;
+            }
+            delivered = spend_manpower(dynasty, requested);
         }
 
         std::uint8_t flags = 0;
@@ -119,6 +125,8 @@ economy::Kopecks World::settle_quotas(std::int32_t penalty_honor, Date month_sta
         outcomes.delivered.push_back(delivered);
         outcomes.settled_on.push_back(month_start);
         outcomes.flags.push_back(flags);
+        if (army_enabled() && crown_ready)
+            (void)receive_army_recruit_quotas();
         remove_quota_row(row, q.quota_id, q.dynasty, q.kind, q.amount, q.period_start, q.deadline);
     }
     return refused_kop;

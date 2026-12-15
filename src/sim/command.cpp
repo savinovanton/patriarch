@@ -1,5 +1,6 @@
 #include "pat/sim/command.hpp"
 
+#include "pat/sim/army/commands.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/favor.hpp"
@@ -161,6 +162,9 @@ struct Validator {
     const events::EventSettings* events;
     const CommandContent& content;
 
+    Result<void, CommandError> operator()(const army::ArmyCommand auto& c) const {
+        return army::validate_command(world, actor, c, content);
+    }
     Result<void, CommandError> operator()(const OfficeCommand auto& c) const {
         return validate_office_command(world, actor, c, content);
     }
@@ -780,8 +784,11 @@ struct Validator {
         if (actor.valid() && !(held && world.provinces().owner[p] == actor)) {
             return reject(Rejection::NotAuthorized, "the actor does not own the province");
         }
-        if (!held) {
-            return reject(Rejection::InvalidState, "no dynasty holds the province");
+        const bool crown =
+            !actor.valid() && world.army_enabled() &&
+            world.economy().provinces.owner_kind[p] == static_cast<std::uint8_t>(economy::OwnerKind::Crown);
+        if (!held && !crown) {
+            return reject(Rejection::InvalidState, "no dynasty or enabled crown holds the province");
         }
         if (c.count == 0) {
             return reject(Rejection::InvalidArgument, "nobody to conscript");
@@ -797,7 +804,8 @@ struct Validator {
             return reject(Rejection::InvalidState, "fewer people in the recruit groups than asked for");
         }
         const std::uint32_t reserve =
-            world.economy().dynasties.manpower_reserve[world.provinces().owner[p].index()];
+            crown ? world.army().meta.crown_manpower
+                  : world.economy().dynasties.manpower_reserve[world.provinces().owner[p].index()];
         if (c.count > std::numeric_limits<std::uint32_t>::max() - reserve) {
             return reject(Rejection::InvalidState, "the manpower reserve cannot hold that many");
         }
@@ -1210,6 +1218,7 @@ struct Validator {
 };
 
 struct Applier {
+    void operator()(const army::ArmyCommand auto& c) const { army::apply_command(world, c, content); }
     World& world;
     DynastyId actor;
     const TraitCatalog* traits;
@@ -1657,6 +1666,26 @@ struct CommandTag<cmd::SetRecruitPolicy> {
     static constexpr CommandType value = CommandType::SetRecruitPolicy;
 };
 template <>
+struct CommandTag<cmd::RaiseArmy> {
+    static constexpr CommandType value = CommandType::RaiseArmy;
+};
+template <>
+struct CommandTag<cmd::DisbandArmy> {
+    static constexpr CommandType value = CommandType::DisbandArmy;
+};
+template <>
+struct CommandTag<cmd::MergeArmies> {
+    static constexpr CommandType value = CommandType::MergeArmies;
+};
+template <>
+struct CommandTag<cmd::SplitArmy> {
+    static constexpr CommandType value = CommandType::SplitArmy;
+};
+template <>
+struct CommandTag<cmd::AssignCommander> {
+    static constexpr CommandType value = CommandType::AssignCommander;
+};
+template <>
 struct CommandTag<cmd::ConscriptRecruits> {
     static constexpr CommandType value = CommandType::ConscriptRecruits;
 };
@@ -1942,6 +1971,16 @@ std::string_view to_string(CommandType type) noexcept {
             return "SetTaxPolicy";
         case CommandType::SetRecruitPolicy:
             return "SetRecruitPolicy";
+        case CommandType::RaiseArmy:
+            return "RaiseArmy";
+        case CommandType::DisbandArmy:
+            return "DisbandArmy";
+        case CommandType::MergeArmies:
+            return "MergeArmies";
+        case CommandType::SplitArmy:
+            return "SplitArmy";
+        case CommandType::AssignCommander:
+            return "AssignCommander";
         case CommandType::ConscriptRecruits:
             return "ConscriptRecruits";
         case CommandType::StartConstruction:
@@ -2216,6 +2255,16 @@ ApplyStats process_commands(World& world,
             constexpr auto code = CourtDenial::InternalOnly;
             verdict = Result<void, CommandError>::err(
                 {Rejection::NotAuthorized, court_denial_key(code).data(), static_cast<std::uint16_t>(code)});
+        }
+        const auto* conscription = std::get_if<cmd::ConscriptRecruits>(&command.payload);
+        const bool crown_conscription =
+            conscription && !command.actor.valid() && world.exists(conscription->province) &&
+            world.economy_present() &&
+            world.economy().provinces.owner_kind[conscription->province.index()] ==
+                static_cast<std::uint8_t>(economy::OwnerKind::Crown);
+        if (verdict && source == CommandSource::External &&
+            (army::requires_internal(command) || crown_conscription)) {
+            verdict = army::verdict({{army::ArmyDenial::NotSystem}});
         }
         LoggedCommand entry;
         entry.date = world.today();
