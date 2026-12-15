@@ -181,7 +181,7 @@ jobs:
         include:
           - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 40 }
           - { compiler: gcc, build_type: Debug, timeout_minutes: 25 }
-          - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 25 }
+          - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 35 }
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
       - name: Confirm documentation-only change
