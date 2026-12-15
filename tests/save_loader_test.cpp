@@ -1,5 +1,6 @@
 #include "pat/content/m1_scenario.hpp"
 #include "pat/content/session_assembly.hpp"
+#include "pat/game/menu_restore.hpp"
 #include "pat/game/save_catalog.hpp"
 #include "pat/game/save_loader.hpp"
 #include "pat/game/save_service.hpp"
@@ -9,9 +10,12 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -54,6 +58,20 @@ std::vector<std::uint8_t> read_bytes(const std::filesystem::path& path) {
 void write_bytes(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+}
+
+std::unique_ptr<game::LoadResult> wait_for_restore(game::MenuRestore& menu) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (auto result = menu.poll()) {
+            return result;
+        }
+        if (const auto p = menu.progress()) {
+            CHECK(p->percent < 100);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return {};
 }
 
 }  // namespace
@@ -207,4 +225,86 @@ TEST_CASE("continue_game: loads the newest compatible save and reports when ther
 
     const auto entries = game::scan_saves(dir.path());
     CHECK(game::pick_continue_save(entries) == dir.path() / "newer.psv");
+}
+
+TEST_CASE("menu restore: cancellation, replacement and file selection use the displayed catalogue") {
+    pat::test::TempDir dir("menu_restore");
+    const auto older = demo_sim(3);
+    const auto latest = demo_sim(5);
+    write_save(dir.path() / "a.psv", older, 1000);
+    write_save(dir.path() / "b.psv", latest, 2000);
+    write_bytes(dir.path() / "bad.psv", {1, 2, 3});
+    game::MenuRestore menu(dir.path(), demo_session(), latest.world().provinces().size());
+    REQUIRE(menu.entries().size() == 3);
+    // A file added after the list was opened is not the one shown by Continue.
+    write_save(dir.path() / "c.psv", older, 3000);
+    menu.request();
+    auto result = wait_for_restore(menu);
+    REQUIRE(result != nullptr);
+    REQUIRE(result->simulation.has_value());
+    CHECK(result->simulation->world().compute_hash() == latest.world().compute_hash());
+    CHECK_FALSE(menu.progress().has_value());
+    CHECK(menu.poll() == nullptr);
+
+    menu.request();
+    CHECK(menu.poll() == nullptr);
+    menu.cancel();
+    CHECK_FALSE(menu.progress().has_value());
+    menu.request("a");
+    result = wait_for_restore(menu);
+    REQUIRE(result != nullptr);
+    REQUIRE(result->simulation.has_value());
+    CHECK(result->simulation->world().compute_hash() == older.world().compute_hash());
+
+    for (const auto* id : {"bad", "../b", "c"}) {
+        menu.request(id);
+        result = wait_for_restore(menu);
+        REQUIRE(result != nullptr);
+        CHECK(result->outcome == LoadOutcome::NothingToLoad);
+        CHECK_FALSE(result->simulation.has_value());
+    }
+    REQUIRE(std::filesystem::remove(dir.path() / "b.psv"));
+    menu.request();
+    result = wait_for_restore(menu);
+    REQUIRE(result != nullptr);
+    CHECK(result->reason == LoadReason::UnreadableDisk);
+    CHECK_FALSE(result->simulation.has_value());
+
+    write_bytes(dir.path() / "a.psv", {1, 2, 3});
+    menu.request("a");
+    result = wait_for_restore(menu);
+    REQUIRE(result != nullptr);
+    CHECK(result->outcome == LoadOutcome::Corrupt);
+    CHECK_FALSE(result->simulation.has_value());
+}
+
+TEST_CASE("menu restore: M1 skips a newer demo and resumes at the saved tick") {
+    const auto map = mapdata::generate_map(content::m1_map_params());
+    auto scenario = content::load_m1_scenario(PATRIARCH_DATA_DIR, map, 7);
+    REQUIRE(scenario.has_value());
+    const auto session = content::SessionContent::from_scenario(scenario.value());
+    auto first = content::assemble_session(session, std::move(scenario.value().world));
+    first.run_days(25);
+    pat::test::TempDir dir("menu_restore_m1");
+    write_save(dir.path() / "m1.psv", first, 1000);
+    write_save(dir.path() / "demo.psv", demo_sim(2), 2000);
+    const auto count = first.world().provinces().size();
+    game::MenuRestore menu(dir.path(), session, count);
+    REQUIRE(menu.entries().size() == 2);
+    CHECK(menu.entries().front().cls == game::SaveClass::ForeignContent);
+    menu.request();
+    auto result = wait_for_restore(menu);
+    REQUIRE(result != nullptr);
+    REQUIRE(result->simulation.has_value());
+    CHECK(result->simulation->world().compute_hash() == first.world().compute_hash());
+    result->simulation->run_days(35);
+    first.run_days(35);
+    CHECK(result->simulation->world().compute_hash() == first.world().compute_hash());
+
+    game::MenuRestore wrong_map(dir.path(), session, count + 1);
+    wrong_map.request();
+    result = wait_for_restore(wrong_map);
+    REQUIRE(result != nullptr);
+    CHECK(result->reason == LoadReason::DifferentContent);
+    CHECK_FALSE(result->simulation.has_value());
 }

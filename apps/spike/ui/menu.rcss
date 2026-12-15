@@ -653,6 +653,17 @@ scrollbarvertical sliderarrowinc {
     height: 23dp;
 }
 
+/* Player-defined names and file stems can be longer than the board samples. */
+.mi-note.note-save,
+.save-name,
+.save-line,
+#save-house,
+#save-values div,
+#wd-house {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 #btn-load {
     position: absolute;
     left: 1384dp;
@@ -1026,6 +1037,10 @@ scrollbarvertical sliderarrowinc {
     font-size: $type_18;
     color: $muted;
     white-space: nowrap;
+}
+
+#dialog-unavailable-text {
+    white-space: normal;
 }
 
 #dialog-exit .btn,
