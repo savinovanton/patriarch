@@ -99,6 +99,7 @@ inline constexpr std::uint16_t kRegencyEnded = 59;
 inline constexpr std::uint16_t kOfficeAssigned = 100;
 inline constexpr std::uint16_t kOfficeRemoved = 101;
 inline constexpr std::uint16_t kFavorThreshold = 103;
+inline constexpr std::uint16_t kStabilityThreshold = 111;
 inline constexpr std::uint16_t kServantHired = 104;
 inline constexpr std::uint16_t kServantLeft = 105;
 }  // namespace action

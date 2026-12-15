@@ -52,6 +52,7 @@ struct SimulationConfig {
     std::shared_ptr<const ServantNames> servant_names = {};
     std::shared_ptr<const RelationsRules> relations_rules = {};
     std::shared_ptr<const army::ArmyRules> army_rules = {};
+    std::shared_ptr<const crisis::CrisisRules> crisis_rules = {};
 };
 
 struct SystemRun {
@@ -119,6 +120,10 @@ public:
                                 std::shared_ptr<const SuccessionPolicy> policy) {
         config_.succession_rules = std::move(rules);
         config_.succession_policy = std::move(policy);
+    }
+
+    void set_crisis_content(std::shared_ptr<const crisis::CrisisRules> rules) {
+        config_.crisis_rules = std::move(rules);
     }
 
     /// Shares the relations balance with commands. Set when installing the relations systems.

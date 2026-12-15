@@ -179,9 +179,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 40 }
-          - { compiler: gcc, build_type: Debug, timeout_minutes: 25 }
-          - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 25 }
+          - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 55 }
+          - { compiler: gcc, build_type: Debug, timeout_minutes: 40 }
+          - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 35 }
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
       - name: Confirm documentation-only change
@@ -240,7 +240,11 @@ jobs:
       - name: Build
         if: needs.assets.outputs.docs != 'true'
         # -k 0: report every compile error of a run, not just the first batch.
-        run: cmake --build --preset linux-${{ matrix.compiler }} -- -k 0
+        # Bound concurrent optimized GCC compilations on the hosted runner.
+        run: >-
+          cmake --build --preset linux-${{ matrix.compiler }}
+          ${{ matrix.compiler == 'gcc' && matrix.build_type == 'RelWithDebInfo' && '--parallel 3' || '' }}
+          -- -k 0
       - name: Test
         if: needs.assets.outputs.docs != 'true'
         run: ctest --preset linux-${{ matrix.compiler }}
@@ -272,7 +276,7 @@ jobs:
     if: needs.assets.outputs.docs != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     name: Linux gcc Tracy client
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg
@@ -281,9 +285,11 @@ jobs:
       - name: Configure
         uses: ./.github/actions/cmake-configure
         with:
+          # Keep the Tracy target links from competing for memory on the hosted runner.
           args: >-
             --preset linux-gcc -B out/linux-tracy -DCMAKE_BUILD_TYPE=Debug
             ${{ env.GCC_DEBUG_CMAKE_OPTION }} -DPATRIARCH_ENABLE_TRACY=ON -DVCPKG_MANIFEST_FEATURES=tracy
+            -DCMAKE_JOB_POOLS=tracy_link=1 -DCMAKE_JOB_POOL_LINK=tracy_link
       - name: Build
         run: cmake --build out/linux-tracy -- -k 0
       - name: Test

@@ -396,6 +396,35 @@ struct Writer {
         out.u16(c.reason);
         out.u8(static_cast<std::uint8_t>(c.crossed));
     }
+    void operator()(const cmd::SetRealmState& c) const {
+        out.u8(c.kind);
+        out.i32(c.stability_x100);
+        out.i32(c.delta_x100);
+        for (const auto value : c.contrib_x100) {
+            out.i32(value);
+        }
+        for (const auto value : c.target_x100) {
+            out.i32(value);
+        }
+        for (const auto value : c.reason) {
+            out.u16(value);
+        }
+        out.u8(c.band);
+        out.u8(static_cast<std::uint8_t>(c.crossed));
+        out.i32(c.authority_x100);
+        out.i32(c.war_fatigue_x100);
+        out.i32(c.church_conflict_x100);
+        out.i32(c.external_pressure_x100);
+        out.i32(c.purge_heat_x100);
+        out.i32(c.last_calc.days());
+        out.u32(c.quota_cursor);
+        out.u32(c.incident_cursor);
+    }
+    void operator()(const cmd::SetRealmInput& c) const {
+        out.u8(c.slot);
+        out.u8(c.mode);
+        out.i32(c.value);
+    }
     void operator()(const cmd::AdjustRelation& c) const {
         out.u32(c.a.value());
         out.u32(c.b.value());
@@ -1078,6 +1107,39 @@ bool read_command(core::ByteReader& in, Command& out) {
                                            static_cast<std::int8_t>(in.u8()),
                                            in.u16(),
                                            static_cast<std::int8_t>(in.u8())};
+            break;
+        case CommandType::SetRealmState: {
+            cmd::SetRealmState c;
+            c.kind = in.u8();
+            if (c.kind != 2) {
+                return false;
+            }
+            c.stability_x100 = in.i32();
+            c.delta_x100 = in.i32();
+            for (auto& value : c.contrib_x100) {
+                value = in.i32();
+            }
+            for (auto& value : c.target_x100) {
+                value = in.i32();
+            }
+            for (auto& value : c.reason) {
+                value = in.u16();
+            }
+            c.band = in.u8();
+            c.crossed = static_cast<std::int8_t>(in.u8());
+            c.authority_x100 = in.i32();
+            c.war_fatigue_x100 = in.i32();
+            c.church_conflict_x100 = in.i32();
+            c.external_pressure_x100 = in.i32();
+            c.purge_heat_x100 = in.i32();
+            c.last_calc = Date::from_days(in.i32());
+            c.quota_cursor = in.u32();
+            c.incident_cursor = in.u32();
+            out.payload = c;
+            break;
+        }
+        case CommandType::SetRealmInput:
+            out.payload = cmd::SetRealmInput{in.u8(), in.u8(), in.i32()};
             break;
         case CommandType::AdjustRelation:
             out.payload = cmd::AdjustRelation{DynastyId(in.u32()),

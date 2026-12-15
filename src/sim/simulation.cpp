@@ -162,7 +162,8 @@ const TickReport& Simulation::tick() {
                                  .event_set = event_set_.get(),
                                  .developer_mode = developer_mode_,
                                  .relations = config_.relations_rules.get(),
-                                 .army = config_.army_rules.get()};
+                                 .army = config_.army_rules.get(),
+                                 .crisis = config_.crisis_rules.get()};
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();

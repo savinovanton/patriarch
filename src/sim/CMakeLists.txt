@@ -199,6 +199,8 @@ add_library(patriarch_sim STATIC
     relations_trait_slots.hpp
     relations_systems.cpp
     court_text.cpp
+    include/pat/sim/crisis/stability.hpp
+    crisis_stability.cpp
     crisis_rules.cpp
     crisis_text.cpp
     marriage_rules.cpp
