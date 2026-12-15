@@ -20,3 +20,5 @@ tooltip.effect.receive = "Казна рода: +{value}"
 # ---- Хозяйство провинции (команды E9) ----
 tooltip.effect.start_construction = "Начинается постройка: {building}"
 tooltip.effect.conscript = "Набор рекрутов: {count}"
+
+tooltip.effect.adjust_influence = "Влияние рода: {value}"

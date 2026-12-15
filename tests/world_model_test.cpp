@@ -876,6 +876,7 @@ private:
                planned_death_is_valid(people_[c.character.index()].birth, c.date);
     }
     bool apply(DynastyId /*actor*/, const cmd::AdjustInfluence& /*c*/) { return false; }  // not generated
+    bool apply(DynastyId /*actor*/, const cmd::AdjustRelation& /*c*/) { return false; }   // not generated
     bool apply(DynastyId /*actor*/, const cmd::GiftToEmperor& /*c*/) { return false; }    // not generated
     bool apply(DynastyId /*actor*/, const cmd::AdjustFavor& /*c*/) { return false; }      // not generated
     bool apply(DynastyId /*actor*/, const cmd::RecordChronicle& /*c*/) { return false; }  // not generated

@@ -1,0 +1,54 @@
+format_version = 1
+
+# E10-T23: M1 portfolios, numeric balance proposals from court-model §20 / GDD 04 §19.
+
+portfolio "tsarevich_tutor" {
+    office = office:tsarevich_tutor
+    domain = education
+    skill = skill:learning
+    weight = 8
+    inertia_months = 12
+    default_course = standard
+    course "standard" { rollback_to = standard target = none favor_per_month_x100 = 0 noise_x100 = 0 target_opinion = 0 mods = {  } }
+    course "stewardship" { rollback_to = standard target = none favor_per_month_x100 = 0 noise_x100 = 0 target_opinion = 0 mods = { education_focus = 0 } }
+    course "martial" { rollback_to = standard target = none favor_per_month_x100 = 0 noise_x100 = 100 target_opinion = 0 mods = { education_focus = 2 } }
+    course "diplomacy" { rollback_to = standard target = none favor_per_month_x100 = 0 noise_x100 = 0 target_opinion = 0 mods = { education_focus = 1 } }
+    course "learning" { rollback_to = standard target = none favor_per_month_x100 = 0 noise_x100 = 0 target_opinion = 0 mods = { education_focus = 4 education_rate_permille = 1250 nobility_opinion_x100 = -20 } }
+    order "befriend" { target = dynasty cost = { money_kop = 40000 influence_x100 = 200 favor_x100 = 0 fee_permille = 0 } cooldown_days = 360 noise_x100 = 200 ai_only = no min_unrest = 0 effect = { opinion = 10 } }
+    order "intensive_lessons" { target = none cost = { money_kop = 30000 influence_x100 = 200 favor_x100 = 0 fee_permille = 0 } cooldown_days = 180 noise_x100 = 0 ai_only = no min_unrest = 0 effect = { education = 8 stress = 6 } }
+    order "turn_against" { target = dynasty cost = { money_kop = 40000 influence_x100 = 0 favor_x100 = 200 fee_permille = 0 } cooldown_days = 360 noise_x100 = 600 ai_only = yes min_unrest = 0 effect = { opinion = -10 } }
+}
+
+portfolio "governor" {
+    office = office:governor
+    domain = province
+    skill = skill:stewardship
+    weight = 6
+    inertia_months = 6
+    from_date = 1708.12.18
+    default_course = standard
+    course "standard" { rollback_to = standard target = none favor_per_month_x100 = 0 noise_x100 = 0 target_opinion = 0 mods = {  } }
+    course "tax_collection" { rollback_to = standard target = none favor_per_month_x100 = 50 noise_x100 = 100 target_opinion = 0 mods = { tax_shift = 1 control = -2 } }
+    course "relief" { rollback_to = standard target = none favor_per_month_x100 = -30 noise_x100 = 0 target_opinion = 0 mods = { tax_shift = -1 } }
+    course "firm_hand" { rollback_to = standard target = none favor_per_month_x100 = 0 noise_x100 = 100 target_opinion = 0 mods = { control = 8 mood = -3 } }
+    course "feeding" { rollback_to = standard target = none favor_per_month_x100 = 0 noise_x100 = 500 target_opinion = 0 mods = { feeding_permille = 80 corruption_permille = 50 mood = -2 } }
+    order "pacify" { target = province cost = { money_kop = 50000 influence_x100 = 200 favor_x100 = 0 fee_permille = 0 } cooldown_days = 365 noise_x100 = 200 ai_only = no min_unrest = 40 effect = { unrest = -15 control = 5 } }
+    order "inspect_collectors" { target = province cost = { money_kop = 40000 influence_x100 = 200 favor_x100 = 0 fee_permille = 0 } cooldown_days = 270 noise_x100 = 0 ai_only = no min_unrest = 0 effect = { corruption_permille = -50 } }
+}
+
+portfolio "treasurer" {
+    office = office:treasurer
+    domain = treasury
+    skill = skill:stewardship
+    weight = 12
+    inertia_months = 6
+    default_course = standard
+    course "standard" { rollback_to = standard target = none favor_per_month_x100 = 0 noise_x100 = 0 target_opinion = 0 mods = {  } }
+    course "lenient" { rollback_to = standard target = none favor_per_month_x100 = -40 noise_x100 = 0 target_opinion = 0 mods = { crown_tax_shift = -1 quota_permille = 850 } }
+    course "strict" { rollback_to = standard target = none favor_per_month_x100 = 60 noise_x100 = 100 target_opinion = 0 mods = { crown_tax_shift = 1 quota_permille = 1150 } }
+    course "patronage" { rollback_to = standard target = dynasty favor_per_month_x100 = 0 noise_x100 = 600 target_opinion = 0 mods = { loan_rate_permille = 700 loan_limit_permille = 1250 } }
+    course "squeeze" { rollback_to = standard target = dynasty favor_per_month_x100 = 0 noise_x100 = 400 target_opinion = -1 mods = { loan_rate_permille = 1300 loan_limit_permille = 750 } }
+    order "defer_quota" { target = dynasty cost = { money_kop = 0 influence_x100 = 0 favor_x100 = 400 fee_permille = 0 } cooldown_days = 360 noise_x100 = 300 ai_only = no min_unrest = 0 effect = { defer_quota_days = 30 } }
+    order "emergency_loan" { target = dynasty cost = { money_kop = 0 influence_x100 = 0 favor_x100 = 200 fee_permille = 20 } cooldown_days = 270 noise_x100 = 400 ai_only = no min_unrest = 0 effect = { loan_kop = 500000 loan_rate_permille = 500 } }
+    order "audit" { target = province cost = { money_kop = 60000 influence_x100 = 200 favor_x100 = 0 fee_permille = 0 } cooldown_days = 180 noise_x100 = 100 ai_only = no min_unrest = 0 effect = { corruption_permille = -50 control = 4 } }
+}

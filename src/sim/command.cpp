@@ -5,6 +5,8 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court_text.hpp"
+#include "pat/sim/diplomacy/relations.hpp"
+#include "pat/sim/diplomacy/rules.hpp"
 #include "pat/sim/economy/construction.hpp"
 #include "pat/sim/economy/loans.hpp"
 #include "pat/sim/economy/mood.hpp"
@@ -59,6 +61,11 @@ constexpr core::Fixed32 kZeroFixed = core::Fixed32::zero();
 const MarriageRules& rules_or_default(const MarriageRules* rules) {
     static const MarriageRules defaults = MarriageRules::defaults();
     return rules != nullptr ? *rules : defaults;
+}
+
+const diplomacy::DiplomacyRules& diplomacy_or_default(const CommandContent& content) {
+    static const auto defaults = diplomacy::DiplomacyRules::defaults();
+    return content.diplomacy != nullptr ? *content.diplomacy : defaults;
 }
 
 const SuccessionRules& succession_or_default(const SuccessionRules* rules) {
@@ -169,6 +176,10 @@ struct Validator {
     }
     Result<void, CommandError> operator()(const FavorCommand auto& c) const {
         return validate_favor_command(world, actor, c, content);
+    }
+
+    Result<void, CommandError> operator()(const cmd::AdjustRelation& c) const {
+        return diplomacy::validate_adjust_relation(world, diplomacy_or_default(content), actor, c);
     }
 
     Result<void, CommandError> operator()(const cmd::SendMarriageEnvoy& c) const {
@@ -1236,6 +1247,9 @@ struct Applier {
     void operator()(const cmd::FireServant& c) const {
         record(apply_servant_command(world, c), &CourtJournal::servants);
     }
+    void operator()(const cmd::AdjustRelation& c) const {
+        diplomacy::apply_adjust_relation(world, diplomacy_or_default(content), actor, c);
+    }
     void operator()(const cmd::SetServantMarket& c) const {
         PAT_VERIFY(world.set_court_market(c.month, c.seed));
     }
@@ -1869,6 +1883,11 @@ struct CommandTag<cmd::SetServantMarket> {
     static constexpr CommandType value = CommandType::SetServantMarket;
 };
 
+template <>
+struct CommandTag<cmd::AdjustRelation> {
+    static constexpr CommandType value = CommandType::AdjustRelation;
+};
+
 template <class Variant>
 struct TagTable;
 template <class... Alternatives>
@@ -2042,6 +2061,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "GiftToEmperor";
         case CommandType::AdjustFavor:
             return "AdjustFavor";
+        case CommandType::AdjustRelation:
+            return "AdjustRelation";
         case CommandType::SetServantMarket:
             return "SetServantMarket";
         case CommandType::ChooseEventOption:
@@ -2207,9 +2228,19 @@ ApplyStats process_commands(World& world,
             std::holds_alternative<cmd::RegencyCheck>(command.payload) ||
             (dismissal != nullptr &&
              (!command.actor.valid() || dismissal->reason != cmd::RegencyEndReason::Dismissed));
-        auto verdict = source == CommandSource::External && internal_step
-                           ? reject(Rejection::NotAuthorized, "succession step is internal only")
-                           : validate(world, command, content);
+        const auto* adjustment = std::get_if<cmd::AdjustRelation>(&command.payload);
+        auto verdict = [&] {
+            if (source == CommandSource::External) {
+                if (internal_step) {
+                    return reject(Rejection::NotAuthorized, "succession step is internal only");
+                }
+                if (adjustment != nullptr) {
+                    return diplomacy::validate_adjust_relation(
+                        world, diplomacy_or_default(content), command.actor, *adjustment, source);
+                }
+            }
+            return validate(world, command, content);
+        }();
         if (verdict && source == CommandSource::External &&
             std::holds_alternative<cmd::SetFeudLevel>(command.payload)) {
             verdict = reject(Rejection::NotAuthorized, "feud levels are internal only");
@@ -2309,6 +2340,9 @@ ApplyStats process_commands(World& world,
             ++stats.applied;
         } else {
             entry.outcome = verdict.error().reason;
+            if (adjustment != nullptr && source == CommandSource::Internal) {
+                diplomacy::record_adjust_relation_rejection(world, *adjustment, verdict.error());
+            }
             ++stats.rejected;
         }
         log.append(entry);

@@ -75,6 +75,7 @@ add_executable(patriarch_tests
     army_commands_test.cpp
     ai_state_test.cpp
     diplomacy_state_test.cpp
+    diplomacy_opinion_test.cpp
     ai_save_test.cpp
     diplomacy_save_test.cpp
     army_save_test.cpp
@@ -216,6 +217,7 @@ if(PATRIARCH_BUILD_ENGINE)
         event_option_view_test.cpp
         event_view_test.cpp
         event_window_test.cpp
+        feud_window_test.cpp
         labels_test.cpp
         map_overlays_test.cpp
         map_overview_test.cpp
