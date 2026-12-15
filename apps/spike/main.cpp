@@ -177,6 +177,7 @@ struct Options {
     bool no_hud = false;           // do not create the heads-up display (F4 toggles it)
     bool live_event = false;
     bool live_event_smoke = false;
+    bool menu_restore_smoke = false;
     bool event = false;            // --event: the window of an important event (placeholder, UI-D07) over the map
     int menu = 0;                  // --menu: start menu over everything (1 with user saves, 2 --menu-first, 3 --menu-overview)
     std::string menu_screen;       // --menu-screen NAME: the screen the menu opens at (screenshots; see open_menu_screen)
@@ -403,6 +404,8 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.event = true;
         } else if (arg == "--menu") {
             out.menu = 1;
+        } else if (arg == "--menu-restore-smoke") {
+            out.menu_restore_smoke = true;
         } else if (arg == "--menu-first") {
             out.menu = 2;
         } else if (arg == "--menu-overview") {
@@ -592,6 +595,11 @@ bool parse_options(int argc, char** argv, Options& out) {
     if (out.live_event && (out.event || out.no_sim || out.no_ui || out.scenario != ScenarioKind::Demo ||
                            out.menu != 0 || out.capture || !out.map_file.empty())) {
         std::fprintf(stderr, "--event-live requires the generated demo map and active simulation/UI\n");
+        return false;
+    }
+    if (out.menu_restore_smoke && (!out.hidden || out.menu != 1 || out.user_dir.empty() || out.no_sim ||
+                                    out.no_ui || !out.menu_screen.empty() || out.capture)) {
+        std::fprintf(stderr, "--menu-restore-smoke requires --hidden --menu --user-dir DIR and a running simulation\n");
         return false;
     }
     if (out.dev && out.scenario != ScenarioKind::M1) {
@@ -1823,7 +1831,7 @@ int main(int argc, char** argv) {
                 const auto directory = opt.menu == 1 && opt.menu_screen != "overview" && !opt.user_dir.empty()
                                            ? opt.user_dir / "saves"
                                            : std::filesystem::path{};
-                menu_restore = std::make_unique<pat::game::MenuRestore>(directory, session, world_provinces);
+                menu_restore = std::make_unique<pat::game::MenuRestore>(directory, session, world_provinces, opt.dev);
                 menu->set_snapshot(pat::game::menu_snapshot_from_catalog(menu_restore->entries(), ui_loc));
                 menu->set_new_game(pat::ui::make_placeholder_new_game(ui_loc));  // PLACEHOLDER houses and goals
                 pat::ui::SettingsModel settings = settings_file.model;  // the saved values (or the defaults)
@@ -2203,6 +2211,13 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
     }
     const std::int64_t live_smoke_deadline = now_ns() + 15'000'000'000LL;
+    if (opt.menu_restore_smoke) {
+        if (!menu || !menu->has_save_variant() || menu->snapshot().placeholder) {
+            PAT_LOG_ERROR("spike", "menu restore smoke: no compatible save");
+            return 1;
+        }
+        menu->press_item("continue");
+    }
     while (running) {
         const std::int64_t frame_start = now_ns();
         if (menu_music) {
@@ -2488,6 +2503,22 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         // One snapshot per frame feeds the map and every window, so they always agree (US-3.5).
         if (runner) {
             world_snapshot = runner->latest_snapshot();
+        }
+        if (opt.menu_restore_smoke) {
+            if (!menu->visible()) {
+                if (runner->speed() != pat::sim::Speed::Paused || !world_snapshot) {
+                    return 1;
+                }
+                std::printf("restored=%016llx\n", static_cast<unsigned long long>(world_snapshot->compute_hash().total));
+                return 0;
+            }
+            if (menu->screen() != pat::ui::MenuScreen::World || menu->dialog() != pat::ui::MenuDialog::None) {
+                PAT_LOG_ERROR("spike", "menu restore smoke: restore failed");
+                return 1;
+            }
+            if (menu->world_ready()) {
+                menu->press_enter();
+            }
         }
         if (live_event && live_event->refresh(*runner, *world_snapshot, ui_loc)) {
             if (tooltips) {
@@ -3307,5 +3338,5 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         const bool done = capture_index >= capture_tasks.size();
         return capture_failed == 0 && done ? 0 : 1;
     }
-    return opt.live_event_smoke ? 1 : 0;
+    return opt.live_event_smoke || opt.menu_restore_smoke ? 1 : 0;
 }

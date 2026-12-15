@@ -20,7 +20,8 @@ class MenuRestore {
 public:
     MenuRestore(const std::filesystem::path& directory,
                 content::SessionContent content,
-                std::size_t province_count);
+                std::size_t province_count,
+                bool ignore_content_hash = false);
     ~MenuRestore();
     MenuRestore(const MenuRestore&) = delete;
     MenuRestore& operator=(const MenuRestore&) = delete;
@@ -36,6 +37,7 @@ public:
 private:
     content::SessionContent content_;
     std::size_t province_count_;
+    bool ignore_content_hash_;
     std::vector<SaveEntry> entries_;
     std::optional<std::filesystem::path> next_;
     std::atomic<bool> cancelled_{false};

@@ -24,6 +24,13 @@ if(PATRIARCH_BUILD_TESTS)
     add_test(NAME spike_m1_smoke COMMAND patriarch_spike --scenario m1 --hidden --frames 4)
     set(spike_smoke_tests spike_smoke spike_m1_smoke)
     if(WIN32)
+        if(PATRIARCH_BUILD_TOOLS)
+            find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
+            add_test(NAME spike_menu_restore COMMAND Python3::Interpreter
+                "${PROJECT_SOURCE_DIR}/tests/tools/menu_restore_cli_test.py"
+                "$<TARGET_FILE:simcli>" "$<TARGET_FILE:patriarch_spike>")
+            list(APPEND spike_smoke_tests spike_menu_restore)
+        endif()
         foreach(speed 0 1)
             add_test(NAME spike_live_event_speed_${speed}
                 COMMAND patriarch_spike --event-live-smoke --sim-speed ${speed} --hidden --gen 256x128)

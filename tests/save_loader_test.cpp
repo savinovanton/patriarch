@@ -301,7 +301,21 @@ TEST_CASE("menu restore: M1 skips a newer demo and resumes at the saved tick") {
     first.run_days(35);
     CHECK(result->simulation->world().compute_hash() == first.world().compute_hash());
 
-    game::MenuRestore wrong_map(dir.path(), session, count + 1);
+    auto changed = session;
+    changed.content_hash ^= 0x10;
+    game::MenuRestore normal(dir.path(), changed, count);
+    normal.request();
+    result = wait_for_restore(normal);
+    REQUIRE(result != nullptr);
+    CHECK(result->outcome == LoadOutcome::NothingToLoad);
+    game::MenuRestore developer(dir.path(), changed, count, true);
+    developer.request();
+    result = wait_for_restore(developer);
+    REQUIRE(result != nullptr);
+    CHECK(result->outcome == LoadOutcome::Ok);
+    CHECK(result->path.filename() == "m1.psv");
+
+    game::MenuRestore wrong_map(dir.path(), session, count + 1, true);
     wrong_map.request();
     result = wait_for_restore(wrong_map);
     REQUIRE(result != nullptr);

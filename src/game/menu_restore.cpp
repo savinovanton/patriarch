@@ -1,6 +1,8 @@
 #include "pat/game/menu_restore.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/core/log.hpp"
+#include "pat/core/path_utf8.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -10,12 +12,14 @@ namespace pat::game {
 
 MenuRestore::MenuRestore(const std::filesystem::path& directory,
                          content::SessionContent content,
-                         std::size_t province_count)
-    : content_(std::move(content)), province_count_(province_count) {
+                         std::size_t province_count,
+                         bool ignore_content_hash)
+    : content_(std::move(content)), province_count_(province_count),
+      ignore_content_hash_(ignore_content_hash) {
     if (directory.empty()) {
         return;
     }
-    entries_ = scan_saves(directory, ScanOptions{content_.content_hash});
+    entries_ = scan_saves(directory, ScanOptions{ignore_content_hash_ ? 0 : content_.content_hash});
     // A zero content hash is a wildcard for the generic catalog. The spike already has a
     // specific map and cannot interchange demo, dynasty-only and economy sessions.
     for (SaveEntry& entry : entries_) {
@@ -84,6 +88,10 @@ std::unique_ptr<LoadResult> MenuRestore::poll() {
     progress_.store(LoadProgress{});
     worker_ = std::async(std::launch::async, [this, path = std::move(path)] {
         LoadOptions options;
+        options.ignore_content_hash = ignore_content_hash_;
+        if (options.ignore_content_hash) {
+            PAT_LOG_WARN("save", "--dev: skipping content hash comparison for {}", core::path_to_utf8(path));
+        }
         options.cancelled = [this] { return cancelled_.load(); };
         options.on_progress = [this](LoadProgress p) {
             // The enter button must not be enabled until the host owns a verified simulation.
