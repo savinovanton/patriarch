@@ -22,7 +22,7 @@ struct RiverVertex {
     float tx = 0.0f;  ///< Unit tangent, downstream.
     float ty = 0.0f;
     float half_width = 0.0f;  ///< Texels.
-    float along = 0.0f;       ///< Distance from the source, texels (flow streaks, ice floes).
+    float along = 0.0f;       ///< Distance from the source in texels, or 0..1 for each ford.
     float side = 0.0f;        ///< -1 left bank, +1 right bank.
     float seed = 0.0f;        ///< 0..1 per river, varies the patterns between rivers.
 };
@@ -53,5 +53,9 @@ inline constexpr float kRiverMaxSegment = 2.0f;
 /// Land ribbons using the same GPU layout as rivers. No smoothing or simplification may shortcut
 /// the terrain checked by the router; kind controls width, seed carries 0 (trail) or 1 (tract).
 [[nodiscard]] RiverMesh build_road_mesh(std::span<const mapdata::RoadPolyline> roads);
+
+/// One strip per consecutive run of annotated ford points, extended to the nearest bank on each
+/// available side. Along is normalized by strip length, seed carries 0 (trail) or 1 (tract).
+[[nodiscard]] RiverMesh build_road_crossing_mesh(std::span<const mapdata::RoadPolyline> roads);
 
 }  // namespace pat::engine

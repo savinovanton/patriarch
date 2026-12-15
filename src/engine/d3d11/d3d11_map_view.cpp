@@ -5,6 +5,7 @@
 #include "pat/engine/forest.hpp"
 #include "pat/engine/river_mesh.hpp"
 #include "pat/engine/river_vessels.hpp"
+#include "pat/engine/road_traffic.hpp"
 #include "pat/engine/settlements.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/engine/smoke_mist.hpp"
@@ -54,7 +55,7 @@ struct FrameCB {
     float haze_color[4];   // rgb = colour of the haze
     float style_info[4];   // x = winter palette, y = grading strength, z = vignette, w = painted borders
     float view_info[4];    // x, y = target size in pixels, z, w = their reciprocals
-    float season_info[4];  // x = autumn tint
+    float season_info[4];  // x = autumn tint, y = capture depth of field strength
     float paint_info[4];   // x = painterly strength, y, z = wind direction (unit, x east, y south), w = focus
                            // distance
     float farm_info[4];    // x = farmland strips strength
@@ -65,7 +66,7 @@ struct FrameCB {
     float motion_info[4];  // xy = sway coefficients, z = cloud shadow strength, w = cloud drift in texels
     float forest_uv[4];    // xy = texel to vegetation uv, z = distance of the simple tree models, w = far
                            // forest strength
-    float road_info[4];    // x = strength, y = detail range
+    float road_info[4];    // x = strength, y = detail range, z = crossing strength
     float backdrop_info[4];  // x = 1 when background polities are set (E5-A15), y = first palette row of them
     std::uint32_t precipitation_grid[4];  // side, x stride, kind, day seed
     float weather_info[4];                // x = precipitation strength
@@ -102,7 +103,7 @@ struct PuffCB {
     float frustum[6][4];
     float
         info[4];  // x = building site count, y = pixels per texel at distance 1, z = smoke, w = mist strength
-    float misc[4];  // x = share of the chimneys that smoke, y = mist site count, z = capacity of the pool
+    float misc[4];  // x = share of chimneys that smoke, y = mist site count, z = pool capacity, w = capture
 };
 static_assert(sizeof(PuffCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -117,6 +118,19 @@ struct VesselCB {
     float regions[kVesselKindCount][4];  // x = first instance of the kind
 };
 static_assert(sizeof(VesselCB) % 16 == 0, "constant buffers are 16-byte aligned");
+
+// Must match RoadTrafficConstants in terrain.hlsl (E36-T14).
+constexpr UINT kRoadTrafficSiteSrvSlot = kVesselPointSrvSlot + 1;
+constexpr UINT kRoadTrafficPointSrvSlot = kRoadTrafficSiteSrvSlot + 1;
+constexpr UINT kRoadTrafficCbSlot = 7;
+
+struct RoadTrafficCB {
+    float frustum[6][4];
+    std::array<std::uint32_t, kRoadTrafficKindCount> offsets;
+    std::array<std::uint32_t, kRoadTrafficKindCount> capacities;
+    float info[4];  // x = site count, y = pixels per texel at distance one, z = traffic strength
+};
+static_assert(sizeof(RoadTrafficCB) == 144, "RoadTrafficConstants must match terrain.hlsl");
 
 // Must match SkyConstants in terrain.hlsl (E5-A5).
 struct SkyCB {
@@ -160,8 +174,8 @@ void write_frustum_planes(const Frustum& frustum, float (&planes)[6][4]) {
 }
 
 /// Distance from the eye to the ground (sea level) under the centre of the screen: the point the camera looks
-/// at stays sharp, the painterly depth of field (E5-A6) softens what lies far behind it. Very large when the
-/// centre of the screen is above the horizon (nothing is softened then).
+/// at stays sharp, and capture depth of field softens what lies far behind it. Very large when the centre
+/// of the screen is above the horizon.
 float focus_distance(const MapFrame& frame) {
     constexpr float kNoFocus = 1.0e9f;
     Vec3 origin;
@@ -243,11 +257,16 @@ public:
                 return r;
             }
             // Settlements first: the forest gives way to them.
-            const RiverMesh roads = build_road_mesh(desc_.roads);
-            desc_.roads = {};
-            if (auto r = create_ribbon(roads, road_); !r) {
+            if (auto r = create_ribbon(build_road_mesh(desc_.roads), road_); !r) {
                 return r;
             }
+            if (auto r = create_ribbon(build_road_crossing_mesh(desc_.roads), road_crossing_); !r) {
+                return r;
+            }
+            if (auto r = create_road_traffic(layout_road_traffic(desc_.roads, desc_.settlements)); !r) {
+                return r;
+            }
+            desc_.roads = {};
             const SettlementLayout layout = layout_settlements(desc_.settlements, *map_, rivers.vertices);
             desc_.settlements = {};  // not kept, like the rivers
             if (auto r = create_settlements(layout); !r) {
@@ -379,12 +398,15 @@ public:
         cb.style_info[2] = std::clamp(frame.style.vignette, 0.0f, 1.0f);
         cb.style_info[3] = frame.style.borders ? 1.0f : 0.0f;
         cb.season_info[0] = std::clamp(frame.style.autumn, 0.0f, 1.0f);
+        cb.season_info[1] = std::clamp(frame.style.capture_dof, 0.0f, 1.0f);
         {
             constexpr float kDegToRad = 3.14159265f / 180.0f;
             const float wind = frame.style.wind_azimuth_deg * kDegToRad;
             cb.paint_info[0] = std::clamp(frame.style.painterly, 0.0f, 1.0f);
             cb.paint_info[1] = std::sin(wind);
             cb.paint_info[2] = -std::cos(wind);
+        }
+        if (cb.season_info[1] > 0.0f) {
             cb.paint_info[3] = focus_distance(frame);
         }
         cb.farm_info[0] = std::clamp(frame.style.farmland, 0.0f, 1.0f);
@@ -400,6 +422,7 @@ public:
         cb.weather_info[0] = std::clamp(frame.style.precipitation, 0.0f, 1.0f);
         cb.road_info[0] = std::clamp(frame.style.roads, 0.0f, 1.0f);
         cb.road_info[1] = std::max(frame.style.detail_range, 0.01f);
+        cb.road_info[2] = std::clamp(frame.style.road_crossings, 0.0f, 1.0f);
         if (cb.sun_dir[2] > 0.0f) {
             constexpr float kCloudTexelsPerSecond = 4.0f;
             cb.motion_info[2] = std::clamp(frame.style.clouds, 0.0f, 1.0f);
@@ -501,9 +524,17 @@ public:
 
         if (river_.count > 0 && cb.water_info[1] > 0.0f) {
             draw_ribbon(ctx, river_, shaders_.river_vs.Get(), shaders_.river_ps.Get());
+            if (road_crossing_.count > 0 && cb.road_info[0] > 0.0f && cb.road_info[2] > 0.0f) {
+                draw_ribbon(ctx, road_crossing_, shaders_.road_vs.Get(), shaders_.road_crossing_ps.Get());
+            }
             if (vessels_.ready() && frame.style.vessels > 0.0f && cb.style_info[0] < 0.50f) {
                 draw_vessels(frame, frustum, ctx, srvs);
             }
+        }
+        const float road_traffic_strength =
+            std::clamp(frame.style.road_traffic, 0.0f, 1.0f) * cb.road_info[0];
+        if (road_traffic_.ready() && road_traffic_strength > 0.0f) {
+            draw_road_traffic(frame, frustum, road_traffic_strength, ctx, srvs);
         }
 
         if (frame.light.sky) {
@@ -574,6 +605,11 @@ private:
         ComPtr<ID3D11InputLayout> vessel_layout;
         ComPtr<ID3D11VertexShader> road_vs;
         ComPtr<ID3D11PixelShader> road_ps;
+        ComPtr<ID3D11PixelShader> road_crossing_ps;
+        ComPtr<ID3D11ComputeShader> road_traffic_cs;
+        ComPtr<ID3D11VertexShader> road_traffic_vs;
+        ComPtr<ID3D11PixelShader> road_traffic_ps;
+        ComPtr<ID3D11InputLayout> road_traffic_layout;
         ComPtr<ID3D11ComputeShader> tree_cs;
         ComPtr<ID3D11VertexShader> tree_vs;
         ComPtr<ID3D11PixelShader> tree_ps;
@@ -780,7 +816,7 @@ private:
                UINT groups_z,
                UINT input_slot = kSiteSrvSlot,
                ID3D11ShaderResourceView* input_next = nullptr) {
-        ID3D11Buffer* cbs[kVesselCbSlot + 1] = {frame_cb_.Get(), material_cb_.Get()};
+        ID3D11Buffer* cbs[kRoadTrafficCbSlot + 1] = {frame_cb_.Get(), material_cb_.Get()};
         cbs[pass_slot] = pass_cb;
         ctx->CSSetConstantBuffers(0, pass_slot + 1, cbs);
         ctx->CSSetShaderResources(0, kTerrainSrvCount, terrain_srvs);
@@ -796,7 +832,7 @@ private:
         ctx->Dispatch(groups_x, groups_y, groups_z);
         ID3D11UnorderedAccessView* no_uavs[2] = {};
         ctx->CSSetUnorderedAccessViews(0, 2, no_uavs, nullptr);
-        ID3D11ShaderResourceView* no_srvs[kVesselPointSrvSlot + 1] = {};
+        ID3D11ShaderResourceView* no_srvs[kRoadTrafficPointSrvSlot + 1] = {};
         const UINT srv_count =
             input != nullptr ? input_slot + (input_next != nullptr ? 2 : 1) : kTerrainSrvCount;
         ctx->CSSetShaderResources(0, srv_count, no_srvs);
@@ -892,6 +928,83 @@ private:
                       shaders_.vessel_vs.Get(),
                       shaders_.vessel_ps.Get(),
                       kTreeSrvSlot);
+    }
+
+    [[nodiscard]] core::Result<void> create_road_traffic(const RoadTrafficLayout& layout) {
+        if (layout.sites.empty()) {
+            return core::Result<void>::ok();
+        }
+        const RoadTrafficMeshes meshes = build_road_traffic_meshes();
+        InstancedModels::Desc models;
+        models.vertices = meshes.vertices;
+        models.indices = meshes.indices;
+        models.meshes = meshes.meshes;
+        models.capacities = layout.capacities;
+        models.error_base = 128;
+        models.name = "road traffic";
+        models.keep_statistics = false;
+        if (auto r = road_traffic_.create(shared_.device.Get(), models); !r) {
+            return r;
+        }
+        HRESULT hr = create_structured_view(std::span(layout.sites), road_traffic_sites_srv_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(133, "road traffic site view creation failed", hr));
+        }
+        hr = create_structured_view(std::span(layout.points), road_traffic_points_srv_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(134, "road traffic path view creation failed", hr));
+        }
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = sizeof(RoadTrafficCB);
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        hr = shared_.device->CreateBuffer(&bd, nullptr, &road_traffic_cb_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(
+                make_error(135, "road traffic constant buffer creation failed", hr));
+        }
+        road_traffic_capacity_ = layout.capacities;
+        road_traffic_count_ = static_cast<UINT>(layout.sites.size());
+        PAT_LOG_INFO(kLogCat, "road traffic: {} sites", road_traffic_count_);
+        return core::Result<void>::ok();
+    }
+
+    void draw_road_traffic(const MapFrame& frame,
+                           const Frustum& frustum,
+                           float strength,
+                           ID3D11DeviceContext* ctx,
+                           ID3D11ShaderResourceView* const* srvs) {
+        RoadTrafficCB cb{};
+        write_frustum_planes(frustum, cb.frustum);
+        std::ranges::copy(road_traffic_.offsets(), cb.offsets.begin());
+        cb.capacities = road_traffic_capacity_;
+        cb.info[0] = static_cast<float>(road_traffic_count_);
+        const float target_h =
+            shared_.target_size ? static_cast<float>(std::max(shared_.target_size->h, 1)) : 1.0f;
+        cb.info[1] = pixels_per_unit(frame.view_proj, target_h) * std::max(frame.style.detail_range, 0.0f);
+        cb.info[2] = strength;
+        if (!upload(ctx, road_traffic_cb_.Get(), &cb, sizeof(cb))) {
+            return;
+        }
+        road_traffic_.reset(ctx);
+        place(ctx,
+              shaders_.road_traffic_cs.Get(),
+              road_traffic_cb_.Get(),
+              kRoadTrafficCbSlot,
+              srvs,
+              road_traffic_sites_srv_.Get(),
+              road_traffic_,
+              (road_traffic_count_ + 63U) / 64U,
+              1,
+              1,
+              kRoadTrafficSiteSrvSlot,
+              road_traffic_points_srv_.Get());
+        road_traffic_.draw(ctx,
+                           shaders_.road_traffic_layout.Get(),
+                           shaders_.road_traffic_vs.Get(),
+                           shaders_.road_traffic_ps.Get(),
+                           kTreeSrvSlot);
     }
 
     /// Settlement resources (E5-A11): the building models, the static list of building sites (t8) and the
@@ -1047,7 +1160,7 @@ private:
     }
 
     /// Smoke and mist (E5-A12): two compute passes append puffs to the pool, one indirect draw blends them
-    /// over the finished frame (no depth write, no sorting).
+    /// over the finished frame. Capture compacts by site order to keep the alpha blend stable.
     void draw_puffs(const MapFrame& frame,
                     const Frustum& frustum,
                     ID3D11DeviceContext* ctx,
@@ -1071,6 +1184,7 @@ private:
         pc.misc[0] = smoke_density(frame.style.winter);
         pc.misc[1] = static_cast<float>(mist_count_);
         pc.misc[2] = static_cast<float>(smoke_capacity_ + mist_count_);
+        pc.misc[3] = frame.capture_mode ? 1.0f : 0.0f;
         if (!upload(ctx, puff_cb_.Get(), &pc, sizeof(pc))) {
             return;
         }
@@ -1083,7 +1197,7 @@ private:
                   terrain_srvs,
                   site_srv_.Get(),
                   puffs_,
-                  static_cast<UINT>((site_count_ + 63U) / 64U),
+                  frame.capture_mode ? 1U : static_cast<UINT>((site_count_ + 63U) / 64U),
                   1,
                   1);
         }
@@ -1095,7 +1209,7 @@ private:
                   terrain_srvs,
                   mist_srv_.Get(),
                   puffs_,
-                  static_cast<UINT>((mist_count_ + 63U) / 64U),
+                  frame.capture_mode ? 1U : static_cast<UINT>((mist_count_ + 63U) / 64U),
                   1,
                   1,
                   kMistSrvSlot);
@@ -1528,6 +1642,18 @@ private:
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(63, "road pixel shader creation failed", hr));
         }
+        if (road_crossing_.count > 0) {
+            auto ps = compile_hlsl(source.value(), kTerrainShaderFile, "ps_road_crossing", "ps_5_0");
+            if (!ps) {
+                return core::Result<void>::err(ps.error());
+            }
+            hr = shared_.device->CreatePixelShader(
+                ps.value()->GetBufferPointer(), ps.value()->GetBufferSize(), nullptr, &next.road_crossing_ps);
+            if (FAILED(hr)) {
+                return core::Result<void>::err(
+                    make_error(65, "road crossing pixel shader creation failed", hr));
+            }
+        }
         if (vegetation_srv_) {  // only maps with a vegetation layer have a forest to draw
             if (auto r = build_model_shaders(source.value(),
                                              "cs_trees",
@@ -1595,6 +1721,20 @@ private:
                                              next.vessel_vs,
                                              next.vessel_ps,
                                              next.vessel_layout);
+                !r) {
+                return r;
+            }
+        }
+        if (road_traffic_.ready()) {
+            if (auto r = build_model_shaders(source.value(),
+                                             "cs_road_traffic",
+                                             "vs_building",
+                                             "ps_building",
+                                             136,
+                                             next.road_traffic_cs,
+                                             next.road_traffic_vs,
+                                             next.road_traffic_ps,
+                                             next.road_traffic_layout);
                 !r) {
                 return r;
             }
@@ -1721,6 +1861,13 @@ private:
     ComPtr<ID3D11Buffer> vessel_cb_;
     UINT vessel_count_ = 0;
     RibbonBuffers road_;
+    RibbonBuffers road_crossing_;
+    InstancedModels road_traffic_;
+    ComPtr<ID3D11ShaderResourceView> road_traffic_sites_srv_;
+    ComPtr<ID3D11ShaderResourceView> road_traffic_points_srv_;
+    ComPtr<ID3D11Buffer> road_traffic_cb_;
+    std::array<std::uint32_t, kRoadTrafficKindCount> road_traffic_capacity_{};
+    UINT road_traffic_count_ = 0;
     // Forest (E5-A8); all null without a vegetation layer.
     ComPtr<ID3D11ShaderResourceView> vegetation_srv_;
     ComPtr<ID3D11ShaderResourceView> canopy_srv_;
