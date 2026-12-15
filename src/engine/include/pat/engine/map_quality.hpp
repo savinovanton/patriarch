@@ -22,7 +22,7 @@ enum class MapQuality { Low = 0, Medium = 1, High = 2 };
 /// What a quality does to the style. Strengths multiply the ones of the MapStyle (so an explicit
 /// `--forest 0.5` stays a half of whatever the quality allows), the ranges multiply the draw distances.
 struct MapQualityPreset {
-    float painterly = 1.0f;     ///< x MapStyle::painterly (strokes, swirls, depth-of-field softening)
+    float painterly = 1.0f;     ///< x MapStyle::painterly (strokes, swirls, footprint filtering)
     float farmland = 1.0f;      ///< x MapStyle::farmland
     float smoke = 1.0f;         ///< x MapStyle::smoke
     float mist = 1.0f;          ///< x MapStyle::mist
@@ -33,14 +33,16 @@ struct MapQualityPreset {
     float shadow_steps = 1.0f;  ///< x MapLighting::shadow_steps (ray march of the terrain shadows)
     float wind = 1.0f;          ///< x MapStyle::wind
     float clouds = 1.0f;        ///< x MapStyle::clouds
+    bool half_precipitation_density = false;
+    float far_forest = 1.0f;  ///< x MapStyle::far_forest (distant crown relief)
 };
 
 [[nodiscard]] constexpr MapQualityPreset map_quality_preset(MapQuality quality) noexcept {
     switch (quality) {
         case MapQuality::Low:
-            return {0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.6f, 0.0f, 0.65f, 0.5f, 0.0f, 0.0f};
+            return {0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.6f, 0.0f, 0.65f, 0.5f, 0.0f, 0.0f, true, 0.0f};
         case MapQuality::High:
-            return {1.0f, 1.0f, 1.0f, 1.0f, 1.3f, 1.3f, 1.0f, 1.0f, 1.5f, 1.0f, 1.0f};
+            return {1.0f, 1.0f, 1.0f, 1.0f, 1.3f, 1.3f, 1.0f, 1.0f, 1.5f, 1.0f, 1.0f, false};
         case MapQuality::Medium:
             break;
     }
@@ -60,7 +62,9 @@ inline void apply_map_quality(MapQuality quality, MapStyle& style, MapLighting& 
     style.wind *= p.wind;
     style.clouds *= p.clouds;
     style.forest_range *= p.forest_range;
+    style.far_forest *= p.far_forest;
     style.detail_range *= p.detail_range;
+    style.half_precipitation_density |= p.half_precipitation_density;
     light.shadow_steps =
         static_cast<int>(std::lround(static_cast<float>(light.shadow_steps) * p.shadow_steps));
 }

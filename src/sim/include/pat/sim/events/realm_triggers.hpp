@@ -38,6 +38,7 @@ inline constexpr std::uint16_t kTrigHasBuilding = 1117;
 inline constexpr std::uint16_t kTrigIsPlayerControlled = 1120;
 inline constexpr std::uint16_t kTrigHasCooldown = 1121;
 inline constexpr std::uint16_t kTrigHasQuota = 1125;
+inline constexpr std::uint16_t kTrigCanAffordInfluence = 1263;
 
 // Values.
 inline constexpr std::uint16_t kValChainStep = 1105;
@@ -56,6 +57,9 @@ inline constexpr std::uint16_t kValDevelopment = 1119;
 inline constexpr std::uint16_t kValGroupSize = 1122;
 inline constexpr std::uint16_t kValGroupMood = 1123;
 inline constexpr std::uint16_t kValDebt = 1124;
+inline constexpr std::uint16_t kValInfluence = 1260;
+inline constexpr std::uint16_t kValInfluenceCap = 1261;
+inline constexpr std::uint16_t kValInfluenceIncome = 1262;
 
 /// Registers the entries of E11-T08 in `catalog` (after Catalog::engine()). Codes and names must not be
 /// registered twice.

@@ -13,6 +13,14 @@ struct P {
     float w;  ///< Half width, texels.
 };
 
+float road_half_width(bool tract) {
+    return tract ? 0.42f : 0.22f;
+}
+
+P road_point(mapdata::PixelPoint point, float half_width) {
+    return {static_cast<float>(point.x) + 0.5f, static_cast<float>(point.y) + 0.5f, half_width};
+}
+
 /// One Chaikin pass: every segment is replaced by its 1/4 and 3/4 points; the two ends stay.
 std::vector<P> chaikin(const std::vector<P>& in) {
     if (in.size() < 3) {
@@ -85,7 +93,8 @@ float river_width_texels(std::uint8_t width_class) noexcept {
 RiverMesh build_river_mesh(std::span<const mapdata::River> rivers) {
     RiverMesh mesh;
     constexpr float kSub = static_cast<float>(mapdata::kRiverSubpixel);
-    for (const mapdata::River& river : rivers) {
+    for (std::size_t river_index = 0; river_index < rivers.size(); ++river_index) {
+        const mapdata::River& river = rivers[river_index];
         if (river.points.size() < 2) {
             continue;
         }
@@ -114,7 +123,9 @@ RiverMesh build_river_mesh(std::span<const mapdata::River> rivers) {
         }
 
         const float seed = seed_of(river.id);
+        const std::size_t first_vertex = mesh.vertices.size();
         append_strip(mesh, fine, seed);
+        mesh.strips.push_back({river_index, first_vertex, mesh.vertices.size()});
     }
     return mesh;
 }
@@ -126,13 +137,54 @@ RiverMesh build_road_mesh(std::span<const mapdata::RoadPolyline> roads) {
             continue;
         }
         const bool tract = road.connection.kind == mapdata::RoadKind::Tract;
+        const float half_width = road_half_width(tract);
         std::vector<P> points;
         points.reserve(road.points.size());
         for (const auto& p : road.points) {
-            points.push_back(
-                {static_cast<float>(p.x) + 0.5f, static_cast<float>(p.y) + 0.5f, tract ? 0.42f : 0.22f});
+            points.push_back(road_point(p, half_width));
         }
         append_strip(mesh, points, tract ? 1.0f : 0.0f);
+    }
+    return mesh;
+}
+
+RiverMesh build_road_crossing_mesh(std::span<const mapdata::RoadPolyline> roads) {
+    RiverMesh mesh;
+    for (const auto& road : roads) {
+        if (road.points.size() < 2 || road.fords.empty()) {
+            continue;
+        }
+        auto fords = road.fords;
+        std::sort(fords.begin(), fords.end());
+        const auto end_ford =
+            std::unique(fords.begin(), std::lower_bound(fords.begin(), fords.end(), road.points.size()));
+        const bool tract = road.connection.kind == mapdata::RoadKind::Tract;
+        constexpr float kFordExtraHalfWidth = 0.15f;
+        const float half_width = road_half_width(tract) + kFordExtraHalfWidth;
+        std::vector<P> points;
+        for (auto ford = fords.begin(); ford != end_ford;) {
+            const std::size_t first = *ford++;
+            std::size_t last = first;
+            while (ford != end_ford && *ford == last + 1) {
+                last = *ford++;
+            }
+
+            const std::size_t first_bank = first == 0 ? 0 : first - 1;
+            const std::size_t last_bank = std::min(last + 1, road.points.size() - 1);
+            points.clear();
+            for (std::size_t i = first_bank; i <= last_bank; ++i) {
+                points.push_back(road_point(road.points[i], half_width));
+            }
+
+            const std::size_t base = mesh.vertices.size();
+            append_strip(mesh, points, tract ? 1.0f : 0.0f);
+            const float length = mesh.vertices.back().along;
+            if (length > 0.0f) {
+                for (RiverVertex& v : std::span(mesh.vertices).subspan(base)) {
+                    v.along /= length;
+                }
+            }
+        }
     }
     return mesh;
 }

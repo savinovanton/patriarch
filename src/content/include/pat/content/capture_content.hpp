@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/content/capture_ui_script.hpp"
 #include "pat/content/load_errors.hpp"
 #include "pat/core/result.hpp"
 #include "pat/data/content_loader.hpp"
@@ -52,7 +53,9 @@ struct CapturePreset {
     std::optional<CaptureDate> date;  ///< Wins over `season`.
     CaptureSeason season = CaptureSeason::Auto;
     CaptureLighting lighting = CaptureLighting::Auto;
-    std::optional<float> time_hour;  ///< Solar hour 0..24 for the sun, when set.
+    std::optional<float> time_hour;    ///< Solar hour 0..24 for the sun, when set.
+    std::optional<float> haze;         ///< Distance haze scale, 0 = clear air.
+    std::optional<float> capture_dof;  ///< Capture-only focus effect strength, 0..1.
     CaptureMode mode = CaptureMode::Terrain;
     std::int32_t select = 0;  ///< Selected province of the map, 0 = none.
     std::optional<bool> labels;
@@ -78,13 +81,27 @@ struct CaptureFlythrough {
     float ground_smooth = 0.0f;
 };
 
-/// Presets and flights sorted by id.
+/// A teaser scene (docs/dev/capture-howto.md section 7): real game windows over the map, moved by a script
+/// that exists only for the video. The camera starts at `preset` (which also gives the date, light, mode and
+/// the selection) and drifts slowly to `preset_to` when it is set.
+struct CaptureUiScene {
+    std::string id;
+    std::string title;
+    std::string preset;     ///< id of a capture_preset
+    std::string preset_to;  ///< id of a capture_preset to drift to, empty = the camera stays
+    float seconds = 6.0f;
+    UiScript script;
+};
+
+/// Presets, flights and scenes sorted by id.
 struct CaptureSet {
     std::vector<CapturePreset> presets;
     std::vector<CaptureFlythrough> flythroughs;
+    std::vector<CaptureUiScene> ui_scenes;
 
     [[nodiscard]] const CapturePreset* find_preset(std::string_view id) const noexcept;
     [[nodiscard]] const CaptureFlythrough* find_flythrough(std::string_view id) const noexcept;
+    [[nodiscard]] const CaptureUiScene* find_ui_scene(std::string_view id) const noexcept;
 };
 
 using CaptureSetResult = core::Result<CaptureSet, std::vector<data::LoadError>>;
