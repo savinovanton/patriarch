@@ -165,24 +165,14 @@ TEST_CASE("realm triggers: the table of section 8.2 is registered with stable co
         {1120, "is_player_controlled"},
         {1121, "has_cooldown"},
         {1125, "has_quota"},
+        {1263, "can_afford_influence"},
     };
     const std::map<std::uint16_t, std::string_view> values{
-        {1105, "chain_step"},
-        {1106, "variable"},
-        {1107, "global_variable"},
-        {1109, "current_year"},
-        {1110, "current_month"},
-        {1111, "date"},
-        {1112, "unrest"},
-        {1113, "control"},
-        {1114, "corruption"},
-        {1115, "population"},
-        {1116, "recruit_pool"},
-        {1118, "unrest_state"},
-        {1119, "development"},
-        {1122, "group_size"},
-        {1123, "group_mood"},
-        {1124, "debt"},
+        {1105, "chain_step"},    {1106, "variable"},      {1107, "global_variable"},  {1109, "current_year"},
+        {1110, "current_month"}, {1111, "date"},          {1112, "unrest"},           {1113, "control"},
+        {1114, "corruption"},    {1115, "population"},    {1116, "recruit_pool"},     {1118, "unrest_state"},
+        {1119, "development"},   {1122, "group_size"},    {1123, "group_mood"},       {1124, "debt"},
+        {1260, "influence"},     {1261, "influence_cap"}, {1262, "influence_income"},
     };
     for (const auto& [code, name] : predicates) {
         CAPTURE(name);
@@ -206,7 +196,8 @@ TEST_CASE("realm triggers: the table of section 8.2 is registered with stable co
     for (const CatalogEntry& e : c.entries()) {
         if (e.space == NameSpace::Predicate || e.space == NameSpace::Value) {
             ++registered;
-            CHECK((e.code >= 1101 && e.code <= 1199));  // the block of T08; 1200.. belong to the epics
+            // T08 and the influence hooks of E7-T43.
+            CHECK(((e.code >= 1101 && e.code <= 1199) || (e.code >= 1260 && e.code <= 1263)));
         }
     }
     CHECK(registered == predicates.size() + values.size());

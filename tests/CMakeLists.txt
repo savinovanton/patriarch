@@ -72,8 +72,10 @@ add_executable(patriarch_tests
     game_save_test.cpp
     game_state_test.cpp
     army_state_test.cpp
+    army_commands_test.cpp
     ai_state_test.cpp
     diplomacy_state_test.cpp
+    diplomacy_opinion_test.cpp
     ai_save_test.cpp
     diplomacy_save_test.cpp
     army_save_test.cpp
@@ -195,6 +197,7 @@ endif()
 
 if(PATRIARCH_BUILD_ENGINE)
     target_sources(patriarch_tests PRIVATE
+        army_window_test.cpp
         camera_terrain_test.cpp
         capture_path_test.cpp
         river_mesh_test.cpp
@@ -215,6 +218,7 @@ if(PATRIARCH_BUILD_ENGINE)
         event_option_view_test.cpp
         event_view_test.cpp
         event_window_test.cpp
+        feud_window_test.cpp
         labels_test.cpp
         map_overlays_test.cpp
         map_overview_test.cpp

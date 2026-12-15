@@ -292,6 +292,8 @@ struct DispatchConfig {
     EventChooser chooser;
     /// Installed command/succession rules, shared with the event predicate.
     std::shared_ptr<const SuccessionRules> succession;
+    std::shared_ptr<const InfluenceRules> influence;
+    std::shared_ptr<const MarriageRules> marriage;
 
     /// What the evaluators of the catalog read (character_triggers.hpp).
     [[nodiscard]] TriggerEnv trigger_env(const World& world) const {
@@ -302,6 +304,8 @@ struct DispatchConfig {
         env.building_slots = building_slots;
         env.economy = economy.get();
         env.succession = succession.get();
+        env.influence = influence.get();
+        env.marriage = marriage.get();
         return env;
     }
 };

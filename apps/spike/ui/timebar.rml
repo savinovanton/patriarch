@@ -14,6 +14,7 @@
     <div class="badge badge-dark" id="badge-paused" data-if="paused">{{ t.paused }}</div>
     <div id="pause" class="ctl" data-class-paused="paused" data-attr-title="t.pause_title" data-event-click="toggle_pause()">
         <svg data-attr-src="icons + '/pause@gold.svg'"/>
+        <div id="pause-tip"><div>{{ t.hint }}</div></div>
     </div>
     <div class="spd" data-for="s : speeds" data-attr-id="'spd-' + s.n" data-class-on="s.n &lt;= shown" data-attr-title="s.title"
          data-event-click="set_speed(s.n)"></div>

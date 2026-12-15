@@ -1,0 +1,21 @@
+format_version = 1
+
+ui.hud.unavailable = "—"
+ui.hud.piety_hint = "Появится с Церковью"
+ui.hud.alert.suspicion = "Подозрение: внимание"
+ui.hud.alert.discord = "Раздор в роду"
+ui.hud.alert.debt = "Казна в долгу"
+
+ui.hud.influence.title = "История влияния"
+ui.hud.influence.balance = "Остаток: {n:group}"
+ui.hud.influence.date = "{day} {month}"
+ui.hud.influence.monthly = "Приход за месяц"
+ui.hud.influence.petition = "Хлопоты"
+ui.hud.influence.gift = "Подарок роду"
+ui.hud.influence.event = "Событие"
+ui.hud.influence.mediation = "Посредничество"
+ui.hud.influence.order = "Приказ ведомства"
+ui.hud.influence.empty = "Влияние на нуле"
+ui.hud.influence.empty_note = "Действия за влияние временно недоступны."
+ui.hud.influence.limit = "Влияние у предела"
+ui.hud.influence.limit_note = "Излишек следующего прихода будет потерян."

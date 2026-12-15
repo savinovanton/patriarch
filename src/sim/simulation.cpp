@@ -150,19 +150,20 @@ const TickReport& Simulation::tick() {
     budget_.reset(config_.wu_per_tick);
     std::vector<DepartedHead> departed_heads;
     auto* vacancies = world_.dynasty_mode() ? &departed_heads : nullptr;
-    const CommandContent content{config_.traits.get(),
-                                 config_.economy_rules.get(),
-                                 config_.marriage_rules.get(),
-                                 config_.succession_rules.get(),
-                                 config_.faith_policy.get(),
-                                 config_.event_settings.get(),
-                                 config_.court_rules.get(),
-                                 config_.emperor_source.get(),
-                                 config_.servant_names.get(),
-                                 event_set_.get(),
-                                 developer_mode_,
-                                 config_.relations_rules.get(),
-                                 config_.crisis_rules.get()};
+    const CommandContent content{.traits = config_.traits.get(),
+                                 .economy = config_.economy_rules.get(),
+                                 .marriage = config_.marriage_rules.get(),
+                                 .succession = config_.succession_rules.get(),
+                                 .faith = config_.faith_policy.get(),
+                                 .events = config_.event_settings.get(),
+                                 .court = config_.court_rules.get(),
+                                 .emperor = config_.emperor_source.get(),
+                                 .servant_names = config_.servant_names.get(),
+                                 .event_set = event_set_.get(),
+                                 .developer_mode = developer_mode_,
+                                 .relations = config_.relations_rules.get(),
+                                 .army = config_.army_rules.get(),
+                                 .crisis = config_.crisis_rules.get()};
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();

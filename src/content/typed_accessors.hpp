@@ -3,6 +3,7 @@
 #include "pat/content/load_errors.hpp"
 #include "pat/data/content_registry.hpp"
 #include "pat/data/schema.hpp"
+#include "pat/sim/date.hpp"
 
 #include <array>
 #include <cstddef>
@@ -17,6 +18,12 @@ template <class T>
 const T* value_of(const data::TypedBlock& block, std::string_view name) {
     const auto* value = block.find(name);
     return value != nullptr ? value->get_if<T>() : nullptr;
+}
+
+/// Julian date from a schema-checked field; an absent field is unbounded.
+inline sim::Date date_of(const data::TypedBlock& body, std::string_view name) {
+    const auto* value = value_of<data::DateValue>(body, name);
+    return value != nullptr ? sim::Date::from_ymd(value->year, value->month, value->day) : sim::kNoDate;
 }
 
 inline std::int64_t int_of(const data::TypedBlock& block, std::string_view name) {

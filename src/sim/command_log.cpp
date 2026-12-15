@@ -54,6 +54,34 @@ void write_init(core::ByteWriter& out, const CharacterInit& i) {
 struct Writer {
     core::ByteWriter& out;
 
+    void operator()(const cmd::RaiseArmy& c) const {
+        out.u8(static_cast<std::uint8_t>(c.owner_kind));
+        out.u32(c.dynasty.value());
+        out.u32(c.province.value());
+        out.u8(static_cast<std::uint8_t>(c.tag));
+        for (auto count : c.comp)
+            out.u32(count);
+        out.u32(c.commander.value());
+        out.u8(c.flags);
+    }
+    void operator()(const cmd::DisbandArmy& c) const {
+        out.u32(c.army);
+        out.u8(static_cast<std::uint8_t>(c.reason));
+    }
+    void operator()(const cmd::MergeArmies& c) const {
+        out.u32(c.into);
+        out.u32(c.from);
+    }
+    void operator()(const cmd::SplitArmy& c) const {
+        out.u32(c.army);
+        for (auto count : c.comp)
+            out.u32(count);
+        out.u32(c.commander.value());
+    }
+    void operator()(const cmd::AssignCommander& c) const {
+        out.u32(c.army);
+        out.u32(c.character.value());
+    }
     void operator()(const cmd::SetProvinceOwner& c) const {
         out.u32(c.province.value());
         out.u32(c.new_owner.value());
@@ -397,6 +425,15 @@ struct Writer {
         out.u8(c.mode);
         out.i32(c.value);
     }
+    void operator()(const cmd::AdjustRelation& c) const {
+        out.u32(c.a.value());
+        out.u32(c.b.value());
+        out.u16(c.reason);
+        out.u16(static_cast<std::uint16_t>(c.value));
+        out.u8(c.months);
+        out.u16(static_cast<std::uint16_t>(c.trust_delta));
+        out.u8(static_cast<std::uint8_t>(c.favor_delta));
+    }
     void operator()(const cmd::SetServantMarket& c) const {
         out.i32(c.month);
         out.u64(c.seed);
@@ -524,6 +561,46 @@ bool read_command(core::ByteReader& in, Command& out) {
     }
     out.actor = DynastyId(in.u32());
     switch (static_cast<CommandType>(tag)) {
+        case CommandType::RaiseArmy: {
+            cmd::RaiseArmy c;
+            c.owner_kind = static_cast<army::OwnerKind>(in.u8());
+            c.dynasty = DynastyId(in.u32());
+            c.province = ProvinceId(in.u32());
+            c.tag = static_cast<army::ArmyTag>(in.u8());
+            for (auto& count : c.comp)
+                count = in.u32();
+            c.commander = CharacterId(in.u32());
+            c.flags = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::DisbandArmy: {
+            const auto id = in.u32();
+            const auto reason = in.u8();
+            out.payload = cmd::DisbandArmy{id, static_cast<cmd::ArmyDisbandReason>(reason)};
+            break;
+        }
+        case CommandType::MergeArmies: {
+            const auto into = in.u32();
+            const auto from = in.u32();
+            out.payload = cmd::MergeArmies{into, from};
+            break;
+        }
+        case CommandType::SplitArmy: {
+            cmd::SplitArmy c;
+            c.army = in.u32();
+            for (auto& count : c.comp)
+                count = in.u32();
+            c.commander = CharacterId(in.u32());
+            out.payload = c;
+            break;
+        }
+        case CommandType::AssignCommander: {
+            const auto id = in.u32();
+            const auto character = CharacterId(in.u32());
+            out.payload = cmd::AssignCommander{id, character};
+            break;
+        }
         case CommandType::SetProvinceOwner: {
             cmd::SetProvinceOwner c;
             c.province = ProvinceId(in.u32());
@@ -1063,6 +1140,15 @@ bool read_command(core::ByteReader& in, Command& out) {
         }
         case CommandType::SetRealmInput:
             out.payload = cmd::SetRealmInput{in.u8(), in.u8(), in.i32()};
+            break;
+        case CommandType::AdjustRelation:
+            out.payload = cmd::AdjustRelation{DynastyId(in.u32()),
+                                              DynastyId(in.u32()),
+                                              in.u16(),
+                                              static_cast<std::int16_t>(in.u16()),
+                                              in.u8(),
+                                              static_cast<std::int16_t>(in.u16()),
+                                              static_cast<std::int8_t>(in.u8())};
             break;
         case CommandType::SetServantMarket:
             out.payload = cmd::SetServantMarket{in.i32(), in.u64()};

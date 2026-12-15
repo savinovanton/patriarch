@@ -1,5 +1,6 @@
 add_library(patriarch_ui STATIC
     include/pat/ui/agenda_panel.hpp
+    include/pat/ui/army_window.hpp
     include/pat/ui/character_snapshot.hpp
     include/pat/ui/economy_snapshot.hpp
     include/pat/ui/character_window.hpp
@@ -9,6 +10,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/credits_window.hpp
     include/pat/ui/department_window.hpp
     include/pat/ui/event_window.hpp
+    include/pat/ui/feud_window.hpp
     include/pat/ui/explanation.hpp
     include/pat/ui/focus_visibility.hpp
     include/pat/ui/hud_snapshot.hpp
@@ -24,6 +26,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/time_bar.hpp
     include/pat/ui/tooltip_state.hpp
     agenda_panel.cpp
+    army_window.cpp
     character_snapshot.cpp
     character_window.cpp
     component_gallery.cpp
@@ -32,6 +35,7 @@ add_library(patriarch_ui STATIC
     credits_window.cpp
     department_window.cpp
     event_window.cpp
+    feud_window.cpp
     explanation.cpp
     focus_visibility.cpp
     hud_window.cpp

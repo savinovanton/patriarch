@@ -1,6 +1,9 @@
 #include "pat/core/rng.hpp"
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/influence_rules.hpp"
+#include "pat/sim/influence_systems.hpp"
 #include "pat/sim/save.hpp"
+#include "pat/sim/simulation.hpp"
 
 #include <doctest/doctest.h>
 
@@ -10,6 +13,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -149,6 +153,88 @@ TEST_CASE_FIXTURE(InfluenceFixture, "influence command: exact wire layout, log a
         apply(loaded.value().world, pending[i]);
     }
     CHECK(loaded.value().world.compute_hash() == world.compute_hash());
+}
+
+TEST_CASE_FIXTURE(InfluenceFixture,
+                  "influence system: monthly income queues in dynasty order and survives save") {
+    const auto rules = InfluenceRules::defaults();
+    const auto marriage = MarriageRules::defaults();
+    const auto other = world.create_dynasty({});
+    const auto capped = world.create_dynasty({});
+    const auto boundary = Date::from_ymd(1703, 2, 1);
+
+    world.add_honor(dynasty, marriage.ranks.min_honor[2]);
+    world.set_dynasty_unity(dynasty, pat::core::Fixed32::from_int(58));
+    REQUIRE(world.set_court_favor(court::Favor{.dynasty = dynasty, .favor_x100 = 6200}));
+    const auto add_office = [&](DynastyId house, court::OfficeTypeId type) {
+        CharacterInit init;
+        init.dynasty = house;
+        init.birth_date = Date::from_ymd(1670, 1, 1);
+        const auto holder = world.create_character(init);
+        REQUIRE(holder.valid());
+        court::Office office;
+        office.type = type;
+        office.holder = holder;
+        office.since = world.today();
+        REQUIRE(world.add_court_office(office));
+    };
+    add_office(dynasty, 11);
+    add_office(other, 1);
+    const auto other_start = influence_cap(world, rules, marriage, other) + 1000;
+    const auto capped_start = influence_cap(world, rules, marriage, capped);
+    REQUIRE(world.add_influence(other, other_start, InfluenceReason::Start) == other_start);
+    REQUIRE(world.add_influence(capped, capped_start, InfluenceReason::Start) == capped_start);
+
+    const auto forecast = influence_income_all(world, rules, marriage);
+    REQUIRE(forecast.size() == 3);
+    for (const auto house : {dynasty, other, capped}) {
+        CHECK(forecast[house.index()] == influence_income(world, rules, marriage, house));
+    }
+    CHECK(forecast[dynasty.index()].delta_x100 == 332);
+    CHECK(forecast[other.index()].delta_x100 == -150);
+    CHECK(forecast[capped.index()].delta_x100 == 0);
+
+    Simulation continuous(world);
+    install_influence_systems(continuous, rules, marriage);
+    const auto rng = world.compute_hash().rng;
+    continuous.run_days(static_cast<int>(boundary - world.today()) - 1);
+    CHECK(continuous.pending_internal().empty());
+    CHECK(continuous.command_log().size() == 0);
+    const auto& monthly = continuous.tick();
+    CHECK(monthly.date == boundary);
+    CHECK(monthly.events.new_month);
+    CHECK(monthly.internal_commands.applied == 0);
+    CHECK(continuous.world().influence_x100(dynasty) == 0);
+    CHECK(continuous.world().influence_x100(other) == other_start);
+    const std::array expected{adjustment(332, InfluenceReason::Monthly),
+                              Command{{}, cmd::AdjustInfluence{other, -150, InfluenceReason::Monthly}}};
+    CHECK(std::ranges::equal(continuous.pending_internal(), expected));
+
+    auto loaded = deserialize_save(serialize_save(continuous.world(), continuous.pending_internal()));
+    REQUIRE(loaded.has_value());
+    CHECK(std::ranges::equal(loaded.value().pending_internal, expected));
+    Simulation resumed(world);
+    install_influence_systems(resumed, rules, marriage);
+    resumed.restore_state(std::move(loaded.value().world), std::move(loaded.value().pending_internal));
+
+    CHECK(continuous.tick().internal_commands.applied == expected.size());
+    CHECK(resumed.tick().internal_commands.applied == expected.size());
+    CHECK(continuous.pending_internal().empty());
+    CHECK(resumed.pending_internal().empty());
+    CHECK(resumed.world().influence_x100(dynasty) == 332);
+    CHECK(resumed.world().influence_x100(other) == other_start - 150);
+    CHECK(resumed.world().influence_x100(capped) == capped_start);
+    CHECK(resumed.world().influence_state().log == world.influence_state().log);
+    CHECK(resumed.world().compute_hash() == continuous.world().compute_hash());
+
+    const auto next_boundary = Date::from_ymd(1703, 3, 1);
+    const auto days = static_cast<int>(next_boundary - continuous.world().today()) + 1;
+    continuous.run_days(days);
+    resumed.run_days(days);
+    CHECK(resumed.command_log() == continuous.command_log());
+    CHECK(resumed.world().compute_hash() == continuous.world().compute_hash());
+    CHECK(resumed.world().compute_hash().rng == rng);
+    CHECK(resumed.world().check_invariants().empty());
 }
 
 TEST_CASE_FIXTURE(InfluenceFixture,

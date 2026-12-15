@@ -1,0 +1,68 @@
+"""One rolling day of integration, including wait before each job starts."""
+import json
+import math
+import os
+import statistics
+import subprocess
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+
+
+def minutes(start, end):
+    return (datetime.fromisoformat(end.replace("Z", "+00:00")) -
+            datetime.fromisoformat(start.replace("Z", "+00:00"))).total_seconds() / 60
+
+
+def distribution(values):
+    if not values:
+        return {"n": 0}
+    return {"n": len(values), "median_min": round(statistics.median(values), 2),
+            "p90_min": round(sorted(values)[math.ceil(.9 * len(values)) - 1], 2)}
+
+
+def report(runs, pulls, jobs):
+    ci = [r for r in runs if r["name"] == "CI" and r["event"] == "pull_request"]
+    merged = [p for p in pulls if p["base"]["ref"] == "main"]
+    batches = [p for p in merged if p["head"]["ref"].startswith("integration/batch-")]
+    return {
+        "merged_source_pr_24h": len(merged) - len(batches),
+        "merged_batches_24h": len(batches),
+        "pr_open_to_merge": distribution([minutes(p["created_at"], p["merged_at"]) for p in merged
+                                          if p not in batches]),
+        "pr_ci": dict(Counter(r["conclusion"] or "pending" for r in ci)),
+        "additional_attempts": sum(r["run_attempt"] - 1 for r in runs),
+        "successful_pr_ci": distribution([minutes(r["created_at"], r["updated_at"])
+                                          for r in ci if r["conclusion"] == "success"]),
+        "full_matrix_wait": distribution([minutes(r["created_at"], j["started_at"]) for r, j in jobs]),
+        "job_runtime": distribution([minutes(j["started_at"], j["completed_at"]) for _, j in jobs]),
+    }
+
+
+def pages(endpoint):
+    repo = os.environ["GITHUB_REPOSITORY"]
+    data = subprocess.check_output(["gh", "api", "--paginate", "--slurp", f"repos/{repo}/{endpoint}"])
+    return json.loads(data)
+
+
+def collect():
+    end = datetime.now(timezone.utc).replace(microsecond=0)
+    start = end - timedelta(days=1)
+    since, until = [t.strftime("%Y-%m-%dT%H:%M:%SZ") for t in (start, end)]
+    runs = [r for page in pages(f"actions/runs?per_page=100&created={since}..{until}")
+            for r in page["workflow_runs"] if r["name"] in ("CI", "Performance")]
+    if len(runs) >= 1000:
+        raise RuntimeError("Split the date range before reporting")
+    pulls = [p for page in pages("pulls?state=closed&base=main&per_page=100") for p in page
+             if since < (p["merged_at"] or "") <= until]
+    sample = [r for r in runs if r["name"] == "CI" and r["event"] == "pull_request"
+              and r["conclusion"] in ("success", "failure")][:16]
+    jobs = []
+    for r in sample:
+        entries = pages(f"actions/runs/{r['id']}/jobs?per_page=100")[0]["jobs"]
+        if len(entries) >= 14 and all(j["started_at"] and j["completed_at"] for j in entries):
+            jobs.extend((r, j) for j in entries)
+    return {"since": since, "until": until, **report(runs, pulls, jobs)}
+
+
+if __name__ == "__main__":
+    print(json.dumps(collect(), indent=2))

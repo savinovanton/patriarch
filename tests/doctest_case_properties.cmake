@@ -1,5 +1,7 @@
 foreach(test IN LISTS patriarch_tests_TESTS)
-    if(test MATCHES "^save corruption:")
+    if(test MATCHES "^MenuMusic: dummy device")
+        set_tests_properties("${test}" PROPERTIES ENVIRONMENT "SDL_AUDIO_DRIVER=dummy" TIMEOUT 10)
+    elseif(test MATCHES "^save corruption:")
         # The deterministic short corpus must never stall ordinary CTest runs.
         set_tests_properties("${test}" PROPERTIES TIMEOUT 20)
     elseif(test MATCHES "^army graph: graph[.]pd equals the export of the real 1703 map")
