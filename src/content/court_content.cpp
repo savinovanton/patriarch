@@ -202,8 +202,8 @@ private:
         def.honor_on_assign = detail::i32_of(object, "honor_on_assign");
         def.honor_monthly = detail::i32_of(object, "honor_monthly");
         def.decision_delay_days = detail::i32_of(object, "decision_delay_days");
-        def.from_date = date_of(body, "from_date");
-        def.to_date = date_of(body, "to_date");
+        def.from_date = detail::date_of(body, "from_date");
+        def.to_date = detail::date_of(body, "to_date");
         def.administrator_priority = detail::i32_of(object, "administrator_priority");
         if (const auto* ref = detail::value_of<data::RefValue>(body, "grants_trait")) {
             def.grants_trait = static_cast<std::uint16_t>(
@@ -211,11 +211,6 @@ private:
         }
         def.council_vote_weight = detail::i32_of(object, "council_vote_weight");
         return def;
-    }
-
-    static sim::Date date_of(const TypedBlock& body, std::string_view name) {
-        const auto* value = detail::value_of<data::DateValue>(body, name);
-        return value != nullptr ? sim::Date::from_ymd(value->year, value->month, value->day) : sim::kNoDate;
     }
 
     void load_servants() {

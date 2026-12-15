@@ -308,3 +308,201 @@
     color: $quiet;
     white-space: nowrap;
 }
+
+/* UI-D17: review_influence_hud.pd. Only the history sheet takes input below the bar. */
+.res.unavailable svg {
+    opacity: 0.65;
+}
+
+#res-influence {
+    cursor: pointer;
+}
+
+#res-influence.unavailable {
+    cursor: normal;
+}
+
+#hud-alerts {
+    display: flex;
+    flex-direction: row;
+    position: absolute;
+    top: 108dp;
+    left: 288dp;
+    height: 38dp;
+    pointer-events: none;
+}
+
+.hud-alert {
+    position: relative;
+    width: 224dp;
+    height: 38dp;
+    margin-right: 18dp;
+    background-color: $ink;
+    color: $gold;
+    font-size: $type_16;
+    font-weight: bold;
+}
+
+.hud-alert.danger {
+    color: $softred;
+}
+
+.hud-alert div, .piety-tip div, #influence-notice div, #history-title, #history-balance, .history-row div {
+    position: absolute;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.hud-alert div {
+    left: 14dp;
+    top: 7dp;
+    width: 196dp;
+    height: 20dp;
+}
+
+.piety-tip, #influence-notice {
+    position: absolute;
+    pointer-events: none;
+    background-color: $ink;
+    color: $light;
+}
+
+.piety-tip {
+    display: none;
+    top: 94dp;
+    left: 0;
+    width: 292dp;
+    height: 68dp;
+    font-size: $type_17;
+    z-index: 2;
+}
+
+.res:hover .piety-tip {
+    display: block;
+}
+
+.piety-tip div {
+    left: 18dp;
+    top: 20dp;
+    width: 256dp;
+    height: 22dp;
+}
+
+#influence-notice {
+    top: 162dp;
+    left: 50%;
+    margin-left: -241dp;
+    width: 482dp;
+    height: 110dp;
+}
+
+#notice-title {
+    left: 23dp;
+    top: 17dp;
+    width: 430dp;
+    height: 29dp;
+    font-family: $serif;
+    font-size: $type_23;
+    color: $gold;
+}
+
+#notice-note {
+    left: 23dp;
+    top: 59dp;
+    width: 435dp;
+    height: 20dp;
+    font-size: $type_16;
+}
+
+#history-dismiss {
+    position: absolute;
+    top: 96dp;
+    left: 96dp;
+    right: 0;
+    bottom: 44dp;
+    pointer-events: auto;
+}
+
+#influence-history {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    margin-left: -285dp;
+    margin-top: -275dp;
+    width: 570dp;
+    height: 550dp;
+    background-color: $paper;
+    color: $text;
+    pointer-events: auto;
+}
+
+#history-title {
+    left: 28dp;
+    top: 22dp;
+    width: 510dp;
+    height: 42dp;
+    font-family: $serif;
+    font-size: $type_33;
+}
+
+#history-balance {
+    left: 29dp;
+    top: 68dp;
+    width: 510dp;
+    height: 22dp;
+    color: $green;
+    font-weight: bold;
+    font-size: $type_17;
+}
+
+#history-rows {
+    position: absolute;
+    left: 0;
+    top: 108dp;
+    width: 100%;
+}
+
+.history-row {
+    position: relative;
+    height: 48dp;
+}
+
+.history-rule {
+    left: 28dp;
+    top: 0;
+    width: 511dp;
+    height: 1dp;
+    background-color: $line;
+}
+
+.history-date {
+    left: 28dp;
+    top: 12dp;
+    width: 130dp;
+    height: 18dp;
+    color: $muted;
+    font-size: $type_14;
+}
+
+.history-reason {
+    left: 164dp;
+    top: 10dp;
+    width: 286dp;
+    height: 20dp;
+    font-size: $type_16;
+}
+
+.history-delta {
+    left: 479dp;
+    top: 9dp;
+    width: 62dp;
+    height: 23dp;
+    color: $green;
+    font-size: $type_18;
+    font-weight: bold;
+}
+
+.history-delta.negative {
+    color: $red;
+}

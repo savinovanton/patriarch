@@ -7,6 +7,7 @@
 #include "pat/sim/economy/unrest.hpp"
 #include "pat/sim/events/state.hpp"
 #include "pat/sim/game/query.hpp"
+#include "pat/sim/influence_rules.hpp"
 
 #include <cstddef>
 
@@ -101,6 +102,17 @@ std::optional<TriggerResult>
 eval_realm_predicate(const TriggerEnv& env, Scope scope, std::uint16_t code, std::span<const Word> args) {
     const World& world = *env.world;
     switch (code) {
+        case kTrigCanAffordInfluence: {
+            const DynastyId dynasty =
+                scope.kind == ScopeKind::Dynasty ? dynasty_of_scope(world, scope) : DynastyId{};
+            if (!dynasty.valid() || args.empty() || fixed_from_word(args[0]).is_negative()) {
+                return yes(false);
+            }
+            // The existing fixed-to-hundredths conversion truncates and saturates before narrowing.
+            const auto price = economy::roubles_to_kopecks(fixed_from_word(args[0]));
+            return yes(price <= kMaxInfluenceX100 &&
+                       influence_shortfall(world, dynasty, static_cast<std::int32_t>(price)) == 0);
+        }
         case kTrigHasFlag:
             return yes(world.has_event_flag(scope, key_arg(args, 0)));
         case kTrigHasGlobalFlag:
@@ -154,6 +166,27 @@ eval_realm_value(const TriggerEnv& env, Scope scope, std::uint16_t code, std::sp
         return number(word_from_fixed32(column[*p]));
     };
     switch (code) {
+        case kValInfluence:
+        case kValInfluenceCap:
+        case kValInfluenceIncome: {
+            if (code != kValInfluence && (env.influence == nullptr || env.marriage == nullptr)) {
+                return kNoData;
+            }
+            const DynastyId dynasty =
+                scope.kind == ScopeKind::Dynasty ? dynasty_of_scope(world, scope) : DynastyId{};
+            if (!dynasty.valid()) {
+                return number(0);
+            }
+            if (code == kValInfluenceCap) {
+                const auto cap = influence_cap(world, *env.influence, *env.marriage, dynasty);
+                return number(word_from_fixed(core::Fixed64::from_ratio(cap, 100)));
+            }
+            const auto amount =
+                code == kValInfluence
+                    ? world.influence_x100(dynasty)
+                    : influence_income(world, *env.influence, *env.marriage, dynasty).income_x100;
+            return number(word_from_int(amount / 100));
+        }
         case kValChainStep: {
             const Chain* chain = world.find_event_chain(scope, key_arg(args, 0));
             return number(chain != nullptr ? word_from_int(chain->step) : 0);

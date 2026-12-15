@@ -3,8 +3,8 @@
 
 #include <doctest/doctest.h>
 
-#include <atomic>
 #include <chrono>
+#include <latch>
 #include <thread>
 #include <vector>
 
@@ -104,46 +104,55 @@ TEST_CASE("runner: changing speed takes effect promptly") {
 }
 
 TEST_CASE("runner: snapshots seen by another thread are consistent and monotonic") {
+    constexpr int kSteps = 128;
     SimulationRunner runner(demo::make_simulation(small_config(3)));
     runner.start();
-    runner.set_speed(Speed::Unlimited);
 
-    std::atomic<bool> stop{false};
-    std::atomic<int> problems{0};
-    std::atomic<int> observed{0};
-    std::thread reader([&] {
-        std::int64_t last_tick = -1;
+    std::latch initial_read{1};
+    int problems = 0;
+    int distinct_ticks = 0;
+    std::int64_t last_tick = -1;
+    std::jthread reader([&](std::stop_token stop) {
         std::uint64_t last_version = 0;
-        // do/while: at least one read even when the 3000 ticks finish before this thread is scheduled (a busy
-        // machine running tests in parallel); the runner keeps running until after join(), so it is still
-        // live.
-        do {
+        const auto read_snapshot = [&] {
             const std::uint64_t version = runner.snapshot_version();
             const auto snapshot = runner.latest_snapshot();
             const std::int64_t tick = snapshot->calendar().tick_count();
             if (tick < last_tick || version < last_version) {
-                problems.fetch_add(1);
+                ++problems;
             }
-            if (!snapshot->check_invariants().empty()) {
-                problems.fetch_add(1);
-            }
-            // The date always matches the tick counter: no half-updated snapshot.
-            if (snapshot->today() != Date::from_ymd(1703, 1, 1) + static_cast<int>(tick)) {
-                problems.fetch_add(1);
+            if (tick != last_tick) {
+                if (!snapshot->check_invariants().empty() ||
+                    snapshot->today() != Date::from_ymd(1703, 1, 1) + static_cast<int>(tick)) {
+                    ++problems;
+                }
+                ++distinct_ticks;
             }
             last_tick = tick;
             last_version = version;
-            observed.fetch_add(1);
-        } while (!stop.load());
+        };
+
+        read_snapshot();
+        initial_read.count_down();
+        while (!stop.stop_requested()) {
+            read_snapshot();
+            std::this_thread::yield();
+        }
+        // The owner stops the runner before requesting our stop, so the final snapshot is published.
+        read_snapshot();
     });
 
-    REQUIRE(runner.wait_for_ticks(3000, 30000ms));
-    stop.store(true);
-    reader.join();
+    initial_read.wait();
+    runner.step(kSteps);
+    const bool finished = runner.wait_for_ticks(kSteps, 30000ms);
     runner.stop();
+    reader.request_stop();
+    reader.join();
 
-    CHECK(problems.load() == 0);
-    CHECK(observed.load() > 0);
+    REQUIRE(finished);
+    CHECK(problems == 0);
+    CHECK(distinct_ticks >= 2);
+    CHECK(last_tick == kSteps);
 }
 
 TEST_CASE("runner: commands submitted from the UI thread are applied") {

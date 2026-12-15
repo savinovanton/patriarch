@@ -21,9 +21,10 @@
       ]
     },
     "engine": {
-      "description": "Window, renderer and UI libraries; the Linux determinism job builds without them.",
+      "description": "Window, renderer, audio and UI libraries; the Linux determinism job builds without them.",
       "dependencies": [
         "sdl3",
+        "opusfile",
         {
           "name": "rmlui",
           "features": [

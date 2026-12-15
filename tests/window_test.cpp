@@ -1,8 +1,13 @@
+#include "pat/engine/menu_music.hpp"
 #include "pat/engine/window.hpp"
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <string_view>
+#include <thread>
 #include <variant>
 #include <vector>
 
@@ -71,4 +76,44 @@ TEST_CASE("Window: is movable and can be created again after destruction") {
         pat::engine::Window b = std::move(a);
         CHECK(b.pixel_size().w > 0);
     }
+}
+
+TEST_CASE("MenuMusic: missing file returns a recoverable error") {
+    const auto missing = std::filesystem::path(__FILE__).parent_path() / "missing-menu-music.opus";
+    auto created = pat::engine::MenuMusic::create(missing, 100, 100);
+    REQUIRE_FALSE(created.has_value());
+    CHECK_FALSE(created.error().message.empty());
+}
+
+TEST_CASE("MenuMusic: dummy device lifecycle, exit fade and rapid reopen") {
+    // Select the dummy driver before SDL initializes its environment.
+    const char* audio_driver = std::getenv("SDL_AUDIO_DRIVER");
+    if (audio_driver == nullptr || std::string_view(audio_driver) != "dummy") {
+        MESSAGE("Set SDL_AUDIO_DRIVER=dummy to exercise the audio lifecycle");
+        return;
+    }
+    const auto asset = std::filesystem::path(PATRIARCH_ASSETS_DIR) / "audio/music/before-the-council.opus";
+    auto created = pat::engine::MenuMusic::create(asset, 100, 100);
+    REQUIRE(created.has_value());
+    auto music = std::move(created).value();
+    CHECK_FALSE(music->playing());
+    music->set_menu_visible(true);
+    CHECK(music->playing());
+    music->set_volume(40, 50);
+    music->set_volume(-1, 200);
+    music->set_volume(100, 100);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    music->set_menu_visible(false);
+    CHECK(music->playing());
+    music->set_menu_visible(true);
+    CHECK(music->playing());
+    music->set_menu_visible(false);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (music->playing() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    CHECK_FALSE(music->playing());
+    music->set_menu_visible(true);
+    CHECK(music->playing());
+    // Destruction while active must join the callback before freeing the decoder.
 }

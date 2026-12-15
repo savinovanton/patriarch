@@ -465,6 +465,7 @@ TEST_CASE(
         const pat::game::SeasonLook look = pat::game::season_look(pat::sim::Date::from_ymd(1703, month, day));
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(look.winter, look.autumn);
+        f.style.precipitation = 0.0f;  // Compare just the seasonal palette.
         return fx.render(f);
     };
     const auto january = frame_of(1, 1);
@@ -533,6 +534,35 @@ TEST_CASE("Map view: painterly details - strokes follow the strength, the season
     CHECK(differing_pixels(winter_paint, render(1.0f, 1.0f, 150.0f)) > 2000);
 }
 
+TEST_CASE("Map view: capture depth of field softens the distance independently of the brush") {
+    MapFixture fx;
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_distance(45.0f);
+    fx.camera.set_tilt_bias(-0.5f);  // oblique view leaves a band of terrain behind the focus
+    pat::engine::MapFrame frame = fx.frame();
+    frame.style.winter = 1.0f;
+    frame.time_s = 1.25f;
+    CHECK(pat::engine::winter_style_1703().capture_dof == 0.0f);
+    const auto clear = fx.render(frame);
+
+    frame.style.capture_dof = 1.0f;
+    const auto soft = fx.render(frame);
+    CHECK(differing_pixels(clear, soft) > 0);
+    // The bottom quarter lies in front of the focus.
+    constexpr auto foreground = 640 * 270 * 4;
+    CHECK(std::equal(clear.begin() + foreground, clear.end(), soft.begin() + foreground));
+
+    frame.style.painterly = 1.0f;
+    const auto paint_soft = fx.render(frame);
+    frame.style.capture_dof = 0.0f;
+    const auto paint_clear = fx.render(frame);
+    CHECK(differing_pixels(clear, paint_clear) > 0);
+    CHECK(differing_pixels(paint_clear, paint_soft) > 0);
+    frame.style.painterly = 0.0f;
+    frame.style.capture_dof = 2.0f;
+    CHECK(differing_pixels(soft, fx.render(frame)) == 0);  // clamped and stable across intervening frames
+}
+
 TEST_CASE("Map view: farmland strips - only up close, by strength and season, faint under snow") {
     MapFixture fx;
     fx.view->set_mode(pat::engine::MapMode::Terrain);
@@ -590,6 +620,7 @@ TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the f
         f.style = pat::engine::seasonal_style(winter, 0.0f);
         f.style.birds = 0.0f;
         f.style.rivers = strength;
+        f.style.vessels = 0.0f;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(f);
         auto px = fx.renderer->capture();
@@ -611,6 +642,63 @@ TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the f
     const auto winter = render(*with_rivers, 1.0f, 1.0f);
     CHECK(differing_pixels(winter_plain, winter) > 300);
     CHECK(total_difference(winter_plain, winter) != total_difference(plain, summer));
+}
+
+TEST_CASE("Map view: river vessels - capture moves them downstream and winter or water hides them") {
+    MapFixture fx;
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    using pat::mapdata::River;
+    const std::array rivers = {River{1, 27, "volga", {{83 * 16, 64 * 16, 27}, {173 * 16, 64 * 16, 27}}},
+                               River{2, 8, "small", {{83 * 16, 67 * 16, 8}, {173 * 16, 67 * 16, 8}}}};
+    pat::engine::MapViewDesc desc;
+    desc.rivers = rivers;
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_distance(32.0f);
+    fx.camera.set_focus_height(fx.view->geometry().world_z(20000));
+    CHECK(pat::engine::MapStyle{}.vessels == 0.0f);
+    CHECK(pat::engine::seasonal_style(0.0f, 0.0f).vessels == 1.0f);
+
+    auto frame = fx.frame();
+    frame.style.rivers = 1.0f;
+    const auto changes = [&] {
+        frame.style.vessels = 0.0f;
+        const auto water = fx.render(frame);
+        frame.style.vessels = 1.0f;
+        const auto traffic = fx.render(frame);
+        std::vector<std::size_t> changed;
+        for (std::size_t p = 0; p < water.size(); p += 4) {
+            if (!std::equal(water.begin() + p, water.begin() + p + 4, traffic.begin() + p)) {
+                changed.push_back(p / 4);
+            }
+        }
+        return changed;
+    };
+    const auto summer = changes();
+    CHECK(summer.size() > 5);
+    frame.time_s = 5.0f;
+    const auto later = changes();
+    CHECK(later.size() > 5);
+    CHECK(summer != later);
+    frame.time_s = 0.0f;
+    CHECK(summer == changes());
+    frame.style.winter = 1.0f;
+    CHECK(changes().empty());
+    frame.style.winter = 0.0f;
+    frame.style.rivers = 0.0f;
+    CHECK(changes().empty());
+
+    fx.map.water_body.assign(fx.map.pixel_count(), 1);
+    fx.map.water_surfaces = {{true, 20000}};
+    auto submerged = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(submerged.has_value());
+    fx.view = std::move(submerged).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    frame.style.rivers = 1.0f;
+    CHECK(changes().empty());
 }
 
 TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no water coverage") {
@@ -640,6 +728,7 @@ TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no wat
         frame.style.winter = winter;
         frame.style.autumn = autumn;
         frame.style.roads = strength;
+        frame.style.road_traffic = 0.0f;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(frame);
         auto pixels = fx.renderer->capture();
@@ -679,6 +768,120 @@ TEST_CASE("Map view: roads - off preserves pixels, four seasons, fade and no wat
           0);
 }
 
+TEST_CASE("Map view: road crossings - a local mark in summer and winter, hidden with roads or rivers") {
+    MapFixture fx;
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    const std::array rivers = {
+        pat::mapdata::River{1, 6, "ford", {{128 * 16 + 8, 34 * 16, 6}, {128 * 16 + 8, 94 * 16, 6}}}};
+    pat::mapdata::RoadPolyline road;
+    road.connection.kind = pat::mapdata::RoadKind::Tract;
+    for (std::uint16_t x = 113; x <= 143; ++x) {
+        road.points.push_back({x, 64});
+    }
+    road.fords = {15};
+    pat::engine::MapViewDesc desc;
+    desc.rivers = rivers;
+    desc.roads = std::span(&road, 1);
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_focus(128.5f, 64.5f);
+    fx.camera.set_focus_height(fx.view->geometry().world_z(20000));
+    fx.camera.set_distance(32.0f);
+
+    const auto render = [&fx](float winter, float crossings, float roads, float river) {
+        auto frame = fx.frame();
+        frame.style.winter = winter;
+        frame.style.road_crossings = crossings;
+        frame.style.roads = roads;
+        frame.style.rivers = river;
+        return fx.render(frame);
+    };
+    for (const float winter : {0.0f, 1.0f}) {
+        CAPTURE(winter);
+        const auto bare = render(winter, 0.0f, 1.0f, 1.0f);
+        const auto marked = render(winter, 1.0f, 1.0f, 1.0f);
+        const auto changed = differing_pixels(bare, marked);
+        CHECK(changed > 10);
+        CHECK(changed < 640U * 360U / 100U);
+        // Only the annotated ford near the camera focus may change.
+        bool outside_unchanged = true;
+        for (int y = 0; y < 360; ++y) {
+            const auto row = static_cast<std::size_t>(y) * 640U * 4U;
+            const auto begin = bare.begin() + row;
+            const auto other = marked.begin() + row;
+            if (y < 132 || y >= 228) {
+                outside_unchanged &= std::equal(begin, begin + 640 * 4, other);
+            } else {
+                outside_unchanged &= std::equal(begin, begin + 272 * 4, other);
+                outside_unchanged &= std::equal(begin + 368 * 4, begin + 640 * 4, other + 368 * 4);
+            }
+        }
+        CHECK(outside_unchanged);
+        CHECK(differing_pixels(render(winter, 0.0f, 0.0f, 1.0f), render(winter, 1.0f, 0.0f, 1.0f)) == 0);
+        CHECK(differing_pixels(render(winter, 0.0f, 1.0f, 0.0f), render(winter, 1.0f, 1.0f, 0.0f)) == 0);
+    }
+}
+
+TEST_CASE("Map view: road traffic - independently switches off, moves, and uses a sleigh in winter") {
+    MapFixture fx;
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    std::fill(fx.map.materials.begin(),
+              fx.map.materials.end(),
+              static_cast<std::uint8_t>(pat::mapdata::Material::Plains));
+    pat::mapdata::RoadPolyline road;
+    road.connection = {1, 2, {108, 64}, {148, 64}, pat::mapdata::RoadKind::Tract};
+    for (std::uint16_t x = 108; x <= 148; ++x) {
+        road.points.push_back({x, 64});
+    }
+    // Two forts on the tract leave exactly one traffic site, the cart that becomes a sleigh.
+    using pat::mapdata::SettlementRank;
+    using pat::mapdata::SettlementSite;
+    const std::array settlements = {SettlementSite{108.5f, 64.5f, 1, SettlementRank::Ostrog, 1},
+                                    SettlementSite{148.5f, 64.5f, 2, SettlementRank::Ostrog, 2}};
+    pat::engine::MapViewDesc desc;
+    desc.roads = std::span(&road, 1);
+    desc.settlements = settlements;
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_focus(128.5f, 64.5f);
+    fx.camera.set_focus_height(fx.view->geometry().world_z(20000));
+    fx.camera.set_distance(32.0f);
+
+    const auto render = [&fx](float time, float winter, float traffic, float roads = 1.0f) {
+        auto frame = fx.frame();
+        frame.time_s = time;
+        frame.style.winter = winter;
+        frame.style.road_traffic = traffic;
+        frame.style.roads = roads;
+        return fx.render(frame);
+    };
+    const auto bare = render(0.0f, 0.0f, 0.0f);
+    const auto moving = render(0.0f, 0.0f, 1.0f);
+    CHECK(differing_pixels(bare, moving) > 5);
+    const auto later = render(8.0f, 0.0f, 1.0f);
+    CHECK(differing_pixels(moving, later) > 5);
+    CHECK(differing_pixels(bare, render(8.0f, 0.0f, 0.0f)) == 0);
+    CHECK(differing_pixels(moving, render(0.0f, 0.0f, 1.0f)) == 0);
+    CHECK(differing_pixels(render(0.0f, 0.0f, 0.0f, 0.0f), render(0.0f, 0.0f, 1.0f, 0.0f)) == 0);
+
+    // A one-ULP season step across the sleigh threshold leaves the road look essentially the same.
+    constexpr float sleigh_threshold = 0.72f;
+    const float just_below = std::nextafter(sleigh_threshold, 0.0f);
+    const auto without_cart = render(0.0f, just_below, 0.0f);
+    const auto cart = render(0.0f, just_below, 1.0f);
+    const auto without_sleigh = render(0.0f, sleigh_threshold, 0.0f);
+    const auto sleigh = render(0.0f, sleigh_threshold, 1.0f);
+    CHECK(differing_pixels(without_cart, cart) > 5);
+    CHECK(differing_pixels(without_sleigh, sleigh) > 5);
+    CHECK(differing_pixels(cart, sleigh) > differing_pixels(without_cart, without_sleigh) + 5);
+}
+
 TEST_CASE("Map view: forest - trees near the camera, the forest colour further away, only with a vegetation "
           "layer") {
     MapFixture fx;
@@ -692,11 +895,13 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     CHECK(pat::engine::winter_style_1703().forest > 0.0f);  // the reference look has it
     CHECK(pat::engine::MapStyle{}.forest == 0.0f);
 
-    const auto render = [&fx](pat::engine::IMapView& view, float winter, float strength) {
+    const auto render = [&fx](
+                            pat::engine::IMapView& view, float winter, float strength, float canopy = 0.0f) {
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(winter, 0.0f);
         f.style.farmland = 0.0f;  // the fields take the farmland density of the layer: not part of this test
         f.style.forest = strength;
+        f.style.far_forest = canopy;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(f);
         auto px = fx.renderer->capture();
@@ -730,6 +935,24 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     const auto far_forest = render(*forest, 0.0f, 1.0f);
     CHECK(forest->last_forest_tile_count() == 0);
     CHECK(differing_pixels(far_plain, far_forest) > 1000);
+
+    CHECK(pat::engine::MapStyle{}.far_forest == 0.0f);
+    CHECK(pat::engine::winter_style_1703().far_forest == 1.0f);
+    CHECK(differing_pixels(far_plain, render(*fx.view, 0.0f, 1.0f, 1.0f)) == 0);
+    CHECK(differing_pixels(far_plain, render(*forest, 0.0f, 0.0f, 1.0f)) == 0);
+    const auto canopy = render(*forest, 0.0f, 1.0f, 1.0f);
+    CHECK(differing_pixels(far_forest, canopy) > 100);
+    CHECK(differing_pixels(canopy, render(*forest, 0.0f, 1.0f, 1.0f)) == 0);
+
+    // Even an inconsistent vegetation layer full of trees must leave inland water at its mirror.
+    wooded.water_body.assign(wooded.pixel_count(), 1);
+    wooded.water_surfaces = {{true, 20000}};
+    auto& conifers = wooded.vegetation.density[static_cast<std::size_t>(pat::mapdata::Vegetation::Conifer)];
+    std::fill(conifers.begin(), conifers.end(), std::uint8_t{255});
+    auto flooded = fx.renderer->create_map_view(wooded, {});
+    REQUIRE(flooded.has_value());
+    CHECK(differing_pixels(render(*flooded.value(), 0.0f, 1.0f),
+                           render(*flooded.value(), 0.0f, 1.0f, 1.0f)) == 0);
 }
 
 TEST_CASE("Map view: tree wind and cloud shadows follow only the capture frame time") {
@@ -777,39 +1000,50 @@ TEST_CASE("Map view: tree wind and cloud shadows follow only the capture frame t
     CHECK(still == render(18, 0.0f, 0.0f));
 }
 
-TEST_CASE("Map view: smoke over the izbas, nothing when off, the same in every frame") {
+TEST_CASE("Map view: smoke and mist in play and fixed-time capture") {
     MapFixture fx;
     pat::content::SettlementInputs inputs;
     inputs.capital = "p0001";
     const std::vector<pat::mapdata::SettlementSite> sites =
         pat::content::build_settlement_sites(fx.map, inputs);
     REQUIRE_FALSE(sites.empty());
-    pat::engine::MapViewDesc desc;
-    desc.settlements = sites;
-    auto created = fx.renderer->create_map_view(fx.map, desc);
-    REQUIRE(created.has_value());
-    std::unique_ptr<pat::engine::IMapView> towns = std::move(created).value();
-    towns->set_mode(pat::engine::MapMode::Terrain);
+    const auto make_towns = [&fx, &sites](std::span<const pat::mapdata::River> rivers) {
+        pat::engine::MapViewDesc desc;
+        desc.settlements = sites;
+        desc.rivers = rivers;
+        auto created = fx.renderer->create_map_view(fx.map, desc);
+        REQUIRE(created.has_value());
+        auto view = std::move(created).value();
+        view->set_mode(pat::engine::MapMode::Terrain);
+        return view;
+    };
+    auto towns = make_towns({});
     CHECK(pat::engine::winter_style_1703().smoke > 0.0f);
     CHECK(pat::engine::winter_style_1703().mist > 0.0f);
     CHECK(pat::engine::MapStyle{}.smoke == 0.0f);
     CHECK(pat::engine::MapStyle{}.mist == 0.0f);
 
-    const auto render = [&fx, &towns](float smoke, float mist, float time) {
+    const auto render = [&fx, &towns](float smoke, float mist, float time, bool capture_mode = false) {
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(1.0f, 0.0f);
         f.style.forest = 0.0f;
         f.style.farmland = 0.0f;
         f.style.clouds = 0.0f;
         f.style.birds = 0.0f;
+        if (capture_mode) {
+            f.style.rivers = 0.0f;
+        }
         f.style.smoke = smoke;
         f.style.mist = mist;
+        f.style.precipitation = 0.0f;
         f.time_s = time;
+        f.capture_mode = capture_mode;
         f.light.sun_elevation_deg = 8.0f;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         towns->draw(f);
         auto px = fx.renderer->capture();
         fx.renderer->end_frame();
+        REQUIRE(px.size() == 640U * 360U * 4U);
         return px;
     };
     fx.camera.set_focus(sites[0].x, sites[0].y);
@@ -817,9 +1051,31 @@ TEST_CASE("Map view: smoke over the izbas, nothing when off, the same in every f
     const auto none = render(0.0f, 0.0f, 3.0f);
     const auto smoke = render(1.0f, 0.0f, 3.0f);
     CHECK(differing_pixels(none, smoke) > 20);
-    CHECK(differing_pixels(smoke, render(1.0f, 0.0f, 3.0f)) == 0);  // by site and time only
-    CHECK(differing_pixels(smoke, render(1.0f, 0.0f, 4.7f)) > 0);   // and it moves
-    CHECK(differing_pixels(none, render(0.0f, 0.0f, 3.0f)) == 0);   // off: nothing is drawn
+    // In play the atomic append can change the blend order between draws.
+    CHECK(differing_pixels(none, render(1.0f, 0.0f, 3.0f)) > 20);
+    CHECK(differing_pixels(smoke, render(1.0f, 0.0f, 4.7f)) > 0);
+    CHECK(differing_pixels(none, render(0.0f, 0.0f, 3.0f)) == 0);
+
+    // Put mist sites within the same close view as the chimney smoke.
+    constexpr int subpixel = pat::mapdata::kRiverSubpixel;
+    const int river_x = std::clamp(static_cast<int>(sites.front().x), 8, static_cast<int>(fx.map.width) - 9);
+    const int river_y = std::min(static_cast<int>(sites.front().y) + 4, static_cast<int>(fx.map.height) - 1);
+    const std::array rivers = {pat::mapdata::River{1,
+                                                   8,
+                                                   "mist",
+                                                   {{(river_x - 8) * subpixel, river_y * subpixel, 8},
+                                                    {(river_x + 8) * subpixel, river_y * subpixel, 8}}}};
+    towns = make_towns(rivers);
+    const auto captured_clear = render(0.0f, 0.0f, 3.0f, true);
+    const auto captured_smoke = render(1.0f, 0.0f, 3.0f, true);
+    CHECK(differing_pixels(captured_clear, captured_smoke) > 20);
+    CHECK(differing_pixels(captured_smoke, render(1.0f, 0.0f, 4.7f, true)) > 0);
+    const auto captured_puffs = render(1.0f, 1.0f, 3.0f, true);
+    CHECK(differing_pixels(captured_smoke, captured_puffs) > 20);
+    CHECK(differing_pixels(captured_puffs, render(1.0f, 1.0f, 4.7f, true)) > 0);
+    CHECK(captured_smoke == render(1.0f, 0.0f, 3.0f, true));
+    CHECK(captured_clear == render(0.0f, 0.0f, 3.0f, true));
+    CHECK(captured_puffs == render(1.0f, 1.0f, 3.0f, true));
 }
 
 TEST_CASE("Map view: bird flocks draw and repeat at the same frame time") {
@@ -904,7 +1160,11 @@ TEST_CASE("Map view: settlements - buildings near the camera, markers far away, 
     const std::size_t near_count = towns->last_building_count();
     CHECK(near_count > 10);
 
-    // Far away: markers (one per settlement or hamlet) instead of the buildings.
+    // At the intermediate distance the smaller silhouettes use their simpler meshes.
+    fx.camera.set_distance(65.0f);
+    CHECK(differing_pixels(render(*fx.view, 1.0f), render(*towns, 1.0f)) > 100);
+
+    // Far away: one marker per main settlement.
     fx.camera.set_focus(128.0f, 64.0f);
     fx.camera.set_distance(480.0f);
     const auto far_plain = render(*fx.view, 1.0f);
@@ -1362,6 +1622,40 @@ TEST_CASE(
     CHECK(differing_pixels(before, fx.render(plain)) == 0);
 }
 
+TEST_CASE("Map view: seasonal precipitation is visible, sparse in summer and reproducible") {
+    using pat::engine::PrecipitationKind;
+    MapFixture fx;
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    pat::engine::MapFrame frame = fx.frame();
+    frame.weather_day = pat::sim::Date::from_ymd(1703, 1, 15).days();
+    const auto clear = fx.render(frame);
+
+    frame.style.precipitation = 1.0f;
+    const auto snow = fx.render(frame);
+    CHECK(differing_pixels(clear, snow) > 40);
+    frame.precipitation_kind = PrecipitationKind::Rain;
+    const auto rain = fx.render(frame);
+    CHECK(differing_pixels(clear, rain) > 40);
+    CHECK(differing_pixels(snow, rain) > 80);
+    frame.precipitation_kind = PrecipitationKind::Drizzle;
+    const auto drizzle = fx.render(frame);
+    CHECK(differing_pixels(clear, drizzle) > 10);
+    CHECK(total_difference(clear, drizzle) < total_difference(clear, rain));
+
+    frame.precipitation_kind = PrecipitationKind::Snow;
+    ++frame.weather_day;
+    CHECK(differing_pixels(snow, fx.render(frame)) > 40);
+    --frame.weather_day;
+    frame.style.half_precipitation_density = true;
+    const auto low = fx.render(frame);
+    CHECK(differing_pixels(clear, low) > 20);
+    CHECK(differing_pixels(clear, low) < differing_pixels(clear, snow));
+    frame.style.half_precipitation_density = false;
+    CHECK(differing_pixels(snow, fx.render(frame)) == 0);
+    frame.style.precipitation = 0.0f;
+    CHECK(differing_pixels(clear, fx.render(frame)) == 0);
+}
+
 // ---- capture mode (E5-A14): the same pose and time give the same frame, down to the bytes of the PNG
 
 namespace {
@@ -1373,6 +1667,7 @@ std::vector<std::uint8_t> capture_frame(MapFixture& fx, const CapturePose& pose,
     pat::game::apply_pose(fx.camera, pose, fx.view->geometry());
     pat::engine::MapFrame f = fx.frame();
     f.style = pat::engine::winter_style_1703();
+    f.style.capture_dof = f.style.painterly;
     f.light = pat::engine::golden_hour_lighting();
     f.time_s = time_s;
     return fx.render(f);
@@ -1416,7 +1711,7 @@ TEST_CASE(
     CHECK(differing_pixels(first, moved) > 2000);
     CHECK(differing_pixels(first, capture_frame(fx, pose, 0.0f)) == 0);
 
-    // The clock moves the sea and cloud shadows. It comes from the capture schedule.
+    // The clock moves the sea, snow and cloud shadows. It comes from the capture schedule.
     const pat::game::FrameSchedule schedule = pat::game::FrameSchedule::make(60, 2.0f);
     const auto at_0 = capture_frame(fx, pose, schedule.time_s(0));
     const auto at_90 = capture_frame(fx, pose, schedule.time_s(90));
