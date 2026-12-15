@@ -285,9 +285,11 @@ jobs:
       - name: Configure
         uses: ./.github/actions/cmake-configure
         with:
+          # Keep the Tracy target links from competing for memory on the hosted runner.
           args: >-
             --preset linux-gcc -B out/linux-tracy -DCMAKE_BUILD_TYPE=Debug
             ${{ env.GCC_DEBUG_CMAKE_OPTION }} -DPATRIARCH_ENABLE_TRACY=ON -DVCPKG_MANIFEST_FEATURES=tracy
+            -DCMAKE_JOB_POOLS=tracy_link=1 -DCMAKE_JOB_POOL_LINK=tracy_link
       - name: Build
         run: cmake --build out/linux-tracy -- -k 0
       - name: Test
