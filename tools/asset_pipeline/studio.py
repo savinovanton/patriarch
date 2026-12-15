@@ -10,15 +10,7 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from models import build, TYPES
 
-PALETTE = {
-    "Oak":"66503f", "Cedar":"785d42", "Pine":"75604e", "Cut":"967151",
-    "Ridge":"594637", "Pitch":"39291f", "Trim":"8f704f", "Lime":"e0cba1",
-    "Verdigris":"344941", "Shake":"564c40", "SlateWood":"474540", "Ochre":"903e28",
-    "Mica":"213135", "Door":"69402b", "Brick":"994c36", "Stone":"6a635a",
-    "Aspen":"a5a49a", "Silver":"8d938f", "Brass":"c38f41", "Iron":"343332",
-    "Rope":"715233", "Canvas":"bfaf89", "Deck":"a08763", "Hull":"74452b",
-    "Bale":"b99866", "Ground":"6c7064", "Water":"223e42", "Snow":"e2edf2",
-}
+from pilot_palette import PALETTE, angles
 
 
 def color(hexcode, k=1):
@@ -40,7 +32,7 @@ def material(name):
     stretch = nt.nodes.new("ShaderNodeVectorMath")
     stretch.operation = "MULTIPLY"
     stretch.location = (-990,90)
-    plain = name in ("Stone","Snow","Ground","Lime","Cut","Water","Brick","Bale","Canvas")
+    plain = name in ("Leaf","DeepLeaf","Sunleaf","Apple","Hide","Cream","Soil","Stone","Snow","Ground","Lime","Cut","Water","Brick","Bale","Canvas")
     stretch.inputs[1].default_value = ((55,190,1) if name=="Water" else
                                       (5,6,1) if plain else (1.05,16,1))
     nt.links.new(tex.outputs["UV"],stretch.inputs[0])
@@ -137,6 +129,12 @@ def setup(name, opts):
         scene.collection.children.link(coll)
         realize(build(name,l),coll,mats)
         coll.hide_render = coll.hide_viewport = l!=-1
+    if name == "izba" and opts.house_study:
+        from close_house import House
+        study = bpy.data.collections.new("Close house study")
+        scene.collection.children.link(study)
+        realize(House(),study,mats)
+        study.hide_render = study.hide_viewport = True
     stage = bpy.data.collections.new("Studio")
     scene.collection.children.link(stage)
     bpy.context.view_layer.active_layer_collection = bpy.context.view_layer.layer_collection.children[stage.name]
@@ -193,6 +191,7 @@ def main():
     parser.add_argument("--size",type=int,default=1000)
     parser.add_argument("--gpu",action="store_true")
     parser.add_argument("--draft",action="store_true")
+    parser.add_argument("--house-study",action="store_true",help="Include the isolated close-up izba mesh")
     parser.add_argument("--save-only",action="store_true")
     opts = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     out = opts.out.resolve()
@@ -206,8 +205,7 @@ def main():
             for device in prefs.get_devices_for_type("OPTIX"):
                 device.use = device.type=="OPTIX"
             scene.cycles.device = "GPU"
-        angle = {"church":-42,"barge":26,"mill":23,"manor":29}.get(name,38)
-        views = dict(front=(angle,24),back=(angle+172,31),map=(angle-13,55),lod0=(angle-13,55),lod1=(angle-13,55),snow=(angle-19,28))
+        views = angles(name)
         compose(cam,light,pts,*views["front"])
         if not opts.draft:
             for screen in bpy.data.screens:
@@ -220,7 +218,7 @@ def main():
             bpy.ops.wm.save_as_mainfile(filepath=str(out/(name+".blend")),compress=True)
         if opts.save_only:
             continue
-        for key,angles in views.items():
+        for key,view_angles in views.items():
             if key not in opts.views or (key=="snow" and name=="barge"):
                 continue
             active = {"lod0":"Map LOD0","lod1":"Map LOD1","snow":"Winter"}.get(key,"Master")
@@ -230,7 +228,7 @@ def main():
             if key=="snow":
                 ground.data.materials[0] = mats["Snow"]
                 light.data.color = (1,.90,.80)
-            compose(cam,light,pts,*angles)
+            compose(cam,light,pts,*view_angles)
             scene.render.filepath = str(out/(name+"_"+key+".png"))
             bpy.ops.render.render(write_still=True)
 
