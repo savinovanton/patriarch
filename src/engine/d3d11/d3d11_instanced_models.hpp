@@ -4,6 +4,7 @@
 // meshes in one vertex and one index buffer, an instance buffer with one region per mesh that a placement
 // compute pass appends to, and the DrawIndexedInstancedIndirect arguments it counts into (one draw per
 // mesh). Staging copies of the arguments give the instance count back a few frames late, never waiting.
+// Small CPU-placed groups share the meshes and use a dynamic vertex stream and direct instanced draws.
 // Internal to the Direct3D 11 backend.
 
 #include "pat/core/result.hpp"
@@ -27,9 +28,11 @@ public:
         std::span<const ModelVertex> vertices;
         std::span<const std::uint16_t> indices;
         std::span<const ModelMeshRange> meshes;
-        /// Most instances of each mesh (the size of its region); one value per mesh.
+        /// Most instances of each GPU-placed mesh (the size of its region); one value per mesh.
         std::span<const std::uint32_t> capacities;
         std::uint32_t instance_bytes = 32;
+        /// With CPU placement, all meshes share this capacity instead of per-mesh GPU regions.
+        std::uint32_t cpu_instance_capacity = 0;
         /// Error codes: vertex buffer, index buffer, instances, views, arguments = error_base + 0..4.
         int error_base = 0;
         const char* name = "model";
@@ -37,7 +40,7 @@ public:
     };
 
     [[nodiscard]] core::Result<void> create(ID3D11Device* device, const Desc& desc);
-    [[nodiscard]] bool ready() const noexcept { return args_ != nullptr; }
+    [[nodiscard]] bool ready() const noexcept { return args_ != nullptr || cpu_capacity_ != 0; }
     [[nodiscard]] std::size_t mesh_count() const noexcept { return args_init_.size() / kArgsPerDraw; }
     /// First instance of each mesh's region in the instance buffer.
     [[nodiscard]] std::span<const std::uint32_t> offsets() const noexcept { return offsets_; }
@@ -57,18 +60,36 @@ public:
               ID3D11PixelShader* ps,
               UINT srv_slot);
 
-    /// Instances of the newest finished frame (0 before any).
+    /// Uploads packed instances before the render passes. Returns the uploaded instance count.
+    [[nodiscard]] UINT upload_cpu(ID3D11DeviceContext* ctx, std::span<const std::byte> instances);
+
+    /// Draws one mesh from the uploaded CPU instance stream, bound at vertex slot 1.
+    void draw_cpu(ID3D11DeviceContext* ctx,
+                  ID3D11InputLayout* layout,
+                  ID3D11VertexShader* vs,
+                  ID3D11PixelShader* ps,
+                  std::size_t mesh,
+                  UINT count);
+
+    /// Instances of the newest finished GPU-placed frame (0 before any).
     [[nodiscard]] std::size_t instance_count(ID3D11DeviceContext* ctx) const;
 
     /// The input layout of ModelVertex (ModelVertexIn in terrain.hlsl).
     [[nodiscard]] static std::span<const D3D11_INPUT_ELEMENT_DESC> input_layout();
 
 private:
+    void bind_mesh(ID3D11DeviceContext* ctx,
+                   ID3D11InputLayout* layout,
+                   ID3D11VertexShader* vs,
+                   ID3D11PixelShader* ps);
+
     static constexpr std::size_t kStatsLag = 3;  // staging copies of the draw arguments in flight
 
     ComPtr<ID3D11Buffer> vb_;
     ComPtr<ID3D11Buffer> ib_;
     ComPtr<ID3D11Buffer> instances_;
+    UINT cpu_capacity_ = 0;
+    UINT cpu_stride_ = 0;
     ComPtr<ID3D11UnorderedAccessView> instance_uav_;
     std::vector<ComPtr<ID3D11ShaderResourceView>> srvs_;
     ComPtr<ID3D11Buffer> args_;
