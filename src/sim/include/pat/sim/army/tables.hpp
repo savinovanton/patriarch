@@ -136,7 +136,7 @@ struct Meta {
     SiegeId next_siege_id = 1;
     ReportSeq next_report_seq = 1;
     std::uint32_t incident_cursor = 0;  ///< economy IncidentLog seqs consumed (rebels)
-    std::uint32_t quota_cursor = 0;     ///< economy QuotaOutcomeRing seqs consumed (crown recruits)
+    std::uint32_t quota_cursor = 0;     ///< next unconsumed economy QuotaOutcomeRing seq (zero-based)
     Date last_upkeep = kNoDate;
     Date last_front = kNoDate;
 

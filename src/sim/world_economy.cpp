@@ -218,10 +218,13 @@ std::uint32_t World::conscript_recruits(ProvinceId province, std::uint32_t count
     }
     const std::size_t p = province.index();
     const DynastyId owner = provinces_.owner[p];
-    if (economy_.provinces.owner_kind[p] != to_u8(OwnerKind::Dynasty) || !owner.valid() || !exists(owner)) {
+    const bool crown = army_enabled() && economy_.provinces.owner_kind[p] == to_u8(OwnerKind::Crown);
+    if (!crown &&
+        (economy_.provinces.owner_kind[p] != to_u8(OwnerKind::Dynasty) || !owner.valid() || !exists(owner))) {
         return 0;
     }
-    std::uint32_t& reserve = economy_.dynasties.manpower_reserve[owner.index()];
+    std::uint32_t& reserve =
+        crown ? army_.meta.crown_manpower : economy_.dynasties.manpower_reserve[owner.index()];
     const std::uint32_t room = std::numeric_limits<std::uint32_t>::max() - reserve;
     std::array<std::uint32_t, economy::kGroupCount> size{};
     for (std::size_t g = 0; g < economy::kGroupCount; ++g) {

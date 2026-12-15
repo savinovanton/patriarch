@@ -371,6 +371,24 @@ std::uint32_t World::add_manpower(const army::Owner& owner, std::uint32_t count)
     return added;
 }
 
+bool World::receive_army_recruit_quotas() {
+    if (!army_enabled() || !economy_present())
+        return false;
+    const auto& outcomes = economy_.outcomes;
+    for (std::size_t row = 0; row < outcomes.size(); ++row) {
+        if (outcomes.seq[row] < army_.meta.quota_cursor)
+            continue;
+        if (outcomes.kind[row] == static_cast<std::uint8_t>(economy::QuotaKind::Recruits)) {
+            const auto delivered = static_cast<std::uint64_t>(outcomes.delivered[row]);
+            if (delivered > std::numeric_limits<std::uint32_t>::max() - army_.meta.crown_manpower)
+                return false;
+            army_.meta.crown_manpower += static_cast<std::uint32_t>(delivered);
+        }
+        army_.meta.quota_cursor = outcomes.seq[row] + 1;
+    }
+    return true;
+}
+
 bool World::set_army_cursors(std::uint32_t incident_cursor, std::uint32_t quota_cursor) {
     const std::uint32_t incidents = economy_present() ? economy_.meta.next_incident_seq : 0;
     const std::uint32_t outcomes = economy_present() ? economy_.meta.next_outcome_seq : 0;
