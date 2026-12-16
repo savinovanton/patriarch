@@ -251,6 +251,52 @@ TEST_CASE_FIXTURE(FamilyFixture, "family tree window: engine wheel events pan ve
     CHECK(opened.empty());
 }
 
+TEST_CASE_FIXTURE(FamilyFixture,
+                  "family tree window: pan across a layer boundary and select a visible card") {
+    use_balanced_family(511);
+    focus(FamilyId(1191));
+    auto* viewport = el("family-viewport");
+    const float left = viewport->GetAbsoluteLeft();
+    const float top = viewport->GetAbsoluteTop();
+    const float right = left + viewport->GetOffsetWidth();
+    const float bottom = top + viewport->GetOffsetHeight();
+    const auto check_view = [&] {
+        int count = 0;
+        const auto cards = shown_cards();
+        for (auto* card : cards) {
+            const auto x = card->GetAbsoluteLeft();
+            const auto y = card->GetAbsoluteTop();
+            if (x < right && y < bottom && x + card->GetOffsetWidth() > left &&
+                y + card->GetOffsetHeight() > top)
+                ++count;
+        }
+        CHECK(count > 0);
+        CHECK(cards.size() < 48);
+        CHECK(text("family-position") == "В поле зрения: " + std::to_string(count) + " из 511");
+    };
+    wheel(-1, pat::engine::event::mod::shift);
+    check_view();
+    wheel(-2, pat::engine::event::mod::shift);
+    check_view();
+    wheel(1, pat::engine::event::mod::shift);
+    check_view();
+    for (auto* card : shown_cards()) {
+        const auto x = card->GetAbsoluteLeft();
+        const auto y = card->GetAbsoluteTop();
+        if (x < left || y < top || x + card->GetOffsetWidth() > right || y + card->GetOffsetHeight() > bottom)
+            continue;
+        const auto id = FamilyId(card->GetAttribute<unsigned int>("data-family-id", 0));
+        if (id == window->selected())
+            continue;
+        REQUIRE(id.value() >= 1000);
+        click(card);
+        CHECK(window->selected() == id);
+        CHECK(opened.empty());
+        return;
+    }
+    FAIL("no other visible card after panning");
+}
+
 TEST_CASE_FIXTURE(FamilyFixture, "family tree window: large branches shrink and restore repeated DOM lists") {
     use_balanced_family(511);
     focus(FamilyId(1191));

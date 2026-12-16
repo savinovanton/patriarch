@@ -14,6 +14,17 @@ namespace pat::ui {
 namespace {
 constexpr int kViewportWidth = 974;
 constexpr int kViewportHeight = 578;
+// Keep one navigation step around the viewport. The fixed viewport clips the moving layer.
+constexpr int kPanStepX = 300;
+constexpr int kPanStepY = 180;
+constexpr int kLayerWidth = kViewportWidth + 2 * kPanStepX;
+constexpr int kLayerHeight = kViewportHeight + 2 * kPanStepY;
+
+bool intersects_card(const FamilyNode& node, int x, int y, int width, int height) {
+    return node.x + kFamilyCardWidth > x && node.y + kFamilyCardHeight > y && node.x < x + width &&
+           node.y < y + height;
+}
+
 std::string dp(int value) {
     return std::to_string(value) + "dp";
 }
@@ -43,6 +54,9 @@ struct FamilyTreeWindow::Impl {
     std::vector<RelativeRow> relatives;
     FamilyId selection;
     int pan_x = 0, pan_y = 0;
+    int layer_x = 0, layer_y = 0;
+    std::vector<std::size_t> resident_nodes;
+    int shown = -1;
     bool living = false, branch = false, can_open = false, has_selection = false;
     bool has_children = false, has_head = false, has_heir = false;
     std::function<void(FamilyId)> open_handler;
@@ -113,24 +127,26 @@ struct FamilyTreeWindow::Impl {
                        });
         sheet.model.DirtyAllVariables();
     }
-    void render() {
-        pan_x = std::clamp(pan_x, 0, std::max(0, layout.width - kViewportWidth));
-        pan_y = std::clamp(pan_y, 0, std::max(0, layout.height - kViewportHeight));
+    void populate_layer() {
+        layer_x = pan_x - kPanStepX;
+        layer_y = pan_y - kPanStepY;
+        shown = -1;
+        resident_nodes.clear();
         cards.clear();
         lines.clear();
-        for (const auto& n : layout.nodes) {
-            const int x = n.x - pan_x, y = n.y - pan_y;
-            if (x + kFamilyCardWidth <= 0 || y + kFamilyCardHeight <= 0 || x >= kViewportWidth ||
-                y >= kViewportHeight)
+        for (std::size_t i = 0; i < layout.nodes.size(); ++i) {
+            const auto& n = layout.nodes[i];
+            if (!intersects_card(n, layer_x, layer_y, kLayerWidth, kLayerHeight))
                 continue;
             const auto* p = person(n.id);
             if (!p)
                 continue;
+            resident_nodes.push_back(i);
             cards.push_back({static_cast<int>(people.at(n.id)),
                              "family-person-" + std::to_string(n.id.value()),
                              std::to_string(n.id.value()),
-                             dp(x),
-                             dp(y),
+                             dp(n.x - layer_x),
+                             dp(n.y - layer_y),
                              p->name,
                              monogram(full_name(*p)),
                              years(*p),
@@ -142,29 +158,50 @@ struct FamilyTreeWindow::Impl {
                              n.has_children});
         }
         for (const auto& l : layout.lines) {
-            const int left = std::min(l.x1, l.x2) - pan_x, top = std::min(l.y1, l.y2) - pan_y;
-            const int right = std::max(l.x1, l.x2) - pan_x, bottom = std::max(l.y1, l.y2) - pan_y;
-            if (right < 0 || bottom < 0 || left >= kViewportWidth || top >= kViewportHeight)
+            const int left = std::min(l.x1, l.x2) - layer_x, top = std::min(l.y1, l.y2) - layer_y;
+            const int right = std::max(l.x1, l.x2) - layer_x, bottom = std::max(l.y1, l.y2) - layer_y;
+            if (right < 0 || bottom < 0 || left >= kLayerWidth || top >= kLayerHeight)
                 continue;
             // Clip each orthogonal segment before creating its DOM element.
             const int x = std::max(0, left), y = std::max(0, top);
             lines.push_back({dp(x),
                              dp(y),
-                             dp(std::max(2, std::min(kViewportWidth, right) - x)),
-                             dp(std::max(2, std::min(kViewportHeight, bottom) - y)),
+                             dp(std::max(2, std::min(kLayerWidth, right) - x)),
+                             dp(std::max(2, std::min(kLayerHeight, bottom) - y)),
                              l.spouses});
         }
-        sheet.fields["position"] =
-            sheet.loc->format("ui.family_tree.position",
-                              {loc::Arg("shown", static_cast<int>(cards.size())),
-                               loc::Arg("total", static_cast<int>(layout.nodes.size()))});
         sheet.fields["empty"] = layout.nodes.empty() ? text("empty") : "";
         living = filter.living_only;
         branch = filter.branch.valid();
-        // Panning does not invalidate the selection, its relatives or the rest of the sheet.
         sheet.model.DirtyVariable("cards");
         sheet.model.DirtyVariable("lines");
-        sheet.model.DirtyVariable("position");
+    }
+    void render(bool refresh = true) {
+        pan_x = std::clamp(pan_x, 0, std::max(0, layout.width - kViewportWidth));
+        pan_y = std::clamp(pan_y, 0, std::max(0, layout.height - kViewportHeight));
+        if (refresh || pan_x < layer_x || pan_y < layer_y || pan_x + kViewportWidth > layer_x + kLayerWidth ||
+            pan_y + kViewportHeight > layer_y + kLayerHeight)
+            populate_layer();
+        sheet.fields["layer_left"] = dp(layer_x - pan_x);
+        sheet.fields["layer_top"] = dp(layer_y - pan_y);
+        sheet.model.DirtyVariable("layer_left");
+        sheet.model.DirtyVariable("layer_top");
+        const auto count =
+            static_cast<int>(std::count_if(resident_nodes.begin(), resident_nodes.end(), [&](std::size_t i) {
+                return intersects_card(layout.nodes[i], pan_x, pan_y, kViewportWidth, kViewportHeight);
+            }));
+        if (count != shown) {
+            shown = count;
+            sheet.fields["position"] = sheet.loc->format(
+                "ui.family_tree.position",
+                {loc::Arg("shown", shown), loc::Arg("total", static_cast<int>(layout.nodes.size()))});
+            sheet.model.DirtyVariable("position");
+        }
+    }
+    void pan(int dx, int dy) {
+        pan_x += dx;
+        pan_y += dy;
+        render(false);
     }
     void center() {
         const auto it = std::find_if(
@@ -250,19 +287,14 @@ struct FamilyTreeWindow::Impl {
             rebuild();
         } else if (command == "center")
             center();
-        else if (command == "left") {
-            pan_x -= 300;
-            render();
-        } else if (command == "right") {
-            pan_x += 300;
-            render();
-        } else if (command == "up") {
-            pan_y -= 180;
-            render();
-        } else if (command == "down") {
-            pan_y += 180;
-            render();
-        }
+        else if (command == "left")
+            pan(-kPanStepX, 0);
+        else if (command == "right")
+            pan(kPanStepX, 0);
+        else if (command == "up")
+            pan(0, -kPanStepY);
+        else if (command == "down")
+            pan(0, kPanStepY);
     }
     void navigate(int key) {
         const auto origin = std::find_if(
@@ -368,13 +400,10 @@ struct FamilyTreeWindow::Impl {
             // UiContext negates both SDL axes. Positive SDL x means right, positive SDL y means up.
             const float dx = -e.GetParameter<float>("wheel_delta_x", 0.0f);
             const float dy = e.GetParameter<float>("wheel_delta_y", 0.0f);
-            pan_x += static_cast<int>(dx * 120);
-            if (e.GetParameter<bool>("shift_key", false))
-                pan_x += static_cast<int>(dy * 120);
-            else
-                pan_y += static_cast<int>(dy * 120);
+            const bool shift = e.GetParameter<bool>("shift_key", false);
+            const int step = static_cast<int>(dy * 120);
+            pan(static_cast<int>(dx * 120) + (shift ? step : 0), shift ? 0 : step);
             e.StopPropagation();
-            render();
         });
     }
 };
@@ -421,6 +450,8 @@ core::Result<std::unique_ptr<FamilyTreeWindow>> FamilyTreeWindow::create(engine:
                         "close",
                         "hint",
                         "position",
+                        "layer_left",
+                        "layer_top",
                         "empty",
                         "legend",
                         "selection_note",
