@@ -162,6 +162,16 @@ constexpr std::array kTermKeys{
     TermKey{influence_term::kCapBase, "influence.term.code_15361"},
     TermKey{influence_term::kCapRank, "influence.term.code_15362"},
     TermKey{influence_term::kCapOffices, "influence.term.code_15363"},
+
+    TermKey{game::term::kScore, "game.score.total"},
+    TermKey{game::term::kWealth, "game.score.wealth"},
+    TermKey{game::term::kOffices, "game.score.offices"},
+    TermKey{game::term::kDescendants, "game.score.descendants"},
+    TermKey{game::term::kInfluence, "game.score.influence"},
+    TermKey{game::term::kFaith, "game.score.faith"},
+    TermKey{game::term::kBonuses, "game.score.bonuses"},
+    TermKey{game::term::kChanges, "game.score.changes"},
+    TermKey{game::term::kClamp, "game.score.clamp"},
 };
 
 static_assert(is_sorted_term_table(kTermKeys));

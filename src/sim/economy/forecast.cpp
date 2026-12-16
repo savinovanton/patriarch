@@ -1,5 +1,7 @@
 #include "pat/sim/economy/forecast.hpp"
 
+#include "pat/sim/court/office_effects.hpp"
+#include "pat/sim/economy/crown_budget.hpp"
 #include "pat/sim/economy/loans.hpp"
 #include "pat/sim/economy/taxes.hpp"
 #include "pat/sim/world.hpp"
@@ -27,13 +29,16 @@ TreasuryForecast forecast_treasury(const World& world,
                                    const EconomyRules& rules,
                                    const PriceSource& prices,
                                    const ExpenseSources& sources,
-                                   AccountRef account) {
+                                   AccountRef account,
+                                   const CourtRules* court_rules) {
     TreasuryForecast out;
     const auto row = world.resolve_account(account);
     if (!row) {
         return out;
     }
     out.treasury = world.economy().accounts.treasury(*row);
+    const court::OfficeEffects effects =
+        court_rules != nullptr ? court::office_effects(world, *court_rules) : court::OfficeEffects{};
 
     // Income: the same split as post_province_income, province by province. A province matters to this
     // account when it is the one that gets its income, or, for the crown, when it is a city of a dynasty
@@ -54,8 +59,10 @@ TreasuryForecast forecast_treasury(const World& world,
         const ProvinceModifiers modifiers = province_modifiers(world, rules, nullptr, province);
         const ProvinceProduction production =
             compute_province_production(rules, production_input(world, prices, province, &modifiers));
-        const ProvinceIncome income =
-            compute_province_income(rules, tax_input(world, rules, province), production.holding_income_kop);
+        const ProvinceIncome income = compute_province_income(rules,
+                                                              tax_input(world, rules, province),
+                                                              production.holding_income_kop,
+                                                              effects.crown_income_permille);
         for (std::size_t g = 0; g < kGroupCount; ++g) {
             const GroupTax& tax = income.group[g];
             const LedgerCode code = tax_code(static_cast<Group>(g));
@@ -73,7 +80,8 @@ TreasuryForecast forecast_treasury(const World& world,
     }
 
     // Expenses: what the settlement would post for the next month.
-    const std::vector<Kopecks> upkeep = building_upkeep_by_account(world, rules.buildings);
+    const std::vector<Kopecks> upkeep =
+        building_upkeep_by_account(world, rules.buildings, effects.crown_expense_permille);
     add_line(out, LedgerCode::BuildingUpkeep, -upkeep[*row]);
     const Date next_month = world.today().first_of_next_month();
     std::vector<ExpenseLine> lines;
@@ -86,7 +94,10 @@ TreasuryForecast forecast_treasury(const World& world,
         }
         for (const ExpenseLine& line : lines) {
             if (line.amount_kop > 0 && is_expense_source_code(line.code)) {
-                add_line(out, line.code, -line.amount_kop);
+                add_line(
+                    out,
+                    line.code,
+                    -crown_expense_amount(who, line.code, line.amount_kop, effects.crown_expense_permille));
             }
         }
     };

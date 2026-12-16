@@ -36,6 +36,8 @@ add_library(patriarch_sim STATIC
     include/pat/sim/religion/text.hpp
     include/pat/sim/text_key.hpp
     religion/rules.cpp
+    include/pat/sim/religion/tables.hpp
+    world_religion.cpp
     include/pat/sim/calendar.hpp
     include/pat/sim/command.hpp
     include/pat/sim/command_log.hpp
@@ -98,6 +100,8 @@ add_library(patriarch_sim STATIC
     include/pat/sim/crisis/invariants.hpp
     include/pat/sim/crisis/tables.hpp
     include/pat/sim/game/query.hpp
+    include/pat/sim/game/score.hpp
+    include/pat/sim/game/score_system.hpp
     include/pat/sim/game/tables.hpp
     include/pat/sim/influence.hpp
     include/pat/sim/influence_rules.hpp
@@ -251,10 +255,14 @@ add_library(patriarch_sim STATIC
     world_ai_io.cpp
     world_diplomacy_io.cpp
     game_query.cpp
+    game_score.cpp
+    game_score_system.cpp
     crisis_invariants.cpp
     court_eligibility.cpp
     include/pat/sim/court/commands.hpp
     court_commands.cpp
+    court_office_effects.cpp
+    court_office_honor.cpp
     court_favor.cpp
     servant_market.cpp
     world_family.cpp

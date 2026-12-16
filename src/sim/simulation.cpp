@@ -272,7 +272,7 @@ const TickReport& Simulation::tick() {
                         court_journal.offices,
                         court_journal.servants,
                         court_journal.favor,
-                        content.court != nullptr};
+                        &content};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

@@ -159,6 +159,19 @@ ObjectSchema requirements_schema() {
     return s;
 }
 
+ObjectSchema office_modifiers_schema() {
+    ObjectSchema s("modifiers");
+    s.optional("guard_commander", Type::boolean())
+        .describe("Держатель входит в список командиров гвардии для E12; пропуск — false.")
+        .optional("crown_income_permille", Type::integer(-1000, 1000))
+        .describe("Сдвиг государственных доходов, промилле; пропуск — 0.")
+        .optional("crown_expense_permille", Type::integer(-1000, 1000))
+        .describe("Сдвиг государственных расходов, промилле; пропуск — 0.")
+        .optional("court_cohesion_x100", Type::integer(-10000, 10000))
+        .describe("Сдвиг сплочённости двора, сотые доли очка; пропуск — 0.");
+    return s;
+}
+
 ObjectSchema office_schema() {
     ObjectSchema s{std::string(kOfficeKind)};
     s.intern_last();
@@ -179,6 +192,8 @@ ObjectSchema office_schema() {
         .describe("Правило мест.")
         .required("requirements", Type::block(requirements_schema()))
         .describe("Требования к кандидату.")
+        .optional("modifiers", Type::block(office_modifiers_schema()))
+        .describe("Постоянные эффекты должности (court-model §8.8); пропуск — нейтральные эффекты.")
         .optional("skill_weights", Type::map(Type::integer(0, 100)))
         .describe(
             "Очки полезности за уровень навыка: `навык = число` (id объекта `skill`); пропуск — без вклада.")
@@ -253,6 +268,16 @@ ObjectSchema court_balance_schema() {
     for (const GroupText& entry : kGroupTexts) {
         s.required(std::string(entry.group), Type::block(group_schema(entry.group)));
     }
+    ObjectSchema modifier("administrator_trait");
+    // The balance directory can load on its own. Resolve the key when assembling the court with E7.
+    modifier.required("trait", Type::identifier())
+        .describe("Идентификатор черты E7. При сборке двора проверяются наличие черты и уникальность строки.")
+        .optional("stewardship", Type::integer(-100, 100))
+        .describe("Поправка управления сверх навыков E7. По умолчанию 0.")
+        .optional("integrity", Type::integer(-100, 100))
+        .describe("Поправка честности сверх благочестия E7. По умолчанию 0.");
+    s.optional("administrator_traits", Type::list(Type::block(std::move(modifier))))
+        .describe("Поправки профиля управителя от черт E7 (court-model §8.8), числа [предл.].");
     return s;
 }
 

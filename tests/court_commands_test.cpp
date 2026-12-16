@@ -2,6 +2,9 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/invariants.hpp"
+#include "pat/sim/court/office_effects.hpp"
+#include "pat/sim/economy/modifiers.hpp"
+#include "pat/sim/economy/systems.hpp"
 #include "pat/sim/events/event_systems.hpp"
 #include "pat/sim/replay.hpp"
 
@@ -122,6 +125,65 @@ std::vector<events::Occurrence> office_events(const events::Dispatcher& dispatch
 }
 
 }  // namespace
+
+TEST_CASE("court effects: the seat index follows appointments, removal and the court rebuild") {
+    Scene s;
+    s.world.add_honor(kHouse, 300);
+    CHECK(court::office_effects(s.world, *s.rules) == court::OfficeEffects{});
+    execute(s, assign(11, s.holder));
+    execute(s, assign(10, s.last));
+    execute(s, assign(12, s.person(kHouse, Sex::Male, Date::from_ymd(1650, 1, 1))));
+    const auto treasurer = s.world.court().offices.front().id;
+    const court::OfficeEffects expected{10, -10, 100, 1};
+    CHECK(court::office_effects(s.world, *s.rules) == expected);
+    s.world.rebuild_court_indexes();
+    CHECK(court::office_effects(s.world, *s.rules) == expected);
+    execute(s, {kHouse, cmd::ResignOffice{treasurer}});
+    CHECK(court::office_effects(s.world, *s.rules) == court::OfficeEffects{0, 0, 100, 1});
+}
+
+TEST_CASE("court effects: empty seats, neutral loyalty and a change of guard commander are distinct") {
+    Scene s;
+    s.world.add_honor(kLastHouse, 300);
+    CHECK_FALSE(court::guard_commander_loyalty(s.world, *s.rules, 8, 0));
+    const auto general = s.person(kLastHouse, Sex::Male, Date::from_ymd(1660, 1, 1));
+    execute(s, assign(9, general));
+    CHECK(court::guard_commander_loyalty(s.world, *s.rules, 9, 0) == 0);
+    execute(s, assign(8, s.holder, 1));
+    s.world.set_character_loyalty_emperor(s.holder, Fixed32::from_int(-50));
+    REQUIRE(s.world.add_opinion(s.head, s.emperor, Fixed32::from_int(65), 1));
+    REQUIRE(s.world.add_opinion(s.last, s.emperor, Fixed32::from_int(-30), 1));
+    CHECK(court::guard_commanders(s.world, *s.rules) == std::vector<CharacterId>{s.holder, general});
+    CHECK(court::guard_commander_loyalty(s.world, *s.rules, 8, 1) == 65);
+    CHECK_FALSE(court::guard_commander_loyalty(s.world, *s.rules, 8, 0));
+    CHECK(court::guard_commander_loyalty(s.world, *s.rules, 9, 0) == -30);
+    execute(s, {kHouse, cmd::ResignOffice{s.world.court().offices.back().id}});
+    CHECK_FALSE(court::guard_commander_loyalty(s.world, *s.rules, 8, 1));
+    CHECK(court::guard_commander_loyalty(s.world, *s.rules, 9, 0) == -30);
+}
+
+TEST_CASE("court effects: capped modifiers are applied once per occupied seat") {
+    Scene s;
+    auto& def = s.rules->offices[7];
+    def.crown_income_permille = 800;
+    def.crown_expense_permille = -700;
+    def.court_cohesion_x100 = 6000;
+    execute(s, assign(8, s.holder));
+    execute(s, assign(8, s.last, 1));
+    CHECK(court::office_effects(s.world, *s.rules) == court::OfficeEffects{1000, -1000, 10000, 0});
+}
+
+TEST_CASE("court effects: installing the economy before court still uses the acting voivode") {
+    Scene s;
+    s.world.set_character_piety(s.holder, Fixed32::from_int(100));
+    execute(s, assign(kVoivode, s.holder, kProvince.value()));
+    Simulation simulation(s.world, {.traits = s.traits});
+    economy::install_economy_systems(simulation, economy::EconomyRules::defaults());
+    install_court_systems(simulation, s.rules);
+    (void)simulation.tick();
+    CHECK(simulation.world().modifier_cache().value(kProvince.index()).profile() ==
+          economy::AdministratorProfile{75, 60});
+}
 
 TEST_CASE("court commands: appointment validates the seat, appointer and first blocking eligibility reason") {
     Scene s;
@@ -245,16 +307,25 @@ TEST_CASE(
     "court commands: voivode replaces the E9 administrator and the highest remaining office takes over") {
     Scene s;
     s.rules->offices[kGovernor - 1].from_date = kNoDate;
+    const auto economy_rules = economy::EconomyRules::defaults();
+    const economy::CourtAdministratorSource source(s.traits.get(), s.rules.get());
+    s.world.set_character_skill(s.last, Skill::Stewardship, Fixed32::from_int(19));
     REQUIRE(s.world.set_province_administrator(kProvince, s.head));
     execute(s, assign(kVoivode, s.holder, kProvince.value(), kCrown, 0, s.head));
     CHECK(s.world.economy().provinces.administrator[kProvince.index()] == s.holder);
+    REQUIRE(economy::refresh_modifier_cache(s.world, economy_rules, &source) == 1);
+    CHECK(s.world.modifier_cache().value(0).profile().stewardship == 75);
     execute(s, assign(kGovernor, s.last, kProvince.value()));
+    REQUIRE(economy::refresh_modifier_cache(s.world, economy_rules, &source) == 1);
+    CHECK(s.world.modifier_cache().value(0).profile().stewardship == 95);
     CHECK(s.world.economy().provinces.administrator[kProvince.index()] == s.last);
     REQUIRE(s.world.court().offices.size() == 2);
     CHECK(s.world.court().offices.front().flags == court::kOfficeProvinceSeat);
     const auto governor = s.world.court().offices.back().id;
     execute(s, {kLastHouse, cmd::ResignOffice{governor}});
     CHECK(s.world.economy().provinces.administrator[kProvince.index()] == s.holder);
+    REQUIRE(economy::refresh_modifier_cache(s.world, economy_rules, &source) == 1);
+    CHECK(s.world.modifier_cache().value(0).profile().stewardship == 75);
 
     REQUIRE(s.world.set_province_owner_kind(kProvince, economy::OwnerKind::Church));
     Simulation sim = s.simulation();

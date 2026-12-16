@@ -1,9 +1,11 @@
 #include "pat/content/session_assembly.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/content/scenario_content.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/systems.hpp"
+#include "pat/sim/game/score_system.hpp"
 #include "pat/sim/mortality.hpp"
 #include "pat/sim/opinion.hpp"
 
@@ -38,9 +40,26 @@ SessionContent SessionContent::from_scenario(const M1Scenario& scenario) {
     content.demography = scenario.demography;
     content.traits = scenario.traits;
     content.economy_rules = scenario.economy_rules;
+    content.game_rules = scenario.game_rules;
     content.replay_id = scenario.replay_id;
     content.content_hash = scenario.content_hash;
     return content;
+}
+
+bool SessionContent::bind_score_roster(const ScenarioDefinition& definition,
+                                       const ScenarioPeopleSetup& setup) {
+    std::vector<sim::DynastyId> houses;
+    houses.reserve(definition.scored.size());
+    for (const auto& key : definition.scored) {
+        const auto it = setup.dynasties.find(key);
+        if (it == setup.dynasties.end() || !setup.world.exists(it->second))
+            return false;
+        houses.push_back(it->second);
+    }
+    scored = std::move(houses);
+    succession =
+        definition.people_rules ? definition.people_rules->succession : sim::SuccessionRules::defaults();
+    return true;
 }
 
 std::string SessionContent::save_error(const sim::World& world, bool ignore_hash) const {
@@ -90,6 +109,9 @@ sim::Simulation assemble_session(const SessionContent& content,
     if (content.has_content) {
         sim::economy::install_economy_systems(simulation, *content.economy_rules);
     }
+    if (content.has_content || content.dynasty_systems)
+        simulation.add_system(
+            sim::game::make_score_system(content.game_rules, content.scored, content.succession));
     simulation.restore_state(std::move(world), std::move(pending_internal));
     return simulation;
 }

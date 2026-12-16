@@ -39,6 +39,7 @@ enum class Unit : std::uint8_t {
     Pieces = 4,      ///< units of goods, as Fixed32 raw (Q16.16: value / 65536 = units)
     Ppm = 5,         ///< parts per million (yearly growth rates)
     Hundredths = 6,  ///< decimal points (influence)
+    Score = 7,       ///< whole dynasty score points
 };
 
 using NodeIndex = std::uint8_t;
@@ -301,3 +302,15 @@ struct TermKey {
 [[nodiscard]] std::uint16_t term_code_at(std::size_t i) noexcept;
 
 }  // namespace pat::sim::economy
+
+namespace pat::sim::game::term {
+inline constexpr std::uint16_t kScore = 22000;
+inline constexpr std::uint16_t kWealth = 22001;
+inline constexpr std::uint16_t kOffices = 22002;
+inline constexpr std::uint16_t kDescendants = 22003;
+inline constexpr std::uint16_t kInfluence = 22004;
+inline constexpr std::uint16_t kFaith = 22005;
+inline constexpr std::uint16_t kBonuses = 22006;
+inline constexpr std::uint16_t kChanges = 22007;
+inline constexpr std::uint16_t kClamp = 22008;
+}  // namespace pat::sim::game::term
