@@ -256,6 +256,7 @@ TEST_CASE("province heads and random characters") {
 }
 
 TEST_CASE("age_in_years uses Julian years") {
+    CHECK(game::age_in_years(sim::Date::from_ymd(1625, 1, 1), sim::Date::from_ymd(1703, 1, 1)) == 78);
     const sim::Date born = sim::Date::from_ymd(1680, 6, 1);
     CHECK(game::age_in_years(born, sim::Date::from_ymd(1703, 5, 31)) == 22);
     CHECK(game::age_in_years(born, sim::Date::from_ymd(1703, 6, 2)) == 23);
@@ -269,25 +270,28 @@ TEST_CASE("the UI can read snapshots while the simulation thread runs, and every
     cfg.provinces = 120;
     cfg.dynasties = 12;
     cfg.characters_per_dynasty = 8;
+    const auto& localizer = test::ui_localizer();
     sim::SimulationRunner runner(sim::demo::make_simulation(cfg));
     runner.start();
-    runner.set_speed(sim::Speed::Unlimited);
+    // Read the initial, midpoint and final worlds even if the worker outruns the UI.
+    constexpr int kBatch = 64;
+    int target = 0;
 
     std::uint64_t last_version = 0;
     std::int64_t last_tick = -1;
-    std::size_t different_versions = 0;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while ((different_versions < 3 || last_tick <= 100) && std::chrono::steady_clock::now() < deadline) {
-        const std::shared_ptr<const sim::World> world = runner.latest_snapshot();
+    std::size_t distinct_ticks = 0;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (std::chrono::steady_clock::now() < deadline) {
         const std::uint64_t version = runner.snapshot_version();
+        const std::shared_ptr<const sim::World> world = runner.latest_snapshot();
 
         REQUIRE(world != nullptr);
         CHECK(version >= last_version);
         // The snapshot is a whole, valid world: invariants hold and everything the UI derives from it agrees.
         const std::int64_t tick = world->calendar().tick_count();
         CHECK(tick >= last_tick);
-        if (version != last_version) {
-            ++different_versions;
+        if (tick != last_tick) {
+            ++distinct_ticks;
             CHECK(world->check_invariants().empty());
             const auto palette = game::owner_palette(*world, 120);
             for (std::size_t i = 0; i < 120; ++i) {
@@ -295,15 +299,23 @@ TEST_CASE("the UI can read snapshots while the simulation thread runs, and every
             }
             const sim::CharacterId c = game::pick_character(*world, 5);
             if (c.valid()) {
-                const ui::CharacterSnapshot s = game::character_snapshot(test::ui_localizer(), *world, c);
+                const ui::CharacterSnapshot s = game::character_snapshot(localizer, *world, c);
                 CHECK(s.age == game::age_in_years(world->characters().birth_date[c.index()], world->today()));
             }
         }
         last_version = version;
         last_tick = tick;
+        if (tick == target) {
+            if (target == 2 * kBatch) {
+                break;
+            }
+            target += kBatch;
+            runner.step(kBatch);
+        }
         std::this_thread::yield();  // leave the publisher CPU time while waiting for progress
     }
     runner.stop();
-    CHECK(different_versions >= 3);  // the simulation really advanced while we were reading
-    CHECK(last_tick > 100);
+    CHECK(runner.snapshot_version() >= 3);
+    CHECK(distinct_ticks >= 3);  // the simulation really advanced while we were reading
+    CHECK(last_tick == 2 * kBatch);
 }

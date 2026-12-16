@@ -1,5 +1,6 @@
 #include "pat/content/load_errors.hpp"
 #include "pat/content/scenario_content.hpp"
+#include "pat/content/session_assembly.hpp"
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/scenario_schemas.hpp"
@@ -144,6 +145,33 @@ bool has_error(const std::vector<data::LoadError>& errors,
 }
 
 }  // namespace
+
+TEST_CASE("scenario: score history leaves room for a custom founder") {
+    auto source = scenario_source();
+    auto manifest = std::string(kManifest);
+    std::string roster = "dynasty:house";
+    std::string definitions = "format_version = 1\n";
+    std::string houses = kHouses;
+    for (int i = 1; i < 12; ++i) {
+        const auto key = "other" + std::to_string(i);
+        roster += " dynasty:" + key;
+        definitions += std::format("dynasty \"{0}\" {{ name_key = \"dynasty.{0}.name\" }}\n", key);
+        houses += std::format("house \"{0}\" {{ dynasty = dynasty:{0} people {{ p \"head\" {{ born = 1655 "
+                              "head = yes father_name = name:male }} }} }}\n",
+                              key);
+    }
+    source.add("dynasties/others.pd", std::move(definitions));
+    source.add("scenarios/fixture/houses.pd", std::move(houses));
+    const std::string list = "scored = [ dynasty:house ]";
+    manifest.replace(manifest.find(list), list.size(), "scored = [ " + roster + " ]");
+    source.add("scenarios/fixture/scenario.pd", std::move(manifest));
+    const auto loaded = content::load_scenario(source, "fixture");
+    REQUIRE_FALSE(loaded.has_value());
+    CHECK(has_error(loaded.error(),
+                    data::ErrorCode::ScenarioSelection,
+                    "scenarios/fixture/scenario.pd",
+                    "including the player"));
+}
 
 TEST_CASE("scenario: load selected files in manifest order and type people input") {
     auto source = scenario_source();
@@ -294,6 +322,14 @@ TEST_CASE("scenario people: build three generations across houses with stable se
     const auto& characters = world.characters();
     const auto crown = setup.dynasties.at("crown");
     const auto test = setup.dynasties.at("house");
+    auto session = content::SessionContent::dynasty();
+    REQUIRE(session.bind_score_roster(definition, setup));
+    REQUIRE(session.scored.size() == 1);
+    CHECK(session.scored.front() == test);
+    auto invalid = definition;
+    invalid.scored.push_back("missing");
+    CHECK_FALSE(session.bind_score_roster(invalid, setup));
+    CHECK(session.scored == std::vector{test});
     const auto id = [&](const char* key) { return setup.people.at(key); };
     const auto founder = id("test.founder");
     const auto eldest = id("test.eldest");

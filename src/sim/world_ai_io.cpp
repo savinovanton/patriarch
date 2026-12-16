@@ -1,4 +1,5 @@
 #include "pat/core/hash_stream.hpp"
+#include "pat/sim/ai/row_io.hpp"
 #include "pat/sim/ai/tables.hpp"
 #include "pat/sim/world.hpp"
 
@@ -129,20 +130,7 @@ void write_row(Sink& out, const ai::Goal& row) {
 template <class Sink>
 void write_row(Sink& out, const ai::Frame& row) {
     out.u32(row.dynasty.value());
-    write_date(out, row.started);
-    out.u64(row.pass_seed);
-    out.u8(row.goal_index);
-    for (const std::uint8_t goal : row.goals) {
-        out.u8(goal);
-    }
-    out.u8(static_cast<std::uint8_t>(row.planner));
-    out.u16(row.step);
-    out.u64(row.cursor);
-    out.u64(row.best_key);
-    out.i32(row.best_score);
-    out.u16(row.best_tag);
-    out.u32(row.wu_spent);
-    out.u16(row.ap_reserved);
+    ai::write_frame_fields(out, row);
 }
 
 template <class Sink>
@@ -156,19 +144,7 @@ void write_row(Sink& out, const ai::Cooldown& row) {
 template <class Sink>
 void write_record(Sink& out, const ai::LogEntry& row) {
     out.u32(row.seq);
-    write_date(out, row.date);
-    out.u8(row.goal);
-    out.u8(static_cast<std::uint8_t>(row.outcome));
-    out.u16(row.reason);
-    out.u16(row.tag);
-    out.u64(row.object);
-    out.i32(row.utility);
-    for (const ai::TopTerm& term : row.top) {
-        out.u16(term.code);
-        out.i32(term.value);
-    }
-    out.u16(row.wu);
-    out.u8(row.ap);
+    ai::write_log_fields(out, row);
 }
 
 template <class Sink, class Rows>
@@ -278,21 +254,7 @@ bool read_row(core::ByteReader& in, ai::Goal& row) {
 
 bool read_row(core::ByteReader& in, ai::Frame& row) {
     row.dynasty = DynastyId(in.u32());
-    row.started = read_date(in);
-    row.pass_seed = in.u64();
-    row.goal_index = in.u8();
-    for (std::uint8_t& goal : row.goals) {
-        goal = in.u8();
-    }
-    const bool known = read_enum(in, row.planner, 0, ai::kLastPlannerId);
-    row.step = in.u16();
-    row.cursor = in.u64();
-    row.best_key = in.u64();
-    row.best_score = in.i32();
-    row.best_tag = in.u16();
-    row.wu_spent = in.u32();
-    row.ap_reserved = in.u16();
-    return in.ok() && known && row.dynasty.valid();
+    return ai::read_frame_fields(in, row) && row.dynasty.valid();
 }
 
 bool read_row(core::ByteReader& in, ai::Cooldown& row) {
@@ -305,20 +267,7 @@ bool read_row(core::ByteReader& in, ai::Cooldown& row) {
 
 bool read_record(core::ByteReader& in, ai::LogEntry& row) {
     row.seq = in.u32();
-    row.date = read_date(in);
-    row.goal = in.u8();
-    bool known = read_enum(in, row.outcome, 1, ai::kLastOutcome) && row.goal <= ai::kLastGoalKind;
-    row.reason = in.u16();
-    row.tag = in.u16();
-    row.object = in.u64();
-    row.utility = in.i32();
-    for (ai::TopTerm& term : row.top) {
-        term.code = in.u16();
-        term.value = in.i32();
-    }
-    row.wu = in.u16();
-    row.ap = in.u8();
-    return in.ok() && known && row.seq != 0;
+    return ai::read_log_fields(in, row) && row.seq != 0;
 }
 
 /// One group of the log: the agent, the number of records (1..kLogRing) and the records, ascending seq.

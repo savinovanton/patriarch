@@ -133,9 +133,10 @@ struct MapStyle {
     bool borders =
         false;  ///< Painted borders: smooth thin ink lines, gold contour and fill of the selected province.
     /// Painterly details (E5-A6), 0 = none .. 1 = full: long wind-swept strokes and swirls on snow (a lighter
-    /// brush texture on bare ground), broad colour variations, small details smoothed away in the distance
-    /// and a depth-of-field-like softening behind the point the camera looks at.
+    /// brush texture on bare ground), broad colour variations and footprint filtering of small details.
     float painterly = 0.0f;
+    /// Capture depth of field (E36-T16), 0 = off .. 1 = full softening behind the center of focus.
+    float capture_dof = 0.0f;
     /// Direction the wind blows towards, degrees clockwise from north. Snow strokes run along it (on slopes
     /// they turn along the contour lines), and the animation of the canopy and clouds follows it.
     float wind_azimuth_deg = 60.0f;
@@ -158,6 +159,8 @@ struct MapStyle {
     /// Terrain ribbons for tracts and trails (E36-T03); 0 preserves the original frame.
     /// Packed snow ruts in winter, thaw mud in spring, dusty earth in summer.
     float roads = 0.0f;
+    float road_crossings = 1.0f;  ///< Seasonal ford details, scaled by the road and river strengths.
+    float road_traffic = 1.0f;    ///< Decorative carts, pedestrians and herds on visible roads.
     /// Forest (E5-A8), 0 = none .. 1 = full: instanced spruces, pines and birches by the densities of the
     /// vegetation layer near the camera, painted as a forest colour further away; birches turn gold in autumn
     /// and bare in winter, snow lies on the conifers. Needs a map with a vegetation layer
@@ -178,6 +181,8 @@ struct MapStyle {
     /// Mist and steam over rivers and lakes (E5-A12), 0 = none .. 1 = full: flat soft patches near the
     /// camera, strongest with the sun low (morning, evening), by the season. Needs rivers or a lake.
     float mist = 0.0f;
+    /// Seasonal bird flocks (E36-T07), 0 = off .. 1 = full flock size.
+    float birds = 0.0f;
     /// Distance degradation (E5-A13), 1 = default: scales how far from the camera the buildings of the
     /// settlements, the chimney smoke and the mist are drawn (they end where they would be about 3 px high);
     /// below 1 they vanish sooner. Set by the quality presets (map_quality.hpp).
@@ -208,6 +213,7 @@ struct MapStyle {
     style.settlements = 1.0f;
     style.smoke = 1.0f;
     style.mist = 1.0f;
+    style.birds = 1.0f;
     style.precipitation = 1.0f;
     return style;
 }
@@ -232,6 +238,7 @@ struct MapFrame {
     MapStyle style;
     PrecipitationKind precipitation_kind = PrecipitationKind::Snow;
     std::int32_t weather_day = 0;  ///< Calendar day used to seed precipitation.
+    bool capture_mode = false;     ///< Use stable placement order for translucent smoke and mist.
 };
 
 /// The volumetric landscape with the province layer draped over it (ADR-0003, phase P1).

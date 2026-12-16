@@ -1,20 +1,19 @@
 name: CI
 
 on:
-  # Markdown-only changes build and test nothing, so they skip CI entirely (owner rule 2026-11-17).
-  # The generated docs/dev/data-reference.md is the exception: schemadoc --check validates it.
+  # Docs-only pushes need no build. PRs must always report the protected branch checks.
   push:
     branches: [main]
     paths: ['**', '!**/*.md', 'docs/dev/data-reference.md']
   pull_request:
-    paths: ['**', '!**/*.md', 'docs/dev/data-reference.md']
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   # Pull-request runs are superseded by a newer push to the same branch. Runs on main queue instead, so
   # a quick follow-up merge does not cancel the previous main run (docs/dev/ci-audit.md, #618/#630).
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
@@ -24,11 +23,19 @@ env:
   # job count, so ctest ran them one at a time. Hosted runners have 4 vCPUs; scratch files in tests/ are
   # named per test case, so the cases can run side by side.
   CTEST_PARALLEL_LEVEL: 4
+  # Keep backtrace locations and limit memory pressure from simultaneous GCC Debug links.
+  GCC_DEBUG_CMAKE_OPTIONS: >-
+    -DCMAKE_CXX_FLAGS_DEBUG=-g1
+    -DCMAKE_JOB_POOLS=gcc_debug_link=1
+    -DCMAKE_JOB_POOL_LINK=gcc_debug_link
 
 # timeout-minutes: about 1.5-2x the slowest successful run (docs/dev/ci-audit.md), so a hung test frees the
 # runner instead of holding it for the default 6 hours.
 jobs:
+  # Drafts get fast feedback without reserving the full build matrix. Marking the PR ready runs it.
   format:
+    needs: assets
+    if: needs.assets.outputs.docs != 'true'
     name: clang-format
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -42,6 +49,9 @@ jobs:
         run: ./tools/format.ps1 -Check
 
   assets:
+    outputs:
+      lint: ${{ steps.paths.outputs.lint }}
+      docs: ${{ steps.paths.outputs.docs }}
     name: asset license registry
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -49,6 +59,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2 # includes the base of the PR merge commit
+      - name: Select preview checks
+        id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 tools/agent/ci_paths.py
+      - name: Validate geometry, UVs and LOD tables
+        if: steps.paths.outputs.geometry == 'true'
+        run: python3 tools/asset_pipeline/test_pilot.py
       - name: Require predecessor save fixtures for schema bumps
         if: github.event_name == 'pull_request'
         env:
@@ -70,6 +88,8 @@ jobs:
   # annotations show up on the changed lines of the pull request. The corpus tests (the linter must fail on
   # broken input) run in the ctest runs of the build jobs.
   contentlint:
+    needs: assets
+    if: needs.assets.outputs.docs != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft || needs.assets.outputs.lint != 'false')
     name: contentlint (data/ and localisation)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -86,36 +106,54 @@ jobs:
         run: out/linux-gcc/tools/contentlint/contentlint --root data --strict --format github
 
   windows-msvc:
+    needs: assets
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: MSVC ${{ matrix.preset }}
     # windows-2022 ships Visual Studio 2022 (the "Visual Studio 17 2022" generator used by the presets).
     # Do not use windows-latest/windows-2025: those labels now point to the Visual Studio 2026 image.
-    runs-on: windows-2022
-    timeout-minutes: 40
+    runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
+    # RelWithDebInfo can spend over 37 minutes compiling on a cold runner. Leave time for CTest and golden hashes.
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
-        preset: [debug, relwithdebinfo]
+        include:
+          - preset: debug
+            timeout_minutes: 40
+          - preset: relwithdebinfo
+            timeout_minutes: 50
+    # Keep matrix names available to branch protection even when no build is needed.
     steps:
+      - name: Confirm documentation-only change
+        if: needs.assets.outputs.docs == 'true'
+        run: echo "Only Markdown changed"
       - uses: actions/checkout@v7
+        if: needs.assets.outputs.docs != 'true'
       - uses: ./.github/actions/setup-vcpkg
+        if: needs.assets.outputs.docs != 'true'
       - name: Configure
+        if: needs.assets.outputs.docs != 'true'
         uses: ./.github/actions/cmake-configure
         with:
           args: --preset win-msvc
       - name: Build
+        if: needs.assets.outputs.docs != 'true'
         run: cmake --build --preset win-msvc-${{ matrix.preset }}
       - name: Test
+        if: needs.assets.outputs.docs != 'true'
         run: ctest --preset win-msvc-${{ matrix.preset }}
       # Same check as the Linux job, so the hashes of both platforms appear in the logs.
       - name: Compare hashes with the golden values
+        if: needs.assets.outputs.docs != 'true'
         shell: pwsh
         run: |
           $simcli = (Get-ChildItem out/win-msvc/tools -Recurse -Filter simcli.exe | Select-Object -First 1).FullName
           python tools/check_golden_hash.py $simcli
       - name: Check the schema reference is up to date
-        if: matrix.preset == 'debug'
+        if: needs.assets.outputs.docs != 'true' && matrix.preset == 'debug'
         run: out/win-msvc/tools/schemadoc/Debug/schemadoc.exe --check docs/dev/data-reference.md
       - name: Upload benchmark smoke results
+        if: needs.assets.outputs.docs != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: bench-smoke-msvc-${{ matrix.preset }}
@@ -135,6 +173,8 @@ jobs:
   # without the engine (no SDL3/RmlUi) with GCC and Clang, and the hashes must equal the golden values
   # that were pinned on MSVC.
   linux-determinism:
+    needs: assets
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Linux ${{ matrix.compiler }} ${{ matrix.build_type }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout_minutes }}
@@ -142,28 +182,86 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 40 }
-          - { compiler: gcc, build_type: Debug, timeout_minutes: 25 }
-          - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 25 }
+          - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 55 }
+          - { compiler: gcc, build_type: Debug, timeout_minutes: 40 }
+          - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 35 }
+    # Keep matrix names available to branch protection even when no build is needed.
     steps:
+      - name: Confirm documentation-only change
+        if: needs.assets.outputs.docs == 'true'
+        run: echo "Only Markdown changed"
       - uses: actions/checkout@v7
+        if: needs.assets.outputs.docs != 'true'
       - uses: ./.github/actions/setup-vcpkg
+        if: needs.assets.outputs.docs != 'true'
+      - name: Prepare pinned compiler cache for GCC Debug
+        if: needs.assets.outputs.docs != 'true' && matrix.compiler == 'gcc' && matrix.build_type == 'Debug'
+        id: compiler
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          pkg=sccache-v0.10.0-x86_64-unknown-linux-musl
+          if ! curl -fsSL --retry 2 --max-time 30 "https://github.com/mozilla/sccache/releases/download/v0.10.0/$pkg.tar.gz" -o sc.tar.gz; then
+            echo "::warning::Compiler cache unavailable, compiling directly"
+            exit 0
+          fi
+          echo "1fbb35e135660d04a2d5e42b59c7874d39b3deb17de56330b25b713ec59f849b  sc.tar.gz" | sha256sum -c -
+          tar xzf sc.tar.gz "$pkg/sccache"
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sc-data" >> "$GITHUB_ENV"
+          echo "SCCACHE_CACHE_SIZE=256M" >> "$GITHUB_ENV"
+          echo "launcher=$RUNNER_TEMP/$pkg/sccache" >> "$GITHUB_OUTPUT"
+          echo "key=sc-v2-$ImageVersion-gcc-debug-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        if: steps.compiler.outputs.launcher != ''
+        id: objects
+        with:
+          path: ${{ runner.temp }}/sc-data
+          key: ${{ steps.compiler.outputs.key }}
+      - name: Start compiler cache
+        if: steps.compiler.outputs.launcher != ''
+        env:
+          LAUNCHER: ${{ steps.compiler.outputs.launcher }}
+        run: |
+          if "$LAUNCHER" --start-server; then
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=$LAUNCHER" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Cache startup failed, compiling directly"
+          fi
       - name: Toolchain versions
+        if: needs.assets.outputs.docs != 'true'
         run: |
           cmake --version
           ninja --version
           ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }} --version
       - name: Configure
+        if: needs.assets.outputs.docs != 'true'
         uses: ./.github/actions/cmake-configure
         with:
-          args: --preset linux-${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          args: >-
+            --preset linux-${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+            ${{ matrix.compiler == 'gcc' && matrix.build_type == 'Debug' && env.GCC_DEBUG_CMAKE_OPTIONS || '' }}
       - name: Build
+        if: needs.assets.outputs.docs != 'true'
         # -k 0: report every compile error of a run, not just the first batch.
-        run: cmake --build --preset linux-${{ matrix.compiler }} -- -k 0
+        # Bound concurrent optimized GCC compilations on the hosted runner.
+        run: >-
+          cmake --build --preset linux-${{ matrix.compiler }}
+          ${{ matrix.compiler == 'gcc' && matrix.build_type == 'RelWithDebInfo' && '--parallel 3' || '' }}
+          -- -k 0
       - name: Test
+        if: needs.assets.outputs.docs != 'true'
         run: ctest --preset linux-${{ matrix.compiler }}
       - name: Compare hashes with the golden values
+        if: needs.assets.outputs.docs != 'true'
         run: python3 tools/check_golden_hash.py out/linux-${{ matrix.compiler }}/tools/simcli
+      - name: Record compiler cache statistics
+        if: env.CMAKE_CXX_COMPILER_LAUNCHER != ''
+        run: '"$CMAKE_CXX_COMPILER_LAUNCHER" --show-stats | sed "s/^/    /" >> "$GITHUB_STEP_SUMMARY"'
+      - uses: actions/cache/save@v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.CMAKE_CXX_COMPILER_LAUNCHER != '' && steps.objects.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/sc-data
+          key: ${{ steps.compiler.outputs.key }}
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v7
@@ -177,9 +275,11 @@ jobs:
   # (zones in core/sim) and must not change the simulation: all tests, including the golden hashes, pass.
   # Linux/GCC without the engine keeps it cheap; the engine zones are compiled locally (docs/dev/profiling.md).
   linux-tracy:
+    needs: assets
+    if: needs.assets.outputs.docs != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     name: Linux gcc Tracy client
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg
@@ -188,7 +288,9 @@ jobs:
       - name: Configure
         uses: ./.github/actions/cmake-configure
         with:
-          args: --preset linux-gcc -B out/linux-tracy -DCMAKE_BUILD_TYPE=Debug -DPATRIARCH_ENABLE_TRACY=ON -DVCPKG_MANIFEST_FEATURES=tracy
+          args: >-
+            --preset linux-gcc -B out/linux-tracy -DCMAKE_BUILD_TYPE=Debug
+            ${{ env.GCC_DEBUG_CMAKE_OPTIONS }} -DPATRIARCH_ENABLE_TRACY=ON -DVCPKG_MANIFEST_FEATURES=tracy
       - name: Build
         run: cmake --build out/linux-tracy -- -k 0
       - name: Test
@@ -198,17 +300,28 @@ jobs:
   # Visual Studio 2022 image (ClangCL platform toolset). The whole project including the engine is built with
   # warnings as errors; the golden hashes pinned on MSVC must come out identical (NFR-DET-1).
   windows-clangcl:
+    needs: assets
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: clang-cl ${{ matrix.preset }}
-    runs-on: windows-2022
+    runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         preset: [debug, relwithdebinfo]
+    # Keep matrix names available to branch protection even when no build is needed.
     steps:
+      - name: Confirm documentation-only change
+        if: needs.assets.outputs.docs == 'true'
+        run: echo "Only Markdown changed"
       - uses: actions/checkout@v7
+        if: needs.assets.outputs.docs != 'true'
       - uses: ./.github/actions/setup-vcpkg
+        if: needs.assets.outputs.docs != 'true'
+        with:
+          cache-flavor: clangcl
       - name: Toolchain versions
+        if: needs.assets.outputs.docs != 'true'
         shell: pwsh
         run: |
           cmake --version
@@ -217,10 +330,12 @@ jobs:
           Write-Host "clang-cl: $llvm"
           & $llvm --version
       - name: Configure
+        if: needs.assets.outputs.docs != 'true'
         uses: ./.github/actions/cmake-configure
         with:
           args: --preset win-clangcl
       - name: Build
+        if: needs.assets.outputs.docs != 'true'
         # clang-cl has no /MP (cl.exe gets it from cmake/PatriarchCompileOptions.cmake; /m on top of it measured
         # no gain for MSVC). MultiToolTask runs clang-cl on several files of a project at once, /m builds
         # independent projects side by side, and EnforceProcessCountAcrossBuilds caps the total process count.
@@ -228,8 +343,10 @@ jobs:
           cmake --build --preset win-clangcl-${{ matrix.preset }} --parallel --
           /p:UseMultiToolTask=true /p:EnforceProcessCountAcrossBuilds=true
       - name: Test
+        if: needs.assets.outputs.docs != 'true'
         run: ctest --preset win-clangcl-${{ matrix.preset }}
       - name: Compare hashes with the golden values
+        if: needs.assets.outputs.docs != 'true'
         shell: pwsh
         run: |
           $simcli = (Get-ChildItem out/win-clangcl/tools -Recurse -Filter simcli.exe | Select-Object -First 1).FullName
@@ -247,6 +364,8 @@ jobs:
   # written to the job summary and the full log is uploaded. Only src/ is analysed, using the compile database of
   # the Linux Clang preset (Ninja writes compile_commands.json; the Visual Studio generator cannot).
   clang-tidy:
+    needs: assets
+    if: needs.assets.outputs.docs != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     name: clang-tidy (report only)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -285,23 +404,34 @@ jobs:
   # 60 min limit. ctest -I <shard>,,2 takes every second test by number, so the slow neighbouring
   # menu/ui tests are spread over both shards. Together the shards run exactly the tests of one full run.
   windows-asan:
+    needs: assets
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: MSVC AddressSanitizer (shard ${{ matrix.shard }}/2)
-    runs-on: windows-2022
+    runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2]
+    # Keep matrix names available to branch protection even when no build is needed.
     steps:
+      - name: Confirm documentation-only change
+        if: needs.assets.outputs.docs == 'true'
+        run: echo "Only Markdown changed"
       - uses: actions/checkout@v7
+        if: needs.assets.outputs.docs != 'true'
       - uses: ./.github/actions/setup-vcpkg
+        if: needs.assets.outputs.docs != 'true'
       - name: Configure
+        if: needs.assets.outputs.docs != 'true'
         uses: ./.github/actions/cmake-configure
         with:
           args: --preset win-msvc-asan
       - name: Build
+        if: needs.assets.outputs.docs != 'true'
         run: cmake --build --preset win-msvc-asan-debug
       - name: Test
+        if: needs.assets.outputs.docs != 'true'
         run: ctest --preset win-msvc-asan-debug -I "${{ matrix.shard }},,2"
       - name: Upload test logs
         if: failure()

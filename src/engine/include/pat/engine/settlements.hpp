@@ -25,7 +25,7 @@
 //
 // The buildings are procedural low-poly models (build_settlement_meshes, the shared ModelMeshBuilder of the
 // trees) drawn with the instancing of the forest: a compute pass culls the static list of building sites
-// against the frustum and their size on screen, picks the full or the simple model and appends instances per
+// against the frustum and their size on screen, picks one detail level and appends instances per
 // mesh; one indirect draw per mesh. Far away, where the buildings would be a few pixels high, each settlement
 // is a marker of constant size on screen instead.
 
@@ -56,6 +56,8 @@ inline constexpr std::size_t kBuildingLodCount = 2;
 inline constexpr std::size_t kMarkerMesh = kBuildingKindCount * kBuildingLodCount;
 /// Building meshes (kind * kBuildingLodCount + level) and the marker.
 inline constexpr std::size_t kSettlementMeshCount = kMarkerMesh + 1;
+/// The nine close models follow the compact atlas and its marker. Keep SettlementConstants in sync.
+inline constexpr std::size_t kSettlementDrawCount = kSettlementMeshCount + 9;
 /// BuildingSite::kind of a marker.
 inline constexpr float kMarkerKind = static_cast<float>(kBuildingKindCount);
 
@@ -74,6 +76,8 @@ enum class BuildingMaterial : std::uint8_t {
     Hay,
     Orchard,
     Fence,
+    Window,  ///< Recessed windows and doorways.
+    Trim,    ///< Light timber surrounds and cut ends.
     Count
 };
 
@@ -99,12 +103,19 @@ inline constexpr std::array<float, kBuildingKindCount> kBuildingHeights = {
 struct SettlementMeshes {
     std::vector<ModelVertex> vertices;
     std::vector<std::uint16_t> indices;
-    std::array<ModelMeshRange, kSettlementMeshCount> meshes{};
+    std::vector<ModelMeshRange> meshes = std::vector<ModelMeshRange>(kSettlementMeshCount);
 };
 
-/// The low-poly models of all kinds and levels and the marker in one vertex and one index buffer. Model
+/// The compact models, marker and optional close models in one vertex and one index buffer. Model
 /// space: texels at size 1, z up from the ground; walls and towers reach below it (they stand on slopes).
-[[nodiscard]] SettlementMeshes build_settlement_meshes();
+[[nodiscard]] SettlementMeshes build_settlement_meshes(bool include_detail = false);
+
+/// Shared by the reference CPU selection and the constants for GPU placement. Zero disables the extra LOD.
+struct BuildingDetail {
+    std::size_t mesh = 0;
+    float min_pixels = 0.0f;
+};
+[[nodiscard]] BuildingDetail building_detail(BuildingKind kind) noexcept;
 
 /// Procedural architecture, independent of named cities (landmark data belongs to E36-T12).
 enum class CitySilhouetteStyle : std::uint8_t { Masonry, TentRoof, Timber };
@@ -193,7 +204,10 @@ struct SiteLook {
     std::size_t mesh = 0;
 };
 /// `pixels_per_unit_at_1` as from pixels_per_unit (forest.hpp); `distance` from the eye to the site.
-[[nodiscard]] SiteLook
-site_look(const BuildingSite& site, float distance, float pixels_per_unit_at_1) noexcept;
+/// Pass the same detail flag as build_settlement_meshes. Custom city silhouettes use the compact set.
+[[nodiscard]] SiteLook site_look(const BuildingSite& site,
+                                 float distance,
+                                 float pixels_per_unit_at_1,
+                                 bool include_detail = false) noexcept;
 
 }  // namespace pat::engine

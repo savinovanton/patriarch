@@ -7,8 +7,12 @@ add_library(patriarch_game STATIC
     include/pat/game/event_text.hpp
     include/pat/game/event_option_view.hpp
     include/pat/game/event_view.hpp
+    include/pat/game/family_tree.hpp
     include/pat/game/hud_view.hpp
     include/pat/game/map_overview.hpp
+    include/pat/game/menu_restore.hpp
+    include/pat/game/menu_save.hpp
+    include/pat/game/menu_save_view.hpp
     include/pat/game/province_view.hpp
     include/pat/game/save_catalog.hpp
     include/pat/game/save_loader.hpp
@@ -24,8 +28,12 @@ add_library(patriarch_game STATIC
     event_text.cpp
     event_option_view.cpp
     event_view.cpp
+    family_tree.cpp
     hud_view.cpp
     map_overview.cpp
+    menu_restore.cpp
+    menu_save.cpp
+    menu_save_view.cpp
     province_economy_view.cpp
     province_view.cpp
     save_catalog.cpp

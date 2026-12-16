@@ -1,0 +1,26 @@
+#pragma once
+
+#include "pat/core/fixed.hpp"
+#include "pat/sim/ai/rules.hpp"
+#include "pat/sim/entity_ids.hpp"
+
+#include <cstdint>
+
+namespace pat::sim {
+class World;
+namespace army {
+class ProvinceGraph;
+struct Army;
+}  // namespace army
+using Band = std::uint8_t;
+[[nodiscard]] constexpr bool owns_information(DynastyId viewer, DynastyId owner) noexcept {
+    return viewer.valid() && viewer == owner;
+}
+[[nodiscard]] Band wealth_band(std::int64_t kopecks, const ai::AiRules& rules) noexcept;
+[[nodiscard]] Band skill_band(core::Fixed32 skill) noexcept;
+[[nodiscard]] bool plot_visible(const World& world, DynastyId viewer, std::uint32_t plot) noexcept;
+[[nodiscard]] bool army_visible(const World& world,
+                                DynastyId viewer,
+                                const army::Army& army,
+                                const army::ProvinceGraph* graph = nullptr) noexcept;
+}  // namespace pat::sim

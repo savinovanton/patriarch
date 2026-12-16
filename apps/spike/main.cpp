@@ -9,6 +9,8 @@
 // V = vsync, F5 = reload shaders, F11 = fullscreen, Esc = quit.
 
 #include "live_event_demo.hpp"
+#include "pause_session.hpp"
+#include "pause_smoke.hpp"
 
 #include "pat/content/capture_content.hpp"
 #include "pat/content/credits_content.hpp"
@@ -18,7 +20,7 @@
 #include "pat/content/m1_scenario.hpp"
 #include "pat/content/settlement_sites.hpp"
 #include "pat/content/road_network.hpp"
-#include "pat/sim/economy/systems.hpp"
+#include "pat/content/session_assembly.hpp"
 #include "pat/core/log.hpp"
 #include "pat/core/path_utf8.hpp"
 #include "pat/core/png_writer.hpp"
@@ -31,6 +33,7 @@
 #include "pat/engine/frame_clock.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/engine/map_labels.hpp"
+#include "pat/engine/menu_music.hpp"
 #include "pat/engine/renderer.hpp"
 #include "pat/engine/terrain.hpp"
 #include "pat/engine/ui.hpp"
@@ -45,15 +48,14 @@
 #include "pat/game/credits_view.hpp"
 #include "pat/game/hud_view.hpp"
 #include "pat/game/map_overview.hpp"
+#include "pat/game/menu_restore.hpp"
+#include "pat/game/menu_save_view.hpp"
 #include "pat/game/province_view.hpp"
 #include "pat/game/season.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/sim/demo_scenario.hpp"
-#include "pat/sim/dynasty_standing.hpp"
-#include "pat/sim/mortality.hpp"
-#include "pat/sim/opinion.hpp"
 #include "pat/sim/runner.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/events/dev_console.hpp"
@@ -154,7 +156,7 @@ struct Options {
     bool no_vsync = false;
     float user_ui_scale = 1.0f;    // multiplies the OS display scale (--ui-scale 2 to test 200%)
     bool ui_scale_given = false;   // --ui-scale beats the saved setting
-    std::filesystem::path user_dir;  // --user-dir: where settings.pd lives (default: SDL_GetPrefPath)
+    std::filesystem::path user_dir;  // --user-dir: where settings.pd and saves/ live (default: SDL_GetPrefPath)
     bool demo_tooltip = false;     // open nested tooltips on the first skill (for --shot)
     bool no_ui = false;            // do not create the RmlUi demo overlay
     int start_mode = 1;            // --mode N: initial map mode (0 terrain, 1 owners, 2 mood, 3 random)
@@ -164,6 +166,7 @@ struct Options {
     bool sun_set = false, shadows_set = false, haze_set = false;  // explicit flags win over the golden-hour preset
     std::string capital;  // --capital KEY: province key of the capital (settlement rank, E5-A11)
     pat::engine::MapStyle style = pat::engine::winter_style_1703();  // --style and per-layer overrides
+    std::optional<float> capture_dof;  // --capture-dof: overrides the preset's strength in capture
     bool capture_style_winter = false;  // explicit --style winter keeps its date over capture presets
     bool season_follows_date = true;  // palette and grading follow the date (E5-A4); off with --style off
     bool date_set = false;            // --date YYYY-MM-DD / --season NAME: a fixed date instead of the simulation's
@@ -175,8 +178,10 @@ struct Options {
     bool no_hud = false;           // do not create the heads-up display (F4 toggles it)
     bool live_event = false;
     bool live_event_smoke = false;
+    bool menu_restore_smoke = false;
+    bool pause_save_smoke = false;
     bool event = false;            // --event: the window of an important event (placeholder, UI-D07) over the map
-    int menu = 0;                  // --menu: start menu over everything (1 with demo saves, 2 --menu-first, 3 --menu-overview)
+    int menu = 0;                  // --menu: start menu over everything (1 with user saves, 2 --menu-first, 3 --menu-overview)
     std::string menu_screen;       // --menu-screen NAME: the screen the menu opens at (screenshots; see open_menu_screen)
     bool no_labels = false;        // no map labels
     bool polities = true;          // --polities on|off: neighbours of 1703 as a background (E5-A15, zoned maps)
@@ -347,10 +352,16 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.style.borders = std::string_view(argv[++i]) != "off";
         } else if (arg == "--painterly" && i + 1 < argc) {
             out.style.painterly = parse_style_strength(argv[++i]);
+        } else if (arg == "--capture-dof" && i + 1 < argc) {
+            out.capture_dof = parse_style_strength(argv[++i]);
         } else if (arg == "--vessels" && i + 1 < argc) {
             out.style.vessels = parse_style_strength(argv[++i]);
         } else if (arg == "--roads" && i + 1 < argc) {
             out.style.roads = parse_style_strength(argv[++i]);
+        } else if (arg == "--road-crossings" && i + 1 < argc) {
+            out.style.road_crossings = parse_style_strength(argv[++i]);
+        } else if (arg == "--road-traffic" && i + 1 < argc) {
+            out.style.road_traffic = parse_style_strength(argv[++i]);
         } else if (arg == "--rivers" && i + 1 < argc) {
             out.style.rivers = parse_style_strength(argv[++i]);
         } else if (arg == "--outskirts" && i + 1 < argc) {
@@ -367,6 +378,8 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.style.smoke = parse_style_strength(argv[++i]);
         } else if (arg == "--mist" && i + 1 < argc) {
             out.style.mist = parse_style_strength(argv[++i]);
+        } else if (arg == "--birds" && i + 1 < argc) {
+            out.style.birds = parse_style_strength(argv[++i]);
         } else if (arg == "--precipitation" && i + 1 < argc) {
             out.style.precipitation = parse_style_strength(argv[++i]);
         } else if (arg == "--capital" && i + 1 < argc) {
@@ -393,6 +406,10 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.event = true;
         } else if (arg == "--menu") {
             out.menu = 1;
+        } else if (arg == "--menu-restore-smoke") {
+            out.menu_restore_smoke = true;
+        } else if (arg == "--pause-save-smoke") {
+            out.pause_save_smoke = true;
         } else if (arg == "--menu-first") {
             out.menu = 2;
         } else if (arg == "--menu-overview") {
@@ -513,10 +530,11 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
-                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
+                         "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--birds on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
-                         "                       [--vessels on|off|X]\n"
+                         "                       [--vessels on|off|X] [--road-crossings on|off|X] [--road-traffic on|off|X]\n"
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
+                         "                       [--capture-dof on|off|X]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C | --ui-scene NAMES|all [--ui-samples N]]\n"
                          "                       [--fps N] [--seconds N] [--capture-dir DIR] [--warmup N] [--settle N] [--subframes N] [--shutter X] [--capture-log FILE]\n");
             return false;
@@ -581,6 +599,16 @@ bool parse_options(int argc, char** argv, Options& out) {
     if (out.live_event && (out.event || out.no_sim || out.no_ui || out.scenario != ScenarioKind::Demo ||
                            out.menu != 0 || out.capture || !out.map_file.empty())) {
         std::fprintf(stderr, "--event-live requires the generated demo map and active simulation/UI\n");
+        return false;
+    }
+    if (out.menu_restore_smoke && (!out.hidden || out.menu != 1 || out.user_dir.empty() || out.no_sim ||
+                                    out.no_ui || !out.menu_screen.empty() || out.capture)) {
+        std::fprintf(stderr, "--menu-restore-smoke requires --hidden --menu --user-dir DIR and a running simulation\n");
+        return false;
+    }
+    if (out.pause_save_smoke && (!out.hidden || out.menu != 0 || out.user_dir.empty() || out.no_sim ||
+                                 out.no_ui || out.capture || out.live_event || out.event || out.sim_speed != 0)) {
+        std::fprintf(stderr, "--pause-save-smoke requires --hidden --user-dir DIR --sim-speed 0 and a running simulation\n");
         return false;
     }
     if (out.dev && out.scenario != ScenarioKind::M1) {
@@ -860,6 +888,24 @@ void open_menu_screen(pat::ui::MenuWindow& menu, const std::string& name) {
             PAT_LOG_WARN("spike", "menu: unknown screen '{}'", name);
         }
         menu.open(MenuScreen::Main);
+    }
+}
+
+std::string restore_error(const pat::loc::Localizer& loc, pat::game::LoadReason reason) {
+    using pat::game::LoadReason;
+    switch (reason) {
+        case LoadReason::NewerFormat:
+            return loc.format("ui.menu.load.newer");
+        case LoadReason::DifferentContent:
+            return loc.format("ui.menu.load.foreign");
+        case LoadReason::Damaged:
+            return loc.format("ui.menu.load.corrupt");
+        case LoadReason::UnreadableDisk:
+            return loc.format("ui.menu.load.unreadable");
+        case LoadReason::NoMigration:
+            return loc.format("ui.menu.load.no_migration");
+        default:
+            return loc.format("ui.menu.load.failed");
     }
 }
 
@@ -1235,7 +1281,8 @@ int main(int argc, char** argv) {
     CameraLimits limits;
     limits.map_width = geometry.width;
     limits.map_height = geometry.height;
-    limits.min_distance = 60.0f;
+    limits.min_distance = 18.0f;
+    limits.near_style_distance = 60.0f;
     limits.max_distance = std::max(geometry.width, geometry.height) * 1.1f;
     OrbitCamera camera(limits);
     camera.set_focus(geometry.width * 0.5f, geometry.height * 0.5f);
@@ -1254,7 +1301,7 @@ int main(int argc, char** argv) {
     FrameClock clock;
     std::vector<Event> events;
     bool running = true;
-    float menu_prepare = -1.0f;  // seconds since the start of the pretended world preparation of the menu; <0: idle
+    float menu_prepare = -1.0f;  // mock progress only for the new-game preview (E30-T10)
     std::uint64_t logic_steps = 0;
     // The layout of the HUD is drawn for 1080p: the UI scale follows the window height (design_ui_scale).
     float ui_scale = design_ui_scale(renderer->size(), opt.user_ui_scale);
@@ -1342,8 +1389,18 @@ int main(int argc, char** argv) {
     }
 
     // ---- simulation on its own thread (E1): the UI only ever reads published snapshots
+    const auto session = m1 ? pat::content::SessionContent::from_scenario(*m1) : pat::content::SessionContent::demo();
+    const auto world_provinces = m1 ? m1->world.provinces().size() : map.province_list.size();
     std::unique_ptr<pat::sim::SimulationRunner> runner;
     std::shared_ptr<const pat::sim::events::EventSet> dev_events;
+    const auto install_dev_events = [&](pat::sim::Simulation& simulation) {
+        simulation.set_developer_mode(true);
+        pat::sim::events::DispatchConfig event_config;
+        event_config.traits = session.traits;
+        event_config.economy = session.economy_rules;
+        pat::sim::install_event_systems(simulation, dev_events, pat::sim::events::Catalog::standard(),
+                                       std::move(event_config));
+    };
     std::shared_ptr<const pat::sim::World> world_snapshot;
     std::optional<pat::spike::LiveEventDemo> live_event;
     if (opt.live_event) {
@@ -1360,13 +1417,7 @@ int main(int argc, char** argv) {
         runner = std::move(started).value();
     } else if (!opt.no_sim) {
         if (m1) {
-            pat::sim::SimulationConfig config;
-            config.traits = m1->traits;
-            pat::sim::Simulation simulation(std::move(m1->world), std::move(config));
-            simulation.add_system(pat::sim::make_mortality_system(m1->demography, m1->traits));
-            simulation.add_system(pat::sim::make_opinion_system());
-            simulation.add_system(pat::sim::make_dynasty_standing_system());
-            pat::sim::economy::install_economy_systems(simulation, *m1->economy_rules);
+            auto simulation = pat::content::assemble_session(session, std::move(m1->world));
             if (opt.dev) {
                 pat::data::DirectorySource source(opt.data_root);
                 auto definitions = pat::content::load_m1_definitions(source, map, map_keys);
@@ -1380,12 +1431,7 @@ int main(int argc, char** argv) {
                     return 1;
                 }
                 dev_events = compiled.value();
-                simulation.set_developer_mode(true);
-                pat::sim::events::DispatchConfig event_config;
-                event_config.traits = m1->traits;
-                event_config.economy = m1->economy_rules;
-                pat::sim::install_event_systems(simulation, dev_events, pat::sim::events::Catalog::standard(),
-                                               std::move(event_config));
+                install_dev_events(simulation);
             }
             runner = std::make_unique<pat::sim::SimulationRunner>(std::move(simulation));
         } else {
@@ -1425,7 +1471,15 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::CourtDialogs> court_dialogs;  // likewise: the court windows of the teaser scenes
 #endif
     int speed_before_event = 0;                           // the speed the open event paused the game at (0: it did not)
+    std::unique_ptr<MenuMusic> menu_music;
+    bool menu_music_visible = false;
+    int menu_master_volume = settings_file.model.master_volume;
+    int menu_music_volume = settings_file.model.music_volume;
+    std::int64_t menu_quit_deadline_ns = 0;
+    std::unique_ptr<pat::game::MenuRestore> menu_restore;
+    std::unique_ptr<pat::game::LoadResult> prepared_save;
     std::unique_ptr<pat::ui::MenuWindow> menu;            // likewise: the start menu (--menu), UI-D12
+    std::unique_ptr<pat::spike::PauseSession> pause_session;
     std::unique_ptr<pat::ui::AgendaPanel> agenda;    // likewise: "Дела рода" over the map (UI-D05)
     std::unique_ptr<pat::ui::MapOverlays> overlays;  // likewise: season badge, realm caption, plate, minimap
     std::string overview_land_fill;                  // SVG fills of the minimap, from the theme tokens
@@ -1532,7 +1586,7 @@ int main(int argc, char** argv) {
         }
         {
             // Credits (UI-213): the entries come from data/credits, the window from credits.rml. The
-            // "system" entry of the HUD menu opens it (a temporary place until the main menu exists).
+            // The gear still opens credits in the standalone UI demos without an active game.
             pat::content::CreditsResult loaded_credits = pat::content::load_credits_content(ui_loc_source);
             if (loaded_credits) {
                 credits_list = std::move(loaded_credits).value();
@@ -1561,11 +1615,13 @@ int main(int argc, char** argv) {
                 pat::ui::CreditsWindow* credits_window = credits.get();
                 pat::ui::CharacterWindow* character_window = character.get();
                 // Only the screens that exist are available: the dynasty entry shows the character window (F3), the
-                // gear opens the credits; the others are dimmed with a "soon" hint (docs/dev/ui-design.md 2).
+                // gear opens the pause menu; the others are dimmed with a "soon" hint (docs/dev/ui-design.md 2).
                 h->set_nav_available("dynasty", character_window != nullptr);
                 h->set_nav_available("system", credits_window != nullptr);
-                hud->set_nav_handler([h, credits_window, character_window, &character_visible](const std::string& key) {
-                    if (key == "system" && credits_window != nullptr) {
+                hud->set_nav_handler([h, credits_window, character_window, &character_visible, &pause_session](const std::string& key) {
+                    if (key == "system" && pause_session) {
+                        pause_session->open();
+                    } else if (key == "system" && credits_window != nullptr) {
                         credits_window->toggle();
                         h->set_active_nav(h->active_nav() == "system" ? std::string_view{} : std::string_view("system"));
                     } else if (key == "dynasty" && character_window != nullptr) {
@@ -1620,14 +1676,7 @@ int main(int argc, char** argv) {
                     cam->set_focus(fx * map_w, fy * map_h);
                 });
                 refresh_overlay_map = [&]() {
-                    // PLACEHOLDER: the player is the owner of the first owned province until the game has a player.
-                    pat::sim::DynastyId player_dynasty;
-                    if (world_snapshot) {
-                        const pat::sim::ProvinceTable& table = world_snapshot->provinces();
-                        for (std::size_t i = 0; i < table.size() && !player_dynasty.valid(); ++i) {
-                            player_dynasty = table.owner[i];
-                        }
-                    }
+                    const auto player_dynasty = world_snapshot ? pat::game::viewpoint_dynasty(*world_snapshot) : pat::sim::DynastyId{};
                     std::vector<std::uint8_t> owned;
                     if (world_snapshot) {
                         owned = pat::game::owned_provinces(*world_snapshot, map.province_list.size(), map_to_world,
@@ -1679,10 +1728,9 @@ int main(int argc, char** argv) {
                                                 ui_loc);
             if (bar) {
                 time_bar = std::move(bar).value();
-                pat::sim::SimulationRunner* r = runner.get();
                 pat::ui::TimeBar* tb = time_bar.get();
-                time_bar->set_speed_handler([r, tb](int speed) {
-                    r->set_speed(static_cast<pat::sim::Speed>(speed));
+                time_bar->set_speed_handler([&runner, tb](int speed) {
+                    runner->set_speed(static_cast<pat::sim::Speed>(speed));
                     tb->set_speed(speed);
                 });
             } else {
@@ -1760,11 +1808,10 @@ int main(int argc, char** argv) {
             if (event_result) {
                 event_window = std::move(event_result).value();
                 pat::ui::TimeBar* tb = time_bar.get();
-                pat::sim::SimulationRunner* r = runner.get();
                 int* before = &speed_before_event;
-                event_window->set_event_shown_handler([tb, r, before](const pat::ui::EventView& shown) {
-                    if (shown.autopause && tb != nullptr && r != nullptr && r->speed() != pat::sim::Speed::Paused) {
-                        *before = r->speed() == pat::sim::Speed::Unlimited ? 5 : static_cast<int>(r->speed());
+                event_window->set_event_shown_handler([tb, &runner, before](const pat::ui::EventView& shown) {
+                    if (shown.autopause && tb && runner && runner->speed() != pat::sim::Speed::Paused) {
+                        *before = runner->speed() == pat::sim::Speed::Unlimited ? 5 : static_cast<int>(runner->speed());
                         tb->press_speed(0);
                     }
                 });
@@ -1782,49 +1829,80 @@ int main(int argc, char** argv) {
                 PAT_LOG_WARN("spike", "event window: {}", event_result.error().message);
             }
         }
-        if (opt.menu != 0) {
-            // The start menu (UI-D12): loaded last, so it covers the other documents; it is modal. The actions that
-            // need a world only log (new game, load, settings), the exit asks the loop to stop.
+        // In a running session the start menu also hosts settings and the restore progress screen.
+        const bool playable = runner && !live_event && !capturing && !opt.bench &&
+                              ((!desc.hidden && opt.shot_file.empty()) || opt.pause_save_smoke);
+        if (opt.menu != 0 || playable) {
             auto menu_result = pat::ui::MenuWindow::create(*ui,
                                                            std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "menu.rml",
                                                            std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR),
                                                            ui_loc);
             if (menu_result) {
                 menu = std::move(menu_result).value();
-                // PLACEHOLDER saves of the mockup until the save catalogue exists; --menu-first shows the first run.
-                menu->set_snapshot(opt.menu == 2 ? pat::ui::MenuSnapshot{} : pat::ui::make_placeholder_menu(ui_loc));
+                const auto directory = opt.menu == 1 && opt.menu_screen != "overview" && !opt.user_dir.empty()
+                                           ? opt.user_dir / "saves"
+                                           : std::filesystem::path{};
+                menu_restore = std::make_unique<pat::game::MenuRestore>(directory, session, world_provinces, opt.dev);
+                menu->set_snapshot(pat::game::menu_snapshot_from_catalog(menu_restore->entries(), ui_loc));
                 menu->set_new_game(pat::ui::make_placeholder_new_game(ui_loc));  // PLACEHOLDER houses and goals
                 pat::ui::SettingsModel settings = settings_file.model;  // the saved values (or the defaults)
                 settings.ui_scale = static_cast<int>(std::lround(opt.user_ui_scale * 100.0f));
                 menu->set_settings(settings);
                 pat::ui::MenuActions actions;
-                // The preparation of the world is pretended: a few seconds of progress, then "Мир готов".
+                // Starting a new house still previews the menu boards until E30-T10.
                 actions.start_game = [&menu_prepare](const pat::ui::MenuStart& start) {
                     PAT_LOG_INFO("spike", "menu: start game '{}' goal '{}' (stub)", start.house_id, start.goal_id);
                     menu_prepare = 0.0f;
                 };
-                actions.continue_game = [&menu_prepare] {
-                    PAT_LOG_INFO("spike", "menu: continue (stub)");
-                    menu_prepare = 0.0f;
-                };
-                actions.load_save = [&menu_prepare](const std::string& id) {
-                    PAT_LOG_INFO("spike", "menu: load '{}' (stub)", id);
-                    menu_prepare = 0.0f;
-                };
-                actions.cancel_prepare = [&menu_prepare] {
-                    PAT_LOG_INFO("spike", "menu: preparation cancelled (stub)");
+                actions.continue_game = [&menu_restore] { menu_restore->request(); };
+                actions.load_save = [&menu_restore](const std::string& id) { menu_restore->request(id); };
+                actions.cancel_prepare = [&] {
                     menu_prepare = -1.0f;
+                    menu_restore->cancel();
+                    prepared_save.reset();
                 };
-                actions.enter_game = [&menu] {
-                    PAT_LOG_INFO("spike", "menu: enter the game (stub)");
+                actions.enter_game = [&] {
+                    if (prepared_save) {
+                        if (pause_session) {
+                            pause_session->restored();
+                        }
+                        auto& loaded = *prepared_save->simulation;
+                        if (runner) {
+                            if (dev_events) {
+                                // A dispatcher must be registered before tick one. Reconcile with the latest
+                                // hot-reloaded event set only in developer mode, keeping pending commands.
+                                auto dev_session = pat::content::assemble_session(session, pat::sim::World(pat::sim::Date{}, 0));
+                                install_dev_events(dev_session);
+                                const auto pending = loaded.pending_internal();
+                                dev_session.restore_state(loaded.world(), {pending.begin(), pending.end()});
+                                loaded = std::move(dev_session);
+                            }
+                            auto next = std::make_unique<pat::sim::SimulationRunner>(std::move(loaded));
+                            runner->stop();
+                            runner = std::move(next);
+                            runner->start();  // paused at the exact saved date
+                            world_snapshot = runner->latest_snapshot();
+                        } else {
+                            world_snapshot = loaded.snapshot();  // --no-sim
+                        }
+                        prepared_save.reset();
+                        // Different runners can publish the same version and the same province owners.
+                        seen_version = ~static_cast<std::uint64_t>(0);
+                        last_owner_palette.clear();
+                        province_dirty = true;
+                        shown_character = {};
+                        character_refresh = 1.0e9f;
+                        speed_before_event = 0;
+                    }
                     menu->close();
                 };
-                // The UI scale and the quality of the map (map quality, shadows; the flags --quality and
-                // --shadow-level win) are applied; the other values are a stub until the systems that read them
-                // exist, but all of them are written to settings.pd.
+                // Settings are persisted together so future consumers receive their saved values as well.
                 actions.apply_settings = [&](const pat::ui::SettingsModel& settings) {
-                    PAT_LOG_INFO("spike", "menu: apply settings, UI scale {}%, map quality {}, shadows {} (the rest is a stub)",
-                                 settings.ui_scale, settings.map_quality, settings.shadows);
+                    PAT_LOG_INFO("spike",
+                                 "menu: apply settings, UI scale {}%, map quality {}, shadows {}",
+                                 settings.ui_scale,
+                                 settings.map_quality,
+                                 settings.shadows);
                     if (opt.quality < 0) {
                         map_quality_index = settings.map_quality;
                     }
@@ -1843,9 +1921,46 @@ int main(int argc, char** argv) {
                         ui->resize(renderer->size(), ui_scale);
                     }
                 };
-                actions.quit = [&running] { running = false; };
+                actions.quit = [&] {
+                    if (menu_music && menu_music->playing()) {
+                        menu->close();
+                        menu_quit_deadline_ns = now_ns() + 1'000'000'000LL;
+                    } else {
+                        running = false;
+                    }
+                };
                 menu->set_actions(std::move(actions));
-                open_menu_screen(*menu, opt.menu == 3 ? "overview" : opt.menu_screen);
+                if (opt.menu != 0) {
+                    open_menu_screen(*menu, opt.menu == 3 ? "overview" : opt.menu_screen);
+                }
+                if (playable) {
+                    auto pause = pat::ui::PauseMenu::create(*ui,
+                                                           std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "pause_menu.rml",
+                                                           std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR),
+                                                           ui_loc);
+                    if (pause) {
+                        const auto saves = opt.user_dir.empty() ? std::filesystem::path{} : opt.user_dir / "saves";
+                        pause_session = std::make_unique<pat::spike::PauseSession>(
+                            std::move(pause).value(), *menu, *menu_restore, runner, saves, ui_loc,
+                            m1 ? &m1->registry : nullptr, [&running] { running = false; });
+                        if (hud) {
+                            hud->set_nav_available("system", true);
+                        }
+                    } else {
+                        PAT_LOG_ERROR("spike", "pause menu: {}", pause.error().message);
+                    }
+                }
+                if (!desc.hidden && !capturing && opt.shot_file.empty() && opt.bench == 0) {
+                    auto music = MenuMusic::create(std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) /
+                                                       "before-the-council.opus",
+                                                   settings.master_volume,
+                                                   settings.music_volume);
+                    if (music) {
+                        menu_music = std::move(music).value();
+                    } else {
+                        PAT_LOG_WARN("spike", "menu music: {}", music.error().message);
+                    }
+                }
             } else {
                 PAT_LOG_WARN("spike", "menu: {}", menu_result.error().message);
             }
@@ -2001,6 +2116,8 @@ int main(int argc, char** argv) {
     const std::uint16_t base_selected = selected;
     const bool base_labels_on = labels_on;
     const bool base_borders = opt.style.borders;
+    std::optional<float> preset_haze;
+    std::optional<float> preset_dof;
     const auto apply_look = [&](const pat::content::CapturePreset& preset) {
         using pat::content::CaptureLighting;
         const auto date = pat::game::capture_season_date(
@@ -2010,6 +2127,8 @@ int main(int argc, char** argv) {
         opt.lighting_mode = preset.lighting == CaptureLighting::Golden    ? 2
                             : preset.lighting == CaptureLighting::Default ? 1
                                                                           : base_lighting;
+        preset_haze = preset.haze;
+        preset_dof = preset.capture_dof;
         sun_by_time = preset.time_hour.has_value() || base_sun_by_time;
         solar_hour = preset.time_hour.value_or(base_solar_hour);
         view->set_mode(static_cast<MapMode>(preset.mode));
@@ -2125,8 +2244,37 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
     }
     const std::int64_t live_smoke_deadline = now_ns() + 15'000'000'000LL;
+    pat::spike::PauseSmoke pause_smoke;
+    if (opt.pause_save_smoke && !pause_session) {
+        PAT_LOG_ERROR("spike", "pause save smoke: pause UI unavailable");
+        return 1;
+    }
+    if (opt.menu_restore_smoke) {
+        if (!menu || !menu->has_save_variant() || menu->snapshot().placeholder) {
+            PAT_LOG_ERROR("spike", "menu restore smoke: no compatible save");
+            return 1;
+        }
+        menu->press_item("continue");
+    }
     while (running) {
         const std::int64_t frame_start = now_ns();
+        if (menu_music) {
+            const bool visible = menu->visible() && !(pause_session && pause_session->active());
+            const auto& volume = visible ? menu->pending_settings() : menu->settings();
+            if (volume.master_volume != menu_master_volume || volume.music_volume != menu_music_volume) {
+                menu_master_volume = volume.master_volume;
+                menu_music_volume = volume.music_volume;
+                menu_music->set_volume(menu_master_volume, menu_music_volume);
+            }
+            if (visible != menu_music_visible) {
+                menu_music->set_menu_visible(visible);
+                menu_music_visible = visible;
+            }
+            if (menu_quit_deadline_ns != 0 &&
+                (frame_start >= menu_quit_deadline_ns || !menu_music->playing())) {
+                break;
+            }
+        }
         bool reload_status_changed = false;
         if (hot_reload && frame_start >= next_reload_poll_ns) {
             const auto reloaded = hot_reload->poll();
@@ -2149,6 +2297,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         events.clear();
         window.poll_events(events);
+        if (opt.pause_save_smoke) {
+            pause_smoke.input(events);
+        }
         const PixelSize px = offscreen ? renderer->size() : window.pixel_size();
         const float width_px = static_cast<float>(std::max(px.w, 1));
         const float height_px = static_cast<float>(std::max(px.h, 1));
@@ -2174,7 +2325,14 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             // The UI sees every event first; what it consumes (hover over UI, text focus) the game ignores.
             const bool tooltip_was_open = tooltips && tooltips->open_levels() != 0;
             const bool event_was_open = event_window && event_window->visible();
+            // A key or click that closed a modal still belongs to it. Never replay it on the map.
+            const bool modal = (menu && menu->visible()) || (pause_session && pause_session->active());
             const bool ui_consumed = ui != nullptr && ui->handle_event(e);
+            if (modal && (std::holds_alternative<event::MouseMove>(e) ||
+                          std::holds_alternative<event::MouseButton>(e) ||
+                          std::holds_alternative<event::MouseWheel>(e))) {
+                continue;
+            }
             if (const auto* key = std::get_if<event::Key>(&e);
                 key && key->down && !key->repeat && key->scancode == scancode::enter && dev_input &&
                 ui->context()->GetFocusElement() == dev_input) {
@@ -2200,8 +2358,15 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 tooltips->handle_event(e);
             }
             if (std::holds_alternative<event::Quit>(e)) {
-                running = false;
+                if (pause_session && (pause_session->active() || !menu->visible())) {
+                    pause_session->request_quit();
+                } else {
+                    running = false;
+                }
             } else if (const auto* key = std::get_if<event::Key>(&e)) {
+                if (modal && key->scancode != scancode::f11) {
+                    continue;
+                }
                 if (tooltip_was_open && key->scancode == scancode::escape) {
                     continue;  // Escape closes a tooltip before its inspector.
                 }
@@ -2221,9 +2386,6 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (event_window && event_window->visible() && key->scancode != scancode::f11) {
                     continue;  // an important event is modal: the game keys sleep until it is answered (Esc does nothing)
                 }
-                if (menu && menu->visible() && key->scancode != scancode::escape && key->scancode != scancode::f11) {
-                    continue;  // the menu is modal: the game keys sleep (an Esc it did not handle still ends the spike)
-                }
                 if (key->scancode == kScancodeW || key->scancode == kScancodeUp) key_w = down;
                 if (key->scancode == kScancodeS || key->scancode == kScancodeDown) key_s = down;
                 if (key->scancode == kScancodeA || key->scancode == kScancodeLeft) key_a = down;
@@ -2232,7 +2394,17 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (key->scancode == kScancodeE) key_e = down;
                 if (down && !key->repeat) {
                     if (key->scancode == scancode::escape) {
-                        running = false;
+                        if (character && character_visible) {
+                            character_visible = false;
+                            character->show(false);
+                            if (hud) {
+                                hud->set_active_nav({});
+                            }
+                        } else if (pause_session) {
+                            pause_session->open();
+                        } else {
+                            running = false;
+                        }
                     } else if (key->scancode == scancode::f11) {
                         window.set_fullscreen(!window.is_fullscreen());
                     } else if (key->scancode == kScancodeV) {
@@ -2388,11 +2560,47 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             }
         }
 
+        if (pause_session) {
+            pause_session->update();
+        }
+        if ((pause_session && pause_session->active()) || (menu && menu->visible())) {
+            key_w = key_a = key_s = key_d = key_q = key_e = false;
+            if (left_down) {
+                camera.release_pan();
+            }
+            left_down = right_down = false;
+        }
         const FrameStep step = clock.advance(frame_start);
 
         // One snapshot per frame feeds the map and every window, so they always agree (US-3.5).
         if (runner) {
             world_snapshot = runner->latest_snapshot();
+        }
+        if (opt.pause_save_smoke) {
+            if (const auto ok = pause_smoke.advance(*pause_session, *menu, *runner)) {
+                if (!*ok) {
+                    PAT_LOG_ERROR("spike", "pause save smoke: unexpected screen or restored world");
+                    return 1;
+                }
+                std::printf("restored=%016llx\n", static_cast<unsigned long long>(world_snapshot->compute_hash().total));
+                return 0;
+            }
+        }
+        if (opt.menu_restore_smoke) {
+            if (!menu->visible()) {
+                if (runner->speed() != pat::sim::Speed::Paused || !world_snapshot) {
+                    return 1;
+                }
+                std::printf("restored=%016llx\n", static_cast<unsigned long long>(world_snapshot->compute_hash().total));
+                return 0;
+            }
+            if (menu->screen() != pat::ui::MenuScreen::World || menu->dialog() != pat::ui::MenuDialog::None) {
+                PAT_LOG_ERROR("spike", "menu restore smoke: restore failed");
+                return 1;
+            }
+            if (menu->world_ready()) {
+                menu->press_enter();
+            }
         }
         if (live_event && live_event->refresh(*runner, *world_snapshot, ui_loc)) {
             if (tooltips) {
@@ -2636,7 +2844,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     time_bar->set_date(pat::game::format_date(ui_loc, world_snapshot->today()));
                 }
                 if (hud && m1) {
-                    // The top bar shows the numbers of the world (E9-T20); PLACEHOLDER player: the first owner.
+                    // Restored games carry their player; observer scenarios retain the demo viewpoint.
                     pat::game::HudOptions hud_options;
                     hud_options.province_name = [&](pat::sim::ProvinceId province) -> std::string {
                         const auto names = m1_province_names();
@@ -2648,7 +2856,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         return {};
                     };
                     pat::ui::HudSnapshot made =
-                        pat::game::make_hud(*world_snapshot, pat::game::first_owner(*world_snapshot), hud_options);
+                        pat::game::make_hud(*world_snapshot, pat::game::viewpoint_dynasty(*world_snapshot), hud_options);
                     if (opt.lang == "en") {
                         made.house = pat::spike::teaser_latin_house(made.house);
                     }
@@ -2857,6 +3065,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                 (opt.lighting_mode == 0 && (opt.season_follows_date || opt.style.winter > 0.0f) &&
                                  map_style.winter >= 0.5f);
             pat::engine::MapLighting light = golden ? opt.golden_light : opt.light;
+            if (!opt.haze_set && preset_haze) {
+                light.haze = *preset_haze;
+            }
             if (sun_by_time) {
                 if (day_seconds > 0.0f) {
                     solar_hour = std::fmod(solar_hour + frame_dt * 24.0f / day_seconds, 24.0f);
@@ -2866,6 +3077,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 light.sun_elevation_deg = sun.elevation_deg;
             }
             pat::engine::apply_map_quality(pat::engine::map_quality_from_index(map_quality_index), map_style, light);
+            if (opt.capture) {
+                map_style.capture_dof = opt.capture_dof.value_or(preset_dof.value_or(map_style.painterly));
+            }
             pat::engine::apply_shadow_level(shadow_level, light);
             frame.light = light;
             frame.style = map_style;
@@ -2876,6 +3090,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                                                           : PrecipitationKind::Rain;
             frame.weather_day = season_date.days();
             frame.time_s = capturing ? capture_time_s : (static_cast<float>(logic_steps) + step.alpha) / 60.0f;
+            frame.capture_mode = opt.capture;
             renderer->push_marker("map");
             view->draw(frame);
             if (labels && labels_on) {
@@ -2916,7 +3131,18 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 }
                 ui->update();
                 if (menu) {
-                    if (menu_prepare >= 0.0f && menu->visible()) {
+                    if (auto result = menu_restore->poll()) {
+                        if (result->outcome == pat::game::LoadOutcome::Ok && result->simulation) {
+                            prepared_save = std::move(result);
+                            menu->finish_preparation();
+                        } else if (pause_session && pause_session->active()) {
+                            pause_session->restore_failed(restore_error(ui_loc, result->reason));
+                        } else {
+                            menu->fail_restore(restore_error(ui_loc, result->reason));
+                        }
+                    } else if (const auto progress = menu_restore->progress()) {
+                        menu->set_progress(progress->percent, static_cast<int>(progress->stage));
+                    } else if (menu_prepare >= 0.0f && menu->visible()) {
                         menu_prepare += frame_dt;
                         constexpr float kPrepareSeconds = 4.0f;
                         const int percent = std::min(100, static_cast<int>(menu_prepare / kPrepareSeconds * 100.0f));
@@ -2926,6 +3152,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         }
                     }
                     menu->update();
+                }
+                if (pause_session) {
+                    pause_session->window().update();
                 }
                 const std::int64_t ui_t2 = now_ns();
                 ui->render();
@@ -3196,5 +3425,5 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         const bool done = capture_index >= capture_tasks.size();
         return capture_failed == 0 && done ? 0 : 1;
     }
-    return opt.live_event_smoke ? 1 : 0;
+    return opt.live_event_smoke || opt.menu_restore_smoke || opt.pause_save_smoke ? 1 : 0;
 }

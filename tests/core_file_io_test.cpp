@@ -118,3 +118,22 @@ TEST_CASE("write_file_atomic: keeps the previous file as a backup and honours th
     CHECK_FALSE(fs::exists(dir / "data.bin.tmp"));
     fs::remove_all(dir);
 }
+
+TEST_CASE("write_file_atomic: create-only publication never replaces a competing file or its backup") {
+    const fs::path dir = scratch_dir("create_only");
+    const fs::path file = dir / "save.bin";
+    const std::vector<std::uint8_t> original{1, 2, 3};
+    const std::vector<std::uint8_t> competing{9, 8};
+    core::AtomicWriteOptions options;
+    options.create_only = true;
+    options.backup_path = dir / "save.bin.bak";
+    REQUIRE(core::write_file_atomic(file, original, options).has_value());
+    REQUIRE(core::write_file_atomic(options.backup_path, competing).has_value());
+    const auto rejected = core::write_file_atomic(file, competing, options);
+    REQUIRE_FALSE(rejected.has_value());
+    CHECK(rejected.error().stage == core::FileIoStage::kRename);
+    CHECK(slurp(file) == original);
+    CHECK(slurp(options.backup_path) == competing);
+    CHECK_FALSE(fs::exists(dir / "save.bin.tmp"));
+    fs::remove_all(dir);
+}

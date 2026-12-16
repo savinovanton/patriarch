@@ -9,6 +9,7 @@
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/sim/demography.hpp"
+#include "pat/sim/game/score.hpp"
 #include "pat/sim/traits.hpp"
 #include "pat/sim/world.hpp"
 
@@ -38,6 +39,7 @@ struct M1Definitions {
     std::shared_ptr<const M1EconomyContent> economy = {};
     /// Validated together with the definitions during dev hot reload.
     std::shared_ptr<const sim::events::EventSet> event_set = {};
+    sim::game::GameRules game_rules = {};
 };
 
 struct M1Scenario {
@@ -53,6 +55,7 @@ struct M1Scenario {
     std::vector<HonorRank> honor_ranks;
     std::shared_ptr<const sim::TraitCatalog> traits;
     std::shared_ptr<const sim::economy::EconomyRules> economy_rules = {};
+    sim::game::GameRules game_rules = {};
 };
 
 /// Provinces of M1: the 324 provinces of Russia on 1 January 1703 (#824), data/provinces/m1.pd.

@@ -1,0 +1,18 @@
+format_version = 1
+
+game_rules "main" {
+    score = {
+        wealth_rubles = 100
+        development = 20
+        honor_divisor = 10
+        prestige_divisor = 5
+        office = 20
+        living = 10
+        heir = 20
+        influence = 1
+        church_center = 50
+        church_divisor = 2
+    }
+    rules = { change_factor_pm = 900 secondary_bonus_pm = 400 }
+    bonus = { survive = 500 office = 500 score = 500 throne = 1000 sandbox = 0 }
+}

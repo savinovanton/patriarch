@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
+from compact import BUILDERS
 from models import TYPES, build
 
 # Values at size 1 from settlements.hpp. Manor has no allocated BuildingKind.
@@ -14,12 +15,19 @@ KINDS = {"izba":"Izba", "church":"TentChurch", "tower":"WoodTower", "mill":"Wind
          "manor":None, "barge":"Barge"}
 
 
-def flatten(name, lod):
-    parts = build(name,lod).parts.values()
+def flatten(name, lod, *, compact=False):
+    frame = BUILDERS[name](lod) if compact and name in BUILDERS else build(name, lod)
+    parts = frame.parts.values()
     height = max(p[2] for points,_ in parts for p in points)
     vessel = name=="barge"
     scale = .93/12.2 if vessel else HEIGHTS[name]/height
     palette = VESSEL if vessel else BUILDING
+    return pack(name, parts, height, scale, palette, vessel)
+
+
+def pack(name, parts, height, scale, palette, vessel=False, *, material_shades=None,
+         underside_shade=1.):
+    """Convert source groups to the engine vertex layout and relative uint16 indices."""
     vertices, indices = {}, []
     for points,faces in parts:
         for material,ids,_,(nx,ny,nz) in faces:
@@ -39,6 +47,10 @@ def flatten(name, lod):
                     shade *= .68 + .32 * max(0., min(1., z / (.26 * height)))
                 if material=="Pitch":
                     shade *= .29
+                if material_shades is not None:
+                    shade *= material_shades.get(material, 1.)
+                if nz < -.15:
+                    shade *= underside_shade
                 # Blender north +Y -> map south +Y. Reverse triangle winding too.
                 key = (x*scale,-y*scale,z*scale,nx,-ny,nz,palette[material],shade)
                 corners.append(vertices.setdefault(key,len(vertices)))
@@ -49,7 +61,7 @@ def flatten(name, lod):
     return list(vertices),indices
 
 
-def tables():
+def tables(*, compact=False):
     lines = ['#pragma once', '#include "pat/engine/model_mesh.hpp"',
              'namespace pat::engine::pilot {']
     report = {}
@@ -59,7 +71,7 @@ def tables():
                             source_triangles=sum(len(ids)-2 for _,faces in master.parts.values()
                                                  for _,ids,_,_ in faces))
         for lod in (0,1):
-            verts,idx = flatten(name,lod)
+            verts,idx = flatten(name, lod, compact=compact)
             key = f"k{name.title()}Lod{lod}"
             lines.append(f"inline constexpr ModelVertex {key}Vertices[] = {{")
             for v in verts:
@@ -74,13 +86,15 @@ def tables():
     return {"pilot.hpp": "\n".join(lines)+"\n", "meshes.json": json.dumps(report,indent=2)+"\n"}
 
 
-def emit(out):
+def emit(out, *, compact=False):
     out.mkdir(exist_ok=True,parents=True)
-    for name, content in tables().items():
+    for name, content in tables(compact=compact).items():
         (out/name).write_text(content,encoding="utf-8")
 
 
 if __name__=="__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("out",type=Path)
-    emit(parser.parse_args().out)
+    parser.add_argument("--compact", action="store_true", help="Use T13 budgets for the four supported buildings")
+    args = parser.parse_args()
+    emit(args.out, compact=args.compact)

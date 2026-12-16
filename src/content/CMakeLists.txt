@@ -18,6 +18,7 @@ add_library(patriarch_content STATIC
     include/pat/content/demography_content.hpp
     include/pat/content/dynasty_scenario.hpp
     include/pat/content/influence_content.hpp
+    include/pat/content/game_score_content.hpp
     include/pat/content/relations_content.hpp
     include/pat/content/economy_content.hpp
     include/pat/content/event_content.hpp
@@ -37,6 +38,8 @@ add_library(patriarch_content STATIC
     include/pat/content/traits_content.hpp
     capture_content.cpp
     court_content.cpp
+    portfolio_content.cpp
+    include/pat/content/portfolio_content.hpp
     crisis_content.cpp
     credits_content.cpp
     history_content.cpp
@@ -46,6 +49,7 @@ add_library(patriarch_content STATIC
     demography_content.cpp
     dynasty_scenario.cpp
     influence_content.cpp
+    game_score_content.cpp
     relations_content.cpp
     economy_content.cpp
     event_compiler.cpp

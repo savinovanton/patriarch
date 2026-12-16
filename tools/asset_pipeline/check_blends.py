@@ -6,7 +6,8 @@ import bpy
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from models import TYPES
 
-folder = Path(sys.argv[sys.argv.index("--")+1]).resolve()
+args = sys.argv[sys.argv.index("--")+1:]
+folder = Path(args[0]).resolve()
 for name in TYPES:
     bpy.ops.wm.open_mainfile(filepath=str(folder/(name+".blend")),load_ui=False)
     scene = bpy.context.scene
@@ -15,6 +16,8 @@ for name in TYPES:
     expected = {"Master","Map LOD0","Map LOD1","Studio"}
     if name!="barge":
         expected.add("Winter")
+    if name=="izba" and "--house-study" in args[1:]:
+        expected.add("Close house study")
     assert set(scene.collection.children.keys())==expected
     for collection in scene.collection.children:
         if collection.name=="Studio":

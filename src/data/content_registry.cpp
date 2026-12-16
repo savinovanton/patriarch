@@ -229,7 +229,8 @@ ContentRegistry ContentRegistry::build(std::vector<std::string> root_names,
 
 std::uint64_t ContentRegistry::compute_hash(std::span<const ContentTable* const> excluded) const {
     const auto skipped = [&](const ContentTable& t) {
-        return t.empty() || std::ranges::find(excluded, &t) != excluded.end();
+        return t.empty() || t.kind() == "portfolio" || t.kind() == "portfolio_balance" ||
+               std::ranges::find(excluded, &t) != excluded.end();
     };
     core::HashStream h;
     h.u32(kHashMagic);

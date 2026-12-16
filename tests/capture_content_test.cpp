@@ -51,6 +51,8 @@ capture_preset "full" {
     date = 1703.02.05
     lighting = golden
     time = 16.5
+    haze = 1.15
+    capture_dof = 0.35
     mode = owners
     select = 7
     labels = no
@@ -80,6 +82,10 @@ capture_preset "summer" {
     CHECK(full->lighting == CaptureLighting::Golden);
     REQUIRE(full->time_hour.has_value());
     CHECK(*full->time_hour == doctest::Approx(16.5f));
+    REQUIRE(full->haze.has_value());
+    CHECK(*full->haze == doctest::Approx(1.15f));
+    REQUIRE(full->capture_dof.has_value());
+    CHECK(*full->capture_dof == doctest::Approx(0.35f));
     CHECK(full->mode == CaptureMode::Owners);
     CHECK(full->select == 7);
     CHECK(full->labels == std::optional<bool>(false));
@@ -93,6 +99,8 @@ capture_preset "summer" {
     CHECK(plain->season == CaptureSeason::Auto);
     CHECK(plain->lighting == CaptureLighting::Auto);
     CHECK_FALSE(plain->time_hour.has_value());
+    CHECK_FALSE(plain->haze.has_value());
+    CHECK_FALSE(plain->capture_dof.has_value());
     CHECK(plain->mode == CaptureMode::Terrain);
     CHECK(plain->select == 0);
     CHECK_FALSE(plain->labels.has_value());
@@ -140,6 +148,8 @@ capture_flythrough "ab" {
     fails_with("capture_preset \"a\" { mode = fog }\n", "unknown value");
     fails_with("capture_preset \"a\" { date = 1703.02.30 }\n", "Julian calendar");
     fails_with("capture_preset \"a\" { time = 25 }\n", "out of range");
+    fails_with("capture_preset \"a\" { haze = -0.1 }\n", "out of range");
+    fails_with("capture_preset \"a\" { capture_dof = 1.1 }\n", "out of range");
 }
 
 TEST_CASE("Capture presets: a timed flight reads times, date blending and ground smoothing") {
@@ -181,6 +191,10 @@ TEST_CASE("Capture presets: the shipped file has the shots of the store pages an
         INFO(name);
         CHECK(set.find_preset(name) != nullptr);
     }
+    const auto* panorama = set.find_preset("far_panorama");
+    REQUIRE(panorama != nullptr);
+    REQUIRE(panorama->capture_dof.has_value());
+    CHECK(*panorama->capture_dof == 0.0f);
     CHECK(set.presets.size() >= 9);
     CHECK(std::ranges::is_sorted(set.presets, {}, &content::CapturePreset::id));
     for (const content::CapturePreset& preset : set.presets) {
@@ -192,6 +206,31 @@ TEST_CASE("Capture presets: the shipped file has the shots of the store pages an
         CHECK(preset.pose.focus_y <= 1.0f);
         CHECK(preset.pose.distance > 0.0f);
     }
+    struct FlightLook {
+        const char* name;
+        float haze;
+        float dof;
+    };
+    constexpr FlightLook looks[] = {
+        {"city_flyover", 0.8f, 0.5f},
+        {"river_pan", 1.15f, 0.35f},
+        {"seasons_cycle", 0.85f, 0.0f},
+    };
+    for (const FlightLook& look : looks) {
+        INFO(look.name);
+        const content::CaptureFlythrough* flight = set.find_flythrough(look.name);
+        REQUIRE(flight != nullptr);
+        for (const std::string& pose : flight->poses) {
+            INFO(pose);
+            const content::CapturePreset* preset = set.find_preset(pose);
+            REQUIRE(preset != nullptr);
+            REQUIRE(preset->haze.has_value());
+            CHECK(*preset->haze == doctest::Approx(look.haze));
+            REQUIRE(preset->capture_dof.has_value());
+            CHECK(*preset->capture_dof == doctest::Approx(look.dof));
+        }
+    }
+
     REQUIRE_FALSE(set.flythroughs.empty());
     for (const content::CaptureFlythrough& flight : set.flythroughs) {
         INFO(flight.id);

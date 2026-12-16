@@ -20,6 +20,9 @@
 
 namespace pat::content {
 
+struct ScenarioDefinition;
+struct ScenarioPeopleSetup;
+
 /// What a session is made of besides the World: the loaded content set. Content, not state: nothing here
 /// is saved or hashed except content_hash, which a save carries and a load compares.
 struct SessionContent {
@@ -30,6 +33,9 @@ struct SessionContent {
     sim::DemographyRules demography = sim::kDefaultDemography;
     std::shared_ptr<const sim::TraitCatalog> traits;
     std::shared_ptr<const sim::economy::EconomyRules> economy_rules;
+    sim::game::GameRules game_rules = {};
+    std::vector<sim::DynastyId> scored = {};
+    sim::SuccessionRules succession = sim::SuccessionRules::defaults();
     std::uint64_t replay_id = 0;     ///< the scenario id of replays
     std::uint64_t content_hash = 0;  ///< simulation compatibility hash of the set; 0 = none (demo)
 
@@ -41,6 +47,11 @@ struct SessionContent {
     [[nodiscard]] static SessionContent dynasty_v1();
     /// The content of a loaded M1 scenario (copies the shared pointers and the rules, not the World).
     [[nodiscard]] static SessionContent from_scenario(const M1Scenario& scenario);
+
+    /// Resolve manifest references against the same house IDs used to build the world.
+    /// A player outside the list is included by game.score at the time of the snapshot.
+    [[nodiscard]] bool bind_score_roster(const ScenarioDefinition& definition,
+                                         const ScenarioPeopleSetup& setup);
 
     /// Why a loaded world does not belong to this content set, empty if it does (the economy is on, its
     /// `rules_hash` equals content_hash, every living character's traits are valid). Always empty for

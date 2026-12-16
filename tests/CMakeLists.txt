@@ -3,6 +3,7 @@ find_package(zstd CONFIG REQUIRED)
 
 add_executable(patriarch_tests
     main.cpp
+    ai_framework_test.cpp
     ai_content_test.cpp
     army_content_test.cpp
     diplomacy_content_test.cpp
@@ -70,10 +71,15 @@ add_executable(patriarch_tests
     crisis_state_test.cpp
     crisis_save_test.cpp
     game_save_test.cpp
+    game_score_test.cpp
+    game_score_content_test.cpp
+    game_score_system_test.cpp
     game_state_test.cpp
     army_state_test.cpp
+    army_commands_test.cpp
     ai_state_test.cpp
     diplomacy_state_test.cpp
+    diplomacy_opinion_test.cpp
     ai_save_test.cpp
     diplomacy_save_test.cpp
     army_save_test.cpp
@@ -195,10 +201,14 @@ endif()
 
 if(PATRIARCH_BUILD_ENGINE)
     target_sources(patriarch_tests PRIVATE
+        army_window_test.cpp
         camera_terrain_test.cpp
         capture_path_test.cpp
+        bird_flocks_test.cpp
         river_mesh_test.cpp
         forest_test.cpp
+        ground_material_test.cpp
+        settlement_ground_test.cpp
         settlements_test.cpp
         smoke_mist_test.cpp
         map_quality_test.cpp
@@ -208,6 +218,7 @@ if(PATRIARCH_BUILD_ENGINE)
         department_window_test.cpp
         frame_clock_test.cpp
         game_bridge_test.cpp
+        family_tree_bridge_test.cpp
         diplomacy_window_test.cpp
         economy_palette_test.cpp
         economy_snapshot_test.cpp
@@ -221,12 +232,14 @@ if(PATRIARCH_BUILD_ENGINE)
         map_overview_test.cpp
         province_view_test.cpp
         province_window_test.cpp
+        menu_save_test.cpp
+        menu_save_view_test.cpp
+        pause_menu_test.cpp
         menu_test.cpp
         settings_file_test.cpp
         renderer_test.cpp
         autosave_test.cpp
         save_catalog_test.cpp
-        save_loader_test.cpp
         save_loader_test.cpp
         save_service_test.cpp
         season_test.cpp

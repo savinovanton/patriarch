@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/core/hash_stream.hpp"
+#include "pat/sim/ai/commands.hpp"
 
 #include <algorithm>
 #include <array>
@@ -54,6 +55,35 @@ void write_init(core::ByteWriter& out, const CharacterInit& i) {
 struct Writer {
     core::ByteWriter& out;
 
+    void operator()(const ai::FrameworkCommand auto& c) const { ai::write_command(out, c); }
+    void operator()(const cmd::RaiseArmy& c) const {
+        out.u8(static_cast<std::uint8_t>(c.owner_kind));
+        out.u32(c.dynasty.value());
+        out.u32(c.province.value());
+        out.u8(static_cast<std::uint8_t>(c.tag));
+        for (auto count : c.comp)
+            out.u32(count);
+        out.u32(c.commander.value());
+        out.u8(c.flags);
+    }
+    void operator()(const cmd::DisbandArmy& c) const {
+        out.u32(c.army);
+        out.u8(static_cast<std::uint8_t>(c.reason));
+    }
+    void operator()(const cmd::MergeArmies& c) const {
+        out.u32(c.into);
+        out.u32(c.from);
+    }
+    void operator()(const cmd::SplitArmy& c) const {
+        out.u32(c.army);
+        for (auto count : c.comp)
+            out.u32(count);
+        out.u32(c.commander.value());
+    }
+    void operator()(const cmd::AssignCommander& c) const {
+        out.u32(c.army);
+        out.u32(c.character.value());
+    }
     void operator()(const cmd::SetProvinceOwner& c) const {
         out.u32(c.province.value());
         out.u32(c.new_owner.value());
@@ -368,6 +398,44 @@ struct Writer {
         out.u16(c.reason);
         out.u8(static_cast<std::uint8_t>(c.crossed));
     }
+    void operator()(const cmd::SetRealmState& c) const {
+        out.u8(c.kind);
+        out.i32(c.stability_x100);
+        out.i32(c.delta_x100);
+        for (const auto value : c.contrib_x100) {
+            out.i32(value);
+        }
+        for (const auto value : c.target_x100) {
+            out.i32(value);
+        }
+        for (const auto value : c.reason) {
+            out.u16(value);
+        }
+        out.u8(c.band);
+        out.u8(static_cast<std::uint8_t>(c.crossed));
+        out.i32(c.authority_x100);
+        out.i32(c.war_fatigue_x100);
+        out.i32(c.church_conflict_x100);
+        out.i32(c.external_pressure_x100);
+        out.i32(c.purge_heat_x100);
+        out.i32(c.last_calc.days());
+        out.u32(c.quota_cursor);
+        out.u32(c.incident_cursor);
+    }
+    void operator()(const cmd::SetRealmInput& c) const {
+        out.u8(c.slot);
+        out.u8(c.mode);
+        out.i32(c.value);
+    }
+    void operator()(const cmd::AdjustRelation& c) const {
+        out.u32(c.a.value());
+        out.u32(c.b.value());
+        out.u16(c.reason);
+        out.u16(static_cast<std::uint16_t>(c.value));
+        out.u8(c.months);
+        out.u16(static_cast<std::uint16_t>(c.trust_delta));
+        out.u8(static_cast<std::uint8_t>(c.favor_delta));
+    }
     void operator()(const cmd::SetServantMarket& c) const {
         out.i32(c.month);
         out.u64(c.seed);
@@ -495,6 +563,46 @@ bool read_command(core::ByteReader& in, Command& out) {
     }
     out.actor = DynastyId(in.u32());
     switch (static_cast<CommandType>(tag)) {
+        case CommandType::RaiseArmy: {
+            cmd::RaiseArmy c;
+            c.owner_kind = static_cast<army::OwnerKind>(in.u8());
+            c.dynasty = DynastyId(in.u32());
+            c.province = ProvinceId(in.u32());
+            c.tag = static_cast<army::ArmyTag>(in.u8());
+            for (auto& count : c.comp)
+                count = in.u32();
+            c.commander = CharacterId(in.u32());
+            c.flags = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::DisbandArmy: {
+            const auto id = in.u32();
+            const auto reason = in.u8();
+            out.payload = cmd::DisbandArmy{id, static_cast<cmd::ArmyDisbandReason>(reason)};
+            break;
+        }
+        case CommandType::MergeArmies: {
+            const auto into = in.u32();
+            const auto from = in.u32();
+            out.payload = cmd::MergeArmies{into, from};
+            break;
+        }
+        case CommandType::SplitArmy: {
+            cmd::SplitArmy c;
+            c.army = in.u32();
+            for (auto& count : c.comp)
+                count = in.u32();
+            c.commander = CharacterId(in.u32());
+            out.payload = c;
+            break;
+        }
+        case CommandType::AssignCommander: {
+            const auto id = in.u32();
+            const auto character = CharacterId(in.u32());
+            out.payload = cmd::AssignCommander{id, character};
+            break;
+        }
         case CommandType::SetProvinceOwner: {
             cmd::SetProvinceOwner c;
             c.province = ProvinceId(in.u32());
@@ -1001,6 +1109,54 @@ bool read_command(core::ByteReader& in, Command& out) {
                                            static_cast<std::int8_t>(in.u8()),
                                            in.u16(),
                                            static_cast<std::int8_t>(in.u8())};
+            break;
+        case CommandType::ConfigureAgent:
+        case CommandType::AgentDeliberated:
+        case CommandType::AgentCommandRejected:
+        case CommandType::SetAgentTier:
+        case CommandType::SetAiOptions:
+            return ai::read_command(in, static_cast<CommandType>(tag), out.payload);
+        case CommandType::SetRealmState: {
+            cmd::SetRealmState c;
+            c.kind = in.u8();
+            if (c.kind != 2) {
+                return false;
+            }
+            c.stability_x100 = in.i32();
+            c.delta_x100 = in.i32();
+            for (auto& value : c.contrib_x100) {
+                value = in.i32();
+            }
+            for (auto& value : c.target_x100) {
+                value = in.i32();
+            }
+            for (auto& value : c.reason) {
+                value = in.u16();
+            }
+            c.band = in.u8();
+            c.crossed = static_cast<std::int8_t>(in.u8());
+            c.authority_x100 = in.i32();
+            c.war_fatigue_x100 = in.i32();
+            c.church_conflict_x100 = in.i32();
+            c.external_pressure_x100 = in.i32();
+            c.purge_heat_x100 = in.i32();
+            c.last_calc = Date::from_days(in.i32());
+            c.quota_cursor = in.u32();
+            c.incident_cursor = in.u32();
+            out.payload = c;
+            break;
+        }
+        case CommandType::SetRealmInput:
+            out.payload = cmd::SetRealmInput{in.u8(), in.u8(), in.i32()};
+            break;
+        case CommandType::AdjustRelation:
+            out.payload = cmd::AdjustRelation{DynastyId(in.u32()),
+                                              DynastyId(in.u32()),
+                                              in.u16(),
+                                              static_cast<std::int16_t>(in.u16()),
+                                              in.u8(),
+                                              static_cast<std::int16_t>(in.u16()),
+                                              static_cast<std::int8_t>(in.u8())};
             break;
         case CommandType::SetServantMarket:
             out.payload = cmd::SetServantMarket{in.i32(), in.u64()};

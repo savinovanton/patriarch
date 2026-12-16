@@ -15,6 +15,7 @@
 namespace pat::sim::ai {
 
 /// Empty when every rule-dependent AI invariant holds; otherwise human-readable violations.
-[[nodiscard]] std::vector<std::string> check_ai_invariants(const World& world, const AiRules& rules);
+[[nodiscard]] std::vector<std::string>
+check_ai_invariants(const World& world, const AiRules& rules, const State* state = nullptr);
 
 }  // namespace pat::sim::ai
