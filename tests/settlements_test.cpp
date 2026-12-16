@@ -139,6 +139,22 @@ TEST_CASE("layout_settlements: the rank decides what stands there, the same ever
     CHECK(count_kind(sloboda, BuildingKind::Palisade) == 0);
     CHECK(count_kind(sloboda, BuildingKind::TentChurch) + count_kind(sloboda, BuildingKind::WoodChapel) >= 1);
     CHECK(count_kind(village, BuildingKind::Cathedral) == 0);
+    // A long roof must not be placed through a neighbouring house on a bending street.
+    const auto home = [](const BuildingSite& s) {
+        return s.kind == static_cast<float>(BuildingKind::Izba) ||
+               s.kind == static_cast<float>(BuildingKind::RaisedIzba);
+    };
+    for (const auto& left : village.sites) {
+        if (!home(left)) {
+            continue;
+        }
+        for (const auto& right : village.sites) {
+            if (&left != &right && home(right)) {
+                CHECK(std::hypot(left.x - right.x, left.y - right.y) >=
+                      0.59f * (left.size * left.length + right.size * right.length));
+            }
+        }
+    }
     // Bigger settlements have more izbas.
     const auto houses = [](const SettlementLayout& layout) {
         return count_kind(layout, BuildingKind::Izba) + count_kind(layout, BuildingKind::RaisedIzba);
@@ -278,6 +294,58 @@ TEST_CASE("clear_forest: no trees inside the clearings, farmland stays") {
     CHECK(at(60.0f, 40.0f) == 0xFF808080U);
 }
 
+TEST_CASE("settlement atlas: close models replace the compact mesh only at their screen threshold") {
+    const auto compact = build_settlement_meshes();
+    const auto atlas = build_settlement_meshes(true);
+    REQUIRE(compact.meshes.size() == kSettlementMeshCount);
+    REQUIRE(atlas.meshes.size() == kSettlementDrawCount);
+    REQUIRE(atlas.vertices.size() > compact.vertices.size());
+    CHECK(std::memcmp(atlas.vertices.data(),
+                      compact.vertices.data(),
+                      compact.vertices.size() * sizeof(ModelVertex)) == 0);
+    REQUIRE(atlas.indices.size() > compact.indices.size());
+    CHECK(std::equal(compact.indices.begin(), compact.indices.end(), atlas.indices.begin()));
+
+    std::array<bool, kSettlementDrawCount> used{};
+    for (std::size_t k = 0; k < kBuildingKindCount; ++k) {
+        CAPTURE(k);
+        BuildingSite site;
+        site.kind = static_cast<float>(k);
+        const auto level = building_detail(static_cast<BuildingKind>(k));
+        const auto full = k * kBuildingLodCount;
+        if (level.mesh == 0) {
+            CHECK(site_look(site, 1.0f, 1000.0f, true).mesh == full);
+            continue;
+        }
+        REQUIRE(level.mesh >= kSettlementMeshCount);
+        REQUIRE(level.mesh < atlas.meshes.size());
+        CHECK_FALSE(used[level.mesh]);
+        used[level.mesh] = true;
+        REQUIRE(level.min_pixels > kBuildingLodPixels);
+        const float h = kBuildingHeights[k];
+        CHECK(site_look(site, h, level.min_pixels + 0.1f).mesh == full);
+        CHECK(site_look(site, h, level.min_pixels - 0.1f, true).mesh == full);
+        CHECK(site_look(site, h, level.min_pixels + 0.1f, true).mesh == level.mesh);
+        site.size = 0.5f;
+        CHECK(site_look(site, h, level.min_pixels + 0.1f, true).mesh != level.mesh);
+
+        const ModelMeshRange& range = atlas.meshes[level.mesh];
+        REQUIRE(range.index_count > atlas.meshes[full].index_count);
+        REQUIRE(range.first_index + range.index_count <= atlas.indices.size());
+        const auto end = level.mesh + 1 == atlas.meshes.size()
+                             ? atlas.vertices.size()
+                             : static_cast<std::size_t>(atlas.meshes[level.mesh + 1].base_vertex);
+        float top = 0.0f;
+        for (std::uint32_t i = range.first_index; i < range.first_index + range.index_count; ++i) {
+            const auto vi = static_cast<std::size_t>(range.base_vertex) + atlas.indices[i];
+            REQUIRE(vi < end);
+            top = std::max(top, atlas.vertices[vi].z);
+        }
+        CHECK(top == doctest::Approx(h));
+    }
+    CHECK(std::count(used.begin(), used.end(), true) == 9);
+}
+
 TEST_CASE("site_look: models near, simple models further, then the marker, which thins out on the overview") {
     constexpr float kPpu = 1000.0f;  // pixels of a texel at distance 1
     BuildingSite izba;
@@ -285,7 +353,8 @@ TEST_CASE("site_look: models near, simple models further, then the marker, which
     const SiteLook near = site_look(izba, 20.0f, kPpu);  // 50 px high
     CHECK(near.scale == 1.0f);
     CHECK(near.mesh == 0);
-    const SiteLook mid = site_look(izba, 100.0f, kPpu);  // 10 px: the simple model
+    CHECK(site_look(izba, 55.0f, kPpu, true).mesh == 0);  // compact model between the two transitions
+    const SiteLook mid = site_look(izba, 100.0f, kPpu);   // 10 px: the simple model
     CHECK(mid.scale == 1.0f);
     CHECK(mid.mesh == 1);
     CHECK(site_look(izba, 1000.0f, kPpu).scale == 0.0f);  // 1 px: gone

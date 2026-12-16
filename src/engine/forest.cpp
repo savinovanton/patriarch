@@ -18,45 +18,58 @@ std::size_t mesh_index(TreeKind kind, std::size_t lod) {
 
 TreeMeshes build_tree_meshes() {
     TreeMeshes out;
-    {  // Spruce: a short trunk and three narrowing tiers, each turned a little against the one below.
+    {  // Spruce: separated branch skirts, rotated between tiers, and a narrow leader.
         ModelMeshBuilder b(out.vertices, out.indices);
         b.trunk(0.045f, 0.25f);
-        b.cone(6, 0.14f, 0.34f, 0.56f, 0.0f, 0.55f);
-        b.cone(6, 0.40f, 0.26f, 0.80f, 0.52f, 0.65f);
-        b.cone(6, 0.63f, 0.16f, 1.00f, 1.05f, 0.75f);
+        b.cone(6, 0.14f, 0.34f, 0.43f, 0.0f, 0.48f);
+        b.cone(6, 0.37f, 0.27f, 0.66f, 0.52f, 0.56f);
+        b.cone(6, 0.60f, 0.19f, 0.84f, 1.05f, 0.64f);
+        b.cone(6, 0.79f, 0.10f, 1.00f, 0.26f, 0.72f);
         out.meshes[mesh_index(TreeKind::Spruce, 0)] = b.finish();
     }
-    {
+    {  // Keep the tiered silhouette even when individual branches are subpixel.
         ModelMeshBuilder b(out.vertices, out.indices);
-        b.cone(5, 0.10f, 0.32f, 1.00f, 0.0f, 0.6f);
+        b.cone(4, 0.14f, 0.34f, 0.49f, 0.0f, 0.48f);
+        b.cone(4, 0.42f, 0.24f, 0.76f, 0.7f, 0.60f);
+        b.cone(4, 0.69f, 0.14f, 1.00f, 0.2f, 0.72f);
         out.meshes[mesh_index(TreeKind::Spruce, 1)] = b.finish();
     }
-    {  // Pine: a tall bare trunk and a round crown of two clumps.
+    {  // Pine: a bare trunk under uneven, spreading crown lobes, rather than stacked balls.
         ModelMeshBuilder b(out.vertices, out.indices);
         b.trunk(0.04f, 0.62f);
-        const std::pair<float, float> low[] = {{0.56f, 0.25f}, {0.70f, 0.23f}};
-        b.blob(6, 0.46f, low, 0.82f, 0.0f);
-        const std::pair<float, float> high[] = {{0.82f, 0.18f}};
-        b.blob(6, 0.70f, high, 1.00f, 0.5f);
+        const std::pair<float, float> left[] = {{0.68f, 0.17f}};
+        b.blob(6, 0.51f, left, 0.85f, 0.0f, 1.0f, {-0.08f, 0.01f, 0.0f});
+        const std::pair<float, float> right[] = {{0.77f, 0.16f}};
+        b.blob(6, 0.60f, right, 0.94f, 0.5f, 1.0f, {0.09f, -0.02f, 0.0f});
+        const std::pair<float, float> leader[] = {{0.88f, 0.12f}};
+        b.blob(6, 0.73f, leader, 1.00f, 0.2f, 1.0f, {-0.025f, 0.045f, 0.0f});
         out.meshes[mesh_index(TreeKind::Pine, 0)] = b.finish();
     }
     {
         ModelMeshBuilder b(out.vertices, out.indices);
-        const std::pair<float, float> crown[] = {{0.74f, 0.26f}};
-        b.blob(5, 0.45f, crown, 1.00f, 0.0f);
+        const std::pair<float, float> left[] = {{0.68f, 0.18f}};
+        b.blob(4, 0.51f, left, 0.88f, 0.0f, 1.0f, {-0.07f, 0.01f, 0.0f});
+        const std::pair<float, float> right[] = {{0.83f, 0.17f}};
+        b.blob(4, 0.63f, right, 1.00f, 0.5f, 1.0f, {0.07f, 0.0f, 0.0f});
         out.meshes[mesh_index(TreeKind::Pine, 1)] = b.finish();
     }
-    {  // Birch: a thin white trunk and a loose oval crown.
+    {  // Birch: an upright leader and loose side foliage at unequal heights.
         ModelMeshBuilder b(out.vertices, out.indices);
         b.trunk(0.032f, 0.55f);
-        const std::pair<float, float> crown[] = {{0.50f, 0.25f}, {0.76f, 0.23f}};
-        b.blob(6, 0.30f, crown, 1.00f, 0.3f);
+        const std::pair<float, float> left[] = {{0.51f, 0.15f}};
+        b.blob(5, 0.30f, left, 0.76f, 0.3f, 1.0f, {-0.09f, 0.0f, 0.0f});
+        const std::pair<float, float> right[] = {{0.66f, 0.15f}};
+        b.blob(5, 0.42f, right, 0.90f, 0.8f, 1.0f, {0.09f, 0.025f, 0.0f});
+        const std::pair<float, float> leader[] = {{0.82f, 0.14f}};
+        b.blob(5, 0.59f, leader, 1.00f, 0.1f, 1.0f, {-0.025f, -0.025f, 0.0f});
         out.meshes[mesh_index(TreeKind::Birch, 0)] = b.finish();
     }
     {
         ModelMeshBuilder b(out.vertices, out.indices);
-        const std::pair<float, float> crown[] = {{0.62f, 0.26f}};
-        b.blob(5, 0.30f, crown, 1.00f, 0.0f);
+        const std::pair<float, float> low[] = {{0.53f, 0.18f}};
+        b.blob(4, 0.30f, low, 0.80f, 0.3f, 1.0f, {-0.06f, 0.0f, 0.0f});
+        const std::pair<float, float> high[] = {{0.79f, 0.17f}};
+        b.blob(4, 0.53f, high, 1.00f, 0.8f, 1.0f, {0.06f, 0.015f, 0.0f});
         out.meshes[mesh_index(TreeKind::Birch, 1)] = b.finish();
     }
     return out;

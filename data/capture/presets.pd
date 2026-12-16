@@ -43,6 +43,7 @@ capture_preset "golden_volga" {
 
 capture_preset "far_panorama" {
     title = "Дальняя панорама"
+    capture_dof = 0
     focus_x = 0.271021
     focus_y = 0.428890
     distance = 0.2

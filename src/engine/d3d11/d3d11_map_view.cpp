@@ -92,10 +92,10 @@ static_assert(sizeof(ForestCB) % 16 == 0, "constant buffers are 16-byte aligned"
 struct SettlementCB {
     float frustum[6][4];
     float info[4];                         // x = site count, y = pixels per texel at distance 1, z = strength
-    float lod[4];                          // x = fade pixels, y = simple-model pixels
-    float heights[kBuildingKindCount][4];  // x = model height of the kind
+    float lod[4];                          // xy = model fade/LOD pixels, zw = shadow fade/full pixels
+    float heights[kBuildingKindCount][4];  // x = height, y/z = close mesh and its minimum pixel height
     float marker[mapdata::kSettlementRankCount][4];  // x = marker pixels, y = least texel pixels
-    float regions[kSettlementMeshCount][4];          // x = first instance, y = capacity
+    float regions[kSettlementDrawCount][4];          // x = first instance, y = capacity
 };
 static_assert(sizeof(SettlementCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -650,6 +650,8 @@ private:
         ComPtr<ID3D11VertexShader> building_vs;
         ComPtr<ID3D11PixelShader> building_ps;
         ComPtr<ID3D11InputLayout> building_layout;
+        ComPtr<ID3D11VertexShader> building_shadow_vs;
+        ComPtr<ID3D11PixelShader> building_shadow_ps;
         ComPtr<ID3D11ComputeShader> smoke_cs;
         ComPtr<ID3D11ComputeShader> mist_cs;
         ComPtr<ID3D11VertexShader> puff_vs;
@@ -1048,11 +1050,21 @@ private:
         if (layout.sites.empty()) {
             return core::Result<void>::ok();
         }
-        const SettlementMeshes meshes =
-            desc_.city_silhouette ? build_city_silhouette(*desc_.city_silhouette) : build_settlement_meshes();
+        for (const BuildingSite& site : layout.sites) {
+            const auto kind = static_cast<std::size_t>(site.kind);
+            if (kind < kBuildingKindCount && kind != static_cast<std::size_t>(BuildingKind::Outskirts)) {
+                max_shadow_height_ = std::max(max_shadow_height_, kBuildingHeights[kind] * site.size);
+            }
+        }
+        const SettlementMeshes meshes = desc_.city_silhouette ? build_city_silhouette(*desc_.city_silhouette)
+                                                              : build_settlement_meshes(true);
         for (std::size_t k = 0; k < kBuildingKindCount; ++k) {
             for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
                 building_capacity_[k * kBuildingLodCount + lod] = layout.per_kind[k];
+            }
+            const auto detail = building_detail(static_cast<BuildingKind>(k));
+            if (detail.mesh != 0 && detail.mesh < meshes.meshes.size()) {
+                building_capacity_[detail.mesh] = layout.per_kind[k];
             }
         }
         building_capacity_[kMarkerMesh] = layout.per_kind[kBuildingKindCount];
@@ -1060,7 +1072,7 @@ private:
         models.vertices = meshes.vertices;
         models.indices = meshes.indices;
         models.meshes = meshes.meshes;
-        models.capacities = building_capacity_;
+        models.capacities = std::span(building_capacity_).first(meshes.meshes.size());
         models.instance_bytes = sizeof(BuildingSite);  // an instance has the same 32 bytes
         models.error_base = 90;
         models.name = "buildings";
@@ -1111,15 +1123,22 @@ private:
         sc.info[3] = std::clamp(frame.style.outskirts, 0.0f, 1.0f);
         sc.lod[0] = kBuildingFadePixels;
         sc.lod[1] = kBuildingLodPixels;
+        sc.lod[2] = 8.0f;
+        sc.lod[3] = 18.0f;
         for (std::size_t k = 0; k < kBuildingKindCount; ++k) {
             sc.heights[k][0] = kBuildingHeights[k];
+            if (!desc_.city_silhouette) {
+                const auto detail = building_detail(static_cast<BuildingKind>(k));
+                sc.heights[k][1] = static_cast<float>(detail.mesh);
+                sc.heights[k][2] = detail.min_pixels;
+            }
         }
         for (std::size_t r = 0; r < mapdata::kSettlementRankCount; ++r) {
             sc.marker[r][0] = kMarkerPixels[r];
             sc.marker[r][1] = kMarkerMinTexelPixels[r];
         }
         const std::span<const std::uint32_t> offsets = buildings_.offsets();
-        for (std::size_t m = 0; m < kSettlementMeshCount && m < offsets.size(); ++m) {
+        for (std::size_t m = 0; m < offsets.size(); ++m) {
             sc.regions[m][0] = static_cast<float>(offsets[m]);
             sc.regions[m][1] = static_cast<float>(building_capacity_[m]);
         }
@@ -1137,6 +1156,26 @@ private:
               static_cast<UINT>((site_count_ + 63U) / 64U),
               1,
               1);
+        // A conservative vertical distance rejects the whole pass on the overview. The vertex shader
+        // rejects individual sites before terrain sampling; only nearby buildings shade pixels.
+        const float minimum_distance = std::max(frame.eye.z - geometry_.relief, 0.0f);
+        if (max_shadow_height_ * sc.info[1] > minimum_distance * sc.lod[2]) {
+            ID3D11Buffer* shadow_cb = settlement_cb_.Get();
+            ctx->VSSetConstantBuffers(4, 1, &shadow_cb);
+            ID3D11ShaderResourceView* sites = site_srv_.Get();
+            ctx->VSSetShaderResources(kSiteSrvSlot, 1, &sites);
+            ctx->IASetInputLayout(nullptr);
+            ctx->VSSetShader(shaders_.building_shadow_vs.Get(), nullptr, 0);
+            ctx->PSSetShader(shaders_.building_shadow_ps.Get(), nullptr, 0);
+            const float blend_factor[4] = {0, 0, 0, 0};
+            ctx->OMSetBlendState(blend_alpha_.Get(), blend_factor, 0xFFFFFFFFu);
+            ctx->OMSetDepthStencilState(depth_test_only_.Get(), 0);
+            ctx->DrawInstanced(6, static_cast<UINT>(site_count_), 0, 0);
+            ctx->OMSetBlendState(nullptr, blend_factor, 0xFFFFFFFFu);
+            ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
+            ID3D11ShaderResourceView* none = nullptr;
+            ctx->VSSetShaderResources(kSiteSrvSlot, 1, &none);
+        }
         buildings_.draw(ctx,
                         shaders_.building_layout.Get(),
                         shaders_.building_vs.Get(),
@@ -1544,7 +1583,8 @@ private:
         if (canopy_srv_) {
             sd.Filter = D3D11_FILTER_ANISOTROPIC;
             sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
-            sd.MaxAnisotropy = 4;
+            // Oblique views compress crowns along the view ray long before they do across it.
+            sd.MaxAnisotropy = 8;
             hr = shared_.device->CreateSamplerState(&sd, &canopy_sampler_);
             if (FAILED(hr)) {
                 return core::Result<void>::err(make_error(49, "canopy sampler creation failed", hr));
@@ -1732,6 +1772,30 @@ private:
                                              next.building_layout);
                 !r) {
                 return r;
+            }
+            auto shadow_vs = compile_hlsl(source.value(), kTerrainShaderFile, "vs_building_shadow", "vs_5_0");
+            if (!shadow_vs) {
+                return core::Result<void>::err(shadow_vs.error());
+            }
+            auto shadow_ps = compile_hlsl(source.value(), kTerrainShaderFile, "ps_building_shadow", "ps_5_0");
+            if (!shadow_ps) {
+                return core::Result<void>::err(shadow_ps.error());
+            }
+            hr = shared_.device->CreateVertexShader(shadow_vs.value()->GetBufferPointer(),
+                                                    shadow_vs.value()->GetBufferSize(),
+                                                    nullptr,
+                                                    &next.building_shadow_vs);
+            if (FAILED(hr)) {
+                return core::Result<void>::err(
+                    make_error(99, "building shadow vertex shader creation failed", hr));
+            }
+            hr = shared_.device->CreatePixelShader(shadow_ps.value()->GetBufferPointer(),
+                                                   shadow_ps.value()->GetBufferSize(),
+                                                   nullptr,
+                                                   &next.building_shadow_ps);
+            if (FAILED(hr)) {
+                return core::Result<void>::err(
+                    make_error(99, "building shadow pixel shader creation failed", hr));
             }
         }
         if (puffs_.ready()) {  // smoke and mist (E5-A12)
@@ -1961,10 +2025,11 @@ private:
     std::size_t last_forest_tiles_ = 0;
     // Settlements (E5-A11); all null without settlements.
     InstancedModels buildings_;
-    std::array<std::uint32_t, kSettlementMeshCount> building_capacity_{};
+    std::array<std::uint32_t, kSettlementDrawCount> building_capacity_{};
     ComPtr<ID3D11ShaderResourceView> site_srv_;
     ComPtr<ID3D11Buffer> settlement_cb_;
     std::size_t site_count_ = 0;
+    float max_shadow_height_ = 0.0f;
     bool last_settlement_draw_ = false;
     // Smoke and mist (E5-A12): one pool of puffs, the mist sites; null without sites.
     InstancedModels puffs_;

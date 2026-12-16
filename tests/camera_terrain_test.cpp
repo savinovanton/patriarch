@@ -106,6 +106,23 @@ TEST_CASE("camera: eye distance, zoom limits and automatic tilt") {
     CHECK(cam.pitch() >= lim.min_pitch - 1e-4f);
 }
 
+TEST_CASE("camera: inspecting a settlement preserves the approach and holds the near pitch") {
+    CameraLimits limits;
+    limits.min_distance = 60.0f;
+    OrbitCamera standard(limits);
+    limits.near_style_distance = limits.min_distance;
+    limits.min_distance = 18.0f;
+    OrbitCamera close_view(limits);
+    for (const float distance : {850.0f, 60.0f, 28.0f, 5.0f}) {
+        standard.set_distance(distance);
+        close_view.set_distance(distance);
+        CHECK(close_view.pitch() == doctest::Approx(standard.pitch()));
+        CHECK(close_view.zoom_fraction() == doctest::Approx(standard.zoom_fraction()));
+    }
+    CHECK(close_view.distance() == 18.0f);
+    CHECK(close_view.near_plane() > 0.0f);
+}
+
 TEST_CASE("camera: zooming towards a point slides the focus to it") {
     CameraLimits lim;
     lim.map_width = 1000;

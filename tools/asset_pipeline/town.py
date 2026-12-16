@@ -111,7 +111,9 @@ def gable_row(lod):
     return f
 
 
-def church(f):
+def church(f, domes=5):
+    if domes not in (1, 3, 5):
+        raise ValueError("A church must have one, three or five domes")
     part(f, "Sanctuary")
     f.box(0, 0, 0, 11.59, 11.59, .66, "Stone")
     f.box(0, 0, .64, 11, 11, 10.04, "Lime")
@@ -155,8 +157,10 @@ def church(f):
     f.solid([(-5.46,-5.46,10.83),(5.46,-5.46,10.83),(5.46,5.46,10.83),(-5.46,5.46,10.83)],
             [(-1.77,-1.77,12.41),(1.77,-1.77,12.41),(1.77,1.77,12.41),(-1.77,1.77,12.41)],
             "Verdigris")
-    for x,y,r,h in [(0,0,2.19,5.49)]+[(s*3.54,t*3.54,1.29,3.54)
-                                      for s in (-1,1) for t in (-1,1)]:
+    crowns = [(0, 0, 2.19, 5.49)]
+    crowns += [(s*3.54,t*3.54,1.29,3.54) for s in (-1,1) for t in (-1,1)
+               if domes == 5 or (domes == 3 and s == t)]
+    for x,y,r,h in crowns:
         n = 24 if f.fine else 8
         a = r*.72
         lathe(f,x,y,[(10.80,a),(10.96+h,a)],"Lime",n)
@@ -362,10 +366,15 @@ def monastery(f):
     cross_finial(f,0,-18,8.69,1.64)
 
 
-def build(name, lod=-1, winter=False):
+def build(name, lod=-1, winter=False, *, domes=5):
     f = Frame(lod)
-    {"court": court, "office": office, "church": church,
-     "belfry": belfry, "monastery": monastery}[name](f)
+    if name == "church":
+        church(f, domes)
+    else:
+        if domes != 5:
+            raise ValueError("Dome count applies only to churches")
+        {"court": court, "office": office,
+         "belfry": belfry, "monastery": monastery}[name](f)
     return f
 
 

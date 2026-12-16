@@ -1281,7 +1281,8 @@ int main(int argc, char** argv) {
     CameraLimits limits;
     limits.map_width = geometry.width;
     limits.map_height = geometry.height;
-    limits.min_distance = 60.0f;
+    limits.min_distance = 18.0f;
+    limits.near_style_distance = 60.0f;
     limits.max_distance = std::max(geometry.width, geometry.height) * 1.1f;
     OrbitCamera camera(limits);
     camera.set_focus(geometry.width * 0.5f, geometry.height * 0.5f);

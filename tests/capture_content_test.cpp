@@ -191,6 +191,10 @@ TEST_CASE("Capture presets: the shipped file has the shots of the store pages an
         INFO(name);
         CHECK(set.find_preset(name) != nullptr);
     }
+    const auto* panorama = set.find_preset("far_panorama");
+    REQUIRE(panorama != nullptr);
+    REQUIRE(panorama->capture_dof.has_value());
+    CHECK(*panorama->capture_dof == 0.0f);
     CHECK(set.presets.size() >= 9);
     CHECK(std::ranges::is_sorted(set.presets, {}, &content::CapturePreset::id));
     for (const content::CapturePreset& preset : set.presets) {

@@ -11,6 +11,25 @@ def count(frame):
 
 
 class Town(unittest.TestCase):
+    def test_church_dome_variants(self):
+        default = build("church", 0)
+        self.assertEqual(default.parts, build("church", 0, domes=5).parts)
+        full_count = count(default)
+        for domes in (1, 3):
+            frame = build("church", 0, domes=domes)
+            self.assertEqual(set(frame.parts), set(default.parts))
+            self.assertLess(count(frame), full_count)
+            # Each selected drum has one horizontal cap at its top.
+            points, faces = frame.parts["Domes"]
+            caps = [ids for mat, ids, _, normal in faces
+                    if mat == "Lime" and normal[2] > .99]
+            self.assertEqual(len(caps), domes)
+        for invalid in (0, 2, 4, 6):
+            with self.assertRaises(ValueError):
+                build("church", 0, domes=invalid)
+        with self.assertRaises(ValueError):
+            build("belfry", 0, domes=1)
+
     def test_map(self):
         from town_map import flatten, header
         self.assertEqual(header(), header())

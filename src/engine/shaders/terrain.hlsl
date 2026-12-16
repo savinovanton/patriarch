@@ -1386,10 +1386,10 @@ float4 ps_tree(TreeOut input) : SV_Target {
 cbuffer SettlementConstants : register(b4) {
     float4 town_planes[6];     // (n, d): inside when dot(n, p) + d >= 0
     float4 town_info;          // x = site count, y = pixels of one texel at distance 1, z = strength, w = outskirts strength
-    float4 town_lod;           // x = buildings are gone below this height (px), y = simple models below this
-    float4 town_heights[15];   // x = model height of each BuildingKind at size 1
+    float4 town_lod;           // xy = model fade/LOD pixels, zw = shadow fade/full pixels
+    float4 town_heights[15];   // x = model height at size 1, y = close mesh (0 = none), z = minimum pixels
     float4 town_marker[5];     // per SettlementRank: x = marker height (px), y = least pixels per texel (0 = always)
-    float4 town_regions[31];   // per mesh: x = first instance, y = capacity
+    float4 town_regions[40];   // per mesh: x = first instance, y = capacity
 };
 
 struct BuildingSite {
@@ -1452,7 +1452,8 @@ void cs_settlements(uint3 id : SV_DispatchThreadID) {
         scale = s.size * shown;
         height = town_heights[kind].x * scale;
         extent = (outskirts ? 5.2 : max(1.0, 0.6 * s.length) * 2.0) * scale;
-        mesh = kind * 2u + (px < town_lod.y ? 1u : 0u);
+        const float2 detail = town_heights[kind].yz;
+        mesh = detail.x > 0.0 && px >= detail.y ? (uint)detail.x : kind * 2u + (px < town_lod.y ? 1u : 0u);
     }
     const float3 centre = base + float3(0.0, 0.0, 0.5 * height);
     const float radius = 0.5 * height + extent;
@@ -1480,6 +1481,71 @@ void cs_settlements(uint3 id : SV_DispatchThreadID) {
     model_out[first + slot] = t;
 }
 
+// Ground contact uses the existing site list, with no placement buffer or shadow map. Each nearby site
+// emits one terrain-draped quad; markers and farmland never participate.
+struct BuildingShadowOut {
+    float4 pos : SV_Position;
+    float2 xy : TEXCOORD0;
+    float2 local : TEXCOORD1;
+    nointerpolation float4 shape : TEXCOORD2;  // xy = footprint radii, zw = short cast offset
+    nointerpolation float2 opacity : TEXCOORD3;
+};
+
+BuildingShadowOut vs_building_shadow(uint vertex : SV_VertexID, uint instance : SV_InstanceID) {
+    BuildingShadowOut o = (BuildingShadowOut)0;
+    o.pos = float4(2.0, 2.0, 2.0, 1.0);  // all rejected vertices collapse outside the clip volume
+    const BuildingSite s = building_sites[instance];
+    const uint kind = (uint)(s.kind + 0.5);
+    if (kind >= kBuildingKinds || kind == kOutskirtsKind) { return o; }
+    const float h = town_heights[kind].x * s.size;
+    // The xy distance is a lower bound: avoid any terrain lookup for distant sites.
+    const float limit = h * town_info.y / town_lod.z;
+    if (distance(s.xy, eye_zoom.xy) >= limit) { return o; }
+    const float3 base = float3(s.xy, surface_z(s.xy));
+    const float px = h * town_info.y / max(distance(base, eye_zoom.xyz), 1.0e-3);
+    const float fade = smoothstep(town_lod.z, town_lod.w, px) * town_shown(px) * town_info.z;
+    if (fade <= 0.0) { return o; }
+    const float scale = s.size * town_shown(px) * town_info.z;
+    float2 radius = float2(0.68, 0.52);
+    if (kind == 1u || kind == 2u || kind == 13u) { radius = float2(1.05, 0.8); }
+    if (kind == 3u || kind == 14u) { radius = float2(1.3, 1.05); }
+    if (kind == 4u || kind == 7u || kind == 9u) { radius = float2(0.72, 0.72); }
+    if (kind == 6u || kind == 8u) { radius = float2(0.55, 0.24); }
+    radius *= float2(max(s.length, 0.1), 1.0) * scale;
+    const float2 cs = float2(cos(s.turn), sin(s.turn));
+    // A broad short offset anchors the mass without pretending to be a long, accurate shadow map.
+    const float2 cast_world = -sun_dir.xy * min(h * 0.18 / max(sun_dir.z, 0.3), 1.3 * scale);
+    const float2 cast_local = float2(dot(cast_world, cs), dot(cast_world, float2(-cs.y, cs.x)));
+    const float2 extent = float2(abs(cs.x) * radius.x + abs(cs.y) * radius.y,
+                                 abs(cs.y) * radius.x + abs(cs.x) * radius.y) * 1.3 + abs(cast_world);
+    const float bound = length(extent);
+    [unroll] for (int i = 0; i < 6; ++i) {
+        if (dot(town_planes[i].xyz, base) + town_planes[i].w < -bound) { return o; }
+    }
+    const float2 corners[6] = {float2(-1, -1), float2(1, -1), float2(-1, 1),
+                               float2(-1, 1), float2(1, -1), float2(1, 1)};
+    const float2 delta = corners[vertex] * extent;
+    o.xy = s.xy + delta;
+    o.local = float2(dot(delta, cs), dot(delta, float2(-cs.y, cs.x)));
+    o.shape = float4(radius, cast_local);
+    o.opacity = float2(fade, saturate(sun_dir.z * 6.0) * saturate(light_info.x));
+    // A small lift avoids coincident terrain depth without writing depth or hiding other models.
+    o.pos = mul(view_proj, float4(o.xy, surface_z(o.xy) + 0.025, 1.0));
+    return o;
+}
+
+float4 ps_building_shadow(BuildingShadowOut input) : SV_Target {
+    const float2 radius = max(input.shape.xy, float2(0.001, 0.001));
+    const float contact = 1.0 - smoothstep(0.12, 1.0, length(input.local / radius));
+    const float cast = 1.0 - smoothstep(0.1, 1.0, length((input.local - input.shape.zw) / (radius * 1.3)));
+    float alpha = max(contact * 0.32, cast * 0.19 * input.opacity.y) * input.opacity.x;
+    // The later river pass retains its usual blend/depth state; lakes and sea receive no ground stamp.
+    if (water_info.x > 0.5) {
+        alpha *= 1.0 - smoothstep(0.05, 0.3, water_mask.SampleLevel(linear_clamp, input.xy / map_info.xy, 0));
+    }
+    return float4(0.0, 0.0, 0.0, alpha);
+}
+
 // Colours of the BuildingMaterial values: weathered logs and planks, whitewash, the red brick of Moscow, painted
 // iron roofs, domes (gold, blue, green or silver by the seed of the building), gilding, sails, the ink of the marker.
 static const float3 kLogWall = float3(0.30, 0.22, 0.15);
@@ -1505,12 +1571,28 @@ float3 dome_color(float seed) {
     return float3(0.55, 0.57, 0.60);
 }
 
+// Reuse the terrain's value noise, fading each octave to its mean before it aliases.
+// This is the same elongated grain used by the offline close-view material, at map-model scale.
+float building_noise(float2 p, float2 footprint) {
+    return lerp(value_noise(p), 0.5, smoothstep(0.35, 0.85, max(footprint.x, footprint.y)));
+}
+
+float building_joint(float p, float footprint, float width) {
+    const float d = abs(frac(p + 0.5) - 0.5);
+    const float aa = max(footprint * 0.5, 0.001);
+    const float joint = 1.0 - smoothstep(width - aa, width + aa, d);
+    return lerp(joint, width * 2.0, smoothstep(0.30, 0.70, footprint));
+}
+
 struct BuildingOut {
     float4 pos : SV_Position;
     float3 world : TEXCOORD0;
     float3 normal : TEXCOORD1;
     float3 albedo : TEXCOORD2;
-    float4 info : TEXCOORD3;  // x = relief shadow, y = snow on upward faces, z = self shading, w = gilding
+    float4 info : TEXCOORD3;  // relief shadow, snow, self shading, metal highlight strength
+    float3 local_pos : TEXCOORD4;
+    float3 object_normal : TEXCOORD5;
+    nointerpolation float2 surface : TEXCOORD6;  // material (-1 for transport), instance seed
 };
 
 BuildingOut vs_building(ModelVertexIn v, uint instance : SV_InstanceID) {
@@ -1519,7 +1601,8 @@ BuildingOut vs_building(ModelVertexIn v, uint instance : SV_InstanceID) {
     const float2 local = float2(v.pos.x * t.p1, v.pos.y);
     const float2 p = float2(local.x * cs.x - local.y * cs.y, local.x * cs.y + local.y * cs.x) * t.height;
     float3 world = t.base + float3(p, v.pos.z * t.height);
-    if (v.part.x >= 9.0) { world.z = surface_z(world.xy) + v.pos.z * t.height; }
+    // Only the ground-hugging outskirts drape over the height field. Windows and trim are architectural.
+    if (v.part.x >= 9.0 && v.part.x <= 12.0) { world.z = surface_z(world.xy) + v.pos.z * t.height; }
     // Stretching x scales the normal's x by the inverse.
     const float2 nl = float2(v.normal.x / max(t.p1, 1.0e-3), v.normal.y);
     const float3 n = float3(nl.x * cs.x - nl.y * cs.y, nl.x * cs.y + nl.y * cs.x, v.normal.z);
@@ -1527,20 +1610,22 @@ BuildingOut vs_building(ModelVertexIn v, uint instance : SV_InstanceID) {
     const uint material = (uint)(v.part.x + 0.5);
     float3 albedo = kLogWall;
     float snow = 0.0;
-    float gilded = 0.0;
+    float metal = 0.0;
     switch (material) {
         case 0: albedo = kLogWall * (0.85 + 0.3 * frac(t.seed * 13.7)); snow = 0.6; break;
-        case 1: albedo = kPlankRoof * (0.85 + 0.3 * frac(t.seed * 7.3)); snow = 0.95; break;
-        case 2: albedo = kWhitewash; snow = 0.5; break;
+        case 1: albedo = lerp(kPlankRoof * float3(0.88, 0.93, 1.02), kPlankRoof * float3(1.17, 1.06, 0.90), frac(t.seed * 7.3)); snow = 0.95; break;
+        case 2: albedo = kWhitewash * lerp(0.94, 1.03, frac(t.seed * 11.3)); snow = 0.5; break;
         case 3: albedo = kBrick * (0.9 + 0.2 * frac(t.seed * 5.1)); snow = 0.7; break;
-        case 4: albedo = kIronRoof; snow = 0.9; break;
-        case 5: albedo = dome_color(t.seed); gilded = all(albedo == kGilding) ? 1.0 : 0.0; break;
-        case 6: albedo = kGilding; gilded = 1.0; break;
+        case 4: albedo = kIronRoof * lerp(float3(0.82, 0.93, 1.06), float3(1.16, 1.07, 0.88), frac(t.seed * 9.7)); snow = 0.9; metal = 0.18; break;
+        case 5: albedo = dome_color(t.seed); metal = all(albedo == kGilding) ? 1.0 : 0.3; break;
+        case 6: albedo = kGilding; metal = 1.0; break;
         case 7: albedo = kCanvas; snow = 0.3; break;
         case 9: albedo = lerp(kFieldSummer[min((uint)(t.seed * 3.0), 2u)], kFieldAutumn[min((uint)(t.seed * 3.0), 2u)], season_info.x); snow = 0.97; break;
         case 10: albedo = kFieldSummer[0] * 0.85; snow = 0.9; break;
         case 11: albedo = lerp(float3(0.27, 0.39, 0.19), float3(0.49, 0.37, 0.19), season_info.x); snow = 0.85; break;
         case 12: albedo = kLogWall; snow = 0.8; break;
+        case 13: albedo = float3(0.035, 0.049, 0.054); metal = 0.06; break;
+        case 14: albedo = float3(0.74, 0.67, 0.53); snow = 0.6; break;
         default: albedo = kInk; break;
     }
     if (backdrop_info.x > 0.5) {
@@ -1553,7 +1638,10 @@ BuildingOut vs_building(ModelVertexIn v, uint instance : SV_InstanceID) {
     o.world = world;
     o.normal = n;
     o.albedo = albedo;
-    o.info = float4(t.shadow, snow * style_info.x, v.part.y, gilded);
+    o.info = float4(t.shadow, snow * style_info.x, v.part.y, metal);
+    o.local_pos = float3(local, v.pos.z);
+    o.object_normal = float3(nl, v.normal.z);
+    o.surface = float2((float)material, t.seed);
     return o;
 }
 
@@ -1562,16 +1650,71 @@ float4 ps_building(BuildingOut input) : SV_Target {
     if (dot(n, eye_zoom.xyz - input.world) < 0.0) {
         n = -n;  // thin sails and the inside of the models: light the side that is seen
     }
-    const float3 albedo = lerp(input.albedo, kTreeSnow, input.info.y * smoothstep(0.45, 0.9, n.z));
+    float3 base = input.albedo;
+    float contact = 1.0;
+    float direct_occlusion = 1.0;
+    const int material = (int)input.surface.x;
+    const float3 p = input.local_pos;
+    const float3 footprint = fwidth(p);
+    const float3 an = abs(input.object_normal);
+    // Box projection keeps courses horizontal on both walls; roofs use their own sloping plane.
+    const float2 wall = float2(an.x > an.y ? p.y : p.x, p.z);
+    const float2 wall_fw = float2(an.x > an.y ? footprint.y : footprint.x, footprint.z);
+    const float2 roof = an.z > 0.85 ? p.xy : float2(an.x > an.y ? p.y : p.x, p.z);
+    const float2 roof_fw = an.z > 0.85 ? footprint.xy : wall_fw;
+    const float seed = input.surface.y * 19.7;
+    if (material == 0) {
+        const float2 grain_uv = wall * float2(2.4, 90.0) + seed;
+        const float grain = building_noise(grain_uv, wall_fw * float2(2.4, 90.0));
+        const float courses = building_joint(wall.y * 9.0, wall_fw.y * 9.0, 0.065);
+        const float round_log = cos(wall.y * 9.0 * 6.2831853) *
+                                (1.0 - smoothstep(0.25, 0.60, wall_fw.y * 9.0));
+        base *= 1.04 + (grain - 0.5) * 0.32 - courses * 0.25 - round_log * 0.065;
+    } else if (material == 1 || material == 4) {
+        const float boards = material == 1 ? 10.0 : 4.5;
+        const float seams = building_joint(roof.x * boards, roof_fw.x * boards, 0.035);
+        const float grain = building_noise(roof * float2(55.0, 2.5) + seed, roof_fw * float2(55.0, 2.5));
+        const float weather = building_noise(roof * 3.0 + seed, roof_fw * 3.0);
+        base *= 1.02 - 0.26 * seams + (weather - 0.5) * 0.16 + (grain - 0.5) * (material == 1 ? 0.28 : 0.07);
+    } else if (material == 3) {
+        // Half-bond masonry: wide, muted mortar avoids a high-contrast checker at play distance.
+        const float2 brick_uv = wall * float2(7.0, 16.0);
+        const float2 brick_fw = wall_fw * float2(7.0, 16.0);
+        const float row = floor(brick_uv.y);
+        const float shifted_x = brick_uv.x + frac(row * 0.5);
+        const float joint = max(building_joint(brick_uv.y, brick_fw.y, 0.045),
+                                building_joint(shifted_x, brick_fw.x, 0.035));
+        const float variation = (hash21(float2(floor(shifted_x), row) + seed) - 0.5) *
+                                (1.0 - smoothstep(0.25, 0.60, max(brick_fw.x, brick_fw.y)));
+        base = lerp(base * (1.0 + variation * 0.25), base * 0.72 + float3(0.10, 0.085, 0.06), joint * 0.65);
+    } else if (material == 2 || material == 14) {
+        const float cloud = building_noise(wall * 3.0 + seed, wall_fw * 3.0);
+        const float grit = building_noise(wall * 45.0 + seed, wall_fw * 45.0);
+        base *= 1.0 + (cloud - 0.5) * 0.12 + (grit - 0.5) * 0.055;
+    }
+    if (material == 0 || material == 2 || material == 3 || material == 14) {
+        // Ground contact is broad enough to remain visible when the facade is only twenty pixels high.
+        contact = lerp(0.68, 1.0, smoothstep(-0.06, 0.28, p.z));
+        contact *= lerp(0.76, 1.0, smoothstep(-0.8, 0.15, n.z));
+        direct_occlusion = lerp(0.65, 1.0, saturate(input.info.z)) * lerp(0.82, 1.0, contact);
+    } else if (material == 13) {
+        contact = 0.48;
+        direct_occlusion = 0.18;
+    }
+    const float snow = input.info.y * smoothstep(0.45, 0.9, n.z);
+    const float3 albedo = lerp(base, kTreeSnow, snow);
     const float diffuse = saturate(dot(n, sun_dir.xyz)) * saturate(sun_dir.z * 8.0);
     const float3 ground_light = lerp(float3(0.30, 0.28, 0.25), float3(0.38, 0.36, 0.33), style_info.x);
     const float3 sky_light = lerp(float3(0.40, 0.47, 0.58), float3(0.46, 0.47, 0.50), style_info.x);
     const float3 ambient = lerp(ground_light, sky_light, n.z * 0.5 + 0.5) * 0.85;
     const float self = input.info.z;
-    float3 color = albedo * (ambient * ambient_mul.rgb * self + sun_color.rgb * (diffuse * input.info.x));
-    // Gilding catches the sun: a broad highlight towards the viewer.
+    float3 color = albedo * (ambient * ambient_mul.rgb * self * contact +
+                            sun_color.rgb * (diffuse * input.info.x * direct_occlusion));
+    // Metals pick up a broad reflection; snow masks the glint rather than shining like metal.
     const float3 h = normalize(sun_dir.xyz + normalize(eye_zoom.xyz - input.world));
-    color += input.info.w * sun_color.rgb * kGilding * 0.6 * pow(saturate(dot(n, h)), 12.0) * input.info.x;
+    const float3 reflection = lerp(float3(0.58, 0.67, 0.76), base, saturate(input.info.w));
+    color += input.info.w * sun_color.rgb * reflection * 0.6 * pow(saturate(dot(n, h)), 24.0) *
+             input.info.x * saturate(sun_dir.z * 8.0) * (1.0 - snow);
     return finish(color, input.world, input.pos.xy);
 }
 
@@ -1792,12 +1935,13 @@ BuildingOut vs_vessel(ModelVertexIn v, uint instance : SV_InstanceID) {
         case 3: albedo = float3(0.54, 0.25, 0.12); break;    // cargo and barge cabin
         default: albedo = kLogWall; break;
     }
-    BuildingOut o;
+    BuildingOut o = (BuildingOut)0;
     o.pos = mul(view_proj, float4(lift_river_surface(world), 1.0));
     o.world = world;
     o.normal = float3(v.normal.x * direction + v.normal.y * side, v.normal.z);
     o.albedo = albedo * lerp(0.90, 1.10, model.seed);
     o.info = float4(model.shadow, 0.0, v.part.y, 0.0);
+    o.surface = float2(-1.0, model.seed);
     return o;
 }
 
