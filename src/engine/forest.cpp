@@ -14,6 +14,68 @@ std::size_t mesh_index(TreeKind kind, std::size_t lod) {
     return static_cast<std::size_t>(kind) * kTreeLodCount + lod;
 }
 
+// Orient the existing model primitives along a branch. Inverse scaling keeps normals unit length
+// on long, thin foliage sprays as well as broad, flattened pine fans.
+void orient_branch(std::vector<TreeVertex>& vertices,
+                   std::size_t first,
+                   Vec3 root,
+                   Vec3 tip,
+                   float width,
+                   float depth,
+                   float bend) {
+    const Vec3 axis = normalize(tip - root);
+    const Vec3 side = normalize(cross(axis, std::abs(axis.z) < 0.95f ? Vec3{0, 0, 1} : Vec3{0, 1, 0}));
+    const Vec3 up = cross(side, axis);
+    const float length = std::sqrt(dot(tip - root, tip - root));
+    for (std::size_t i = first; i < vertices.size(); ++i) {
+        TreeVertex& v = vertices[i];
+        const float bow = bend * 4.0f * v.z * (1.0f - v.z);
+        const Vec3 p = root + axis * (v.z * length) + side * (v.x * width + bow) + up * (v.y * depth);
+        const Vec3 n =
+            normalize(side * (v.nx / width) + up * (v.ny / depth) +
+                      axis * (v.nz / length - v.nx * bend * 4.0f * (1.0f - 2.0f * v.z) / (width * length)));
+        v.x = p.x;
+        v.y = p.y;
+        v.z = p.z;
+        v.nx = n.x;
+        v.ny = n.y;
+        v.nz = n.z;
+    }
+}
+
+void foliage_spray(ModelMeshBuilder& b,
+                   std::vector<TreeVertex>& vertices,
+                   core::Pcg32& rng,
+                   Vec3 root,
+                   Vec3 tip,
+                   float width,
+                   float depth,
+                   float turn,
+                   int sides = 4) {
+    const std::size_t first = vertices.size();
+    const std::pair<float, float> rings[] = {{0.22f, 0.94f}, {0.64f, 1.0f}};
+    b.blob(sides, 0.0f, rings, 1.0f, turn);
+    // Unequal branchlets break the regular diamond outline without adding triangles.
+    for (std::size_t i = first; i < vertices.size(); ++i) {
+        TreeVertex& v = vertices[i];
+        const float jitter = static_cast<float>(rng.next_u32() >> 16U) * (1.0f / 65536.0f);
+        const float sx = 0.90f + 0.10f * jitter;
+        const float sy = 0.88f + 0.12f * jitter;
+        v.x *= sx;
+        v.y *= sy;
+        v.nx /= sx;
+        v.ny /= sy;
+        v.shade *= 0.80f + 0.20f * jitter;
+    }
+    orient_branch(vertices, first, root, tip, width, depth, width * 0.12f);
+}
+
+void woody_branch(ModelMeshBuilder& b, std::vector<TreeVertex>& vertices, Vec3 root, Vec3 tip, float radius) {
+    const std::size_t first = vertices.size();
+    b.cone(4, 0.0f, 1.0f, 1.0f, 0.0f, 0.65f, 0.0f);
+    orient_branch(vertices, first, root, tip, radius, radius, 0.0f);
+}
+
 }  // namespace
 
 TreeMeshes build_tree_meshes() {
@@ -71,6 +133,65 @@ TreeMeshes build_tree_meshes() {
         const std::pair<float, float> high[] = {{0.79f, 0.17f}};
         b.blob(4, 0.53f, high, 1.00f, 0.8f, 1.0f, {0.06f, 0.015f, 0.0f});
         out.meshes[mesh_index(TreeKind::Birch, 1)] = b.finish();
+    }
+    {  // Close spruce: overlapping boughs around a dense core, with a ragged tapering edge.
+        ModelMeshBuilder b(out.vertices, out.indices);
+        core::Pcg32 rng(1018, 1);
+        b.trunk(0.034f, 0.93f);
+        // The inner foliage joins the whorls; only their unequal tips form the silhouette.
+        b.cone(6, 0.17f, 0.165f, 0.95f, 0.3f, 0.56f);
+        for (int tier = 0; tier < 6; ++tier) {
+            const float t = static_cast<float>(tier);
+            for (int branch = 0; branch < 4; ++branch) {
+                const float a = t * 1.37f + static_cast<float>(branch) * 1.5708f;
+                const float r = (0.32f - t * 0.043f) * (branch == 1 ? 0.86f : 1.0f);
+                const float z = 0.24f + t * 0.115f;
+                const Vec3 root{-0.05f * std::cos(a), -0.05f * std::sin(a), z + 0.055f};
+                const Vec3 tip{r * std::cos(a), r * std::sin(a), z - 0.055f};
+                foliage_spray(b, out.vertices, rng, root, tip, r * 0.75f, 0.085f - t * 0.008f, a, 3);
+            }
+        }
+        b.cone(6, 0.84f, 0.065f, 1.0f, 0.3f, 0.66f);
+        out.meshes[kTreeMeshCount + static_cast<std::size_t>(TreeKind::Spruce)] = b.finish();
+    }
+    {  // Close pine: a connected, broad crown with overlapping irregular needle fans.
+        ModelMeshBuilder b(out.vertices, out.indices);
+        core::Pcg32 rng(1018, 2);
+        b.trunk(0.033f, 0.72f);
+        for (int branch = 0; branch < 10; ++branch) {
+            const float t = static_cast<float>(branch);
+            const float a = t * 2.4f;
+            const float z = 0.35f + t * 0.040f;
+            const float r = 0.27f - t * 0.009f;
+            const Vec3 root{0.0f, 0.0f, z};
+            const Vec3 fork{r * 0.57f * std::cos(a), r * 0.57f * std::sin(a), z + 0.045f};
+            const Vec3 tip{r * std::cos(a), r * std::sin(a), z + 0.17f};
+            woody_branch(b, out.vertices, root, fork, 0.009f);
+            const Vec3 foliage_root{-0.035f * std::cos(a), -0.035f * std::sin(a), z + 0.02f};
+            foliage_spray(b, out.vertices, rng, foliage_root, tip, 0.15f, 0.095f, a);
+        }
+        // A substantial inner crown hides the branch roots and connects the upper fans.
+        foliage_spray(b, out.vertices, rng, {0.0f, 0.0f, 0.36f}, {0.025f, 0.01f, 1.0f}, 0.18f, 0.16f, 0.2f);
+        out.meshes[kTreeMeshCount + static_cast<std::size_t>(TreeKind::Pine)] = b.finish();
+    }
+    {  // Close birch: a full rising crown with overlapping sides and a leafy upper core.
+        ModelMeshBuilder b(out.vertices, out.indices);
+        core::Pcg32 rng(1018, 3);
+        b.trunk(0.026f, 0.72f);
+        for (int branch = 0; branch < 12; ++branch) {
+            const float t = static_cast<float>(branch);
+            const float a = t * 2.4f + 0.6f;
+            const float z = 0.25f + t * 0.036f;
+            const float r = 0.24f - t * 0.006f;
+            const Vec3 root{0.0f, 0.0f, z};
+            const Vec3 fork{r * 0.55f * std::cos(a), r * 0.55f * std::sin(a), z + 0.10f};
+            const Vec3 tip{r * std::cos(a), r * std::sin(a), z + 0.25f};
+            woody_branch(b, out.vertices, root, fork, 0.006f);
+            const Vec3 foliage_root{-0.025f * std::cos(a), -0.025f * std::sin(a), z + 0.025f};
+            foliage_spray(b, out.vertices, rng, foliage_root, tip, 0.12f, 0.10f, a);
+        }
+        foliage_spray(b, out.vertices, rng, {0.0f, 0.0f, 0.32f}, {-0.03f, 0.015f, 1.0f}, 0.18f, 0.16f, 0.4f);
+        out.meshes[kTreeMeshCount + static_cast<std::size_t>(TreeKind::Birch)] = b.finish();
     }
     return out;
 }

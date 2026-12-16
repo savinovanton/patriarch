@@ -47,6 +47,8 @@ add_library(patriarch_engine STATIC
     bird_flocks.cpp
     camera.cpp
     forest.cpp
+    ground_material.cpp
+    settlement_ground.cpp
     model_mesh.cpp
     settlements.cpp
     smoke_mist.cpp

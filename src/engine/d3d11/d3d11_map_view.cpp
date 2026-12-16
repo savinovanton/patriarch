@@ -4,9 +4,11 @@
 #include "pat/engine/bird_flocks.hpp"
 #include "pat/engine/camera.hpp"
 #include "pat/engine/forest.hpp"
+#include "pat/engine/ground_material.hpp"
 #include "pat/engine/river_mesh.hpp"
 #include "pat/engine/river_vessels.hpp"
 #include "pat/engine/road_traffic.hpp"
+#include "pat/engine/settlement_ground.hpp"
 #include "pat/engine/settlements.hpp"
 #include "pat/engine/sky.hpp"
 #include "pat/engine/smoke_mist.hpp"
@@ -40,6 +42,11 @@ constexpr UINT kTreeSrvSlot = 7;      // t7: the model instances (E5-A8 trees, E
 constexpr UINT kSiteSrvSlot = 8;      // t8: the building sites of the settlements (E5-A11)
 constexpr UINT kMistSrvSlot = 9;      // t9: the mist sites (E5-A12)
 constexpr UINT kCanopySrvSlot = 10;   // t10: small tiling crown relief (E36-T10)
+// t11..t14 are reserved for vessels and road traffic in the compute passes.
+constexpr UINT kGroundMaterialSlot = 15;
+constexpr UINT kGroundPagesSlot = 16;
+constexpr UINT kGroundAtlasSlot = 17;
+constexpr UINT kMapSrvCount = kGroundAtlasSlot + 1;
 
 // Must match FrameConstants in terrain.hlsl (all members are float4-aligned).
 struct FrameCB {
@@ -71,6 +78,8 @@ struct FrameCB {
     float backdrop_info[4];  // x = 1 when background polities are set (E5-A15), y = first palette row of them
     std::uint32_t precipitation_grid[4];  // side, x stride, kind, day seed
     float weather_info[4];                // x = precipitation strength
+    float ground_info[4];                 // tile size, samples per texel, page side, pages per row
+    float ground_uv[4];                   // xy = reciprocal atlas dimensions, z = town strength
 };
 static_assert(sizeof(FrameCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -83,7 +92,7 @@ struct ForestCB {
     float frustum[6][4];
     float
         grid[4];  // x = tile edge, y = candidate places per tile edge, z = tree height, w = capacity per mesh
-    float lod[4];  // x = tile count
+    float lod[4];  // tile count, detail distance ratio, first detail mesh
     float tiles[kMaxForestTiles][4];
 };
 static_assert(sizeof(ForestCB) % 16 == 0, "constant buffers are 16-byte aligned");
@@ -426,6 +435,16 @@ public:
         cb.precipitation_grid[2] = static_cast<std::uint32_t>(frame.precipitation_kind);
         cb.precipitation_grid[3] = static_cast<std::uint32_t>(frame.weather_day);
         cb.weather_info[0] = std::clamp(frame.style.precipitation, 0.0f, 1.0f);
+        const float town_strength = std::clamp(frame.style.settlements, 0.0f, 1.0f);
+        cb.ground_info[0] = static_cast<float>(kGroundTile);
+        cb.ground_info[1] = static_cast<float>(kGroundSamples);
+        cb.ground_info[2] = static_cast<float>(kGroundPage);
+        if (ground_atlas_srv_) {
+            cb.ground_info[3] = static_cast<float>(ground_width_ / kGroundPage);
+            cb.ground_uv[0] = 1.0f / static_cast<float>(ground_width_);
+            cb.ground_uv[1] = 1.0f / static_cast<float>(ground_height_);
+            cb.ground_uv[2] = town_strength;
+        }
         cb.road_info[0] = std::clamp(frame.style.roads, 0.0f, 1.0f);
         cb.road_info[1] = std::max(frame.style.detail_range, 0.01f);
         cb.road_info[2] = std::clamp(frame.style.road_crossings, 0.0f, 1.0f);
@@ -511,18 +530,21 @@ public:
         ID3D11Buffer* cbs[2] = {frame_cb_.Get(), material_cb_.Get()};
         ctx->VSSetConstantBuffers(0, 2, cbs);
         ctx->PSSetConstantBuffers(0, 2, cbs);
-        ID3D11ShaderResourceView* srvs[kCanopySrvSlot + 1] = {height_srv_.Get(),
-                                                              normal_srv_.Get(),
-                                                              province_srv_.Get(),
-                                                              material_srv_.Get(),
-                                                              palette_srv_.Get(),
-                                                              water_srv_.Get(),
-                                                              vegetation_srv_.Get()};
+        ID3D11ShaderResourceView* srvs[kMapSrvCount] = {height_srv_.Get(),
+                                                        normal_srv_.Get(),
+                                                        province_srv_.Get(),
+                                                        material_srv_.Get(),
+                                                        palette_srv_.Get(),
+                                                        water_srv_.Get(),
+                                                        vegetation_srv_.Get()};
         const bool canopy = cb.forest_uv[3] > 0.0f;
         srvs[kCanopySrvSlot] = canopy ? canopy_srv_.Get() : nullptr;
+        srvs[kGroundMaterialSlot] = ground_material_srv_.Get();
+        srvs[kGroundPagesSlot] = ground_pages_srv_.Get();
+        srvs[kGroundAtlasSlot] = ground_atlas_srv_.Get();
         ctx->VSSetShaderResources(0, kCanopySrvSlot + 1, srvs);
-        ctx->PSSetShaderResources(0, kCanopySrvSlot + 1, srvs);
-        ID3D11SamplerState* samplers[2] = {sampler_.Get(), canopy ? canopy_sampler_.Get() : nullptr};
+        ctx->PSSetShaderResources(0, kMapSrvCount, srvs);
+        ID3D11SamplerState* samplers[2] = {sampler_.Get(), detail_sampler_.Get()};
         ctx->VSSetSamplers(0, 2, samplers);
         ctx->PSSetSamplers(0, 2, samplers);
         const float blend_factor[4] = {0, 0, 0, 0};
@@ -539,7 +561,6 @@ public:
             draw_forest(frustum, ctx, srvs);
         }
 
-        const float town_strength = std::clamp(frame.style.settlements, 0.0f, 1.0f);
         last_settlement_draw_ = town_strength > 0.0f && site_count_ > 0 && shaders_.building_cs;
         if (last_settlement_draw_) {
             draw_settlements(frame, frustum, town_strength, ctx, srvs);
@@ -582,9 +603,9 @@ public:
         }
 
         // Leave no terrain resources bound (the quad pass and later passes expect a clean slate).
-        ID3D11ShaderResourceView* none[kTerrainSrvCount] = {};
-        ctx->VSSetShaderResources(0, kTerrainSrvCount, none);
-        ctx->PSSetShaderResources(0, kTerrainSrvCount, none);
+        ID3D11ShaderResourceView* none[kMapSrvCount] = {};
+        ctx->VSSetShaderResources(0, kCanopySrvSlot + 1, none);
+        ctx->PSSetShaderResources(0, kMapSrvCount, none);
         if (shared_.invalidate_pipeline != nullptr) {
             *shared_.invalidate_pipeline = true;
         }
@@ -651,7 +672,8 @@ private:
         ComPtr<ID3D11PixelShader> building_ps;
         ComPtr<ID3D11InputLayout> building_layout;
         ComPtr<ID3D11VertexShader> building_shadow_vs;
-        ComPtr<ID3D11PixelShader> building_shadow_ps;
+        ComPtr<ID3D11VertexShader> tree_shadow_vs;
+        ComPtr<ID3D11PixelShader> ground_shadow_ps;
         ComPtr<ID3D11ComputeShader> smoke_cs;
         ComPtr<ID3D11ComputeShader> mist_cs;
         ComPtr<ID3D11VertexShader> puff_vs;
@@ -760,7 +782,7 @@ private:
         }
 
         const TreeMeshes meshes = build_tree_meshes();
-        std::array<std::uint32_t, kTreeMeshCount> capacities{};
+        std::array<std::uint32_t, kTreeDrawCount> capacities{};
         capacities.fill(kTreeCapacityPerMesh);
         InstancedModels::Desc models;
         models.vertices = meshes.vertices;
@@ -772,6 +794,16 @@ private:
         models.name = "trees";
         if (auto r = trees_.create(shared_.device.Get(), models); !r) {
             return r;
+        }
+        const D3D11_DRAW_INSTANCED_INDIRECT_ARGS quad{6, 0, 0, 0};
+        D3D11_BUFFER_DESC args{};
+        args.ByteWidth = sizeof(quad);
+        args.Usage = D3D11_USAGE_DEFAULT;
+        args.MiscFlags = D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS;
+        const D3D11_SUBRESOURCE_DATA init{&quad, 0, 0};
+        if (const HRESULT result = shared_.device->CreateBuffer(&args, &init, &tree_shadow_args_);
+            FAILED(result)) {
+            return core::Result<void>::err(make_error(70, "tree contact arguments creation failed", result));
         }
         D3D11_BUFFER_DESC bd{};
         bd.ByteWidth = sizeof(ForestCB);
@@ -791,6 +823,19 @@ private:
         return core::Result<void>::ok();
     }
 
+    void begin_ground_shadows(ID3D11DeviceContext* ctx, ID3D11VertexShader* vs) {
+        ctx->IASetInputLayout(nullptr);
+        ctx->VSSetShader(vs, nullptr, 0);
+        ctx->PSSetShader(shaders_.ground_shadow_ps.Get(), nullptr, 0);
+        ctx->OMSetBlendState(blend_alpha_.Get(), nullptr, 0xFFFFFFFFu);
+        ctx->OMSetDepthStencilState(depth_test_only_.Get(), 0);
+    }
+
+    void end_ground_shadows(ID3D11DeviceContext* ctx) {
+        ctx->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFFu);
+        ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
+    }
+
     /// Trees (E5-A8): cs_trees fills the instance regions of the selected tiles and counts them into the draw
     /// arguments, then one indirect draw per mesh. Opaque, depth tested and written, after the terrain.
     void draw_forest(const Frustum& frustum,
@@ -803,6 +848,8 @@ private:
         fc.grid[2] = kTreeHeightTexels;
         fc.grid[3] = static_cast<float>(kTreeCapacityPerMesh);
         fc.lod[0] = static_cast<float>(forest_tiles_.size());
+        fc.lod[1] = kTreeLodPixels / kTreeDetailPixels;
+        fc.lod[2] = static_cast<float>(kTreeMeshCount);
         for (std::size_t i = 0; i < forest_tiles_.size(); ++i) {
             fc.tiles[i][0] = static_cast<float>(forest_tiles_[i].x);
             fc.tiles[i][1] = static_cast<float>(forest_tiles_[i].y);
@@ -822,6 +869,10 @@ private:
               groups,
               groups,
               static_cast<UINT>(forest_tiles_.size()));
+        // Only the three nearby crown models need contact shadows. Reuse their exact GPU placement.
+        begin_ground_shadows(ctx, shaders_.tree_shadow_vs.Get());
+        trees_.draw_quads(ctx, tree_shadow_args_.Get(), kTreeSrvSlot, kTreeMeshCount);
+        end_ground_shadows(ctx);
         // Drawing: the terrain's constants and textures are still bound to the vertex and pixel stages.
         trees_.draw(
             ctx, shaders_.tree_layout.Get(), shaders_.tree_vs.Get(), shaders_.tree_ps.Get(), kTreeSrvSlot);
@@ -1050,6 +1101,31 @@ private:
         if (layout.sites.empty()) {
             return core::Result<void>::ok();
         }
+        const auto ground = build_settlement_ground(layout.sites, map_->width, map_->height);
+        if (!ground.texels.empty()) {
+            ground_width_ = ground.atlas_width;
+            ground_height_ = ground.atlas_height;
+            if (auto r = make_texture<std::uint32_t>(DXGI_FORMAT_R32_UINT,
+                                                     ground.pages.data(),
+                                                     4,
+                                                     ground_pages_srv_,
+                                                     "ground pages creation failed",
+                                                     ground.columns,
+                                                     ground.rows);
+                !r) {
+                return r;
+            }
+            if (auto r = make_texture<std::uint32_t>(DXGI_FORMAT_R8G8B8A8_UNORM,
+                                                     ground.texels.data(),
+                                                     4,
+                                                     ground_atlas_srv_,
+                                                     "ground atlas creation failed",
+                                                     ground_width_,
+                                                     ground_height_);
+                !r) {
+                return r;
+            }
+        }
         for (const BuildingSite& site : layout.sites) {
             const auto kind = static_cast<std::size_t>(site.kind);
             if (kind < kBuildingKindCount && kind != static_cast<std::size_t>(BuildingKind::Outskirts)) {
@@ -1164,15 +1240,9 @@ private:
             ctx->VSSetConstantBuffers(4, 1, &shadow_cb);
             ID3D11ShaderResourceView* sites = site_srv_.Get();
             ctx->VSSetShaderResources(kSiteSrvSlot, 1, &sites);
-            ctx->IASetInputLayout(nullptr);
-            ctx->VSSetShader(shaders_.building_shadow_vs.Get(), nullptr, 0);
-            ctx->PSSetShader(shaders_.building_shadow_ps.Get(), nullptr, 0);
-            const float blend_factor[4] = {0, 0, 0, 0};
-            ctx->OMSetBlendState(blend_alpha_.Get(), blend_factor, 0xFFFFFFFFu);
-            ctx->OMSetDepthStencilState(depth_test_only_.Get(), 0);
+            begin_ground_shadows(ctx, shaders_.building_shadow_vs.Get());
             ctx->DrawInstanced(6, static_cast<UINT>(site_count_), 0, 0);
-            ctx->OMSetBlendState(nullptr, blend_factor, 0xFFFFFFFFu);
-            ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
+            end_ground_shadows(ctx);
             ID3D11ShaderResourceView* none = nullptr;
             ctx->VSSetShaderResources(kSiteSrvSlot, 1, &none);
         }
@@ -1408,6 +1478,18 @@ private:
     }
 
     [[nodiscard]] core::Result<void> create_textures() {
+        static const auto material = build_ground_material();
+        if (auto r = make_texture<std::uint32_t>(DXGI_FORMAT_R8G8B8A8_UNORM,
+                                                 material.data(),
+                                                 4,
+                                                 ground_material_srv_,
+                                                 "ground material creation failed",
+                                                 kGroundMaterialSize,
+                                                 kGroundMaterialSize,
+                                                 true);
+            !r) {
+            return r;
+        }
         // Lakes are drawn at their mirror (#801); without a water mask these are the map's heights.
         const std::vector<std::uint16_t> lifted = display_heights(*map_);
         if (auto r = make_texture<std::uint16_t>(DXGI_FORMAT_R16_UNORM,
@@ -1580,15 +1662,13 @@ private:
         if (FAILED(hr)) {
             return core::Result<void>::err(make_error(49, "sampler creation failed", hr));
         }
-        if (canopy_srv_) {
-            sd.Filter = D3D11_FILTER_ANISOTROPIC;
-            sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
-            // Oblique views compress crowns along the view ray long before they do across it.
-            sd.MaxAnisotropy = 8;
-            hr = shared_.device->CreateSamplerState(&sd, &canopy_sampler_);
-            if (FAILED(hr)) {
-                return core::Result<void>::err(make_error(49, "canopy sampler creation failed", hr));
-            }
+        // Oblique views compress both grass and crowns along the view ray.
+        sd.Filter = D3D11_FILTER_ANISOTROPIC;
+        sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+        sd.MaxAnisotropy = 8;
+        hr = shared_.device->CreateSamplerState(&sd, &detail_sampler_);
+        if (FAILED(hr)) {
+            return core::Result<void>::err(make_error(49, "detail sampler creation failed", hr));
         }
 
         D3D11_RASTERIZER_DESC rd{};
@@ -1773,29 +1853,43 @@ private:
                 !r) {
                 return r;
             }
-            auto shadow_vs = compile_hlsl(source.value(), kTerrainShaderFile, "vs_building_shadow", "vs_5_0");
+        }
+        const auto shadow_vertex = [&](const char* entry,
+                                       ComPtr<ID3D11VertexShader>& shader) -> core::Result<void> {
+            auto shadow_vs = compile_hlsl(source.value(), kTerrainShaderFile, entry, "vs_5_0");
             if (!shadow_vs) {
                 return core::Result<void>::err(shadow_vs.error());
             }
-            auto shadow_ps = compile_hlsl(source.value(), kTerrainShaderFile, "ps_building_shadow", "ps_5_0");
+            const HRESULT result = shared_.device->CreateVertexShader(
+                shadow_vs.value()->GetBufferPointer(), shadow_vs.value()->GetBufferSize(), nullptr, &shader);
+            if (FAILED(result)) {
+                return core::Result<void>::err(
+                    make_error(99, "ground shadow vertex shader creation failed", result));
+            }
+            return core::Result<void>::ok();
+        };
+        if (site_srv_) {
+            if (auto r = shadow_vertex("vs_building_shadow", next.building_shadow_vs); !r) {
+                return r;
+            }
+        }
+        if (vegetation_srv_) {
+            if (auto r = shadow_vertex("vs_tree_shadow", next.tree_shadow_vs); !r) {
+                return r;
+            }
+        }
+        if (vegetation_srv_ || site_srv_) {
+            auto shadow_ps = compile_hlsl(source.value(), kTerrainShaderFile, "ps_ground_shadow", "ps_5_0");
             if (!shadow_ps) {
                 return core::Result<void>::err(shadow_ps.error());
-            }
-            hr = shared_.device->CreateVertexShader(shadow_vs.value()->GetBufferPointer(),
-                                                    shadow_vs.value()->GetBufferSize(),
-                                                    nullptr,
-                                                    &next.building_shadow_vs);
-            if (FAILED(hr)) {
-                return core::Result<void>::err(
-                    make_error(99, "building shadow vertex shader creation failed", hr));
             }
             hr = shared_.device->CreatePixelShader(shadow_ps.value()->GetBufferPointer(),
                                                    shadow_ps.value()->GetBufferSize(),
                                                    nullptr,
-                                                   &next.building_shadow_ps);
+                                                   &next.ground_shadow_ps);
             if (FAILED(hr)) {
                 return core::Result<void>::err(
-                    make_error(99, "building shadow pixel shader creation failed", hr));
+                    make_error(99, "ground shadow pixel shader creation failed", hr));
             }
         }
         if (puffs_.ready()) {  // smoke and mist (E5-A12)
@@ -2017,9 +2111,15 @@ private:
     // Forest (E5-A8); all null without a vegetation layer.
     ComPtr<ID3D11ShaderResourceView> vegetation_srv_;
     ComPtr<ID3D11ShaderResourceView> canopy_srv_;
-    ComPtr<ID3D11SamplerState> canopy_sampler_;
+    ComPtr<ID3D11SamplerState> detail_sampler_;
+    ComPtr<ID3D11ShaderResourceView> ground_material_srv_;
+    ComPtr<ID3D11ShaderResourceView> ground_pages_srv_;
+    ComPtr<ID3D11ShaderResourceView> ground_atlas_srv_;
+    std::uint32_t ground_width_ = 0;
+    std::uint32_t ground_height_ = 0;
     InstancedModels trees_;
     ComPtr<ID3D11Buffer> forest_cb_;
+    ComPtr<ID3D11Buffer> tree_shadow_args_;
     float forest_uv_scale_[2] = {0.0f, 0.0f};
     std::vector<ForestTile> forest_tiles_;
     std::size_t last_forest_tiles_ = 0;

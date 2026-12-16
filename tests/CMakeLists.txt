@@ -204,6 +204,8 @@ if(PATRIARCH_BUILD_ENGINE)
         bird_flocks_test.cpp
         river_mesh_test.cpp
         forest_test.cpp
+        ground_material_test.cpp
+        settlement_ground_test.cpp
         settlements_test.cpp
         smoke_mist_test.cpp
         map_quality_test.cpp

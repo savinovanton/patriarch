@@ -38,6 +38,8 @@ inline constexpr std::size_t kTreeKindCount = static_cast<std::size_t>(TreeKind:
 inline constexpr std::size_t kTreeLodCount = 2;
 /// One mesh per kind and level: index kind * kTreeLodCount + level.
 inline constexpr std::size_t kTreeMeshCount = kTreeKindCount * kTreeLodCount;
+/// Extra close meshes follow the unchanged base meshes: kTreeMeshCount + kind.
+inline constexpr std::size_t kTreeDrawCount = kTreeMeshCount + kTreeKindCount;
 
 /// The shared model vertex (model_mesh.hpp). For trees: z up from 0 (ground) to 1 (top), x and y around the
 /// trunk, all in units of the tree height; `part` 0 = trunk, 1 = crown (colour, snow on the crown in winter).
@@ -47,7 +49,7 @@ using TreeMeshRange = ModelMeshRange;
 struct TreeMeshes {
     std::vector<TreeVertex> vertices;
     std::vector<std::uint16_t> indices;
-    std::array<TreeMeshRange, kTreeMeshCount> meshes{};
+    std::array<TreeMeshRange, kTreeDrawCount> meshes{};
 };
 
 /// The low-poly models of all kinds and levels in one vertex and one index buffer.
@@ -73,7 +75,8 @@ inline constexpr std::uint32_t kTreeCapacityPerMesh = 65536;
 // the real map is about a kilometre).
 inline constexpr float kTreeHeightTexels = 1.3f;  ///< Height of an average tree.
 inline constexpr float kTreeFadePixels = 5.0f;    ///< Trees are gone where they would be this high on screen.
-inline constexpr float kTreeLodPixels = 22.0f;    ///< Below this height the simple model is drawn.
+inline constexpr float kTreeDetailPixels = 44.0f;  ///< Above this height the close model is drawn.
+inline constexpr float kTreeLodPixels = 22.0f;     ///< Below this height the simple model is drawn.
 
 /// The vegetation layer as the renderer's forest texture: one RGBA8 texel per vegetation cell (red in the
 /// lowest byte): r = conifer, g = birch, b = bog, a = farmland density. Trees and the forest colour stay off
