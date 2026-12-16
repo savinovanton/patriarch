@@ -242,11 +242,20 @@ void SaveService::run(Job job) {
     job.snapshot.reset();
 
     core::AtomicWriteOptions write_options;
-    write_options.verify = [size = bytes.size()](const std::filesystem::path& temp) {
+    write_options.create_only = job.request.create_only;
+    bool slot_changed = false;
+    write_options.verify = [size = bytes.size(), &job, &slot_changed](const std::filesystem::path& temp) {
         const auto info = sim::read_save_summary(temp);
         std::error_code ec;
         const auto on_disk = std::filesystem::file_size(temp, ec);
-        return info.has_value() && !ec && on_disk == size;
+        if (!info || ec || on_disk != size) {
+            return false;
+        }
+        // Check the confirmed file after compression and temporary-file verification, on every retry.
+        const auto& confirmed = job.request.confirmed;
+        slot_changed =
+            confirmed && (confirmed->path != job.request.path || !save_revision_on_disk(*confirmed));
+        return !slot_changed;
     };
     if (save_keeps_backup(summary.kind)) {
         write_options.backup_path = backup_path_of(job.request.path);
@@ -268,6 +277,12 @@ void SaveService::run(Job job) {
         return;
     }
     const core::FileIoError& failure = written.error();
+    if (slot_changed || (job.request.create_only && failure.ec == std::errc::file_exists)) {
+        result.error = SaveErrorClass::SlotChanged;
+        result.message = "save slot changed before publication";
+        finish(std::move(result), 0);
+        return;
+    }
     result.error = classify_save_error(failure.ec);
     result.os_error = failure.ec.value();
     result.message = failure.stage == core::FileIoStage::kVerify

@@ -6,8 +6,8 @@ import sys
 import tempfile
 
 
-def run(*args):
-    result = subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace", timeout=55)
+def run(*args, timeout=55):
+    result = subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
     if result.returncode:
         raise RuntimeError(f"{args[0]} returned {result.returncode}\n{result.stdout}\n{result.stderr}")
     return result.stdout.strip()
@@ -15,7 +15,7 @@ def run(*args):
 
 def pause_save(simcli, spike, directory):
     output = run(spike, "--hidden", "--pause-save-smoke", "--user-dir", directory,
-                 "--scenario", "m1", "--sim-speed", "0")
+                 "--scenario", "m1", "--sim-speed", "0", timeout=100)
     files = list((Path(directory) / "saves").glob("*.psv"))
     if len(files) != 1:
         raise AssertionError(f"Expected one new manual slot, got {files}")

@@ -53,8 +53,7 @@ private:
     std::future<sim::RunnerCheckpoint> checkpoint_;
     const data::ContentRegistry* registry_ = nullptr;
     std::string name_;
-    bool overwrite_ = false;
-    std::optional<sim::SaveSummary> expected_;  // detect a replaced slot while the checkpoint is pending
+    std::optional<SaveEntry> expected_;  // the specific revision the user agreed to replace
 };
 
 }  // namespace pat::game

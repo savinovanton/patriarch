@@ -187,6 +187,31 @@ TEST_CASE("menu save: a destination that appears before capture is preserved") {
     CHECK(test::read_text(path) == "unexpected file");
 }
 
+TEST_CASE("menu save: a slot changed while writing is not replaced or moved over its backup") {
+    test::TempDir dir("menu_sync");
+    sim::SimulationRunner runner(sim::demo::make_simulation({}));
+    runner.start();
+    game::MenuSave first;
+    REQUIRE(first.begin_menu_save(&runner, dir.path(), "One") == MenuSaveResult::Started);
+    const auto previous = finish_save(first);
+    REQUIRE(previous.state == SaveState::Done);
+    const auto backup = game::backup_path_of(previous.path);
+    test::write_text(backup, "previous backup");
+    game::SaveServiceOptions options;
+    options.writer = [](const auto& path, auto bytes, const auto& policy) {
+        test::write_text(path, "external change");
+        return core::write_file_atomic(path, bytes, policy);
+    };
+    game::MenuSave writer(std::move(options));
+    REQUIRE(writer.begin_menu_save(&runner, dir.path(), "One", "One") == MenuSaveResult::Started);
+    const auto rejected = finish_save(writer);
+    CHECK(rejected.state == SaveState::Failed);
+    CHECK(rejected.error == game::SaveErrorClass::SlotChanged);
+    CHECK(test::read_text(previous.path) == "external change");
+    CHECK(test::read_text(backup) == "previous backup");
+    CHECK_FALSE(std::filesystem::exists(dir.path() / "One.psv.tmp"));
+}
+
 TEST_CASE("menu save: a failed write never signals that leaving is safe") {
     test::TempDir dir("menu_disk_failure");
     game::SaveServiceOptions options;

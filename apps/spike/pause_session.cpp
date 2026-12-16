@@ -153,6 +153,10 @@ void PauseSession::update() {
             PAT_LOG_WARN("save", "Manual save failed: {}", status.message);
             std::string message;
             switch (status.error) {
+                case game::SaveErrorClass::SlotChanged:
+                    refresh();
+                    message = loc_.format("ui.pause.write.conflict");
+                    break;
                 case game::SaveErrorClass::DiskFull:
                     message = loc_.format("ui.pause.write.full");
                     break;

@@ -78,6 +78,13 @@ current_menu_save(const sim::World& world, const loc::Localizer& loc, const data
     auto snapshot = menu_snapshot_from_catalog(std::span(&entry, 1), loc);
     auto& save = snapshot.saves.front();
     save.name = save.date;
+    if (!save.house.empty() && save.house != loc.format("ui.menu.load.unknown")) {
+        const auto suggested =
+            loc.format("ui.menu.load.row", {loc::Arg("house", save.house), loc::Arg("date", save.date)});
+        if (ui::valid_save_name(suggested)) {
+            save.name = suggested;
+        }
+    }
     return std::move(save);
 }
 
@@ -114,28 +121,26 @@ MenuSaveResult MenuSave::begin_menu_save(sim::SimulationRunner* runner,
     }
 
     // Re-read the directory on submission. Never treat a UI identifier as a path or a blanket permission.
-    overwrite_ = !overwrite_id.empty();
+    const bool overwrite = !overwrite_id.empty();
     expected_.reset();
     const auto hash = runner->latest_snapshot()->economy().meta.rules_hash;
     for (const SaveEntry& entry : scan_saves(directory)) {
         if (!matches_manual(entry, name, hash)) {
             continue;
         }
-        if (!overwrite_) {
+        if (!overwrite) {
             return MenuSaveResult::ConfirmOverwrite;
         }
         if (entry.file_stem == overwrite_id) {
-            if (confirmed &&
-                (confirmed->path != entry.path || confirmed->summary != entry.summary ||
-                 confirmed->file_size != entry.file_size || confirmed->file_mtime != entry.file_mtime)) {
+            if (confirmed && !same_save_revision(*confirmed, entry)) {
                 return MenuSaveResult::ConfirmOverwrite;
             }
             status_.path = entry.path;
-            expected_ = entry.summary;
+            expected_ = entry;
             break;
         }
     }
-    if (overwrite_) {
+    if (overwrite) {
         if (status_.path.empty()) {
             return MenuSaveResult::Unavailable;
         }
@@ -174,22 +179,12 @@ SaveStatus MenuSave::poll() {
         registry_ = nullptr;
         summary.name = std::move(name_);
 
-        // A file could have arrived or changed after confirmation, while the runner was busy.
-        std::error_code ec;
-        bool changed = false;
-        if (overwrite_) {
-            const auto info = sim::read_save_summary(status_.path);
-            changed = !info || info.value().summary != expected_;
-        } else {
-            changed = std::filesystem::exists(status_.path, ec);
-        }
-        if (ec || changed) {
-            status_.state = SaveState::Failed;
-            status_.error = classify_save_error(ec);
-            status_.os_error = ec.value();
-            return status_;
-        }
-        const auto result = service_.request({status_.path, std::move(summary)});
+        SaveRequest request;
+        request.path = status_.path;
+        request.summary = std::move(summary);
+        request.create_only = !expected_;
+        request.confirmed = std::move(expected_);
+        const auto result = service_.request(std::move(request));
         if (result == RequestOutcome::Queued) {
             service_.capture(std::move(point.world), point.pending_internal);
         }

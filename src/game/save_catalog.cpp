@@ -141,6 +141,21 @@ bool is_newer_save_error(int code) {
     return code == kCodeVersionNewer || code == kCodeSchemaNewer;
 }
 
+bool same_save_revision(const SaveEntry& a, const SaveEntry& b) {
+    return a.path == b.path && a.file_size == b.file_size && a.file_mtime == b.file_mtime &&
+           a.format_version == b.format_version && a.summary == b.summary;
+}
+
+bool save_revision_on_disk(const SaveEntry& expected) {
+    std::error_code ec;
+    const std::filesystem::directory_entry file(expected.path, ec);
+    if (ec || !file.is_regular_file(ec)) {
+        return false;
+    }
+    const auto entry = read_entry(file, {});
+    return entry.cls == SaveClass::Compatible && same_save_revision(expected, entry);
+}
+
 std::vector<SaveEntry> scan_saves(const std::filesystem::path& dir, const ScanOptions& options) {
     std::vector<SaveEntry> out;
     std::error_code ec;
