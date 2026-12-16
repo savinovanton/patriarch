@@ -341,7 +341,7 @@ TEST_CASE_FIXTURE(FamilyFixture, "family tree window: large branches shrink and 
 
 TEST_CASE_FIXTURE(FamilyFixture,
                   "family tree window: rendered spouses and card contents stay in their boxes") {
-    const auto pixels = frame();
+    auto pixels = frame();
     auto* head = el(card_id(snapshot.head).c_str());
     auto* spouse = el(card_id(FamilyId(8)).c_str());
     CHECK(head->GetAbsoluteTop() == doctest::Approx(spouse->GetAbsoluteTop()));
@@ -396,4 +396,18 @@ TEST_CASE_FIXTURE(FamilyFixture,
                                0x29) > 20);
         }
     }
+    // Sample the descendant stem above the heir, clear of cards and the marriage line.
+    auto* heir = el(card_id(snapshot.heir).c_str());
+    const int stem_left = static_cast<int>(heir->GetAbsoluteLeft() + heir->GetOffsetWidth() / 2);
+    const int stem_top = static_cast<int>(heir->GetAbsoluteTop()) - 12;
+    const auto descendant_pixels = [&] { return count_colour(stem_left, stem_top, 2, 4, 0x62, 0x66, 0x58); };
+    CHECK(descendant_pixels() >= 4);
+    press("family-collapse");
+    CHECK_FALSE(card_exists(snapshot.heir));
+    pixels = frame();
+    CHECK(descendant_pixels() == 0);
+    press("family-expand");
+    REQUIRE(card_exists(snapshot.heir));
+    pixels = frame();
+    CHECK(descendant_pixels() >= 4);
 }

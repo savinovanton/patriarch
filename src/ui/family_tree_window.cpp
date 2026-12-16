@@ -33,9 +33,60 @@ struct CardRow {
     std::string id, key, left, top, name, initials, years, badge;
     bool selected = false, archived = false, head = false, heir = false, children = false;
 };
-struct LineRow {
-    std::string left, top, width, height;
-    bool spouses = false;
+struct LineRect {
+    int x, y, width, height;
+    bool spouses;
+};
+
+struct Connections {
+    std::vector<LineRect> rects;
+    std::size_t revision = 0;
+};
+
+// One mesh in layer coordinates. Panning within the buffer only changes the draw offset.
+class ConnectionLayer final : public Rml::Element {
+public:
+    explicit ConnectionLayer(std::shared_ptr<const Connections> lines)
+        : Element("div"), lines_(std::move(lines)) {
+        SetClass("family-connections", true);
+    }
+
+private:
+    // The document owns this programmatic child through ElementPtr, without a global tag instancer.
+    void Release() override { delete this; }
+
+    void OnRender() override {
+        const auto scale = GetContext()->GetDensityIndependentPixelRatio();
+        const auto& style = GetComputedValues();
+        const auto descent = GetParentNode()->GetComputedValues().color().ToPremultiplied(style.opacity());
+        const auto marriage = style.color().ToPremultiplied(style.opacity());
+        if (revision_ != lines_->revision || scale_ != scale || descent_ != descent ||
+            marriage_ != marriage) {
+            revision_ = lines_->revision;
+            scale_ = scale;
+            descent_ = descent;
+            marriage_ = marriage;
+            Rml::Mesh mesh;
+            mesh.vertices.reserve(4 * lines_->rects.size());
+            mesh.indices.reserve(6 * lines_->rects.size());
+            for (const auto& r : lines_->rects) {
+                Rml::MeshUtilities::GenerateQuad(mesh,
+                                                 {r.x * scale, r.y * scale},
+                                                 {r.width * scale, r.height * scale},
+                                                 r.spouses ? marriage : descent);
+            }
+            geometry_ =
+                mesh.indices.empty() ? Rml::Geometry{} : GetRenderManager()->MakeGeometry(std::move(mesh));
+        }
+        if (geometry_)
+            geometry_.Render(GetAbsoluteOffset());
+    }
+
+    std::shared_ptr<const Connections> lines_;
+    std::size_t revision_ = 0;
+    float scale_ = 0;
+    Rml::ColourbPremultiplied descent_{}, marriage_{};
+    Rml::Geometry geometry_;
 };
 struct RelativeRow {
     int index = 0;
@@ -50,7 +101,7 @@ struct FamilyTreeWindow::Impl {
     FamilyLayout layout;
     std::unordered_map<FamilyId, std::size_t> people;
     std::vector<CardRow> cards;
-    std::vector<LineRow> lines;
+    std::shared_ptr<Connections> lines = std::make_shared<Connections>();
     std::vector<RelativeRow> relatives;
     FamilyId selection;
     int pan_x = 0, pan_y = 0;
@@ -133,7 +184,8 @@ struct FamilyTreeWindow::Impl {
         shown = -1;
         resident_nodes.clear();
         cards.clear();
-        lines.clear();
+        lines->rects.clear();
+        ++lines->revision;
         for (std::size_t i = 0; i < layout.nodes.size(); ++i) {
             const auto& n = layout.nodes[i];
             if (!intersects_card(n, layer_x, layer_y, kLayerWidth, kLayerHeight))
@@ -162,19 +214,18 @@ struct FamilyTreeWindow::Impl {
             const int right = std::max(l.x1, l.x2) - layer_x, bottom = std::max(l.y1, l.y2) - layer_y;
             if (right < 0 || bottom < 0 || left >= kLayerWidth || top >= kLayerHeight)
                 continue;
-            // Clip each orthogonal segment before creating its DOM element.
+            // Clip before converting the layer to device pixels.
             const int x = std::max(0, left), y = std::max(0, top);
-            lines.push_back({dp(x),
-                             dp(y),
-                             dp(std::max(2, std::min(kLayerWidth, right) - x)),
-                             dp(std::max(2, std::min(kLayerHeight, bottom) - y)),
-                             l.spouses});
+            lines->rects.push_back({x,
+                                    y,
+                                    std::max(2, std::min(kLayerWidth, right) - x),
+                                    std::max(2, std::min(kLayerHeight, bottom) - y),
+                                    l.spouses});
         }
         sheet.fields["empty"] = layout.nodes.empty() ? text("empty") : "";
         living = filter.living_only;
         branch = filter.branch.valid();
         sheet.model.DirtyVariable("cards");
-        sheet.model.DirtyVariable("lines");
     }
     void render(bool refresh = true) {
         pan_x = std::clamp(pan_x, 0, std::max(0, layout.width - kViewportWidth));
@@ -182,10 +233,16 @@ struct FamilyTreeWindow::Impl {
         if (refresh || pan_x < layer_x || pan_y < layer_y || pan_x + kViewportWidth > layer_x + kLayerWidth ||
             pan_y + kViewportHeight > layer_y + kLayerHeight)
             populate_layer();
-        sheet.fields["layer_left"] = dp(layer_x - pan_x);
-        sheet.fields["layer_top"] = dp(layer_y - pan_y);
-        sheet.model.DirtyVariable("layer_left");
-        sheet.model.DirtyVariable("layer_top");
+        const auto move_layer = [&](const char* key, int offset) {
+            auto& field = sheet.fields[key];
+            const auto next = dp(offset);
+            if (field != next) {
+                field = next;
+                sheet.model.DirtyVariable(key);
+            }
+        };
+        move_layer("layer_left", layer_x - pan_x);
+        move_layer("layer_top", layer_y - pan_y);
         const auto count =
             static_cast<int>(std::count_if(resident_nodes.begin(), resident_nodes.end(), [&](std::size_t i) {
                 return intersects_card(layout.nodes[i], pan_x, pan_y, kViewportWidth, kViewportHeight);
@@ -338,23 +395,20 @@ struct FamilyTreeWindow::Impl {
             c.RegisterMember("heir", &CardRow::heir);
             c.RegisterMember("children", &CardRow::children);
         }
-        if (auto l = ctor.RegisterStruct<LineRow>()) {
-            l.RegisterMember("left", &LineRow::left);
-            l.RegisterMember("top", &LineRow::top);
-            l.RegisterMember("width", &LineRow::width);
-            l.RegisterMember("height", &LineRow::height);
-            l.RegisterMember("spouses", &LineRow::spouses);
-        }
         if (auto r = ctor.RegisterStruct<RelativeRow>()) {
             r.RegisterMember("index", &RelativeRow::index);
             r.RegisterMember("name", &RelativeRow::name);
             r.RegisterMember("role", &RelativeRow::role);
         }
         ctor.RegisterArray<std::vector<CardRow>>();
-        ctor.RegisterArray<std::vector<LineRow>>();
         ctor.RegisterArray<std::vector<RelativeRow>>();
         ctor.Bind("cards", &cards);
-        ctor.Bind("lines", &lines);
+        // Recreate the child on stylesheet/document hot reload with the current set of lines.
+        ctor.BindEventCallback("mount_lines",
+                               [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+                                   if (auto* host = event.GetTargetElement()->GetElementById("family-lines"))
+                                       host->AppendChild(Rml::ElementPtr(new ConnectionLayer(lines)));
+                               });
         ctor.Bind("relatives", &relatives);
         ctor.Bind("living", &living);
         ctor.Bind("branch", &branch);
