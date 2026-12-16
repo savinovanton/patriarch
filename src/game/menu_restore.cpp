@@ -16,7 +16,12 @@ MenuRestore::MenuRestore(const std::filesystem::path& directory,
                          bool ignore_content_hash)
     : content_(std::move(content)), province_count_(province_count),
       ignore_content_hash_(ignore_content_hash) {
+    refresh(directory);
+}
+
+void MenuRestore::refresh(const std::filesystem::path& directory) {
     if (directory.empty()) {
+        entries_.clear();
         return;
     }
     entries_ = scan_saves(directory, ScanOptions{ignore_content_hash_ ? 0 : content_.content_hash});

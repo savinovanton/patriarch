@@ -9,9 +9,12 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
+#include <vector>
 
 namespace pat::sim {
 
@@ -34,12 +37,18 @@ struct RunnerConfig {
     bool pause_on_events = false;
 };
 
+/// A read-only save point at a single tick boundary. A UI snapshot alone lacks pending commands.
+struct RunnerCheckpoint {
+    std::shared_ptr<const World> world;
+    std::vector<Command> pending_internal;
+};
+
 /// Runs a Simulation on its own thread and publishes immutable snapshots for the UI (ADR-0001/0002).
 ///
 /// Threads:
 ///   * the simulation thread (owned by the runner) is the only one that ticks the simulation;
-///   * any single "UI" thread may call submit(), set_speed(), step(), latest_snapshot() and the
-///     read-only counters; latest_snapshot() is safe from any number of threads.
+///   * one UI thread calls submit(), set_speed(), step() and request_checkpoint(); snapshots and
+///     read-only counters are safe from any number of threads.
 /// Readers never wait for a tick: they receive the last published `shared_ptr<const World>`.
 class SimulationRunner {
 public:
@@ -67,6 +76,10 @@ public:
     /// Requests the latest validated event set at the next safe boundary, also while paused.
     [[nodiscard]] bool request_event_reload(std::shared_ptr<const events::EventSet> set);
 
+    /// Request a checkpoint between ticks, also while paused. An invalid future means the runner
+    /// is not running, is stopping or already has an outstanding request. stop() drains accepted requests.
+    [[nodiscard]] std::future<RunnerCheckpoint> request_checkpoint();
+
     /// The most recently published state; never null. Cheap to call every frame.
     [[nodiscard]] std::shared_ptr<const World> latest_snapshot() const { return snapshot_.load(); }
     /// Latest detached telemetry summary, or null when disabled. Safe for overlay readers.
@@ -89,6 +102,7 @@ private:
     void run();
     bool take_step() noexcept;
     void reload_pending_events();
+    void fulfill_checkpoint();
     void tick_once();
     void publish(bool force, bool world_changed = false);
     void wait_for_change(Clock::time_point deadline, bool has_deadline, std::uint64_t seen_generation);
@@ -106,6 +120,8 @@ private:
 
     mutable std::mutex mutex_;
     std::shared_ptr<const events::EventSet> pending_event_set_;  // guarded by mutex_
+    std::optional<std::promise<RunnerCheckpoint>> checkpoint_;   // guarded by mutex_
+    std::atomic<bool> checkpoint_requested_{false};              // avoid taking mutex_ on every tick
     std::condition_variable wake_;
     mutable std::condition_variable progress_;
 

@@ -1,0 +1,203 @@
+#include "pat/game/menu_save.hpp"
+
+#include "pat/content/dynasty_scenario.hpp"
+#include "pat/data/content_registry.hpp"
+#include "pat/game/hud_view.hpp"
+#include "pat/game/menu_save_view.hpp"
+#include "pat/game/save_catalog.hpp"
+#include "pat/game/world_view.hpp"
+#include "pat/sim/economy/tables.hpp"
+#include "pat/sim/game/query.hpp"
+#include "pat/ui/pause_menu.hpp"
+
+#include <chrono>
+#include <cstdint>
+#include <span>
+#include <system_error>
+#include <utility>
+
+namespace pat::game {
+
+namespace {
+
+// Only presentation fields are needed here. SaveService computes the authoritative hashes on its worker.
+sim::SaveSummary menu_summary(const sim::World& world, const data::ContentRegistry* registry) {
+    sim::SaveSummary summary;
+    summary.date = world.today().days();
+    summary.scenario = sim::game::has_game(world) ? world.game().setup.scenario_key
+                                                  : (world.economy_present() ? "m1" : "demo");
+    const auto dynasty = viewpoint_dynasty(world);
+    if (!world.exists(dynasty)) {
+        return summary;
+    }
+    const auto& houses = world.dynasties();
+    if (const auto* table = registry ? registry->table("dynasty") : nullptr) {
+        if (const auto* house = table->find(houses.name[dynasty.index()], registry->ids())) {
+            summary.dynasty_key = house->object.id;
+        }
+    }
+    const auto head = houses.head[dynasty.index()];
+    if (head.valid() && world.is_alive(head)) {
+        summary.head_name = character_display_name(world, head);
+        const int age = age_in_years(world.characters().birth_date[head.index()], world.today());
+        if (age <= 255) {
+            summary.head_age = static_cast<std::uint8_t>(age);
+        }
+    }
+    if (world.economy_present()) {
+        summary.treasury = world.treasury(sim::economy::AccountRef::of(dynasty));
+    }
+    return summary;
+}
+
+bool matches_manual(const SaveEntry& entry, std::string_view name, std::uint64_t content_hash) {
+    if (entry.cls != SaveClass::Compatible || entry.file_stem.starts_with('_')) {
+        return false;
+    }
+    if (entry.summary &&
+        (entry.summary->kind != sim::SaveKind::Manual || entry.summary->content_hash != content_hash ||
+         entry.summary->scenario == content::kDynastyScenarioKey)) {
+        return false;
+    }
+    const auto& display =
+        entry.summary && !entry.summary->name.empty() ? entry.summary->name : entry.file_stem;
+    return display == name;
+}
+
+}  // namespace
+
+sim::DynastyId viewpoint_dynasty(const sim::World& world) {
+    return sim::game::has_game(world) ? sim::game::player_dynasty(world) : first_owner(world);
+}
+
+ui::MenuSave
+current_menu_save(const sim::World& world, const loc::Localizer& loc, const data::ContentRegistry* registry) {
+    SaveEntry entry;
+    entry.cls = SaveClass::Compatible;
+    entry.summary = menu_summary(world, registry);
+    auto snapshot = menu_snapshot_from_catalog(std::span(&entry, 1), loc);
+    auto& save = snapshot.saves.front();
+    save.name = save.date;
+    return std::move(save);
+}
+
+MenuSave::MenuSave(SaveServiceOptions options) : service_(std::move(options)) {}
+
+bool MenuSave::busy() const {
+    return status_.state == SaveState::Queued || status_.state == SaveState::Writing;
+}
+
+MenuSaveResult MenuSave::begin_menu_save(sim::SimulationRunner* runner,
+                                         const std::filesystem::path& directory,
+                                         std::string_view name,
+                                         std::string_view overwrite_id,
+                                         const data::ContentRegistry* registry,
+                                         const SaveEntry* confirmed) {
+    if (busy()) {
+        return MenuSaveResult::Busy;
+    }
+    status_ = {};
+    if (!runner || !runner->running() || directory.empty()) {
+        return MenuSaveResult::Unavailable;
+    }
+    if (!ui::valid_save_name(name)) {
+        return MenuSaveResult::InvalidName;
+    }
+
+    std::error_code ec;
+    std::filesystem::create_directories(directory, ec);
+    if (ec) {
+        status_.state = SaveState::Failed;
+        status_.error = classify_save_error(ec);
+        status_.os_error = ec.value();
+        return MenuSaveResult::Failed;
+    }
+
+    // Re-read the directory on submission. Never treat a UI identifier as a path or a blanket permission.
+    overwrite_ = !overwrite_id.empty();
+    expected_.reset();
+    const auto hash = runner->latest_snapshot()->economy().meta.rules_hash;
+    for (const SaveEntry& entry : scan_saves(directory)) {
+        if (!matches_manual(entry, name, hash)) {
+            continue;
+        }
+        if (!overwrite_) {
+            return MenuSaveResult::ConfirmOverwrite;
+        }
+        if (entry.file_stem == overwrite_id) {
+            if (confirmed &&
+                (confirmed->path != entry.path || confirmed->summary != entry.summary ||
+                 confirmed->file_size != entry.file_size || confirmed->file_mtime != entry.file_mtime)) {
+                return MenuSaveResult::ConfirmOverwrite;
+            }
+            status_.path = entry.path;
+            expected_ = entry.summary;
+            break;
+        }
+    }
+    if (overwrite_) {
+        if (status_.path.empty()) {
+            return MenuSaveResult::Unavailable;
+        }
+    } else {
+        // Keep system slot names reserved even when sanitizing an initial forbidden character.
+        std::string stem = sanitize_save_name(name);
+        if (stem.starts_with('_')) {
+            stem.insert(0, "save");
+        }
+        auto next = unique_save_path(directory, stem);
+        if (!next) {
+            status_.state = SaveState::Failed;
+            status_.error = SaveErrorClass::PathTooLong;
+            return MenuSaveResult::Failed;
+        }
+        status_.path = std::move(next).value();
+    }
+
+    checkpoint_ = runner->request_checkpoint();
+    if (!checkpoint_.valid()) {
+        return MenuSaveResult::Unavailable;
+    }
+    name_ = name;
+    registry_ = registry;
+    status_.state = SaveState::Queued;
+    return MenuSaveResult::Started;
+}
+
+SaveStatus MenuSave::poll() {
+    if (checkpoint_.valid()) {
+        if (checkpoint_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            return status_;
+        }
+        auto point = checkpoint_.get();
+        auto summary = menu_summary(*point.world, registry_);
+        registry_ = nullptr;
+        summary.name = std::move(name_);
+
+        // A file could have arrived or changed after confirmation, while the runner was busy.
+        std::error_code ec;
+        bool changed = false;
+        if (overwrite_) {
+            const auto info = sim::read_save_summary(status_.path);
+            changed = !info || info.value().summary != expected_;
+        } else {
+            changed = std::filesystem::exists(status_.path, ec);
+        }
+        if (ec || changed) {
+            status_.state = SaveState::Failed;
+            status_.error = classify_save_error(ec);
+            status_.os_error = ec.value();
+            return status_;
+        }
+        const auto result = service_.request({status_.path, std::move(summary)});
+        if (result == RequestOutcome::Queued) {
+            service_.capture(std::move(point.world), point.pending_internal);
+        }
+    }
+    if (busy()) {
+        status_ = service_.status();
+    }
+    return status_;
+}
+
+}  // namespace pat::game

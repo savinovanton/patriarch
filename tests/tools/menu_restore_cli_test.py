@@ -13,8 +13,23 @@ def run(*args):
     return result.stdout.strip()
 
 
-def main(simcli, spike):
+def pause_save(simcli, spike, directory):
+    output = run(spike, "--hidden", "--pause-save-smoke", "--user-dir", directory,
+                 "--scenario", "m1", "--sim-speed", "0")
+    files = list((Path(directory) / "saves").glob("*.psv"))
+    if len(files) != 1:
+        raise AssertionError(f"Expected one new manual slot, got {files}")
+    expected = run(simcli, "--scenario", "m1", "--load", str(files[0]), "--days", "0", "--hash-only")
+    restored = re.search(r"^restored=([0-9a-f]{16})$", output, re.MULTILINE)
+    if not restored or restored.group(1) != expected:
+        raise AssertionError(f"Pause menu disagrees with simcli {expected}\n{output}")
+    print(f"M1 pause menu saved, advanced a day and reloaded the original world, hash {expected}")
+
+
+def main(simcli, spike, mode=None):
     with tempfile.TemporaryDirectory(prefix="patriarch-menu-") as directory:
+        if mode == "--pause-save":
+            return pause_save(simcli, spike, directory)
         saves = Path(directory) / "saves"
         saves.mkdir()
         expected = run(simcli, "--scenario", "m1", "--seed", "7", "--days", "25", "--hash-only",

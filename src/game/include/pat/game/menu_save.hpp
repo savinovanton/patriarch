@@ -1,0 +1,60 @@
+#pragma once
+
+#include "pat/game/save_catalog.hpp"
+#include "pat/game/save_service.hpp"
+#include "pat/loc/localizer.hpp"
+#include "pat/sim/runner.hpp"
+#include "pat/ui/menu.hpp"
+
+#include <filesystem>
+#include <future>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace pat::data {
+class ContentRegistry;
+}
+
+namespace pat::game {
+
+/// An active game has a player. Observer scenarios use the same viewpoint as the map and HUD.
+[[nodiscard]] sim::DynastyId viewpoint_dynasty(const sim::World& world);
+
+/// Formats the pause screen using the same house, head, date and balance as a manual save.
+[[nodiscard]] ui::MenuSave current_menu_save(const sim::World& world,
+                                             const loc::Localizer& loc,
+                                             const data::ContentRegistry* registry = nullptr);
+
+enum class MenuSaveResult { Started, Busy, InvalidName, ConfirmOverwrite, Unavailable, Failed };
+
+/// Driven by the host thread. The runner captures a tick boundary and SaveService writes it off-thread.
+class MenuSave {
+public:
+    explicit MenuSave(SaveServiceOptions options = {});
+
+    /// A nonempty overwrite_id confirms one manual catalogue row with this exact display name.
+    /// Pass the row shown by the confirmation dialog to reject replacement since opening it.
+    /// The registry, if supplied, must remain available until poll() consumes the checkpoint.
+    [[nodiscard]] MenuSaveResult begin_menu_save(sim::SimulationRunner* runner,
+                                                 const std::filesystem::path& directory,
+                                                 std::string_view name,
+                                                 std::string_view overwrite_id = {},
+                                                 const data::ContentRegistry* registry = nullptr,
+                                                 const SaveEntry* confirmed = nullptr);
+
+    /// Poll each frame through Done or Failed. Only Done permits an exit after saving.
+    [[nodiscard]] SaveStatus poll();
+    [[nodiscard]] bool busy() const;
+
+private:
+    SaveService service_;
+    SaveStatus status_;
+    std::future<sim::RunnerCheckpoint> checkpoint_;
+    const data::ContentRegistry* registry_ = nullptr;
+    std::string name_;
+    bool overwrite_ = false;
+    std::optional<sim::SaveSummary> expected_;  // detect a replaced slot while the checkpoint is pending
+};
+
+}  // namespace pat::game
