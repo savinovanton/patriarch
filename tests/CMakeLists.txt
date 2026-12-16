@@ -215,6 +215,7 @@ if(PATRIARCH_BUILD_ENGINE)
         department_window_test.cpp
         frame_clock_test.cpp
         game_bridge_test.cpp
+        family_tree_bridge_test.cpp
         diplomacy_window_test.cpp
         economy_palette_test.cpp
         economy_snapshot_test.cpp

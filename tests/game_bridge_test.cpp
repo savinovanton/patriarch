@@ -256,6 +256,7 @@ TEST_CASE("province heads and random characters") {
 }
 
 TEST_CASE("age_in_years uses Julian years") {
+    CHECK(game::age_in_years(sim::Date::from_ymd(1625, 1, 1), sim::Date::from_ymd(1703, 1, 1)) == 78);
     const sim::Date born = sim::Date::from_ymd(1680, 6, 1);
     CHECK(game::age_in_years(born, sim::Date::from_ymd(1703, 5, 31)) == 22);
     CHECK(game::age_in_years(born, sim::Date::from_ymd(1703, 6, 2)) == 23);
