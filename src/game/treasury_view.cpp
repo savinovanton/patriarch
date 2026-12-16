@@ -119,7 +119,8 @@ ui::TreasurySnapshot treasury_snapshot(const loc::Localizer& loc,
     const sim::economy::ExpenseSources no_expenses;
     const sim::economy::ExpenseSources& expenses =
         options.expenses != nullptr ? *options.expenses : no_expenses;
-    const auto forecast = sim::economy::forecast_treasury(world, rules, prices, expenses, account);
+    const auto forecast =
+        sim::economy::forecast_treasury(world, rules, prices, expenses, account, options.court_rules);
     out.projected_lines = statement_lines(loc, forecast.monthly_lines);
     out.projected_monthly_net =
         statement_net(loc, forecast.monthly_net, out.projected_lines, "ui.treasury.projected_net");

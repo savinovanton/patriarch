@@ -1049,6 +1049,8 @@ public:
     bool remove_court_office(court::OfficeId id);
     [[nodiscard]] const court::Office* find_court_office(court::OfficeId id) const;
     [[nodiscard]] const court::Office* court_office_at(court::OfficeTypeId type, std::uint32_t locus) const;
+    /// Ordered view of the occupied seats of one type. Invalidated by the next office mutation.
+    [[nodiscard]] std::span<const court::IndexedSeat> court_seats_of_type(court::OfficeTypeId type) const;
     /// The seats a character holds, ascending id.
     [[nodiscard]] std::vector<court::OfficeId> court_offices_of(CharacterId holder) const;
     /// The seats of regional types located in a province, ascending id.

@@ -95,11 +95,13 @@ struct ServantKey {
     [[nodiscard]] auto operator<=>(const ServantKey&) const = default;
 };
 
+using IndexedSeat = std::pair<std::pair<OfficeTypeId, std::uint32_t>, OfficeId>;
+
 /// Derived indexes over State (section 4.2, 4.7). Never saved, hashed or compared; World rebuilds them
 /// after a load (World::rebuild_court_indexes) and keeps them in step with every mutation.
 struct Indexes {
-    std::vector<std::pair<CharacterId, OfficeId>> office_by_holder;                           ///< sorted
-    std::vector<std::pair<std::pair<OfficeTypeId, std::uint32_t>, OfficeId>> office_by_seat;  ///< sorted
+    std::vector<std::pair<CharacterId, OfficeId>> office_by_holder;    ///< sorted
+    std::vector<IndexedSeat> office_by_seat;                           ///< sorted
     std::vector<std::pair<ProvinceId, OfficeId>> offices_by_province;  ///< sorted; kOfficeProvinceSeat rows
     std::vector<ServantKey> servant_by_role;                           ///< sorted
 

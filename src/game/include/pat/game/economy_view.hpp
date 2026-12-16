@@ -19,6 +19,8 @@ struct EconomyViewOptions {
     const sim::economy::PriceSource* prices = nullptr;
     const sim::economy::ExpenseSources* expenses = nullptr;
     const sim::economy::AdministratorSource* administrators = nullptr;
+    const sim::CourtRules* court_rules = nullptr;
+    const sim::TraitCatalog* traits = nullptr;
     std::function<std::string(sim::ProvinceId)> province_name;
     std::function<std::string(sim::DynastyId)> dynasty_name;
     std::function<std::string(sim::CharacterId)> character_name;
