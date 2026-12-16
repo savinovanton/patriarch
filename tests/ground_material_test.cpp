@@ -22,7 +22,7 @@ TEST_CASE("ground material: deterministic, balanced detail with continuous wrapp
     REQUIRE(texels.size() == static_cast<std::size_t>(kGroundMaterialSize) * kGroundMaterialSize);
     CHECK(texels == build_ground_material());
     const int size = static_cast<int>(kGroundMaterialSize);
-    const auto at = [&texels, size](int x, int y, unsigned c) {
+    const auto at = [&texels](int x, int y, unsigned c) {
         const int u = (x + size) % size;
         const int v = (y + size) % size;
         return channel(texels[static_cast<std::size_t>(v * size + u)], c);
