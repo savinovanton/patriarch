@@ -65,9 +65,11 @@ std::string format_breakdown_value(const loc::Localizer& loc,
                                    sim::economy::Unit unit,
                                    std::int64_t value,
                                    bool with_sign) {
-    const std::int64_t abs_v = value < 0 ? -value : value;
+    const std::int64_t abs_v = unit != Unit::Score && value < 0 ? -value : value;
     std::string text;
     switch (unit) {
+        case Unit::Score:
+            return format_decimal(loc, value, 0, with_sign);
         case Unit::Kopecks:
             return format_money(loc, value, with_sign);
         case Unit::People:

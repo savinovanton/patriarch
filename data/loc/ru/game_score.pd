@@ -1,0 +1,11 @@
+format_version = 1
+
+game.score.total = "Счёт династии"
+game.score.wealth = "Богатство и владения"
+game.score.offices = "Титулы и должности"
+game.score.descendants = "Потомство"
+game.score.influence = "Влияние"
+game.score.faith = "Благоволение Церкви"
+game.score.bonuses = "Выполненные цели"
+game.score.changes = "Смены цели"
+game.score.clamp = "Ограничение итогового счёта"

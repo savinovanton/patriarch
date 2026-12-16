@@ -109,7 +109,7 @@ void check_number(const EconomyNumber& value) {
             canonical = pat::game::format_breakdown_value(loc, Unit::Hundredths, value.value, false);
             break;
         case EconomyUnit::Count:
-            canonical = std::to_string(value.value);
+            canonical = pat::game::format_breakdown_value(loc, Unit::Score, value.value, false);
             break;
     }
     CHECK(shown_value(value.explanation.value, value.unit) == shown_value(canonical, value.unit));
@@ -436,4 +436,23 @@ TEST_CASE("economy snapshots: recorded signed cents and fractional projections h
         CHECK(shown_value(value.explanation.terms.back().value, sample.display_unit) == 1);
         check_number(value);
     }
+}
+
+TEST_CASE("economy snapshots: dynasty scores use the whole count presentation") {
+    const auto& loc = test::ui_localizer();
+    Breakdown score;
+    score.begin(sim::game::term::kScore, Unit::Score, 12000);
+    score.add_term(kRootNode, sim::game::term::kWealth, 12500);
+    score.add_term(kRootNode, sim::game::term::kFaith, -500);
+    const auto projected = pat::game::projected_economy_value(loc, score, "game.score.total");
+    CHECK(projected.unit == EconomyUnit::Count);
+    CHECK(projected.value == 12000);
+    check_number(projected);
+    CHECK(projected.explanation.terms.size() == 2);
+
+    score.add_term(kRootNode, sim::game::term::kBonuses, 1);
+    const auto partial = pat::game::projected_economy_value(loc, score, "game.score.total");
+    CHECK(partial.unit == EconomyUnit::Count);
+    CHECK(partial.explanation.value == projected.explanation.value);
+    CHECK_FALSE(partial.explanation.footer.empty());
 }
