@@ -32,6 +32,8 @@ struct CardRow {
     int index = 0;
     std::string id, key, left, top, name, initials, years, badge;
     bool selected = false, archived = false, head = false, heir = false, children = false;
+    std::size_t node = 0;
+    bool in_view = false;
 };
 struct LineRect {
     int x, y, width, height;
@@ -106,7 +108,6 @@ struct FamilyTreeWindow::Impl {
     FamilyId selection;
     int pan_x = 0, pan_y = 0;
     int layer_x = 0, layer_y = 0;
-    std::vector<std::size_t> resident_nodes;
     int shown = -1;
     bool living = false, branch = false, can_open = false, has_selection = false;
     bool has_children = false, has_head = false, has_heir = false;
@@ -182,7 +183,6 @@ struct FamilyTreeWindow::Impl {
         layer_x = pan_x - kPanStepX;
         layer_y = pan_y - kPanStepY;
         shown = -1;
-        resident_nodes.clear();
         cards.clear();
         lines->rects.clear();
         ++lines->revision;
@@ -193,7 +193,6 @@ struct FamilyTreeWindow::Impl {
             const auto* p = person(n.id);
             if (!p)
                 continue;
-            resident_nodes.push_back(i);
             cards.push_back({static_cast<int>(people.at(n.id)),
                              "family-person-" + std::to_string(n.id.value()),
                              std::to_string(n.id.value()),
@@ -207,7 +206,8 @@ struct FamilyTreeWindow::Impl {
                              p->archived,
                              n.id == tree.head,
                              n.id == tree.heir,
-                             n.has_children});
+                             n.has_children,
+                             i});
         }
         for (const auto& l : layout.lines) {
             const int left = std::min(l.x1, l.x2) - layer_x, top = std::min(l.y1, l.y2) - layer_y;
@@ -225,7 +225,6 @@ struct FamilyTreeWindow::Impl {
         sheet.fields["empty"] = layout.nodes.empty() ? text("empty") : "";
         living = filter.living_only;
         branch = filter.branch.valid();
-        sheet.model.DirtyVariable("cards");
     }
     void render(bool refresh = true) {
         pan_x = std::clamp(pan_x, 0, std::max(0, layout.width - kViewportWidth));
@@ -243,10 +242,21 @@ struct FamilyTreeWindow::Impl {
         };
         move_layer("layer_left", layer_x - pan_x);
         move_layer("layer_top", layer_y - pan_y);
-        const auto count =
-            static_cast<int>(std::count_if(resident_nodes.begin(), resident_nodes.end(), [&](std::size_t i) {
-                return intersects_card(layout.nodes[i], pan_x, pan_y, kViewportWidth, kViewportHeight);
-            }));
+        // Keep layout and input identities in the buffer, but omit fully clipped subtrees from rendering.
+        int count = 0;
+        bool cards_changed = shown < 0;
+        for (auto& card : cards) {
+            const bool visible =
+                intersects_card(layout.nodes[card.node], pan_x, pan_y, kViewportWidth, kViewportHeight);
+            if (visible)
+                ++count;
+            if (card.in_view != visible) {
+                card.in_view = visible;
+                cards_changed = true;
+            }
+        }
+        if (cards_changed)
+            sheet.model.DirtyVariable("cards");
         if (count != shown) {
             shown = count;
             sheet.fields["position"] = sheet.loc->format(
@@ -394,6 +404,7 @@ struct FamilyTreeWindow::Impl {
             c.RegisterMember("head", &CardRow::head);
             c.RegisterMember("heir", &CardRow::heir);
             c.RegisterMember("children", &CardRow::children);
+            c.RegisterMember("in_view", &CardRow::in_view);
         }
         if (auto r = ctor.RegisterStruct<RelativeRow>()) {
             r.RegisterMember("index", &RelativeRow::index);
@@ -471,6 +482,8 @@ core::Result<std::unique_ptr<FamilyTreeWindow>> FamilyTreeWindow::create(engine:
                                                                          const loc::Localizer& loc) {
     using Result = core::Result<std::unique_ptr<FamilyTreeWindow>>;
     auto m = std::make_unique<Impl>();
+    m->sheet.fields["layer_left"] = dp(0);
+    m->sheet.fields["layer_top"] = dp(0);
     if (!m->sheet.load(ui,
                        path,
                        loc,

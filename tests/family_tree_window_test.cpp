@@ -262,16 +262,25 @@ TEST_CASE_FIXTURE(FamilyFixture,
     const float bottom = top + viewport->GetOffsetHeight();
     const auto check_view = [&] {
         int count = 0;
-        const auto cards = shown_cards();
+        int hidden = 0;
+        Rml::ElementList cards;
+        el("family-nodes")->GetElementsByClassName(cards, "family-card");
         for (auto* card : cards) {
+            if (card->GetId().empty())
+                continue;  // Ignore the data-for template.
             const auto x = card->GetAbsoluteLeft();
             const auto y = card->GetAbsoluteTop();
-            if (x < right && y < bottom && x + card->GetOffsetWidth() > left &&
-                y + card->GetOffsetHeight() > top)
+            const bool intersects = x < right && y < bottom && x + card->GetOffsetWidth() > left &&
+                                    y + card->GetOffsetHeight() > top;
+            CHECK(card->IsVisible(true) == intersects);
+            if (intersects)
                 ++count;
+            else
+                ++hidden;
         }
         CHECK(count > 0);
-        CHECK(cards.size() < 48);
+        CHECK(hidden > 0);
+        CHECK(count + hidden < 48);
         CHECK(text("family-position") == "В поле зрения: " + std::to_string(count) + " из 511");
     };
     wheel(-1, pat::engine::event::mod::shift);

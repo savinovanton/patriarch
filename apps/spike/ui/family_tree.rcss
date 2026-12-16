@@ -57,6 +57,7 @@ body { pointer-events: none; }
     display: block; position: absolute; box-sizing: border-box; width: 238dp; height: 114dp;
     background-color: $paper; color: $text; border: 1.5dp $line; padding: 0; cursor: pointer;
 }
+.family-card.culled { visibility: hidden; }
 .family-card:hover { border-color: $green; background-color: $paper2; }
 .family-card.selected { border: 3dp $green; background-color: $paper2; }
 .family-card.head { border-top-color: $green; }
