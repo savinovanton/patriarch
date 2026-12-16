@@ -47,7 +47,8 @@ struct ExpenseLine {
 };
 
 /// The ledger codes an ExpenseSource may use: the flat-expense lines that belong to other epics
-/// (`court_upkeep`, `salaries_out`, `army_upkeep`, `gifts_bribes`, `church_donations`, `dowry_out`).
+/// (`court_upkeep`, `salaries_out`, `army_upkeep`, `gifts_bribes`, `church_donations`).
+/// Dowries are two-sided transfers and must go through World::transfer.
 /// The other lines have their own writers (upkeep of buildings, construction, embezzlement, raids,
 /// interest, quotas) or are income or transfers.
 [[nodiscard]] bool is_expense_source_code(LedgerCode code) noexcept;
@@ -89,8 +90,11 @@ province_building_upkeep(const World& world, const UpkeepTable& table, ProvinceI
 /// the row of the account (`World::resolve_account`): the payer is the one who gets the income of the
 /// province (a dynasty - its account, the crown - the crown account; an unowned province and one held
 /// by the Church or free people pay nobody in M1). Control does not matter: a building in a province in
-/// turmoil still costs. Empty without economy.
-[[nodiscard]] std::vector<Kopecks> building_upkeep_by_account(const World& world, const BuildingRules& rules);
+/// turmoil still costs. Empty without economy. The court expense shift applies to crown-owned
+/// provinces before account aggregation, preserving private upkeep in the one-treasury mode.
+[[nodiscard]] std::vector<Kopecks> building_upkeep_by_account(const World& world,
+                                                              const BuildingRules& rules,
+                                                              std::int32_t crown_expense_permille = 0);
 
 // ---- the month ------------------------------------------------------------------------------------
 
@@ -115,7 +119,8 @@ SettlementReport settle_month(World& world,
                               const EconomyRules& rules,
                               const ExpenseSources& sources,
                               Date month_start,
-                              bool track_court = false);
+                              bool track_court = false,
+                              std::int32_t crown_expense_permille = 0);
 
 // ---- affordability --------------------------------------------------------------------------------
 

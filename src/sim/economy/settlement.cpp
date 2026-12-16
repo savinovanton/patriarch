@@ -1,6 +1,7 @@
 #include "pat/sim/economy/settlement.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/economy/crown_budget.hpp"
 #include "pat/sim/economy/loans.hpp"
 #include "pat/sim/economy/taxes.hpp"
 #include "pat/sim/world.hpp"
@@ -47,7 +48,6 @@ bool is_expense_source_code(LedgerCode code) noexcept {
         case LedgerCode::ArmyUpkeep:
         case LedgerCode::GiftsBribes:
         case LedgerCode::ChurchDonations:
-        case LedgerCode::DowryOut:
             return true;
         default:
             return false;
@@ -81,7 +81,9 @@ Kopecks province_building_upkeep(const World& world, const UpkeepTable& table, P
     return total;
 }
 
-std::vector<Kopecks> building_upkeep_by_account(const World& world, const BuildingRules& rules) {
+std::vector<Kopecks> building_upkeep_by_account(const World& world,
+                                                const BuildingRules& rules,
+                                                std::int32_t crown_expense_permille) {
     if (!world.economy_present()) {
         return {};
     }
@@ -97,7 +99,9 @@ std::vector<Kopecks> building_upkeep_by_account(const World& world, const Buildi
         const auto payer = income_recipient(world, province);
         const auto row = payer ? world.resolve_account(*payer) : std::nullopt;
         if (row) {
-            by_account[*row] = saturating_add(by_account[*row], upkeep);
+            by_account[*row] = saturating_add(
+                by_account[*row],
+                crown_expense_amount(*payer, LedgerCode::BuildingUpkeep, upkeep, crown_expense_permille));
         }
     }
     return by_account;
@@ -107,7 +111,8 @@ SettlementReport settle_month(World& world,
                               const EconomyRules& rules,
                               const ExpenseSources& sources,
                               Date month_start,
-                              bool track_court) {
+                              bool track_court,
+                              std::int32_t crown_expense_permille) {
     SettlementReport report;
     if (!world.economy_present() || !is_sane_date(month_start) || month_start.day() != 1 ||
         month_start <= world.economy().meta.open_month_start) {
@@ -116,7 +121,8 @@ SettlementReport settle_month(World& world,
     report.closed_month_start = world.economy().meta.open_month_start;
 
     // Step 1: the flat expenses of the closing month, account by account in ascending row order.
-    const std::vector<Kopecks> upkeep = building_upkeep_by_account(world, rules.buildings);
+    const std::vector<Kopecks> upkeep =
+        building_upkeep_by_account(world, rules.buildings, crown_expense_permille);
     const std::size_t accounts = world.economy().accounts.size();
     const DynastyId holder = world.economy().meta.crown_dynasty;  // invalid unless Q7 "one treasury"
     std::vector<ExpenseLine> lines;
@@ -135,9 +141,11 @@ SettlementReport settle_month(World& world,
             PAT_ASSERT(is_expense_source_code(line.code),
                        "an expense source used a code that is not its own");
             if (line.amount_kop > 0 && is_expense_source_code(line.code)) {
-                const Kopecks posted = -world.post_money(who, line.code, -line.amount_kop);
+                const Kopecks amount =
+                    crown_expense_amount(who, line.code, line.amount_kop, crown_expense_permille);
+                const Kopecks posted = -world.post_money(who, line.code, -amount);
                 report.other_expenses += posted;
-                report.refused_kop = saturating_add(report.refused_kop, line.amount_kop - posted);
+                report.refused_kop = saturating_add(report.refused_kop, amount - posted);
             }
         }
     };

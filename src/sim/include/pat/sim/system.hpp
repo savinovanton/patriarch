@@ -63,8 +63,8 @@ struct TickContext {
     std::span<const ServantChange> servant_changes{};
     /// Threshold crossings use the real change at the command boundary, including clamping.
     std::span<const FavorChange> favor_changes{};
-    /// Enables settlement bookkeeping for the installed court rules.
-    bool court_enabled = false;
+    /// Immutable command content shared by all systems for this tick.
+    const CommandContent* content = nullptr;
 
     /// Queues a command (for example from AI). It is validated and applied at the start of the next
     /// tick, before any system runs, and recorded in the command log as Internal.

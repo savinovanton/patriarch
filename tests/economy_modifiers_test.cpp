@@ -370,8 +370,11 @@ TEST_CASE("modifiers: the policy of the owner and the administrator are part of 
     CHECK(governed.stewardship == 60);
     CHECK(governed.integrity == 64);
     CHECK(governed.profile() == AdministratorProfile{.stewardship = 60, .integrity = 64});
-    // the stub (no source) gives everybody the neutral profile
-    CHECK(compute_province_modifiers(world, rules(), nullptr, pid(0)).profile() == AdministratorProfile{});
+    // The default source reads the character. Tests can still request an explicit neutral source.
+    CHECK(compute_province_modifiers(world, rules(), nullptr, pid(0)).profile() ==
+          administrator_profile(world, boss));
+    const StubAdministratorSource neutral;
+    CHECK(compute_province_modifiers(world, rules(), &neutral, pid(0)).profile() == AdministratorProfile{});
     // a dead administrator is removed, and the set goes back to the neutral profile
     REQUIRE(world.destroy_character(boss));
     CHECK(compute_province_modifiers(world, rules(), &skills, pid(0)).stewardship == 50);

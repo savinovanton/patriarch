@@ -8,6 +8,7 @@ add_executable(patriarch_tests
     army_content_test.cpp
     diplomacy_content_test.cpp
     religion_content_test.cpp
+    religion_state_test.cpp
     archive_test.cpp
     army_graph_test.cpp
     arena_test.cpp
@@ -86,6 +87,8 @@ add_executable(patriarch_tests
     court_save_test.cpp
     court_eligibility_test.cpp
     court_commands_test.cpp
+    court_office_honor_test.cpp
+    court_treasury_test.cpp
     court_favor_test.cpp
     servant_market_test.cpp
     feud_state_test.cpp

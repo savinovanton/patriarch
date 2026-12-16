@@ -95,7 +95,11 @@ struct OfficeDef {
     std::int32_t administrator_priority = 0;
     /// Trait slot granted to the holder (the favourite), 0 = none.
     std::uint16_t grants_trait = 0;
-    std::int32_t council_vote_weight = 0;  ///< reserved for E34
+    std::int32_t council_vote_weight = 0;     ///< reserved for E34
+    bool guard_commander = false;             ///< holder participates in the E12 guard control hook
+    std::int32_t crown_income_permille = 0;   ///< additive shift, -1000...1000
+    std::int32_t crown_expense_permille = 0;  ///< additive shift, -1000...1000
+    std::int32_t court_cohesion_x100 = 0;     ///< hundredths of a point, -10000...10000
 
     [[nodiscard]] bool operator==(const OfficeDef&) const = default;
 };
@@ -226,11 +230,21 @@ inline constexpr std::size_t kCourtBalanceFieldCount = 0
 #undef PAT_COURT_FIELD_COUNT
     ;
 
+/// Additional administrator modifiers; E7 already includes trait effects on skills and piety.
+struct AdministratorTraitModifier {
+    std::uint16_t trait = 0;
+    std::int32_t stewardship = 0;
+    std::int32_t integrity = 0;
+
+    [[nodiscard]] bool operator==(const AdministratorTraitModifier&) const = default;
+};
+
 struct CourtRules {
     std::vector<OfficeDef> offices;        ///< ascending `slot`
     std::vector<ServantRoleDef> servants;  ///< ascending `slot`
     std::vector<CourtPartyDef> parties;    ///< ascending `slot`
     CourtBalance balance;
+    std::vector<AdministratorTraitModifier> administrator_traits;  ///< ascending E7 trait slot
 
     /// The default rules: the one table of numeric constants (court_rules.cpp and the list above).
     [[nodiscard]] static CourtRules defaults();

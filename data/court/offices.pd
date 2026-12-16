@@ -134,6 +134,7 @@ office "guards_colonel" {
     seats = { rule = fixed slots = 2 }
     requirements = { min_age = 25  sex_allowed = male  min_honor = 100  skills = { martial = 12 } }
     skill_weights = { martial = 4 intrigue = 1 }
+    modifiers = { guard_commander = yes } # [предл.]
     salary_kop = 2000
     honor_on_assign = 10
     honor_monthly = 1
@@ -149,6 +150,7 @@ office "general" {
     seats = { rule = fixed slots = 3 }
     requirements = { min_age = 30  sex_allowed = male  min_honor = 500  skills = { martial = 14 } }
     skill_weights = { stewardship = 1 martial = 5 }
+    modifiers = { guard_commander = yes } # [предл.]
     salary_kop = 3000
     honor_on_assign = 10
     honor_monthly = 1
@@ -164,6 +166,7 @@ office "ambassadorial_chief" {
     seats = { rule = fixed slots = 1 }
     requirements = { min_age = 30  sex_allowed = male  min_honor = 100  skills = { diplomacy = 12 }  not_traits = [ dimwitted, disgraced ] }
     skill_weights = { stewardship = 1 diplomacy = 4 }
+    modifiers = { court_cohesion_x100 = 100 } # [предл.]
     salary_kop = 3500
     honor_on_assign = 10
     honor_monthly = 1
@@ -179,6 +182,7 @@ office "treasurer" {
     seats = { rule = fixed slots = 1 }
     requirements = { min_age = 30  sex_allowed = male  min_honor = 100  skills = { stewardship = 12 } }
     skill_weights = { stewardship = 5 intrigue = 1 }
+    modifiers = { crown_income_permille = 10 crown_expense_permille = -10 } # [предл.]
     salary_kop = 3500
     honor_on_assign = 10
     honor_monthly = 1
