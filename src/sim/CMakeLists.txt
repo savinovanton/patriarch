@@ -36,6 +36,8 @@ add_library(patriarch_sim STATIC
     include/pat/sim/religion/text.hpp
     include/pat/sim/text_key.hpp
     religion/rules.cpp
+    include/pat/sim/religion/tables.hpp
+    world_religion.cpp
     include/pat/sim/calendar.hpp
     include/pat/sim/command.hpp
     include/pat/sim/command_log.hpp
