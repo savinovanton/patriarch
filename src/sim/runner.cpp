@@ -80,6 +80,31 @@ bool SimulationRunner::request_event_reload(std::shared_ptr<const events::EventS
     return true;
 }
 
+std::future<RunnerCheckpoint> SimulationRunner::request_checkpoint() {
+    std::lock_guard lock(mutex_);
+    if (!running_.load() || stop_requested_.load() || checkpoint_) {
+        return {};
+    }
+    auto future = checkpoint_.emplace().get_future();
+    checkpoint_requested_.store(true);
+    wake_.notify_all();
+    return future;
+}
+
+void SimulationRunner::fulfill_checkpoint() {
+    if (!checkpoint_requested_.load()) {
+        return;
+    }
+    // Force publication if a high speed skipped this tick. Reuse an up-to-date snapshot when paused.
+    publish(true);
+    const auto pending = simulation_.pending_internal();
+    RunnerCheckpoint point{latest_snapshot(), {pending.begin(), pending.end()}};
+    std::lock_guard lock(mutex_);
+    checkpoint_->set_value(std::move(point));
+    checkpoint_.reset();
+    checkpoint_requested_.store(false);
+}
+
 void SimulationRunner::reload_pending_events() {
     std::shared_ptr<const events::EventSet> set;
     {
@@ -117,7 +142,11 @@ void SimulationRunner::wait_for_change(Clock::time_point deadline,
                                        bool has_deadline,
                                        std::uint64_t seen_generation) {
     std::unique_lock lock(mutex_);
-    const auto changed = [&] { return stop_requested_.load() || generation_.load() != seen_generation; };
+    // A checkpoint wakes the worker without resetting the deadline of the next simulation tick.
+    const auto changed = [&] {
+        return stop_requested_.load() || generation_.load() != seen_generation ||
+               checkpoint_requested_.load();
+    };
     if (has_deadline) {
         wake_.wait_until(lock, deadline, changed);
     } else {
@@ -164,6 +193,7 @@ void SimulationRunner::run() {
         if (dev_events_) {
             reload_pending_events();
         }
+        fulfill_checkpoint();
         const Speed speed = speed_.load();
         const double rate = config_.days_per_second[static_cast<std::size_t>(speed)];
 
@@ -210,6 +240,7 @@ void SimulationRunner::run() {
     }
 
     publish(true);
+    fulfill_checkpoint();
     running_.store(false);
     progress_.notify_all();
 }

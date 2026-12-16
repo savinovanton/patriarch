@@ -1,6 +1,7 @@
 find_package(SDL3 CONFIG REQUIRED)
 
-add_executable(patriarch_spike main.cpp live_event_demo.cpp live_event_demo.hpp teaser_scene.cpp teaser_scene.hpp)
+add_executable(patriarch_spike main.cpp live_event_demo.cpp live_event_demo.hpp
+    pause_session.cpp pause_session.hpp pause_smoke.hpp teaser_scene.cpp teaser_scene.hpp)
 target_link_libraries(patriarch_spike PRIVATE patriarch::engine patriarch::ui patriarch::game
     patriarch::content SDL3::SDL3)
 # Development builds load shaders from the source tree so they can be hot-reloaded (F5 or on save).
@@ -29,7 +30,10 @@ if(PATRIARCH_BUILD_TESTS)
             add_test(NAME spike_menu_restore COMMAND Python3::Interpreter
                 "${PROJECT_SOURCE_DIR}/tests/tools/menu_restore_cli_test.py"
                 "$<TARGET_FILE:simcli>" "$<TARGET_FILE:patriarch_spike>")
-            list(APPEND spike_smoke_tests spike_menu_restore)
+            add_test(NAME spike_pause_save COMMAND Python3::Interpreter
+                "${PROJECT_SOURCE_DIR}/tests/tools/menu_restore_cli_test.py"
+                "$<TARGET_FILE:simcli>" "$<TARGET_FILE:patriarch_spike>" --pause-save)
+            list(APPEND spike_smoke_tests spike_menu_restore spike_pause_save)
         endif()
         foreach(speed 0 1)
             add_test(NAME spike_live_event_speed_${speed}

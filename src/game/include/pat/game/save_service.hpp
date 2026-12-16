@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/core/file_io.hpp"
+#include "pat/game/save_catalog.hpp"
 #include "pat/sim/save.hpp"
 
 #include <condition_variable>
@@ -39,6 +40,7 @@ enum class SaveErrorClass : std::uint8_t {
     PathTooLong,   ///< the path leaves no room for `.tmp` / `.bak` (kMaxSavePathLength) or the OS refused the
                    ///< name
     Other,         ///< anything else (including a written file that failed verification)
+    SlotChanged,   ///< a different save now occupies the confirmed name
 };
 
 /// The outcome of the last save for the UI. `message` is an English diagnostic for the log; the player
@@ -60,6 +62,10 @@ struct SaveRequest {
     /// What only the caller knows: scenario, player, head, treasury, goal, play time, kind, name. The
     /// world-derived fields (schema, date, tick, hashes, version) and `saved_at` are filled by the service.
     sim::SaveSummary summary;
+    /// A named slot from the pause dialog either must be new or must still match its confirmation.
+    /// Automatic rotation and quick saves keep their existing replacement policy.
+    bool create_only = false;
+    std::optional<SaveEntry> confirmed{};
 };
 
 enum class RequestOutcome : std::uint8_t {

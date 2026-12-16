@@ -1,0 +1,174 @@
+<rml>
+<head>
+    <title>Pause</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="review_sheet.rcss"/>
+    <link type="text/rcss" href="pause_menu.rcss"/>
+</head>
+<body id="pause_menu" data-model="pause_menu" data-event-keydown="navigate()">
+<div id="canvas">
+<div id="pause-sheet" class="page" data-class-busy="busy">
+    <!-- The HUD and the map are the live documents below this sheet. -->
+    <div id="pause-frame"></div>
+    <div id="paper-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="top-rule"></div>
+    <svg id="corner-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg id="corner-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div id="archive" data-style-decorator="'image(' + art + '/chapter_archive.jpg cover)'"></div>
+    <svg id="wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+    <div id="monogram">{{ monogram }}</div>
+    <div class="rule" id="header-rule"></div>
+    <div class="rule" id="footer-rule"></div>
+    <button class="btn" id="back" data-event-click="act('back')"><span>{{ rev | pause_tr('ui.pause.close') }}</span></button>
+
+    <!-- 14. Quit occupies the remaining row between the five board actions and the latest save. -->
+    <div class="page" data-if="page == 'pause'">
+        <div class="caption section">{{ rev | pause_tr('ui.pause.caption') }}</div>
+        <div class="heading" id="pause-title">{{ rev | pause_tr('ui.pause.title') }}</div>
+        <div class="subtitle">{{ rev | pause_tr('ui.pause.subtitle') }}</div>
+        <div id="pause-art" data-style-decorator="'image(' + art + '/pause_estate_panorama.jpg cover)'"></div>
+        <div id="pause-strip"></div>
+        <div id="pause-house" class="clip">{{ house }}</div>
+        <div id="pause-context" class="clip">{{ context_line }}</div>
+        <button id="resume" class="btn btn-primary action" data-event-click="act('resume')"><span>{{ rev | pause_tr('ui.menu.item.continue') }}</span></button>
+        <button id="save" class="btn action" data-event-click="act('save')"><span>{{ rev | pause_tr('ui.pause.save_title') }}</span></button>
+        <button id="load" class="btn action" data-event-click="act('load')"><span>{{ rev | pause_tr('ui.menu.item.load') }}</span></button>
+        <button id="settings" class="btn action" data-event-click="act('settings')"><span>{{ rev | pause_tr('ui.menu.item.settings') }}</span></button>
+        <button id="main_menu" class="btn action" data-event-click="act('main_menu')"><span>{{ rev | pause_tr('ui.pause.main_menu') }}</span></button>
+        <button id="quit" class="btn action" data-event-click="act('quit')"><span>{{ rev | pause_tr('ui.menu.item.exit') }}</span></button>
+        <div id="last-save" class="notice">
+            <div class="notice-title">{{ rev | pause_tr('ui.menu.load.last') }}</div>
+            <div class="notice-body clip">{{ last_save }}</div>
+        </div>
+        <div id="resume-hint">{{ rev | pause_tr('ui.pause.resume_hint') }}</div>
+    </div>
+
+    <!-- 15-21, 78. File names use plain text bindings, never markup. -->
+    <div class="page" data-if="page == 'save'">
+        <div class="caption section">{{ rev | pause_tr('ui.pause.save_caption') }}</div>
+        <div class="heading" id="save-title">
+            <span data-if="status == 'idle' &amp;&amp; !overwriting &amp;&amp; !empty_list">{{ rev | pause_tr('ui.pause.save_title') }}</span>
+            <span data-if="status == 'idle' &amp;&amp; overwriting">{{ rev | pause_tr('ui.pause.save_selected') }}</span>
+            <span data-if="status == 'idle' &amp;&amp; empty_list &amp;&amp; !overwriting">{{ rev | pause_tr('ui.pause.save_first') }}</span>
+            <span data-if="status == 'blank'">{{ rev | pause_tr('ui.pause.save_blank') }}</span>
+            <span data-if="status == 'writing' &amp;&amp; !before_exit">{{ rev | pause_tr('ui.pause.save_writing') }}</span>
+            <span data-if="status == 'writing' &amp;&amp; before_exit">{{ rev | pause_tr('ui.pause.save_leaving') }}</span>
+            <span data-if="status == 'error'">{{ rev | pause_tr('ui.pause.save_failed') }}</span>
+            <span data-if="status == 'done'">{{ rev | pause_tr('ui.pause.save_done') }}</span>
+        </div>
+        <div class="subtitle">{{ rev | pause_tr('ui.pause.save_subtitle') }}</div>
+        <div id="slots-caption" class="caption">{{ rev | pause_tr('ui.pause.slots') }}</div>
+        <div id="slots-hint">{{ rev | pause_tr('ui.pause.order') }}</div>
+        <div id="save-list" class="slots" data-if="!empty_list">
+            <button class="slot" data-for="s : slots" data-attr-id="'slot-' + s.index"
+                    data-class-selected="s.selected" data-class-is-disabled="!s.enabled" data-event-click="pick(s.index)">
+                <div class="slot-frame"></div>
+                <div class="slot-title clip">{{ s.title }}</div>
+                <div class="slot-detail clip">{{ s.detail }}</div>
+                <div class="slot-badge clip">{{ s.badge }}</div>
+            </button>
+        </div>
+        <div id="save-empty" class="empty" data-if="empty_list">
+            <div class="empty-title">{{ rev | pause_tr('ui.pause.empty_title') }}</div>
+            <div class="empty-body">{{ rev | pause_tr('ui.pause.empty_body') }}</div>
+        </div>
+        <div id="save-preview" class="panel-bg">
+            <div id="current-preview" class="illustration">
+                <svg data-attr-src="icons + '/quill@muted.svg'"/>
+            </div>
+            <div id="save-house" class="clip">{{ house }}</div>
+            <div class="fact row-date"><div>{{ rev | pause_tr('ui.pause.game_date') }}</div><div class="value clip">{{ date }}</div></div>
+            <div class="fact row-head"><div>{{ rev | pause_tr('ui.menu.load.summary.head') }}</div><div class="value clip">{{ head }}</div></div>
+            <div class="fact row-treasury"><div>{{ rev | pause_tr('ui.menu.load.summary.treasury') }}</div><div class="value clip">{{ treasury }}</div></div>
+            <div class="fact row-goal"><div>{{ rev | pause_tr('ui.menu.goal.key.goal') }}</div><div class="value clip">{{ goal }}</div></div>
+            <div id="name-label">{{ rev | pause_tr('ui.pause.name') }}</div>
+            <input id="save-name" type="text" maxlength="64" data-attr-value="save_name" data-event-change="edit()" data-class-invalid="status == 'blank'"/>
+        </div>
+        <div id="slot-hint" data-if="status == 'idle' || status == 'blank' || (before_exit &amp;&amp; status == 'writing')">{{ rev | pause_tr('ui.pause.auto_hint') }}</div>
+        <div id="name-error" data-if="status == 'blank'">
+            <span data-if="toast_body == ''">{{ rev | pause_tr('ui.pause.empty_name') }}</span>
+            <span data-if="toast_body != ''">{{ toast_body }}</span>
+        </div>
+        <button id="save-back" class="btn cancel" data-event-click="act('back')"><span>{{ rev | pause_tr('ui.menu.button.back') }}</span></button>
+        <button id="submit" class="btn btn-primary submit" data-class-is-disabled="busy || status == 'blank'" data-event-click="act('submit')"><span>{{ submit_label }}</span></button>
+    </div>
+
+    <!-- 22. Confirm a manual overwrite only after showing both dates. -->
+    <div class="page" data-if="page == 'overwrite'">
+        <div class="caption section">{{ rev | pause_tr('ui.pause.overwrite_caption') }}</div>
+        <div id="overwrite-title" class="heading">{{ rev | pause_tr('ui.pause.overwrite_title') }}</div>
+        <div class="subtitle">{{ rev | pause_tr('ui.pause.overwrite_subtitle') }}</div>
+        <div id="overwrite-preview" class="illustration"><svg data-attr-src="icons + '/scroll@muted.svg'"/></div>
+        <div id="previous-name" class="clip">{{ previous_name }}</div>
+        <div id="previous-date" class="fact"><div>{{ rev | pause_tr('ui.pause.before') }}</div><div class="value clip">{{ previous_date }}</div></div>
+        <div id="new-date" class="fact"><div>{{ rev | pause_tr('ui.pause.after') }}</div><div class="value clip">{{ date }}</div></div>
+        <div id="replace-notice" class="notice">
+            <div class="notice-title">{{ rev | pause_tr('ui.pause.replacement') }}</div>
+            <div class="notice-body">{{ rev | pause_tr('ui.pause.others') }}</div>
+        </div>
+        <button id="overwrite-back" class="btn cancel" data-event-click="act('back')"><span>{{ rev | pause_tr('ui.menu.world.cancel') }}</span></button>
+        <button id="confirm" class="btn btn-primary submit" data-event-click="act('confirm')"><span>{{ rev | pause_tr('ui.pause.confirm') }}</span></button>
+    </div>
+
+    <!-- 23. The two destinations use different labels for the destructive action. -->
+    <div class="page" data-if="page == 'exit'">
+        <div class="caption section">{{ rev | pause_tr('ui.pause.exit_caption') }}</div>
+        <div id="exit-title" class="heading">{{ rev | pause_tr('ui.pause.exit_title') }}</div>
+        <div class="subtitle">{{ rev | pause_tr('ui.pause.exit_subtitle') }}</div>
+        <div id="exit-lead">{{ rev | pause_tr('ui.pause.exit_lead') }}</div>
+        <div id="exit-last" class="clip">{{ rev | pause_tr('ui.menu.load.last') }} · {{ last_date }}</div>
+        <div id="exit-detail">{{ rev | pause_tr('ui.pause.exit_detail') }}</div>
+        <div id="exit-notice" class="notice">
+            <div class="notice-title">{{ rev | pause_tr('ui.pause.save_and_quit') }}</div>
+            <div class="notice-body" data-if="!quitting">{{ rev | pause_tr('ui.pause.menu_hint') }}</div>
+            <div class="notice-body" data-if="quitting">{{ rev | pause_tr('ui.pause.quit_hint') }}</div>
+        </div>
+        <button id="stay" class="btn exit-action" data-event-click="act('stay')"><span>{{ rev | pause_tr('ui.pause.stay') }}</span></button>
+        <button id="discard" class="btn exit-action" data-event-click="act('discard')">
+            <span data-if="!quitting">{{ rev | pause_tr('ui.pause.discard_menu') }}</span>
+            <span data-if="quitting">{{ rev | pause_tr('ui.pause.discard_quit') }}</span>
+        </button>
+        <button id="save_exit" class="btn btn-primary exit-action" data-event-click="act('save_exit')">
+            <span data-if="!quitting">{{ rev | pause_tr('ui.pause.save_and_menu') }}</span>
+            <span data-if="quitting">{{ rev | pause_tr('ui.pause.save_and_quit') }}</span>
+        </button>
+        <div id="exit-retry">{{ rev | pause_tr('ui.pause.retry') }}</div>
+    </div>
+
+    <!-- 72. Retain the actual save order, including disabled entries. -->
+    <div class="page" data-if="page == 'load'">
+        <div class="caption section">{{ rev | pause_tr('ui.pause.load_caption') }}</div>
+        <div id="load-title" class="heading">{{ rev | pause_tr('ui.menu.item.load') }}</div>
+        <div class="subtitle">{{ rev | pause_tr('ui.pause.load_subtitle') }}</div>
+        <div id="load-list" class="slots" data-if="!empty_list">
+            <button class="slot" data-for="s : slots" data-attr-id="'load-slot-' + s.index"
+                    data-class-selected="s.selected" data-class-is-disabled="!s.enabled" data-event-click="pick(s.index)">
+                <div class="slot-frame"></div>
+                <div class="slot-title clip">{{ s.title }}</div>
+                <div class="slot-detail clip">{{ s.detail }}</div>
+            </button>
+        </div>
+        <div id="load-empty" class="empty" data-if="empty_list">
+            <div class="empty-title">{{ rev | pause_tr('ui.menu.load.empty.title') }}</div>
+            <div class="empty-body">{{ rev | pause_tr('ui.pause.no_save') }}</div>
+        </div>
+        <div id="load-preview" class="panel-bg" data-if="!empty_list">
+            <div id="saved-preview" class="illustration"><svg data-attr-src="icons + '/scroll@muted.svg'"/></div>
+            <div id="load-house" class="clip">{{ house }}</div>
+            <div class="fact row-date"><div>{{ rev | pause_tr('ui.pause.date') }}</div><div class="value clip">{{ date }}</div></div>
+            <div class="fact row-head"><div>{{ rev | pause_tr('ui.pause.head') }}</div><div class="value clip">{{ head }}</div></div>
+            <div class="fact row-treasury"><div>{{ rev | pause_tr('ui.menu.load.summary.treasury') }}</div><div class="value clip">{{ treasury }}</div></div>
+        </div>
+        <button id="load-back" class="btn cancel" data-event-click="act('back')"><span>{{ rev | pause_tr('ui.pause.back_to_menu') }}</span></button>
+        <button id="restore" class="btn btn-primary submit" data-class-is-disabled="busy || !can_restore" data-event-click="act('restore')"><span>{{ rev | pause_tr('ui.pause.restore') }}</span></button>
+    </div>
+    <div id="toast" class="notice" data-if="status == 'error' || status == 'writing' || status == 'done'"
+         data-class-leaving="before_exit &amp;&amp; status == 'writing'" data-class-error="status == 'error'">
+        <div id="toast-title" class="notice-title clip">{{ toast_title }}</div>
+        <div id="toast-body" class="notice-body clip">{{ toast_body }}</div>
+    </div>
+</div>
+</div>
+</body>
+</rml>

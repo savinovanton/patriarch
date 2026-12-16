@@ -17,6 +17,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/hud_window.hpp
     include/pat/ui/map_overlays.hpp
     include/pat/ui/menu.hpp
+    include/pat/ui/pause_menu.hpp
     include/pat/ui/province_snapshot.hpp
     include/pat/ui/province_window.hpp
     include/pat/ui/settings_file.hpp
@@ -41,6 +42,7 @@ add_library(patriarch_ui STATIC
     hud_window.cpp
     map_overlays.cpp
     menu.cpp
+    pause_menu.cpp
     province_window.cpp
     review_sheet.hpp
     settings_file.cpp

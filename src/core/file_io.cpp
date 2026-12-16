@@ -6,6 +6,10 @@
 #include <system_error>
 #include <utility>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 namespace pat::core {
 
 namespace {
@@ -44,6 +48,26 @@ Result<void, FileIoError> write_file_atomic(const std::filesystem::path& path,
     if (options.verify && !options.verify(temp)) {
         std::filesystem::remove(temp, ec);
         return R::err(FileIoError{FileIoStage::kVerify, {}});
+    }
+
+    if (options.create_only) {
+        // A separate exists() check followed by rename() could overwrite a file created in between.
+#ifdef _WIN32
+        if (!::MoveFileW(temp.c_str(), path.c_str())) {
+            ec = std::error_code(static_cast<int>(::GetLastError()), std::system_category());
+        } else {
+            return R::ok();
+        }
+#else
+        // Both names are in the same directory. link() publishes the finished bytes or fails on EEXIST.
+        std::filesystem::create_hard_link(temp, path, ec);
+#endif
+        std::error_code ignored;
+        std::filesystem::remove(temp, ignored);
+        if (ec) {
+            return R::err(FileIoError{FileIoStage::kRename, ec});
+        }
+        return R::ok();
     }
 
     bool backed_up = false;

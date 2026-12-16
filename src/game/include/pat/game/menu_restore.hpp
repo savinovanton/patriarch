@@ -26,6 +26,8 @@ public:
     MenuRestore(const MenuRestore&) = delete;
     MenuRestore& operator=(const MenuRestore&) = delete;
 
+    /// Refresh the list when entering the pause menu or after a completed write.
+    void refresh(const std::filesystem::path& directory);
     [[nodiscard]] std::span<const SaveEntry> entries() const { return entries_; }
     /// No id means Continue. An id is a catalog key, never a path supplied by the UI.
     void request(std::optional<std::string_view> id = {});

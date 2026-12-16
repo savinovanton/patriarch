@@ -4,8 +4,10 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
+#include <future>
 #include <latch>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace pat::sim;
@@ -193,6 +195,36 @@ TEST_CASE("runner: a run through the thread equals a direct run (determinism is 
     CHECK(sim.world().compute_hash() == again.world().compute_hash());
     CHECK(again.world().today() == sim.world().today());
     CHECK(direct.tick_count() == days);
+}
+
+TEST_CASE("runner: a checkpoint preserves queued commands while paused and does not advance time") {
+    const auto config = small_config(321);
+    SimulationRunner runner(demo::make_simulation(config));
+    CHECK_FALSE(runner.request_checkpoint().valid());
+    runner.start();
+    runner.step(90);  // quarterly rewards have been emitted but not applied
+    REQUIRE(runner.wait_for_ticks(90, 5000ms));
+    auto request = runner.request_checkpoint();
+    REQUIRE(request.valid());
+    REQUIRE(request.wait_for(5000ms) == std::future_status::ready);
+    auto point = request.get();
+    REQUIRE(point.world != nullptr);
+    CHECK(point.world->calendar().tick_count() == 90);
+    CHECK(runner.ticks_done() == 90);
+    REQUIRE_FALSE(point.pending_internal.empty());
+
+    runner.step(1);
+    REQUIRE(runner.wait_for_ticks(91, 5000ms));
+    auto last = runner.request_checkpoint();
+    REQUIRE(last.valid());
+    runner.stop();
+    CHECK_FALSE(runner.request_checkpoint().valid());
+    REQUIRE(last.wait_for(0ms) == std::future_status::ready);
+    Simulation resumed = demo::make_simulation(config);
+    resumed.restore_state(*point.world, std::move(point.pending_internal));
+    resumed.run_days(1);
+    CHECK(resumed.world().compute_hash() == last.get().world->compute_hash());
+    CHECK(point.world->calendar().tick_count() == 90);
 }
 
 TEST_CASE("runner: stop() is idempotent and the destructor stops a running thread") {

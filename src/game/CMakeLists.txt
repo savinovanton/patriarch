@@ -10,6 +10,7 @@ add_library(patriarch_game STATIC
     include/pat/game/hud_view.hpp
     include/pat/game/map_overview.hpp
     include/pat/game/menu_restore.hpp
+    include/pat/game/menu_save.hpp
     include/pat/game/menu_save_view.hpp
     include/pat/game/province_view.hpp
     include/pat/game/save_catalog.hpp
@@ -29,6 +30,7 @@ add_library(patriarch_game STATIC
     hud_view.cpp
     map_overview.cpp
     menu_restore.cpp
+    menu_save.cpp
     menu_save_view.cpp
     province_economy_view.cpp
     province_view.cpp

@@ -30,7 +30,8 @@ struct UiWindowFixture {
     std::unique_ptr<engine::UiContext> ui;
     std::unique_ptr<Window> window;
 
-    explicit UiWindowFixture(const char* document) {
+    template <class... Args>
+    explicit UiWindowFixture(const char* document, Args&&... args) {
         const engine::PixelSize size{1920, 1080};
         engine::RendererDesc rd;
         rd.size = size;
@@ -46,8 +47,10 @@ struct UiWindowFixture {
         REQUIRE(ui_created.has_value());
         ui = std::move(ui_created).value();
         install_game_theme(*ui);
-        auto w =
-            Window::create(*ui, std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / document, ui_localizer());
+        auto w = Window::create(*ui,
+                                std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / document,
+                                std::forward<Args>(args)...,
+                                ui_localizer());
         REQUIRE(w.has_value());
         window = std::move(w).value();
     }
