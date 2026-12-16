@@ -33,6 +33,9 @@ namespace pat::game {
 /// The same placeholder name used in the character window, including archived people.
 [[nodiscard]] std::string character_display_name(const sim::World& world, sim::CharacterId character);
 
+/// Successor under the simulation's default succession rules; invalid for a vacant/unknown house.
+[[nodiscard]] sim::CharacterId dynasty_heir(const sim::World& world, sim::DynastyId dynasty);
+
 /// RGBA8 colour (red in the lowest byte, alpha 255) of a dynasty on the political map.
 [[nodiscard]] std::uint32_t dynasty_color(sim::DynastyId dynasty);
 inline constexpr std::uint32_t kUnownedColor = 0xFF707070U;
@@ -83,7 +86,7 @@ development_palette(const sim::World& world,
 /// A living character picked pseudo-randomly from `seed` (invalid if nobody is alive).
 [[nodiscard]] sim::CharacterId pick_character(const sim::World& world, std::uint32_t seed);
 
-/// Whole years between two dates (Julian years of 365.25 days).
+/// Completed birthdays in the Julian calendar, clamped to zero for a future birth.
 [[nodiscard]] int age_in_years(sim::Date born, sim::Date today);
 
 }  // namespace pat::game

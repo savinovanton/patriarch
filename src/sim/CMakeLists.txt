@@ -1,4 +1,8 @@
 add_library(patriarch_sim STATIC
+    ai/commands.cpp
+    ai/command_io.cpp
+    ai/framework.cpp
+    ai/view.cpp
     include/pat/sim/ai/rules.hpp
     ai/rules.cpp
     include/pat/sim/ai/text.hpp
@@ -6,6 +10,9 @@ add_library(patriarch_sim STATIC
     include/pat/sim/army/text.hpp
     include/pat/sim/army/rules.hpp
     army/rules.cpp
+    include/pat/sim/army/command_types.hpp
+    include/pat/sim/army/commands.hpp
+    army/commands.cpp
     include/pat/sim/house_ai_mode.hpp
     include/pat/sim/ai/tables.hpp
     include/pat/sim/ai/invariants.hpp
@@ -20,7 +27,11 @@ add_library(patriarch_sim STATIC
     include/pat/sim/diplomacy/rules.hpp
     include/pat/sim/diplomacy/text.hpp
     include/pat/sim/diplomacy/tables.hpp
+    include/pat/sim/diplomacy/opinion.hpp
+    include/pat/sim/diplomacy/relations.hpp
     diplomacy/rules.cpp
+    diplomacy/opinion.cpp
+    diplomacy/relations.cpp
     include/pat/sim/religion/rules.hpp
     include/pat/sim/religion/text.hpp
     include/pat/sim/text_key.hpp
@@ -92,6 +103,7 @@ add_library(patriarch_sim STATIC
     include/pat/sim/game/tables.hpp
     include/pat/sim/influence.hpp
     include/pat/sim/influence_rules.hpp
+    include/pat/sim/influence_systems.hpp
     include/pat/sim/relations_causes.hpp
     include/pat/sim/relations_rules.hpp
     include/pat/sim/relations_systems.hpp
@@ -184,12 +196,17 @@ add_library(patriarch_sim STATIC
     events/world_host.cpp
     health.cpp
     court_rules.cpp
+    court_portfolio_rules.cpp
+    include/pat/sim/court/portfolio_rules.hpp
     influence_rules.cpp
+    influence_systems.cpp
     relations_causes.cpp
     relations_rules.cpp
     relations_trait_slots.hpp
     relations_systems.cpp
     court_text.cpp
+    include/pat/sim/crisis/stability.hpp
+    crisis_stability.cpp
     crisis_rules.cpp
     crisis_text.cpp
     marriage_rules.cpp

@@ -3,7 +3,12 @@
 // the ascending walk and the structural invariants. Saving and hashing: E15-T03.
 
 #include "pat/core/fixed.hpp"
+#include "pat/sim/command_log.hpp"
+#include "pat/sim/diplomacy/relations.hpp"
+#include "pat/sim/diplomacy/rules.hpp"
 #include "pat/sim/diplomacy/tables.hpp"
+#include "pat/sim/save.hpp"
+#include "pat/sim/simulation.hpp"
 #include "pat/sim/world.hpp"
 
 #include <doctest/doctest.h>
@@ -13,6 +18,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "world_fixture.hpp"
@@ -897,4 +903,189 @@ TEST_CASE("diplomacy: a long mixed run keeps every structural invariant") {
     for (const OfferRow& o : world.diplomacy().offers) {
         CHECK(world.find_relation(o.from, o.to) != nullptr);
     }
+}
+
+TEST_CASE("diplomacy: AdjustRelation uses stable tag 209 and only applies internally") {
+    const auto denounced = static_cast<std::uint16_t>(RelationReason::Denounced);
+    const Command command{{}, cmd::AdjustRelation{h(3), h(4), denounced, -45, 36, -75, 2}};
+    CHECK(type_of(command) == CommandType::AdjustRelation);
+    CHECK(to_string(type_of(command)) == "AdjustRelation");
+    pat::core::ByteWriter bytes;
+    write_command(bytes, command);
+    pat::core::ByteReader wire(bytes.data());
+    std::uint16_t tag = 0;
+    REQUIRE(read_command_tag(wire, tag));
+    CHECK(tag == 209);
+    pat::core::ByteReader reader(bytes.data());
+    Command decoded;
+    REQUIRE(read_command(reader, decoded));
+    CHECK(reader.at_end());
+    CHECK(decoded == command);
+
+    World world = make_dipl_world();
+    CommandLog log;
+    auto rules = DiplomacyRules::defaults();
+    CommandContent content;
+    content.diplomacy = &rules;
+    const auto submit = [&](const Command& action, CommandSource source = CommandSource::Internal) {
+        return process_commands(world, {&action, 1}, source, log, content);
+    };
+    CHECK(submit(command, CommandSource::External).rejected == 1);
+    CHECK(log.entries().back().outcome == Rejection::NotAuthorized);
+    CHECK(world.find_relation(h(3), h(4)) == nullptr);
+    CHECK(world.diplomacy().log.empty());
+    CHECK(submit(Command{h(3), command.payload}).rejected == 1);
+    CHECK(submit({{}, cmd::AdjustRelation{h(3), h(4), 200, -1, 1, 1, 1}}).rejected == 1);
+    CHECK(submit({{}, cmd::AdjustRelation{h(3), h(4), 0, -1, 1, 1, 1}}).rejected == 1);
+    CHECK(submit({{}, cmd::AdjustRelation{h(3), h(4), denounced, -1, 0, 1, 1}}).rejected == 1);
+    CHECK(world.find_relation(h(3), h(4)) == nullptr);
+    CHECK(world.find_favor(h(3), h(4)) == nullptr);
+    REQUIRE(submit(decoded).applied == 1);
+    REQUIRE(world.find_relation(h(3), h(4)) != nullptr);
+    CHECK(world.find_relation(h(3), h(4))->trust == 0);
+    REQUIRE(world.find_favor(h(3), h(4)) != nullptr);
+    CHECK(world.find_favor(h(3), h(4))->count == 2);
+    CHECK(world.find_relation(h(4), h(3)) == nullptr);
+    REQUIRE(world.find_relation_mod(h(3), h(4), denounced) != nullptr);
+    CHECK(world.find_relation_mod(h(3), h(4), denounced)->initial == -45);
+
+    REQUIRE(submit({{}, cmd::AdjustRelation{h(3), h(4), denounced, -10, 48, 150, 2}}).applied == 1);
+    CHECK(world.find_relation(h(3), h(4))->trust == 100);
+    CHECK(world.find_favor(h(3), h(4))->count == rules.limits_favors_owed_max);
+    CHECK(world.find_relation_mod(h(3), h(4), denounced)->initial == -45);
+    CHECK(world.find_relation_mod(h(3), h(4), denounced)->months_left == 48);
+    rules.limits_favors_owed_max = 1;
+    const FavorRow saved_favor = *world.find_favor(h(3), h(4));
+    REQUIRE(submit({{}, cmd::AdjustRelation{h(3), h(4), 0, 0, 0, 0, 1}}).applied == 1);
+    CHECK(*world.find_favor(h(3), h(4)) == saved_favor);
+    REQUIRE(submit({{}, cmd::AdjustRelation{h(3), h(4), 0, 0, 0, 0, -1}}).applied == 1);
+    CHECK(world.find_favor(h(3), h(4))->count == 2);
+    REQUIRE(submit({{}, cmd::AdjustRelation{h(3), h(4), 0, 0, 0, 0, -4}}).applied == 1);
+    CHECK(world.find_favor(h(3), h(4)) == nullptr);
+
+    const auto gift = static_cast<std::uint16_t>(RelationReason::Gift);
+    REQUIRE(world.set_relation_mod(mod(3, 4, gift, 12, 12, 6)));
+    REQUIRE(submit({{}, cmd::AdjustRelation{h(3), h(4), gift, 6, 12, 0, 0}}).applied == 1);
+    CHECK(world.find_relation_mod(h(3), h(4), gift)->initial == 12);
+    REQUIRE(submit({{}, cmd::AdjustRelation{h(3), h(4), gift, 12, 12, 0, 0}}).applied == 1);
+    CHECK(world.find_relation_mod(h(3), h(4), gift)->initial == rules.gift_cap);
+    REQUIRE(submit({{}, cmd::AdjustRelation{h(4), h(3), 0, 0, 0, 0, -1}}).applied == 1);
+    CHECK(world.find_relation(h(4), h(3)) == nullptr);
+    pat::test::require_valid(world);
+}
+
+TEST_CASE("diplomacy: AdjustRelation evicts the weakest unpinned row or journals a skip atomically") {
+    World world = make_dipl_world(43);
+    REQUIRE(world.add_treaty(treaty(TreatyKind::Alliance, 0, 1)).has_value());
+    REQUIRE(world.add_offer(offer(OfferKind::Favor, 0, 2)).has_value());
+    REQUIRE(world.set_favor(favor(0, 3)));
+    for (std::uint32_t b = 4; b <= 40; ++b) {
+        REQUIRE(world.set_relation(relation(0, b, b < 39 ? 55 : 50)));
+    }
+    REQUIRE(world.set_relation_mod(mod(0, 40, 100, -15)));
+    REQUIRE(world.set_relation_mod(mod(0, 40, 101, 15)));
+
+    CommandLog log;
+    const Command unwritten{{}, cmd::AdjustRelation{h(0), h(41), 100, -10, 3, 2, 1}};
+    REQUIRE(process_commands(world, {&unwritten, 1}, CommandSource::Internal, log).applied == 1);
+    CHECK(world.relations_of(h(0)).size() == kMaxRelationsPerHouse);
+    CHECK(world.find_relation(h(0), h(39)) != nullptr);
+    CHECK(world.find_relation(h(0), h(40)) == nullptr);
+    CHECK(world.relation_mods(h(0), h(40)).empty());
+    CHECK(world.find_relation(h(0), h(1)) != nullptr);
+    CHECK(world.find_relation(h(0), h(2)) != nullptr);
+    CHECK(world.find_relation(h(0), h(3)) != nullptr);
+    REQUIRE(world.find_relation(h(0), h(41)) != nullptr);
+    CHECK(world.find_relation(h(0), h(41))->trust == 52);
+    REQUIRE(world.find_favor(h(0), h(41)) != nullptr);
+    CHECK(world.find_favor(h(0), h(41))->count == 1);
+
+    for (std::uint32_t b = 4; b < 40; ++b) {
+        REQUIRE(world.set_favor(favor(0, b)));
+    }
+    const auto before = world.diplomacy().relations;
+    const Command blocked{{}, cmd::AdjustRelation{h(0), h(42), 100, -10, 3, 2, 1}};
+    const auto verdict = validate(world, blocked);
+    REQUIRE_FALSE(verdict.has_value());
+    CHECK(verdict.error().code == 11);
+    CHECK(world.diplomacy().log.empty());
+    CHECK(process_commands(world, {&blocked, 1}, CommandSource::Internal, log).rejected == 1);
+    CHECK(world.diplomacy().relations == before);
+    CHECK(world.relation_mods(h(0), h(42)).empty());
+    CHECK(world.find_favor(h(0), h(42)) == nullptr);
+    REQUIRE(world.diplomacy().log.size() == 1);
+    CHECK(world.diplomacy().log.back().kind == LogKind::RelationSkipped);
+    CHECK(world.diplomacy().log.back().b == h(42));
+    CHECK(world.diplomacy().log.back().param == 100);
+    pat::test::require_valid(world);
+}
+
+TEST_CASE("diplomacy: monthly slots decay relations and resume identically from a save") {
+    World world = make_dipl_world();
+    auto rules = DiplomacyRules::defaults();
+    rules.opinion_kin_weight_pm = 0;
+    rules.opinion_head_weight_pm = 0;
+    rules.favor_expiry_months = 1;
+    REQUIRE(world.set_relation_mod(mod(9, 1, 9, -90, 5, 5)));
+    REQUIRE(world.set_relation(relation(9, 2, 78)));
+    auto alliance = treaty(TreatyKind::Alliance, 9, 2);
+    alliance.end = Date::from_ymd(1707, 11, 10);
+    REQUIRE(world.add_treaty(alliance).has_value());
+    REQUIRE(world.set_relation(relation(9, 3, 51)));
+    REQUIRE(world.set_relation(relation(9, 6, 80)));
+    REQUIRE(world.add_treaty(treaty(TreatyKind::Alliance, 9, 6)).has_value());
+    REQUIRE(world.set_favor(favor(9, 4)));
+    REQUIRE(world.ensure_relation(h(10), h(3)));
+
+    Simulation sim(world);
+    sim.add_system(make_decay_system(rules));
+    sim.tick();  // 10 October, the slot of house 9.
+    const auto& october = sim.world();
+    REQUIRE(october.find_relation_mod(h(9), h(1), 9) != nullptr);
+    CHECK(mod_value(*october.find_relation_mod(h(9), h(1), 9)) == -72);
+    CHECK((october.find_relation(h(9), h(1))->flags & kRelationFeud) != 0);
+    CHECK(october.find_relation(h(9), h(2))->trust == 79);
+    CHECK(october.find_relation(h(9), h(6))->trust == 80);
+    CHECK(october.find_relation(h(9), h(3))->trust == 51);
+    CHECK(october.find_favor(h(9), h(4)) != nullptr);
+    CHECK(october.find_relation(h(10), h(3)) != nullptr);
+    REQUIRE(october.diplomacy().log.size() == 1);
+    CHECK(october.diplomacy().log.back().kind == LogKind::FeudOn);
+    CHECK(sim.command_log().size() == 0);
+
+    auto save = deserialize_save(serialize_save(sim.world()));
+    REQUIRE(save.has_value());
+    Simulation restored(std::move(world));
+    restored.add_system(make_decay_system(rules));
+    restored.restore_state(std::move(save.value().world), std::move(save.value().pending_internal));
+    CHECK(restored.world().compute_hash().total == sim.world().compute_hash().total);
+
+    const auto run_until = [&](Date date) {
+        sim.run_days(date - sim.world().today());
+        restored.run_days(date - restored.world().today());
+        CHECK(restored.world().compute_hash().total == sim.world().compute_hash().total);
+    };
+    run_until(Date::from_ymd(1707, 10, 11));
+    CHECK(sim.world().find_relation(h(10), h(3)) == nullptr);
+    CHECK(sim.world().find_relation_mod(h(9), h(1), 9)->months_left == 4);
+    run_until(Date::from_ymd(1707, 11, 10));
+    REQUIRE(sim.world().find_relation_mod(h(9), h(1), 9) != nullptr);
+    CHECK(mod_value(*sim.world().find_relation_mod(h(9), h(1), 9)) == -54);
+    CHECK((sim.world().find_relation(h(9), h(1))->flags & kRelationFeud) != 0);
+    CHECK(sim.world().find_relation(h(9), h(2))->trust == 79);
+    CHECK(sim.world().find_favor(h(9), h(4)) == nullptr);
+    CHECK(sim.world().find_relation(h(9), h(4)) == nullptr);
+    CHECK(sim.world().diplomacy().log.size() == 1);
+
+    run_until(Date::from_ymd(1707, 12, 10));
+    REQUIRE(sim.world().find_relation(h(9), h(1)) != nullptr);
+    CHECK((sim.world().find_relation(h(9), h(1))->flags & kRelationFeud) == 0);
+    CHECK(sim.world().find_relation(h(9), h(2))->trust == 78);
+    CHECK(sim.world().find_relation(h(9), h(3)) == nullptr);
+    REQUIRE(sim.world().diplomacy().log.size() == 2);
+    CHECK(sim.world().diplomacy().log.back().kind == LogKind::FeudOff);
+    run_until(Date::from_ymd(1708, 2, 10));
+    CHECK(sim.world().find_relation(h(9), h(1)) == nullptr);
+    CHECK(sim.command_log().size() == 0);
+    pat::test::require_valid(sim.world());
 }

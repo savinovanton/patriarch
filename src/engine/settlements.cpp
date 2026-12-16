@@ -7,6 +7,9 @@
 #include <span>
 #include <utility>
 
+#include "settlement_assets.hpp"
+#include "settlement_detail_assets.hpp"
+
 namespace pat::engine {
 
 namespace {
@@ -20,6 +23,7 @@ struct SilhouetteShape {
     int dome_sides = 10;
     int domes = 5;
     bool tent_domes = false;
+    bool tent_belfry = true;
 };
 
 float m(BuildingMaterial material) {
@@ -251,7 +255,66 @@ void cathedral(SettlementMeshes& out, BuildingKind kind, const SilhouetteShape& 
     }
 }
 
+// Match the square base, open ringing tier and tent of the town study at map scale.
+void tent_belfry(SettlementMeshes& out) {
+    constexpr float kTurn = kPi / 8.0f;
+    const float lime = m(BuildingMaterial::Whitewash);
+    const float roof = m(BuildingMaterial::GreenRoof);
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        b.box({-0.64f, -0.64f, -0.3f}, {0.64f, 0.64f, 1.67f}, m(BuildingMaterial::Brick));
+        b.box({-0.69f, -0.69f, 1.61f}, {0.69f, 0.69f, 1.74f}, lime);
+        for (float side : {-0.64f, 0.64f}) {
+            opening(b, 0.0f, side, 0.78f, 0.095f, 0.41f);
+        }
+        b.prism(8, 0.65f, 1.74f, 2.64f, kTurn, lime);
+        b.prism(8, 0.71f, 2.64f, 2.73f, kTurn, m(BuildingMaterial::Brick));
+        for (float x : {-0.45f, 0.45f}) {
+            for (float y : {-0.45f, 0.45f}) {
+                b.box({x - 0.08f, y - 0.08f, 2.73f}, {x + 0.08f, y + 0.08f, 3.59f}, lime);
+            }
+        }
+        b.prism(6, 0.22f, 2.91f, 3.48f, 0.0f, m(BuildingMaterial::Gold));
+        b.box({-0.58f, -0.58f, 3.48f}, {0.58f, 0.58f, 3.62f}, m(BuildingMaterial::Brick));
+        b.pyramid(8, 0.87f, 3.62f, 5.79f, kTurn, roof);
+        cross(b, 5.58f, 6.1f, 0.031f);
+        out.meshes[mesh_index(BuildingKind::BellTower, 0)] = b.finish();
+    }
+    {
+        ModelMeshBuilder b(out.vertices, out.indices);
+        // The roof hides the tops. Spend those triangles on keeping the brick base at both LODs.
+        for (const float side : {-0.62f, 0.62f}) {
+            const auto walls_at = [&](float lo, float hi, float part) {
+                const Vec3 inside{0.0f, 0.0f, (lo + hi) * 0.5f};
+                b.quad({side, -0.62f, lo},
+                       {side, 0.62f, lo},
+                       {side, 0.62f, hi},
+                       {side, -0.62f, hi},
+                       inside,
+                       part,
+                       0.9f);
+                b.quad({-0.62f, side, lo},
+                       {0.62f, side, lo},
+                       {0.62f, side, hi},
+                       {-0.62f, side, hi},
+                       inside,
+                       part,
+                       0.9f);
+            };
+            walls_at(-0.3f, 1.67f, m(BuildingMaterial::Brick));
+            walls_at(1.67f, 3.62f, lime);
+        }
+        b.pyramid(4, 0.95f, 3.62f, 5.81f, kPi / 4.0f, roof);
+        b.pyramid(4, 0.13f, 5.72f, 6.1f, 0.0f, m(BuildingMaterial::Gold));
+        out.meshes[mesh_index(BuildingKind::BellTower, 1)] = b.finish();
+    }
+}
+
 void bell_tower(SettlementMeshes& out, const SilhouetteShape& shape) {
+    if (shape.tent_belfry) {
+        tent_belfry(out);
+        return;
+    }
     {
         ModelMeshBuilder b(out.vertices, out.indices);
         b.prism(8, 0.65f, -0.3f, 1.6f, kPi / 8.0f, m(BuildingMaterial::Whitewash));
@@ -270,35 +333,24 @@ void bell_tower(SettlementMeshes& out, const SilhouetteShape& shape) {
     }
 }
 
+// The generated indices stay local to each LOD, exactly like ModelMeshBuilder::finish().
+ModelMeshRange append_model(SettlementMeshes& out,
+                            std::span<const ModelVertex> vertices,
+                            std::span<const std::uint16_t> indices) {
+    const ModelMeshRange range{static_cast<std::uint32_t>(out.indices.size()),
+                               static_cast<std::uint32_t>(indices.size()),
+                               static_cast<std::int32_t>(out.vertices.size())};
+    out.vertices.insert(out.vertices.end(), vertices.begin(), vertices.end());
+    out.indices.insert(out.indices.end(), indices.begin(), indices.end());
+    return range;
+}
+
 void windmill(SettlementMeshes& out) {
-    constexpr Vec3 kHub{0.0f, 0.36f, 1.0f};
-    constexpr float kTurn = 0.35f;
-    for (std::size_t lod = 0; lod < kBuildingLodCount; ++lod) {
-        ModelMeshBuilder b(out.vertices, out.indices);
-        const bool full = lod == 0;
-        if (full) {
-            b.prism(4, 0.36f, -0.3f, 0.5f, kPi / 4.0f, m(BuildingMaterial::Roof));
-            b.box({-0.085f, 0.22f, 0.915f}, {0.085f, 0.37f, 1.085f}, m(BuildingMaterial::Log));
-        }
-        b.box({-0.3f, -0.25f, full ? 0.42f : -0.3f}, {0.3f, 0.25f, 1.15f}, m(BuildingMaterial::Log), 0.8f);
-        b.gable_roof(-0.3f,
-                     0.3f,
-                     0.25f,
-                     1.15f,
-                     1.4f,
-                     full ? 0.04f : 0.0f,
-                     m(BuildingMaterial::Roof),
-                     m(BuildingMaterial::Log));
-        for (int k = 0; k < (full ? 4 : 2); ++k) {
-            const float angle = kTurn + static_cast<float>(k) * 0.5f * kPi;
-            radial_board(b, kHub, angle, full ? 0.08f : -0.85f, 0.85f, 0.07f, BuildingMaterial::Canvas);
-            if (full) {
-                radial_board(
-                    b, kHub + Vec3{0.0f, 0.006f, 0.0f}, angle, 0.0f, 0.89f, 0.021f, BuildingMaterial::Log);
-            }
-        }
-        out.meshes[mesh_index(BuildingKind::Windmill, lod)] = b.finish();
-    }
+    using namespace settlement_assets;
+    out.meshes[mesh_index(BuildingKind::Windmill, 0)] =
+        append_model(out, kMillLod0Vertices, kMillLod0Indices);
+    out.meshes[mesh_index(BuildingKind::Windmill, 1)] =
+        append_model(out, kMillLod1Vertices, kMillLod1Indices);
 }
 
 void watermill(SettlementMeshes& out) {
@@ -430,19 +482,11 @@ void walls(SettlementMeshes& out, const SilhouetteShape& shape) {
         b.box({-0.5f, -0.1f, -0.6f}, {0.5f, 0.1f, 0.62f}, m(BuildingMaterial::Log), 0.7f);
         out.meshes[mesh_index(BuildingKind::Palisade, 1)] = b.finish();
     }
-    {
-        ModelMeshBuilder b(out.vertices, out.indices);
-        b.box({-0.35f, -0.35f, -0.6f}, {0.35f, 0.35f, 1.1f}, m(BuildingMaterial::Log), 0.7f);
-        b.box({-0.43f, -0.43f, 1.1f}, {0.43f, 0.43f, 1.45f}, m(BuildingMaterial::Log), 0.85f);
-        b.pyramid(4, 0.65f, 1.45f, 2.2f, kPi / 4.0f, m(BuildingMaterial::Roof));
-        out.meshes[mesh_index(BuildingKind::WoodTower, 0)] = b.finish();
-    }
-    {
-        ModelMeshBuilder b(out.vertices, out.indices);
-        b.box({-0.38f, -0.38f, -0.6f}, {0.38f, 0.38f, 1.45f}, m(BuildingMaterial::Log), 0.7f);
-        b.pyramid(4, 0.6f, 1.45f, 2.2f, kPi / 4.0f, m(BuildingMaterial::Roof));
-        out.meshes[mesh_index(BuildingKind::WoodTower, 1)] = b.finish();
-    }
+    using namespace settlement_assets;
+    out.meshes[mesh_index(BuildingKind::WoodTower, 0)] =
+        append_model(out, kTowerLod0Vertices, kTowerLod0Indices);
+    out.meshes[mesh_index(BuildingKind::WoodTower, 1)] =
+        append_model(out, kTowerLod1Vertices, kTowerLod1Indices);
 }
 
 void marker(SettlementMeshes& out) {  // A church in ink with a gold dome, one unit high.
@@ -566,8 +610,6 @@ public:
                   (!map_.vegetation.empty() &&
                    density(mapdata::Vegetation::Conifer) + density(mapdata::Vegetation::Birch) >= 64);
         first_ = out_.sites.size();
-        tallest_ = 0.0f;
-        extent_ = 2.0f;
     }
 
     /// Places a building at an offset (dx, dy) from the centre; false when it does not fit there.
@@ -603,9 +645,6 @@ public:
         ++out_.per_kind[static_cast<std::size_t>(kind)];
         if (kind == BuildingKind::Outskirts) {
             out_.clearings.push_back({x, y, 5.2f * size + 1.0f});
-        } else {
-            tallest_ = std::max(tallest_, kBuildingHeights[static_cast<std::size_t>(kind)] * size);
-            extent_ = std::max(extent_, std::sqrt(dx * dx + dy * dy) + size);
         }
         return true;
     }
@@ -698,17 +737,53 @@ public:
         if (out_.sites.size() == first_) {
             return;  // nothing fitted
         }
+        // Generate the whole street plan first, so resolving roof collisions never consumes more
+        // random numbers or moves the next landmark. Reserve public buildings before private yards.
+        const auto house = [](const BuildingSite& s) {
+            return s.kind == static_cast<float>(BuildingKind::Izba) ||
+                   s.kind == static_cast<float>(BuildingKind::RaisedIzba);
+        };
+        auto plots = std::span(out_.sites).subspan(first_);
+        yards_.clear();
+        for (const auto& s : plots) {
+            if (!house(s)) {
+                yards_.push_back({s.x, s.y, 0.68f * s.size * s.length});
+            }
+        }
+        float tallest = 0.0f;
+        float extent = 2.0f;
+        std::size_t kept = 0;
+        for (const auto& s : plots) {
+            const auto kind = static_cast<std::size_t>(s.kind);
+            if (house(s)) {
+                const float radius = 0.60f * s.size * s.length;
+                if (std::any_of(yards_.begin(), yards_.end(), [&](const Yard& yard) {
+                        const float dx = yard.x - s.x;
+                        const float dy = yard.y - s.y;
+                        const float gap = radius + yard.radius;
+                        return dx * dx + dy * dy < gap * gap;
+                    })) {
+                    --out_.per_kind[kind];
+                    continue;
+                }
+                yards_.push_back({s.x, s.y, radius});
+            }
+            tallest = std::max(tallest, kBuildingHeights[kind] * s.size);
+            extent = std::max(extent, std::hypot(s.x - cx_, s.y - cy_) + s.size);
+            plots[kept++] = s;
+        }
+        out_.sites.resize(first_ + kept);
         if (marker) {
             BuildingSite s;
             s.x = cx_;
             s.y = cy_;
-            s.length = tallest_;
+            s.length = tallest;
             s.kind = kMarkerKind;
             s.rank = static_cast<float>(rank_);
             out_.sites.push_back(s);
             ++out_.per_kind[kBuildingKindCount];
         }
-        out_.clearings.push_back({cx_, cy_, extent_ + 1.0f});
+        out_.clearings.push_back({cx_, cy_, extent + 1.0f});
     }
 
 private:
@@ -722,8 +797,10 @@ private:
     bool wooded_ = false;
     std::vector<std::pair<float, float>> watermills_;
     std::size_t first_ = 0;
-    float tallest_ = 0.0f;
-    float extent_ = 0.0f;
+    struct Yard {
+        float x, y, radius;
+    };
+    std::vector<Yard> yards_;
 };
 
 /// Izbas along `streets` streets running out from the centre between radius r0 and r1, gable ends to the
@@ -973,8 +1050,49 @@ float bounded_scale(float value) {
 
 }  // namespace
 
-SettlementMeshes build_settlement_meshes() {
-    return build_meshes({});
+namespace {
+
+struct DetailSource {
+    BuildingKind kind;
+    float min_pixels;
+    std::span<const ModelVertex> vertices;
+    std::span<const std::uint16_t> indices;
+};
+
+// For a tall spire the facade is only a fraction of the projected height. Switch later than for houses.
+using namespace settlement_assets;
+constexpr DetailSource kDetailSources[] = {
+    {BuildingKind::Izba, 20.0f, kDetailIzbaVertices, kDetailIzbaIndices},
+    {BuildingKind::TentChurch, 40.0f, kDetailTentChurchVertices, kDetailTentChurchIndices},
+    {BuildingKind::Cathedral, 48.0f, kDetailCathedralVertices, kDetailCathedralIndices},
+    {BuildingKind::BellTower, 56.0f, kDetailBellTowerVertices, kDetailBellTowerIndices},
+    {BuildingKind::Windmill, 26.0f, kDetailWindmillVertices, kDetailWindmillIndices},
+    {BuildingKind::WoodTower, 28.0f, kDetailWoodTowerVertices, kDetailWoodTowerIndices},
+    {BuildingKind::RaisedIzba, 20.0f, kDetailRaisedIzbaVertices, kDetailRaisedIzbaIndices},
+    {BuildingKind::Church, 38.0f, kDetailChurchVertices, kDetailChurchIndices},
+    {BuildingKind::TownCathedral, 48.0f, kDetailTownCathedralVertices, kDetailTownCathedralIndices},
+};
+static_assert(kSettlementMeshCount + std::size(kDetailSources) == kSettlementDrawCount);
+
+}  // namespace
+
+BuildingDetail building_detail(BuildingKind kind) noexcept {
+    for (std::size_t i = 0; i < std::size(kDetailSources); ++i) {
+        if (kDetailSources[i].kind == kind) {
+            return {kSettlementMeshCount + i, kDetailSources[i].min_pixels};
+        }
+    }
+    return {};
+}
+
+SettlementMeshes build_settlement_meshes(bool include_detail) {
+    SettlementMeshes out = build_meshes({});
+    if (include_detail) {
+        for (const auto& source : kDetailSources) {
+            out.meshes.push_back(append_model(out, source.vertices, source.indices));
+        }
+    }
+    return out;
 }
 
 SettlementMeshes build_city_silhouette(const CitySilhouetteDesc& desc) {
@@ -985,6 +1103,7 @@ SettlementMeshes build_city_silhouette(const CitySilhouetteDesc& desc) {
                   : desc.rank == mapdata::SettlementRank::Town  ? 3
                                                                 : 1;
     shape.tent_domes = desc.style == CitySilhouetteStyle::TentRoof;
+    shape.tent_belfry = shape.tent_domes;
     SettlementMeshes out = build_meshes(shape);
     core::Pcg32 rng(desc.seed, 11U);
     // Architectural variation is generated once. Never exceeds the existing culling/marker heights.
@@ -1106,7 +1225,10 @@ void clear_forest(ForestTexture& texture, std::span<const SettlementClearing> cl
     }
 }
 
-SiteLook site_look(const BuildingSite& site, float distance, float pixels_per_unit_at_1) noexcept {
+SiteLook site_look(const BuildingSite& site,
+                   float distance,
+                   float pixels_per_unit_at_1,
+                   bool include_detail) noexcept {
     SiteLook look;
     if (!(distance > 0.0f) || !(pixels_per_unit_at_1 > 0.0f)) {
         return look;
@@ -1136,7 +1258,11 @@ SiteLook site_look(const BuildingSite& site, float distance, float pixels_per_un
                                   : kBuildingHeights[kind];
     const float px = look_height * site.size * texel_px;
     look.scale = shown(px);
-    look.mesh = kind * kBuildingLodCount + (px < kBuildingLodPixels ? 1U : 0U);
+    const BuildingDetail detail =
+        include_detail ? building_detail(static_cast<BuildingKind>(kind)) : BuildingDetail{};
+    look.mesh = detail.mesh != 0 && px >= detail.min_pixels
+                    ? detail.mesh
+                    : kind * kBuildingLodCount + (px < kBuildingLodPixels ? 1U : 0U);
     return look;
 }
 

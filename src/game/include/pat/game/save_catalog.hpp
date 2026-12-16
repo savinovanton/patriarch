@@ -44,6 +44,10 @@ struct SaveEntry {
     std::int64_t sort_time = 0;
 };
 
+/// Check the exact file shown to the user, including legacy entries that have no summary.
+[[nodiscard]] bool same_save_revision(const SaveEntry& a, const SaveEntry& b);
+[[nodiscard]] bool save_revision_on_disk(const SaveEntry& expected);
+
 struct ScanOptions {
     /// Content hash of the loaded content set; 0 = do not check. A save whose summary carries a different
     /// non-zero hash is ForeignContent (a save without content, hash 0, is always compatible).

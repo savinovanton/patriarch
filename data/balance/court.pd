@@ -117,3 +117,23 @@ court_balance "main" {
         refund_withdraw_permille = 0
     }
 }
+
+portfolio_balance "main" {
+    course_change_cooldown_days = 90
+    full_at = 700
+    refuse_below = 300
+    skill_power_per_level = 40
+    skill_cost_per_level = 30
+    skill_cd_per_level = 25
+    inertia_power_permille = 800
+    heat_days = 180
+    pressure_free = 20
+    suspicion_per_pt_permille = 60
+    suspicion_month_cap = 5
+    envy_free = 15
+    envy_max_rivals = 12
+    envy_cap = 2
+    convexity_permille = 250
+    hostile_opinion = -15
+    bands = [20 40 60]
+}

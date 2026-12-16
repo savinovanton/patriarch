@@ -52,6 +52,11 @@ ObjectSchema preset_schema() {
         .describe("Освещение: `golden` — золотой час, `default` — дневное, `auto` — по сезону.");
     s.optional("time", Type::fixed32(whole(0), whole(24)))
         .describe("Солнечное время суток (0…24 ч) вместо положения солнца пресета освещения.");
+    s.optional("haze", Type::fixed32(whole(0)))
+        .describe("Сила дальнего тумана: 0 — прозрачный воздух. Явный `--haze` имеет приоритет.");
+    s.optional("capture_dof", Type::fixed32(whole(0), whole(1)))
+        .describe(
+            "Сила размытия дальних деталей рельефа в режиме съёмки. Явный `--capture-dof` имеет приоритет.");
     s.optional("mode", Type::enumeration(names_of(kCaptureModes)))
         .describe("Режим карты: `terrain` — чистый рельеф, `owners` — владельцы, `mood`, `random`.");
     s.optional("select", Type::integer(0, 65535))

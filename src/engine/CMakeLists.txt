@@ -1,8 +1,25 @@
 find_package(SDL3 CONFIG REQUIRED)
+find_package(OpusFile CONFIG REQUIRED)
 find_package(RmlUi CONFIG REQUIRED)
 find_package(freetype CONFIG REQUIRED)
+find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+
+# Generate only the near meshes. No Blender installation or runtime asset loader is needed.
+set(detail_source "${PROJECT_SOURCE_DIR}/tools/asset_pipeline")
+set(detail_header "${CMAKE_CURRENT_BINARY_DIR}/settlement_detail_assets.hpp")
+add_custom_command(
+    OUTPUT "${detail_header}"
+    COMMAND Python3::Interpreter -B "${detail_source}/detail_header.py" --output "${detail_header}"
+    DEPENDS "${detail_source}/detail_header.py" "${detail_source}/settlement_header.py"
+            "${detail_source}/export_map.py" "${detail_source}/compact.py"
+            "${detail_source}/close_house.py" "${detail_source}/models.py"
+            "${detail_source}/timber.py" "${detail_source}/town.py"
+            "${detail_source}/farmstead.py" "${detail_source}/regional.py"
+    VERBATIM)
 
 add_library(patriarch_engine STATIC
+    "${detail_header}"
+    include/pat/engine/bird_flocks.hpp
     include/pat/engine/camera.hpp
     include/pat/engine/dpi.hpp
     include/pat/engine/events.hpp
@@ -13,6 +30,7 @@ add_library(patriarch_engine STATIC
     include/pat/engine/frame_clock.hpp
     include/pat/engine/label_layout.hpp
     include/pat/engine/map_labels.hpp
+    include/pat/engine/menu_music.hpp
     include/pat/engine/math.hpp
     include/pat/engine/png_file.hpp
     include/pat/engine/renderer.hpp
@@ -26,17 +44,23 @@ add_library(patriarch_engine STATIC
     shaders/terrain.hlsl
     shaders/text.hlsl
     shaders/ui.hlsl
+    bird_flocks.cpp
     camera.cpp
     forest.cpp
+    ground_material.cpp
+    settlement_ground.cpp
     model_mesh.cpp
     settlements.cpp
     smoke_mist.cpp
     frame_clock.cpp
     label_layout.cpp
     map_labels.cpp
+    menu_music.cpp
     png_file.cpp
     river_mesh.cpp
     river_vessels.cpp
+    road_traffic.cpp
+    road_traffic_mesh.cpp
     sdf_font.cpp
     terrain.cpp
     ui.cpp
@@ -44,10 +68,11 @@ add_library(patriarch_engine STATIC
 add_library(patriarch::engine ALIAS patriarch_engine)
 
 target_include_directories(patriarch_engine PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 # engine may depend on core and mapdata only; it must never depend on sim (and sim never on engine) - ADR-0001.
 # SDL3 and the graphics API are private: no SDL/D3D types appear in engine headers.
-target_link_libraries(patriarch_engine PUBLIC patriarch::core patriarch::mapdata RmlUi::RmlUi PRIVATE SDL3::SDL3 freetype)
+target_link_libraries(patriarch_engine PUBLIC patriarch::core patriarch::mapdata RmlUi::RmlUi PRIVATE SDL3::SDL3 OpusFile::opusfile freetype)
 
 # Directory with the shader sources, for hot reload in development builds (RendererDesc::shader_dir).
 set(PATRIARCH_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders" CACHE INTERNAL "")

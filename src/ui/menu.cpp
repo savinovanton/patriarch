@@ -487,6 +487,11 @@ MenuBack MenuNavigator::back() {
     return MenuBack::Nothing;
 }
 
+const MenuSave* MenuSnapshot::latest_compatible() const {
+    const auto it = std::ranges::find_if(saves, &MenuSave::can_load);
+    return it == saves.end() ? nullptr : &*it;
+}
+
 // ---- placeholder data ------------------------------------------------------------------------
 
 MenuSnapshot make_placeholder_menu(const loc::Localizer& loc) {
@@ -601,7 +606,9 @@ struct MenuWindow::Impl {
     Rml::String icons;
     Rml::String decor;
     Rml::String art_deco;
-    Rml::String preview_deco;
+    bool show_preview = false;
+    Rml::String unavailable_message;
+    std::string restore_id;
     Rml::String lead;
     bool show_hint = false;
     std::vector<ItemRow> items;
@@ -730,7 +737,43 @@ struct MenuWindow::Impl {
     }
 
     [[nodiscard]] std::string kind_label(MenuSaveKind kind) const {
-        return text(kind == MenuSaveKind::Auto ? "ui.menu.kind.auto" : "ui.menu.kind.manual");
+        switch (kind) {
+            case MenuSaveKind::Auto:
+                return text("ui.menu.kind.auto");
+            case MenuSaveKind::Manual:
+                return text("ui.menu.kind.manual");
+            case MenuSaveKind::Quick:
+                return text("ui.menu.kind.quick");
+            case MenuSaveKind::AutoExit:
+                return text("ui.menu.kind.autoexit");
+        }
+        return {};
+    }
+
+    [[nodiscard]] std::string save_name(const MenuSave& save) const {
+        return save.name.empty() ? kind_label(save.kind) : save.name;
+    }
+
+    [[nodiscard]] bool has_save_house(const MenuSave& save) const {
+        return !save.house_gen.empty() && save.house_gen != text("ui.menu.load.unknown");
+    }
+
+    [[nodiscard]] std::string save_house(const MenuSave& save) const {
+        return has_save_house(save) ? save.house : save_name(save);
+    }
+
+    [[nodiscard]] std::string unavailable_reason(const MenuSave& save) const {
+        if (save.corrupt) {
+            return text("ui.menu.load.corrupt");
+        }
+        return text(save.foreign_content ? "ui.menu.load.foreign" : "ui.menu.load.newer");
+    }
+
+    void show_unavailable(std::string message) {
+        unavailable_message = std::move(message);
+        handle.DirtyVariable("unavailable_message");
+        nav.open_dialog(MenuDialog::SaveUnavailable);
+        changed();
     }
 
     void call(const std::function<void()>& action, const char* what) const {
@@ -750,9 +793,9 @@ struct MenuWindow::Impl {
             int height;
         };
         const MenuSnapshot& d = data();
-        const bool save = !d.saves.empty();
+        const MenuSave* newest = d.latest_compatible();
         std::vector<Spec> specs;
-        if (save) {
+        if (newest) {
             specs = {{"continue", 437, kPrimaryHeight},
                      {"new", 578, kItemHeight},
                      {"load", 650, kItemHeight},
@@ -776,15 +819,14 @@ struct MenuWindow::Impl {
             row.height = dp(s.height);
             row.primary = s.height == kPrimaryHeight;
             const std::string id = s.id;
-            if (id == "continue") {
-                const MenuSave& newest = d.saves.front();
+            if (id == "continue" && newest) {
                 row.note = text("ui.menu.continue.line",
-                                {Arg("house", newest.house),
-                                 Arg("date", newest.date),
-                                 Arg("kind", kind_label(newest.kind))});
+                                {Arg("house", save_house(*newest)),
+                                 Arg("date", newest->date),
+                                 Arg("kind", kind_label(newest->kind))});
                 row.note_top = dp(84);
                 row.note_save = true;
-            } else if (id == "load" && !save) {
+            } else if (id == "load" && d.saves.empty()) {
                 row.enabled = false;
                 row.note = text("ui.menu.item.no_saves");
                 row.note_top = dp(61);
@@ -795,28 +837,30 @@ struct MenuWindow::Impl {
             !items[static_cast<std::size_t>(sel)].enabled) {
             sel = 0;
         }
-        lead = text(save ? "ui.menu.main.lead.save" : "ui.menu.main.lead.first");
-        show_hint = !save;
+        lead = text(newest ? "ui.menu.main.lead.save" : "ui.menu.main.lead.first");
+        show_hint = d.saves.empty();
     }
 
     void build_saves() {
         const MenuSnapshot& d = data();
+        show_preview = d.placeholder;
         saves.clear();
         for (const MenuSave& s : d.saves) {
             SaveRow row;
             row.index = static_cast<int>(saves.size());
-            row.ok = s.compatible;
-            row.name = s.name.empty() ? kind_label(s.kind) : s.name;
-            row.icon = icons + (s.kind == MenuSaveKind::Auto ? "/scroll@green.svg" : "/quill@green.svg");
-            if (s.compatible) {
-                row.badge = text("ui.menu.load.compatible");
-                row.line1 = text("ui.menu.load.row", {Arg("house", s.house), Arg("date", s.date)});
-                row.line2 = text(s.kind == MenuSaveKind::Auto ? "ui.menu.load.last" : "ui.menu.kind.manual");
+            row.ok = s.can_load();
+            row.name = save_name(s);
+            const bool automatic = s.kind == MenuSaveKind::Auto || s.kind == MenuSaveKind::AutoExit;
+            row.icon = icons + (automatic ? "/scroll" : "/quill") + (row.ok ? "@green.svg" : "@muted.svg");
+            row.badge = text(row.ok ? "ui.menu.load.compatible" : "ui.menu.load.blocked");
+            if (row.ok) {
+                row.line1 = text("ui.menu.load.row", {Arg("house", save_house(s)), Arg("date", s.date)});
+                row.line2 = row.index == 0 && s.kind == MenuSaveKind::Auto ? text("ui.menu.load.last")
+                                                                           : kind_label(s.kind);
             } else {
-                row.icon = icons + (s.kind == MenuSaveKind::Auto ? "/scroll@muted.svg" : "/quill@muted.svg");
-                row.badge = text("ui.menu.load.blocked");
-                row.line1 = text("ui.menu.load.newer");
-                row.line2 = text("ui.menu.load.unavailable");
+                row.line1 = unavailable_reason(s);
+                row.line2 =
+                    s.corrupt || s.foreign_content ? kind_label(s.kind) : text("ui.menu.load.unavailable");
             }
             saves.push_back(std::move(row));
         }
@@ -835,7 +879,8 @@ struct MenuWindow::Impl {
             return;
         }
         const MenuSave& s = d.saves[static_cast<std::size_t>(sel_save)];
-        sum.house = text("ui.menu.load.summary.house", {Arg("house", s.house_gen)});
+        sum.house = !has_save_house(s) ? save_name(s)
+                                       : text("ui.menu.load.summary.house", {Arg("house", s.house_gen)});
         sum.date = text("ui.menu.load.summary.date", {Arg("date", s.date), Arg("season", s.season)});
         sum.kind = kind_label(s.kind);
         sum.head = s.head;
@@ -1090,7 +1135,7 @@ struct MenuWindow::Impl {
         for (const char* name : {"rev",          "screen",
                                  "dialog",       "icons",
                                  "decor",        "art_deco",
-                                 "preview_deco", "lead",
+                                 "show_preview", "lead",
                                  "show_hint",    "items",
                                  "sel",          "page_caption",
                                  "page_title",   "page_subtitle",
@@ -1222,14 +1267,8 @@ struct MenuWindow::Impl {
             sel = 0;
         }
         if (s == MenuScreen::Load) {
-            sel_save = 0;
-            const MenuSnapshot& d = data();
-            for (std::size_t i = 0; i < d.saves.size(); ++i) {
-                if (d.saves[i].compatible) {
-                    sel_save = static_cast<int>(i);
-                    break;
-                }
-            }
+            const auto* newest = data().latest_compatible();
+            sel_save = newest ? static_cast<int>(newest - data().saves.data()) : 0;
         }
         if (s == MenuScreen::Settings) {
             edit = applied;  // unapplied edits of an earlier visit are gone
@@ -1288,10 +1327,12 @@ struct MenuWindow::Impl {
                 continue;
             }
             if (id == "continue") {
-                if (!preview) {
-                    call(actions.continue_game, "continue");
+                if (const auto* newest = data().latest_compatible()) {
+                    begin_restore(*newest);
+                    if (!preview) {
+                        call(actions.continue_game, "continue");
+                    }
                 }
-                begin_restore(data().saves.front());
             } else if (id == "new") {
                 enter_screen(MenuScreen::NewGame);
             } else if (id == "load") {
@@ -1313,19 +1354,17 @@ struct MenuWindow::Impl {
             return;
         }
         const MenuSave& s = data().saves[static_cast<std::size_t>(sel_save)];
-        if (!s.compatible) {
-            nav.open_dialog(MenuDialog::SaveUnavailable);
-            changed();
+        if (!s.can_load()) {
+            show_unavailable(s.corrupt || s.foreign_content ? unavailable_reason(s)
+                                                            : text("ui.menu.unavailable.line1") + " " +
+                                                                  text("ui.menu.unavailable.line2") + " " +
+                                                                  text("ui.menu.unavailable.line3"));
             return;
         }
-        if (preview) {
-            // The overview shows the screens on demo data: nothing is loaded.
-        } else if (actions.load_save) {
-            actions.load_save(s.id);
-        } else {
-            PAT_LOG_INFO("menu", "load save '{}': no handler yet (stub)", s.id);
-        }
         begin_restore(s);
+        if (!preview && actions.load_save) {
+            actions.load_save(restore_id);
+        }
     }
 
     /// The world screen for the restore of `save` (from "Загрузить историю" and "Продолжить").
@@ -1334,7 +1373,10 @@ struct MenuWindow::Impl {
         percent = 0;
         stage = 0;
         world_preview = preview.has_value();
-        world_house = text("ui.menu.world.house", {Arg("house", save.house_gen), Arg("date", save.date)});
+        restore_id = save.id;
+        world_house = !has_save_house(save) ? save_name(save)
+                                            : text("ui.menu.world.house",
+                                                   {Arg("house", save.house_gen), Arg("date", save.date)});
         enter_screen(MenuScreen::World);
     }
 
@@ -1500,7 +1542,6 @@ struct MenuWindow::Impl {
         if (nav.top() != MenuScreen::Overview || nav.dialog() != MenuDialog::None || index >= kCards.size()) {
             return;
         }
-        const bool has_real = !snapshot.saves.empty();
         switch (kCards[index].target) {
             case CardTarget::MainFirst:
             case CardTarget::LoadEmpty:
@@ -1508,11 +1549,7 @@ struct MenuWindow::Impl {
                 break;
             case CardTarget::MainSave:
             case CardTarget::Load:
-                if (has_real) {
-                    preview.reset();
-                } else {
-                    preview = make_placeholder_menu(*loc);
-                }
+                preview = make_placeholder_menu(*loc);
                 break;
             case CardTarget::NewGame:
                 enter_screen(MenuScreen::NewGame);
@@ -2125,7 +2162,6 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
     impl->decor = relative(root / "decor");
     const std::string art = relative(root / "art") + "/winter_terrain_concept.jpg";
     impl->art_deco = "image(" + art + " cover)";
-    impl->preview_deco = impl->art_deco;
     impl->art_dir = relative(root / "art");
 
     Rml::DataModelConstructor ctor = ui.context()->CreateDataModel(kModelName);
@@ -2276,7 +2312,8 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
     ctor.Bind("icons", &m->icons);
     ctor.Bind("decor", &m->decor);
     ctor.Bind("art_deco", &m->art_deco);
-    ctor.Bind("preview_deco", &m->preview_deco);
+    ctor.Bind("show_preview", &m->show_preview);
+    ctor.Bind("unavailable_message", &m->unavailable_message);
     ctor.Bind("lead", &m->lead);
     ctor.Bind("show_hint", &m->show_hint);
     ctor.Bind("items", &m->items);
@@ -2495,6 +2532,7 @@ void MenuWindow::open(MenuScreen root) {
 void MenuWindow::open_world(MenuWorldKind kind, int percent, const std::string& house_line) {
     Impl& m = *impl_;
     m.world_kind = kind;
+    m.restore_id.clear();
     m.percent = std::clamp(percent, 0, 100);
     m.stage = m.percent >= 100 ? 2 : (m.percent >= 34 ? 1 : 0);
     m.world_house = house_line;
@@ -2505,6 +2543,31 @@ void MenuWindow::set_progress(int percent, int stage) {
     if (impl_->nav.top() == MenuScreen::World) {
         impl_->set_world_progress(percent, stage);
     }
+}
+
+void MenuWindow::fail_restore(std::string message) {
+    Impl& m = *impl_;
+    if (!m.visible || m.nav.top() != MenuScreen::World || m.world_kind != MenuWorldKind::Restore ||
+        m.world_preview) {
+        return;
+    }
+    m.percent = 0;
+    m.stage = 0;
+    m.wv = {};
+    m.world_house.clear();
+    if (!m.nav.pop()) {
+        m.nav.reset(MenuScreen::Main);
+    }
+    if (m.nav.top() != MenuScreen::Load) {
+        // A failed Continue offers the next compatible file, without loading it automatically.
+        m.nav.push(MenuScreen::Load);
+        const auto& saves = m.data().saves;
+        const auto next = std::ranges::find_if(
+            saves, [&](const MenuSave& save) { return save.can_load() && save.id != m.restore_id; });
+        const MenuSave* candidate = next == saves.end() ? m.data().latest_compatible() : &*next;
+        m.sel_save = candidate ? static_cast<int>(candidate - saves.data()) : 0;
+    }
+    m.show_unavailable(std::move(message));
 }
 
 void MenuWindow::set_custom_flow(bool custom) {
@@ -2699,7 +2762,7 @@ int MenuWindow::highlighted() const {
 }
 
 bool MenuWindow::has_save_variant() const {
-    return !impl_->data().saves.empty();
+    return impl_->data().latest_compatible() != nullptr;
 }
 
 Rml::ElementDocument* MenuWindow::document() const {

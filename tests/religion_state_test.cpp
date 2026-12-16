@@ -332,6 +332,39 @@ TEST_CASE("religion state: Church Council and metadata invariants reject invalid
     pat::test::require_valid(world);
 }
 
+TEST_CASE("religion state: changing houses drops only the last member's former house") {
+    auto world = religion_world();
+    const DynastyId original(0);
+    const DynastyId recipient(1);
+    auto row = world.dynasty_faith(original);
+    row.favor_x100 = 6200;
+    REQUIRE(world.set_dynasty_faith(row));
+    auto other = world.dynasty_faith(recipient);
+    other.favor_x100 = 7100;
+    REQUIRE(world.set_dynasty_faith(other));
+    const CharacterId person(0);
+    world.set_character_dynasty(person, original);
+    CHECK(world.dynasty_faith(original) == row);
+    SUBCASE("last member joins another house") {
+        world.set_character_dynasty(person, recipient);
+        CHECK(world.dynasty_extinct(original));
+        CHECK(world.find_dynasty_faith(original) == nullptr);
+    }
+    SUBCASE("last member leaves the house") {
+        world.set_character_dynasty(person, {});
+        CHECK(world.dynasty_extinct(original));
+        CHECK(world.find_dynasty_faith(original) == nullptr);
+    }
+    SUBCASE("another member remains") {
+        world.set_character_dynasty(CharacterId(2), original);
+        world.set_character_dynasty(person, recipient);
+        CHECK_FALSE(world.dynasty_extinct(original));
+        CHECK(world.dynasty_faith(original) == row);
+    }
+    CHECK(world.dynasty_faith(recipient) == other);
+    pat::test::require_valid(world);
+}
+
 TEST_CASE("religion state: bounded monotone journal and extinction cleanup") {
     auto world = religion_world();
     auto row = world.dynasty_faith(DynastyId(0));

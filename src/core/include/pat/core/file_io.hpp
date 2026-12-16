@@ -38,6 +38,8 @@ struct AtomicWriteOptions {
     /// final rename, so the previous version survives as a backup. If the final rename then fails the
     /// backup is moved back.
     std::filesystem::path backup_path;
+    /// Publish only if the destination is absent. Never move an intervening file to backup_path.
+    bool create_only = false;
 };
 
 /// Writes `bytes` to `<path>.tmp`, flushes, then renames over `path` (atomic replace on the same

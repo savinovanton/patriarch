@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "ai/state_edits.hpp"
 #include "sorted_rows.hpp"
 
 namespace pat::sim {
@@ -42,23 +43,9 @@ bool utility_ok(std::int32_t value) {
     return value >= -ai::kMaxUtility && value <= ai::kMaxUtility;
 }
 
-/// The rows of one house in a table sorted by (house, ...): a contiguous range.
-template <class Rows>
-auto rows_of(Rows& rows, DynastyId house) {
-    return std::ranges::equal_range(rows, house, {}, &Rows::value_type::dynasty);
-}
-
-template <class Rows>
-std::span<const typename Rows::value_type> span_of(const Rows& rows, DynastyId house) {
-    const auto range = rows_of(rows, house);
-    return {range.begin(), range.end()};
-}
-
-template <class Rows>
-void erase_rows_of(Rows& rows, DynastyId house) {
-    const auto range = rows_of(rows, house);
-    rows.erase(range.begin(), range.end());
-}
+using detail::erase_rows_of;
+using detail::rows_of;
+using detail::span_of;
 
 }  // namespace
 
@@ -100,7 +87,8 @@ bool World::ai_object_ok(std::uint64_t key) const {
     }
 }
 
-const char* World::ai_agent_problem(const ai::Agent& r) const {
+const char* World::ai_agent_problem(const ai::Agent& r, const ai::State* state) const {
+    const ai::State& checked = state ? *state : ai_;
     if (!exists(r.dynasty) || dynasty_extinct(r.dynasty)) {
         return "I-1: the agent of an unknown or extinct house";
     }
@@ -111,7 +99,7 @@ const char* World::ai_agent_problem(const ai::Agent& r) const {
         return "I-2: unknown mode of a house";
     }
     const bool player = game::is_player(*this, r.dynasty);
-    const bool flagged = (ai_.meta.flags & ai::kAllowPlayerAutopilot) != 0;
+    const bool flagged = (checked.meta.flags & ai::kAllowPlayerAutopilot) != 0;
     switch (r.mode) {
         case HouseAiMode::Player:
             if (!player) {
@@ -159,8 +147,9 @@ const char* World::ai_agent_problem(const ai::Agent& r) const {
     return nullptr;
 }
 
-const char* World::ai_goal_problem(const ai::Goal& r) const {
-    if (find_ai_agent(r.dynasty) == nullptr) {
+const char* World::ai_goal_problem(const ai::Goal& r, const ai::State* state) const {
+    const ai::State& checked = state ? *state : ai_;
+    if (find_row(checked.agents, r.dynasty, &ai::Agent::dynasty) == nullptr) {
         return "I-1: a goal of a house without an agent";
     }
     if (!goal_number_ok(static_cast<std::uint8_t>(r.goal)) || !utility_ok(r.utility)) {
@@ -178,8 +167,9 @@ const char* World::ai_goal_problem(const ai::Goal& r) const {
     return nullptr;
 }
 
-const char* World::ai_frame_problem(const ai::Frame& r) const {
-    if (find_ai_agent(r.dynasty) == nullptr) {
+const char* World::ai_frame_problem(const ai::Frame& r, const ai::State* state) const {
+    const ai::State& checked = state ? *state : ai_;
+    if (find_row(checked.agents, r.dynasty, &ai::Agent::dynasty) == nullptr) {
         return "I-5: a frame of a house without an agent";
     }
     if (!is_sane_date(r.started) || r.started > today()) {
@@ -204,8 +194,9 @@ const char* World::ai_frame_problem(const ai::Frame& r) const {
     return nullptr;
 }
 
-const char* World::ai_cooldown_problem(const ai::Cooldown& r) const {
-    if (find_ai_agent(r.dynasty) == nullptr) {
+const char* World::ai_cooldown_problem(const ai::Cooldown& r, const ai::State* state) const {
+    const ai::State& checked = state ? *state : ai_;
+    if (find_row(checked.agents, r.dynasty, &ai::Agent::dynasty) == nullptr) {
         return "I-7: a cooldown of a house without an agent";
     }
     if (!goal_number_ok(static_cast<std::uint8_t>(r.goal)) || !ai_object_ok(r.object)) {
@@ -217,8 +208,9 @@ const char* World::ai_cooldown_problem(const ai::Cooldown& r) const {
     return nullptr;
 }
 
-const char* World::ai_log_problem(const ai::LogEntry& r) const {
-    if (find_ai_agent(r.dynasty) == nullptr) {
+const char* World::ai_log_problem(const ai::LogEntry& r, const ai::State* state) const {
+    const ai::State& checked = state ? *state : ai_;
+    if (find_row(checked.agents, r.dynasty, &ai::Agent::dynasty) == nullptr) {
         return "I-6: a record of a house without an agent";
     }
     if (r.seq == 0) {
@@ -259,6 +251,24 @@ bool World::set_ai_options(ai::Difficulty difficulty, std::uint8_t flags) {
     ai_.meta.difficulty = difficulty;
     ai_.meta.flags = flags;
     return true;
+}
+
+std::vector<std::string> World::validate_ai_state(const ai::State& state) const {
+    std::vector<std::string> errors;
+    check_ai_tables(errors, &state);
+    return errors;
+}
+
+bool World::replace_ai_state(ai::State state) {
+    if (!validate_ai_state(state).empty()) {
+        return false;
+    }
+    ai_ = std::move(state);
+    return true;
+}
+
+void World::disable_ai() {
+    ai_ = {};
 }
 
 bool World::set_ai_wu_carry(std::uint32_t wu_carry) {
@@ -364,20 +374,7 @@ bool World::set_ai_cooldown(const ai::Cooldown& row) {
     if (!ai_tables_writable() || ai_cooldown_problem(row) != nullptr || row.until < today()) {
         return false;
     }
-    if (find_ai_cooldown(row.dynasty, row.goal, row.object) == nullptr) {
-        const auto range = rows_of(ai_.cooldowns, row.dynasty);
-        if (static_cast<std::size_t>(range.size()) >= ai::kMaxCooldownsPerAgent) {
-            // The nearest to its end leaves (the first in key order on a tie); a newcomer that ends
-            // even earlier is not worth the room.
-            const auto victim = std::ranges::min_element(range, {}, &ai::Cooldown::until);
-            if (row.until < victim->until) {
-                return false;
-            }
-            ai_.cooldowns.erase(ai_.cooldowns.begin() + (victim - ai_.cooldowns.begin()));
-        }
-    }
-    replace_row(ai_.cooldowns, row, &ai::Cooldown::key);
-    return true;
+    return ai::detail::store_cooldown(ai_, row);
 }
 
 bool World::remove_ai_cooldown(DynastyId house, ai::GoalKind goal, std::uint64_t object) {
@@ -410,12 +407,7 @@ std::optional<std::uint32_t> World::append_ai_log(ai::LogEntry row) {
     if (!ai_tables_writable() || meta.next_log_seq == kMaxCounter || ai_log_problem(row) != nullptr) {
         return std::nullopt;
     }
-    row.seq = meta.next_log_seq++;
-    if (rows_of(ai_.log, row.dynasty).size() >= static_cast<std::ptrdiff_t>(ai::kLogRing)) {
-        ai_.log.erase(rows_of(ai_.log, row.dynasty).begin());  // the oldest of the ring leaves
-    }
-    ai_.log.insert(rows_of(ai_.log, row.dynasty).end(), row);
-    return row.seq;
+    return ai::detail::append_log(ai_, row);
 }
 
 std::span<const ai::LogEntry> World::ai_log_of(DynastyId house) const {
@@ -456,9 +448,9 @@ void World::ai_on_death(CharacterId person) {
 
 // ---- structural invariants -------------------------------------------------------------------------------
 
-void World::check_ai_tables(std::vector<std::string>& bad) const {
+void World::check_ai_tables(std::vector<std::string>& bad, const ai::State* state) const {
     const auto fail = [&bad](std::string message) { bad.push_back(std::move(message)); };
-    const ai::State& s = ai_;
+    const ai::State& s = state ? *state : ai_;
     const ai::Meta& meta = s.meta;
 
     // I-10: a disabled AI is the default state (nothing saved or hashed).
@@ -490,31 +482,32 @@ void World::check_ai_tables(std::vector<std::string>& bad) const {
 
     // I-1...I-4, I-8: agents; I-12: the next pass lies after the last one unless a frame is open.
     for (const ai::Agent& a : s.agents) {
-        if (const char* problem = ai_agent_problem(a)) {
+        if (const char* problem = ai_agent_problem(a, &s)) {
             fail(problem);
         }
-        if (find_ai_frame(a.dynasty) == nullptr && a.last_pass != kNoDate && a.due <= a.last_pass) {
+        if (find_row(s.frames, a.dynasty, &ai::Frame::dynasty) == nullptr && a.last_pass != kNoDate &&
+            a.due <= a.last_pass) {
             fail("I-12: the next pass is not after the last one");
         }
-        if (ai_cooldowns_of(a.dynasty).size() > ai::kMaxCooldownsPerAgent) {
+        if (span_of(s.cooldowns, a.dynasty).size() > ai::kMaxCooldownsPerAgent) {
             fail("I-7: too many cooldowns of an agent");
         }
-        if (ai_log_of(a.dynasty).size() > ai::kLogRing) {
+        if (span_of(s.log, a.dynasty).size() > ai::kLogRing) {
             fail("I-6: the ring of the log exceeds its bound");
         }
     }
     for (const ai::Goal& g : s.goals) {
-        if (const char* problem = ai_goal_problem(g)) {
+        if (const char* problem = ai_goal_problem(g, &s)) {
             fail(problem);
         }
     }
     for (const ai::Frame& f : s.frames) {
-        if (const char* problem = ai_frame_problem(f)) {
+        if (const char* problem = ai_frame_problem(f, &s)) {
             fail(problem);
         }
     }
     for (const ai::Cooldown& c : s.cooldowns) {
-        if (const char* problem = ai_cooldown_problem(c)) {
+        if (const char* problem = ai_cooldown_problem(c, &s)) {
             fail(problem);
         }
     }
@@ -523,7 +516,7 @@ void World::check_ai_tables(std::vector<std::string>& bad) const {
     std::vector<std::uint32_t> seqs;
     seqs.reserve(s.log.size());
     for (const ai::LogEntry& e : s.log) {
-        if (const char* problem = ai_log_problem(e)) {
+        if (const char* problem = ai_log_problem(e, &s)) {
             fail(problem);
         }
         if (e.seq >= meta.next_log_seq) {

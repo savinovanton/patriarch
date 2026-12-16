@@ -5,9 +5,15 @@
 
 #include "pat/core/fixed.hpp"
 #include "pat/core/rng.hpp"
+#include "pat/sim/command_log.hpp"
 #include "pat/sim/crisis/invariants.hpp"
+#include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/crisis_rules.hpp"
+#include "pat/sim/economy/policy.hpp"
+#include "pat/sim/events/dispatch.hpp"
+#include "pat/sim/events/event_set.hpp"
+#include "pat/sim/simulation.hpp"
 #include "pat/sim/world.hpp"
 
 #include <doctest/doctest.h>
@@ -17,12 +23,15 @@
 #include <cstdint>
 #include <iterator>
 #include <map>
+#include <memory>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "state_sections_fixture.hpp"
 #include "world_fixture.hpp"
 
 using namespace pat::sim;
@@ -849,5 +858,369 @@ TEST_CASE("crisis: random sequences of writes agree with a simplified model") {
         World copy = world;
         copy.rebuild_crisis_indexes();
         pat::test::require_valid(copy);
+    }
+}
+
+// E12-T05 reuses the storage fixture above and the same command/simulation boundary as a live game.
+TEST_CASE("crisis stability: all eight weighted inputs and exact additive explanations") {
+    auto rules = CrisisRules::defaults();
+    Realm realm;
+    realm.stability_x100 = 5000;
+    realm.authority_x100 = 8000;
+    realm.war_fatigue_x100 = 4000;
+    realm.church_conflict_x100 = 5000;
+    realm.purge_heat_x100 = 1000;
+    RealmAggregates a;
+    a.tax_above_default_x100 = 100;
+    a.bankrupt_share_pm = 250;
+    a.short_money_quotas = 2;
+    a.crown_deficit = true;
+    a.recruit_above_default_x100 = 100;
+    a.short_recruit_share_pm = 500;
+    a.mood_x100 = -2000;
+    a.known_plots = 1;
+    a.politics = {250, 1};
+    a.clarity_x100 = 8000;
+    a.clarity_reason = StabilityReason::HeirLawful;
+    economy::Breakdown explanation;
+    std::array<economy::Breakdown, kComponentCount> components;
+    const auto result = calculate_stability(realm, rules, a, &explanation, &components);
+    CHECK(result == calculate_stability(realm, rules, a));
+    CHECK(result.input_x100 ==
+          std::array<std::int32_t, 8>{-6700, -4000, -4500, -3000, -900, -5000, 6000, 6000});
+    const auto weights = rules.component_weights();
+    for (std::size_t i = 0; i < kComponentCount; ++i) {
+        CHECK(result.target_x100[i] == result.input_x100[i] * weights[i] / 1000);
+        CHECK(components[i].is_consistent());
+        CHECK(components[i].root().code == 17000 + 10 * i);
+    }
+    CHECK(result.reason[0] == static_cast<std::uint16_t>(StabilityReason::TaxesHeavy));
+    CHECK(explanation.is_consistent());
+    CHECK(explanation.root().code == 16100);
+    for (std::size_t i = 0; i < explanation.size(); ++i) {
+        CHECK_FALSE(crisis::term_key(explanation.node(static_cast<economy::NodeIndex>(i)).code).empty());
+    }
+    for (const auto& tree : components) {
+        for (std::size_t i = 0; i < tree.size(); ++i) {
+            CHECK_FALSE(crisis::term_key(tree.node(static_cast<economy::NodeIndex>(i)).code).empty());
+        }
+    }
+    CHECK(result.delta_x100 == -500);
+    CHECK(result.stability_x100 == 4500);
+    CHECK(std::accumulate(result.contrib_x100.begin(), result.contrib_x100.end(), 5000) == 4500);
+}
+
+TEST_CASE("crisis stability: exact inertia with cancellation, ties and recovery from both bounds") {
+    auto rules = CrisisRules::defaults();
+    rules.balance.components_court_base = 0;
+    Realm realm;
+    realm.stability_x100 = 5000;
+    realm.authority_x100 = 5000;
+    RealmAggregates a;
+    SUBCASE("large opposite movements cancel without slowing the total") {
+        realm.contrib_x100[0] = 9000;
+        realm.contrib_x100[1] = -9000;
+        const auto result = calculate_stability(realm, rules, a);
+        CHECK(result.contrib_x100 == std::array<std::int32_t, kStabilitySlots>{});
+        CHECK(result.delta_x100 == 0);
+    }
+    SUBCASE("unequal mixed movements keep the capped sum exactly") {
+        realm.contrib_x100 = {333, -77, 111, -111, 77, -333, 0, 0, 0};
+        a.tax_above_default_x100 = 200;
+        a.mood_x100 = -10000;
+        const auto result = calculate_stability(realm, rules, a);
+        CHECK(result.delta_x100 == -500);
+        CHECK(std::accumulate(result.contrib_x100.begin(), result.contrib_x100.end(), 0) == -500);
+        CHECK(result == calculate_stability(realm, rules, a));
+    }
+    SUBCASE("zero recovers on a positive input") {
+        rules.balance.stability_base = 0;
+        realm.stability_x100 = 0;
+        realm.band = 3;
+        a.mood_x100 = 10000;
+        const auto result = calculate_stability(realm, rules, a);
+        CHECK(result.stability_x100 == 500);
+    }
+    SUBCASE("one hundred recovers on a negative input") {
+        rules.balance.stability_base = 100;
+        realm.stability_x100 = 10000;
+        a.mood_x100 = -10000;
+        const auto result = calculate_stability(realm, rules, a);
+        CHECK(result.stability_x100 == 9500);
+    }
+    SUBCASE("legacy decays, snaps and remains part of the smoothed sum") {
+        realm.target_x100[kLegacySlot] = -1000;
+        realm.contrib_x100[kLegacySlot] = -1000;
+        realm.stability_x100 = 4000;
+        CHECK(calculate_stability(realm, rules, a).target_x100[kLegacySlot] == -960);
+        realm.target_x100[kLegacySlot] = -51;
+        CHECK(calculate_stability(realm, rules, a).target_x100[kLegacySlot] == 0);
+    }
+    SUBCASE("clamping preserves the breakdown sum including fractional raw rounding") {
+        rules.balance.stability_base = 100;
+        realm.stability_x100 = 10000;
+        a.mood_x100 = 3333;
+        economy::Breakdown explanation;
+        const auto result = calculate_stability(realm, rules, a, &explanation);
+        CHECK(result.stability_x100 == 10000);
+        CHECK(explanation.is_consistent());
+        CHECK(explanation.find(16111) != economy::kNoNode);
+    }
+}
+
+TEST_CASE("crisis stability: hysteresis applies to data thresholds at hundredth precision") {
+    auto rules = CrisisRules::defaults();
+    rules.balance.components_court_base = 0;
+    Realm realm;
+    realm.authority_x100 = 5000;
+    realm.stability_x100 = 5000;
+    RealmAggregates a;
+    realm.band = 0;
+    CHECK(calculate_stability(realm, rules, a).band == 1);
+    realm.band = 2;
+    CHECK(calculate_stability(realm, rules, a).band == 2);
+    rules.balance.stability_base = 53;
+    realm.stability_x100 = 5300;
+    const auto upward = calculate_stability(realm, rules, a);
+    CHECK(upward.band == 1);
+    CHECK(upward.crossed == 1);
+    rules.balance.stability_base = 30;
+    realm.stability_x100 = 3000;
+    realm.band = 2;
+    CHECK(calculate_stability(realm, rules, a).band == 2);
+}
+
+namespace {
+class TestPoliticalSource final : public PoliticalSource {
+public:
+    PoliticalInputs collect(const World& world, CharacterId) const override {
+        // Deterministic fixture over persisted state, not a second implementation of T08/E10-T15.
+        return {world.crisis().realm.external_pressure_x100 / 10,
+                static_cast<std::int32_t>(world.crisis().claims.size())};
+    }
+};
+
+Simulation stability_simulation(World world, std::shared_ptr<const PoliticalSource> source = {}) {
+    Simulation simulation(std::move(world));
+    install_monthly_system(simulation,
+                           std::make_shared<CrisisRules>(CrisisRules::defaults()),
+                           std::make_shared<economy::EconomyRules>(economy::EconomyRules::defaults()),
+                           std::make_shared<SuccessionRules>(SuccessionRules::defaults()),
+                           std::move(source));
+    return simulation;
+}
+}  // namespace
+
+TEST_CASE("crisis stability: aggregates react to economy policies, mood, quota and appointed heir") {
+    Fixture f;
+    const auto rules = CrisisRules::defaults();
+    const auto economy = economy::EconomyRules::defaults();
+    const auto succession = SuccessionRules::defaults();
+    REQUIRE(f.world.enable_economy(DynastyId(0)));
+    economy::bind_policy_levels(f.world, economy);
+    const auto baseline = collect_realm_aggregates(f.world, rules, economy, succession);
+    CHECK(baseline.tax_above_default_x100 == 0);
+    CHECK(baseline.recruit_above_default_x100 == 0);
+    REQUIRE(f.world.set_dynasty_tax_policy(DynastyId(0),
+                                           static_cast<std::uint8_t>(economy.tax.default_level + 1)));
+    REQUIRE(f.world.set_dynasty_recruit_policy(DynastyId(0),
+                                               static_cast<std::uint8_t>(economy.recruit.default_level + 1)));
+    auto columns = f.world.economy_columns_mut();
+    std::fill(columns.mood.begin(), columns.mood.end(), Fixed32::from_int(-20));
+    const auto changed = collect_realm_aggregates(f.world, rules, economy, succession);
+    CHECK(changed.tax_above_default_x100 == 25);
+    CHECK(changed.recruit_above_default_x100 == 25);
+    CHECK(changed.mood_x100 == -2000);
+    REQUIRE(f.world.set_initial_treasury(economy::AccountRef::crown(), -1));
+    CHECK(collect_realm_aggregates(f.world, rules, economy, succession).crown_deficit);
+    REQUIRE(f.world
+                .set_quota(DynastyId(1),
+                           economy::QuotaKind::Money,
+                           100,
+                           Date::from_ymd(1703, 5, 1),
+                           Date::from_ymd(1703, 6, 1))
+                .has_value());
+    REQUIRE(f.world
+                .set_quota(DynastyId(1),
+                           economy::QuotaKind::Recruits,
+                           100,
+                           Date::from_ymd(1703, 5, 1),
+                           Date::from_ymd(1703, 6, 1))
+                .has_value());
+    for (int day = 0; day < 12; ++day) {
+        (void)f.world.advance_day();
+    }
+    (void)f.world.settle_quotas(0, f.world.today());
+    const auto quotas = collect_realm_aggregates(f.world, rules, economy, succession);
+    CHECK(quotas.short_money_quotas == 1);
+    CHECK(quotas.short_recruit_share_pm == 1000);
+    CHECK(quotas.quota_cursor > 0);
+    REQUIRE(f.world.set_dynasty_head(DynastyId(0), f.emperor));
+    CharacterInit init;
+    init.dynasty = DynastyId(0);
+    init.birth_date = Date::from_ymd(1680, 1, 1);
+    init.father = f.emperor;
+    const auto heir = f.world.create_character(init);
+    REQUIRE(heir.valid());
+    f.world.set_dynasty_succession_law(DynastyId(0), SuccessionLaw::Appointment);
+    REQUIRE(f.world.set_family_succession({DynastyId(0), heir, {}, kNoDate}));
+    CHECK(collect_realm_aggregates(f.world, rules, economy, succession).clarity_x100 == 10000);
+    REQUIRE(f.world.clear_family_succession(DynastyId(0)));
+    CHECK(collect_realm_aggregates(f.world, rules, economy, succession).clarity_x100 < 10000);
+}
+
+TEST_CASE("crisis stability: normal monthly command path is deterministic and survives restore") {
+    Fixture f;
+    auto realm = f.world.crisis().realm;
+    realm.stability_x100 = 5000;
+    realm.external_pressure_x100 = 5000;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    const auto source = std::make_shared<TestPoliticalSource>();
+    auto a = stability_simulation(f.world, source);
+    auto b = stability_simulation(f.world, source);
+    a.run_days(12);  // June 1 queues a monthly command; it has not mutated the realm.
+    CHECK(a.world().crisis().realm.last_calc == kNoDate);
+    REQUIRE(a.pending_internal().size() == 1);
+    const auto& queued = std::get<cmd::SetRealmState>(a.pending_internal()[0].payload);
+    CHECK(queued.target_x100[4] < 0);  // nonzero opposition fixture
+    pat::core::ByteWriter bytes;
+    write_command(bytes, a.pending_internal()[0]);
+    pat::core::ByteReader reader(bytes.data());
+    Command restored_command;
+    REQUIRE(read_command(reader, restored_command));
+    CHECK(restored_command == a.pending_internal()[0]);
+    const auto saved = pat::test::load_state(pat::test::state_bytes(a.world()));
+    REQUIRE(saved.has_value());
+    // Install systems on the fresh simulation before restoring a nonzero tick count.
+    auto resumed = stability_simulation(f.world, source);
+    resumed.restore_state(saved.value(),
+                          std::vector<Command>(a.pending_internal().begin(), a.pending_internal().end()));
+    a.run_days(33);
+    resumed.run_days(33);
+    b.run_days(45);
+    CHECK(a.world().compute_hash() == b.world().compute_hash());
+    CHECK(a.world().compute_hash() == resumed.world().compute_hash());
+    std::size_t months = 0;
+    for (const auto& entry : a.command_log().entries()) {
+        if (std::holds_alternative<cmd::SetRealmState>(entry.command.payload)) {
+            CHECK(entry.accepted());
+            CHECK(entry.source == CommandSource::Internal);
+            ++months;
+        }
+    }
+    CHECK(months == 2);
+    CHECK(check_crisis_invariants(a.world(), CrisisRules::defaults()).empty());
+    const auto log = CommandLog::deserialize(a.command_log().serialize());
+    REQUIRE(log.has_value());
+    CHECK(log.value() == a.command_log());
+    pat::test::require_valid(a.world());
+}
+
+TEST_CASE("crisis stability: input commands clamp points, protect flags and reject external issuers") {
+    Fixture f;
+    CommandContent content;
+    const auto rules = CrisisRules::defaults();
+    content.crisis = &rules;
+    for (std::uint8_t slot = 1; slot <= 4; ++slot) {
+        Command command{{}, cmd::SetRealmInput{slot, 1, 9900}};
+        REQUIRE(validate(f.world, command, content).has_value());
+        apply(f.world, command, content);
+        command.payload = cmd::SetRealmInput{slot, 2, 500};
+        apply(f.world, command, content);
+    }
+    CHECK(f.world.crisis().realm.war_fatigue_x100 == 10000);
+    CHECK(f.world.crisis().realm.church_conflict_x100 == 10000);
+    CHECK(f.world.crisis().realm.external_pressure_x100 == 10000);
+    CHECK(f.world.crisis().realm.authority_x100 == 10000);
+    Command flags{{}, cmd::SetRealmInput{5, 1, kRealmAtWar | kRealmSovereignAway}};
+    REQUIRE(validate(f.world, flags, content).has_value());
+    apply(f.world, flags, content);
+    flags.payload = cmd::SetRealmInput{6, 1, kRealmAtWar};
+    apply(f.world, flags, content);
+    CHECK(f.world.crisis().realm.flags == kRealmSovereignAway);
+    CHECK_FALSE(validate(f.world, Command{{}, cmd::SetRealmInput{5, 2, 1}}, content));
+    CHECK_FALSE(validate(f.world, Command{{}, cmd::SetRealmInput{5, 1, 4}}, content));
+    CHECK_FALSE(validate(f.world, Command{DynastyId(0), cmd::SetRealmInput{}}, content));
+    CommandLog log;
+    const Command external{{}, cmd::SetRealmInput{}};
+    CHECK(process_commands(f.world, {&external, 1}, CommandSource::External, log, content).rejected == 1);
+    CHECK(log.entries()[0].outcome == Rejection::NotAuthorized);
+}
+
+TEST_CASE("crisis stability: disabled crisis emits nothing and preserves legacy world hashes") {
+    World world = make_world();
+    auto simulation = stability_simulation(world);
+    Simulation control(world);
+    simulation.run_days(45);
+    control.run_days(45);
+    CHECK(simulation.command_log().size() == 0);
+    CHECK(simulation.world().compute_hash() == control.world().compute_hash());
+}
+
+TEST_CASE(
+    "crisis stability: rejected monthly records cannot notify and accepted crossings produce action 111") {
+    Fixture f;
+    auto realm = f.world.crisis().realm;
+    realm.stability_x100 = 5000;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    auto simulation = stability_simulation(f.world);
+    simulation.run_days(12);
+    REQUIRE(simulation.pending_internal().size() == 1);
+    auto world = simulation.world();
+    auto command = simulation.pending_internal()[0];
+    const auto rules = CrisisRules::defaults();
+    CommandContent content;
+    content.crisis = &rules;
+    CommandLog log;
+    const auto original = std::get<cmd::SetRealmState>(command.payload);
+    std::get<cmd::SetRealmState>(command.payload).stability_x100 += 1;
+    CHECK(process_commands(world, {&command, 1}, CommandSource::Internal, log, content).rejected == 1);
+    command.payload = original;
+    CHECK(process_commands(world, {&command, 1}, CommandSource::External, log, content).rejected == 1);
+    CHECK(process_commands(world, {&command, 1}, CommandSource::Internal, log, content).applied == 1);
+    CHECK(process_commands(world, {&command, 1}, CommandSource::Internal, log, content).rejected == 1);
+    events::Dispatcher dispatcher(std::make_shared<events::EventSet>(), events::Catalog::engine());
+    dispatcher.run(world, log.entries());
+    std::size_t crossings = 0;
+    for (const auto& occurrence : dispatcher.occurrences()) {
+        if (occurrence.action == events::action::kStabilityThreshold) {
+            ++crossings;
+        }
+    }
+    CHECK(crossings == 1);
+}
+
+TEST_CASE("crisis stability: earlier inputs survive the monthly boundary with armies on and off") {
+    Fixture f;
+    auto realm = f.world.crisis().realm;
+    realm.stability_x100 = 5000;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    auto simulation = stability_simulation(f.world);
+    simulation.run_days(12);
+    REQUIRE(simulation.pending_internal().size() == 1);
+    const auto rules = CrisisRules::defaults();
+    CommandContent content;
+    content.crisis = &rules;
+    const std::array commands{
+        Command{{}, cmd::SetRealmInput{1, 1, 5500}},
+        Command{{}, cmd::SetRealmInput{2, 1, 2400}},
+        Command{{}, cmd::SetRealmInput{3, 1, 1800}},
+        Command{{}, cmd::SetRealmInput{4, 1, 7200}},
+        simulation.pending_internal()[0],
+    };
+    for (bool army_enabled : {false, true}) {
+        auto world = simulation.world();
+        if (army_enabled) {
+            REQUIRE(world.enable_army(ProvinceId(0)));
+        }
+        CommandLog log;
+        REQUIRE(process_commands(world, commands, CommandSource::Internal, log, content).applied ==
+                commands.size());
+        const auto& updated = world.crisis().realm;
+        CHECK(updated.war_fatigue_x100 == 5500);
+        CHECK(updated.church_conflict_x100 == 2400);
+        CHECK(updated.external_pressure_x100 == 1800);
+        CHECK(updated.authority_x100 == 7200);
+        CHECK(updated.last_calc == std::get<cmd::SetRealmState>(commands.back().payload).last_calc);
     }
 }

@@ -62,7 +62,7 @@ private:
     MenuDialog dialog_ = MenuDialog::None;
 };
 
-enum class MenuSaveKind { Auto, Manual };
+enum class MenuSaveKind { Auto, Manual, Quick, AutoExit };
 
 /// One entry of the list of saves. Like the other snapshots it holds data, not phrases: the strings about the
 /// world (names of houses and people, the date, the treasury) are already formatted by the game side
@@ -71,19 +71,26 @@ struct MenuSave {
     std::string id;    ///< stable id handed to the load callback
     std::string name;  ///< the player's name of a manual save; empty for the autosave (the kind is its name)
     MenuSaveKind kind = MenuSaveKind::Auto;
-    bool compatible = true;  ///< false: the file is from a newer version of the game and cannot be loaded
+    bool compatible = true;  ///< false for newer, corrupt or foreign-content files
     std::string house;       ///< "Голицыны" (nominative)
     std::string house_gen;   ///< "Голицыных" (genitive: "Род Голицыных")
     std::string date;        ///< "1 января 1703"
     std::string season;      ///< "Зима"
     std::string head;        ///< head of the house
     std::string treasury;    ///< "1 248 ₽"
+    bool corrupt = false;
+    bool foreign_content = false;
+
+    [[nodiscard]] bool can_load() const { return compatible && !corrupt && !foreign_content; }
 };
 
 /// What the menu shows. `placeholder` is true while the data does not come from the save catalogue.
 struct MenuSnapshot {
     std::vector<MenuSave> saves;  ///< newest first; empty on the first run
     bool placeholder = false;
+
+    /// Shared by Continue and the host. A catalogue may contain only unavailable files.
+    [[nodiscard]] const MenuSave* latest_compatible() const;
 };
 
 /// A house of the choice "Новая игра" (board 03). Strings about the world are formatted by the game side; the
@@ -152,9 +159,7 @@ struct MenuStart {
 /// What the world screen is about: a new game or the restore of a save.
 enum class MenuWorldKind { NewGame, Restore };
 
-/// PLACEHOLDER data of the mockup (boards 02 and 07: the autosave and a manual save of the Golitsyns, one
-/// save of a newer version); the texts are the `ui.menu.placeholder.*` keys. Replace with the save catalogue
-/// when the loading of games exists.
+/// Preview data for the overview cards (boards 02 and 07). The real menu uses the save catalogue.
 [[nodiscard]] MenuSnapshot make_placeholder_menu(const loc::Localizer& loc);
 
 /// PLACEHOLDER data of boards 03 to 06 (Golitsyns, Sheremetevs, Dolgorukovs, the five goals, the founder
@@ -216,12 +221,12 @@ void reset_settings_tab(SettingsModel& model, SettingsTab tab);
 /// (the two swap, so that no key serves two actions).
 void rebind_key(SettingsModel& model, KeyAction action, const std::string& key);
 
-/// The actions that need a world; the menu only calls them (the spike logs them). After `start_game`,
+/// The actions that need a world are delegated to the host. After `start_game`,
 /// `continue_game` and `load_save` the world screen shows the preparation: the host reports it with
 /// `MenuWindow::set_progress()` and `finish_preparation()`. Every callback may be empty.
 struct MenuActions {
     std::function<void(const MenuStart&)> start_game;   ///< "Начать историю"
-    std::function<void()> continue_game;                ///< "Продолжить": the newest save
+    std::function<void()> continue_game;                ///< "Продолжить": the newest compatible save
     std::function<void(const std::string&)> load_save;  ///< "Загрузить историю": the id of a compatible save
     std::function<void()> cancel_prepare;               ///< "Отмена" on the world screen
     std::function<void()> enter_game;                   ///< "Вступить в игру" / "Продолжить игру"
@@ -275,6 +280,8 @@ public:
     /// "Мир готов". Ignored unless the world screen is open.
     void set_progress(int percent, int stage);
     void finish_preparation() { set_progress(100, 2); }
+    /// Return to the save list with the host's localized error. Ignored outside an active restore.
+    void fail_restore(std::string message);
     /// Chooses what the goal screen is about: the own house (true) or the chosen one.
     void set_custom_flow(bool custom);
 

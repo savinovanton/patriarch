@@ -869,6 +869,11 @@ void World::set_character_dynasty(CharacterId id, DynastyId dynasty) {
     }
     if (current.valid()) {
         member_remove(current, id);
+        // A transfer can empty the old house without a death. Reassigning the same house
+        // temporarily removes the last member too, but must preserve its faith and standing.
+        if (current != destination && dynasty_extinct(current)) {
+            (void)erase_dynasty_faith(current);
+        }
         if (dynasties_.head[current.index()] == id) {
             dynasties_.head[current.index()] = CharacterId();
         }

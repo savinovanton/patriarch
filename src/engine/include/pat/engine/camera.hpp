@@ -14,6 +14,9 @@ struct CameraLimits {
     float near_pitch = 0.62f;  ///< Pitch when fully zoomed in.
     float min_pitch = 0.20f;   ///< Hard limits for the player's manual tilt.
     float max_pitch = 1.50f;
+    /// Optional distance at which automatic tilt and map fading reach their near values.
+    /// Zooming in further changes only the distance, preserving existing camera paths.
+    float near_style_distance = 0.0f;
 };
 
 /// Orbit camera around a focus point on the ground. Zooming moves towards the cursor and automatically
@@ -28,7 +31,7 @@ public:
     [[nodiscard]] float yaw() const noexcept { return yaw_; }
     [[nodiscard]] float pitch() const noexcept;
     [[nodiscard]] float fov_y() const noexcept { return fov_y_; }
-    /// 0 = fully zoomed in, 1 = fully zoomed out (logarithmic).
+    /// 0 = near style or closer, 1 = fully zoomed out (logarithmic).
     [[nodiscard]] float zoom_fraction() const noexcept;
 
     [[nodiscard]] Vec3 eye() const noexcept;

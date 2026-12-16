@@ -1,5 +1,8 @@
 #include "pat/game/world_view.hpp"
 
+#include "pat/sim/kinship.hpp"
+#include "pat/sim/succession.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -102,7 +105,8 @@ std::uint32_t rgba(float r, float g, float b) {
 std::string person_name(const sim::World& world, sim::CharacterId id) {
     const std::size_t i = id.index();
     const bool female = world.characters().sex[i] == sim::Sex::Female;
-    const std::uint32_t h = hash32(static_cast<std::uint32_t>(id.value()) + 17U);
+    const auto name_key = [](sim::CharacterId person) { return hash32(person.value() + 17U); };
+    const auto h = name_key(id);
     const sim::DynastyId dynasty = world.characters().dynasty[i];
     std::string surname = dynasty.valid() ? dynasty_surname(dynasty) : "Безродный";
     if (female && dynasty.valid()) {
@@ -119,7 +123,12 @@ std::string person_name(const sim::World& world, sim::CharacterId id) {
     }
     const auto& given = female ? kGivenFemale : kGivenMale;
     const auto& patronymic = female ? kPatronymicFemale : kPatronymicMale;
-    return std::string(given[h % given.size()]) + " " + patronymic[(h >> 8U) % patronymic.size()] + " " +
+    // Both patronymic arrays have the same order as the display names of fathers.
+    static_assert(kGivenMale.size() == kPatronymicMale.size() &&
+                  kGivenMale.size() == kPatronymicFemale.size());
+    const auto father = world.characters().father[i];
+    const auto parent_key = world.exists(father) ? name_key(father) : (h >> 8U);
+    return std::string(given[h % given.size()]) + " " + patronymic[parent_key % patronymic.size()] + " " +
            surname;
 }
 
@@ -208,6 +217,17 @@ std::uint32_t economy_color(std::int64_t good, std::int64_t range) {
 
 std::string character_display_name(const sim::World& world, sim::CharacterId character) {
     return world.exists(character) ? person_name(world, character) : std::string();
+}
+
+sim::CharacterId dynasty_heir(const sim::World& world, sim::DynastyId dynasty) {
+    if (!world.dynasty_mode() || !world.exists(dynasty)) {
+        return {};
+    }
+    const auto head = world.dynasties().head[dynasty.index()];
+    if (!world.is_alive(head)) {
+        return {};
+    }
+    return sim::resolve_successor(world, sim::SuccessionRules::defaults(), dynasty, head).winner;
 }
 
 std::string format_date(const loc::Localizer& loc, sim::Date date) {
@@ -328,8 +348,7 @@ std::vector<std::uint32_t> mood_palette(const sim::World& world,
 }
 
 int age_in_years(sim::Date born, sim::Date today) {
-    const double days = static_cast<double>(today.days()) - static_cast<double>(born.days());
-    return std::max(0, static_cast<int>(std::floor(days / 365.25)));
+    return std::max(0, sim::age_years(born, today));
 }
 
 ui::Explanation character_explanation(const loc::Localizer& loc,
@@ -428,23 +447,38 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
         s.role = t.sex[i] == sim::Sex::Female ? "ui.character.role.noblewoman" : "ui.character.role.stolnik";
     }
 
-    // Family: parents and children (the opinion of the relatives has no bridge yet: no badge on the card).
+    // Family cards share the recorded links and names of the tree, including archived parents.
     s.family.clear();
     const auto card = [&](const char* kin_key, sim::CharacterId other) {
         ui::RelativeCard c;
-        c.name = person_name(world, other);
-        c.kinship = loc.format("ui.character.kin_age",
-                               {loc::Arg("kin", loc.format(kin_key)),
-                                loc::Arg("age", age_in_years(t.birth_date[other.index()], today))});
+        c.name = character_display_name(world, other);
+        c.kinship = loc.format(
+            "ui.character.kin_age",
+            {loc::Arg("kin", loc.format(kin_key)),
+             loc::Arg("age",
+                      age_in_years(t.birth_date[other.index()],
+                                   world.is_archived(other) ? t.death_date[other.index()] : today))});
         return c;
     };
-    if (t.father[i].valid() && world.is_alive(t.father[i])) {
+    if (world.exists(t.father[i])) {
         s.family.push_back(card("ui.character.kin.father", t.father[i]));
     }
-    if (t.mother[i].valid() && world.is_alive(t.mother[i])) {
+    if (world.exists(t.mother[i])) {
         s.family.push_back(card("ui.character.kin.mother", t.mother[i]));
     }
-    if (dynasty.valid()) {
+    if (world.exists(t.spouse[i])) {
+        const auto spouse = t.spouse[i];
+        s.family.push_back(card(t.sex[spouse.index()] == sim::Sex::Female ? "ui.character.kin.wife"
+                                                                          : "ui.character.kin.husband",
+                                spouse));
+    }
+    if (world.dynasty_mode()) {
+        for (const auto child : sim::kin::children_of(world, character)) {
+            s.family.push_back(card(t.sex[child.index()] == sim::Sex::Female ? "ui.character.kin.daughter"
+                                                                             : "ui.character.kin.son",
+                                    child));
+        }
+    } else if (dynasty.valid()) {
         for (const sim::CharacterId member : world.members_of(dynasty)) {
             if (member == character) {
                 continue;
@@ -460,7 +494,7 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     // Fields of boards 10-13 that the world cannot answer yet stay empty (the window hides them).
     s.female = t.sex[i] == sim::Sex::Female;
     s.dynasty_name = loc.format("ui.character.dynasty_name", {loc::Arg("name", dynasty_name(dynasty))});
-    s.heir = false;
+    s.heir = dynasty_heir(world, dynasty) == character;
     s.role_title.clear();
     s.badge.clear();
     s.marital.clear();

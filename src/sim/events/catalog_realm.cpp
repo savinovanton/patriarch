@@ -25,6 +25,15 @@ std::vector<std::string> group_names() {
 }  // namespace
 
 void register_realm_triggers(Catalog& c) {
+    add_value(c, kValInfluence, "influence", kD, "influence >= 2");
+    add_value(c, kValInfluenceCap, "influence_cap", kD, "influence_cap >= 60");
+    add_value(c, kValInfluenceIncome, "influence_income", kD, "influence_income >= 1");
+    add_predicate(c,
+                  kTrigCanAffordInfluence,
+                  "can_afford_influence",
+                  kD,
+                  "can_afford_influence = 2",
+                  {arg_number("value")});
     // ---- the state of events: flags, modifiers, cooldowns, chains, variables ----
     add_predicate(c, kTrigHasFlag, "has_flag", kAny, "has_flag = hushed_theft", {arg_name("flag")});
     add_predicate(

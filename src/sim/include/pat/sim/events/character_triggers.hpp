@@ -24,7 +24,9 @@
 
 namespace pat::sim {
 struct SuccessionRules;
-}
+struct InfluenceRules;
+struct MarriageRules;
+}  // namespace pat::sim
 
 namespace pat::sim::events {
 
@@ -87,6 +89,9 @@ struct TriggerEnv {
     const economy::EconomyRules* economy = nullptr;
     /// The installed E8 rules. Null: inheritance eligibility has no data.
     const SuccessionRules* succession = nullptr;
+    /// Both rules are required for influence cap and monthly income; balances need neither.
+    const InfluenceRules* influence = nullptr;
+    const MarriageRules* marriage = nullptr;
 };
 
 struct TriggerResult {

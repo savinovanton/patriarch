@@ -1,8 +1,10 @@
 add_library(patriarch_ui STATIC
     include/pat/ui/agenda_panel.hpp
+    include/pat/ui/army_window.hpp
     include/pat/ui/character_snapshot.hpp
     include/pat/ui/economy_snapshot.hpp
     include/pat/ui/character_window.hpp
+    include/pat/ui/family_tree_snapshot.hpp
     include/pat/ui/component_gallery.hpp
     include/pat/ui/diplomacy_window.hpp
     include/pat/ui/court_dialogs.hpp
@@ -16,6 +18,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/hud_window.hpp
     include/pat/ui/map_overlays.hpp
     include/pat/ui/menu.hpp
+    include/pat/ui/pause_menu.hpp
     include/pat/ui/province_snapshot.hpp
     include/pat/ui/province_window.hpp
     include/pat/ui/settings_file.hpp
@@ -25,6 +28,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/time_bar.hpp
     include/pat/ui/tooltip_state.hpp
     agenda_panel.cpp
+    army_window.cpp
     character_snapshot.cpp
     character_window.cpp
     component_gallery.cpp
@@ -39,6 +43,7 @@ add_library(patriarch_ui STATIC
     hud_window.cpp
     map_overlays.cpp
     menu.cpp
+    pause_menu.cpp
     province_window.cpp
     review_sheet.hpp
     settings_file.cpp
