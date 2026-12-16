@@ -577,6 +577,7 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     REQUIRE(count > 50);
     namespace influence = pat::sim::influence_term;
     namespace relations = pat::sim::relations_term;
+    namespace score = pat::sim::game::term;
     const auto court = pat::sim::CourtRules::defaults();
     std::vector<std::string> keys;
     for (std::size_t i = 0; i < count; ++i) {
@@ -597,6 +598,8 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
         } else if ((code >= relations::kMediationPower && code <= relations::kMediationDepth) ||
                    (code >= relations::kUnity && code <= relations::kUnityCap)) {
             CHECK(key == "relations.term.code_" + std::to_string(code));
+        } else if (code >= score::kScore && code <= score::kClamp) {
+            CHECK(key.starts_with("game.score."));
         } else {
             CHECK(key.starts_with("economy."));
         }

@@ -98,6 +98,8 @@ add_library(patriarch_sim STATIC
     include/pat/sim/crisis/invariants.hpp
     include/pat/sim/crisis/tables.hpp
     include/pat/sim/game/query.hpp
+    include/pat/sim/game/score.hpp
+    include/pat/sim/game/score_system.hpp
     include/pat/sim/game/tables.hpp
     include/pat/sim/influence.hpp
     include/pat/sim/influence_rules.hpp
@@ -251,6 +253,8 @@ add_library(patriarch_sim STATIC
     world_ai_io.cpp
     world_diplomacy_io.cpp
     game_query.cpp
+    game_score.cpp
+    game_score_system.cpp
     crisis_invariants.cpp
     court_eligibility.cpp
     include/pat/sim/court/commands.hpp
