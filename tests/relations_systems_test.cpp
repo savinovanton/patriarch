@@ -694,7 +694,7 @@ TEST_CASE("relations commands: common member gates and invalid enum arguments") 
     const auto wrong_mode = validate(plain, gift);
     REQUIRE_FALSE(wrong_mode);
     CHECK(wrong_mode.error().code == static_cast<std::uint16_t>(FeudDenial::NotDynastyMode));
-    for (const Command malformed :
+    for (const Command& malformed :
          {Command{h.dynasty, cmd::MediateFeud{h.members[1], h.members[2], static_cast<FeudMediationMode>(0)}},
           Command{h.dynasty, cmd::GiftToMember{h.members[1], static_cast<FeudPayment>(2), 1000}}}) {
         const auto result = validate(h.world, malformed);

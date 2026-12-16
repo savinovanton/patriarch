@@ -239,6 +239,15 @@ TEST_CASE("simulation: commands emitted by systems are applied on the next tick 
     CHECK(entries[0].source == CommandSource::Internal);
     CHECK(entries[1].source == CommandSource::External);
     CHECK(entries[0].date == entries[1].date);
+
+    const auto& quiet =
+        sim.tick();  // Empty queues must not replay the previous batch or retain its counters.
+    CHECK(quiet.internal_commands.applied == 0);
+    CHECK(quiet.internal_commands.rejected == 0);
+    CHECK(quiet.external_commands.applied == 0);
+    CHECK(quiet.external_commands.rejected == 0);
+    CHECK(sim.command_log().entries().size() == 2);
+    CHECK(sim.world().dynasties().honor[0] == 105);
 }
 
 TEST_CASE("simulation: the scratch arena is reset at the start of every tick") {
