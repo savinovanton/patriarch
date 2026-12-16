@@ -244,18 +244,26 @@ struct FamilyTreeWindow::Impl {
         move_layer("layer_top", layer_y - pan_y);
         // Keep layout and input identities in the buffer, but omit fully clipped subtrees from rendering.
         int count = 0;
-        bool cards_changed = shown < 0;
+        bool rebind_cards = shown < 0 || sheet.model.IsVariableDirty("cards");
         for (auto& card : cards) {
             const bool visible =
                 intersects_card(layout.nodes[card.node], pan_x, pan_y, kViewportWidth, kViewportHeight);
             if (visible)
                 ++count;
-            if (card.in_view != visible) {
-                card.in_view = visible;
-                cards_changed = true;
+            if (card.in_view == visible)
+                continue;
+            card.in_view = visible;
+            // Keep the model authoritative for rebuilds and reloads. A pan only needs to update the
+            // few cards crossing the clip, without reevaluating every binding in the repeated list.
+            if (!rebind_cards) {
+                auto* doc = sheet.document();
+                if (auto* element = doc ? doc->GetElementById(card.id) : nullptr)
+                    element->SetClass("culled", !visible);
+                else
+                    rebind_cards = true;
             }
         }
-        if (cards_changed)
+        if (rebind_cards)
             sheet.model.DirtyVariable("cards");
         if (count != shown) {
             shown = count;
