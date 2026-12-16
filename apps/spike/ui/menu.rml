@@ -85,7 +85,8 @@
                 </button>
             </div>
             <div id="save-summary" data-if="has_saves &amp;&amp; has_sel">
-                <div id="save-preview" data-style-decorator="preview_deco"></div>
+                <div id="save-preview" data-if="show_preview" data-style-decorator="art_deco"></div>
+                <svg data-if="!show_preview" data-attr-src="icons + '/scroll@muted.svg'" style="position: absolute; left: 245dp; top: 77dp; width: 100dp; height: 100dp;"/>
                 <div id="save-house">{{ sum.house }}</div>
                 <div id="save-date">{{ sum.date }}</div>
                 <div class="page-divider" id="save-divider"></div>
@@ -343,7 +344,7 @@
             <div class="dialog-frame"></div>
             <div class="dialog-rule"></div>
             <div class="dialog-title">{{ rev | tr('ui.menu.unavailable.title') }}</div>
-            <div class="dialog-text" id="dialog-unavailable-text">{{ rev | tr('ui.menu.unavailable.line1') }}<br/>{{ rev | tr('ui.menu.unavailable.line2') }}<br/>{{ rev | tr('ui.menu.unavailable.line3') }}</div>
+            <div class="dialog-text" id="dialog-unavailable-text">{{ unavailable_message }}</div>
             <button id="dlg-back" class="btn btn-primary" data-event-click="dialog('back')"><span class="btn-text">{{ rev | tr('ui.menu.unavailable.button') }}</span></button>
         </div>
         <div id="dialog-save" class="dialog" data-if="dialog == 'save'">

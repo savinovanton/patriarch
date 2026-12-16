@@ -44,6 +44,18 @@ TEST_CASE("menu: the placeholder snapshot is the three saves of the mockup") {
     CHECK(snapshot.saves[0].house_gen == "Голицыных");
 }
 
+TEST_CASE("menu: Continue picks the first usable catalogue entry in disk order") {
+    pat::ui::MenuSnapshot snapshot;
+    CHECK(snapshot.latest_compatible() == nullptr);
+    snapshot.saves.resize(5);
+    snapshot.saves[0].compatible = false;
+    snapshot.saves[1].corrupt = true;
+    snapshot.saves[2].foreign_content = true;
+    CHECK(snapshot.latest_compatible() == &snapshot.saves[3]);
+    snapshot.saves.resize(3);
+    CHECK(snapshot.latest_compatible() == nullptr);
+}
+
 TEST_CASE("settings model: the defaults are the values drawn on the boards") {
     const pat::ui::SettingsModel m;
     CHECK(m.width == 1920);
@@ -637,6 +649,109 @@ TEST_CASE("menu: loading a save calls the callback, a save of a newer version op
     f.click("dlg-back");
     CHECK(f.menu->dialog() == MenuDialog::None);
     CHECK(f.menu->screen() == MenuScreen::Load);
+}
+
+TEST_CASE("menu: unavailable files can be inspected without offering Continue") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f;
+    const auto& loc = pat::test::ui_localizer();
+    pat::ui::MenuSnapshot data;
+    data.saves.resize(2);
+    data.saves[0].name = "<div id='fake-slot'/> &";
+    data.saves[0].compatible = false;
+    data.saves[0].corrupt = true;
+    data.saves[1].compatible = false;
+    data.saves[1].foreign_content = true;
+    f.menu->set_snapshot(data);
+    f.open();
+    CHECK_FALSE(f.menu->has_save_variant());
+    CHECK_FALSE(f.has("mi-continue"));
+    CHECK_FALSE(f.el("mi-load")->IsClassSet("is-disabled"));
+    f.menu->press_item("continue");
+    CHECK(f.menu->screen() == MenuScreen::Main);
+    f.click("mi-load");
+    REQUIRE(f.menu->screen() == MenuScreen::Load);
+    CHECK_FALSE(f.has("save-preview"));
+    CHECK(f.menu->document()->GetElementById("fake-slot") == nullptr);
+    CHECK(text_of(child_of_class(f.el("save-0"), "save-line")) == loc.format("ui.menu.load.corrupt"));
+    CHECK(text_of(child_of_class(f.el("save-1"), "save-line")) == loc.format("ui.menu.load.foreign"));
+    f.click("btn-load");
+    REQUIRE(f.menu->dialog() == MenuDialog::SaveUnavailable);
+    CHECK(text_of(f.el("dialog-unavailable-text")) == loc.format("ui.menu.load.corrupt"));
+    f.click("dlg-back");
+    f.click("save-1");
+    f.click("btn-load");
+    CHECK(text_of(f.el("dialog-unavailable-text")) == loc.format("ui.menu.load.foreign"));
+    CHECK(f.log.empty());
+}
+
+TEST_CASE("menu: a failed Continue offers the next usable save without entering the world") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f;
+    const auto& loc = pat::test::ui_localizer();
+    auto data = f.menu->snapshot();
+    data.placeholder = false;
+    data.saves[0].compatible = false;
+    data.saves[0].corrupt = true;
+    data.saves[1].kind = pat::ui::MenuSaveKind::Quick;
+    data.saves[1].house = "Шереметевы";
+    data.saves[1].house_gen = "Шереметевых";
+    data.saves[2].compatible = true;
+    data.saves[2].kind = pat::ui::MenuSaveKind::AutoExit;
+    f.menu->set_snapshot(data);
+    f.open();
+    const auto note = text_of(child_of_class(f.el("mi-continue"), "mi-note"));
+    CHECK(note.find(data.saves[1].house) != std::string::npos);
+    CHECK(note.find(loc.format("ui.menu.kind.quick")) != std::string::npos);
+    f.click("mi-continue");
+    REQUIRE(f.menu->screen() == MenuScreen::World);
+    CHECK(text_of(f.el("wd-house")).find(data.saves[1].house_gen) != std::string::npos);
+    f.menu->set_progress(67, 2);
+    f.menu->fail_restore("Ошибка чтения");
+    f.menu->finish_preparation();
+    f.menu->press_enter();
+    f.settle();
+    CHECK(f.menu->progress() == 0);
+    CHECK_FALSE(f.menu->world_ready());
+    REQUIRE(f.menu->screen() == MenuScreen::Load);
+    REQUIRE(f.menu->dialog() == MenuDialog::SaveUnavailable);
+    CHECK(text_of(f.el("dialog-unavailable-text")) == "Ошибка чтения");
+    f.click("dlg-back");
+    CHECK(f.menu->highlighted() == 2);
+    CHECK(text_of(f.el("save-values")->GetChild(1)) == loc.format("ui.menu.kind.autoexit"));
+    REQUIRE(f.log.size() == 1);
+    CHECK(f.log.front() == "continue");
+    f.click("btn-load");
+    REQUIRE(f.log.size() == 2);
+    CHECK(f.log.back() == "load:" + data.saves[2].id);
+    f.menu->fail_restore("Ошибка чтения");
+    f.settle();
+    CHECK(f.menu->screen() == MenuScreen::Load);
+    CHECK(f.menu->highlighted() == 2);
+}
+
+TEST_CASE("menu: overview save cards never restore a real slot") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f;
+    auto real = f.menu->snapshot();
+    real.saves.resize(1);
+    real.placeholder = false;
+    f.menu->set_snapshot(real);
+    f.open(MenuScreen::Overview);
+    f.click("card-4");
+    CHECK(f.has("save-2"));
+    CHECK(f.has("save-preview"));
+    f.click("btn-load");
+    f.menu->finish_preparation();
+    f.menu->press_enter();
+    CHECK(f.log.empty());
+    CHECK(f.menu->snapshot().saves.size() == 1);
 }
 
 TEST_CASE("menu: the empty list of saves sits where board 08 puts it") {

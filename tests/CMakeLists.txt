@@ -226,12 +226,12 @@ if(PATRIARCH_BUILD_ENGINE)
         map_overview_test.cpp
         province_view_test.cpp
         province_window_test.cpp
+        menu_save_view_test.cpp
         menu_test.cpp
         settings_file_test.cpp
         renderer_test.cpp
         autosave_test.cpp
         save_catalog_test.cpp
-        save_loader_test.cpp
         save_loader_test.cpp
         save_service_test.cpp
         season_test.cpp
