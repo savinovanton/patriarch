@@ -5,6 +5,8 @@ add_library(patriarch_ui STATIC
     include/pat/ui/economy_snapshot.hpp
     include/pat/ui/character_window.hpp
     include/pat/ui/family_tree_snapshot.hpp
+    include/pat/ui/family_tree_layout.hpp
+    include/pat/ui/family_tree_window.hpp
     include/pat/ui/component_gallery.hpp
     include/pat/ui/diplomacy_window.hpp
     include/pat/ui/court_dialogs.hpp
@@ -31,6 +33,8 @@ add_library(patriarch_ui STATIC
     army_window.cpp
     character_snapshot.cpp
     character_window.cpp
+    family_tree_layout.cpp
+    family_tree_window.cpp
     component_gallery.cpp
     diplomacy_window.cpp
     court_dialogs.cpp
