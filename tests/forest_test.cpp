@@ -204,6 +204,25 @@ TEST_CASE("forest_range: trees end at a few pixels, simple models before that, s
     CHECK(forest_range(pixels_per_unit(vp, 2160.0f), 1.0f).end == doctest::Approx(2.0f * r.end));
 }
 
+TEST_CASE("forest_range: locked 4K capture keeps the complete footprint at every heading") {
+    TerrainGeometry g;
+    g.width = 8192.0f;
+    g.height = 4096.0f;
+    g.relief = 120.0f;
+    const Vec3 anchor{1024.0f, 1024.0f, 80.0f};
+    const auto fixed = forest_range(3000.0f, 1.0f, true);
+    std::vector<ForestTile> all;
+    select_forest_tiles(g, anchor, Frustum{}, fixed.end, all);
+    REQUIRE_FALSE(all.empty());
+    CHECK(all.size() < kMaxForestTiles);
+    CHECK(all.size() * kMaxTreesPerTile <= tree_capacity_per_mesh(true));
+    CHECK(tree_capacity_per_mesh(false) == kTreeCapacityPerMesh);
+    CHECK(fixed.lod <= fixed.fade);
+    CHECK(fixed.fade < fixed.end);
+    CHECK(forest_range(3000.0f, 1.0f).end > fixed.end);
+    CHECK(forest_range(0.0f, 1.0f, true).end == 0.0f);
+}
+
 TEST_CASE("select_forest_tiles: near the eye, in the frustum, nearest first, bounded, deterministic") {
     TerrainGeometry g;
     g.width = 4096.0f;

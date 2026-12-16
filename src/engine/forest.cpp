@@ -310,12 +310,19 @@ float pixels_per_unit(const Mat4& view_proj, float target_height_px) noexcept {
     return p11 * 0.5f * target_height_px;
 }
 
-ForestRange forest_range(float pixels_per_unit_at_1, float range_scale) noexcept {
+ForestRange forest_range(float pixels_per_unit_at_1, float range_scale, bool locked) noexcept {
     const float scale = std::max(range_scale, 0.0f);
     const float tree_px =
         kTreeHeightTexels * std::max(pixels_per_unit_at_1, 0.0f);  // on-screen height times distance
     ForestRange r;
     r.end = tree_px / kTreeFadePixels * scale;
+    if (locked) {
+        // A circular neighbourhood of radius seven tiles touches at most 15 x 15 tiles.
+        // No camera rotation can evict visible trees from the nearest-tile budget.
+        constexpr int kRadius = 7;
+        static_assert((2 * kRadius + 1) * (2 * kRadius + 1) <= kMaxForestTiles);
+        r.end = std::min(r.end, kRadius * kForestTileTexels);
+    }
     r.fade = 0.7f * r.end;
     r.lod = std::min(tree_px / kTreeLodPixels * scale, r.fade);
     return r;

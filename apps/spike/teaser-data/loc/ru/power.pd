@@ -1,0 +1,16 @@
+format_version = 1
+
+teaser.power.house = "Род Нарышкиных"
+teaser.power.repnin = "Репнины"
+teaser.power.repnin.status = "Предложили союз"
+teaser.power.dolgorukov = "Долгоруковы"
+teaser.power.dolgorukov.status = "Без договора"
+teaser.power.sheremetev = "Шереметевы"
+teaser.power.sheremetev.status = "Союз расторгнут"
+teaser.power.summary = "Союз на пять лет"
+teaser.power.title = "Союз с Репниными"
+teaser.power.terms = "Репнины предлагают заключить союз на пять лет. Взамен они ждут вашей поддержки при дворе."
+teaser.power.deadline = "Осталось 12 дней"
+teaser.power.reply = "Ваш ответ передан посланнику Репниных."
+teaser.power.narrative = "Андрей узнал, что отец прочит младшему брату место при дворе. За ужином он обвинил Фёдора в обмане и покинул дом."
+teaser.power.reasons = "Спор за должность при дворе и давняя обида из-за раздела имения."

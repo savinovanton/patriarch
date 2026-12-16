@@ -80,6 +80,8 @@ struct MapViewDesc {
     /// Optional shared procedural architecture (E36-T11). Empty preserves the original A11 atlas.
     /// Named, per-city landmark selection is added by E36-T12, outside the map/sim file formats.
     std::optional<CitySilhouetteDesc> city_silhouette;
+    /// Reserve worst-case visible tree capacity only for close, locked capture shots.
+    bool lock_scenery = false;
 };
 
 /// Per-frame inputs of the map renderer.
@@ -239,6 +241,8 @@ struct MapFrame {
     PrecipitationKind precipitation_kind = PrecipitationKind::Snow;
     std::int32_t weather_day = 0;  ///< Calendar day used to seed precipitation.
     bool capture_mode = false;     ///< Use stable placement order for translucent smoke and mist.
+    /// Fixed reference for model detail and visibility during one short moving shot.
+    std::optional<Vec3> scenery_eye;
 };
 
 /// The volumetric landscape with the province layer draped over it (ADR-0003, phase P1).

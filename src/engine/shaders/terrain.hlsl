@@ -34,9 +34,10 @@ cbuffer FrameConstants : register(b0) {
     float4 road_info;     // x = road strength (E36-T03), y = detail range, z = crossing strength (E36-T09)
     float4 backdrop_info; // x = 1 when background polities are set (E5-A15), y = first palette row of the backdrop
     uint4 precipitation_grid; // x = side, y = stride along x, z = PrecipitationKind, w = day seed
-    float4 weather_info;      // x = precipitation strength
+    float weather_strength;
+    float3 scenery_anchor;    // shared by forest floor, placement, detail and contact shadows
     float4 ground_info;       // tile side, samples per texel, padded page side, pages per row
-    float4 ground_uv;         // xy = reciprocal atlas dimensions, z = town strength
+    float4 ground_uv;         // xy = reciprocal atlas dimensions, z = town strength, w = locked LOD
 };
 
 cbuffer MaterialConstants : register(b1) {
@@ -80,6 +81,10 @@ float surface_z(float2 world_xy) {
     return max(raw - map_info.w, 0.0) * map_info.z;  // raw is height / 65535, relief the world height of full scale
 }
 
+float3 scenery_eye() {
+    return ground_uv.w > 0.5 ? scenery_anchor : eye_zoom.xyz;
+}
+
 // 1 where the trees are at full height, 0 where the distant crowns fully take over.
 float tree_visibility(float d) {
     return saturate((forest_info.z - d) / max(forest_info.z - forest_info.y, 1.0e-3));
@@ -98,7 +103,7 @@ float canopy_land(float z, float slope_sq) {
 }
 
 float canopy_height(float3 world) {
-    const float d = distance(eye_zoom.xyz, world);
+    const float d = distance(scenery_eye(), world);
     const float fade = 1.0 - tree_visibility(d);
     float height = 0.0;
     [branch] if (fade > 0.0) {
@@ -764,7 +769,7 @@ float3 forest_ground(float3 color, float2 texf, float3 world, float slope_sq, fl
     const float3 birch = lerp(birch_crown(), floor_color, 0.45 * style_info.x);
     const float3 crowns = lerp(birch, conifer, v.r / max(v.r + v.g, 1.0e-4));
     float3 cap = lerp(floor_color, crowns, 0.8);
-    const float visible = tree_visibility(distance(eye_zoom.xyz, world));
+    const float visible = tree_visibility(distance(scenery_eye(), world));
     [branch] if (forest_uv.w > 0.0 && visible < 1.0) {
         const float3 relief = forest_canopy.SampleGrad(detail_wrap, texf * kCanopyUv,
                                                       dx * kCanopyUv, dy * kCanopyUv).rgb;
@@ -1368,7 +1373,7 @@ void cs_trees(uint3 id : SV_DispatchThreadID) {
     }
 
     const float3 base = float3(xy, surface_z(xy));
-    const float d = distance(eye_zoom.xyz, base);
+    const float d = distance(scenery_eye(), base);
     const float grow = saturate(tree_visibility(d) * 1.6 - next_unit(h) * 0.6);
     const float size = next_unit(h);
     if (grow <= 0.0) {
@@ -1533,7 +1538,7 @@ void cs_settlements(uint3 id : SV_DispatchThreadID) {
     const BuildingSite s = building_sites[id.x];
     if ((uint)(s.kind + 0.5) == kOutskirtsKind && town_info.w <= 0.0) { return; }
     const float3 base = float3(s.xy, surface_z(s.xy));
-    const float d = max(distance(eye_zoom.xyz, base), 1.0e-3);
+    const float d = max(distance(scenery_eye(), base), 1.0e-3);
     const float texel_px = town_info.y / d;
     const uint kind = (uint)(s.kind + 0.5);
     float scale;
@@ -1634,9 +1639,9 @@ GroundShadowOut vs_building_shadow(uint vertex : SV_VertexID, uint instance : SV
     const float h = town_heights[kind].x * s.size;
     // The xy distance is a lower bound: avoid any terrain lookup for distant sites.
     const float limit = h * town_info.y / town_lod.z;
-    if (distance(s.xy, eye_zoom.xy) >= limit) { return o; }
+    if (distance(s.xy, scenery_eye().xy) >= limit) { return o; }
     const float3 base = float3(s.xy, surface_z(s.xy));
-    const float px = h * town_info.y / max(distance(base, eye_zoom.xyz), 1.0e-3);
+    const float px = h * town_info.y / max(distance(base, scenery_eye()), 1.0e-3);
     const float fade = smoothstep(town_lod.z, town_lod.w, px) * town_shown(px) * town_info.z;
     if (fade <= 0.0) { return o; }
     const float scale = s.size * town_shown(px) * town_info.z;
@@ -2456,7 +2461,7 @@ PrecipitationOut vs_precipitation(uint vertex : SV_VertexID, uint instance : SV_
         return o;
     }
     const float fade = (1.0 - smoothstep(18.0, 24.0, edge)) * smoothstep(5.0, 10.0, clip.w);
-    const float alpha = weather_info.x * fade * lerp(0.65, 1.0, opacity);
+    const float alpha = weather_strength * fade * lerp(0.65, 1.0, opacity);
     const float light = lerp(0.45, 1.0, saturate(sun_dir.z * 6.0));
     const float2 corner = float2(vertex & 1, vertex >> 1) * 2.0 - 1.0;
     const float pixel_scale = clamp(24.0 / clip.w, 0.65, 1.8) * (view_info.y / 1080.0);

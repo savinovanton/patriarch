@@ -1,0 +1,63 @@
+format_version = 1
+
+# Capture-only English strings for the feud window.
+ui.feud.cooling.name = "Cooling relations"
+ui.feud.cooling.mark = "−"
+ui.feud.cooling.toast = "Relations between {first} and {second} have cooled."
+ui.feud.rivalry.name = "Rivalry"
+ui.feud.rivalry.mark = "◆"
+ui.feud.rivalry.toast = "{first} and {second} have become rivals."
+ui.feud.feud.name = "Feud"
+ui.feud.feud.mark = "×"
+ui.feud.feud.toast = "{first} and {second} are feuding."
+
+ui.feud.rivalry.section = "EVENT AND CONSEQUENCES"
+ui.feud.rivalry.title = "Rivalry over the inheritance"
+ui.feud.rivalry.subtitle = "A dispute over precedence has cooled relations in the house."
+ui.feud.rivalry.effect = "Relations have reached Rivalry. Actions against each other may be less successful."
+ui.feud.rivalry.summary = "Keep the dispute contained"
+ui.feud.rivalry.detail = "The head of the house takes neither side. Resentment may fade with time."
+
+ui.feud.feud.section = "EVENT AND CONSEQUENCES"
+ui.feud.feud.title = "A feud between brothers"
+ui.feud.feud.subtitle = "Words and claims have deepened an old grievance."
+ui.feud.feud.effect = "Relations have reached Feud. Appointments, marriage talks and orders between them are unavailable."
+ui.feud.feud.summary = "Preserve the house's dignity"
+ui.feud.feud.detail = "The head urges the brothers to show restraint. Unity is weakened, and the conflict remains visible."
+
+ui.feud.levels.section = "COMPONENT LIBRARY"
+ui.feud.levels.title = "Relation and feud levels"
+ui.feud.levels.subtitle = "Icons and states for family cards, tooltips and the journal"
+
+ui.feud.blocked.section = "BUTTON STATES"
+ui.feud.blocked.title = "A feud limits interaction"
+ui.feud.blocked.subtitle = "Unavailable actions show the reason beside the control"
+
+ui.feud.causes = "Causes"
+ui.feud.option = "Response"
+ui.feud.alternative = "Or take the dispute in another direction"
+ui.feud.truce = "Truce"
+ui.feud.appoint = "Appoint"
+ui.feud.marriage = "Marriage talks"
+ui.feud.order = "Order"
+ui.feud.unavailable = "Unavailable"
+ui.feud.explanation = "Unavailable due to the feud"
+ui.feud.relation = "Relations between participants: Feud"
+ui.feud.close = "Close"
+ui.feud.threshold = "Opinion threshold: {n}"
+
+ui.feud.talk = "Speak to both"
+ui.feud.talk.title = "Both sides heard"
+ui.feud.talk.body = "The head has heard both sides. The rivalry remains until the brothers reach an agreement."
+
+ui.feud.open = "Leave unresolved"
+ui.feud.open.title = "The dispute continues"
+ui.feud.open.body = "The head has left the matter open. The rivalry remains visible in their relations."
+
+ui.feud.postpone = "Postpone the hearing"
+ui.feud.postpone.title = "Hearing postponed"
+ui.feud.postpone.body = "The estate dispute remains unresolved. The feud continues to limit actions."
+
+ui.feud.restrain = "Demand restraint"
+ui.feud.restrain.title = "The demand is heard"
+ui.feud.restrain.body = "The head has urged the brothers to show restraint. The feud's restrictions remain."
