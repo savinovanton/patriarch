@@ -170,6 +170,7 @@ struct ChronicleEntry {
 /// the health system are 101 and 102 (pat/sim/health.hpp).
 inline constexpr std::int32_t kNoteComeOfAge = 103;
 inline constexpr std::int32_t kNoteFeudBegan = 110;
+inline constexpr std::int32_t kNoteReconciled = 111;
 inline constexpr std::int32_t kNoteFeudEnded = 112;
 
 using OpinionReason = std::uint16_t;
@@ -196,6 +197,13 @@ struct OpinionEntry {
     [[nodiscard]] bool operator==(const OpinionEntry&) const = default;
 };
 
+/// A planned change used by pure projections of a holder's sparse opinion list.
+struct OpinionChange {
+    CharacterId target;
+    core::Fixed32 delta;
+    OpinionReason reason;
+};
+
 enum class StandingMetric : std::uint8_t { Honor = 1, Unity = 2, Prestige = 3 };
 using StandingReason = std::uint16_t;
 inline constexpr StandingReason kStandingReasonUnspecified = 0;
@@ -204,6 +212,7 @@ inline constexpr StandingReason kStandingReasonLoanOverdue = 2;
 inline constexpr StandingReason kStandingReasonBankruptcy = 3;
 inline constexpr StandingReason kStandingReasonQuotaShort = 4;
 inline constexpr StandingReason kStandingReasonHouseConflict = 10;
+inline constexpr StandingReason kStandingReasonReconciliation = 11;
 inline constexpr std::size_t kMaxStandingChanges = 32;
 
 struct StandingChange {
@@ -628,6 +637,11 @@ public:
 
     /// A directed change for two living dynasty-mode characters. Returns false for invalid endpoints.
     bool add_opinion(CharacterId from, CharacterId to, core::Fixed32 delta, OpinionReason reason);
+    /// Actual delta admitted by the opinion bounds and sparse-table eviction, without mutation.
+    [[nodiscard]] core::Fixed32
+    preview_opinion_delta(CharacterId from, CharacterId to, core::Fixed32 delta) const;
+    [[nodiscard]] std::vector<OpinionEntry>
+    preview_opinion_changes(CharacterId holder, std::span<const OpinionChange> changes) const;
     [[nodiscard]] core::Fixed32 get_opinion(CharacterId from, CharacterId to) const;
     [[nodiscard]] std::span<const OpinionSource> opinion_sources(CharacterId from, CharacterId to) const;
     /// Stored rows, sorted by target. A dead target can remain here until this holder's monthly slot.
@@ -661,6 +675,8 @@ public:
     /// Sets the first day of the next mediation of the pair (kNoDate: allowed now). Same rules as
     /// begin_truce.
     bool set_mediation_ready(CharacterId a, CharacterId b, Date ready);
+    /// Resets the episode peak after formal reconciliation. Both directed levels must be below Feud.
+    bool reconcile_feud(CharacterId a, CharacterId b);
     /// Marks the pair for recomputation tomorrow (pass A, section 5.2), creating the row when needed.
     bool mark_feud_dirty(CharacterId a, CharacterId b);
     /// Clears the mark of mark_feud_dirty; the row goes when nothing else keeps it.

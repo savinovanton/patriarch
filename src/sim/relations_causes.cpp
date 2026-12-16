@@ -24,6 +24,9 @@ constexpr std::array kReasonKeys{
     economy::TermKey{kUnwantedMatch, "relations.reason.code_45"},
     economy::TermKey{kDefiedHead, "relations.reason.code_46"},
     economy::TermKey{kShamedHouse, "relations.reason.code_47"},
+    economy::TermKey{50, "relations.reason.code_50"},
+    economy::TermKey{51, "relations.reason.code_51"},
+    economy::TermKey{52, "relations.reason.code_52"},
     economy::TermKey{kCompensated, "relations.reason.code_53"},
 };
 
@@ -46,6 +49,8 @@ rank_relatives(const World& world, CharacterId member, std::span<const Character
     return relatives;
 }
 
+}  // namespace
+
 CharacterId strongest_enemy(const World& world, CharacterId member) {
     CharacterId enemy;
     Fixed32 lowest;
@@ -62,6 +67,8 @@ CharacterId strongest_enemy(const World& world, CharacterId member) {
     }
     return enemy;
 }
+
+namespace {
 
 int unwanted_match_signs(const World& world, CharacterId member, CharacterId spouse, int spouse_rank_delta) {
     const auto& people = world.characters();
@@ -85,6 +92,26 @@ std::string_view reason_key(OpinionReason reason) noexcept {
     return economy::find_term_key(kReasonKeys, reason);
 }
 
+Fixed32 cause_delta(const World& world,
+                    CharacterId holder,
+                    CharacterId target,
+                    OpinionReason reason,
+                    Fixed32 step,
+                    Fixed32 cap) {
+    if (holder == target || !world.is_alive(holder) || !world.is_alive(target)) {
+        return {};
+    }
+    const auto sources = world.opinion_sources(holder, target);
+    const auto source = std::ranges::find(sources, reason, &OpinionSource::reason);
+    const auto contribution = source == sources.end() ? Fixed32{} : core::abs(source->value);
+    const auto magnitude = std::min(core::abs(step), cap - contribution);
+    if (magnitude <= Fixed32{}) {
+        return {};
+    }
+    const auto delta = step < Fixed32{} ? -magnitude : magnitude;
+    return world.preview_opinion_delta(holder, target, delta);
+}
+
 void apply_cause(World& world,
                  CharacterId holder,
                  CharacterId target,
@@ -98,15 +125,11 @@ void apply_cause(World& world,
             return;
         }
     }
-    const auto sources = world.opinion_sources(holder, target);
-    const auto source = std::ranges::find(sources, reason, &OpinionSource::reason);
-    const auto contribution = source == sources.end() ? Fixed32{} : core::abs(source->value);
-    const auto magnitude = std::min(core::abs(step), cap - contribution);
-    if (magnitude <= Fixed32{}) {
+    const auto delta = cause_delta(world, holder, target, reason, step, cap);
+    if (delta == Fixed32{}) {
         return;
     }
     const auto before = kind == CauseKind::OneOff ? world.get_opinion(holder, target) : Fixed32{};
-    const auto delta = step < Fixed32{} ? -magnitude : magnitude;
     if (world.add_opinion(holder, target, delta, reason) && kind == CauseKind::OneOff &&
         world.get_opinion(holder, target) != before) {
         (void)world.mark_feud_dirty(holder, target);
@@ -117,7 +140,8 @@ void apply_favouritism(World& world,
                        const RelationsRules& rules,
                        CharacterId head,
                        CharacterId recipient,
-                       std::span<const CharacterId> prior_recipients) {
+                       std::span<const CharacterId> prior_recipients,
+                       std::int32_t factor_permille) {
     if (!world.feud_pair_ok(head, recipient)) {
         return;
     }
@@ -146,13 +170,13 @@ void apply_favouritism(World& world,
                     peer,
                     head,
                     kFavouritism,
-                    -Fixed32::from_int(cause.favouritism_head),
+                    -Fixed32::from_int(cause.favouritism_head) * Fixed32::from_ratio(factor_permille, 1000),
                     Fixed32::from_int(cause.favouritism_head_cap));
         apply_cause(world,
                     peer,
                     recipient,
                     kFavouritism,
-                    -Fixed32::from_int(cause.favouritism_member),
+                    -Fixed32::from_int(cause.favouritism_member) * Fixed32::from_ratio(factor_permille, 1000),
                     Fixed32::from_int(cause.favouritism_member_cap));
     }
 }

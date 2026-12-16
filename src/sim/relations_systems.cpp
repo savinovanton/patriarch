@@ -1,6 +1,8 @@
 #include "pat/sim/relations_systems.hpp"
 
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/relations_causes.hpp"
+#include "pat/sim/relations_commands.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/succession.hpp"
 
@@ -305,6 +307,37 @@ public:
                 ++i;
             }
             queue_change(world, context, *rules_, check);
+        }
+        // AI mediation is bounded to one money-paid attempt per house's monthly slot.
+        CommandContent content;
+        content.relations = rules_.get();
+        for (std::size_t house_index = 0; house_index < world.dynasties().size(); ++house_index) {
+            const DynastyId house(static_cast<std::uint32_t>(house_index));
+            if (!is_monthly_slot(house.value(), context.date) || game::is_player(world, house)) {
+                continue;
+            }
+            const FeudRow* chosen = nullptr;
+            const auto key = [&](const FeudRow& row) {
+                return std::tuple{
+                    std::min(world.get_opinion(row.lo, row.hi), world.get_opinion(row.hi, row.lo)),
+                    row.lo,
+                    row.hi};
+            };
+            for (const auto& row : world.feud_rows()) {
+                context.budget.spend(1);
+                if (row.effective_level() == FeudLevel::Feud &&
+                    world.characters().dynasty[row.lo.index()] == house &&
+                    (chosen == nullptr || key(row) < key(*chosen))) {
+                    chosen = &row;
+                }
+            }
+            if (chosen != nullptr) {
+                const cmd::MediateFeud command{
+                    chosen->lo, chosen->hi, FeudMediationMode::Soften, FeudPayment::Money};
+                if (preview_mediation(world, house, command, content).allowed) {
+                    context.emit(Command{house, command});
+                }
+            }
         }
     }
 

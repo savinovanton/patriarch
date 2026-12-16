@@ -20,6 +20,17 @@ inline constexpr OpinionReason kCompensated = 53;
 
 enum class CauseKind { OneOff, Pressure };
 
+/// Deterministic target shared by compensating weddings and gifts.
+[[nodiscard]] CharacterId strongest_enemy(const World& world, CharacterId member);
+
+/// Remaining signed contribution admitted by a reason cap and the opinion bounds.
+[[nodiscard]] core::Fixed32 cause_delta(const World& world,
+                                        CharacterId holder,
+                                        CharacterId target,
+                                        OpinionReason reason,
+                                        core::Fixed32 step,
+                                        core::Fixed32 cap);
+
 /// Adds a signed opinion contribution, limited by the absolute cap for its source.
 /// One-off causes mark changed same-house pairs for daily assessment. Monthly pressure
 /// is assessed in the same holder slot and is suppressed by truces when negative.
@@ -37,7 +48,8 @@ void apply_favouritism(World& world,
                        const RelationsRules& rules,
                        CharacterId head,
                        CharacterId recipient,
-                       std::span<const CharacterId> prior_recipients);
+                       std::span<const CharacterId> prior_recipients,
+                       std::int32_t factor_permille = 1000);
 
 /// Evaluates a wedding from one participant's pre-wedding house and rank.
 void apply_wedding_causes(World& world,

@@ -17,6 +17,10 @@
 
 namespace pat::sim {
 
+/// Truce/cooldown persistence corridor (R-5): 1700-01-01 through today + five years.
+/// kNoDate is preserved. Command previews cap configured durations using the same bound as World.
+[[nodiscard]] Date clamp_feud_date(Date date, Date today) noexcept;
+
 /// Directed level of a feud (section 3.1); the effective level of a pair is the larger of its two levels.
 enum class FeudLevel : std::uint8_t { None = 0, Cooling = 1, Rivalry = 2, Feud = 3 };
 inline constexpr std::uint8_t kFeudLevelCount = 4;
