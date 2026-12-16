@@ -6,6 +6,7 @@
 
 #include <doctest/doctest.h>
 
+#include <limits>
 #include <string>
 
 #include "ui_loc_fixture.hpp"
@@ -130,4 +131,28 @@ TEST_CASE("tooltip view: an unavailable action shows what is missing and the spl
     CHECK(e.total_label == "Списать сейчас");
     CHECK(e.value == rouble(120));
     CHECK_FALSE(e.footer.empty());
+}
+
+TEST_CASE("tooltip view: dynasty score uses whole numbers and localized term labels") {
+    const auto& loc = pat::test::ui_localizer();
+    using economy::Unit;
+    CHECK(format_breakdown_value(loc, Unit::Score, 12000, false) == format_decimal(loc, 12000, 0));
+    CHECK(format_breakdown_value(loc, Unit::Score, 500, true) == "+500");
+    CHECK(format_breakdown_value(loc, Unit::Score, -500, true) == kMinus + "500");
+    CHECK(format_breakdown_value(loc, Unit::Score, 0, true) == "0");
+    constexpr auto minimum = std::numeric_limits<std::int64_t>::min();
+    CHECK(format_breakdown_value(loc, Unit::Score, minimum, false) == format_decimal(loc, minimum, 0));
+
+    economy::Breakdown score;
+    score.begin(pat::sim::game::term::kScore, Unit::Score, 450);
+    score.add_term(economy::kRootNode, pat::sim::game::term::kWealth, 500);
+    score.add_term(economy::kRootNode, pat::sim::game::term::kChanges, -50, 900);
+    const auto explanation = breakdown_explanation(loc, score);
+    CHECK(explanation.label == "Счёт династии");
+    CHECK(explanation.value == "450");
+    REQUIRE(explanation.terms.size() == 2);
+    CHECK(explanation.terms[0].value == "+500");
+    CHECK(explanation.terms[1].value == kMinus + "50");
+    CHECK_FALSE(explanation.terms[1].note.empty());
+    CHECK(economy::term_key(pat::sim::game::term::kClamp) == "game.score.clamp");
 }

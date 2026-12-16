@@ -8,6 +8,7 @@
 #include "pat/content/demography_content.hpp"
 #include "pat/content/diplomacy_content.hpp"
 #include "pat/content/economy_content.hpp"
+#include "pat/content/game_score_content.hpp"
 #include "pat/content/graph_content.hpp"
 #include "pat/content/history_content.hpp"
 #include "pat/content/influence_content.hpp"
@@ -25,6 +26,7 @@
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/court_schemas.hpp"
 #include "pat/data/diplomacy_schemas.hpp"
+#include "pat/data/game_score_schemas.hpp"
 #include "pat/data/influence_schemas.hpp"
 #include "pat/data/relations_schemas.hpp"
 #include "pat/data/religion_schemas.hpp"
@@ -309,6 +311,13 @@ Report lint(std::span<const data::ContentSource* const> roots,
             if (!court) {
                 for (const data::LoadError& error : court.error())
                     findings.push_back(from_load_error(error));
+            }
+            if (const auto* table = loaded.registry.table(data::kGameRulesKind); table && !table->empty()) {
+                const auto game = content::build_game_score_rules(loaded.registry);
+                if (!game) {
+                    for (const auto& error : game.error())
+                        findings.push_back(from_load_error(error));
+                }
             }
             if (const auto* table = loaded.registry.table(data::kInfluenceRulesKind);
                 table && !table->empty()) {

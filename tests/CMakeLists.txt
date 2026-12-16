@@ -71,6 +71,9 @@ add_executable(patriarch_tests
     crisis_state_test.cpp
     crisis_save_test.cpp
     game_save_test.cpp
+    game_score_test.cpp
+    game_score_content_test.cpp
+    game_score_system_test.cpp
     game_state_test.cpp
     army_state_test.cpp
     army_commands_test.cpp
