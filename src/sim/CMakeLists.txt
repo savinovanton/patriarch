@@ -255,6 +255,8 @@ add_library(patriarch_sim STATIC
     court_eligibility.cpp
     include/pat/sim/court/commands.hpp
     court_commands.cpp
+    court_office_effects.cpp
+    court_office_honor.cpp
     court_favor.cpp
     servant_market.cpp
     world_family.cpp

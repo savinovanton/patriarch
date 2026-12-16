@@ -210,6 +210,14 @@ private:
                 resolve(traits_, "trait", ref->id, object, detail::field_pos(object, "grants_trait")));
         }
         def.council_vote_weight = detail::i32_of(object, "council_vote_weight");
+        if (const auto* modifiers = detail::block_of(body, "modifiers")) {
+            if (const auto* guard = detail::value_of<bool>(*modifiers, "guard_commander")) {
+                def.guard_commander = *guard;
+            }
+            def.crown_income_permille = detail::i32_of(*modifiers, "crown_income_permille");
+            def.crown_expense_permille = detail::i32_of(*modifiers, "crown_expense_permille");
+            def.court_cohesion_x100 = detail::i32_of(*modifiers, "court_cohesion_x100");
+        }
         return def;
     }
 
@@ -260,6 +268,31 @@ private:
     }
         PAT_COURT_BALANCE_FIELDS(PAT_COURT_FIELD_READ)
 #undef PAT_COURT_FIELD_READ
+        if (const auto* modifiers = detail::list_of(body, "administrator_traits")) {
+            for (const auto& item : *modifiers) {
+                const auto* block = item.get_if<TypedBlock>();
+                if (block == nullptr) {
+                    continue;
+                }
+                const auto* key = detail::value_of<std::string>(*block, "trait");
+                if (key == nullptr) {
+                    continue;
+                }
+                const auto slot =
+                    resolve(traits_, "trait", *key, object, detail::key_pos(*block, "trait", item.pos));
+                if (std::ranges::any_of(rules_.administrator_traits,
+                                        [slot](const auto& modifier) { return modifier.trait == slot; })) {
+                    errors_.fail(object,
+                                 detail::key_pos(*block, "trait", item.pos),
+                                 "administrator trait is repeated");
+                    continue;
+                }
+                rules_.administrator_traits.push_back({static_cast<std::uint16_t>(slot),
+                                                       detail::i32_of(*block, "stewardship"),
+                                                       detail::i32_of(*block, "integrity")});
+            }
+            std::ranges::sort(rules_.administrator_traits, {}, &sim::AdministratorTraitModifier::trait);
+        }
     }
 
     /// Reports the first problem of sim::validate() at the key it names.

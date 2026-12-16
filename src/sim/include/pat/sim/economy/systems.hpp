@@ -56,8 +56,7 @@ inline constexpr std::string_view kProvincesSystemName = "economy.provinces";
 /// posted to the owner, E9-T08) and step 8 (`last_slot_date`; the
 /// population cache is refreshed by the World). `prices` (shared, immutable; null = the static prices
 /// of `rules.production`) is asked for the price of every good a province makes. `administrators`
-/// (shared, immutable; null = the stub, 50/50 for everybody) gives the profile of the administrator of
-/// a province (E7 plugs its characters in; tests plug their own).
+/// overrides the profile derived from character skills, traits and installed court rules.
 /// Does nothing in a world without economy. No random numbers.
 [[nodiscard]] std::unique_ptr<System>
 make_provinces_system(const EconomyRules& rules,
@@ -68,7 +67,7 @@ make_provinces_system(const EconomyRules& rules,
 /// that the commands of the economy are validated by (Simulation::set_economy_rules: StartConstruction
 /// needs the building types). Call before the first tick.
 /// `expenses`: the flat-expense sources of other epics for the settlement (E9-T09; none in M1).
-/// `administrators`: the source of the profiles of administrators (E9-T10; null = the stub).
+/// `administrators`: optional override of the character profiles (E10-T09).
 void install_economy_systems(Simulation& simulation,
                              const EconomyRules& rules,
                              std::shared_ptr<const PriceSource> prices = nullptr,

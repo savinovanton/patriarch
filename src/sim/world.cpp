@@ -943,6 +943,7 @@ void World::set_character_stress(CharacterId id, core::Fixed32 value) {
 void World::set_character_piety(CharacterId id, core::Fixed32 value) {
     if (is_alive(id)) {
         characters_.piety[id.index()] = clamp_scale(value);
+        economy_note_character_change(id);
     }
 }
 

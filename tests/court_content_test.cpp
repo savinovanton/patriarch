@@ -128,6 +128,126 @@ TEST_CASE("court content: shipped files equal the defaults, field by field") {
     CHECK(rules == defaults);
 }
 
+TEST_CASE("court effects: shipped office modifiers and additional E7 trait effects") {
+    auto source = shipped_source();
+    const auto loaded = content::load_court_content(source);
+    REQUIRE(loaded);
+    const auto& rules = loaded.value().rules;
+    CHECK(rules.find_office(8)->guard_commander);
+    CHECK(rules.find_office(9)->guard_commander);
+    CHECK_FALSE(rules.find_office(7)->guard_commander);
+    CHECK(rules.find_office(11)->crown_income_permille == 10);
+    CHECK(rules.find_office(11)->crown_expense_permille == -10);
+    CHECK(rules.find_office(10)->court_cohesion_x100 == 100);
+    CHECK(rules.find_office(1)->crown_income_permille == 0);
+    CHECK(rules.find_office(1)->crown_expense_permille == 0);
+    CHECK(rules.find_office(1)->court_cohesion_x100 == 0);
+    CHECK(rules.administrator_traits == sim::CourtRules::defaults().administrator_traits);
+    REQUIRE(rules.administrator_traits.size() == 2);
+    CHECK(rules.administrator_traits[0] == sim::AdministratorTraitModifier{5, 0, 5});
+    CHECK(rules.administrator_traits[1] == sim::AdministratorTraitModifier{6, 0, -10});
+}
+
+TEST_CASE("court effects: trait references load in slot order with optional zero modifiers") {
+    auto text = shipped_text(kBalance);
+    replace_once(text,
+                 "{ trait = generous integrity = 5 }\n        { trait = greedy integrity = -10 }",
+                 "{ trait = greedy stewardship = -100 integrity = 100 }\n"
+                 "        { trait = generous }");
+    const auto loaded = load_with(kBalance, text);
+    REQUIRE(loaded);
+    const auto& modifiers = loaded.value().rules.administrator_traits;
+    REQUIRE(modifiers.size() == 2);
+    CHECK(modifiers[0] == sim::AdministratorTraitModifier{5, 0, 0});
+    CHECK(modifiers[1] == sim::AdministratorTraitModifier{6, -100, 100});
+}
+
+TEST_CASE("court effects: invalid data rejects duplicate or unknown traits and modifier corridors") {
+    std::string file{kBalance};
+    auto text = shipped_text(kBalance);
+    std::string expected;
+    SUBCASE("duplicate trait") {
+        replace_once(text, "greedy integrity = -10", "generous integrity = -10");
+        expected = "administrator trait is repeated";
+    }
+    SUBCASE("unknown E7 trait") {
+        replace_once(text, "generous", "unknown_trait");
+        expected = "unknown_trait";
+    }
+    SUBCASE("integrity outside corridor") {
+        replace_once(text, "integrity = 5", "integrity = 101");
+        expected = "PD104]: value 101 is out of range (-100..100)";
+    }
+    SUBCASE("stewardship outside corridor") {
+        replace_once(text, "integrity = 5", "stewardship = -101");
+        expected = "PD104]: value -101 is out of range (-100..100)";
+    }
+    SUBCASE("income outside corridor") {
+        file = std::string(kOffices);
+        text = shipped_text(kOffices);
+        replace_once(text, "crown_income_permille = 10", "crown_income_permille = 1001");
+        expected = "PD104]: value 1001 is out of range (-1000..1000)";
+    }
+    SUBCASE("expense outside corridor") {
+        file = std::string(kOffices);
+        text = shipped_text(kOffices);
+        replace_once(text, "crown_expense_permille = -10", "crown_expense_permille = -1001");
+        expected = "PD104]: value -1001 is out of range (-1000..1000)";
+    }
+    SUBCASE("cohesion outside corridor") {
+        file = std::string(kOffices);
+        text = shipped_text(kOffices);
+        replace_once(text, "court_cohesion_x100 = 100", "court_cohesion_x100 = 10001");
+        expected = "PD104]: value 10001 is out of range (-10000..10000)";
+    }
+    const auto loaded = load_with(file, text);
+    REQUIRE_FALSE(loaded);
+    const auto report = content::format_errors(loaded.error());
+    INFO(report);
+    CHECK(loaded.error().front().file == file);
+    CHECK(report.find(expected) != std::string::npos);
+}
+
+TEST_CASE("court effects: standalone rules reject unsafe modifiers and unordered trait slots") {
+    auto rules = sim::CourtRules::defaults();
+    std::string expected;
+    SUBCASE("zero trait slot") {
+        rules.administrator_traits[0].trait = 0;
+        expected = "administrator_traits";
+    }
+    SUBCASE("duplicate trait slot") {
+        rules.administrator_traits[1].trait = rules.administrator_traits[0].trait;
+        expected = "administrator_traits";
+    }
+    SUBCASE("descending trait slots") {
+        std::swap(rules.administrator_traits[0], rules.administrator_traits[1]);
+        expected = "administrator_traits";
+    }
+    SUBCASE("stewardship") {
+        rules.administrator_traits[0].stewardship = 101;
+        expected = "administrator_traits.stewardship";
+    }
+    SUBCASE("integrity") {
+        rules.administrator_traits[0].integrity = -101;
+        expected = "administrator_traits.integrity";
+    }
+    SUBCASE("income") {
+        rules.offices[0].crown_income_permille = -1001;
+        expected = "office bedchamberman.modifiers.crown_income_permille";
+    }
+    SUBCASE("expense") {
+        rules.offices[0].crown_expense_permille = 1001;
+        expected = "office bedchamberman.modifiers.crown_expense_permille";
+    }
+    SUBCASE("cohesion") {
+        rules.offices[0].court_cohesion_x100 = -10001;
+        expected = "office bedchamberman.modifiers.court_cohesion_x100";
+    }
+    const auto checked = sim::validate(rules);
+    REQUIRE_FALSE(checked);
+    CHECK(checked.error().field == expected);
+}
+
 TEST_CASE("court content: an edited number reaches the rules and the content hash") {
     const auto baseline = [] {
         auto source = shipped_source();
@@ -315,7 +435,7 @@ TEST_CASE("court schema: the balance table equals the balance fields of the rule
     const auto schemas = data::content_schemas();
     const auto* schema = schemas.find(data::kCourtBalanceKind);
     REQUIRE(schema != nullptr);
-    CHECK(schema->fields().size() == 10);  // one required block per group
+    CHECK(schema->fields().size() == 11);  // ten balance groups and administrator trait modifiers
     for (const std::string_view kind : data::kCourtKinds) {
         CHECK(schemas.find(kind) != nullptr);
     }

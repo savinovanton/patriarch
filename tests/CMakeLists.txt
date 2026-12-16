@@ -83,6 +83,8 @@ add_executable(patriarch_tests
     court_save_test.cpp
     court_eligibility_test.cpp
     court_commands_test.cpp
+    court_office_honor_test.cpp
+    court_treasury_test.cpp
     court_favor_test.cpp
     servant_market_test.cpp
     feud_state_test.cpp
