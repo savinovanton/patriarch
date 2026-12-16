@@ -20,7 +20,10 @@ OrbitCamera::OrbitCamera(const CameraLimits& limits)
       distance_(limits.max_distance) {}
 
 float OrbitCamera::zoom_fraction() const noexcept {
-    const float lo = std::log(limits_.min_distance);
+    const float near_style = limits_.near_style_distance < limits_.max_distance
+                                 ? std::max(limits_.min_distance, limits_.near_style_distance)
+                                 : limits_.min_distance;
+    const float lo = std::log(near_style);
     const float hi = std::log(limits_.max_distance);
     return std::clamp((std::log(distance_) - lo) / (hi - lo), 0.0f, 1.0f);
 }

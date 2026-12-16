@@ -176,6 +176,22 @@ void InstancedModels::draw(ID3D11DeviceContext* ctx,
     }
 }
 
+void InstancedModels::draw_quads(ID3D11DeviceContext* ctx,
+                                 ID3D11Buffer* scratch,
+                                 UINT srv_slot,
+                                 std::size_t first_mesh) {
+    for (std::size_t m = first_mesh; m < srvs_.size(); ++m) {
+        const UINT offset = (static_cast<UINT>(m) * kArgsPerDraw + 1U) * 4U;
+        const D3D11_BOX count{offset, 0, 0, offset + 4U, 1, 1};
+        ctx->CopySubresourceRegion(scratch, 0, 4, 0, 0, args_.Get(), 0, &count);
+        ID3D11ShaderResourceView* srv = srvs_[m].Get();
+        ctx->VSSetShaderResources(srv_slot, 1, &srv);
+        ctx->DrawInstancedIndirect(scratch, 0);
+    }
+    ID3D11ShaderResourceView* none = nullptr;
+    ctx->VSSetShaderResources(srv_slot, 1, &none);
+}
+
 UINT InstancedModels::upload_cpu(ID3D11DeviceContext* ctx, std::span<const std::byte> instances) {
     if (cpu_capacity_ == 0 || instances.empty() || instances.size_bytes() % cpu_stride_ != 0 ||
         instances.size_bytes() / cpu_stride_ > cpu_capacity_) {

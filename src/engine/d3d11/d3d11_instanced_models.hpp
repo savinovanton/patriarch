@@ -60,6 +60,10 @@ public:
               ID3D11PixelShader* ps,
               UINT srv_slot);
 
+    /// One six-vertex quad for every placed instance from first_mesh onward. Only the GPU count is copied
+    /// to the caller's {6, count, 0, 0} scratch arguments; the placement buffer stays shared.
+    void draw_quads(ID3D11DeviceContext* ctx, ID3D11Buffer* scratch, UINT srv_slot, std::size_t first_mesh);
+
     /// Uploads packed instances before the render passes. Returns the uploaded instance count.
     [[nodiscard]] UINT upload_cpu(ID3D11DeviceContext* ctx, std::span<const std::byte> instances);
 

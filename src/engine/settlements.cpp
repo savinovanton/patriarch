@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "settlement_assets.hpp"
+#include "settlement_detail_assets.hpp"
 
 namespace pat::engine {
 
@@ -609,8 +610,6 @@ public:
                   (!map_.vegetation.empty() &&
                    density(mapdata::Vegetation::Conifer) + density(mapdata::Vegetation::Birch) >= 64);
         first_ = out_.sites.size();
-        tallest_ = 0.0f;
-        extent_ = 2.0f;
     }
 
     /// Places a building at an offset (dx, dy) from the centre; false when it does not fit there.
@@ -646,9 +645,6 @@ public:
         ++out_.per_kind[static_cast<std::size_t>(kind)];
         if (kind == BuildingKind::Outskirts) {
             out_.clearings.push_back({x, y, 5.2f * size + 1.0f});
-        } else {
-            tallest_ = std::max(tallest_, kBuildingHeights[static_cast<std::size_t>(kind)] * size);
-            extent_ = std::max(extent_, std::sqrt(dx * dx + dy * dy) + size);
         }
         return true;
     }
@@ -741,17 +737,53 @@ public:
         if (out_.sites.size() == first_) {
             return;  // nothing fitted
         }
+        // Generate the whole street plan first, so resolving roof collisions never consumes more
+        // random numbers or moves the next landmark. Reserve public buildings before private yards.
+        const auto house = [](const BuildingSite& s) {
+            return s.kind == static_cast<float>(BuildingKind::Izba) ||
+                   s.kind == static_cast<float>(BuildingKind::RaisedIzba);
+        };
+        auto plots = std::span(out_.sites).subspan(first_);
+        yards_.clear();
+        for (const auto& s : plots) {
+            if (!house(s)) {
+                yards_.push_back({s.x, s.y, 0.68f * s.size * s.length});
+            }
+        }
+        float tallest = 0.0f;
+        float extent = 2.0f;
+        std::size_t kept = 0;
+        for (const auto& s : plots) {
+            const auto kind = static_cast<std::size_t>(s.kind);
+            if (house(s)) {
+                const float radius = 0.60f * s.size * s.length;
+                if (std::any_of(yards_.begin(), yards_.end(), [&](const Yard& yard) {
+                        const float dx = yard.x - s.x;
+                        const float dy = yard.y - s.y;
+                        const float gap = radius + yard.radius;
+                        return dx * dx + dy * dy < gap * gap;
+                    })) {
+                    --out_.per_kind[kind];
+                    continue;
+                }
+                yards_.push_back({s.x, s.y, radius});
+            }
+            tallest = std::max(tallest, kBuildingHeights[kind] * s.size);
+            extent = std::max(extent, std::hypot(s.x - cx_, s.y - cy_) + s.size);
+            plots[kept++] = s;
+        }
+        out_.sites.resize(first_ + kept);
         if (marker) {
             BuildingSite s;
             s.x = cx_;
             s.y = cy_;
-            s.length = tallest_;
+            s.length = tallest;
             s.kind = kMarkerKind;
             s.rank = static_cast<float>(rank_);
             out_.sites.push_back(s);
             ++out_.per_kind[kBuildingKindCount];
         }
-        out_.clearings.push_back({cx_, cy_, extent_ + 1.0f});
+        out_.clearings.push_back({cx_, cy_, extent + 1.0f});
     }
 
 private:
@@ -765,8 +797,10 @@ private:
     bool wooded_ = false;
     std::vector<std::pair<float, float>> watermills_;
     std::size_t first_ = 0;
-    float tallest_ = 0.0f;
-    float extent_ = 0.0f;
+    struct Yard {
+        float x, y, radius;
+    };
+    std::vector<Yard> yards_;
 };
 
 /// Izbas along `streets` streets running out from the centre between radius r0 and r1, gable ends to the
@@ -1016,8 +1050,49 @@ float bounded_scale(float value) {
 
 }  // namespace
 
-SettlementMeshes build_settlement_meshes() {
-    return build_meshes({});
+namespace {
+
+struct DetailSource {
+    BuildingKind kind;
+    float min_pixels;
+    std::span<const ModelVertex> vertices;
+    std::span<const std::uint16_t> indices;
+};
+
+// For a tall spire the facade is only a fraction of the projected height. Switch later than for houses.
+using namespace settlement_assets;
+constexpr DetailSource kDetailSources[] = {
+    {BuildingKind::Izba, 20.0f, kDetailIzbaVertices, kDetailIzbaIndices},
+    {BuildingKind::TentChurch, 40.0f, kDetailTentChurchVertices, kDetailTentChurchIndices},
+    {BuildingKind::Cathedral, 48.0f, kDetailCathedralVertices, kDetailCathedralIndices},
+    {BuildingKind::BellTower, 56.0f, kDetailBellTowerVertices, kDetailBellTowerIndices},
+    {BuildingKind::Windmill, 26.0f, kDetailWindmillVertices, kDetailWindmillIndices},
+    {BuildingKind::WoodTower, 28.0f, kDetailWoodTowerVertices, kDetailWoodTowerIndices},
+    {BuildingKind::RaisedIzba, 20.0f, kDetailRaisedIzbaVertices, kDetailRaisedIzbaIndices},
+    {BuildingKind::Church, 38.0f, kDetailChurchVertices, kDetailChurchIndices},
+    {BuildingKind::TownCathedral, 48.0f, kDetailTownCathedralVertices, kDetailTownCathedralIndices},
+};
+static_assert(kSettlementMeshCount + std::size(kDetailSources) == kSettlementDrawCount);
+
+}  // namespace
+
+BuildingDetail building_detail(BuildingKind kind) noexcept {
+    for (std::size_t i = 0; i < std::size(kDetailSources); ++i) {
+        if (kDetailSources[i].kind == kind) {
+            return {kSettlementMeshCount + i, kDetailSources[i].min_pixels};
+        }
+    }
+    return {};
+}
+
+SettlementMeshes build_settlement_meshes(bool include_detail) {
+    SettlementMeshes out = build_meshes({});
+    if (include_detail) {
+        for (const auto& source : kDetailSources) {
+            out.meshes.push_back(append_model(out, source.vertices, source.indices));
+        }
+    }
+    return out;
 }
 
 SettlementMeshes build_city_silhouette(const CitySilhouetteDesc& desc) {
@@ -1150,7 +1225,10 @@ void clear_forest(ForestTexture& texture, std::span<const SettlementClearing> cl
     }
 }
 
-SiteLook site_look(const BuildingSite& site, float distance, float pixels_per_unit_at_1) noexcept {
+SiteLook site_look(const BuildingSite& site,
+                   float distance,
+                   float pixels_per_unit_at_1,
+                   bool include_detail) noexcept {
     SiteLook look;
     if (!(distance > 0.0f) || !(pixels_per_unit_at_1 > 0.0f)) {
         return look;
@@ -1180,7 +1258,11 @@ SiteLook site_look(const BuildingSite& site, float distance, float pixels_per_un
                                   : kBuildingHeights[kind];
     const float px = look_height * site.size * texel_px;
     look.scale = shown(px);
-    look.mesh = kind * kBuildingLodCount + (px < kBuildingLodPixels ? 1U : 0U);
+    const BuildingDetail detail =
+        include_detail ? building_detail(static_cast<BuildingKind>(kind)) : BuildingDetail{};
+    look.mesh = detail.mesh != 0 && px >= detail.min_pixels
+                    ? detail.mesh
+                    : kind * kBuildingLodCount + (px < kBuildingLodPixels ? 1U : 0U);
     return look;
 }
 

@@ -25,7 +25,8 @@ def flatten(name, lod, *, compact=False):
     return pack(name, parts, height, scale, palette, vessel)
 
 
-def pack(name, parts, height, scale, palette, vessel=False):
+def pack(name, parts, height, scale, palette, vessel=False, *, material_shades=None,
+         underside_shade=1.):
     """Convert source groups to the engine vertex layout and relative uint16 indices."""
     vertices, indices = {}, []
     for points,faces in parts:
@@ -46,6 +47,10 @@ def pack(name, parts, height, scale, palette, vessel=False):
                     shade *= .68 + .32 * max(0., min(1., z / (.26 * height)))
                 if material=="Pitch":
                     shade *= .29
+                if material_shades is not None:
+                    shade *= material_shades.get(material, 1.)
+                if nz < -.15:
+                    shade *= underside_shade
                 # Blender north +Y -> map south +Y. Reverse triangle winding too.
                 key = (x*scale,-y*scale,z*scale,nx,-ny,nz,palette[material],shade)
                 corners.append(vertices.setdefault(key,len(vertices)))

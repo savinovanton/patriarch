@@ -25,7 +25,7 @@ Mat4 view_proj_looking_at(Vec3 eye, Vec3 target) {
 TEST_CASE("build_tree_meshes: three kinds, a full and a simple model each, inside the unit tree") {
     const TreeMeshes meshes = build_tree_meshes();
     REQUIRE_FALSE(meshes.vertices.empty());
-    for (std::size_t m = 0; m < kTreeMeshCount; ++m) {
+    for (std::size_t m = 0; m < kTreeDrawCount; ++m) {
         const TreeMeshRange& r = meshes.meshes[m];
         CAPTURE(m);
         REQUIRE(r.index_count > 0);
@@ -56,6 +56,87 @@ TEST_CASE("build_tree_meshes: three kinds, a full and a simple model each, insid
               meshes.meshes[k * kTreeLodCount].index_count);
     }
     CHECK(kMaxTreesPerTile <= 3000);  // #456: at most 3000 trees per tile
+}
+
+TEST_CASE("build_tree_meshes: both LODs retain crown lobes and shading within a small triangle budget") {
+    const TreeMeshes meshes = build_tree_meshes();
+    for (std::size_t kind = 0; kind < kTreeKindCount; ++kind) {
+        for (std::size_t lod = 0; lod < kTreeLodCount; ++lod) {
+            CAPTURE(kind);
+            CAPTURE(lod);
+            const TreeMeshRange& range = meshes.meshes[kind * kTreeLodCount + lod];
+            // Bound the per-instance cost, independently of the placement/tile budget.
+            CHECK(range.index_count / 3 <= (lod == 0 ? 44U : 16U));
+            std::set<float> crown_tops;
+            bool off_axis_top = false;
+            float darkest = 1.0f;
+            float lightest = 0.0f;
+            for (std::uint32_t i = range.first_index; i < range.first_index + range.index_count; ++i) {
+                const TreeVertex& v =
+                    meshes.vertices[static_cast<std::size_t>(range.base_vertex) + meshes.indices[i]];
+                if (v.part <= 0.5f) {
+                    continue;
+                }
+                darkest = std::min(darkest, v.shade);
+                lightest = std::max(lightest, v.shade);
+                if (v.nz > 0.999f) {
+                    crown_tops.insert(v.z);
+                    off_axis_top = off_axis_top || std::hypot(v.x, v.y) > 0.02f;
+                }
+            }
+            // A distant spruce must not collapse into one cone; broadleaf/pine crowns keep lobes.
+            const bool spruce = kind == static_cast<std::size_t>(TreeKind::Spruce);
+            CHECK(crown_tops.size() >= (spruce ? 3U : 2U));
+            if (!spruce) {
+                CHECK(off_axis_top);
+            }
+            CHECK(lightest - darkest >= 0.4f);
+        }
+    }
+}
+
+TEST_CASE("build_tree_meshes: appended close models have open branches and bounded geometric detail") {
+    const TreeMeshes meshes = build_tree_meshes();
+    CHECK(kTreeLodCount == 2);
+    CHECK(kTreeMeshCount == 6);
+    CHECK(kTreeDrawCount == 9);
+    CHECK(kTreeDetailPixels > kTreeLodPixels);
+    for (std::size_t kind = 0; kind < kTreeKindCount; ++kind) {
+        CAPTURE(kind);
+        const TreeMeshRange& range = meshes.meshes[kTreeMeshCount + kind];
+        CHECK(range.index_count / 3 >= 180);
+        CHECK(range.index_count / 3 <= 330);
+        CHECK(range.first_index >=
+              meshes.meshes[kTreeMeshCount - 1].first_index + meshes.meshes[kTreeMeshCount - 1].index_count);
+        std::set<int> branch_heights;
+        float darkest = 1.0f;
+        float lightest = 0.0f;
+        for (std::uint32_t i = range.first_index; i < range.first_index + range.index_count; i += 3) {
+            const auto vertex_at = [&](std::uint32_t offset) -> const TreeVertex& {
+                return meshes
+                    .vertices[static_cast<std::size_t>(range.base_vertex) + meshes.indices[i + offset]];
+            };
+            const TreeVertex& a = vertex_at(0);
+            const TreeVertex& b = vertex_at(1);
+            const TreeVertex& c = vertex_at(2);
+            const Vec3 ab{b.x - a.x, b.y - a.y, b.z - a.z};
+            const Vec3 ac{c.x - a.x, c.y - a.y, c.z - a.z};
+            const Vec3 area = cross(ab, ac);
+            CHECK(dot(area, area) > 1e-12f);
+            for (std::uint32_t j = 0; j < 3; ++j) {
+                const TreeVertex& v = vertex_at(j);
+                if (v.part > 0.5f) {
+                    darkest = std::min(darkest, v.shade);
+                    lightest = std::max(lightest, v.shade);
+                    if (std::hypot(v.x, v.y) > 0.10f) {
+                        branch_heights.insert(static_cast<int>(v.z * 20.0f));
+                    }
+                }
+            }
+        }
+        CHECK(branch_heights.size() >= 5);
+        CHECK(lightest - darkest > 0.4f);
+    }
 }
 
 TEST_CASE("build_forest_texture: one RGBA texel per vegetation cell, river banks cleared") {
