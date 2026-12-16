@@ -2,6 +2,7 @@
 
 #include "pat/content/demography_content.hpp"
 #include "pat/content/economy_content.hpp"
+#include "pat/content/game_score_content.hpp"
 #include "pat/content/load_errors.hpp"
 #include "pat/content/m1_content.hpp"
 #include "pat/content/m1_economy_content.hpp"
@@ -18,6 +19,7 @@
 #include "pat/data/demography_schemas.hpp"
 #include "pat/data/diplomacy_schemas.hpp"
 #include "pat/data/event_schemas.hpp"
+#include "pat/data/game_score_schemas.hpp"
 #include "pat/data/graph_schemas.hpp"
 #include "pat/data/history_schemas.hpp"
 #include "pat/data/influence_schemas.hpp"
@@ -114,6 +116,13 @@ DefinitionsResult load_m1_definitions(const data::ContentSource& source,
         if (!relations)
             return fail_definition(format_errors(relations.error()));
     }
+    sim::game::GameRules game_rules;
+    if (const auto* table = loaded.registry.table(data::kGameRulesKind); table && !table->empty()) {
+        auto rules = build_game_score_rules(loaded.registry);
+        if (!rules)
+            return fail_definition(format_errors(rules.error()));
+        game_rules = std::move(rules).value();
+    }
     auto bindings = bind_scenario_provinces(loaded.registry, map, map_keys);
     if (!bindings) {
         return fail_definition(format_errors(bindings.error()));
@@ -199,7 +208,9 @@ DefinitionsResult load_m1_definitions(const data::ContentSource& source,
          std::move(honor_ranks),
          std::make_shared<const sim::TraitCatalog>(std::move(traits).value()),
          std::make_shared<const sim::economy::EconomyRules>(std::move(economy_rules).value()),
-         std::make_shared<const M1EconomyContent>(std::move(economy).value())});
+         std::make_shared<const M1EconomyContent>(std::move(economy).value()),
+         {},
+         game_rules});
 }
 
 core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
@@ -228,6 +239,8 @@ core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
     std::vector<std::string_view> excluded_kinds;
     excluded_kinds.push_back(data::kHonorRankKind);
     excluded_kinds.push_back(data::kInfluenceRulesKind);
+    // The legacy M1 observer has no GameSetup. Its saves predate scored sessions.
+    excluded_kinds.push_back(data::kGameRulesKind);
     for (const std::string_view kind : data::kCourtKinds) {
         excluded_kinds.push_back(kind);
     }
@@ -392,7 +405,8 @@ core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
                                definitions.demography,
                                std::move(definitions.honor_ranks),
                                std::move(definitions.traits),
-                               std::move(definitions.economy_rules)});
+                               std::move(definitions.economy_rules),
+                               definitions.game_rules});
 }
 
 }  // namespace pat::content
