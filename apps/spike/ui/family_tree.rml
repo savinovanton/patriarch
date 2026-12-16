@@ -28,25 +28,31 @@
         <div id="family-selected-note">{{ selected_note }}</div>
         <div id="family-relations-title" class="family-caption">{{ relations_title }}</div>
         <div id="family-relations">
-            <button class="family-relative" data-for="relative : relatives" data-event-click="select(relative.index)">
-                <span class="family-relative-role">{{ relative.role }}</span>
-                <span class="family-relative-name">{{ relative.name }}</span>
-            </button>
+            <div data-for="relative : relatives">
+                <button class="family-relative" data-event-click="select(relative.index)">
+                    <span class="family-relative-role">{{ relative.role }}</span>
+                    <span class="family-relative-name">{{ relative.name }}</span>
+                </button>
+            </div>
             <div class="family-empty-relations">{{ relations_empty }}</div>
         </div>
     </div>
     <div id="family-viewport" data-event-mousescroll="pan()">
         <div id="family-lines">
-            <div class="family-line" data-for="line : lines" data-style-left="line.left" data-style-top="line.top" data-style-width="line.width" data-style-height="line.height" data-class-spouses="line.spouses"></div>
+            <div data-for="line : lines">
+                <div class="family-line" data-style-left="line.left" data-style-top="line.top" data-style-width="line.width" data-style-height="line.height" data-class-spouses="line.spouses"></div>
+            </div>
         </div>
         <div id="family-nodes">
-            <button class="family-card" data-for="card : cards" data-attr-id="card.id" data-attr-data-family-id="card.key" data-style-left="card.left" data-style-top="card.top" data-class-selected="card.selected" data-class-archived="card.archived" data-class-head="card.head" data-class-heir="card.heir" data-event-click="select(card.index)">
-                <span class="family-card-medallion">{{ card.initials }}</span>
-                <span class="family-card-name">{{ card.name }}</span>
-                <span class="family-card-years">{{ card.years }}</span>
-                <span class="family-card-badge">{{ card.badge }}</span>
-                <span class="family-card-children" data-if="card.children"></span>
-            </button>
+            <div data-for="card : cards">
+                <button class="family-card" data-attr-id="card.id" data-attr-data-family-id="card.key" data-style-left="card.left" data-style-top="card.top" data-class-selected="card.selected" data-class-archived="card.archived" data-class-head="card.head" data-class-heir="card.heir" data-event-click="select(card.index)">
+                    <span class="family-card-medallion">{{ card.initials }}</span>
+                    <span class="family-card-name">{{ card.name }}</span>
+                    <span class="family-card-years">{{ card.years }}</span>
+                    <span class="family-card-badge">{{ card.badge }}</span>
+                    <span class="family-card-children" data-if="card.children"></span>
+                </button>
+            </div>
         </div>
         <div id="family-empty">{{ empty }}</div>
     </div>

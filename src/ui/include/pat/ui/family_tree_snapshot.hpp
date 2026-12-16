@@ -23,6 +23,7 @@ struct FamilyPerson {
     bool archived = false;
     bool female = false;
     bool member = true;
+    std::vector<FamilyId> former_spouses;
     [[nodiscard]] bool operator==(const FamilyPerson&) const = default;
 };
 

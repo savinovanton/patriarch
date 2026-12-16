@@ -46,6 +46,7 @@ FamilyLayout layout_family_tree(const FamilyTreeSnapshot& tree, const FamilyTree
         return std::tie(a->father,
                         a->mother,
                         a->spouse,
+                        a->former_spouses,
                         a->name,
                         a->full_name,
                         a->birth_year,
@@ -56,6 +57,7 @@ FamilyLayout layout_family_tree(const FamilyTreeSnapshot& tree, const FamilyTree
                         a->member) < std::tie(b->father,
                                               b->mother,
                                               b->spouse,
+                                              b->former_spouses,
                                               b->name,
                                               b->full_name,
                                               b->birth_year,
@@ -79,6 +81,8 @@ FamilyLayout layout_family_tree(const FamilyTreeSnapshot& tree, const FamilyTree
                                                      : kMissing;
     };
     std::vector<std::vector<std::size_t>> children(count);
+    // Keep both directions for branch filters, including one-sided links in partial snapshots.
+    std::vector<std::vector<std::size_t>> partners(count);
     for (std::size_t i = 0; i < count; ++i) {
         for (auto id : {people[i]->father, people[i]->mother}) {
             const auto parent = find(id);
@@ -86,6 +90,20 @@ FamilyLayout layout_family_tree(const FamilyTreeSnapshot& tree, const FamilyTree
                 children[parent].push_back(i);
             }
         }
+        const auto connect = [&](FamilyId id) {
+            const auto partner = find(id);
+            if (partner != kMissing && partner != i) {
+                partners[i].push_back(partner);
+                partners[partner].push_back(i);
+            }
+        };
+        connect(people[i]->spouse);
+        for (auto former : people[i]->former_spouses)
+            connect(former);
+    }
+    for (auto& links : partners) {
+        std::sort(links.begin(), links.end());
+        links.erase(std::unique(links.begin(), links.end()), links.end());
     }
     // Each traversal visits a person once, even if parent links contain a cycle.
     const auto descendants = [&](std::vector<bool>& marked, std::vector<std::size_t> queue) {
@@ -106,12 +124,9 @@ FamilyLayout layout_family_tree(const FamilyTreeSnapshot& tree, const FamilyTree
             descendants(included, {branch});
             const auto bloodline = included;
             for (std::size_t i = 0; i < count; ++i) {
-                const auto spouse = find(people[i]->spouse);
-                if (bloodline[i] && spouse != kMissing) {
-                    included[spouse] = true;
-                }
-                if (spouse != kMissing && bloodline[spouse]) {
-                    included[i] = true;
+                if (bloodline[i]) {
+                    for (auto partner : partners[i])
+                        included[partner] = true;
                 }
             }
         }
@@ -134,12 +149,10 @@ FamilyLayout layout_family_tree(const FamilyTreeSnapshot& tree, const FamilyTree
     }
     // External spouses belong to the branch of their partner and disappear with that branch.
     for (std::size_t i = 0; i < count; ++i) {
-        const auto spouse = find(people[i]->spouse);
-        if (!people[i]->member && spouse != kMissing && hidden[spouse]) {
+        if (!people[i]->member && !partners[i].empty() &&
+            std::all_of(
+                partners[i].begin(), partners[i].end(), [&](auto partner) { return hidden[partner]; })) {
             included[i] = false;
-        }
-        if (hidden[i] && spouse != kMissing && !people[spouse]->member) {
-            included[spouse] = false;
         }
     }
 
@@ -163,6 +176,19 @@ FamilyLayout layout_family_tree(const FamilyTreeSnapshot& tree, const FamilyTree
         if (included[i] && unit_for[i] == kMissing && spouse != kMissing && spouse != i && included[spouse] &&
             unit_for[spouse] == kMissing) {
             add_unit(std::min(i, spouse), std::max(i, spouse));
+        }
+    }
+    // A widowed pair still belongs on one row. Never displace a present marriage or imply
+    // that two living former partners are still married. Other unions remain in the sidebar.
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!included[i] || unit_for[i] != kMissing || people[i]->spouse.valid())
+            continue;
+        for (auto partner : partners[i]) {
+            if (included[partner] && unit_for[partner] == kMissing && !people[partner]->spouse.valid() &&
+                (people[i]->archived || people[partner]->archived)) {
+                add_unit(std::min(i, partner), std::max(i, partner));
+                break;
+            }
         }
     }
     for (std::size_t i = 0; i < count; ++i) {
