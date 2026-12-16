@@ -1,12 +1,15 @@
 #include "pat/sim/economy/administrator.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/court_rules.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/economy/taxes.hpp"
+#include "pat/sim/traits.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace pat::sim::economy {
 
@@ -24,6 +27,40 @@ AdministratorProfile clamped(AdministratorProfile profile) noexcept {
     return profile;
 }
 
+AdministratorProfile character_profile(const World& world,
+                                       CharacterId character,
+                                       const TraitCatalog* traits,
+                                       const CourtRules* rules) {
+    if (!world.is_alive(character)) {
+        return {};
+    }
+    const CharacterTable& characters = world.characters();
+    const std::size_t row = character.index();
+    const Fixed32 skill = traits != nullptr
+                              ? skill_breakdown(world, *traits, character, Skill::Stewardship).total
+                              : characters.skills[row][static_cast<std::size_t>(Skill::Stewardship)];
+    const Fixed32 piety =
+        traits != nullptr ? attribute_breakdown(world, *traits, character, CharacterAttribute::Piety).total
+                          : characters.piety[row];
+    std::int64_t stewardship = static_cast<std::int64_t>(skill.raw()) * 5 / kOne;
+    std::int64_t integrity = 50 + (static_cast<std::int64_t>(piety.raw()) - 50 * kOne) / (5 * kOne);
+    if (rules != nullptr) {
+        for (const std::uint16_t trait : characters.traits[row]) {
+            if (trait == 0) {
+                break;
+            }
+            for (const AdministratorTraitModifier& modifier : rules->administrator_traits) {
+                if (modifier.trait == trait) {
+                    stewardship += modifier.stewardship;
+                    integrity += modifier.integrity;
+                }
+            }
+        }
+    }
+    return {static_cast<std::int32_t>(std::clamp<std::int64_t>(stewardship, 0, kProfileMax)),
+            static_cast<std::int32_t>(std::clamp<std::int64_t>(integrity, 0, kProfileMax))};
+}
+
 /// permille of a share (1000 = 1.0) as the smallest Fixed32 raw value that reads back as that many
 /// per-mille through `corruption_permille` (which truncates): a column that reached its target is exact.
 Fixed32 share_of_permille(std::int32_t permille) noexcept {
@@ -35,14 +72,17 @@ Fixed32 share_of_permille(std::int32_t permille) noexcept {
 
 // ---- profile -------------------------------------------------------------------------------------
 
-AdministratorProfile administrator_profile(const World& /*world*/, CharacterId /*character*/) {
-    // E7 maps Stewardship 0..20 (x5) and the traits of honesty and greed to 0..100 here; the stub is
-    // the neutral profile, which changes nothing.
-    return AdministratorProfile{};
+AdministratorProfile administrator_profile(const World& world, CharacterId character) {
+    return character_profile(world, character, nullptr, nullptr);
 }
 
-AdministratorProfile StubAdministratorSource::profile(const World& world, CharacterId character) const {
-    return administrator_profile(world, character);
+AdministratorProfile StubAdministratorSource::profile(const World& /*world*/,
+                                                      CharacterId /*character*/) const {
+    return {};
+}
+
+AdministratorProfile CourtAdministratorSource::profile(const World& world, CharacterId character) const {
+    return character_profile(world, character, traits_, rules_);
 }
 
 // ---- control state -------------------------------------------------------------------------------

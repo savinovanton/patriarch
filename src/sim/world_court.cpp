@@ -178,6 +178,13 @@ const court::Office* World::court_office_at(court::OfficeTypeId type, std::uint3
     return ids.empty() ? nullptr : find_court_office(ids.front());
 }
 
+std::span<const court::IndexedSeat> World::court_seats_of_type(court::OfficeTypeId type) const {
+    return std::ranges::equal_range(court_index_.office_by_seat,
+                                    type,
+                                    {},
+                                    [](const court::IndexedSeat& seat) { return seat.first.first; });
+}
+
 std::vector<court::OfficeId> World::court_offices_of(CharacterId holder) const {
     return ids_with_key(court_index_.office_by_holder, holder);
 }

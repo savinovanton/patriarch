@@ -1,10 +1,13 @@
 #include "pat/game/economy_view.hpp"
 #include "pat/game/tooltip_view.hpp"
+#include "pat/sim/court_rules.hpp"
 #include "pat/sim/economy/forecast.hpp"
 #include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/economy/loans.hpp"
+#include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/economy/taxes.hpp"
+#include "pat/sim/traits.hpp"
 
 #include <doctest/doctest.h>
 
@@ -436,6 +439,137 @@ TEST_CASE("economy snapshots: recorded signed cents and fractional projections h
         CHECK(shown_value(value.explanation.terms.back().value, sample.display_unit) == 1);
         check_number(value);
     }
+}
+
+TEST_CASE("economy snapshots: treasurer reaches treasury forecasts and additive province explanations") {
+    const auto& loc = test::ui_localizer();
+    const auto rules = EconomyRules::defaults();
+    const StaticPriceSource prices(rules.production);
+    for (const bool united : {false, true}) {
+        World world = finance_world(united ? DynastyId(0) : DynastyId{});
+        REQUIRE(world.enable_dynasty_mode());
+        CharacterInit init;
+        init.dynasty = DynastyId(0);
+        init.birth_date = Date::from_ymd(1670, 1, 1);
+        const auto holder = world.create_character(init);
+        REQUIRE(holder.valid());
+        REQUIRE(world.set_dynasty_head(DynastyId(0), holder));
+        court::Office office;
+        office.type = 11;
+        office.holder = holder;
+        office.since = world.today();
+        REQUIRE(world.add_court_office(office).has_value());
+        const auto province = world.create_province(StringId(3), DynastyId(0), Fixed32::zero());
+        REQUIRE(world.set_group_size(province, Group::Townsfolk, 1000) == 1000);
+        auto columns = world.economy_columns_mut();
+        columns.kind[0] = static_cast<std::uint8_t>(ProvinceKind::City);
+        columns.control[0] = Fixed32::from_int(100);
+        columns.wealth[index_of(Group::Townsfolk)] = Fixed32::from_int(100);
+        columns.capacity[0] = Fixed32::from_int(100);
+        columns.slots_total[0] = 1;
+        REQUIRE(world.set_slot_building(province, 0, 1));
+        CourtRules court_rules = CourtRules::defaults();
+        for (const std::int32_t shift : {-137, 137}) {
+            for (auto& def : court_rules.offices) {
+                if (def.slot == 11) {
+                    def.crown_income_permille = shift;
+                    def.crown_expense_permille = -shift;
+                }
+            }
+            pat::game::EconomyViewOptions options;
+            options.court_rules = &court_rules;
+            for (const auto kind : {OwnerKind::Crown, OwnerKind::Dynasty}) {
+                if (kind == OwnerKind::Dynasty) {
+                    world.set_province_owner(province, DynastyId(0));
+                } else {
+                    REQUIRE(world.set_province_owner_kind(province, kind));
+                }
+                const auto before = world.compute_hash();
+                const auto base = pat::game::province_economy_snapshot(loc, world, province, rules);
+                const auto snapshot =
+                    pat::game::province_economy_snapshot(loc, world, province, rules, options);
+                const auto modifiers = compute_province_modifiers(world, rules, nullptr, province);
+                const auto production =
+                    compute_province_production(rules, production_input(world, prices, province, &modifiers));
+                const auto expected = compute_province_income(
+                    rules, tax_input(world, rules, province), production.holding_income_kop, shift);
+                CHECK(snapshot.projected_income.value == expected.owner_total());
+                check_number(snapshot.projected_income);
+                if (kind == OwnerKind::Crown) {
+                    REQUIRE(snapshot.projected_income.value != base.projected_income.value);
+                    const auto& bonus = snapshot.projected_income.explanation.terms.back();
+                    CHECK(bonus.label == loc.format("office.treasurer.name"));
+                    CHECK(shown_value(bonus.value, EconomyUnit::Kopecks) ==
+                          snapshot.projected_income.value - base.projected_income.value);
+                } else {
+                    CHECK(snapshot.projected_income.value == base.projected_income.value);
+                }
+                const auto treasury =
+                    pat::game::treasury_snapshot(loc, world, AccountRef::crown(), rules, options);
+                const auto forecast =
+                    forecast_treasury(world, rules, prices, {}, AccountRef::crown(), &court_rules);
+                const auto unmodified = forecast_treasury(world, rules, prices, {}, AccountRef::crown());
+                CHECK(treasury.projected_monthly_net.value == forecast.monthly_net);
+                CHECK(forecast.monthly_net != unmodified.monthly_net);
+                for (std::size_t i = 0; i < treasury.projected_lines.size(); ++i) {
+                    CHECK(treasury.projected_lines[i].amount.value == forecast.monthly_lines[i]);
+                }
+                check_treasury(treasury);
+                CHECK(world.compute_hash() == before);
+            }
+            REQUIRE(world.set_province_owner_kind(province, OwnerKind::Crown));
+            world.economy_columns_mut().control[0] = Fixed32{};
+            const auto anarchy = pat::game::province_economy_snapshot(loc, world, province, rules, options);
+            CHECK(anarchy.projected_income.value == 0);
+            check_number(anarchy.projected_income);
+            world.economy_columns_mut().control[0] = Fixed32::from_int(100);
+        }
+    }
+}
+
+TEST_CASE("economy snapshots: court administrator content respects explicit profile overrides") {
+    const auto& loc = test::ui_localizer();
+    const auto rules = EconomyRules::defaults();
+    World world = finance_world();
+    REQUIRE(world.enable_dynasty_mode());
+    const auto province = world.create_province(StringId(3), DynastyId(0), Fixed32::zero());
+    CharacterInit init;
+    init.dynasty = DynastyId(0);
+    init.birth_date = Date::from_ymd(1670, 1, 1);
+    const auto holder = world.create_character(init);
+    REQUIRE(holder.valid());
+    world.set_character_skill(holder, Skill::Stewardship, Fixed32::from_int(10));
+    world.set_character_piety(holder, Fixed32::from_int(50));
+    REQUIRE(world.set_character_traits(holder, std::array<std::uint16_t, 1>{42}));
+    REQUIRE(world.set_province_administrator(province, holder));
+    TraitCatalog traits;
+    TraitDef trait;
+    trait.id = 42;
+    trait.skill_modifiers[static_cast<std::size_t>(Skill::Stewardship)] = Fixed32::from_int(2);
+    trait.attribute_modifiers[static_cast<std::size_t>(CharacterAttribute::Piety)] = Fixed32::from_int(20);
+    traits.definitions.push_back(trait);
+    CourtRules court_rules = CourtRules::defaults();
+    court_rules.administrator_traits = {{42, 3, 10}};
+    pat::game::EconomyViewOptions options;
+    options.traits = &traits;
+    const auto before = world.compute_hash();
+    const auto base = pat::game::province_economy_snapshot(loc, world, province, rules, options);
+    options.court_rules = &court_rules;
+    const auto snapshot = pat::game::province_economy_snapshot(loc, world, province, rules, options);
+    auto expected = administration_input(world, nullptr, province);
+    expected.profile = {63, 64};
+    CHECK(snapshot.projected_control.value == compute_control_target(rules.control, expected).raw());
+    CHECK(snapshot.projected_corruption.value ==
+          corruption_permille(compute_corruption_target(rules.control, expected)));
+    CHECK(snapshot.projected_control.value != base.projected_control.value);
+    check_number(snapshot.projected_control);
+    check_number(snapshot.projected_corruption);
+    const StubAdministratorSource override_source;
+    options.administrators = &override_source;
+    const auto overridden = pat::game::province_economy_snapshot(loc, world, province, rules, options);
+    CHECK(overridden.projected_control.value == base.projected_control.value);
+    CHECK(overridden.projected_corruption.value == base.projected_corruption.value);
+    CHECK(world.compute_hash() == before);
 }
 
 TEST_CASE("economy snapshots: dynasty scores use the whole count presentation") {

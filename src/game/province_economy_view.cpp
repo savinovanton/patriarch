@@ -1,5 +1,6 @@
 #include "pat/game/economy_view.hpp"
 #include "pat/game/tooltip_view.hpp"
+#include "pat/sim/court/office_effects.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/mood.hpp"
 #include "pat/sim/economy/taxes.hpp"
@@ -48,10 +49,15 @@ ui::EconomyNumber projected_owner_income(const loc::Localizer& loc,
                                          const sim::World& world,
                                          sim::ProvinceId province,
                                          const EconomyRules& rules,
-                                         const ProductionInput& production_input) {
+                                         const ProductionInput& production_input,
+                                         std::int32_t crown_income_permille) {
     const auto production = compute_province_production(rules, production_input);
     const auto input = tax_input(world, rules, province);
-    const auto income = compute_province_income(rules, input, production.holding_income_kop);
+    const auto base_income = compute_province_income(rules, input, production.holding_income_kop);
+    const auto income =
+        crown_income_permille == 0
+            ? base_income
+            : compute_province_income(rules, input, production.holding_income_kop, crown_income_permille);
     auto out = recorded_economy_value(loc, ui::EconomyUnit::Kopecks, 0, "ui.province.projected_income");
     out.explanation.terms.front().label = loc.format("ui.economy.computed");
     if (!income_recipient(world, province)) {
@@ -68,18 +74,23 @@ ui::EconomyNumber projected_owner_income(const loc::Localizer& loc,
     }
     auto holding = projected_economy_value(
         loc, explain_holding_income(rules, production_input), "ui.province.holding_income");
-    if (holding.value != income.holding) {
+    if (holding.value != base_income.holding) {
         ui::Explanation adjusted;
         adjusted.label = holding.explanation.label;
-        adjusted.value = format_money(loc, income.holding);
+        adjusted.value = format_money(loc, base_income.holding);
         adjusted.terms.push_back(std::move(holding.explanation));
         adjusted.terms.push_back({loc.format("ui.province.income_control"),
-                                  format_money(loc, income.holding - holding.value, true),
+                                  format_money(loc, base_income.holding - holding.value, true),
                                   "",
                                   {}});
         out.explanation.terms.push_back(std::move(adjusted));
     } else {
         out.explanation.terms.push_back(std::move(holding.explanation));
+    }
+    const Kopecks court_delta = income.owner_total() - base_income.owner_total();
+    if (court_delta != 0) {
+        out.explanation.terms.push_back(
+            {loc.format("office.treasurer.name"), format_money(loc, court_delta, true), "", {}});
     }
     return out;
 }
@@ -113,8 +124,13 @@ ui::ProvinceEconomySnapshot province_economy_snapshot(const loc::Localizer& loc,
     } else {
         out.administrator = loc.format("ui.province.administrator_none");
     }
-    const auto modifiers = compute_province_modifiers(world, rules, options.administrators, province);
-    const auto administration = administration_input(world, options.administrators, province, &modifiers);
+    const CourtAdministratorSource court_administrators(options.traits, options.court_rules);
+    const AdministratorSource* administrators = options.administrators;
+    if (administrators == nullptr && options.court_rules != nullptr) {
+        administrators = &court_administrators;
+    }
+    const auto modifiers = compute_province_modifiers(world, rules, administrators, province);
+    const auto administration = administration_input(world, administrators, province, &modifiers);
     const auto moods = mood_input(world, rules, province);
     out.population = recorded_economy_value(loc,
                                             ui::EconomyUnit::People,
@@ -164,7 +180,9 @@ ui::ProvinceEconomySnapshot province_economy_snapshot(const loc::Localizer& loc,
         world,
         province,
         rules,
-        production_input(world, options.prices ? *options.prices : prices, province, &modifiers));
+        production_input(world, options.prices ? *options.prices : prices, province, &modifiers),
+        options.court_rules ? sim::court::office_effects(world, *options.court_rules).crown_income_permille
+                            : 0);
     const std::size_t slots = provinces.slots_total[p];
     std::array<bool, kMaxSlots> occupied{};
     const auto upkeep = make_upkeep_table(rules.buildings);

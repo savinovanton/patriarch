@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/calendar.hpp"
+#include "pat/sim/court/office_effects.hpp"
 #include "pat/sim/economy/administrator.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/mood.hpp"
@@ -34,11 +35,15 @@ public:
         if (!world.economy_present()) {
             return;
         }
+        const auto* court_rules = context.content ? context.content->court : nullptr;
+        const auto effects =
+            court_rules ? court::office_effects(world, *court_rules) : court::OfficeEffects{};
         (void)settle_month(world,
                            rules_,
                            expenses_,
                            Date::from_ymd(context.date.year(), context.date.month(), 1),
-                           context.court_enabled);
+                           court_rules != nullptr,
+                           effects.crown_expense_permille);
     }
 
 private:
@@ -65,8 +70,7 @@ public:
                     std::shared_ptr<const AdministratorSource> administrators)
         : rules_(rules),
           prices_(prices ? std::move(prices) : std::make_shared<const StaticPriceSource>(rules.production)),
-          administrators_(administrators ? std::move(administrators)
-                                         : std::make_shared<const StubAdministratorSource>()) {}
+          administrators_(std::move(administrators)) {}
 
     [[nodiscard]] std::string_view name() const override { return kProvincesSystemName; }
     [[nodiscard]] Cadence cadence() const override { return Cadence::Daily; }
@@ -84,7 +88,11 @@ public:
             world.modifier_cache_mut().mark_all();
             world.modifier_cache_mut().set_stamp(stamp);
         }
-        (void)refresh_modifier_cache(world, rules_, administrators_.get());
+        const auto* court_rules = context.content ? context.content->court : nullptr;
+        const CourtAdministratorSource profiles(context.content ? context.content->traits : nullptr,
+                                                court_rules);
+        const AdministratorSource* source = administrators_ ? administrators_.get() : &profiles;
+        (void)refresh_modifier_cache(world, rules_, source);
         const int day = context.date.day();
         if (day > kStaggerDays) {
             return;  // days 29..31 select nobody (is_monthly_slot)
@@ -92,20 +100,31 @@ public:
         const auto count = static_cast<std::uint32_t>(world.provinces().size());
         constexpr auto kStride = static_cast<std::uint32_t>(kStaggerDays);
         ProvinceRecruitInputs recruit_inputs(world, rules_);
+        const auto effects =
+            court_rules ? court::office_effects(world, *court_rules) : court::OfficeEffects{};
         // Ascending province index: the order inside a day is part of the state hash (spec 7.2).
         for (auto index = static_cast<std::uint32_t>(day - 1); index < count; index += kStride) {
             PAT_ASSERT(is_monthly_slot(index, context.date), "stride and is_monthly_slot must agree");
-            process_province(world, ProvinceId(index), context.date, recruit_inputs);
+            process_province(world,
+                             ProvinceId(index),
+                             context.date,
+                             recruit_inputs,
+                             source,
+                             effects.crown_income_permille);
         }
     }
 
 private:
     /// The steps of spec section 7.3 that exist so far, in their fixed order.
-    void
-    process_province(World& world, ProvinceId province, Date today, ProvinceRecruitInputs& recruit_inputs) {
+    void process_province(World& world,
+                          ProvinceId province,
+                          Date today,
+                          ProvinceRecruitInputs& recruit_inputs,
+                          const AdministratorSource* source,
+                          std::int32_t crown_income_permille) {
         // Step 1: control and corruption move toward the targets of the administrator (F7, E9-T10);
         // the rest of the slot, taxes included, sees the new values.
-        (void)step_province_administration(world, rules_, administrators_.get(), province);
+        (void)step_province_administration(world, rules_, source, province);
         // Step 2: growth of the population.
         (void)step_province_population(world, rules_.population, province);
         // Step 3: production and consumption (F2-F5); the grain stock and the wealth are written. Its
@@ -113,8 +132,8 @@ private:
         const ProvinceProduction production = step_province_production(world, rules_, *prices_, province);
         // Step 4: taxes of the groups and the holding income go to the owner (and the crown's share of
         // a city to the crown) through post_money; `income_last_month` is written (F6, E9-T08).
-        const ProvinceIncome income =
-            step_province_taxes(world, rules_, province, production.holding_income_kop);
+        const ProvinceIncome income = step_province_taxes(
+            world, rules_, province, production.holding_income_kop, crown_income_permille);
         // A province in turmoil pays its owner nothing; the incident log says so (E9-T10).
         (void)record_anarchy(world, province, income.anarchy);
         // Step 5: the moods of the groups (F8), then the unrest of the province from the new moods (F9);
