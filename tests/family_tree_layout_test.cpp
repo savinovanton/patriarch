@@ -115,6 +115,32 @@ TEST_CASE("family layout keeps spouses adjacent and descendants below their pare
     check_geometry(layout);
 }
 
+TEST_CASE("family layout keeps a childless late spouse in the branch without displacing a new marriage") {
+    FamilyTreeSnapshot tree;
+    tree.people = {person(0), person(1), person(2)};
+    tree.people[0].former_spouses = {FamilyId(1)};
+    tree.people[1].former_spouses = {FamilyId(0)};
+    tree.people[1].archived = true;
+    tree.people[1].member = false;
+    FamilyTreeFilter filter;
+    filter.branch = FamilyId(0);
+    const auto widowed = layout_family_tree(tree, filter);
+    REQUIRE(widowed.nodes.size() == 2);
+    REQUIRE(widowed.lines.size() == 1);
+    CHECK(widowed.lines.front().spouses);
+    check_geometry(widowed);
+    tree.people[0].spouse = FamilyId(2);
+    tree.people[2].spouse = FamilyId(0);
+    const auto remarried = layout_family_tree(tree, filter);
+    REQUIRE(remarried.nodes.size() == 3);
+    REQUIRE(remarried.lines.size() == 1);
+    REQUIRE(node(remarried, 2) != nullptr);
+    CHECK(remarried.lines.front().x2 == node(remarried, 2)->x);
+    check_geometry(remarried);
+    filter.living_only = true;
+    CHECK(layout_family_tree(tree, filter).nodes.size() == 2);
+}
+
 TEST_CASE("family layout is independent of person and filter ordering") {
     auto tree = family();
     FamilyTreeFilter filter;

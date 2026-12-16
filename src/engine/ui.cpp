@@ -414,7 +414,7 @@ bool UiContext::handle_event(const Event& e) {
     }
     if (const auto* wheel = std::get_if<event::MouseWheel>(&e)) {
         // SDL: positive = away from the user (scroll up); RmlUi: positive = scroll down.
-        return !ctx->ProcessMouseWheel(Rml::Vector2f(-wheel->x, -wheel->y), 0);
+        return !ctx->ProcessMouseWheel(Rml::Vector2f(-wheel->x, -wheel->y), map_modifiers(wheel->mods));
     }
     if (const auto* key = std::get_if<event::Key>(&e)) {
         const auto id = map_key(key->scancode);

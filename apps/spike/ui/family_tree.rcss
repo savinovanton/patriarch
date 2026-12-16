@@ -47,7 +47,7 @@ body { pointer-events: none; }
 .family-relative-role { display: block; color: $muted; font-size: 11dp; }
 .family-relative-name { display: block; font-family: "PT Serif"; font-size: 17dp; }
 .family-empty-relations { color: $muted; padding: 8dp; font-size: 13dp; }
-#family-viewport { position: absolute; left: 360dp; top: 250dp; width: 974dp; height: 578dp; overflow: hidden; box-sizing: border-box; background-color: #F3EBD9; border: 1.5dp $line; }
+#family-viewport { position: absolute; left: 360dp; top: 250dp; width: 974dp; height: 578dp; overflow: hidden; box-sizing: border-box; background-color: $light; border: 1.5dp $line; }
 #family-viewport { clip: always; }
 #family-lines, #family-nodes { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; clip: always; }
 #family-lines { pointer-events: none; }
@@ -61,7 +61,7 @@ body { pointer-events: none; }
 .family-card.selected { border: 3dp $green; background-color: $paper2; }
 .family-card.head { border-top-color: $green; }
 .family-card.heir { border-top-color: $gold; }
-.family-card.archived { background-color: #E8E2D6; color: $muted; }
+.family-card.archived { background-color: $paper2; color: $muted; }
 .family-card-medallion { position: absolute; left: 12dp; top: 15dp; width: 42dp; height: 42dp; box-sizing: border-box; padding-top: 7dp; background-color: $green; border: 1.5dp $gold; border-radius: 24dp; color: $light; font-family: "PT Serif"; font-size: 18dp; text-align: center; }
 .archived .family-card-medallion { background-color: $muted; border-color: $line; }
 .family-card-name { position: absolute; left: 64dp; top: 14dp; width: 160dp; height: 28dp; overflow: hidden; white-space: nowrap; text-align: left; font-family: "PT Serif"; font-size: 19dp; }

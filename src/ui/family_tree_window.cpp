@@ -94,6 +94,8 @@ struct FamilyTreeWindow::Impl {
             add(p->father, "father");
             add(p->mother, "mother");
             add(p->spouse, "spouse");
+            for (const auto former : p->former_spouses)
+                add(former, "former_spouse");
             for (const auto& child : tree.people)
                 if (child.father == selection || child.mother == selection)
                     add(child.id, "child");
@@ -159,7 +161,10 @@ struct FamilyTreeWindow::Impl {
         sheet.fields["empty"] = layout.nodes.empty() ? text("empty") : "";
         living = filter.living_only;
         branch = filter.branch.valid();
-        sheet.model.DirtyAllVariables();
+        // Panning does not invalidate the selection, its relatives or the rest of the sheet.
+        sheet.model.DirtyVariable("cards");
+        sheet.model.DirtyVariable("lines");
+        sheet.model.DirtyVariable("position");
     }
     void center() {
         const auto it = std::find_if(
@@ -170,9 +175,22 @@ struct FamilyTreeWindow::Impl {
         }
         render();
     }
-    void rebuild() {
+    void rebuild(bool recenter = true) {
         layout = layout_family_tree(tree, filter);
-        render();
+        const auto visible = [&](FamilyId id) {
+            return std::any_of(
+                layout.nodes.begin(), layout.nodes.end(), [&](const auto& n) { return n.id == id; });
+        };
+        if (!visible(selection)) {
+            selection = visible(tree.head)     ? tree.head
+                        : layout.nodes.empty() ? FamilyId{}
+                                               : layout.nodes.front().id;
+            recenter = true;
+        }
+        if (recenter)
+            center();
+        else
+            render();
         details();
     }
     void select(FamilyId id, bool open_again = false) {
@@ -214,12 +232,12 @@ struct FamilyTreeWindow::Impl {
                 open_handler(selection);
         } else if (command == "all" || command == "living") {
             filter.living_only = command == "living";
+            if (!filter.living_only)
+                filter.branch = {};
             rebuild();
-            center();
         } else if (command == "branch") {
             filter.branch = filter.branch.valid() ? FamilyId{} : selection;
             rebuild();
-            center();
         } else if (command == "collapse" && selection.valid()) {
             auto it = std::find(filter.collapsed.begin(), filter.collapsed.end(), selection);
             if (it == filter.collapsed.end())
@@ -227,11 +245,9 @@ struct FamilyTreeWindow::Impl {
             else
                 filter.collapsed.erase(it);
             rebuild();
-            center();
         } else if (command == "expand") {
             filter.collapsed.clear();
             rebuild();
-            center();
         } else if (command == "center")
             center();
         else if (command == "left") {
@@ -349,11 +365,14 @@ struct FamilyTreeWindow::Impl {
                 }
             });
         ctor.BindEventCallback("pan", [this](Rml::DataModelHandle, Rml::Event& e, const Rml::VariantList&) {
-            const float delta = e.GetParameter<float>("wheel_delta", 0.0f);
+            // UiContext negates both SDL axes. Positive SDL x means right, positive SDL y means up.
+            const float dx = -e.GetParameter<float>("wheel_delta_x", 0.0f);
+            const float dy = e.GetParameter<float>("wheel_delta_y", 0.0f);
+            pan_x += static_cast<int>(dx * 120);
             if (e.GetParameter<bool>("shift_key", false))
-                pan_x += static_cast<int>(delta * 120);
+                pan_x += static_cast<int>(dy * 120);
             else
-                pan_y += static_cast<int>(delta * 120);
+                pan_y += static_cast<int>(dy * 120);
             e.StopPropagation();
             render();
         });
@@ -456,7 +475,7 @@ void FamilyTreeWindow::set_snapshot(const FamilyTreeSnapshot& snapshot) {
     m.sheet.fields["count"] = m.sheet.loc->format(
         "ui.family_tree.count",
         {loc::Arg("alive", alive), loc::Arg("total", static_cast<int>(snapshot.people.size()))});
-    m.rebuild();
+    m.rebuild(false);
 }
 void FamilyTreeWindow::show(bool visible) {
     impl_->sheet.present(visible ? "tree" : "");

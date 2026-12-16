@@ -3,7 +3,9 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,6 +23,22 @@ FamilyPerson relative(FamilyId id, const char* name, FamilyId father = {}) {
     result.father = father;
     result.birth_year = 1650;
     result.age = 53;
+    return result;
+}
+
+FamilyTreeSnapshot balanced_family(std::uint32_t count = 255) {
+    FamilyTreeSnapshot result;
+    result.house = "Голицыны";
+    if (count == 0)
+        return result;
+    result.head = FamilyId(1000);
+    result.focus = result.head;
+    if (count > 1)
+        result.heir = FamilyId(1001);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const auto father = i == 0 ? FamilyId{} : FamilyId(1000 + (i - 1) / 2);
+        result.people.push_back(relative(FamilyId(1000 + i), "Николай", father));
+    }
     return result;
 }
 
@@ -70,6 +88,26 @@ struct FamilyFixture : pat::test::UiWindowFixture<FamilyTreeWindow> {
     void focus(FamilyId id) {
         window->focus(id);
         settle();
+    }
+    void use_balanced_family(std::uint32_t count = 255) {
+        snapshot = balanced_family(count);
+        refresh();
+        focus(snapshot.head);
+    }
+    void wheel(float y, std::uint16_t mods = 0) {
+        auto* viewport = el("family-viewport");
+        const float x = viewport->GetAbsoluteLeft() + viewport->GetOffsetWidth() / 2;
+        const float top = viewport->GetAbsoluteTop() + viewport->GetOffsetHeight() / 2;
+        ui->handle_event(pat::engine::event::MouseMove{x, top, 0, 0});
+        settle();
+        CHECK(ui->handle_event(pat::engine::event::MouseWheel{0, y, mods}));
+        settle();
+    }
+    Rml::ElementList shown_cards() const {
+        Rml::ElementList result;
+        el("family-nodes")->GetElementsByClassName(result, "family-card");
+        std::erase_if(result, [](const auto* card) { return !card->IsVisible(true); });
+        return result;
     }
     std::string card_id(FamilyId id) const { return "family-person-" + std::to_string(id.value()); }
     bool card_exists(FamilyId id) const { return window->document()->GetElementById(card_id(id)) != nullptr; }
@@ -189,4 +227,127 @@ TEST_CASE_FIXTURE(FamilyFixture, "family tree window: virtualized distant relati
     press("family-close");
     CHECK_FALSE(window->visible());
     CHECK(closed == 2);
+}
+
+TEST_CASE_FIXTURE(FamilyFixture, "family tree window: engine wheel events pan vertically and with shift") {
+    use_balanced_family();
+    const auto root = card_id(snapshot.head);
+    REQUIRE(card_exists(snapshot.head));
+    const float initial_x = el(root.c_str())->GetAbsoluteLeft();
+    const float initial_y = el(root.c_str())->GetAbsoluteTop();
+    wheel(-1);
+    REQUIRE(card_exists(snapshot.head));
+    CHECK(el(root.c_str())->GetAbsoluteTop() == doctest::Approx(initial_y - 120));
+    CHECK(el(root.c_str())->GetAbsoluteLeft() == doctest::Approx(initial_x));
+    wheel(1);
+    CHECK(el(root.c_str())->GetAbsoluteTop() == doctest::Approx(initial_y));
+    wheel(-1, pat::engine::event::mod::shift);
+    REQUIRE(card_exists(snapshot.head));
+    CHECK(el(root.c_str())->GetAbsoluteLeft() == doctest::Approx(initial_x - 120));
+    CHECK(el(root.c_str())->GetAbsoluteTop() == doctest::Approx(initial_y));
+    wheel(1, pat::engine::event::mod::shift);
+    CHECK(el(root.c_str())->GetAbsoluteLeft() == doctest::Approx(initial_x));
+    CHECK(window->selected() == snapshot.head);
+    CHECK(opened.empty());
+}
+
+TEST_CASE_FIXTURE(FamilyFixture, "family tree window: large branches shrink and restore repeated DOM lists") {
+    use_balanced_family(511);
+    focus(FamilyId(1191));
+    REQUIRE(shown_cards().size() > 1);
+    CHECK(shown_cards().size() < snapshot.people.size());
+    REQUIRE(card_exists(FamilyId(1383)));
+    REQUIRE(card_exists(FamilyId(1384)));
+    press("family-collapse");
+    CHECK_FALSE(card_exists(FamilyId(1383)));
+    CHECK_FALSE(card_exists(FamilyId(1384)));
+    CHECK(card_exists(FamilyId(1191)));
+    press("family-expand");
+    CHECK(card_exists(FamilyId(1383)));
+    CHECK(card_exists(FamilyId(1384)));
+    focus(snapshot.head);
+    press("family-collapse");
+    REQUIRE(shown_cards().size() == 1);
+    CHECK(card_exists(snapshot.head));
+    CHECK_FALSE(card_exists(snapshot.heir));
+    press("family-expand");
+    focus(snapshot.heir);
+    CHECK(card_exists(snapshot.heir));
+    press("family-branch");
+    CHECK_FALSE(card_exists(snapshot.head));
+    press("family-branch");
+    focus(snapshot.head);
+    CHECK(card_exists(snapshot.head));
+    for (auto& person : snapshot.people) {
+        person.archived = true;
+        person.death_year = 1700;
+    }
+    refresh();
+    press("family-filter-living");
+    CHECK(shown_cards().empty());
+    CHECK_FALSE(text("family-empty").empty());
+    press("family-filter-all");
+    focus(snapshot.head);
+    CHECK(card_exists(snapshot.head));
+    CHECK(text("family-empty").empty());
+    CHECK(opened.empty());
+}
+
+TEST_CASE_FIXTURE(FamilyFixture,
+                  "family tree window: rendered spouses and card contents stay in their boxes") {
+    const auto pixels = frame();
+    auto* head = el(card_id(snapshot.head).c_str());
+    auto* spouse = el(card_id(FamilyId(8)).c_str());
+    CHECK(head->GetAbsoluteTop() == doctest::Approx(spouse->GetAbsoluteTop()));
+    CHECK(spouse->GetAbsoluteLeft() - head->GetAbsoluteLeft() - head->GetOffsetWidth() ==
+          doctest::Approx(20));
+    const auto count_colour = [&](int left, int top, int width, int height, int r, int g, int b) {
+        REQUIRE(left >= 0);
+        REQUIRE(top >= 0);
+        REQUIRE(left + width <= 1920);
+        REQUIRE(top + height <= 1080);
+        std::size_t count = 0;
+        for (int y = top; y < top + height; ++y) {
+            for (int x = left; x < left + width; ++x) {
+                const auto offset = static_cast<std::size_t>((y * 1920 + x) * 4);
+                if (std::abs(static_cast<int>(pixels[offset]) - r) <= 8 &&
+                    std::abs(static_cast<int>(pixels[offset + 1]) - g) <= 8 &&
+                    std::abs(static_cast<int>(pixels[offset + 2]) - b) <= 8)
+                    ++count;
+            }
+        }
+        return count;
+    };
+    // Sample the gold marriage line away from the descendant junction at the middle of the gap.
+    CHECK(count_colour(static_cast<int>(head->GetAbsoluteLeft() + head->GetOffsetWidth()) + 4,
+                       static_cast<int>(head->GetAbsoluteTop() + head->GetOffsetHeight() / 2),
+                       4,
+                       2,
+                       0xD2,
+                       0xB7,
+                       0x7D) >= 4);
+    const auto cards = shown_cards();
+    REQUIRE(cards.size() == snapshot.people.size());
+    for (auto* card : cards) {
+        Rml::ElementList names;
+        card->GetElementsByClassName(names, "family-card-name");
+        REQUIRE(names.size() == 1);
+        auto* name = names.front();
+        CHECK(name->GetAbsoluteLeft() >= card->GetAbsoluteLeft());
+        CHECK(name->GetAbsoluteTop() >= card->GetAbsoluteTop());
+        CHECK(name->GetAbsoluteLeft() + name->GetOffsetWidth() <=
+              card->GetAbsoluteLeft() + card->GetOffsetWidth());
+        CHECK(name->GetAbsoluteTop() + name->GetOffsetHeight() <=
+              card->GetAbsoluteTop() + card->GetOffsetHeight());
+        if (!card->IsClassSet("archived")) {
+            // Text must actually paint, not merely exist in the data-bound DOM.
+            CHECK(count_colour(static_cast<int>(name->GetAbsoluteLeft()),
+                               static_cast<int>(name->GetAbsoluteTop()),
+                               static_cast<int>(name->GetOffsetWidth()),
+                               static_cast<int>(name->GetOffsetHeight()),
+                               0x24,
+                               0x2E,
+                               0x29) > 20);
+        }
+    }
 }

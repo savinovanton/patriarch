@@ -131,6 +131,36 @@ TEST_CASE("family bridge falls back to the saved player and switches to an exter
     CHECK(person(archived, f.grandfather).archived);
 }
 
+TEST_CASE("family bridge preserves childless former marriages alongside the current marriage") {
+    TreeFamily f;
+    const auto former = f.add(f.house, 1670, sim::Sex::Female);
+    const auto current = f.add(f.house, 1672, sim::Sex::Female);
+    REQUIRE(f.world.marry(f.unrelated, former));
+    REQUIRE(f.world.die(former, sim::CauseOfDeath::Illness));
+
+    const auto& loc = test::ui_localizer();
+    const auto widowed = game::family_tree_snapshot(loc, f.world, f.unrelated);
+    const auto& widower = person(widowed, f.unrelated);
+    CHECK_FALSE(widower.spouse.valid());
+    REQUIRE(widower.former_spouses.size() == 1);
+    CHECK(widower.former_spouses.front().value() == former.value());
+    const auto& deceased = person(widowed, former);
+    CHECK(deceased.archived);
+    CHECK_FALSE(deceased.spouse.valid());
+    REQUIRE(deceased.former_spouses.size() == 1);
+    CHECK(deceased.former_spouses.front().value() == f.unrelated.value());
+
+    REQUIRE(f.world.marry(f.unrelated, current));
+    const auto remarried = game::family_tree_snapshot(loc, f.world, f.unrelated);
+    const auto& husband = person(remarried, f.unrelated);
+    CHECK(husband.spouse.value() == current.value());
+    REQUIRE(husband.former_spouses.size() == 1);
+    CHECK(husband.former_spouses.front().value() == former.value());
+    CHECK(person(remarried, current).spouse.value() == f.unrelated.value());
+    CHECK(person(remarried, current).former_spouses.empty());
+    CHECK(person(remarried, former).former_spouses == deceased.former_spouses);
+}
+
 TEST_CASE("family bridge returns empty for an empty world and never invents links for isolated people") {
     sim::World world(sim::Date::from_ymd(1703, 1, 1), 9);
     const auto& loc = test::ui_localizer();
