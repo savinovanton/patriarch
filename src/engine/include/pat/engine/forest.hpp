@@ -70,6 +70,10 @@ inline constexpr std::uint32_t kMaxTreesPerTile = kForestSlotsPerTile * kForestS
 inline constexpr std::size_t kMaxForestTiles = 256;  ///< Tiles per frame (nearest first).
 /// Instances per mesh and frame; beyond it trees are dropped (a far tile in a dense taiga at most).
 inline constexpr std::uint32_t kTreeCapacityPerMesh = 65536;
+/// A fixed shot must fit even when every dispatched candidate uses the same mesh.
+[[nodiscard]] constexpr std::uint32_t tree_capacity_per_mesh(bool locked) noexcept {
+    return locked ? static_cast<std::uint32_t>(kMaxForestTiles * kMaxTreesPerTile) : kTreeCapacityPerMesh;
+}
 
 // Look of the forest [предл.]: sized for the screen like the rivers and fields, not for life (one texel of
 // the real map is about a kilometre).
@@ -104,7 +108,8 @@ struct ForestRange {
 };
 /// `range_scale` (MapStyle::forest_range) moves all three: 1 = default, below 1 fewer trees (quality
 /// presets).
-[[nodiscard]] ForestRange forest_range(float pixels_per_unit_at_1, float range_scale) noexcept;
+[[nodiscard]] ForestRange
+forest_range(float pixels_per_unit_at_1, float range_scale, bool locked = false) noexcept;
 
 struct ForestTile {
     std::int32_t x = 0;  ///< Tile column; the tile covers texels [x, x + 1) * kForestTileTexels.

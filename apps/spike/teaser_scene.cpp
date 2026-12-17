@@ -162,6 +162,96 @@ ui::CharacterSnapshot make_teaser_character(const loc::Localizer& loc) {
     return c;
 }
 
+namespace {
+
+// Fictional public offers and standings, confined to the capture host.
+ui::DiplomacySnapshot power_treaties(const loc::Localizer& loc) {
+    ui::DiplomacySnapshot s;
+    s.revision = 1;
+    s.subtitle = loc.format("teaser.power.house");
+    s.inbox_subtitle = s.subtitle;
+    const auto add = [&](std::string id, ui::HouseRelation relation, int opinion, int trust) {
+        ui::DiplomacyHouse h;
+        h.id = id;
+        h.name = loc.format("teaser.power." + id);
+        h.status = loc.format("teaser.power." + id + ".status");
+        h.relation = relation;
+        h.opinion = opinion;
+        h.trust = trust;
+        s.houses.push_back(std::move(h));
+    };
+    add("repnin", ui::HouseRelation::Friendly, 46, 68);
+    add("dolgorukov", ui::HouseRelation::Neutral, 12, 41);
+    add("sheremetev", ui::HouseRelation::Hostile, -54, 15);
+    ui::IncomingOffer offer;
+    offer.id = "power_alliance";
+    offer.house = s.houses.front().id;
+    offer.name = s.houses.front().name;
+    offer.summary = loc.format("teaser.power.summary");
+    offer.title = loc.format("teaser.power.title");
+    offer.terms = loc.format("teaser.power.terms");
+    offer.deadline = loc.format("teaser.power.deadline");
+    s.inbox.push_back(std::move(offer));
+    return s;
+}
+
+}  // namespace
+
+void TeaserDirector::add_politics(const content::UiScript& script,
+                                  const std::filesystem::path& dir,
+                                  const loc::Localizer& loc) {
+    for (const auto& name : script.windows()) {
+        if (name == "diplomacy" && !diplomacy_) {
+            auto result = ui::DiplomacyWindow::create(ui_, dir / "diplomacy_window.rml", loc);
+            if (!result) {
+                PAT_LOG_WARN("teaser", "diplomacy: {}", result.error().message);
+                continue;
+            }
+            diplomacy_ = std::move(result).value();
+            diplomacy_->set_handler([this, &loc](const ui::DiplomacyRequest& request) {
+                ui::DiplomacyReceipt receipt;
+                receipt.subtitle = loc.format("teaser.power.house");
+                receipt.title = loc.format("teaser.power.title");
+                receipt.detail = loc.format("teaser.power.reply");
+                diplomacy_->accept(request, receipt);
+            });
+            add_window(name,
+                       {[this] { return diplomacy_->document(); },
+                        [this, &loc](bool open, const std::string&) {
+                            if (open) {
+                                diplomacy_->show(power_treaties(loc));
+                            } else {
+                                diplomacy_->close();
+                            }
+                        }});
+        } else if (name == "feud" && !feud_) {
+            auto result = ui::FeudWindow::create(ui_, dir / "feud_window.rml", loc);
+            if (!result) {
+                PAT_LOG_WARN("teaser", "feud: {}", result.error().message);
+                continue;
+            }
+            feud_ = std::move(result).value();
+            feud_->set_choice_handler(
+                [this](const std::string& id, ui::FeudChoice choice) { feud_->resolve(id, choice, true); });
+            add_window(name,
+                       {[this] { return feud_->document(); },
+                        [this, &loc](bool open, const std::string&) {
+                            if (!open) {
+                                feud_->close();
+                                return;
+                            }
+                            ui::FeudEventView event;
+                            event.id = "power_brothers";
+                            event.level = ui::RelationLevel::Feud;
+                            event.house = loc.format("teaser.power.house");
+                            event.narrative = loc.format("teaser.power.narrative");
+                            event.reasons = loc.format("teaser.power.reasons");
+                            feud_->show_event(event);
+                        }});
+        }
+    }
+}
+
 TeaserDirector::TeaserDirector(engine::UiContext& ui, const std::filesystem::path& cursor_document) : ui_(ui) {
     cursor_ = ui_.load_document(cursor_document);
     if (cursor_ == nullptr) {

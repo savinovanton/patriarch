@@ -4,11 +4,14 @@
 #include "pat/engine/ui.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/ui/character_snapshot.hpp"
+#include "pat/ui/diplomacy_window.hpp"
+#include "pat/ui/feud_window.hpp"
 
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -57,10 +60,14 @@ public:
     TeaserDirector(engine::UiContext& ui, const std::filesystem::path& cursor_document);
 
     void add_window(std::string name, WindowHooks hooks);
+    /// Only requested capture windows are loaded. Their actions never submit simulation commands.
+    void add_politics(const content::UiScript& script,
+                      const std::filesystem::path& dir,
+                      const loc::Localizer& loc);
     void set_hooks(SceneHooks hooks) { scene_hooks_ = std::move(hooks); }
 
-    /// Starts a scene: returns the names of windows the script uses and the game does not have (empty = fine).
-    /// Every window the script mentions starts closed.
+    /// Starts a scene: returns the names of windows the script uses and the game does not have (empty =
+    /// fine). Every window the script mentions starts closed.
     [[nodiscard]] std::vector<std::string> begin(const content::UiScript& script);
 
     /// Puts the documents in the state of `seconds` of the scene. Call before UiContext::update().
@@ -81,6 +88,8 @@ private:
 
     engine::UiContext& ui_;
     Rml::ElementDocument* cursor_ = nullptr;
+    std::unique_ptr<ui::DiplomacyWindow> diplomacy_;
+    std::unique_ptr<ui::FeudWindow> feud_;
     std::map<std::string, WindowHooks> windows_;
     std::map<std::string, Open> opened_;
     SceneHooks scene_hooks_;

@@ -215,6 +215,7 @@ struct Options {
     int warmup_frames = 12;        // --warmup N: frames drawn before a shot is saved (streaming, shaders)
     int settle_frames = 1;         // --settle N: extra draws before every saved frame of a flight
     int subframes = 1;             // --subframes N: motion blur by temporal supersampling (N draws averaged per frame)
+    bool lock_scenery = false;     // keep close-shot tree and building models fixed as the camera moves
     float shutter = 0.5f;          // --shutter X: the shutter is open for X of a frame interval (0.5 = 180 degrees)
     std::filesystem::path capture_log;  // --capture-log FILE: CSV with the camera of every frame of a flight
     int select_id = 0;             // --select ID: start with this province selected (for --shot)
@@ -487,6 +488,8 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.warmup_frames = std::clamp(std::atoi(argv[++i]), 0, 600);
         } else if (arg == "--settle" && i + 1 < argc) {
             out.settle_frames = std::clamp(std::atoi(argv[++i]), 0, 60);
+        } else if (arg == "--lock-scenery") {
+            out.lock_scenery = true;
         } else if (arg == "--subframes" && i + 1 < argc) {
             out.subframes = std::clamp(std::atoi(argv[++i]), 1, 16);
         } else if (arg == "--shutter" && i + 1 < argc) {
@@ -541,7 +544,7 @@ bool parse_options(int argc, char** argv, Options& out) {
                          "                       [--capture] [--ui on|off] [--labels on|off] [--list-presets]\n"
                          "                       [--capture-dof on|off|X]\n"
                          "                       [--shot-preset NAME [--shot FILE] | --capture-set NAMES|all | --flythrough NAME|A,B,C | --ui-scene NAMES|all [--ui-samples N]]\n"
-                         "                       [--fps N] [--seconds N] [--capture-dir DIR] [--warmup N] [--settle N] [--subframes N] [--shutter X] [--capture-log FILE]\n");
+                         "                       [--fps N] [--seconds N] [--capture-dir DIR] [--warmup N] [--settle N] [--subframes N] [--shutter X] [--lock-scenery] [--capture-log FILE]\n");
             return false;
         }
     }
@@ -1269,6 +1272,7 @@ int main(int argc, char** argv) {
         PAT_LOG_INFO("spike", "roads: {} routed, {} unrouted", roads.roads.size(), roads.unrouted.size());
     }
     MapViewDesc view_desc;
+    view_desc.lock_scenery = opt.capture && opt.lock_scenery;
     view_desc.rivers = rivers;
     view_desc.roads = roads.roads;
     view_desc.settlements = settlements;
@@ -2048,6 +2052,11 @@ int main(int argc, char** argv) {
     if (ui && !opt.ui_scene.empty()) {
         const std::filesystem::path ui_dir = PATRIARCH_SPIKE_UI_DIR;
         teaser = std::make_unique<pat::spike::TeaserDirector>(*ui, ui_dir / "teaser_cursor.rml");
+        for (const auto& task : capture_tasks) {
+            if (task.scene) {
+                teaser->add_politics(task.scene->script, ui_dir, ui_loc);
+            }
+        }
         using pat::spike::TeaserDirector;
         const auto show_document = [](Rml::ElementDocument* doc, bool open) {
             if (doc != nullptr) {
@@ -2080,6 +2089,26 @@ int main(int argc, char** argv) {
                                                 province_dirty = true;
                                                 province->show(open);
                                             }});
+        }
+        if (family) {
+            teaser->add_window("family_tree", {[&] { return family->document(); },
+                [&](bool open, const std::string&) {
+                    if (open) {
+                        const auto world = pat::content::make_dynasty_scenario(kSimulationSeed);
+                        const auto head = world.dynasties().head[2];  // Dolgorukov in dynasty.v1
+                        auto tree = pat::game::family_tree_snapshot(ui_loc, world, head);
+                        if (opt.lang == "en") {
+                            tree.house = "House " + pat::spike::teaser_latin_house(tree.house);
+                            for (auto& person : tree.people) {
+                                person.name = pat::spike::teaser_latin(person.name);
+                                person.full_name = pat::spike::teaser_latin(person.full_name);
+                            }
+                        }
+                        family->set_snapshot(tree);
+                        family->focus(tree.head);
+                    }
+                    family->show(open);
+                }});
         }
         if (character) {
             character->set_snapshot(pat::spike::make_teaser_character(ui_loc));
@@ -2201,6 +2230,7 @@ int main(int argc, char** argv) {
     std::int32_t capture_frame = 0;      // its frame
     int capture_pass = 0;                // draws of this frame so far (warm-up and settling draws are not saved)
     bool capture_task_started = false;
+    std::optional<Vec3> scenery_eye;
     int capture_saved = 0;
     int capture_failed = 0;
     int capture_sub = 0;                // sub-frame of the current frame (--subframes)
@@ -2727,6 +2757,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (!capture_task_started) {
                     apply_look(*capture_task->look);
                     capture_task_started = true;
+                    scenery_eye.reset();
                     capture_frame = 0;
                     capture_pass = 0;
                     capture_sub = 0;
@@ -3122,6 +3153,12 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             MapFrame frame;
             frame.view_proj = camera.view_projection(aspect);
             frame.eye = camera.eye();
+            if (view_desc.lock_scenery && capture_task && capture_task->flight) {
+                if (!scenery_eye) {
+                    scenery_eye = frame.eye;
+                }
+                frame.scenery_eye = scenery_eye;
+            }
             frame.zoom_fraction = camera.zoom_fraction();
             frame.hovered = hovered;
             frame.selected = selected;
