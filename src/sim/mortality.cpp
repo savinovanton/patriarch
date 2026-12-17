@@ -39,13 +39,14 @@ private:
         const std::size_t index = id.index();
         const Date birth = people.birth_date[index];
         const int age = age_years(birth, birthday);
-        const auto health = effective_health(world, id);
+        const auto health = effective_health(world, id, traits_.get());
         const auto factor = traits_ ? trait_mortality_multiplier(*traits_, people.traits[index]) : 1000;
         const auto chance = mortality_permille(rules_, age, health, true, factor).total;
         // Compare against Q32.32 per-mille directly. Both draws are consumed even for certainty,
-        // immunity or an existing plan. Multiply-high maps the second draw onto 0..364.
+        // immunity, an existing plan or the emperor's protection. Multiply-high maps the
+        // second draw onto 0..364.
         if (roll * 1000 >= static_cast<std::uint64_t>(chance.raw()) ||
-            people.planned_death[index] != kNoDate) {
+            people.planned_death[index] != kNoDate || world.mortality_shielded(id, context.date)) {
             return;
         }
 
@@ -60,18 +61,14 @@ private:
         context.emit({DynastyId{}, cmd::PlanDeath{id, std::min(birthday + offset, last_plan)}});
     }
 
-    core::Fixed32 effective_health(const World& world, CharacterId id) const {
-        return traits_ ? attribute_breakdown(world, *traits_, id, CharacterAttribute::Health).total
-                       : world.characters().health[id.index()];
-    }
-
     void emit_death(const World& world, TickContext& context, CharacterId id, Date due) const {
         const auto& people = world.characters();
         const std::size_t index = id.index();
         CauseOfDeath cause = CauseOfDeath::Illness;
         if (age_years(people.birth_date[index], due) >= rules_.elder_from) {
             cause = CauseOfDeath::OldAge;
-        } else if (effective_health(world, id) >= core::Fixed32::from_int(rules_.high_health_from)) {
+        } else if (effective_health(world, id, traits_.get()) >=
+                   core::Fixed32::from_int(rules_.high_health_from)) {
             cause = CauseOfDeath::Accident;
         }
         context.emit({DynastyId{}, cmd::Die{id, cause}});

@@ -303,6 +303,11 @@ void Dispatcher::collect_occurrences(World& world,
                                action::kStabilityThreshold,
                                static_cast<std::int32_t>(c.band) * c.crossed,
                                {kRealm});
+            } else if (c.kind == cmd::SetRealmState::kIllness) {
+                add_occurrence(occurrences_,
+                               action::kEmperorHealth,
+                               static_cast<std::int32_t>(c.illness),
+                               {character_scope(c.emperor), dynasty_scope(house_of(world, c.emperor))});
             }
         },
         [&](const cmd::Die& c) {

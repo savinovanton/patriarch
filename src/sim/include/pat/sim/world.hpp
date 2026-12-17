@@ -1144,6 +1144,8 @@ public:
     /// Disabling (enabled = 0) needs every other field default and every table empty, and resets the
     /// counters: the world is then the world without a crisis.
     bool set_crisis_realm(const crisis::Realm& row);
+    /// Whether the living emperor is protected from annual mortality rolls on this date.
+    [[nodiscard]] bool mortality_shielded(CharacterId id, Date date) const noexcept;
     /// Writes the suspicion of a dynasty; a row with value 0 and band 0 is removed.
     bool set_crisis_suspicion(const crisis::Suspicion& row);
     [[nodiscard]] const crisis::Suspicion* crisis_suspicion_row(DynastyId dynasty) const;

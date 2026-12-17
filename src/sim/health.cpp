@@ -28,13 +28,9 @@ public:
     }
 
 private:
-    [[nodiscard]] Fixed32 effective(const World& world, CharacterId id, CharacterAttribute attribute) const {
-        if (traits_) {
-            return attribute_breakdown(world, *traits_, id, attribute).total;
-        }
-        const CharacterTable& people = world.characters();
-        return attribute == CharacterAttribute::Health ? people.health[id.index()]
-                                                       : people.stress[id.index()];
+    [[nodiscard]] Fixed32 effective_stress(const World& world, CharacterId id) const {
+        return traits_ ? attribute_breakdown(world, *traits_, id, CharacterAttribute::Stress).total
+                       : world.characters().stress[id.index()];
     }
 
     void step(World& world, Date date, CharacterId id) const {
@@ -45,8 +41,8 @@ private:
         // Exactly one draw for every character, whatever the rules say.
         const std::uint32_t roll = world.rng().stream(kHealthStream).next_u32();
 
-        const Fixed32 health_before = effective(world, id, CharacterAttribute::Health);
-        const Fixed32 stress_before = effective(world, id, CharacterAttribute::Stress);
+        const Fixed32 health_before = effective_health(world, id, traits_.get());
+        const Fixed32 stress_before = effective_stress(world, id);
         const DynastyId dynasty = people.dynasty[index];
         const bool head = dynasty.valid() && world.dynasties().head[dynasty.index()] == id;
 
@@ -57,11 +53,10 @@ private:
 
         // Fertility follows the health of the moment after the step.
         world.set_character_fertility(
-            id, derived_fertility(rules_, age, effective(world, id, CharacterAttribute::Health)));
+            id, derived_fertility(rules_, age, effective_health(world, id, traits_.get())));
 
         const StressLevel level_before = stress_level(rules_, stress_before);
-        const StressLevel level_after =
-            stress_level(rules_, effective(world, id, CharacterAttribute::Stress));
+        const StressLevel level_after = stress_level(rules_, effective_stress(world, id));
         if (level_after > level_before && dynasty.valid()) {
             (void)world.record_chronicle_note(dynasty,
                                               id,

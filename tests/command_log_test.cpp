@@ -132,6 +132,64 @@ TEST_CASE("command log: unknown tags and truncated commands are rejected") {
     }
 }
 
+TEST_CASE("command log: emperor illness payload uses its reserved realm state kind") {
+    cmd::SetRealmState illness;
+    illness.kind = cmd::SetRealmState::kIllness;
+    illness.emperor = CharacterId(0x01020304U);
+    illness.illness = crisis::Illness::Grave;
+    const Command original{DynastyId(), illness};
+
+    ByteWriter w;
+    write_command(w, original);
+    const std::vector<std::uint8_t> expected = {
+        0x90,
+        0x01,  // CommandType::SetRealmState
+        0xFF,
+        0xFF,
+        0xFF,
+        0xFF,  // System actor
+        0x03,  // Illness kind
+        0x04,
+        0x03,
+        0x02,
+        0x01,  // Emperor id
+        0x02,  // Grave
+    };
+    CHECK(w.data() == expected);
+
+    ByteReader r(expected);
+    Command decoded;
+    REQUIRE(read_command(r, decoded));
+    CHECK(r.at_end());
+    CHECK(decoded == original);
+
+    auto malformed = expected;
+    malformed.back() = 0x03;  // Out-of-range illness
+    ByteReader invalid_illness(malformed);
+    REQUIRE(read_command(invalid_illness, decoded));
+    CHECK(std::get<cmd::SetRealmState>(decoded.payload).illness == static_cast<crisis::Illness>(3));
+    LoggedCommand rejected;
+    rejected.date = Date::from_ymd(1703, 5, 1);
+    rejected.source = CommandSource::Internal;
+    rejected.outcome = Rejection::InvalidArgument;
+    rejected.command = decoded;
+    CommandLog log;
+    log.append(rejected);
+    const auto restored = CommandLog::deserialize(log.serialize());
+    REQUIRE(restored.has_value());
+    CHECK(restored.value() == log);
+
+    malformed = expected;
+    malformed[6] = 0x01;  // Reserved Init kind
+    ByteReader invalid_kind(malformed);
+    CHECK_FALSE(read_command(invalid_kind, decoded));
+
+    malformed = expected;
+    malformed.pop_back();
+    ByteReader truncated(malformed);
+    CHECK_FALSE(read_command(truncated, decoded));
+}
+
 TEST_CASE("command log: serialization round trip preserves everything") {
     const CommandLog original = sample_log();
     const std::vector<std::uint8_t> bytes = original.serialize();

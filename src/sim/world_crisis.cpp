@@ -199,6 +199,12 @@ bool World::crisis_member_ok(const crisis::PlotMember& row) const {
 // ---- realm
 // -------------------------------------------------------------------------------------------------
 
+bool World::mortality_shielded(CharacterId id, Date date) const noexcept {
+    const auto& realm = crisis_.realm;
+    return realm.enabled == 1 && realm.emperor == id && realm.protect_until != kNoDate &&
+           date < realm.protect_until && is_alive(id);
+}
+
 bool World::set_crisis_realm(const crisis::Realm& row) {
     if (!dynasty_mode() || !is_sane_date(today()) || crisis_realm_problem(row) != nullptr) {
         return false;

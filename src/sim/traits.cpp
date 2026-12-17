@@ -262,19 +262,16 @@ skill_breakdown(const World& world, const TraitCatalog& catalog, CharacterId cha
     return breakdown;
 }
 
-CharacterBreakdown attribute_breakdown(const World& world,
-                                       const TraitCatalog& catalog,
-                                       CharacterId character,
-                                       CharacterAttribute attribute) {
+namespace {
+
+CharacterBreakdown attribute_breakdown_from_base(const TraitCatalog& catalog,
+                                                 std::span<const std::uint16_t> traits,
+                                                 CharacterAttribute attribute,
+                                                 Fixed32 base) {
     CharacterBreakdown breakdown;
     const std::size_t index = static_cast<std::size_t>(attribute);
-    if (!world.is_alive(character) || index >= kCharacterAttributeCount) {
-        return breakdown;
-    }
-    const CharacterTable& characters = world.characters();
-    const std::size_t row = character.index();
-    add_term(breakdown, CharacterTermKind::Base, 0, base_attribute(characters, row, attribute));
-    for (std::uint16_t id : characters.traits[row]) {
+    add_term(breakdown, CharacterTermKind::Base, 0, base);
+    for (std::uint16_t id : traits) {
         const TraitDef* trait = catalog.find(id);
         if (trait != nullptr && trait->attribute_modifiers[index] != Fixed32::zero()) {
             add_term(breakdown, CharacterTermKind::Trait, id, trait->attribute_modifiers[index]);
@@ -285,7 +282,7 @@ CharacterBreakdown attribute_breakdown(const World& world,
         // most 900 points, so every intermediate value stays within 9000 points in Fixed32.
         const Fixed32 additive = breakdown.total;
         std::int32_t accumulated = 1000;
-        for (std::uint16_t id : characters.traits[row]) {
+        for (std::uint16_t id : traits) {
             const TraitDef* trait = catalog.find(id);
             if (trait == nullptr) {
                 continue;
@@ -305,6 +302,67 @@ CharacterBreakdown attribute_breakdown(const World& world,
                               attribute == CharacterAttribute::LoyaltyEmperor;
     clamp_total(breakdown, signed_scale ? -kSignedScaleMax : Fixed32::zero(), kScaleMax);
     return breakdown;
+}
+
+}  // namespace
+
+CharacterBreakdown attribute_breakdown(const World& world,
+                                       const TraitCatalog& catalog,
+                                       CharacterId character,
+                                       CharacterAttribute attribute) {
+    if (!world.is_alive(character) || static_cast<std::size_t>(attribute) >= kCharacterAttributeCount) {
+        return {};
+    }
+    const auto& characters = world.characters();
+    const std::size_t row = character.index();
+    return attribute_breakdown_from_base(
+        catalog, characters.traits[row], attribute, base_attribute(characters, row, attribute));
+}
+
+core::Fixed32 effective_health(const World& world, CharacterId id, const TraitCatalog* traits) {
+    return traits ? attribute_breakdown(world, *traits, id, CharacterAttribute::Health).total
+                  : world.characters().health[id.index()];
+}
+
+core::Fixed32
+health_floor_delta(const World& world, CharacterId id, const TraitCatalog* traits, Fixed32 floor) {
+    if (!world.is_alive(id)) {
+        return Fixed32::zero();
+    }
+    const auto& people = world.characters();
+    const Fixed32 stored = people.health[id.index()];
+    const auto& active = people.traits[id.index()];
+    constexpr auto health = CharacterAttribute::Health;
+    constexpr auto health_index = static_cast<std::size_t>(health);
+    const bool modified = traits && std::ranges::any_of(active, [&](std::uint16_t trait_id) {
+                              const auto* def = traits->find(trait_id);
+                              return def && (def->health_multiplier_permille != 1000 ||
+                                             def->attribute_modifiers[health_index] != Fixed32::zero());
+                          });
+    if (!modified) {
+        return std::clamp(floor, stored, kScaleMax) - stored;
+    }
+
+    const auto effective_at = [&](Fixed32 base) {
+        return attribute_breakdown_from_base(*traits, active, health, base).total;
+    };
+    if (effective_at(stored) >= floor) {
+        return Fixed32::zero();
+    }
+
+    // Trait factors are nonnegative, so effective health is monotone in the stored base.
+    // The upper bound is also the fallback when the floor is unreachable.
+    std::int32_t low = stored.raw();
+    std::int32_t high = kScaleMax.raw();
+    while (low < high) {
+        const std::int32_t mid = low + (high - low) / 2;
+        if (effective_at(Fixed32::from_raw(mid)) < floor) {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    return Fixed32::from_raw(low) - stored;
 }
 
 std::int32_t trait_mortality_multiplier(const TraitCatalog& catalog, std::span<const std::uint16_t> traits) {
