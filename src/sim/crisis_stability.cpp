@@ -1,6 +1,7 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/stability.hpp"
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/policy.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/simulation.hpp"
@@ -323,6 +324,11 @@ RealmAggregates collect_realm_aggregates(const World& world,
     }
     if (politics != nullptr) {
         result.politics = politics->collect(world, heir);
+    } else if (heir.valid() && !world.crisis().claims.empty()) {
+        CommandContent content;
+        content.succession = &succession;
+        content.crisis = &rules;
+        result.politics.rival_claims = rival_count(world, heir, content, b.components_clarity_rival_margin);
     }
     return result;
 }
@@ -510,9 +516,12 @@ void settle_monthly(const World& world,
                     cmd::SetRealmState& command) {
     auto realm = world.crisis().realm;
     realm.authority_x100 = batch.initial_x100;
-    const auto value =
-        calculate_authority_through(world, realm, rules.balance, command.incident_cursor, batch.delta_x100);
-    if (command.authority_x100 == value)
+    // Do not charge a new sovereign the previous holder's illness or pre-accession riots.
+    const auto value = batch.transferred
+                           ? world.crisis().realm.authority_x100
+                           : calculate_authority_through(
+                                 world, realm, rules.balance, command.incident_cursor, batch.delta_x100);
+    if (!batch.transferred && command.authority_x100 == value)
         return;
 
     // An earlier command may have invalidated the projected illness or changed event inputs.
@@ -522,6 +531,8 @@ void settle_monthly(const World& world,
     const auto corrected = calculate_stability(realm, rules, {});
     command.target_x100[slot] = corrected.target_x100[slot];
     command.reason[slot] = corrected.reason[slot];
+    if (batch.transferred)
+        command.target_x100[kLegacySlot] = realm.target_x100[kLegacySlot];
     advance_stability(realm, rules.balance, command);
 }
 

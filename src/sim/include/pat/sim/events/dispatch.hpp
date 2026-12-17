@@ -101,8 +101,11 @@ inline constexpr std::uint16_t kOfficeRemoved = 101;
 inline constexpr std::uint16_t kFavorThreshold = 103;
 inline constexpr std::uint16_t kServantHired = 104;
 inline constexpr std::uint16_t kServantLeft = 105;
+inline constexpr std::uint16_t kCrisisPhaseChanged = 110;
 inline constexpr std::uint16_t kStabilityThreshold = 111;
 inline constexpr std::uint16_t kEmperorHealth = 112;
+inline constexpr std::uint16_t kThroneChanged = 113;
+inline constexpr std::uint16_t kClaimChanged = 118;
 }  // namespace action
 
 /// on_regent_usurpation keeps the risk and foreign flag in the existing signed action parameter.
@@ -469,6 +472,9 @@ private:
     std::array<const OnActionEntry*, kActionCodes> actions_{};
     Vm vm_;
     std::vector<DynastyId> prev_owner_;
+    CharacterId prev_emperor_;
+    CharacterId vacancy_predecessor_;
+    std::uint8_t prev_crisis_phase_ = 0;
     bool baselined_ = false;
     std::vector<std::uint8_t> multi_;  // per event: more than one subscription (can repeat a candidate)
 

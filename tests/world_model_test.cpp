@@ -1,6 +1,7 @@
 #include "pat/core/rng.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/demography.hpp"
 #include "pat/sim/economy/administrator.hpp"
 #include "pat/sim/economy/modifiers.hpp"
@@ -896,6 +897,10 @@ private:
     // The generator does not issue imperial quota commands (covered by economy_quotas_test).
     bool apply(DynastyId /*actor*/, const cmd::SetQuota& /*c*/) { return false; }
     // The model has no installed crisis rules or realm systems.
+    bool apply(DynastyId, const cmd::PressClaim&) { return false; }
+    bool apply(DynastyId, const cmd::WithdrawClaim&) { return false; }
+    bool apply(DynastyId, const cmd::SupportClaim&) { return false; }
+    bool apply(DynastyId, const cmd::TransferThrone&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetRealmState& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetRealmInput& /*c*/) { return false; }
     // The commands of the event effects (E11-T09, T10) have their own tests; the model never issues them.
@@ -1426,4 +1431,57 @@ TEST_CASE("regression #242: a province that changes hands does not keep the admi
     REQUIRE(world.set_province_administrator(province, steward));
     world.set_province_owner(province, DynastyId((old_owner.value() + 1) % kDynasties));
     CHECK_FALSE(world.economy().provinces.administrator[province.index()].valid());
+}
+
+TEST_CASE("throne predecessor survives a full chronicle and a reload during interregnum") {
+    World world = build_world(3, false);
+    const DynastyId house(0);
+    const auto head = world.members_of(house).front();
+    const auto emperor = world.members_of(house).back();
+    REQUIRE(head != emperor);
+    REQUIRE(world.set_dynasty_head(house, head));
+    crisis::Realm realm;
+    realm.enabled = 1;
+    realm.throne_house = realm.line_house = house;
+    realm.emperor = emperor;
+    realm.reign_start = world.today();
+    REQUIRE(world.set_crisis_realm(realm));
+
+    const auto add_birth = [house](World& state) {
+        CharacterInit init;
+        init.dynasty = house;
+        init.birth_date = state.today();
+        REQUIRE(state.create_character(init).valid());
+    };
+    for (std::size_t i = 0; i < kMaxChronicleEntries; ++i) {
+        add_birth(world);
+    }
+    REQUIRE(world.chronicle(house).size() == kMaxChronicleEntries);
+    REQUIRE(world.die(emperor, CauseOfDeath::Illness));
+    const auto crisis_rules = crisis::CrisisRules::defaults();
+    crisis::apply_transfer(world,
+                           {{}, crisis::kVacancy, 90, crisis::InterregnumReason::NoHeir},
+                           CommandContent{.crisis = &crisis_rules});
+    REQUIRE(crisis::throne_predecessor(world) == emperor);
+
+    (void)world.advance_day();
+    add_birth(world);
+    REQUIRE(world.record_chronicle_note(house, {}, {}, 0));
+    CHECK(world.chronicle(house).size() == kMaxChronicleEntries);
+    CHECK(std::ranges::count(world.chronicle(house), ChronicleKind::Note, &ChronicleEntry::kind) == 1);
+    REQUIRE(crisis::throne_predecessor(world) == emperor);
+
+    auto loaded = deserialize_save(serialize_save(world));
+    REQUIRE(loaded);
+    World& restored = loaded.value().world;
+    CHECK(restored.compute_hash() == world.compute_hash());
+    REQUIRE(crisis::throne_predecessor(restored) == emperor);
+    add_birth(restored);
+    CHECK(crisis::throne_predecessor(restored) == emperor);
+
+    realm.emperor = head;
+    realm.reign_start = restored.today();
+    REQUIRE(restored.set_crisis_realm(realm));
+    add_birth(restored);
+    CHECK(std::ranges::count(restored.chronicle(house), ChronicleKind::Note, &ChronicleEntry::kind) == 0);
 }

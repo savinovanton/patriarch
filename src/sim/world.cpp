@@ -12,6 +12,7 @@
 
 #include "sorted_rows.hpp"
 #include "state_sections.hpp"
+#include "throne_vacancy.hpp"
 
 namespace pat::sim {
 
@@ -765,7 +766,12 @@ bool World::die(CharacterId id, CauseOfDeath cause, bool track_unrecorded_widow)
 
 void World::append_chronicle(DynastyId dynasty, ChronicleEntry entry) {
     auto& entries = chronicles_[dynasty];
-    const auto priority = [](const ChronicleEntry& item) { return chronicle_priority(item.kind); };
+    const auto* vacancy = entries.size() == kMaxChronicleEntries && dynasty == crisis_.realm.throne_house
+                              ? crisis::vacancy_note(*this, &entry)
+                              : nullptr;
+    const auto priority = [vacancy](const ChronicleEntry& item) {
+        return &item == vacancy ? 3 : chronicle_priority(item.kind);
+    };
     if (detail::make_room_by_priority(entries, kMaxChronicleEntries, entry, priority)) {
         entries.push_back(entry);
     }

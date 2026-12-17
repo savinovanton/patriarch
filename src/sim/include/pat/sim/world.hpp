@@ -1158,7 +1158,8 @@ public:
     /// Claimants of a house, ascending id.
     [[nodiscard]] std::vector<CharacterId> crisis_claims_of(DynastyId house) const;
     /// Inserts or replaces the one support row of a house.
-    bool set_crisis_claim_support(const crisis::ClaimSupport& row);
+    /// A living nominee may receive support before pressing a claim by force.
+    bool set_crisis_claim_support(const crisis::ClaimSupport& row, bool allow_nominee = false);
     bool remove_crisis_claim_support(DynastyId house);
     [[nodiscard]] const crisis::ClaimSupport* find_crisis_claim_support(DynastyId house) const;
     /// Starts a plot; `row.id` is ignored. The organizer is a living member of `row.organizer` outside any

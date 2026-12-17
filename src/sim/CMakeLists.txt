@@ -212,6 +212,9 @@ add_library(patriarch_sim STATIC
     include/pat/sim/crisis/emperor.hpp
     crisis_emperor.cpp
     include/pat/sim/crisis/stability.hpp
+    crisis_claim_actions.cpp
+    crisis_claims.cpp
+    crisis_throne.cpp
     crisis_stability.cpp
     crisis_rules.cpp
     crisis_text.cpp

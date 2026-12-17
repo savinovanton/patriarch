@@ -98,6 +98,7 @@ validate_realm_command(const World& world, DynastyId actor, const cmd::SetRealmI
 struct AuthorityBatch {
     std::int32_t initial_x100;
     std::int64_t delta_x100 = 0;
+    bool transferred = false;
     void record(const cmd::SetRealmInput& input);
 };
 
