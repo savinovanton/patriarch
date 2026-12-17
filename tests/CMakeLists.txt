@@ -69,6 +69,10 @@ add_executable(patriarch_tests
     family_estate_court_test.cpp
     family_succession_test.cpp
     court_state_test.cpp
+    crisis_claim_actions_test.cpp
+    crisis_claims_test.cpp
+    crisis_throne_test.cpp
+    throne_command_log_test.cpp
     crisis_state_test.cpp
     crisis_save_test.cpp
     game_save_test.cpp

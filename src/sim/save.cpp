@@ -18,6 +18,8 @@
 #include <system_error>
 #include <utility>
 
+#include "save_encoding.hpp"
+
 namespace pat::sim {
 
 namespace {
@@ -488,16 +490,22 @@ SaveSummary summary_from_world(const World& world) {
     return s;
 }
 
-std::vector<std::uint8_t>
-serialize_save(const World& world, std::span<const Command> pending_internal, const SaveSummary& summary) {
+namespace save_encoding {
+
+Payload serialize_payload(const World& world, std::span<const Command> pending_internal) {
     core::ByteWriter payload;
     world.save_state(payload);
+    const auto world_bytes = payload.size();
     payload.u32(static_cast<std::uint32_t>(pending_internal.size()));
     for (const Command& c : pending_internal) {
         write_command(payload, c);
     }
+    return {payload.take(), world_bytes};
+}
 
-    const std::vector<std::uint8_t> compressed = core::compress(payload.data());
+std::vector<std::uint8_t> encode_container(std::span<const std::uint8_t> payload,
+                                           std::span<const std::uint8_t> compressed,
+                                           const SaveSummary& summary) {
     const std::vector<std::uint8_t> summary_bytes = encode_summary(summary);
 
     core::ByteWriter out;
@@ -507,11 +515,20 @@ serialize_save(const World& world, std::span<const Command> pending_internal, co
     out.u32(static_cast<std::uint32_t>(summary_bytes.size()));
     out.u64(core::hash_bytes(summary_bytes));
     out.u64(payload.size());
-    out.u64(core::hash_bytes(payload.data()));
+    out.u64(core::hash_bytes(payload));
     out.u64(compressed.size());
     out.bytes(summary_bytes);
     out.bytes(compressed);
     return out.take();
+}
+
+}  // namespace save_encoding
+
+std::vector<std::uint8_t>
+serialize_save(const World& world, std::span<const Command> pending_internal, const SaveSummary& summary) {
+    const auto payload = save_encoding::serialize_payload(world, pending_internal);
+    const auto compressed = core::compress(payload.bytes);
+    return save_encoding::encode_container(payload.bytes, compressed, summary);
 }
 
 std::vector<std::uint8_t> serialize_save(const World& world, std::span<const Command> pending_internal) {

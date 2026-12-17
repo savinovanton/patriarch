@@ -3,6 +3,7 @@
 
 #include "pat/core/build_info.hpp"
 #include "pat/core/bytes.hpp"
+#include "pat/core/compress.hpp"
 #include "pat/core/hash_stream.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/save.hpp"
@@ -17,6 +18,8 @@
 #include <utility>
 #include <vector>
 
+#include "../src/sim/save_encoding.hpp"
+#include "../tools/common/save_sections.hpp"
 #include "test_bytes.hpp"
 #include "test_files.hpp"
 
@@ -167,6 +170,31 @@ int old_build_header_gate(const std::vector<std::uint8_t>& bytes) {
 }
 
 }  // namespace
+
+TEST_CASE("container v2: the save spike uses the same payload and preserves every queued command") {
+    const auto sim = demo_sim();
+    const auto summary = summary_from_world(sim.world());
+    const std::vector<Command> pending{{{}, cmd::AdjustHonor{DynastyId{0}, 7}}};
+    const auto raw = save_encoding::serialize_payload(sim.world(), pending);
+    const auto layout = pat::save_tools::locate_sections(raw.bytes);
+    REQUIRE(layout.has_value());
+    CHECK(layout->end == raw.world_bytes);
+    REQUIRE(raw.world_bytes > 0);
+    CHECK_FALSE(
+        pat::save_tools::locate_sections(std::span<const std::uint8_t>(raw.bytes).first(raw.world_bytes - 1))
+            .has_value());
+    for (const int level : {1, 3, 6}) {
+        CAPTURE(level);
+        const auto frame = pat::core::compress(raw.bytes, level);
+        const auto file = save_encoding::encode_container(raw.bytes, frame, summary);
+        if (level == 3)
+            CHECK(file == serialize_save(sim.world(), pending, summary));
+        const auto loaded = deserialize_save(file);
+        REQUIRE(loaded.has_value());
+        CHECK(loaded.value().world.compute_hash() == sim.world().compute_hash());
+        CHECK(loaded.value().pending_internal == pending);
+    }
+}
 
 TEST_CASE("container v2: the layout is the one in docs/dev/save-format.md") {
     Simulation sim = demo_sim();

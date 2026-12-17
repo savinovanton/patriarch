@@ -300,8 +300,9 @@ std::vector<CharacterId> World::crisis_claims_of(DynastyId house) const {
     return claimants;
 }
 
-bool World::set_crisis_claim_support(const crisis::ClaimSupport& row) {
-    if (!crisis_tables_writable() || !exists(row.house) || find_crisis_claim(row.claimant) == nullptr ||
+bool World::set_crisis_claim_support(const crisis::ClaimSupport& row, bool allow_nominee) {
+    if (!crisis_tables_writable() || !exists(row.house) ||
+        (allow_nominee ? !is_alive(row.claimant) : find_crisis_claim(row.claimant) == nullptr) ||
         !is_sane_date(row.since) || row.since > today()) {
         return false;
     }

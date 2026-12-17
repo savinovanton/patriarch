@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <span>
+#include <vector>
 
 using namespace pat::sim;
 
@@ -111,4 +112,29 @@ TEST_CASE("court party assignment command serializes with tag 140 and a one-byte
     REQUIRE(read_command(reader, decoded));
     CHECK(reader.at_end());
     CHECK(decoded == original);
+}
+
+TEST_CASE("court party assignment: a mixed log preserves founding, succession and replay input") {
+    const auto today = Date::from_ymd(1703, 5, 20);
+    const DynastyId house{2};
+    const CharacterId claimant{7};
+    cmd::FoundDynasty founding;
+    founding.custom.surname = "Orlov";
+    founding.custom.house_genitive = "Orlovs";
+    const Command found{{}, founding};
+    const Command support{house, cmd::SupportClaim{claimant, 1}};
+    CommandLog log;
+    log.append({today,
+                CommandSource::Internal,
+                Rejection::None,
+                {{}, cmd::AssignParty{house, court::Party::NewService}}});
+    log.append({today, CommandSource::External, Rejection::None, found});
+    log.append({today, CommandSource::External, Rejection::InvalidState, {{}, cmd::SetPlayerDynasty{house}}});
+    log.append({today, CommandSource::External, Rejection::None, support});
+    log.append({today, CommandSource::Internal, Rejection::None, {{}, cmd::TransferThrone{claimant, 1}}});
+    const auto decoded = CommandLog::deserialize(log.serialize());
+    REQUIRE(decoded.has_value());
+    CHECK(decoded.value() == log);
+    const std::vector<Command> replay_input{found, support};
+    CHECK(decoded.value().external_commands_on(today) == replay_input);
 }

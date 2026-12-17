@@ -13,6 +13,8 @@
 #include <utility>
 #include <vector>
 
+#include "../tools/common/save_sections.hpp"
+
 // Helpers of the tests of the saved world state: the bytes of World::save_state, the sections of its
 // extension block as editable rows, and "this damaged file must be refused" (family, events).
 
@@ -50,44 +52,16 @@ struct Sections {
 };
 
 inline Sections sections_of(std::span<const std::uint8_t> bytes) {
+    const auto layout = save_tools::locate_sections(bytes);
+    REQUIRE(layout.has_value());
+
     Sections sections;
-    ByteReader in(bytes);
-    (void)in.u32();
-    (void)in.i32();
-    (void)in.i64();
-    (void)in.u64();
-    const auto streams = in.u32();
-    (void)in.bytes(std::size_t{streams} * 24);
-    const auto dynasties = in.u32();
-    (void)in.bytes(std::size_t{dynasties} * 12);
-    for (std::uint32_t i = 0; i < dynasties; ++i) {
-        for (int list = 0; list < 2; ++list) {
-            const auto n = in.u32();
-            (void)in.bytes(std::size_t{n} * 4);
-        }
+    sections.count_at = layout->count_at;
+    sections.end = layout->end;
+    sections.rows.reserve(layout->rows.size());
+    for (const auto& row : layout->rows) {
+        sections.rows.push_back({row.id, row.version, {row.body.begin(), row.body.end()}});
     }
-    const auto provinces = in.u32();
-    (void)in.bytes(std::size_t{provinces} * 13);
-    const auto capacity = in.u32();
-    (void)in.bytes(capacity);
-    (void)in.bytes(std::size_t{capacity} * 4);
-    const auto free = in.u32();
-    (void)in.bytes(std::size_t{free} * 4);
-    (void)in.bytes(std::size_t{capacity} * 21);
-    (void)in.u32();
-    sections.count_at = in.position();
-    const auto count = in.u16();
-    for (std::uint16_t i = 0; i < count; ++i) {
-        Section row;
-        row.id = in.u16();
-        row.version = in.u16();
-        const auto length = in.u32();
-        const auto body = in.bytes(length);
-        row.body.assign(body.begin(), body.end());
-        sections.rows.push_back(std::move(row));
-    }
-    REQUIRE(in.ok());
-    sections.end = in.position();
     return sections;
 }
 
