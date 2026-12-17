@@ -72,7 +72,7 @@ TEST_CASE("ui data: the theme carries the Penpot tokens") {
     REQUIRE(colors != nullptr);
     REQUIRE(spacing != nullptr);
     REQUIRE(sizes != nullptr);
-    CHECK(colors->value.entries.size() == 17);
+    CHECK(colors->value.entries.size() == 18);
     CHECK(spacing->value.entries.size() == 6);
     CHECK(sizes->value.entries.size() == 7);
     for (const Entry& c : colors->value.entries) {
@@ -83,6 +83,9 @@ TEST_CASE("ui data: the theme carries the Penpot tokens") {
     const Entry* ink = find_entry(colors->value.entries, "ink");
     REQUIRE(ink != nullptr);
     CHECK(ink->value.text == "#1B2523");
+    const Entry* unavailable = find_entry(colors->value.entries, "unavailable");
+    REQUIRE(unavailable != nullptr);
+    CHECK(unavailable->value.text == "#929B90");
 }
 
 TEST_CASE("ui data: layout boards list their elements") {
