@@ -930,6 +930,8 @@ private:
     bool apply(DynastyId, const cmd::AgentDeliberated&) { return false; }
     bool apply(DynastyId, const cmd::AgentCommandRejected&) { return false; }
     bool apply(DynastyId, const cmd::SetAgentTier&) { return false; }
+    bool apply(DynastyId, const cmd::FoundDynasty&) { return false; }
+    bool apply(DynastyId, const cmd::SetPlayerDynasty&) { return false; }
     bool apply(DynastyId, const cmd::SetAiOptions&) { return false; }
     // Family commands have dedicated acceptance tests; this generator never emits them.
     template <class FamilyCommand>

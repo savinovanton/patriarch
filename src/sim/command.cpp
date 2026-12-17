@@ -18,6 +18,7 @@
 #include "pat/sim/economy/unrest.hpp"
 #include "pat/sim/events/event_set.hpp"
 #include "pat/sim/events/state_effects.hpp"
+#include "pat/sim/game/founding.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_godparents.hpp"
@@ -286,6 +287,12 @@ struct Validator {
         return validate_assign_godparents(world, c);
     }
 
+    Result<void, CommandError> operator()(const cmd::FoundDynasty& c) const {
+        return game::validate_start(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::SetPlayerDynasty& c) const {
+        return game::validate_start(world, actor, c, content);
+    }
     Result<void, CommandError> operator()(const cmd::SetProvinceOwner& c) const {
         if (!world.exists(c.province)) {
             return reject(Rejection::UnknownEntity, "unknown province");
@@ -1345,6 +1352,8 @@ struct Applier {
         }
     }
 
+    void operator()(const cmd::FoundDynasty& c) const { game::apply_start(world, c, *content.founding); }
+    void operator()(const cmd::SetPlayerDynasty& c) const { game::apply_start(world, c, *content.founding); }
     void operator()(const cmd::SetProvinceOwner& c) const {
         world.set_province_owner(c.province, c.new_owner);
     }
@@ -1917,6 +1926,14 @@ struct CommandTag<cmd::SetAgentTier> {
     static constexpr CommandType value = CommandType::SetAgentTier;
 };
 template <>
+struct CommandTag<cmd::FoundDynasty> {
+    static constexpr CommandType value = CommandType::FoundDynasty;
+};
+template <>
+struct CommandTag<cmd::SetPlayerDynasty> {
+    static constexpr CommandType value = CommandType::SetPlayerDynasty;
+};
+template <>
 struct CommandTag<cmd::SetAiOptions> {
     static constexpr CommandType value = CommandType::SetAiOptions;
 };
@@ -2120,6 +2137,10 @@ std::string_view to_string(CommandType type) noexcept {
             return "AgentCommandRejected";
         case CommandType::SetAgentTier:
             return "SetAgentTier";
+        case CommandType::FoundDynasty:
+            return "FoundDynasty";
+        case CommandType::SetPlayerDynasty:
+            return "SetPlayerDynasty";
         case CommandType::SetAiOptions:
             return "SetAiOptions";
 
@@ -2299,6 +2320,10 @@ ApplyStats process_commands(World& world,
                         world, diplomacy_or_default(content), command.actor, *adjustment, source);
                 }
             }
+            if (source == CommandSource::Internal &&
+                (std::holds_alternative<cmd::FoundDynasty>(command.payload) ||
+                 std::holds_alternative<cmd::SetPlayerDynasty>(command.payload)))
+                return reject(Rejection::NotAuthorized, "start commands require the external day-zero queue");
             return validate(world, command, content);
         }();
         if (verdict && source == CommandSource::External &&

@@ -23,6 +23,21 @@ using namespace pat::sim;
 using namespace pat::sim::game;
 using pat::core::StringId;
 
+TEST_CASE("game: founding texts") {
+    const std::vector<std::string> reserved{"Ёлкин", "Romanov", "Орловых"};
+    CHECK(founding_texts_ok({"Орлов", "Петровых", "", 0, 0}, reserved));
+    CHECK(founding_texts_ok({"O'Neil", "Smith-Jones", "За дом", 0, 0}, reserved));
+    CHECK_FALSE(founding_texts_ok({"ёлкин", "Петровых", "", 0, 0}, reserved));
+    CHECK_FALSE(founding_texts_ok({"Иванов", "rOMANOV", "", 0, 0}, reserved));
+    CHECK_FALSE(founding_texts_ok({"Иванов", "орловых", "", 0, 0}, reserved));
+    CHECK_FALSE(founding_texts_ok({"--", "Петровых", "", 0, 0}, reserved));
+    CHECK_FALSE(founding_texts_ok({"Иванов", "Петровых", " -'", 0, 0}, reserved));
+    CHECK_FALSE(founding_texts_ok({"И", "Петровых", "", 0, 0}, reserved));
+    CHECK_FALSE(founding_texts_ok({std::string(25, 'a'), "Петровых", "", 0, 0}, reserved));
+    CHECK_FALSE(founding_texts_ok({"Иванов", "Петровых", "\xD0", 0, 0}, reserved));
+    CHECK_FALSE(founding_texts_ok({"Иванов", "Петровых", "123", 0, 0}, reserved));
+}
+
 namespace {
 
 Date start_day() {

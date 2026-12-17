@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -130,6 +131,97 @@ TEST_CASE("command log: unknown tags and truncated commands are rejected") {
         Command decoded;
         CHECK_FALSE(read_command(r, decoded));
     }
+}
+
+TEST_CASE("command log: game start commands use the documented wire layout") {
+    cmd::FoundDynasty founding;
+    founding.custom.surname = "\xD0\xAF";
+    founding.custom.house_genitive = "B";
+    founding.custom.look = 5;
+    founding.custom.coat = 7;
+    founding.founder_name = 0x0201;
+    founding.father_name = 0x0403;
+    founding.faith = 6;
+    founding.province = ProvinceId(0x0B0A0908);
+    founding.family = 0;
+    const Command found{DynastyId(0x11223344), founding};
+    const Command select{DynastyId(0x11223344), cmd::SetPlayerDynasty{DynastyId(0x0F0E0D0C)}};
+
+    ByteWriter w;
+    write_command(w, found);
+    write_command(w, select);
+    const std::vector<std::uint8_t> expected = {
+        0xA8, 1,    0x44, 0x33, 0x22, 0x11,                  // FoundDynasty tag and actor
+        2,    0xD0, 0xAF, 1,    'B',  0,                     // surname, house_genitive, empty motto
+        1,    2,    3,    4,    5,    6,    7,               // names, look, faith, coat
+        8,    9,    10,   11,   0,                           // province, family
+        0xA9, 1,    0x44, 0x33, 0x22, 0x11, 12, 13, 14, 15,  // SetPlayerDynasty
+    };
+    CHECK(w.data() == expected);
+
+    ByteReader r(expected);
+    Command decoded;
+    REQUIRE(read_command(r, decoded));
+    CHECK(decoded == found);
+    REQUIRE(read_command(r, decoded));
+    CHECK(decoded == select);
+    CHECK(r.at_end());
+}
+
+TEST_CASE("command log: FoundDynasty enforces text lengths") {
+    cmd::FoundDynasty founding;
+    founding.custom.surname.assign(game::kMaxSurnameBytes, 'S');
+    founding.custom.house_genitive.assign(game::kMaxHouseGenitiveBytes, 'H');
+    founding.custom.motto.assign(game::kMaxMottoBytes, 'M');
+    const Command original{DynastyId(), founding};
+    ByteWriter w;
+    write_command(w, original);
+
+    ByteReader r(w.data());
+    Command decoded;
+    REQUIRE(read_command(r, decoded));
+    CHECK(decoded == original);
+    CHECK(r.at_end());
+
+    constexpr std::size_t surname_length_pos = 2 + 4;  // tag and actor
+    constexpr std::size_t house_length_pos = surname_length_pos + 1 + game::kMaxSurnameBytes;
+    constexpr std::size_t motto_length_pos = house_length_pos + 1 + game::kMaxHouseGenitiveBytes;
+    for (const auto pos : {surname_length_pos, house_length_pos, motto_length_pos}) {
+        auto bytes = w.data();
+        ++bytes[pos];
+        ByteReader oversized(bytes);
+        CHECK_FALSE(read_command(oversized, decoded));
+
+        ByteReader truncated(std::span<const std::uint8_t>(w.data()).first(pos + 2));
+        CHECK_FALSE(read_command(truncated, decoded));
+    }
+}
+
+TEST_CASE("command log: oversized founder text keeps a rejected entry readable") {
+    cmd::FoundDynasty founding;
+    founding.custom.surname.assign(game::kMaxSurnameBytes + 1, 'S');
+    founding.custom.house_genitive.assign(game::kMaxHouseGenitiveBytes + 1, 'H');
+    founding.custom.motto.assign(256, 'M');
+    const auto day = Date::from_ymd(1703, 1, 1);
+    const Command select{DynastyId(), cmd::SetPlayerDynasty{DynastyId(3)}};
+    CommandLog log;
+    log.append({day, CommandSource::External, Rejection::InvalidArgument, Command{DynastyId(), founding}});
+    log.append({day, CommandSource::External, Rejection::None, select});
+
+    const auto bytes = log.serialize();
+    const auto decoded = CommandLog::deserialize(bytes);
+    REQUIRE(decoded.has_value());
+    const auto& restored = decoded.value();
+    REQUIRE(restored.size() == 2);
+    CHECK(restored == log);
+    CHECK(restored.entries()[0].outcome == Rejection::InvalidArgument);
+    const auto& custom = std::get<cmd::FoundDynasty>(restored.entries()[0].command.payload).custom;
+    const std::string invalid_text(1, char{0});
+    CHECK(custom.surname == invalid_text);
+    CHECK(custom.house_genitive == invalid_text);
+    CHECK(custom.motto == invalid_text);
+    CHECK(restored.external_commands_on(day) == std::vector<Command>{select});
+    CHECK(restored.serialize() == bytes);
 }
 
 TEST_CASE("command log: serialization round trip preserves everything") {
