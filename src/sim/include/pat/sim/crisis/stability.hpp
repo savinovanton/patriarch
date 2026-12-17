@@ -46,6 +46,18 @@ struct RealmAggregates {
                                                        const SuccessionRules& succession,
                                                        const PoliticalSource* politics = nullptr);
 
+struct AuthorityCalculation {
+    std::int32_t authority_x100 = 0;
+    std::uint32_t incident_cursor = 0;
+};
+
+/// Preview monthly authority through the newest incident. Event changes already applied by
+/// SetRealmInput are part of the current authority; pass only additional events in event_delta_x100.
+[[nodiscard]] AuthorityCalculation calculate_authority(const World& world,
+                                                       const CrisisRules& rules,
+                                                       std::int32_t event_delta_x100 = 0,
+                                                       economy::Breakdown* explanation = nullptr);
+
 struct StabilityCalculation {
     std::array<std::int32_t, kComponentCount> input_x100{};
     std::array<std::uint16_t, kComponentCount> reason{};
@@ -81,6 +93,18 @@ void install_monthly_system(Simulation& simulation,
                                                                       const CrisisRules* rules);
 [[nodiscard]] core::Result<void, CommandError>
 validate_realm_command(const World& world, DynastyId actor, const cmd::SetRealmInput& command);
+/// Slot 4 inputs share a single clamp with the monthly penalties. An absolute
+/// input replaces earlier events, but not the starting value used for the pull.
+struct AuthorityBatch {
+    std::int32_t initial_x100;
+    std::int64_t delta_x100 = 0;
+    void record(const cmd::SetRealmInput& input);
+};
+
+void settle_monthly(const World& world,
+                    const CrisisRules& rules,
+                    const AuthorityBatch& batch,
+                    cmd::SetRealmState& command);
 void apply_realm_command(World& world, const cmd::SetRealmState& command);
 void apply_realm_command(World& world, const cmd::SetRealmInput& command);
 

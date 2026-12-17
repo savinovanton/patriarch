@@ -496,6 +496,53 @@ TEST_CASE("event dispatch: the commands of the tick are the on-actions") {
     CHECK(!sim.world().is_alive(dead));
 }
 
+TEST_CASE("event dispatch: emperor health publishes accepted illness changes on both roots") {
+    const Date today = Date::from_ymd(1703, 1, 31);
+    auto s = make_setup(today);
+    const CharacterId emperor = s.people[30];
+    auto accepted = cmd::SetRealmState{};
+    accepted.kind = 3;
+    accepted.emperor = emperor;
+    accepted.illness = crisis::Illness::Grave;
+    auto rejected = accepted;
+    rejected.illness = crisis::Illness::Healthy;
+    const std::array<LoggedCommand, 2> commands{{
+        {today, CommandSource::External, Rejection::NotAuthorized, {{}, rejected}},
+        {today, CommandSource::Internal, Rejection::None, {{}, accepted}},
+    }};
+
+    const Catalog catalog = test_catalog();
+    const auto* entry = catalog.find_on_action_code(action::kEmperorHealth);
+    REQUIRE(entry != nullptr);
+    CHECK_FALSE(entry->dormant);
+    const auto emperor_event =
+        make_event("t.emperor_health", ScopeKind::Character, {on(action::kEmperorHealth)});
+    const auto house_event =
+        make_event("t.emperor_health_house", ScopeKind::Dynasty, {on(action::kEmperorHealth, 1)});
+    Dispatcher dispatcher(make_set({emperor_event, house_event}), catalog);
+    dispatcher.run(s.world, commands);
+
+    const auto& occurrences = dispatcher.occurrences();
+    REQUIRE(std::ranges::count(occurrences, action::kEmperorHealth, &Occurrence::action) == 1);
+    const auto occurrence = std::ranges::find(occurrences, action::kEmperorHealth, &Occurrence::action);
+    const auto stage = static_cast<std::int32_t>(crisis::Illness::Grave);
+    CHECK(occurrence->param == stage);
+    REQUIRE(occurrence->root_count == 2);
+    CHECK(occurrence->roots[0] == character(emperor));
+    CHECK(occurrence->roots[1] == dynasty(1));
+
+    const auto& launches = dispatcher.launches();
+    REQUIRE(launches.size() == 2);
+    const auto emperor_launch = std::ranges::find(launches, emperor_event.key, &Launch::key);
+    const auto house_launch = std::ranges::find(launches, house_event.key, &Launch::key);
+    REQUIRE(emperor_launch != launches.end());
+    REQUIRE(house_launch != launches.end());
+    CHECK(emperor_launch->scope == character(emperor));
+    CHECK(emperor_launch->param == stage);
+    CHECK(house_launch->scope == dynasty(1));
+    CHECK(house_launch->param == stage);
+}
+
 TEST_CASE("event dispatch: succession steps publish the recorded predecessor and claimant") {
     const Date today = Date::from_ymd(1703, 1, 31);
     auto s = make_setup(today);

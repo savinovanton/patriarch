@@ -337,7 +337,7 @@ constexpr OnSpec kOnActions[] = {
     {109, "on_portfolio_pressure", "dynasty:d", "", true},
     {110, "on_crisis_phase_changed", "realm:r", "", true},
     {111, "on_stability_threshold", "realm:r", "", false},
-    {112, "on_emperor_health", "emperor:c house:d", "", true},
+    {112, "on_emperor_health", "emperor:c house:d", "", false},
     {113, "on_throne_changed", "emperor:c house:d", "predecessor:c candidate:c", true},
     {114, "on_plot_changed", "organizer:d member:c", "candidate:c", true},
     {115, "on_plot_discovered", "organizer:d", "candidate:c", true},

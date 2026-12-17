@@ -6,6 +6,7 @@
 #include "pat/core/fixed.hpp"
 #include "pat/core/rng.hpp"
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/invariants.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/tables.hpp"
@@ -13,12 +14,16 @@
 #include "pat/sim/economy/policy.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/event_set.hpp"
+#include "pat/sim/mortality.hpp"
+#include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
+#include "pat/sim/traits.hpp"
 #include "pat/sim/world.hpp"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -1069,6 +1074,84 @@ TEST_CASE("crisis stability: aggregates react to economy policies, mood, quota a
     CHECK(collect_realm_aggregates(f.world, rules, economy, succession).clarity_x100 < 10000);
 }
 
+TEST_CASE("crisis authority: balance terms and clamps have an additive explanation") {
+    Fixture f;
+    auto rules = CrisisRules::defaults();
+    rules.balance.emperor_authority_base = 70;
+    rules.balance.emperor_authority_pull_pm = 100;
+    rules.balance.emperor_authority_heavy_x100 = -425;
+    auto realm = f.world.crisis().realm;
+    realm.illness = Illness::Grave;
+    REQUIRE(f.world.set_crisis_realm(realm));
+
+    economy::Breakdown explanation;
+    CHECK(calculate_authority(f.world, rules, 225, &explanation).authority_x100 == 5900);
+    CHECK(calculate_authority(f.world, rules, 225).authority_x100 == 5900);
+    CHECK(explanation.root().code == 16120);
+    CHECK(explanation.root().unit == economy::Unit::Points);
+    CHECK(explanation.total() == Fixed32::from_int(-1).raw());
+    REQUIRE(explanation.size() >= 5);
+    CHECK(explanation.node(1).code == 16121);
+    CHECK(explanation.node(1).value == Fixed32::from_int(1).raw());
+    CHECK(explanation.node(2).code == 16122);
+    CHECK(explanation.node(2).value == Fixed32::from_ratio(-425, 100).raw());
+    CHECK(explanation.node(3).code == 16123);
+    CHECK(explanation.node(3).value == 0);
+    CHECK(explanation.node(4).code == 16124);
+    CHECK(explanation.node(4).value == Fixed32::from_ratio(225, 100).raw());
+    CHECK(explanation.is_consistent());
+
+    CHECK(calculate_authority(f.world, rules, -7000, &explanation).authority_x100 == 0);
+    CHECK(explanation.total() == Fixed32::from_int(-60).raw());
+    CHECK(explanation.find(16125) != economy::kNoNode);
+    CHECK(explanation.is_consistent());
+    CHECK(calculate_authority(f.world, rules, 5000, &explanation).authority_x100 == 10000);
+    CHECK(explanation.total() == Fixed32::from_int(40).raw());
+    CHECK(explanation.find(16125) != economy::kNoNode);
+    CHECK(explanation.is_consistent());
+}
+
+TEST_CASE("crisis authority: monthly stability uses illness and consumes the sampled riots once") {
+    Fixture f;
+    auto realm = f.world.crisis().realm;
+    realm.stability_x100 = 5000;  // Base stability with zero starting contributions.
+    realm.illness = Illness::Unwell;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    REQUIRE(f.world.enable_economy(DynastyId(0)));
+    const auto first = f.world.log_incident(economy::IncidentKind::Riot, ProvinceId(0), {}, 0);
+    REQUIRE(first.has_value());
+    CHECK(*first == 0);
+    const auto one = calculate_authority(f.world, CrisisRules::defaults());
+    CHECK(one.incident_cursor == 1);
+    CHECK(one.authority_x100 == 5810);  // -1.50 for illness and -0.40 for the first incident.
+    for (int i = 1; i < 9; ++i) {
+        REQUIRE(f.world.log_incident(economy::IncidentKind::Riot, ProvinceId(0), {}, 0).has_value());
+    }
+    const auto cutoff = f.world.log_incident(economy::IncidentKind::Bankruptcy, {}, {}, 0);
+    REQUIRE(cutoff.has_value());
+    auto simulation = stability_simulation(f.world);
+    simulation.run_days(12);
+    REQUIRE(simulation.pending_internal().size() == 1);
+    const auto command = simulation.pending_internal()[0];
+    const auto& monthly = std::get<cmd::SetRealmState>(command.payload);
+    CHECK(monthly.authority_x100 == 5550);  // -1.50 for illness, -3.00 capped riot penalty.
+    CHECK(monthly.target_x100[static_cast<std::size_t>(Component::Authority)] == 55);
+    CHECK(monthly.incident_cursor == *cutoff + 1);
+    CHECK(simulation.world().crisis().realm.authority_x100 == 6000);
+
+    auto world = simulation.world();
+    const auto late_riot = world.log_incident(economy::IncidentKind::Riot, ProvinceId(0), {}, 0);
+    REQUIRE(late_riot.has_value());
+    simulation.restore_state(std::move(world), {command});
+    simulation.run_days(1);
+    CHECK(simulation.world().crisis().realm.authority_x100 == 5550);
+    CHECK(simulation.world().crisis().realm.incident_cursor == *cutoff + 1);
+    simulation.run_days(30);
+    CHECK(simulation.world().crisis().realm.authority_x100 ==
+          5396);  // +0.36 pull, -1.50 illness, -0.40 riot.
+    CHECK(simulation.world().crisis().realm.incident_cursor == *late_riot + 1);
+}
+
 TEST_CASE("crisis stability: normal monthly command path is deterministic and survives restore") {
     Fixture f;
     auto realm = f.world.crisis().realm;
@@ -1220,7 +1303,382 @@ TEST_CASE("crisis stability: earlier inputs survive the monthly boundary with ar
         CHECK(updated.war_fatigue_x100 == 5500);
         CHECK(updated.church_conflict_x100 == 2400);
         CHECK(updated.external_pressure_x100 == 1800);
-        CHECK(updated.authority_x100 == 7200);
+        CHECK(updated.authority_x100 == 7200);  // Apply the event after the pull from the original base.
         CHECK(updated.last_calc == std::get<cmd::SetRealmState>(commands.back().payload).last_calc);
     }
+}
+
+TEST_CASE("crisis authority: a queued delta is clamped after monthly pull and illness") {
+    Fixture f;
+    auto realm = f.world.crisis().realm;
+    realm.stability_x100 = 5000;  // Base stability with zero starting contributions.
+    realm.authority_x100 = 9900;
+    realm.illness = Illness::Grave;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    auto simulation = stability_simulation(f.world);
+    simulation.run_days(12);
+    REQUIRE(simulation.pending_internal().size() == 1);
+    const auto monthly = simulation.pending_internal()[0];
+    simulation.restore_state(simulation.world(), {Command{{}, cmd::SetRealmInput{4, 2, 1000}}, monthly});
+
+    REQUIRE(simulation.tick().internal_commands.applied == 2);
+    const auto& updated = simulation.world().crisis().realm;
+    CHECK(updated.authority_x100 == 10000);  // Clamp 9900 - 312 - 400 + 1000.
+    CHECK(updated.target_x100[static_cast<std::size_t>(Component::Authority)] == 500);
+}
+
+namespace {
+
+Simulation emperor_simulation(
+    World world,
+    EmperorDeathHandler on_death = [](const World&, TickContext&, CharacterId) {},
+    SimulationConfig config = {}) {
+    Simulation simulation(std::move(world), std::move(config));
+    install_emperor_system(
+        simulation, std::make_shared<CrisisRules>(CrisisRules::defaults()), std::move(on_death));
+    return simulation;
+}
+
+void require_pending_illness(const Simulation& simulation, CharacterId emperor, Illness illness) {
+    REQUIRE(simulation.pending_internal().size() == 1);
+    const auto* change = std::get_if<cmd::SetRealmState>(&simulation.pending_internal().front().payload);
+    REQUIRE(change != nullptr);
+    CHECK(change->kind == cmd::SetRealmState::kIllness);
+    CHECK(change->emperor == emperor);
+    CHECK(change->illness == illness);
+}
+
+}  // namespace
+
+TEST_CASE("crisis emperor: effective health drives both illness thresholds and recovery") {
+    Fixture f;
+    auto traits = std::make_shared<TraitCatalog>();
+    TraitDef sickly;
+    sickly.id = 5;
+    sickly.key = "sickly";
+    sickly.name_key = "trait.sickly.name";
+    sickly.desc_key = "trait.sickly.desc";
+    sickly.attribute_modifiers[static_cast<std::size_t>(CharacterAttribute::Health)] = Fixed32::from_int(-5);
+    traits->definitions.push_back(sickly);
+    REQUIRE(validate(*traits).has_value());
+    REQUIRE(f.world.set_character_traits(f.emperor, std::array<std::uint16_t, 1>{sickly.id}));
+    auto simulation = emperor_simulation(f.world,
+                                         [](const World&, TickContext&, CharacterId) {
+                                             FAIL("a living emperor cannot be handed off for succession");
+                                         },
+                                         {.traits = traits});
+
+    struct Step {
+        int health_x100;
+        Illness illness;
+    };
+    const Step steps[] = {
+        {5000, Illness::Healthy},
+        {4999, Illness::Unwell},
+        {5799, Illness::Unwell},
+        {3000, Illness::Unwell},
+        {2999, Illness::Grave},
+        {3799, Illness::Grave},
+        {3800, Illness::Unwell},
+        {5800, Illness::Healthy},
+    };
+    for (const Step step : steps) {
+        CAPTURE(step.health_x100);
+        const auto stored = Fixed32::from_ratio(step.health_x100, 100) + Fixed32::from_int(5);
+        const auto previous = simulation.world().crisis().realm;
+        const auto delta = stored - simulation.world().characters().health[f.emperor.index()];
+        REQUIRE(simulation.submit({{}, cmd::AdjustHealth{f.emperor, delta}}));
+        CHECK(simulation.tick().external_commands.applied == 1);
+        CHECK(simulation.world().crisis().realm.illness == previous.illness);
+        if (step.illness == previous.illness) {
+            CHECK(simulation.pending_internal().empty());
+            CHECK(simulation.world().crisis().realm.illness_since == previous.illness_since);
+        } else {
+            require_pending_illness(simulation, f.emperor, step.illness);
+            const auto& tick = simulation.tick();
+            CHECK(tick.internal_commands.applied == 1);
+            CHECK(simulation.world().crisis().realm.illness == step.illness);
+            CHECK(simulation.world().crisis().realm.illness_since ==
+                  (step.illness == Illness::Healthy ? kNoDate : tick.date));
+            CHECK(simulation.pending_internal().empty());
+        }
+    }
+}
+
+TEST_CASE("crisis emperor: the monthly contribution includes the illness queued by holders") {
+    Fixture f;
+    auto realm = f.world.crisis().realm;
+    realm.stability_x100 = 5000;  // Base stability with zero starting contributions.
+    realm.protect_until = kNoDate;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    f.world.set_character_health(f.emperor, Fixed32::from_int(60));
+    auto simulation = emperor_simulation(f.world);
+    install_monthly_system(simulation,
+                           std::make_shared<CrisisRules>(CrisisRules::defaults()),
+                           std::make_shared<economy::EconomyRules>(economy::EconomyRules::defaults()),
+                           std::make_shared<SuccessionRules>(SuccessionRules::defaults()));
+    simulation.run_days(11);
+    REQUIRE(simulation.submit({{}, cmd::AdjustHealth{f.emperor, Fixed32::from_int(-31)}}));
+    REQUIRE(simulation.tick().events.new_month);
+    REQUIRE(simulation.pending_internal().size() == 2);
+    const auto* monthly = std::get_if<cmd::SetRealmState>(&simulation.pending_internal().back().payload);
+    REQUIRE(monthly != nullptr);
+    constexpr auto authority_slot = static_cast<std::size_t>(Component::Authority);
+    CHECK(monthly->authority_x100 == 5600);
+    CHECK(monthly->target_x100[authority_slot] == 60);
+
+    SUBCASE("the queued Grave stage still matches the emperor's health") {
+        REQUIRE(simulation.tick().internal_commands.applied == 2);
+        CHECK(simulation.world().crisis().realm.illness == Illness::Grave);
+        CHECK(simulation.world().crisis().realm.authority_x100 == 5600);
+    }
+    SUBCASE("earlier treatment invalidates Grave before Monthly is applied and logged") {
+        const auto pending = simulation.pending_internal();
+        simulation.restore_state(
+            simulation.world(),
+            {Command{{}, cmd::AdjustHealth{f.emperor, Fixed32::from_int(40)}}, pending[0], pending[1]});
+
+        REQUIRE(simulation.tick().internal_commands.applied == 2);
+        const auto& updated = simulation.world().crisis().realm;
+        CHECK(updated.illness == Illness::Healthy);
+        CHECK(updated.authority_x100 == 6000);
+        CHECK(updated.target_x100[authority_slot] == 100);
+        const auto& entry = simulation.command_log().entries().back();
+        REQUIRE(entry.accepted());
+        const auto* applied = std::get_if<cmd::SetRealmState>(&entry.command.payload);
+        REQUIRE(applied != nullptr);
+        CHECK(applied->authority_x100 == 6000);
+        CHECK(applied->target_x100[authority_slot] == 100);
+    }
+}
+
+TEST_CASE("crisis emperor: protection prevents grave illness and restores health on the month boundary") {
+    Fixture f;
+    auto realm = f.world.crisis().realm;
+    realm.protect_until = Date::from_ymd(1703, 6, 3);
+    REQUIRE(f.world.set_crisis_realm(realm));
+    const auto low = Fixed32::from_int(20);
+    const auto floor = Fixed32::from_int(CrisisRules::defaults().balance.protect_health_floor);
+    f.world.set_character_health(f.emperor, low);
+    auto simulation = emperor_simulation(f.world);
+
+    simulation.run_days(11);
+    CHECK(simulation.world().today() == Date::from_ymd(1703, 5, 31));
+    CHECK(simulation.world().crisis().realm.illness == Illness::Unwell);
+    CHECK(simulation.world().characters().health[f.emperor.index()] == low);
+    CHECK(simulation.pending_internal().empty());
+
+    CHECK(simulation.tick().events.new_month);
+    REQUIRE(simulation.pending_internal().size() == 1);
+    const auto* adjustment = std::get_if<cmd::AdjustHealth>(&simulation.pending_internal().front().payload);
+    REQUIRE(adjustment != nullptr);
+    CHECK(adjustment->character == f.emperor);
+    CHECK(adjustment->delta == floor - low);
+    CHECK(simulation.world().characters().health[f.emperor.index()] == low);
+    CHECK(simulation.tick().internal_commands.applied == 1);
+    CHECK(simulation.world().characters().health[f.emperor.index()] == floor);
+    CHECK(simulation.world().crisis().realm.illness == Illness::Unwell);
+    CHECK(simulation.pending_internal().empty());
+
+    REQUIRE(simulation.submit({{}, cmd::AdjustHealth{f.emperor, low - floor}}));
+    CHECK(simulation.tick().date == realm.protect_until);
+    require_pending_illness(simulation, f.emperor, Illness::Grave);
+    CHECK(simulation.tick().internal_commands.applied == 1);
+    CHECK(simulation.world().crisis().realm.illness == Illness::Grave);
+    CHECK(simulation.world().characters().health[f.emperor.index()] == low);
+}
+
+TEST_CASE("crisis emperor: warnings precede scripted death across save and replay") {
+    Fixture f;
+    const DynastyId player(1);
+    REQUIRE(f.world.set_dynasty_head(player, person(f.world, player.value())));
+    pat::test::start_game(f.world, player);
+    f.world.set_character_health(f.emperor, Fixed32::from_int(49));
+    const Date death_due = today() + 3;
+    const Date death = death_due + 1;  // The due life event queues Die for the following tick.
+    using Deaths = std::vector<std::pair<Date, CharacterId>>;
+    const auto setup = [&](Deaths& deaths) {
+        auto simulation = emperor_simulation(
+            f.world, [&deaths](const World& world, TickContext& tick, CharacterId emperor) {
+                CHECK_FALSE(world.is_alive(emperor));
+                deaths.emplace_back(tick.date, emperor);
+            });
+        simulation.add_system(make_mortality_system(kDefaultDemography));
+        return simulation;
+    };
+    Deaths original_deaths, loaded_deaths, replay_deaths;
+    auto original = setup(original_deaths);
+    CHECK(RealmEmperorSource{}.current(original.world()) == f.emperor);
+    REQUIRE(original.submit({{}, cmd::PlanDeath{f.emperor, death_due}}));
+    CHECK(original.tick().external_commands.applied == 1);
+    require_pending_illness(original, f.emperor, Illness::Unwell);
+
+    auto save = deserialize_save(serialize_save(original.world(), original.pending_internal()));
+    REQUIRE(save.has_value());
+    CHECK(std::ranges::equal(save.value().pending_internal, original.pending_internal()));
+    auto loaded = setup(loaded_deaths);
+    loaded.restore_state(std::move(save.value().world), std::move(save.value().pending_internal));
+
+    for (auto* simulation : {&original, &loaded}) {
+        REQUIRE(simulation->submit({{}, cmd::AdjustHealth{f.emperor, Fixed32::from_int(-20)}}));
+        simulation->run_days(2);
+        CHECK(simulation->world().crisis().realm.illness == Illness::Grave);
+        CHECK(simulation->world().is_alive(f.emperor));
+        const auto warnings =
+            events::player_journal(simulation->world(), player, {.urgency = events::Urgency::Critical});
+        REQUIRE(warnings.size() == 2);
+        CHECK(warnings[0].key == events::event_key("journal.emperor_unwell"));
+        CHECK(warnings[1].key == events::event_key("journal.emperor_grave"));
+        CHECK(warnings[0].date < warnings[1].date);
+        CHECK(warnings[1].date < death);
+        CHECK(events::autopause_pending(simulation->world()));
+    }
+    CHECK(original_deaths.empty());
+    CHECK(loaded_deaths.empty());
+    CHECK(original.world().compute_hash() == loaded.world().compute_hash());
+    CHECK(original.tick().date == death);
+    CHECK(loaded.tick().date == death);
+    const Deaths expected_deaths{{death, f.emperor}};
+    CHECK(original_deaths == expected_deaths);
+    CHECK(loaded_deaths == expected_deaths);
+    CHECK_FALSE(RealmEmperorSource{}.current(original.world()).valid());
+    CHECK(original.world().compute_hash() == loaded.world().compute_hash());
+
+    const auto log = CommandLog::deserialize(original.command_log().serialize());
+    REQUIRE(log.has_value());
+    CHECK(log.value() == original.command_log());
+    auto replay = setup(replay_deaths);
+    while (replay.world().today() < death) {
+        for (const auto& command : log.value().external_commands_on(replay.world().today() + 1)) {
+            REQUIRE(replay.submit(command));
+        }
+        (void)replay.tick();
+    }
+    CHECK(replay.command_log() == original.command_log());
+    CHECK(replay.world().compute_hash() == original.world().compute_hash());
+    CHECK(replay_deaths == expected_deaths);
+
+    // The T08 handler can pick up an unprocessed death even when the killing command is absent.
+    auto just_dead = deserialize_save(serialize_save(original.world(), original.pending_internal()));
+    REQUIRE(just_dead.has_value());
+    loaded_deaths.clear();
+    loaded.restore_state(std::move(just_dead.value().world), std::move(just_dead.value().pending_internal));
+    CHECK(loaded.tick().date == death + 1);
+    const Deaths resumed_deaths{{death + 1, f.emperor}};
+    CHECK(loaded_deaths == resumed_deaths);
+}
+
+TEST_CASE("crisis emperor: a newly queued warning precedes death when mortality runs first") {
+    Fixture f;
+    const DynastyId player(1);
+    REQUIRE(f.world.set_dynasty_head(player, person(f.world, player.value())));
+    pat::test::start_game(f.world, player);
+    f.world.set_character_health(f.emperor, Fixed32::from_int(69));
+    Simulation simulation(f.world);
+    simulation.add_system(make_mortality_system(kDefaultDemography));
+    install_emperor_system(simulation,
+                           std::make_shared<CrisisRules>(CrisisRules::defaults()),
+                           [](const World&, TickContext&, CharacterId) {});
+
+    const Date death_due = today() + 3;
+    const Date death = death_due + 1;
+    REQUIRE(simulation.submit({{}, cmd::PlanDeath{f.emperor, death_due}}));
+    REQUIRE(simulation.tick().external_commands.applied == 1);
+    simulation.run_days(1);
+    REQUIRE(simulation.submit({{}, cmd::AdjustHealth{f.emperor, Fixed32::from_int(-40)}}));
+    REQUIRE(simulation.tick().date == death_due);
+    REQUIRE(simulation.world().is_alive(f.emperor));
+
+    const auto log_start = simulation.command_log().size();
+    REQUIRE(simulation.tick().date == death);
+    const auto entries = simulation.command_log().entries().subspan(log_start);
+    REQUIRE(entries.size() >= 2);
+    REQUIRE(entries[0].accepted());
+    const auto* illness = std::get_if<cmd::SetRealmState>(&entries[0].command.payload);
+    REQUIRE(illness != nullptr);
+    CHECK(illness->kind == cmd::SetRealmState::kIllness);
+    CHECK(illness->illness == Illness::Grave);
+    REQUIRE(entries[1].accepted());
+    const auto* died = std::get_if<cmd::Die>(&entries[1].command.payload);
+    REQUIRE(died != nullptr);
+    CHECK(died->character == f.emperor);
+    CHECK_FALSE(simulation.world().is_alive(f.emperor));
+    CHECK(simulation.world().characters().death_date[f.emperor.index()] == death);
+    const auto warnings =
+        events::player_journal(simulation.world(), player, {.urgency = events::Urgency::Critical});
+    REQUIRE(warnings.size() == 1);
+    CHECK(warnings[0].key == events::event_key("journal.emperor_grave"));
+    CHECK(warnings[0].date == death);
+}
+
+TEST_CASE("crisis emperor: a disabled realm emits no daily or monthly commands") {
+    Fixture f;
+    REQUIRE(f.world.set_crisis_realm({}));
+    f.world.set_character_health(f.emperor, Fixed32::from_int(20));
+    auto simulation = emperor_simulation(f.world);
+    Simulation control(f.world);
+    simulation.run_days(13);
+    control.run_days(13);
+    CHECK(simulation.pending_internal().empty());
+    CHECK(simulation.command_log().size() == 0);
+    CHECK(simulation.world().compute_hash() == control.world().compute_hash());
+    CHECK_FALSE(RealmEmperorSource{}.current(simulation.world()).valid());
+}
+
+TEST_CASE("crisis emperor source: the first heir is selected by the configured E8 rules") {
+    Fixture f;
+    const DynastyId house(0);
+    const RealmEmperorSource source;
+    CHECK_FALSE(source.heir(f.world).valid());
+
+    CharacterInit init;
+    init.dynasty = house;
+    init.sex = Sex::Female;
+    init.birth_date = Date::from_ymd(1689, 1, 1);
+    init.father = f.emperor;
+    const auto daughter = f.world.create_character(init);
+    REQUIRE(daughter.valid());
+
+    CHECK(source.heir(f.world) == daughter);
+    auto rules = SuccessionRules::defaults();
+    rules.female_succession = FemaleSuccession::Never;
+    CHECK_FALSE(source.heir(f.world, rules).valid());
+}
+
+TEST_CASE("crisis emperor source: only the sovereign's regent acts for the throne") {
+    Fixture f;
+    const DynastyId house(0);
+    CharacterInit init;
+    init.dynasty = house;
+    init.birth_date = Date::from_ymd(1695, 1, 1);
+    const auto ward = f.world.create_character(init);
+    REQUIRE(ward.valid());
+    REQUIRE(f.world.set_dynasty_head(house, ward));
+    const auto regent = person(f.world, house.value());
+    family::Regency regency;
+    regency.dynasty = house;
+    regency.ward = ward;
+    regency.regent = regent;
+    regency.kind = family::RegencyKind::Council;
+    regency.started = today();
+    REQUIRE(f.world.set_family_regency(regency));
+
+    const RealmEmperorSource source;
+    CHECK(source.actor(f.world) == f.emperor);
+    auto realm = realm_with(ward);
+    realm.reign_start = today();
+    REQUIRE(f.world.set_crisis_realm(realm));
+    CHECK(source.current(f.world) == ward);
+    CHECK(source.actor(f.world) == regent);
+
+    realm.emperor = {};
+    realm.interregnum_since = today();
+    realm.interregnum_until = today() + 90;
+    realm.interregnum_reason = InterregnumReason::NoHeir;
+    realm.phase = kCoupWindowPhase;
+    realm.max_phase = kCoupWindowPhase;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    CHECK_FALSE(source.current(f.world).valid());
+    CHECK_FALSE(source.actor(f.world).valid());
+    CHECK_FALSE(source.heir(f.world).valid());
 }

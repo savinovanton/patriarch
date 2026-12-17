@@ -297,6 +297,44 @@ TEST_CASE("traits: breakdown exposes additive, multiplier and clamp deltas witho
     CHECK(skill_breakdown(person.world, catalog, person.id, Skill::Martial).total == fx(19));
 }
 
+TEST_CASE("traits: health floor computes the smallest stored increase after modifiers") {
+    Person person(40);
+    auto catalog = plain_catalog(1);
+    auto& def = catalog.definitions.front();
+    constexpr auto health = static_cast<std::size_t>(CharacterAttribute::Health);
+    def.attribute_modifiers[health] = fx(-7);
+    def.health_multiplier_permille = 750;
+    REQUIRE(grant_trait(person.world, catalog, person.id, def.id) == TraitStatus::Ok);
+
+    const Fixed32 floor = fx(55);
+    const Fixed32 delta = health_floor_delta(person.world, person.id, &catalog, floor);
+    REQUIRE(delta > Fixed32::zero());
+    CHECK(person.world.characters().health[person.id.index()] == fx(40));
+    CHECK(health_floor_delta(person.world, person.id, nullptr, floor) == fx(15));
+
+    const Fixed32 target = fx(40) + delta;
+    const Fixed32 step = Fixed32::from_raw(1);
+    person.world.set_character_health(person.id, target - step);
+    CHECK(effective_health(person.world, person.id, &catalog) < floor);
+    person.world.set_character_health(person.id, target);
+    CHECK(effective_health(person.world, person.id, &catalog) >= floor);
+    CHECK(health_floor_delta(person.world, person.id, &catalog, floor) == Fixed32::zero());
+}
+
+TEST_CASE("traits: health floor caps stored health when modifiers prevent reaching the floor") {
+    Person person(40);
+    auto catalog = plain_catalog(1);
+    auto& def = catalog.definitions.front();
+    def.health_multiplier_permille = 0;
+    REQUIRE(grant_trait(person.world, catalog, person.id, def.id) == TraitStatus::Ok);
+
+    const Fixed32 delta = health_floor_delta(person.world, person.id, &catalog, fx(55));
+    CHECK(delta == fx(60));
+    person.world.set_character_health(person.id, fx(40) + delta);
+    CHECK(effective_health(person.world, person.id, &catalog) == Fixed32::zero());
+    CHECK(health_floor_delta(person.world, person.id, &catalog, fx(55)) == Fixed32::zero());
+}
+
 TEST_CASE("traits: cumulative multipliers are bounded and a zero factor cancels the value") {
     Person person(1);
     auto catalog = plain_catalog(3);

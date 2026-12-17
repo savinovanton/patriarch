@@ -6,6 +6,7 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court_text.hpp"
+#include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/diplomacy/relations.hpp"
 #include "pat/sim/diplomacy/rules.hpp"
@@ -170,6 +171,8 @@ struct Validator {
         return ai::validate_command(world, actor, c, content);
     }
     Result<void, CommandError> operator()(const cmd::SetRealmState& c) const {
+        if (c.kind == cmd::SetRealmState::kIllness)
+            return crisis::validate_illness(world, actor, c, content);
         return crisis::validate_realm_command(world, actor, c, content.crisis);
     }
     Result<void, CommandError> operator()(const cmd::SetRealmInput& c) const {
@@ -1258,7 +1261,12 @@ struct Applier {
         }
     }
     void operator()(const ai::FrameworkCommand auto& c) const { ai::apply_command(world, c, content); }
-    void operator()(const cmd::SetRealmState& c) const { crisis::apply_realm_command(world, c); }
+    void operator()(const cmd::SetRealmState& c) const {
+        if (c.kind == cmd::SetRealmState::kIllness)
+            crisis::apply_illness(world, c);
+        else
+            crisis::apply_realm_command(world, c);
+    }
     void operator()(const cmd::SetRealmInput& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const OfficeCommand auto& c) const {
         record(apply_office_command(world, actor, c, content), &CourtJournal::offices);
@@ -2280,6 +2288,7 @@ ApplyStats process_commands(World& world,
                             ApplyStats* internal_followups,
                             CourtJournal* court_journal) {
     ApplyStats stats;
+    crisis::AuthorityBatch authority{world.crisis().realm.authority_x100};
     const auto internal = [&](const Command& next) {
         const auto result = process_commands(
             world, {&next, 1}, CommandSource::Internal, log, content, nullptr, nullptr, court_journal);
@@ -2426,7 +2435,15 @@ ApplyStats process_commands(World& world,
                 change->crossed =
                     court::favor_crossing(world, *content.court, change->dynasty, change->delta_x100);
             }
-            apply_command(world, command, content, court_journal, log.size());
+            const auto* to_apply = &command;
+            if (const auto* input = std::get_if<cmd::SetRealmInput>(&command.payload)) {
+                authority.record(*input);
+            } else if (auto* state = std::get_if<cmd::SetRealmState>(&entry.command.payload);
+                       state && state->kind != cmd::SetRealmState::kIllness) {
+                crisis::settle_monthly(world, *content.crisis, authority, *state);
+                to_apply = &entry.command;
+            }
+            apply_command(world, *to_apply, content, court_journal, log.size());
             ++stats.applied;
         } else {
             entry.outcome = verdict.error().reason;

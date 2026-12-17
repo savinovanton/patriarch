@@ -82,7 +82,7 @@ private:
 
         ConceptionInput input;
         input.wife_age = age_years(people.birth_date[index], context.date);
-        input.wife_health = effective_health(world, wife);
+        input.wife_health = effective_health(world, wife, traits_.get());
         input.trait_permille = couple_trait_multiplier(people, wife, husband);
         input.together = true;  // there is no residence yet: spouses live together
         input.children_born = static_cast<std::int32_t>(kin::child_count(world, wife));
@@ -122,11 +122,6 @@ private:
             std::min<std::int64_t>(product, DemographyRules::kMaxMultiplierPermille));
     }
 
-    [[nodiscard]] Fixed32 effective_health(const World& world, CharacterId id) const {
-        return traits_ ? attribute_breakdown(world, *traits_, id, CharacterAttribute::Health).total
-                       : world.characters().health[id.index()];
-    }
-
     // ---- labour -----------------------------------------------------------------------------------
 
     void emit_birth(World& world, TickContext& context, const DueLabour& labour) const {
@@ -150,7 +145,8 @@ private:
                    static_cast<std::uint64_t>(rules_.stillbirth_permille)) {
             outcome = BirthOutcome::Stillborn;
         }
-        const auto risk = childbirth_risk_permille(rules_, effective_health(world, mother), false).total;
+        const auto risk =
+            childbirth_risk_permille(rules_, effective_health(world, mother, traits_.get()), false).total;
         const bool mother_dies =
             outcome != BirthOutcome::Miscarriage &&
             static_cast<std::uint64_t>(risk_roll) * kPermilleOne < static_cast<std::uint64_t>(risk.raw());
