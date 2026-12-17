@@ -1,0 +1,10 @@
+add_executable(save_spike main.cpp codec.cpp codec.hpp)
+target_link_libraries(save_spike PRIVATE patriarch_stress patriarch::game)
+target_include_directories(save_spike PRIVATE
+    "${PROJECT_SOURCE_DIR}/src/sim" "${PROJECT_SOURCE_DIR}/tools/common")
+if(WIN32)
+    target_link_libraries(save_spike PRIVATE psapi)
+endif()
+patriarch_set_target_options(save_spike)
+patriarch_copy_asan_runtime(save_spike)
+set_target_properties(save_spike PROPERTIES FOLDER "tools")
