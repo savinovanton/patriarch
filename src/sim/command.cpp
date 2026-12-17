@@ -8,6 +8,7 @@
 #include "pat/sim/court_text.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/stability.hpp"
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/diplomacy/relations.hpp"
 #include "pat/sim/diplomacy/rules.hpp"
 #include "pat/sim/economy/construction.hpp"
@@ -71,11 +72,6 @@ const MarriageRules& rules_or_default(const MarriageRules* rules) {
 const diplomacy::DiplomacyRules& diplomacy_or_default(const CommandContent& content) {
     static const auto defaults = diplomacy::DiplomacyRules::defaults();
     return content.diplomacy != nullptr ? *content.diplomacy : defaults;
-}
-
-const SuccessionRules& succession_or_default(const SuccessionRules* rules) {
-    static const auto defaults = SuccessionRules::defaults();
-    return rules != nullptr ? *rules : defaults;
 }
 
 Result<void, CommandError> marriage_verdict(const MarriageDenials& denials) {
@@ -169,6 +165,18 @@ struct Validator {
 
     Result<void, CommandError> operator()(const ai::FrameworkCommand auto& c) const {
         return ai::validate_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::PressClaim& c) const {
+        return crisis::validate_claim(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::WithdrawClaim& c) const {
+        return crisis::validate_claim(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::SupportClaim& c) const {
+        return crisis::validate_claim(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::TransferThrone& c) const {
+        return crisis::validate_transfer(world, actor, c, content);
     }
     Result<void, CommandError> operator()(const cmd::SetRealmState& c) const {
         if (c.kind == cmd::SetRealmState::kIllness)
@@ -1264,6 +1272,10 @@ struct Applier {
         }
     }
     void operator()(const ai::FrameworkCommand auto& c) const { ai::apply_command(world, c, content); }
+    void operator()(const cmd::PressClaim& c) const { crisis::apply_claim(world, actor, c, content); }
+    void operator()(const cmd::WithdrawClaim& c) const { crisis::apply_claim(world, actor, c, content); }
+    void operator()(const cmd::SupportClaim& c) const { crisis::apply_claim(world, actor, c, content); }
+    void operator()(const cmd::TransferThrone& c) const { crisis::apply_transfer(world, c, content); }
     void operator()(const cmd::SetRealmState& c) const {
         if (c.kind == cmd::SetRealmState::kIllness)
             crisis::apply_illness(world, c);
@@ -1910,6 +1922,22 @@ struct CommandTag<cmd::GiftToEmperor> {
     static constexpr CommandType value = CommandType::GiftToEmperor;
 };
 template <>
+struct CommandTag<cmd::PressClaim> {
+    static constexpr CommandType value = CommandType::PressClaim;
+};
+template <>
+struct CommandTag<cmd::WithdrawClaim> {
+    static constexpr CommandType value = CommandType::WithdrawClaim;
+};
+template <>
+struct CommandTag<cmd::SupportClaim> {
+    static constexpr CommandType value = CommandType::SupportClaim;
+};
+template <>
+struct CommandTag<cmd::TransferThrone> {
+    static constexpr CommandType value = CommandType::TransferThrone;
+};
+template <>
 struct CommandTag<cmd::SetRealmState> {
     static constexpr CommandType value = CommandType::SetRealmState;
 };
@@ -2139,6 +2167,14 @@ std::string_view to_string(CommandType type) noexcept {
             return "AdjustFavor";
         case CommandType::AssignParty:
             return "AssignParty";
+        case CommandType::PressClaim:
+            return "PressClaim";
+        case CommandType::WithdrawClaim:
+            return "WithdrawClaim";
+        case CommandType::SupportClaim:
+            return "SupportClaim";
+        case CommandType::TransferThrone:
+            return "TransferThrone";
         case CommandType::SetRealmState:
             return "SetRealmState";
         case CommandType::SetRealmInput:
@@ -2309,6 +2345,7 @@ ApplyStats process_commands(World& world,
             target.rejected += result.rejected;
         }
     };
+    std::vector<Command> throne_effects;
     for (const Command& command : commands) {
         const auto* dismissal = std::get_if<cmd::DismissRegent>(&command.payload);
         const auto* resignation = std::get_if<cmd::ResignOffice>(&command.payload);
@@ -2331,7 +2368,16 @@ ApplyStats process_commands(World& world,
             (dismissal != nullptr &&
              (!command.actor.valid() || dismissal->reason != cmd::RegencyEndReason::Dismissed));
         const auto* adjustment = std::get_if<cmd::AdjustRelation>(&command.payload);
+        LoggedCommand entry;
+        entry.date = world.today();
+        entry.source = source;
+        entry.command = command;
         auto verdict = [&] {
+            if (source == CommandSource::Internal && !command.actor.valid()) {
+                if (auto* transfer = std::get_if<cmd::TransferThrone>(&entry.command.payload)) {
+                    return crisis::validate_transfer(world, command.actor, *transfer, content, transfer);
+                }
+            }
             if (source == CommandSource::External) {
                 if (internal_step) {
                     return reject(Rejection::NotAuthorized, "succession step is internal only");
@@ -2358,7 +2404,10 @@ ApplyStats process_commands(World& world,
             verdict = reject(Rejection::NotAuthorized, "external event commands require the developer actor");
         }
         if (verdict && source == CommandSource::External &&
-            (std::holds_alternative<cmd::SetRealmState>(command.payload) ||
+            (std::holds_alternative<cmd::TransferThrone>(command.payload) ||
+             (!command.actor.valid() && (std::holds_alternative<cmd::PressClaim>(command.payload) ||
+                                         std::holds_alternative<cmd::WithdrawClaim>(command.payload))) ||
+             std::holds_alternative<cmd::SetRealmState>(command.payload) ||
              std::holds_alternative<cmd::SetRealmInput>(command.payload))) {
             verdict = reject(Rejection::NotAuthorized, "realm commands are system only");
         }
@@ -2377,10 +2426,6 @@ ApplyStats process_commands(World& world,
             (army::requires_internal(command) || crown_conscription)) {
             verdict = army::verdict({{army::ArmyDenial::NotSystem}});
         }
-        LoggedCommand entry;
-        entry.date = world.today();
-        entry.source = source;
-        entry.command = command;
         DynastyId next_regency;
         CharacterId excluded;
         CharacterId partition_predecessor;
@@ -2455,7 +2500,20 @@ ApplyStats process_commands(World& world,
                 crisis::settle_monthly(world, *content.crisis, authority, *state);
                 to_apply = &entry.command;
             }
+            const auto* transfer = std::get_if<cmd::TransferThrone>(&entry.command.payload);
+            if (transfer) {
+                throne_effects = crisis::throne_followups(world, *transfer, content);
+                to_apply = &entry.command;
+            }
             apply_command(world, *to_apply, content, court_journal, log.size());
+            if (transfer) {
+                authority = crisis::AuthorityBatch{world.crisis().realm.authority_x100, 0, true};
+                if (transfer->to.valid()) {
+                    const auto house = world.crisis().realm.throne_house;
+                    if (world.dynasties().head[house.index()] == transfer->to)
+                        next_regency = house;
+                }
+            }
             ++stats.applied;
         } else {
             entry.outcome = verdict.error().reason;
@@ -2465,6 +2523,9 @@ ApplyStats process_commands(World& world,
             ++stats.rejected;
         }
         log.append(entry);
+        for (const auto& effect : throne_effects)
+            internal(effect);
+        throne_effects.clear();
         if (partition_predecessor.valid() && world.economy_present()) {
             std::vector<ProvinceId> direct_estate;
             auto estate = world.provinces_of(next_regency);

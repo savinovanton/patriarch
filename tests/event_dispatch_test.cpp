@@ -5,6 +5,7 @@
 
 #include "pat/core/bytes.hpp"
 #include "pat/core/fixed.hpp"
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/events/character_triggers.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/event_set.hpp"
@@ -541,6 +542,137 @@ TEST_CASE("event dispatch: emperor health publishes accepted illness changes on 
     CHECK(emperor_launch->param == stage);
     CHECK(house_launch->scope == dynasty(1));
     CHECK(house_launch->param == stage);
+}
+
+TEST_CASE("event dispatch: claims and throne transfers publish roots and scopes in command order") {
+    const Date today = Date::from_ymd(1703, 1, 31);
+    auto s = make_setup(today);
+    const CharacterId predecessor = s.people[0];
+    const CharacterId claimant = s.people[30];
+    const DynastyId old_house{0};
+    const DynastyId claimant_house{1};
+    const DynastyId supporter{2};
+    crisis::Realm row;
+    row.enabled = 1;
+    row.emperor = predecessor;
+    row.throne_house = old_house;
+    row.line_house = old_house;
+    row.reign_start = today;
+    REQUIRE(s.world.set_crisis_realm(row));
+
+    const Catalog catalog = test_catalog();
+    const auto* phase = catalog.find_on_action_code(action::kCrisisPhaseChanged);
+    const auto* throne = catalog.find_on_action_code(action::kThroneChanged);
+    const auto* claim = catalog.find_on_action_code(action::kClaimChanged);
+    REQUIRE(phase != nullptr);
+    REQUIRE(throne != nullptr);
+    REQUIRE(claim != nullptr);
+    CHECK_FALSE(phase->dormant);
+    CHECK_FALSE(throne->dormant);
+    CHECK_FALSE(claim->dormant);
+    REQUIRE(throne->provides.size() == 2);
+    CHECK(throne->provides[0].name == "predecessor");
+    CHECK(throne->provides[1].name == "candidate");
+    REQUIRE(claim->provides.size() == 1);
+    CHECK(claim->provides[0].name == "emperor");
+
+    Dispatcher dispatcher(make_set({}), catalog);
+    dispatcher.rebaseline(s.world);
+    row.emperor = {};
+    row.phase = crisis::kCoupWindowPhase;
+    row.max_phase = row.phase;
+    row.interregnum_since = today;
+    row.interregnum_until = today + 90;
+    row.interregnum_reason = crisis::InterregnumReason::NoHeir;
+    REQUIRE(s.world.set_crisis_realm(row));
+    const std::array<LoggedCommand, 7> opening{{
+        {today,
+         CommandSource::External,
+         Rejection::NotAuthorized,
+         {supporter, cmd::SupportClaim{claimant, 1}}},
+        {today,
+         CommandSource::External,
+         Rejection::None,
+         {claimant_house, cmd::PressClaim{claimant, crisis::ClaimBasis::Blood, 0}}},
+        {today,
+         CommandSource::Internal,
+         Rejection::InvalidState,
+         {{}, cmd::TransferThrone{claimant, 1, 0, {}}}},
+        {today,
+         CommandSource::Internal,
+         Rejection::None,
+         {{}, cmd::TransferThrone{{}, 5, 90, row.interregnum_reason}}},
+        {today, CommandSource::External, Rejection::None, {supporter, cmd::SupportClaim{claimant, 1}}},
+        {today, CommandSource::External, Rejection::None, {supporter, cmd::SupportClaim{claimant, 0}}},
+        {today, CommandSource::External, Rejection::None, {claimant_house, cmd::WithdrawClaim{claimant, 1}}},
+    }};
+    dispatcher.run(s.world, opening);
+
+    const auto& occurrences = dispatcher.occurrences();
+    const auto pressed = std::ranges::find(occurrences, action::kClaimChanged, &Occurrence::action);
+    REQUIRE(pressed != occurrences.end());
+    REQUIRE(occurrences.end() - pressed >= 6);
+    CHECK(std::ranges::count(occurrences, action::kClaimChanged, &Occurrence::action) == 4);
+    CHECK(std::ranges::count(occurrences, action::kThroneChanged, &Occurrence::action) == 1);
+    CHECK(std::ranges::count(occurrences, action::kCrisisPhaseChanged, &Occurrence::action) == 1);
+    CHECK(pressed[0].param == 1);
+    CHECK(pressed[0].provided[0] == character(predecessor));
+    CHECK(pressed[1].action == action::kThroneChanged);
+    CHECK(pressed[1].param == 1 + 256 * 5);
+    CHECK(pressed[1].roots[0] == Scope{});
+    CHECK(pressed[1].roots[1] == dynasty(0));
+    CHECK(pressed[1].provided[0] == character(predecessor));
+    CHECK(pressed[1].provided[1] == Scope{});
+    CHECK(pressed[2].action == action::kCrisisPhaseChanged);
+    CHECK(pressed[2].param == 3);
+    CHECK(pressed[2].roots[0] == realm());
+    for (const int index : {0, 3, 4, 5}) {
+        CHECK(pressed[index].action == action::kClaimChanged);
+        CHECK(pressed[index].roots[0] == character(claimant));
+        CHECK(pressed[index].roots[1] == dynasty(1));
+    }
+    CHECK(pressed[3].param == 3);  // Support.
+    CHECK(pressed[4].param == 4);  // Remove support.
+    CHECK(pressed[5].param == 2);  // Withdraw the claim.
+    for (const int index : {3, 4, 5}) {
+        CHECK(pressed[index].provided[0] == Scope{});
+    }
+
+    REQUIRE(s.world.record_chronicle_note(old_house, predecessor, {}, crisis::throne_note(crisis::kVacancy)));
+    dispatcher.rebaseline(s.world);  // Reload in the middle of the vacancy.
+    row.emperor = claimant;
+    row.throne_house = claimant_house;
+    row.phase = 2;
+    row.interregnum_since = kNoDate;
+    row.interregnum_until = kNoDate;
+    row.interregnum_reason = crisis::InterregnumReason::None;
+    REQUIRE(s.world.set_crisis_realm(row));
+    const LoggedCommand installed{
+        today, CommandSource::Internal, Rejection::None, {{}, cmd::TransferThrone{claimant, 2, 0, {}}}};
+    dispatcher.run(s.world, {&installed, 1});
+    const auto seated =
+        std::ranges::find(dispatcher.occurrences(), action::kThroneChanged, &Occurrence::action);
+    REQUIRE(seated != dispatcher.occurrences().end());
+    CHECK(seated->param == 2 + 256 * 2);
+    CHECK(seated->roots[0] == character(claimant));
+    CHECK(seated->roots[1] == dynasty(1));
+    CHECK(seated->provided[0] == character(predecessor));
+    CHECK(seated->provided[1] == Scope{});
+    const auto phase_changed =
+        std::ranges::find(dispatcher.occurrences(), action::kCrisisPhaseChanged, &Occurrence::action);
+    REQUIRE(phase_changed != dispatcher.occurrences().end());
+    CHECK(phase_changed->roots[0] == realm());
+    CHECK(phase_changed->param == 2 + 256 * 3);
+
+    row.emperor = predecessor;
+    row.throne_house = old_house;
+    REQUIRE(s.world.set_crisis_realm(row));
+    const LoggedCommand lawful{
+        today, CommandSource::Internal, Rejection::None, {{}, cmd::TransferThrone{predecessor, 1, 0, {}}}};
+    dispatcher.run(s.world, {&lawful, 1});
+    CHECK(std::ranges::count(dispatcher.occurrences(), action::kThroneChanged, &Occurrence::action) == 1);
+    CHECK(std::ranges::count(dispatcher.occurrences(), action::kCrisisPhaseChanged, &Occurrence::action) ==
+          0);
 }
 
 TEST_CASE("event dispatch: succession steps publish the recorded predecessor and claimant") {

@@ -128,8 +128,12 @@ enum class CommandType : std::uint16_t {
     AdjustFavor = 137,                 // E10-T14
     AssignParty = 140,                 // E10-T15
     SetRealmState = 144,               // E12-T05 Monthly, T07 Illness (Init reserved)
-    SetRealmInput = 160,               // E12-T05
-    SetServantMarket = 142,            // E10-T12
+    PressClaim = 149,                  // E12-T08
+    WithdrawClaim = 150,
+    SupportClaim = 151,
+    TransferThrone = 158,
+    SetRealmInput = 160,     // E12-T05
+    SetServantMarket = 142,  // E10-T12
     RaiseArmy = 176,
     DisbandArmy = 177,
     MergeArmies = 178,
@@ -227,6 +231,33 @@ struct SetAiOptions {
     ai::Difficulty difficulty = ai::Difficulty::Realistic;
     std::uint8_t flags = 0;
     bool operator==(const SetAiOptions&) const = default;
+};
+
+struct PressClaim {
+    CharacterId claimant;
+    crisis::ClaimBasis basis = crisis::ClaimBasis::Blood;
+    std::uint8_t flags = 0;
+    [[nodiscard]] bool operator==(const PressClaim&) const = default;
+};
+
+struct WithdrawClaim {
+    CharacterId claimant;
+    std::uint8_t reason = 1;
+    [[nodiscard]] bool operator==(const WithdrawClaim&) const = default;
+};
+
+struct SupportClaim {
+    CharacterId claimant;
+    std::uint8_t support = 1;
+    [[nodiscard]] bool operator==(const SupportClaim&) const = default;
+};
+
+struct TransferThrone {
+    CharacterId to;
+    std::uint8_t reason = 1;
+    std::uint16_t interregnum_days = 0;
+    crisis::InterregnumReason interregnum_reason = crisis::InterregnumReason::None;
+    [[nodiscard]] bool operator==(const TransferThrone&) const = default;
 };
 
 /// Tag 144: Monthly (2) is unchanged. Illness (3) carries only its subject and stage. Init (1) is reserved.
@@ -1049,6 +1080,10 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::AdjustFavor,
                                     cmd::AssignParty,
                                     cmd::SetServantMarket,
+                                    cmd::PressClaim,
+                                    cmd::WithdrawClaim,
+                                    cmd::SupportClaim,
+                                    cmd::TransferThrone,
                                     cmd::SetRealmState,
                                     cmd::SetRealmInput,
                                     cmd::FireEvent,

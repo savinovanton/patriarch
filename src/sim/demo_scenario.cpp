@@ -45,14 +45,29 @@ public:
     [[nodiscard]] Cadence cadence() const override { return Cadence::Daily; }
     void run(World& world, TickContext& context) override {
         auto health = world.character_health_mut();
-        world.characters().ids.for_each_alive([&](CharacterId id) {
-            Fixed32& h = health[id.index()];
-            h = h - kDailyDecay;
-            if (h.raw() <= 0) {
-                context.emit(Command{DynastyId(), cmd::KillCharacter{id}});
+        const auto living = world.living();
+        // This system never stops at the quota. Charge the same work in one operation
+        // and keep command construction out of the health update loop.
+        context.budget.spend(living.size());
+        auto lowest = kDailyDecay.raw();  // A positive starting value also covers an empty world.
+        const auto decay = [&](Fixed32& value) {
+            value = value - kDailyDecay;
+            lowest = std::min(lowest, value.raw());
+        };
+        if (living.size() == health.size()) {
+            for (auto& value : health)
+                decay(value);
+        } else {
+            for (const auto id : living)
+                decay(health[id.index()]);
+        }
+        if (lowest <= 0) {
+            // Commands apply tomorrow. The living index stays sorted and stable throughout this pass.
+            for (const auto id : living) {
+                if (health[id.index()].raw() <= 0)
+                    context.emit(Command{DynastyId(), cmd::KillCharacter{id}});
             }
-            context.budget.spend(1);
-        });
+        }
     }
 };
 

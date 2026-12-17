@@ -1682,3 +1682,40 @@ TEST_CASE("crisis emperor source: only the sovereign's regent acts for the thron
     CHECK_FALSE(source.actor(f.world).valid());
     CHECK_FALSE(source.heir(f.world).valid());
 }
+
+TEST_CASE("crisis emperor source: a minor outside the house headship needs an adult acting head") {
+    Fixture f;
+    const DynastyId house(0);
+    CharacterInit init;
+    init.dynasty = house;
+    init.birth_date = Date::from_ymd(1695, 1, 1);
+    const auto sovereign = f.world.create_character(init);
+    const auto ward = f.world.create_character(init);
+    REQUIRE(sovereign.valid());
+    REQUIRE(ward.valid());
+
+    const RealmEmperorSource source;
+    REQUIRE(f.world.set_dynasty_head(house, f.emperor));
+    auto realm = realm_with(sovereign);
+    realm.reign_start = today();
+    REQUIRE(f.world.set_crisis_realm(realm));
+    CHECK(source.current(f.world) == sovereign);
+    CHECK(source.actor(f.world) == f.emperor);
+
+    REQUIRE(f.world.set_dynasty_head(house, ward));
+    CHECK_FALSE(source.actor(f.world).valid());
+
+    family::Regency regency;
+    regency.dynasty = house;
+    regency.ward = ward;
+    regency.regent = f.emperor;
+    regency.kind = family::RegencyKind::Council;
+    regency.started = today();
+    REQUIRE(f.world.set_family_regency(regency));
+    CHECK(source.actor(f.world) == f.emperor);
+
+    regency.regent = {};
+    regency.kind = family::RegencyKind::Imperial;
+    REQUIRE(f.world.set_family_regency(regency));
+    CHECK_FALSE(source.actor(f.world).valid());
+}

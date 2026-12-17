@@ -478,6 +478,25 @@ struct Writer {
         out.u8(c.mode);
         out.i32(c.value);
     }
+    void operator()(const cmd::PressClaim& c) const {
+        out.u32(c.claimant.value());
+        out.u8(static_cast<std::uint8_t>(c.basis));
+        out.u8(c.flags);
+    }
+    void operator()(const cmd::WithdrawClaim& c) const {
+        out.u32(c.claimant.value());
+        out.u8(c.reason);
+    }
+    void operator()(const cmd::SupportClaim& c) const {
+        out.u32(c.claimant.value());
+        out.u8(c.support);
+    }
+    void operator()(const cmd::TransferThrone& c) const {
+        out.u32(c.to.value());
+        out.u8(c.reason);
+        out.u16(c.interregnum_days);
+        out.u8(static_cast<std::uint8_t>(c.interregnum_reason));
+    }
     void operator()(const cmd::AdjustRelation& c) const {
         out.u32(c.a.value());
         out.u32(c.b.value());
@@ -1229,6 +1248,21 @@ bool read_command(core::ByteReader& in, Command& out) {
         }
         case CommandType::SetRealmInput:
             out.payload = cmd::SetRealmInput{in.u8(), in.u8(), in.i32()};
+            break;
+        // Domain validation happens when applying commands. Rejected entries retain their payload.
+        case CommandType::PressClaim:
+            out.payload =
+                cmd::PressClaim{CharacterId(in.u32()), static_cast<crisis::ClaimBasis>(in.u8()), in.u8()};
+            break;
+        case CommandType::WithdrawClaim:
+            out.payload = cmd::WithdrawClaim{CharacterId(in.u32()), in.u8()};
+            break;
+        case CommandType::SupportClaim:
+            out.payload = cmd::SupportClaim{CharacterId(in.u32()), in.u8()};
+            break;
+        case CommandType::TransferThrone:
+            out.payload = cmd::TransferThrone{
+                CharacterId(in.u32()), in.u8(), in.u16(), static_cast<crisis::InterregnumReason>(in.u8())};
             break;
         case CommandType::AdjustRelation:
             out.payload = cmd::AdjustRelation{DynastyId(in.u32()),

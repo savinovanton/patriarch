@@ -96,4 +96,9 @@ struct SuccessionRules {
     [[nodiscard]] bool operator==(const SuccessionRules&) const = default;
 };
 
+[[nodiscard]] inline const SuccessionRules& succession_or_default(const SuccessionRules* rules) {
+    static const auto defaults = SuccessionRules::defaults();
+    return rules != nullptr ? *rules : defaults;
+}
+
 }  // namespace pat::sim
