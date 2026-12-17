@@ -42,7 +42,7 @@ class CommandLog {
 public:
     static constexpr std::uint16_t kFormatVersion = 1;
 
-    void append(const LoggedCommand& entry) { entries_.push_back(entry); }
+    void append(const LoggedCommand& entry);
     void clear() { entries_.clear(); }
 
     [[nodiscard]] std::span<const LoggedCommand> entries() const noexcept { return entries_; }
