@@ -164,7 +164,8 @@ const TickReport& Simulation::tick() {
                                  .relations = config_.relations_rules.get(),
                                  .army = config_.army_rules.get(),
                                  .crisis = config_.crisis_rules.get(),
-                                 .ai = config_.ai_rules.get()};
+                                 .ai = config_.ai_rules.get(),
+                                 .influence = config_.influence_rules.get()};
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();
@@ -172,6 +173,8 @@ const TickReport& Simulation::tick() {
     report_.internal_commands = {};
     const auto apply_internal = [&](std::span<const Command> commands,
                                     std::vector<DepartedHead>* deaths = nullptr) {
+        if (commands.empty())
+            return;
         const auto result = process_commands(
             world_, commands, CommandSource::Internal, log_, content, deaths, nullptr, &court_journal);
         report_.internal_commands.applied += result.applied;
@@ -193,9 +196,11 @@ const TickReport& Simulation::tick() {
         PAT_SCOPED_TIMER(telemetry_.get(), telemetry_metrics_.internal, "sim.commands.internal");
         // A ward comes of age on this date, before the queued commands can use a regent's authority.
         end_due_regencies();
-        batch_ = std::move(pending_internal_);
-        pending_internal_.clear();
-        apply_internal(batch_, vacancies);
+        if (!pending_internal_.empty()) {
+            batch_ = std::move(pending_internal_);
+            pending_internal_.clear();
+            apply_internal(batch_, vacancies);
+        }
     }
 
     // 3. commands submitted from outside (bounded by what is queued right now, so a fast producer
@@ -204,19 +209,24 @@ const TickReport& Simulation::tick() {
         PAT_SCOPED_TIMER(telemetry_.get(), telemetry_metrics_.external, "sim.commands.external");
         batch_.clear();
         std::size_t remaining = external_->size_approx();
-        Command command;
-        while (remaining > 0 && external_->try_pop(command)) {
-            batch_.push_back(command);
-            --remaining;
+        // Keep the timing scope and reset the report even on days without input.
+        if (remaining == 0) {
+            report_.external_commands = {};
+        } else {
+            Command command;
+            while (remaining > 0 && external_->try_pop(command)) {
+                batch_.push_back(command);
+                --remaining;
+            }
+            report_.external_commands = process_commands(world_,
+                                                         batch_,
+                                                         CommandSource::External,
+                                                         log_,
+                                                         content,
+                                                         vacancies,
+                                                         &report_.internal_commands,
+                                                         &court_journal);
         }
-        report_.external_commands = process_commands(world_,
-                                                     batch_,
-                                                     CommandSource::External,
-                                                     log_,
-                                                     content,
-                                                     vacancies,
-                                                     &report_.internal_commands,
-                                                     &court_journal);
     }
 
     // Resolve against the final membership, after deaths and explicit appointments in both batches.
