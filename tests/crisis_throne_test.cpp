@@ -282,7 +282,7 @@ TEST_CASE("throne runtime: a close challenge opens an interregnum and support ca
     CHECK(sim.tick().external_commands.applied == 1);
     const auto before = sim.world().court_favor_x100(kOther);
     finish_vacancy(sim, deadline, challenger);
-    CHECK(sim.world().court_favor_x100(kOther) > before);
+    CHECK(sim.world().court_favor_x100(kOther) == before + 1'000);
     CHECK(sim.world().get_opinion(opponent, challenger) == pat::core::Fixed32::from_int(-10));
     f.require_valid(sim.world());
 }

@@ -14,7 +14,7 @@ namespace {
 
 constexpr std::uint8_t kLaw = 1;
 constexpr std::uint8_t kInterregnum = 2;
-constexpr std::int32_t kWinnerFavorX100 = 500;
+constexpr std::int32_t kWinnerFavorX100 = 1'000;  // E12-T08, owner decision #1029.
 
 bool adult(const World& world, CharacterId id, const CommandContent& content) {
     return age_years(world.characters().birth_date[id.index()], world.today()) >=
