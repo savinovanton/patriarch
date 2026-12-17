@@ -1,0 +1,90 @@
+format_version = 1
+
+capture_preset "power_court" {
+    title = "Подмосковье осенью"
+    focus_x = 0.173152
+    focus_y = 0.550814
+    distance = 0.014
+    yaw = 23
+    tilt = -12
+    date = 1703.09.27
+    lighting = golden
+    mode = owners
+    capture_dof = 0
+}
+
+capture_preset "power_estate" {
+    title = "Подмосковье у реки"
+    focus_x = 0.17338
+    focus_y = 0.55062
+    distance = 0.012
+    yaw = 29
+    tilt = -12
+    date = 1703.09.27
+    lighting = golden
+    mode = owners
+    capture_dof = 0
+}
+
+capture_preset "power_verdict" {
+    title = "Усадьба за излучиной"
+    focus_x = 0.17364
+    focus_y = 0.55044
+    distance = 0.0105
+    yaw = 35
+    tilt = -12
+    date = 1703.09.27
+    lighting = golden
+    mode = owners
+    capture_dof = 0
+}
+
+capture_ui_scene "power_alliance" {
+    title = "Нарышкины. Предложение Репниных"
+    preset = power_court
+    preset_to = power_estate
+    seconds = 6.5
+    cues = [
+        "0.10 show diplomacy anim=rise dur=0.55",
+        "1.25 pointer 640,750 dur=0",
+        "1.65 pointer diplomacy:#inbox dur=0.7",
+        "2.65 click",
+        "3.4 pointer diplomacy:#refuse dur=0.65",
+        "4.55 pointer diplomacy:#agree dur=0.58",
+        "5.7 pointer off",
+        "6 hide diplomacy anim=fade dur=0.45"
+    ]
+}
+
+capture_ui_scene "power_tree" {
+    title = "Князья Долгоруковы. Древо рода"
+    preset = power_court
+    preset_to = power_estate
+    seconds = 7.0
+    cues = [
+        "0.10 show family_tree anim=rise dur=0.55",
+        "1.10 pointer 1110,760 dur=0",
+        "1.55 pointer family_tree:#family-heir dur=0.75",
+        "2.55 click",
+        "3.45 pointer family_tree:#family-head dur=0.75",
+        "4.55 click",
+        "5.70 pointer off",
+        "6.20 hide family_tree anim=fade dur=0.65"
+    ]
+}
+
+capture_ui_scene "power_brothers" {
+    title = "Нарышкины. Вражда между братьями"
+    preset = power_estate
+    preset_to = power_verdict
+    seconds = 6.0
+    cues = [
+        "0.05 show feud anim=rise dur=0.55",
+        "1.5 pointer 800,580 dur=0",
+        "1.9 pointer feud:#upper dur=0.7",
+        "3.35 pointer feud:#lower dur=0.65",
+        "4.65 click",
+        "5.1 pointer off",
+        "5.45 hide feud anim=fade dur=0.45"
+    ]
+}

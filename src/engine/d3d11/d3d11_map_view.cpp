@@ -77,9 +77,10 @@ struct FrameCB {
     float road_info[4];    // x = strength, y = detail range, z = crossing strength
     float backdrop_info[4];  // x = 1 when background polities are set (E5-A15), y = first palette row of them
     std::uint32_t precipitation_grid[4];  // side, x stride, kind, day seed
-    float weather_info[4];                // x = precipitation strength
-    float ground_info[4];                 // tile size, samples per texel, page side, pages per row
-    float ground_uv[4];                   // xy = reciprocal atlas dimensions, z = town strength
+    float weather_strength;
+    float scenery_anchor[3];  // fixed model LOD reference in a close shot
+    float ground_info[4];     // tile size, samples per texel, page side, pages per row
+    float ground_uv[4];       // xy = reciprocal atlas dimensions, z = town strength, w = locked LOD
 };
 static_assert(sizeof(FrameCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -434,7 +435,13 @@ public:
         cb.precipitation_grid[1] = precipitation.x_stride;
         cb.precipitation_grid[2] = static_cast<std::uint32_t>(frame.precipitation_kind);
         cb.precipitation_grid[3] = static_cast<std::uint32_t>(frame.weather_day);
-        cb.weather_info[0] = std::clamp(frame.style.precipitation, 0.0f, 1.0f);
+        cb.weather_strength = std::clamp(frame.style.precipitation, 0.0f, 1.0f);
+        const bool locked = desc_.lock_scenery && frame.capture_mode && frame.scenery_eye.has_value();
+        const Vec3 scenery_eye = locked ? *frame.scenery_eye : frame.eye;
+        cb.scenery_anchor[0] = scenery_eye.x;
+        cb.scenery_anchor[1] = scenery_eye.y;
+        cb.scenery_anchor[2] = scenery_eye.z;
+        cb.ground_uv[3] = locked ? 1.0f : 0.0f;
         const float town_strength = std::clamp(frame.style.settlements, 0.0f, 1.0f);
         cb.ground_info[0] = static_cast<float>(kGroundTile);
         cb.ground_info[1] = static_cast<float>(kGroundSamples);
@@ -467,8 +474,8 @@ public:
         forest_tiles_.clear();
         if (vegetation_srv_) {
             const float strength = std::clamp(frame.style.forest, 0.0f, 1.0f);
-            const ForestRange range =
-                forest_range(pixels_per_unit(frame.view_proj, cb.view_info[1]), frame.style.forest_range);
+            const ForestRange range = forest_range(
+                pixels_per_unit(frame.view_proj, cb.view_info[1]), frame.style.forest_range, locked);
             cb.farm_info[1] = 1.0f;  // farmland strips take the farmland density (A9)
             cb.forest_info[0] = strength;
             cb.forest_info[1] = range.fade;
@@ -480,7 +487,7 @@ public:
             cb.forest_uv[3] = strength > 0.0f ? std::clamp(frame.style.far_forest, 0.0f, 1.0f) : 0.0f;
             cb.patch_info[1] = kTreeHeightTexels;
             if (strength > 0.0f) {
-                select_forest_tiles(geometry_, frame.eye, frustum, range.end, forest_tiles_);
+                select_forest_tiles(geometry_, scenery_eye, frustum, range.end, forest_tiles_);
             }
         }
         last_forest_tiles_ = forest_tiles_.size();
@@ -598,7 +605,7 @@ public:
         if (puffs_.ready() && (frame.style.smoke > 0.0f || frame.style.mist > 0.0f)) {
             draw_puffs(frame, frustum, ctx, srvs);
         }
-        if (cb.weather_info[0] > 0.0f) {
+        if (cb.weather_strength > 0.0f) {
             draw_precipitation(ctx, precipitation.instance_count());
         }
 
@@ -783,7 +790,7 @@ private:
 
         const TreeMeshes meshes = build_tree_meshes();
         std::array<std::uint32_t, kTreeDrawCount> capacities{};
-        capacities.fill(kTreeCapacityPerMesh);
+        capacities.fill(tree_capacity_per_mesh(desc_.lock_scenery));
         InstancedModels::Desc models;
         models.vertices = meshes.vertices;
         models.indices = meshes.indices;
@@ -846,7 +853,7 @@ private:
         fc.grid[0] = kForestTileTexels;
         fc.grid[1] = static_cast<float>(kForestSlotsPerTile);
         fc.grid[2] = kTreeHeightTexels;
-        fc.grid[3] = static_cast<float>(kTreeCapacityPerMesh);
+        fc.grid[3] = static_cast<float>(tree_capacity_per_mesh(desc_.lock_scenery));
         fc.lod[0] = static_cast<float>(forest_tiles_.size());
         fc.lod[1] = kTreeLodPixels / kTreeDetailPixels;
         fc.lod[2] = static_cast<float>(kTreeMeshCount);
@@ -1234,7 +1241,8 @@ private:
               1);
         // A conservative vertical distance rejects the whole pass on the overview. The vertex shader
         // rejects individual sites before terrain sampling; only nearby buildings shade pixels.
-        const float minimum_distance = std::max(frame.eye.z - geometry_.relief, 0.0f);
+        const float minimum_distance =
+            desc_.lock_scenery ? 0.0f : std::max(frame.eye.z - geometry_.relief, 0.0f);
         if (max_shadow_height_ * sc.info[1] > minimum_distance * sc.lod[2]) {
             ID3D11Buffer* shadow_cb = settlement_cb_.Get();
             ctx->VSSetConstantBuffers(4, 1, &shadow_cb);
