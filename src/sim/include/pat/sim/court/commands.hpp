@@ -75,6 +75,12 @@ apply_favor_command(World& world, const cmd::GiftToEmperor& command, const Court
 [[nodiscard]] std::int8_t
 apply_favor_command(World& world, const cmd::AdjustFavor& command, const CourtRules& rules);
 
+[[nodiscard]] core::Result<void, CommandError> validate_party_command(const World& world,
+                                                                      DynastyId actor,
+                                                                      const cmd::AssignParty& command,
+                                                                      const CommandContent& content);
+void apply_party_command(World& world, const cmd::AssignParty& command);
+
 [[nodiscard]] CharacterId court_emperor(const World& world, const EmperorSource* source);
 
 [[nodiscard]] core::Result<void, CommandError> validate_office_command(const World& world,

@@ -13,6 +13,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace {
 
@@ -202,6 +203,63 @@ TEST_CASE("scenario: load selected files in manifest order and type people input
     CHECK(definition.includes[1] == "scenarios/fixture/houses.pd");
     REQUIRE(definition.domain_objects.size() == 2);
     CHECK(definition.domain_objects[0].object.kind == data::kTradeNodeKind);
+}
+
+TEST_CASE("scenario: resolve court party membership and apply it to the starting world") {
+    auto source = scenario_source();
+    const auto baseline = content::load_scenario(source, "fixture");
+    REQUIRE(baseline.has_value());
+    const auto baseline_world = content::build_people(baseline.value(), 395);
+    REQUIRE(baseline_world.has_value());
+
+    const data::DirectorySource data_root{std::filesystem::path(PATRIARCH_DATA_DIR)};
+    const auto parties = data_root.read_file("court/parties.pd");
+    REQUIRE(parties.has_value());
+    source.add("court/parties.pd", parties.value());
+    const auto unassigned = content::load_scenario(source, "fixture");
+    REQUIRE(unassigned.has_value());
+    const auto unassigned_world = content::build_people(unassigned.value(), 395);
+    REQUIRE(unassigned_world.has_value());
+    CHECK(unassigned_world.value().world.compute_hash() == baseline_world.value().world.compute_hash());
+
+    for (const auto& [key, party] : {std::pair{"old_nobility", sim::court::Party::OldNobility},
+                                     std::pair{"new_service", sim::court::Party::NewService}}) {
+        auto houses = std::string(kHouses);
+        const std::string_view dynasty = "dynasty = dynasty:house";
+        houses.insert(houses.find(dynasty) + dynasty.size(),
+                      std::format("\n    party = court_party:{}", key));
+        source.add("scenarios/fixture/houses.pd", std::move(houses));
+
+        const auto loaded = content::load_scenario(source, "fixture");
+        REQUIRE(loaded.has_value());
+        CHECK(loaded.value().houses[1].party == party);
+        const auto built = content::build_people(loaded.value(), 395);
+        REQUIRE(built.has_value());
+        const auto& setup = built.value();
+        const auto* row = setup.world.court_favor_row(setup.dynasties.at("house"));
+        REQUIRE(row != nullptr);
+        CHECK(row->party == party);
+        CHECK(setup.world.court_favor_row(setup.dynasties.at("crown")) == nullptr);
+        CHECK(setup.world.compute_hash() != unassigned_world.value().world.compute_hash());
+    }
+}
+
+TEST_CASE("scenario: reject a referenced court party with an unsupported slot") {
+    auto source = scenario_source();
+    source.add("court/parties.pd", R"PD(format_version = 1
+court_party "reserved" { slot = 4 name_key = "party.reserved" agenda_key = "party.reserved.agenda" }
+)PD");
+    auto houses = std::string(kHouses);
+    const std::string_view dynasty = "dynasty = dynasty:house";
+    houses.insert(houses.find(dynasty) + dynasty.size(), "\n    party = court_party:reserved");
+    source.add("scenarios/fixture/houses.pd", std::move(houses));
+
+    const auto loaded = content::load_scenario(source, "fixture");
+    REQUIRE_FALSE(loaded.has_value());
+    CHECK(has_error(loaded.error(),
+                    data::ErrorCode::ScenarioReference,
+                    "scenarios/fixture/houses.pd",
+                    "court party 'reserved' must have a slot in 1..3, got 4"));
 }
 
 TEST_CASE("scenario: malformed included data reports its file and source position") {
