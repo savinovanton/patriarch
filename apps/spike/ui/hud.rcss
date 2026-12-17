@@ -150,7 +150,20 @@
     position: absolute;
     left: 8dp;
     top: 24dp;
-    width: 80dp;
+    bottom: 82dp;
+    width: 88dp;
+    max-height: 834dp;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    pointer-events: auto;
+}
+
+/* A snapped scale can leave less height than 1080dp. Shrink the tall entries first,
+   then scroll just the list at large user scales. Keep settings outside the list. */
+#nav-list .nav-item {
+    min-height: 68dp;
 }
 
 .nav-item {
@@ -223,11 +236,13 @@
 }
 
 /* Keep the board's Journal and gear in place. The gap fits a compact bell and its label. */
-#nav-agenda {
-    position: absolute;
-    top: 788dp;
-    left: 0;
+#nav-chronicle {
+    margin-bottom: 6dp;
+}
+
+#nav-list #nav-agenda {
     height: 46dp;
+    min-height: 46dp;
     margin-bottom: 0;
 }
 

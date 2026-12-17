@@ -269,6 +269,36 @@ TEST_CASE("HUD: the frame follows a wider and a smaller window") {
     }
 }
 
+TEST_CASE("HUD: agenda and settings remain reachable at a rounded-up scale and at 150 percent") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const PixelSize size{1600, 900};
+    HudFixture fx(pat::test::ui_localizer(), pat::ui::make_test_hud(), size);
+    std::string pressed;
+    fx.hud->set_nav_handler([&](const std::string& key) { pressed = key; });
+    fx.hud->set_nav_available("agenda", true);
+    fx.hud->set_nav_available("system", true);
+    fx.ui->update();
+    check_agenda_position(fx);
+    fx.click("nav-agenda");
+    CHECK(pressed == "agenda");
+    fx.click("nav-system");
+    CHECK(pressed == "system");
+
+    fx.ui->resize(size, design_ui_scale(size, 1.5f));
+    fx.ui->update();
+    auto* list = fx.by_id("nav-list");
+    REQUIRE(list->GetScrollHeight() > list->GetClientHeight());
+    list->SetScrollTop(list->GetScrollHeight());
+    fx.ui->update();
+    check_agenda_position(fx);
+    fx.click("nav-agenda");
+    CHECK(pressed == "agenda");
+    fx.click("nav-system");
+    CHECK(pressed == "system");
+}
+
 TEST_CASE("HUD: resources show value, delta or caption with the colour of the sign") {
     if (!fonts_ok()) {
         return;
