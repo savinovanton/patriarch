@@ -86,13 +86,24 @@ CharacterId RealmEmperorSource::current(const World& world) const {
 CharacterId RealmEmperorSource::actor(const World& world) const {
     const auto sovereign = current(world);
     const auto& realm = world.crisis().realm;
-    if (realm.enabled && sovereign.valid()) {
-        const auto* regency = world.family_regency(realm.throne_house);
-        if (regency != nullptr && regency->ward == sovereign) {
-            return family_acting_head(world, realm.throne_house);
-        }
+    if (!realm.enabled || !sovereign.valid()) {
+        return sovereign;
     }
-    return sovereign;
+
+    const auto& birth_dates = world.characters().birth_date;
+    const auto* regency = world.family_regency(realm.throne_house);
+    if (world.today() >= adulthood_date(birth_dates[sovereign.index()])) {
+        return regency != nullptr && regency->ward == sovereign
+                   ? family_acting_head(world, realm.throne_house)
+                   : sovereign;
+    }
+    if (regency != nullptr && regency->kind == family::RegencyKind::Imperial) {
+        return {};
+    }
+    const auto acting_head = family_acting_head(world, realm.throne_house);
+    return acting_head.valid() && world.today() >= adulthood_date(birth_dates[acting_head.index()])
+               ? acting_head
+               : CharacterId{};
 }
 
 CharacterId RealmEmperorSource::heir(const World& world, const SuccessionRules& rules) const {

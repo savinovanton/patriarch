@@ -3,6 +3,7 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/calendar.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/events/effects.hpp"
 #include "pat/sim/events/option_preview.hpp"
@@ -190,6 +191,9 @@ void Dispatcher::replace_set(std::shared_ptr<const EventSet> set) {
 
 void Dispatcher::rebaseline(const World& world) {
     prev_owner_ = world.provinces().owner;
+    prev_emperor_ = world.crisis().realm.emperor;
+    vacancy_predecessor_ = prev_emperor_.valid() ? CharacterId{} : crisis::throne_predecessor(world);
+    prev_crisis_phase_ = world.crisis().realm.phase;
     baselined_ = true;
 }
 
@@ -263,6 +267,7 @@ void Dispatcher::collect_occurrences(World& world,
     const Date today = world.today();
     const State& state = world.event_state();
     const CharacterTable& chars = world.characters();
+    const crisis::Realm& realm = world.crisis().realm;
 
     // on_game_start: the first pass of a new game.
     if (state.meta.started == 0) {
@@ -273,6 +278,15 @@ void Dispatcher::collect_occurrences(World& world,
     std::vector<const family::Marriage*> weddings;  // marriages made today, built when a Wed is met
     bool weddings_built = false;
     std::size_t wedding_next = 0;
+    CharacterId emperor = prev_emperor_;
+    std::uint8_t crisis_phase = prev_crisis_phase_;
+    const auto emit_claim = [&](CharacterId claimant, std::int32_t param) {
+        add_occurrence(occurrences_,
+                       action::kClaimChanged,
+                       param,
+                       {character_scope(claimant), dynasty_scope(house_of(world, claimant))},
+                       {character_scope(emperor)});
+    };
     const auto emit_regency_end = [&](DynastyId dynasty, CharacterId ward, cmd::RegencyEndReason reason) {
         add_occurrence(occurrences_,
                        action::kRegencyEnded,
@@ -297,6 +311,32 @@ void Dispatcher::collect_occurrences(World& world,
         }
     };
     const auto visitor = Overloaded{
+        [&](const cmd::PressClaim& c) { emit_claim(c.claimant, 1); },
+        [&](const cmd::WithdrawClaim& c) { emit_claim(c.claimant, 2); },
+        [&](const cmd::SupportClaim& c) { emit_claim(c.claimant, c.support != 0 ? 3 : 4); },
+        [&](const cmd::TransferThrone& c) {
+            DynastyId house = house_of(world, c.to.valid() ? c.to : emperor);
+            if (!house.valid() && !c.to.valid()) {
+                house = realm.throne_house;
+            }
+            // Once the vacancy ends, an ordinary chronicle note may already have been
+            // evicted from a full ring. Use the holder known before this transfer.
+            const auto predecessor = emperor.valid() ? emperor : vacancy_predecessor_;
+            vacancy_predecessor_ = c.to.valid() ? CharacterId{} : predecessor;
+            emperor = c.to;
+            const CharacterId candidate = c.reason == 3 ? c.to : CharacterId{};
+            add_occurrence(occurrences_,
+                           action::kThroneChanged,
+                           (c.to.valid() ? 2 : 1) + 256 * c.reason,
+                           {character_scope(c.to), dynasty_scope(house)},
+                           {character_scope(predecessor), character_scope(candidate)});
+            const std::uint8_t next_phase = c.to.valid() ? realm.phase : crisis::kCoupWindowPhase;
+            if (next_phase != crisis_phase) {
+                add_occurrence(
+                    occurrences_, action::kCrisisPhaseChanged, next_phase + 256 * crisis_phase, {kRealm});
+                crisis_phase = next_phase;
+            }
+        },
         [&](const cmd::SetRealmState& c) {
             if (c.kind == 2 && c.crossed != 0) {
                 add_occurrence(occurrences_,
@@ -507,6 +547,9 @@ void Dispatcher::collect_occurrences(World& world,
             }
         }
     }
+
+    prev_emperor_ = realm.emperor;
+    prev_crisis_phase_ = realm.phase;
 
     // 2. the incident log of the economy, from the cursor.
     const economy::IncidentLog& incidents = world.economy().incidents;

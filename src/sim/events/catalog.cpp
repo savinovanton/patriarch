@@ -335,15 +335,15 @@ constexpr OnSpec kOnActions[] = {
     {107, "on_portfolio_order", "holder:c house:d", "", true},
     {108, "on_portfolio_state", "house:d", "", true},
     {109, "on_portfolio_pressure", "dynasty:d", "", true},
-    {110, "on_crisis_phase_changed", "realm:r", "", true},
+    {110, "on_crisis_phase_changed", "realm:r", "", false},
     {111, "on_stability_threshold", "realm:r", "", false},
     {112, "on_emperor_health", "emperor:c house:d", "", false},
-    {113, "on_throne_changed", "emperor:c house:d", "predecessor:c candidate:c", true},
+    {113, "on_throne_changed", "emperor:c house:d", "predecessor:c candidate:c", false},
     {114, "on_plot_changed", "organizer:d member:c", "candidate:c", true},
     {115, "on_plot_discovered", "organizer:d", "candidate:c", true},
     {116, "on_coup_resolved", "organizer:d candidate:c", "", true},
     {117, "on_denunciation_resolved", "denouncer:d accused:d", "", true},
-    {118, "on_claim_changed", "claimant:c house:d", "", true},
+    {118, "on_claim_changed", "claimant:c house:d", "emperor:c", false},
     {119, "on_suspicion_threshold", "dynasty:d", "", true},
 };
 

@@ -15,7 +15,7 @@ class RealmEmperorSource final : public EmperorSource {
 public:
     [[nodiscard]] CharacterId current(const World& world) const override;
 
-    /// The regent acts for the sovereign during the sovereign's E8 regency.
+    /// A minor acts through the adult acting head of the crown house, if one is available.
     [[nodiscard]] CharacterId actor(const World& world) const;
     /// The first candidate in the E8 succession order while the throne is occupied.
     [[nodiscard]] CharacterId heir(const World& world,

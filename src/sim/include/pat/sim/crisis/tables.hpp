@@ -61,6 +61,13 @@ enum class InterregnumReason : std::uint8_t {
 };
 inline constexpr std::uint8_t kLastInterregnumReason = 4;
 
+inline constexpr std::uint8_t kVacancy = 5;
+
+/// Chronicle 4101 vacancy, 4102 lawful succession, 4103 interregnum, 4104 coup, 4105 scenario.
+[[nodiscard]] constexpr std::int32_t throne_note(std::uint8_t reason) {
+    return reason == kVacancy ? 4101 : 4101 + reason;
+}
+
 /// Stability band (for the threshold event): order, tension, crisis, collapse.
 inline constexpr std::uint8_t kMaxStabilityBand = 3;
 /// Phases 0...3 exist in M1; 4 and 5 are reserved for E18 (rejected until then).
