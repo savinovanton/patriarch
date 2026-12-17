@@ -1,4 +1,5 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/court/parties.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/throne.hpp"
@@ -191,8 +192,11 @@ public:
                                realm.last_calc.month() == context.date.month())) {
             return;
         }
-        const auto aggregates =
-            collect_realm_aggregates(world, *rules_, *economy_, *succession_, politics_.get());
+        auto aggregates = collect_realm_aggregates(world, *rules_, *economy_, *succession_, politics_.get());
+        if (!politics_ && context.content && context.content->court && !world.court().favor.empty()) {
+            const auto parties = court::party_standing(world, *context.content->court, realm.emperor);
+            aggregates.politics.opposition_share_pm = parties.opposition_share_pm(rules_->balance);
+        }
         context.emit(Command{{}, monthly_command(world, *rules_, aggregates, context)});
     }
 

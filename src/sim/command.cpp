@@ -201,6 +201,9 @@ struct Validator {
     Result<void, CommandError> operator()(const FavorCommand auto& c) const {
         return validate_favor_command(world, actor, c, content);
     }
+    Result<void, CommandError> operator()(const cmd::AssignParty& c) const {
+        return validate_party_command(world, actor, c, content);
+    }
 
     Result<void, CommandError> operator()(const cmd::AdjustRelation& c) const {
         return diplomacy::validate_adjust_relation(world, diplomacy_or_default(content), actor, c);
@@ -1301,6 +1304,7 @@ struct Applier {
             record(FavorChange{.dynasty = c.dynasty, .crossed = crossed}, &CourtJournal::favor);
         }
     }
+    void operator()(const cmd::AssignParty& c) const { apply_party_command(world, c); }
 
     void operator()(const cmd::SendMarriageEnvoy& c) const {
         (void)send_marriage_envoy(
@@ -1946,6 +1950,10 @@ struct CommandTag<cmd::AdjustFavor> {
     static constexpr CommandType value = CommandType::AdjustFavor;
 };
 template <>
+struct CommandTag<cmd::AssignParty> {
+    static constexpr CommandType value = CommandType::AssignParty;
+};
+template <>
 struct CommandTag<cmd::ConfigureAgent> {
     static constexpr CommandType value = CommandType::ConfigureAgent;
 };
@@ -2157,6 +2165,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "GiftToEmperor";
         case CommandType::AdjustFavor:
             return "AdjustFavor";
+        case CommandType::AssignParty:
+            return "AssignParty";
         case CommandType::PressClaim:
             return "PressClaim";
         case CommandType::WithdrawClaim:
@@ -2256,7 +2266,8 @@ validate(const World& world, const Command& command, const CommandContent& conte
         !std::holds_alternative<cmd::ChangeSuccessionLaw>(command.payload) &&
         !std::holds_alternative<cmd::Disown>(command.payload) &&
         !std::holds_alternative<cmd::MediateFeud>(command.payload) &&
-        !std::holds_alternative<cmd::GiftToMember>(command.payload)) {
+        !std::holds_alternative<cmd::GiftToMember>(command.payload) &&
+        !std::holds_alternative<cmd::AssignParty>(command.payload)) {
         return reject(Rejection::UnknownEntity, "unknown actor");
     }
     return std::visit(Validator{world,
@@ -2345,6 +2356,7 @@ ApplyStats process_commands(World& world,
         const bool internal_court = holder_release ||
                                     (fire != nullptr && fire->reason != cmd::ServantFireReason::Dismissed) ||
                                     std::holds_alternative<cmd::AdjustFavor>(command.payload) ||
+                                    std::holds_alternative<cmd::AssignParty>(command.payload) ||
                                     std::holds_alternative<cmd::SetServantMarket>(command.payload);
         const bool internal_step =
             std::holds_alternative<cmd::Succeed>(command.payload) ||
