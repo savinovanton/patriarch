@@ -9,11 +9,13 @@ namespace pat::sim::crisis {
 
 namespace {
 
-constexpr std::array<economy::TermKey, 43> kTerms{{
+constexpr std::array<economy::TermKey, 49> kTerms{{
     {16100, "crisis.term.id16100"}, {16101, "crisis.term.id16101"}, {16102, "crisis.term.id16102"},
     {16103, "crisis.term.id16103"}, {16104, "crisis.term.id16104"}, {16105, "crisis.term.id16105"},
     {16106, "crisis.term.id16106"}, {16107, "crisis.term.id16107"}, {16108, "crisis.term.id16108"},
     {16109, "crisis.term.id16109"}, {16110, "crisis.term.id16110"}, {16111, "crisis.term.id16111"},
+    {16120, "crisis.term.id16120"}, {16121, "crisis.term.id16121"}, {16122, "crisis.term.id16122"},
+    {16123, "crisis.term.id16123"}, {16124, "crisis.term.id16124"}, {16125, "crisis.term.id16125"},
     {17000, "crisis.term.id17000"}, {17001, "crisis.term.id17001"}, {17002, "crisis.term.id17002"},
     {17003, "crisis.term.id17003"}, {17009, "crisis.term.id17009"}, {17010, "crisis.term.id17010"},
     {17011, "crisis.term.id17011"}, {17019, "crisis.term.id17019"}, {17020, "crisis.term.id17020"},

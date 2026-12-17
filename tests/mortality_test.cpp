@@ -19,8 +19,8 @@ using pat::core::RngStreams;
 constexpr std::uint64_t kSeed = 42;
 constexpr std::string_view kMortalityStream = "demography.mortality";
 
-World dynasty_world(Date start) {
-    World world(start, kSeed);
+World dynasty_world(Date start, std::uint64_t seed = kSeed) {
+    World world(start, seed);
     REQUIRE(world.enable_dynasty_mode());
     return world;
 }
@@ -31,8 +31,9 @@ Simulation with_mortality(World world, const DemographyRules& rules) {
     return sim;
 }
 
-CharacterId create_person(World& world, Date birth) {
+CharacterId create_person(World& world, Date birth, DynastyId dynasty = {}) {
     CharacterInit init;
+    init.dynasty = dynasty;
     init.birth_date = birth;
     init.health = Fixed32::from_int(50);
     const CharacterId id = world.create_character(init);
@@ -49,9 +50,23 @@ DemographyRules zero_mortality() {
 }
 
 void check_draw_count(const World& world, std::uint64_t birthdays) {
-    RngStreams expected(kSeed);
+    RngStreams expected(world.rng().master_seed());
     expected.stream(kMortalityStream).advance(birthdays * 2);
     CHECK(world.rng().save() == expected.save());
+}
+
+CharacterId create_emperor(World& world, Date birth, Date protect_until) {
+    const DynastyId house = world.create_dynasty({});
+    const CharacterId emperor = create_person(world, birth, house);
+    crisis::Realm realm;
+    realm.enabled = 1;
+    realm.throne_house = house;
+    realm.line_house = house;
+    realm.emperor = emperor;
+    realm.reign_start = world.today();
+    realm.protect_until = protect_until;
+    REQUIRE(world.set_crisis_realm(realm));
+    return emperor;
 }
 
 Simulation load_mortality_save(const Simulation& original, const DemographyRules& rules) {
@@ -220,4 +235,70 @@ TEST_CASE("dynasty.mortality: only the current planned death emits a command") {
     CHECK(sim.world().is_archived(person));
     CHECK(sim.world().is_alive(treated));
     CHECK(sim.pending_internal().empty());
+}
+
+TEST_CASE("dynasty.mortality: five years of emperor protection preserve the annual draws") {
+    const Date start = Date::from_ymd(1703, 1, 1);
+    const Date protect_until = Date::from_ymd(1708, 1, 1);
+    const Date birth = Date::from_ymd(1620, 1, 1);
+    DemographyRules rules = zero_mortality();
+    rules.mortality.buckets[8].value = 1000;
+
+    for (std::uint64_t seed = 0; seed < 100; ++seed) {
+        CAPTURE(seed);
+        World world = dynasty_world(start, seed);
+        const auto emperor = create_emperor(world, birth, protect_until);
+        REQUIRE(world.mortality_shielded(emperor, start));
+        Simulation sim = with_mortality(std::move(world), rules);
+
+        sim.run_days(protect_until - start - 1);
+        CHECK(sim.world().is_alive(emperor));
+        CHECK(sim.world().characters().planned_death[emperor.index()] == kNoDate);
+        CHECK(sim.pending_internal().empty());
+        check_draw_count(sim.world(), 5);
+
+        CHECK(sim.tick().date == protect_until);
+        CHECK_FALSE(sim.world().mortality_shielded(emperor, protect_until));
+        check_draw_count(sim.world(), 6);
+        REQUIRE(sim.pending_internal().size() == 1);
+        const auto* plan = std::get_if<cmd::PlanDeath>(&sim.pending_internal().front().payload);
+        REQUIRE(plan != nullptr);
+        CHECK(plan->character == emperor);
+        CHECK(plan->date >= protect_until);
+        CHECK(plan->date < protect_until + 365);
+    }
+}
+
+TEST_CASE("dynasty.mortality: emperor protection leaves other characters and scripted deaths alone") {
+    const Date start = Date::from_ymd(1703, 1, 1);
+    const Date birth = Date::from_ymd(1620, 1, 2);
+    const Date protect_until = Date::from_ymd(1708, 1, 1);
+    World world = dynasty_world(start);
+    const auto emperor = create_emperor(world, birth, protect_until);
+    const auto other = create_person(world, birth, world.crisis().realm.throne_house);
+    CHECK_FALSE(world.mortality_shielded(other, start));
+    DemographyRules rules = zero_mortality();
+    rules.mortality.buckets[8].value = 1000;
+    Simulation sim = with_mortality(std::move(world), rules);
+
+    CHECK(sim.tick().date == start + 1);
+    check_draw_count(sim.world(), 2);
+    REQUIRE(sim.pending_internal().size() == 1);
+    const auto* plan = std::get_if<cmd::PlanDeath>(&sim.pending_internal().front().payload);
+    REQUIRE(plan != nullptr);
+    CHECK(plan->character == other);
+
+    SUBCASE("scripted PlanDeath and its scheduled Die") {
+        const Date death_due = start + 2;
+        REQUIRE(sim.submit({{}, cmd::PlanDeath{emperor, death_due}}));
+        CHECK(sim.tick().external_commands.applied == 1);
+        CHECK(sim.world().characters().planned_death[emperor.index()] == death_due);
+        (void)sim.tick();
+    }
+    SUBCASE("scripted Die") {
+        REQUIRE(sim.submit({{}, cmd::Die{emperor, CauseOfDeath::Illness}}));
+        CHECK(sim.tick().external_commands.applied == 1);
+    }
+    CHECK(sim.world().is_archived(emperor));
+    CHECK_FALSE(sim.world().mortality_shielded(emperor, sim.world().today()));
 }

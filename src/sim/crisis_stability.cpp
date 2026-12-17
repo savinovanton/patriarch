@@ -1,4 +1,5 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/economy/policy.hpp"
 #include "pat/sim/economy/rules.hpp"
@@ -20,6 +21,46 @@ std::int64_t points_raw(std::int32_t hundredths) {
 
 std::int32_t bounded(std::int64_t value) {
     return static_cast<std::int32_t>(std::clamp<std::int64_t>(value, -kMaxPointsX100, kMaxPointsX100));
+}
+
+// Incident IDs start at zero. Store the next unread ID so an empty log and
+// a single sampled riot have distinct cursors. The end of the range is exclusive.
+std::uint32_t incident_end(const World& world) {
+    return std::max(world.crisis().realm.incident_cursor, world.economy().meta.next_incident_seq);
+}
+
+std::int32_t calculate_authority_through(const World& world,
+                                         const Realm& realm,
+                                         const CrisisBalance& balance,
+                                         std::uint32_t incident_cursor,
+                                         std::int64_t event_delta_x100 = 0,
+                                         economy::Breakdown* explanation = nullptr) {
+    const auto& incidents = world.economy().incidents;
+    const auto current = realm.authority_x100;
+    const auto pull =
+        (balance.emperor_authority_base * 100 - current) * balance.emperor_authority_pull_pm / 1000;
+    const std::array<std::int32_t, 3> health_penalties{
+        0, balance.emperor_authority_ill_x100, balance.emperor_authority_heavy_x100};
+    const auto health = health_penalties[static_cast<std::size_t>(realm.illness)];
+    std::int32_t riot_count = 0;
+    for (std::size_t i = 0; i < incidents.size() && incidents.seq[i] < incident_cursor; ++i) {
+        riot_count += incidents.seq[i] >= realm.incident_cursor &&
+                      incidents.kind[i] == static_cast<std::uint8_t>(economy::IncidentKind::Riot);
+    }
+    const auto riots =
+        std::max(balance.emperor_authority_riot_cap_x100, balance.emperor_authority_riot_x100 * riot_count);
+    const auto updated = static_cast<std::int32_t>(
+        std::clamp<std::int64_t>(current + pull + health + riots + event_delta_x100, 0, kMaxPointsX100));
+    if (explanation != nullptr) {
+        explanation->begin(16120, economy::Unit::Points, points_raw(updated - current));
+        explanation->add_term(economy::kRootNode, 16121, points_raw(pull));
+        explanation->add_term(economy::kRootNode, 16122, points_raw(health));
+        explanation->add_term(economy::kRootNode, 16123, points_raw(riots));
+        explanation->add_term(
+            economy::kRootNode, 16124, points_raw(static_cast<std::int32_t>(event_delta_x100)));
+        explanation->add_remainder(economy::kRootNode, 16125);
+    }
+    return updated;
 }
 
 std::uint8_t stability_band(std::int32_t stability, std::uint8_t current, const CrisisBalance& b) {
@@ -79,9 +120,40 @@ std::array<std::int32_t, kStabilitySlots> glide(const std::array<std::int32_t, k
     return result;
 }
 
-cmd::SetRealmState
-monthly_command(const World& world, const CrisisRules& rules, const RealmAggregates& aggregates) {
-    const auto& realm = world.crisis().realm;
+void advance_stability(const Realm& realm, const CrisisBalance& b, auto& result) {
+    result.contrib_x100 = glide(realm.contrib_x100, result.target_x100, b.stability_step_cap_x100);
+    const auto sum =
+        b.stability_base * 100 + std::accumulate(result.contrib_x100.begin(), result.contrib_x100.end(), 0);
+    result.stability_x100 = std::clamp(sum, 0, kMaxPointsX100);
+    result.delta_x100 = result.stability_x100 - realm.stability_x100;
+    result.band = stability_band(result.stability_x100, realm.band, b);
+    result.crossed = result.band == realm.band ? 0 : result.band > realm.band ? -1 : 1;
+}
+
+std::int32_t adjust_points(std::int32_t current, const cmd::SetRealmInput& input) {
+    return std::clamp((input.mode == 1 ? 0 : current) + input.value, 0, kMaxPointsX100);
+}
+
+cmd::SetRealmState monthly_command(const World& world,
+                                   const CrisisRules& rules,
+                                   const RealmAggregates& aggregates,
+                                   const TickContext& context) {
+    auto realm = world.crisis().realm;
+    AuthorityBatch batch{realm.authority_x100};
+    // Holders and event effects can precede this monthly result in the very same batch.
+    // Preview the stage and the net event adjustment against the unmodified monthly base.
+    for (const auto& pending : context.emitted) {
+        if (const auto* stage = std::get_if<cmd::SetRealmState>(&pending.payload);
+            stage && stage->kind == cmd::SetRealmState::kIllness &&
+            validate_illness(world, pending.actor, *stage, *context.content)) {
+            realm.illness = stage->illness;
+        } else if (const auto* input = std::get_if<cmd::SetRealmInput>(&pending.payload);
+                   input && input->slot == 4 && validate_realm_command(world, pending.actor, *input)) {
+            batch.record(*input);
+        }
+    }
+    const auto cursor = incident_end(world);
+    realm.authority_x100 = calculate_authority_through(world, realm, rules.balance, cursor, batch.delta_x100);
     const auto result = calculate_stability(realm, rules, aggregates);
     cmd::SetRealmState command;
     command.stability_x100 = result.stability_x100;
@@ -98,7 +170,7 @@ monthly_command(const World& world, const CrisisRules& rules, const RealmAggrega
     command.purge_heat_x100 = realm.purge_heat_x100;
     command.last_calc = world.today();
     command.quota_cursor = aggregates.quota_cursor;
-    command.incident_cursor = realm.incident_cursor;  // T07 owns riot/authority consumption.
+    command.incident_cursor = cursor;
     return command;
 }
 
@@ -120,7 +192,7 @@ public:
         }
         const auto aggregates =
             collect_realm_aggregates(world, *rules_, *economy_, *succession_, politics_.get());
-        context.emit(Command{{}, monthly_command(world, *rules_, aggregates)});
+        context.emit(Command{{}, monthly_command(world, *rules_, aggregates, context)});
     }
 
 private:
@@ -135,6 +207,16 @@ core::Result<void, CommandError> deny(Rejection reason, const char* text) {
 }
 
 }  // namespace
+
+AuthorityCalculation calculate_authority(const World& world,
+                                         const CrisisRules& rules,
+                                         std::int32_t event_delta_x100,
+                                         economy::Breakdown* explanation) {
+    const auto cursor = incident_end(world);
+    return {calculate_authority_through(
+                world, world.crisis().realm, rules.balance, cursor, event_delta_x100, explanation),
+            cursor};
+}
 
 RealmAggregates collect_realm_aggregates(const World& world,
                                          const CrisisRules& rules,
@@ -334,13 +416,7 @@ StabilityCalculation calculate_stability(const Realm& realm,
     legacy = static_cast<std::int32_t>(static_cast<std::int64_t>(legacy) *
                                        (1000 - b.stability_legacy_decay_pm) / 1000);
     result.target_x100[kLegacySlot] = std::abs(legacy) < b.stability_legacy_snap_x100 ? 0 : legacy;
-    result.contrib_x100 = glide(realm.contrib_x100, result.target_x100, b.stability_step_cap_x100);
-    const auto sum =
-        b.stability_base * 100 + std::accumulate(result.contrib_x100.begin(), result.contrib_x100.end(), 0);
-    result.stability_x100 = std::clamp(sum, 0, kMaxPointsX100);
-    result.delta_x100 = result.stability_x100 - realm.stability_x100;
-    result.band = stability_band(result.stability_x100, realm.band, b);
-    result.crossed = result.band == realm.band ? 0 : result.band > realm.band ? -1 : 1;
+    advance_stability(realm, b, result);
     if (stability != nullptr) {
         stability->begin(16100, economy::Unit::Points, points_raw(result.stability_x100));
         stability->add_term(economy::kRootNode, 16101, points_raw(b.stability_base * 100));
@@ -399,7 +475,8 @@ core::Result<void, CommandError> validate_realm_command(const World& world,
         !points(c.war_fatigue_x100) || !points(c.church_conflict_x100) || !points(c.external_pressure_x100) ||
         !points(c.purge_heat_x100) ||
         !std::ranges::all_of(c.reason, [](auto r) { return r <= kStabilityReasonCount; }) ||
-        c.quota_cursor < realm.quota_cursor) {
+        c.quota_cursor < realm.quota_cursor || c.incident_cursor < realm.incident_cursor ||
+        c.incident_cursor > incident_end(world)) {
         return deny(Rejection::InvalidArgument, "inconsistent stability recalculation");
     }
     return core::Result<void, CommandError>::ok();
@@ -422,6 +499,32 @@ validate_realm_command(const World& world, DynastyId actor, const cmd::SetRealmI
     return core::Result<void, CommandError>::ok();
 }
 
+void AuthorityBatch::record(const cmd::SetRealmInput& input) {
+    if (input.slot == 4)
+        delta_x100 = input.mode == 1 ? input.value - initial_x100 : delta_x100 + input.value;
+}
+
+void settle_monthly(const World& world,
+                    const CrisisRules& rules,
+                    const AuthorityBatch& batch,
+                    cmd::SetRealmState& command) {
+    auto realm = world.crisis().realm;
+    realm.authority_x100 = batch.initial_x100;
+    const auto value =
+        calculate_authority_through(world, realm, rules.balance, command.incident_cursor, batch.delta_x100);
+    if (command.authority_x100 == value)
+        return;
+
+    // An earlier command may have invalidated the projected illness or changed event inputs.
+    // Keep the other sampled targets and apply the same glide to the corrected command and log.
+    command.authority_x100 = realm.authority_x100 = value;
+    constexpr auto slot = static_cast<std::size_t>(Component::Authority);
+    const auto corrected = calculate_stability(realm, rules, {});
+    command.target_x100[slot] = corrected.target_x100[slot];
+    command.reason[slot] = corrected.reason[slot];
+    advance_stability(realm, rules.balance, command);
+}
+
 void apply_realm_command(World& world, const cmd::SetRealmState& c) {
     auto realm = world.crisis().realm;
     realm.stability_x100 = c.stability_x100;
@@ -430,8 +533,8 @@ void apply_realm_command(World& world, const cmd::SetRealmState& c) {
     realm.target_x100 = c.target_x100;
     realm.reason = c.reason;
     realm.band = c.band;
-    // T05 computes stability from the sampled inputs. It leaves newer event/army inputs and the
-    // incident cursor intact when their commands apply earlier on the same boundary.
+    realm.authority_x100 = c.authority_x100;
+    realm.incident_cursor = c.incident_cursor;
     realm.last_calc = c.last_calc;
     realm.quota_cursor = c.quota_cursor;
     PAT_VERIFY(world.set_crisis_realm(realm));
@@ -445,7 +548,7 @@ void apply_realm_command(World& world, const cmd::SetRealmInput& c) {
                                                   &realm.external_pressure_x100,
                                                   &realm.authority_x100};
         auto& value = *inputs[c.slot - 1];
-        value = std::clamp((c.mode == 1 ? 0 : value) + c.value, 0, kMaxPointsX100);
+        value = adjust_points(value, c);
     } else if (c.slot == 5) {
         realm.flags = static_cast<std::uint8_t>(realm.flags | c.value);
     } else {

@@ -1,6 +1,8 @@
 format_version = 1
 
 journal.notification = "Поступило известие."
+journal.emperor_unwell = "Государь нездоров. Пора проверить, кому может перейти престол."
+journal.emperor_grave = "Государь тяжело болен. При дворе растёт угроза переворота."
 chronicle.birth = "В роду родился ребёнок — {character}."
 chronicle.death = "{character} больше нет в живых."
 chronicle.head_changed = "{successor} возглавляет род."

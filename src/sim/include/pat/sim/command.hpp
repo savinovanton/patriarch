@@ -123,7 +123,7 @@ enum class CommandType : std::uint16_t {
     FireServant = 135,                 // E10-T12
     GiftToEmperor = 136,               // E10-T14
     AdjustFavor = 137,                 // E10-T14
-    SetRealmState = 144,               // E12-T05 (Monthly; Init/Illness reserved)
+    SetRealmState = 144,               // E12-T05 Monthly, T07 Illness (Init reserved)
     SetRealmInput = 160,               // E12-T05
     SetServantMarket = 142,            // E10-T12
     RaiseArmy = 176,
@@ -208,8 +208,9 @@ struct SetAiOptions {
     bool operator==(const SetAiOptions&) const = default;
 };
 
-/// Tag 144: only Monthly is emitted by T05. Init (1) belongs to T16 and Illness (3) to T07.
+/// Tag 144: Monthly (2) is unchanged. Illness (3) carries only its subject and stage. Init (1) is reserved.
 struct SetRealmState {
+    static constexpr std::uint8_t kIllness = 3;
     std::uint8_t kind = 2;
     std::int32_t stability_x100 = 0;
     std::int32_t delta_x100 = 0;
@@ -226,6 +227,8 @@ struct SetRealmState {
     Date last_calc = kNoDate;
     std::uint32_t quota_cursor = 0;
     std::uint32_t incident_cursor = 0;
+    CharacterId emperor{};
+    crisis::Illness illness = crisis::Illness::Healthy;
     [[nodiscard]] bool operator==(const SetRealmState&) const = default;
 };
 

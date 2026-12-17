@@ -400,6 +400,11 @@ struct Writer {
     }
     void operator()(const cmd::SetRealmState& c) const {
         out.u8(c.kind);
+        if (c.kind == cmd::SetRealmState::kIllness) {
+            out.u32(c.emperor.value());
+            out.u8(static_cast<std::uint8_t>(c.illness));
+            return;
+        }
         out.i32(c.stability_x100);
         out.i32(c.delta_x100);
         for (const auto value : c.contrib_x100) {
@@ -1119,6 +1124,13 @@ bool read_command(core::ByteReader& in, Command& out) {
         case CommandType::SetRealmState: {
             cmd::SetRealmState c;
             c.kind = in.u8();
+            if (c.kind == cmd::SetRealmState::kIllness) {
+                c.emperor = CharacterId(in.u32());
+                c.illness = static_cast<crisis::Illness>(in.u8());
+                // The log retains rejected commands too. Stage validity belongs to validate_illness.
+                out.payload = c;
+                break;
+            }
             if (c.kind != 2) {
                 return false;
             }

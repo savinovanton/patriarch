@@ -105,6 +105,11 @@ skill_breakdown(const World& world, const TraitCatalog& catalog, CharacterId cha
                                                      const TraitCatalog& catalog,
                                                      CharacterId character,
                                                      CharacterAttribute attribute);
+/// The effective health of a living character, using stored health when traits is null.
+[[nodiscard]] core::Fixed32 effective_health(const World& world, CharacterId id, const TraitCatalog* traits);
+/// Minimum stored health increase to reach the effective floor, up to the stored health cap.
+[[nodiscard]] core::Fixed32
+health_floor_delta(const World& world, CharacterId id, const TraitCatalog* traits, core::Fixed32 floor);
 [[nodiscard]] std::int32_t trait_mortality_multiplier(const TraitCatalog& catalog,
                                                       std::span<const std::uint16_t> traits);
 /// The same for the chance to conceive: the product of `fertility_multiplier_permille` of the traits in
