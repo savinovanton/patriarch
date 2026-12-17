@@ -51,6 +51,7 @@
 #include "pat/game/map_overview.hpp"
 #include "pat/game/menu_restore.hpp"
 #include "pat/game/menu_save_view.hpp"
+#include "pat/game/save_service.hpp"
 #include "pat/game/province_view.hpp"
 #include "pat/game/season.hpp"
 #include "pat/game/family_tree.hpp"
@@ -59,6 +60,7 @@
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/runner.hpp"
+#include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/events/dev_console.hpp"
 #include "pat/sim/events/event_systems.hpp"
@@ -110,6 +112,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -152,6 +155,11 @@ constexpr std::uint64_t kSimulationSeed = 1;
 constexpr std::int64_t kReloadPollNs = 200'000'000;
 
 enum class ScenarioKind { Demo, M1, Dynasty };
+
+struct SaveFrameBenchOptions {
+    std::filesystem::path input;
+    std::filesystem::path output;
+};
 
 struct Options {
     std::int64_t max_frames = -1;  // -1: run until closed
@@ -197,6 +205,7 @@ struct Options {
     int shadow_level = -1;         // --shadow-level off|low|medium|high; -1 = the saved setting (medium offscreen)
     bool bench = false;            // scripted camera path, prints frame statistics, then exits
     std::int64_t bench_frames = 900;
+    std::optional<SaveFrameBenchOptions> bench_save;
     std::string shot_file;         // render a few frames, save a PNG screenshot and exit
     // Capture mode (E5-A14, docs/dev/capture-howto.md): clean reproducible frames for store pages and trailers.
     bool capture = false;          // --capture (--press): no overlays, no UI unless asked, fixed time step, paused world
@@ -442,6 +451,15 @@ bool parse_options(int argc, char** argv, Options& out) {
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 out.bench_frames = std::atoll(argv[++i]);
             }
+        } else if (arg == "--bench-save") {
+            if (out.bench_save || i + 2 >= argc || argv[i + 1][0] == '\0' || argv[i + 2][0] == '\0' ||
+                argv[i + 1][0] == '-' || argv[i + 2][0] == '-') {
+                std::fprintf(stderr, "--bench-save expects one INPUT and one new OUTPUT path\n");
+                return false;
+            }
+            out.bench_save = SaveFrameBenchOptions{std::filesystem::u8path(argv[i + 1]),
+                                                   std::filesystem::u8path(argv[i + 2])};
+            i += 2;
         } else if (arg == "--shot" && i + 1 < argc) {
             out.shot_file = argv[++i];
         } else if (arg == "--capture" || arg == "--press") {
@@ -538,6 +556,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1|dynasty] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
+                         "                       [--bench-save INPUT OUTPUT --offscreen WxH]\n"
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--birds on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
                          "                       [--vessels on|off|X] [--road-crossings on|off|X] [--road-traffic on|off|X]\n"
@@ -598,6 +617,23 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.sim_speed = 0;
             out.sim_speed_set = true;
         }
+        out.no_vsync = true;
+    }
+    if (out.bench_save) {
+        if (out.offscreen_w == 0 || out.hidden) {
+            std::fprintf(stderr, "--bench-save requires hardware rendering with --offscreen WxH\n");
+            return false;
+        }
+        if (out.bench || out.max_frames >= 0 || out.capture || !out.shot_file.empty() || out.menu != 0 ||
+            out.live_event || out.menu_restore_smoke || out.pause_save_smoke || out.dev || out.sim_speed_set ||
+            out.day_seconds > 0.0f) {
+            std::fprintf(stderr,
+                         "--bench-save controls frame count and freezes the simulation. "
+                         "Use it without --bench, --frames, captures, menus, live events, smoke modes, "
+                         "--dev, --sim-speed or --day-seconds\n");
+            return false;
+        }
+        out.no_sim = true;
         out.no_vsync = true;
     }
     if (out.scenario != ScenarioKind::Demo && out.provinces_set) {
@@ -827,6 +863,137 @@ double percentile(std::vector<double> v, double p) {
     return v[idx];
 }
 
+void report_bench_process_memory([[maybe_unused]] std::string_view benchmark) {
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS counters{};
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)) != 0) {
+        std::printf("%.*s: process memory %.0f MiB working set, %.0f MiB peak\n",
+                    static_cast<int>(benchmark.size()), benchmark.data(),
+                    static_cast<double>(counters.WorkingSetSize) / (1024.0 * 1024.0),
+                    static_cast<double>(counters.PeakWorkingSetSize) / (1024.0 * 1024.0));
+    }
+#endif
+}
+
+class SaveFrameBench {
+public:
+    bool prepare(const SaveFrameBenchOptions& options) {
+        const auto parent = options.output.has_parent_path() ? options.output.parent_path()
+                                                             : std::filesystem::path(".");
+        std::error_code ec;
+        if (!std::filesystem::is_directory(parent, ec)) {
+            std::fprintf(stderr, "bench-save: OUTPUT needs an existing parent directory\n");
+            return false;
+        }
+
+        // SaveService uses the sibling .tmp name while it writes.
+        auto temporary = options.output;
+        temporary += ".tmp";
+        for (const auto& path : {options.output, temporary}) {
+            const auto state = std::filesystem::symlink_status(path, ec);
+            if (std::filesystem::exists(state) || (ec && ec != std::errc::no_such_file_or_directory)) {
+                std::fprintf(stderr, "bench-save: OUTPUT and its .tmp sibling must be unused\n");
+                return false;
+            }
+        }
+
+        const auto bytes = pat::sim::read_file(options.input);
+        if (!bytes) {
+            std::fprintf(stderr, "bench-save: cannot read INPUT: %s\n", bytes.error().message.c_str());
+            return false;
+        }
+        auto loaded = pat::sim::deserialize_save(bytes.value());
+        if (!loaded) {
+            std::fprintf(stderr, "bench-save: cannot decode INPUT: %s\n", loaded.error().message.c_str());
+            return false;
+        }
+
+        auto save = std::move(loaded).value();
+        source_world_.emplace(std::move(save.world));
+        snapshot_ = source_world_->snapshot();
+        pending_internal_ = std::move(save.pending_internal);
+        request_.path = options.output;
+        request_.summary = std::move(save.summary);
+        request_.summary.kind = pat::sim::SaveKind::Manual;
+        request_.create_only = true;
+        baseline_ms_.reserve(kBaselineFrames);
+        saving_ms_.reserve(1024);
+        return true;
+    }
+
+    bool begin_frame(std::int64_t frame_start) {
+        if (baseline_ms_.size() < kBaselineFrames) {
+            return true;
+        }
+        if (save_start_ns_ == 0) {
+            save_start_ns_ = frame_start;
+            if (service_.request(std::move(request_)) != pat::game::RequestOutcome::Queued ||
+                !service_.capture(snapshot_, pending_internal_)) {
+                const auto status = service_.status();
+                std::fprintf(stderr, "bench-save: could not submit save: %s\n", status.message.c_str());
+                return false;
+            }
+            return true;
+        }
+
+        // At this boundary the previous frame is already recorded. Avoid measuring a new frame
+        // once the service's atomic publication has completed.
+        if (service_.busy()) {
+            return true;
+        }
+        save_finish_ns_ = now_ns();
+        return false;
+    }
+
+    void record_frame(std::int64_t frame_start) {
+        if (warmup_frames_ < kWarmupFrames) {
+            ++warmup_frames_;
+            return;
+        }
+        const double ms = static_cast<double>(now_ns() - frame_start) * 1e-6;
+        auto& samples = save_start_ns_ == 0 ? baseline_ms_ : saving_ms_;
+        samples.push_back(ms);
+    }
+
+    bool report(std::string_view adapter) const {
+        std::printf("bench-save: backend d3d11-offscreen adapter '%.*s' warmup_frames %zu\n",
+                    static_cast<int>(adapter.size()), adapter.data(), warmup_frames_);
+        if (save_finish_ns_ == 0 || saving_ms_.empty()) {
+            std::fprintf(stderr, "bench-save: run ended before a complete save was observed\n");
+            return false;
+        }
+        const auto status = service_.status();
+        const bool succeeded = status.state == pat::game::SaveState::Done && status.bytes_written > 0;
+        std::printf("bench-save: baseline frame_ms n %zu p99 %.3f max %.3f\n", baseline_ms_.size(),
+                    percentile(baseline_ms_, 0.99), *std::max_element(baseline_ms_.begin(), baseline_ms_.end()));
+        std::printf("bench-save: saving frame_ms n %zu p99 %.3f max %.3f\n", saving_ms_.size(),
+                    percentile(saving_ms_, 0.99), *std::max_element(saving_ms_.begin(), saving_ms_.end()));
+        std::printf("bench-save: save status %s elapsed_ms %.3f bytes %llu\n", succeeded ? "done" : "failed",
+                    static_cast<double>(save_finish_ns_ - save_start_ns_) * 1e-6,
+                    static_cast<unsigned long long>(status.bytes_written));
+        report_bench_process_memory("bench-save");
+        if (!succeeded) {
+            std::fprintf(stderr, "bench-save: %s\n", status.message.c_str());
+        }
+        return succeeded;
+    }
+
+private:
+    static constexpr std::size_t kWarmupFrames = 60;
+    static constexpr std::size_t kBaselineFrames = 300;
+
+    pat::game::SaveService service_;
+    pat::game::SaveRequest request_;
+    std::optional<pat::sim::World> source_world_;
+    std::shared_ptr<const pat::sim::World> snapshot_;
+    std::vector<pat::sim::Command> pending_internal_;
+    std::vector<double> baseline_ms_;
+    std::vector<double> saving_ms_;
+    std::size_t warmup_frames_ = 0;
+    std::int64_t save_start_ns_ = 0;
+    std::int64_t save_finish_ns_ = 0;
+};
+
 const char* mode_name(pat::engine::MapMode m) {
     switch (m) {
         case pat::engine::MapMode::Terrain: return "terrain";
@@ -926,6 +1093,14 @@ int main(int argc, char** argv) {
     Options opt;
     if (!parse_options(argc, argv, opt)) {
         return 2;
+    }
+
+    std::optional<SaveFrameBench> save_frame_bench;
+    if (opt.bench_save) {
+        save_frame_bench.emplace();
+        if (!save_frame_bench->prepare(*opt.bench_save)) {
+            return 1;
+        }
     }
 
     // ---- settings (E13-T09): read before the window opens; a headless run reads nothing unless --user-dir is given
@@ -1113,6 +1288,11 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::unique_ptr<IRenderer> renderer = std::move(renderer_result).value();
+    if (save_frame_bench &&
+        (renderer->adapter_name().empty() || renderer->adapter_name() == "Microsoft Basic Render Driver")) {
+        std::fprintf(stderr, "bench-save: no hardware D3D11 adapter is available\n");
+        return 1;
+    }
 
     if (capturing) {
         // The files of the work: name_WxH.png for a still frame (or --shot FILE), a folder name_WxH_Nfps for a flight.
@@ -2348,6 +2528,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
     }
     while (running) {
         const std::int64_t frame_start = now_ns();
+        if (save_frame_bench && !save_frame_bench->begin_frame(frame_start)) {
+            break;
+        }
         if (menu_music) {
             const bool visible = menu->visible() && !(pause_session && pause_session->active());
             const auto& volume = visible ? menu->pending_settings() : menu->settings();
@@ -3374,6 +3557,10 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             min_nodes = std::min(min_nodes, view->last_node_count());
             max_nodes = std::max(max_nodes, view->last_node_count());
         } else {
+            if (save_frame_bench) {
+                std::fprintf(stderr, "bench-save: the renderer could not draw a frame\n");
+                return 1;
+            }
             SDL_DelayNS(16'000'000);  // Minimized or device lost: do not spin.
         }
         if (opt.hidden) {
@@ -3381,6 +3568,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         PAT_PROFILE_FRAME();
 
+        if (save_frame_bench) {
+            save_frame_bench->record_frame(frame_start);
+        }
         if (opt.bench) {
             frame_ms.push_back(static_cast<double>(now_ns() - frame_start) * 1e-6);
             if (renderer->last_gpu_ms() >= 0.0f) {
@@ -3424,6 +3614,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
     }
 
+    if (save_frame_bench) {
+        return save_frame_bench->report(renderer->adapter_name()) ? 0 : 1;
+    }
     if (opt.bench && !frame_ms.empty()) {
         // Skip the first frames (shader warm-up, driver caches).
         std::vector<double> steady(frame_ms.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(30, frame_ms.size() / 4)),
@@ -3475,16 +3668,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         std::printf("bench: video memory %.0f MiB (map view added %.0f MiB)\n",
                     static_cast<double>(renderer->gpu_memory_mb()),
                     static_cast<double>(renderer->gpu_memory_mb() - gpu_mb_before));
-#ifdef _WIN32
-        {
-            PROCESS_MEMORY_COUNTERS counters{};
-            if (GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)) != 0) {
-                std::printf("bench: process memory %.0f MiB working set, %.0f MiB peak\n",
-                            static_cast<double>(counters.WorkingSetSize) / (1024.0 * 1024.0),
-                            static_cast<double>(counters.PeakWorkingSetSize) / (1024.0 * 1024.0));
-            }
-        }
-#endif
+        report_bench_process_memory("bench");
         std::printf("bench: terrain nodes per frame  min %zu  max %zu\n", min_nodes, max_nodes);
         std::printf("bench: trees per frame  min %zu  max %zu  (forest tiles max %zu)\n",
                     min_trees == ~static_cast<std::size_t>(0) ? 0 : min_trees, max_trees, max_forest_tiles);
