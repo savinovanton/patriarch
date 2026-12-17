@@ -285,6 +285,12 @@ void install_favor_system(Simulation& simulation,
 
 }  // namespace court
 
+void apply_party_command(World& world, const cmd::AssignParty& command) {
+    auto row = favor_row(world, command.dynasty);
+    row.party = command.party;
+    PAT_VERIFY(world.set_court_favor(row));
+}
+
 std::int8_t apply_favor_command(World& world, const cmd::GiftToEmperor& command, const CourtRules& rules) {
     auto row = favor_row(world, command.dynasty);
     const auto result = calculate_gift(world, rules.balance, row, command.amount_kop);

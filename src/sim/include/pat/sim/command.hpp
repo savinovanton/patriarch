@@ -126,6 +126,7 @@ enum class CommandType : std::uint16_t {
     FireServant = 135,                 // E10-T12
     GiftToEmperor = 136,               // E10-T14
     AdjustFavor = 137,                 // E10-T14
+    AssignParty = 140,                 // E10-T15
     SetRealmState = 144,               // E12-T05 Monthly, T07 Illness (Init reserved)
     SetRealmInput = 160,               // E12-T05
     SetServantMarket = 142,            // E10-T12
@@ -319,6 +320,12 @@ struct AdjustFavor {
     std::uint16_t reason = 0;
     std::int8_t crossed = 0;  ///< -1 below the low threshold, +1 above the high threshold
     [[nodiscard]] bool operator==(const AdjustFavor&) const = default;
+};
+
+struct AssignParty {
+    DynastyId dynasty;
+    court::Party party = court::Party::None;
+    [[nodiscard]] bool operator==(const AssignParty&) const = default;
 };
 
 struct GrantTrait {
@@ -1040,6 +1047,7 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::FireServant,
                                     cmd::GiftToEmperor,
                                     cmd::AdjustFavor,
+                                    cmd::AssignParty,
                                     cmd::SetServantMarket,
                                     cmd::SetRealmState,
                                     cmd::SetRealmInput,

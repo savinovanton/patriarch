@@ -79,8 +79,8 @@ calculate_stability(const Realm& realm,
                     economy::Breakdown* stability = nullptr,
                     std::array<economy::Breakdown, kComponentCount>* components = nullptr);
 
-/// Register after economy.settlement and court.favor, before event dispatch. Without a PoliticalSource
-/// the two later producers are explicitly neutral; known plots and succession still read World.
+/// Register after economy.settlement and court.favor, before event dispatch. The monthly pass
+/// reads current party standings when the court is installed. Explicit PoliticalSource overrides win.
 void install_monthly_system(Simulation& simulation,
                             std::shared_ptr<const CrisisRules> rules,
                             std::shared_ptr<const economy::EconomyRules> economy,

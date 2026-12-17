@@ -61,6 +61,7 @@ struct ScenarioHouse {
     std::string source;
     core::StringId dynasty_name;
     sim::SuccessionLaw succession_law = sim::SuccessionLaw::Majorat;
+    sim::court::Party party = sim::court::Party::None;
     std::vector<ScenarioPerson> people;
 };
 

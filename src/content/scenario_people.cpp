@@ -9,6 +9,7 @@
 #include "pat/data/marriage_schemas.hpp"
 #include "pat/data/names_schemas.hpp"
 #include "pat/sim/conception.hpp"
+#include "pat/sim/court/commands.hpp"
 #include "pat/sim/marriage_check.hpp"
 #include "pat/sim/marriage_negotiations.hpp"
 #include "pat/sim/marriage_weddings.hpp"
@@ -616,6 +617,9 @@ public:
             const auto dynasty = setup_.world.create_dynasty(house.dynasty_name);
             setup_.dynasties.emplace(house.dynasty, dynasty);
             setup_.world.set_dynasty_succession_law(dynasty, house.succession_law);
+            if (house.party != sim::court::Party::None) {
+                sim::apply_party_command(setup_.world, {dynasty, house.party});
+            }
             for (const auto& person : house.people) {
                 people_.push_back({i, &person, {}, 0, {}});
             }

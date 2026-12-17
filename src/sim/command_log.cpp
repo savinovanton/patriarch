@@ -440,6 +440,10 @@ struct Writer {
         out.u16(c.reason);
         out.u8(static_cast<std::uint8_t>(c.crossed));
     }
+    void operator()(const cmd::AssignParty& c) const {
+        out.u32(c.dynasty.value());
+        out.u8(static_cast<std::uint8_t>(c.party));
+    }
     void operator()(const cmd::SetRealmState& c) const {
         out.u8(c.kind);
         if (c.kind == cmd::SetRealmState::kIllness) {
@@ -1156,6 +1160,9 @@ bool read_command(core::ByteReader& in, Command& out) {
                                            static_cast<std::int8_t>(in.u8()),
                                            in.u16(),
                                            static_cast<std::int8_t>(in.u8())};
+            break;
+        case CommandType::AssignParty:
+            out.payload = cmd::AssignParty{DynastyId(in.u32()), static_cast<court::Party>(in.u8())};
             break;
         case CommandType::FoundDynasty: {
             cmd::FoundDynasty c;

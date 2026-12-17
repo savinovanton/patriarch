@@ -336,6 +336,7 @@ private:
                                    registry_.root_name(object.root),
                                    definition == nullptr ? core::StringId{} : definition->id,
                                    sim::SuccessionLaw::Majorat,
+                                   read_party(object),
                                    {}});
         } else if (entry.kind == data::kScenarioGoalPresetKind) {
             goals_.insert(entry.id);
@@ -348,6 +349,28 @@ private:
             domains_.push_back(&object);
             out_.domain_objects.push_back({object.file, entry});
         }
+    }
+
+    sim::court::Party read_party(const ContentObject& object) {
+        const auto* ref = value_of<RefValue>(object.object.body, "party");
+        if (ref == nullptr) {
+            return sim::court::Party::None;
+        }
+
+        // The content loader has already checked the reference.
+        const auto* party = registry_.find(data::kCourtPartyKind, ref->id);
+        const auto slot = party == nullptr ? 0 : detail::int_of(party->object.body, "slot");
+        if (slot < 1 || slot > sim::court::kLastParty) {
+            errors_.fail(object,
+                         field_pos(object, "party"),
+                         ErrorCode::ScenarioReference,
+                         std::format("court party '{}' must have a slot in 1..{}, got {}",
+                                     ref->id,
+                                     sim::court::kLastParty,
+                                     slot));
+            return sim::court::Party::None;
+        }
+        return static_cast<sim::court::Party>(slot);
     }
 
     void check_selection() {

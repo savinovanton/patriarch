@@ -270,6 +270,7 @@ add_library(patriarch_sim STATIC
     court_office_effects.cpp
     court_office_honor.cpp
     court_favor.cpp
+    court_parties.cpp
     servant_market.cpp
     world_family.cpp
     world_family_io.cpp

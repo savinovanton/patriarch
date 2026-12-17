@@ -60,6 +60,23 @@ OfficeResult court_available(const World& world, const CommandContent& content) 
     return OfficeResult::ok();
 }
 
+OfficeResult internal_favor_command(const World& world,
+                                    DynastyId actor,
+                                    DynastyId dynasty,
+                                    const CommandContent& content) {
+    const auto available = court_available(world, content);
+    if (!available) {
+        return available;
+    }
+    if (actor.valid()) {
+        return deny(CourtDenial::InternalOnly, Rejection::NotAuthorized);
+    }
+    if (!world.exists(dynasty)) {
+        return deny(CourtDenial::NotInHouse, Rejection::UnknownEntity);
+    }
+    return OfficeResult::ok();
+}
+
 CharacterId emperor_of(const World& world, const CommandContent& content) {
     return court_emperor(world, content.emperor);
 }
@@ -249,18 +266,26 @@ OfficeResult validate_favor_command(const World& world,
                                     DynastyId actor,
                                     const cmd::AdjustFavor& command,
                                     const CommandContent& content) {
-    const auto available = court_available(world, content);
-    if (!available) {
-        return available;
-    }
-    if (actor.valid()) {
-        return deny(CourtDenial::InternalOnly, Rejection::NotAuthorized);
-    }
-    if (!world.exists(command.dynasty)) {
-        return deny(CourtDenial::NotInHouse, Rejection::UnknownEntity);
+    const auto allowed = internal_favor_command(world, actor, command.dynasty, content);
+    if (!allowed) {
+        return allowed;
     }
     if (command.crossed < -1 || command.crossed > 1) {
         return reject(Rejection::InvalidArgument, "invalid favor threshold crossing");
+    }
+    return OfficeResult::ok();
+}
+
+OfficeResult validate_party_command(const World& world,
+                                    DynastyId actor,
+                                    const cmd::AssignParty& command,
+                                    const CommandContent& content) {
+    const auto allowed = internal_favor_command(world, actor, command.dynasty, content);
+    if (!allowed) {
+        return allowed;
+    }
+    if (static_cast<std::uint8_t>(command.party) > court::kLastParty) {
+        return reject(Rejection::InvalidArgument, "unknown court party");
     }
     return OfficeResult::ok();
 }
