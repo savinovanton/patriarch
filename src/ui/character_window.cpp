@@ -94,32 +94,6 @@ struct CharacterTexts {
     Rml::String court_note;
 };
 
-/// UTF-8 aware first letter of a string (the portrait placeholder shows initials).
-std::string first_letter(std::string_view s) {
-    if (s.empty()) {
-        return {};
-    }
-    std::size_t n = 1;
-    const auto lead = static_cast<unsigned char>(s[0]);
-    if (lead >= 0xF0) {
-        n = 4;
-    } else if (lead >= 0xE0) {
-        n = 3;
-    } else if (lead >= 0xC0) {
-        n = 2;
-    }
-    return std::string(s.substr(0, std::min(n, s.size())));
-}
-
-/// "Анна Голицына" -> "АГ": the first letters of the first two words.
-std::string monogram(const std::string& name) {
-    const std::size_t space = name.find(' ');
-    if (space == std::string::npos) {
-        return upper_text(first_letter(name));
-    }
-    return upper_text(first_letter(name) + first_letter(std::string_view(name).substr(space + 1)));
-}
-
 std::string dp(double v) {
     char buf[32];
     std::snprintf(buf, sizeof(buf), "%.0fdp", v);
@@ -183,7 +157,7 @@ struct CharacterWindow::Impl {
     void refresh_snapshot_variables() {
         const CharacterSnapshot& s = snapshot;
         full_name = s.full_name();
-        initials = first_letter(s.given_name) + first_letter(s.surname);
+        initials = monogram(s.given_name + " " + s.surname);
 
         t.eyebrow = text(s.heir ? "ui.character.eyebrow.heir" : "ui.character.eyebrow.member");
         t.subtitle = text("ui.character.subtitle",

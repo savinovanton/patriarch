@@ -28,4 +28,22 @@ std::string upper_text(std::string_view text) {
     return core::to_upper_utf8(text);
 }
 
+std::string monogram(std::string_view name) {
+    std::string initials;
+    for (int i = 0; i < 2; ++i) {
+        const auto start = name.find_first_not_of(' ');
+        if (start == std::string_view::npos) {
+            break;
+        }
+        name.remove_prefix(start);
+        initials.append(name.substr(0, core::utf8_sequence_length(name)));
+        const auto next = name.find(' ');
+        if (next == std::string_view::npos) {
+            break;
+        }
+        name.remove_prefix(next);
+    }
+    return upper_text(initials);
+}
+
 }  // namespace pat::ui

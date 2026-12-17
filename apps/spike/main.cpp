@@ -15,6 +15,7 @@
 #include "pat/content/capture_content.hpp"
 #include "pat/content/credits_content.hpp"
 #include "pat/content/history_map.hpp"
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/load_errors.hpp"
 #include "pat/content/m1_hot_reload.hpp"
 #include "pat/content/m1_scenario.hpp"
@@ -52,6 +53,7 @@
 #include "pat/game/menu_save_view.hpp"
 #include "pat/game/province_view.hpp"
 #include "pat/game/season.hpp"
+#include "pat/game/family_tree.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_gen.hpp"
@@ -62,6 +64,7 @@
 #include "pat/sim/events/event_systems.hpp"
 #include "pat/ui/explanation.hpp"
 #include "pat/ui/character_window.hpp"
+#include "pat/ui/family_tree_window.hpp"
 #include "pat/ui/agenda_panel.hpp"
 #include "pat/ui/component_gallery.hpp"
 #include "pat/ui/credits_window.hpp"
@@ -148,7 +151,7 @@ constexpr int kScancodeUp = 82;
 constexpr std::uint64_t kSimulationSeed = 1;
 constexpr std::int64_t kReloadPollNs = 200'000'000;
 
-enum class ScenarioKind { Demo, M1 };
+enum class ScenarioKind { Demo, M1, Dynasty };
 
 struct Options {
     std::int64_t max_frames = -1;  // -1: run until closed
@@ -503,8 +506,10 @@ bool parse_options(int argc, char** argv, Options& out) {
                 out.scenario = ScenarioKind::Demo;
             } else if (scenario == "m1") {
                 out.scenario = ScenarioKind::M1;
+            } else if (scenario == "dynasty") {
+                out.scenario = ScenarioKind::Dynasty;
             } else {
-                std::fprintf(stderr, "--scenario must be demo or m1\n");
+                std::fprintf(stderr, "--scenario must be demo, m1 or dynasty\n");
                 return false;
             }
         } else if (arg == "--dev") {
@@ -528,7 +533,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.provinces_set = true;
         } else {
             std::fprintf(stderr,
-                         "usage: patriarch_spike [--scenario demo|m1] [--data DIR] [--map FILE | --gen WxH]\n"
+                         "usage: patriarch_spike [--scenario demo|m1|dynasty] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--birds on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
@@ -592,7 +597,7 @@ bool parse_options(int argc, char** argv, Options& out) {
         }
         out.no_vsync = true;
     }
-    if (out.scenario == ScenarioKind::M1 && out.provinces_set) {
+    if (out.scenario != ScenarioKind::Demo && out.provinces_set) {
         std::fprintf(stderr, "--provinces is only available for the demo scenario\n");
         return false;
     }
@@ -977,6 +982,10 @@ int main(int argc, char** argv) {
 
     // ---- map data
     mapdata::MapData map;
+    std::optional<pat::sim::World> family_world;
+    if (opt.scenario == ScenarioKind::Dynasty) {
+        family_world.emplace(pat::content::make_dynasty_scenario(kSimulationSeed));
+    }
     if (!opt.map_file.empty()) {
         // PMD1, or either file of a PMD2 set (physical.pmd + provinces.pmd side by side, Geo-17).
         mapdata::ProvinceReadOptions read_options;
@@ -1006,7 +1015,8 @@ int main(int argc, char** argv) {
         mapdata::GenParams gp;
         gp.width = opt.hidden ? std::min<std::uint32_t>(opt.gen_width, 1024) : opt.gen_width;
         gp.height = opt.hidden ? std::min<std::uint32_t>(opt.gen_height, 512) : opt.gen_height;
-        gp.province_count = opt.hidden ? std::min<std::uint32_t>(opt.provinces, 120) : opt.provinces;
+        gp.province_count = family_world ? static_cast<std::uint32_t>(family_world->provinces().size())
+                                         : opt.hidden ? std::min<std::uint32_t>(opt.provinces, 120) : opt.provinces;
         map = mapdata::generate_map(gp);
     }
 
@@ -1389,8 +1399,11 @@ int main(int argc, char** argv) {
     }
 
     // ---- simulation on its own thread (E1): the UI only ever reads published snapshots
-    const auto session = m1 ? pat::content::SessionContent::from_scenario(*m1) : pat::content::SessionContent::demo();
-    const auto world_provinces = m1 ? m1->world.provinces().size() : map.province_list.size();
+    const auto session = m1 ? pat::content::SessionContent::from_scenario(*m1)
+                         : family_world ? pat::content::SessionContent::dynasty_v1()
+                                        : pat::content::SessionContent::demo();
+    pat::sim::World* scenario_world = m1 ? &m1->world : family_world ? &*family_world : nullptr;
+    const auto world_provinces = scenario_world ? scenario_world->provinces().size() : map.province_list.size();
     std::unique_ptr<pat::sim::SimulationRunner> runner;
     std::shared_ptr<const pat::sim::events::EventSet> dev_events;
     const auto install_dev_events = [&](pat::sim::Simulation& simulation) {
@@ -1416,8 +1429,8 @@ int main(int argc, char** argv) {
         }
         runner = std::move(started).value();
     } else if (!opt.no_sim) {
-        if (m1) {
-            auto simulation = pat::content::assemble_session(session, std::move(m1->world));
+        if (scenario_world) {
+            auto simulation = pat::content::assemble_session(session, std::move(*scenario_world));
             if (opt.dev) {
                 pat::data::DirectorySource source(opt.data_root);
                 auto definitions = pat::content::load_m1_definitions(source, map, map_keys);
@@ -1444,8 +1457,8 @@ int main(int argc, char** argv) {
         }
         runner->start();
         runner->set_speed(static_cast<pat::sim::Speed>(opt.sim_speed));
-    } else if (m1) {
-        world_snapshot = std::make_shared<const pat::sim::World>(std::move(m1->world));
+    } else if (scenario_world) {
+        world_snapshot = std::make_shared<const pat::sim::World>(std::move(*scenario_world));
     }
     std::uint64_t seen_version = ~static_cast<std::uint64_t>(0);
     std::vector<std::uint32_t> last_owner_palette;
@@ -1457,6 +1470,9 @@ int main(int argc, char** argv) {
     bool character_visible = false;  // the demo window opens on the dynasty entry or F3, not by default (UI-D13, #476)
     std::unique_ptr<pat::ui::TooltipManager> tooltips;  // after `character`: destroyed first
     std::unique_ptr<pat::ui::CharacterWindow> character;  // declared after `ui`: destroyed first
+    std::unique_ptr<pat::ui::FamilyTreeWindow> family;
+    pat::sim::CharacterId family_root;
+    std::uint64_t family_version = ~std::uint64_t{0};
     std::unique_ptr<pat::ui::ProvinceWindow> province;    // selected holding, likewise
     bool province_open = false;
     bool province_dirty = true;
@@ -1489,6 +1505,24 @@ int main(int argc, char** argv) {
     bool has_realm = false;
     pat::content::CreditsList credits_list;               // data/credits, read once (and again on a reload)
     bool hud_visible = true;
+    const auto show_family = [&](pat::sim::CharacterId focus) {
+        if (!family || !world_snapshot) {
+            return;
+        }
+        const auto snapshot = pat::game::family_tree_snapshot(ui_loc, *world_snapshot, focus);
+        family_root = pat::sim::CharacterId(snapshot.focus.value());
+        family->set_snapshot(snapshot);
+        family->focus(snapshot.focus);
+        character_visible = false;
+        character->show(false);
+        if (tooltips) {
+            tooltips->close_all();
+        }
+        family->show(true);
+        if (hud) {
+            hud->set_active_nav("dynasty");
+        }
+    };
     // The map readout of the demo panel (demo_fps.rml); looked up by element id, as a hot reload recreates documents.
     const auto find_demo_readout = [&]() -> Rml::ElementDocument* {
         for (int i = 0; ui && i < ui->context()->GetNumDocuments(); ++i) {
@@ -1559,8 +1593,34 @@ int main(int argc, char** argv) {
             if (window_result) {
                 character = std::move(window_result).value();
                 character->set_snapshot(pat::ui::make_test_character(ui_loc, 7));  // replaced by a real character below
-                character->set_command_handler(
-                    [](const std::string& id) { PAT_LOG_INFO("spike", "character command: {}", id); });
+                auto tree = pat::ui::FamilyTreeWindow::create(*ui, ui_dir / "family_tree.rml", ui_loc);
+                if (!tree) {
+                    PAT_LOG_ERROR("spike", "family tree: {}", tree.error().message);
+                    return 1;
+                }
+                family = std::move(tree).value();
+                family->set_close_handler([&] {
+                    if (hud) {
+                        hud->set_active_nav({});
+                    }
+                });
+                family->set_open_handler([&](pat::ui::FamilyId id) {
+                    const pat::sim::CharacterId target(id.value());
+                    if (world_snapshot && world_snapshot->is_alive(target)) {
+                        shown_character = target;
+                        character_refresh = 1.0e9f;
+                        family->show(false);
+                        character_visible = true;
+                        character->show(true);
+                    }
+                });
+                character->set_command_handler([&](const std::string& id) {
+                    if (id == "tree") {
+                        show_family(shown_character);
+                    } else {
+                        PAT_LOG_INFO("spike", "character command: {}", id);
+                    }
+                });
                 character->show(false);
             } else {
                 PAT_LOG_WARN("spike", "character window: {}", window_result.error().message);
@@ -1613,21 +1673,16 @@ int main(int argc, char** argv) {
                 hud->set_snapshot(pat::ui::make_test_hud());
                 pat::ui::HudWindow* h = hud.get();
                 pat::ui::CreditsWindow* credits_window = credits.get();
-                pat::ui::CharacterWindow* character_window = character.get();
-                // Only the screens that exist are available: the dynasty entry shows the character window (F3), the
-                // gear opens the pause menu; the others are dimmed with a "soon" hint (docs/dev/ui-design.md 2).
-                h->set_nav_available("dynasty", character_window != nullptr);
+                h->set_nav_available("dynasty", family != nullptr);
                 h->set_nav_available("system", credits_window != nullptr);
-                hud->set_nav_handler([h, credits_window, character_window, &character_visible, &pause_session](const std::string& key) {
+                hud->set_nav_handler([h, credits_window, &show_family, &pause_session](const std::string& key) {
                     if (key == "system" && pause_session) {
                         pause_session->open();
                     } else if (key == "system" && credits_window != nullptr) {
                         credits_window->toggle();
                         h->set_active_nav(h->active_nav() == "system" ? std::string_view{} : std::string_view("system"));
-                    } else if (key == "dynasty" && character_window != nullptr) {
-                        character_visible = !character_visible;
-                        character_window->show(character_visible);
-                        h->set_active_nav(character_visible ? std::string_view("dynasty") : std::string_view{});
+                    } else if (key == "dynasty") {
+                        show_family({});
                     }
                     PAT_LOG_INFO("spike", "navigation: {}", key);
                 });
@@ -1891,6 +1946,11 @@ int main(int argc, char** argv) {
                         last_owner_palette.clear();
                         province_dirty = true;
                         shown_character = {};
+                        family_root = {};
+                        if (family) {
+                            family->show(false);
+                            family->set_snapshot({});
+                        }
                         character_refresh = 1.0e9f;
                         speed_before_event = 0;
                     }
@@ -2326,7 +2386,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             const bool tooltip_was_open = tooltips && tooltips->open_levels() != 0;
             const bool event_was_open = event_window && event_window->visible();
             // A key or click that closed a modal still belongs to it. Never replay it on the map.
-            const bool modal = (menu && menu->visible()) || (pause_session && pause_session->active());
+            const bool modal = (menu && menu->visible()) || (pause_session && pause_session->active()) ||
+                               (family && family->visible());
             const bool ui_consumed = ui != nullptr && ui->handle_event(e);
             if (modal && (std::holds_alternative<event::MouseMove>(e) ||
                           std::holds_alternative<event::MouseButton>(e) ||
@@ -2563,7 +2624,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         if (pause_session) {
             pause_session->update();
         }
-        if ((pause_session && pause_session->active()) || (menu && menu->visible())) {
+        if ((pause_session && pause_session->active()) || (menu && menu->visible()) ||
+            (family && family->visible())) {
             key_w = key_a = key_s = key_d = key_q = key_e = false;
             if (left_down) {
                 camera.release_pan();
@@ -2870,6 +2932,10 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             character_refresh += frame_dt;
             if (character && character_refresh >= 0.25f && !teaser) {
                 character_refresh = 0.0f;
+                if (family && family->visible() && family_version != version) {
+                    family->set_snapshot(pat::game::family_tree_snapshot(ui_loc, *world_snapshot, family_root));
+                    family_version = version;
+                }
                 if (!shown_character.valid() || !world_snapshot->is_alive(shown_character)) {
                     shown_character = pat::game::pick_character(*world_snapshot, 7);
                 }
