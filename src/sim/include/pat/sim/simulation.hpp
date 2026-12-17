@@ -55,6 +55,7 @@ struct SimulationConfig {
     std::shared_ptr<const crisis::CrisisRules> crisis_rules = {};
     std::shared_ptr<const ai::AiRules> ai_rules = {};
     std::shared_ptr<const InfluenceRules> influence_rules = {};
+    std::shared_ptr<const game::FoundingRules> founding_rules = {};
 };
 
 struct SystemRun {

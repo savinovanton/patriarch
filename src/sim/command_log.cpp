@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <array>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace pat::sim {
@@ -52,9 +54,49 @@ void write_init(core::ByteWriter& out, const CharacterInit& i) {
     out.i32(i.planned_death.days());
 }
 
+// An overlong field cannot be faithfully represented in PCL1. Keep the same invalid
+// sentinel in memory and on disk so a rejected entry cannot become a valid command.
+std::string_view bounded_founder_text(std::string_view text, std::size_t limit) {
+    return text.size() > limit ? std::string_view("\0", 1) : text;
+}
+
+template <std::size_t MaxBytes>
+void write_founder_text(core::ByteWriter& out, std::string_view text) {
+    static_assert(MaxBytes <= UINT8_MAX);
+    text = bounded_founder_text(text, MaxBytes);
+    out.u8(static_cast<std::uint8_t>(text.size()));
+    out.bytes(std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
+}
+
+bool read_founder_text(core::ByteReader& in, std::string& text, std::size_t max_bytes) {
+    const auto size = in.u8();
+    if (size > max_bytes) {
+        return false;
+    }
+    const auto bytes = in.bytes(size);
+    if (!in.ok()) {
+        return false;
+    }
+    text.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    return true;
+}
+
 struct Writer {
     core::ByteWriter& out;
 
+    void operator()(const cmd::FoundDynasty& c) const {
+        write_founder_text<game::kMaxSurnameBytes>(out, c.custom.surname);
+        write_founder_text<game::kMaxHouseGenitiveBytes>(out, c.custom.house_genitive);
+        write_founder_text<game::kMaxMottoBytes>(out, c.custom.motto);
+        out.u16(c.founder_name);
+        out.u16(c.father_name);
+        out.u8(c.custom.look);
+        out.u8(c.faith);
+        out.u8(c.custom.coat);
+        out.u32(c.province.value());
+        out.u8(c.family);
+    }
+    void operator()(const cmd::SetPlayerDynasty& c) const { out.u32(c.dynasty.value()); }
     void operator()(const ai::FrameworkCommand auto& c) const { ai::write_command(out, c); }
     void operator()(const cmd::RaiseArmy& c) const {
         out.u8(static_cast<std::uint8_t>(c.owner_kind));
@@ -1115,6 +1157,26 @@ bool read_command(core::ByteReader& in, Command& out) {
                                            in.u16(),
                                            static_cast<std::int8_t>(in.u8())};
             break;
+        case CommandType::FoundDynasty: {
+            cmd::FoundDynasty c;
+            if (!read_founder_text(in, c.custom.surname, game::kMaxSurnameBytes) ||
+                !read_founder_text(in, c.custom.house_genitive, game::kMaxHouseGenitiveBytes) ||
+                !read_founder_text(in, c.custom.motto, game::kMaxMottoBytes)) {
+                return false;
+            }
+            c.founder_name = in.u16();
+            c.father_name = in.u16();
+            c.custom.look = in.u8();
+            c.faith = in.u8();
+            c.custom.coat = in.u8();
+            c.province = ProvinceId(in.u32());
+            c.family = in.u8();
+            out.payload = std::move(c);
+            break;
+        }
+        case CommandType::SetPlayerDynasty:
+            out.payload = cmd::SetPlayerDynasty{DynastyId(in.u32())};
+            break;
         case CommandType::ConfigureAgent:
         case CommandType::AgentDeliberated:
         case CommandType::AgentCommandRejected:
@@ -1224,6 +1286,18 @@ bool read_command(core::ByteReader& in, Command& out) {
             return false;  // unknown tag
     }
     return in.ok();
+}
+
+void CommandLog::append(const LoggedCommand& entry) {
+    entries_.push_back(entry);
+    if (!entries_.back().accepted()) {
+        if (auto* found = std::get_if<cmd::FoundDynasty>(&entries_.back().command.payload)) {
+            auto& text = found->custom;
+            text.surname = bounded_founder_text(text.surname, game::kMaxSurnameBytes);
+            text.house_genitive = bounded_founder_text(text.house_genitive, game::kMaxHouseGenitiveBytes);
+            text.motto = bounded_founder_text(text.motto, game::kMaxMottoBytes);
+        }
+    }
 }
 
 std::vector<Command> CommandLog::external_commands_on(Date date) const {

@@ -29,6 +29,9 @@ class FaithPolicy;
 class EmperorSource;
 struct CourtJournal;
 struct ServantNames;
+namespace game {
+struct FoundingRules;
+}
 namespace economy {
 struct EconomyRules;
 }
@@ -135,6 +138,8 @@ enum class CommandType : std::uint16_t {
     AgentDeliberated = 193,
     AgentCommandRejected = 194,
     SetAgentTier = 195,
+    FoundDynasty = 168,      // E30-T09
+    SetPlayerDynasty = 169,  // E30-T09
     SetAiOptions = 196,
     AdjustRelation = 209,  // E15-T05
 };
@@ -199,6 +204,21 @@ struct SetAgentTier {
     Date until = kNoDate;
     std::uint16_t reason = 0;
     bool operator==(const SetAgentTier&) const = default;
+};
+
+struct FoundDynasty {
+    game::CustomTexts custom;
+    std::uint16_t founder_name = 0;
+    std::uint16_t father_name = 0;
+    std::uint8_t faith = 0;
+    ProvinceId province;
+    std::uint8_t family = 1;
+    [[nodiscard]] bool operator==(const FoundDynasty&) const = default;
+};
+
+struct SetPlayerDynasty {
+    DynastyId dynasty;
+    [[nodiscard]] bool operator==(const SetPlayerDynasty&) const = default;
 };
 
 struct SetAiOptions {
@@ -1037,6 +1057,8 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::AgentDeliberated,
                                     cmd::AgentCommandRejected,
                                     cmd::SetAgentTier,
+                                    cmd::FoundDynasty,
+                                    cmd::SetPlayerDynasty,
                                     cmd::SetAiOptions>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
@@ -1106,6 +1128,9 @@ struct CommandContent {
     const ai::AiRules* ai = nullptr;
     /// Prices of influence payments; null uses InfluenceRules::defaults().
     const InfluenceRules* influence = nullptr;
+    const game::FoundingRules* founding = nullptr;
+    /// The simulation advances its calendar before consuming the tick-zero queue.
+    bool start_boundary = false;
 };
 
 [[nodiscard]] core::Result<void, CommandError>
