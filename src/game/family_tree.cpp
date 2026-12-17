@@ -106,6 +106,11 @@ family_tree_snapshot(const loc::Localizer& loc, const sim::World& world, sim::Ch
         person.father = visible_id(t.father[i]);
         person.mother = visible_id(t.mother[i]);
         person.spouse = visible_id(t.spouse[i]);
+        for (const auto former : t.ex_spouses[i]) {
+            if (const auto spouse = visible_id(former); spouse.valid()) {
+                person.former_spouses.push_back(spouse);
+            }
+        }
         person.full_name = character_display_name(world, id);
         person.name = person.full_name.substr(0, person.full_name.find(' '));
         person.birth_year = t.birth_date[i].ymd().year;

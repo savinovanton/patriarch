@@ -151,7 +151,7 @@ void Window::poll_events(std::vector<Event>& out) {
                                                     e.button.y * density});
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
-                out.emplace_back(event::MouseWheel{e.wheel.x, e.wheel.y});
+                out.emplace_back(event::MouseWheel{e.wheel.x, e.wheel.y, convert_mods(SDL_GetModState())});
                 break;
             case SDL_EVENT_TEXT_INPUT:
                 out.emplace_back(event::TextInput{e.text.text != nullptr ? e.text.text : ""});

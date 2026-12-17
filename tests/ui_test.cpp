@@ -12,6 +12,7 @@
 
 #include <RmlUi/Core.h>
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -147,6 +148,74 @@ TEST_CASE("UI: documents render with RmlUi geometry, colours and text") {
 
     // The rest of the screen stays untouched.
     CHECK(pixel(px, 400, 250).r == 0);
+}
+
+TEST_CASE("UI: two passes in one frame preserve clipping around engine quads") {
+    if (!std::filesystem::exists(arial())) {
+        return;
+    }
+    UiFixture fx("patriarch_ui_interleaved_quads");
+    fx.doc->GetElementById("list")->SetInnerRML(
+        R"(<div style="height: 140dp; background-color: #00ff00;"></div>)");
+
+    REQUIRE(fx.renderer->begin_frame({0, 0, 0, 1}));
+    fx.ui->update();
+    fx.ui->render();
+    fx.renderer->draw_quads(std::array{Quad{20, 20, 400, 110, {0, 0, 1, 1}}});
+    fx.ui->render();
+    const auto px = fx.renderer->capture();
+    fx.renderer->end_frame();
+    REQUIRE(px.size() == static_cast<std::size_t>(kW) * kH * 4);
+
+    CHECK(pixel(px, 30, 25).r == 255);    // unclipped UI covers the quad
+    CHECK(pixel(px, 120, 100).g == 255);  // the green child covers the quad inside the list
+    CHECK(pixel(px, 120, 120).b == 255);  // below the list, the child is clipped
+    CHECK(pixel(px, 400, 25).b == 255);   // the quad also draws in the UI-free area
+}
+
+TEST_CASE("UI: adjacent geometry preserves draw order across transforms and overlapping colours") {
+    if (!std::filesystem::exists(arial()))
+        return;
+    UiFixture fx("patriarch_ui_draw_order");
+    fx.doc->GetElementById("box")->SetInnerRML(
+        R"(<div style="width: 30dp; height: 20dp; background-color: #00ff00; transform: translateX(20dp);"></div>)"
+        R"(<div style="position: absolute; left: 35dp; top: 0dp; width: 10dp; height: 20dp; background-color: #0000ff;"></div>)");
+    const auto px = fx.frame();
+    CHECK(pixel(px, 20, 15).r == 255);
+    CHECK(pixel(px, 35, 15).g == 255);
+    CHECK(pixel(px, 50, 15).b == 255);
+    CHECK(pixel(px, 60, 15).g == 0);
+}
+
+TEST_CASE("UI: direct geometry draws immediately and retains the original mesh across translations") {
+    RendererDesc desc;
+    desc.size = {kW, kH};
+    desc.software = true;
+    auto renderer = create_renderer(desc);
+    REQUIRE(renderer.has_value());
+    auto interface_result = renderer.value()->create_ui_render_interface();
+    REQUIRE(interface_result.has_value());
+    auto& ui = *interface_result.value();
+    // An individual mesh larger than a stream chunk must still be legal.
+    std::vector<Rml::Vertex> vertices(65536);
+    vertices[0] = {{0, 0}, {255, 0, 0, 255}, {}};
+    vertices[1] = {{30, 0}, {255, 0, 0, 255}, {}};
+    vertices.back() = {{0, 30}, {255, 0, 0, 255}, {}};
+    const int indices[] = {0, 1, 65535, 0, 1};  // One triangle and an ignored tail.
+    const auto mesh = ui.CompileGeometry({vertices.data(), vertices.size()}, {indices, 5});
+    REQUIRE(mesh != 0);
+    REQUIRE(renderer.value()->begin_frame({0, 0, 0, 1}));
+    ui.RenderGeometry(mesh, {20, 20}, 0);
+    renderer.value()->draw_quads(std::array{Quad{20, 20, 10, 10, {0, 0, 1, 1}}});
+    ui.RenderGeometry(mesh, {80, 20}, 0);
+    ui.ReleaseGeometry(mesh);
+    const auto px = renderer.value()->capture();
+    renderer.value()->end_frame();
+    REQUIRE(px.size() == static_cast<std::size_t>(kW) * kH * 4);
+    CHECK(pixel(px, 23, 23).b == 255);
+    CHECK(pixel(px, 35, 23).r == 255);
+    CHECK(pixel(px, 83, 23).r == 255);
+    CHECK(pixel(px, 103, 43).r == 0);
 }
 
 TEST_CASE("UI: hover styles apply and the UI reports whether it consumed the mouse") {
