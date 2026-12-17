@@ -39,6 +39,53 @@ content::CaptureSet shipped_presets() {
 
 }  // namespace
 
+TEST_CASE("Capture presets: Price of Power uses the political windows and their action buttons") {
+    const auto set = shipped_presets();
+    const auto* houses = set.find_ui_scene("power_alliance");
+    const auto* brothers = set.find_ui_scene("power_brothers");
+    const auto* tree = set.find_ui_scene("power_tree");
+    REQUIRE(houses != nullptr);
+    REQUIRE(brothers != nullptr);
+    REQUIRE(tree != nullptr);
+    CHECK(tree->seconds == doctest::Approx(7.0));
+    CHECK(brothers->seconds == doctest::Approx(6.0));
+    CHECK(houses->seconds == doctest::Approx(6.5));
+    CHECK(tree->seconds + brothers->seconds == doctest::Approx(13.0));
+    CHECK(tree->script.windows() == std::vector<std::string>{"family_tree"});
+    CHECK(tree->preset_to == brothers->preset);
+    const auto heir = tree->script.sample(2.6).pointer;
+    CHECK(heir.down);
+    CHECK(heir.to == "family_tree:#family-heir");
+    const auto head = tree->script.sample(4.6).pointer;
+    CHECK(head.down);
+    CHECK(head.to == "family_tree:#family-head");
+    CHECK(tree->script.sample(6.3).pointer.opacity == doctest::Approx(0.0f));
+    CHECK(brothers->preset_to != tree->preset);
+    const auto tree_fade = tree->script.sample(6.5).targets.at("family_tree");
+    CHECK(tree_fade.visible);
+    CHECK(tree_fade.opacity > 0.0f);
+    CHECK(tree_fade.opacity < 1.0f);
+    CHECK_FALSE(tree->script.sample(6.95).targets.at("family_tree").visible);
+    CHECK_FALSE(brothers->script.sample(5.95).targets.at("feud").visible);
+    // Every cue finishes inside its shot, including the final fade at 60 fps.
+    for (const auto* scene : {tree, brothers, houses}) {
+        INFO(scene->id);
+        for (const auto& cue : scene->script.cues()) {
+            CHECK(cue.at + cue.duration <= scene->seconds);
+        }
+    }
+    CHECK(houses->script.windows() == std::vector<std::string>{"diplomacy"});
+    CHECK(brothers->script.windows() == std::vector<std::string>{"feud"});
+    CHECK(houses->preset_to == brothers->preset);
+    const auto open = houses->script.sample(2.7).pointer;
+    CHECK(open.down);
+    CHECK(open.to == "diplomacy:#inbox");
+    CHECK(houses->script.sample(5.3).pointer.to == "diplomacy:#agree");
+    const auto choose = brothers->script.sample(4.7).pointer;
+    CHECK(choose.down);
+    CHECK(choose.to == "feud:#lower");
+}
+
 TEST_CASE("Capture presets: a preset is read with its look and defaults") {
     const CaptureSetResult result = load_text(R"(
 capture_preset "full" {

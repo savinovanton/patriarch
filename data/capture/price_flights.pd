@@ -1,0 +1,229 @@
+format_version = 1
+
+capture_preset "power_winter_0" {
+    title = "Зимний рассвет · 1"
+    focus_x = 0.17359
+    focus_y = 0.55061
+    distance = 0.0111
+    yaw = 12
+    tilt = -11
+    date = 1703.01.16
+    lighting = golden
+    haze = 0.93
+    capture_dof = 0
+}
+
+capture_preset "power_winter_1" {
+    title = "Зимний рассвет · 2"
+    focus_x = 0.173152
+    focus_y = 0.550814
+    distance = 0.0055
+    yaw = 29
+    tilt = -9
+    date = 1703.01.16
+    lighting = golden
+    haze = 0.93
+    capture_dof = 0
+}
+
+capture_flythrough "power_winter" {
+    title = "Зимний рассвет"
+    poses = [ power_winter_0, power_winter_1 ]
+    times = [ 0, 8 ]
+    ground_smooth = 1.4
+}
+
+capture_preset "power_current_0" {
+    title = "Весеннее половодье · 1"
+    focus_x = 0.20716
+    focus_y = 0.53903
+    distance = 0.0114
+    yaw = -57
+    tilt = -8
+    date = 1703.04.24
+    lighting = default
+    time = 15
+    haze = 0.68
+    capture_dof = 0
+}
+
+capture_preset "power_current_1" {
+    title = "Весеннее половодье · 2"
+    focus_x = 0.20638
+    focus_y = 0.53835
+    distance = 0.0093
+    yaw = -41
+    tilt = -9
+    date = 1703.07.16
+    lighting = default
+    time = 15
+    haze = 0.68
+    capture_dof = 0
+}
+
+capture_flythrough "power_current" {
+    title = "Весеннее половодье"
+    poses = [ power_current_0, power_current_1 ]
+    times = [ 0, 5 ]
+    ground_smooth = 1.4
+    blend_dates = yes
+}
+
+capture_preset "power_harvest_0" {
+    title = "Летние владения · 1"
+    focus_x = 0.18791
+    focus_y = 0.53672
+    distance = 0.0036
+    yaw = -42
+    tilt = -11
+    date = 1703.07.17
+    lighting = default
+    time = 15
+    haze = 0.53
+    capture_dof = 0
+}
+
+capture_preset "power_harvest_1" {
+    title = "Летние владения · 2"
+    focus_x = 0.18798
+    focus_y = 0.536796
+    distance = 0.00252
+    yaw = -20
+    tilt = -7
+    date = 1703.09.30
+    lighting = default
+    time = 15
+    haze = 0.53
+    capture_dof = 0
+}
+
+capture_flythrough "power_harvest" {
+    title = "Летние владения"
+    poses = [ power_harvest_0, power_harvest_1 ]
+    times = [ 0, 5 ]
+    ground_smooth = 1.4
+    blend_dates = yes
+}
+
+capture_preset "power_empire_0" {
+    title = "От поселения к карте России · 1"
+    focus_x = 0.185046
+    focus_y = 0.51149
+    distance = 0.0087
+    yaw = 36
+    tilt = -10
+    date = 1703.10.03
+    lighting = default
+    time = 15
+    haze = 0.64
+    capture_dof = 0
+}
+
+capture_preset "power_empire_1" {
+    title = "От поселения к карте России · 2"
+    focus_x = 0.18605
+    focus_y = 0.5105
+    distance = 0.023
+    yaw = 27
+    tilt = -8
+    date = 1703.10.03
+    lighting = default
+    time = 15
+    haze = 0.64
+    capture_dof = 0
+}
+
+capture_preset "power_empire_2" {
+    title = "От поселения к карте России · 3"
+    focus_x = 0.191
+    focus_y = 0.507
+    distance = 0.079
+    yaw = 17
+    tilt = -6
+    date = 1703.10.03
+    lighting = default
+    time = 15
+    haze = 0.64
+    capture_dof = 0
+}
+
+capture_preset "power_empire_3" {
+    title = "От поселения к карте России · 4"
+    focus_x = 0.218
+    focus_y = 0.49
+    distance = 0.263
+    yaw = 7
+    tilt = -4
+    date = 1703.10.03
+    lighting = default
+    time = 15
+    haze = 0.64
+    capture_dof = 0
+}
+
+capture_preset "power_empire_4" {
+    title = "От поселения к карте России · 5"
+    focus_x = 0.293
+    focus_y = 0.47
+    distance = 0.475
+    yaw = 0
+    tilt = 2
+    date = 1703.10.03
+    lighting = default
+    time = 15
+    haze = 0.64
+    capture_dof = 0
+}
+
+capture_flythrough "power_empire" {
+    title = "От поселения к карте России"
+    poses = [ power_empire_0, power_empire_1, power_empire_2, power_empire_3, power_empire_4 ]
+    times = [ 0, 3, 6, 9, 12 ]
+    ground_smooth = 1.4
+}
+
+capture_preset "power_crown_0" {
+    title = "Кремль в вечернем свете · 1"
+    focus_x = 0.17378
+    focus_y = 0.5517
+    distance = 0.0053
+    yaw = 151
+    tilt = -11
+    date = 1703.09.24
+    lighting = golden
+    haze = 0.5
+    capture_dof = 0
+}
+
+capture_preset "power_crown_1" {
+    title = "Кремль в вечернем свете · 2"
+    focus_x = 0.17334
+    focus_y = 0.55118
+    distance = 0.00345
+    yaw = 125
+    tilt = -9
+    date = 1703.09.24
+    lighting = golden
+    haze = 0.5
+    capture_dof = 0
+}
+
+capture_preset "power_crown_2" {
+    title = "Кремль в вечернем свете · 3"
+    focus_x = 0.173152
+    focus_y = 0.550814
+    distance = 0.00245
+    yaw = 93
+    tilt = -8
+    date = 1703.09.24
+    lighting = golden
+    haze = 0.5
+    capture_dof = 0
+}
+
+capture_flythrough "power_crown" {
+    title = "Кремль в вечернем свете"
+    poses = [ power_crown_0, power_crown_1, power_crown_2 ]
+    times = [ 0, 5, 10 ]
+    ground_smooth = 1.4
+}

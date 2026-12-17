@@ -1,0 +1,17 @@
+format_version = 1
+
+ui.menu.brand = "PATRIARCH"
+teaser.power.house = "House Naryshkin"
+teaser.power.repnin = "House Repnin"
+teaser.power.repnin.status = "Alliance proposed"
+teaser.power.dolgorukov = "House Dolgorukov"
+teaser.power.dolgorukov.status = "No treaty"
+teaser.power.sheremetev = "House Sheremetev"
+teaser.power.sheremetev.status = "Alliance broken"
+teaser.power.summary = "Five-year alliance"
+teaser.power.title = "Alliance with House Repnin"
+teaser.power.terms = "House Repnin offers a five-year alliance. In return, they expect your support at court."
+teaser.power.deadline = "12 days left"
+teaser.power.reply = "Your reply has been delivered to the Repnin envoy."
+teaser.power.narrative = "Andrei learned that his father meant to give a post at court to his younger brother. At supper he accused Fyodor of deceit and stormed out."
+teaser.power.reasons = "Rivalry over a post at court and a bitter dispute over the family estate."
