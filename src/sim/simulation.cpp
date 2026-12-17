@@ -165,7 +165,9 @@ const TickReport& Simulation::tick() {
                                  .army = config_.army_rules.get(),
                                  .crisis = config_.crisis_rules.get(),
                                  .ai = config_.ai_rules.get(),
-                                 .influence = config_.influence_rules.get()};
+                                 .influence = config_.influence_rules.get(),
+                                 .founding = config_.founding_rules.get(),
+                                 .start_boundary = report_.tick_index == 1};
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();

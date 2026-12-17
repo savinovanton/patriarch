@@ -259,6 +259,8 @@ add_library(patriarch_sim STATIC
     world_ai_io.cpp
     world_diplomacy_io.cpp
     game_query.cpp
+    game_founding.cpp
+    game_found_family.cpp
     game_score.cpp
     game_score_system.cpp
     crisis_invariants.cpp

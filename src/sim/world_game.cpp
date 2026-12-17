@@ -60,6 +60,33 @@ bool custom_ok(const game::CustomTexts& custom) {
            text_ok(custom.motto, game::kMaxMottoBytes, true);
 }
 
+bool founding_field_ok(std::string_view text, std::size_t min_chars, std::size_t max_chars) noexcept {
+    std::size_t count = 0;
+    bool has_letter = false;
+    while (!text.empty()) {
+        const auto length = core::utf8_sequence_length(text);
+        if (length == 0) {
+            return false;
+        }
+        const auto first = static_cast<unsigned char>(text[0]);
+        const bool latin = length == 1 && ((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z'));
+        const bool cyrillic =
+            length == 2 && ((first == 0xD0U && static_cast<unsigned char>(text[1]) >= 0x90U) ||
+                            (first == 0xD1U && static_cast<unsigned char>(text[1]) <= 0x8FU) ||
+                            (first == 0xD0U && static_cast<unsigned char>(text[1]) == 0x81U) ||
+                            (first == 0xD1U && static_cast<unsigned char>(text[1]) == 0x91U));
+        if (!latin && !cyrillic && !(length == 1 && (first == ' ' || first == '-' || first == '\''))) {
+            return false;
+        }
+        has_letter |= latin || cyrillic;
+        if (++count > max_chars) {
+            return false;
+        }
+        text.remove_prefix(length);
+    }
+    return count >= min_chars && (count == 0 || has_letter);
+}
+
 bool snapshot_ok(const game::DecisionSnapshot& snapshot) {
     return snapshot.score >= 0;
 }
@@ -73,6 +100,19 @@ bool game::scenario_key_ok(std::string_view key) noexcept {
     const auto alnum = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); };
     return alnum(key.front()) &&
            std::ranges::all_of(key, [&](char c) { return alnum(c) || c == '_' || c == '.' || c == '-'; });
+}
+
+bool game::founding_texts_ok(const CustomTexts& custom, std::span<const std::string> reserved_names) {
+    if (!custom_ok(custom) || !founding_field_ok(custom.surname, 2, 24) ||
+        !founding_field_ok(custom.house_genitive, 2, 32) || !founding_field_ok(custom.motto, 0, 80)) {
+        return false;
+    }
+    const auto surname = core::to_upper_utf8(custom.surname);
+    const auto house = core::to_upper_utf8(custom.house_genitive);
+    return std::ranges::none_of(reserved_names, [&](const std::string& name) {
+        const auto reserved = core::to_upper_utf8(name);
+        return surname == reserved || house == reserved;
+    });
 }
 
 // ---- shapes shared by the writers and the invariants ------------------------------------------------------

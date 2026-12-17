@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -107,6 +108,9 @@ struct CustomTexts {
 
     [[nodiscard]] bool operator==(const CustomTexts&) const = default;
 };
+
+/// Validate the player's new house texts and check both names against existing names.
+[[nodiscard]] bool founding_texts_ok(const CustomTexts& custom, std::span<const std::string> reserved_names);
 
 /// The singleton. `present == 0` is the observer world and every other field is the default.
 struct Setup {

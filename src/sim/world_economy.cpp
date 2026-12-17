@@ -529,7 +529,13 @@ Kopecks World::treasury(economy::AccountRef account) const noexcept {
 
 bool World::set_initial_treasury(economy::AccountRef account, Kopecks amount_kop) {
     const auto row = resolve_account(account);
-    if (!row || calendar().tick_count() != 0 || economy_.meta.closed_months != 0 ||
+    // The first external queue is consumed immediately after advance_day. Only the new
+    // player account can still be opened on that boundary, subject to all fresh-row checks.
+    const auto& setup = game_.setup;
+    const bool founded_now = calendar().tick_count() == 1 && setup.present &&
+                             (setup.flags & game::kGameFounded) && setup.start_date == today() &&
+                             account == economy::AccountRef::of(setup.player);
+    if (!row || (calendar().tick_count() != 0 && !founded_now) || economy_.meta.closed_months != 0 ||
         amount_kop < -economy::kMaxTreasuryKop || amount_kop > economy::kMaxTreasuryKop) {
         return false;
     }
