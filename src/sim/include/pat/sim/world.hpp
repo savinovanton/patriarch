@@ -26,6 +26,7 @@
 #include "pat/sim/feud.hpp"
 #include "pat/sim/game/tables.hpp"
 #include "pat/sim/influence.hpp"
+#include "pat/sim/religion/tables.hpp"
 #include "pat/sim/scheduled_queue.hpp"
 
 #include <algorithm>
@@ -169,6 +170,7 @@ struct ChronicleEntry {
 /// the health system are 101 and 102 (pat/sim/health.hpp).
 inline constexpr std::int32_t kNoteComeOfAge = 103;
 inline constexpr std::int32_t kNoteFeudBegan = 110;
+inline constexpr std::int32_t kNoteReconciled = 111;
 inline constexpr std::int32_t kNoteFeudEnded = 112;
 
 using OpinionReason = std::uint16_t;
@@ -195,6 +197,13 @@ struct OpinionEntry {
     [[nodiscard]] bool operator==(const OpinionEntry&) const = default;
 };
 
+/// A planned change used by pure projections of a holder's sparse opinion list.
+struct OpinionChange {
+    CharacterId target;
+    core::Fixed32 delta;
+    OpinionReason reason;
+};
+
 enum class StandingMetric : std::uint8_t { Honor = 1, Unity = 2, Prestige = 3 };
 using StandingReason = std::uint16_t;
 inline constexpr StandingReason kStandingReasonUnspecified = 0;
@@ -203,6 +212,7 @@ inline constexpr StandingReason kStandingReasonLoanOverdue = 2;
 inline constexpr StandingReason kStandingReasonBankruptcy = 3;
 inline constexpr StandingReason kStandingReasonQuotaShort = 4;
 inline constexpr StandingReason kStandingReasonHouseConflict = 10;
+inline constexpr StandingReason kStandingReasonReconciliation = 11;
 inline constexpr std::size_t kMaxStandingChanges = 32;
 
 struct StandingChange {
@@ -627,6 +637,11 @@ public:
 
     /// A directed change for two living dynasty-mode characters. Returns false for invalid endpoints.
     bool add_opinion(CharacterId from, CharacterId to, core::Fixed32 delta, OpinionReason reason);
+    /// Actual delta admitted by the opinion bounds and sparse-table eviction, without mutation.
+    [[nodiscard]] core::Fixed32
+    preview_opinion_delta(CharacterId from, CharacterId to, core::Fixed32 delta) const;
+    [[nodiscard]] std::vector<OpinionEntry>
+    preview_opinion_changes(CharacterId holder, std::span<const OpinionChange> changes) const;
     [[nodiscard]] core::Fixed32 get_opinion(CharacterId from, CharacterId to) const;
     [[nodiscard]] std::span<const OpinionSource> opinion_sources(CharacterId from, CharacterId to) const;
     /// Stored rows, sorted by target. A dead target can remain here until this holder's monthly slot.
@@ -660,6 +675,8 @@ public:
     /// Sets the first day of the next mediation of the pair (kNoDate: allowed now). Same rules as
     /// begin_truce.
     bool set_mediation_ready(CharacterId a, CharacterId b, Date ready);
+    /// Resets the episode peak after formal reconciliation. Both directed levels must be below Feud.
+    bool reconcile_feud(CharacterId a, CharacterId b);
     /// Marks the pair for recomputation tomorrow (pass A, section 5.2), creating the row when needed.
     bool mark_feud_dirty(CharacterId a, CharacterId b);
     /// Clears the mark of mark_feud_dirty; the row goes when nothing else keeps it.
@@ -1048,6 +1065,8 @@ public:
     bool remove_court_office(court::OfficeId id);
     [[nodiscard]] const court::Office* find_court_office(court::OfficeId id) const;
     [[nodiscard]] const court::Office* court_office_at(court::OfficeTypeId type, std::uint32_t locus) const;
+    /// Ordered view of the occupied seats of one type. Invalidated by the next office mutation.
+    [[nodiscard]] std::span<const court::IndexedSeat> court_seats_of_type(court::OfficeTypeId type) const;
     /// The seats a character holds, ascending id.
     [[nodiscard]] std::vector<court::OfficeId> court_offices_of(CharacterId holder) const;
     /// The seats of regional types located in a province, ascending id.
@@ -1382,6 +1401,29 @@ public:
     /// The ring of an agent, ascending seq.
     [[nodiscard]] std::span<const ai::LogEntry> ai_log_of(DynastyId house) const;
 
+    // ---- religion (E31-T02; persistence and hash installation belong to E31-T03) ----
+    // Opt-in storage only. No systems are installed. Access is read-only except through these writers.
+    // Until T03, enabled religion is intentionally in-memory only; saves/hashes retain the old format.
+    [[nodiscard]] const religion::State& religion() const noexcept { return religion_; }
+    [[nodiscard]] bool religion_enabled() const noexcept { return religion_.meta.enabled == 1; }
+    /// Enables once in dynasty mode. default_faith 0 selects the unique official faith of the rules.
+    bool enable_religion(const religion::ReligionRules& rules, std::uint8_t default_faith = 0);
+    /// Counters may only grow; enabled, official_faith and log_seq cannot be changed here.
+    bool set_religion_meta(const religion::ReligionMeta& meta);
+    bool set_church_state(const religion::ChurchState& row);
+    bool set_dynasty_faith(const religion::DynastyFaithRow& row);
+    bool erase_dynasty_faith(DynastyId dynasty);
+    [[nodiscard]] const religion::DynastyFaithRow* find_dynasty_faith(DynastyId dynasty) const;
+    /// Missing row means official faith, Support, baseline favour, no pending dates.
+    [[nodiscard]] religion::DynastyFaithRow dynasty_faith(DynastyId dynasty) const;
+    /// A pure default-faith row is canonicalized away (only when all carries are zero).
+    bool set_province_faith(const religion::ProvinceFaithRow& row);
+    bool erase_province_faith(ProvinceId province);
+    [[nodiscard]] const religion::ProvinceFaithRow* find_province_faith(ProvinceId province) const;
+    [[nodiscard]] religion::ProvinceFaithRow province_faith(ProvinceId province) const;
+    /// Date defaults to today; seq is assigned by World. Rejects before changing the bounded ring.
+    [[nodiscard]] std::optional<std::uint32_t> append_religion_log(religion::LogEntry row);
+
     // ---- diplomacy between houses (E15-T02, docs/dev/diplomacy-model.md sections 4 and 16; persistence:
     // E15-T03) ---- Storage only, dynasty mode only, after enable_diplomacy. A world whose diplomacy is not
     // enabled has the default state and nothing is saved or hashed. Every writer checks structure (bounds,
@@ -1611,6 +1653,13 @@ private:
     void check_game_tables(std::vector<std::string>& bad) const;
     void check_army_tables(std::vector<std::string>& bad) const;
     void check_ai_tables(std::vector<std::string>& bad, const ai::State* state = nullptr) const;
+    void check_religion_tables(std::vector<std::string>& bad) const;
+    [[nodiscard]] const char* religion_church_problem(const religion::ChurchState& row) const;
+    [[nodiscard]] const char* religion_dynasty_problem(const religion::DynastyFaithRow& row) const;
+    [[nodiscard]] const char* religion_province_problem(const religion::ProvinceFaithRow& row) const;
+    [[nodiscard]] bool religion_default_province(const religion::ProvinceFaithRow& row) const;
+    [[nodiscard]] bool religion_faith_exists(std::uint8_t faith) const;
+    [[nodiscard]] const char* religion_log_problem(const religion::LogEntry& row) const;
     void check_diplomacy_tables(std::vector<std::string>& bad) const;
     /// Shape and references of the rows of the diplomacy (world_diplomacy.cpp), shared by the writers and the
     /// invariants. `writing`: both houses must be alive (an extinct house may stay in a pinned row).
@@ -1821,10 +1870,12 @@ private:
     InfluenceState influence_;                       // E10-T02: influence balances and log (influence-model)
     crisis::State crisis_;                           // E12-T02: Realm and sparse crisis tables
     crisis::Indexes crisis_index_;                   // E12-T02: derived, never saved, hashed or compared
-    game::State game_;                       // E30-T02: GameSetup, goals, key decisions, score snapshots
-    army::State army_;                       // E16-T02: ArmyMeta and the sparse army tables
-    army::Indexes army_index_;               // E16-T02: derived, never saved, hashed or compared
-    ai::State ai_;                           // E17-T02: AiMeta and the sparse tables of the agents
+    game::State game_;          // E30-T02: GameSetup, goals, key decisions, score snapshots
+    army::State army_;          // E16-T02: ArmyMeta and the sparse army tables
+    army::Indexes army_index_;  // E16-T02: derived, never saved, hashed or compared
+    ai::State ai_;              // E17-T02: AiMeta and the sparse tables of the agents
+    religion::State religion_;
+    religion::ValidationContext religion_context_;  // Derived from rules, never serialized or hashed.
     diplomacy::State diplomacy_;             // E15-T02: DiplomacyMeta and the sparse tables of the relations
     std::vector<FeudRow> feuds_;             // E7-T26: pairs of members, ascending (lo, hi)
     economy::EconomyState economy_;          // E9-T02: empty unless enable_economy() was called

@@ -3,6 +3,7 @@
 #include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court/invariants.hpp"
+#include "pat/sim/court/office_honor.hpp"
 #include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/economy/settlement.hpp"
 #include "pat/sim/marriage_envoy.hpp"
@@ -215,6 +216,7 @@ void install_court_systems(Simulation& simulation,
     if (rules != nullptr) {
         simulation.add_system(std::make_unique<ServantMarketSystem>());
         court::install_favor_system(simulation, rules, emperor);
+        simulation.add_system(court::make_office_honor_system(rules));
     }
     simulation.set_court_content(std::move(rules), std::move(emperor), std::move(names));
 }

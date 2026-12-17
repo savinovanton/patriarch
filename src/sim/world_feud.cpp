@@ -31,7 +31,7 @@ Date latest_feud_date(Date today) noexcept {
 }
 
 bool feud_date_ok(Date date, Date today) noexcept {
-    return date == kNoDate || (date >= earliest_feud_date() && date <= latest_feud_date(today));
+    return date == clamp_feud_date(date, today);
 }
 
 /// Eviction order: the weakest row is the smallest (effective level, lo, hi).
@@ -40,6 +40,12 @@ auto eviction_key(const FeudRow& row) noexcept {
 }
 
 }  // namespace
+
+Date clamp_feud_date(Date date, Date today) noexcept {
+    const auto latest = latest_feud_date(today);
+    return date == kNoDate || latest < earliest_feud_date() ? kNoDate
+                                                            : std::clamp(date, earliest_feud_date(), latest);
+}
 
 bool World::feud_pair_ok(CharacterId a, CharacterId b) const {
     if (!dynasty_mode() || a == b || !is_alive(a) || !is_alive(b)) {
@@ -111,6 +117,9 @@ bool World::set_feud_level(CharacterId holder, CharacterId target, FeudLevel lev
         row->since = today;
     }
     row->peak = std::max(row->peak, after);
+    if (after == FeudLevel::None && (row->flags & kFeudFlagReconciled) != 0 && row->has_truce(today)) {
+        row->peak = FeudLevel::None;
+    }
     drop_feud_row_if_empty(row);
     return true;
 }
@@ -144,6 +153,20 @@ bool World::set_mediation_ready(CharacterId a, CharacterId b, Date ready) {
     }
     row->mediation_ready = ready;
     drop_feud_row_if_empty(row);
+    return true;
+}
+
+bool World::reconcile_feud(CharacterId a, CharacterId b) {
+    const auto* current = feud_pair(a, b);
+    if (current == nullptr || current->effective_level() >= FeudLevel::Feud) {
+        return false;
+    }
+    auto* row = feud_row_for_write(a, b, FeudLevel::None);
+    PAT_ASSERT(row != nullptr, "the reconciled pair already exists");
+    if (row->effective_level() == FeudLevel::None) {
+        row->peak = FeudLevel::None;
+    }
+    row->flags |= kFeudFlagReconciled | kFeudFlagDirty;
     return true;
 }
 

@@ -21,6 +21,8 @@ namespace {
 // ==================================================================================================
 
 // Slots of data/traits/m1.pd (stable; a test checks them against the file).
+constexpr std::uint16_t kTraitGenerous = 5;
+constexpr std::uint16_t kTraitGreedy = 6;
 constexpr std::uint16_t kTraitDimwitted = 21;
 constexpr std::uint16_t kTraitDisgraced = 23;
 constexpr std::uint16_t kTraitEmperorFavorite = 24;
@@ -56,6 +58,10 @@ struct OfficeSpec {
     Date from_date;
     std::uint16_t grants_trait;
     std::int32_t council_vote_weight;
+    bool guard_commander;
+    std::int32_t crown_income_permille;
+    std::int32_t crown_expense_permille;
+    std::int32_t court_cohesion_x100;
 };
 
 constexpr OfficeSeats fixed_seats(std::int32_t count) {
@@ -65,34 +71,34 @@ constexpr OfficeSeats fixed_seats(std::int32_t count) {
 // clang-format off
 const std::array<OfficeSpec, 13> kOfficeSpecs{{
     {1, "bedchamberman", OfficeGroup::Court, fixed_seats(2), 16, 100, {0, 0, 0, 0, 0},
-     {0, 2, 0, 2, 0}, 600, 10, 1, 90, 0, false, kNoDate, 0, 0},
+     {0, 2, 0, 2, 0}, 600, 10, 1, 90, 0, false, kNoDate, 0, 0, false, 0, 0, 0},
     {2, "orderly", OfficeGroup::Court, fixed_seats(2), 16, 0, {0, 0, 6, 0, 0},
-     {0, 0, 4, 1, 0}, 500, 10, 1, 90, 0, false, kNoDate, 0, 0},
+     {0, 0, 4, 1, 0}, 500, 10, 1, 90, 0, false, kNoDate, 0, 0, false, 0, 0, 0},
     {3, "tsarevich_tutor", OfficeGroup::Court, fixed_seats(1), 30, 500, {0, 0, 0, 0, 10},
-     {0, 1, 0, 0, 4}, 1200, 10, 1, 90, 0, true, kNoDate, 0, 0},
+     {0, 1, 0, 0, 4}, 1200, 10, 1, 90, 0, true, kNoDate, 0, 0, false, 0, 0, 0},
     {4, "court_steward", OfficeGroup::Court, fixed_seats(1), 25, 100, {10, 0, 0, 0, 0},
-     {4, 0, 0, 1, 0}, 1500, 10, 1, 90, 0, false, kNoDate, 0, 0},
+     {4, 0, 0, 1, 0}, 1500, 10, 1, 90, 0, false, kNoDate, 0, 0, false, 0, 0, 0},
     {5, "voivode", OfficeGroup::Regional,
      {SeatRule::PerCrownProvince, 0, 64,
       kind_bit(economy::ProvinceKind::Rural) | kind_bit(economy::ProvinceKind::City)},
-     25, 0, {8, 0, 0, 0, 0}, {4, 0, 1, 0, 0}, 1000, 5, 0, 30, 2, false, kNoDate, 0, 0},
+     25, 0, {8, 0, 0, 0, 0}, {4, 0, 1, 0, 0}, 1000, 5, 0, 30, 2, false, kNoDate, 0, 0, false, 0, 0, 0},
     {6, "governor", OfficeGroup::Regional, {SeatRule::Listed, 0, 8, 0}, 30, 100, {10, 0, 0, 0, 0},
-     {4, 1, 1, 0, 0}, 2500, 5, 0, 30, 3, false, Date::from_ymd(1708, 12, 18), 0, 0},
+     {4, 1, 1, 0, 0}, 2500, 5, 0, 30, 3, false, Date::from_ymd(1708, 12, 18), 0, 0, false, 0, 0, 0},
     {7, "fortress_commandant", OfficeGroup::Regional,
      {SeatRule::PerCrownProvince, 0, 32, kind_bit(economy::ProvinceKind::City)}, 25, 0,
-     {0, 0, 8, 0, 0}, {1, 0, 4, 0, 0}, 800, 5, 0, 30, 1, false, kNoDate, 0, 0},
+     {0, 0, 8, 0, 0}, {1, 0, 4, 0, 0}, 800, 5, 0, 30, 1, false, kNoDate, 0, 0, false, 0, 0, 0},
     {8, "guards_colonel", OfficeGroup::Military, fixed_seats(2), 25, 100, {0, 0, 12, 0, 0},
-     {0, 0, 4, 1, 0}, 2000, 10, 1, 60, 0, false, kNoDate, 0, 0},
+     {0, 0, 4, 1, 0}, 2000, 10, 1, 60, 0, false, kNoDate, 0, 0, true, 0, 0, 0},
     {9, "general", OfficeGroup::Military, fixed_seats(3), 30, 500, {0, 0, 14, 0, 0},
-     {1, 0, 5, 0, 0}, 3000, 10, 1, 60, 0, false, kNoDate, 0, 0},
+     {1, 0, 5, 0, 0}, 3000, 10, 1, 60, 0, false, kNoDate, 0, 0, true, 0, 0, 0},
     {10, "ambassadorial_chief", OfficeGroup::Chancery, fixed_seats(1), 30, 100, {0, 12, 0, 0, 0},
-     {1, 4, 0, 0, 0}, 3500, 10, 1, 60, 0, true, kNoDate, 0, 0},
+     {1, 4, 0, 0, 0}, 3500, 10, 1, 60, 0, true, kNoDate, 0, 0, false, 0, 0, 100},
     {11, "treasurer", OfficeGroup::Chancery, fixed_seats(1), 30, 100, {12, 0, 0, 0, 0},
-     {5, 0, 0, 1, 0}, 3500, 10, 1, 60, 0, false, kNoDate, 0, 0},
+     {5, 0, 0, 1, 0}, 3500, 10, 1, 60, 0, false, kNoDate, 0, 0, false, 10, -10, 0},
     {12, "duma_boyar", OfficeGroup::Council, fixed_seats(6), 30, 500, {0, 0, 0, 0, 0},
-     {1, 2, 0, 0, 1}, 2000, 10, 1, 90, 0, false, kNoDate, 0, 1},
+     {1, 2, 0, 0, 1}, 2000, 10, 1, 90, 0, false, kNoDate, 0, 1, false, 0, 0, 0},
     {13, "favourite", OfficeGroup::Favourite, fixed_seats(1), 16, 0, {0, 0, 0, 0, 0},
-     {0, 0, 0, 0, 0}, 0, 0, 0, 30, 0, false, kNoDate, kTraitEmperorFavorite, 0},
+     {0, 0, 0, 0, 0}, 0, 0, 0, 30, 0, false, kNoDate, kTraitEmperorFavorite, 0, false, 0, 0, 0},
 }};
 // clang-format on
 
@@ -121,6 +127,10 @@ OfficeDef make_office(const OfficeSpec& spec) {
     def.administrator_priority = spec.administrator_priority;
     def.grants_trait = spec.grants_trait;
     def.council_vote_weight = spec.council_vote_weight;
+    def.guard_commander = spec.guard_commander;
+    def.crown_income_permille = spec.crown_income_permille;
+    def.crown_expense_permille = spec.crown_expense_permille;
+    def.court_cohesion_x100 = spec.court_cohesion_x100;
     return def;
 }
 
@@ -228,6 +238,12 @@ Check check_office(const OfficeDef& o) {
     PAT_COURT_CHECK(
         in_range(path("office", o.id, "administrator_priority"), o.administrator_priority, 0, 100));
     PAT_COURT_CHECK(in_range(path("office", o.id, "council_vote_weight"), o.council_vote_weight, 0, 100));
+    PAT_COURT_CHECK(in_range(
+        path("office", o.id, "modifiers.crown_income_permille"), o.crown_income_permille, -1'000, 1'000));
+    PAT_COURT_CHECK(in_range(
+        path("office", o.id, "modifiers.crown_expense_permille"), o.crown_expense_permille, -1'000, 1'000));
+    PAT_COURT_CHECK(in_range(
+        path("office", o.id, "modifiers.court_cohesion_x100"), o.court_cohesion_x100, -10'000, 10'000));
     if (o.from_date != kNoDate && o.to_date != kNoDate && o.to_date < o.from_date) {
         return fail("to_date must not be earlier than from_date", path("office", o.id, "to_date"));
     }
@@ -346,6 +362,7 @@ CourtRules CourtRules::defaults() {
                       make_role(2, "spy", kIntrigue),
                       make_role(3, "secretary", kLearning),
                       make_role(4, "guard", kMartial)};
+    rules.administrator_traits = {{kTraitGenerous, 0, 5}, {kTraitGreedy, 0, -10}};
     rules.parties = {make_party(1, "old_nobility"), make_party(2, "new_service"), make_party(3, "church")};
     return rules;
 }
@@ -369,6 +386,16 @@ core::Result<void, CourtRulesError> validate(const CourtRules& rules) {
     PAT_COURT_CHECK(check_offices(rules.offices));
     PAT_COURT_CHECK(check_servants(rules.servants));
     PAT_COURT_CHECK(check_parties(rules.parties));
+    std::uint16_t previous_trait = 0;
+    for (const auto& modifier : rules.administrator_traits) {
+        if (modifier.trait <= previous_trait) {
+            return fail("administrator trait slots must be nonzero, unique and ascending",
+                        "administrator_traits");
+        }
+        PAT_COURT_CHECK(in_range("administrator_traits.stewardship", modifier.stewardship, -100, 100));
+        PAT_COURT_CHECK(in_range("administrator_traits.integrity", modifier.integrity, -100, 100));
+        previous_trait = modifier.trait;
+    }
     return check_balance(rules.balance);
 }
 

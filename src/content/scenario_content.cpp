@@ -5,6 +5,7 @@
 #include "pat/data/court_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/scenario_schemas.hpp"
+#include "pat/sim/game/score.hpp"
 
 #include <algorithm>
 #include <array>
@@ -374,6 +375,17 @@ private:
                 }
             }
         }
+        // A custom founder, or a playable house outside the roster, needs one more row per year.
+        const bool extra_player =
+            out_.custom_house || std::ranges::any_of(out_.playable, [&](const auto& id) {
+                return std::ranges::find(out_.scored, id) == out_.scored.end();
+            });
+        if (out_.scored.size() + (extra_player ? 1u : 0u) > sim::game::kMaxScoredHouses)
+            errors_.fail(manifest_,
+                         field_pos(manifest_, "scored"),
+                         ErrorCode::ScenarioSelection,
+                         std::format("score history supports at most {} houses including the player",
+                                     sim::game::kMaxScoredHouses));
         const auto& goals = *list_of(manifest_.object.body, "goal_presets");
         std::vector<std::string> listed;
         read_references("goal_presets", listed);

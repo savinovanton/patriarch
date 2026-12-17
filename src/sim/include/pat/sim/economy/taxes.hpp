@@ -115,8 +115,12 @@ struct ProvinceIncome {
                                          Breakdown* breakdown = nullptr);
 
 /// F6 for the six groups plus the holding income of the month (the owner gets nothing in turmoil).
-[[nodiscard]] ProvinceIncome
-compute_province_income(const EconomyRules& rules, const TaxInput& input, Kopecks holding_income_kop);
+/// An optional court shift adjusts only crown receipts, after the ordinary split. For a dynasty city,
+/// gross and crown change by the same amount, preserving the private owner and the leak exactly.
+[[nodiscard]] ProvinceIncome compute_province_income(const EconomyRules& rules,
+                                                     const TaxInput& input,
+                                                     Kopecks holding_income_kop,
+                                                     std::int32_t crown_income_permille = 0);
 
 // ---- province ------------------------------------------------------------------------------------
 
@@ -143,8 +147,11 @@ Kopecks post_province_income(World& world,
 /// runs on the slot day of a province (step 4 of section 7.3). `holding_income_kop` is the result of
 /// step 3 (E9-T07). Returns the income that was computed, with `refused_kop` set to what the accounts
 /// did not take (saturation).
-ProvinceIncome
-step_province_taxes(World& world, const EconomyRules& rules, ProvinceId province, Kopecks holding_income_kop);
+ProvinceIncome step_province_taxes(World& world,
+                                   const EconomyRules& rules,
+                                   ProvinceId province,
+                                   Kopecks holding_income_kop,
+                                   std::int32_t crown_income_permille = 0);
 
 // ---- explanations (the same code path as the simulation) ------------------------------------------
 

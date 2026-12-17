@@ -17,6 +17,7 @@
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/events/dev_console.hpp"
 #include "pat/sim/events/event_systems.hpp"
+#include "pat/sim/game/score_system.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/runner.hpp"
 #include "pat/sim/save.hpp"
@@ -1060,6 +1061,17 @@ int events_main(int argc, char** argv) {
                     if (!world.create_game(setup, game::Goal::Survive)) {
                         return fail(kUsageOrIoError,
                                     std::format("no living playable house '{}'", player_house));
+                    }
+                    content.game_rules = definitions.value().game_rules;
+                    if (!content.bind_score_roster(*roster, people.value())) {
+                        return fail(kUsageOrIoError, "cannot resolve the scenario score roster");
+                    }
+                    // This is a new game. Loading a save must never regenerate historical scores.
+                    const auto date = world.today().ymd();
+                    if (date.month == 1 && date.day == 1 &&
+                        !game::record_annual_scores(
+                            world, content.game_rules, content.scored, content.succession)) {
+                        return fail(kUsageOrIoError, "cannot initialize the scenario score history");
                     }
                 }
                 content.demography = roster->people_rules->demography;

@@ -8,6 +8,7 @@
 #include "pat/sim/entity_ids.hpp"
 
 #include <cstdint>
+#include <memory>
 
 // Administrator, control and corruption of a province (E9-T10, docs/dev/economy-model.md section 9
 // formula F7 and section 7.3 step 1, GDD 03 sections 3.2 and 7.4).
@@ -44,15 +45,16 @@
 // Control is a Fixed32, so 39.99 is already Low and 14.99 already Anarchy.
 //
 // An administrator is a character (Dynasty of the owner or, for a system actor, anyone). Who is a good
-// one comes from `administrator_profile` (E7 will map the skill Stewardship 0..20 x5 and the traits
-// into 0..100); until E7 it is a stub that gives every administrator 50/50, i.e. the neutral
-// profile, and tests plug their own `AdministratorSource`. A province without an administrator is
-// governed by the owner with the neutral profile (no bonus, no penalty): the difference between "nobody"
-// and "an average one" is for E10 (offices) to introduce.
+// one comes from `administrator_profile` (base skill and piety) or `CourtAdministratorSource`
+// (effective E7 values and data-defined E10 trait modifiers). Tests may plug their own
+// `AdministratorSource`. A province without an administrator uses the neutral profile (no bonus,
+// no penalty).
 
 namespace pat::sim {
 class World;
-}
+struct TraitCatalog;
+struct CourtRules;
+}  // namespace pat::sim
 
 namespace pat::sim::economy {
 
@@ -67,23 +69,35 @@ struct AdministratorProfile {
 };
 inline constexpr std::int32_t kProfileMax = 100;
 
-/// Where the profile of an administrator comes from (E7 replaces the implementation; tests plug in
-/// their own). The result must be a deterministic function of the world and the character; the caller
-/// clamps both numbers to 0..100.
+/// Where the profile of an administrator comes from. The result must be a deterministic function
+/// of the world and the character; the caller clamps both numbers to 0..100.
 class AdministratorSource {
 public:
     virtual ~AdministratorSource() = default;
     [[nodiscard]] virtual AdministratorProfile profile(const World& world, CharacterId character) const = 0;
 };
 
-/// The stub until E7 lands: `administrator_profile`, 50/50 for everybody.
+/// Explicit neutral source, 50/50 for everybody.
 class StubAdministratorSource final : public AdministratorSource {
 public:
     [[nodiscard]] AdministratorProfile profile(const World& world, CharacterId character) const override;
 };
 
+/// Effective E7 skills/piety plus E10 trait modifiers. The definitions outlive this borrowed view.
+/// A null catalog uses base values, and null court rules add no E10 modifiers.
+class CourtAdministratorSource final : public AdministratorSource {
+public:
+    CourtAdministratorSource(const TraitCatalog* traits, const CourtRules* rules)
+        : traits_(traits), rules_(rules) {}
+    [[nodiscard]] AdministratorProfile profile(const World& world, CharacterId character) const override;
+
+private:
+    const TraitCatalog* traits_;
+    const CourtRules* rules_;
+};
+
 /// `{stewardship, integrity}` of a character, 0..100 each (docs/dev/economy-model.md section 15.1).
-/// Until E7 it is the neutral stub {50, 50}.
+/// Uses base skill/piety without a catalog. Unknown or dead characters return neutral {50, 50}.
 [[nodiscard]] AdministratorProfile administrator_profile(const World& world, CharacterId character);
 
 // ---- control state -------------------------------------------------------------------------------
@@ -151,7 +165,7 @@ approach(core::Fixed32 current, core::Fixed32 target, std::int32_t inertia_permi
 // ---- province ------------------------------------------------------------------------------------
 
 /// The input of a province as the World holds it (the profile comes from `source`, which may be
-/// null for the stub); a default input for a world without economy or an unknown province. With
+/// null for the base profile); a default input for a world without economy or an unknown province. With
 /// `modifiers` (E9-T17: the set of the province, modifiers.hpp) the profile and the effect of the
 /// buildings come from that set instead - what the system passes, so the formula reads the cache; without
 /// it the buildings have no effect.

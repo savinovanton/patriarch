@@ -2,14 +2,17 @@
 #include "pat/sim/calendar.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/court_rules.hpp"
 #include "pat/sim/economy/administrator.hpp"
 #include "pat/sim/economy/breakdown.hpp"
 #include "pat/sim/economy/ledger.hpp"
+#include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/systems.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/economy/taxes.hpp"
 #include "pat/sim/simulation.hpp"
+#include "pat/sim/traits.hpp"
 #include "pat/sim/world.hpp"
 
 #include <doctest/doctest.h>
@@ -196,13 +199,15 @@ TEST_CASE("control state: the taxes classify control by the same thresholds") {
 
 // ---- the profile ---------------------------------------------------------------------------------
 
-TEST_CASE("administrator profile: the stub is 50/50 until E7 and tests can substitute it") {
+TEST_CASE("administrator profile: the neutral stub and explicit sources remain available") {
     World world = make_world(1);
     const CharacterId person = make_person(world, DynastyId(0));
-    const AdministratorProfile stub = administrator_profile(world, person);
+    world.set_character_skill(person, Skill::Stewardship, points(10));
+    world.set_character_piety(person, points(50));
+    const AdministratorProfile stub = StubAdministratorSource().profile(world, person);
     CHECK(stub.stewardship == 50);
     CHECK(stub.integrity == 50);
-    CHECK(StubAdministratorSource().profile(world, person) == stub);
+    CHECK(administrator_profile(world, person) == stub);
 
     // the stub changes nothing: no administrator and an average one give the same month
     const ControlRules& c = rules().control;
@@ -234,6 +239,101 @@ TEST_CASE("administrator profile: the stub is 50/50 until E7 and tests can subst
     // a world without economy or an unknown province gives the default input
     World bare(Date::from_ymd(1703, 1, 1), 5);
     CHECK(administration_input(bare, nullptr, ProvinceId(0)).control == kDefaultControl);
+}
+
+TEST_CASE("administrator profile: base values scale with skill and piety without a source") {
+    World world = make_world(1);
+    const CharacterId person = make_person(world, DynastyId(0));
+    world.set_character_skill(person, Skill::Stewardship, points(16));
+    world.set_character_piety(person, points(80));
+    CHECK(administrator_profile(world, person) == AdministratorProfile{80, 56});
+    REQUIRE(world.set_province_administrator(ProvinceId(0), person));
+    CHECK(administration_input(world, nullptr, ProvinceId(0)).profile == AdministratorProfile{80, 56});
+    CHECK(CourtAdministratorSource(nullptr, nullptr).profile(world, person) ==
+          administrator_profile(world, person));
+
+    world.set_character_skill(person, Skill::Stewardship, points(30));
+    world.set_character_piety(person, points(-20));
+    CHECK(administrator_profile(world, person) == AdministratorProfile{100, 40});
+    world.set_character_skill(person, Skill::Stewardship, Fixed32::from_raw(10 * kOne + kOne / 2));
+    world.set_character_piety(person, points(49));
+    CHECK(administrator_profile(world, person) == AdministratorProfile{52, 50});
+    CHECK(administrator_profile(world, CharacterId{}) == AdministratorProfile{});
+    CHECK(administrator_profile(world, CharacterId(999)) == AdministratorProfile{});
+    REQUIRE(world.destroy_character(person));
+    CHECK(administrator_profile(world, person) == AdministratorProfile{});
+}
+
+TEST_CASE("court administrator: effective E7 values and E10 modifiers are applied once and clamped") {
+    World world = make_world(1);
+    const CharacterId person = make_person(world, DynastyId(0));
+    world.set_character_skill(person, Skill::Stewardship, points(10));
+    world.set_character_piety(person, points(50));
+    auto traits = std::make_shared<TraitCatalog>();
+    TraitDef trait;
+    trait.id = 42;
+    trait.key = "steward";
+    trait.skill_modifiers[static_cast<std::size_t>(Skill::Stewardship)] = points(2);
+    trait.attribute_modifiers[static_cast<std::size_t>(CharacterAttribute::Piety)] = points(20);
+    traits->definitions.push_back(trait);
+    REQUIRE(world.set_character_traits(person, std::array<std::uint16_t, 1>{42}));
+    auto court = std::make_shared<CourtRules>(CourtRules::defaults());
+    court->administrator_traits = {{42, 3, 10}, {43, 100, -100}};
+    const CourtAdministratorSource source(traits.get(), court.get());
+    CHECK(source.profile(world, person) == AdministratorProfile{63, 64});
+    CHECK(CourtAdministratorSource(traits.get(), nullptr).profile(world, person) ==
+          AdministratorProfile{60, 54});
+    CHECK(CourtAdministratorSource(nullptr, court.get()).profile(world, person) ==
+          AdministratorProfile{53, 60});
+    CHECK(source.profile(world, CharacterId{}) == AdministratorProfile{});
+
+    auto limits = std::make_shared<CourtRules>(*court);
+    limits->administrator_traits = {{42, 200, -200}};
+    CHECK(CourtAdministratorSource(traits.get(), limits.get()).profile(world, person) ==
+          AdministratorProfile{100, 0});
+    limits = std::make_shared<CourtRules>(*court);
+    limits->administrator_traits = {{42, -200, 200}};
+    CHECK(CourtAdministratorSource(traits.get(), limits.get()).profile(world, person) ==
+          AdministratorProfile{0, 100});
+}
+
+TEST_CASE("court administrator: replacement and character changes refresh the province cache") {
+    World world = make_world(2);
+    const CharacterId first = make_person(world, DynastyId(0));
+    const CharacterId second = make_person(world, DynastyId(0));
+    world.set_character_skill(first, Skill::Stewardship, points(4));
+    world.set_character_piety(first, points(20));
+    world.set_character_skill(second, Skill::Stewardship, points(18));
+    world.set_character_piety(second, points(80));
+    auto court = std::make_shared<CourtRules>(CourtRules::defaults());
+    court->administrator_traits = {{42, 5, 10}};
+    const CourtAdministratorSource source(nullptr, court.get());
+    const ProvinceId province(0);
+    REQUIRE(world.set_province_administrator(province, first));
+    REQUIRE(rebuild_modifier_cache(world, rules(), &source) == 2);
+    CHECK(world.modifier_cache().value(0).profile() == AdministratorProfile{20, 44});
+
+    REQUIRE(world.set_province_administrator(province, second));
+    CHECK_FALSE(world.modifier_cache().clean(0));
+    CHECK(world.modifier_cache().clean(1));
+    CHECK(province_modifiers(world, rules(), &source, province).profile() == AdministratorProfile{90, 56});
+    REQUIRE(refresh_modifier_cache(world, rules(), &source) == 1);
+    CHECK(world.modifier_cache().value(0).profile() == AdministratorProfile{90, 56});
+
+    world.set_character_piety(second, points(30));
+    CHECK_FALSE(world.modifier_cache().clean(0));
+    REQUIRE(refresh_modifier_cache(world, rules(), &source) == 1);
+    CHECK(world.modifier_cache().value(0).profile() == AdministratorProfile{90, 46});
+    REQUIRE(world.set_character_traits(second, std::array<std::uint16_t, 1>{42}));
+    REQUIRE(refresh_modifier_cache(world, rules(), &source) == 1);
+    CHECK(world.modifier_cache().value(0).profile() == AdministratorProfile{95, 56});
+    world.set_character_skill(second, Skill::Stewardship, points(6));
+    REQUIRE(refresh_modifier_cache(world, rules(), &source) == 1);
+    CHECK(world.modifier_cache().value(0).profile() == AdministratorProfile{35, 56});
+
+    REQUIRE(world.set_province_administrator(province, CharacterId{}));
+    REQUIRE(refresh_modifier_cache(world, rules(), &source) == 1);
+    CHECK(world.modifier_cache().value(0).profile() == AdministratorProfile{});
 }
 
 // ---- the formula ---------------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/economy/administrator.hpp"
+#include "pat/sim/economy/crown_budget.hpp"
 #include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/policy.hpp"
@@ -170,14 +171,35 @@ GroupTax compute_group_tax(const TaxRules& tax,
     return out;
 }
 
-ProvinceIncome
-compute_province_income(const EconomyRules& rules, const TaxInput& input, Kopecks holding_income_kop) {
+ProvinceIncome compute_province_income(const EconomyRules& rules,
+                                       const TaxInput& input,
+                                       Kopecks holding_income_kop,
+                                       std::int32_t crown_income_permille) {
     ProvinceIncome out;
     out.anarchy = control_state(rules.control, input.control) == ControlState::Anarchy;
     for (std::size_t g = 0; g < kGroupCount; ++g) {
         out.group[g] = compute_group_tax(rules.tax, rules.control, input, static_cast<Group>(g));
     }
     out.holding = out.anarchy ? 0 : std::max<Kopecks>(0, holding_income_kop);
+    if (crown_income_permille != 0) {
+        for (GroupTax& tax : out.group) {
+            if (input.owner_kind == OwnerKind::Crown) {
+                // The leak stays stolen; the modifier changes only the crown's net receipt.
+                tax.gross = tax.leak + std::min(crown_budget_amount(tax.owner(), crown_income_permille),
+                                                kMaxPostingKop - tax.leak);
+            } else if (tax.crown != 0) {
+                // Keep the private owner's income unchanged, including rounding: change the
+                // total by exactly the difference in the crown's receipt.
+                const Kopecks adjusted =
+                    std::min(crown_budget_amount(tax.crown, crown_income_permille), kMaxPostingKop);
+                tax.gross += adjusted - tax.crown;
+                tax.crown = adjusted;
+            }
+        }
+        if (input.owner_kind == OwnerKind::Crown) {
+            out.holding = std::min(crown_budget_amount(out.holding, crown_income_permille), kMaxPostingKop);
+        }
+    }
     return out;
 }
 
@@ -261,12 +283,13 @@ post_province_income(World& world, ProvinceId province, const ProvinceIncome& in
 ProvinceIncome step_province_taxes(World& world,
                                    const EconomyRules& rules,
                                    ProvinceId province,
-                                   Kopecks holding_income_kop) {
+                                   Kopecks holding_income_kop,
+                                   std::int32_t crown_income_permille) {
     if (!world.economy_present() || !world.exists(province)) {
         return {};
     }
-    ProvinceIncome income =
-        compute_province_income(rules, tax_input(world, rules, province), holding_income_kop);
+    ProvinceIncome income = compute_province_income(
+        rules, tax_input(world, rules, province), holding_income_kop, crown_income_permille);
     (void)post_province_income(world, province, income, &income.refused_kop);
     return income;
 }

@@ -31,7 +31,8 @@
 
 namespace pat::sim {
 class World;
-}
+struct CourtRules;
+}  // namespace pat::sim
 
 namespace pat::sim::economy {
 
@@ -56,10 +57,12 @@ struct TreasuryForecast {
 /// The forecast of `account`. Zeroes (all lines and balances) for an account that does not exist or
 /// in a world without economy. `prices` is the source the simulation uses (the static prices of the
 /// rules unless E19 plugs in the trade nodes); `sources` the expense sources of the settlement.
+/// `court_rules` enables the current office effects; null preserves the unmodified rates.
 [[nodiscard]] TreasuryForecast forecast_treasury(const World& world,
                                                  const EconomyRules& rules,
                                                  const PriceSource& prices,
                                                  const ExpenseSources& sources,
-                                                 AccountRef account);
+                                                 AccountRef account,
+                                                 const CourtRules* court_rules = nullptr);
 
 }  // namespace pat::sim::economy

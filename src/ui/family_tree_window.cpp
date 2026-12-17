@@ -14,6 +14,17 @@ namespace pat::ui {
 namespace {
 constexpr int kViewportWidth = 974;
 constexpr int kViewportHeight = 578;
+// Keep one navigation step around the viewport. The fixed viewport clips the moving layer.
+constexpr int kPanStepX = 300;
+constexpr int kPanStepY = 180;
+constexpr int kLayerWidth = kViewportWidth + 2 * kPanStepX;
+constexpr int kLayerHeight = kViewportHeight + 2 * kPanStepY;
+
+bool intersects_card(const FamilyNode& node, int x, int y, int width, int height) {
+    return node.x + kFamilyCardWidth > x && node.y + kFamilyCardHeight > y && node.x < x + width &&
+           node.y < y + height;
+}
+
 std::string dp(int value) {
     return std::to_string(value) + "dp";
 }
@@ -21,10 +32,63 @@ struct CardRow {
     int index = 0;
     std::string id, key, left, top, name, initials, years, badge;
     bool selected = false, archived = false, head = false, heir = false, children = false;
+    std::size_t node = 0;
+    bool in_view = false;
 };
-struct LineRow {
-    std::string left, top, width, height;
-    bool spouses = false;
+struct LineRect {
+    int x, y, width, height;
+    bool spouses;
+};
+
+struct Connections {
+    std::vector<LineRect> rects;
+    std::size_t revision = 0;
+};
+
+// One mesh in layer coordinates. Panning within the buffer only changes the draw offset.
+class ConnectionLayer final : public Rml::Element {
+public:
+    explicit ConnectionLayer(std::shared_ptr<const Connections> lines)
+        : Element("div"), lines_(std::move(lines)) {
+        SetClass("family-connections", true);
+    }
+
+private:
+    // The document owns this programmatic child through ElementPtr, without a global tag instancer.
+    void Release() override { delete this; }
+
+    void OnRender() override {
+        const auto scale = GetContext()->GetDensityIndependentPixelRatio();
+        const auto& style = GetComputedValues();
+        const auto descent = GetParentNode()->GetComputedValues().color().ToPremultiplied(style.opacity());
+        const auto marriage = style.color().ToPremultiplied(style.opacity());
+        if (revision_ != lines_->revision || scale_ != scale || descent_ != descent ||
+            marriage_ != marriage) {
+            revision_ = lines_->revision;
+            scale_ = scale;
+            descent_ = descent;
+            marriage_ = marriage;
+            Rml::Mesh mesh;
+            mesh.vertices.reserve(4 * lines_->rects.size());
+            mesh.indices.reserve(6 * lines_->rects.size());
+            for (const auto& r : lines_->rects) {
+                Rml::MeshUtilities::GenerateQuad(mesh,
+                                                 {r.x * scale, r.y * scale},
+                                                 {r.width * scale, r.height * scale},
+                                                 r.spouses ? marriage : descent);
+            }
+            geometry_ =
+                mesh.indices.empty() ? Rml::Geometry{} : GetRenderManager()->MakeGeometry(std::move(mesh));
+        }
+        if (geometry_)
+            geometry_.Render(GetAbsoluteOffset());
+    }
+
+    std::shared_ptr<const Connections> lines_;
+    std::size_t revision_ = 0;
+    float scale_ = 0;
+    Rml::ColourbPremultiplied descent_{}, marriage_{};
+    Rml::Geometry geometry_;
 };
 struct RelativeRow {
     int index = 0;
@@ -39,10 +103,12 @@ struct FamilyTreeWindow::Impl {
     FamilyLayout layout;
     std::unordered_map<FamilyId, std::size_t> people;
     std::vector<CardRow> cards;
-    std::vector<LineRow> lines;
+    std::shared_ptr<Connections> lines = std::make_shared<Connections>();
     std::vector<RelativeRow> relatives;
     FamilyId selection;
     int pan_x = 0, pan_y = 0;
+    int layer_x = 0, layer_y = 0;
+    int shown = -1;
     bool living = false, branch = false, can_open = false, has_selection = false;
     bool has_children = false, has_head = false, has_heir = false;
     std::function<void(FamilyId)> open_handler;
@@ -113,15 +179,16 @@ struct FamilyTreeWindow::Impl {
                        });
         sheet.model.DirtyAllVariables();
     }
-    void render() {
-        pan_x = std::clamp(pan_x, 0, std::max(0, layout.width - kViewportWidth));
-        pan_y = std::clamp(pan_y, 0, std::max(0, layout.height - kViewportHeight));
+    void populate_layer() {
+        layer_x = pan_x - kPanStepX;
+        layer_y = pan_y - kPanStepY;
+        shown = -1;
         cards.clear();
-        lines.clear();
-        for (const auto& n : layout.nodes) {
-            const int x = n.x - pan_x, y = n.y - pan_y;
-            if (x + kFamilyCardWidth <= 0 || y + kFamilyCardHeight <= 0 || x >= kViewportWidth ||
-                y >= kViewportHeight)
+        lines->rects.clear();
+        ++lines->revision;
+        for (std::size_t i = 0; i < layout.nodes.size(); ++i) {
+            const auto& n = layout.nodes[i];
+            if (!intersects_card(n, layer_x, layer_y, kLayerWidth, kLayerHeight))
                 continue;
             const auto* p = person(n.id);
             if (!p)
@@ -129,8 +196,8 @@ struct FamilyTreeWindow::Impl {
             cards.push_back({static_cast<int>(people.at(n.id)),
                              "family-person-" + std::to_string(n.id.value()),
                              std::to_string(n.id.value()),
-                             dp(x),
-                             dp(y),
+                             dp(n.x - layer_x),
+                             dp(n.y - layer_y),
                              p->name,
                              monogram(full_name(*p)),
                              years(*p),
@@ -139,32 +206,99 @@ struct FamilyTreeWindow::Impl {
                              p->archived,
                              n.id == tree.head,
                              n.id == tree.heir,
-                             n.has_children});
+                             n.has_children,
+                             i});
         }
         for (const auto& l : layout.lines) {
-            const int left = std::min(l.x1, l.x2) - pan_x, top = std::min(l.y1, l.y2) - pan_y;
-            const int right = std::max(l.x1, l.x2) - pan_x, bottom = std::max(l.y1, l.y2) - pan_y;
-            if (right < 0 || bottom < 0 || left >= kViewportWidth || top >= kViewportHeight)
+            const int left = std::min(l.x1, l.x2) - layer_x, top = std::min(l.y1, l.y2) - layer_y;
+            const int right = std::max(l.x1, l.x2) - layer_x, bottom = std::max(l.y1, l.y2) - layer_y;
+            if (right < 0 || bottom < 0 || left >= kLayerWidth || top >= kLayerHeight)
                 continue;
-            // Clip each orthogonal segment before creating its DOM element.
+            // Clip before converting the layer to device pixels.
             const int x = std::max(0, left), y = std::max(0, top);
-            lines.push_back({dp(x),
-                             dp(y),
-                             dp(std::max(2, std::min(kViewportWidth, right) - x)),
-                             dp(std::max(2, std::min(kViewportHeight, bottom) - y)),
-                             l.spouses});
+            lines->rects.push_back({x,
+                                    y,
+                                    std::max(2, std::min(kLayerWidth, right) - x),
+                                    std::max(2, std::min(kLayerHeight, bottom) - y),
+                                    l.spouses});
         }
-        sheet.fields["position"] =
-            sheet.loc->format("ui.family_tree.position",
-                              {loc::Arg("shown", static_cast<int>(cards.size())),
-                               loc::Arg("total", static_cast<int>(layout.nodes.size()))});
         sheet.fields["empty"] = layout.nodes.empty() ? text("empty") : "";
         living = filter.living_only;
         branch = filter.branch.valid();
-        // Panning does not invalidate the selection, its relatives or the rest of the sheet.
-        sheet.model.DirtyVariable("cards");
-        sheet.model.DirtyVariable("lines");
+    }
+    void update_position() {
+        auto& caption = sheet.fields["position"];
+        auto previous = std::move(caption);
+        caption = sheet.loc->format(
+            "ui.family_tree.position",
+            {loc::Arg("shown", shown), loc::Arg("total", static_cast<int>(layout.nodes.size()))});
         sheet.model.DirtyVariable("position");
+
+        // This absolute label cannot affect its siblings. Reformat just its text when a card
+        // crosses the viewport, retaining the normal binding for first layout and hot reload.
+        auto* doc = sheet.document();
+        auto* label = doc ? doc->GetElementById("family-position") : nullptr;
+        if (!label || label->GetNumChildren() != 1 || !label->GetOffsetParent())
+            return;
+        auto* text_node = dynamic_cast<Rml::ElementText*>(label->GetChild(0));
+        auto* parent = label->GetOffsetParent();
+        const auto size = parent->GetBox().GetSize(Rml::BoxArea::Padding);
+        if (!text_node || label->GetPosition() != Rml::Style::Position::Absolute ||
+            text_node->GetText() != previous || size.x <= 0 || size.y <= 0)
+            return;
+        text_node->SuppressAutoLayout();
+        text_node->SetText(caption);
+        Rml::ElementUtilities::FormatElement(label, size);
+        label->SetOffset(label->GetRelativeOffset(Rml::BoxArea::Border), parent);
+    }
+    void render(bool refresh = true) {
+        pan_x = std::clamp(pan_x, 0, std::max(0, layout.width - kViewportWidth));
+        pan_y = std::clamp(pan_y, 0, std::max(0, layout.height - kViewportHeight));
+        if (refresh || pan_x < layer_x || pan_y < layer_y || pan_x + kViewportWidth > layer_x + kLayerWidth ||
+            pan_y + kViewportHeight > layer_y + kLayerHeight)
+            populate_layer();
+        const auto move_layer = [&](const char* key, int offset) {
+            auto& field = sheet.fields[key];
+            const auto next = dp(offset);
+            if (field != next) {
+                field = next;
+                sheet.model.DirtyVariable(key);
+            }
+        };
+        move_layer("layer_left", layer_x - pan_x);
+        move_layer("layer_top", layer_y - pan_y);
+        // Keep layout and input identities in the buffer, but omit fully clipped subtrees from rendering.
+        int count = 0;
+        bool rebind_cards = shown < 0 || sheet.model.IsVariableDirty("cards");
+        for (auto& card : cards) {
+            const bool visible =
+                intersects_card(layout.nodes[card.node], pan_x, pan_y, kViewportWidth, kViewportHeight);
+            if (visible)
+                ++count;
+            if (card.in_view == visible)
+                continue;
+            card.in_view = visible;
+            // Keep the model authoritative for rebuilds and reloads. A pan only needs to update the
+            // few cards crossing the clip, without reevaluating every binding in the repeated list.
+            if (!rebind_cards) {
+                auto* doc = sheet.document();
+                if (auto* element = doc ? doc->GetElementById(card.id) : nullptr)
+                    element->SetClass("culled", !visible);
+                else
+                    rebind_cards = true;
+            }
+        }
+        if (rebind_cards)
+            sheet.model.DirtyVariable("cards");
+        if (count != shown) {
+            shown = count;
+            update_position();
+        }
+    }
+    void pan(int dx, int dy) {
+        pan_x += dx;
+        pan_y += dy;
+        render(false);
     }
     void center() {
         const auto it = std::find_if(
@@ -250,19 +384,14 @@ struct FamilyTreeWindow::Impl {
             rebuild();
         } else if (command == "center")
             center();
-        else if (command == "left") {
-            pan_x -= 300;
-            render();
-        } else if (command == "right") {
-            pan_x += 300;
-            render();
-        } else if (command == "up") {
-            pan_y -= 180;
-            render();
-        } else if (command == "down") {
-            pan_y += 180;
-            render();
-        }
+        else if (command == "left")
+            pan(-kPanStepX, 0);
+        else if (command == "right")
+            pan(kPanStepX, 0);
+        else if (command == "up")
+            pan(0, -kPanStepY);
+        else if (command == "down")
+            pan(0, kPanStepY);
     }
     void navigate(int key) {
         const auto origin = std::find_if(
@@ -305,13 +434,7 @@ struct FamilyTreeWindow::Impl {
             c.RegisterMember("head", &CardRow::head);
             c.RegisterMember("heir", &CardRow::heir);
             c.RegisterMember("children", &CardRow::children);
-        }
-        if (auto l = ctor.RegisterStruct<LineRow>()) {
-            l.RegisterMember("left", &LineRow::left);
-            l.RegisterMember("top", &LineRow::top);
-            l.RegisterMember("width", &LineRow::width);
-            l.RegisterMember("height", &LineRow::height);
-            l.RegisterMember("spouses", &LineRow::spouses);
+            c.RegisterMember("in_view", &CardRow::in_view);
         }
         if (auto r = ctor.RegisterStruct<RelativeRow>()) {
             r.RegisterMember("index", &RelativeRow::index);
@@ -319,10 +442,14 @@ struct FamilyTreeWindow::Impl {
             r.RegisterMember("role", &RelativeRow::role);
         }
         ctor.RegisterArray<std::vector<CardRow>>();
-        ctor.RegisterArray<std::vector<LineRow>>();
         ctor.RegisterArray<std::vector<RelativeRow>>();
         ctor.Bind("cards", &cards);
-        ctor.Bind("lines", &lines);
+        // Recreate the child on stylesheet/document hot reload with the current set of lines.
+        ctor.BindEventCallback("mount_lines",
+                               [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+                                   if (auto* host = event.GetTargetElement()->GetElementById("family-lines"))
+                                       host->AppendChild(Rml::ElementPtr(new ConnectionLayer(lines)));
+                               });
         ctor.Bind("relatives", &relatives);
         ctor.Bind("living", &living);
         ctor.Bind("branch", &branch);
@@ -368,13 +495,10 @@ struct FamilyTreeWindow::Impl {
             // UiContext negates both SDL axes. Positive SDL x means right, positive SDL y means up.
             const float dx = -e.GetParameter<float>("wheel_delta_x", 0.0f);
             const float dy = e.GetParameter<float>("wheel_delta_y", 0.0f);
-            pan_x += static_cast<int>(dx * 120);
-            if (e.GetParameter<bool>("shift_key", false))
-                pan_x += static_cast<int>(dy * 120);
-            else
-                pan_y += static_cast<int>(dy * 120);
+            const bool shift = e.GetParameter<bool>("shift_key", false);
+            const int step = static_cast<int>(dy * 120);
+            pan(static_cast<int>(dx * 120) + (shift ? step : 0), shift ? 0 : step);
             e.StopPropagation();
-            render();
         });
     }
 };
@@ -388,6 +512,8 @@ core::Result<std::unique_ptr<FamilyTreeWindow>> FamilyTreeWindow::create(engine:
                                                                          const loc::Localizer& loc) {
     using Result = core::Result<std::unique_ptr<FamilyTreeWindow>>;
     auto m = std::make_unique<Impl>();
+    m->sheet.fields["layer_left"] = dp(0);
+    m->sheet.fields["layer_top"] = dp(0);
     if (!m->sheet.load(ui,
                        path,
                        loc,
@@ -421,6 +547,8 @@ core::Result<std::unique_ptr<FamilyTreeWindow>> FamilyTreeWindow::create(engine:
                         "close",
                         "hint",
                         "position",
+                        "layer_left",
+                        "layer_top",
                         "empty",
                         "legend",
                         "selection_note",

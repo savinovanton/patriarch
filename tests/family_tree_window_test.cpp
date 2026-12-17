@@ -251,6 +251,72 @@ TEST_CASE_FIXTURE(FamilyFixture, "family tree window: engine wheel events pan ve
     CHECK(opened.empty());
 }
 
+TEST_CASE_FIXTURE(FamilyFixture,
+                  "family tree window: pan across a layer boundary and select a visible card") {
+    use_balanced_family(511);
+    focus(FamilyId(1191));
+    auto* viewport = el("family-viewport");
+    const float left = viewport->GetAbsoluteLeft();
+    const float top = viewport->GetAbsoluteTop();
+    const float right = left + viewport->GetOffsetWidth();
+    const float bottom = top + viewport->GetOffsetHeight();
+    const auto check_view = [&] {
+        int count = 0;
+        int hidden = 0;
+        Rml::ElementList cards;
+        el("family-nodes")->GetElementsByClassName(cards, "family-card");
+        for (auto* card : cards) {
+            if (card->GetId().empty())
+                continue;  // Ignore the data-for template.
+            const auto x = card->GetAbsoluteLeft();
+            const auto y = card->GetAbsoluteTop();
+            const bool intersects = x < right && y < bottom && x + card->GetOffsetWidth() > left &&
+                                    y + card->GetOffsetHeight() > top;
+            CHECK(card->IsVisible(true) == intersects);
+            if (intersects)
+                ++count;
+            else
+                ++hidden;
+        }
+        CHECK(count > 0);
+        CHECK(hidden > 0);
+        CHECK(count + hidden < 48);
+        CHECK(text("family-position") == "В поле зрения: " + std::to_string(count) + " из 511");
+        auto* label = el("family-position");
+        auto* bar = el("family-toolbar");
+        CHECK(label->GetAbsoluteLeft() + label->GetOffsetWidth() ==
+              doctest::Approx(bar->GetAbsoluteLeft() + bar->GetOffsetWidth()).epsilon(0.001));
+        CHECK(label->GetAbsoluteLeft() >=
+              el("family-center")->GetAbsoluteLeft() + el("family-center")->GetOffsetWidth());
+        REQUIRE(label->GetNumChildren() == 1);
+        auto* content = dynamic_cast<Rml::ElementText*>(label->GetChild(0));
+        REQUIRE(content != nullptr);
+        REQUIRE(content->GetLines().size() == 1);
+        CHECK(content->GetLines()[0].text == text("family-position"));
+    };
+    wheel(-1, pat::engine::event::mod::shift);
+    check_view();
+    wheel(-2, pat::engine::event::mod::shift);
+    check_view();
+    wheel(1, pat::engine::event::mod::shift);
+    check_view();
+    for (auto* card : shown_cards()) {
+        const auto x = card->GetAbsoluteLeft();
+        const auto y = card->GetAbsoluteTop();
+        if (x < left || y < top || x + card->GetOffsetWidth() > right || y + card->GetOffsetHeight() > bottom)
+            continue;
+        const auto id = FamilyId(card->GetAttribute<unsigned int>("data-family-id", 0));
+        if (id == window->selected())
+            continue;
+        REQUIRE(id.value() >= 1000);
+        click(card);
+        CHECK(window->selected() == id);
+        CHECK(opened.empty());
+        return;
+    }
+    FAIL("no other visible card after panning");
+}
+
 TEST_CASE_FIXTURE(FamilyFixture, "family tree window: large branches shrink and restore repeated DOM lists") {
     use_balanced_family(511);
     focus(FamilyId(1191));
@@ -295,7 +361,7 @@ TEST_CASE_FIXTURE(FamilyFixture, "family tree window: large branches shrink and 
 
 TEST_CASE_FIXTURE(FamilyFixture,
                   "family tree window: rendered spouses and card contents stay in their boxes") {
-    const auto pixels = frame();
+    auto pixels = frame();
     auto* head = el(card_id(snapshot.head).c_str());
     auto* spouse = el(card_id(FamilyId(8)).c_str());
     CHECK(head->GetAbsoluteTop() == doctest::Approx(spouse->GetAbsoluteTop()));
@@ -350,4 +416,18 @@ TEST_CASE_FIXTURE(FamilyFixture,
                                0x29) > 20);
         }
     }
+    // Sample the descendant stem above the heir, clear of cards and the marriage line.
+    auto* heir = el(card_id(snapshot.heir).c_str());
+    const int stem_left = static_cast<int>(heir->GetAbsoluteLeft() + heir->GetOffsetWidth() / 2);
+    const int stem_top = static_cast<int>(heir->GetAbsoluteTop()) - 12;
+    const auto descendant_pixels = [&] { return count_colour(stem_left, stem_top, 2, 4, 0x62, 0x66, 0x58); };
+    CHECK(descendant_pixels() >= 4);
+    press("family-collapse");
+    CHECK_FALSE(card_exists(snapshot.heir));
+    pixels = frame();
+    CHECK(descendant_pixels() == 0);
+    press("family-expand");
+    REQUIRE(card_exists(snapshot.heir));
+    pixels = frame();
+    CHECK(descendant_pixels() >= 4);
 }

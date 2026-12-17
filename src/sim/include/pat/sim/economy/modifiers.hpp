@@ -138,7 +138,7 @@ private:
 [[nodiscard]] std::uint64_t modifier_rules_stamp(const EconomyRules& rules) noexcept;
 
 /// The set of a province computed from the world and the rules, from scratch. `administrators` gives the
-/// profile of the administrator (null = the stub, as everywhere). A neutral set for a world without
+/// profile of the administrator (null uses base skill and piety). A neutral set for a world without
 /// economy or an unknown province. Pure; the one definition of every number in the cache.
 [[nodiscard]] ProvinceModifiers compute_province_modifiers(const World& world,
                                                            const EconomyRules& rules,

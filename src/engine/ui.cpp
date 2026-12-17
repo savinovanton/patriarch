@@ -17,6 +17,8 @@
 #include <system_error>
 #include <utility>
 
+#include "ui_render_pass.hpp"
+
 namespace pat::engine {
 
 namespace {
@@ -481,7 +483,10 @@ void UiContext::update() {
 
 void UiContext::render() {
     PAT_PROFILE_SCOPE("ui.render");
-    impl_->context->Render();
+    if (auto* pass = dynamic_cast<UiRenderPass*>(impl_->render.get()))
+        pass->render_context(*impl_->context);
+    else
+        impl_->context->Render();
 }
 
 bool UiContext::mouse_over_ui() const {

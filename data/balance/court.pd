@@ -17,6 +17,11 @@ format_version = 1
 #   money     — возвраты денег при отмене вакансии и отзыве челобитной.
 
 court_balance "main" {
+    # [предл.] Только дополнительные эффекты: навыки и благочестие черт уже учитывает E7.
+    administrator_traits = [
+        { trait = generous integrity = 5 }
+        { trait = greedy integrity = -10 }
+    ]
     limits = {
         max_petitions_per_dynasty = 3
         max_offices_per_person = 1
