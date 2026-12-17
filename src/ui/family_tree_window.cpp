@@ -226,6 +226,31 @@ struct FamilyTreeWindow::Impl {
         living = filter.living_only;
         branch = filter.branch.valid();
     }
+    void update_position() {
+        auto& caption = sheet.fields["position"];
+        auto previous = std::move(caption);
+        caption = sheet.loc->format(
+            "ui.family_tree.position",
+            {loc::Arg("shown", shown), loc::Arg("total", static_cast<int>(layout.nodes.size()))});
+        sheet.model.DirtyVariable("position");
+
+        // This absolute label cannot affect its siblings. Reformat just its text when a card
+        // crosses the viewport, retaining the normal binding for first layout and hot reload.
+        auto* doc = sheet.document();
+        auto* label = doc ? doc->GetElementById("family-position") : nullptr;
+        if (!label || label->GetNumChildren() != 1 || !label->GetOffsetParent())
+            return;
+        auto* text_node = dynamic_cast<Rml::ElementText*>(label->GetChild(0));
+        auto* parent = label->GetOffsetParent();
+        const auto size = parent->GetBox().GetSize(Rml::BoxArea::Padding);
+        if (!text_node || label->GetPosition() != Rml::Style::Position::Absolute ||
+            text_node->GetText() != previous || size.x <= 0 || size.y <= 0)
+            return;
+        text_node->SuppressAutoLayout();
+        text_node->SetText(caption);
+        Rml::ElementUtilities::FormatElement(label, size);
+        label->SetOffset(label->GetRelativeOffset(Rml::BoxArea::Border), parent);
+    }
     void render(bool refresh = true) {
         pan_x = std::clamp(pan_x, 0, std::max(0, layout.width - kViewportWidth));
         pan_y = std::clamp(pan_y, 0, std::max(0, layout.height - kViewportHeight));
@@ -267,10 +292,7 @@ struct FamilyTreeWindow::Impl {
             sheet.model.DirtyVariable("cards");
         if (count != shown) {
             shown = count;
-            sheet.fields["position"] = sheet.loc->format(
-                "ui.family_tree.position",
-                {loc::Arg("shown", shown), loc::Arg("total", static_cast<int>(layout.nodes.size()))});
-            sheet.model.DirtyVariable("position");
+            update_position();
         }
     }
     void pan(int dx, int dy) {

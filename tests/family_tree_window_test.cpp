@@ -282,6 +282,17 @@ TEST_CASE_FIXTURE(FamilyFixture,
         CHECK(hidden > 0);
         CHECK(count + hidden < 48);
         CHECK(text("family-position") == "В поле зрения: " + std::to_string(count) + " из 511");
+        auto* label = el("family-position");
+        auto* bar = el("family-toolbar");
+        CHECK(label->GetAbsoluteLeft() + label->GetOffsetWidth() ==
+              doctest::Approx(bar->GetAbsoluteLeft() + bar->GetOffsetWidth()).epsilon(0.001));
+        CHECK(label->GetAbsoluteLeft() >=
+              el("family-center")->GetAbsoluteLeft() + el("family-center")->GetOffsetWidth());
+        REQUIRE(label->GetNumChildren() == 1);
+        auto* content = dynamic_cast<Rml::ElementText*>(label->GetChild(0));
+        REQUIRE(content != nullptr);
+        REQUIRE(content->GetLines().size() == 1);
+        CHECK(content->GetLines()[0].text == text("family-position"));
     };
     wheel(-1, pat::engine::event::mod::shift);
     check_view();
