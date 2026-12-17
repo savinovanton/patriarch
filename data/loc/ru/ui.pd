@@ -63,6 +63,7 @@ ui.res.tooltip = "{label}: {value} ({note})"
 
 # Третья строка ресурса: прирост в месяц, предел или поясняющая подпись.
 ui.hud.res.delta = "{delta} / мес."
+ui.hud.res.prestige.delta = "{delta} / 30 дней"
 ui.hud.res.capacity = "из {n:group}"
 ui.hud.res.influence.note = "при дворе"
 ui.hud.res.piety.note = "благосклонность"

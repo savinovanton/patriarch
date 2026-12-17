@@ -32,6 +32,7 @@ constexpr std::array<NavEntry, HudWindow::kNavCount + 1> kNav{{
     {"diplomacy", "globe"},
     {"intrigue", "quill"},
     {"chronicle", "scroll"},
+    {"agenda", "bell"},
     {"system", "gear"},
 }};
 
@@ -120,7 +121,7 @@ HudSnapshot make_test_hud() {
         {"treasury", 1248, 42, 0, HudNote::Delta},
         {"prestige", 68, 3, 0, HudNote::Delta},
         {"influence", 64, 4, 0, HudNote::Delta},
-        {"piety", 72, 0, 0, HudNote::Caption},
+        {"piety", 0, 0, 0, HudNote::Caption, false},
         {"militia", 1240, 0, 1600, HudNote::Capacity},
         {"suspicion", 12, 0, 100, HudNote::Capacity},
     };
@@ -195,7 +196,8 @@ struct HudWindow::Impl {
     void refresh_nav() {
         const std::string soon = text("ui.nav.soon");
         const auto fill = [&](NavRow& row, const NavEntry& entry) {
-            row.name = text(std::string("ui.nav.") + entry.key);
+            row.name =
+                row.key == "agenda" ? text("ui.agenda.title") : text(std::string("ui.nav.") + entry.key);
             row.icon = icon_path(entry.icon, row.key == active ? "gold" : "quiet");
             row.hint = row.available ? std::string() : soon;
         };
@@ -275,7 +277,8 @@ struct HudWindow::Impl {
             row.tone = "zero";
             switch (r.note) {
                 case HudNote::Delta:
-                    row.note = text("ui.hud.res.delta", {Arg("delta", format_delta(*loc, r.delta))});
+                    row.note = text(r.key == "prestige" ? "ui.hud.res.prestige.delta" : "ui.hud.res.delta",
+                                    {Arg("delta", format_delta(*loc, r.delta))});
                     row.tone = r.delta == 0 ? "zero" : (r.delta < 0 ? "neg" : "pos");
                     break;
                 case HudNote::Capacity:
@@ -298,6 +301,7 @@ struct HudWindow::Impl {
                 row.tooltip.clear();
                 if (r.key == "piety") {
                     row.piety_hint = text("ui.hud.piety_hint");
+                    row.note = row.piety_hint;
                 }
             }
             resources.push_back(std::move(row));

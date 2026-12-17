@@ -40,7 +40,8 @@ struct HudOptions {
 ///              pools of its provinces (what a full conscription would give);
 ///   grain    - the sum of the grain stocks of its provinces and its change per month (HudOptions::rules);
 ///   holdings - its provinces in the order of World::provinces_of, the population in thousands (truncated).
-/// Prestige, influence and piety keep the placeholder numbers of make_test_hud() until E7/E31.
+/// Prestige and influence keep the placeholder numbers of make_test_hud() until E7/E31.
+/// Piety remains unavailable until it has a source in the game HUD.
 /// A world without the economy, an unknown dynasty or an invalid id gives make_test_hud() unchanged.
 [[nodiscard]] ui::HudSnapshot
 make_hud(const sim::World& world, sim::DynastyId player, const HudOptions& options = {});

@@ -18,7 +18,7 @@ class ElementDocument;
 namespace pat::ui {
 
 /// The frame of the map screen in the design "Rodovaya kantselyariya" (UI-D04, board 01): the top bar with
-/// the logo, the house and five resources, the left navigation (nine entries and settings) and the bottom bar
+/// the logo, the house and five resources, the left navigation (ten entries and settings) and the bottom bar
 /// with the map modes and the mouse hints. Date, pause and speed are the neighbouring window `TimeBar`. Bound
 /// to a HudSnapshot through an RmlUi data model; the window only shows what it is told and reports presses.
 /// Every visible string comes from the string table (`ui.*` keys of data/loc, docs/dev/localization.md); a
@@ -45,10 +45,10 @@ public:
     void relocalize();
 
     /// Keys of the left navigation, top to bottom: dynasty, holdings, court, treasury, church, army,
-    /// diplomacy, intrigue, chronicle; then `system` (settings, the gear at the bottom).
-    static constexpr int kNavCount = 9;
+    /// diplomacy, intrigue, chronicle, agenda; then `system` (settings, the gear at the bottom).
+    static constexpr int kNavCount = 10;
     [[nodiscard]] static std::string_view nav_key(int index);  // 0..kNavCount-1, kNavCount is "system"
-    /// Display name of an entry in the current language (ui.nav.<key>); empty for a bad index.
+    /// Display name of an entry in the current language; empty for a bad index.
     [[nodiscard]] std::string nav_name(int index) const;
 
     /// The active entry (raised, gold indicator); empty for none.

@@ -1509,6 +1509,12 @@ int main(int argc, char** argv) {
     bool has_realm = false;
     pat::content::CreditsList credits_list;               // data/credits, read once (and again on a reload)
     bool hud_visible = true;
+    bool agenda_open = false;
+    const auto refresh_agenda = [&] {
+        if (agenda) {
+            agenda->show(hud_visible && agenda_open);
+        }
+    };
     const auto show_family = [&](pat::sim::CharacterId focus) {
         if (!family || !world_snapshot) {
             return;
@@ -1679,12 +1685,19 @@ int main(int argc, char** argv) {
                 pat::ui::CreditsWindow* credits_window = credits.get();
                 h->set_nav_available("dynasty", family != nullptr);
                 h->set_nav_available("system", credits_window != nullptr);
-                hud->set_nav_handler([h, credits_window, &show_family, &pause_session](const std::string& key) {
+                hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &agenda_open,
+                                      &refresh_agenda](const std::string& key) {
                     if (key == "system" && pause_session) {
                         pause_session->open();
                     } else if (key == "system" && credits_window != nullptr) {
                         credits_window->toggle();
                         h->set_active_nav(h->active_nav() == "system" ? std::string_view{} : std::string_view("system"));
+                    } else if (key == "agenda") {
+                        agenda_open = !agenda_open;
+                        refresh_agenda();
+                        if (agenda_open || h->active_nav() == "agenda") {
+                            h->set_active_nav(agenda_open ? "agenda" : "");
+                        }
                     } else if (key == "dynasty") {
                         show_family({});
                     }
@@ -1713,6 +1726,8 @@ int main(int argc, char** argv) {
                                                               ui_loc);
             if (agenda_result) {
                 agenda = std::move(agenda_result).value();
+                refresh_agenda();
+                h->set_nav_available("agenda", true);
                 agenda->set_snapshot(pat::ui::make_placeholder_agenda());
                 agenda->set_open_handler([h](const std::string& section) { h->press_nav(section); });
                 agenda->set_journal_handler([h] { h->press_nav("chronicle"); });
@@ -2519,9 +2534,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     } else if (key->scancode == scancode::f4 && hud != nullptr) {
                         hud_visible = !hud_visible;
                         hud->show(hud_visible);
-                        if (agenda) {
-                            agenda->show(hud_visible);
-                        }
+                        refresh_agenda();
                         if (overlays) {
                             overlays->show(hud_visible);
                         }
@@ -2554,7 +2567,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         }
                     } else if ((key->mods & event::mod::alt) != 0 && key->scancode >= kScancode1 &&
                                key->scancode < kScancode1 + pat::ui::HudWindow::kNavCount && hud != nullptr) {
-                        // Alt+1..9: the navigation entries top to bottom (the mockup gives no keys, issue 255).
+                        // Alt+1..9 keep their original entries, Alt+0 toggles the agenda.
                         hud->press_nav(pat::ui::HudWindow::nav_key(key->scancode - kScancode1));
                     } else if (key->scancode == scancode::space && time_bar != nullptr) {
                         time_bar->toggle_pause();

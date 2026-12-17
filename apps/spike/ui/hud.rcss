@@ -135,7 +135,7 @@
     color: $softred;
 }
 
-/* ---- left navigation: 96dp wide, nine entries of 80x78 with a 10dp gap, settings at the bottom */
+/* ---- left navigation: 96dp wide, nine full entries, an agenda shortcut and settings */
 #nav {
     position: absolute;
     left: 0;
@@ -220,6 +220,29 @@
 
 .nav-item.is-disabled:hover {
     background-color: transparent;
+}
+
+/* Keep the board's Journal and gear in place. The gap fits a compact bell and its label. */
+#nav-agenda {
+    position: absolute;
+    top: 788dp;
+    left: 0;
+    height: 46dp;
+    margin-bottom: 0;
+}
+
+#nav-agenda svg {
+    top: 0;
+}
+
+#nav-agenda .nav-label {
+    top: 24dp;
+    font-size: $type_11;
+}
+
+#nav-agenda .nav-mark {
+    top: 4dp;
+    height: 34dp;
 }
 
 .nav-system {
@@ -312,6 +335,20 @@
 /* UI-D17: review_influence_hud.pd. Only the history sheet takes input below the bar. */
 .res.unavailable svg {
     opacity: 0.65;
+}
+
+#res-piety.unavailable svg {
+    opacity: 0.58;
+}
+
+#res-piety.unavailable .res-label,
+#res-piety.unavailable .res-value,
+#res-piety.unavailable .res-note {
+    color: $unavailable;
+}
+
+#res-piety.unavailable .res-note {
+    font-size: $type_11;
 }
 
 #res-influence {
