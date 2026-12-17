@@ -17,6 +17,8 @@
 #include <system_error>
 #include <utility>
 
+#include "ui_render_pass.hpp"
+
 namespace pat::engine {
 
 namespace {
@@ -414,7 +416,7 @@ bool UiContext::handle_event(const Event& e) {
     }
     if (const auto* wheel = std::get_if<event::MouseWheel>(&e)) {
         // SDL: positive = away from the user (scroll up); RmlUi: positive = scroll down.
-        return !ctx->ProcessMouseWheel(Rml::Vector2f(-wheel->x, -wheel->y), 0);
+        return !ctx->ProcessMouseWheel(Rml::Vector2f(-wheel->x, -wheel->y), map_modifiers(wheel->mods));
     }
     if (const auto* key = std::get_if<event::Key>(&e)) {
         const auto id = map_key(key->scancode);
@@ -481,7 +483,10 @@ void UiContext::update() {
 
 void UiContext::render() {
     PAT_PROFILE_SCOPE("ui.render");
-    impl_->context->Render();
+    if (auto* pass = dynamic_cast<UiRenderPass*>(impl_->render.get()))
+        pass->render_context(*impl_->context);
+    else
+        impl_->context->Render();
 }
 
 bool UiContext::mouse_over_ui() const {

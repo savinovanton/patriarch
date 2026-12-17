@@ -25,7 +25,7 @@ struct FocusChanged {
     bool gained = false;
 };
 
-/// Modifier bit flags carried by Key events.
+/// Modifier bit flags carried by input events.
 namespace mod {
 inline constexpr std::uint16_t shift = 1;
 inline constexpr std::uint16_t ctrl = 2;
@@ -56,8 +56,9 @@ struct MouseButton {
 };
 
 struct MouseWheel {
-    float x = 0.0f;  ///< Horizontal scroll, positive to the right.
-    float y = 0.0f;  ///< Vertical scroll, positive away from the user.
+    float x = 0.0f;          ///< Horizontal scroll, positive to the right.
+    float y = 0.0f;          ///< Vertical scroll, positive away from the user.
+    std::uint16_t mods = 0;  ///< Combination of mod::* flags.
 };
 
 struct TextInput {

@@ -2,14 +2,18 @@
 
 #include "pat/core/log.hpp"
 
+#include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Vertex.h>
 #include <wincodec.h>
 
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <limits>
+#include <optional>
 #include <vector>
 
+#include "../ui_render_pass.hpp"
 #include "d3d11_common.hpp"
 
 // Defined in the generated embedded_shaders.cpp (the contents of shaders/ui.hlsl).
@@ -31,11 +35,28 @@ struct UiCB {
 };
 static_assert(sizeof(UiCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
+// RmlUi keeps both spans immutable until ReleaseGeometry. Only a submitted draw's copy
+// has to survive if the client releases a handle before the end of the render pass.
 struct CompiledGeometry {
-    ComPtr<ID3D11Buffer> vertices;
-    ComPtr<ID3D11Buffer> indices;
-    UINT index_count = 0;
+    Rml::Span<const Rml::Vertex> vertices;
+    Rml::Span<const int> indices;
 };
+
+struct Draw {
+    ComPtr<ID3D11ShaderResourceView> texture;
+    std::optional<Rml::Rectanglei> clip;
+    UINT first;
+    UINT count;
+};
+
+struct Stream {
+    ComPtr<ID3D11Buffer> buffer;
+    UINT capacity = 0;
+};
+
+// Flush large documents in bounded chunks. A single larger mesh may still draw on its own.
+constexpr std::size_t kStreamChunkBytes = 1024 * 1024;
+constexpr auto kMaxBytes = (std::numeric_limits<UINT>::max)();
 
 struct Texture {
     ComPtr<ID3D11ShaderResourceView> view;
@@ -88,7 +109,7 @@ bool decode_image_file(const std::string& utf8_path, std::vector<Rml::byte>& pix
     return true;
 }
 
-class D3D11UiRenderer final : public Rml::RenderInterface {
+class D3D11UiRenderer final : public Rml::RenderInterface, public UiRenderPass {
 public:
     explicit D3D11UiRenderer(const D3D11Shared& shared) : shared_(shared) {}
 
@@ -208,32 +229,24 @@ public:
 
     ~D3D11UiRenderer() override { delete white_; }
 
+    void render_context(Rml::Context& context) override {
+        // Only this pass owns the immediate context. The map or quads may change it between passes.
+        in_pass_ = true;
+        context.Render();
+        flush();
+        in_pass_ = false;
+    }
+
     // ---------------------------------------------------------------- Rml::RenderInterface
 
     Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices,
                                                 Rml::Span<const int> indices) override {
-        if (vertices.size() == 0 || indices.size() == 0) {
+        // TRIANGLELIST ignores an incomplete tail. Do not join it to the next mesh.
+        indices = {indices.data(), indices.size() / 3 * 3};
+        if (vertices.size() == 0 || indices.size() == 0 ||
+            vertices.size() > kMaxBytes / sizeof(Rml::Vertex) || indices.size() > kMaxBytes / sizeof(UINT))
             return 0;
-        }
-        auto geometry = std::make_unique<CompiledGeometry>();
-        D3D11_BUFFER_DESC bd{};
-        bd.Usage = D3D11_USAGE_IMMUTABLE;
-        D3D11_SUBRESOURCE_DATA init{};
-
-        bd.ByteWidth = static_cast<UINT>(vertices.size() * sizeof(Rml::Vertex));
-        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-        init.pSysMem = vertices.data();
-        if (FAILED(shared_.device->CreateBuffer(&bd, &init, &geometry->vertices))) {
-            return 0;
-        }
-        bd.ByteWidth = static_cast<UINT>(indices.size() * sizeof(int));
-        bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
-        init.pSysMem = indices.data();
-        if (FAILED(shared_.device->CreateBuffer(&bd, &init, &geometry->indices))) {
-            return 0;
-        }
-        geometry->index_count = static_cast<UINT>(indices.size());
-        return reinterpret_cast<Rml::CompiledGeometryHandle>(geometry.release());
+        return reinterpret_cast<Rml::CompiledGeometryHandle>(new CompiledGeometry{vertices, indices});
     }
 
     void RenderGeometry(Rml::CompiledGeometryHandle handle,
@@ -244,38 +257,27 @@ public:
         if (geometry == nullptr || tex == nullptr || shared_.target_size == nullptr) {
             return;
         }
-        auto* ctx = shared_.context.Get();
-        bind_state();  // cheap; keeps the UI independent of whatever other passes bound in between
-        if (shared_.invalidate_pipeline != nullptr) {
-            *shared_.invalidate_pipeline = true;
-        }
+        if (vertices_.size() + geometry->vertices.size() > kStreamChunkBytes / sizeof(Rml::Vertex) ||
+            indices_.size() + geometry->indices.size() > kStreamChunkBytes / sizeof(UINT))
+            flush();
 
-        UiCB cb{};
-        if (has_transform_) {
-            std::memcpy(cb.transform, transform_.data(), sizeof(cb.transform));
-        } else {
-            const std::array<float, 16> identity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-            std::memcpy(cb.transform, identity.data(), sizeof(cb.transform));
+        const auto first = static_cast<UINT>(indices_.size());
+        const auto base = static_cast<UINT>(vertices_.size());
+        for (auto vertex : geometry->vertices) {
+            // The shader adds translation before applying the optional 4x4 transformation.
+            vertex.position += translation;
+            vertices_.push_back(vertex);
         }
-        cb.translation[0] = translation.x;
-        cb.translation[1] = translation.y;
-        cb.viewport[0] = static_cast<float>(std::max(shared_.target_size->w, 1));
-        cb.viewport[1] = static_cast<float>(std::max(shared_.target_size->h, 1));
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        if (FAILED(ctx->Map(constants_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-            return;
-        }
-        std::memcpy(mapped.pData, &cb, sizeof(cb));
-        ctx->Unmap(constants_.Get(), 0);
+        for (const int index : geometry->indices)
+            indices_.push_back(base + static_cast<UINT>(index));
 
-        const UINT stride = sizeof(Rml::Vertex);
-        const UINT offset = 0;
-        ID3D11Buffer* vb = geometry->vertices.Get();
-        ID3D11ShaderResourceView* srv = tex->view.Get();
-        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
-        ctx->IASetIndexBuffer(geometry->indices.Get(), DXGI_FORMAT_R32_UINT, 0);
-        ctx->PSSetShaderResources(0, 1, &srv);
-        ctx->DrawIndexed(geometry->index_count, 0, 0);
+        // Preserve painter order. Only adjacent primitives with identical bindings may coalesce.
+        const auto clip = scissor_enabled_ ? std::optional{scissor_} : std::nullopt;
+        if (draws_.empty() || draws_.back().texture.Get() != tex->view.Get() || draws_.back().clip != clip)
+            draws_.push_back({tex->view, clip, first, 0});
+        draws_.back().count += static_cast<UINT>(geometry->indices.size());
+        if (!in_pass_)
+            flush();
     }
 
     void ReleaseGeometry(Rml::CompiledGeometryHandle handle) override {
@@ -306,30 +308,98 @@ public:
 
     void ReleaseTexture(Rml::TextureHandle texture) override { delete reinterpret_cast<Texture*>(texture); }
 
-    void EnableScissorRegion(bool enable) override {
-        scissor_enabled_ = enable;
-        if (!enable) {
-            apply_scissor_full();
-        } else {
-            apply_scissor(scissor_);
-        }
-    }
+    void EnableScissorRegion(bool enable) override { scissor_enabled_ = enable; }
 
-    void SetScissorRegion(Rml::Rectanglei region) override {
-        scissor_ = region;
-        if (scissor_enabled_) {
-            apply_scissor(region);
-        }
-    }
+    void SetScissorRegion(Rml::Rectanglei region) override { scissor_ = region; }
 
     void SetTransform(const Rml::Matrix4f* transform) override {
-        has_transform_ = transform != nullptr;
-        if (transform != nullptr) {
-            transform_ = *transform;
+        const auto next = transform ? *transform : Rml::Matrix4f::Identity();
+        if (next != transform_) {
+            flush();
+            transform_ = next;
         }
     }
 
 private:
+    bool upload(Stream& stream, UINT flags, const auto& data) {
+        const auto bytes = static_cast<UINT>(data.size() * sizeof(data.front()));
+        if (stream.capacity < bytes) {
+            D3D11_BUFFER_DESC desc{};
+            desc.ByteWidth =
+                std::max(bytes, stream.capacity <= kStreamChunkBytes / 2 ? stream.capacity * 2 : bytes);
+            desc.Usage = D3D11_USAGE_DYNAMIC;
+            desc.BindFlags = flags;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+            ComPtr<ID3D11Buffer> buffer;
+            if (FAILED(shared_.device->CreateBuffer(&desc, nullptr, &buffer))) {
+                if (desc.ByteWidth == bytes)
+                    return false;
+                desc.ByteWidth = bytes;
+                if (FAILED(shared_.device->CreateBuffer(&desc, nullptr, &buffer)))
+                    return false;
+            }
+            stream.buffer = std::move(buffer);
+            stream.capacity = desc.ByteWidth;
+        }
+        auto* ctx = shared_.context.Get();
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(ctx->Map(stream.buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+            return false;
+        std::memcpy(mapped.pData, data.data(), bytes);
+        ctx->Unmap(stream.buffer.Get(), 0);
+        return true;
+    }
+
+    void flush() {
+        if (draws_.empty())
+            return;
+        submit();
+        vertices_.clear();
+        indices_.clear();
+        draws_.clear();
+    }
+
+    void submit() {
+        if (!upload(vertex_stream_, D3D11_BIND_VERTEX_BUFFER, vertices_) ||
+            !upload(index_stream_, D3D11_BIND_INDEX_BUFFER, indices_))
+            return;
+
+        auto* ctx = shared_.context.Get();
+        UiCB cb{};
+        std::memcpy(cb.transform, transform_.data(), sizeof(cb.transform));
+        cb.viewport[0] = static_cast<float>(std::max(shared_.target_size->w, 1));
+        cb.viewport[1] = static_cast<float>(std::max(shared_.target_size->h, 1));
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(ctx->Map(constants_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+            return;
+        std::memcpy(mapped.pData, &cb, sizeof(cb));
+        ctx->Unmap(constants_.Get(), 0);
+
+        bind_state();
+        if (shared_.invalidate_pipeline != nullptr)
+            *shared_.invalidate_pipeline = true;
+        const UINT stride = sizeof(Rml::Vertex);
+        const UINT offset = 0;
+        ID3D11Buffer* vb = vertex_stream_.buffer.Get();
+        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+        ctx->IASetIndexBuffer(index_stream_.buffer.Get(), DXGI_FORMAT_R32_UINT, 0);
+        const Draw* previous = nullptr;
+        for (const auto& draw : draws_) {
+            if (!previous || draw.clip != previous->clip) {
+                if (draw.clip)
+                    apply_scissor(*draw.clip);
+                else
+                    apply_scissor_full();
+            }
+            if (!previous || draw.texture.Get() != previous->texture.Get()) {
+                auto* srv = draw.texture.Get();
+                ctx->PSSetShaderResources(0, 1, &srv);
+            }
+            ctx->DrawIndexed(draw.count, draw.first, 0);
+            previous = &draw;
+        }
+    }
+
     Rml::TextureHandle make_texture(const Rml::byte* data, Rml::Vector2i dimensions) {
         D3D11_TEXTURE2D_DESC td{};
         td.Width = static_cast<UINT>(dimensions.x);
@@ -368,11 +438,6 @@ private:
         ctx->OMSetBlendState(blend_.Get(), blend_factor, 0xFFFFFFFFu);
         ctx->OMSetDepthStencilState(depth_off_.Get(), 0);
         ctx->RSSetState(raster_.Get());
-        if (scissor_enabled_) {
-            apply_scissor(scissor_);
-        } else {
-            apply_scissor_full();
-        }
     }
 
     void apply_scissor(Rml::Rectanglei r) {
@@ -399,9 +464,14 @@ private:
     ComPtr<ID3D11SamplerState> sampler_;
     Texture* white_ = nullptr;
 
+    bool in_pass_ = false;
+    Stream vertex_stream_;
+    Stream index_stream_;
+    std::vector<Rml::Vertex> vertices_;
+    std::vector<UINT> indices_;
+    std::vector<Draw> draws_;
     bool scissor_enabled_ = false;
     Rml::Rectanglei scissor_;
-    bool has_transform_ = false;
     Rml::Matrix4f transform_ = Rml::Matrix4f::Identity();
 };
 

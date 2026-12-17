@@ -1,0 +1,82 @@
+<rml>
+<head>
+    <title>Family tree</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="family_tree.rcss"/>
+</head>
+<body id="family_tree_window" data-model="family_tree_window" data-event-keydown="navigate()" data-event-load="mount_lines()">
+<div id="family-sheet">
+    <div class="family-gold-rule"></div>
+    <div class="family-caption" id="family-section">{{ section }}</div>
+    <h1 id="family-house">{{ house }}</h1>
+    <div id="family-subtitle">{{ subtitle }}</div>
+    <div id="family-count">{{ count }}</div>
+    <button id="family-close" class="family-button" data-event-click="act('close')">{{ close }} · Esc</button>
+    <div id="family-tabs"><span>{{ title }}</span><span id="family-tab-note">{{ tree_label }}</span></div>
+    <div id="family-toolbar">
+        <button id="family-filter-all" class="family-button family-filter" data-class-active="!living" data-event-click="act('all')">{{ all }}</button>
+        <button id="family-filter-living" class="family-button family-filter" data-class-active="living" data-event-click="act('living')">{{ living_label }}</button>
+        <button id="family-center" class="family-button" data-event-click="act('center')">{{ center }}</button>
+        <div id="family-position">{{ position }}</div>
+    </div>
+    <div id="family-identity">
+        <div class="family-caption">{{ selected_badge }}</div>
+        <div id="family-medallion">{{ selected_initials }}</div>
+        <div id="family-selected-name">{{ selected_name }}</div>
+        <div id="family-selected-years">{{ selected_years }}</div>
+        <div id="family-selected-note">{{ selected_note }}</div>
+        <div id="family-relations-title" class="family-caption">{{ relations_title }}</div>
+        <div id="family-relations">
+            <div data-for="relative : relatives">
+                <button class="family-relative" data-event-click="select(relative.index)">
+                    <span class="family-relative-role">{{ relative.role }}</span>
+                    <span class="family-relative-name">{{ relative.name }}</span>
+                </button>
+            </div>
+            <div class="family-empty-relations">{{ relations_empty }}</div>
+        </div>
+    </div>
+    <div id="family-viewport" data-event-mousescroll="pan()">
+        <div id="family-layer" data-style-left="layer_left" data-style-top="layer_top">
+            <div id="family-lines"></div>
+            <div id="family-nodes">
+                <div data-for="card : cards">
+                    <button class="family-card" data-attr-id="card.id" data-attr-data-family-id="card.key" data-style-left="card.left" data-style-top="card.top" data-class-culled="!card.in_view" data-class-selected="card.selected" data-class-archived="card.archived" data-class-head="card.head" data-class-heir="card.heir" data-event-click="select(card.index)">
+                        <span class="family-card-medallion">{{ card.initials }}</span>
+                        <span class="family-card-name">{{ card.name }}</span>
+                        <span class="family-card-years">{{ card.years }}</span>
+                        <span class="family-card-badge">{{ card.badge }}</span>
+                        <span class="family-card-children" data-if="card.children"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div id="family-empty">{{ empty }}</div>
+    </div>
+    <div id="family-succession">
+        <div class="family-caption">{{ succession }}</div>
+        <div class="family-small-label">{{ head }}</div>
+        <button id="family-head" class="family-person-link" data-attr-disabled="!has_head" data-event-click="act('head')">{{ head_name }}</button>
+        <div class="family-small-label">{{ heir }}</div>
+        <button id="family-heir" class="family-person-link" data-attr-disabled="!has_heir" data-event-click="act('heir')">{{ heir_name }}</button>
+        <div id="family-heir-note">{{ heir_note }}</div>
+        <div class="family-caption family-actions-title">{{ actions }}</div>
+        <button id="family-open" class="family-button family-primary" data-attr-disabled="!can_open" data-event-click="act('open')">{{ open }}</button>
+        <button id="family-branch" class="family-button" data-class-active="branch" data-attr-disabled="!has_selection" data-event-click="act('branch')">{{ branch_label }}</button>
+        <button id="family-collapse" class="family-button" data-attr-disabled="!has_children" data-event-click="act('collapse')">{{ collapse_label }}</button>
+        <button id="family-expand" class="family-button" data-event-click="act('expand')">{{ expand }}</button>
+    </div>
+    <div id="family-footer">
+        <span id="family-legend">{{ legend }}</span>
+        <div id="family-pan">
+            <button id="family-pan-left" class="family-button" data-event-click="act('left')"><span></span></button>
+            <button id="family-pan-up" class="family-button" data-event-click="act('up')"><span></span></button>
+            <button id="family-pan-down" class="family-button" data-event-click="act('down')"><span></span></button>
+            <button id="family-pan-right" class="family-button" data-event-click="act('right')"><span></span></button>
+        </div>
+        <span id="family-hint">{{ hint }}</span>
+    </div>
+</div>
+</body>
+</rml>
