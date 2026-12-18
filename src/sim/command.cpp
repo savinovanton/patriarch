@@ -187,6 +187,15 @@ struct Validator {
     Result<void, CommandError> operator()(const cmd::AdjustFaithShare& c) const {
         return religion::validate_command(world, actor, c, content);
     }
+    Result<void, CommandError> operator()(const cmd::SetChurchPolicy& c) const {
+        return religion::validate_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::AdjustChurchState& c) const {
+        return religion::validate_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::AdvanceChurchHead& c) const {
+        return religion::validate_command(world, actor, c, content);
+    }
     Result<void, CommandError> operator()(const cmd::SetRealmInput& c) const {
         return crisis::validate_realm_command(world, actor, c);
     }
@@ -1287,6 +1296,9 @@ struct Applier {
             crisis::apply_realm_command(world, c);
     }
     void operator()(const cmd::AdjustFaithShare& c) const { religion::apply_command(world, c, content); }
+    void operator()(const cmd::SetChurchPolicy& c) const { religion::apply_command(world, c, content); }
+    void operator()(const cmd::AdjustChurchState& c) const { religion::apply_command(world, c, content); }
+    void operator()(const cmd::AdvanceChurchHead& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::SetRealmInput& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const OfficeCommand auto& c) const {
         record(apply_office_command(world, actor, c, content), &CourtJournal::offices);
@@ -1951,6 +1963,18 @@ struct CommandTag<cmd::AdjustFaithShare> {
     static constexpr CommandType value = CommandType::AdjustFaithShare;
 };
 template <>
+struct CommandTag<cmd::SetChurchPolicy> {
+    static constexpr CommandType value = CommandType::SetChurchPolicy;
+};
+template <>
+struct CommandTag<cmd::AdjustChurchState> {
+    static constexpr CommandType value = CommandType::AdjustChurchState;
+};
+template <>
+struct CommandTag<cmd::AdvanceChurchHead> {
+    static constexpr CommandType value = CommandType::AdvanceChurchHead;
+};
+template <>
 struct CommandTag<cmd::SetRealmInput> {
     static constexpr CommandType value = CommandType::SetRealmInput;
 };
@@ -2188,6 +2212,12 @@ std::string_view to_string(CommandType type) noexcept {
             return "SetRealmState";
         case CommandType::AdjustFaithShare:
             return "AdjustFaithShare";
+        case CommandType::SetChurchPolicy:
+            return "SetChurchPolicy";
+        case CommandType::AdjustChurchState:
+            return "AdjustChurchState";
+        case CommandType::AdvanceChurchHead:
+            return "AdvanceChurchHead";
         case CommandType::SetRealmInput:
             return "SetRealmInput";
         case CommandType::AdjustRelation:
@@ -2390,7 +2420,10 @@ ApplyStats process_commands(World& world,
                 }
             }
             if (source == CommandSource::External) {
-                if (std::holds_alternative<cmd::AdjustFaithShare>(command.payload))
+                if (std::holds_alternative<cmd::AdvanceChurchHead>(command.payload) ||
+                    std::holds_alternative<cmd::SetChurchPolicy>(command.payload) ||
+                    std::holds_alternative<cmd::AdjustChurchState>(command.payload) ||
+                    std::holds_alternative<cmd::AdjustFaithShare>(command.payload))
                     return religion::deny(religion::Denial::InternalOnly, Rejection::NotAuthorized);
                 if (internal_step) {
                     return reject(Rejection::NotAuthorized, "succession step is internal only");

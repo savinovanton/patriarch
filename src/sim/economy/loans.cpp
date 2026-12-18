@@ -1,5 +1,6 @@
 #include "pat/sim/economy/loans.hpp"
 
+#include "pat/sim/date.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/world.hpp"
 
@@ -14,15 +15,8 @@ std::optional<Date> loan_due_date(Date issued, std::int32_t term_months) noexcep
     if (!is_sane_date(issued) || term_months < 1 || term_months > 600) {
         return std::nullopt;
     }
-    const auto date = issued.ymd();
-    const int month_index = date.year * 12 + date.month - 1 + term_months;
-    int year = month_index / 12;
-    int month = month_index % 12;
-    if (month < 0) {
-        --year;
-        month += 12;
-    }
-    const Date due = Date::from_ymd(year, month + 1, 1);
+    const Date first = issued - (issued.ymd().day - 1);
+    const Date due = date_plus_months(first, term_months);
     return is_sane_date(due) ? std::optional<Date>(due) : std::nullopt;
 }
 

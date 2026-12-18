@@ -74,7 +74,4 @@ struct BirthContent {
 /// Rules must pass demography validation; the content is copied into the system.
 [[nodiscard]] std::unique_ptr<System> make_conception_system(BirthContent content);
 
-/// The same day of the month `months` later (a day past the end of that month becomes its last day).
-[[nodiscard]] Date date_plus_months(Date date, int months) noexcept;
-
 }  // namespace pat::sim

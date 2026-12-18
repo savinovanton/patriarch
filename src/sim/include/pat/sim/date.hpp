@@ -159,6 +159,9 @@ private:
     std::int32_t days_ = 0;
 };
 
+/// The same day of the month `months` later (a day past the end of that month becomes its last day).
+[[nodiscard]] Date date_plus_months(Date date, int months) noexcept;
+
 // ---- anniversaries (E7-T02, ADR-0006 D4) --------------------------------------------------------
 // Ages and the life-event schedule use these functions only, so that "how old is X" and "when is X's
 // next birthday" can never disagree. A birthday on 29 February is celebrated on 28 February in

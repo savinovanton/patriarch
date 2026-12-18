@@ -940,6 +940,9 @@ private:
     bool apply(DynastyId, const cmd::SetPlayerDynasty&) { return false; }
     bool apply(DynastyId, const cmd::SetAiOptions&) { return false; }
     bool apply(DynastyId, const cmd::AdjustFaithShare&) { return false; }
+    bool apply(DynastyId, const cmd::SetChurchPolicy&) { return false; }
+    bool apply(DynastyId, const cmd::AdjustChurchState&) { return false; }
+    bool apply(DynastyId, const cmd::AdvanceChurchHead&) { return false; }
     // Family commands have dedicated acceptance tests; this generator never emits them.
     template <class FamilyCommand>
         requires(std::is_same_v<FamilyCommand, cmd::SendMarriageEnvoy> ||

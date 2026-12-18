@@ -479,6 +479,34 @@ struct Writer {
         out.u16(static_cast<std::uint16_t>(c.delta_pm));
         out.u16(c.reason);
     }
+    void operator()(const cmd::SetChurchPolicy& c) const {
+        out.u8(c.level);
+        out.u8(c.lock_months);
+        out.u16(c.reason);
+    }
+    void operator()(const cmd::AdjustChurchState& c) const {
+        out.u8(c.kind);
+        if (c.kind == cmd::AdjustChurchState::kMonthly) {
+            out.i32(c.authority_x100);
+            out.i32(c.unity_x100);
+            out.i32(c.dependence_x100);
+            out.u8(c.agenda);
+            out.i32(c.veto_heat_x100);
+            out.u16(c.ob_avg_pm);
+            out.u8(c.council_form);
+            out.i32(c.council_pressure_x100);
+        } else {
+            out.u8(c.field);
+            out.i32(c.delta_x100);
+        }
+    }
+    void operator()(const cmd::AdvanceChurchHead& c) const {
+        out.u8(c.stage);
+        out.u8(c.form);
+        out.u8(c.outcome);
+        out.u16(c.p_pm);
+        out.u16(c.roll);
+    }
     void operator()(const cmd::SetRealmInput& c) const {
         out.u8(c.slot);
         out.u8(c.mode);
@@ -1255,6 +1283,33 @@ bool read_command(core::ByteReader& in, Command& out) {
         case CommandType::AdjustFaithShare: {
             out.payload = cmd::AdjustFaithShare{
                 ProvinceId(in.u32()), in.u8(), static_cast<std::int16_t>(in.u16()), in.u16()};
+            break;
+        }
+        case CommandType::SetChurchPolicy: {
+            out.payload = cmd::SetChurchPolicy{in.u8(), in.u8(), in.u16()};
+            break;
+        }
+        case CommandType::AdjustChurchState: {
+            cmd::AdjustChurchState c;
+            c.kind = in.u8();
+            if (c.kind == cmd::AdjustChurchState::kMonthly) {
+                c.authority_x100 = in.i32();
+                c.unity_x100 = in.i32();
+                c.dependence_x100 = in.i32();
+                c.agenda = in.u8();
+                c.veto_heat_x100 = in.i32();
+                c.ob_avg_pm = in.u16();
+                c.council_form = in.u8();
+                c.council_pressure_x100 = in.i32();
+            } else {
+                c.field = in.u8();
+                c.delta_x100 = in.i32();
+            }
+            out.payload = c;
+            break;
+        }
+        case CommandType::AdvanceChurchHead: {
+            out.payload = cmd::AdvanceChurchHead{in.u8(), in.u8(), in.u8(), in.u16(), in.u16()};
             break;
         }
         case CommandType::SetRealmInput:
