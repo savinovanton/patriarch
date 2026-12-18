@@ -466,6 +466,10 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
 
 void CharacterWindow::set_snapshot(const CharacterSnapshot& snapshot) {
     impl_->snapshot = snapshot;
+    // The character boards use the wide panel only for the top-level skill breakdown.
+    for (auto& skill : impl_->snapshot.skill_explanations) {
+        skill.wide = true;
+    }
     impl_->refresh_snapshot_variables();
 }
 
