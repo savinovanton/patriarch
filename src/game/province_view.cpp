@@ -54,6 +54,7 @@ void describe_owner(const loc::Localizer& loc,
                 "ui.province_window.view.owner.head",
                 {Arg("dynasty", name),
                  Arg("age", age_in_years(world.characters().birth_date[head.index()], world.today()))});
+            out.owner_character = ui::FamilyId(head.value());
             out.owner_portrait = true;
         } else {
             out.owner_detail = loc.format("ui.province_window.view.owner.no_head");

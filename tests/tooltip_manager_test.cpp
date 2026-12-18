@@ -14,11 +14,13 @@
 
 #include <RmlUi/Core.h>
 
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <vector>
 
 #include "test_fonts.hpp"
+#include "ui_layout_fixture.hpp"
 #include "ui_theme_fixture.hpp"
 
 namespace {
@@ -398,20 +400,34 @@ TEST_CASE("TooltipManager: no provider or unknown keys mean no tooltip") {
     CHECK(fx.tooltips->open_levels() == 0);
 }
 
-TEST_CASE("TooltipManager: scaled UI keeps tooltips usable (200%)") {
+TEST_CASE("TooltipManager: character skill tooltip fits the viewport at design scale and 200%") {
     if (!have_font()) {
         return;
     }
-    Fixture fx("patriarch_tip_scale", 1920, 1080, 2.0f);
-    fx.hover_class(fx.window->document(), "skill", 0);
-    fx.run(0.6f);
-    REQUIRE(fx.tooltips->open_levels() == 1);
-    const RectF rect = fx.tooltips->level_rect(0);
-    CHECK(rect.right() <= 1920.0f);
-    CHECK(rect.bottom() <= 1080.0f);
-    CHECK_FALSE(rect.contains(fx.cursor_x, fx.cursor_y));
-    // 366dp wide (the board width, border included) at 200% is 732 px.
-    CHECK(rect.w == doctest::Approx(2 * 366.0f).epsilon(0.02));
+    const auto board = pat::test::find_layer("tooltips_character.pd", "Персонаж / подсказка / Хозяйство");
+    REQUIRE(board.found);
+
+    struct Viewport {
+        PixelSize size;
+        float scale_override = 0.0f;
+    };
+    const Viewport viewports[] = {{{1920, 1080}}, {{1280, 720}}, {{2560, 1080}}, {{1920, 1080}, 2.0f}};
+    for (const auto& [size, scale_override] : viewports) {
+        const float scale = scale_override > 0.0f ? scale_override : design_ui_scale(size);
+        INFO(size.w << "x" << size.h << " at scale " << scale);
+        Fixture fx("patriarch_tip_scale", size.w, size.h, scale_override);
+        fx.hover_class(fx.window->document(), "skill", 0);
+        fx.run(0.6f);
+        REQUIRE(fx.tooltips->open_levels() == 1);
+
+        const RectF rect = fx.tooltips->level_rect(0);
+        CHECK(std::abs(rect.w - board.w * scale) <= 1.0);
+        CHECK(rect.x >= 0.0f);
+        CHECK(rect.y >= 0.0f);
+        CHECK(rect.right() <= static_cast<float>(size.w));
+        CHECK(rect.bottom() <= static_cast<float>(size.h));
+        CHECK_FALSE(rect.contains(fx.cursor_x, fx.cursor_y));
+    }
 }
 
 #endif  // _WIN32

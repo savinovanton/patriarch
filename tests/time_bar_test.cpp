@@ -47,6 +47,7 @@ struct BarFixture {
         renderer = std::move(created).value();
         UiDesc ud;
         ud.size = size;
+        ud.ui_scale = design_ui_scale(size);
         ud.font_files = pat::test::game_font_files();
         auto ui_created = UiContext::create(*renderer, nullptr, ud);
         REQUIRE(ui_created.has_value());
@@ -95,13 +96,14 @@ bool near_px(double a, double b) {
     return std::abs(a - b) <= 1.0;
 }
 
-void check_rect(Rml::Element* e, const Layer& layer, const char* what) {
+void check_rect(
+    Rml::Element* e, const Layer& layer, const char* what, double scale = 1.0, double x_offset = 0.0) {
     INFO(what);
     REQUIRE(layer.found);
-    CHECK(near_px(e->GetAbsoluteLeft(), layer.x));
-    CHECK(near_px(e->GetAbsoluteTop(), layer.y));
-    CHECK(near_px(e->GetOffsetWidth(), layer.w));
-    CHECK(near_px(e->GetOffsetHeight(), layer.h));
+    CHECK(near_px(e->GetAbsoluteLeft(), layer.x * scale + x_offset));
+    CHECK(near_px(e->GetAbsoluteTop(), layer.y * scale));
+    CHECK(near_px(e->GetOffsetWidth(), layer.w * scale));
+    CHECK(near_px(e->GetOffsetHeight(), layer.h * scale));
 }
 
 bool fonts_ok() {
@@ -116,33 +118,48 @@ bool lit(Rml::Element* e) {  // a speed segment lit gold (#D2B77D) rather than r
     return e->GetComputedValues().background_color().red == 0xD2;
 }
 
-TEST_CASE("TimeBar: the controls are laid out like the board HUD 1920x1080 (UI-D13)") {
+TEST_CASE("TimeBar: the date and controls follow the scaled HUD board at each resolution") {
     if (!fonts_ok()) {
         return;
     }
-    BarFixture fx(pat::test::ui_localizer());
-    fx.bar->set_date("1 марта 1703");
-    fx.bar->set_speed(0);
-    fx.ui->update();
-    const auto hud = [](const std::string& name, bool by_text = false) {
-        return find_layer(kHudFile, name, by_text, kHudBoard);
-    };
-    check_rect(fx.by_id("pause"), hud("Пауза"), "pause button");
-    for (int n = 1; n <= 5; ++n) {
-        const std::string id = "spd-" + std::to_string(n);
-        check_rect(fx.by_id(id.c_str()), hud("Скорость " + std::to_string(n)), id.c_str());
+    const auto hud = [](const std::string& name) { return find_layer(kHudFile, name, false, kHudBoard); };
+    const auto topbar = hud("Верхняя панель");
+    const auto pause = hud("Пауза");
+    const auto last_speed = hud("Скорость 5");
+    const auto date = hud("Дата");
+    const auto calendar = hud("Календарь");
+    REQUIRE(topbar.found);
+    REQUIRE(last_speed.found);
+    REQUIRE(date.found);
+    REQUIRE(calendar.found);
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}, PixelSize{2560, 1080}}) {
+        INFO(size.w << "x" << size.h);
+        BarFixture fx(pat::test::ui_localizer(), size);
+        fx.bar->set_date("1 марта 1703");
+        fx.bar->set_speed(0);
+        fx.ui->update();
+
+        // The date follows the left-anchored resources. The controls retain the board's right inset.
+        const double scale = design_ui_scale(size);
+        const double x_offset = static_cast<double>(size.w) - topbar.w * scale;
+        check_rect(fx.by_id("pause"), pause, "pause button", scale, x_offset);
+        for (int n = 1; n <= 5; ++n) {
+            const std::string id = "spd-" + std::to_string(n);
+            check_rect(
+                fx.by_id(id.c_str()), hud("Скорость " + std::to_string(n)), id.c_str(), scale, x_offset);
+        }
+        CHECK(near_px(fx.by_id("date")->GetAbsoluteLeft(), date.x * scale));
+        CHECK(near_px(fx.by_id("date")->GetAbsoluteTop(), date.y * scale));
+        CHECK(near_px(fx.by_id("calendar")->GetAbsoluteLeft(), calendar.x * scale));
+        CHECK(near_px(fx.by_id("calendar")->GetAbsoluteTop(), calendar.y * scale));
+
+        // The running layout places the extra captions above and below the controls.
+        auto* hint = fx.by_id("hint");
+        CHECK(fx.by_id("badge-paused")->GetAbsoluteTop() < pause.y * scale);
+        CHECK(hint->GetAbsoluteTop() > (pause.y + pause.h) * scale);
+        CHECK(near_px(hint->GetAbsoluteLeft() + hint->GetOffsetWidth(),
+                      (last_speed.x + last_speed.w) * scale + x_offset));
     }
-    const Layer date = hud("Дата");
-    CHECK(near_px(fx.by_id("date")->GetAbsoluteLeft(), date.x));
-    CHECK(near_px(fx.by_id("date")->GetAbsoluteTop(), date.y));
-    const Layer calendar = hud("Календарь");
-    CHECK(near_px(fx.by_id("calendar")->GetAbsoluteLeft(), calendar.x));
-    CHECK(near_px(fx.by_id("calendar")->GetAbsoluteTop(), calendar.y));
-    // The pause badge and the hint are not on the board: they only have to stay inside the controls column.
-    const Layer pause = hud("Пауза");
-    CHECK(fx.by_id("badge-paused")->GetAbsoluteTop() < pause.y);
-    CHECK(fx.by_id("hint")->GetAbsoluteTop() > pause.y + pause.h);
-    CHECK(near_px(fx.by_id("hint")->GetAbsoluteLeft() + fx.by_id("hint")->GetOffsetWidth(), 1896.0));
 }
 
 TEST_CASE("TimeBar: hover hint follows the pause state (UI-D17)") {
@@ -274,17 +291,6 @@ TEST_CASE(
     fx.click("spd-2");  // a press with the mouse takes the ring away
     CHECK(fx.by_id("spd-2")->GetComputedValues().border_top_width() == 0.0f);
     CHECK(requested.back() == 2);
-}
-
-TEST_CASE("TimeBar: the controls keep to the right edge of a wider window") {
-    if (!fonts_ok()) {
-        return;
-    }
-    BarFixture fx(pat::test::ui_localizer(), {2560, 1080});
-    fx.bar->set_speed(0);
-    fx.ui->update();
-    CHECK(near_px(fx.by_id("spd-5")->GetAbsoluteLeft(), 1890.0 + 640.0));
-    CHECK(near_px(fx.by_id("date")->GetAbsoluteLeft(), 1576.0));  // the date stays with the resources
 }
 
 }  // namespace

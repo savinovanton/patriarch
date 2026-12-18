@@ -37,6 +37,8 @@ public:
     [[nodiscard]] std::string_view tab() const;
     void set_close_handler(std::function<void()> handler);
     void set_manage_handler(std::function<void()> handler);
+    /// The displayed head is a character target even when economic details are unavailable.
+    void set_owner_handler(std::function<void(FamilyId)> handler);
     [[nodiscard]] Rml::ElementDocument* document() const;
     void show(bool visible);
     [[nodiscard]] bool visible() const;

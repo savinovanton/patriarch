@@ -138,6 +138,8 @@ TEST_CASE("province view: content names and an assigned administrator are preser
     CHECK(snapshot.owner_name == "Иван Иванович Тестов");
     CHECK(snapshot.owner_detail == "Род Тестовы · 23 года");
     CHECK(snapshot.owner_portrait);
+    CHECK(snapshot.owner_character == ui::FamilyId(holding.head.value()));
+    CHECK(snapshot.owner_character == ui::FamilyId(0));
     REQUIRE(snapshot.economy.has_administrator);
     CHECK(snapshot.economy.administrator_id == holding.head.value());
     CHECK(snapshot.state == "Управитель: Иван Иванович Тестов");
@@ -160,6 +162,7 @@ TEST_CASE("province view: empty callbacks use existing fallback names and dead h
     CHECK(snapshot.owner_name == pat::game::character_snapshot(loc, holding.world, holding.head).full_name());
     CHECK(snapshot.economy.administrator == snapshot.owner_name);
     CHECK(snapshot.owner_portrait);
+    CHECK(snapshot.owner_character == ui::FamilyId(holding.head.value()));
 
     REQUIRE(holding.world.die(holding.head, CauseOfDeath::Illness));
     int character_name_calls = 0;
@@ -170,6 +173,7 @@ TEST_CASE("province view: empty callbacks use existing fallback names and dead h
     const auto before = holding.world.compute_hash();
     const auto no_head = pat::game::province_snapshot(loc, holding.world, holding.province, rules, options);
     CHECK_FALSE(no_head.owner_portrait);
+    CHECK_FALSE(no_head.owner_character.valid());
     CHECK(no_head.owner_name == pat::game::dynasty_name(holding.dynasty));
     CHECK(no_head.owner_detail == loc.format("ui.province_window.view.owner.no_head"));
     CHECK_FALSE(no_head.economy.has_administrator);
@@ -192,6 +196,7 @@ TEST_CASE("province view: valid provinces keep identity without economy and inva
     CHECK(snapshot.economy.owner == pat::game::dynasty_name(holding.dynasty));
     CHECK(snapshot.owner_name == pat::game::character_snapshot(loc, holding.world, holding.head).full_name());
     CHECK(snapshot.owner_portrait);
+    CHECK(snapshot.owner_character == ui::FamilyId(holding.head.value()));
     CHECK(snapshot.order == "—");
     CHECK(snapshot.order_percent == 0);
     CHECK(snapshot.state == loc.format("ui.province_window.view.state.unavailable"));
@@ -207,6 +212,7 @@ TEST_CASE("province view: valid provinces keep identity without economy and inva
         CHECK(invalid.economy.owner.empty());
         CHECK(invalid.subtitle.empty());
         CHECK(invalid.owner_name.empty());
+        CHECK_FALSE(invalid.owner_character.valid());
         CHECK(invalid.state.empty());
         CHECK(invalid.manage_explanation.lines.empty());
     }
@@ -231,6 +237,7 @@ TEST_CASE("province view: ownership kind supplies factual subtitle and no dynast
         CHECK(snapshot.subtitle == loc.format("ui.province_window.view.subtitle." + std::string(entry.key)));
         CHECK(snapshot.owner_name == loc.format("ui.province_window.view.owner." + std::string(entry.key)));
         CHECK_FALSE(snapshot.owner_portrait);
+        CHECK_FALSE(snapshot.owner_character.valid());
         CHECK_FALSE(snapshot.economy.has_administrator);
         CHECK(snapshot.state == loc.format("ui.province_window.view.state.no_administrator"));
         CHECK(holding.world.compute_hash() == before);

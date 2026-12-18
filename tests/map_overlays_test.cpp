@@ -443,25 +443,32 @@ TEST_CASE("overlays: a table that knows no key shows the keys and the documents 
     CHECK(f.overlay_el("minimap")->GetOffsetWidth() == 260.0f);
 }
 
-TEST_CASE("overlays: the layout holds at 1280x720 and on a wide screen, anchored to the corners") {
+TEST_CASE("overlays: the agenda and minimap match board 01 at all reference sizes") {
     if (!fonts_ok()) {
         return;
     }
-    for (const PixelSize size : {PixelSize{1280, 720}, PixelSize{2560, 1080}}) {
+    const auto agenda = find_layer(kBoard, "Priority agenda");
+    const auto minimap = find_layer(kBoard, "Overview minimap");
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}, PixelSize{2560, 1080}}) {
         CAPTURE(size.w);
+        CAPTURE(size.h);
         Fixture f(size);
         f.agenda->set_snapshot(pat::ui::make_placeholder_agenda());
         f.ui->update();
-        const float s = design_ui_scale(size);
-        Rml::Element* panel = f.agenda_el("agenda");
-        CHECK(std::abs(panel->GetAbsoluteLeft() + panel->GetOffsetWidth() -
-                       (static_cast<float>(size.w) - 32.0f * s)) <= 2.0f);
-        CHECK(std::abs(panel->GetOffsetWidth() - 352.0f * s) <= 2.0f);
-        Rml::Element* mini = f.overlay_el("minimap");
-        CHECK(std::abs(mini->GetAbsoluteLeft() + mini->GetOffsetWidth() -
-                       (static_cast<float>(size.w) - 32.0f * s)) <= 2.0f);
-        CHECK(std::abs(mini->GetAbsoluteTop() + mini->GetOffsetHeight() -
-                       (static_cast<float>(size.h) - 68.0f * s)) <= 2.0f);
+
+        const double scale = design_ui_scale(size);
+        const Layer agenda_rect{agenda.found,
+                                size.w - (kDesignWidth - agenda.x) * scale,
+                                agenda.y * scale,
+                                agenda.w * scale,
+                                agenda.h * scale};
+        const Layer minimap_rect{minimap.found,
+                                 size.w - (kDesignWidth - minimap.x) * scale,
+                                 size.h - (kDesignHeight - minimap.y) * scale,
+                                 minimap.w * scale,
+                                 minimap.h * scale};
+        check_rect(f.agenda_el("agenda"), agenda_rect, 1.0);
+        check_rect(f.overlay_el("minimap"), minimap_rect, 1.0);
     }
 }
 

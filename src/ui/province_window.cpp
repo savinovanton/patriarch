@@ -78,6 +78,8 @@ struct ProvinceWindow::Impl {
     ProvinceSnapshot snapshot;
     std::function<void()> on_close;
     std::function<void()> on_manage;
+    std::function<void(FamilyId)> on_owner;
+    bool owner_enabled = false;
     bool visible = false;
 
     ProvinceTexts t;
@@ -159,6 +161,12 @@ struct ProvinceWindow::Impl {
         handle.DirtyVariable("t");
     }
 
+    void refresh_owner() {
+        owner_enabled =
+            snapshot.owner_character.valid() && !snapshot.owner_name.empty() && static_cast<bool>(on_owner);
+        handle.DirtyVariable("owner_enabled");
+    }
+
     void refresh_manage() {
         manage_enabled = available && snapshot.manage_available && static_cast<bool>(on_manage);
         manage_reason.clear();
@@ -221,6 +229,7 @@ struct ProvinceWindow::Impl {
             }
         }
         has_buildings = !buildings.empty();
+        refresh_owner();
         refresh_manage();
         for (const char* variable :
              {"available",    "name",       "subtitle",        "income",          "income_change",
@@ -333,6 +342,7 @@ core::Result<std::unique_ptr<ProvinceWindow>> ProvinceWindow::create(engine::UiC
     ctor.Bind("buildings", &m->buildings);
     ctor.Bind("available", &m->available);
     ctor.Bind("manage_enabled", &m->manage_enabled);
+    ctor.Bind("owner_enabled", &m->owner_enabled);
     ctor.Bind("change_positive", &m->change_positive);
     ctor.Bind("change_negative", &m->change_negative);
     ctor.Bind("has_buildings", &m->has_buildings);
@@ -349,6 +359,10 @@ core::Result<std::unique_ptr<ProvinceWindow>> ProvinceWindow::create(engine::UiC
         if (m->on_close) {
             m->on_close();
         }
+    });
+    ctor.BindEventCallback("open_owner", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        if (m->visible && m->tab == "overview" && m->owner_enabled)
+            m->on_owner(m->snapshot.owner_character);
     });
     ctor.BindEventCallback("manage", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (m->manage_enabled && m->on_manage) {
@@ -428,6 +442,11 @@ std::string_view ProvinceWindow::tab() const {
 
 void ProvinceWindow::set_close_handler(std::function<void()> handler) {
     impl_->on_close = std::move(handler);
+}
+
+void ProvinceWindow::set_owner_handler(std::function<void(FamilyId)> handler) {
+    impl_->on_owner = std::move(handler);
+    impl_->refresh_owner();
 }
 
 void ProvinceWindow::set_manage_handler(std::function<void()> handler) {

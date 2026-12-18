@@ -254,6 +254,29 @@
     display: flex;
     margin-top: 10dp;
     min-height: 84dp;
+    padding: 0;
+    border: 0dp transparent;
+    background-color: transparent;
+    color: $text;
+    text-align: left;
+    tab-index: none;
+    pointer-events: none;
+}
+
+#province-owner-row.is-link {
+    cursor: pointer;
+    tab-index: auto;
+    pointer-events: auto;
+}
+
+#province-owner-row.is-link #province-owner-name {
+    color: $green;
+    text-decoration: underline;
+}
+
+#province-owner-row.is-link:hover,
+.kbd #province-owner-row.is-link:focus {
+    background-color: $paper2;
 }
 
 #province-owner-portrait {

@@ -148,21 +148,44 @@ bool near_px(double a, double b) {
     return std::abs(a - b) <= 1.0;
 }
 
-// The laid-out rectangle of an element equals the layer of the mockup (the acceptance of UI-D04: 1 px at
-// 1920x1080).
-void check_rect(Rml::Element* e, const Layer& layer, const char* what) {
+// Compare the layout with the reference board to within one physical pixel.
+void check_rect(Rml::Element* e, const Layer& layer, const char* what, double scale = 1.0) {
     INFO(what);
     REQUIRE(layer.found);
-    CHECK(near_px(e->GetAbsoluteLeft(), layer.x));
-    CHECK(near_px(e->GetAbsoluteTop(), layer.y));
-    CHECK(near_px(e->GetOffsetWidth(), layer.w));
-    CHECK(near_px(e->GetOffsetHeight(), layer.h));
+    CHECK(near_px(e->GetAbsoluteLeft(), layer.x * scale));
+    CHECK(near_px(e->GetAbsoluteTop(), layer.y * scale));
+    CHECK(near_px(e->GetOffsetWidth(), layer.w * scale));
+    CHECK(near_px(e->GetOffsetHeight(), layer.h * scale));
 }
-void check_pos(Rml::Element* e, const Layer& layer, const char* what) {
+void check_pos(Rml::Element* e, const Layer& layer, const char* what, double scale = 1.0) {
     INFO(what);
     REQUIRE(layer.found);
-    CHECK(near_px(e->GetAbsoluteLeft(), layer.x));
-    CHECK(near_px(e->GetAbsoluteTop(), layer.y));
+    CHECK(near_px(e->GetAbsoluteLeft(), layer.x * scale));
+    CHECK(near_px(e->GetAbsoluteTop(), layer.y * scale));
+}
+
+Layer hud_layer(const std::string& name, bool by_text = false, int occurrence = 0) {
+    return find_layer(kHudFile, name, by_text, kHudBoard, occurrence);
+}
+
+void check_resources(const HudFixture& fx, double scale) {
+    const char* keys[] = {"treasury", "prestige", "influence", "piety", "militia", "suspicion"};
+    const char* blocks[] = {"Казна", "Престиж", "Влияние", "Благочестие", "Ополчение", "Подозрение"};
+    const char* icons[] = {"Иконка · coin",
+                           "Иконка · crown",
+                           "Иконка · people",
+                           "Иконка · church",
+                           "Иконка · sword",
+                           "Иконка · bell"};
+    for (int i = 0; i < 6; ++i) {
+        INFO(blocks[i]);
+        Rml::Element* res = fx.by_id((std::string("res-") + keys[i]).c_str());
+        check_rect(res, hud_layer(blocks[i]), "block", scale);
+        check_rect(fx.first_tag(res, "svg"), hud_layer(icons[i]), "icon", scale);
+        check_pos(fx.first_of(res, "res-label"), hud_layer("Подпись", false, i), "label", scale);
+        check_pos(fx.first_of(res, "res-value"), hud_layer("Значение", false, i), "value", scale);
+        check_pos(fx.first_of(res, "res-note"), hud_layer("Пояснение", false, i), "note", scale);
+    }
 }
 
 void check_agenda_position(const HudFixture& fx) {
@@ -191,9 +214,6 @@ TEST_CASE("HUD: the frame is laid out like board 01 at 1920x1080") {
     fx.ui->update();
 
     // Top bar: the board "HUD · 1920 × 1080 · Влияние" (UI-D13): house block, six resource blocks.
-    const auto hud_layer = [](const std::string& name, bool by_text = false, int occurrence = 0) {
-        return find_layer(kHudFile, name, by_text, kHudBoard, occurrence);
-    };
     check_rect(fx.by_id("topbar"), hud_layer("Верхняя панель"), "top bar");
     check_rect(fx.by_id("topbar-rule"), hud_layer("Латунная линия"), "brass rule");
     check_rect(fx.by_id("logo-icon"), hud_layer("Иконка · shield"), "shield");
@@ -202,23 +222,7 @@ TEST_CASE("HUD: the frame is laid out like board 01 at 1920x1080") {
     check_pos(fx.by_id("divider-house"), hud_layer("Разделитель"), "divider after the house");
     check_pos(fx.by_id("divider-date"), hud_layer("Разделитель", false, 1), "divider before the date");
 
-    // Six resources: block, icon, label, value and note follow the layers of the board.
-    const char* keys[] = {"treasury", "prestige", "influence", "piety", "militia", "suspicion"};
-    const char* blocks[] = {"Казна", "Престиж", "Влияние", "Благочестие", "Ополчение", "Подозрение"};
-    const char* icons[] = {"Иконка · coin",
-                           "Иконка · crown",
-                           "Иконка · people",
-                           "Иконка · church",
-                           "Иконка · sword",
-                           "Иконка · bell"};
-    for (int i = 0; i < 6; ++i) {
-        Rml::Element* res = fx.by_id((std::string("res-") + keys[i]).c_str());
-        check_rect(res, hud_layer(blocks[i]), blocks[i]);
-        check_rect(fx.first_tag(res, "svg"), hud_layer(icons[i]), icons[i]);
-        check_pos(fx.first_of(res, "res-label"), hud_layer("Подпись", false, i), "label");
-        check_pos(fx.first_of(res, "res-value"), hud_layer("Значение", false, i), "value");
-        check_pos(fx.first_of(res, "res-note"), hud_layer("Пояснение", false, i), "note");
-    }
+    check_resources(fx, design_ui_scale({1920, 1080}));
 
     // Left navigation: the board entries keep their positions and the agenda fits above the gear.
     check_rect(fx.by_id("nav"), find_layer(kBoard, "System navigation"), "navigation");
@@ -249,7 +253,9 @@ TEST_CASE("HUD: the frame follows a wider and a smaller window") {
     {
         // 21:9 at the same height: the bars stretch, the navigation keeps its width, the hints stay at the
         // right edge.
-        HudFixture fx(pat::test::ui_localizer(), pat::ui::make_test_hud(), {2560, 1080});
+        const PixelSize size{2560, 1080};
+        HudFixture fx(pat::test::ui_localizer(), pat::ui::make_test_hud(), size);
+        check_resources(fx, design_ui_scale(size));
         CHECK(near_px(fx.by_id("topbar")->GetOffsetWidth(), 2560.0));
         CHECK(near_px(fx.by_id("statusbar")->GetOffsetWidth(), 2560.0));
         CHECK(near_px(fx.by_id("nav")->GetOffsetWidth(), 96.0));
@@ -259,8 +265,10 @@ TEST_CASE("HUD: the frame follows a wider and a smaller window") {
     }
     {
         // 1280x720: everything is scaled by 0.625 (the scale is snapped to 1/8).
-        HudFixture fx(pat::test::ui_localizer(), pat::ui::make_test_hud(), {1280, 720});
-        const double s = design_ui_scale({1280, 720});
+        const PixelSize size{1280, 720};
+        HudFixture fx(pat::test::ui_localizer(), pat::ui::make_test_hud(), size);
+        const double s = design_ui_scale(size);
+        check_resources(fx, s);
         CHECK(near_px(fx.by_id("topbar")->GetOffsetHeight(), 96.0 * s));
         CHECK(near_px(fx.by_id("nav")->GetOffsetWidth(), 96.0 * s));
         CHECK(near_px(fx.by_id("statusbar")->GetOffsetHeight(), 44.0 * s));
