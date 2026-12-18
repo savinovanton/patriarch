@@ -3,6 +3,7 @@
 // gallery page.
 
 #include "pat/data/pd_parser.hpp"
+#include "pat/engine/dpi.hpp"
 #include "pat/engine/renderer.hpp"
 #include "pat/engine/ui.hpp"
 #include "pat/ui/component_gallery.hpp"
@@ -42,16 +43,17 @@ struct Fixture {
     std::unique_ptr<ComponentGallery> gallery;
     Rml::ElementDocument* doc = nullptr;
 
-    explicit Fixture(bool empty_table = false)
+    explicit Fixture(bool empty_table = false, PixelSize size = {1920, 1080})
         : loc(empty_table ? pat::test::load_empty_localizer() : pat::test::load_ui_localizer()) {
         RendererDesc rd;
-        rd.size = {1920, 1080};
+        rd.size = size;
         rd.software = true;
         auto created = create_renderer(rd);
         REQUIRE(created.has_value());
         renderer = std::move(created).value();
         UiDesc ud;
-        ud.size = {1920, 1080};
+        ud.size = size;
+        ud.ui_scale = design_ui_scale(size);
         ud.font_files = pat::test::game_font_files();
         auto ui_created = UiContext::create(*renderer, nullptr, ud);
         REQUIRE(ui_created.has_value());
@@ -157,10 +159,6 @@ TEST_CASE("components: sizes on the page follow the mockup") {
     CHECK(height("btn-primary") == 48.0);
     CHECK(height("btn-secondary") == 48.0);
     CHECK(height("btn-disabled") == 48.0);
-    CHECK(height("act-default") == 56.0);
-    CHECK(height("act-hover") == 56.0);  // the geometry does not change with the state
-    CHECK(height("act-focus") == 56.0);
-    CHECK(height("act-disabled") == 56.0);
     CHECK(height("badge-dark") == 28.0);
     CHECK(height("tabs") == 46.0);  // "Province tabs" of board 01
     CHECK(height("tab-overview") == 44.0);
@@ -170,7 +168,31 @@ TEST_CASE("components: sizes on the page follow the mockup") {
     CHECK(static_cast<double>(f.el("field-wrap")->GetOffsetWidth()) == 210.0);
     // The mockup's secondary button is as wide as the column it stands in (530 of 590 px wide there).
     CHECK(f.el("btn-primary")->GetOffsetWidth() == f.el("btn-secondary")->GetOffsetWidth());
-    CHECK(f.el("act-default")->GetOffsetWidth() == f.el("act-focus")->GetOffsetWidth());
+}
+
+TEST_CASE("components: board 09 action geometry is stable through hover, focus and disabled states") {
+    if (!fonts_ok())
+        return;
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}, PixelSize{2560, 1080}}) {
+        INFO(size.w << "x" << size.h);
+        Fixture f(false, size);
+        const auto scale = design_ui_scale(size);
+        const auto normal = f.el("act-default")->GetOffsetWidth();
+        const auto check = [&](const char* id, const char* state) {
+            INFO(id);
+            const auto layer = pat::test::find_layer(
+                "board_09_action_states.pd",
+                std::string("Button / Patriarch / Action / Send intermediary / ") + state);
+            REQUIRE(layer.found);
+            // The gallery supplies the column width. Each action keeps the same box across states.
+            CHECK(f.el(id)->GetOffsetWidth() == normal);
+            CHECK(std::abs(f.el(id)->GetOffsetHeight() - layer.h * scale) <= 1.0);
+        };
+        check("act-default", "Default");
+        check("act-hover", "Hover");
+        check("act-focus", "Focus");
+        check("act-disabled", "Disabled");
+    }
 }
 
 TEST_CASE("components: fills, hover, disabled and focus use theme colours") {

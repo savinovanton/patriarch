@@ -15,6 +15,7 @@
 
 namespace {
 using namespace pat::ui;
+using pat::engine::PixelSize;
 
 FamilyPerson relative(FamilyId id, const char* name, FamilyId father = {}) {
     FamilyPerson result;
@@ -48,8 +49,9 @@ struct FamilyFixture : pat::test::UiWindowFixture<FamilyTreeWindow> {
     std::vector<FamilyId> opened;
     int closed = 0;
 
-    FamilyFixture()
-        : UiWindowFixture("family_tree.rml",
+    explicit FamilyFixture(PixelSize size = {1920, 1080})
+        : UiWindowFixture(size,
+                          "family_tree.rml",
                           std::filesystem::path(PATRIARCH_ASSETS_DIR) / "ui" / "patriarch" / "icons") {
         CHECK_FALSE(window->visible());
         snapshot.house = "Голицыны";
@@ -118,6 +120,42 @@ struct FamilyFixture : pat::test::UiWindowFixture<FamilyTreeWindow> {
 };
 }  // namespace
 
+TEST_CASE("family tree window: board 02 geometry at all reference sizes") {
+    constexpr const char* board = "board_02_dynasty_tree.pd";
+    constexpr const char* sheet = "family_tree_window";
+    const auto window = pat::test::find_layer(board, "Dynasty window");
+    const auto chapter = pat::test::find_layer(board, "Art / Chapter illustration / archive");
+    const auto tree = pat::test::find_layer(board, "Family tree");
+    const auto identity = pat::test::find_layer(board, "Character summary / Михаил");
+
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}, PixelSize{2560, 1080}}) {
+        CAPTURE(size.w);
+        CAPTURE(size.h);
+        FamilyFixture f(size);
+        const double scale = pat::engine::design_ui_scale(size);
+        f.check_rect("family-sheet", window, sheet, scale);
+        f.check_rect("family-chapter-art", chapter, sheet, scale);
+        f.check_rect("family-viewport", tree, sheet, scale);
+        f.check_rect("family-identity", identity, sheet, scale);
+
+        auto* viewport = f.el("family-viewport");
+        auto* toolbar = f.el("family-toolbar");
+        auto* succession = f.el("family-succession");
+        auto* pan = f.el("family-pan-right");
+        auto* hint = f.el("family-hint");
+        auto* frame = f.el("family-sheet");
+
+        CHECK(toolbar->GetAbsoluteTop() + toolbar->GetOffsetHeight() <= viewport->GetAbsoluteTop());
+        CHECK(viewport->GetAbsoluteLeft() + viewport->GetOffsetWidth() <= succession->GetAbsoluteLeft());
+        CHECK(viewport->GetAbsoluteTop() + viewport->GetOffsetHeight() <= pan->GetAbsoluteTop() + 1.0f);
+        CHECK(pan->GetAbsoluteLeft() + pan->GetOffsetWidth() <= hint->GetAbsoluteLeft());
+        CHECK(pan->GetAbsoluteTop() + pan->GetOffsetHeight() <=
+              frame->GetAbsoluteTop() + frame->GetOffsetHeight());
+        CHECK(hint->GetAbsoluteTop() + hint->GetOffsetHeight() <=
+              frame->GetAbsoluteTop() + frame->GetOffsetHeight());
+    }
+}
+
 TEST_CASE_FIXTURE(FamilyFixture, "family tree window: selection, living character and succession links") {
     CHECK(window->visible());
     CHECK(text("family-house") == "Голицыны");
@@ -126,14 +164,6 @@ TEST_CASE_FIXTURE(FamilyFixture, "family tree window: selection, living characte
     CHECK(has("family-wreath"));
     CHECK(window->selected() == snapshot.head);
     CHECK(text("family-selected-name") == "Пётр Голицын");
-    check_rect("family-sheet",
-               pat::test::find_layer("board_02_dynasty_tree.pd", "Dynasty window"),
-               "family_tree_window");
-    check_rect("family-chapter-art",
-               pat::test::find_layer("board_02_dynasty_tree.pd", "Art / Chapter illustration / archive"),
-               "family_tree_window");
-    CHECK(el("family-viewport")->GetOffsetWidth() == doctest::Approx(974));
-    CHECK(el("family-viewport")->GetOffsetHeight() == doctest::Approx(578));
     REQUIRE(card_exists(snapshot.heir));
     press_card(snapshot.heir);
     CHECK(window->selected() == snapshot.heir);

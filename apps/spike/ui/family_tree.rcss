@@ -28,13 +28,14 @@ body { pointer-events: none; }
 #family-tabs { position: absolute; left: 30dp; top: 147dp; width: 1704dp; height: 39dp; border-bottom: 1.5dp $line; color: $green; font-size: 18dp; font-weight: bold; }
 #family-tabs > span { display: inline-block; padding-bottom: 11dp; border-bottom: 3dp $green; }
 #family-tab-note { position: absolute; right: 0; top: 0; color: $muted; font-size: 13dp; font-weight: normal; border-bottom-width: 0; }
-#family-toolbar { position: absolute; left: 360dp; top: 202dp; width: 974dp; height: 42dp; }
+/* Board coordinates for positioned children start inside the sheet border. */
+#family-toolbar { position: absolute; left: 373dp; top: 202dp; width: 974dp; height: 42dp; }
 #family-filter-all { width: 166dp; margin-right: 6dp; }
 #family-filter-living { width: 134dp; margin-right: 14dp; }
 #family-center { width: 190dp; }
 #family-position { position: absolute; right: 0; top: 13dp; color: $muted; font-size: 12dp; }
 #family-identity {
-    position: absolute; left: 30dp; top: 202dp; width: 302dp; height: 614dp;
+    position: absolute; left: 29dp; top: 215dp; width: 308dp; height: 618dp;
     box-sizing: border-box; padding: 22dp; background-color: $paper2; border: 1.5dp $line;
 }
 #family-medallion { position: absolute; left: 22dp; top: 55dp; width: 76dp; height: 76dp; box-sizing: border-box; border: 2dp $gold; border-radius: 40dp; background-color: $green; color: $light; text-align: center; padding-top: 15dp; font-family: "PT Serif"; font-size: 30dp; }
@@ -47,7 +48,7 @@ body { pointer-events: none; }
 .family-relative-role { display: block; color: $muted; font-size: 11dp; }
 .family-relative-name { display: block; font-family: "PT Serif"; font-size: 17dp; }
 .family-empty-relations { color: $muted; padding: 8dp; font-size: 13dp; }
-#family-viewport { position: absolute; left: 360dp; top: 250dp; width: 974dp; height: 578dp; overflow: hidden; box-sizing: border-box; background-color: $light; border: 1.5dp $line; }
+#family-viewport { position: absolute; left: 373dp; top: 254dp; width: 974dp; height: 578dp; overflow: hidden; box-sizing: border-box; background-color: $light; border: 1.5dp $line; }
 #family-viewport { clip: always; }
 #family-layer, #family-lines, #family-nodes { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
 /* The mesh uses the host colour for descent and its own colour for marriages. */
@@ -78,10 +79,10 @@ body { pointer-events: none; }
 #family-heir-note { color: $muted; font-size: 13dp; margin-top: 9dp; }
 .family-actions-title { margin-top: 26dp; margin-bottom: 17dp; padding-top: 18dp; border-top: 1.5dp $line; }
 #family-succession > .family-button { display: block; width: 324dp; height: 44dp; margin-bottom: 10dp; }
-#family-footer { position: absolute; left: 360dp; top: 830dp; width: 1374dp; height: 24dp; }
+#family-footer { position: absolute; left: 373dp; top: 833dp; width: 1361dp; height: 30dp; }
 #family-legend { position: absolute; left: 0; top: 9dp; color: $muted; font-size: 11dp; }
-#family-hint { position: absolute; left: 1002dp; top: 0; width: 372dp; color: $muted; font-size: 11dp; white-space: pre; }
-#family-pan { position: absolute; right: 400dp; top: 0; height: 34dp; }
+#family-hint { position: absolute; right: 0; top: 0; width: 372dp; color: $muted; font-size: 11dp; white-space: pre; }
+#family-pan { position: absolute; right: 387dp; top: 0; width: 168dp; height: 30dp; display: flex; }
 #family-pan .family-button { position: relative; width: 38dp; height: 30dp; padding: 0; background-color: $paper; color: $green; margin-left: 4dp; }
 #family-pan .family-button > span { position: absolute; left: 13dp; top: 9dp; width: 8dp; height: 8dp; border-right: 2dp $green; border-bottom: 2dp $green; pointer-events: none; }
 #family-pan-left > span { transform: rotate(135deg); }
