@@ -3,6 +3,7 @@
     <title>Event</title>
     <link type="text/rcss" href="theme.rcss"/>
     <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
     <link type="text/rcss" href="event.rcss"/>
 </head>
 <!-- The window of an important event (UI-D07, board "03 / Событие и последствия"): a modal document, the dimmed map
@@ -10,6 +11,9 @@
 <body data-model="event">
 <div id="event-dim"></div>
 <div id="event">
+    <div id="event-grain" class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"/>
+    <svg id="event-art-top" class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg id="event-art-bottom" class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
     <div id="event-frame"></div>
     <div id="event-strip"></div>
     <div id="event-kind">{{ t.kind }}</div>

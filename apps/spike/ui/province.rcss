@@ -140,14 +140,14 @@
 }
 
 #province-income-summary {
-    padding-top: 20dp;
-    padding-bottom: 16dp;
+    padding-top: 16dp;
+    padding-bottom: 10dp;
     border-bottom: $stroke_hairline $line;
 }
 
 #province-income-line {
     display: block;
-    margin-top: 7dp;
+    margin-top: 4dp;
 }
 
 #province-income {
@@ -155,7 +155,7 @@
     width: 328dp;
     font-family: $serif;
     font-size: $type_42;
-    line-height: 63dp;
+    line-height: 57dp;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -192,7 +192,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 43dp;
+    min-height: 39dp;
     font-size: $type_17;
     color: $muted;
 }
@@ -214,7 +214,7 @@
 
 #province-order-track {
     height: 5dp;
-    margin-top: 14dp;
+    margin-top: 9dp;
     background-color: $paper2;
 }
 
@@ -224,8 +224,8 @@
 }
 
 #province-state-block {
-    padding-top: $space_24;
-    padding-bottom: 16dp;
+    padding-top: $space_16;
+    padding-bottom: 10dp;
     border-bottom: $stroke_hairline $line;
 }
 
@@ -246,13 +246,13 @@
 }
 
 #province-owner {
-    padding-top: 18dp;
-    padding-bottom: 16dp;
+    padding-top: 12dp;
+    padding-bottom: 8dp;
 }
 
 #province-owner-row {
     display: flex;
-    margin-top: 15dp;
+    margin-top: 10dp;
     min-height: 84dp;
 }
 

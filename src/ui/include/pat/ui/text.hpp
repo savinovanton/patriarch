@@ -26,6 +26,9 @@ namespace pat::ui {
 /// upper-case captions ("РОД ГОЛИЦЫНЫХ"); fixed captions are written upper case in the string table.
 [[nodiscard]] std::string upper_text(std::string_view text);
 
+/// One uppercase letter for the live house crest, or an empty string for a blank name.
+[[nodiscard]] std::string house_initial(std::string_view house);
+
 /// Upper-case initials of the first two words, shared by family and character cards.
 [[nodiscard]] std::string monogram(std::string_view name);
 

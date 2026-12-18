@@ -3,11 +3,18 @@
     <title>Family tree</title>
     <link type="text/rcss" href="theme.rcss"/>
     <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
     <link type="text/rcss" href="family_tree.rcss"/>
 </head>
 <body id="family_tree_window" data-model="family_tree_window" data-event-keydown="navigate()" data-event-load="mount_lines()">
 <div id="family-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
     <div class="family-gold-rule"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div id="family-chapter-art" class="art-chapter" data-style-decorator="'image(' + art + '/chapter_archive.jpg cover)'"></div>
+    <svg id="family-wreath" class="art-wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+    <div id="family-house-initial" class="art-letter">{{ house_initial }}</div>
     <div class="family-caption" id="family-section">{{ section }}</div>
     <h1 id="family-house">{{ house }}</h1>
     <div id="family-subtitle">{{ subtitle }}</div>

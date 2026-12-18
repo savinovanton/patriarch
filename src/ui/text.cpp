@@ -28,6 +28,15 @@ std::string upper_text(std::string_view text) {
     return core::to_upper_utf8(text);
 }
 
+std::string house_initial(std::string_view house) {
+    const auto start = house.find_first_not_of(' ');
+    if (start == std::string_view::npos) {
+        return {};
+    }
+    house.remove_prefix(start);
+    return monogram(house.substr(0, house.find(' ')));
+}
+
 std::string monogram(std::string_view name) {
     std::string initials;
     for (int i = 0; i < 2; ++i) {

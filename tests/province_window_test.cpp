@@ -178,10 +178,24 @@ TEST_CASE("ProvinceWindow: board 01 geometry follows the design scale and leaves
         Fixture fx(size);
         const float scale = design_ui_scale(size);
         check_rect(fx.by_id("province-inspector"), layer, scale);
+        // The panel draws its own border, including a thicker top rule. The grain fills the interior.
+        auto* panel = fx.by_id("province-inspector");
+        auto* grain = fx.by_id("province-grain");
+        const auto& frame = panel->GetComputedValues();
+        CHECK(grain->IsVisible(true));
+        CHECK(std::abs(grain->GetAbsoluteLeft() - panel->GetAbsoluteLeft() - frame.border_left_width()) <= 1);
+        CHECK(std::abs(grain->GetAbsoluteTop() - panel->GetAbsoluteTop() - frame.border_top_width()) <= 1);
+        CHECK(std::abs(grain->GetOffsetWidth() - panel->GetClientWidth()) <= 1);
+        CHECK(std::abs(grain->GetOffsetHeight() - panel->GetClientHeight()) <= 1);
+        CHECK(fx.by_id("province-art-top")->IsVisible(true));
+        CHECK(fx.by_id("province-art-bottom")->IsVisible(true));
         check_rect(fx.by_id("province-close-icon"),
                    pat::test::find_layer("board_01_map_province.pd", "Icon / close"),
                    scale);
         CHECK(fx.by_id("province-income-note")->GetOffsetWidth() >= 320.0f * scale);
+        auto* owner = fx.by_id("province-owner-detail");
+        CHECK(owner->GetAbsoluteTop() + owner->GetOffsetHeight() <=
+              fx.by_id("province-manage")->GetAbsoluteTop());
         CHECK(fx.by_id("province-manage")->GetAbsoluteTop() +
                   fx.by_id("province-manage")->GetOffsetHeight() <=
               static_cast<float>(size.h));

@@ -1783,7 +1783,8 @@ int main(int argc, char** argv) {
             if (window_result) {
                 character = std::move(window_result).value();
                 character->set_snapshot(pat::ui::make_test_character(ui_loc, 7));  // replaced by a real character below
-                auto tree = pat::ui::FamilyTreeWindow::create(*ui, ui_dir / "family_tree.rml", ui_loc);
+                auto tree = pat::ui::FamilyTreeWindow::create(
+                    *ui, ui_dir / "family_tree.rml", std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR), ui_loc);
                 if (!tree) {
                     PAT_LOG_ERROR("spike", "family tree: {}", tree.error().message);
                     return 1;

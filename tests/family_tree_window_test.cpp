@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <utility>
 #include <vector>
@@ -47,7 +48,9 @@ struct FamilyFixture : pat::test::UiWindowFixture<FamilyTreeWindow> {
     std::vector<FamilyId> opened;
     int closed = 0;
 
-    FamilyFixture() : UiWindowFixture("family_tree.rml") {
+    FamilyFixture()
+        : UiWindowFixture("family_tree.rml",
+                          std::filesystem::path(PATRIARCH_ASSETS_DIR) / "ui" / "patriarch" / "icons") {
         CHECK_FALSE(window->visible());
         snapshot.house = "Голицыны";
         snapshot.head = FamilyId(7);
@@ -118,9 +121,17 @@ struct FamilyFixture : pat::test::UiWindowFixture<FamilyTreeWindow> {
 TEST_CASE_FIXTURE(FamilyFixture, "family tree window: selection, living character and succession links") {
     CHECK(window->visible());
     CHECK(text("family-house") == "Голицыны");
+    CHECK(text("family-house-initial") == "Г");
+    CHECK(has("family-chapter-art"));
+    CHECK(has("family-wreath"));
     CHECK(window->selected() == snapshot.head);
     CHECK(text("family-selected-name") == "Пётр Голицын");
-    CHECK(el("family-sheet")->GetOffsetWidth() == doctest::Approx(1764));
+    check_rect("family-sheet",
+               pat::test::find_layer("board_02_dynasty_tree.pd", "Dynasty window"),
+               "family_tree_window");
+    check_rect("family-chapter-art",
+               pat::test::find_layer("board_02_dynasty_tree.pd", "Art / Chapter illustration / archive"),
+               "family_tree_window");
     CHECK(el("family-viewport")->GetOffsetWidth() == doctest::Approx(974));
     CHECK(el("family-viewport")->GetOffsetHeight() == doctest::Approx(578));
     REQUIRE(card_exists(snapshot.heir));
@@ -179,7 +190,9 @@ TEST_CASE_FIXTURE(FamilyFixture, "family tree window: branches and selection sur
     REQUIRE(head != snapshot.people.end());
     ++head->age;
     std::reverse(snapshot.people.begin(), snapshot.people.end());
+    snapshot.house = "долгоруковы";
     refresh();
+    CHECK(text("family-house-initial") == "Д");
     CHECK(window->selected() == snapshot.head);
     CHECK(text("family-selected-years") == "Возраст: 54");
     CHECK_FALSE(card_exists(snapshot.heir));

@@ -10,6 +10,8 @@
 #include <charconv>
 #include <cstdio>
 
+#include "art_paths.hpp"
+
 namespace pat::ui {
 
 namespace {
@@ -112,6 +114,9 @@ struct CharacterWindow::Impl {
     Rml::DataModelHandle handle;
     std::string source_url;  // identifies the document even after a hot reload replaced it
     std::string icons_rel;
+    Rml::String art;
+    Rml::String decor;
+    Rml::String house_letter;
     CharacterSnapshot snapshot;
     std::function<void(const std::string&)> on_command;
 
@@ -158,6 +163,7 @@ struct CharacterWindow::Impl {
         const CharacterSnapshot& s = snapshot;
         full_name = s.full_name();
         initials = monogram(s.given_name + " " + s.surname);
+        house_letter = house_initial(s.surname);
 
         t.eyebrow = text(s.heir ? "ui.character.eyebrow.heir" : "ui.character.eyebrow.member");
         t.subtitle = text("ui.character.subtitle",
@@ -285,6 +291,7 @@ struct CharacterWindow::Impl {
         for (const char* name : {"t",
                                  "full_name",
                                  "initials",
+                                 "house_letter",
                                  "skills",
                                  "conditions",
                                  "traits",
@@ -325,13 +332,10 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
     auto impl = std::make_unique<Impl>();
     impl->ui = &ui;
     impl->loc = &loc;
-    {
-        std::error_code ec;
-        const std::filesystem::path rel = std::filesystem::relative(
-            std::filesystem::absolute(icons), std::filesystem::absolute(document).parent_path(), ec);
-        impl->icons_rel = ec ? icons.generic_string() : rel.generic_string();
-        impl->crown_icon = impl->icons_rel + "/crown@muted.svg";
-    }
+    impl->icons_rel = detail::relative_dir(icons, document);
+    impl->art = detail::relative_dir(icons.parent_path() / "art", document);
+    impl->decor = detail::relative_dir(icons.parent_path() / "decor", document);
+    impl->crown_icon = impl->icons_rel + "/crown@muted.svg";
 
     Rml::DataModelConstructor ctor = ui.context()->CreateDataModel(kModelName);
     if (!ctor) {
@@ -416,6 +420,9 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
     ctor.Bind("full_name", &m->full_name);
     ctor.Bind("initials", &m->initials);
     ctor.Bind("tab", &m->tab);
+    ctor.Bind("house_letter", &m->house_letter);
+    ctor.Bind("art", &m->art);
+    ctor.Bind("decor", &m->decor);
     ctor.Bind("crown_icon", &m->crown_icon);
     ctor.Bind("skills", &m->skills);
     ctor.Bind("conditions", &m->conditions);

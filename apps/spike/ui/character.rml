@@ -3,15 +3,20 @@
     <title>Character</title>
     <link type="text/rcss" href="theme.rcss"/>
     <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
     <link type="text/rcss" href="character.rcss"/>
 </head>
 <!-- The character window (UI-D13c, boards 10-13 "Иван Голицын"): a 1764 x 866 sheet at 124,136 of 1920 x 1080. Every
-     element is placed in design pixels from the corner of the sheet (board position minus 124,136). Decorative art
-     whose images have no recorded rights (paper grain, engraved corners, chapter illustration, medallion, wreath,
-     portrait photo) is not drawn: see issue 896. -->
+     element is placed in design pixels from the corner of the sheet (board position minus 124,136). -->
 <body data-model="character">
 <div id="window">
+    <div id="character-grain" class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
     <div id="window-frame"></div>
+    <svg id="character-art-top" class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg id="character-art-bottom" class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div id="character-chapter" class="art-chapter" data-style-decorator="'image(' + art + '/chapter_archive.jpg cover)'"></div>
+    <svg id="character-wreath" class="art-wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+    <div id="character-letter" class="art-letter">{{ house_letter }}</div>
     <div id="window-rule"></div>
 
     <!-- header -->

@@ -109,6 +109,8 @@ TEST_CASE("pause menu: the modal opens on resume, the keyboard reaches Save and 
     REQUIRE(f.window->screen() == PauseScreen::Pause);
     CHECK(f.window->document()->IsModal());
     f.board("pause-frame", "14 / Партия приостановлена", "Window / Партия приостановлена");
+    CHECK(f.el("pause-title")->GetComputedValues().color() ==
+          f.el("pause-sheet")->GetComputedValues().color());
     f.board("pause-art", "14 / Партия приостановлена", "Art / Pause estate panorama");
     f.board("resume", "14 / Партия приостановлена", "Button / Продолжить");
     f.board("save", "14 / Партия приостановлена", "Button / Сохранить игру");

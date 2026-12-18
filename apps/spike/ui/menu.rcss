@@ -116,14 +116,23 @@
 }
 
 /* ---- main menu */
-/* The brand mark "Art / Shared root brand" (UI-D13b): the crowned shield of the earlier boards with the monogram
-   on it; the exported board carries no path data of the wreath, so the shield icon stands in for it. */
-#menu-shield {
+/* Penpot clips the same 84 x 112 engraving to each brand frame. */
+.brand-frame {
     position: absolute;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+#menu-brand-frame {
     left: 145dp;
     top: 82dp;
     width: 64dp;
     height: 85.33dp;
+}
+
+#menu-wreath {
+    left: -10dp;
+    top: -13.33dp;
 }
 
 #menu-monogram {
@@ -321,12 +330,16 @@
 }
 
 /* ---- page frame of "Загрузка" and "Об игре" */
-#page-shield {
-    position: absolute;
+#page-brand-frame {
     left: 54dp;
     top: 31dp;
     width: 36dp;
     height: 48dp;
+}
+
+#page-wreath {
+    left: -24dp;
+    top: -32dp;
 }
 
 #page-monogram {
@@ -1766,6 +1779,14 @@ input.cfield:focus {
     top: 910dp;
     width: 256dp;
     height: 50dp;
+}
+
+#btn-cancel .art-corner {
+    margin: 0;
+}
+
+#btn-cancel .btn-text {
+    position: relative;
 }
 
 #btn-enter {

@@ -30,6 +30,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/time_bar.hpp
     include/pat/ui/tooltip_state.hpp
     agenda_panel.cpp
+    art_paths.hpp
     army_window.cpp
     character_snapshot.cpp
     character_window.cpp

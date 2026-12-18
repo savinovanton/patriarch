@@ -1,6 +1,7 @@
 #include "pat/ui/menu.hpp"
 
 #include "pat/core/log.hpp"
+#include "pat/ui/text.hpp"
 
 #include <RmlUi/Core.h>
 
@@ -8,8 +9,9 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
-#include <system_error>
 #include <utility>
+
+#include "art_paths.hpp"
 
 namespace pat::ui {
 
@@ -616,6 +618,8 @@ struct MenuWindow::Impl {
     Rml::String page_caption;
     Rml::String page_title;
     Rml::String page_subtitle;
+    Rml::String chapter_deco;
+    Rml::String chapter_initial;
     bool has_saves = false;
     std::vector<SaveRow> saves;
     int sel_save = 0;
@@ -935,6 +939,7 @@ struct MenuWindow::Impl {
         next_icon = icons + (goal ? "/play@gold.svg" : "/chevron@gold.svg");
         chosen = text("ui.menu.newgame.chosen");
         update_next();
+        update_chapter_art();
     }
 
     void update_next() {
@@ -969,6 +974,41 @@ struct MenuWindow::Impl {
 
     [[nodiscard]] std::string art_image(const std::string& file) const {
         return "image(" + art_dir + "/" + file + " cover)";
+    }
+
+    void update_chapter_art() {
+        if (!paged) {
+            return;
+        }
+        const MenuScreen page = nav.top();
+        const bool custom = page == MenuScreen::Custom || (page == MenuScreen::Goal && goal_custom);
+        // The dynastic-legacy goal uses the archive header. Other goals use the estate header.
+        const bool estate_goal = page == MenuScreen::Goal && sel_goal >= 0 &&
+                                 static_cast<std::size_t>(sel_goal) < goal_count() &&
+                                 ng.goals[static_cast<std::size_t>(sel_goal)].id != "dynasty";
+        chapter_deco =
+            art_image(custom || page == MenuScreen::NewGame || estate_goal ? "chapter_estate.jpg"
+                                                                           : "chapter_archive.jpg");
+
+        std::string_view house_name;
+        if (custom) {
+            house_name = cust.house_name.empty() ? cust.surname : cust.house_name;
+        } else if (page == MenuScreen::Load && has_sel) {
+            const MenuSave& save = data().saves[static_cast<std::size_t>(sel_save)];
+            if (has_save_house(save)) {
+                house_name = save.house;
+            }
+        } else if (page == MenuScreen::NewGame || page == MenuScreen::Goal) {
+            if (const MenuHouse* house = house_at(sel_house)) {
+                house_name = house->name;
+            }
+        }
+        chapter_initial = house_initial(house_name);
+        if (chapter_initial.empty()) {
+            chapter_initial = text("ui.menu.brand.monogram");
+        }
+        handle.DirtyVariable("chapter_deco");
+        handle.DirtyVariable("chapter_initial");
     }
 
     void build_houses() {
@@ -1300,6 +1340,7 @@ struct MenuWindow::Impl {
         }
         sel_save = index;
         build_summary();
+        update_chapter_art();
         handle.DirtyVariable("sel_save");
         handle.DirtyVariable("sum");
         handle.DirtyVariable("has_sel");
@@ -1453,6 +1494,7 @@ struct MenuWindow::Impl {
         }
         sel_house = index;
         build_house_summary();
+        update_chapter_art();
         handle.DirtyVariable("sel_house");
         handle.DirtyVariable("hs");
         if (move_focus) {
@@ -1478,6 +1520,7 @@ struct MenuWindow::Impl {
         }
         sel_goal = index;
         build_goal_summary();
+        update_chapter_art();
         handle.DirtyVariable("sel_goal");
         handle.DirtyVariable("gs");
         if (move_focus) {
@@ -1518,6 +1561,7 @@ struct MenuWindow::Impl {
         }
         build_custom_summary();
         update_next();
+        update_chapter_art();
         handle.DirtyVariable("cs");
         handle.DirtyVariable("cust_ok");
         handle.DirtyVariable("next_ok");
@@ -2151,18 +2195,11 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
     impl->ui = &ui;
     impl->loc = &loc;
 
-    const auto relative = [&](const std::filesystem::path& target) {
-        std::error_code ec;
-        const std::filesystem::path rel = std::filesystem::relative(
-            std::filesystem::absolute(target), std::filesystem::absolute(document).parent_path(), ec);
-        return ec ? target.generic_string() : rel.generic_string();
-    };
-    const std::filesystem::path root = icons.parent_path();
-    impl->icons = relative(icons);
-    impl->decor = relative(root / "decor");
-    const std::string art = relative(root / "art") + "/winter_terrain_concept.jpg";
-    impl->art_deco = "image(" + art + " cover)";
-    impl->art_dir = relative(root / "art");
+    const auto root = icons.parent_path();
+    impl->icons = detail::relative_dir(icons, document);
+    impl->decor = detail::relative_dir(root / "decor", document);
+    impl->art_dir = detail::relative_dir(root / "art", document);
+    impl->art_deco = impl->art_image("winter_terrain_concept.jpg");
 
     Rml::DataModelConstructor ctor = ui.context()->CreateDataModel(kModelName);
     if (!ctor) {
@@ -2311,6 +2348,7 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
     ctor.Bind("dialog", &m->dialog);
     ctor.Bind("icons", &m->icons);
     ctor.Bind("decor", &m->decor);
+    ctor.Bind("art", &m->art_dir);
     ctor.Bind("art_deco", &m->art_deco);
     ctor.Bind("show_preview", &m->show_preview);
     ctor.Bind("unavailable_message", &m->unavailable_message);
@@ -2321,6 +2359,8 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
     ctor.Bind("page_caption", &m->page_caption);
     ctor.Bind("page_title", &m->page_title);
     ctor.Bind("page_subtitle", &m->page_subtitle);
+    ctor.Bind("chapter_deco", &m->chapter_deco);
+    ctor.Bind("chapter_initial", &m->chapter_initial);
     ctor.Bind("has_saves", &m->has_saves);
     ctor.Bind("saves", &m->saves);
     ctor.Bind("sel_save", &m->sel_save);
@@ -2574,6 +2614,7 @@ void MenuWindow::set_custom_flow(bool custom) {
     impl_->goal_custom = custom;
     if (impl_->nav.top() == MenuScreen::Goal) {
         impl_->build_goal_summary();
+        impl_->update_chapter_art();
         impl_->handle.DirtyVariable("gs");
     }
 }

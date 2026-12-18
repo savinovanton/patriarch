@@ -1,0 +1,54 @@
+/* Penpot art shared by the paper sheets. Coordinates are relative to the sheet.
+   Decorations stay behind the interactive content and never capture pointer input. */
+.art-grain, .art-corner, .art-chapter, .art-wreath, .art-letter {
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+.art-grain {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.11;
+    border-radius: $radius;
+}
+
+.art-corner {
+    width: $icon_size;
+    height: $icon_size;
+}
+
+.art-top { left: 0; top: 0; }
+.art-bottom { right: 0; bottom: 0; }
+
+.art-chapter {
+    left: 1150dp;
+    top: 12dp;
+    width: 480dp;
+    height: 124dp;
+    background-color: $paper2;
+    border: $stroke_hairline $gold;
+    border-radius: $radius;
+}
+
+.art-wreath {
+    left: 1049.6dp;
+    top: 0.8dp;
+    width: 84dp;
+    height: 112dp;
+}
+
+.art-letter {
+    left: 1058dp;
+    top: 45.6dp;
+    width: 67.2dp;
+    height: 30dp;
+    font-family: $serif;
+    font-size: $type_22;
+    line-height: 30dp;
+    font-weight: bold;
+    color: $green;
+    text-align: center;
+}
