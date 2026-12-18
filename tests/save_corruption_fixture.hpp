@@ -8,5 +8,6 @@ namespace pat::test {
 sim::World economy_save_world();
 sim::World event_save_world();
 sim::World court_save_world();
+sim::World religion_save_world();
 
 }  // namespace pat::test

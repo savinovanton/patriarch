@@ -112,6 +112,10 @@ constexpr Coverage kSections[] = {
     {116, "dipl_offers"},
     {117, "dipl_favors"},
     {118, "dipl_log"},
+    {120, "rel_meta"},
+    {121, "rel_dynasties"},
+    {122, "rel_provinces"},
+    {123, "rel_log"},
 };
 
 struct Sample {
@@ -168,6 +172,7 @@ const std::vector<Sample>& corpus() {
         add("economy fixture", economy_save_world());
         add("event fixture", event_save_world());
         add("court fixture", court_save_world());
+        add("religion fixture", religion_save_world());
         return result;
     }();
     return samples;
@@ -283,7 +288,7 @@ TEST_CASE("save corruption: every section rejects unsupported versions and trunc
             entry.id);
         // All table sections start with a u32 count. Singleton/meta sections have other layouts.
         if (entry.id != 16 && entry.id != 32 && entry.id != 48 && entry.id != 64 && entry.id != 72 &&
-            entry.id != 84 && entry.id != 96 && entry.id != 104 && entry.id != 112) {
+            entry.id != 84 && entry.id != 96 && entry.id != 104 && entry.id != 112 && entry.id != 120) {
             reject_section(edit_sections(sample.bytes,
                                          [&](Sections& sections) {
                                              store_le<std::uint32_t>(

@@ -94,6 +94,9 @@
 // an older file reads with zero lines for them). Default sections are not written; a file of an older schema
 // has none and migrates to the world without diplomacy (disabled, empty tables, counters at 1).
 //
+// Schema 21 adds the monthly favour quota. Schema 22 adds opt-in religion (sections 120..123).
+// Existing saves have no religion tables, no transitions and no hash contribution.
+//
 // Derived data (the list of the living, the child lists, the life-event queue, the running hash of the
 // archive) is never stored; it is rebuilt after loading and checked together with all other invariants.
 
@@ -217,6 +220,10 @@ constexpr SectionInfo kSections[] = {
     {detail::kSectionDiplOffers, 1, 20},
     {detail::kSectionDiplFavors, 1, 20},
     {detail::kSectionDiplLog, 1, 20},
+    {detail::kSectionRelMeta, 1, 22},
+    {detail::kSectionRelDynasties, 1, 22},
+    {detail::kSectionRelProvinces, 1, 22},
+    {detail::kSectionRelLog, 1, 22},
 };
 
 constexpr bool section_ids_fit_the_limit() {
@@ -542,6 +549,7 @@ void World::save_state(core::ByteWriter& out) const {
     army_write_sections(sections);      // ids 96..102, after the game
     ai_write_sections(sections);        // ids 104..109, after the armies
     dipl_write_sections(sections);      // ids 112..118, after the AI
+    religion_write_sections(sections);  // ids 120..123
     for (std::uint16_t i = 0; i < g_test_sections.count; ++i) {  // test-only, ids above 40
         Section section{static_cast<std::uint16_t>(g_test_sections.first_id + i), 1, {}};
         section.body.u32(section.id);
@@ -558,7 +566,8 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in) {
     return load_state(in, {});
 }
 
-core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::string_view scenario) {
+core::Result<World, core::Error>
+World::load_state(core::ByteReader& in, std::string_view scenario, const religion::ReligionRules* rules) {
     const std::uint32_t schema = in.u32();
     if (!in.ok() || schema == 0) {
         return fail("unsupported or missing world state schema");
@@ -1013,6 +1022,10 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
                 if (const char* problem = world.dipl_read_section(id, sr)) {
                     return fail_section(problem);
                 }
+            } else if (id >= detail::kSectionRelMeta && id <= detail::kSectionRelLog) {
+                if (const char* problem = world.religion_read_section(id, sr)) {
+                    return fail_section(problem);
+                }
             } else if (id >= detail::kSectionRealm && id <= detail::kSectionCoupLog) {
                 if (const char* problem = world.crisis_read_section(id, sr)) {
                     return fail_section(problem);
@@ -1123,6 +1136,17 @@ core::Result<World, core::Error> World::load_state(core::ByteReader& in, std::st
         // every table empty, counters at 1). Only a scenario enables it. The lines of the ledger for the
         // codes 206..209 are zero (section 36 reads by code).
         world.diplomacy_ = diplomacy::State{};
+    }
+    // Only schema 22 and later can supply religion sections. Older saves and disabled worlds
+    // retain the default empty state and never need to load rules.
+    if (world.religion_enabled()) {
+        const auto init = [&](const religion::ReligionRules& active) {
+            return world.init_religion_context(active, world.religion_.meta.default_faith);
+        };
+        if (!(rules ? init(*rules) : init(religion::ReligionRules::defaults()))) {
+            return fail("invalid religion metadata or incompatible religion rules");
+        }
+        world.rebuild_religion_transitions();
     }
     world.rebuild_derived_indexes();
     world.rebuild_event_indexes();

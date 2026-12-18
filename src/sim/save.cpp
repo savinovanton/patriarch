@@ -64,6 +64,7 @@ enum SummaryKey : std::uint16_t {
     kKeyIronman = 19,
     kKeyPreview = 20,
     kKeyEventsHash = 21,
+    kKeyReligionHash = 27,
     kKeyGameStatus = 29,
 };
 
@@ -199,14 +200,17 @@ std::vector<std::uint8_t> encode_summary(const SaveSummary& in) {
         put_with(out, kKeyIronman, [&](core::ByteWriter& w) { w.u8(in.ironman); });
     }
     // The preview is dropped if it does not fit (room is kept for the fields that follow it): it must
-    // never make the file unreadable. Keys ascend, so keys 21 and 29 come after the preview.
-    constexpr std::size_t kTrailingFields = (4 + 8) + (4 + 1);
+    // never make the file unreadable. Keys 21, 27 and 29 come after the preview.
+    const std::size_t trailing_fields = (4 + 8) + (in.religion_hash != 0 ? 4 + 8 : 0) + (4 + 1);
     if (!in.preview.empty() && in.preview.size() <= 0xFFFFU &&
-        out.size() + 4 + in.preview.size() + kTrailingFields <= kMaxSaveSummary) {
+        out.size() + 4 + in.preview.size() + trailing_fields <= kMaxSaveSummary) {
         put_field(out, kKeyPreview, in.preview);
     }
     if (in.events_hash != 0) {
         put_with(out, kKeyEventsHash, [&](core::ByteWriter& w) { w.u64(in.events_hash); });
+    }
+    if (in.religion_hash != 0) {
+        put_with(out, kKeyReligionHash, [&](core::ByteWriter& w) { w.u64(in.religion_hash); });
     }
     if (in.game_status != 0 && in.game_status <= game::kLastGameStatus) {
         put_with(out, kKeyGameStatus, [&](core::ByteWriter& w) { w.u8(in.game_status); });
@@ -336,6 +340,10 @@ core::Result<SaveSummary, Error> decode_summary(std::span<const std::uint8_t> by
             case kKeyEventsHash:
                 ok = length == 8;
                 out.events_hash = v.u64();
+                break;
+            case kKeyReligionHash:
+                out.religion_hash = v.u64();
+                ok = length == 8 && out.religion_hash != 0;
                 break;
             case kKeyGameStatus:
                 ok = length == 1;
@@ -479,6 +487,7 @@ SaveSummary summary_from_world(const World& world) {
     s.tick = world.calendar().tick_count();
     s.world_hash = world.compute_hash().total;
     s.events_hash = world.event_state().meta.events_hash;
+    s.religion_hash = world.religion_rules_hash();
     if (game::has_game(world)) {  // E30-T03: who plays and what for (game-start-model.md section 16.3)
         s.player_dynasty = game::player_dynasty(world).value();
         s.game_status = static_cast<std::uint8_t>(game::game_status(world));
@@ -586,7 +595,8 @@ core::Result<SaveInfo, Error> read_save_summary(const std::filesystem::path& pat
     return read_save_summary(bytes, static_cast<std::uint64_t>(file_size));
 }
 
-core::Result<SaveData, Error> deserialize_save(std::span<const std::uint8_t> bytes) {
+core::Result<SaveData, Error> deserialize_save(std::span<const std::uint8_t> bytes,
+                                               const religion::ReligionRules* rules) {
     using R = core::Result<SaveData, Error>;
     auto container = parse_container(bytes, 0);
     if (!container.has_value()) {
@@ -616,7 +626,7 @@ core::Result<SaveData, Error> deserialize_save(std::span<const std::uint8_t> byt
     core::ByteReader in(payload);
     // The scenario of the summary names the GameSetup that the migration 16 -> 17 may create.
     auto world = World::load_state(
-        in, c.info.summary ? std::string_view(c.info.summary->scenario) : std::string_view{});
+        in, c.info.summary ? std::string_view(c.info.summary->scenario) : std::string_view{}, rules);
     if (!world.has_value()) {
         return R::err(world.error());
     }
@@ -644,6 +654,9 @@ core::Result<SaveData, Error> deserialize_save(std::span<const std::uint8_t> byt
         core::ByteReader schema_word(payload);
         if (schema_word.u32() != c.info.summary->state_schema) {
             return R::err(save_error(kErrSchemaMismatch, "save summary and payload disagree on the schema"));
+        }
+        if (c.info.summary->religion_hash != data.world.religion_rules_hash()) {
+            return R::err(save_error(kErrSchemaMismatch, "religion rules differ from the save summary"));
         }
         data.summary = *c.info.summary;
     } else {

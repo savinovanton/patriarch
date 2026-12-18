@@ -1,8 +1,11 @@
-// E31-T02: opt-in, World-owned religion tables. No commands, systems, persistence or hash installation.
+// Opt-in, World-owned religion tables and their derived transition index.
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
-#include <limits>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
 
 #include "sorted_rows.hpp"
 
@@ -11,44 +14,78 @@ namespace {
 bool metric(std::int32_t value) {
     return value >= 0 && value <= 10000;
 }
+std::uint8_t official_faith(const religion::ValidationContext& context) {
+    const auto official =
+        std::ranges::find(context.status, static_cast<std::uint8_t>(religion::FaithStatus::Official));
+    return official == context.status.end() ? 0
+                                            : static_cast<std::uint8_t>(official - context.status.begin());
+}
+
+using TransitionKey = std::pair<Date, DynastyId>;
+
+std::optional<TransitionKey> transition_key(const religion::DynastyFaithRow& row) {
+    if (row.pending_target == 0)
+        return std::nullopt;
+    return TransitionKey{row.pending_due, row.dynasty};
+}
+
+std::vector<TransitionKey> build_religion_transitions(std::span<const religion::DynastyFaithRow> rows) {
+    std::vector<TransitionKey> transitions;
+    for (const auto& row : rows)
+        if (const auto key = transition_key(row))
+            transitions.push_back(*key);
+    std::ranges::sort(transitions);
+    return transitions;
+}
 }  // namespace
 
 bool World::religion_faith_exists(std::uint8_t faith) const {
     return faith > 0 && faith <= religion::kMaxFaiths && religion_context_.status[faith] != 0;
 }
 
-bool World::enable_religion(const religion::ReligionRules& rules, std::uint8_t default_faith) {
-    if (!dynasty_mode() || religion_enabled() || !is_sane_date(today()) || !religion::validate(rules)) {
+bool World::init_religion_context(const religion::ReligionRules& rules, std::uint8_t default_faith) {
+    if (!religion::validate(rules))
         return false;
-    }
+
     religion::ValidationContext context;
-    std::uint8_t official = 0;
     for (const auto& faith : rules.faiths) {
         context.status[faith.id] = static_cast<std::uint8_t>(faith.status);
         const auto first = std::ranges::find(rules.faiths, faith.family, &religion::FaithDef::family);
         context.family[faith.id] = first->id;
-        if (faith.status == religion::FaithStatus::Official) {
-            official = faith.id;
-        }
     }
-    context.default_faith = default_faith == 0 ? official : default_faith;
-    if (context.default_faith == 0 || context.default_faith > religion::kMaxFaiths ||
-        context.status[context.default_faith] == 0) {
+    const auto official = official_faith(context);
+    if (religion_enabled() && religion_.meta.official_faith != official)
         return false;
-    }
+    if (default_faith == 0 && !religion_enabled())
+        default_faith = official;
+    if (default_faith == 0 || default_faith > religion::kMaxFaiths || context.status[default_faith] == 0)
+        return false;
+
     context.favor_baseline_x100 = rules.favor_baseline_support * 100;
     context.schism_cap_x100 = rules.favor_schism_cap * 100;
+    context.rules_hash = rules.hash();
     religion_context_ = context;
+    return true;
+}
+
+bool World::enable_religion(const religion::ReligionRules& rules, std::uint8_t default_faith) {
+    if (!dynasty_mode() || religion_enabled() || !is_sane_date(today()) ||
+        !init_religion_context(rules, default_faith)) {
+        return false;
+    }
+    const auto official = official_faith(religion_context_);
     religion_.meta.enabled = 1;
     religion_.meta.official_faith = official;
+    religion_.meta.default_faith = default_faith == 0 ? official : default_faith;
     return true;
 }
 
 bool World::set_religion_meta(const religion::ReligionMeta& meta) {
     const auto& old = religion_.meta;
     if (!religion_enabled() || meta.enabled != old.enabled || meta.official_faith != old.official_faith ||
-        meta.log_seq != old.log_seq || meta.ob_avg_pm > 1000 || meta.stance_changes < old.stance_changes ||
-        meta.councils < old.councils || meta.vetoes < old.vetoes) {
+        meta.default_faith != old.default_faith || meta.log_seq != old.log_seq || meta.ob_avg_pm > 1000 ||
+        meta.stance_changes < old.stance_changes || meta.councils < old.councils ||
+        meta.vetoes < old.vetoes) {
         return false;
     }
     religion_.meta = meta;
@@ -62,8 +99,8 @@ const char* World::religion_church_problem(const religion::ChurchState& r) const
         return "REL: invalid Church enum";
     }
     if (!metric(r.authority_x100) || !metric(r.unity_x100) || !metric(r.dependence_x100) ||
-        !metric(r.veto_heat_x100) || r.wealth_kop < 0 || r.council_pressure_x100 < 0 ||
-        r.council_support_x100 < 0) {
+        !metric(r.veto_heat_x100) || !metric(r.conflict_sent_x100) || r.wealth_kop < 0 ||
+        r.council_pressure_x100 < 0 || r.council_support_x100 < 0) {
         return "REL: invalid Church metric";
     }
     for (Date date : {r.head_since,
@@ -137,16 +174,36 @@ bool World::set_dynasty_faith(const religion::DynastyFaithRow& row) {
     if (!religion_enabled() || religion_dynasty_problem(row) != nullptr)
         return false;
     // Only the first deviation allocates a row; once materialized a house keeps its row.
-    if (find_dynasty_faith(row.dynasty) == nullptr && row == dynasty_faith(row.dynasty)) {
+    const auto* old = find_dynasty_faith(row.dynasty);
+    if (old == nullptr && row == dynasty_faith(row.dynasty)) {
         return true;
     }
+    const auto previous_key = old ? transition_key(*old) : std::nullopt;
+    const auto key = transition_key(row);
     detail::replace_row(religion_.dynasties, row, &religion::DynastyFaithRow::dynasty);
+    if (key != previous_key) {
+        if (previous_key)
+            detail::erase_sorted(religion_transitions_, *previous_key);
+        if (key)
+            detail::insert_sorted(religion_transitions_, *key);
+    }
     return true;
 }
 bool World::erase_dynasty_faith(DynastyId dynasty) {
-    return religion_enabled() &&
-           detail::erase_row(religion_.dynasties, dynasty, &religion::DynastyFaithRow::dynasty);
+    if (!religion_enabled())
+        return false;
+    const auto* old = find_dynasty_faith(dynasty);
+    if (old == nullptr)
+        return false;
+    if (const auto key = transition_key(*old))
+        detail::erase_sorted(religion_transitions_, *key);
+    return detail::erase_row(religion_.dynasties, dynasty, &religion::DynastyFaithRow::dynasty);
 }
+
+void World::rebuild_religion_transitions() {
+    religion_transitions_ = build_religion_transitions(religion_.dynasties);
+}
+
 const religion::DynastyFaithRow* World::find_dynasty_faith(DynastyId dynasty) const {
     return detail::find_row(religion_.dynasties, dynasty, &religion::DynastyFaithRow::dynasty);
 }
@@ -192,7 +249,7 @@ bool World::religion_default_province(const religion::ProvinceFaithRow& r) const
         return false;
     }
     for (std::size_t i = 0; i < r.faith.size(); ++i) {
-        if (r.faith[i] == religion_context_.default_faith && r.share_pm[i] == 1000) {
+        if (r.faith[i] == religion_.meta.default_faith && r.share_pm[i] == 1000) {
             return true;  // Other occupied slots may have zero share; there is no state to retain.
         }
     }
@@ -224,10 +281,10 @@ religion::ProvinceFaithRow World::province_faith(ProvinceId province) const {
     if (const auto* found = find_province_faith(province)) {
         return *found;
     }
-    row.faith[0] = religion_context_.default_faith;
+    row.faith[0] = religion_.meta.default_faith;
     row.share_pm[0] = 1000;
     // M1 ids 1 and 2 fit the nibble. 15/16 have no encodable band in the reserved M2 format.
-    row.band = religion_context_.default_faith < 15 ? religion_context_.default_faith : 0x0F;
+    row.band = religion_.meta.default_faith < 15 ? religion_.meta.default_faith : 0x0F;
     return row;
 }
 
@@ -269,20 +326,22 @@ std::optional<std::uint32_t> World::append_religion_log(religion::LogEntry row) 
 
 void World::check_religion_tables(std::vector<std::string>& bad) const {
     if (!religion_enabled()) {
-        if (religion_ != religion::State{} || religion_context_ != religion::ValidationContext{})
+        if (religion_ != religion::State{} || religion_context_ != religion::ValidationContext{} ||
+            !religion_transitions_.empty())
             bad.emplace_back("REL: state while disabled");
         return;
     }
     if (!dynasty_mode() || !religion_faith_exists(religion_.meta.official_faith) ||
-        religion_context_.status[religion_.meta.official_faith] !=
-            static_cast<std::uint8_t>(religion::FaithStatus::Official) ||
-        !religion_faith_exists(religion_context_.default_faith) || religion_.meta.ob_avg_pm > 1000)
+        religion_.meta.official_faith != official_faith(religion_context_) ||
+        !religion_faith_exists(religion_.meta.default_faith) || religion_.meta.ob_avg_pm > 1000)
         bad.emplace_back("REL: invalid metadata or context");
     if (const auto* p = religion_church_problem(religion_.church))
         bad.emplace_back(p);
     if (!detail::ordered_unique(religion_.dynasties, &religion::DynastyFaithRow::dynasty) ||
         !detail::ordered_unique(religion_.provinces, &religion::ProvinceFaithRow::province))
         bad.emplace_back("REL: unordered or duplicate keys");
+    if (religion_transitions_ != build_religion_transitions(religion_.dynasties))
+        bad.emplace_back("REL: transition index disagrees with house state");
     for (const auto& row : religion_.dynasties)
         if (const auto* p = religion_dynasty_problem(row))
             bad.emplace_back(p);
@@ -292,7 +351,9 @@ void World::check_religion_tables(std::vector<std::string>& bad) const {
         if (religion_default_province(row))
             bad.emplace_back("REL: redundant default province");
     }
-    if (religion_.log.size() > religion::kMaxLogEntries ||
+    const auto last_seq = religion_.meta.log_seq;
+    if (last_seq == detail::kMaxCounter ||
+        religion_.log.size() != std::min<std::uint32_t>(last_seq, religion::kMaxLogEntries) ||
         !detail::ordered_unique(religion_.log, &religion::LogEntry::seq) ||
         (religion_.log.empty() ? religion_.meta.log_seq != 0
                                : religion_.log.back().seq != religion_.meta.log_seq))

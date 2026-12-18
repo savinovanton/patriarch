@@ -172,6 +172,8 @@ std::string ext_part_name(std::size_t number) {
             return "ai_log";
         case ExtPart::Diplomacy:
             return "diplomacy";
+        case ExtPart::Religion:
+            return "religion";
         case ExtPart::Game:
             return "game";
     }
@@ -1455,6 +1457,7 @@ WorldHash World::compute_hash() const {
         out.ext[static_cast<std::size_t>(ExtPart::AiAgents) + part] = ai_parts[part];
     }
     out.ext[static_cast<std::size_t>(ExtPart::Diplomacy)] = dipl_hash_part();  // E15-T03: sections 112..118
+    out.ext[static_cast<std::size_t>(ExtPart::Religion)] = religion_hash_part();
 
     core::HashStream total;
     total.u64(out.calendar);

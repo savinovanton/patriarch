@@ -40,6 +40,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace pat::sim {
@@ -493,7 +494,8 @@ enum class ExtPart : std::uint8_t {
     AiGoals = 59,         // sections 106 and 108: goals and cooldowns
     AiFrames = 60,        // section 107
     AiLog = 61,           // section 109
-    Diplomacy = 62,       // E15-T03 (62 is E15's, 63 is E31's): hash of the sub-hashes of sections 112..118
+    Diplomacy = 62,       // E15-T03, combined hash of sections 112..118
+    Religion = 63,        // E31-T03, combined hash of sections 120..123
     Game = 64,            // E30-T03 (64 is E30's, 65 reserved): hash of the sub-hashes of sections 84..87
 };
 /// The size of WorldHash::ext in memory only (no file stores the parts): raising it changes no format.
@@ -1405,14 +1407,16 @@ public:
     /// The ring of an agent, ascending seq.
     [[nodiscard]] std::span<const ai::LogEntry> ai_log_of(DynastyId house) const;
 
-    // ---- religion (E31-T02; persistence and hash installation belong to E31-T03) ----
-    // Opt-in storage only. No systems are installed. Access is read-only except through these writers.
-    // Until T03, enabled religion is intentionally in-memory only; saves/hashes retain the old format.
+    // ---- religion (E31-T02 and T03). Opt-in, with a derived transition index. ----
+    [[nodiscard]] std::uint64_t religion_rules_hash() const noexcept { return religion_context_.rules_hash; }
+    [[nodiscard]] std::span<const std::pair<Date, DynastyId>> religion_transitions() const noexcept {
+        return religion_transitions_;
+    }
     [[nodiscard]] const religion::State& religion() const noexcept { return religion_; }
     [[nodiscard]] bool religion_enabled() const noexcept { return religion_.meta.enabled == 1; }
     /// Enables once in dynasty mode. default_faith 0 selects the unique official faith of the rules.
     bool enable_religion(const religion::ReligionRules& rules, std::uint8_t default_faith = 0);
-    /// Counters may only grow; enabled, official_faith and log_seq cannot be changed here.
+    /// Counters may only grow; enabled, official_faith, default_faith and log_seq cannot be changed here.
     bool set_religion_meta(const religion::ReligionMeta& meta);
     bool set_church_state(const religion::ChurchState& row);
     bool set_dynasty_faith(const religion::DynastyFaithRow& row);
@@ -1581,7 +1585,9 @@ public:
     ///  19  + sections 104..109 (E17 dynasty AI); older files start without the AI (disabled)
     ///  20  + sections 112..118 (E15 diplomacy) and the ledger codes 206..209 (the pledge of peace); older
     ///      files start without diplomacy (disabled) and with zero lines for the new codes
-    static constexpr std::uint32_t kStateSchema = 21;
+    ///  21  + monthly court favour quotas
+    ///  22  + sections 120..123 (E31 religion), disabled for older saves
+    static constexpr std::uint32_t kStateSchema = 22;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1591,8 +1597,8 @@ public:
     [[nodiscard]] static core::Result<World, core::Error> load_state(core::ByteReader& in);
     /// The same; `scenario` (the key of the save summary) names the scenario of the GameSetup that the
     /// migration 16 -> 17 creates from the E11 player list (game-start-model.md section 6.5).
-    [[nodiscard]] static core::Result<World, core::Error> load_state(core::ByteReader& in,
-                                                                     std::string_view scenario);
+    [[nodiscard]] static core::Result<World, core::Error> load_state(
+        core::ByteReader& in, std::string_view scenario, const religion::ReligionRules* rules = nullptr);
 
 private:
     struct StandingHistory {
@@ -1657,6 +1663,9 @@ private:
     void check_game_tables(std::vector<std::string>& bad) const;
     void check_army_tables(std::vector<std::string>& bad) const;
     void check_ai_tables(std::vector<std::string>& bad, const ai::State* state = nullptr) const;
+    [[nodiscard]] bool init_religion_context(const religion::ReligionRules& rules,
+                                             std::uint8_t default_faith);
+    void rebuild_religion_transitions();
     void check_religion_tables(std::vector<std::string>& bad) const;
     [[nodiscard]] const char* religion_church_problem(const religion::ChurchState& row) const;
     [[nodiscard]] const char* religion_dynasty_problem(const religion::DynastyFaithRow& row) const;
@@ -1816,6 +1825,11 @@ private:
     /// Part 62: the FNV hash of the sub-hashes of the sections 112..118; 0 (outside the total) when the
     /// diplomacy is off.
     [[nodiscard]] std::uint64_t dipl_hash_part() const;
+    // Religion sections 120..123 (world_religion_io.cpp).
+    [[nodiscard]] bool religion_section_present(std::uint16_t id) const;
+    void religion_write_sections(std::vector<StateSection>& sections) const;
+    [[nodiscard]] const char* religion_read_section(std::uint16_t id, core::ByteReader& in);
+    [[nodiscard]] std::uint64_t religion_hash_part() const;
     /// 16 -> 17: the E11 player list of section 48 becomes the GameSetup and is emptied.
     void game_migrate_player_list(std::string_view scenario);
     /// Appends the sections of the economy (nothing when it is off), ascending by id.
@@ -1879,7 +1893,8 @@ private:
     army::Indexes army_index_;  // E16-T02: derived, never saved, hashed or compared
     ai::State ai_;              // E17-T02: AiMeta and the sparse tables of the agents
     religion::State religion_;
-    religion::ValidationContext religion_context_;  // Derived from rules, never serialized or hashed.
+    religion::ValidationContext religion_context_;
+    std::vector<std::pair<Date, DynastyId>> religion_transitions_;  // Derived from pending rows.
     diplomacy::State diplomacy_;             // E15-T02: DiplomacyMeta and the sparse tables of the relations
     std::vector<FeudRow> feuds_;             // E7-T26: pairs of members, ascending (lo, hi)
     economy::EconomyState economy_;          // E9-T02: empty unless enable_economy() was called
