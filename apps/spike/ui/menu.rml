@@ -3,6 +3,7 @@
     <title>Menu</title>
     <link type="text/rcss" href="theme.rcss"/>
     <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
     <link type="text/rcss" href="menu.rcss"/>
 </head>
 <!-- Start menu (UI-D12, boards "МЕНЮ / ..."): one full-screen document that shows the current screen of the
@@ -24,7 +25,9 @@
 
         <!-- ================= main menu (boards 01 and 02) ================= -->
         <div id="screen-main" class="screen" data-if="screen == 'main'">
-            <svg id="menu-shield" data-attr-src="decor + '/brand_mark@gold.svg'"/>
+            <div class="brand-frame" id="menu-brand-frame">
+                <svg id="menu-wreath" class="art-wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+            </div>
             <div id="menu-monogram">{{ rev | tr('ui.menu.brand.monogram') }}</div>
             <div id="menu-title">{{ rev | tr('ui.menu.brand') }}</div>
             <div id="menu-tagline">{{ rev | tr('ui.menu.main.tagline') }}</div>
@@ -37,6 +40,9 @@
                     data-class-primary="it.primary" data-class-selected="sel == it.index"
                     data-class-is-disabled="!it.enabled"
                     data-event-click="item(it.id)" data-event-mouseover="hover(it.index)" data-event-focus="hover(it.index)">
+                <div class="art-grain" data-if="it.primary" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+                <svg class="art-corner art-top" data-if="it.primary" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+                <svg class="art-corner art-bottom" data-if="it.primary" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
                 <div class="mi-edge"></div>
                 <div class="mi-text">{{ it.label }}</div>
                 <svg class="mi-chevron" data-attr-src="icons + '/chevron@ink.svg'"/>
@@ -51,15 +57,24 @@
 
         <!-- ================= header of every screen but the main menu and the overview ================= -->
         <div id="screen-head" class="screen" data-if="screen != 'main' &amp;&amp; screen != 'overview'">
-            <svg id="page-shield" data-attr-src="decor + '/brand_mark@gold.svg'"/>
+            <div class="brand-frame" id="page-brand-frame">
+                <svg id="page-wreath" class="art-wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+            </div>
             <div id="page-monogram">{{ rev | tr('ui.menu.brand.monogram') }}</div>
             <div id="page-brand">{{ rev | tr('ui.menu.brand') }}</div>
             <div id="page-caption">{{ page_caption }}</div>
         </div>
 
-        <!-- ================= page frame of the load, about, new game, own house and goal screens ================= -->
+        <!-- ================= shared page frame, including settings ================= -->
         <div id="screen-page" class="screen" data-if="paged">
-            <div id="panel"></div>
+            <div id="panel">
+                <div id="panel-grain" class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+                <svg id="panel-corner-top" class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+                <svg id="panel-corner-bottom" class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+                <div id="page-chapter" class="art-chapter" data-style-decorator="chapter_deco"></div>
+                <svg id="chapter-wreath" class="art-wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+                <div id="chapter-initial" class="art-letter">{{ chapter_initial }}</div>
+            </div>
             <div id="panel-rule"></div>
             <div id="page-eyebrow">{{ rev | tr('ui.menu.eyebrow') }}</div>
             <div id="page-title">{{ page_title }}</div>
@@ -307,7 +322,12 @@
             <div id="wd-percent">{{ wv.percent }}</div>
             <div id="wd-hint" data-if="!wv.ready">{{ rev | tr('ui.menu.world.hint') }}</div>
             <div id="wd-note" data-if="wv.ready">{{ rev | tr('ui.menu.world.ready.note') }}</div>
-            <button id="btn-cancel" class="btn" data-if="!wv.ready" data-event-click="back()"><span class="btn-text">{{ rev | tr('ui.menu.world.cancel') }}</span></button>
+            <button id="btn-cancel" class="btn" data-if="!wv.ready" data-event-click="back()">
+                <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+                <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+                <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+                <span class="btn-text">{{ rev | tr('ui.menu.world.cancel') }}</span>
+            </button>
             <button id="btn-enter" class="btn btn-primary" data-if="wv.ready" data-event-click="enter()">
                 <svg data-attr-src="icons + '/play@gold.svg'"/><span class="btn-text">{{ wv.enter }}</span></button>
         </div>
@@ -321,6 +341,9 @@
             <button class="ov-card" data-for="c : cards" data-attr-id="'card-' + c.index"
                     data-style-left="c.left" data-style-top="c.top" data-class-is-disabled="!c.enabled"
                     data-attr-title="c.hint" data-event-click="card(c.index)">
+                <div class="art-grain" data-if="c.index == 0" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+                <svg class="art-corner art-top" data-if="c.index == 0" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+                <svg class="art-corner art-bottom" data-if="c.index == 0" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
                 <div class="ov-number">{{ c.number }}</div>
                 <div class="ov-card-title">{{ c.title }}</div>
                 <div class="ov-card-caption">{{ c.caption }}</div>

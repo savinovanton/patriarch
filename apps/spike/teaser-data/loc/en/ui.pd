@@ -4,6 +4,9 @@ format_version = 1
 # The same keys as data/loc/ru/ui.pd. The table lives in the capture-only root apps/spike/teaser-data because
 # a partial data/loc/en would fail contentlint (CL001); the full English table belongs to E25.
 
+ui.menu.brand = "PATRIARCH"
+ui.menu.brand.monogram = "P"
+
 ui.age.years = "{n} {n:plural(year|years)}"
 ui.fmt.number = "{n:group}"
 ui.fmt.rouble = "{n:group} ₽"

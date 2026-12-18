@@ -4,9 +4,10 @@
 
 #include <algorithm>
 #include <charconv>
-#include <system_error>
 #include <utility>
 #include <vector>
+
+#include "art_paths.hpp"
 
 namespace pat::ui {
 
@@ -97,6 +98,8 @@ struct ProvinceWindow::Impl {
     Rml::String slots;
     Rml::String free_slots;
     Rml::String manage_reason;
+    Rml::String art;
+    Rml::String decor;
     Rml::String close_icon;
     Rml::String manage_icon;
     Rml::String owner_portrait = "none";
@@ -259,13 +262,12 @@ core::Result<std::unique_ptr<ProvinceWindow>> ProvinceWindow::create(engine::UiC
     impl->ui = &ui;
     impl->loc = &loc;
 
-    std::error_code ec;
-    const auto relative = std::filesystem::relative(
-        std::filesystem::absolute(icons), std::filesystem::absolute(document).parent_path(), ec);
-    const std::string icons_rel = ec ? icons.generic_string() : relative.generic_string();
+    const auto icons_rel = detail::relative_dir(icons, document);
+    impl->art = detail::relative_dir(icons.parent_path() / "art", document);
+    impl->decor = detail::relative_dir(icons.parent_path() / "decor", document);
     impl->close_icon = icons_rel + "/close@muted.svg";
     impl->manage_icon = icons_rel + "/castle@gold.svg";
-    impl->portrait_decorator = "image(" + icons_rel + "/../art/portrait_head_of_dynasty.jpg cover)";
+    impl->portrait_decorator = "image(" + impl->art + "/portrait_head_of_dynasty.jpg cover)";
 
     Rml::DataModelConstructor ctor = ui.context()->CreateDataModel(kModelName);
     if (!ctor) {
@@ -322,6 +324,8 @@ core::Result<std::unique_ptr<ProvinceWindow>> ProvinceWindow::create(engine::UiC
     ctor.Bind("slots", &m->slots);
     ctor.Bind("free_slots", &m->free_slots);
     ctor.Bind("manage_reason", &m->manage_reason);
+    ctor.Bind("art", &m->art);
+    ctor.Bind("decor", &m->decor);
     ctor.Bind("close_icon", &m->close_icon);
     ctor.Bind("manage_icon", &m->manage_icon);
     ctor.Bind("factors", &m->factors);

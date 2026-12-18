@@ -3,10 +3,14 @@
     <title>Province</title>
     <link type="text/rcss" href="theme.rcss"/>
     <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
     <link type="text/rcss" href="province.rcss"/>
 </head>
 <body data-model="province">
 <div id="province-inspector" class="sheet sheet-window">
+    <div id="province-grain" class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"/>
+    <svg id="province-art-top" class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg id="province-art-bottom" class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
     <div id="province-header">
         <div class="label" id="province-title">{{ t.title }}</div>
         <button id="province-close" data-attr-title="t.close" data-event-click="close()">

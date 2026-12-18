@@ -109,10 +109,12 @@ TEST_CASE("settings model: a key that is taken moves to the action that gave it 
 #include "pat/engine/ui.hpp"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/StyleSheetTypes.h>
 
 #include <cmath>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "test_fonts.hpp"
@@ -300,12 +302,20 @@ std::string text_of(Rml::Element* e) {
     return e->GetInnerRML();
 }
 
+void check_chapter_art(Fixture& f, std::string_view filename) {
+    const Rml::Property* property = f.el("page-chapter")->GetLocalProperty("decorator");
+    REQUIRE(property != nullptr);
+    const auto decorators = property->Get<Rml::DecoratorsPtr>();
+    REQUIRE(decorators != nullptr);
+    CHECK(decorators->value.find(filename) != std::string::npos);
+}
+
 int visible_count(Rml::ElementDocument* doc, const char* cls) {
     Rml::ElementList found;
     doc->GetElementsByClassName(found, cls);
     int count = 0;
     for (Rml::Element* e : found) {
-        if (e->GetComputedValues().display() != Rml::Style::Display::None && e->GetOffsetWidth() > 0) {
+        if (e->IsVisible(true) && e->GetOffsetWidth() > 0) {
             ++count;
         }
     }
@@ -331,6 +341,10 @@ TEST_CASE("menu: the main menu of the first run sits where board 01 puts it") {
     REQUIRE(f.menu->screen() == MenuScreen::Main);
     CHECK_FALSE(f.menu->has_save_variant());
     check_rect(f.el("mi-new"), layer(kFirst, "Menu item / Новая игра"));
+    check_rect(child_of_class(f.el("mi-new"), "art-grain"), layer(kFirst, "Art / Paper grain"));
+    check_rect(child_of_class(f.el("mi-new"), "art-top"), layer(kFirst, "Art / Engraved corner"));
+    check_rect(child_of_class(f.el("mi-new"), "art-bottom"), layer(kFirst, "Art / Shared corner"));
+    CHECK(visible_count(f.menu->document(), "art-grain") == 1);
     check_rect(f.el("mi-load"), layer(kFirst, "Menu item / Загрузить игру"));
     check_rect(f.el("mi-settings"), layer(kFirst, "Menu item / Настройки"));
     check_rect(f.el("mi-about"), layer(kFirst, "Menu item / Об игре"));
@@ -339,7 +353,8 @@ TEST_CASE("menu: the main menu of the first run sits where board 01 puts it") {
     check_text(f.el("menu-tagline"), text_layer(kFirst, "РОД · ВЛАСТЬ · НАСЛЕДИЕ"));
     check_rect(f.el("menu-title-rule"), layer(kFirst, "Engraved title rule"));
     check_text(f.el("menu-lead"), text_layer(kFirst, "Россия. Начало XVIII века."));
-    check_rect(f.el("menu-shield"), layer(kFirst, "Art / Shared root brand"));
+    check_rect(f.el("menu-brand-frame"), layer(kFirst, "Art / Shared root brand"));
+    check_rect(f.el("menu-wreath"), layer(kFirst, "Art / Engraved wreath"));
     check_text(f.el("menu-monogram"), text_layer(kFirst, "П"));
     check_rect(f.el("menu-contrast"), layer(kFirst, "Left navigation contrast"));
     check_rect(f.el("menu-lang"), layer(kFirst, "Language selector / RU"));
@@ -362,6 +377,7 @@ TEST_CASE("menu: the main menu with a save sits where board 02 puts it") {
     f.open();
     CHECK(f.menu->has_save_variant());
     check_rect(f.el("mi-continue"), layer(kSaved, "Menu item / Продолжить"));
+    check_rect(child_of_class(f.el("mi-continue"), "art-grain"), layer(kSaved, "Art / Paper grain"));
     check_rect(f.el("mi-new"), layer(kSaved, "Menu item / Новая игра"));
     check_rect(f.el("mi-load"), layer(kSaved, "Menu item / Загрузить игру"));
     check_rect(f.el("mi-settings"), layer(kSaved, "Menu item / Настройки"));
@@ -527,7 +543,14 @@ TEST_CASE("menu: 'About' sits where its board puts it, and Esc or the button goe
     check_text(f.el("page-eyebrow"), text_layer(kAbout, "PATRIARCH / НАЧАЛО ИСТОРИИ"));
     check_text(f.el("page-brand"), text_layer(kAbout, "PATRIARCH"));
     check_text(f.el("page-caption"), text_layer(kAbout, "ИСТОРИИ СОЗДАЮТ РОДЫ"));
-    check_rect(f.el("page-shield"), layer(kAbout, "Art / Shared root brand"));
+    check_rect(f.el("page-brand-frame"), layer(kAbout, "Art / Shared root brand"));
+    check_rect(f.el("page-wreath"), layer(kAbout, "Art / Engraved wreath"));
+    check_rect(f.el("panel-grain"), layer(kAbout, "Art / Paper grain"));
+    check_rect(f.el("panel-corner-top"), layer(kAbout, "Art / Engraved corner"));
+    check_rect(f.el("panel-corner-bottom"), layer(kAbout, "Art / Shared corner"));
+    check_rect(f.el("page-chapter"), layer(kAbout, "Art / Chapter illustration / archive"));
+    CHECK(text_of(f.el("chapter-initial")) == "П");
+    check_rect(f.el("chapter-wreath"), layer(kAbout, "Art / Engraved wreath", 1));
     check_text(f.el("page-monogram"), text_layer(kAbout, "П"));
     check_rect(f.el("btn-main"), layer(kAbout, "Button / Главное меню"));
     check_rect(f.el("about-story"), layer(kAbout, "About / story"));
@@ -595,9 +618,15 @@ TEST_CASE("menu: selecting the manual save changes the summary (board 'manual sa
         return;
     }
     Fixture f;
+    auto snapshot = f.menu->snapshot();
+    snapshot.saves[1].house = "Шереметевы";
+    snapshot.saves[1].house_gen = "Шереметевых";
+    f.menu->set_snapshot(snapshot);
     f.open();
     f.click("mi-load");
+    CHECK(text_of(f.el("chapter-initial")) == "Г");
     f.key(Rml::Input::KI_DOWN);
+    CHECK(text_of(f.el("chapter-initial")) == "Ш");
     CHECK(f.menu->highlighted() == 1);
     CHECK(f.focused() == "save-1");
     CHECK(f.el("save-1")->IsClassSet("selected"));
@@ -608,6 +637,7 @@ TEST_CASE("menu: selecting the manual save changes the summary (board 'manual sa
     CHECK(text_of(values->GetChild(1)) == "Ручное сохранение");
     f.click("save-0");
     CHECK(f.menu->highlighted() == 0);
+    CHECK(text_of(f.el("chapter-initial")) == "Г");
     CHECK(text_of(f.el("save-values")->GetChild(1)) == "Автосохранение");
 }
 
@@ -760,6 +790,7 @@ TEST_CASE("menu: the empty list of saves sits where board 08 puts it") {
     }
     Fixture f({1920, 1080}, false);
     f.open(MenuScreen::Load);
+    CHECK(text_of(f.el("chapter-initial")) == "П");
     check_text(f.el("page-title"), text_layer(kLoadEmpty, "Сохранённые истории"));
     check_text(f.el("page-caption"), text_layer(kLoadEmpty, "СОХРАНЁННЫЕ ИСТОРИИ"));
     check_rect(f.el("load-empty-icon"), layer(kLoadEmpty, "Icon / scroll"));
@@ -785,6 +816,8 @@ TEST_CASE("menu: the overview page lists the eight cards of its board and opens 
     check_text(f.el("ov-title"), text_layer(kOverview, "До первой страницы летописи"));
     check_text(f.el("ov-eyebrow"), text_layer(kOverview, "PATRIARCH / ВХОД В ИГРУ"));
     check_text(f.el("ov-discuss"), text_layer(kOverview, "ДЛЯ ОБСУЖДЕНИЯ"));
+    check_rect(child_of_class(f.el("card-0"), "art-grain"), layer(kOverview, "Art / Paper grain"), 2.0);
+    CHECK(visible_count(f.menu->document(), "art-grain") == 1);
     const char* names[8] = {"Menu index / Первый запуск",
                             "Menu index / Продолжить",
                             "Menu index / Новая игра",
@@ -920,6 +953,8 @@ TEST_CASE("menu: 'New Game' sits where board 03 puts it") {
     CHECK(f.focused() == "house-0");
     CHECK(f.menu->house_selected() == 0);
     check_rect(f.el("panel"), layer(B::kNew, "Front panel"));
+    check_rect(f.el("page-chapter"), layer(B::kNew, "Art / Chapter illustration / estate"));
+    CHECK(text_of(f.el("chapter-initial")) == "Г");
     check_text(f.el("page-title"), text_layer(B::kNew, "С чьего имени начнётся история?"));
     check_text(f.el("page-caption"), text_layer(B::kNew, "С ЧЬЕГО ИМЕНИ НАЧНЁТСЯ ИСТОРИЯ?"));
     check_text(
@@ -972,6 +1007,7 @@ TEST_CASE(
     CHECK(f.el("house-1")->IsClassSet("selected"));
     CHECK_FALSE(f.el("house-0")->IsClassSet("selected"));
     CHECK(text_of(f.el("hsum-name")) == "Род Шереметевых");
+    CHECK(text_of(f.el("chapter-initial")) == "Ш");
     CHECK(text_of(f.el("hsum-head")) == "Фёдор Шереметев");
     CHECK(text_of(child_of_class(f.el("house-1"), "house-badge")) == "ВЫБРАНО");
     CHECK(text_of(child_of_class(f.el("house-0"), "house-badge")) == "ЗНАТНЫЙ РОД");
@@ -1071,9 +1107,11 @@ TEST_CASE("menu: the own house needs a surname, a name of the house and a name b
     f.click("btn-next");
     CHECK(f.menu->screen() == MenuScreen::Custom);  // a disabled control ignores the press
     f.menu->set_field("surname", "Рюмин");
+    f.menu->set_field("house", "Рюмины");
     f.settle();
     CHECK(f.menu->next_enabled());
     CHECK(text_of(f.el("csum-name")).find("Рюмин") != std::string::npos);
+    CHECK(text_of(f.el("chapter-initial")) == "Р");
     f.click("btn-next");
     REQUIRE(f.menu->screen() == MenuScreen::Goal);
     CHECK(f.menu->current_start().custom);
@@ -1090,6 +1128,7 @@ TEST_CASE("menu: 'Campaign Goal' sits where board 05 puts it") {
     f.click("btn-next");
     REQUIRE(f.menu->screen() == MenuScreen::Goal);
     CHECK(f.menu->goal_selected() == 2);  // "Величие рода" is chosen at the start
+    check_chapter_art(f, "chapter_archive.jpg");
     CHECK(f.focused() == "goal-2");
     check_text(f.el("page-title"), text_layer(B::kGoal, "Каким запомнят ваш род?"));
     check_text(f.el("page-caption"), text_layer(B::kGoal, "КАКИМ ЗАПОМНЯТ ВАШ РОД?"));
@@ -1125,6 +1164,7 @@ TEST_CASE("menu: 'Campaign Goal' sits where board 05 puts it") {
     // Every other goal moves the badge and the summary exactly as its own board does.
     f.click("goal-4");
     CHECK(f.menu->goal_selected() == 4);
+    check_chapter_art(f, "chapter_estate.jpg");
     check_rect(child_of_class(f.el("goal-4"), "goal-badge"), layer(B::kGoalSandbox, "Badge / ВЫБРАНО"));
     check_text(f.el("gsum-values"),
                text_layer(B::kGoalSandbox, "1 января 1703\nСвободная история\nОдиночная игра\n1 248 ₽"));
@@ -1211,6 +1251,7 @@ TEST_CASE("menu: 'Start Story' calls the callback and shows world preparation") 
         f.el("wd-hint"),
         text_layer(B::kPrepare, "Подсказка: нажмите на показатель, чтобы увидеть, из чего он складывается."));
     check_rect(f.el("btn-cancel"), layer(B::kPrepare, "Button / Отмена"));
+    check_rect(child_of_class(f.el("btn-cancel"), "art-grain"), layer(B::kPrepare, "Art / Paper grain"), 2.0);
     CHECK(f.el("wd-s1")->IsClassSet("active"));
     CHECK_FALSE(f.el("wd-s0")->IsClassSet("active"));
     CHECK_FALSE(f.has("btn-enter"));
@@ -1601,6 +1642,8 @@ TEST_CASE("menu: the tab 'Display' sits where its board puts it") {
     using B = SettingsBoards;
     Fixture f;
     f.open(MenuScreen::Settings);
+    check_rect(f.el("page-chapter"), layer(B::kVideo, "Art / Chapter illustration / archive"));
+    CHECK(text_of(f.el("chapter-initial")) == "П");
     check_settings_tab(f,
                        B::kVideo,
                        "video",

@@ -1,17 +1,17 @@
-/* Dynasty registry: board 02, in logical design pixels. No unlicensed illustration assets. */
+/* Dynasty registry: board 02, in logical design pixels. */
 body { pointer-events: none; }
 #family-sheet {
-    position: absolute; left: 78dp; top: 70dp; width: 1764dp; height: 866dp;
+    position: absolute; left: 124dp; top: 136dp; width: 1764dp; height: 866dp;
     box-sizing: border-box; background-color: $paper; color: $text;
-    border: 1.5dp $line; pointer-events: auto;
+    border: $stroke_hairline $line; pointer-events: auto;
     font-family: "PT Sans Caption"; font-size: 15dp;
 }
 .family-gold-rule { position: absolute; top: 0; left: 0; width: 100%; height: 4dp; background-color: $gold; }
 .family-caption { color: $green; font-size: 12dp; font-weight: bold; letter-spacing: 1.5dp; }
 #family-section { position: absolute; left: 30dp; top: 24dp; }
-#family-house { position: absolute; left: 30dp; top: 45dp; width: 1180dp; margin: 0; font-family: "PT Serif"; font-size: 38dp; font-weight: normal; }
+#family-house { position: absolute; left: 30dp; top: 45dp; width: 1000dp; margin: 0; font-family: "PT Serif"; font-size: 38dp; font-weight: normal; }
 #family-subtitle { position: absolute; left: 32dp; top: 106dp; color: $muted; font-size: 14dp; }
-#family-count { position: absolute; top: 100dp; right: 30dp; color: $muted; font-size: 15dp; }
+#family-count { position: absolute; left: 32dp; top: 126dp; color: $muted; font-size: 15dp; }
 .family-button {
     display: inline-block; box-sizing: border-box; height: 42dp; padding: 10dp 16dp;
     font-family: "PT Sans Caption"; font-size: 14dp; text-align: center;
@@ -24,7 +24,7 @@ body { pointer-events: none; }
 .family-button:disabled { color: $muted; background-color: $paper2; cursor: unavailable; }
 .family-primary { background-color: $green; color: $light; border-color: $green; }
 .family-primary:hover { background-color: $green_hover; color: $light; }
-#family-close { position: absolute; top: 28dp; right: 30dp; width: 170dp; }
+#family-close { position: absolute; top: 28dp; right: 24dp; width: 102dp; padding: 10dp 4dp; font-size: 13dp; white-space: nowrap; }
 #family-tabs { position: absolute; left: 30dp; top: 147dp; width: 1704dp; height: 39dp; border-bottom: 1.5dp $line; color: $green; font-size: 18dp; font-weight: bold; }
 #family-tabs > span { display: inline-block; padding-bottom: 11dp; border-bottom: 3dp $green; }
 #family-tab-note { position: absolute; right: 0; top: 0; color: $muted; font-size: 13dp; font-weight: normal; border-bottom-width: 0; }
