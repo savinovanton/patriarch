@@ -99,12 +99,19 @@ struct FamilyFixture : pat::test::UiWindowFixture<FamilyTreeWindow> {
         refresh();
         focus(snapshot.head);
     }
+    void move_mouse(Rml::Vector2f position) {
+        ui->handle_event(pat::engine::event::MouseMove{position.x, position.y, 0, 0});
+        settle();
+    }
+    void mouse_button(Rml::Vector2f position, bool down, int button = 1) {
+        ui->handle_event(pat::engine::event::MouseButton{button, down, 1, position.x, position.y});
+        settle();
+    }
     void wheel(float y, std::uint16_t mods = 0) {
         auto* viewport = el("family-viewport");
         const float x = viewport->GetAbsoluteLeft() + viewport->GetOffsetWidth() / 2;
         const float top = viewport->GetAbsoluteTop() + viewport->GetOffsetHeight() / 2;
-        ui->handle_event(pat::engine::event::MouseMove{x, top, 0, 0});
-        settle();
+        move_mouse({x, top});
         CHECK(ui->handle_event(pat::engine::event::MouseWheel{0, y, mods}));
         settle();
     }
@@ -141,16 +148,18 @@ TEST_CASE("family tree window: board 02 geometry at all reference sizes") {
         auto* viewport = f.el("family-viewport");
         auto* toolbar = f.el("family-toolbar");
         auto* succession = f.el("family-succession");
-        auto* pan = f.el("family-pan-right");
+        auto* legend = f.el("family-legend");
         auto* hint = f.el("family-hint");
         auto* frame = f.el("family-sheet");
 
         CHECK(toolbar->GetAbsoluteTop() + toolbar->GetOffsetHeight() <= viewport->GetAbsoluteTop());
         CHECK(viewport->GetAbsoluteLeft() + viewport->GetOffsetWidth() <= succession->GetAbsoluteLeft());
-        CHECK(viewport->GetAbsoluteTop() + viewport->GetOffsetHeight() <= pan->GetAbsoluteTop() + 1.0f);
-        CHECK(pan->GetAbsoluteLeft() + pan->GetOffsetWidth() <= hint->GetAbsoluteLeft());
-        CHECK(pan->GetAbsoluteTop() + pan->GetOffsetHeight() <=
-              frame->GetAbsoluteTop() + frame->GetOffsetHeight());
+        CHECK(f.window->document()->GetElementById("family-pan") == nullptr);
+        CHECK(viewport->GetAbsoluteTop() + viewport->GetOffsetHeight() <= legend->GetAbsoluteTop());
+        CHECK(legend->GetAbsoluteTop() == doctest::Approx(hint->GetAbsoluteTop()));
+        CHECK(legend->GetAbsoluteLeft() + legend->GetOffsetWidth() <= hint->GetAbsoluteLeft());
+        CHECK(hint->GetAbsoluteLeft() + hint->GetOffsetWidth() <=
+              frame->GetAbsoluteLeft() + frame->GetOffsetWidth());
         CHECK(hint->GetAbsoluteTop() + hint->GetOffsetHeight() <=
               frame->GetAbsoluteTop() + frame->GetOffsetHeight());
     }
@@ -292,6 +301,83 @@ TEST_CASE_FIXTURE(FamilyFixture, "family tree window: engine wheel events pan ve
     CHECK(el(root.c_str())->GetAbsoluteLeft() == doctest::Approx(initial_x));
     CHECK(window->selected() == snapshot.head);
     CHECK(opened.empty());
+}
+
+TEST_CASE("family tree window: left drag pans both axes at reference scales and releases outside") {
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}}) {
+        CAPTURE(size.w);
+        FamilyFixture f(size);
+        f.use_balanced_family();
+        const auto root = f.card_id(f.snapshot.head);
+        const auto initial = f.el(root.c_str())->GetAbsoluteOffset();
+        const float scale = f.ui->context()->GetDensityIndependentPixelRatio();
+        auto* viewport = f.el("family-viewport");
+        // The root is centered horizontally and begins 20 dp below the top of the tree.
+        const Rml::Vector2f start{viewport->GetAbsoluteLeft() + viewport->GetOffsetWidth() - 40 * scale,
+                                  viewport->GetAbsoluteTop() + 10 * scale};
+        const Rml::Vector2f delta{-90 * scale, -72 * scale};
+        const auto end = start + delta;
+        REQUIRE(end.y < viewport->GetAbsoluteTop());
+        f.move_mouse(start);
+        f.mouse_button(start, true, 3);
+        f.move_mouse(end);
+        f.mouse_button(end, false, 3);
+        CHECK(f.el(root.c_str())->GetAbsoluteOffset() == initial);
+
+        const auto check_drag = [&](Rml::Vector2f from, Rml::Vector2f motion) {
+            f.move_mouse(from);
+            f.mouse_button(from, true);
+            f.move_mouse(from + motion);
+            f.mouse_button(from + motion, false);
+            const auto panned = f.el(root.c_str())->GetAbsoluteOffset();
+            CHECK(std::abs(panned.x - initial.x - motion.x) <= 1.0f);
+            CHECK(std::abs(panned.y - initial.y - motion.y) <= 1.0f);
+            f.move_mouse(from);
+            CHECK(f.el(root.c_str())->GetAbsoluteOffset() == panned);
+        };
+        check_drag(start, delta);
+        f.focus(f.snapshot.head);
+        auto* card = f.el(root.c_str());
+        const auto inside_card = card->GetAbsoluteOffset() + Rml::Vector2f{60 * scale, 60 * scale};
+        check_drag(inside_card, {-30 * scale, -24 * scale});
+        CHECK(f.window->selected() == f.snapshot.head);
+        CHECK(f.opened.empty());
+    }
+}
+
+TEST_CASE_FIXTURE(FamilyFixture, "family tree window: dragging a card never clicks and small jitter does") {
+    const auto heir = card_id(snapshot.heir);
+    auto* viewport = el("family-viewport");
+    const auto card_center = [&] {
+        auto* card = el(heir.c_str());
+        return card->GetAbsoluteOffset() + Rml::Vector2f(card->GetOffsetWidth(), card->GetOffsetHeight()) / 2;
+    };
+    const auto move_on_card = [&](Rml::Vector2f delta, bool return_to_start) {
+        const auto start = card_center();
+        REQUIRE(start.x > viewport->GetAbsoluteLeft());
+        REQUIRE(start.y > viewport->GetAbsoluteTop());
+        move_mouse(start);
+        mouse_button(start, true);
+        auto end = start + delta;
+        move_mouse(end);
+        if (return_to_start) {
+            end = start;
+            move_mouse(end);
+        }
+        mouse_button(end, false);
+    };
+    move_on_card({-24, -12}, true);
+    CHECK(window->selected() == snapshot.head);
+    CHECK(opened.empty());
+    move_on_card({-1, 1}, false);
+    CHECK(window->selected() == snapshot.heir);
+    CHECK(opened.empty());
+    move_on_card({-24, -12}, true);
+    CHECK(window->selected() == snapshot.heir);
+    CHECK(opened.empty());
+    press_card(snapshot.heir);
+    REQUIRE(opened.size() == 1);
+    CHECK(opened.back() == snapshot.heir);
 }
 
 TEST_CASE_FIXTURE(FamilyFixture,

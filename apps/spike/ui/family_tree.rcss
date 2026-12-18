@@ -49,7 +49,7 @@ body { pointer-events: none; }
 .family-relative-name { display: block; font-family: "PT Serif"; font-size: 17dp; }
 .family-empty-relations { color: $muted; padding: 8dp; font-size: 13dp; }
 #family-viewport { position: absolute; left: 373dp; top: 254dp; width: 974dp; height: 578dp; overflow: hidden; box-sizing: border-box; background-color: $light; border: 1.5dp $line; }
-#family-viewport { clip: always; }
+#family-viewport { clip: always; drag: drag; cursor: move; }
 #family-layer, #family-lines, #family-nodes { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; }
 /* The mesh uses the host colour for descent and its own colour for marriages. */
 #family-lines { pointer-events: none; color: $muted; }
@@ -80,12 +80,6 @@ body { pointer-events: none; }
 .family-actions-title { margin-top: 26dp; margin-bottom: 17dp; padding-top: 18dp; border-top: 1.5dp $line; }
 #family-succession > .family-button { display: block; width: 324dp; height: 44dp; margin-bottom: 10dp; }
 #family-footer { position: absolute; left: 373dp; top: 833dp; width: 1361dp; height: 30dp; }
-#family-legend { position: absolute; left: 0; top: 9dp; color: $muted; font-size: 11dp; }
-#family-hint { position: absolute; right: 0; top: 0; width: 372dp; color: $muted; font-size: 11dp; white-space: pre; }
-#family-pan { position: absolute; right: 387dp; top: 0; width: 168dp; height: 30dp; display: flex; }
-#family-pan .family-button { position: relative; width: 38dp; height: 30dp; padding: 0; background-color: $paper; color: $green; margin-left: 4dp; }
-#family-pan .family-button > span { position: absolute; left: 13dp; top: 9dp; width: 8dp; height: 8dp; border-right: 2dp $green; border-bottom: 2dp $green; pointer-events: none; }
-#family-pan-left > span { transform: rotate(135deg); }
-#family-pan-right > span { transform: rotate(-45deg); }
-#family-pan-up > span { transform: rotate(-135deg); }
-#family-pan-down > span { transform: rotate(45deg); }
+#family-legend, #family-hint { position: absolute; top: 9dp; color: $muted; font-size: 11dp; white-space: nowrap; }
+#family-legend { left: 0; }
+#family-hint { right: 0; }
