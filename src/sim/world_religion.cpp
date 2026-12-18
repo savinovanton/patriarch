@@ -1,4 +1,5 @@
 // Opt-in, World-owned religion tables and their derived transition index.
+#include "pat/sim/religion/shares.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -63,6 +64,10 @@ bool World::init_religion_context(const religion::ReligionRules& rules, std::uin
 
     context.favor_baseline_x100 = rules.favor_baseline_support * 100;
     context.schism_cap_x100 = rules.favor_schism_cap * 100;
+    religion::ProvinceFaithRow implicit;
+    implicit.faith[0] = default_faith;
+    implicit.share_pm[0] = 1000;
+    context.default_band = religion::faith_share_band(implicit, rules);
     context.rules_hash = rules.hash();
     religion_context_ = context;
     return true;
@@ -283,8 +288,7 @@ religion::ProvinceFaithRow World::province_faith(ProvinceId province) const {
     }
     row.faith[0] = religion_.meta.default_faith;
     row.share_pm[0] = 1000;
-    // M1 ids 1 and 2 fit the nibble. 15/16 have no encodable band in the reserved M2 format.
-    row.band = religion_.meta.default_faith < 15 ? religion_.meta.default_faith : 0x0F;
+    row.band = religion_context_.default_band;
     return row;
 }
 

@@ -29,6 +29,7 @@
 #include "pat/sim/marriage_weddings.hpp"
 #include "pat/sim/relations_causes.hpp"
 #include "pat/sim/relations_commands.hpp"
+#include "pat/sim/religion/commands.hpp"
 #include "pat/sim/succession_commands.hpp"
 #include "pat/sim/succession_disputes.hpp"
 #include "pat/sim/succession_regency.hpp"
@@ -182,6 +183,9 @@ struct Validator {
         if (c.kind == cmd::SetRealmState::kIllness)
             return crisis::validate_illness(world, actor, c, content);
         return crisis::validate_realm_command(world, actor, c, content.crisis);
+    }
+    Result<void, CommandError> operator()(const cmd::AdjustFaithShare& c) const {
+        return religion::validate_command(world, actor, c, content);
     }
     Result<void, CommandError> operator()(const cmd::SetRealmInput& c) const {
         return crisis::validate_realm_command(world, actor, c);
@@ -1282,6 +1286,7 @@ struct Applier {
         else
             crisis::apply_realm_command(world, c);
     }
+    void operator()(const cmd::AdjustFaithShare& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::SetRealmInput& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const OfficeCommand auto& c) const {
         record(apply_office_command(world, actor, c, content), &CourtJournal::offices);
@@ -1942,6 +1947,10 @@ struct CommandTag<cmd::SetRealmState> {
     static constexpr CommandType value = CommandType::SetRealmState;
 };
 template <>
+struct CommandTag<cmd::AdjustFaithShare> {
+    static constexpr CommandType value = CommandType::AdjustFaithShare;
+};
+template <>
 struct CommandTag<cmd::SetRealmInput> {
     static constexpr CommandType value = CommandType::SetRealmInput;
 };
@@ -2177,6 +2186,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "TransferThrone";
         case CommandType::SetRealmState:
             return "SetRealmState";
+        case CommandType::AdjustFaithShare:
+            return "AdjustFaithShare";
         case CommandType::SetRealmInput:
             return "SetRealmInput";
         case CommandType::AdjustRelation:
@@ -2379,6 +2390,8 @@ ApplyStats process_commands(World& world,
                 }
             }
             if (source == CommandSource::External) {
+                if (std::holds_alternative<cmd::AdjustFaithShare>(command.payload))
+                    return religion::deny(religion::Denial::InternalOnly, Rejection::NotAuthorized);
                 if (internal_step) {
                     return reject(Rejection::NotAuthorized, "succession step is internal only");
                 }

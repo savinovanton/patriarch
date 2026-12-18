@@ -1,5 +1,6 @@
 #include "pat/content/religion_content.hpp"
 #include "pat/data/religion_schemas.hpp"
+#include "pat/sim/religion/shares.hpp"
 
 #include <algorithm>
 #include <format>
@@ -119,22 +120,11 @@ ProvinceFaithRow read_shares(const ReligionRules& rules,
         errors.fail(object, shares.pos, std::format("faith shares must sum to 1000, found {}", sum));
 
     std::ranges::sort(slots, {}, &FaithShare::first);
-    constexpr std::uint8_t no_dominant = 0x0F;
-    auto dominant = no_dominant;
-    auto largest = rules.shares_dominance_pm;
-    std::uint8_t minor = 0;
     for (std::size_t i = 0; i < slots.size(); ++i) {
-        const auto [faith, pm] = slots[i];
-        row.faith[i] = faith;
-        row.share_pm[i] = pm;
-        if (pm > largest) {
-            largest = pm;
-            dominant = std::min(faith, no_dominant);
-        }
-        if (pm < rules.shares_minority_pm)
-            minor = static_cast<std::uint8_t>(minor | (1U << (i + 4)));
+        row.faith[i] = slots[i].first;
+        row.share_pm[i] = slots[i].second;
     }
-    row.band = static_cast<std::uint8_t>(minor | dominant);
+    row.band = sim::religion::faith_share_band(row, rules);
     return row;
 }
 
