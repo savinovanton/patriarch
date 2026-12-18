@@ -45,8 +45,8 @@ namespace {
 using ScenarioResult = core::Result<M1Scenario>;
 using DefinitionsResult = core::Result<M1Definitions>;
 
-// The staged military setup is validated by the explicit Army loader and contentlint.
-// Ordinary M1 definitions must not depend on its references before E16-T20 installs Army.
+// The explicit loaders and contentlint validate the staged setups. Ordinary M1 definitions
+// remain independent of their references until E16-T20 and E31-T17 install those systems.
 // Manifest-scoped E30 files are also excluded by the default data::load_content options.
 class M1Source final : public data::ContentSource {
 public:
@@ -58,6 +58,7 @@ public:
         auto files = source_.list_files();
         if (files) {
             std::erase(files.value(), "scenarios/m1/military.pd");
+            std::erase(files.value(), "scenarios/m1/faiths.pd");
         }
         return files;
     }

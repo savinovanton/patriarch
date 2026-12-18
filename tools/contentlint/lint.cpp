@@ -388,6 +388,11 @@ Report lint(std::span<const data::ContentSource* const> roots,
                 if (!religion) {
                     for (const auto& error : religion.error())
                         findings.push_back(from_load_error(error));
+                } else if (const auto setup =
+                               content::build_religion_setup(loaded.registry, religion.value());
+                           !setup) {
+                    for (const auto& error : setup.error())
+                        findings.push_back(from_load_error(error));
                 }
             }
             const content::NamePoolsResult names = content::build_name_pools(loaded.registry);

@@ -7,6 +7,8 @@ add_library(patriarch_content STATIC
     diplomacy_content.cpp
     include/pat/content/religion_content.hpp
     religion_content.cpp
+    religion_setup.cpp
+    religion_seed.cpp
     include/pat/content/capture_content.hpp
     include/pat/content/capture_ui_script.hpp
     capture_ui_script.cpp

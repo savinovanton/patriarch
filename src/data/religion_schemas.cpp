@@ -153,6 +153,35 @@ Type effects_block() {
     return Type::block(std::move(effects));
 }
 
+ObjectSchema setup_schema() {
+    ObjectSchema setup{std::string(kReligionSetupKind)};
+    setup.intern_last().describe_kind("Начальное состояние религии в сценарии M1.");
+    const auto faith_ref = Type::reference(std::string(kFaithKind));
+    setup.required("default_faith", faith_ref).describe("Вера провинций без явных долей.");
+
+    ObjectSchema church;
+    church.required("head_key", Type::integer(0, std::numeric_limits<std::uint16_t>::max()));
+    for (const auto* metric : {"authority", "unity", "dependence"})
+        church.required(metric, Type::integer(0, 100));
+    church.required("policy", Type::integer(0, 2));
+    setup.required("church", Type::block(std::move(church)));
+
+    ObjectSchema dynasty;
+    dynasty.required("dynasty", Type::reference("dynasty"))
+        .optional("faith", faith_ref)
+        .optional("stance", Type::enumeration({"support", "schism"}))
+        .optional("favor", Type::integer(0, 100));
+    setup.required("dynasties", Type::list(Type::block(std::move(dynasty))));
+
+    ObjectSchema share;
+    share.required("faith", faith_ref).required("pm", Type::integer(0, 1000));
+    ObjectSchema province;
+    province.required("province", Type::reference("province"))
+        .required("shares", Type::list(Type::block(std::move(share))));
+    setup.required("provinces", Type::list(Type::block(std::move(province))));
+    return setup;
+}
+
 }  // namespace
 
 void add_religion_schemas(SchemaSet& set) {
@@ -217,6 +246,7 @@ void add_religion_schemas(SchemaSet& set) {
         .describe("Множитель подати ‰ по уровням политики 0, 1, 2.");
     faith.required("mixed_marriage", Type::boolean());
     set.add(std::move(faith));
+    set.add(setup_schema());
 }
 
 }  // namespace pat::data
