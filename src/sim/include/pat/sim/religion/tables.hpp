@@ -118,6 +118,7 @@ struct ValidationContext {
     std::array<std::uint8_t, kMaxFaiths + 1> status{}, family{};
     std::uint64_t rules_hash = 0;
     std::int32_t favor_baseline_x100 = 0, schism_cap_x100 = 0;
+    std::uint8_t default_band = 0x0F;
     bool operator==(const ValidationContext&) const = default;
 };
 

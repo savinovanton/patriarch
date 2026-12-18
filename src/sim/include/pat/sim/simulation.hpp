@@ -56,6 +56,7 @@ struct SimulationConfig {
     std::shared_ptr<const ai::AiRules> ai_rules = {};
     std::shared_ptr<const InfluenceRules> influence_rules = {};
     std::shared_ptr<const game::FoundingRules> founding_rules = {};
+    std::shared_ptr<const religion::ReligionRules> religion_rules = {};
 };
 
 struct SystemRun {
@@ -123,6 +124,10 @@ public:
                                 std::shared_ptr<const SuccessionPolicy> policy) {
         config_.succession_rules = std::move(rules);
         config_.succession_policy = std::move(policy);
+    }
+
+    void set_religion_content(std::shared_ptr<const religion::ReligionRules> rules) {
+        config_.religion_rules = std::move(rules);
     }
 
     void set_crisis_content(std::shared_ptr<const crisis::CrisisRules> rules) {

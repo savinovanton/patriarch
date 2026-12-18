@@ -146,7 +146,8 @@ enum class CommandType : std::uint16_t {
     FoundDynasty = 168,      // E30-T09
     SetPlayerDynasty = 169,  // E30-T09
     SetAiOptions = 196,
-    AdjustRelation = 209,  // E15-T05
+    AdjustRelation = 209,    // E15-T05
+    AdjustFaithShare = 222,  // E31
 };
 
 static_assert(static_cast<std::uint16_t>(CommandType::AssignOffice) == 128);
@@ -158,6 +159,15 @@ enum class MarriageEnd : std::uint8_t { Annulment, Tonsure };
 inline constexpr std::uint8_t kMarriageEndCount = 2;
 
 namespace cmd {
+
+/// System-only provincial adjustment, in per mille. Events can cross the community floor.
+struct AdjustFaithShare {
+    ProvinceId province;
+    std::uint8_t faith = 0;
+    std::int16_t delta_pm = 0;
+    std::uint16_t reason = static_cast<std::uint16_t>(religion::ReligionReason::Scenario);
+    [[nodiscard]] bool operator==(const AdjustFaithShare&) const = default;
+};
 
 inline constexpr std::uint8_t kResetAgent = 1U << 0;
 inline constexpr std::uint8_t kRemoveAgent = 1U << 1;
@@ -1091,6 +1101,7 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SetEventVariable,
                                     cmd::EventSetReloaded,
                                     cmd::AdjustRelation,
+                                    cmd::AdjustFaithShare,
                                     cmd::RaiseArmy,
                                     cmd::DisbandArmy,
                                     cmd::MergeArmies,
@@ -1172,6 +1183,7 @@ struct CommandContent {
     /// Prices of influence payments; null uses InfluenceRules::defaults().
     const InfluenceRules* influence = nullptr;
     const game::FoundingRules* founding = nullptr;
+    const religion::ReligionRules* religion = nullptr;
     /// The simulation advances its calendar before consuming the tick-zero queue.
     bool start_boundary = false;
 };

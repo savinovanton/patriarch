@@ -167,6 +167,7 @@ const TickReport& Simulation::tick() {
                                  .ai = config_.ai_rules.get(),
                                  .influence = config_.influence_rules.get(),
                                  .founding = config_.founding_rules.get(),
+                                 .religion = config_.religion_rules.get(),
                                  .start_boundary = report_.tick_index == 1};
 
     // 2. commands emitted by systems during the previous tick

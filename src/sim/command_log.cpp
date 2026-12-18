@@ -473,6 +473,12 @@ struct Writer {
         out.u32(c.quota_cursor);
         out.u32(c.incident_cursor);
     }
+    void operator()(const cmd::AdjustFaithShare& c) const {
+        out.u32(c.province.value());
+        out.u8(c.faith);
+        out.u16(static_cast<std::uint16_t>(c.delta_pm));
+        out.u16(c.reason);
+    }
     void operator()(const cmd::SetRealmInput& c) const {
         out.u8(c.slot);
         out.u8(c.mode);
@@ -1244,6 +1250,11 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.quota_cursor = in.u32();
             c.incident_cursor = in.u32();
             out.payload = c;
+            break;
+        }
+        case CommandType::AdjustFaithShare: {
+            out.payload = cmd::AdjustFaithShare{
+                ProvinceId(in.u32()), in.u8(), static_cast<std::int16_t>(in.u16()), in.u16()};
             break;
         }
         case CommandType::SetRealmInput:
