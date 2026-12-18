@@ -1695,6 +1695,29 @@ int main(int argc, char** argv) {
             agenda->show(hud_visible && agenda_open);
         }
     };
+    const auto show_character = [&](pat::ui::FamilyId id) {
+        const pat::sim::CharacterId target(id.value());
+        if (!character || !world_snapshot || !world_snapshot->is_alive(target)) {
+            return;
+        }
+        shown_character = target;
+        character_refresh = 1.0e9f;
+        if (family) {
+            family->show(false);
+        }
+        if (tooltips) {
+            tooltips->close_all();
+        }
+        if (province && province_open) {
+            province_open = false;
+            province->show(false);
+        }
+        character_visible = true;
+        character->show(true);
+        if (hud) {
+            hud->set_active_nav("dynasty");
+        }
+    };
     const auto show_family = [&](pat::sim::CharacterId focus) {
         if (!family || !world_snapshot) {
             return;
@@ -1795,16 +1818,7 @@ int main(int argc, char** argv) {
                         hud->set_active_nav({});
                     }
                 });
-                family->set_open_handler([&](pat::ui::FamilyId id) {
-                    const pat::sim::CharacterId target(id.value());
-                    if (world_snapshot && world_snapshot->is_alive(target)) {
-                        shown_character = target;
-                        character_refresh = 1.0e9f;
-                        family->show(false);
-                        character_visible = true;
-                        character->show(true);
-                    }
-                });
+                family->set_open_handler(show_character);
                 character->set_command_handler([&](const std::string& id) {
                     if (id == "tree") {
                         show_family(shown_character);
@@ -1825,6 +1839,9 @@ int main(int argc, char** argv) {
                 ui_loc);
             if (province_result) {
                 province = std::move(province_result).value();
+                if (character) {
+                    province->set_owner_handler(show_character);
+                }
                 province->set_close_handler([&province_open, &tooltips] {
                     province_open = false;
                     if (tooltips) {
@@ -2821,15 +2838,6 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                             }
                             if (tooltips) {
                                 tooltips->close_all();
-                            }
-                            if (character && world_snapshot && selected != 0) {
-                                // Show the head of the dynasty that owns the province.
-                                const auto head =
-                                    pat::game::head_for_province(*world_snapshot, selected, map_to_world);
-                                if (head.valid()) {
-                                    shown_character = head;
-                                    character_refresh = 1.0e9f;  // refresh the window now
-                                }
                             }
                         }
                     }

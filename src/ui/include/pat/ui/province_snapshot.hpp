@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/ui/economy_snapshot.hpp"
+#include "pat/ui/family_tree_snapshot.hpp"
 
 #include <string>
 
@@ -20,6 +21,7 @@ struct ProvinceSnapshot {
     Explanation state_explanation;
     std::string owner_name;
     std::string owner_detail;
+    FamilyId owner_character;  ///< Living dynasty head, or an invalid id for institutions and vacant houses.
     bool owner_portrait = false;  ///< The existing concept portrait is a placeholder for a living head.
     bool manage_available = false;
     Explanation manage_explanation;

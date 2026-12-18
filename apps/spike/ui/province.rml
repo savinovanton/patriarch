@@ -74,13 +74,13 @@
         </div>
         <div id="province-owner" data-if="tab == 'overview' && owner_name != ''">
             <div class="label province-section-label">{{ t.owner }}</div>
-            <div id="province-owner-row">
+            <button id="province-owner-row" data-class-is-link="owner_enabled" data-event-click="open_owner()">
                 <div id="province-owner-portrait" data-style-decorator="owner_portrait"></div>
                 <div id="province-owner-text">
                     <div id="province-owner-name">{{ owner_name }}</div>
                     <div id="province-owner-detail">{{ owner_detail }}</div>
                 </div>
-            </div>
+            </button>
         </div>
     </div>
     <div id="province-actions" data-if="available">

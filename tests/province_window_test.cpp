@@ -86,6 +86,7 @@ ProvinceSnapshot snapshot() {
     s.state_detail = "Trade income reduced";
     s.state_explanation = Explanation("Season", "Winter", "Current economic rule", {});
     s.owner_name = "Alexei Testov";
+    s.owner_character = pat::ui::FamilyId(0);
     s.owner_detail = "Head of the Testov dynasty";
     s.manage_explanation.label = "Management unavailable";
     s.manage_explanation.lines = {"Management is not implemented yet."};
@@ -173,7 +174,7 @@ TEST_CASE("ProvinceWindow: board 01 geometry follows the design scale and leaves
         return;
     }
     const auto layer = pat::test::find_layer("board_01_map_province.pd", "Province inspector / Новгород");
-    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}}) {
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}, PixelSize{2560, 1080}}) {
         INFO(size.w << "x" << size.h);
         Fixture fx(size);
         const float scale = design_ui_scale(size);
@@ -231,6 +232,7 @@ TEST_CASE("ProvinceWindow: overview uses the snapshot values, owner and unavaila
     next.economy.name = "Novgorod";
     next.economy.projected_income.explanation.value = "81 rub.";
     next.owner_name = "No living dynasty head";
+    next.owner_character = {};
     next.owner_detail = "Testov dynasty";
     next.order = "37 / 100";
     next.order_percent = 37;
@@ -280,6 +282,46 @@ TEST_CASE("ProvinceWindow: real tab clicks and keyboard activation switch pages 
     fx.click("province-tab-overview");
     CHECK(fx.window->tab() == "overview");
     CHECK(fx.by_id("province-income")->IsVisible(true));
+}
+
+TEST_CASE(
+    "ProvinceWindow: the displayed owner opens by portrait, name and keyboard only with a living target") {
+    if (!fonts_ok())
+        return;
+    Fixture fx;
+    std::vector<pat::ui::FamilyId> opened;
+    auto* row = fx.by_id("province-owner-row");
+    CHECK_FALSE(row->IsClassSet("is-link"));
+    fx.window->set_owner_handler([&](pat::ui::FamilyId id) { opened.push_back(id); });
+    fx.ui->update();
+    REQUIRE(row->IsClassSet("is-link"));
+    fx.click("province-owner-name");
+    fx.click("province-owner-portrait");
+    REQUIRE(row->Focus());
+    fx.key(Rml::Input::KI_RETURN);
+    REQUIRE(opened.size() == 3);
+    for (const auto id : opened)
+        CHECK(id == pat::ui::FamilyId(0));
+
+    auto next = snapshot();
+    next.owner_character = pat::ui::FamilyId(75);
+    next.economy.available = false;
+    fx.window->set_snapshot(next);
+    fx.ui->update();
+    fx.click("province-owner-detail");
+    REQUIRE(opened.size() == 4);
+    CHECK(opened.back() == next.owner_character);
+    next.owner_character = {};
+    next.owner_name = "Crown";
+    fx.window->set_snapshot(next);
+    fx.ui->update();
+    CHECK_FALSE(fx.by_id("province-owner-row")->IsClassSet("is-link"));
+    fx.click("province-owner-name");
+    fx.window->set_owner_handler({});
+    fx.window->set_snapshot(snapshot());
+    fx.ui->update();
+    fx.click("province-owner-portrait");
+    CHECK(opened.size() == 4);
 }
 
 TEST_CASE("ProvinceWindow: tooltip roots retain the authoritative snapshot explanations") {
