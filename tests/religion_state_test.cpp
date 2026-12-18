@@ -294,6 +294,9 @@ TEST_CASE("religion state: Church Council and metadata invariants reject invalid
     row.dependence_x100 = 10001;
     reject(row);
     row = church;
+    row.conflict_sent_x100 = 10001;
+    reject(row);
+    row = church;
     row.policy = static_cast<rel::ChurchPolicy>(3);
     reject(row);
     row = church;

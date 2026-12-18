@@ -88,6 +88,7 @@ struct SaveSummary {
     std::uint8_t ironman = 0;           ///< 19: reserved (M2); written only when non-zero
     std::vector<std::uint8_t> preview;  ///< 20: reserved (M2 screenshot); empty = absent
     std::uint64_t events_hash = 0;      ///< 21: hash of the event set of the game; 0 = none, not written
+    std::uint64_t religion_hash = 0;    ///< 27: installed religion rules, absent when disabled
     std::uint8_t game_status = 0;       ///< 29: GameSetup::status (1...5); 0 = no game, not written
 
     [[nodiscard]] bool operator==(const SaveSummary&) const = default;
@@ -130,7 +131,9 @@ serialize_save(const World& world, std::span<const Command> pending_internal, co
 
 /// Parses a save (version 1 or 2). Detects truncation, bit flips, unknown versions and inconsistent
 /// worlds. Error codes: docs/dev/save-format.md section 2.5.
-[[nodiscard]] core::Result<SaveData, core::Error> deserialize_save(std::span<const std::uint8_t> bytes);
+/// Custom religion rules must match the installed set. Null selects the built-in set when needed.
+[[nodiscard]] core::Result<SaveData, core::Error>
+deserialize_save(std::span<const std::uint8_t> bytes, const religion::ReligionRules* rules = nullptr);
 
 /// Reads the header and the summary and nothing else: zstd is never touched. `bytes` may be a prefix of
 /// the file (the first 44 + summary_size bytes are enough); `file_size` is the size of the whole file,
