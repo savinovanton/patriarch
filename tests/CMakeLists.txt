@@ -8,6 +8,7 @@ add_executable(patriarch_tests
     army_content_test.cpp
     diplomacy_content_test.cpp
     religion_content_test.cpp
+    religion_setup_test.cpp
     religion_state_test.cpp
     religion_save_test.cpp
     archive_test.cpp

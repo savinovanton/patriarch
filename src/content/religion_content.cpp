@@ -180,8 +180,11 @@ ReligionContentResult load_religion_content(std::span<const data::ContentSource*
     if (!rules)
         return ReligionContentResult::err(std::move(rules).error());
 
+    auto setup = build_religion_setup(loaded.registry, rules.value());
+    if (!setup)
+        return ReligionContentResult::err(std::move(setup).error());
     const auto hash = rules.value().hash();
-    return ReligionContentResult::ok({std::move(rules).value(), hash});
+    return ReligionContentResult::ok({std::move(rules).value(), hash, std::move(setup).value()});
 }
 
 ReligionContentResult load_religion_content(const data::ContentSource& root) {

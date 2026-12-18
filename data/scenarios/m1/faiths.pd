@@ -1,0 +1,36 @@
+format_version = 1
+
+# [проверить] До исторической сверки во всех активных провинциях заданы пробные доли 920 и 80 промилле.
+# [проверить] Для имени местоблюстителя временно указан ключ 1.
+religion_setup "m1" {
+    default_faith = faith:orthodox
+    church = { head_key = 1 authority = 60 unity = 45 dependence = 55 policy = 1 }
+    dynasties = [
+        { dynasty = dynasty:golitsyn faith = faith:orthodox stance = support favor = 50 }
+        { dynasty = dynasty:menshikov faith = faith:orthodox stance = support favor = 50 }
+        { dynasty = dynasty:naryshkin faith = faith:orthodox stance = support favor = 50 }
+        { dynasty = dynasty:sheremetev faith = faith:orthodox stance = support favor = 50 }
+    ]
+    provinces = [
+        { province = province:ru_borovsk shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_dmitrov shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_iaroslavl shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_iurev_polskii shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_kashira shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_klin shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_kolomna shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_maloiaroslavets shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_moskva shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_mozhaisk shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_pereslavl_zalesskii shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_rostov shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_ruza shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_serpukhov shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_suzdal shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_tver shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_vereia shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_vladimir shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_volok_lamskii shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+        { province = province:ru_zvenigorod shares = [ { faith = faith:orthodox pm = 920 } { faith = faith:old_believers pm = 80 } ] }
+    ]
+}
