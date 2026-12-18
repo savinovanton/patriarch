@@ -87,3 +87,15 @@ python tools/make_save_fixture --simcli "$schema20_checkout/out/fixture-v20/tool
 ```
 
 Загрузку схемы 20 текущим читателем с сохранением исходного хеша проверяет `save fixtures: all supported schemas load with their pinned hashes` в `tests/save_fixture_test.cpp`; ожидаемый хеш берётся из сводки PSV v2, дополнительная запись в `expected_hashes.txt` не нужна.
+
+## Схема 22. Партия из предыдущей версии
+
+Файл `21/m1_seed7_day365.psv` создал `simcli` с писателем схемы 21 и сценарием из базы E31-T03 (`8e0922e9c8dc1c71020e868395bf8c37249eb41d`). В использованной рабочей копии поверх базы были изменения интерфейса UI-D22. Симуляция и `simcli` совпадают с базой. Игра продолжалась 365 дней с seed 7. Хеш мира равен `7255b74200c4c61b`. SHA-256 файла равен `ed54eb1b4dba8572bf74af191366ce4504d28113f0d435569b3c8d3a05ae7dbc`.
+
+Команда для генерации с собранным `simcli` из предыдущей версии
+
+```powershell
+python tools/make_save_fixture --simcli "$schema21_checkout/out/win-msvc/tools/Debug/simcli.exe" --scenario m1 --seed 7 --days 365
+```
+
+Тест `save_fixture_test.cpp` сверяет хеш восстановленной партии со сводкой PSV. Старые контрольные значения сохранены.

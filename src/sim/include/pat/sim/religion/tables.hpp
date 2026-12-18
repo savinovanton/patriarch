@@ -56,6 +56,7 @@ struct ReligionMeta {
     std::uint32_t log_seq = 0;  // Last issued sequence, not the next one.
     std::uint32_t stance_changes = 0, councils = 0, vetoes = 0;
     std::uint16_t ob_avg_pm = 0;
+    std::uint8_t default_faith = 0;  // A sparse province inherits this scenario choice.
     bool operator==(const ReligionMeta&) const = default;
 };
 struct ChurchState {
@@ -112,11 +113,10 @@ struct State {
     bool operator==(const State&) const = default;
 };
 
-// Derived validation context, not simulation state. Rebuilt from compatible rules by enable_religion;
-// E31-T03 must rehydrate it from the loaded rules before validating restored religion tables.
+// Derived from the rules on installation or load. Never part of the world payload.
 struct ValidationContext {
     std::array<std::uint8_t, kMaxFaiths + 1> status{}, family{};
-    std::uint8_t default_faith = 0;
+    std::uint64_t rules_hash = 0;
     std::int32_t favor_baseline_x100 = 0, schism_cap_x100 = 0;
     bool operator==(const ValidationContext&) const = default;
 };

@@ -126,6 +126,12 @@ inline constexpr std::uint16_t kSectionDiplOffers = 116;
 inline constexpr std::uint16_t kSectionDiplFavors = 117;
 inline constexpr std::uint16_t kSectionDiplLog = 118;  ///< the ring of the journal
 
+// E31-T03. Sections 124..127 remain reserved for M2.
+inline constexpr std::uint16_t kSectionRelMeta = 120;
+inline constexpr std::uint16_t kSectionRelDynasties = 121;
+inline constexpr std::uint16_t kSectionRelProvinces = 122;
+inline constexpr std::uint16_t kSectionRelLog = 123;
+
 /// A part of the hash that has content is never 0 (0 means "absent" and stays out of `total`).
 [[nodiscard]] constexpr std::uint64_t nonzero(std::uint64_t hash) noexcept {
     return hash == 0 ? 1 : hash;

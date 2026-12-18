@@ -38,6 +38,7 @@ add_library(patriarch_sim STATIC
     religion/rules.cpp
     include/pat/sim/religion/tables.hpp
     world_religion.cpp
+    world_religion_io.cpp
     include/pat/sim/calendar.hpp
     include/pat/sim/command.hpp
     include/pat/sim/command_log.hpp
