@@ -22,4 +22,22 @@ enum class Denial : std::uint16_t {
                                                                 const CommandContent& content);
 void apply_command(World& world, const cmd::AdjustFaithShare& command, const CommandContent& content);
 
+[[nodiscard]] core::Result<void, CommandError> validate_command(const World& world,
+                                                                DynastyId actor,
+                                                                const cmd::SetChurchPolicy& command,
+                                                                const CommandContent& content);
+void apply_command(World& world, const cmd::SetChurchPolicy& command, const CommandContent& content);
+
+[[nodiscard]] core::Result<void, CommandError> validate_command(const World& world,
+                                                                DynastyId actor,
+                                                                const cmd::AdjustChurchState& command,
+                                                                const CommandContent& content);
+void apply_command(World& world, const cmd::AdjustChurchState& command, const CommandContent& content);
+
+[[nodiscard]] core::Result<void, CommandError> validate_command(const World& world,
+                                                                DynastyId actor,
+                                                                const cmd::AdvanceChurchHead& command,
+                                                                const CommandContent& content);
+void apply_command(World& world, const cmd::AdvanceChurchHead& command, const CommandContent& content);
+
 }  // namespace pat::sim::religion

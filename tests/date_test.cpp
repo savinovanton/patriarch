@@ -14,6 +14,14 @@ TEST_CASE("date: the epoch is Monday 1 January 1700 (Julian)") {
     CHECK(epoch.day_of_year() == 0);
 }
 
+TEST_CASE("date_plus_months handles negative years and crosses year zero") {
+    CHECK(date_plus_months(Date::from_ymd(-300, 2, 29), 24) == Date::from_ymd(-298, 2, 28));
+    CHECK(date_plus_months(Date::from_ymd(0, 1, 31), -12) == Date::from_ymd(-1, 1, 31));
+    CHECK(date_plus_months(Date::from_ymd(0, 1, 31), -1) == Date::from_ymd(-1, 12, 31));
+    CHECK(date_plus_months(Date::from_ymd(-1, 12, 31), 2) == Date::from_ymd(0, 2, 29));
+    CHECK(date_plus_months(Date::from_ymd(-1, 12, 31), 14) == Date::from_ymd(1, 2, 28));
+}
+
 TEST_CASE("date: known day numbers and weekdays") {
     // Reference values computed independently from the Julian Day Number.
     CHECK(Date::from_ymd(1700, 2, 29).days() == 59);  // 1700 IS a leap year in the Julian calendar

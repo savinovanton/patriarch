@@ -146,8 +146,11 @@ enum class CommandType : std::uint16_t {
     FoundDynasty = 168,      // E30-T09
     SetPlayerDynasty = 169,  // E30-T09
     SetAiOptions = 196,
-    AdjustRelation = 209,    // E15-T05
-    AdjustFaithShare = 222,  // E31
+    AdjustRelation = 209,     // E15-T05
+    SetChurchPolicy = 218,    // E31
+    AdjustChurchState = 219,  // E31
+    AdjustFaithShare = 222,   // E31
+    AdvanceChurchHead = 223,  // E31
 };
 
 static_assert(static_cast<std::uint16_t>(CommandType::AssignOffice) == 128);
@@ -159,6 +162,39 @@ enum class MarriageEnd : std::uint8_t { Annulment, Tonsure };
 inline constexpr std::uint8_t kMarriageEndCount = 2;
 
 namespace cmd {
+
+/// The system draws once before emitting Resolve. A zero outcome postpones a vacant throne.
+struct AdvanceChurchHead {
+    static constexpr std::uint8_t kConvene = 1, kResolve = 2, kSetHead = 3;
+    std::uint8_t stage = 0, form = 0, outcome = 0;
+    std::uint16_t p_pm = 0, roll = 0;
+    [[nodiscard]] bool operator==(const AdvanceChurchHead&) const = default;
+};
+
+/// Monthly values are a single simultaneous step, while a scenario changes just one metric.
+struct AdjustChurchState {
+    static constexpr std::uint8_t kMonthly = 1;
+    static constexpr std::uint8_t kDelta = 2;
+    static constexpr std::uint8_t kAuthority = 1, kUnity = 2, kDependence = 3, kVetoHeat = 4;
+    std::uint8_t kind = kMonthly;
+    std::int32_t authority_x100 = 0, unity_x100 = 0, dependence_x100 = 0;
+    std::uint8_t agenda = 0;
+    std::int32_t veto_heat_x100 = 0;
+    std::uint16_t ob_avg_pm = 0;
+    std::uint8_t council_form = static_cast<std::uint8_t>(religion::HeadForm::Patriarch);
+    std::int32_t council_pressure_x100 = 0;
+    std::uint8_t field = 0;
+    std::int32_t delta_x100 = 0;
+    [[nodiscard]] bool operator==(const AdjustChurchState&) const = default;
+};
+
+/// System policy change. Scripted scenarios can replace an autonomous lock.
+struct SetChurchPolicy {
+    std::uint8_t level = 0;
+    std::uint8_t lock_months = 0;
+    std::uint16_t reason = static_cast<std::uint16_t>(religion::ReligionReason::Drift);
+    [[nodiscard]] bool operator==(const SetChurchPolicy&) const = default;
+};
 
 /// System-only provincial adjustment, in per mille. Events can cross the community floor.
 struct AdjustFaithShare {
@@ -1101,6 +1137,9 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SetEventVariable,
                                     cmd::EventSetReloaded,
                                     cmd::AdjustRelation,
+                                    cmd::AdvanceChurchHead,
+                                    cmd::AdjustChurchState,
+                                    cmd::SetChurchPolicy,
                                     cmd::AdjustFaithShare,
                                     cmd::RaiseArmy,
                                     cmd::DisbandArmy,

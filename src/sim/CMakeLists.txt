@@ -39,6 +39,10 @@ add_library(patriarch_sim STATIC
     include/pat/sim/religion/commands.hpp
     include/pat/sim/religion/shares.hpp
     include/pat/sim/religion/systems.hpp
+    include/pat/sim/religion/church.hpp
+    religion/church.cpp
+    include/pat/sim/religion/council.hpp
+    religion/council.cpp
     religion/commands.cpp
     religion/shares.cpp
     religion/systems.cpp

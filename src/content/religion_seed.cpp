@@ -1,9 +1,9 @@
 #include "pat/content/religion_content.hpp"
 #include "pat/sim/conception.hpp"
+#include "pat/sim/religion/church.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
-#include <array>
 #include <format>
 #include <utility>
 
@@ -24,25 +24,6 @@ Id world_id(const data::ContentRegistry& registry,
     if (found == names.end())
         return {};
     return Id(static_cast<std::uint32_t>(found - names.begin()));
-}
-
-std::uint16_t initial_persecuted_share(const sim::World& world, const sim::religion::ReligionRules& rules) {
-    std::array<bool, sim::religion::kMaxFaiths + 1> persecuted{};
-    for (const auto& faith : rules.faiths)
-        persecuted[faith.id] = faith.status == sim::religion::FaithStatus::Persecuted;
-
-    std::uint64_t total = 0, weighted = 0;
-    for (std::size_t i = 0; i < world.provinces().size(); ++i) {
-        const sim::ProvinceId province(static_cast<std::uint32_t>(i));
-        const auto weight = world.economy_present() ? world.population_persons(province) : 1;
-        const auto row = world.province_faith(province);
-        total += weight;
-        for (std::size_t j = 0; j < row.faith.size(); ++j) {
-            if (row.faith[j] != sim::religion::kEmptyFaith && persecuted[row.faith[j]])
-                weighted += weight * row.share_pm[j];
-        }
-    }
-    return total == 0 ? 0 : static_cast<std::uint16_t>(weighted / total);
 }
 
 }  // namespace
@@ -92,7 +73,7 @@ seed_m1_religion(sim::World& world, const data::ContentRegistry& registry, const
         assigned[row.province.index()] = true;
     }
     auto meta = next.religion().meta;
-    meta.ob_avg_pm = initial_persecuted_share(next, content.rules);
+    meta.ob_avg_pm = sim::religion::persecuted_share_pm(next, content.rules);
     if (!next.set_religion_meta(meta))
         return Result::err({1, "invalid initial religion metadata"});
     world = std::move(next);

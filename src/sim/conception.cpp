@@ -322,14 +322,6 @@ std::vector<core::StringId> intern_given_names(const NamePools& pools, core::Str
     return ids;
 }
 
-Date date_plus_months(Date date, int months) noexcept {
-    const YearMonthDay ymd = date.ymd();
-    const int index = ymd.year * 12 + (ymd.month - 1) + months;
-    const int year = index / 12;
-    const int month = index % 12 + 1;
-    return Date::from_ymd(year, month, std::min(ymd.day, Date::days_in_month(year, month)));
-}
-
 std::unique_ptr<System> make_conception_system(BirthContent content) {
     return std::make_unique<ConceptionSystem>(std::move(content));
 }
