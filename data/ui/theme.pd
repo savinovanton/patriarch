@@ -19,6 +19,7 @@ theme "patriarch-concept-01" {
     muted       = "#626658"   # secondary text on paper
     light       = "#F3EAD6"   # text on dark
     quiet       = "#BAC1B1"   # secondary text and icons on dark
+    unavailable = "#929B90"   # unavailable HUD resource on dark
     gold        = "#D2B77D"   # brass accents: rules, focus, active marks, headers on dark
     rule        = "#6E7158"   # dividers on dark
     line        = "#C3B695"   # dividers and card borders on paper

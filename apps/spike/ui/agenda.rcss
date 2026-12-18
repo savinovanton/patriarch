@@ -128,7 +128,7 @@
     top: 5dp;
     font-family: $serif;
     font-size: $type_16;
-    color: $gold;
+    color: $quiet;
 }
 
 .agenda-card.attention .agenda-number {
@@ -178,7 +178,7 @@
     padding: 0;
     border: 0dp transparent;
     background-color: transparent;
-    text-align: left;
+    text-align: right;
     height: 21dp;
     position: absolute;
     left: 24dp;

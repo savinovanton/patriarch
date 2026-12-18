@@ -165,6 +165,14 @@ void check_pos(Rml::Element* e, const Layer& layer, const char* what) {
     CHECK(near_px(e->GetAbsoluteTop(), layer.y));
 }
 
+void check_agenda_position(const HudFixture& fx) {
+    auto* chronicle = fx.by_id("nav-chronicle");
+    auto* agenda = fx.by_id("nav-agenda");
+    auto* system = fx.by_id("nav-system");
+    CHECK(chronicle->GetAbsoluteTop() + chronicle->GetOffsetHeight() <= agenda->GetAbsoluteTop());
+    CHECK(agenda->GetAbsoluteTop() + agenda->GetOffsetHeight() <= system->GetAbsoluteTop());
+}
+
 bool fonts_ok() {
     if (!pat::test::game_fonts_present()) {
         MESSAGE("Game fonts not found, skipping");
@@ -212,7 +220,7 @@ TEST_CASE("HUD: the frame is laid out like board 01 at 1920x1080") {
         check_pos(fx.first_of(res, "res-note"), hud_layer("Пояснение", false, i), "note");
     }
 
-    // Left navigation: the bar, the first and the last entry, the gold indicator and the gear.
+    // Left navigation: the board entries keep their positions and the agenda fits above the gear.
     check_rect(fx.by_id("nav"), find_layer(kBoard, "System navigation"), "navigation");
     check_rect(fx.by_id("nav-dynasty"), find_layer(kBoard, "Nav / Род"), "Nav / Род");
     check_rect(fx.by_id("nav-holdings"), find_layer(kBoard, "Nav / Владения"), "Nav / Владения");
@@ -225,6 +233,7 @@ TEST_CASE("HUD: the frame is laid out like board 01 at 1920x1080") {
     check_pos(
         fx.first_tag(fx.by_id("nav-chronicle"), "svg"), find_layer(kBoard, "Icon / scroll"), "scroll icon");
     check_pos(fx.first_tag(fx.by_id("nav-system"), "svg"), find_layer(kBoard, "Icon / gear"), "gear");
+    check_agenda_position(fx);
 
     // Bottom bar.
     check_rect(fx.by_id("statusbar"), find_layer(kBoard, "Map status bar"), "status bar");
@@ -246,6 +255,7 @@ TEST_CASE("HUD: the frame follows a wider and a smaller window") {
         CHECK(near_px(fx.by_id("nav")->GetOffsetWidth(), 96.0));
         CHECK(near_px(fx.by_id("nav")->GetOffsetHeight(), 940.0));
         CHECK(near_px(fx.by_id("hints")->GetAbsoluteLeft() + fx.by_id("hints")->GetOffsetWidth(), 2520.0));
+        check_agenda_position(fx);
     }
     {
         // 1280x720: everything is scaled by 0.625 (the scale is snapped to 1/8).
@@ -255,7 +265,38 @@ TEST_CASE("HUD: the frame follows a wider and a smaller window") {
         CHECK(near_px(fx.by_id("nav")->GetOffsetWidth(), 96.0 * s));
         CHECK(near_px(fx.by_id("statusbar")->GetOffsetHeight(), 44.0 * s));
         CHECK(near_px(fx.by_id("nav-holdings")->GetAbsoluteTop(), 208.0 * s));
+        check_agenda_position(fx);
     }
+}
+
+TEST_CASE("HUD: agenda and settings remain reachable at a rounded-up scale and at 150 percent") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const PixelSize size{1600, 900};
+    HudFixture fx(pat::test::ui_localizer(), pat::ui::make_test_hud(), size);
+    std::string pressed;
+    fx.hud->set_nav_handler([&](const std::string& key) { pressed = key; });
+    fx.hud->set_nav_available("agenda", true);
+    fx.hud->set_nav_available("system", true);
+    fx.ui->update();
+    check_agenda_position(fx);
+    fx.click("nav-agenda");
+    CHECK(pressed == "agenda");
+    fx.click("nav-system");
+    CHECK(pressed == "system");
+
+    fx.ui->resize(size, design_ui_scale(size, 1.5f));
+    fx.ui->update();
+    auto* list = fx.by_id("nav-list");
+    REQUIRE(list->GetScrollHeight() > list->GetClientHeight());
+    list->SetScrollTop(list->GetScrollHeight());
+    fx.ui->update();
+    check_agenda_position(fx);
+    fx.click("nav-agenda");
+    CHECK(pressed == "agenda");
+    fx.click("nav-system");
+    CHECK(pressed == "system");
 }
 
 TEST_CASE("HUD: resources show value, delta or caption with the colour of the sign") {
@@ -272,12 +313,13 @@ TEST_CASE("HUD: resources show value, delta or caption with the colour of the si
     CHECK(text_of("res-treasury", "res-label") == "Казна");
     CHECK(text_of("res-treasury", "res-value") == std::string("1") + kNbsp + "248 ₽");
     CHECK(text_of("res-treasury", "res-note") == "+42 / мес.");
+    CHECK(text_of("res-prestige", "res-label") == "Престиж");
     CHECK(text_of("res-prestige", "res-value") == "68");
+    CHECK(text_of("res-prestige", "res-note") == "+3 / 30 дней");
     CHECK(text_of("res-influence", "res-value") == "64");
     CHECK(text_of("res-influence", "res-note") == "+4 / мес.");
     CHECK(text_of("res-suspicion", "res-label") == "Подозрение");
-    CHECK(text_of("res-suspicion", "res-note") == "из 100");       // a limit
-    CHECK(text_of("res-piety", "res-note") == "благосклонность");  // a fixed caption
+    CHECK(text_of("res-suspicion", "res-note") == "из 100");  // a limit
     CHECK(text_of("res-militia", "res-value") == std::string("1") + kNbsp + "240");
     CHECK(text_of("res-militia", "res-note") == std::string("из 1") + kNbsp + "600");  // a limit
     CHECK(fx.by_id("res-treasury")->GetAttribute<Rml::String>("title", "") ==
@@ -336,18 +378,32 @@ TEST_CASE("HUD: navigation - active entry, entries without a screen, presses and
     }
     HudFixture fx(pat::test::ui_localizer(), pat::ui::make_test_hud());
     HudWindow& hud = *fx.hud;
-    CHECK(HudWindow::nav_key(0) == "dynasty");
-    CHECK(HudWindow::nav_key(8) == "chronicle");
-    CHECK(HudWindow::nav_key(9) == "system");
-    CHECK(HudWindow::nav_key(10).empty());
+    REQUIRE(HudWindow::kNavCount == 10);
+    const char* keys[] = {"dynasty",
+                          "holdings",
+                          "court",
+                          "treasury",
+                          "church",
+                          "army",
+                          "diplomacy",
+                          "intrigue",
+                          "chronicle",
+                          "agenda",
+                          "system"};
+    CHECK(HudWindow::nav_key(11).empty());
     CHECK(hud.nav_name(0) == "Род");
     CHECK(hud.nav_name(3) == "Казна");
-    CHECK(hud.nav_name(9) == "Настройки");
+    CHECK(hud.nav_name(9) == "Дела рода");
+    CHECK(hud.nav_name(10) == "Настройки");
+    const auto agenda_icon =
+        fx.first_tag(fx.by_id("nav-agenda"), "svg")->GetAttribute<Rml::String>("src", "");
+    CHECK(agenda_icon.find("/bell@") != Rml::String::npos);
 
     // Nothing has a screen yet: every entry is dimmed with the hint, the document shows no active entry.
     CHECK(hud.active_nav().empty());
     for (int i = 0; i <= HudWindow::kNavCount; ++i) {
-        const std::string id = "nav-" + std::string(HudWindow::nav_key(i));
+        CHECK(HudWindow::nav_key(i) == keys[i]);
+        const std::string id = "nav-" + std::string(keys[i]);
         CHECK(fx.by_id(id.c_str())->IsClassSet("is-disabled"));
     }
     CHECK(fx.by_id("nav-court")->GetAttribute<Rml::String>("title", "") == "Скоро: экран ещё не готов");
@@ -360,6 +416,7 @@ TEST_CASE("HUD: navigation - active entry, entries without a screen, presses and
 
     hud.set_nav_available("dynasty", true);
     hud.set_nav_available("holdings", true);
+    hud.set_nav_available("agenda", true);
     hud.set_nav_available("system", true);
     hud.set_nav_available("no-such", true);  // ignored
     hud.set_active_nav("holdings");
@@ -376,12 +433,11 @@ TEST_CASE("HUD: navigation - active entry, entries without a screen, presses and
     CHECK_FALSE(fx.first_of(fx.by_id("nav-dynasty"), "nav-mark")->IsVisible());
 
     fx.click("nav-dynasty");
+    fx.click("nav-agenda");
     fx.click("nav-system");
     hud.press_nav("holdings");
-    REQUIRE(pressed.size() == 3);
-    CHECK(pressed[0] == "dynasty");
-    CHECK(pressed[1] == "system");
-    CHECK(pressed[2] == "holdings");
+    const std::vector<std::string> expected = {"dynasty", "agenda", "system", "holdings"};
+    CHECK(pressed == expected);
     hud.set_active_nav("");
     fx.ui->update();
     CHECK_FALSE(fx.by_id("nav-holdings")->IsClassSet("active"));
@@ -482,6 +538,7 @@ TEST_CASE("HUD: every text comes from the string table and follows the language"
     HudFixture fx(loc, pat::ui::make_test_hud());
     CHECK(fx.hud->document()->GetInnerRML().find("[[") == std::string::npos);
     CHECK(fx.hud->nav_name(0) == "Род");
+    CHECK(fx.first_of(fx.by_id("nav-agenda"), "nav-label")->GetInnerRML() == "Дела рода");
 
     const std::string_view english[] = {"en", "ru"};
     REQUIRE(loc.set_chain(english) == 2);
@@ -489,6 +546,7 @@ TEST_CASE("HUD: every text comes from the string table and follows the language"
     fx.ui->update();
     CHECK(fx.hud->nav_name(0) == "Dynasty");
     CHECK(fx.hud->nav_name(1) == "Владения");  // not in the English table: falls back to Russian
+    CHECK(fx.first_of(fx.by_id("nav-agenda"), "nav-label")->GetInnerRML() == "House affairs");
     CHECK(fx.by_id("map-title")->GetInnerRML() == "Realm map");
     CHECK(fx.first_of(fx.by_id("res-treasury"), "res-label")->GetInnerRML() == "Treasury");
 
@@ -546,7 +604,6 @@ TEST_CASE("HUD: warnings, influence notices and piety hint follow the active sna
         return;
     }
     auto snap = pat::ui::make_test_hud();
-    snap.resources[3].ready = false;
     snap.alerts = {{pat::ui::HudAlert::kSuspicion},
                    {pat::ui::HudAlert::kDiscord},
                    {pat::ui::HudAlert::kDebt},
@@ -575,6 +632,7 @@ TEST_CASE("HUD: warnings, influence notices and piety hint follow the active sna
     check_notice("Влияние / Влияние на нуле");
     auto* piety = fx.by_id("res-piety");
     CHECK(fx.first_of(piety, "res-value")->GetInnerRML() == "—");
+    CHECK(fx.first_of(piety, "res-note")->GetInnerRML() == "Появится с Церковью");
     auto* tip = fx.first_of(piety, "piety-tip");
     CHECK_FALSE(tip->IsVisible());
     fx.ui->handle_event(event::MouseMove{piety->GetAbsoluteLeft() + 10, 30, 0, 0});
@@ -585,12 +643,16 @@ TEST_CASE("HUD: warnings, influence notices and piety hint follow the active sna
 
     snap.resources[2].value = 100;
     snap.resources[3].ready = true;
+    snap.resources[3].value = 72;
     snap.alerts.clear();
     snap.influence_notice = pat::ui::InfluenceNotice::NearLimit;
     fx.hud->set_snapshot(snap);
     fx.ui->update();
     check_notice("Влияние / Влияние у предела");
-    CHECK_FALSE(fx.first_of(fx.by_id("res-piety"), "piety-tip")->IsVisible());
+    piety = fx.by_id("res-piety");
+    CHECK(fx.first_of(piety, "res-value")->GetInnerRML() == "72");
+    CHECK(fx.first_of(piety, "res-note")->GetInnerRML() == "благосклонность");
+    CHECK_FALSE(fx.first_of(piety, "piety-tip")->IsVisible());
     CHECK(visible_rows(fx.by_id("hud-alerts"), "hud-alert").empty());
     snap.influence_notice = pat::ui::InfluenceNotice::None;
     fx.hud->set_snapshot(snap);

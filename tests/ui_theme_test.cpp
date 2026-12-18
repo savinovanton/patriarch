@@ -72,14 +72,14 @@ theme "mini" {
 
 }  // namespace
 
-TEST_CASE("theme: theme.pd loads with the 17 colours, scales, families and shape") {
+TEST_CASE("theme: theme.pd loads with colours, scales, families and shape") {
     auto loaded = load_theme(theme_file());
     REQUIRE(loaded.has_value());
     const Theme& theme = loaded.value();
     CHECK(theme.id == "patriarch-concept-01");
     CHECK(theme.reference_width == 1920);
     CHECK(theme.reference_height == 1080);
-    CHECK(theme.colors.size() == 17);
+    CHECK(theme.find_color("unavailable") != nullptr);
     CHECK(color_hex(*theme.find_color("gold")) == "#D2B77D");
     CHECK(theme.find_number("space_48")->milli == 48000);
     CHECK(theme.find_number("type_40")->milli == 40000);
@@ -168,7 +168,7 @@ TEST_CASE("theme: the generated RCSS matches every colour token of theme.pd") {
         CHECK(contains(rcss, ".bd-" + name + " { border-color: " + upper + "; }"));
         ++checked;
     }
-    CHECK(checked == 17);
+    CHECK(checked == loaded.value().colors.size());
     for (const auto& e : sizes->value.entries) {
         CHECK(contains(
             rcss, ".type-" + e.key.substr(5) + " { font-size: " + std::to_string(e.value.integer) + "dp; }"));

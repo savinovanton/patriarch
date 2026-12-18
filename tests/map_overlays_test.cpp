@@ -149,6 +149,8 @@ TEST_CASE("agenda: the panel and its cards sit where board 01 puts them") {
     Rml::Element* journal = f.agenda_el("agenda-journal");
     CHECK(std::abs(journal->GetAbsoluteLeft() - link.x) <= 2.0);
     CHECK(std::abs(journal->GetAbsoluteTop() - link.y) <= 3.0);
+    CHECK(std::abs(journal->GetOffsetWidth() - link.w) <= 1.0);
+    CHECK(journal->GetComputedValues().text_align() == Rml::Style::TextAlign::Right);
     const Layer title = find_layer(kBoard, "Дела рода", true);
     REQUIRE(title.found);
     CHECK(std::abs(f.agenda_el("agenda-title")->GetAbsoluteLeft() - title.x) <= 2.0);
@@ -176,6 +178,11 @@ TEST_CASE("agenda: the placeholder affairs, their texts and the counter come fro
     REQUIRE(numbers.size() == 3);
     CHECK(numbers[0]->GetInnerRML() == "01");
     CHECK(numbers[2]->GetInnerRML() == "03");
+    const auto gold = f.agenda_el("agenda-badge")->GetComputedValues().color();
+    const auto quiet = f.agenda_el("agenda-subtitle")->GetComputedValues().color();
+    CHECK(numbers[0]->GetComputedValues().color() == gold);
+    CHECK(numbers[1]->GetComputedValues().color() == gold);
+    CHECK(numbers[2]->GetComputedValues().color() == quiet);
     Rml::ElementList titles;
     f.agenda->document()->GetElementsByClassName(titles, "agenda-card-title");
     REQUIRE(titles.size() == 3);
