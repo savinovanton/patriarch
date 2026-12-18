@@ -5,8 +5,9 @@
 #include <RmlUi/Core.h>
 
 #include <algorithm>
-#include <system_error>
 #include <utility>
+
+#include "art_paths.hpp"
 
 namespace pat::ui {
 
@@ -102,6 +103,7 @@ struct EventWindow::Impl {
     std::string source_url;
     std::string icons_rel;
     std::string art_rel;
+    std::string decor_rel;
     EventSnapshot snapshot;
     std::function<void(const EventView&)> on_shown;
     std::function<void(std::size_t)> on_choice;
@@ -327,14 +329,9 @@ core::Result<std::unique_ptr<EventWindow>> EventWindow::create(engine::UiContext
     impl->ui = &ui;
     impl->loc = &loc;
 
-    const auto relative = [&](const std::filesystem::path& target) {
-        std::error_code ec;
-        const std::filesystem::path rel = std::filesystem::relative(
-            std::filesystem::absolute(target), std::filesystem::absolute(document).parent_path(), ec);
-        return ec ? target.generic_string() : rel.generic_string();
-    };
-    impl->icons_rel = relative(icons);
-    impl->art_rel = relative(icons.parent_path() / "art");
+    impl->icons_rel = detail::relative_dir(icons, document);
+    impl->art_rel = detail::relative_dir(icons.parent_path() / "art", document);
+    impl->decor_rel = detail::relative_dir(icons.parent_path() / "decor", document);
 
     Rml::DataModelConstructor ctor = ui.context()->CreateDataModel(kModelName);
     if (!ctor) {
@@ -367,6 +364,8 @@ core::Result<std::unique_ptr<EventWindow>> EventWindow::create(engine::UiContext
     Impl* m = impl.get();
     ctor.Bind("t", &m->t);
     ctor.Bind("rows", &m->rows);
+    ctor.Bind("art", &m->art_rel);
+    ctor.Bind("decor", &m->decor_rel);
     ctor.Bind("shield", &m->shield);
     ctor.Bind("portrait", &m->portrait);
     ctor.Bind("has_portrait", &m->has_portrait);

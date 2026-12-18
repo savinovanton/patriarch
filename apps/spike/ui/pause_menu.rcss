@@ -40,7 +40,7 @@
 .section { left: 154dp; top: 160dp; width: 980dp; height: 17dp; letter-spacing: 1.5dp; }
 .heading {
     left: 152dp; top: 188dp; width: 980dp; height: 49dp;
-    font-family: $serif; font-size: $type_36; white-space: nowrap;
+    font-family: $serif; font-size: $type_36; font-weight: normal; color: $text; white-space: nowrap;
 }
 .subtitle { left: 154dp; top: 242dp; width: 1000dp; height: 19dp; color: $muted; }
 button.btn { padding: 0 11dp; }

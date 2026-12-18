@@ -97,7 +97,7 @@ struct Fixture {
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
         const std::filesystem::path source(PATRIARCH_SPIKE_UI_DIR);
-        for (const char* file : {"character.rml", "character.rcss", "components.rcss"}) {
+        for (const char* file : {"character.rml", "character.rcss", "art.rcss", "components.rcss"}) {
             std::filesystem::copy_file(source / file, dir / file);
         }
 
@@ -223,6 +223,12 @@ TEST_CASE("CharacterWindow: boards 10 - the sheet, header, tabs and identity col
     };
 
     check_rect(f.by_id("window"), L("Character window / Иван"));
+    check_rect(f.by_id("character-grain"), L("Art / Paper grain"));
+    check_rect(f.by_id("character-art-top"), L("Art / Engraved corner"));
+    check_rect(f.by_id("character-art-bottom"), L("Art / Shared corner"));
+    check_rect(f.by_id("character-chapter"), L("Art / Chapter illustration / archive"));
+    check_rect(f.by_id("character-wreath"), L("Art / Engraved wreath", 1));
+    CHECK(f.by_id("character-letter")->GetInnerRML() == "Г");
     check_text(f.by_id("eyebrow"), T("РОД / НАСЛЕДНИК"));
     check_text(f.by_id("name"), T("Иван Михайлович Голицын"));
     check_text(f.by_id("subtitle"), T("Князь · 22 года · Род Голицыных · Православие"));

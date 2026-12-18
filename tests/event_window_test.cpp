@@ -208,6 +208,10 @@ TEST_CASE("event window: the sheet, the label, the badge and the texts sit where
     CHECK(f.window->document()->IsVisible());
     check_rect(f.el("event-dim"), layer("Automatic pause / dimmed world"));
     check_rect(f.el("event"), layer("Important event / Продолжение рода"));
+    check_rect(f.el("event-grain"), layer("Art / Paper grain"));
+    CHECK(f.el("event-grain")->IsVisible(true));
+    CHECK(f.el("event-art-top")->IsVisible(true));
+    CHECK(f.el("event-art-bottom")->IsVisible(true));
     check_rect(f.el("event-strip"), layer("Event top ink strip"));
     check_text(f.el("event-kind"), text_layer("СЕМЕЙНОЕ ДЕЛО"));
     check_rect(f.el("event-badge"), layer("Badge / АВТОПАУЗА"));

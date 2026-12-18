@@ -6,10 +6,10 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <system_error>
 #include <utility>
 #include <vector>
 
+#include "art_paths.hpp"
 #include "review_sheet.hpp"
 
 namespace pat::ui {
@@ -30,12 +30,6 @@ struct PauseSlot {
 bool writable(const MenuSave& slot) {
     return slot.kind == MenuSaveKind::Manual && slot.can_load() && !slot.id.empty() &&
            !slot.id.starts_with('_');
-}
-
-std::string relative_dir(const std::filesystem::path& dir, const std::filesystem::path& document) {
-    std::error_code ec;
-    const auto path = std::filesystem::relative(dir, document.parent_path(), ec);
-    return ec ? dir.generic_string() : path.generic_string();
 }
 
 }  // namespace
@@ -219,9 +213,7 @@ struct PauseMenu::Impl : detail::ReviewSheet {
                               ? loc->format("ui.menu.load.summary.house", {Arg("house", preview->house_gen)})
                               : unknown;
         fields["monogram"] =
-            preview && preview->house != unknown
-                ? upper_text(preview->house.substr(0, core::utf8_sequence_length(preview->house)))
-                : std::string{};
+            preview && preview->house != unknown ? house_initial(preview->house) : std::string{};
         fields["date"] = preview ? preview->date : unknown;
         fields["head"] = preview ? preview->head : unknown;
         fields["treasury"] = preview ? preview->treasury : unknown;
@@ -542,9 +534,9 @@ core::Result<std::unique_ptr<PauseMenu>> PauseMenu::create(engine::UiContext& ui
                                                            const loc::Localizer& loc) {
     using Result = core::Result<std::unique_ptr<PauseMenu>>;
     auto m = std::make_unique<Impl>();
-    m->fields["icons"] = relative_dir(icons, document);
-    m->fields["art"] = relative_dir(icons.parent_path() / "art", document);
-    m->fields["decor"] = relative_dir(icons.parent_path() / "decor", document);
+    m->fields["icons"] = detail::relative_dir(icons, document);
+    m->fields["art"] = detail::relative_dir(icons.parent_path() / "art", document);
+    m->fields["decor"] = detail::relative_dir(icons.parent_path() / "decor", document);
     if (!m->load(ui,
                  document,
                  loc,

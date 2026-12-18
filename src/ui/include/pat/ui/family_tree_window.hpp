@@ -18,7 +18,10 @@ namespace pat::ui {
 class FamilyTreeWindow {
 public:
     [[nodiscard]] static core::Result<std::unique_ptr<FamilyTreeWindow>>
-    create(engine::UiContext& ui, const std::filesystem::path& document, const loc::Localizer& loc);
+    create(engine::UiContext& ui,
+           const std::filesystem::path& document,
+           const std::filesystem::path& icons,
+           const loc::Localizer& loc);
     ~FamilyTreeWindow();
     FamilyTreeWindow(const FamilyTreeWindow&) = delete;
     FamilyTreeWindow& operator=(const FamilyTreeWindow&) = delete;

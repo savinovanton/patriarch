@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "art_paths.hpp"
 #include "review_sheet.hpp"
 
 namespace pat::ui {
@@ -509,18 +510,24 @@ FamilyTreeWindow::~FamilyTreeWindow() {
 }
 core::Result<std::unique_ptr<FamilyTreeWindow>> FamilyTreeWindow::create(engine::UiContext& ui,
                                                                          const std::filesystem::path& path,
+                                                                         const std::filesystem::path& icons,
                                                                          const loc::Localizer& loc) {
     using Result = core::Result<std::unique_ptr<FamilyTreeWindow>>;
     auto m = std::make_unique<Impl>();
+    m->sheet.fields["art"] = detail::relative_dir(icons.parent_path() / "art", path);
+    m->sheet.fields["decor"] = detail::relative_dir(icons.parent_path() / "decor", path);
     m->sheet.fields["layer_left"] = dp(0);
     m->sheet.fields["layer_top"] = dp(0);
     if (!m->sheet.load(ui,
                        path,
                        loc,
                        "family_tree_window",
-                       {"title",
+                       {"art",
+                        "decor",
+                        "title",
                         "subtitle",
                         "house",
+                        "house_initial",
                         "count",
                         "section",
                         "selected_name",
@@ -600,6 +607,7 @@ void FamilyTreeWindow::set_snapshot(const FamilyTreeSnapshot& snapshot) {
     if (!m.person(m.filter.branch))
         m.filter.branch = {};
     m.sheet.fields["house"] = snapshot.house;
+    m.sheet.fields["house_initial"] = house_initial(snapshot.house);
     m.sheet.fields["count"] = m.sheet.loc->format(
         "ui.family_tree.count",
         {loc::Arg("alive", alive), loc::Arg("total", static_cast<int>(snapshot.people.size()))});
