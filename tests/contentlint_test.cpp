@@ -356,6 +356,7 @@ TEST_CASE("contentlint: influence rules report invalid assembled balance") {
     const auto pos = pat::court_fixture::position_after(balance, "office = {", "unknown_office");
     root.add(path, std::move(balance));
     Options options = plain_options();
+    options.run_rules = true;
     const auto report = lint_memory(root, options);
     const auto file = root.name() + "/" + path;
     CHECK(std::ranges::any_of(report.findings, [&](const Finding& finding) {

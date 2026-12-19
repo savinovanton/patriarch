@@ -776,7 +776,7 @@ TEST_CASE("city landmarks: complete ensembles fit the shore or riverbank") {
     landmark.site = {32.5f, 32.5f, 0, SettlementRank::Ostrog, 42};
     landmark.standalone = true;
     landmark.visible_from = 1;
-    landmark.plan.parts.push_back({mapdata::LandmarkKind::Cathedral});
+    landmark.plan.parts.push_back({.kind = mapdata::LandmarkKind::Cathedral, .offset = {}});
     mapdata::LandmarkEnclosure enclosure;
     enclosure.wall = mapdata::LandmarkKind::Palisade;
     enclosure.corners = {{-3.0f, -1.0f}, {3.0f, -1.0f}, {3.0f, 1.0f}, {-3.0f, 1.0f}};
