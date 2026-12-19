@@ -42,6 +42,7 @@ TEST_CASE("Window: create, query, resize-free event pump and close request") {
     CHECK(size.w > 0);
     CHECK(size.h > 0);
     CHECK(window.display_scale() > 0.0f);
+    CHECK_FALSE(window.has_input_focus());
 
     window.set_title("Renamed");  // must not crash
     window.set_text_input(true);
@@ -80,9 +81,34 @@ TEST_CASE("Window: is movable and can be created again after destruction") {
 
 TEST_CASE("MenuMusic: missing file returns a recoverable error") {
     const auto missing = std::filesystem::path(__FILE__).parent_path() / "missing-menu-music.opus";
-    auto created = pat::engine::MenuMusic::create(missing, 100, 100);
+    auto created = pat::engine::MenuMusic::create(missing, {});
     REQUIRE_FALSE(created.has_value());
     CHECK_FALSE(created.error().message.empty());
+}
+
+TEST_CASE("MenuMusic: mute follows focus and preserves the current volume") {
+    pat::engine::MenuMusic::Volume volume{80, 65, true, false};
+    CHECK(volume.gain() == 0.0f);
+
+    volume.focused = true;
+    CHECK(volume.gain() == doctest::Approx(0.52f));
+
+    volume.focused = false;
+    volume.master = 50;
+    volume.music = 40;
+    CHECK(volume.gain() == 0.0f);
+
+    volume.mute_unfocused = false;
+    CHECK(volume.gain() == doctest::Approx(0.2f));
+    volume.mute_unfocused = true;
+    CHECK(volume.gain() == 0.0f);
+
+    volume.focused = true;
+    CHECK(volume.gain() == doctest::Approx(0.2f));
+    volume.master = -1;
+    CHECK(volume.gain() == 0.0f);
+    volume.master = 200;
+    CHECK(volume.gain() == doctest::Approx(0.4f));
 }
 
 TEST_CASE("MenuMusic: dummy device lifecycle, exit fade and rapid reopen") {
@@ -93,21 +119,29 @@ TEST_CASE("MenuMusic: dummy device lifecycle, exit fade and rapid reopen") {
         return;
     }
     const auto asset = std::filesystem::path(PATRIARCH_ASSETS_DIR) / "audio/music/before-the-council.opus";
-    auto created = pat::engine::MenuMusic::create(asset, 100, 100);
+    pat::engine::MenuMusic::Volume volume{100, 100, true, false};
+    auto created = pat::engine::MenuMusic::create(asset, volume);
     REQUIRE(created.has_value());
     auto music = std::move(created).value();
     CHECK_FALSE(music->playing());
     music->set_menu_visible(true);
     CHECK(music->playing());
-    music->set_volume(40, 50);
-    music->set_volume(-1, 200);
-    music->set_volume(100, 100);
+    volume.focused = true;
+    music->set_volume(volume);
+    volume.focused = false;
+    music->set_volume(volume);
+    CHECK(music->playing());
+    volume.focused = true;
+    music->set_volume(volume);
+    CHECK(music->playing());
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     music->set_menu_visible(false);
     CHECK(music->playing());
     music->set_menu_visible(true);
     CHECK(music->playing());
     music->set_menu_visible(false);
+    volume.focused = false;
+    music->set_volume(volume);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     while (music->playing() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));

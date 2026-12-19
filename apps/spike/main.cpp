@@ -1673,8 +1673,12 @@ int main(int argc, char** argv) {
     int speed_before_event = 0;                           // the speed the open event paused the game at (0: it did not)
     std::unique_ptr<MenuMusic> menu_music;
     bool menu_music_visible = false;
-    int menu_master_volume = settings_file.model.master_volume;
-    int menu_music_volume = settings_file.model.music_volume;
+    const auto menu_music_volume = [&window](const pat::ui::SettingsModel& volume) {
+        return MenuMusic::Volume{volume.master_volume,
+                                 volume.music_volume,
+                                 volume.mute_unfocused,
+                                 window.has_input_focus()};
+    };
     std::int64_t menu_quit_deadline_ns = 0;
     std::unique_ptr<pat::game::MenuRestore> menu_restore;
     std::unique_ptr<pat::game::LoadResult> prepared_save;
@@ -2228,10 +2232,9 @@ int main(int argc, char** argv) {
                     }
                 }
                 if (!desc.hidden && !capturing && opt.shot_file.empty() && opt.bench == 0) {
-                    auto music = MenuMusic::create(std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) /
-                                                       "before-the-council.opus",
-                                                   settings.master_volume,
-                                                   settings.music_volume);
+                    auto music = MenuMusic::create(
+                        std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) / "before-the-council.opus",
+                        menu_music_volume(settings));
                     if (music) {
                         menu_music = std::move(music).value();
                     } else {
@@ -2567,11 +2570,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         if (menu_music) {
             const bool visible = menu->visible() && !(pause_session && pause_session->active());
             const auto& volume = visible ? menu->pending_settings() : menu->settings();
-            if (volume.master_volume != menu_master_volume || volume.music_volume != menu_music_volume) {
-                menu_master_volume = volume.master_volume;
-                menu_music_volume = volume.music_volume;
-                menu_music->set_volume(menu_master_volume, menu_music_volume);
-            }
+            menu_music->set_volume(menu_music_volume(volume));
             if (visible != menu_music_visible) {
                 menu_music->set_menu_visible(visible);
                 menu_music_visible = visible;
