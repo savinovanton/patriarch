@@ -6,10 +6,12 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <utility>
 #include <vector>
 
+#include "family_event_checks.hpp"
 #include "world_fixture.hpp"
 
 namespace {
@@ -111,28 +113,44 @@ TEST_CASE("Family estate and court: senior son, designated heir and one wedding 
         CHECK(sim.world().provinces().owner[0] == kFirst);
     }
 
-    SUBCASE("When the bride is the player only her family receives an offer") {
-        Households s;
-        pat::test::start_game(s.world, kSecond);
-        Simulation sim(std::move(s.world));
-        (void)install_event_systems(sim, events.value(), ev::Catalog::standard());
-        REQUIRE(sim.submit(Command{{}, cmd::Marry{s.bride, s.older}}));
-        (void)sim.tick();
-        const auto wedding = offers(sim.world(), "life.wedding_reception");
-        REQUIRE(wedding.size() == 1);
-        CHECK(wedding.front().recipient == kSecond);
-        CHECK(wedding.front().scope == ev::Scope::make(ev::ScopeKind::Character, s.bride.value()));
-        CHECK(wedding.front().avail_mask == 0b10);
-        REQUIRE(sim.submit(Command{kSecond, cmd::ChooseEventOption{wedding.front().instance, 1}}));
-        sim.run_days(2);
-        CHECK(offers(sim.world(), "life.wedding_reception").empty());
-        int fired = 0;
-        for (const auto& history : sim.world().event_state().history) {
-            if (history.event_key == ev::event_key("life.wedding_reception") &&
-                history.outcome == ev::HistoryOutcome::Fired) {
-                ++fired;
+    SUBCASE("Either spouse can host and only the host's dynasty records the reception") {
+        for (const DynastyId player : {kFirst, kSecond}) {
+            Households s;
+            CAPTURE(player.value());
+            const bool groom_hosts = player == kFirst;
+            if (groom_hosts) {
+                REQUIRE(s.world.set_initial_treasury(economy::AccountRef::of(player), 3'000));
             }
+            pat::test::start_game(s.world, player);
+            Simulation sim(std::move(s.world));
+            (void)install_event_systems(sim, events.value(), ev::Catalog::standard());
+            REQUIRE(sim.submit(Command{{}, cmd::Marry{s.bride, s.older}}));
+            (void)sim.tick();
+            const auto wedding = offers(sim.world(), "life.wedding_reception");
+            REQUIRE(wedding.size() == 1);
+            CHECK(wedding.front().recipient == player);
+            const auto host = groom_hosts ? s.older : s.bride;
+            CHECK(wedding.front().scope == ev::Scope::make(ev::ScopeKind::Character, host.value()));
+            CHECK(wedding.front().avail_mask == (groom_hosts ? 0b11 : 0b10));
+
+            const auto from = sim.world().today() + 1;
+            const std::uint8_t option = groom_hosts ? 0 : 1;
+            REQUIRE(sim.submit(Command{player, cmd::ChooseEventOption{wedding.front().instance, option}}));
+            sim.run_days(2);
+            CHECK(offers(sim.world(), "life.wedding_reception").empty());
+            CHECK(std::ranges::count_if(sim.world().event_state().history, [](const auto& history) {
+                      return history.event_key == ev::event_key("life.wedding_reception") &&
+                             history.outcome == ev::HistoryOutcome::Fired;
+                  }) == 1);
+
+            const auto key = groom_hosts ? "chronicle.life_wedding_reception_lavish"
+                                         : "chronicle.life_wedding_reception_modest";
+            const auto note =
+                pat::test::require_decision_note(sim.world(), player, from, key, s.older, s.bride);
+            const auto other_house = groom_hosts ? kSecond : kFirst;
+            CHECK(std::ranges::none_of(
+                sim.world().chronicle(other_house),
+                [param = note.param](const auto& other) { return other.param == param; }));
         }
-        CHECK(fired == 1);
     }
 }

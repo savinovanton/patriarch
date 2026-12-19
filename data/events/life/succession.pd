@@ -17,13 +17,17 @@ event "life.accession_ceremony" {
         effect {
             pay = 8
             change_prestige = 3
+            record_chronicle = { key = chronicle.life_accession_ceremony_public a = scope:successor }
         }
     }
 
     option "family" {
         ai_chance = 55
         default = yes
-        effect = { change_unity = 2 }
+        effect {
+            change_unity = 2
+            record_chronicle = { key = chronicle.life_accession_ceremony_family a = scope:successor }
+        }
     }
 
     # The commemoration is a follow-up to a settled ceremony, not a second
@@ -53,6 +57,7 @@ event "life.remember_former_head" {
         effect {
             pay = 4
             change_unity = 2
+            record_chronicle = { key = chronicle.life_remember_former_head_service a = scope:predecessor }
         }
     }
 
@@ -92,12 +97,16 @@ event "life.regency_schooling" {
         effect {
             pay = 5
             scope.ward = { change_skill = { skill = learning  delta = 1 } }
+            record_chronicle = { key = chronicle.life_regency_schooling_lessons a = scope:ward }
         }
     }
 
     option "reserve" {
         ai_chance = 45
         default = yes
-        effect = { change_unity = 1 }
+        effect {
+            change_unity = 1
+            record_chronicle = { key = chronicle.life_regency_schooling_reserve a = scope:ward }
+        }
     }
 }
