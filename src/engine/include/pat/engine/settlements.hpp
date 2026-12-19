@@ -3,6 +3,7 @@
 #include "pat/engine/forest.hpp"
 #include "pat/engine/model_mesh.hpp"
 #include "pat/engine/river_mesh.hpp"
+#include "pat/mapdata/city_landmarks.hpp"
 #include "pat/mapdata/map_data.hpp"
 #include "pat/mapdata/map_places.hpp"
 
@@ -151,7 +152,7 @@ struct BuildingSite {
     /// Extra scale along the model's x (wall segments); for a marker: the height of the settlement's tallest
     /// building, texels.
     float length = 1.0f;
-    float seed = 0.0f;  ///< 0..1, varies the colours.
+    float seed = 0.0f;  ///< 0..1 colour seed, encoded as -1 - seed for limewashed masonry.
     float kind = 0.0f;  ///< BuildingKind, or kMarkerKind.
     float rank = 0.0f;  ///< mapdata::SettlementRank of the settlement.
 };
@@ -172,18 +173,43 @@ struct SettlementLayout {
     std::size_t hamlets = 0;      ///< Hamlets added around them.
     /// Sites of each BuildingKind (the marker last): the most instances a mesh of that kind can get.
     std::array<std::uint32_t, kBuildingKindCount + 1> per_kind{};
+    struct DatedRange {
+        std::int32_t visible_from = 0;
+        std::size_t end = 0;
+        SettlementClearing clearing{};
+    };
+    /// Dated standalone landmarks follow the permanent sites, in ascending date order.
+    std::size_t permanent_sites = 0;
+    std::vector<DatedRange> dated_ranges;
 };
+
+/// Building-site prefix visible on a Julian calendar day.
+[[nodiscard]] std::size_t visible_settlement_sites(std::size_t permanent_sites,
+                                                   std::span<const SettlementLayout::DatedRange> ranges,
+                                                   std::int32_t day);
 
 /// Lays the settlements out into buildings (see the top of the file). A building whose foot is not on land
 /// of the map, or that would stand in a river ribbon, is left out; a hamlet must lie on land of its own
 /// province, away from other settlements. The same input gives the same layout bit for bit.
 [[nodiscard]] SettlementLayout layout_settlements(std::span<const mapdata::SettlementSite> settlements,
                                                   const mapdata::MapData& map,
-                                                  std::span<const RiverVertex> rivers);
+                                                  std::span<const RiverVertex> rivers,
+                                                  std::span<const mapdata::CityLandmark> landmarks = {});
 
 /// Removes the trees (conifer, birch and bog, not the farmland) from the cells of the forest texture whose
 /// centre lies inside a clearing, so no tree grows through a house.
 void clear_forest(ForestTexture& texture, std::span<const SettlementClearing> clearings);
+
+/// One affected row of the vegetation atlas, applied in order and undone in reverse when time rewinds.
+struct DatedForestRow {
+    std::size_t end = 0;  ///< Visible site count that enables this clearing.
+    std::uint32_t x = 0, y = 0;
+    std::vector<std::uint32_t> before, after;
+};
+
+/// Builds only the rows touched by dated settlements. The supplied atlas retains its initial state.
+[[nodiscard]] std::vector<DatedForestRow>
+dated_forest_rows(ForestTexture& texture, std::span<const SettlementLayout::DatedRange> ranges);
 
 // Look on screen [предл.]: sizes for the screen like the trees, not for life (a texel is about a kilometre).
 inline constexpr float kOutskirtsLookHeight = 6.0f;

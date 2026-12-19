@@ -14,6 +14,7 @@
 #include "succession_cards.hpp"
 
 #include "pat/content/capture_content.hpp"
+#include "pat/content/city_landmark_content.hpp"
 #include "pat/content/credits_content.hpp"
 #include "pat/content/history_map.hpp"
 #include "pat/content/dynasty_scenario.hpp"
@@ -1094,6 +1095,24 @@ int main(int argc, char** argv) {
     using namespace pat::engine;
     namespace mapdata = pat::mapdata;
 
+#ifdef PATRIARCH_PORTABLE
+    // Resolve every bundled resource from the executable, including launches from a shortcut.
+    const char* base = SDL_GetBasePath();
+    if (base == nullptr) {
+        std::fprintf(stderr, "cannot locate the application directory\n");
+        return 1;
+    }
+    std::error_code path_error;
+    std::filesystem::current_path(std::filesystem::u8path(base), path_error);
+    if (path_error) {
+        std::fprintf(stderr, "cannot open the application directory: %s\n", path_error.message().c_str());
+        return 1;
+    }
+    constexpr const char* kProfile = "PatriarchAlpha";
+#else
+    constexpr const char* kProfile = "Patriarch";
+#endif
+
     Options opt;
     if (!parse_options(argc, argv, opt)) {
         return 2;
@@ -1137,7 +1156,7 @@ int main(int argc, char** argv) {
     std::filesystem::path settings_path;
     pat::ui::SettingsFile settings_file;
     if (opt.user_dir.empty() && !opt.hidden) {
-        if (char* pref = SDL_GetPrefPath("Patriarch", "Patriarch")) {
+        if (char* pref = SDL_GetPrefPath("Patriarch", kProfile)) {
             opt.user_dir = std::filesystem::u8path(pref);
             SDL_free(pref);
         }
@@ -1405,6 +1424,7 @@ int main(int argc, char** argv) {
     // Settlements (E5-A11): the seats of 1703 projected onto a georeferenced map, a settlement per province
     // on a generated one.
     std::vector<mapdata::SettlementSite> settlements;
+    std::vector<mapdata::CityLandmark> landmarks;
     {
         const auto t_towns = std::chrono::steady_clock::now();
         const auto& keys = map_keys;
@@ -1434,6 +1454,16 @@ int main(int argc, char** argv) {
                          : keys.empty()        ? std::string_view("p0001")
                                                : std::string_view("ru-moskva");
         settlements = pat::content::build_settlement_sites(map, inputs);
+        if (!seats.empty()) {
+            const pat::data::DirectorySource source(opt.data_root);
+            if (auto loaded = pat::content::load_city_landmarks(source)) {
+                landmarks =
+                    pat::content::bind_city_landmarks(std::move(loaded).value(), map, inputs, settlements);
+            } else {
+                PAT_LOG_WARN(
+                    "spike", "city landmarks disabled: {}", pat::content::format_errors(loaded.error()));
+            }
+        }
         PAT_LOG_INFO("spike",
                      "settlements: {} ({} seats{}) in {:.0f} ms",
                      settlements.size(),
@@ -1509,6 +1539,7 @@ int main(int argc, char** argv) {
     view_desc.rivers = rivers;
     view_desc.roads = roads.roads;
     view_desc.settlements = settlements;
+    view_desc.landmarks = landmarks;
     auto view_result = renderer->create_map_view(map, view_desc);
     if (!view_result) {
         PAT_LOG_ERROR("spike", "map view: {}", view_result.error().message);

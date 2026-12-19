@@ -7,6 +7,7 @@
 #include "pat/engine/forest.hpp"
 #include "pat/engine/png_file.hpp"
 #include "pat/engine/renderer.hpp"
+#include "pat/engine/river_vessels.hpp"
 #include "pat/game/capture_path.hpp"
 #include "pat/game/season.hpp"
 #include "pat/mapdata/map_gen.hpp"
@@ -644,7 +645,7 @@ TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the f
     CHECK(total_difference(winter_plain, winter) != total_difference(plain, summer));
 }
 
-TEST_CASE("Map view: river vessels - capture moves them downstream and winter or water hides them") {
+TEST_CASE("Map view: river vessels - capture moves and wraps them, winter or water hides them") {
     MapFixture fx;
     std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
     fx.map.sea_level = 10000;
@@ -664,15 +665,20 @@ TEST_CASE("Map view: river vessels - capture moves them downstream and winter or
 
     auto frame = fx.frame();
     frame.style.rivers = 1.0f;
+    struct ChangedPixel {
+        std::size_t index;
+        std::array<std::uint8_t, 4> color;
+        bool operator==(const ChangedPixel&) const = default;
+    };
     const auto changes = [&] {
         frame.style.vessels = 0.0f;
         const auto water = fx.render(frame);
         frame.style.vessels = 1.0f;
         const auto traffic = fx.render(frame);
-        std::vector<std::size_t> changed;
+        std::vector<ChangedPixel> changed;
         for (std::size_t p = 0; p < water.size(); p += 4) {
             if (!std::equal(water.begin() + p, water.begin() + p + 4, traffic.begin() + p)) {
-                changed.push_back(p / 4);
+                changed.push_back({p / 4, {traffic[p], traffic[p + 1], traffic[p + 2], traffic[p + 3]}});
             }
         }
         return changed;
@@ -682,7 +688,7 @@ TEST_CASE("Map view: river vessels - capture moves them downstream and winter or
     frame.time_s = 5.0f;
     const auto later = changes();
     CHECK(later.size() > 5);
-    CHECK(summer != later);
+    CHECK_FALSE(std::ranges::equal(summer, later, {}, &ChangedPixel::index, &ChangedPixel::index));
     frame.time_s = 0.0f;
     CHECK(summer == changes());
     frame.style.winter = 1.0f;
@@ -691,12 +697,55 @@ TEST_CASE("Map view: river vessels - capture moves them downstream and winter or
     frame.style.rivers = 0.0f;
     CHECK(changes().empty());
 
+    // Isolate one vessel on a straight reach with both ends in the same close-up.
+    const std::array wrap_rivers = {
+        River{1, 27, "volga", {{122 * 16, 64 * 16, 27}, {134 * 16, 64 * 16, 27}}}};
+    const auto layout =
+        pat::engine::layout_river_vessels(pat::engine::build_river_mesh(wrap_rivers), wrap_rivers);
+    REQUIRE(layout.sites.size() == 1);
+    const auto& site = layout.sites.front();
+    const auto& first = layout.points[site.first];
+    const auto& last = layout.points[site.last];
+    const float period = (last.along - first.along) / site.speed;
+    pat::engine::MapViewDesc wrap_desc;
+    wrap_desc.rivers = wrap_rivers;
+    auto wrap_view = fx.renderer->create_map_view(fx.map, wrap_desc);
+    REQUIRE(wrap_view.has_value());
+    fx.view = std::move(wrap_view).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    const auto coverage_frame = frame;
+    fx.camera.set_distance(10.0f);
+    frame = fx.frame();
+    frame.style.rivers = 1.0f;
+    for (const auto& end : {first, last}) {
+        const auto clip = pat::engine::transform_point(frame.view_proj, {end.x, end.y, fx.camera.focus().z});
+        REQUIRE(std::abs(clip.x) < 0.9f);
+        REQUIRE(std::abs(clip.y) < 0.9f);
+        REQUIRE(clip.z > 0.0f);
+        REQUIRE(clip.z < 1.0f);
+    }
+    const auto at_phase = [&](float phase) {
+        frame.time_s = (phase - site.phase) * period;
+        return changes();
+    };
+    const auto downstream = at_phase(0.90f);
+    CHECK(downstream.size() > 5);
+    // Sample on each side as well: clearance alone collapses the model at the exact endpoint.
+    CHECK(at_phase(0.99f).size() <= 1);
+    CHECK(at_phase(1.0f).empty());
+    CHECK(at_phase(1.01f).size() <= 1);
+    const auto upstream = at_phase(1.10f);
+    CHECK(upstream.size() > 5);
+    CHECK_FALSE(std::ranges::equal(upstream, downstream, {}, &ChangedPixel::index, &ChangedPixel::index));
+    CHECK(downstream == at_phase(0.90f));
+
     fx.map.water_body.assign(fx.map.pixel_count(), 1);
     fx.map.water_surfaces = {{true, 20000}};
     auto submerged = fx.renderer->create_map_view(fx.map, desc);
     REQUIRE(submerged.has_value());
     fx.view = std::move(submerged).value();
     fx.view->set_mode(pat::engine::MapMode::Terrain);
+    frame = coverage_frame;
     frame.style.rivers = 1.0f;
     CHECK(changes().empty());
 }
@@ -895,13 +944,17 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     CHECK(pat::engine::winter_style_1703().forest > 0.0f);  // the reference look has it
     CHECK(pat::engine::MapStyle{}.forest == 0.0f);
 
-    const auto render = [&fx](
-                            pat::engine::IMapView& view, float winter, float strength, float canopy = 0.0f) {
+    const auto render = [&fx](pat::engine::IMapView& view,
+                              float winter,
+                              float strength,
+                              float canopy = 0.0f,
+                              float range = 1.0f) {
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(winter, 0.0f);
         f.style.farmland = 0.0f;  // the fields take the farmland density of the layer: not part of this test
         f.style.forest = strength;
         f.style.far_forest = canopy;
+        f.style.forest_range = range;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(f);
         auto px = fx.renderer->capture();
@@ -923,6 +976,12 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     }
     CHECK(forest->last_tree_count() > 100);
     CHECK(forest->last_tree_count() <= forest->last_forest_tile_count() * pat::engine::kMaxTreesPerTile);
+
+    // Range changes placement even with an unchanged camera and the same map.
+    const auto reduced = render(*forest, 0.0f, 1.0f, 0.0f, 0.35f);
+    CHECK(forest->last_forest_tile_count() > 0);
+    CHECK(differing_pixels(summer, reduced) > 1000);
+    CHECK(differing_pixels(reduced, render(*forest, 0.0f, 1.0f, 0.0f, 0.35f)) == 0);
 
     // Winter: snow on the conifers, bare birches, snow between the trees.
     const auto winter = render(*forest, 1.0f, 1.0f);
@@ -1232,6 +1291,68 @@ TEST_CASE(
             variants.push_back(std::move(pixels));
         }
     }
+}
+
+TEST_CASE("Map view: a dated city landmark appears without recreating the view") {
+    MapFixture fx;
+    // Confine the test grove to the future clearing so the whole frame can be compared
+    // against bare ground without unrelated crowns and overlapping contact shadows.
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    std::fill(fx.map.materials.begin(),
+              fx.map.materials.end(),
+              static_cast<std::uint8_t>(pat::mapdata::Material::Plains));
+    fx.map.vegetation.shift = 0;
+    for (auto& plane : fx.map.vegetation.density) {
+        plane.assign(fx.map.pixel_count(), 0);
+    }
+    const auto x = fx.map.width / 2U;
+    const auto y = fx.map.height / 2U;
+    auto& trees = fx.map.vegetation.density[static_cast<std::size_t>(pat::mapdata::Vegetation::Conifer)];
+    for (auto py = y - 1; py <= y + 1; ++py) {
+        for (auto px = x - 1; px <= x + 1; ++px) {
+            trees[fx.map.index(px, py)] = 255;
+        }
+    }
+    pat::mapdata::CityLandmark landmark;
+    landmark.site.x = static_cast<float>(x) + 0.5f;
+    landmark.site.y = static_cast<float>(y) + 0.5f;
+    landmark.site.rank = pat::mapdata::SettlementRank::Ostrog;
+    landmark.standalone = true;
+    landmark.visible_from = pat::sim::Date::from_ymd(1703, 5, 16).days();
+    landmark.plan.limewashed = true;
+    landmark.plan.parts.push_back({pat::mapdata::LandmarkKind::StoneTower, {}, 0.0f, 1.0f, 1.0f});
+    pat::engine::MapViewDesc desc;
+    desc.landmarks = std::span(&landmark, 1);
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_focus(landmark.site.x, landmark.site.y);
+    fx.camera.set_distance(20.0f);
+
+    auto frame = fx.frame();
+    frame.light.shadow_steps = 0;
+    frame.style.settlements = 1.0f;
+    frame.weather_day = landmark.visible_from - 1;
+    const auto before = fx.render(frame);
+    ++frame.weather_day;
+    const auto after = fx.render(frame);
+    CHECK(differing_pixels(before, after) > 10);
+    --frame.weather_day;
+    CHECK(differing_pixels(before, fx.render(frame)) == 0);
+
+    // Check the vegetation separately: no early clearing, no trees inside the fort,
+    // and no permanent scar after rewinding a capture across the founding date.
+    frame.style.settlements = 0.0f;
+    frame.style.forest = 1.0f;
+    const auto wooded = fx.render(frame);
+    ++frame.weather_day;
+    const auto cleared = fx.render(frame);
+    CHECK(differing_pixels(wooded, cleared) > 10);
+    CHECK(cleared == before);
+    --frame.weather_day;
+    CHECK(differing_pixels(wooded, fx.render(frame)) == 0);
 }
 
 TEST_CASE("Map view: painted borders - thin ink lines, soft gold contour and fill of the selected province") {

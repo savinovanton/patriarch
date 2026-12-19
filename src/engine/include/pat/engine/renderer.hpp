@@ -78,8 +78,9 @@ struct MapViewDesc {
     /// Settlements of the provinces (E5-A11): laid out into buildings while the view is created, not kept.
     std::span<const mapdata::SettlementSite> settlements;
     /// Optional shared procedural architecture (E36-T11). Empty preserves the original A11 atlas.
-    /// Named, per-city landmark selection is added by E36-T12, outside the map/sim file formats.
     std::optional<CitySilhouetteDesc> city_silhouette;
+    /// Named procedural building plans, consumed when the view is created (E36-T12).
+    std::span<const mapdata::CityLandmark> landmarks;
     /// Reserve worst-case visible tree capacity only for close, locked capture shots.
     bool lock_scenery = false;
 };
@@ -239,7 +240,7 @@ struct MapFrame {
     MapLighting light;
     MapStyle style;
     PrecipitationKind precipitation_kind = PrecipitationKind::Snow;
-    std::int32_t weather_day = 0;  ///< Calendar day used to seed precipitation.
+    std::int32_t weather_day = 0;  ///< Julian calendar day since 1700-01-01, for weather and landmarks.
     bool capture_mode = false;     ///< Use stable placement order for translucent smoke and mist.
     /// Fixed reference for model detail and visibility during one short moving shot.
     std::optional<Vec3> scenery_eye;
