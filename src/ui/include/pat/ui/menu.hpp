@@ -146,6 +146,7 @@ struct MenuNewGame {
     std::string custom_treasury;      ///< treasury of a new house ("420 ₽")
     std::string custom_portrait;      ///< file name in the art directory
     bool placeholder = false;
+    bool scenario_only = false;  ///< start the chosen house in the available scenario from board 03
 };
 
 /// The choice that starts a game ("Начать историю").
@@ -232,8 +233,8 @@ struct MenuActions {
     std::function<void()> enter_game;                   ///< "Вступить в игру" / "Продолжить игру"
     /// "Применить" of the settings: the values to apply (a real host also writes them to its options file).
     std::function<void(const SettingsModel&)> apply_settings;
-    std::function<void()> quit;            ///< "Выйти из игры" confirmed
-    std::function<void()> start_scenario;  ///< "Новая игра" starts a fixed scenario directly
+    std::function<void()> quit;                            ///< "Выйти из игры" confirmed
+    std::function<void(const MenuStart&)> start_scenario;  ///< starts the chosen house directly
 };
 
 /// The start menu on RmlUi: one full-screen document (apps/spike/ui/menu.rml) that shows the current screen

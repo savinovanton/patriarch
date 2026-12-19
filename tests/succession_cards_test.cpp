@@ -1,5 +1,8 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/session_assembly.hpp"
+#include "pat/game/family_tree.hpp"
+#include "pat/game/hud_view.hpp"
+#include "pat/game/succession_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/command.hpp"
 
@@ -90,12 +93,26 @@ TEST_CASE("succession cards: council offers the minor son, adult brother and ins
     CHECK_FALSE(spike::appointment(world, sim::CharacterId{}).has_value());
 }
 
-TEST_CASE("succession cards: a trained minor remains the heir and accedes under regency") {
+TEST_CASE("succession cards: an alternate house trains its heir and enters regency") {
+    const auto* selected = content::succession_house("apraksin");
+    REQUIRE(selected != nullptr);
     auto session = content::assemble_session(content::SessionContent::succession_v1(),
-                                             content::make_succession_scenario(1));
+                                             content::make_succession_scenario(1, selected->dynasty));
+    const auto& loc = pat::test::ui_localizer();
     const auto house = session.world().game().setup.player;
+    REQUIRE(house == selected->dynasty);
     const auto start = session.world().today();
+    const auto head = session.world().dynasties().head[house.index()];
+    CHECK(session.world().dynasties().succession_law[house.index()] == sim::SuccessionLaw::Appointment);
+    CHECK(session.world().characters().planned_death[head.index()] == start + content::kSuccessionDays);
+    const auto other_head = session.world().dynasties().head[0];
+    CHECK(session.world().characters().planned_death[other_head.index()] == sim::kNoDate);
+    const auto house_name = pat::game::succession_house_name(loc, house);
+    const auto house_gen = pat::game::clan_genitive(house_name);
+    CHECK(pat::game::family_tree_snapshot(loc, session.world()).head.value() == head.value());
     const auto council = card(session.world(), spike::SuccessionBeat::Council, "alpha.council");
+    CHECK(council.snapshot.event.text.find(house_name) != std::string::npos);
+    CHECK(council.snapshot.event.speaker_role.find(house_gen) != std::string::npos);
     const auto son = choice<sim::cmd::SetHeir>(council, 0).heir;
     const auto brother = choice<sim::cmd::SetHeir>(council, 1).heir;
     REQUIRE(session.submit(*council.commands[0]));
@@ -132,6 +149,8 @@ TEST_CASE("succession cards: a trained minor remains the heir and accedes under 
     REQUIRE(outcome.commands.size() == 1);
     CHECK_FALSE(outcome.commands.front().has_value());
     CHECK(outcome.snapshot.event.title == pat::test::ui_localizer().format("ui.alpha.outcome.regency.title"));
+    CHECK_FALSE(session.world().is_alive(head));
+    CHECK(outcome.snapshot.event.text.find(house_gen) != std::string::npos);
     const auto heir_name = pat::game::character_display_name(session.world(), son);
     REQUIRE_FALSE(heir_name.empty());
     CHECK(outcome.snapshot.event.text.find(heir_name) != std::string::npos);

@@ -164,11 +164,12 @@
                     data-event-click="house(h.index)" data-event-focus="house_focus(h.index)">
                 <div class="house-frame"></div>
                 <svg class="house-icon" data-attr-src="h.icon"/>
-                <div class="house-badge">{{ sel_house == h.index ? chosen : h.badge }}</div>
+                <div class="house-badge" data-if="sel_house == h.index || h.badge != ''">{{ sel_house == h.index ? chosen : h.badge }}</div>
                 <div class="house-name">{{ h.name }}</div>
                 <div class="house-line">{{ h.line }}</div>
                 <div class="house-note" data-class-custom="h.custom">{{ h.note }}</div>
             </button>
+            <div id="scenario-availability" data-if="scenario_only">{{ rev | tr('ui.alpha.menu.in_development') }}</div>
             <div id="house-summary" data-if="has_house">
                 <div id="hsum-portrait" data-style-decorator="hs.portrait"></div>
                 <div id="hsum-name">{{ hs.name }}</div>
@@ -178,11 +179,11 @@
                 <div class="page-divider" id="hsum-divider"></div>
                 <div class="hsum-key" id="hsum-key-0">{{ rev | tr('ui.menu.newgame.sum.treasury') }}</div>
                 <div class="hsum-value" id="hsum-value-0">{{ hs.treasury }}</div>
-                <div class="hsum-key" id="hsum-key-1">{{ rev | tr('ui.menu.newgame.sum.prestige') }}</div>
+                <div class="hsum-key" id="hsum-key-1">{{ hs.prestige_label }}</div>
                 <div class="hsum-value" id="hsum-value-1">{{ hs.prestige }}</div>
                 <div class="hsum-key" id="hsum-key-2">{{ rev | tr('ui.menu.newgame.sum.heir') }}</div>
                 <div class="hsum-value" id="hsum-value-2">{{ hs.heir }}</div>
-                <div id="hsum-blurb">{{ rev | tr('ui.menu.newgame.blurb.line1') }}<br/>{{ rev | tr('ui.menu.newgame.blurb.line2') }}</div>
+                <div id="hsum-blurb" data-if="!scenario_only">{{ rev | tr('ui.menu.newgame.blurb.line1') }}<br/>{{ rev | tr('ui.menu.newgame.blurb.line2') }}</div>
             </div>
         </div>
 

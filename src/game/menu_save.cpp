@@ -32,7 +32,9 @@ sim::SaveSummary menu_summary(const sim::World& world, const data::ContentRegist
     }
     const auto& houses = world.dynasties();
     if (summary.scenario == content::kSuccessionScenarioKey) {
-        summary.dynasty_key = "sheremetev";
+        if (const auto* house = content::succession_house(dynasty)) {
+            summary.dynasty_key = house->key;
+        }
     } else if (const auto* table = registry ? registry->table("dynasty") : nullptr) {
         if (const auto* house = table->find(houses.name[dynasty.index()], registry->ids())) {
             summary.dynasty_key = house->object.id;

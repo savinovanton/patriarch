@@ -1203,6 +1203,15 @@ scrollbarvertical sliderarrowinc {
     color: $green;
 }
 
+#scenario-availability {
+    position: absolute;
+    left: 124dp;
+    top: 858dp;
+    width: 1048dp;
+    font-size: $type_17;
+    color: $muted;
+}
+
 #house-summary,
 #custom-summary,
 #goal-summary {

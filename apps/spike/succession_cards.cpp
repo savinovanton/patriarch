@@ -1,6 +1,8 @@
 #include "succession_cards.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/hud_view.hpp"
+#include "pat/game/succession_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/kinship.hpp"
 
@@ -99,7 +101,8 @@ void fill_outcome(SuccessionCard& card,
                   const loc::Localizer& loc,
                   const sim::World& world,
                   sim::DynastyId house,
-                  sim::CharacterId head) {
+                  sim::CharacterId head,
+                  std::string_view house_gen) {
     auto& event = card.snapshot.event;
     if (world.is_alive(head)) {
         const auto heir = game::character_display_name(world, head);
@@ -107,21 +110,24 @@ void fill_outcome(SuccessionCard& card,
             event.title = loc.format("ui.alpha.outcome.regency.title");
             if (world.is_alive(regency->regent)) {
                 const auto regent = game::character_display_name(world, regency->regent);
-                event.text = loc.format("ui.alpha.outcome.regency.named",
-                                        {loc::Arg("heir", heir), loc::Arg("regent", regent)});
+                event.text = loc.format(
+                    "ui.alpha.outcome.regency.named",
+                    {loc::Arg("heir", heir), loc::Arg("regent", regent), loc::Arg("house", house_gen)});
             } else {
-                event.text = loc.format("ui.alpha.outcome.regency.imperial", {loc::Arg("heir", heir)});
+                event.text = loc.format("ui.alpha.outcome.regency.imperial",
+                                        {loc::Arg("heir", heir), loc::Arg("house", house_gen)});
             }
         } else {
             event.title = loc.format("ui.alpha.outcome.title");
-            event.text = loc.format("ui.alpha.outcome.direct", {loc::Arg("heir", heir)});
+            event.text =
+                loc.format("ui.alpha.outcome.direct", {loc::Arg("heir", heir), loc::Arg("house", house_gen)});
         }
     } else if (world.family_dispute(house)) {
         event.title = loc.format("ui.alpha.outcome.dispute.title");
         event.text = loc.format("ui.alpha.outcome.dispute.text");
     } else {
         event.title = loc.format("ui.alpha.outcome.vacant.title");
-        event.text = loc.format("ui.alpha.outcome.vacant.text");
+        event.text = loc.format("ui.alpha.outcome.vacant.text", {loc::Arg("house", house_gen)});
     }
     add_option(card, loc.format("ui.alpha.outcome.continue"), loc.format("ui.alpha.outcome.continue.detail"));
 }
@@ -159,14 +165,15 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
     event.category = "house";
     event.date = game::format_date(loc, world.today());
     event.portrait = "chapter_archive.jpg";
-    event.speaker = loc.format("ui.alpha.house");
-
     const auto house = world.game().setup.player;
+    const auto house_name = game::succession_house_name(loc, house);
+    const auto house_gen = game::clan_genitive(house_name);
+    event.speaker = loc.format("ui.alpha.house", {loc::Arg("house", house_gen)});
     const auto head = world.exists(house) ? world.dynasties().head[house.index()] : sim::CharacterId{};
     if (beat == SuccessionBeat::Outcome) {
         event.id = "alpha.outcome";
-        event.subtitle = loc.format("ui.alpha.outcome.subtitle");
-        fill_outcome(card, loc, world, house, head);
+        event.subtitle = loc.format("ui.alpha.outcome.subtitle", {loc::Arg("house", house_gen)});
+        fill_outcome(card, loc, world, house, head, house_gen);
         return card;
     }
 
@@ -179,12 +186,12 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
         case SuccessionBeat::Council: {
             event.id = "alpha.council";
             event.title = loc.format("ui.alpha.council.title");
-            event.subtitle = loc.format("ui.alpha.council.subtitle");
-            event.text = loc.format("ui.alpha.council.text");
+            event.subtitle = loc.format("ui.alpha.council.subtitle", {loc::Arg("house", house_gen)});
+            event.text = loc.format("ui.alpha.council.text", {loc::Arg("house", house_name)});
             if (const auto name = game::character_display_name(world, head); !name.empty()) {
                 event.portrait = "portrait_head_of_dynasty.jpg";
                 event.speaker = name.substr(0, name.find(' '));
-                event.speaker_role = loc.format("ui.alpha.council.speaker");
+                event.speaker_role = loc.format("ui.alpha.council.speaker", {loc::Arg("house", house_gen)});
                 event.quote = loc.format("ui.alpha.council.quote");
             }
             add_appointment(card, loc, world, son, "ui.alpha.heir.son");
@@ -197,7 +204,7 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
         }
         case SuccessionBeat::Education: {
             event.id = "alpha.education";
-            event.title = loc.format("ui.alpha.education.title");
+            event.title = loc.format("ui.alpha.education.title", {loc::Arg("house", house_gen)});
             event.subtitle = loc.format("ui.alpha.education.subtitle");
             const auto pupil = world.is_alive(appointed) && is_minor(world, appointed) ? appointed : son;
             if (!add_education_options(card, loc, world, pupil)) {
