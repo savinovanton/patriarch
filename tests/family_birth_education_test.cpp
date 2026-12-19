@@ -11,8 +11,10 @@
 #include <array>
 #include <filesystem>
 #include <memory>
+#include <string_view>
 #include <utility>
 
+#include "family_event_checks.hpp"
 #include "world_fixture.hpp"
 
 namespace {
@@ -87,14 +89,21 @@ Simulation make_sim(World world,
     return sim;
 }
 
-void answer(Simulation& sim, const char* event, CharacterId person, std::uint8_t option) {
+void answer(Simulation& sim,
+            const char* event,
+            CharacterId person,
+            std::uint8_t option,
+            std::string_view chronicle_key) {
     const auto& queue = sim.world().event_state().queue;
     REQUIRE(queue.size() == 1);
     CHECK(queue.front().scope == ev::Scope::make(ev::ScopeKind::Character, person.value()));
     CHECK(queue.front().event_key == ev::event_key(event));
+    const auto from = sim.world().today() + 1;
     REQUIRE(sim.submit(Command{kPlayer, cmd::ChooseEventOption{queue.front().instance, option}}));
     sim.run_days(2);
     CHECK(sim.world().event_state().queue.empty());
+
+    pat::test::require_decision_note(sim.world(), kPlayer, from, chronicle_key, person);
 }
 
 }  // namespace
@@ -115,7 +124,9 @@ TEST_CASE("Family pregnancy loss offers care for the mother after an applied Bir
         (void)sim.tick();
         CHECK_FALSE(sim.world().is_pregnant(s.mother));
         const auto unity = sim.world().dynasties().unity[kPlayer.index()];
-        answer(sim, "life.pregnancy_loss", s.mother, option);
+        const auto key = option == 0 ? "chronicle.life_pregnancy_loss_support"
+                                     : "chronicle.life_pregnancy_loss_family_ceremony";
+        answer(sim, "life.pregnancy_loss", s.mother, option, key);
         CHECK(sim.world().treasury(kPurse) == (option == 0 ? 200 : 500));
         CHECK(sim.world().characters().health[s.mother.index()] == Fixed32::from_int(option == 0 ? 64 : 60));
         CHECK(sim.world().characters().stress[s.mother.index()] == Fixed32::from_int(option == 0 ? 14 : 18));
@@ -136,7 +147,9 @@ TEST_CASE("Family heir education uses normal pulse and records the chosen focus"
         for (int day = 0; day < 40 && sim.world().event_state().queue.empty(); ++day) {
             (void)sim.tick();
         }
-        answer(sim, "life.heir_education", heir, option);
+        const auto key =
+            option == 0 ? "chronicle.life_heir_education_court" : "chronicle.life_heir_education_estate";
+        answer(sim, "life.heir_education", heir, option, key);
         const auto skill = option == 0 ? Skill::Diplomacy : Skill::Stewardship;
         CHECK(sim.world().characters().education_focus[heir.index()] == static_cast<int>(skill) + 1);
         sim.run_days(60);
@@ -210,12 +223,12 @@ TEST_CASE("Family birth admits an eligible newborn without appointing an heir") 
         }
         if (test.legitimacy == Legitimacy::Illegitimate) {
             const auto prestige = sim.world().dynasties().prestige[kPlayer.index()];
-            answer(sim, "life.heir_birth", newborn, 0);
+            answer(sim, "life.heir_birth", newborn, 0, "chronicle.life_heir_birth_court");
             CHECK(sim.world().treasury(kPurse) == 200);
             CHECK(sim.world().dynasties().prestige[kPlayer.index()] == prestige + Fixed32::from_int(2));
         } else {
             const auto unity = sim.world().dynasties().unity[kPlayer.index()];
-            answer(sim, "life.heir_birth", newborn, 1);
+            answer(sim, "life.heir_birth", newborn, 1, "chronicle.life_heir_birth_family");
             CHECK(sim.world().dynasties().unity[kPlayer.index()] == unity + Fixed32::from_int(1));
         }
         CHECK(sim.world().family_succession(kPlayer)->designated_heir == adult_son);
