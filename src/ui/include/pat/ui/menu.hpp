@@ -20,11 +20,9 @@ class ElementDocument;
 
 namespace pat::ui {
 
-/// The screens of the start menu (UI-D12, #284; boards "МЕНЮ / …"). Part 1: the main menu, "Загрузка", "Об
-/// игре" and the overview page of the mockup. Part 2: "Новая игра" (choice of the house), "Свой род", "Цель
-/// партии" and the world screen ("Подготовка мира" / "Мир готов", also for the restore of a save).
-/// Part 3: "Настройки" (four tabs) joins the same stack.
-enum class MenuScreen { Main, Load, About, Overview, NewGame, Custom, Goal, World, Settings };
+/// The start menu stack (UI-D12, #284) holds the main menu, the save list, the overview, new-game screens,
+/// world preparation for new and restored games, and settings.
+enum class MenuScreen { Main, Load, Overview, NewGame, Custom, Goal, World, Settings };
 
 /// A dialog over the current screen; the screen below stays but takes neither mouse nor Tab. `SaveChanges`,
 /// `ResetDefaults` and `Rebind` belong to the settings.
@@ -232,7 +230,8 @@ struct MenuActions {
     std::function<void()> enter_game;                   ///< "Вступить в игру" / "Продолжить игру"
     /// "Применить" of the settings: the values to apply (a real host also writes them to its options file).
     std::function<void(const SettingsModel&)> apply_settings;
-    std::function<void()> quit;  ///< "Выйти из игры" confirmed
+    std::function<void()> quit;                        ///< "Выйти из игры" confirmed
+    std::function<void(const std::string&)> open_url;  ///< Opens a fixed link on the main menu.
 };
 
 /// The start menu on RmlUi: one full-screen document (apps/spike/ui/menu.rml) that shows the current screen
@@ -294,7 +293,7 @@ public:
     MenuBack press_back();
     /// Moves the highlight of the main menu or the list of saves by `delta` (wraps around).
     void press_move(int delta);
-    /// A main-menu entry: "continue", "new", "load", "settings", "about", "exit"; disabled ones are ignored.
+    /// A main-menu entry: "continue", "new", "load", "settings", "exit"; disabled ones are ignored.
     void press_item(const std::string& id);
     void press_save(std::size_t index);        ///< selects a row of the list of saves
     void press_load();                         ///< "Загрузить историю"

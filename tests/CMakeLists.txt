@@ -278,7 +278,9 @@ if(PATRIARCH_BUILD_ENGINE)
         tooltip_view_test.cpp
         ui_test.cpp
         window_test.cpp)
-    target_link_libraries(patriarch_tests PRIVATE patriarch::engine patriarch::ui patriarch::game)
+    find_package(lunasvg CONFIG REQUIRED)
+    target_include_directories(patriarch_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/engine)
+    target_link_libraries(patriarch_tests PRIVATE patriarch::engine patriarch::ui patriarch::game lunasvg::lunasvg)
     target_compile_definitions(patriarch_tests PRIVATE
         PATRIARCH_ENGINE_SHADER_DIR="${PATRIARCH_ENGINE_SHADER_DIR}"
         PATRIARCH_SPIKE_UI_DIR="${CMAKE_SOURCE_DIR}/apps/spike/ui"

@@ -1,5 +1,5 @@
 // The start menu (UI-D12, #284; boards "МЕНЮ / ..." of the mockup), parts 1 to 3: the screen stack, the main
-// menu, "Об игре", "Загрузка", the dialogs, the overview page, "Новая игра", "Свой род", "Цель партии", the
+// menu, "Загрузка", the dialogs, the overview page, "Новая игра", "Свой род", "Цель партии", the
 // world screen and "Настройки" (four tabs and their dialogs), on an offscreen WARP target. Rectangles are
 // compared with data/ui/layout/menu_boards.pd (1 px at 1920x1080), texts come from the string table, and the
 // actions that need a world only reach the callbacks.
@@ -138,7 +138,6 @@ constexpr const char* kLoadManual = "МЕНЮ / Загрузка / выбран�
 constexpr const char* kLoadEmpty = "МЕНЮ / 08 Загрузка / нет сохранений";
 constexpr const char* kUnavailable = "МЕНЮ / Диалог / Сохранение недоступно";
 constexpr const char* kExit = "МЕНЮ / Диалог / Выйти из Patriarch?";
-constexpr const char* kAbout = "МЕНЮ / Об игре";
 constexpr const char* kOverview = "МЕНЮ / Обзор стартовых экранов";
 
 Layer layer(const char* board, const std::string& name, int occurrence = 0) {
@@ -164,7 +163,9 @@ struct Fixture {
     std::vector<pat::ui::MenuStart> starts;
     std::vector<pat::ui::SettingsModel> applied;  // what "Применить" handed over
 
-    explicit Fixture(PixelSize size = {1920, 1080}, bool with_saves = true) {
+    explicit Fixture(PixelSize size = {1920, 1080},
+                     bool with_saves = true,
+                     const pat::loc::Localizer& strings = pat::test::ui_localizer()) {
         RendererDesc rd;
         rd.size = size;
         rd.software = true;
@@ -183,7 +184,7 @@ struct Fixture {
             MenuWindow::create(*ui,
                                std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "menu.rml",
                                std::filesystem::path(PATRIARCH_ASSETS_DIR) / "ui" / "patriarch" / "icons",
-                               pat::test::ui_localizer());
+                               strings);
         REQUIRE(m.has_value());
         menu = std::move(m).value();
         pat::ui::MenuSnapshot snapshot;
@@ -203,6 +204,7 @@ struct Fixture {
             applied.push_back(settings);
         };
         actions.quit = [this] { log.push_back("quit"); };
+        actions.open_url = [this](const std::string& url) { log.push_back(url); };
         menu->set_actions(actions);
     }
     ~Fixture() {
@@ -347,10 +349,10 @@ TEST_CASE("menu: the main menu of the first run sits where board 01 puts it") {
     CHECK(visible_count(f.menu->document(), "art-grain") == 1);
     check_rect(f.el("mi-load"), layer(kFirst, "Menu item / Загрузить игру"));
     check_rect(f.el("mi-settings"), layer(kFirst, "Menu item / Настройки"));
-    check_rect(f.el("mi-about"), layer(kFirst, "Menu item / Об игре"));
     check_rect(f.el("mi-exit"), layer(kFirst, "Menu item / Выйти из игры"));
     check_text(f.el("menu-title"), text_layer(kFirst, "PATRIARCH"));
-    check_text(f.el("menu-tagline"), text_layer(kFirst, "РОД · ВЛАСТЬ · НАСЛЕДИЕ"));
+    check_text(f.el("menu-tagline"), text_layer(kFirst, "Династический кризис в России"));
+    CHECK(text_of(f.el("menu-tagline")) == "Династический кризис в России");
     check_rect(f.el("menu-title-rule"), layer(kFirst, "Engraved title rule"));
     check_text(f.el("menu-lead"), text_layer(kFirst, "Россия. Начало XVIII века."));
     check_rect(f.el("menu-brand-frame"), layer(kFirst, "Art / Shared root brand"));
@@ -358,8 +360,6 @@ TEST_CASE("menu: the main menu of the first run sits where board 01 puts it") {
     check_text(f.el("menu-monogram"), text_layer(kFirst, "П"));
     check_rect(f.el("menu-contrast"), layer(kFirst, "Left navigation contrast"));
     check_rect(f.el("menu-lang"), layer(kFirst, "Language selector / RU"));
-    check_text(f.el("menu-copyright"), text_layer(kFirst, "© 2026 savinovanton · Все права защищены"));
-    check_text(f.el("menu-region"), text_layer(kFirst, "Россия · 1703"));
     check_text(child_of_class(f.el("mi-load"), "mi-note"), text_layer(kFirst, "Пока нет сохранений"));
     CHECK(text_of(f.el("menu-lead")) == "Россия. Начало XVIII века.");
     // The primary entry is highlighted and holds the focus; the disabled one is dimmed and not a tab stop.
@@ -381,7 +381,6 @@ TEST_CASE("menu: the main menu with a save sits where board 02 puts it") {
     check_rect(f.el("mi-new"), layer(kSaved, "Menu item / Новая игра"));
     check_rect(f.el("mi-load"), layer(kSaved, "Menu item / Загрузить игру"));
     check_rect(f.el("mi-settings"), layer(kSaved, "Menu item / Настройки"));
-    check_rect(f.el("mi-about"), layer(kSaved, "Menu item / Об игре"));
     check_rect(f.el("mi-exit"), layer(kSaved, "Menu item / Выйти из игры"));
     check_text(f.el("menu-lead"), text_layer(kSaved, "Ваша история продолжается."));
     check_text(child_of_class(f.el("mi-continue"), "mi-note"),
@@ -390,6 +389,138 @@ TEST_CASE("menu: the main menu with a save sits where board 02 puts it") {
           "Голицыны · 1 января 1703 · Автосохранение");
     CHECK_FALSE(f.has("menu-hint"));  // the greeting of the first run is not shown
     CHECK_FALSE(f.el("mi-load")->IsClassSet("is-disabled"));
+}
+
+TEST_CASE("menu: the studio and engine marks use the approved main menu layout") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f;
+    f.open();
+    Rml::Element* strip = f.el("menu-studios");
+    CHECK(std::abs(strip->GetAbsoluteLeft() - 54) <= 1);
+    CHECK(std::abs(strip->GetAbsoluteTop() - 1012) <= 1);
+
+    Rml::Element* studio = f.el("savinov-games-mark");
+    Rml::Element* engine = f.el("imperium-engine-mark");
+    check_rect(studio, layer(kSaved, "SAVINOV GAMES / Знак с сайта"));
+    check_rect(engine, layer(kSaved, "IMPERIUM ENGINE / Знак"));
+    CHECK(strip->GetElementById("menu-studios-divider") == nullptr);
+    const auto logo_path = [](Rml::Element* mark) {
+        return std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / mark->GetAttribute<Rml::String>("src", "");
+    };
+    const auto studio_logo = logo_path(studio);
+    const auto engine_logo = logo_path(engine);
+    CHECK(studio_logo.filename() == "savinov_games.svg");
+    CHECK(engine_logo.filename() == "imperium_engine.svg");
+    CHECK(std::filesystem::is_regular_file(studio_logo));
+    CHECK(std::filesystem::is_regular_file(engine_logo));
+
+    const auto check_label = [&](const char* id, const char* text, double x, double y) {
+        Rml::Element* label = f.el(id);
+        CHECK(text_of(label) == text);
+        CHECK(std::abs(label->GetAbsoluteLeft() - strip->GetAbsoluteLeft() - x) <= 1);
+        CHECK(std::abs(label->GetAbsoluteTop() - strip->GetAbsoluteTop() - y) <= 1);
+    };
+    check_label("savinov-games-name", "SAVINOV GAMES", 42, 10);
+    check_label("imperium-name", "IMPERIUM", 284, 0);
+    check_label("engine-name", "ENGINE", 285, 25);
+
+    f.open(MenuScreen::Load);
+    CHECK_FALSE(strip->IsVisible(true));
+}
+
+TEST_CASE("menu: social buttons fit both main menus and open only their fixed links") {
+    if (!fonts_ok()) {
+        return;
+    }
+    for (bool with_saves : {false, true}) {
+        INFO(with_saves);
+        Fixture f({1920, 1080}, with_saves);
+        f.open();
+        CHECK(f.log.empty());
+        CHECK_FALSE(f.has("menu-region"));
+        Rml::Element* links = f.el("menu-social-links");
+        check_rect(links, {true, 1544, 1010, 314, 44});
+
+        const auto check_button = [&](const char* id, const char* label, const char* image, double x) {
+            Rml::Element* button = f.el(id);
+            check_inside(button, links, {true, x, 0, 44, 44});
+            const std::string name = std::string("Соцсети / ") + label +
+                                     (std::string_view(id) == "social-discord" ? " · недоступно" : "");
+            check_rect(button, layer(with_saves ? kSaved : kFirst, name.c_str()));
+            CHECK(button->GetAttribute<Rml::String>("aria-label", "") == label);
+            CHECK(button->GetAttribute<Rml::String>("title", "") == label);
+            Rml::ElementList icons;
+            button->GetElementsByTagName(icons, "svg");
+            REQUIRE(icons.size() == 1);
+            Rml::Element* icon = icons.front();
+            check_inside(icon, button, {true, 10, 10, 24, 24});
+            const auto path =
+                std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / icon->GetAttribute<Rml::String>("src", "");
+            CHECK(path.filename() == image);
+            CHECK(std::filesystem::is_regular_file(path));
+        };
+        check_button("social-telegram", "Telegram", "social_telegram.svg", 0);
+        check_button("social-vk", "VK", "social_vk.svg", 54);
+        check_button("social-discord", "Discord", "social_discord.svg", 108);
+        check_button("social-youtube", "YouTube", "social_youtube.svg", 162);
+        check_button("social-instagram", "Instagram", "social_instagram.svg", 216);
+        check_button("social-site", "savinov.games", "social_site.svg", 270);
+        CHECK(f.el("social-discord")->HasAttribute("disabled"));
+
+        f.click("social-telegram");
+        f.click("social-vk");
+        f.click("social-discord");
+        f.click("social-youtube");
+        f.click("social-instagram");
+        f.click("social-site");
+        const std::vector<std::string> expected = {"https://t.me/patriarch_game",
+                                                   "https://vk.com/patriarch_game",
+                                                   "https://www.youtube.com/@savinovgames",
+                                                   "https://instagram.com/savinovgames",
+                                                   "https://savinov.games/"};
+        CHECK(f.log == expected);
+
+        REQUIRE(f.el("mi-exit")->Focus());
+        f.key(Rml::Input::KI_TAB);
+        CHECK(f.focused() == "social-telegram");
+        f.key(Rml::Input::KI_TAB);
+        CHECK(f.focused() == "social-vk");
+        f.key(Rml::Input::KI_TAB);
+        CHECK(f.focused() == "social-youtube");
+        f.key(Rml::Input::KI_TAB);
+        CHECK(f.focused() == "social-instagram");
+        f.key(Rml::Input::KI_TAB);
+        CHECK(f.focused() == "social-site");
+        f.key(Rml::Input::KI_RETURN);
+        REQUIRE(f.log.size() == expected.size() + 1);
+        CHECK(f.log.back() == "https://savinov.games/");
+
+        f.open(MenuScreen::Load);
+        CHECK_FALSE(links->IsVisible(true));
+        CHECK(f.has("menu-region"));
+    }
+}
+
+TEST_CASE("menu: the English main screen uses the game subtitle and English commands") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const pat::data::DirectorySource english(std::filesystem::path(PATRIARCH_SPIKE_UI_DIR).parent_path() /
+                                             "teaser-data");
+    const pat::data::DirectorySource primary(PATRIARCH_DATA_DIR);
+    const pat::data::ContentSource* roots[] = {&primary, &english};
+    auto loaded = pat::loc::load_localization(roots);
+    REQUIRE_MESSAGE(loaded.ok(), (loaded.errors.empty() ? "" : loaded.errors.front().format()));
+    const std::string_view chain[] = {"en"};
+    loaded.localizer.set_chain(chain);
+    Fixture f({1920, 1080}, false, loaded.localizer);
+    f.open();
+    CHECK(text_of(f.el("menu-tagline")) == "A dynastic crisis in Russia");
+    CHECK(text_of(f.el("menu-lang-text")) == "EN");
+    CHECK(text_of(child_of_class(f.el("mi-new"), "mi-text")) == "New game");
+    CHECK(text_of(child_of_class(f.el("mi-exit"), "mi-text")) == "Exit game");
 }
 
 TEST_CASE("menu: the first run shows the greeting of board 01") {
@@ -414,7 +545,7 @@ TEST_CASE("menu: Up and Down move the highlight, Enter presses, the actions only
     CHECK(f.focused() == "mi-new");
     f.key(Rml::Input::KI_UP);
     f.key(Rml::Input::KI_UP);  // wraps to the last entry
-    CHECK(f.menu->highlighted() == 5);
+    CHECK(f.menu->highlighted() == 4);
     CHECK(f.focused() == "mi-exit");
     f.key(Rml::Input::KI_DOWN);
     CHECK(f.menu->highlighted() == 0);
@@ -451,16 +582,38 @@ TEST_CASE("menu: the disabled entry is skipped and cannot be pressed") {
     CHECK(f.menu->screen() == MenuScreen::Main);
 }
 
+TEST_CASE("menu: keyboard navigation goes from Settings directly to Exit") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f({1920, 1080}, false);
+    f.open();
+    CHECK_FALSE(f.has("mi-about"));
+    f.menu->press_item("about");
+    CHECK(f.menu->screen() == MenuScreen::Main);
+    f.key(Rml::Input::KI_DOWN);
+    CHECK(f.focused() == "mi-settings");
+    f.key(Rml::Input::KI_DOWN);
+    CHECK(f.focused() == "mi-exit");
+    f.key(Rml::Input::KI_RETURN);
+    REQUIRE(f.menu->dialog() == MenuDialog::Exit);
+    CHECK(f.focused() == "dlg-stay");
+    f.key(Rml::Input::KI_ESCAPE);
+    CHECK(f.menu->dialog() == MenuDialog::None);
+    CHECK(f.focused() == "mi-exit");
+    CHECK(f.log.empty());
+}
+
 TEST_CASE("menu: hovering an entry highlights it and moves the focus") {
     if (!fonts_ok()) {
         return;
     }
     Fixture f;
     f.open();
-    f.hover("mi-about");
+    f.hover("mi-exit");
     CHECK(f.menu->highlighted() == 4);
-    CHECK(f.focused() == "mi-about");
-    CHECK(f.el("mi-about")->IsClassSet("selected"));
+    CHECK(f.focused() == "mi-exit");
+    CHECK(f.el("mi-exit")->IsClassSet("selected"));
     CHECK_FALSE(f.el("mi-continue")->IsClassSet("selected"));
 }
 
@@ -514,7 +667,7 @@ TEST_CASE("menu: a dialog traps Tab and the screen behind takes no clicks") {
         INFO("focused '" << f.focused() << "'");
         CHECK((f.focused() == "dlg-stay" || f.focused() == "dlg-exit"));
     }
-    Rml::Element* behind = f.el("mi-about");
+    Rml::Element* behind = f.el("mi-settings");
     const float x = behind->GetAbsoluteLeft() + 40;
     const float y = behind->GetAbsoluteTop() + 20;
     f.ui->handle_event(event::MouseMove{x, y, 0, 0});
@@ -523,57 +676,6 @@ TEST_CASE("menu: a dialog traps Tab and the screen behind takes no clicks") {
     f.settle();
     CHECK(f.menu->screen() == MenuScreen::Main);
     CHECK(f.menu->dialog() == MenuDialog::Exit);
-}
-
-TEST_CASE("menu: 'About' sits where its board puts it, and Esc or the button goes back") {
-    if (!fonts_ok()) {
-        return;
-    }
-    Fixture f;
-    f.open();
-    f.click("mi-about");
-    REQUIRE(f.menu->screen() == MenuScreen::About);
-    CHECK(f.menu->depth() == 2);
-    CHECK(f.focused() == "btn-main");
-    check_rect(f.el("panel"), layer(kAbout, "Front panel"));
-    check_rect(f.el("panel-rule"), layer(kAbout, "Panel gold rule"));
-    check_text(f.el("page-title"), text_layer(kAbout, "Истории создают роды"));
-    check_text(f.el("page-subtitle"),
-               text_layer(kAbout, "Patriarch · Династическая стратегия в России начала XVIII века"));
-    check_text(f.el("page-eyebrow"), text_layer(kAbout, "PATRIARCH / НАЧАЛО ИСТОРИИ"));
-    check_text(f.el("page-brand"), text_layer(kAbout, "PATRIARCH"));
-    check_text(f.el("page-caption"), text_layer(kAbout, "ИСТОРИИ СОЗДАЮТ РОДЫ"));
-    check_rect(f.el("page-brand-frame"), layer(kAbout, "Art / Shared root brand"));
-    check_rect(f.el("page-wreath"), layer(kAbout, "Art / Engraved wreath"));
-    check_rect(f.el("panel-grain"), layer(kAbout, "Art / Paper grain"));
-    check_rect(f.el("panel-corner-top"), layer(kAbout, "Art / Engraved corner"));
-    check_rect(f.el("panel-corner-bottom"), layer(kAbout, "Art / Shared corner"));
-    check_rect(f.el("page-chapter"), layer(kAbout, "Art / Chapter illustration / archive"));
-    CHECK(text_of(f.el("chapter-initial")) == "П");
-    check_rect(f.el("chapter-wreath"), layer(kAbout, "Art / Engraved wreath", 1));
-    check_text(f.el("page-monogram"), text_layer(kAbout, "П"));
-    check_rect(f.el("btn-main"), layer(kAbout, "Button / Главное меню"));
-    check_rect(f.el("about-story"), layer(kAbout, "About / story"));
-    check_rect(f.el("about-credits"), layer(kAbout, "About / credits"));
-    check_text(f.el("about-story-title"), text_layer(kAbout, "Оставьте после себя имя"));
-    check_text(f.el("about-value-era"), text_layer(kAbout, "Россия · Старт в 1703 году"));
-    check_text(f.el("about-key-people"), text_layer(kAbout, "Персонажи"));
-    check_text(f.el("credit-value-author"), text_layer(kAbout, "savinovanton"));
-    check_text(f.el("credit-value-art"), text_layer(kAbout, "Созданы с помощью ИИ"));
-    check_text(f.el("credits-link"), text_layer(kAbout, "github.com/savinovanton/patriarch"));
-    CHECK(text_of(f.el("page-title")) == "Истории создают роды");
-
-    f.key(Rml::Input::KI_ESCAPE);
-    CHECK(f.menu->screen() == MenuScreen::Main);
-    CHECK(f.menu->depth() == 1);
-    CHECK(f.focused() == "mi-about");  // the entry that led away keeps the highlight
-    f.click("mi-about");
-    f.click("btn-main");
-    {
-        Rml::Element* hover = f.ui->context()->GetHoverElement();
-        INFO("hover " << (hover ? hover->GetId() + "/" + hover->GetTagName() : std::string("none")));
-        CHECK(f.menu->screen() == MenuScreen::Main);
-    }
 }
 
 TEST_CASE("menu: 'Load Game' sits where board 07 puts it") {
