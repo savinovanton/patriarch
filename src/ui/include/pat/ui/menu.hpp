@@ -232,7 +232,8 @@ struct MenuActions {
     std::function<void()> enter_game;                   ///< "Вступить в игру" / "Продолжить игру"
     /// "Применить" of the settings: the values to apply (a real host also writes them to its options file).
     std::function<void(const SettingsModel&)> apply_settings;
-    std::function<void()> quit;  ///< "Выйти из игры" confirmed
+    std::function<void()> quit;            ///< "Выйти из игры" confirmed
+    std::function<void()> start_scenario;  ///< "Новая игра" starts a fixed scenario directly
 };
 
 /// The start menu on RmlUi: one full-screen document (apps/spike/ui/menu.rml) that shows the current screen

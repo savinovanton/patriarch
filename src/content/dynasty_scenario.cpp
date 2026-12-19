@@ -198,6 +198,21 @@ sim::World make_dynasty_scenario(std::uint64_t seed) {
     return world;
 }
 
+sim::World make_succession_scenario(std::uint64_t seed) {
+    auto world = make_dynasty_scenario(seed);
+    constexpr DynastyId kSheremetevs(0);
+    sim::game::Setup setup;
+    setup.scenario_key = kSuccessionScenarioKey;
+    setup.start_date = world.today();
+    setup.player = kSheremetevs;
+    PAT_VERIFY(world.create_game(setup, sim::game::Goal::Survive), "cannot start succession scenario");
+
+    world.set_dynasty_succession_law(kSheremetevs, sim::SuccessionLaw::Appointment);
+    const auto head = world.dynasties().head[kSheremetevs.index()];
+    issue(world, {{}, sim::cmd::PlanDeath{head, world.today() + kSuccessionDays}});
+    return world;
+}
+
 void install_dynasty_scenario_systems(sim::Simulation& simulation) {
     simulation.add_system(sim::make_health_system(sim::kDefaultDemography));
     simulation.add_system(sim::make_conception_system(birth_content()));

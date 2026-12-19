@@ -1349,6 +1349,14 @@ struct MenuWindow::Impl {
         }
     }
 
+    void do_new_game() {
+        if (!preview && actions.start_scenario && (nav.top() == MenuScreen::Main || !has_saves)) {
+            actions.start_scenario();
+        } else {
+            enter_screen(MenuScreen::NewGame);
+        }
+    }
+
     void do_item(const std::string& id) {
         if (nav.dialog() != MenuDialog::None) {
             return;
@@ -1356,37 +1364,32 @@ struct MenuWindow::Impl {
         if (nav.top() == MenuScreen::Load) {
             // "Новая игра" of the empty list of saves is not a row of the main menu.
             if (id == "new") {
-                enter_screen(MenuScreen::NewGame);
+                do_new_game();
             }
             return;
         }
-        if (nav.top() != MenuScreen::Main) {
+        if (nav.top() != MenuScreen::Main ||
+            std::ranges::none_of(items, [&](const ItemRow& row) { return row.id == id && row.enabled; })) {
             return;
         }
-        for (const ItemRow& row : items) {
-            if (row.id != id || !row.enabled) {
-                continue;
-            }
-            if (id == "continue") {
-                if (const auto* newest = data().latest_compatible()) {
-                    begin_restore(*newest);
-                    if (!preview) {
-                        call(actions.continue_game, "continue");
-                    }
+        if (id == "continue") {
+            if (const auto* newest = data().latest_compatible()) {
+                begin_restore(*newest);
+                if (!preview) {
+                    call(actions.continue_game, "continue");
                 }
-            } else if (id == "new") {
-                enter_screen(MenuScreen::NewGame);
-            } else if (id == "load") {
-                enter_screen(MenuScreen::Load);
-            } else if (id == "settings") {
-                enter_screen(MenuScreen::Settings);
-            } else if (id == "about") {
-                enter_screen(MenuScreen::About);
-            } else if (id == "exit") {
-                nav.open_dialog(MenuDialog::Exit);
-                changed();
             }
-            return;
+        } else if (id == "new") {
+            do_new_game();
+        } else if (id == "load") {
+            enter_screen(MenuScreen::Load);
+        } else if (id == "settings") {
+            enter_screen(MenuScreen::Settings);
+        } else if (id == "about") {
+            enter_screen(MenuScreen::About);
+        } else if (id == "exit") {
+            nav.open_dialog(MenuDialog::Exit);
+            changed();
         }
     }
 

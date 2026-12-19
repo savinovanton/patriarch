@@ -265,6 +265,8 @@ if(PATRIARCH_BUILD_ENGINE)
         save_loader_test.cpp
         save_service_test.cpp
         season_test.cpp
+        succession_cards_test.cpp
+        ../apps/spike/succession_cards.cpp
         time_bar_test.cpp
         ui_components_test.cpp
         hud_bridge_test.cpp
@@ -278,6 +280,7 @@ if(PATRIARCH_BUILD_ENGINE)
         tooltip_view_test.cpp
         ui_test.cpp
         window_test.cpp)
+    target_include_directories(patriarch_tests PRIVATE ${CMAKE_SOURCE_DIR}/apps/spike)
     target_link_libraries(patriarch_tests PRIVATE patriarch::engine patriarch::ui patriarch::game)
     target_compile_definitions(patriarch_tests PRIVATE
         PATRIARCH_ENGINE_SHADER_DIR="${PATRIARCH_ENGINE_SHADER_DIR}"

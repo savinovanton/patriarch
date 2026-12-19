@@ -1,3 +1,4 @@
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/m1_scenario.hpp"
 #include "pat/core/path_utf8.hpp"
 #include "pat/game/autosave.hpp"
@@ -78,6 +79,36 @@ TEST_CASE("menu save: a paused checkpoint resumes with its pending commands and 
     REQUIRE(runner.wait_for_ticks(91, 5000ms));
     runner.stop();
     CHECK(runner.latest_snapshot()->compute_hash() == loaded.simulation->world().compute_hash());
+}
+
+TEST_CASE("menu save: succession keeps a named house and cannot overwrite a demo slot") {
+    test::TempDir dir("menu_succession");
+    game::MenuSave save;
+    const auto& loc = test::ui_localizer();
+    sim::SimulationRunner demo(sim::demo::make_simulation({}));
+    demo.start();
+    REQUIRE(save.begin_menu_save(&demo, dir.path(), "Завещание") == MenuSaveResult::Started);
+    REQUIRE(finish_save(save).state == SaveState::Done);
+    demo.stop();
+
+    const auto session = content::SessionContent::succession_v1();
+    sim::SimulationRunner runner(content::assemble_session(session, content::make_succession_scenario(1)));
+    runner.start();
+    const auto card = game::current_menu_save(*runner.latest_snapshot(), loc);
+    CHECK(card.house == loc.format("dynasty.sheremetev.name"));
+    REQUIRE(save.begin_menu_save(&runner, dir.path(), "Завещание") == MenuSaveResult::Started);
+    const auto status = finish_save(save);
+    REQUIRE(status.state == SaveState::Done);
+    runner.stop();
+
+    const auto entries = game::scan_saves(dir.path());
+    CHECK(entries.size() == 2);
+    auto loaded = game::load_game(status.path, session);
+    REQUIRE(loaded.simulation.has_value());
+    REQUIRE(loaded.summary.has_value());
+    CHECK(loaded.summary->scenario == content::kSuccessionScenarioKey);
+    CHECK(loaded.summary->dynasty_key == "sheremetev");
+    CHECK(loaded.simulation->world().compute_hash() == runner.latest_snapshot()->compute_hash());
 }
 
 TEST_CASE("menu save: M1 keeps its house and balance after the scenario world moves into the runner") {

@@ -8,6 +8,7 @@
 #include "pat/sim/game/score_system.hpp"
 #include "pat/sim/mortality.hpp"
 #include "pat/sim/opinion.hpp"
+#include "pat/sim/succession_disputes.hpp"
 
 #include <format>
 #include <utility>
@@ -31,6 +32,13 @@ SessionContent SessionContent::dynasty_v1() {
     SessionContent content = dynasty();
     content.dynasty_scenario_systems = true;
     content.replay_id = kDynastyScenarioId;
+    return content;
+}
+
+SessionContent SessionContent::succession_v1() {
+    SessionContent content = dynasty_v1();
+    content.succession_scenario_systems = true;
+    content.replay_id = kSuccessionScenarioId;
     return content;
 }
 
@@ -62,7 +70,14 @@ bool SessionContent::bind_score_roster(const ScenarioDefinition& definition,
     return true;
 }
 
+bool SessionContent::matches_succession_scenario(std::string_view scenario_key) const {
+    return (scenario_key == kSuccessionScenarioKey) == succession_scenario_systems;
+}
+
 std::string SessionContent::save_error(const sim::World& world, bool ignore_hash) const {
+    if (!matches_succession_scenario(world.game().setup.scenario_key)) {
+        return "the save was made with another scenario";
+    }
     if (dynasty_systems && !has_content && !world.dynasty_mode()) {
         return "the save is not in dynasty mode";
     }
@@ -105,6 +120,10 @@ sim::Simulation assemble_session(const SessionContent& content,
     }
     if (content.dynasty_scenario_systems) {
         install_dynasty_scenario_systems(simulation);
+    }
+    if (content.succession_scenario_systems) {
+        sim::install_succession_systems(simulation,
+                                        std::make_shared<const sim::SuccessionRules>(content.succession));
     }
     if (content.has_content) {
         sim::economy::install_economy_systems(simulation, *content.economy_rules);

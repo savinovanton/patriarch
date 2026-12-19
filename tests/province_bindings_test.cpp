@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <iterator>
 #include <string>
 
 namespace {
@@ -108,4 +109,37 @@ TEST_CASE("province bindings: noncanonical PMD1 definition keys are not silently
     const auto result = pat::content::bind_pmd1_provinces(loaded.registry, map);
     REQUIRE_FALSE(result.has_value());
     CHECK(result.error().size() == 2);
+}
+
+TEST_CASE("province bindings: succession uses canonical PMD2 keys for the four holdings") {
+    pat::mapdata::MapData map;
+    std::string keys[] = {"ru-kolomna", "other-province", "ru-moskva", "ru-mozhaisk", "ru-tver"};
+    map.province_list.resize(std::size(keys));
+
+    SUBCASE("shuffled keys") {
+        const auto result = pat::content::bind_succession_provinces(map, keys);
+        REQUIRE(result.has_value());
+        const auto& mapping = result.value();
+        REQUIRE(mapping.size() == 6);
+        CHECK_FALSE(mapping[0].valid());
+        CHECK(mapping[1] == pat::sim::ProvinceId(2));
+        CHECK_FALSE(mapping[2].valid());
+        CHECK(mapping[3] == pat::sim::ProvinceId(0));
+        CHECK(mapping[4] == pat::sim::ProvinceId(3));
+        CHECK(mapping[5] == pat::sim::ProvinceId(1));
+    }
+    SUBCASE("missing holding") {
+        keys[2] = "another-province";
+        const auto result = pat::content::bind_succession_provinces(map, keys);
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error().size() == 1);
+        CHECK(result.error()[0].diagnostic.message == "succession holding 'ru_moskva' has no map province");
+    }
+    SUBCASE("duplicate canonical key") {
+        keys[1] = "ru_moskva";
+        const auto result = pat::content::bind_succession_provinces(map, keys);
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error().size() == 1);
+        CHECK(result.error()[0].diagnostic.message == "duplicate map province key 'ru_moskva'");
+    }
 }
