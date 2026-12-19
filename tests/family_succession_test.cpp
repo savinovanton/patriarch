@@ -13,6 +13,7 @@
 #include <string_view>
 #include <utility>
 
+#include "family_event_checks.hpp"
 #include "world_fixture.hpp"
 
 namespace {
@@ -85,14 +86,21 @@ bool offered(const Simulation& sim, std::string_view id) {
                                [&](const auto& event) { return event.event_key == ev::event_key(id); });
 }
 
-void choose(Simulation& sim, std::string_view id, std::uint8_t option) {
+void choose(Simulation& sim,
+            std::string_view id,
+            std::uint8_t option,
+            std::string_view chronicle_key,
+            CharacterId subject) {
     const auto& queue = sim.world().event_state().queue;
     const auto found =
         std::ranges::find_if(queue, [&](const auto& event) { return event.event_key == ev::event_key(id); });
     REQUIRE(found != queue.end());
+    const auto from = sim.world().today() + 1;
     REQUIRE(sim.submit(Command{kHouse, cmd::ChooseEventOption{found->instance, option}}));
     sim.run_days(2);
     CHECK_FALSE(offered(sim, id));
+
+    pat::test::require_decision_note(sim.world(), kHouse, from, chronicle_key, subject);
 }
 
 }  // namespace
@@ -108,7 +116,7 @@ TEST_CASE("Family succession: real death and accession schedule remembrance in t
     CHECK_FALSE(offered(sim, "life.remember_former_head"));
     CHECK(sim.world().event_state().timers.empty());
 
-    choose(sim, "life.accession_ceremony", 1);
+    choose(sim, "life.accession_ceremony", 1, "chronicle.life_accession_ceremony_family", family.heir);
     const auto& timers = sim.world().event_state().timers;
     REQUIRE(timers.size() == 1);
     CHECK(timers.front().scope == ev::Scope::make(ev::ScopeKind::Dynasty, kHouse.value()));
@@ -121,10 +129,8 @@ TEST_CASE("Family succession: real death and accession schedule remembrance in t
     }
     (void)sim.tick();
     REQUIRE(offered(sim, "life.remember_former_head"));
-    choose(sim, "life.remember_former_head", 1);
-    const auto notes = sim.world().query_chronicle(kHouse, due, sim.world().today(), ChronicleKind::Note);
-    REQUIRE_FALSE(notes.empty());
-    CHECK(notes.back().a == family.old_head);
+    CHECK(sim.world().query_chronicle(kHouse, due, sim.world().today(), ChronicleKind::Note).empty());
+    choose(sim, "life.remember_former_head", 1, "chronicle.life_former_head_remembered", family.old_head);
     CHECK(sim.world().treasury(kPurse) == 2'000);
 }
 
@@ -139,7 +145,7 @@ TEST_CASE("Family succession: appointment of a real regent offers a paid lesson 
     CHECK(regency->regent == family.mother);
     CHECK(regency->ward == family.heir);
     REQUIRE(offered(sim, "life.regency_schooling"));
-    choose(sim, "life.regency_schooling", 0);
+    choose(sim, "life.regency_schooling", 0, "chronicle.life_regency_schooling_lessons", family.heir);
     CHECK(sim.world().treasury(kPurse) == 1'500);
     CHECK(sim.world().characters().skills[family.heir.index()][static_cast<std::size_t>(Skill::Learning)] ==
           pat::core::Fixed32::from_int(1));
