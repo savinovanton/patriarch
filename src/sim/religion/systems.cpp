@@ -2,37 +2,50 @@
 
 #include "pat/sim/religion/church.hpp"
 #include "pat/sim/religion/council.hpp"
+#include "pat/sim/religion/favor.hpp"
 #include "pat/sim/religion/shares.hpp"
+#include "pat/sim/religion/stance.hpp"
 #include "pat/sim/simulation.hpp"
 
 #include <utility>
 
 namespace pat::sim {
 namespace {
-// Both Church passes use the same immutable rule set, but the daily transition is separate
-// from the monthly calculation so a Council can finish on any date.
+// Monthly policy and daily passes share the same immutable rule set.
 class ChurchSystem final : public System {
 public:
-    ChurchSystem(std::shared_ptr<const religion::ReligionRules> rules, Cadence cadence)
-        : rules_(std::move(rules)), hash_(rules_->hash()), cadence_(cadence) {}
+    enum class Pass { Monthly, Transitions, Favor };
+
+    ChurchSystem(std::shared_ptr<const religion::ReligionRules> rules, Pass pass)
+        : rules_(std::move(rules)), hash_(rules_->hash()), pass_(pass) {}
 
     std::string_view name() const override {
-        return cadence_ == Cadence::Monthly ? "church.monthly" : "religion.transitions";
+        if (pass_ == Pass::Monthly)
+            return "church.monthly";
+        return pass_ == Pass::Transitions ? "religion.transitions" : "religion.favor";
     }
-    Cadence cadence() const override { return cadence_; }
+    Cadence cadence() const override { return pass_ == Pass::Monthly ? Cadence::Monthly : Cadence::Daily; }
     void run(World& world, TickContext& context) override {
         if (!world.religion_enabled() || world.religion_rules_hash() != hash_)
             return;
-        if (cadence_ == Cadence::Monthly)
-            religion::church_monthly(world, context, *rules_);
-        else
-            religion::council_transitions(world, context, *rules_);
+        switch (pass_) {
+            case Pass::Monthly:
+                religion::church_monthly(world, context, *rules_);
+                break;
+            case Pass::Transitions:
+                religion::stance_transitions(world, context, *rules_);
+                religion::council_transitions(world, context, *rules_);
+                break;
+            case Pass::Favor:
+                religion::tick_favor(world, *rules_);
+                break;
+        }
     }
 
 private:
     std::shared_ptr<const religion::ReligionRules> rules_;
     std::uint64_t hash_;
-    Cadence cadence_;
+    Pass pass_;
 };
 
 class ShareSystem final : public System {
@@ -66,8 +79,9 @@ void install_religion_systems(Simulation& simulation,
         rules = std::make_shared<const religion::ReligionRules>(religion::ReligionRules::defaults());
     simulation.set_religion_content(rules);
     // A monthly command emitted on the decision date must precede the Council outcome.
-    simulation.add_system(std::make_unique<ChurchSystem>(rules, Cadence::Monthly));
-    simulation.add_system(std::make_unique<ChurchSystem>(rules, Cadence::Daily));
+    simulation.add_system(std::make_unique<ChurchSystem>(rules, ChurchSystem::Pass::Monthly));
+    simulation.add_system(std::make_unique<ChurchSystem>(rules, ChurchSystem::Pass::Transitions));
+    simulation.add_system(std::make_unique<ChurchSystem>(rules, ChurchSystem::Pass::Favor));
     simulation.add_system(
         std::make_unique<ShareSystem>(std::move(rules), std::move(graph), std::move(graph_provinces)));
 }

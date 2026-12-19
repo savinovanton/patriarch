@@ -6,7 +6,7 @@
     <link type="text/rcss" href="art.rcss"/>
     <link type="text/rcss" href="family_tree.rcss"/>
 </head>
-<body id="family_tree_window" data-model="family_tree_window" data-event-keydown="navigate()" data-event-load="mount_lines()">
+<body id="family_tree_window" data-model="family_tree_window" data-event-keydown="navigate()" data-event-load="mount_lines()" data-event-hide="drag_tree()">
 <div id="family-sheet">
     <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
     <div class="family-gold-rule"></div>
@@ -44,7 +44,7 @@
             <div class="family-empty-relations">{{ relations_empty }}</div>
         </div>
     </div>
-    <div id="family-viewport" data-event-mousescroll="pan()">
+    <div id="family-viewport" data-event-mousescroll="pan()" data-event-dragstart="drag_tree()" data-event-drag="drag_tree()" data-event-dragend="drag_tree()">
         <div id="family-layer" data-style-left="layer_left" data-style-top="layer_top">
             <div id="family-lines"></div>
             <div id="family-nodes">
@@ -76,12 +76,6 @@
     </div>
     <div id="family-footer">
         <span id="family-legend">{{ legend }}</span>
-        <div id="family-pan">
-            <button id="family-pan-left" class="family-button" data-event-click="act('left')"><span></span></button>
-            <button id="family-pan-up" class="family-button" data-event-click="act('up')"><span></span></button>
-            <button id="family-pan-down" class="family-button" data-event-click="act('down')"><span></span></button>
-            <button id="family-pan-right" class="family-button" data-event-click="act('right')"><span></span></button>
-        </div>
         <span id="family-hint">{{ hint }}</span>
     </div>
 </div>

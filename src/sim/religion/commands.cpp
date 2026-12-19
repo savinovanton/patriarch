@@ -10,7 +10,6 @@
 #include <algorithm>
 
 namespace pat::sim::religion {
-namespace {
 using Verdict = core::Result<void, CommandError>;
 
 const ReligionRules& rules_for(const CommandContent& content) {
@@ -20,18 +19,35 @@ const ReligionRules& rules_for(const CommandContent& content) {
     return defaults;
 }
 
-Verdict validate_internal(const World& world, DynastyId actor, const CommandContent& content) {
-    if (actor.valid())
-        return deny(Denial::NotAuthorized, Rejection::NotAuthorized);
+namespace {
+Verdict validate_rules(const World& world, const CommandContent& content) {
     if (!world.religion_enabled() || world.religion_rules_hash() != rules_for(content).hash())
         return deny(Denial::Disabled, Rejection::InvalidState);
     return Verdict::ok();
 }
+
+Verdict validate_internal(const World& world, DynastyId actor, const CommandContent& content) {
+    if (actor.valid())
+        return deny(Denial::NotAuthorized, Rejection::NotAuthorized);
+    return validate_rules(world, content);
+}
 }  // namespace
 
-Verdict deny(Denial code, Rejection reason) {
+Verdict deny(Denial code, Rejection reason, Date retry_on) {
     const auto value = static_cast<std::uint16_t>(code);
-    return Verdict::err({reason, text_key(kDenialTexts, value).data(), value});
+    return Verdict::err({reason, text_key(kDenialTexts, value).data(), value, retry_on});
+}
+
+Verdict validate_house(
+    const World& world, DynastyId actor, DynastyId house, const CommandContent& content, bool internal) {
+    auto result = internal ? validate_internal(world, actor, content) : validate_rules(world, content);
+    if (!result)
+        return result;
+    if (!world.exists(house) || world.dynasty_extinct(house))
+        return deny(Denial::NoHouse, Rejection::UnknownEntity);
+    if (!internal && actor != house)
+        return deny(Denial::NotAuthorized, Rejection::NotAuthorized);
+    return Verdict::ok();
 }
 
 Verdict validate_command(const World& world,

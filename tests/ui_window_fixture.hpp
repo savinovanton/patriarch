@@ -29,10 +29,14 @@ struct UiWindowFixture {
     std::unique_ptr<engine::IRenderer> renderer;
     std::unique_ptr<engine::UiContext> ui;
     std::unique_ptr<Window> window;
+    const engine::PixelSize pixel_size;
 
     template <class... Args>
-    explicit UiWindowFixture(const char* document, Args&&... args) {
-        const engine::PixelSize size{1920, 1080};
+    explicit UiWindowFixture(const char* document, Args&&... args)
+        : UiWindowFixture(engine::PixelSize{1920, 1080}, document, std::forward<Args>(args)...) {}
+
+    template <class... Args>
+    UiWindowFixture(engine::PixelSize size, const char* document, Args&&... args) : pixel_size(size) {
         engine::RendererDesc rd;
         rd.size = size;
         rd.software = true;
@@ -84,14 +88,14 @@ struct UiWindowFixture {
         settle();
     }
     // A layer of the board is measured from the corner of its sheet.
-    void check_rect(const char* id, const Layer& board, const char* sheet) const {
+    void check_rect(const char* id, const Layer& board, const char* sheet, double scale = 1.0) const {
         REQUIRE(board.found);
         Rml::Element* e = el(id);
         Rml::Element* s = el(sheet);
-        CHECK(std::abs(e->GetAbsoluteLeft() - s->GetAbsoluteLeft() - board.x) <= 1.0);
-        CHECK(std::abs(e->GetAbsoluteTop() - s->GetAbsoluteTop() - board.y) <= 1.0);
-        CHECK(std::abs(e->GetOffsetWidth() - board.w) <= 1.0);
-        CHECK(std::abs(e->GetOffsetHeight() - board.h) <= 1.0);
+        CHECK(std::abs(e->GetAbsoluteLeft() - s->GetAbsoluteLeft() - board.x * scale) <= 1.0);
+        CHECK(std::abs(e->GetAbsoluteTop() - s->GetAbsoluteTop() - board.y * scale) <= 1.0);
+        CHECK(std::abs(e->GetOffsetWidth() - board.w * scale) <= 1.0);
+        CHECK(std::abs(e->GetOffsetHeight() - board.h * scale) <= 1.0);
     }
     // A text layer: the box of Penpot is the line box of its font, RmlUi's differs by a few pixels in height.
     void check_text(const char* id, const Layer& board, const char* sheet) const {
@@ -109,7 +113,7 @@ struct UiWindowFixture {
         ui->render();
         auto pixels = renderer->capture();
         renderer->end_frame();
-        REQUIRE(pixels.size() == 1920u * 1080u * 4u);
+        REQUIRE(pixels.size() == static_cast<std::size_t>(pixel_size.w) * pixel_size.h * 4u);
         return pixels;
     }
     [[nodiscard]] std::string text(const char* id) const { return el(id)->GetInnerRML(); }
