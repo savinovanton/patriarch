@@ -939,6 +939,10 @@ private:
     bool apply(DynastyId, const cmd::FoundDynasty&) { return false; }
     bool apply(DynastyId, const cmd::SetPlayerDynasty&) { return false; }
     bool apply(DynastyId, const cmd::SetAiOptions&) { return false; }
+    bool apply(DynastyId, const cmd::SetFaithStance&) { return false; }
+    bool apply(DynastyId, const cmd::DonateToChurch&) { return false; }
+    bool apply(DynastyId, const cmd::AdjustChurchFavor&) { return false; }
+    bool apply(DynastyId, const cmd::ApplyFaithStance&) { return false; }
     bool apply(DynastyId, const cmd::AdjustFaithShare&) { return false; }
     bool apply(DynastyId, const cmd::SetChurchPolicy&) { return false; }
     bool apply(DynastyId, const cmd::AdjustChurchState&) { return false; }

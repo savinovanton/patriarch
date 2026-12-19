@@ -473,6 +473,26 @@ struct Writer {
         out.u32(c.quota_cursor);
         out.u32(c.incident_cursor);
     }
+    void operator()(const cmd::SetFaithStance& c) const {
+        out.u32(c.house.value());
+        out.u8(c.target);
+    }
+    void operator()(const cmd::DonateToChurch& c) const {
+        out.u32(c.house.value());
+        out.i64(c.amount_kop);
+        out.u8(c.purpose);
+    }
+    void operator()(const cmd::AdjustChurchFavor& c) const {
+        out.u32(c.house.value());
+        out.i32(c.delta_x100);
+        out.u16(c.reason);
+    }
+    void operator()(const cmd::ApplyFaithStance& c) const {
+        out.u32(c.house.value());
+        out.u8(c.target);
+        out.u8(c.faith);
+        out.u8(c.source);
+    }
     void operator()(const cmd::AdjustFaithShare& c) const {
         out.u32(c.province.value());
         out.u8(c.faith);
@@ -1278,6 +1298,22 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.quota_cursor = in.u32();
             c.incident_cursor = in.u32();
             out.payload = c;
+            break;
+        }
+        case CommandType::SetFaithStance: {
+            out.payload = cmd::SetFaithStance{DynastyId(in.u32()), in.u8()};
+            break;
+        }
+        case CommandType::DonateToChurch: {
+            out.payload = cmd::DonateToChurch{DynastyId(in.u32()), in.i64(), in.u8()};
+            break;
+        }
+        case CommandType::AdjustChurchFavor: {
+            out.payload = cmd::AdjustChurchFavor{DynastyId(in.u32()), in.i32(), in.u16()};
+            break;
+        }
+        case CommandType::ApplyFaithStance: {
+            out.payload = cmd::ApplyFaithStance{DynastyId(in.u32()), in.u8(), in.u8(), in.u8()};
             break;
         }
         case CommandType::AdjustFaithShare: {

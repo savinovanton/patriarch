@@ -378,6 +378,18 @@ TEST_CASE("HUD: theme colours of the bars and the pointer: the bars are UI, the 
         fx.ui->update();
         CHECK(fx.ui->mouse_over_ui());  // top bar, navigation, bottom bar: no click falls through to the map
     }
+
+    // The map checks ownership every frame, including when a panel changes under a stationary pointer.
+    fx.hud->show(false);
+    fx.ui->update();
+    CHECK_FALSE(fx.ui->mouse_over_ui());
+    fx.hud->show(true);
+    fx.ui->update();
+    CHECK(fx.ui->mouse_over_ui());
+
+    fx.ui->handle_event(event::MouseMove{900.0f, 600.0f, 0, 0});
+    fx.ui->update();
+    CHECK_FALSE(fx.ui->mouse_over_ui());
 }
 
 TEST_CASE("HUD: navigation - active entry, entries without a screen, presses and hotkeys") {

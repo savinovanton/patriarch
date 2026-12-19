@@ -180,6 +180,10 @@ float Window::display_scale() const {
     return s > 0.0f ? s : 1.0f;
 }
 
+bool Window::has_input_focus() const {
+    return (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+}
+
 void Window::set_title(std::string_view title) {
     const std::string copy(title);
     SDL_SetWindowTitle(impl_->window, copy.c_str());

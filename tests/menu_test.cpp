@@ -1889,6 +1889,28 @@ TEST_CASE("menu: a slider follows the mouse and the arrows") {
     CHECK(f.menu->pending_settings().ambient_volume == 40);
 }
 
+TEST_CASE("menu: discarding audio settings restores mute outside the window") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f;
+    f.open();
+    f.click("mi-settings");
+    f.menu->press_tab(pat::ui::SettingsTab::Audio);
+    f.settle();
+    REQUIRE(f.menu->settings().mute_unfocused);
+
+    f.click("ctl-5");
+    CHECK_FALSE(f.menu->pending_settings().mute_unfocused);
+    CHECK(f.menu->settings().mute_unfocused);
+
+    f.click("btn-main");
+    REQUIRE(f.menu->dialog() == MenuDialog::SaveChanges);
+    f.click("dlg-save-discard");
+    CHECK(f.menu->screen() == MenuScreen::Main);
+    CHECK(f.menu->pending_settings().mute_unfocused);
+}
+
 TEST_CASE("menu: leaving unapplied settings prompts to save changes") {
     if (!fonts_ok()) {
         return;

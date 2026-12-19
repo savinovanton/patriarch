@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -34,6 +35,7 @@ struct MenuMusic::Impl {
     bool menu_visible = false;
     float menu_gain = 0.0f;
     ogg_int64_t total_frames = 0;
+    std::optional<float> requested_gain;  // Main thread only.
 
     ~Impl() {
         // Destruction joins the callback before releasing its decoder and borrowed bytes.
@@ -114,8 +116,8 @@ struct MenuMusic::Impl {
 MenuMusic::MenuMusic(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 MenuMusic::~MenuMusic() = default;
 
-core::Result<std::unique_ptr<MenuMusic>>
-MenuMusic::create(const std::filesystem::path& path, int master_volume, int music_volume) {
+core::Result<std::unique_ptr<MenuMusic>> MenuMusic::create(const std::filesystem::path& path,
+                                                           const Volume& volume) {
     using Result = core::Result<std::unique_ptr<MenuMusic>>;
     std::error_code ec;
     const auto size = std::filesystem::file_size(path, ec);
@@ -148,7 +150,7 @@ MenuMusic::create(const std::filesystem::path& path, int master_volume, int musi
         return Result::err(audio_error("Cannot open menu audio device"));
     }
     auto music = std::unique_ptr<MenuMusic>(new MenuMusic(std::move(impl)));
-    music->set_volume(master_volume, music_volume);
+    music->set_volume(volume);
     // Keep callbacks alive while stopped so exit fades need no main-thread polling.
     if (!SDL_ResumeAudioStreamDevice(music->impl_->stream)) {
         return Result::err(audio_error("Cannot resume menu audio device"));
@@ -156,9 +158,20 @@ MenuMusic::create(const std::filesystem::path& path, int master_volume, int musi
     return Result::ok(std::move(music));
 }
 
-void MenuMusic::set_volume(int master_volume, int music_volume) {
-    const float gain = static_cast<float>(std::clamp(master_volume, 0, 100)) *
-                       static_cast<float>(std::clamp(music_volume, 0, 100)) / 10000.0f;
+float MenuMusic::Volume::gain() const {
+    if (mute_unfocused && !focused) {
+        return 0.0f;
+    }
+    return static_cast<float>(std::clamp(master, 0, 100)) * static_cast<float>(std::clamp(music, 0, 100)) /
+           10000.0f;
+}
+
+void MenuMusic::set_volume(const Volume& volume) {
+    const float gain = volume.gain();
+    if (impl_->requested_gain == gain) {
+        return;
+    }
+    impl_->requested_gain = gain;
     if (!SDL_SetAudioStreamGain(impl_->stream, gain) && SDL_LockAudioStream(impl_->stream)) {
         impl_->failed = true;
         impl_->active = false;

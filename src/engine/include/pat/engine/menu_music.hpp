@@ -10,11 +10,20 @@ namespace pat::engine {
 /// One streamed menu theme. Public methods and destruction belong to the main thread.
 class MenuMusic {
 public:
-    [[nodiscard]] static core::Result<std::unique_ptr<MenuMusic>>
-    create(const std::filesystem::path& path, int master_volume, int music_volume);
+    struct Volume {
+        int master = 100;
+        int music = 100;
+        bool mute_unfocused = false;
+        bool focused = true;
+
+        [[nodiscard]] float gain() const;
+    };
+
+    [[nodiscard]] static core::Result<std::unique_ptr<MenuMusic>> create(const std::filesystem::path& path,
+                                                                         const Volume& volume);
     ~MenuMusic();
 
-    void set_volume(int master_volume, int music_volume);
+    void set_volume(const Volume& volume);
     void set_menu_visible(bool visible);
     /// Includes the menu-exit fade; false when stopped or the audio device fails.
     [[nodiscard]] bool playing() const;

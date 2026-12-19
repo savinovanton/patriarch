@@ -88,6 +88,11 @@ struct DynastyFaithRow {
     Date locked_until = kNoDate;
     bool operator==(const DynastyFaithRow&) const = default;
 };
+inline void clear_pending_stance(DynastyFaithRow& row) noexcept {
+    row.pending_target = 0;
+    row.pending_since = row.pending_due = kNoDate;
+}
+
 struct ProvinceFaithRow {
     ProvinceId province;
     std::array<std::uint8_t, kMaxShareSlots> faith{kEmptyFaith, kEmptyFaith, kEmptyFaith, kEmptyFaith};
