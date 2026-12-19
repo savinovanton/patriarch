@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 
@@ -15,11 +16,12 @@ namespace pat::ui {
 namespace {
 constexpr int kViewportWidth = 974;
 constexpr int kViewportHeight = 578;
-// Keep one navigation step around the viewport. The fixed viewport clips the moving layer.
-constexpr int kPanStepX = 300;
-constexpr int kPanStepY = 180;
-constexpr int kLayerWidth = kViewportWidth + 2 * kPanStepX;
-constexpr int kLayerHeight = kViewportHeight + 2 * kPanStepY;
+// Buffer cards and lines outside the fixed clip so short pans can move the layer as a whole.
+constexpr int kLayerPaddingX = 300;
+constexpr int kLayerPaddingY = 180;
+constexpr int kLayerWidth = kViewportWidth + 2 * kLayerPaddingX;
+constexpr int kLayerHeight = kViewportHeight + 2 * kLayerPaddingY;
+constexpr float kDragThreshold = 4;
 
 bool intersects_card(const FamilyNode& node, int x, int y, int width, int height) {
     return node.x + kFamilyCardWidth > x && node.y + kFamilyCardHeight > y && node.x < x + width &&
@@ -95,6 +97,10 @@ struct RelativeRow {
     int index = 0;
     std::string name, role;
 };
+struct TreeDrag {
+    Rml::Vector2f anchor;
+    bool moved = false;
+};
 }  // namespace
 
 struct FamilyTreeWindow::Impl {
@@ -108,6 +114,7 @@ struct FamilyTreeWindow::Impl {
     std::vector<RelativeRow> relatives;
     FamilyId selection;
     int pan_x = 0, pan_y = 0;
+    std::optional<TreeDrag> drag;
     int layer_x = 0, layer_y = 0;
     int shown = -1;
     bool living = false, branch = false, can_open = false, has_selection = false;
@@ -181,8 +188,8 @@ struct FamilyTreeWindow::Impl {
         sheet.model.DirtyAllVariables();
     }
     void populate_layer() {
-        layer_x = pan_x - kPanStepX;
-        layer_y = pan_y - kPanStepY;
+        layer_x = pan_x - kLayerPaddingX;
+        layer_y = pan_y - kLayerPaddingY;
         shown = -1;
         cards.clear();
         lines->rects.clear();
@@ -301,6 +308,34 @@ struct FamilyTreeWindow::Impl {
         pan_y += dy;
         render(false);
     }
+    void drag_tree(Rml::Event& e) {
+        const Rml::Vector2f pointer{e.GetParameter<float>("mouse_x", 0.0f),
+                                    e.GetParameter<float>("mouse_y", 0.0f)};
+        switch (e.GetId()) {
+            case Rml::EventId::Dragstart:
+                if (e.GetCurrentElement()->IsVisible(true))
+                    drag = TreeDrag{pointer};
+                break;
+            case Rml::EventId::Drag: {
+                if (!drag)
+                    break;
+                const float scale = sheet.context->GetDensityIndependentPixelRatio();
+                const auto delta = (drag->anchor - pointer) / scale;
+                if (!drag->moved && delta.SquaredMagnitude() < kDragThreshold * kDragThreshold)
+                    break;
+                drag->moved = true;
+                const auto step = delta.Round();
+                // Preserve subpixel motion without accumulating overshoot at the pan bounds.
+                drag->anchor -= step * scale;
+                if (step.x != 0 || step.y != 0)
+                    pan(static_cast<int>(step.x), static_cast<int>(step.y));
+                break;
+            }
+            default:
+                drag.reset();
+                break;
+        }
+    }
     void center() {
         const auto it = std::find_if(
             layout.nodes.begin(), layout.nodes.end(), [&](const auto& n) { return n.id == selection; });
@@ -385,14 +420,6 @@ struct FamilyTreeWindow::Impl {
             rebuild();
         } else if (command == "center")
             center();
-        else if (command == "left")
-            pan(-kPanStepX, 0);
-        else if (command == "right")
-            pan(kPanStepX, 0);
-        else if (command == "up")
-            pan(0, -kPanStepY);
-        else if (command == "down")
-            pan(0, kPanStepY);
     }
     void navigate(int key) {
         const auto origin = std::find_if(
@@ -448,6 +475,7 @@ struct FamilyTreeWindow::Impl {
         // Recreate the child on stylesheet/document hot reload with the current set of lines.
         ctor.BindEventCallback("mount_lines",
                                [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+                                   drag.reset();
                                    if (auto* host = event.GetTargetElement()->GetElementById("family-lines"))
                                        host->AppendChild(Rml::ElementPtr(new ConnectionLayer(lines)));
                                });
@@ -460,8 +488,9 @@ struct FamilyTreeWindow::Impl {
         ctor.Bind("has_head", &has_head);
         ctor.Bind("has_heir", &has_heir);
         ctor.BindEventCallback(
-            "select", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-                if (args.empty())
+            "select", [this](Rml::DataModelHandle, Rml::Event& e, const Rml::VariantList& args) {
+                // RmlUi can send a click before dragend when the release is on the pressed card.
+                if (args.empty() || (drag && drag->moved && e.GetParameter<int>("button", -1) == 0))
                     return;
                 const int i = args.front().Get<int>();
                 if (i >= 0 && static_cast<std::size_t>(i) < tree.people.size()) {
@@ -501,6 +530,9 @@ struct FamilyTreeWindow::Impl {
             pan(static_cast<int>(dx * 120) + (shift ? step : 0), shift ? 0 : step);
             e.StopPropagation();
         });
+        ctor.BindEventCallback(
+            "drag_tree",
+            [this](Rml::DataModelHandle, Rml::Event& e, const Rml::VariantList&) { drag_tree(e); });
     }
 };
 
