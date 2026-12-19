@@ -1727,6 +1727,19 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::ComponentGallery> gallery;   // likewise: the page of the shared components (--gallery)
     std::optional<pat::spike::SuccessionCard> decision;
     int last_council_day = -1;
+    std::optional<pat::sim::Date> decision_sent;
+    bool quit_after_decision = false;
+    const auto submit_decision = [&](const pat::sim::Command& command) {
+        if (decision_sent || !runner->submit(command)) {
+            return false;
+        }
+        // A checkpoint omits outstanding external commands. Wait for a published day before saving.
+        decision_sent = world_snapshot->today();
+        if (runner->speed() == pat::sim::Speed::Paused) {
+            runner->step(1);
+        }
+        return true;
+    };
     std::unique_ptr<pat::ui::EventWindow> event_window;   // likewise: the important event (--event), UI-D07
 #ifdef PAT_SPIKE_HAS_COURT_DIALOGS
     std::unique_ptr<pat::ui::CourtDialogs> court_dialogs;  // likewise: the court windows of the teaser scenes
@@ -1889,10 +1902,7 @@ int main(int argc, char** argv) {
                         show_family(shown_character);
                     } else if (succession && id == "heir" && runner && world_snapshot) {
                         auto appointment = pat::spike::appointment(*world_snapshot, shown_character);
-                        if (appointment && runner->submit(std::move(*appointment))) {
-                            if (runner->speed() == pat::sim::Speed::Paused) {
-                                runner->step(1);
-                            }
+                        if (appointment && submit_decision(*appointment)) {
                             show_family(shown_character);
                         }
                     } else {
@@ -1967,8 +1977,11 @@ int main(int argc, char** argv) {
                 pat::ui::CreditsWindow* credits_window = credits.get();
                 h->set_nav_available("dynasty", family != nullptr);
                 h->set_nav_available("system", credits_window != nullptr);
-                hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &agenda_open,
+                hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &agenda_open,
                                       &refresh_agenda](const std::string& key) {
+                    if (decision_sent) {
+                        return;
+                    }
                     if (key == "system" && pause_session) {
                         pause_session->open();
                     } else if (key == "system" && credits_window != nullptr) {
@@ -2173,25 +2186,22 @@ int main(int argc, char** argv) {
                         tb->press_speed(0);
                     }
                 });
+                event_window->set_close_on_choice(!succession);
                 event_window->set_choice_handler([&, tb, before](std::size_t index) {
                     if (succession) {
-                        if (!decision || index >= decision->commands.size()) {
+                        if (!decision || decision_sent || index >= decision->commands.size()) {
                             return;
                         }
                         auto& choice = decision->commands[index];
                         const bool inspect = !choice && decision->beat == pat::spike::SuccessionBeat::Council;
-                        if (choice && !runner->submit(std::move(*choice))) {
-                            // A full command queue must never silently discard the player's decision.
-                            decision = pat::spike::succession_card(ui_loc, *world_snapshot, decision->beat);
-                            event_window->show_event(decision->snapshot);
+                        if (choice) {
+                            (void)submit_decision(*choice);
                             return;
                         }
-                        const bool issued = choice.has_value();
+                        event_window->close();
                         decision.reset();
-                        if (inspect) {
+                        if (inspect && !quit_after_decision) {
                             show_family({});
-                        } else if (*before == 0 && issued) {
-                            tb->press_speed(1);
                         }
                     }
                     if (*before != 0 && tb != nullptr) {
@@ -2762,10 +2772,15 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
 
         const auto map_modal_open = [&] {
             return (menu && menu->visible()) || (pause_session && pause_session->active()) ||
-                   (family && family->visible());
+                   (family && family->visible()) || (event_window && event_window->visible()) ||
+                   decision_sent.has_value();
         };
 
         for (const Event& e : events) {
+            if (succession && (decision || decision_sent) && std::holds_alternative<event::Quit>(e)) {
+                quit_after_decision = true;
+                continue;
+            }
             // The UI sees every event first; what it consumes (hover over UI, text focus) the game ignores.
             const bool tooltip_was_open = tooltips && tooltips->open_levels() != 0;
             const bool event_was_open = event_window && event_window->visible();
@@ -3012,8 +3027,21 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         if (runner) {
             world_snapshot = runner->latest_snapshot();
         }
+        if (decision_sent && world_snapshot && world_snapshot->today() > *decision_sent) {
+            decision_sent.reset();
+            if (decision) {
+                event_window->close();
+                decision.reset();
+                time_bar->press_speed(speed_before_event == 0 ? 1 : speed_before_event);
+                speed_before_event = 0;
+            }
+        }
+        if (quit_after_decision && !decision && !decision_sent) {
+            quit_after_decision = false;
+            pause_session->request_quit();
+        }
         if (succession && world_snapshot && !menu->visible() && !pause_session->active() &&
-            !event_window->visible()) {
+            !event_window->visible() && !decision_sent) {
             const int day = world_snapshot->today().days() - world_snapshot->game().setup.start_date.days();
             if (const auto beat = pat::spike::council_due(last_council_day, day)) {
                 if (family->visible()) {

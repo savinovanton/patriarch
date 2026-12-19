@@ -1,5 +1,6 @@
 #include "pat/ui/map_overlays.hpp"
 
+#include "pat/core/path_utf8.hpp"
 #include "pat/ui/text.hpp"
 
 #include <RmlUi/Core.h>
@@ -49,7 +50,7 @@ struct MapOverlays::Impl {
     const loc::Localizer* loc = nullptr;
     Rml::DataModelHandle handle;
     std::string source_url;
-    std::string doc_dir;  // directory of the document, to make file paths relative to it
+    std::filesystem::path doc_dir;  // directory of the document, to make file paths relative to it
     std::string icons_rel;
 
     OverlayTexts t;
@@ -116,9 +117,9 @@ struct MapOverlays::Impl {
 
     [[nodiscard]] std::string relative_to_document(const std::filesystem::path& file) const {
         std::error_code ec;
-        const std::filesystem::path rel =
-            std::filesystem::relative(std::filesystem::absolute(file), std::filesystem::path(doc_dir), ec);
-        return (ec || rel.empty()) ? file.generic_string() : rel.generic_string();
+        const auto target = std::filesystem::absolute(file);
+        const auto rel = std::filesystem::relative(target, doc_dir, ec);
+        return core::path_to_utf8(ec || rel.empty() ? target : rel);
     }
 
     /// The rectangle (dp, inside the picture area) the map occupies there: the map is fitted into the area.
@@ -189,12 +190,8 @@ core::Result<std::unique_ptr<MapOverlays>> MapOverlays::create(engine::UiContext
     auto impl = std::make_unique<Impl>();
     impl->ui = &ui;
     impl->loc = &loc;
-    impl->doc_dir = std::filesystem::absolute(document).parent_path().string();
-
-    std::error_code ec;
-    const std::filesystem::path rel = std::filesystem::relative(
-        std::filesystem::absolute(icons), std::filesystem::absolute(document).parent_path(), ec);
-    impl->icons_rel = ec ? icons.generic_string() : rel.generic_string();
+    impl->doc_dir = std::filesystem::absolute(document).parent_path();
+    impl->icons_rel = impl->relative_to_document(icons);
 
     Rml::DataModelConstructor ctor = ui.context()->CreateDataModel(kModelName);
     if (!ctor) {
@@ -246,7 +243,7 @@ core::Result<std::unique_ptr<MapOverlays>> MapOverlays::create(engine::UiContext
     if (loaded == nullptr) {
         ui.context()->RemoveDataModel(kModelName);
         m->ui = nullptr;
-        return R::err(core::Error{101, "cannot load the map overlays " + document.generic_string()});
+        return R::err(core::Error{101, "cannot load the map overlays " + core::path_to_utf8(document)});
     }
     m->source_url = loaded->GetSourceURL();
     m->place_view();
