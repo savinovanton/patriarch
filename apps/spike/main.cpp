@@ -13,6 +13,7 @@
 #include "pause_smoke.hpp"
 
 #include "pat/content/capture_content.hpp"
+#include "pat/content/city_landmark_content.hpp"
 #include "pat/content/credits_content.hpp"
 #include "pat/content/history_map.hpp"
 #include "pat/content/dynasty_scenario.hpp"
@@ -1352,6 +1353,7 @@ int main(int argc, char** argv) {
     // Settlements (E5-A11): the seats of 1703 projected onto a georeferenced map, a settlement per province
     // on a generated one.
     std::vector<mapdata::SettlementSite> settlements;
+    std::vector<mapdata::CityLandmark> landmarks;
     {
         const auto t_towns = std::chrono::steady_clock::now();
         const auto& keys = map_keys;
@@ -1381,6 +1383,16 @@ int main(int argc, char** argv) {
                          : keys.empty()        ? std::string_view("p0001")
                                                : std::string_view("ru-moskva");
         settlements = pat::content::build_settlement_sites(map, inputs);
+        if (!seats.empty()) {
+            const pat::data::DirectorySource source(opt.data_root);
+            if (auto loaded = pat::content::load_city_landmarks(source)) {
+                landmarks =
+                    pat::content::bind_city_landmarks(std::move(loaded).value(), map, inputs, settlements);
+            } else {
+                PAT_LOG_WARN(
+                    "spike", "city landmarks disabled: {}", pat::content::format_errors(loaded.error()));
+            }
+        }
         PAT_LOG_INFO("spike",
                      "settlements: {} ({} seats{}) in {:.0f} ms",
                      settlements.size(),
@@ -1456,6 +1468,7 @@ int main(int argc, char** argv) {
     view_desc.rivers = rivers;
     view_desc.roads = roads.roads;
     view_desc.settlements = settlements;
+    view_desc.landmarks = landmarks;
     auto view_result = renderer->create_map_view(map, view_desc);
     if (!view_result) {
         PAT_LOG_ERROR("spike", "map view: {}", view_result.error().message);

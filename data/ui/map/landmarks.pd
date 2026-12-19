@@ -1,0 +1,207 @@
+format_version = 1
+
+# 1703 plans compressed at map scale, assembled from the procedural settlement meshes.
+
+# https://whc.unesco.org/en/list/0545/
+# https://mosmuseum.ru/lectures/p/kitay_gorod_wall/
+city_landmark "ru-moskva" {
+    note = "Кремль с Соборной площадью и колокольней Ивана Великого, второй контур — Китай-город. [проверить] Пропорции стен и отдельные шатры башен на 1703 год."
+    part { kind = cathedral x = -1.35 y = 0.3 size = 1.25 }
+    part { kind = cathedral x = 0.4 y = 1.3 size = 0.85 }
+    part { kind = bell_tower x = 0.7 y = -1.2 size = 1.55 }
+    part { kind = church x = 2.8 y = 0.1 size = 1.0 }
+    enclosure {
+        wall = stone
+        wall_size = 1.45
+        tower_size = 1.2
+        corner { x = -4.4 y = -1.3 }
+        corner { x = -1.7 y = -3.2 }
+        corner { x = 1.9 y = -2.35 }
+        corner { x = 1.6 y = 1.8 }
+        corner { x = -1.7 y = 3.2 }
+        corner { x = -4.0 y = 1.6 }
+    }
+    enclosure {
+        wall = stone
+        wall_size = 0.85
+        tower_size = 0.8
+        corner { x = 1.9 y = -2.35 }
+        corner { x = 4.9 y = -3.6 }
+        corner { x = 7.3 y = -1.0 }
+        corner { x = 6.0 y = 2.6 }
+        corner { x = 1.6 y = 1.8 }
+    }
+}
+
+# https://whc.unesco.org/document/194955#page=20
+city_landmark "ru-novgorod" {
+    note = "Овальный Детинец с Софийским собором. [проверить] Расстановка и силуэты башен, форма глав собора."
+    part { kind = cathedral x = -0.55 y = -0.65 size = 1.35 length = 1.15 }
+    enclosure {
+        wall = stone
+        wall_size = 1.4
+        tower_size = 0.95
+        corner { x = -3.5 y = -1.15 }
+        corner { x = -1.95 y = -3.1 }
+        corner { x = 0.6 y = -3.3 }
+        corner { x = 2.8 y = -1.9 }
+        corner { x = 3.4 y = 0.7 }
+        corner { x = 1.65 y = 2.85 }
+        corner { x = -0.8 y = 3.15 }
+        corner { x = -3.25 y = 1.65 }
+    }
+}
+
+# https://www.museumpskov.ru/locations?slug=ansambl_pskovskogo_kremlya
+city_landmark "ru-pskov" {
+    note = "Светлый клин Крома и высокий Троицкий собор, завершённый в 1699 году. [проверить] Длина участка Персей и формы шатров."
+    limewashed = yes
+    part { kind = cathedral x = -0.2 y = -0.45 size = 1.65 length = 0.85 }
+    part { kind = stone_tower x = 0.1 y = 2.5 size = 1.25 }
+    enclosure {
+        wall = stone
+        wall_size = 1.5
+        tower_size = 1.02
+        corner { x = -0.5 y = -3.7 }
+        corner { x = 1.5 y = -1.7 }
+        corner { x = 2.25 y = 2.5 }
+        corner { x = -2.9 y = 2.5 }
+        corner { x = -1.95 y = -0.6 }
+    }
+}
+
+# https://www.krepost-smolensk.ru/istoriya-sozdaniya/xxi/
+city_landmark "ru-smolensk" {
+    note = "Длинный пояс Смоленской крепостной стены, завершённой в 1602 году. [проверить] Точные места и пропорции башен в 1703 году."
+    enclosure {
+        wall = stone
+        wall_size = 2.05
+        tower_size = 1.35
+        corner { x = -5.3 y = -0.8 }
+        corner { x = -3.75 y = -2.45 }
+        corner { x = -1.0 y = -2.1 }
+        corner { x = 1.55 y = -2.85 }
+        corner { x = 4.25 y = -1.75 }
+        corner { x = 5.3 y = 0.0 }
+        corner { x = 3.7 y = 2.6 }
+        corner { x = 0.85 y = 2.35 }
+        corner { x = -1.35 y = 2.95 }
+        corner { x = -4.2 y = 1.85 }
+    }
+}
+
+# https://www.kazan-kremlin.ru/en/architectural-objects/blagoveshhenskij-sobor
+# https://kazan-kremlin.ru/en/architectural-objects/spasskaya-bashnya
+city_landmark "ru-kazan" {
+    note = "Вытянутый белокаменный Кремль, Благовещенский собор и проездная Спасская башня. [проверить] Верхние ярусы башни на 1703 год и цвет глав собора."
+    limewashed = yes
+    part { kind = cathedral x = 0.55 y = -1.3 size = 1.3 turn = 70 }
+    part { kind = stone_tower x = 0.25 y = 3.65 size = 1.65 }
+    enclosure {
+        wall = stone
+        wall_size = 1.55
+        tower_size = 0.8
+        corner { x = -0.95 y = -4.75 }
+        corner { x = 1.6 y = -3.75 }
+        corner { x = 2.65 y = 0.65 }
+        corner { x = 2.2 y = 3.65 }
+        corner { x = -1.8 y = 3.65 }
+        corner { x = -2.75 y = 0.45 }
+    }
+}
+
+# https://whc.unesco.org/en/tentativelists/5368
+city_landmark "ru-astrakhan" {
+    note = "Треугольный Астраханский кремль с Троицким собором и Кирилловской часовней. [проверить] Внешний вид Троицкого комплекса; Успенский собор на 1703 год строится."
+    limewashed = yes
+    part { kind = cathedral x = -0.55 y = 0.55 size = 0.96 length = 1.6 }
+    part { kind = church x = 1.55 y = 0.5 size = 0.65 }
+    enclosure {
+        wall = stone
+        wall_size = 1.32
+        tower_size = 1.1
+        corner { x = -4.1 y = 1.9 }
+        corner { x = -1.65 y = -2.7 }
+        corner { x = 0.4 y = -1.4 }
+        corner { x = 4.1 y = 1.25 }
+        corner { x = 1.25 y = 2.5 }
+        corner { x = -1.7 y = 2.75 }
+    }
+}
+
+# https://yarkremlin.ru/museum/tserkov-ioanna-predtechi/
+# https://www.culture.ru/objects/860/spaso-preobrazhenskii-muzhskoi-monastyr-v-yaroslavle-yaroslavskii-arkhiereiskii-dom
+city_landmark "ru-iaroslavl" {
+    note = "Группа глав Иоанна Предтечи в Толчкове (освящена в 1687 году) и ограда Спасо-Преображенского монастыря. [проверить] Контур монастырских стен и цвет кровель."
+    limewashed = yes
+    part { kind = cathedral x = -0.1 y = 0.95 size = 1.18 turn = 90 }
+    part { kind = cathedral x = -1.35 y = 1.95 size = 0.7 turn = 90 }
+    part { kind = cathedral x = 1.15 y = 1.95 size = 0.7 turn = 90 }
+    part { kind = cathedral x = 2.85 y = -2.3 size = 0.8 }
+    enclosure {
+        wall = stone
+        wall_size = 0.92
+        tower_size = 0.78
+        corner { x = 0.9 y = -3.85 }
+        corner { x = 4.45 y = -3.85 }
+        corner { x = 4.45 y = -0.8 }
+        corner { x = 0.9 y = -0.8 }
+    }
+}
+
+# https://gotoarkhangelsk.ru/ru/objects/gostinyy-dvor/
+city_landmark "ru-arkhangelsk" {
+    note = "Протяжённые Гостиные дворы (1668–1684) с угловыми башнями и проездами. [проверить] Расположение корпусов и палат; протяжённые кровли переданы частями генератора."
+    limewashed = yes
+    part { kind = hall x = -1.65 y = 0.0 size = 1.28 length = 2.0 }
+    part { kind = hall x = 1.7 y = 0.0 size = 1.28 length = 2.0 }
+    enclosure {
+        wall = stone
+        wall_size = 1.3
+        tower_size = 0.68
+        corner { x = -4.6 y = -1.9 }
+        corner { x = 4.6 y = -1.9 }
+        corner { x = 4.6 y = 1.9 }
+        corner { x = -4.6 y = 1.9 }
+    }
+}
+
+# https://www.tobolsk-city.ru/about_tobolsk/area/288/903/
+# https://www.cbr.ru/cash_circulation/memorable_coins/coins_base/showcoins/?cat_num=5111-0287
+city_landmark "ru-tobolsk" {
+    note = "Каменный Софийско-Успенский собор (1686) над деревянным городом. [проверить] Участки деревянных укреплений в 1703 году; поздняя высокая колокольня исключена."
+    part { kind = cathedral x = -0.05 y = 0.0 size = 1.5 }
+    part { kind = wood_chapel x = 2.9 y = 1.8 size = 0.95 }
+    enclosure {
+        wall = palisade
+        wall_size = 1.25
+        tower_size = 1.04
+        corner { x = -3.55 y = -1.7 }
+        corner { x = -1.2 y = -2.6 }
+        corner { x = 1.9 y = -1.9 }
+        corner { x = 1.75 y = 1.6 }
+        corner { x = -2.45 y = 2.2 }
+    }
+}
+
+# https://spbmuseum.ru/exhibits_and_exhibitions/temporary_exhibitions/55291/
+city_landmark "petropavlovsk_fort_1703" {
+    note = "Санкт-Петербург, начальная деревоземляная Петропавловская крепость на Заячьем острове, заложенная 16 мая 1703 года. [проверить] Форма строившихся бастионов и пересчёт островного контура на масштаб карты."
+    position { longitude = 30.3164 latitude = 59.9502 visible_from = 1703.05.16 }
+    enclosure {
+        wall = palisade
+        wall_size = 2.25
+        corner { x = -2.75 y = -0.2 }
+        corner { x = -1.9 y = -0.52 }
+        corner { x = -1.75 y = -1.45 }
+        corner { x = -0.65 y = -0.98 }
+        corner { x = 0.5 y = -1.4 }
+        corner { x = 1.0 y = -0.78 }
+        corner { x = 2.65 y = -0.45 }
+        corner { x = 1.75 y = 0.16 }
+        corner { x = 1.65 y = 0.85 }
+        corner { x = 0.65 y = 0.67 }
+        corner { x = -0.7 y = 1.25 }
+        corner { x = -1.35 y = 0.63 }
+    }
+}

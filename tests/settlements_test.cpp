@@ -1,12 +1,14 @@
 // Settlements (E5-A11): the CPU side of the town and village models - meshes, the layout of the settlements
 // by rank, the forest clearings, the look by distance, and the settlement sites from the seat table.
 
+#include "pat/content/city_landmark_content.hpp"
 #include "pat/content/settlement_sites.hpp"
 #include "pat/engine/forest.hpp"
 #include "pat/engine/settlements.hpp"
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/mapdata/map_places.hpp"
 #include "pat/mapdata/vegetation.hpp"
+#include "pat/sim/date.hpp"
 
 #include <doctest/doctest.h>
 
@@ -14,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <string>
 #include <vector>
@@ -292,6 +295,45 @@ TEST_CASE("clear_forest: no trees inside the clearings, farmland stays") {
     };
     CHECK(at(40.0f, 40.0f) == 0xFF000000U);
     CHECK(at(60.0f, 40.0f) == 0xFF808080U);
+}
+
+TEST_CASE("dated forest clearings: overlapping edges can be applied and reversed in date order") {
+    ForestTexture texture;
+    texture.cell = 2;
+    texture.width = 8;
+    texture.height = 4;
+    texture.texels.assign(texture.width * texture.height, 0xAD7F3377U);
+    const auto original = texture.texels;
+    const std::array ranges = {SettlementLayout::DatedRange{20, 2, {1.0f, 3.0f, 3.0f}},
+                               SettlementLayout::DatedRange{50, 5, {5.0f, 3.0f, 3.0f}}};
+    const auto rows = dated_forest_rows(texture, ranges);
+    REQUIRE_FALSE(rows.empty());
+    CHECK(texture.texels == original);
+    const auto apply = [&](const DatedForestRow& row, const std::vector<std::uint32_t>& data) {
+        REQUIRE(row.y < texture.height);
+        REQUIRE(row.x + data.size() <= texture.width);
+        std::ranges::copy(data, texture.texels.data() + row.y * texture.width + row.x);
+    };
+    for (const auto& row : rows) {
+        apply(row, row.after);
+    }
+    const auto shared = texture.width + 1U;
+    CHECK(texture.texels[shared] == 0xAD000000U);
+    CHECK(texture.texels[texture.width + 3U] == 0xAD000000U);
+    CHECK(texture.texels.back() == original.back());
+    for (auto it = rows.rbegin(); it != rows.rend(); ++it) {
+        if (it->end == 5) {
+            apply(*it, it->before);
+        }
+    }
+    CHECK(texture.texels[shared] == 0xAD000000U);
+    CHECK(texture.texels[texture.width + 3U] == original[texture.width + 3U]);
+    for (auto it = rows.rbegin(); it != rows.rend(); ++it) {
+        if (it->end == 2) {
+            apply(*it, it->before);
+        }
+    }
+    CHECK(texture.texels == original);
 }
 
 TEST_CASE("settlement atlas: close models replace the compact mesh only at their screen threshold") {
@@ -595,6 +637,224 @@ TEST_CASE("city silhouette: invalid size/topology inputs are bounded before gene
     const auto capital = build_city_silhouette(desc);
     CHECK(low.meshes[cathedral].index_count < town.meshes[cathedral].index_count);
     CHECK(town.meshes[cathedral].index_count < capital.meshes[cathedral].index_count);
+}
+
+TEST_CASE("city landmarks: shipped plans bind to historical seats and Peter's fort uses its own date") {
+    namespace content = pat::content;
+    namespace mapdata = pat::mapdata;
+    const pat::data::DirectorySource source(PATRIARCH_DATA_DIR);
+    const auto definitions = content::load_city_landmarks(source);
+    REQUIRE(definitions.has_value());
+    REQUIRE(definitions.value().size() == 10);
+    const auto seats = content::read_seat_points(std::filesystem::path(PATRIARCH_DATA_DIR) / "history" /
+                                                 "1703" / "seats.geojson");
+    REQUIRE(seats.has_value());
+    const auto fort =
+        std::ranges::find(definitions.value(), "petropavlovsk_fort_1703", &content::LandmarkDefinition::key);
+    REQUIRE(fort != definitions.value().end());
+    REQUIRE(fort->location.has_value());
+    CHECK(fort->visible_from == pat::sim::Date::from_ymd(1703, 5, 16).days());
+    CHECK(fort->plan.parts.empty());
+    REQUIRE(fort->plan.enclosures.size() == 1);
+    CHECK(fort->plan.enclosures.front().wall == mapdata::LandmarkKind::Palisade);
+
+    mapdata::MapData map;
+    map.width = 256;
+    map.height = 128;
+    map.heights.assign(map.pixel_count(), 100);
+    map.provinces.assign(map.pixel_count(), 1);
+    map.materials.assign(map.pixel_count(), static_cast<std::uint8_t>(mapdata::Material::Plains));
+    std::vector<std::string> keys;
+    std::vector<mapdata::SettlementSite> sites;
+    for (const auto& definition : definitions.value()) {
+        if (definition.location) {
+            continue;
+        }
+        CHECK(std::ranges::find(seats.value(), definition.key, &content::SeatPoint::key) !=
+              seats.value().end());
+        keys.push_back(definition.key);
+        const auto id = static_cast<std::uint16_t>(keys.size());
+        const auto rank = definition.key == "ru-moskva" ? SettlementRank::Capital : SettlementRank::Town;
+        sites.push_back({24.0f * id, 40.0f, id, rank, id});
+        map.provinces[map.index(24U * id, 40)] = id;
+    }
+    content::SettlementInputs inputs;
+    inputs.keys = keys;
+    CHECK(content::bind_city_landmarks(definitions.value(), map, inputs, sites).empty());
+    inputs.seats = seats.value();
+    auto landmarks = content::bind_city_landmarks(definitions.value(), map, inputs, sites);
+    REQUIRE(landmarks.size() == 9);  // the fort requires map georeferencing
+    const auto index_of = [&](std::string_view key) {
+        return static_cast<std::size_t>(std::ranges::find(keys, key) - keys.begin());
+    };
+    const SettlementSite unnamed{230.0f, 100.0f, 10, SettlementRank::Ostrog, 42};
+    sites.push_back(unnamed);
+    const auto& moscow = sites[index_of("ru-moskva")];
+    const auto& kazan = sites[index_of("ru-kazan")];
+    const auto& smolensk = sites[index_of("ru-smolensk")];
+    const auto& arkhangelsk = sites[index_of("ru-arkhangelsk")];
+    const auto before_fort = layout_settlements(sites, map, {}, landmarks);
+    const auto unnamed_layout = layout_settlements(std::span(&unnamed, 1), map, {});
+    REQUIRE_FALSE(unnamed_layout.sites.empty());
+    REQUIRE(before_fort.sites.size() >= unnamed_layout.sites.size());
+    const auto unnamed_sites = std::span(before_fort.sites).last(unnamed_layout.sites.size());
+    CHECK(std::memcmp(unnamed_sites.data(), unnamed_layout.sites.data(), unnamed_sites.size_bytes()) == 0);
+    const auto near = [&](const mapdata::SettlementSite& site, BuildingKind kind, bool limewashed) {
+        return std::ranges::count_if(before_fort.sites, [&](const BuildingSite& building) {
+            return std::hypot(building.x - site.x, building.y - site.y) < 6.0f &&
+                   building.kind == static_cast<float>(kind) && (building.seed < 0.0f) == limewashed;
+        });
+    };
+    CHECK(near(moscow, BuildingKind::BellTower, false) == 1);
+    const auto moscow_at = [&](BuildingKind kind, float dx, float dy) {
+        return std::ranges::count_if(before_fort.sites, [&](const BuildingSite& building) {
+            return building.kind == static_cast<float>(kind) &&
+                   std::hypot(building.x - (moscow.x + dx), building.y - (moscow.y + dy)) < 0.001f;
+        });
+    };
+    CHECK(moscow_at(BuildingKind::StoneTower, 1.9f, -2.35f) == 1);
+    CHECK(moscow_at(BuildingKind::StoneTower, 1.6f, 1.8f) == 1);
+    CHECK(moscow_at(BuildingKind::StoneWall, 1.75f, -0.275f) == 1);
+    const auto moscow_outside = [&](BuildingKind kind, float min_radius) {
+        return std::ranges::any_of(before_fort.sites, [&](const BuildingSite& building) {
+            return building.rank == static_cast<float>(SettlementRank::Capital) &&
+                   building.kind == static_cast<float>(kind) &&
+                   std::hypot(building.x - moscow.x, building.y - moscow.y) >= min_radius;
+        });
+    };
+    CHECK((moscow_outside(BuildingKind::Izba, 4.0f) || moscow_outside(BuildingKind::RaisedIzba, 4.0f)));
+    CHECK(moscow_outside(BuildingKind::Church, 4.9f));
+    CHECK(moscow_outside(BuildingKind::Palisade, 12.0f));
+    CHECK(moscow_outside(BuildingKind::Windmill, 14.4f));
+    CHECK(near(kazan, BuildingKind::StoneWall, true) > 10);
+    CHECK(near(smolensk, BuildingKind::StoneTower, false) == 10);
+    CHECK(near(arkhangelsk, BuildingKind::Cathedral, false) == 0);
+
+    mapdata::GeoRef georef;
+    georef.projection = mapdata::Projection::equirectangular;
+    georef.datum = mapdata::Datum::wgs84;
+    georef.lon_central_udeg = 30'316'400;
+    georef.lat_origin_udeg = 59'950'200;
+    georef.lat_std1_udeg = 60'000'000;
+    georef.origin_x_mm = -80'000'000;
+    georef.origin_y_mm = 85'000'000;
+    georef.pixel_size_x_mm = georef.pixel_size_y_mm = 1'000'000;
+    const auto projection = mapdata::GeoProjection::create(georef);
+    REQUIRE(projection.has_value());
+    inputs.projection = &projection.value();
+    landmarks = content::bind_city_landmarks(definitions.value(), map, inputs, sites);
+    REQUIRE(landmarks.size() == 10);
+    const auto standalone = std::ranges::find_if(landmarks, &mapdata::CityLandmark::standalone);
+    REQUIRE(standalone != landmarks.end());
+    CHECK(standalone->site.x == doctest::Approx(80.5f).epsilon(0.02));
+    CHECK(standalone->site.y == doctest::Approx(85.5f).epsilon(0.02));
+    CHECK(standalone->site.province == 0);
+    const auto layout = layout_settlements(sites, map, {}, landmarks);
+    REQUIRE(layout.dated_ranges.size() == 1);
+    CHECK(layout.permanent_sites == before_fort.sites.size());
+    CHECK(layout.clearings.size() == before_fort.clearings.size());
+    CHECK(visible_settlement_sites(layout.permanent_sites, layout.dated_ranges, fort->visible_from - 1) ==
+          layout.permanent_sites);
+    CHECK(visible_settlement_sites(layout.permanent_sites, layout.dated_ranges, fort->visible_from) ==
+          layout.sites.size());
+    CHECK(count_kind(layout, BuildingKind::Palisade) > count_kind(before_fort, BuildingKind::Palisade));
+    const auto fort_sites = std::span(layout.sites).subspan(layout.permanent_sites);
+    CHECK(std::ranges::all_of(fort_sites, [](const BuildingSite& building) {
+        return building.kind == static_cast<float>(BuildingKind::Palisade) || building.kind == kMarkerKind;
+    }));
+}
+
+TEST_CASE("city landmarks: complete ensembles fit the shore or riverbank") {
+    namespace mapdata = pat::mapdata;
+    mapdata::MapData map;
+    map.width = map.height = 64;
+    map.heights.assign(map.pixel_count(), 100);
+    map.provinces.assign(map.pixel_count(), 1);
+    map.materials.assign(map.pixel_count(), static_cast<std::uint8_t>(mapdata::Material::Plains));
+
+    mapdata::CityLandmark landmark;
+    landmark.site = {32.5f, 32.5f, 0, SettlementRank::Ostrog, 42};
+    landmark.standalone = true;
+    landmark.visible_from = 1;
+    landmark.plan.parts.push_back({mapdata::LandmarkKind::Cathedral});
+    mapdata::LandmarkEnclosure enclosure;
+    enclosure.wall = mapdata::LandmarkKind::Palisade;
+    enclosure.corners = {{-3.0f, -1.0f}, {3.0f, -1.0f}, {3.0f, 1.0f}, {-3.0f, 1.0f}};
+    landmark.plan.enclosures.push_back(enclosure);
+    const auto landmarks = std::span(&landmark, 1);
+    const auto dry = layout_settlements({}, map, {}, landmarks);
+    const auto wall_count = count_kind(dry, BuildingKind::Palisade);
+    REQUIRE(wall_count > 0);
+    REQUIRE(count_kind(dry, BuildingKind::Cathedral) == 1);
+
+    const auto wall_span_x = [](const BuildingSite& building) {
+        return building.kind == static_cast<float>(BuildingKind::Palisade)
+                   ? 0.5f * building.size * building.length * std::abs(std::cos(building.turn))
+                   : 0.0f;
+    };
+    const auto set_land = [&](auto on_land) {
+        for (std::uint32_t y = 0; y < map.height; ++y) {
+            for (std::uint32_t x = 0; x < map.width; ++x) {
+                map.heights[map.index(x, y)] = on_land(x) ? 100 : 0;
+            }
+        }
+    };
+
+    SUBCASE("a dated standalone fort moves away from the coast with its clearing") {
+        set_land([](std::uint32_t x) { return x >= 32; });
+        const auto coast = layout_settlements({}, map, {}, landmarks);
+        REQUIRE(coast.sites.size() == dry.sites.size());
+        CHECK(coast.per_kind == dry.per_kind);
+        REQUIRE(coast.dated_ranges.size() == 1);
+        CHECK(coast.clearings.empty());
+        const auto& marker = coast.sites.back();
+        REQUIRE(marker.kind == kMarkerKind);
+        CHECK(marker.x > landmark.site.x);
+        const auto& clearing = coast.dated_ranges.front().clearing;
+        CHECK(clearing.x == marker.x);
+        CHECK(clearing.y == marker.y);
+        for (const auto& building : coast.sites) {
+            CHECK(building.x - wall_span_x(building) >= 32.0f);
+            CHECK(std::hypot(building.x - clearing.x, building.y - clearing.y) + wall_span_x(building) <
+                  clearing.radius);
+        }
+    }
+
+    SUBCASE("a seat centre moves its walls and buildings together past a river ribbon") {
+        landmark.standalone = false;
+        landmark.site.province = 1;
+        std::vector<RiverVertex> rivers;
+        for (std::uint32_t y = 0; y < map.height; ++y) {
+            RiverVertex river;
+            river.x = landmark.site.x;
+            river.y = static_cast<float>(y) + 0.5f;
+            river.half_width = 1.0f;
+            rivers.push_back(river);
+            for (std::uint32_t x = 33; x < map.width; ++x) {
+                map.provinces[map.index(x, y)] = 2;
+            }
+        }
+        const auto wet = layout_settlements(std::span(&landmark.site, 1), map, rivers, landmarks);
+        REQUIRE(count_kind(wet, BuildingKind::Palisade) == wall_count);
+        REQUIRE(count_kind(wet, BuildingKind::Cathedral) == 1);
+        const auto marker = std::ranges::find(wet.sites, kMarkerKind, &BuildingSite::kind);
+        REQUIRE(marker != wet.sites.end());
+        CHECK(marker->x < landmark.site.x);
+        for (const auto& building : wet.sites) {
+            if (building.kind == static_cast<float>(BuildingKind::Palisade) ||
+                building.kind == static_cast<float>(BuildingKind::Cathedral)) {
+                CHECK(landmark.site.x - building.x - wall_span_x(building) > rivers.front().half_width);
+            }
+        }
+    }
+
+    SUBCASE("an unsuitable shoreline leaves no partial fort or dated clearing") {
+        set_land([](std::uint32_t x) { return x == 32; });
+        const auto blocked = layout_settlements({}, map, {}, landmarks);
+        CHECK(blocked.sites.empty());
+        CHECK(blocked.dated_ranges.empty());
+        CHECK(blocked.clearings.empty());
+    }
 }
 
 TEST_CASE("outskirts: seeded plots follow contours, farmland masks and river exclusions") {
