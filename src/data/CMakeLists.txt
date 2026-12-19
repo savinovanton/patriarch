@@ -1,4 +1,6 @@
 add_library(patriarch_data STATIC
+    landmark_schemas.cpp
+    include/pat/data/landmark_schemas.hpp
     include/pat/data/ai_schemas.hpp
     ai_schemas.cpp
     include/pat/data/army_schemas.hpp

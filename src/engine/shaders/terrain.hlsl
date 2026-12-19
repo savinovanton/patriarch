@@ -1513,7 +1513,7 @@ struct BuildingSite {
     float turn;    // rotation about z
     float size;    // scale of the model
     float length;  // extra scale along x; for a marker the height of the settlement's tallest building
-    float seed;    // 0..1
+    float seed;    // colour seed in 0..1; -1 - seed selects limewashed masonry
     float kind;    // BuildingKind, kBuildingKinds = marker
     float rank;    // SettlementRank
 };
@@ -1729,20 +1729,25 @@ BuildingOut vs_building(ModelVertexIn v, uint instance : SV_InstanceID) {
     const float2 nl = float2(v.normal.x / max(t.p1, 1.0e-3), v.normal.y);
     const float3 n = float3(nl.x * cs.x - nl.y * cs.y, nl.x * cs.y + nl.y * cs.x, v.normal.z);
 
-    const uint material = (uint)(v.part.x + 0.5);
+    uint material = (uint)(v.part.x + 0.5);
+    float seed = t.seed;
+    if (seed < 0.0) {
+        seed = -1.0 - seed;
+        if (material == 3u) { material = 2u; }
+    }
     float3 albedo = kLogWall;
     float snow = 0.0;
     float metal = 0.0;
     switch (material) {
-        case 0: albedo = kLogWall * (0.85 + 0.3 * frac(t.seed * 13.7)); snow = 0.6; break;
-        case 1: albedo = lerp(kPlankRoof * float3(0.88, 0.93, 1.02), kPlankRoof * float3(1.17, 1.06, 0.90), frac(t.seed * 7.3)); snow = 0.95; break;
-        case 2: albedo = kWhitewash * lerp(0.94, 1.03, frac(t.seed * 11.3)); snow = 0.5; break;
-        case 3: albedo = kBrick * (0.9 + 0.2 * frac(t.seed * 5.1)); snow = 0.7; break;
-        case 4: albedo = kIronRoof * lerp(float3(0.82, 0.93, 1.06), float3(1.16, 1.07, 0.88), frac(t.seed * 9.7)); snow = 0.9; metal = 0.18; break;
-        case 5: albedo = dome_color(t.seed); metal = all(albedo == kGilding) ? 1.0 : 0.3; break;
+        case 0: albedo = kLogWall * (0.85 + 0.3 * frac(seed * 13.7)); snow = 0.6; break;
+        case 1: albedo = lerp(kPlankRoof * float3(0.88, 0.93, 1.02), kPlankRoof * float3(1.17, 1.06, 0.90), frac(seed * 7.3)); snow = 0.95; break;
+        case 2: albedo = kWhitewash * lerp(0.94, 1.03, frac(seed * 11.3)); snow = 0.5; break;
+        case 3: albedo = kBrick * (0.9 + 0.2 * frac(seed * 5.1)); snow = 0.7; break;
+        case 4: albedo = kIronRoof * lerp(float3(0.82, 0.93, 1.06), float3(1.16, 1.07, 0.88), frac(seed * 9.7)); snow = 0.9; metal = 0.18; break;
+        case 5: albedo = dome_color(seed); metal = all(albedo == kGilding) ? 1.0 : 0.3; break;
         case 6: albedo = kGilding; metal = 1.0; break;
         case 7: albedo = kCanvas; snow = 0.3; break;
-        case 9: albedo = lerp(kFieldSummer[min((uint)(t.seed * 3.0), 2u)], kFieldAutumn[min((uint)(t.seed * 3.0), 2u)], season_info.x); snow = 0.97; break;
+        case 9: albedo = lerp(kFieldSummer[min((uint)(seed * 3.0), 2u)], kFieldAutumn[min((uint)(seed * 3.0), 2u)], season_info.x); snow = 0.97; break;
         case 10: albedo = kFieldSummer[0] * 0.85; snow = 0.9; break;
         case 11: albedo = lerp(float3(0.27, 0.39, 0.19), float3(0.49, 0.37, 0.19), season_info.x); snow = 0.85; break;
         case 12: albedo = kLogWall; snow = 0.8; break;
@@ -1763,7 +1768,7 @@ BuildingOut vs_building(ModelVertexIn v, uint instance : SV_InstanceID) {
     o.info = float4(t.shadow, snow * style_info.x, v.part.y, metal);
     o.local_pos = float3(local, v.pos.z);
     o.object_normal = float3(nl, v.normal.z);
-    o.surface = float2((float)material, t.seed);
+    o.surface = float2((float)material, seed);
     return o;
 }
 
