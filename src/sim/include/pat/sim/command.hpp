@@ -147,8 +147,12 @@ enum class CommandType : std::uint16_t {
     SetPlayerDynasty = 169,  // E30-T09
     SetAiOptions = 196,
     AdjustRelation = 209,     // E15-T05
+    SetFaithStance = 216,     // E31
+    DonateToChurch = 217,     // E31
     SetChurchPolicy = 218,    // E31
     AdjustChurchState = 219,  // E31
+    AdjustChurchFavor = 220,  // E31
+    ApplyFaithStance = 221,   // E31
     AdjustFaithShare = 222,   // E31
     AdvanceChurchHead = 223,  // E31
 };
@@ -162,6 +166,33 @@ enum class MarriageEnd : std::uint8_t { Annulment, Tonsure };
 inline constexpr std::uint8_t kMarriageEndCount = 2;
 
 namespace cmd {
+
+struct SetFaithStance {
+    DynastyId house;
+    std::uint8_t target = 0;
+    [[nodiscard]] bool operator==(const SetFaithStance&) const = default;
+};
+
+struct DonateToChurch {
+    DynastyId house;
+    std::int64_t amount_kop = 0;
+    std::uint8_t purpose = 0;
+    [[nodiscard]] bool operator==(const DonateToChurch&) const = default;
+};
+
+struct AdjustChurchFavor {
+    DynastyId house;
+    std::int32_t delta_x100 = 0;
+    std::uint16_t reason = 0;
+    [[nodiscard]] bool operator==(const AdjustChurchFavor&) const = default;
+};
+
+struct ApplyFaithStance {
+    static constexpr std::uint8_t kTransition = 1, kEvent = 2;
+    DynastyId house;
+    std::uint8_t target = 0, faith = 0, source = 0;
+    [[nodiscard]] bool operator==(const ApplyFaithStance&) const = default;
+};
 
 /// The system draws once before emitting Resolve. A zero outcome postpones a vacant throne.
 struct AdvanceChurchHead {
@@ -1137,6 +1168,10 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SetEventVariable,
                                     cmd::EventSetReloaded,
                                     cmd::AdjustRelation,
+                                    cmd::SetFaithStance,
+                                    cmd::DonateToChurch,
+                                    cmd::AdjustChurchFavor,
+                                    cmd::ApplyFaithStance,
                                     cmd::AdvanceChurchHead,
                                     cmd::AdjustChurchState,
                                     cmd::SetChurchPolicy,
@@ -1181,16 +1216,18 @@ enum class Rejection : std::uint8_t {
 struct CommandError {
     Rejection reason = Rejection::None;
     std::uint16_t code = 0;   // optional domain-specific reason; not serialized
+    Date retry_on = kNoDate;  // earliest eligible date for a time-limited refusal, not serialized
     const char* detail = "";  // static string describing the first violated rule
 
     constexpr CommandError() noexcept = default;
     constexpr CommandError(Rejection reason_value,
                            const char* detail_value = "",
-                           std::uint16_t code_value = 0) noexcept
-        : reason(reason_value), code(code_value), detail(detail_value) {}
+                           std::uint16_t code_value = 0,
+                           Date retry_date = kNoDate) noexcept
+        : reason(reason_value), code(code_value), retry_on(retry_date), detail(detail_value) {}
 };
 
-// Validation returns this for every command: use the padding before the pointer for the code.
+// Validation returns this for every command: keep the code and date before the pointer.
 static_assert(sizeof(CommandError) <= 2 * sizeof(void*), "CommandError must stay compact");
 
 [[nodiscard]] CommandType type_of(const Command& command) noexcept;
