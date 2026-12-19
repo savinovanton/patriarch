@@ -18,6 +18,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <optional>
 #include <vector>
 
 #include "d3d11_instanced_models.hpp"
@@ -97,6 +98,19 @@ struct ForestCB {
     float regions[kTreeDrawCount][4];  // x = first instance, y = capacity
 };
 static_assert(sizeof(ForestCB) % 16 == 0, "constant buffers are 16-byte aligned");
+
+// All varying inputs of cs_trees, including sun_shadow. The effective eye, projection and
+// range determine both the frustum and the ordered tile list on this immutable map.
+// Wind, clouds and the remaining palette parameters are applied by the draw shaders.
+struct ForestPlacementKey {
+    std::array<float, 16> view_proj;
+    std::array<float, 3> eye;
+    std::array<float, 3> range;  // fade, end, mesh transition
+    std::array<float, 4> sun_dir;
+    std::array<float, 4> shadows;  // strength, steps, reach, winter
+
+    [[nodiscard]] bool operator==(const ForestPlacementKey&) const = default;
+};
 
 // Must match SettlementConstants in terrain.hlsl (E5-A11).
 struct SettlementCB {
@@ -565,7 +579,7 @@ public:
             draw_ribbon(ctx, road_, shaders_.road_vs.Get(), shaders_.road_ps.Get());
         }
         if (!forest_tiles_.empty() && shaders_.tree_cs) {
-            draw_forest(frustum, ctx, srvs);
+            draw_forest(cb, frustum, ctx, srvs);
         }
 
         last_settlement_draw_ = town_strength > 0.0f && site_count_ > 0 && shaders_.building_cs;
@@ -842,11 +856,10 @@ private:
         ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
     }
 
-    /// Trees (E5-A8): cs_trees fills the instance regions of the selected tiles and counts them into the draw
-    /// arguments, then one indirect draw per mesh. Opaque, depth tested and written, after the terrain.
-    void draw_forest(const Frustum& frustum,
-                     ID3D11DeviceContext* ctx,
-                     ID3D11ShaderResourceView* const* terrain_srvs) {
+    /// Fill the instance regions of the selected tiles and count them into the draw arguments.
+    [[nodiscard]] bool place_forest(const Frustum& frustum,
+                                    ID3D11DeviceContext* ctx,
+                                    ID3D11ShaderResourceView* const* terrain_srvs) {
         ForestCB fc{};
         write_frustum_planes(frustum, fc.frustum);
         fc.grid[0] = kForestTileTexels;
@@ -868,7 +881,7 @@ private:
             fc.tiles[i][1] = static_cast<float>(forest_tiles_[i].y);
         }
         if (!upload(ctx, forest_cb_.Get(), &fc, sizeof(fc))) {
-            return;
+            return false;
         }
         trees_.reset(ctx);
         const UINT groups = (kForestSlotsPerTile + 7U) / 8U;
@@ -882,6 +895,28 @@ private:
               groups,
               groups,
               static_cast<UINT>(forest_tiles_.size()));
+        return true;
+    }
+
+    void draw_forest(const FrameCB& frame,
+                     const Frustum& frustum,
+                     ID3D11DeviceContext* ctx,
+                     ID3D11ShaderResourceView* const* terrain_srvs) {
+        // Atomic append gives no ordering guarantee for coincident crowns or overlapping shadows.
+        // Keep the exact GPU instance order while placement is unchanged, and still animate every draw.
+        const ForestPlacementKey key{
+            std::to_array(frame.view_proj),
+            std::to_array(frame.scenery_anchor),
+            {frame.forest_info[1], frame.forest_info[2], frame.forest_uv[2]},
+            std::to_array(frame.sun_dir),
+            {frame.light_info[0], frame.light_info[1], frame.light_info[3], frame.style_info[0]}};
+        if (forest_placement_ != key) {
+            if (!place_forest(frustum, ctx, terrain_srvs)) {
+                return;
+            }
+            forest_placement_ = key;
+        }
+
         // Only the three nearby crown models need contact shadows. Reuse their exact GPU placement.
         begin_ground_shadows(ctx, shaders_.tree_shadow_vs.Get());
         trees_.draw_quads(ctx, tree_shadow_args_.Get(), kTreeSrvSlot, kTreeMeshCount);
@@ -2016,6 +2051,7 @@ private:
             return core::Result<void>::err(make_error(86, "precipitation pixel shader creation failed", hr));
         }
         shaders_ = std::move(next);
+        forest_placement_.reset();
         return core::Result<void>::ok();
     }
 
@@ -2132,6 +2168,7 @@ private:
     std::uint32_t ground_width_ = 0;
     std::uint32_t ground_height_ = 0;
     InstancedModels trees_;
+    std::optional<ForestPlacementKey> forest_placement_;
     ComPtr<ID3D11Buffer> forest_cb_;
     ComPtr<ID3D11Buffer> tree_shadow_args_;
     float forest_uv_scale_[2] = {0.0f, 0.0f};

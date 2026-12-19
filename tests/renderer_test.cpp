@@ -944,13 +944,17 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     CHECK(pat::engine::winter_style_1703().forest > 0.0f);  // the reference look has it
     CHECK(pat::engine::MapStyle{}.forest == 0.0f);
 
-    const auto render = [&fx](
-                            pat::engine::IMapView& view, float winter, float strength, float canopy = 0.0f) {
+    const auto render = [&fx](pat::engine::IMapView& view,
+                              float winter,
+                              float strength,
+                              float canopy = 0.0f,
+                              float range = 1.0f) {
         pat::engine::MapFrame f = fx.frame();
         f.style = pat::engine::seasonal_style(winter, 0.0f);
         f.style.farmland = 0.0f;  // the fields take the farmland density of the layer: not part of this test
         f.style.forest = strength;
         f.style.far_forest = canopy;
+        f.style.forest_range = range;
         REQUIRE(fx.renderer->begin_frame({0.02f, 0.02f, 0.02f, 1.0f}));
         view.draw(f);
         auto px = fx.renderer->capture();
@@ -972,6 +976,12 @@ TEST_CASE("Map view: forest - trees near the camera, the forest colour further a
     }
     CHECK(forest->last_tree_count() > 100);
     CHECK(forest->last_tree_count() <= forest->last_forest_tile_count() * pat::engine::kMaxTreesPerTile);
+
+    // Range changes placement even with an unchanged camera and the same map.
+    const auto reduced = render(*forest, 0.0f, 1.0f, 0.0f, 0.35f);
+    CHECK(forest->last_forest_tile_count() > 0);
+    CHECK(differing_pixels(summer, reduced) > 1000);
+    CHECK(differing_pixels(reduced, render(*forest, 0.0f, 1.0f, 0.0f, 0.35f)) == 0);
 
     // Winter: snow on the conifers, bare birches, snow between the trees.
     const auto winter = render(*forest, 1.0f, 1.0f);
