@@ -87,7 +87,8 @@ float3 scenery_eye() {
 
 // 1 where the trees are at full height, 0 where the distant crowns fully take over.
 float tree_visibility(float d) {
-    return saturate((forest_info.z - d) / max(forest_info.z - forest_info.y, 1.0e-3));
+    const float width = max(forest_info.z - forest_info.y, 1.0e-3);
+    return smoothstep(0.0, 1.0, (forest_info.z - d) / width);
 }
 
 static const float kCanopyUv = 1.0 / 64.0;  // map texels to a repeat of the crown texture
@@ -1269,15 +1270,14 @@ float4 ps_road_crossing(RiverOut input) : SV_Target {
 // around the camera; a hash of the global candidate cell jitters the place and decides against the vegetation
 // densities whether a tree stands there and of which kind, so the forest is the same in every frame. Middling
 // densities gather into groves (a slow noise moves the threshold), bogs get a few stunted pines; no trees on
-// water, steep slopes or high snow. Between forest_info.y and z each tree shrinks away at its own distance (the
-// forest colour of the terrain takes over). The survivors inside the frustum are appended to the region of their
-// mesh (kind x level of detail) with the relief shadow at their foot; the counts are the instance counts of the
-// indirect draws.
+// water, steep slopes or high snow. The models shrink as the canopy takes over. The trees in each
+// mesh region carry the relief shadow at their foot, and each region's count drives its indirect draw.
 cbuffer ForestConstants : register(b3) {
     float4 frustum_planes[6];  // (n, d): inside when dot(n, p) + d >= 0
-    float4 forest_grid;        // x = tile edge (texels), y = candidate places per tile edge, z = tree height, w = capacity per mesh
-    float4 forest_lod;         // tile count, detail distance ratio, first detail mesh
+    float4 forest_grid;        // x = tile edge, y = candidate places per edge, z = tree height, w = height variation
+    float4 forest_lod;         // tile count, detail distance ratio, first detail mesh, LOD variation
     float4 forest_tiles[256];  // xy = tile column and row
+    float4 forest_regions[9];  // x = first instance, y = capacity
 };
 
 // One instance of a procedural model (trees, E5-A11 buildings), written by a placement pass into the region of its
@@ -1288,12 +1288,46 @@ struct ModelInstance {
     float shadow;   // relief shadow at the foot (1 = lit)
     float seed;     // 0..1 per instance
     float p0;       // trees: TreeKind; buildings: rotation about z (radians)
-    float p1;       // trees: 1 for a stunted bog tree; buildings: extra scale along the model's x
+    float p1;       // trees: bog flag plus half the contact shadow fade; buildings: scale along model x
 };
 
 RWStructuredBuffer<ModelInstance> model_out : register(u0);
 RWByteAddressBuffer model_args : register(u1);  // DrawIndexedInstancedIndirect arguments, 5 uints per mesh
 StructuredBuffer<ModelInstance> model_instances : register(t7);
+
+// Keep full-precision root coordinates. The remaining fields are bounded, so all species and
+// LODs can retain every candidate inside the draw radius in the existing 18 MiB live buffer.
+struct TreeInstance {
+    float3 base;
+    uint attributes;  // 10 height, 10 seed, 6 shadow, 4 contact shadow, 2 species (3 = bog pine)
+};
+RWStructuredBuffer<TreeInstance> tree_out : register(u0);
+StructuredBuffer<TreeInstance> tree_instances : register(t7);
+
+TreeInstance pack_tree(ModelInstance t) {
+    TreeInstance tree;
+    tree.base = t.base;
+    const uint species = t.p1 >= 1.0 ? 3u : (uint)t.p0;
+    const uint height = (uint)round(saturate(t.height * 0.5) * 1023.0);
+    const uint seed = (uint)(t.seed * 1024.0);
+    const uint shadow = (uint)round(saturate(t.shadow) * 63.0);
+    const uint contact = (uint)round(frac(t.p1) * 30.0);
+    tree.attributes = height | (seed << 10u) | (shadow << 20u) | (contact << 26u) | (species << 30u);
+    return tree;
+}
+
+ModelInstance unpack_tree(TreeInstance tree) {
+    const uint a = tree.attributes;
+    const uint species = a >> 30u;
+    ModelInstance t;
+    t.base = tree.base;
+    t.height = (a & 1023u) * (2.0 / 1023.0);
+    t.seed = (((a >> 10u) & 1023u) + 0.5) / 1024.0;
+    t.shadow = ((a >> 20u) & 63u) / 63.0;
+    t.p0 = species == 3u ? 1.0 : (float)species;
+    t.p1 = (species == 3u ? 1.0 : 0.0) + ((a >> 26u) & 15u) / 30.0;
+    return t;
+}
 
 static const uint kTreeLods = 2;
 static const uint kArgsStride = 20;  // bytes per draw
@@ -1374,22 +1408,29 @@ void cs_trees(uint3 id : SV_DispatchThreadID) {
 
     const float3 base = float3(xy, surface_z(xy));
     const float d = distance(scenery_eye(), base);
-    const float grow = saturate(tree_visibility(d) * 1.6 - next_unit(h) * 0.6);
+    float grow = saturate(tree_visibility(d) * 1.6 - next_unit(h) * 0.6);
     const float size = next_unit(h);
     if (grow <= 0.0) {
         return;
     }
-    const float height = forest_grid.z * grow * (0.75 + 0.5 * size) * (kind == 2u ? 0.9 : 1.0) * (bog > 0.0 ? 0.55 : 1.0);
+    const float size_scale = lerp(1.0 - forest_grid.w, 1.0 + forest_grid.w, size);
+    const float height = forest_grid.z * grow * size_scale * (kind == 2u ? 0.9 : 1.0) * (bog > 0.0 ? 0.55 : 1.0);
+    const float seed = next_unit(h);
+    // Stagger the mesh changes across the grove using the same stable seed as the model.
+    const float lod = forest_uv.z * (1.0 + (2.0 * frac(seed * 37.17) - 1.0) * forest_lod.w);
+    const float close = lod * forest_lod.y * height / forest_grid.z;
+    const bool detailed = d <= close;
     const float3 centre = base + float3(0.0, 0.0, 0.5 * height);
+    // Detailed models also cast a draped contact shadow that can reach past the crown.
+    const float radius = (detailed ? 1.5 : 0.65) * height;
     [unroll] for (int i = 0; i < 6; ++i) {
-        if (dot(frustum_planes[i].xyz, centre) + frustum_planes[i].w < -0.6 * height) {
+        if (dot(frustum_planes[i].xyz, centre) + frustum_planes[i].w < -radius) {
             return;
         }
     }
 
-    const bool detailed = d <= forest_uv.z * forest_lod.y * (height / forest_grid.z);
-    const uint mesh = detailed ? (uint)forest_lod.z + kind : kind * kTreeLods + (d > forest_uv.z ? 1u : 0u);
-    const uint capacity = (uint)forest_grid.w;
+    const uint mesh = detailed ? (uint)forest_lod.z + kind : kind * kTreeLods + (d > lod ? 1u : 0u);
+    const uint capacity = (uint)forest_regions[mesh].y;
     uint slot;
     model_args.InterlockedAdd(mesh * kArgsStride + kArgsInstanceCount, 1u, slot);
     if (slot >= capacity) {
@@ -1401,10 +1442,11 @@ void cs_trees(uint3 id : SV_DispatchThreadID) {
     t.base = base;
     t.height = height;
     t.shadow = sun_dir.z > 0.0 ? sun_shadow(float3(xy, base.z + 0.2)) : 0.0;
-    t.seed = next_unit(h);
+    t.seed = seed;
     t.p0 = (float)kind;
-    t.p1 = bog;
-    model_out[mesh * capacity + slot] = t;
+    const float contact = 1.0 - smoothstep(0.72, 1.0, d / max(close, 1.0e-3));
+    t.p1 = bog + 0.5 * contact;
+    tree_out[(uint)forest_regions[mesh].x + slot] = pack_tree(t);
 }
 
 // Vertex of every procedural model (ModelVertex, src/engine/model_mesh.hpp).
@@ -1424,7 +1466,7 @@ struct TreeOut {
 };
 
 TreeOut vs_tree(ModelVertexIn v, uint instance : SV_InstanceID) {
-    const ModelInstance t = model_instances[instance];
+    const ModelInstance t = unpack_tree(tree_instances[instance]);
     const uint kind = (uint)(t.p0 + 0.5);
     // Every tree turned and a little wider or narrower by its seed.
     const float turn = t.seed * 6.2831853;
@@ -1448,7 +1490,7 @@ TreeOut vs_tree(ModelVertexIn v, uint instance : SV_InstanceID) {
         snow = 0.25 * style_info.x;  // a little on the bare twigs
     } else {
         const float pine = kind == 1u ? 1.0 : 0.0;
-        albedo = crown ? lerp(conifer_crown(pine), kBogPine * lerp(1.0, 0.8, style_info.x), t.p1)
+        albedo = crown ? lerp(conifer_crown(pine), kBogPine * lerp(1.0, 0.8, style_info.x), floor(t.p1))
                        : lerp(kTrunk, kPineTrunk, pine);
         snow = 0.7 * style_info.x;
     }
@@ -1457,6 +1499,12 @@ TreeOut vs_tree(ModelVertexIn v, uint instance : SV_InstanceID) {
     const float3 tint = lerp(float3(0.74, 0.83, 0.79), float3(1.24, 1.17, 0.95), sunlit);
     albedo *= crown ? lerp(tint, 1.0, style_info.x) : lerp(0.60, 0.92, sunlit);
     albedo *= 0.82 + 0.36 * frac(t.seed * 13.7);
+    // Beyond the full mesh, the bright face of a birch and the shadowed needles can fall on
+    // adjacent pixels. Ease their contrast toward the seasonal canopy without moving any roots.
+    const float far_crown = smoothstep(forest_uv.z, max(forest_info.y, forest_uv.z + 1.0),
+                                       distance(scenery_eye(), t.base));
+    const float3 grove = lerp(conifer_crown(0.3), birch_crown(), 0.22);
+    albedo = lerp(albedo, grove, 0.55 * far_crown);
     // Political tint of the province the tree stands in, as on the ground under it (and the fade of the
     // background polities, E5-A15).
     if (select_info.z > 0.5 || backdrop_info.x > 0.5) {
@@ -1471,10 +1519,11 @@ TreeOut vs_tree(ModelVertexIn v, uint instance : SV_InstanceID) {
     TreeOut o;
     o.pos = mul(view_proj, float4(world, 1.0));
     o.world = world;
-    o.normal = float3(n, v.normal.z);
+    o.normal = lerp(float3(n, v.normal.z), float3(0, 0, 1), far_crown * 0.28);
     o.albedo = albedo;
-    o.info = float4(t.shadow, crown ? snow : 0.0, v.part.y * lerp(0.50, 1.0, smoothstep(0.0, 0.30, v.pos.z)),
-                    crown ? 1.0 : 0.0);
+    const float self = v.part.y * lerp(0.50, 1.0, smoothstep(0.0, 0.30, v.pos.z));
+    o.info = float4(t.shadow, crown ? snow : 0.0, lerp(self, 0.79, 0.5 * far_crown),
+                    crown ? 1.0 - far_crown : 0.0);
     o.grain = float2(v.pos.x - 0.67 * v.pos.y, v.pos.z + 0.68 * v.pos.y) + t.seed;
     return o;
 }
@@ -1623,11 +1672,11 @@ GroundShadowOut ground_shadow(uint vertex, float2 xy, float2 cs, float2 radius, 
 }
 
 GroundShadowOut vs_tree_shadow(uint vertex : SV_VertexID, uint instance : SV_InstanceID) {
-    const ModelInstance t = model_instances[instance];
+    const ModelInstance t = unpack_tree(tree_instances[instance]);
     const float2 radius = t.height * (t.p0 > 1.5 ? 0.30 : 0.36);
     const float2 cast_world = -sun_dir.xy * t.height * (0.24 / max(sun_dir.z, 0.48));
     const float2 extent = radius * 1.3 + abs(cast_world);
-    return ground_shadow(vertex, t.base.xy, float2(1, 0), radius, cast_world, extent, 1.0, t.shadow);
+    return ground_shadow(vertex, t.base.xy, float2(1, 0), radius, cast_world, extent, 2.0 * frac(t.p1), t.shadow);
 }
 
 GroundShadowOut vs_building_shadow(uint vertex : SV_VertexID, uint instance : SV_InstanceID) {

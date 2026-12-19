@@ -9,6 +9,8 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <numbers>
+#include <numeric>
 #include <set>
 #include <vector>
 
@@ -189,8 +191,8 @@ TEST_CASE("build_forest_texture: one RGBA texel per vegetation cell, river banks
 
 TEST_CASE("forest_range: trees end at a few pixels, simple models before that, scaled by the quality") {
     const Mat4 vp = view_proj_looking_at({100.0f, 300.0f, 100.0f}, {100.0f, 200.0f, 0.0f});
-    const float ppu = pixels_per_unit(vp, 1080.0f);
-    CHECK(ppu == doctest::Approx(0.5f * 1080.0f / std::tan(0.4f)).epsilon(1e-3));
+    const float ppu = pixels_per_unit(vp, 360.0f);
+    CHECK(ppu == doctest::Approx(0.5f * 360.0f / std::tan(0.4f)).epsilon(1e-3));
     const ForestRange r = forest_range(ppu, 1.0f);
     // At the far distance a tree is kTreeFadePixels high on screen.
     CHECK(kTreeHeightTexels * ppu / r.end == doctest::Approx(kTreeFadePixels));
@@ -201,7 +203,7 @@ TEST_CASE("forest_range: trees end at a few pixels, simple models before that, s
     CHECK(half.end == doctest::Approx(0.5f * r.end));
     CHECK(forest_range(ppu, 0.0f).end == 0.0f);
     // A taller target sees the trees further.
-    CHECK(forest_range(pixels_per_unit(vp, 2160.0f), 1.0f).end == doctest::Approx(2.0f * r.end));
+    CHECK(forest_range(pixels_per_unit(vp, 720.0f), 1.0f).end == doctest::Approx(2.0f * r.end));
 }
 
 TEST_CASE("forest_range: locked 4K capture keeps the complete footprint at every heading") {
@@ -215,12 +217,63 @@ TEST_CASE("forest_range: locked 4K capture keeps the complete footprint at every
     select_forest_tiles(g, anchor, Frustum{}, fixed.end, all);
     REQUIRE_FALSE(all.empty());
     CHECK(all.size() < kMaxForestTiles);
-    CHECK(all.size() * kMaxTreesPerTile <= tree_capacity_per_mesh(true));
-    CHECK(tree_capacity_per_mesh(false) == kTreeCapacityPerMesh);
+    CHECK(all.size() * kMaxTreesPerTile <= tree_mesh_capacities(true).front());
     CHECK(fixed.lod <= fixed.fade);
     CHECK(fixed.fade < fixed.end);
-    CHECK(forest_range(3000.0f, 1.0f).end > fixed.end);
+    const auto live = forest_range(3000.0f, 1.0f);
+    CHECK(live.end == fixed.end);
+    CHECK(live.lod < fixed.lod);
     CHECK(forest_range(0.0f, 1.0f, true).end == 0.0f);
+}
+
+TEST_CASE("forest_range: live placement fits all tile and mesh budgets even in single-species forest") {
+    TerrainGeometry g;
+    g.width = 8192.0f;
+    g.height = 4096.0f;
+    g.relief = 120.0f;
+    const auto range = forest_range(10000.0f, 1.3f);
+    std::vector<ForestTile> tiles;
+    select_forest_tiles(g, {1023.9f, 1039.5f, 80.0f}, Frustum{}, range.end, tiles);
+    REQUIRE_FALSE(tiles.empty());
+    CHECK(tiles.size() < kMaxForestTiles);
+
+    const auto capacities = tree_mesh_capacities(false);
+    CHECK(std::accumulate(capacities.begin(), capacities.end(), 0U) == kTreeInstanceBudget);
+    const float spacing = kForestTileTexels / static_cast<float>(kForestSlotsPerTile);
+    CHECK(kTreeInstanceBudget * kTreeInstanceBytes <= 18U * 1024U * 1024U);
+    const auto cells = [spacing](float radius) {
+        // Every root is inside a distinct cell. A disk padded by one cell diagonal covers all
+        // cells it touches, even if the jitter puts each root at the nearest corner.
+        const float r = radius / spacing + std::numbers::sqrt2_v<float>;
+        return static_cast<std::uint32_t>(std::ceil(std::numbers::pi_v<float> * r * r));
+    };
+    const float full_radius = range.lod * (1.0f + kTreeLodVariation);
+    const float close_radius =
+        full_radius * (kTreeLodPixels / kTreeDetailPixels) * (1.0f + kTreeHeightVariation);
+    // No thinning or probabilistic occupancy assumptions, including in the farthest mesh.
+    REQUIRE(range.end == 224.0f);
+    for (std::size_t kind = 0; kind < kTreeKindCount; ++kind) {
+        CHECK(cells(close_radius) <= capacities[kTreeMeshCount + kind]);
+        CHECK(cells(full_radius) <= capacities[kind * kTreeLodCount]);
+        CHECK(cells(range.end) <= capacities[kind * kTreeLodCount + 1]);
+    }
+}
+
+TEST_CASE("select_forest_tiles: the frustum can see crowns beyond the terrain bounds") {
+    TerrainGeometry g;
+    g.width = kForestTileTexels;
+    g.height = kForestTileTexels;
+    g.relief = 30.0f;
+    Frustum frustum{};
+    frustum.planes[0] = {0.0f, 0.0f, 1.0f, -(g.relief + 0.5f * kTreeHeightTexels)};
+    const Vec3 eye{16.0f, 16.0f, 38.0f};
+    std::vector<ForestTile> tiles;
+    select_forest_tiles(g, eye, frustum, 20.0f, tiles);
+    REQUIRE(tiles.size() == 1);
+    CHECK(tiles.front() == ForestTile{});
+    frustum.planes[0].w = -(g.relief + 2.0f * kTreeHeightTexels);
+    select_forest_tiles(g, eye, frustum, 20.0f, tiles);
+    CHECK(tiles.empty());
 }
 
 TEST_CASE("select_forest_tiles: near the eye, in the frustum, nearest first, bounded, deterministic") {

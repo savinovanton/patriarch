@@ -91,10 +91,10 @@ struct MaterialCB {
 // Must match ForestConstants in terrain.hlsl (E5-A8).
 struct ForestCB {
     float frustum[6][4];
-    float
-        grid[4];  // x = tile edge, y = candidate places per tile edge, z = tree height, w = capacity per mesh
-    float lod[4];  // tile count, detail distance ratio, first detail mesh
+    float grid[4];  // x = tile edge, y = candidate places per edge, z = tree height, w = height variation
+    float lod[4];   // tile count, detail distance ratio, first detail mesh, LOD variation
     float tiles[kMaxForestTiles][4];
+    float regions[kTreeDrawCount][4];  // x = first instance, y = capacity
 };
 static_assert(sizeof(ForestCB) % 16 == 0, "constant buffers are 16-byte aligned");
 
@@ -789,8 +789,7 @@ private:
         }
 
         const TreeMeshes meshes = build_tree_meshes();
-        std::array<std::uint32_t, kTreeDrawCount> capacities{};
-        capacities.fill(tree_capacity_per_mesh(desc_.lock_scenery));
+        const auto capacities = tree_mesh_capacities(desc_.lock_scenery);
         InstancedModels::Desc models;
         models.vertices = meshes.vertices;
         models.indices = meshes.indices;
@@ -853,10 +852,17 @@ private:
         fc.grid[0] = kForestTileTexels;
         fc.grid[1] = static_cast<float>(kForestSlotsPerTile);
         fc.grid[2] = kTreeHeightTexels;
-        fc.grid[3] = static_cast<float>(tree_capacity_per_mesh(desc_.lock_scenery));
+        fc.grid[3] = kTreeHeightVariation;
         fc.lod[0] = static_cast<float>(forest_tiles_.size());
         fc.lod[1] = kTreeLodPixels / kTreeDetailPixels;
         fc.lod[2] = static_cast<float>(kTreeMeshCount);
+        fc.lod[3] = kTreeLodVariation;
+        const auto capacities = tree_mesh_capacities(desc_.lock_scenery);
+        const auto offsets = trees_.offsets();
+        for (std::size_t m = 0; m < capacities.size(); ++m) {
+            fc.regions[m][0] = static_cast<float>(offsets[m]);
+            fc.regions[m][1] = static_cast<float>(capacities[m]);
+        }
         for (std::size_t i = 0; i < forest_tiles_.size(); ++i) {
             fc.tiles[i][0] = static_cast<float>(forest_tiles_[i].x);
             fc.tiles[i][1] = static_cast<float>(forest_tiles_[i].y);
