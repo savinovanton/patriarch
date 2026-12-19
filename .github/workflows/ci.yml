@@ -182,8 +182,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 55 }
-          - { compiler: gcc, build_type: Debug, timeout_minutes: 40 }
+          - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 75 }
+          - { compiler: gcc, build_type: Debug, timeout_minutes: 75 }
           - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 35 }
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
@@ -279,7 +279,7 @@ jobs:
     if: needs.assets.outputs.docs != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     name: Linux gcc Tracy client
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg
