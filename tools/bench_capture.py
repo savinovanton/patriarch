@@ -88,8 +88,8 @@ def normalize(raw, names, source_sha, profile, repetitions=None):
             raise ValueError("Benchmark result label/presence changed within a run")
         labels[name] = label
         if label is not None:
-            if not isinstance(label, str) or ("label" in item and item["label"] != label):
-                raise ValueError("Benchmark result label changed within a run")
+            if not isinstance(label, str):
+                raise ValueError("Benchmark result label must be a string")
             item["label"] = label
         item["samples"].append(value * factors[unit])
     if any(not item["samples"] for item in groups.values()):
