@@ -1283,6 +1283,68 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("Map view: a dated city landmark appears without recreating the view") {
+    MapFixture fx;
+    // Confine the test grove to the future clearing so the whole frame can be compared
+    // against bare ground without unrelated crowns and overlapping contact shadows.
+    std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
+    fx.map.sea_level = 10000;
+    std::fill(fx.map.materials.begin(),
+              fx.map.materials.end(),
+              static_cast<std::uint8_t>(pat::mapdata::Material::Plains));
+    fx.map.vegetation.shift = 0;
+    for (auto& plane : fx.map.vegetation.density) {
+        plane.assign(fx.map.pixel_count(), 0);
+    }
+    const auto x = fx.map.width / 2U;
+    const auto y = fx.map.height / 2U;
+    auto& trees = fx.map.vegetation.density[static_cast<std::size_t>(pat::mapdata::Vegetation::Conifer)];
+    for (auto py = y - 1; py <= y + 1; ++py) {
+        for (auto px = x - 1; px <= x + 1; ++px) {
+            trees[fx.map.index(px, py)] = 255;
+        }
+    }
+    pat::mapdata::CityLandmark landmark;
+    landmark.site.x = static_cast<float>(x) + 0.5f;
+    landmark.site.y = static_cast<float>(y) + 0.5f;
+    landmark.site.rank = pat::mapdata::SettlementRank::Ostrog;
+    landmark.standalone = true;
+    landmark.visible_from = pat::sim::Date::from_ymd(1703, 5, 16).days();
+    landmark.plan.limewashed = true;
+    landmark.plan.parts.push_back({pat::mapdata::LandmarkKind::StoneTower, {}, 0.0f, 1.0f, 1.0f});
+    pat::engine::MapViewDesc desc;
+    desc.landmarks = std::span(&landmark, 1);
+    auto created = fx.renderer->create_map_view(fx.map, desc);
+    REQUIRE(created.has_value());
+    fx.view = std::move(created).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    fx.camera.set_focus(landmark.site.x, landmark.site.y);
+    fx.camera.set_distance(20.0f);
+
+    auto frame = fx.frame();
+    frame.light.shadow_steps = 0;
+    frame.style.settlements = 1.0f;
+    frame.weather_day = landmark.visible_from - 1;
+    const auto before = fx.render(frame);
+    ++frame.weather_day;
+    const auto after = fx.render(frame);
+    CHECK(differing_pixels(before, after) > 10);
+    --frame.weather_day;
+    CHECK(differing_pixels(before, fx.render(frame)) == 0);
+
+    // Check the vegetation separately: no early clearing, no trees inside the fort,
+    // and no permanent scar after rewinding a capture across the founding date.
+    frame.style.settlements = 0.0f;
+    frame.style.forest = 1.0f;
+    const auto wooded = fx.render(frame);
+    ++frame.weather_day;
+    const auto cleared = fx.render(frame);
+    CHECK(differing_pixels(wooded, cleared) > 10);
+    CHECK(cleared == before);
+    --frame.weather_day;
+    CHECK(differing_pixels(wooded, fx.render(frame)) == 0);
+}
+
 TEST_CASE("Map view: painted borders - thin ink lines, soft gold contour and fill of the selected province") {
     MapFixture fx;
     fx.view->set_mode(pat::engine::MapMode::Terrain);

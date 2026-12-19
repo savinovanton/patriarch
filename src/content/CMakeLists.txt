@@ -1,4 +1,6 @@
 add_library(patriarch_content STATIC
+    city_landmark_content.cpp
+    include/pat/content/city_landmark_content.hpp
     include/pat/content/ai_content.hpp
     ai_content.cpp
     include/pat/content/army_content.hpp
