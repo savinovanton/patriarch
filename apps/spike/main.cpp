@@ -1686,8 +1686,12 @@ int main(int argc, char** argv) {
     int speed_before_event = 0;                           // the speed the open event paused the game at (0: it did not)
     std::unique_ptr<MenuMusic> menu_music;
     bool menu_music_visible = false;
-    int menu_master_volume = settings_file.model.master_volume;
-    int menu_music_volume = settings_file.model.music_volume;
+    const auto menu_music_volume = [&window](const pat::ui::SettingsModel& volume) {
+        return MenuMusic::Volume{volume.master_volume,
+                                 volume.music_volume,
+                                 volume.mute_unfocused,
+                                 window.has_input_focus()};
+    };
     std::int64_t menu_quit_deadline_ns = 0;
     std::unique_ptr<pat::game::MenuRestore> menu_restore;
     std::unique_ptr<pat::game::LoadResult> prepared_save;
@@ -2241,10 +2245,9 @@ int main(int argc, char** argv) {
                     }
                 }
                 if (!desc.hidden && !capturing && opt.shot_file.empty() && opt.bench == 0) {
-                    auto music = MenuMusic::create(std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) /
-                                                       "before-the-council.opus",
-                                                   settings.master_volume,
-                                                   settings.music_volume);
+                    auto music = MenuMusic::create(
+                        std::filesystem::path(PATRIARCH_SPIKE_MUSIC_DIR) / "before-the-council.opus",
+                        menu_music_volume(settings));
                     if (music) {
                         menu_music = std::move(music).value();
                     } else {
@@ -2580,11 +2583,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         if (menu_music) {
             const bool visible = menu->visible() && !(pause_session && pause_session->active());
             const auto& volume = visible ? menu->pending_settings() : menu->settings();
-            if (volume.master_volume != menu_master_volume || volume.music_volume != menu_music_volume) {
-                menu_master_volume = volume.master_volume;
-                menu_music_volume = volume.music_volume;
-                menu_music->set_volume(menu_master_volume, menu_music_volume);
-            }
+            menu_music->set_volume(menu_music_volume(volume));
             if (visible != menu_music_visible) {
                 menu_music->set_menu_visible(visible);
                 menu_music_visible = visible;
@@ -2640,13 +2639,22 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             return hit.hit;
         };
 
+        const auto map_modal_open = [&] {
+            return (menu && menu->visible()) || (pause_session && pause_session->active()) ||
+                   (family && family->visible());
+        };
+
         for (const Event& e : events) {
             // The UI sees every event first; what it consumes (hover over UI, text focus) the game ignores.
             const bool tooltip_was_open = tooltips && tooltips->open_levels() != 0;
             const bool event_was_open = event_window && event_window->visible();
             // A key or click that closed a modal still belongs to it. Never replay it on the map.
-            const bool modal = (menu && menu->visible()) || (pause_session && pause_session->active()) ||
-                               (family && family->visible());
+            const bool modal = map_modal_open();
+            // Keep the map cursor current even while a modal owns all pointer input.
+            if (const auto* move = std::get_if<event::MouseMove>(&e)) {
+                cursor_x = move->x;
+                cursor_y = move->y;
+            }
             const bool ui_consumed = ui != nullptr && ui->handle_event(e);
             if (modal && (std::holds_alternative<event::MouseMove>(e) ||
                           std::holds_alternative<event::MouseButton>(e) ||
@@ -2808,8 +2816,6 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 }
                 PAT_LOG_INFO("spike", "display scale changed to {:.3f}", ui_scale);
             } else if (const auto* move = std::get_if<event::MouseMove>(&e)) {
-                cursor_x = move->x;
-                cursor_y = move->y;
                 if (left_down) {
                     camera.drag_pan(move->dx, move->dy, height_px, frame_dt);
                     if (std::hypot(cursor_x - press_x, cursor_y - press_y) > 4.0f) {
@@ -2872,8 +2878,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         if (pause_session) {
             pause_session->update();
         }
-        if ((pause_session && pause_session->active()) || (menu && menu->visible()) ||
-            (family && family->visible())) {
+        if (map_modal_open()) {
             key_w = key_a = key_s = key_d = key_q = key_e = false;
             if (left_down) {
                 camera.release_pan();
@@ -3273,15 +3278,6 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             }
         }
 
-        // Hover pick.
-        hovered = 0;
-        if (cursor_x >= 0.0f && cursor_x < width_px && cursor_y >= 0.0f && cursor_y < height_px) {
-            Vec3 p;
-            if (ground_at(cursor_x, cursor_y, p)) {
-                hovered = interactive(picker.province_at(p.x, p.y));
-            }
-        }
-
         if (opt.bench && opt.view_dist <= 0.0f && opt.bench_frames >= 10 && bench_frame % (opt.bench_frames / 10) == 0) {
             const auto next = static_cast<MapMode>((bench_frame / (opt.bench_frames / 10)) % 4);
             const auto t0 = std::chrono::steady_clock::now();
@@ -3367,7 +3363,71 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 ? pat::engine::Color{0.37f + 0.09f * winter_share, 0.42f + 0.02f * winter_share,
                                      0.49f - 0.08f * winter_share, 1.0f}
                 : pat::engine::Color{0.04f, 0.05f, 0.08f, 1.0f};
+        hovered = 0;
         if (renderer->begin_frame(clear)) {
+            if (ui) {
+                const std::int64_t ui_t0 = now_ns();
+                if (character && opt.bench) {
+                    // Benchmark: the family tab of the character window (cards and badges) under the other layers.
+                    character->set_tab("family");
+                }
+                if (tooltips) {
+                    tooltips->update(frame_dt);
+                }
+                const std::int64_t ui_t1 = now_ns();
+                if (capture_task != nullptr && capture_task->scene != nullptr && teaser) {
+                    // A teaser scene: the UI clock is the time of the scene, and the script puts the windows where
+                    // they are at this moment (docs/dev/capture-howto.md section 7).
+                    ui->set_fixed_time(capture_scene_s);
+                    teaser->apply(capture_scene_s);
+                }
+                ui->update();
+                if (menu) {
+                    if (auto result = menu_restore->poll()) {
+                        if (result->outcome == pat::game::LoadOutcome::Ok && result->simulation) {
+                            prepared_save = std::move(result);
+                            menu->finish_preparation();
+                        } else if (pause_session && pause_session->active()) {
+                            pause_session->restore_failed(restore_error(ui_loc, result->reason));
+                        } else {
+                            menu->fail_restore(restore_error(ui_loc, result->reason));
+                        }
+                    } else if (const auto progress = menu_restore->progress()) {
+                        menu->set_progress(progress->percent, static_cast<int>(progress->stage));
+                    } else if (menu_prepare >= 0.0f && menu->visible()) {
+                        menu_prepare += frame_dt;
+                        constexpr float kPrepareSeconds = 4.0f;
+                        const int percent = std::min(100, static_cast<int>(menu_prepare / kPrepareSeconds * 100.0f));
+                        menu->set_progress(percent, percent < 34 ? 0 : (percent < 67 ? 1 : 2));
+                        if (percent >= 100) {
+                            menu_prepare = -1.0f;
+                        }
+                    }
+                    menu->update();
+                }
+                if (pause_session) {
+                    pause_session->window().update();
+                }
+                if (opt.bench) {
+                    ui_rows_ms.push_back(static_cast<double>(ui_t1 - ui_t0) * 1e-6);
+                    ui_update_ms.push_back(static_cast<double>(now_ns() - ui_t1) * 1e-6);
+                }
+            }
+
+            // Only pick after updating the UI. A panel may have appeared under a stationary cursor.
+            bool pointer_blocked = map_modal_open() || (event_window && event_window->visible()) ||
+                                   (ui && ui->mouse_over_ui());
+#ifdef PAT_SPIKE_HAS_COURT_DIALOGS
+            pointer_blocked = pointer_blocked || (court_dialogs && court_dialogs->visible());
+#endif
+            if (!pointer_blocked && cursor_x >= 0.0f && cursor_x < width_px && cursor_y >= 0.0f &&
+                cursor_y < height_px) {
+                Vec3 p;
+                if (ground_at(cursor_x, cursor_y, p)) {
+                    hovered = interactive(picker.province_at(p.x, p.y));
+                }
+            }
+
             MapFrame frame;
             frame.view_proj = camera.view_projection(aspect);
             frame.eye = camera.eye();
@@ -3435,55 +3495,10 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             renderer->pop_marker();
             if (ui) {
                 renderer->push_marker("ui");
-                const std::int64_t ui_t0 = now_ns();
-                if (character && opt.bench) {
-                    // Benchmark: the family tab of the character window (cards and badges) under the other layers.
-                    character->set_tab("family");
-                }
-                if (tooltips) {
-                    tooltips->update(frame_dt);
-                }
-                const std::int64_t ui_t1 = now_ns();
-                if (capture_task != nullptr && capture_task->scene != nullptr && teaser) {
-                    // A teaser scene: the UI clock is the time of the scene, and the script puts the windows where
-                    // they are at this moment (docs/dev/capture-howto.md section 7).
-                    ui->set_fixed_time(capture_scene_s);
-                    teaser->apply(capture_scene_s);
-                }
-                ui->update();
-                if (menu) {
-                    if (auto result = menu_restore->poll()) {
-                        if (result->outcome == pat::game::LoadOutcome::Ok && result->simulation) {
-                            prepared_save = std::move(result);
-                            menu->finish_preparation();
-                        } else if (pause_session && pause_session->active()) {
-                            pause_session->restore_failed(restore_error(ui_loc, result->reason));
-                        } else {
-                            menu->fail_restore(restore_error(ui_loc, result->reason));
-                        }
-                    } else if (const auto progress = menu_restore->progress()) {
-                        menu->set_progress(progress->percent, static_cast<int>(progress->stage));
-                    } else if (menu_prepare >= 0.0f && menu->visible()) {
-                        menu_prepare += frame_dt;
-                        constexpr float kPrepareSeconds = 4.0f;
-                        const int percent = std::min(100, static_cast<int>(menu_prepare / kPrepareSeconds * 100.0f));
-                        menu->set_progress(percent, percent < 34 ? 0 : (percent < 67 ? 1 : 2));
-                        if (percent >= 100) {
-                            menu_prepare = -1.0f;
-                        }
-                    }
-                    menu->update();
-                }
-                if (pause_session) {
-                    pause_session->window().update();
-                }
                 const std::int64_t ui_t2 = now_ns();
                 ui->render();
-                const std::int64_t ui_t3 = now_ns();
                 if (opt.bench) {
-                    ui_rows_ms.push_back(static_cast<double>(ui_t1 - ui_t0) * 1e-6);
-                    ui_update_ms.push_back(static_cast<double>(ui_t2 - ui_t1) * 1e-6);
-                    ui_render_ms.push_back(static_cast<double>(ui_t3 - ui_t2) * 1e-6);
+                    ui_render_ms.push_back(static_cast<double>(now_ns() - ui_t2) * 1e-6);
                 }
                 renderer->pop_marker();
             }

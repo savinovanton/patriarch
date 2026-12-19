@@ -7,6 +7,7 @@
 #include "pat/engine/forest.hpp"
 #include "pat/engine/png_file.hpp"
 #include "pat/engine/renderer.hpp"
+#include "pat/engine/river_vessels.hpp"
 #include "pat/game/capture_path.hpp"
 #include "pat/game/season.hpp"
 #include "pat/mapdata/map_gen.hpp"
@@ -644,7 +645,7 @@ TEST_CASE("Map view: rivers - ribbons only with the style, a thin share of the f
     CHECK(total_difference(winter_plain, winter) != total_difference(plain, summer));
 }
 
-TEST_CASE("Map view: river vessels - capture moves them downstream and winter or water hides them") {
+TEST_CASE("Map view: river vessels - capture moves and wraps them, winter or water hides them") {
     MapFixture fx;
     std::fill(fx.map.heights.begin(), fx.map.heights.end(), std::uint16_t{20000});
     fx.map.sea_level = 10000;
@@ -664,15 +665,20 @@ TEST_CASE("Map view: river vessels - capture moves them downstream and winter or
 
     auto frame = fx.frame();
     frame.style.rivers = 1.0f;
+    struct ChangedPixel {
+        std::size_t index;
+        std::array<std::uint8_t, 4> color;
+        bool operator==(const ChangedPixel&) const = default;
+    };
     const auto changes = [&] {
         frame.style.vessels = 0.0f;
         const auto water = fx.render(frame);
         frame.style.vessels = 1.0f;
         const auto traffic = fx.render(frame);
-        std::vector<std::size_t> changed;
+        std::vector<ChangedPixel> changed;
         for (std::size_t p = 0; p < water.size(); p += 4) {
             if (!std::equal(water.begin() + p, water.begin() + p + 4, traffic.begin() + p)) {
-                changed.push_back(p / 4);
+                changed.push_back({p / 4, {traffic[p], traffic[p + 1], traffic[p + 2], traffic[p + 3]}});
             }
         }
         return changed;
@@ -682,7 +688,7 @@ TEST_CASE("Map view: river vessels - capture moves them downstream and winter or
     frame.time_s = 5.0f;
     const auto later = changes();
     CHECK(later.size() > 5);
-    CHECK(summer != later);
+    CHECK_FALSE(std::ranges::equal(summer, later, {}, &ChangedPixel::index, &ChangedPixel::index));
     frame.time_s = 0.0f;
     CHECK(summer == changes());
     frame.style.winter = 1.0f;
@@ -691,12 +697,55 @@ TEST_CASE("Map view: river vessels - capture moves them downstream and winter or
     frame.style.rivers = 0.0f;
     CHECK(changes().empty());
 
+    // Isolate one vessel on a straight reach with both ends in the same close-up.
+    const std::array wrap_rivers = {
+        River{1, 27, "volga", {{122 * 16, 64 * 16, 27}, {134 * 16, 64 * 16, 27}}}};
+    const auto layout =
+        pat::engine::layout_river_vessels(pat::engine::build_river_mesh(wrap_rivers), wrap_rivers);
+    REQUIRE(layout.sites.size() == 1);
+    const auto& site = layout.sites.front();
+    const auto& first = layout.points[site.first];
+    const auto& last = layout.points[site.last];
+    const float period = (last.along - first.along) / site.speed;
+    pat::engine::MapViewDesc wrap_desc;
+    wrap_desc.rivers = wrap_rivers;
+    auto wrap_view = fx.renderer->create_map_view(fx.map, wrap_desc);
+    REQUIRE(wrap_view.has_value());
+    fx.view = std::move(wrap_view).value();
+    fx.view->set_mode(pat::engine::MapMode::Terrain);
+    const auto coverage_frame = frame;
+    fx.camera.set_distance(10.0f);
+    frame = fx.frame();
+    frame.style.rivers = 1.0f;
+    for (const auto& end : {first, last}) {
+        const auto clip = pat::engine::transform_point(frame.view_proj, {end.x, end.y, fx.camera.focus().z});
+        REQUIRE(std::abs(clip.x) < 0.9f);
+        REQUIRE(std::abs(clip.y) < 0.9f);
+        REQUIRE(clip.z > 0.0f);
+        REQUIRE(clip.z < 1.0f);
+    }
+    const auto at_phase = [&](float phase) {
+        frame.time_s = (phase - site.phase) * period;
+        return changes();
+    };
+    const auto downstream = at_phase(0.90f);
+    CHECK(downstream.size() > 5);
+    // Sample on each side as well: clearance alone collapses the model at the exact endpoint.
+    CHECK(at_phase(0.99f).size() <= 1);
+    CHECK(at_phase(1.0f).empty());
+    CHECK(at_phase(1.01f).size() <= 1);
+    const auto upstream = at_phase(1.10f);
+    CHECK(upstream.size() > 5);
+    CHECK_FALSE(std::ranges::equal(upstream, downstream, {}, &ChangedPixel::index, &ChangedPixel::index));
+    CHECK(downstream == at_phase(0.90f));
+
     fx.map.water_body.assign(fx.map.pixel_count(), 1);
     fx.map.water_surfaces = {{true, 20000}};
     auto submerged = fx.renderer->create_map_view(fx.map, desc);
     REQUIRE(submerged.has_value());
     fx.view = std::move(submerged).value();
     fx.view->set_mode(pat::engine::MapMode::Terrain);
+    frame = coverage_frame;
     frame.style.rivers = 1.0f;
     CHECK(changes().empty());
 }

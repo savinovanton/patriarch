@@ -30,6 +30,8 @@
 #include "pat/sim/relations_causes.hpp"
 #include "pat/sim/relations_commands.hpp"
 #include "pat/sim/religion/commands.hpp"
+#include "pat/sim/religion/favor.hpp"
+#include "pat/sim/religion/stance.hpp"
 #include "pat/sim/succession_commands.hpp"
 #include "pat/sim/succession_disputes.hpp"
 #include "pat/sim/succession_regency.hpp"
@@ -183,6 +185,18 @@ struct Validator {
         if (c.kind == cmd::SetRealmState::kIllness)
             return crisis::validate_illness(world, actor, c, content);
         return crisis::validate_realm_command(world, actor, c, content.crisis);
+    }
+    Result<void, CommandError> operator()(const cmd::SetFaithStance& c) const {
+        return religion::validate_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::DonateToChurch& c) const {
+        return religion::validate_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::AdjustChurchFavor& c) const {
+        return religion::validate_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::ApplyFaithStance& c) const {
+        return religion::validate_command(world, actor, c, content);
     }
     Result<void, CommandError> operator()(const cmd::AdjustFaithShare& c) const {
         return religion::validate_command(world, actor, c, content);
@@ -1295,6 +1309,10 @@ struct Applier {
         else
             crisis::apply_realm_command(world, c);
     }
+    void operator()(const cmd::SetFaithStance& c) const { religion::apply_command(world, c, content); }
+    void operator()(const cmd::DonateToChurch& c) const { religion::apply_command(world, c, content); }
+    void operator()(const cmd::AdjustChurchFavor& c) const { religion::apply_command(world, c, content); }
+    void operator()(const cmd::ApplyFaithStance& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::AdjustFaithShare& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::SetChurchPolicy& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::AdjustChurchState& c) const { religion::apply_command(world, c, content); }
@@ -1959,6 +1977,22 @@ struct CommandTag<cmd::SetRealmState> {
     static constexpr CommandType value = CommandType::SetRealmState;
 };
 template <>
+struct CommandTag<cmd::SetFaithStance> {
+    static constexpr CommandType value = CommandType::SetFaithStance;
+};
+template <>
+struct CommandTag<cmd::DonateToChurch> {
+    static constexpr CommandType value = CommandType::DonateToChurch;
+};
+template <>
+struct CommandTag<cmd::AdjustChurchFavor> {
+    static constexpr CommandType value = CommandType::AdjustChurchFavor;
+};
+template <>
+struct CommandTag<cmd::ApplyFaithStance> {
+    static constexpr CommandType value = CommandType::ApplyFaithStance;
+};
+template <>
 struct CommandTag<cmd::AdjustFaithShare> {
     static constexpr CommandType value = CommandType::AdjustFaithShare;
 };
@@ -2210,6 +2244,14 @@ std::string_view to_string(CommandType type) noexcept {
             return "TransferThrone";
         case CommandType::SetRealmState:
             return "SetRealmState";
+        case CommandType::SetFaithStance:
+            return "SetFaithStance";
+        case CommandType::DonateToChurch:
+            return "DonateToChurch";
+        case CommandType::AdjustChurchFavor:
+            return "AdjustChurchFavor";
+        case CommandType::ApplyFaithStance:
+            return "ApplyFaithStance";
         case CommandType::AdjustFaithShare:
             return "AdjustFaithShare";
         case CommandType::SetChurchPolicy:
@@ -2386,7 +2428,7 @@ ApplyStats process_commands(World& world,
             target.rejected += result.rejected;
         }
     };
-    std::vector<Command> throne_effects;
+    std::vector<Command> followups;
     for (const Command& command : commands) {
         const auto* dismissal = std::get_if<cmd::DismissRegent>(&command.payload);
         const auto* resignation = std::get_if<cmd::ResignOffice>(&command.payload);
@@ -2421,6 +2463,8 @@ ApplyStats process_commands(World& world,
             }
             if (source == CommandSource::External) {
                 if (std::holds_alternative<cmd::AdvanceChurchHead>(command.payload) ||
+                    std::holds_alternative<cmd::ApplyFaithStance>(command.payload) ||
+                    std::holds_alternative<cmd::AdjustChurchFavor>(command.payload) ||
                     std::holds_alternative<cmd::SetChurchPolicy>(command.payload) ||
                     std::holds_alternative<cmd::AdjustChurchState>(command.payload) ||
                     std::holds_alternative<cmd::AdjustFaithShare>(command.payload))
@@ -2548,8 +2592,14 @@ ApplyStats process_commands(World& world,
             }
             const auto* transfer = std::get_if<cmd::TransferThrone>(&entry.command.payload);
             if (transfer) {
-                throne_effects = crisis::throne_followups(world, *transfer, content);
+                followups = crisis::throne_followups(world, *transfer, content);
                 to_apply = &entry.command;
+            } else if (const auto* stance = std::get_if<cmd::ApplyFaithStance>(&command.payload)) {
+                // A cancelled or superseded change must never issue its penalties.
+                followups = religion::stance_followups(world, *stance, content);
+            } else if (const auto* donation = std::get_if<cmd::DonateToChurch>(&command.payload)) {
+                if (auto cost = religion::donation_favor_cost(world, *donation, content))
+                    followups.push_back({DynastyId{}, *cost});
             }
             apply_command(world, *to_apply, content, court_journal, log.size());
             if (transfer) {
@@ -2569,9 +2619,9 @@ ApplyStats process_commands(World& world,
             ++stats.rejected;
         }
         log.append(entry);
-        for (const auto& effect : throne_effects)
+        for (const auto& effect : followups)
             internal(effect);
-        throne_effects.clear();
+        followups.clear();
         if (partition_predecessor.valid() && world.economy_present()) {
             std::vector<ProvinceId> direct_estate;
             auto estate = world.provinces_of(next_regency);

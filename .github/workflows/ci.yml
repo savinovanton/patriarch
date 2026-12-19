@@ -23,11 +23,13 @@ env:
   # job count, so ctest ran them one at a time. Hosted runners have 4 vCPUs; scratch files in tests/ are
   # named per test case, so the cases can run side by side.
   CTEST_PARALLEL_LEVEL: 4
-  # Keep backtrace locations and limit memory pressure from simultaneous GCC Debug links.
-  GCC_DEBUG_CMAKE_OPTIONS: >-
-    -DCMAKE_CXX_FLAGS_DEBUG=-g1
-    -DCMAKE_JOB_POOLS=gcc_debug_link=1
-    -DCMAKE_JOB_POOL_LINK=gcc_debug_link
+  # GCC jobs can lose the runner while linking the combined test executable.
+  # Use LLD for executables and serialize links without limiting compilation.
+  GCC_LINK_CMAKE_OPTIONS: >-
+    -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld
+    -DCMAKE_JOB_POOLS=gcc_link=1
+    -DCMAKE_JOB_POOL_LINK=gcc_link
+  GCC_DEBUG_CMAKE_OPTIONS: -DCMAKE_CXX_FLAGS_DEBUG=-g1
 
 # timeout-minutes: about 1.5-2x the slowest successful run (docs/dev/ci-audit.md), so a hung test frees the
 # runner instead of holding it for the default 6 hours.
@@ -182,9 +184,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 55 }
-          - { compiler: gcc, build_type: Debug, timeout_minutes: 40 }
-          - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 35 }
+          - { compiler: gcc, build_type: RelWithDebInfo, timeout_minutes: 75 }
+          - { compiler: gcc, build_type: Debug, timeout_minutes: 75 }
+          - { compiler: clang, build_type: RelWithDebInfo, timeout_minutes: 55 }
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
       - name: Confirm documentation-only change
@@ -194,6 +196,13 @@ jobs:
         if: needs.assets.outputs.docs != 'true'
       - uses: ./.github/actions/setup-vcpkg
         if: needs.assets.outputs.docs != 'true'
+      - name: Ensure LLD for GCC
+        if: needs.assets.outputs.docs != 'true' && matrix.compiler == 'gcc'
+        run: &ensure-lld |
+          if ! command -v ld.lld >/dev/null; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends lld
+          fi
       - name: Prepare pinned compiler cache for GCC Debug
         if: needs.assets.outputs.docs != 'true' && matrix.compiler == 'gcc' && matrix.build_type == 'Debug'
         id: compiler
@@ -239,6 +248,7 @@ jobs:
         with:
           args: >-
             --preset linux-${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+            ${{ matrix.compiler == 'gcc' && env.GCC_LINK_CMAKE_OPTIONS || '' }}
             ${{ matrix.compiler == 'gcc' && matrix.build_type == 'Debug' && env.GCC_DEBUG_CMAKE_OPTIONS || '' }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
@@ -279,18 +289,21 @@ jobs:
     if: needs.assets.outputs.docs != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     name: Linux gcc Tracy client
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg
         with:
           cache-flavor: tracy
+      - name: Ensure LLD for GCC
+        run: *ensure-lld
       - name: Configure
         uses: ./.github/actions/cmake-configure
         with:
           args: >-
             --preset linux-gcc -B out/linux-tracy -DCMAKE_BUILD_TYPE=Debug
-            ${{ env.GCC_DEBUG_CMAKE_OPTIONS }} -DPATRIARCH_ENABLE_TRACY=ON -DVCPKG_MANIFEST_FEATURES=tracy
+            ${{ env.GCC_LINK_CMAKE_OPTIONS }} ${{ env.GCC_DEBUG_CMAKE_OPTIONS }}
+            -DPATRIARCH_ENABLE_TRACY=ON -DVCPKG_MANIFEST_FEATURES=tracy
       - name: Build
         run: cmake --build out/linux-tracy -- -k 0
       - name: Test

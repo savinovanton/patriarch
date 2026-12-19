@@ -28,13 +28,17 @@ event "life.elder_son_estate" {
         effect {
             set_flag = { name = life_estate_review_promised years = 1 }
             change_opinion = { target = root.father value = 5 }
+            dynasty = { record_chronicle = { key = chronicle.life_elder_son_estate_review a = root } }
         }
     }
 
     option "refuse" {
         ai_chance = 40
         default = yes
-        effect = { change_opinion = { target = root.father value = -8 } }
+        effect {
+            change_opinion = { target = root.father value = -8 }
+            dynasty = { record_chronicle = { key = chronicle.life_elder_son_estate_refuse a = root } }
+        }
     }
 }
 
@@ -50,13 +54,19 @@ event "life.heir_comes_of_age" {
 
     option "introduce" {
         ai_chance = 55
-        effect = { change_skill = { skill = diplomacy delta = 2 } }
+        effect {
+            change_skill = { skill = diplomacy delta = 2 }
+            dynasty = { record_chronicle = { key = chronicle.life_heir_comes_of_age_introduce a = root } }
+        }
     }
 
     option "stay" {
         ai_chance = 45
         default = yes
-        effect = { change_skill = { skill = stewardship delta = 2 } }
+        effect {
+            change_skill = { skill = stewardship delta = 2 }
+            dynasty = { record_chronicle = { key = chronicle.life_heir_comes_of_age_stay a = root } }
+        }
     }
 }
 
@@ -84,12 +94,23 @@ event "life.wedding_reception" {
 
     option "lavish" {
         ai_chance = 55
-        effect = { dynasty = { pay = 20 change_prestige = 4 } }
+        effect {
+            dynasty = {
+                pay = 20
+                change_prestige = 4
+                record_chronicle = { key = chronicle.life_wedding_reception_lavish a = scope:groom b = scope:bride }
+            }
+        }
     }
 
     option "modest" {
         ai_chance = 45
         default = yes
-        effect = { dynasty = { change_unity = 2 } }
+        effect {
+            dynasty = {
+                change_unity = 2
+                record_chronicle = { key = chronicle.life_wedding_reception_modest a = scope:groom b = scope:bride }
+            }
+        }
     }
 }

@@ -45,6 +45,7 @@ public:
     [[nodiscard]] PixelSize pixel_size() const;
     /// OS display scale of the monitor the window is on (1.0 = 100%).
     [[nodiscard]] float display_scale() const;
+    [[nodiscard]] bool has_input_focus() const;
 
     void set_title(std::string_view title);
     void show();

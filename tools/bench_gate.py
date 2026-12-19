@@ -91,6 +91,14 @@ def record_summary(report):
         lines.append("| " + name + " | " + value + " | " + row["status"] + " |")
     for error in report.get("errors", []):
         lines.extend(["", str(error)])
+    warnings = report.get("warnings", [])
+    if warnings:
+        # Keep warning text literal inside the Markdown summary.
+        lines.extend(["", "### Warnings", "", "<ul>"])
+        for warning in warnings:
+            message = html.escape(" ".join(warning.splitlines()))
+            lines.append("<li>" + message + "</li>")
+        lines.append("</ul>")
     lines.extend(["", "Полный HTML/SVG и исходные JSON доступны в артефакте performance-report."])
     with open(destination, "a", encoding="utf-8") as output:
         output.write("\n".join(lines) + "\n")

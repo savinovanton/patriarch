@@ -7,11 +7,14 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <memory>
+#include <string_view>
 #include <utility>
 #include <vector>
 
+#include "family_event_checks.hpp"
 #include "state_sections_fixture.hpp"
 #include "world_fixture.hpp"
 
@@ -57,12 +60,15 @@ void await_offer(Simulation& sim) {
     }
 }
 
-void answer(Simulation& sim, std::uint8_t option) {
+void answer(Simulation& sim, std::uint8_t option, std::string_view chronicle_key) {
     const auto& queue = sim.world().event_state().queue;
     REQUIRE(queue.size() == 1);
+    const auto from = sim.world().today() + 1;
     REQUIRE(sim.submit(Command{kPlayer, cmd::ChooseEventOption{queue.front().instance, option}}));
     sim.run_days(2);
     CHECK(sim.world().event_state().queue.empty());
+
+    pat::test::require_decision_note(sim.world(), kPlayer, from, chronicle_key, kHead);
 }
 
 }  // namespace
@@ -101,8 +107,8 @@ TEST_CASE("Family head illness: natural offer, paid or free care, save and repla
         std::move(loaded).value(),
         std::vector<Command>(original.pending_internal().begin(), original.pending_internal().end()));
     CHECK(restored.world().event_state().queue == offered);
-    answer(original, 0);
-    answer(restored, 0);
+    answer(original, 0, "chronicle.life_head_illness_doctor");
+    answer(restored, 0, "chronicle.life_head_illness_doctor");
     CHECK(original.world().treasury(kPurse) == 500);
     CHECK(original.world().characters().health[kHead.index()] == Fixed32::from_int(38));
     CHECK(restored.world().compute_hash() == original.world().compute_hash());
@@ -118,12 +124,13 @@ TEST_CASE("Family head illness: natural offer, paid or free care, save and repla
     }
     CHECK(replay.world().compute_hash() == original.world().compute_hash());
     CHECK(replay.world().event_state() == original.world().event_state());
+    CHECK(std::ranges::equal(replay.world().chronicle(kPlayer), original.world().chronicle(kPlayer)));
 
     auto poor = run_illness(illness_world(30, 0), set);
     await_offer(poor);
     REQUIRE(poor.world().event_state().queue.size() == 1);
     CHECK(poor.world().event_state().queue.front().avail_mask == 0b10);
-    answer(poor, 1);
+    answer(poor, 1, "chronicle.life_head_illness_rest");
     CHECK(poor.world().treasury(kPurse) == 0);
     CHECK(poor.world().characters().health[kHead.index()] == Fixed32::from_int(32));
     CHECK(poor.world().characters().stress[kHead.index()] == Fixed32::from_int(15));
