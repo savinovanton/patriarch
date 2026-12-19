@@ -29,7 +29,7 @@ class BenchmarkCaptureTests(unittest.TestCase):
 
     def test_duplicate_error_and_nonfinite_iterations_are_rejected(self):
         cases = [[row(), row()], [dict(row(), error_occurred=True)], [row(value=float("nan"))],
-                 [row(value=0)], [row(unit="unknown")], [dict(row(), iterations=True)],
+                 [row(value=0)], [row(unit="unknown")], [dict(row(), iterations=True)], [dict(row(), label=1)],
                  [row(), dict(row(1), label="changed")], [row(), {key: value for key, value in row(1).items() if key != "label"}]]
         for rows in cases:
             with self.subTest(rows=rows), self.assertRaises(ValueError):
