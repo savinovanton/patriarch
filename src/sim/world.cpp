@@ -729,6 +729,21 @@ bool World::die(CharacterId id, CauseOfDeath cause, bool track_unrecorded_widow)
         member_remove(dynasty, id);
         if (dynasties_.head[dynasty.index()] == id) {
             dynasties_.head[dynasty.index()] = CharacterId();
+            // The outgoing head's decision does not bind the successor. Extinction drops the row below.
+            if (religion_enabled() && !dynasty_extinct(dynasty)) {
+                if (const auto* pending = find_dynasty_faith(dynasty); pending && pending->pending_target) {
+                    auto row = *pending;
+                    const auto target = row.pending_target;
+                    religion::clear_pending_stance(row);
+                    PAT_VERIFY(set_dynasty_faith(row));
+                    (void)append_religion_log({0,
+                                               kNoDate,
+                                               religion::LogKind::StanceCancelled,
+                                               dynasty.value(),
+                                               target,
+                                               static_cast<std::int32_t>(row.stance)});
+                }
+            }
         }
     }
 
