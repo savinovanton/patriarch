@@ -1,4 +1,6 @@
 #include "pat/core/log.hpp"
+#include "pat/data/content_loader.hpp"
+#include "pat/data/content_schemas.hpp"
 #include "pat/data/content_source.hpp"
 
 #include <doctest/doctest.h>
@@ -354,7 +356,6 @@ TEST_CASE("contentlint: influence rules report invalid assembled balance") {
     const auto pos = pat::court_fixture::position_after(balance, "office = {", "unknown_office");
     root.add(path, std::move(balance));
     Options options = plain_options();
-    options.run_rules = true;
     const auto report = lint_memory(root, options);
     const auto file = root.name() + "/" + path;
     CHECK(std::ranges::any_of(report.findings, [&](const Finding& finding) {
@@ -386,6 +387,83 @@ TEST_CASE("contentlint: no key of the real data/ is unreferenced, and --ignore-u
     const CliRun lenient = run({"--root", PATRIARCH_DATA_DIR});
     CHECK(lenient.code == 0);
     CHECK(lenient.out.find("CL004") == std::string::npos);
+}
+
+TEST_CASE("contentlint: city landmarks reject unknown parts and degenerate enclosures") {
+    MemorySource root("landmarks");
+    const std::string path = "ui/map/landmarks.pd";
+    root.add(path, R"(
+format_version = 1
+city_landmark "test" {
+    note = "test"
+    part { kind = modern_tower x = 0 y = 0 }
+}
+)");
+    auto options = plain_options();
+    CHECK(has_code(lint_memory(root, options), "PD106"));
+    const auto schemas = pat::data::content_schemas();
+    const auto ordinary = pat::data::load_content(root, schemas);
+    REQUIRE(ordinary.ok());
+    const MemorySource empty;
+    CHECK(ordinary.registry.content_hash() ==
+          pat::data::load_content(empty, schemas).registry.content_hash());
+
+    root.add(path, R"(
+format_version = 1
+city_landmark "test" {
+    note = "test"
+    enclosure {
+        wall = stone
+        corner { x = 0 y = 0 }
+        corner { x = 1 y = 0 }
+        corner { x = 2 y = 0 }
+    }
+}
+)");
+    // Geometry is local to this file, so even --no-rules must reject it.
+    options.run_rules = false;
+    const auto report = lint_memory(root, options);
+    CHECK(std::ranges::any_of(report.findings, [&](const Finding& finding) {
+        return finding.code == "PD115" && finding.file == "landmarks/" + path &&
+               finding.message.starts_with("enclosure needs");
+    }));
+}
+
+TEST_CASE("contentlint: city landmark seat keys use the historical GeoJSON") {
+    MemorySource root("landmarks");
+    const std::string seats_path = "history/1703/seats.geojson";
+    root.add("ui/map/landmarks.pd", R"(
+format_version = 1
+city_landmark "ru-test" {
+    note = "test"
+    part { kind = cathedral x = 0 y = 0 }
+}
+)");
+    root.add(seats_path, R"({"features": [{
+        "geometry": {"type": "Point", "coordinates": [37.6, 55.8]},
+        "properties": {"key": "ru-test", "kind": "town"}
+    }]})");
+    auto options = plain_options();
+    options.run_rules = true;
+    // The tiny corpus omits unrelated rule sets, which can also report PD115.
+    const auto check_landmark_files = [&] {
+        const auto report = lint_memory(root, options);
+        for (const auto& finding : report.findings) {
+            INFO(finding.message);
+            CHECK_FALSE(finding.file == "landmarks/ui/map/landmarks.pd");
+            CHECK_FALSE(finding.file == "landmarks/" + seats_path);
+        }
+    };
+    check_landmark_files();
+
+    root.add(seats_path, R"({"features": []})");
+    const auto report = lint_memory(root, options);
+    CHECK(std::ranges::any_of(report.findings, [&](const Finding& finding) {
+        return finding.code == "PD115" && finding.file == "landmarks/ui/map/landmarks.pd" &&
+               finding.message.ends_with(seats_path);
+    }));
+    options.run_rules = false;
+    check_landmark_files();
 }
 
 TEST_CASE("contentlint: broken schema file reports every problem with position") {

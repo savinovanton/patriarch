@@ -18,6 +18,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 #include "d3d11_instanced_models.hpp"
@@ -278,16 +279,20 @@ public:
                 return r;
             }
             desc_.roads = {};
-            const SettlementLayout layout = layout_settlements(desc_.settlements, *map_, rivers.vertices);
+            SettlementLayout layout =
+                layout_settlements(desc_.settlements, *map_, rivers.vertices, desc_.landmarks);
             const std::vector<MistSite> mist = layout_mist_sites(*map_, rivers.vertices);
             bird_flocks_ = layout_bird_flocks(*map_, geometry_, desc_.settlements, mist);
             desc_.settlements = {};  // not kept, like the rivers
+            desc_.landmarks = {};
             if (auto r = create_birds(); !r) {
                 return r;
             }
             if (auto r = create_settlements(layout); !r) {
                 return r;
             }
+            permanent_site_count_ = layout.permanent_sites;
+            dated_site_ranges_ = std::move(layout.dated_ranges);
             if (auto r = create_forest(rivers, layout.clearings); !r) {
                 return r;
             }
@@ -524,6 +529,10 @@ public:
             bird_count = birds_.upload_cpu(ctx, std::as_bytes(std::span(bird_instances_)));
         }
 
+        const auto visible_sites =
+            visible_settlement_sites(permanent_site_count_, dated_site_ranges_, frame.weather_day);
+        update_dated_clearings(ctx, visible_sites);
+
         // Pipeline state for the terrain pass.
         ID3D11Buffer* vbs[2] = {grid_vb_.Get(), instance_vb_.Get()};
         const UINT strides[2] = {sizeof(float) * 2, sizeof(float) * 4};
@@ -568,9 +577,9 @@ public:
             draw_forest(frustum, ctx, srvs);
         }
 
-        last_settlement_draw_ = town_strength > 0.0f && site_count_ > 0 && shaders_.building_cs;
+        last_settlement_draw_ = town_strength > 0.0f && visible_sites > 0 && shaders_.building_cs;
         if (last_settlement_draw_) {
-            draw_settlements(frame, frustum, town_strength, ctx, srvs);
+            draw_settlements(frame, frustum, town_strength, visible_sites, ctx, srvs);
         }
 
         if (river_.count > 0 && cb.water_info[1] > 0.0f) {
@@ -603,7 +612,7 @@ public:
 
         // After the sky: the puffs are blended over whatever is behind them, the sky included.
         if (puffs_.ready() && (frame.style.smoke > 0.0f || frame.style.mist > 0.0f)) {
-            draw_puffs(frame, frustum, ctx, srvs);
+            draw_puffs(frame, frustum, visible_sites, ctx, srvs);
         }
         if (cb.weather_strength > 0.0f) {
             draw_precipitation(ctx, precipitation.instance_count());
@@ -762,13 +771,17 @@ private:
             return core::Result<void>::ok();
         }
         clear_forest(tex, clearings);
+        dated_rows_ = dated_forest_rows(tex, dated_site_ranges_);
         if (auto r = make_texture<std::uint32_t>(DXGI_FORMAT_R8G8B8A8_UNORM,
                                                  tex.texels.data(),
                                                  4,
                                                  vegetation_srv_,
                                                  "vegetation texture creation failed",
                                                  tex.width,
-                                                 tex.height);
+                                                 tex.height,
+                                                 false,
+                                                 dated_rows_.empty() ? nullptr
+                                                                     : std::addressof(vegetation_updates_));
             !r) {
             return r;
         }
@@ -841,6 +854,23 @@ private:
     void end_ground_shadows(ID3D11DeviceContext* ctx) {
         ctx->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFFu);
         ctx->OMSetDepthStencilState(depth_on_.Get(), 0);
+    }
+
+    void update_dated_clearings(ID3D11DeviceContext* ctx, std::size_t visible_sites) {
+        const auto upload_row = [&](const DatedForestRow& row, const std::vector<std::uint32_t>& pixels) {
+            const UINT width = static_cast<UINT>(pixels.size());
+            const D3D11_BOX box{row.x, row.y, 0, row.x + width, row.y + 1U, 1};
+            ctx->UpdateSubresource(vegetation_updates_.Get(), 0, &box, pixels.data(), width * 4U, 0);
+        };
+        // Most frames stay on the same side of all dates and need no updates.
+        while (active_rows_ > 0 && dated_rows_[active_rows_ - 1].end > visible_sites) {
+            const auto& row = dated_rows_[--active_rows_];
+            upload_row(row, row.before);
+        }
+        while (active_rows_ < dated_rows_.size() && dated_rows_[active_rows_].end <= visible_sites) {
+            const auto& row = dated_rows_[active_rows_++];
+            upload_row(row, row.after);
+        }
     }
 
     /// Trees (E5-A8): cs_trees fills the instance regions of the selected tiles and counts them into the draw
@@ -1108,7 +1138,8 @@ private:
         if (layout.sites.empty()) {
             return core::Result<void>::ok();
         }
-        const auto ground = build_settlement_ground(layout.sites, map_->width, map_->height);
+        const auto ground = build_settlement_ground(
+            std::span(layout.sites).first(layout.permanent_sites), map_->width, map_->height);
         if (!ground.texels.empty()) {
             ground_width_ = ground.atlas_width;
             ground_height_ = ground.atlas_height;
@@ -1194,13 +1225,14 @@ private:
     void draw_settlements(const MapFrame& frame,
                           const Frustum& frustum,
                           float strength,
+                          std::size_t visible_sites,
                           ID3D11DeviceContext* ctx,
                           ID3D11ShaderResourceView* const* terrain_srvs) {
         SettlementCB sc{};
         write_frustum_planes(frustum, sc.frustum);
         const float target_h =
             shared_.target_size != nullptr ? static_cast<float>(std::max(shared_.target_size->h, 1)) : 1.0f;
-        sc.info[0] = static_cast<float>(site_count_);
+        sc.info[0] = static_cast<float>(visible_sites);
         sc.info[1] = pixels_per_unit(frame.view_proj, target_h) * std::max(frame.style.detail_range, 0.0f);
         sc.info[2] = strength;
         sc.info[3] = std::clamp(frame.style.outskirts, 0.0f, 1.0f);
@@ -1236,7 +1268,7 @@ private:
               terrain_srvs,
               site_srv_.Get(),
               buildings_,
-              static_cast<UINT>((site_count_ + 63U) / 64U),
+              static_cast<UINT>((visible_sites + 63U) / 64U),
               1,
               1);
         // A conservative vertical distance rejects the whole pass on the overview. The vertex shader
@@ -1249,7 +1281,7 @@ private:
             ID3D11ShaderResourceView* sites = site_srv_.Get();
             ctx->VSSetShaderResources(kSiteSrvSlot, 1, &sites);
             begin_ground_shadows(ctx, shaders_.building_shadow_vs.Get());
-            ctx->DrawInstanced(6, static_cast<UINT>(site_count_), 0, 0);
+            ctx->DrawInstanced(6, static_cast<UINT>(visible_sites), 0, 0);
             end_ground_shadows(ctx);
             ID3D11ShaderResourceView* none = nullptr;
             ctx->VSSetShaderResources(kSiteSrvSlot, 1, &none);
@@ -1332,9 +1364,10 @@ private:
     /// over the finished frame. Capture compacts by site order to keep the alpha blend stable.
     void draw_puffs(const MapFrame& frame,
                     const Frustum& frustum,
+                    std::size_t visible_sites,
                     ID3D11DeviceContext* ctx,
                     ID3D11ShaderResourceView* const* terrain_srvs) {
-        const bool smoke_on = frame.style.smoke > 0.0f && site_srv_ && shaders_.smoke_cs;
+        const bool smoke_on = frame.style.smoke > 0.0f && visible_sites > 0 && site_srv_ && shaders_.smoke_cs;
         const bool mist_on = frame.style.mist > 0.0f && mist_srv_ && shaders_.mist_cs;
         if (!smoke_on && !mist_on) {
             return;
@@ -1343,7 +1376,7 @@ private:
         write_frustum_planes(frustum, pc.frustum);
         const float target_h =
             shared_.target_size != nullptr ? static_cast<float>(std::max(shared_.target_size->h, 1)) : 1.0f;
-        pc.info[0] = static_cast<float>(site_count_);
+        pc.info[0] = static_cast<float>(visible_sites);
         pc.info[1] = pixels_per_unit(frame.view_proj, target_h) * std::max(frame.style.detail_range, 0.0f);
         pc.info[2] = smoke_on ? std::clamp(frame.style.smoke, 0.0f, 1.0f) : 0.0f;
         pc.info[3] =
@@ -1366,7 +1399,7 @@ private:
                   terrain_srvs,
                   site_srv_.Get(),
                   puffs_,
-                  frame.capture_mode ? 1U : static_cast<UINT>((site_count_ + 63U) / 64U),
+                  frame.capture_mode ? 1U : static_cast<UINT>((visible_sites + 63U) / 64U),
                   1,
                   1);
         }
@@ -1445,7 +1478,8 @@ private:
                                                   const char* what,
                                                   std::uint32_t width = 0,  // 0: the map size
                                                   std::uint32_t height = 0,
-                                                  bool mipmapped = false) {
+                                                  bool mipmapped = false,
+                                                  ComPtr<ID3D11Texture2D>* writable = nullptr) {
         width = width == 0 ? map_->width : width;
         height = height == 0 ? map_->height : height;
         D3D11_TEXTURE2D_DESC td{};
@@ -1455,7 +1489,7 @@ private:
         td.ArraySize = 1;
         td.Format = format;
         td.SampleDesc.Count = 1;
-        td.Usage = mipmapped ? D3D11_USAGE_DEFAULT : D3D11_USAGE_IMMUTABLE;
+        td.Usage = (mipmapped || writable != nullptr) ? D3D11_USAGE_DEFAULT : D3D11_USAGE_IMMUTABLE;
         td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
         if (mipmapped) {
             td.BindFlags |= D3D11_BIND_RENDER_TARGET;
@@ -1476,6 +1510,9 @@ private:
         if (mipmapped) {
             shared_.context->UpdateSubresource(tex.Get(), 0, nullptr, data, init.SysMemPitch, 0);
             shared_.context->GenerateMips(srv.Get());
+        }
+        if (writable != nullptr) {
+            *writable = std::move(tex);
         }
         return core::Result<void>::ok();
     }
@@ -2127,6 +2164,9 @@ private:
     std::uint32_t ground_height_ = 0;
     InstancedModels trees_;
     ComPtr<ID3D11Buffer> forest_cb_;
+    ComPtr<ID3D11Texture2D> vegetation_updates_;
+    std::vector<DatedForestRow> dated_rows_;
+    std::size_t active_rows_ = 0;
     ComPtr<ID3D11Buffer> tree_shadow_args_;
     float forest_uv_scale_[2] = {0.0f, 0.0f};
     std::vector<ForestTile> forest_tiles_;
@@ -2137,6 +2177,8 @@ private:
     ComPtr<ID3D11ShaderResourceView> site_srv_;
     ComPtr<ID3D11Buffer> settlement_cb_;
     std::size_t site_count_ = 0;
+    std::size_t permanent_site_count_ = 0;
+    std::vector<SettlementLayout::DatedRange> dated_site_ranges_;
     float max_shadow_height_ = 0.0f;
     bool last_settlement_draw_ = false;
     // Smoke and mist (E5-A12): one pool of puffs, the mist sites; null without sites.
