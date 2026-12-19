@@ -2,6 +2,7 @@
 
 #include "pat/loc/localizer.hpp"
 #include "pat/ui/explanation.hpp"
+#include "pat/ui/family_id.hpp"
 
 #include <array>
 #include <cstddef>
@@ -30,6 +31,8 @@ struct RelativeCard {
     int opinion = 0;      ///< signed opinion value
     std::string
         opinion_key;  ///< string-table key of the opinion word, e.g. "ui.character.opinion.favourable"
+    /// A known zero opinion is neutral. Leave opinion_key empty for an unavailable opinion.
+    void set_opinion(int value);
     [[nodiscard]] bool operator==(const RelativeCard&) const = default;
 };
 
@@ -42,14 +45,13 @@ struct CharacterSnapshot {
     int age = 0;
     std::array<int, kSkillCount> skills{};
     std::vector<std::string> traits;   ///< content names, ready to show
-    std::vector<RelativeCard> family;  ///< relatives of the family tab (the window shows the first four)
+    std::vector<RelativeCard> family;  ///< all relatives of the scrollable family tab
     /// How each skill value is composed (for tooltips); the root value equals the skill value.
     std::array<Explanation, kSkillCount> skill_explanations;
     std::vector<std::string>
         relations;  ///< one line per acquaintance (kept for the bridge; no window shows it)
 
-    // ---- Windows of boards 10-13 (UI-D13c, #888). Fields without a bridge yet are placeholders, see the
-    // issue "character window bridge" in docs/dev/ui-design.md section 12.5.
+    // Character window, boards 10-13. Empty optional labels hide unavailable information.
     bool female = false;       ///< picks "их мнение о нём / о ней"
     std::string dynasty_name;  ///< ready text, "Род Голицыных"
     std::string faith;         ///< string-table key, "ui.faith.orthodox"
@@ -60,6 +62,7 @@ struct CharacterSnapshot {
     std::string lineage;     ///< key under the divider of the identity column ("Законный сын главы рода")
     std::string standing;    ///< key of the position in the house ("Первый наследник")
     std::string standing_note;        ///< key of the line under it ("Майорат · Старший сын")
+    int succession_rank = 0;          ///< one-based place in the resolver order, zero when not a candidate
     int loyalty = 0;                  ///< loyalty to the head of the house, signed
     int health_value = 0;             ///< 0-100, the bar of the condition card
     int stress = 0;                   ///< 0-100
@@ -74,6 +77,8 @@ struct CharacterSnapshot {
     std::string succession_note;      ///< key of the note under the last button
     bool envoy_sent = false;  ///< marriage negotiations are on (boards 12-13): the marry button is dimmed
     std::vector<std::string> patrons;  ///< connections at court, ready lines; empty shows the empty state
+
+    FamilyId character_id;  ///< stable across refreshes and name changes, invalid for fictional previews
 
     [[nodiscard]] std::string full_name() const;
     [[nodiscard]] bool operator==(const CharacterSnapshot&) const = default;

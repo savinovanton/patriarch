@@ -86,11 +86,13 @@
     <div id="family" data-if="tab == 'family'">
         <div class="t cap" id="h-family" style="left:370dp; top:216dp; width:500dp; letter-spacing:1.5dp;">{{ t.h_family }}</div>
         <div class="t muted t12 right" id="h-opinion" style="left:870dp; top:216dp; width:448dp;">{{ t.h_opinion }}</div>
-        <div class="relative" data-for="rel : relatives" data-style-left="rel.left" data-style-top="rel.top" data-style-height="rel.height">
-            <div class="rel-portrait"><div class="rel-initials">{{ rel.initials }}</div></div>
-            <div class="t serif22 rel-name">{{ rel.name }}</div>
-            <div class="t muted t15 rel-kin">{{ rel.kin }}</div>
-            <div class="rel-badge" data-if="rel.badge != ''"><span>{{ rel.badge }}</span></div>
+        <div id="relatives-scroll">
+            <div class="relative" data-for="rel, index : relatives" data-class-first-row="index == 0 || index == 1">
+                <div class="rel-portrait"><div class="rel-initials">{{ rel.initials }}</div></div>
+                <div class="t serif22 rel-name">{{ rel.name }}</div>
+                <div class="t muted t15 rel-kin">{{ rel.kin }}</div>
+                <div class="rel-badge" data-if="rel.badge != ''"><span>{{ rel.badge }}</span></div>
+            </div>
         </div>
 
         <div class="t cap" id="h-court" style="left:370dp; top:621dp; width:948dp; letter-spacing:1.5dp;">{{ t.h_court }}</div>

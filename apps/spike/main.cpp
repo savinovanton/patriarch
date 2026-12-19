@@ -3182,7 +3182,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 }
                 if (shown_character.valid()) {
                     pat::ui::CharacterSnapshot next = pat::game::character_snapshot(
-                        ui_loc, *world_snapshot, shown_character, m1 ? m1->traits.get() : nullptr);
+                        ui_loc, *world_snapshot, shown_character, session.traits.get(), session.demography);
                     if (!(next == character->snapshot())) {
                         character->set_snapshot(next);
                     }

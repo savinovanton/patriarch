@@ -1,5 +1,6 @@
 #include "pat/game/world_view.hpp"
 
+#include "pat/sim/court_rules.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/succession.hpp"
 
@@ -213,13 +214,7 @@ std::uint32_t economy_color(std::int64_t good, std::int64_t range) {
     return red | (green << 8U) | (56U << 16U) | 0xFF000000U;
 }
 
-}  // namespace
-
-std::string character_display_name(const sim::World& world, sim::CharacterId character) {
-    return world.exists(character) ? person_name(world, character) : std::string();
-}
-
-sim::CharacterId dynasty_heir(const sim::World& world, sim::DynastyId dynasty) {
+sim::SuccessionResult dynasty_succession(const sim::World& world, sim::DynastyId dynasty) {
     if (!world.dynasty_mode() || !world.exists(dynasty)) {
         return {};
     }
@@ -227,7 +222,50 @@ sim::CharacterId dynasty_heir(const sim::World& world, sim::DynastyId dynasty) {
     if (!world.is_alive(head)) {
         return {};
     }
-    return sim::resolve_successor(world, sim::SuccessionRules::defaults(), dynasty, head).winner;
+    return sim::resolve_successor(world, sim::SuccessionRules::defaults(), dynasty, head);
+}
+
+const char* succession_note_key(sim::SuccessionLaw law) {
+    switch (law) {
+        case sim::SuccessionLaw::Majorat:
+            return "ui.character.succession.majorat";
+        case sim::SuccessionLaw::Minorat:
+            return "ui.character.succession.minorat";
+        case sim::SuccessionLaw::Partition:
+            return "ui.character.succession.partition";
+        case sim::SuccessionLaw::FamilyCouncil:
+            return "ui.character.succession.council";
+        case sim::SuccessionLaw::Appointment:
+            return "ui.character.succession.appointment";
+    }
+    return "";
+}
+
+std::string
+court_office_names(const loc::Localizer& loc, const sim::World& world, sim::CharacterId character) {
+    static const sim::CourtRules rules = sim::CourtRules::defaults();
+    std::string names;
+    for (const sim::court::OfficeId id : world.court_offices_of(character)) {
+        const auto* office = world.find_court_office(id);
+        const auto* def = office != nullptr ? rules.find_office(office->type) : nullptr;
+        if (def != nullptr) {
+            if (!names.empty()) {
+                names += " · ";
+            }
+            names += loc.format(def->name_key);
+        }
+    }
+    return names;
+}
+
+}  // namespace
+
+std::string character_display_name(const sim::World& world, sim::CharacterId character) {
+    return world.exists(character) ? person_name(world, character) : std::string();
+}
+
+sim::CharacterId dynasty_heir(const sim::World& world, sim::DynastyId dynasty) {
+    return dynasty_succession(world, dynasty).winner;
 }
 
 std::string format_date(const loc::Localizer& loc, sim::Date date) {
@@ -391,14 +429,23 @@ ui::Explanation character_explanation(const loc::Localizer& loc,
 ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
                                          const sim::World& world,
                                          sim::CharacterId character,
-                                         const sim::TraitCatalog* traits) {
+                                         const sim::TraitCatalog* traits,
+                                         const sim::DemographyRules& demography) {
     const sim::CharacterTable& t = world.characters();
     const std::size_t i = character.index();
     const sim::Date today = world.today();
 
-    // The spike keeps its deterministic placeholders; configured dynasty snapshots use pure queries.
-    ui::CharacterSnapshot s =
-        ui::make_test_character(loc, hash32(static_cast<std::uint32_t>(character.value()) + 101U), 0);
+    const bool live_dynasty = world.dynasty_mode() && world.is_alive(character);
+    ui::CharacterSnapshot s;
+    s.character_id = ui::FamilyId(character.value());
+    // The spike has no dynasty attributes. Only its previews retain the generated skills.
+    if (!world.dynasty_mode()) {
+        auto preview = ui::make_test_character(loc, hash32(character.value() + 101U), 0);
+        s.skills = preview.skills;
+        s.skill_explanations = std::move(preview.skill_explanations);
+        s.traits = std::move(preview.traits);
+    }
+    s.faith = "ui.faith.orthodox";
 
     const std::string full = character_display_name(world, character);
     // person_name() is "Given Patronymic Surname"; split it for the window.
@@ -408,16 +455,23 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     s.patronymic = full.substr(first_space + 1, second_space - first_space - 1);
     s.surname = full.substr(second_space + 1);
 
-    s.age = age_in_years(t.birth_date[i], today);
-    s.health = health_key(t.health[i]);
-    if (traits != nullptr && world.dynasty_mode()) {
+    s.age = age_in_years(t.birth_date[i], world.is_archived(character) ? t.death_date[i] : today);
+    if (world.is_alive(character)) {
+        const auto health = sim::effective_health(world, character, live_dynasty ? traits : nullptr);
+        s.health = health_key(health);
+        s.health_value = health.round_int();
+    }
+    if (live_dynasty) {
+        // With no catalogue an empty one still projects the stored base values, without modifiers.
+        static const sim::TraitCatalog empty_traits;
+        const auto& catalog = traits != nullptr ? *traits : empty_traits;
         static_assert(ui::kSkillCount == sim::kSkillCount);
         for (std::size_t skill = 0; skill < sim::kSkillCount; ++skill) {
             const sim::CharacterBreakdown breakdown =
-                sim::skill_breakdown(world, *traits, character, static_cast<sim::Skill>(skill));
+                sim::skill_breakdown(world, catalog, character, static_cast<sim::Skill>(skill));
             s.skills[skill] = breakdown.total.round_int();
             ui::Explanation explanation =
-                character_explanation(loc, *traits, breakdown, ui::kSkillKeys[skill]);
+                character_explanation(loc, catalog, breakdown, ui::kSkillKeys[skill]);
             explanation.value = std::to_string(s.skills[skill]);
             explanation.note =
                 loc.format("ui.skill.note", {loc::Arg("min", 0), loc::Arg("max", ui::kSkillMax)});
@@ -428,14 +482,30 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
             }
             s.skill_explanations[skill] = std::move(explanation);
         }
-        s.traits.clear();
         for (std::uint16_t id : t.traits[i]) {
-            if (const sim::TraitDef* trait = traits->find(id)) {
+            if (const sim::TraitDef* trait = catalog.find(id)) {
                 s.traits.push_back(loc.format(trait->name_key));
             }
         }
-        s.health = health_key(
-            sim::attribute_breakdown(world, *traits, character, sim::CharacterAttribute::Health).total);
+        const auto attribute = [&](sim::CharacterAttribute which) {
+            return sim::attribute_breakdown(world, catalog, character, which).total;
+        };
+        s.loyalty = attribute(sim::CharacterAttribute::LoyaltyHead).round_int();
+        s.piety = attribute(sim::CharacterAttribute::Piety).round_int();
+        s.piety_label = "ui.character.piety.personal";
+        const auto stress = attribute(sim::CharacterAttribute::Stress);
+        s.stress = stress.round_int();
+        switch (sim::stress_level(demography, stress)) {
+            case sim::StressLevel::Calm:
+                s.stress_label = "ui.character.level.low";
+                break;
+            case sim::StressLevel::Strained:
+                s.stress_label = "ui.character.level.high";
+                break;
+            case sim::StressLevel::Breaking:
+                s.stress_label = "ui.character.level.critical";
+                break;
+        }
     }
     const sim::DynastyId dynasty = t.dynasty[i];
     const bool is_head = dynasty.valid() && world.dynasties().head[dynasty.index()] == character;
@@ -448,10 +518,12 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     }
 
     // Family cards share the recorded links and names of the tree, including archived parents.
-    s.family.clear();
     const auto card = [&](const char* kin_key, sim::CharacterId other) {
         ui::RelativeCard c;
         c.name = character_display_name(world, other);
+        if (live_dynasty && world.is_alive(other)) {
+            c.set_opinion(world.get_opinion(other, character).round_int());
+        }
         c.kinship = loc.format(
             "ui.character.kin_age",
             {loc::Arg("kin", loc.format(kin_key)),
@@ -491,26 +563,45 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
             }
         }
     }
-    // Fields of boards 10-13 that the world cannot answer yet stay empty (the window hides them).
     s.female = t.sex[i] == sim::Sex::Female;
     s.dynasty_name = loc.format("ui.character.dynasty_name", {loc::Arg("name", dynasty_name(dynasty))});
-    s.heir = dynasty_heir(world, dynasty) == character;
-    s.role_title.clear();
-    s.badge.clear();
-    s.marital.clear();
-    s.lineage.clear();
-    s.standing.clear();
-    s.standing_note.clear();
-    s.loyalty = 0;
-    s.stress_label.clear();
-    s.piety_label.clear();
-    s.succession_note.clear();
-    s.health_value = s.health == "ui.health.strong" ? 90
-                     : s.health == "ui.health.good" ? 70
-                     : s.health == "ui.health.weak" ? 40
-                                                    : 20;
-    s.stress = 0;
-    s.piety = 0;
+    if (live_dynasty) {
+        s.office = court_office_names(loc, world, character);
+        if (world.find_crisis_claim(character) != nullptr) {
+            s.claims = loc.format("ui.character.claims.throne");
+        }
+        s.envoy_sent = world.family_negotiation_of(character) != nullptr;
+        if (s.envoy_sent) {
+            s.marital = "marriage.negotiation.pending";
+        }
+
+        if (world.exists(dynasty)) {
+            if (!is_head && world.is_alive(world.dynasties().head[dynasty.index()])) {
+                s.standing = "ui.character.standing.member";
+            }
+            const auto law = world.dynasties().succession_law[dynasty.index()];
+            const auto succession = dynasty_succession(world, dynasty);
+            s.succession_note = succession_note_key(law);
+            const auto candidate =
+                std::ranges::find(succession.order, character, &sim::SuccessionCandidate::character);
+            if (candidate != succession.order.end()) {
+                s.succession_rank = static_cast<int>(candidate - succession.order.begin()) + 1;
+            }
+            s.heir = succession.winner == character;
+            if (s.heir) {
+                s.role_title = "ui.character.title.heir";
+                s.standing = law == sim::SuccessionLaw::Appointment ? "ui.character.standing.appointed"
+                                                                    : "ui.character.standing.first_heir";
+                if (s.succession_rank == 1) {
+                    s.badge = "ui.character.badge.first_in_line";
+                }
+                if (law == sim::SuccessionLaw::Majorat && !succession.order.empty() &&
+                    succession.order.front().reason == sim::HeirReason::EldestSon) {
+                    s.standing_note = "ui.character.standing.majorat_eldest";
+                }
+            }
+        }
+    }
 
     // Relations: kin first, then everybody else alive (capped to keep the list a reasonable size).
     s.relations.clear();
