@@ -1090,6 +1090,24 @@ int main(int argc, char** argv) {
     using namespace pat::engine;
     namespace mapdata = pat::mapdata;
 
+#ifdef PATRIARCH_PORTABLE
+    // Resolve every bundled resource from the executable, including launches from a shortcut.
+    const char* base = SDL_GetBasePath();
+    if (base == nullptr) {
+        std::fprintf(stderr, "cannot locate the application directory\n");
+        return 1;
+    }
+    std::error_code path_error;
+    std::filesystem::current_path(std::filesystem::u8path(base), path_error);
+    if (path_error) {
+        std::fprintf(stderr, "cannot open the application directory: %s\n", path_error.message().c_str());
+        return 1;
+    }
+    constexpr const char* kProfile = "PatriarchAlpha";
+#else
+    constexpr const char* kProfile = "Patriarch";
+#endif
+
     Options opt;
     if (!parse_options(argc, argv, opt)) {
         return 2;
@@ -1107,7 +1125,7 @@ int main(int argc, char** argv) {
     std::filesystem::path settings_path;
     pat::ui::SettingsFile settings_file;
     if (opt.user_dir.empty() && !opt.hidden) {
-        if (char* pref = SDL_GetPrefPath("Patriarch", "Patriarch")) {
+        if (char* pref = SDL_GetPrefPath("Patriarch", kProfile)) {
             opt.user_dir = std::filesystem::u8path(pref);
             SDL_free(pref);
         }
