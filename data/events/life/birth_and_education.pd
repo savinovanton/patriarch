@@ -12,7 +12,10 @@ event "life.pregnancy_loss" {
     option "support" {
         ai_chance = 60
         effect {
-            dynasty = { pay = 3 }
+            dynasty = {
+                pay = 3
+                record_chronicle = { key = chronicle.life_pregnancy_loss_support a = root }
+            }
             change_health = 4
             change_stress = -6
         }
@@ -23,7 +26,10 @@ event "life.pregnancy_loss" {
         default = yes
         effect {
             change_stress = -2
-            dynasty = { change_unity = 1 }
+            dynasty = {
+                change_unity = 1
+                record_chronicle = { key = chronicle.life_pregnancy_loss_family_ceremony a = root }
+            }
         }
     }
 }
@@ -55,6 +61,7 @@ event "life.heir_education" {
                 limit = { is_heir = yes age <= 14 }
                 set_education = { focus = diplomacy }
             }
+            dynasty = { record_chronicle = { key = chronicle.life_heir_education_court a = root } }
         }
     }
 
@@ -65,6 +72,7 @@ event "life.heir_education" {
                 limit = { is_heir = yes age <= 14 }
                 set_education = { focus = stewardship }
             }
+            dynasty = { record_chronicle = { key = chronicle.life_heir_education_estate a = root } }
         }
     }
 }

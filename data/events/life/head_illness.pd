@@ -16,7 +16,10 @@ event "life.head_illness" {
     option "doctor" {
         ai_chance = 60
         effect {
-            dynasty = { pay = 5 }
+            dynasty = {
+                pay = 5
+                record_chronicle = { key = chronicle.life_head_illness_doctor a = root }
+            }
             change_health = 8
         }
     }
@@ -27,6 +30,7 @@ event "life.head_illness" {
         effect {
             change_health = 2
             change_stress = -5
+            dynasty = { record_chronicle = { key = chronicle.life_head_illness_rest a = root } }
         }
     }
 }
