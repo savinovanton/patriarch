@@ -102,6 +102,8 @@ std::string ext_part_name(std::size_t number) {
             return "regency";
         case ExtPart::Dispute:
             return "dispute";
+        case ExtPart::MarriageRefusals:
+            return "marriage_refusals";
         case ExtPart::Economy:
             return "economy";
         case ExtPart::EventFlagsVars:

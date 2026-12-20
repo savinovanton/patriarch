@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "save_corruption_fixture.hpp"
 #include "state_sections_fixture.hpp"
 #include "test_bytes.hpp"
 #include "world_fixture.hpp"
@@ -261,6 +262,23 @@ family::State& family_state(World& world) {
 }
 
 }  // namespace
+
+pat::sim::World pat::test::family_save_world() {
+    auto world = make_family_save_world();
+    // Age the fixture's refusal out of the outcome ring so the optional section is present.
+    const auto row = proposal(world);
+    for (std::size_t i = 0; i < family::kNegotiationOutcomeRingSize; ++i) {
+        const auto id = world.create_family_negotiation(row);
+        REQUIRE(id.has_value());
+        const auto* pending = world.find_family_negotiation(*id);
+        REQUIRE(pending != nullptr);
+        const auto withdrawn =
+            family::negotiation_outcome(*pending, world.today(), family::NegotiationResult::Withdrawn);
+        REQUIRE(world.append_family_outcome(withdrawn).has_value());
+        REQUIRE(world.close_family_negotiation(*id));
+    }
+    return world;
+}
 
 TEST_CASE("family save: every table and archived reference round-trips in the current schema") {
     const World world = make_family_save_world();

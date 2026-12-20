@@ -54,6 +54,7 @@ constexpr Coverage kSections[] = {
     {21, "succession"},
     {22, "regency"},
     {23, "dispute"},
+    {25, "marriage_refusals"},
     {32, "economy"},
     {33, "economy_dynasty"},
     {34, "economy_province"},
@@ -169,6 +170,7 @@ const std::vector<Sample>& corpus() {
             }
             add(file, world, loaded.value().pending_internal);
         }
+        add("family fixture", family_save_world());
         add("economy fixture", economy_save_world());
         add("event fixture", event_save_world());
         add("court fixture", court_save_world());

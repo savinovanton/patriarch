@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 // World-owned family state (E8-T02, docs/dev/marriage-succession-model.md sections 4.1-4.10).
@@ -24,6 +25,9 @@ inline constexpr std::size_t kMaxNegotiations = 512;
 inline constexpr std::size_t kMaxBetrothals = 1024;
 inline constexpr std::size_t kMaxMarriageRecords = 4096;
 inline constexpr std::size_t kNegotiationOutcomeRingSize = 64;
+inline constexpr std::size_t kMaxRefusalCooldowns =
+    8192;  ///< per key table, including reserved future refusals
+inline constexpr std::int32_t kMaxRefusalCooldownDays = 36'500;  ///< both content rules use this ceiling
 inline constexpr std::size_t kNegotiationScoreTerms = 8;
 inline constexpr std::size_t kMaxDisputeClaimants = 4;
 
@@ -236,6 +240,19 @@ struct LandGrant {
     [[nodiscard]] bool operator==(const LandGrant&) const = default;
 };
 
+/// Latest refusal date for a key evicted from the outcome ring. The rules at the time of the query
+/// still determine the deadline, including for a save loaded under a different cooldown setting.
+template <class Id>
+struct RefusalCooldown {
+    std::pair<Id, Id> key;
+    Date answered = kNoDate;
+
+    [[nodiscard]] bool operator==(const RefusalCooldown&) const = default;
+};
+
+using HouseRefusal = RefusalCooldown<DynastyId>;     ///< ordered (initiator, responder)
+using PersonRefusal = RefusalCooldown<CharacterId>;  ///< canonical (lower ID, higher ID)
+
 using NegotiationTable = std::vector<Negotiation>;
 using NegotiationOutcomeRing = std::vector<NegotiationOutcome>;
 using BetrothalTable = std::vector<Betrothal>;
@@ -250,6 +267,8 @@ using LandGrantTable = std::vector<LandGrant>;
 struct State {
     NegotiationTable negotiations;
     NegotiationOutcomeRing outcomes;
+    std::vector<HouseRefusal> house_refusals;
+    std::vector<PersonRefusal> person_refusals;
     BetrothalTable betrothals;
     MarriageTable marriages;
     PersonStatusTable person_statuses;

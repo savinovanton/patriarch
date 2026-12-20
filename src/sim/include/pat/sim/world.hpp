@@ -460,8 +460,9 @@ enum class ExtPart : std::uint8_t {
     Succession = 12,  // E8-T03: choices, grants and godparent cursor
     Regency = 13,
     Dispute = 14,
-    Economy = 16,         // E9-T03 (numbers 16..23 are E9's): hash of the nine economy sub-hashes
-    EventFlagsVars = 24,  // E11-T03 (numbers 24..31 are E11's): sections 49, 50
+    MarriageRefusals = 15,  // E8, section 25: refusals evicted from the outcome ring
+    Economy = 16,           // E9-T03 (numbers 16..23 are E9's): hash of the nine economy sub-hashes
+    EventFlagsVars = 24,    // E11-T03 (numbers 24..31 are E11's): sections 49, 50
     EventTimersCooldowns = 25,
     EventChainsModifiers = 26,
     EventQueue = 27,
@@ -928,6 +929,11 @@ public:
     [[nodiscard]] bool has_family_betrothal_capacity() const;
     [[nodiscard]] bool has_family_marriage_capacity() const;
     [[nodiscard]] bool has_family_outcome_capacity() const;
+    /// The latest refusals may be in the history ring or in the separate cooldown tables.
+    [[nodiscard]] bool
+    family_recently_refused(DynastyId initiator, DynastyId responder, std::int32_t cooldown_days) const;
+    [[nodiscard]] bool
+    family_recently_refused(CharacterId a, CharacterId b, std::int32_t cooldown_days) const;
     /// The same structural predicate used by creation, without writing a row or allocating an id.
     [[nodiscard]] bool can_create_family_negotiation(const family::Negotiation& row) const;
     /// A response may replace only its own negotiation; all other engagements still block it.
@@ -1587,7 +1593,8 @@ public:
     ///      files start without diplomacy (disabled) and with zero lines for the new codes
     ///  21  + monthly court favour quotas
     ///  22  + sections 120..123 (E31 religion), disabled for older saves
-    static constexpr std::uint32_t kStateSchema = 22;
+    ///  23  + section 25 (E8 refusal cooldowns); older saves start with only the recorded outcome ring
+    static constexpr std::uint32_t kStateSchema = 23;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1743,12 +1750,12 @@ private:
         core::ByteWriter body;
     };
     [[nodiscard]] bool family_section_present(std::uint16_t id) const;
-    /// Appends nondefault family sections 16..23 in ascending order.
+    /// Appends nondefault family sections 16..23 and 25 in ascending order.
     void family_write_sections(std::vector<StateSection>& sections) const;
     /// Reads raw rows; the caller checks cross-table invariants after every section is loaded.
     [[nodiscard]] const char* family_read_section(std::uint16_t id, core::ByteReader& in);
-    /// Parts 8..14 in order; default content yields zero and contributes nothing to the total.
-    [[nodiscard]] std::array<std::uint64_t, 7> family_hash_parts() const;
+    /// Parts 8..15 in order; default content yields zero and contributes nothing to the total.
+    [[nodiscard]] std::array<std::uint64_t, 8> family_hash_parts() const;
     [[nodiscard]] bool events_section_present(std::uint16_t id) const;
     /// Appends the non-empty event sections 48..57 in ascending order (world_events_io.cpp).
     void events_write_sections(std::vector<StateSection>& sections) const;

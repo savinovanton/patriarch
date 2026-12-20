@@ -162,6 +162,7 @@ constexpr SectionInfo kSections[] = {
     {detail::kSectionSuccession, 1, 12},
     {detail::kSectionRegency, 1, 12},
     {detail::kSectionDispute, 1, 12},
+    {detail::kSectionMarriageRefusals, 1, 23},
     {detail::kSectionEconomy, 1, 5},
     {detail::kSectionEconomyDynasty, 1, 5},
     {detail::kSectionEconomyProvince, 1, 5},
@@ -990,7 +991,8 @@ World::load_state(core::ByteReader& in, std::string_view scenario, const religio
                         changes.push_back({date, metric, reason, delta});
                     }
                 }
-            } else if (id >= detail::kSectionFamilyCounters && id <= detail::kSectionDispute) {
+            } else if ((id >= detail::kSectionFamilyCounters && id <= detail::kSectionDispute) ||
+                       id == detail::kSectionMarriageRefusals) {
                 if (const char* problem = world.family_read_section(id, sr)) {
                     return fail_section(problem);
                 }

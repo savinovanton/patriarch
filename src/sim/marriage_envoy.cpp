@@ -179,15 +179,10 @@ MarriageDenials can_send_envoy(const World& world,
     }
     const auto cooldown =
         to_player ? rules.matchmaker.player_pair_cooldown_days : rules.negotiation.refusal_cooldown_days;
-    const auto recently_refused = [&](const family::NegotiationOutcome& outcome) {
-        if (outcome.result != family::NegotiationResult::Refused ||
-            static_cast<std::int64_t>(world.today().days()) - outcome.answered.days() >= cooldown) {
-            return false;
-        }
-        return to_player ? outcome.initiator == parties.initiator && outcome.responder == responder
-                         : same_pair(outcome.groom, outcome.bride, groom, bride);
-    };
-    if (std::ranges::any_of(world.family().outcomes, recently_refused)) {
+    const bool recently_refused = to_player
+                                      ? world.family_recently_refused(parties.initiator, responder, cooldown)
+                                      : world.family_recently_refused(groom, bride, cooldown);
+    if (recently_refused) {
         denials.push_back(MarriageDenial::RecentlyRefused);
     }
 

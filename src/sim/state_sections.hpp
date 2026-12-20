@@ -47,6 +47,8 @@ inline constexpr std::uint16_t kSectionPersonStatus = 20;
 inline constexpr std::uint16_t kSectionSuccession = 21;
 inline constexpr std::uint16_t kSectionRegency = 22;
 inline constexpr std::uint16_t kSectionDispute = 23;
+inline constexpr std::uint16_t kSectionMarriageRefusals =
+    25;  ///< schema >= 23, 24 reserved for counteroffers
 
 // ---- E9-T03: the economy (schema >= 5). Written only when the economy is on. ----
 inline constexpr std::uint16_t kSectionEconomy = 32;              ///< scalars, rules hash

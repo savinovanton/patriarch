@@ -179,6 +179,68 @@ bool valid_outcome(const World& world, const family::NegotiationOutcome& row) {
     return total == row.score;
 }
 
+bool recent_refusal(Date today, Date answered, std::int32_t cooldown_days) {
+    return static_cast<std::int64_t>(today.days()) - answered.days() < cooldown_days;
+}
+
+std::pair<CharacterId, CharacterId> refusal_pair(CharacterId a, CharacterId b) {
+    return std::minmax(a, b);
+}
+
+template <class Row, class KeyOf>
+bool has_recent_refusal(const std::vector<Row>& history,
+                        const family::NegotiationOutcomeRing& outcomes,
+                        const decltype(Row::key)& key,
+                        Date today,
+                        std::int32_t days,
+                        KeyOf key_of) {
+    if (days <= 0) {
+        return false;
+    }
+    const auto* saved = find_row(history, key, &Row::key);
+    return (saved != nullptr && recent_refusal(today, saved->answered, days)) ||
+           std::ranges::any_of(outcomes, [&](const auto& row) {
+               return row.result == family::NegotiationResult::Refused && key_of(row) == key &&
+                      recent_refusal(today, row.answered, days);
+           });
+}
+
+bool refusal_capacity(const family::State& state, Date today, std::size_t extra) {
+    const auto reserved = state.negotiations.size() + extra;
+    if (std::max(state.house_refusals.size(), state.person_refusals.size()) + state.outcomes.size() +
+            reserved <=
+        family::kMaxRefusalCooldowns) {
+        return true;
+    }
+    const auto active = [&](const auto& row) {
+        return recent_refusal(today, row.answered, family::kMaxRefusalCooldownDays);
+    };
+    const auto ring_refusals = std::ranges::count_if(state.outcomes, [&](const auto& row) {
+        return row.result == family::NegotiationResult::Refused && active(row);
+    });
+    const auto occupied = reserved + static_cast<std::size_t>(ring_refusals);
+    const auto history_size = std::max(std::ranges::count_if(state.house_refusals, active),
+                                       std::ranges::count_if(state.person_refusals, active));
+    return occupied + static_cast<std::size_t>(history_size) <= family::kMaxRefusalCooldowns;
+}
+
+template <class Row>
+void preserve_refusal(std::vector<Row>& history, Row refusal, Date today) {
+    const auto active = [&](const auto& row) {
+        return recent_refusal(today, row.answered, family::kMaxRefusalCooldownDays);
+    };
+    std::erase_if(history, [&](const auto& row) { return !active(row); });
+    if (!active(refusal) || refusal.key.first == refusal.key.second) {
+        return;
+    }
+    const auto position = row_position(history, refusal.key, &Row::key);
+    if (position != history.end() && position->key == refusal.key) {
+        position->answered = std::max(position->answered, refusal.answered);
+    } else {
+        history.insert(position, refusal);
+    }
+}
+
 bool status_default(const family::PersonStatus& row) {
     return row.flags == 0 && row.tonsured_on == kNoDate && row.disowned_on == kNoDate &&
            row.widowed_on == kNoDate;
@@ -414,7 +476,8 @@ CharacterId World::family_caretaker(DynastyId dynasty) const {
 }
 
 bool World::has_family_negotiation_capacity() const {
-    return allocatable(family_.next_negotiation_id) && family_.negotiations.size() < family::kMaxNegotiations;
+    return allocatable(family_.next_negotiation_id) &&
+           family_.negotiations.size() < family::kMaxNegotiations && refusal_capacity(family_, today(), 1);
 }
 
 bool World::has_family_betrothal_capacity() const {
@@ -431,6 +494,20 @@ bool World::has_family_marriage_capacity() const {
 
 bool World::has_family_outcome_capacity() const {
     return allocatable(family_.next_outcome_seq);
+}
+
+bool World::family_recently_refused(DynastyId initiator, DynastyId responder, std::int32_t days) const {
+    return has_recent_refusal(
+        family_.house_refusals, family_.outcomes, {initiator, responder}, today(), days, [](const auto& row) {
+            return std::pair{row.initiator, row.responder};
+        });
+}
+
+bool World::family_recently_refused(CharacterId a, CharacterId b, std::int32_t days) const {
+    return has_recent_refusal(
+        family_.person_refusals, family_.outcomes, refusal_pair(a, b), today(), days, [](const auto& row) {
+            return refusal_pair(row.groom, row.bride);
+        });
 }
 
 bool World::can_create_family_negotiation(const family::Negotiation& row) const {
@@ -554,8 +631,24 @@ std::optional<family::OutcomeSequence> World::append_family_outcome(family::Nego
     if (row.seq != 0 || !has_family_outcome_capacity() || !valid_outcome(*this, row)) {
         return std::nullopt;
     }
+    // A pending negotiation already reserved its possible refusal at admission. Its response is
+    // recorded immediately before the pending row is removed. Direct outcome writes need a slot.
+    if (row.result == family::NegotiationResult::Refused &&
+        !refusal_capacity(family_, today(), find_family_negotiation(row.negotiation) == nullptr ? 1 : 0)) {
+        return std::nullopt;
+    }
     row.seq = family_.next_outcome_seq;
     if (family_.outcomes.size() == family::kNegotiationOutcomeRingSize) {
+        const auto& removed = family_.outcomes.front();
+        if (removed.result == family::NegotiationResult::Refused) {
+            preserve_refusal(family_.house_refusals,
+                             family::HouseRefusal{{removed.initiator, removed.responder}, removed.answered},
+                             today());
+            preserve_refusal(
+                family_.person_refusals,
+                family::PersonRefusal{refusal_pair(removed.groom, removed.bride), removed.answered},
+                today());
+        }
         family_.outcomes.erase(family_.outcomes.begin());
     }
     family_.outcomes.push_back(row);
@@ -772,13 +865,17 @@ void World::check_family_invariants(std::vector<std::string>& bad) const {
     if (family_.negotiations.size() > family::kMaxNegotiations ||
         family_.betrothals.size() > family::kMaxBetrothals ||
         family_.marriages.size() > family::kMaxMarriageRecords ||
-        family_.outcomes.size() > family::kNegotiationOutcomeRingSize) {
+        family_.outcomes.size() > family::kNegotiationOutcomeRingSize ||
+        family_.house_refusals.size() > family::kMaxRefusalCooldowns ||
+        family_.person_refusals.size() > family::kMaxRefusalCooldowns) {
         fail("family table exceeds its bound");
     }
     if (!ordered_unique(family_.negotiations, &family::Negotiation::id) ||
         !ordered_unique(family_.betrothals, &family::Betrothal::id) ||
         !ordered_unique(family_.marriages, &family::Marriage::id) ||
         !ordered_unique(family_.outcomes, &family::NegotiationOutcome::seq) ||
+        !ordered_unique(family_.house_refusals, &family::HouseRefusal::key) ||
+        !ordered_unique(family_.person_refusals, &family::PersonRefusal::key) ||
         !ordered_unique(family_.person_statuses, &family::PersonStatus::character) ||
         !ordered_unique(family_.succession, &family::SuccessionState::dynasty) ||
         !ordered_unique(family_.regencies, &family::Regency::dynasty) ||
@@ -805,6 +902,22 @@ void World::check_family_invariants(std::vector<std::string>& bad) const {
     for (const auto& row : family_.outcomes) {
         if (!allocated_id(row.seq, family_.next_outcome_seq) || !valid_outcome(*this, row)) {
             fail("invalid family negotiation outcome");
+        }
+    }
+    if (!refusal_capacity(family_, today(), 0)) {
+        fail("family refusal capacity does not cover pending negotiations");
+    }
+    for (const auto& row : family_.house_refusals) {
+        const auto [initiator, responder] = row.key;
+        if (!exists(initiator) || !exists(responder) || initiator == responder ||
+            !past_date(*this, row.answered)) {
+            fail("invalid family house refusal");
+        }
+    }
+    for (const auto& row : family_.person_refusals) {
+        const auto [a, b] = row.key;
+        if (!exists(a) || !exists(b) || a >= b || !past_date(*this, row.answered)) {
+            fail("invalid family person refusal");
         }
     }
     for (const auto& row : family_.person_statuses) {
