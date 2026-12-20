@@ -6,6 +6,7 @@
 #include "pat/game/menu_save_view.hpp"
 #include "pat/game/save_catalog.hpp"
 #include "pat/game/save_loader.hpp"
+#include "pat/game/succession_view.hpp"
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/sim/demo_scenario.hpp"
 
@@ -92,10 +93,13 @@ TEST_CASE("menu save: succession keeps a named house and cannot overwrite a demo
     demo.stop();
 
     const auto session = content::SessionContent::succession_v1();
-    sim::SimulationRunner runner(content::assemble_session(session, content::make_succession_scenario(1)));
+    const auto* house = content::succession_house("golitsyn");
+    REQUIRE(house != nullptr);
+    sim::SimulationRunner runner(
+        content::assemble_session(session, content::make_succession_scenario(1, house->dynasty)));
     runner.start();
     const auto card = game::current_menu_save(*runner.latest_snapshot(), loc);
-    CHECK(card.house == loc.format("dynasty.sheremetev.name"));
+    CHECK(card.house == loc.format("dynasty.golitsyn.name"));
     REQUIRE(save.begin_menu_save(&runner, dir.path(), "Завещание") == MenuSaveResult::Started);
     const auto status = finish_save(save);
     REQUIRE(status.state == SaveState::Done);
@@ -107,8 +111,17 @@ TEST_CASE("menu save: succession keeps a named house and cannot overwrite a demo
     REQUIRE(loaded.simulation.has_value());
     REQUIRE(loaded.summary.has_value());
     CHECK(loaded.summary->scenario == content::kSuccessionScenarioKey);
-    CHECK(loaded.summary->dynasty_key == "sheremetev");
-    CHECK(loaded.simulation->world().compute_hash() == runner.latest_snapshot()->compute_hash());
+    CHECK(loaded.summary->dynasty_key == "golitsyn");
+    const auto& restored = loaded.simulation->world();
+    CHECK(game::viewpoint_dynasty(restored) == house->dynasty);
+    const auto restored_card = game::current_menu_save(restored, loc);
+    CHECK(restored_card.house == card.house);
+    CHECK(restored_card.head == card.head);
+    CHECK(game::succession_hud(loc, restored).house == card.house_gen);
+    const auto owned = restored.provinces_of(house->dynasty);
+    REQUIRE(owned.size() == 1);
+    CHECK(game::succession_holding_name(loc, owned.front()) == loc.format("province.ru_tver.name"));
+    CHECK(restored.compute_hash() == runner.latest_snapshot()->compute_hash());
 }
 
 TEST_CASE("menu save: M1 keeps its house and balance after the scenario world moves into the runner") {

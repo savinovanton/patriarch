@@ -1,5 +1,6 @@
 #include "pat/content/province_bindings.hpp"
 
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/mapdata/province_layer.hpp"
 
 #include <algorithm>
@@ -154,26 +155,27 @@ SuccessionProvinceBindingsResult bind_succession_provinces(const mapdata::MapDat
         return SuccessionProvinceBindingsResult::err({std::move(*error)});
     }
     // make_dynasty_scenario creates one province per house in house order.
-    static constexpr std::array<std::string_view, 4> kHoldingKeys = {
-        "ru_moskva", "ru_tver", "ru_kolomna", "ru_mozhaisk"};
-    const auto entries = match_keyed_provinces(
-        keys, [](std::string_view id) { return std::ranges::find(kHoldingKeys, id) != kHoldingKeys.end(); });
+    const auto entries = match_keyed_provinces(keys, [](std::string_view id) {
+        return std::ranges::find(kSuccessionHouses, id, &SuccessionHouse::holding_key) !=
+               kSuccessionHouses.end();
+    });
     std::vector<sim::ProvinceId> map_to_world(map.province_list.size() + 1);
-    std::array<bool, kHoldingKeys.size()> seen{};
+    std::array<bool, kSuccessionHouses.size()> seen{};
     std::vector<data::LoadError> errors;
     for (const ProvinceMapKey& entry : entries) {
-        const auto key = std::ranges::find(kHoldingKeys, std::string_view(entry.key));
-        const auto index = static_cast<std::uint32_t>(key - kHoldingKeys.begin());
+        const auto house =
+            std::ranges::find(kSuccessionHouses, std::string_view(entry.key), &SuccessionHouse::holding_key);
+        const auto index = house->dynasty.index();
         if (seen[index]) {
             errors.push_back(map_error(std::format("duplicate map province key '{}'", entry.key)));
         }
         seen[index] = true;
-        map_to_world[entry.map_id] = sim::ProvinceId(index);
+        map_to_world[entry.map_id] = sim::ProvinceId(house->dynasty.value());
     }
-    for (std::size_t i = 0; i < kHoldingKeys.size(); ++i) {
+    for (std::size_t i = 0; i < seen.size(); ++i) {
         if (!seen[i]) {
-            errors.push_back(
-                map_error(std::format("succession holding '{}' has no map province", kHoldingKeys[i])));
+            errors.push_back(map_error(std::format("succession holding '{}' has no map province",
+                                                   kSuccessionHouses[i].holding_key)));
         }
     }
     if (!errors.empty()) {

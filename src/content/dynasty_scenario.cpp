@@ -24,7 +24,7 @@ using sim::Date;
 using sim::DynastyId;
 using sim::Sex;
 
-constexpr std::size_t kHouses = 4;
+constexpr std::size_t kHouses = kSuccessionHouses.size();
 constexpr std::size_t kAdults = 6;
 constexpr std::uint32_t kFirstNameId = 100;
 
@@ -198,17 +198,29 @@ sim::World make_dynasty_scenario(std::uint64_t seed) {
     return world;
 }
 
-sim::World make_succession_scenario(std::uint64_t seed) {
+const SuccessionHouse* succession_house(std::string_view key) {
+    const auto found = std::ranges::find(kSuccessionHouses, key, &SuccessionHouse::key);
+    return found == kSuccessionHouses.end() ? nullptr : &*found;
+}
+
+const SuccessionHouse* succession_house(sim::DynastyId dynasty) {
+    const auto found = std::ranges::find(kSuccessionHouses, dynasty, &SuccessionHouse::dynasty);
+    return found == kSuccessionHouses.end() ? nullptr : &*found;
+}
+
+sim::World make_succession_scenario(std::uint64_t seed, sim::DynastyId player) {
     auto world = make_dynasty_scenario(seed);
-    constexpr DynastyId kSheremetevs(0);
+    if (!succession_house(player)) {
+        return world;
+    }
     sim::game::Setup setup;
     setup.scenario_key = kSuccessionScenarioKey;
     setup.start_date = world.today();
-    setup.player = kSheremetevs;
+    setup.player = player;
     PAT_VERIFY(world.create_game(setup, sim::game::Goal::Survive), "cannot start succession scenario");
 
-    world.set_dynasty_succession_law(kSheremetevs, sim::SuccessionLaw::Appointment);
-    const auto head = world.dynasties().head[kSheremetevs.index()];
+    world.set_dynasty_succession_law(player, sim::SuccessionLaw::Appointment);
+    const auto head = world.dynasties().head[player.index()];
     issue(world, {{}, sim::cmd::PlanDeath{head, world.today() + kSuccessionDays}});
     return world;
 }

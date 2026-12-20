@@ -4,6 +4,8 @@
 // compared with data/ui/layout/menu_boards.pd (1 px at 1920x1080), texts come from the string table, and the
 // actions that need a world only reach the callbacks.
 
+#include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/succession_view.hpp"
 #include "pat/ui/menu.hpp"
 
 #include <doctest/doctest.h>
@@ -191,7 +193,10 @@ struct Fixture {
             snapshot = pat::ui::make_placeholder_menu(pat::test::ui_localizer());
         }
         menu->set_snapshot(snapshot);
-        menu->set_new_game(pat::ui::make_placeholder_new_game(pat::test::ui_localizer()));
+        const auto& loc = pat::test::ui_localizer();
+        menu->set_new_game(fixed_scenario
+                               ? pat::game::succession_menu(loc, pat::content::make_succession_scenario(1))
+                               : pat::ui::make_placeholder_new_game(loc));
         pat::ui::MenuActions actions;
         actions.start_game = [this](const pat::ui::MenuStart& start) { starts.push_back(start); };
         actions.cancel_prepare = [this] { log.push_back("cancel"); };
@@ -204,8 +209,8 @@ struct Fixture {
         };
         actions.quit = [this] { log.push_back("quit"); };
         if (fixed_scenario) {
-            actions.start_scenario = [this] {
-                log.push_back("scenario");
+            actions.start_scenario = [this](const pat::ui::MenuStart& start) {
+                starts.push_back(start);
                 menu->close();
             };
         }
@@ -442,7 +447,7 @@ TEST_CASE("menu: Up and Down move the highlight, Enter presses, the actions only
     CHECK(f.starts.empty());
 }
 
-TEST_CASE("menu: New Game starts the host scenario from Main and the empty save list") {
+TEST_CASE("menu: choose a succession house from Main and the empty save list") {
     if (!fonts_ok()) {
         return;
     }
@@ -450,23 +455,33 @@ TEST_CASE("menu: New Game starts the host scenario from Main and the empty save 
 
     f.open();
     f.menu->press_item("new");
-    CHECK(f.log == std::vector<std::string>{"scenario"});
+    f.settle();
+    REQUIRE(f.menu->screen() == MenuScreen::NewGame);
+    CHECK(f.starts.empty());
+    CHECK(f.has("house-0"));
+    CHECK(f.has("house-3"));
+    CHECK_FALSE(f.has("house-4"));
+    CHECK(f.el("scenario-availability")->GetInnerRML().find("В разработке") != std::string::npos);
+    f.menu->press_house(4);
+    f.menu->press_goal(0);
+    CHECK(f.menu->screen() == MenuScreen::NewGame);
+    CHECK(f.menu->current_start().goal_id.empty());
+    f.click("house-3");
+    f.click("btn-next");
     CHECK_FALSE(f.menu->visible());
+    REQUIRE(f.starts.size() == 1);
+    CHECK(f.starts.back().house_id == "apraksin");
+    CHECK(f.starts.back().goal_id.empty());
+    CHECK_FALSE(f.starts.back().custom);
 
-    f.log.clear();
     f.open(MenuScreen::Load);
     f.click("btn-new");
-    CHECK(f.log == std::vector<std::string>{"scenario"});
+    REQUIRE(f.menu->screen() == MenuScreen::NewGame);
+    f.menu->press_house(1);
+    f.menu->press_next();
     CHECK_FALSE(f.menu->visible());
-    CHECK(f.starts.empty());
-
-    f.log.clear();
-    f.open(MenuScreen::Overview);
-    f.click("card-0");
-    f.click("mi-new");
-    CHECK(f.menu->screen() == MenuScreen::NewGame);
-    CHECK(f.menu->visible());
-    CHECK(f.log.empty());
+    REQUIRE(f.starts.size() == 2);
+    CHECK(f.starts.back().house_id == "golitsyn");
 }
 
 TEST_CASE("menu: the disabled entry is skipped and cannot be pressed") {

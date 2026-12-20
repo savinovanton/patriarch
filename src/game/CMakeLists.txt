@@ -18,6 +18,7 @@ add_library(patriarch_game STATIC
     include/pat/game/save_loader.hpp
     include/pat/game/save_service.hpp
     include/pat/game/season.hpp
+    include/pat/game/succession_view.hpp
     include/pat/game/tooltip_view.hpp
     include/pat/game/world_view.hpp
     autosave.cpp
@@ -40,6 +41,7 @@ add_library(patriarch_game STATIC
     save_loader.cpp
     save_service.cpp
     season.cpp
+    succession_view.cpp
     treasury_view.cpp
     tooltip_view.cpp
     world_view.cpp)

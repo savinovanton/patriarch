@@ -57,6 +57,7 @@
 #include "pat/game/save_service.hpp"
 #include "pat/game/province_view.hpp"
 #include "pat/game/season.hpp"
+#include "pat/game/succession_view.hpp"
 #include "pat/game/family_tree.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/loc/localizer.hpp"
@@ -1124,6 +1125,7 @@ int main(int argc, char** argv) {
     }
 #endif
     const bool succession = opt.scenario == ScenarioKind::Succession;
+    const bool succession_default_view = succession && opt.view_dist <= 0.0f;
     if (succession) {
         if (opt.gen_size_set || opt.no_sim || opt.event || opt.no_ui) {
             std::fprintf(stderr, "succession requires the PMD2 map, simulation and interface\n");
@@ -1135,8 +1137,8 @@ int main(int argc, char** argv) {
         opt.menu = 1;
         opt.sim_speed = 0;
         opt.start_mode = static_cast<int>(MapMode::Terrain);
-        if (opt.view_dist <= 0.0f) {
-            // The 1703 EQC map opens above Moscow, the player's holding.
+        if (succession_default_view) {
+            // Opening backdrop. On entering the game the camera goes to the player's holding.
             opt.view_fx = 0.1732f;
             opt.view_fy = 0.5508f;
             opt.view_dist = 110.0f;
@@ -1731,6 +1733,9 @@ int main(int argc, char** argv) {
         }
         runner->start();
         runner->set_speed(static_cast<pat::sim::Speed>(opt.sim_speed));
+        if (succession) {
+            world_snapshot = runner->latest_snapshot();
+        }
     } else if (scenario_world) {
         world_snapshot = std::make_shared<const pat::sim::World>(std::move(*scenario_world));
     }
@@ -1749,6 +1754,7 @@ int main(int argc, char** argv) {
     std::uint64_t family_version = ~std::uint64_t{0};
     std::unique_ptr<pat::ui::ProvinceWindow> province;    // selected holding, likewise
     bool province_open = false;
+    std::uint16_t selected = interactive(static_cast<std::uint16_t>(std::clamp(opt.select_id, 0, 65535)));
     bool province_dirty = true;
     std::uint64_t province_seen_version = ~static_cast<std::uint64_t>(0);
     const auto province_default_rules = pat::sim::economy::EconomyRules::defaults();
@@ -1791,6 +1797,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::spike::PauseSession> pause_session;
     std::unique_ptr<pat::ui::AgendaPanel> agenda;    // likewise: "Дела рода" over the map (UI-D05)
     std::unique_ptr<pat::ui::MapOverlays> overlays;  // likewise: season badge, realm caption, plate, minimap
+    std::string succession_region;
     std::string overview_land_fill;                  // SVG fills of the minimap, from the theme tokens
     std::string overview_owned_fill;
     std::function<void()> refresh_overlay_map;  // rebuilds the minimap pictures and the realm anchor
@@ -1992,18 +1999,8 @@ int main(int argc, char** argv) {
             if (hud_result) {
                 hud = std::move(hud_result).value();
                 // Placeholder resources of the mockup until the first snapshot of the world arrives (make_hud, E9-T20).
-                auto initial_hud = pat::ui::make_test_hud();
-                if (succession) {
-                    initial_hud.house = ui_loc.format("ui.alpha.hud.house");
-                    initial_hud.holdings.clear();
-                    initial_hud.alerts.clear();
-                    initial_hud.influence_history.clear();
-                    initial_hud.grain = {};
-                    for (auto& resource : initial_hud.resources) {
-                        resource.ready = false;
-                    }
-                }
-                hud->set_snapshot(initial_hud);
+                hud->set_snapshot(succession ? pat::game::succession_hud(ui_loc, *world_snapshot)
+                                             : pat::ui::make_test_hud());
                 pat::ui::HudWindow* h = hud.get();
                 pat::ui::CreditsWindow* credits_window = credits.get();
                 h->set_nav_available("dynasty", family != nullptr);
@@ -2081,6 +2078,12 @@ int main(int argc, char** argv) {
                     if (world_snapshot) {
                         owned = pat::game::owned_provinces(*world_snapshot, map.province_list.size(), map_to_world,
                                                            player_dynasty);
+                        if (succession) {
+                            const auto provinces = world_snapshot->provinces_of(player_dynasty);
+                            succession_region = provinces.empty()
+                                                    ? std::string{}
+                                                    : pat::game::succession_holding_name(ui_loc, provinces.front());
+                        }
                     }
                     double sx = 0.0;
                     double sy = 0.0;
@@ -2114,9 +2117,6 @@ int main(int argc, char** argv) {
                     overview.owned = realm;
                     overview.aspect = static_cast<float>(map.width) / static_cast<float>(std::max<std::uint32_t>(1, map.height));
                     overlays->set_overview(overview);
-                    overlays->set_region(has_realm ? ui_loc.format(succession ? "province.ru_moskva.name" :
-                                                                             "ui.overlay.placeholder.region")
-                                                   : std::string());
                 };
                 refresh_overlay_map();
             } else {
@@ -2266,9 +2266,8 @@ int main(int argc, char** argv) {
                                            : std::filesystem::path{};
                 menu_restore = std::make_unique<pat::game::MenuRestore>(directory, session, world_provinces, opt.dev);
                 menu->set_snapshot(pat::game::menu_snapshot_from_catalog(menu_restore->entries(), ui_loc));
-                if (!succession) {
-                    menu->set_new_game(pat::ui::make_placeholder_new_game(ui_loc));
-                }
+                menu->set_new_game(succession ? pat::game::succession_menu(ui_loc, *world_snapshot)
+                                              : pat::ui::make_placeholder_new_game(ui_loc));
                 pat::ui::SettingsModel settings = settings_file.model;  // the saved values (or the defaults)
                 settings.ui_scale = static_cast<int>(std::lround(opt.user_ui_scale * 100.0f));
                 menu->set_settings(settings);
@@ -2325,26 +2324,55 @@ int main(int argc, char** argv) {
                         if (succession) {
                             last_council_day = world_snapshot->today().days() -
                                                world_snapshot->game().setup.start_date.days();
+                            decision.reset();
+                            decision_sent.reset();
+                            quit_after_decision = false;
+                            event_window->close();
+                            family_version = ~std::uint64_t{0};
                             character_visible = false;
                             character->show(false);
+                            character->set_snapshot({});
+                            hud->set_active_nav({});
+                            if (tooltips) {
+                                tooltips->close_all();
+                            }
+                            selected = 0;
                             province_open = false;
                             if (province) {
                                 province->show(false);
+                            }
+                            if (succession_default_view) {
+                                const auto owned =
+                                    world_snapshot->provinces_of(pat::game::viewpoint_dynasty(*world_snapshot));
+                                if (!owned.empty()) {
+                                    const auto raster = std::ranges::find(map_to_world, owned.front());
+                                    if (raster != map_to_world.end()) {
+                                        const auto id = static_cast<std::uint16_t>(raster - map_to_world.begin());
+                                        if (const auto* holding = map.province(id)) {
+                                            camera.set_focus(static_cast<float>(holding->centroid_x),
+                                                             static_cast<float>(holding->centroid_y));
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                     menu->close();
                 };
                 if (succession) {
-                    actions.start_scenario = [&, enter = actions.enter_game] {
+                    actions.start_scenario = [&, enter = actions.enter_game](const pat::ui::MenuStart& start) {
+                        const auto* house = pat::content::succession_house(start.house_id);
+                        if (!house) {
+                            return;
+                        }
                         prepared_save = std::make_unique<pat::game::LoadResult>();
                         prepared_save->simulation.emplace(pat::content::assemble_session(
-                            session, pat::content::make_succession_scenario(kSimulationSeed)));
-                        enter();
-                        last_council_day = -1;
+                            session, pat::content::make_succession_scenario(kSimulationSeed, house->dynasty)));
                         camera.set_focus(geometry.width * opt.view_fx, geometry.height * opt.view_fy);
                         camera.set_distance(opt.view_dist);
                         camera.set_yaw(opt.view_yaw);
+                        enter();
+                        last_council_day = -1;
                     };
                 }
                 // Settings are persisted together so future consumers receive their saved values as well.
@@ -2435,7 +2463,6 @@ int main(int argc, char** argv) {
     float press_y = 0.0f;
     bool dragged = false;
     std::uint16_t hovered = 0;
-    std::uint16_t selected = interactive(static_cast<std::uint16_t>(std::clamp(opt.select_id, 0, 65535)));
     bool key_w = false, key_a = false, key_s = false, key_d = false, key_q = false, key_e = false;
 
     // ---- teaser scenes (docs/dev/capture-howto.md section 7): the windows the scripts may open, and what they do
@@ -3306,8 +3333,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         : (selected < map_to_world.size() ? map_to_world[selected] : pat::sim::ProvinceId{});
                 pat::game::EconomyViewOptions options;
                 options.province_name = [&](pat::sim::ProvinceId province_id) -> std::string {
-                    if (succession && selected > 0 && selected <= map_keys.size()) {
-                        return ui_loc.format("province." + mapdata::province_content_id(map_keys[selected - 1]) + ".name");
+                    if (succession) {
+                        return pat::game::succession_holding_name(ui_loc, province_id);
                     }
                     if (m1) {
                         const auto names = m1_province_names();
@@ -3321,7 +3348,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     return {};
                 };
                 // Use the rules installed in the simulation; --dev presentation reloads cannot replace them.
-                if (opt.lang == "en") {
+                if (succession) {
+                    options.dynasty_name = [&](pat::sim::DynastyId dynasty) {
+                        return pat::game::succession_house_name(ui_loc, dynasty);
+                    };
+                } else if (opt.lang == "en") {
                     options.dynasty_name = [&](pat::sim::DynastyId dynasty) {
                         return pat::spike::teaser_latin_house(pat::game::dynasty_name(dynasty));
                     };
@@ -3356,7 +3387,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (time_bar) {
                     time_bar->set_date(pat::game::format_date(ui_loc, world_snapshot->today()));
                 }
-                if (hud && m1) {
+                if (hud && succession) {
+                    hud->set_snapshot(pat::game::succession_hud(ui_loc, *world_snapshot));
+                } else if (hud && m1) {
                     // Restored games carry their player; observer scenarios retain the demo viewpoint.
                     pat::game::HudOptions hud_options;
                     hud_options.province_name = [&](pat::sim::ProvinceId province) -> std::string {
@@ -3388,7 +3421,12 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     family_version = version;
                 }
                 if (!shown_character.valid() || !world_snapshot->is_alive(shown_character)) {
-                    shown_character = pat::game::pick_character(*world_snapshot, 7);
+                    if (succession) {
+                        const auto house = pat::game::viewpoint_dynasty(*world_snapshot);
+                        shown_character = world_snapshot->dynasties().head[house.index()];
+                    } else {
+                        shown_character = pat::game::pick_character(*world_snapshot, 7);
+                    }
                 }
                 if (shown_character.valid()) {
                     pat::ui::CharacterSnapshot next = pat::game::character_snapshot(
@@ -3453,7 +3491,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             float ox = 0.0f;
             float oy = 0.0f;
             if (has_realm && project(realm_center.x, realm_center.y, ox, oy)) {
-                overlays->set_region(ui_loc.format("ui.overlay.placeholder.region"));
+                overlays->set_region(succession ? succession_region
+                                                 : ui_loc.format("ui.overlay.placeholder.region"));
                 overlays->set_region_anchor(ox, oy);
             } else {
                 overlays->set_region({});
@@ -3461,10 +3500,12 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             if (selected != 0) {
                 if (const auto* p = map.province(selected)) {
                     const auto names = m1 ? m1_province_names() : std::span<const std::string>{};
-                    const std::string name = selected < names.size() && !names[selected].empty()
-                                                 ? names[selected]
-                                                 : ui_loc.format("ui.overlay.province_unnamed",
-                                                                 {pat::loc::Arg("n", static_cast<int>(selected))});
+                    const std::string name =
+                        succession ? pat::game::succession_holding_name(ui_loc, map_to_world[selected])
+                        : selected < names.size() && !names[selected].empty()
+                            ? names[selected]
+                            : ui_loc.format("ui.overlay.province_unnamed",
+                                            {pat::loc::Arg("n", static_cast<int>(selected))});
                     float plate_x = 0.0f;
                     float plate_y = 0.0f;
                     if (project(static_cast<float>(p->centroid_x), static_cast<float>(p->centroid_y), plate_x, plate_y)) {
