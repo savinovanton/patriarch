@@ -164,7 +164,7 @@ struct Fixture {
     std::vector<pat::ui::MenuStart> starts;
     std::vector<pat::ui::SettingsModel> applied;  // what "Применить" handed over
 
-    explicit Fixture(PixelSize size = {1920, 1080}, bool with_saves = true) {
+    explicit Fixture(PixelSize size = {1920, 1080}, bool with_saves = true, bool fixed_scenario = false) {
         RendererDesc rd;
         rd.size = size;
         rd.software = true;
@@ -203,6 +203,12 @@ struct Fixture {
             applied.push_back(settings);
         };
         actions.quit = [this] { log.push_back("quit"); };
+        if (fixed_scenario) {
+            actions.start_scenario = [this] {
+                log.push_back("scenario");
+                menu->close();
+            };
+        }
         menu->set_actions(actions);
     }
     ~Fixture() {
@@ -434,6 +440,33 @@ TEST_CASE("menu: Up and Down move the highlight, Enter presses, the actions only
     f.click("mi-new");  // "Новая игра" opens its own screen (part 2): nothing reaches the game yet
     CHECK(f.menu->screen() == MenuScreen::NewGame);
     CHECK(f.starts.empty());
+}
+
+TEST_CASE("menu: New Game starts the host scenario from Main and the empty save list") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f({1920, 1080}, false, true);
+
+    f.open();
+    f.menu->press_item("new");
+    CHECK(f.log == std::vector<std::string>{"scenario"});
+    CHECK_FALSE(f.menu->visible());
+
+    f.log.clear();
+    f.open(MenuScreen::Load);
+    f.click("btn-new");
+    CHECK(f.log == std::vector<std::string>{"scenario"});
+    CHECK_FALSE(f.menu->visible());
+    CHECK(f.starts.empty());
+
+    f.log.clear();
+    f.open(MenuScreen::Overview);
+    f.click("card-0");
+    f.click("mi-new");
+    CHECK(f.menu->screen() == MenuScreen::NewGame);
+    CHECK(f.menu->visible());
+    CHECK(f.log.empty());
 }
 
 TEST_CASE("menu: the disabled entry is skipped and cannot be pressed") {

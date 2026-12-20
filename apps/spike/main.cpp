@@ -11,6 +11,7 @@
 #include "live_event_demo.hpp"
 #include "pause_session.hpp"
 #include "pause_smoke.hpp"
+#include "succession_cards.hpp"
 
 #include "pat/content/capture_content.hpp"
 #include "pat/content/city_landmark_content.hpp"
@@ -20,6 +21,7 @@
 #include "pat/content/load_errors.hpp"
 #include "pat/content/m1_hot_reload.hpp"
 #include "pat/content/m1_scenario.hpp"
+#include "pat/content/province_bindings.hpp"
 #include "pat/content/settlement_sites.hpp"
 #include "pat/content/road_network.hpp"
 #include "pat/content/session_assembly.hpp"
@@ -155,7 +157,7 @@ constexpr int kScancodeUp = 82;
 constexpr std::uint64_t kSimulationSeed = 1;
 constexpr std::int64_t kReloadPollNs = 200'000'000;
 
-enum class ScenarioKind { Demo, M1, Dynasty };
+enum class ScenarioKind { Demo, M1, Dynasty, Succession };
 
 struct SaveFrameBenchOptions {
     std::filesystem::path input;
@@ -530,8 +532,10 @@ bool parse_options(int argc, char** argv, Options& out) {
                 out.scenario = ScenarioKind::M1;
             } else if (scenario == "dynasty") {
                 out.scenario = ScenarioKind::Dynasty;
+            } else if (scenario == "succession") {
+                out.scenario = ScenarioKind::Succession;
             } else {
-                std::fprintf(stderr, "--scenario must be demo, m1 or dynasty\n");
+                std::fprintf(stderr, "--scenario must be demo, m1, dynasty or succession\n");
                 return false;
             }
         } else if (arg == "--dev") {
@@ -555,7 +559,7 @@ bool parse_options(int argc, char** argv, Options& out) {
             out.provinces_set = true;
         } else {
             std::fprintf(stderr,
-                         "usage: patriarch_spike [--scenario demo|m1|dynasty] [--data DIR] [--map FILE | --gen WxH]\n"
+                         "usage: patriarch_spike [--scenario demo|m1|dynasty|succession] [--data DIR] [--map FILE | --gen WxH]\n"
                          "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
                          "                       [--bench-save INPUT OUTPUT --offscreen WxH]\n"
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--birds on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
@@ -1114,6 +1118,32 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+#ifdef PATRIARCH_PORTABLE
+    if (argc == 1) {
+        opt.scenario = ScenarioKind::Succession;
+    }
+#endif
+    const bool succession = opt.scenario == ScenarioKind::Succession;
+    if (succession) {
+        if (opt.gen_size_set || opt.no_sim || opt.event || opt.no_ui) {
+            std::fprintf(stderr, "succession requires the PMD2 map, simulation and interface\n");
+            return 2;
+        }
+        if (opt.map_file.empty()) {
+            opt.map_file = "map/physical.pmd";
+        }
+        opt.menu = 1;
+        opt.sim_speed = 0;
+        opt.start_mode = static_cast<int>(MapMode::Terrain);
+        if (opt.view_dist <= 0.0f) {
+            // The 1703 EQC map opens above Moscow, the player's holding.
+            opt.view_fx = 0.1732f;
+            opt.view_fy = 0.5508f;
+            opt.view_dist = 110.0f;
+            opt.view_yaw = 0.35f;
+        }
+    }
+
     std::optional<SaveFrameBench> save_frame_bench;
     if (opt.bench_save) {
         save_frame_bench.emplace();
@@ -1131,6 +1161,11 @@ int main(int argc, char** argv) {
             SDL_free(pref);
         }
     }
+#ifndef PATRIARCH_PORTABLE
+    if (succession && !opt.user_dir.empty()) {
+        opt.user_dir /= "Succession";
+    }
+#endif
     if (!opt.user_dir.empty()) {
         settings_path = opt.user_dir / "settings.pd";
         settings_file = pat::ui::load_settings(settings_path).file;
@@ -1180,7 +1215,9 @@ int main(int argc, char** argv) {
     // ---- map data
     mapdata::MapData map;
     std::optional<pat::sim::World> family_world;
-    if (opt.scenario == ScenarioKind::Dynasty) {
+    if (succession) {
+        family_world.emplace(pat::content::make_succession_scenario(kSimulationSeed));
+    } else if (opt.scenario == ScenarioKind::Dynasty) {
         family_world.emplace(pat::content::make_dynasty_scenario(kSimulationSeed));
     }
     if (!opt.map_file.empty()) {
@@ -1247,8 +1284,24 @@ int main(int argc, char** argv) {
                          polities.polities.size());
         }
     }
-    // Hover and selection see only provinces of the game (the background polities have no inspector).
-    const auto interactive = [&](std::uint16_t id) -> std::uint16_t { return polities.interactive(id) ? id : 0; };
+    std::vector<pat::sim::ProvinceId> holdings;
+    if (succession) {
+        auto bound = pat::content::bind_succession_provinces(map, map_keys);
+        if (!bound) {
+            for (const auto& error : bound.error()) {
+                PAT_LOG_ERROR("spike", "succession: {}", error.format());
+            }
+            return 1;
+        }
+        holdings = std::move(bound).value();
+    }
+    // A geographic backdrop is not a playable holding.
+    const auto interactive = [&](std::uint16_t id) -> std::uint16_t {
+        if (succession && (id >= holdings.size() || !holdings[id].valid())) {
+            return 0;
+        }
+        return polities.interactive(id) ? id : 0;
+    };
 
     std::optional<pat::content::M1Scenario> m1;
     if (opt.scenario == ScenarioKind::M1) {
@@ -1260,7 +1313,7 @@ int main(int argc, char** argv) {
         m1.emplace(std::move(loaded).value());
     }
     const auto map_to_world =
-        m1 ? std::span<const pat::sim::ProvinceId>(m1->map_to_world) : std::span<const pat::sim::ProvinceId>{};
+        std::span<const pat::sim::ProvinceId>(m1 ? m1->map_to_world : holdings);
     pat::content::M1HotReload::Snapshot presentation;
     // The English teaser spells the places in Latin letters (capture-only; the game reads names from the tables).
     std::vector<std::string> latin_province_names;
@@ -1282,7 +1335,7 @@ int main(int argc, char** argv) {
 
     // ---- window, renderer, map view
     WindowDesc desc;
-    desc.title = "Patriarch - spike";
+    desc.title = succession ? "PATRIARCH | Closed Alpha" : "Patriarch - spike";
     const bool offscreen = opt.offscreen_w > 0;
     desc.hidden = opt.hidden || offscreen;
     auto created = Window::create(desc);
@@ -1614,9 +1667,15 @@ int main(int argc, char** argv) {
     }
 
     // ---- simulation on its own thread (E1): the UI only ever reads published snapshots
-    const auto session = m1 ? pat::content::SessionContent::from_scenario(*m1)
+    const auto session = succession ? pat::content::SessionContent::succession_v1()
+                         : m1 ? pat::content::SessionContent::from_scenario(*m1)
                          : family_world ? pat::content::SessionContent::dynasty_v1()
                                         : pat::content::SessionContent::demo();
+    pat::sim::RunnerConfig pacing;
+    if (succession) {
+        // Two game years in about 24 minutes at the first speed, plus time spent at family councils.
+        pacing.days_per_second[static_cast<std::size_t>(pat::sim::Speed::X1)] = 0.5;
+    }
     pat::sim::World* scenario_world = m1 ? &m1->world : family_world ? &*family_world : nullptr;
     const auto world_provinces = scenario_world ? scenario_world->provinces().size() : map.province_list.size();
     std::unique_ptr<pat::sim::SimulationRunner> runner;
@@ -1661,7 +1720,7 @@ int main(int argc, char** argv) {
                 dev_events = compiled.value();
                 install_dev_events(simulation);
             }
-            runner = std::make_unique<pat::sim::SimulationRunner>(std::move(simulation));
+            runner = std::make_unique<pat::sim::SimulationRunner>(std::move(simulation), pacing);
         } else {
             pat::sim::demo::Config sim_config;
             sim_config.seed = kSimulationSeed;
@@ -1697,6 +1756,21 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::HudWindow> hud;              // likewise
     std::unique_ptr<pat::ui::CreditsWindow> credits;      // likewise: the "Титры" window, opened from the menu
     std::unique_ptr<pat::ui::ComponentGallery> gallery;   // likewise: the page of the shared components (--gallery)
+    std::optional<pat::spike::SuccessionCard> decision;
+    int last_council_day = -1;
+    std::optional<pat::sim::Date> decision_sent;
+    bool quit_after_decision = false;
+    const auto submit_decision = [&](const pat::sim::Command& command) {
+        if (decision_sent || !runner->submit(command)) {
+            return false;
+        }
+        // A checkpoint omits outstanding external commands. Wait for a published day before saving.
+        decision_sent = world_snapshot->today();
+        if (runner->speed() == pat::sim::Speed::Paused) {
+            runner->step(1);
+        }
+        return true;
+    };
     std::unique_ptr<pat::ui::EventWindow> event_window;   // likewise: the important event (--event), UI-D07
 #ifdef PAT_SPIKE_HAS_COURT_DIALOGS
     std::unique_ptr<pat::ui::CourtDialogs> court_dialogs;  // likewise: the court windows of the teaser scenes
@@ -1857,6 +1931,11 @@ int main(int argc, char** argv) {
                 character->set_command_handler([&](const std::string& id) {
                     if (id == "tree") {
                         show_family(shown_character);
+                    } else if (succession && id == "heir" && runner && world_snapshot) {
+                        auto appointment = pat::spike::appointment(*world_snapshot, shown_character);
+                        if (appointment && submit_decision(*appointment)) {
+                            show_family(shown_character);
+                        }
                     } else {
                         PAT_LOG_INFO("spike", "character command: {}", id);
                     }
@@ -1913,13 +1992,27 @@ int main(int argc, char** argv) {
             if (hud_result) {
                 hud = std::move(hud_result).value();
                 // Placeholder resources of the mockup until the first snapshot of the world arrives (make_hud, E9-T20).
-                hud->set_snapshot(pat::ui::make_test_hud());
+                auto initial_hud = pat::ui::make_test_hud();
+                if (succession) {
+                    initial_hud.house = ui_loc.format("ui.alpha.hud.house");
+                    initial_hud.holdings.clear();
+                    initial_hud.alerts.clear();
+                    initial_hud.influence_history.clear();
+                    initial_hud.grain = {};
+                    for (auto& resource : initial_hud.resources) {
+                        resource.ready = false;
+                    }
+                }
+                hud->set_snapshot(initial_hud);
                 pat::ui::HudWindow* h = hud.get();
                 pat::ui::CreditsWindow* credits_window = credits.get();
                 h->set_nav_available("dynasty", family != nullptr);
                 h->set_nav_available("system", credits_window != nullptr);
-                hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &agenda_open,
+                hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &agenda_open,
                                       &refresh_agenda](const std::string& key) {
+                    if (decision_sent) {
+                        return;
+                    }
                     if (key == "system" && pause_session) {
                         pause_session->open();
                     } else if (key == "system" && credits_window != nullptr) {
@@ -1960,7 +2053,7 @@ int main(int argc, char** argv) {
             if (agenda_result) {
                 agenda = std::move(agenda_result).value();
                 refresh_agenda();
-                h->set_nav_available("agenda", true);
+                h->set_nav_available("agenda", !succession);
                 agenda->set_snapshot(pat::ui::make_placeholder_agenda());
                 agenda->set_open_handler([h](const std::string& section) { h->press_nav(section); });
                 agenda->set_journal_handler([h] { h->press_nav("chronicle"); });
@@ -2021,7 +2114,9 @@ int main(int argc, char** argv) {
                     overview.owned = realm;
                     overview.aspect = static_cast<float>(map.width) / static_cast<float>(std::max<std::uint32_t>(1, map.height));
                     overlays->set_overview(overview);
-                    overlays->set_region(has_realm ? ui_loc.format("ui.overlay.placeholder.region") : std::string());
+                    overlays->set_region(has_realm ? ui_loc.format(succession ? "province.ru_moskva.name" :
+                                                                             "ui.overlay.placeholder.region")
+                                                   : std::string());
                 };
                 refresh_overlay_map();
             } else {
@@ -2106,7 +2201,7 @@ int main(int argc, char** argv) {
             event_window->set_choice_handler(
                 [&](std::size_t index) { (void)live_event->choose(*runner, index); });
         }
-        if ((opt.event || !opt.ui_scene.empty()) && ui != nullptr) {
+        if ((succession || opt.event || !opt.ui_scene.empty()) && ui != nullptr) {
             // The important event (UI-D07): a PLACEHOLDER event of the mockup until the event engine (E11) delivers
             // them. Modal; the game is paused while it is open (the autopause) and resumes at the choice.
             auto event_result = pat::ui::EventWindow::create(
@@ -2122,8 +2217,24 @@ int main(int argc, char** argv) {
                         tb->press_speed(0);
                     }
                 });
-                event_window->set_choice_handler([tb, before](std::size_t index) {
-                    PAT_LOG_INFO("spike", "event: option {} chosen (stub)", index + 1);
+                event_window->set_close_on_choice(!succession);
+                event_window->set_choice_handler([&, tb, before](std::size_t index) {
+                    if (succession) {
+                        if (!decision || decision_sent || index >= decision->commands.size()) {
+                            return;
+                        }
+                        auto& choice = decision->commands[index];
+                        const bool inspect = !choice && decision->beat == pat::spike::SuccessionBeat::Council;
+                        if (choice) {
+                            (void)submit_decision(*choice);
+                            return;
+                        }
+                        event_window->close();
+                        decision.reset();
+                        if (inspect && !quit_after_decision) {
+                            show_family({});
+                        }
+                    }
                     if (*before != 0 && tb != nullptr) {
                         tb->press_speed(*before);
                     }
@@ -2133,6 +2244,10 @@ int main(int argc, char** argv) {
                     event_window->show_event(pat::ui::make_placeholder_event(ui_loc));
                 }
             } else {
+                if (succession) {
+                    PAT_LOG_ERROR("spike", "succession window: {}", event_result.error().message);
+                    return 1;
+                }
                 PAT_LOG_WARN("spike", "event window: {}", event_result.error().message);
             }
         }
@@ -2151,7 +2266,9 @@ int main(int argc, char** argv) {
                                            : std::filesystem::path{};
                 menu_restore = std::make_unique<pat::game::MenuRestore>(directory, session, world_provinces, opt.dev);
                 menu->set_snapshot(pat::game::menu_snapshot_from_catalog(menu_restore->entries(), ui_loc));
-                menu->set_new_game(pat::ui::make_placeholder_new_game(ui_loc));  // PLACEHOLDER houses and goals
+                if (!succession) {
+                    menu->set_new_game(pat::ui::make_placeholder_new_game(ui_loc));
+                }
                 pat::ui::SettingsModel settings = settings_file.model;  // the saved values (or the defaults)
                 settings.ui_scale = static_cast<int>(std::lround(opt.user_ui_scale * 100.0f));
                 menu->set_settings(settings);
@@ -2184,7 +2301,7 @@ int main(int argc, char** argv) {
                                 dev_session.restore_state(loaded.world(), {pending.begin(), pending.end()});
                                 loaded = std::move(dev_session);
                             }
-                            auto next = std::make_unique<pat::sim::SimulationRunner>(std::move(loaded));
+                            auto next = std::make_unique<pat::sim::SimulationRunner>(std::move(loaded), pacing);
                             runner->stop();
                             runner = std::move(next);
                             runner->start();  // paused at the exact saved date
@@ -2205,9 +2322,31 @@ int main(int argc, char** argv) {
                         }
                         character_refresh = 1.0e9f;
                         speed_before_event = 0;
+                        if (succession) {
+                            last_council_day = world_snapshot->today().days() -
+                                               world_snapshot->game().setup.start_date.days();
+                            character_visible = false;
+                            character->show(false);
+                            province_open = false;
+                            if (province) {
+                                province->show(false);
+                            }
+                        }
                     }
                     menu->close();
                 };
+                if (succession) {
+                    actions.start_scenario = [&, enter = actions.enter_game] {
+                        prepared_save = std::make_unique<pat::game::LoadResult>();
+                        prepared_save->simulation.emplace(pat::content::assemble_session(
+                            session, pat::content::make_succession_scenario(kSimulationSeed)));
+                        enter();
+                        last_council_day = -1;
+                        camera.set_focus(geometry.width * opt.view_fx, geometry.height * opt.view_fy);
+                        camera.set_distance(opt.view_dist);
+                        camera.set_yaw(opt.view_yaw);
+                    };
+                }
                 // Settings are persisted together so future consumers receive their saved values as well.
                 actions.apply_settings = [&](const pat::ui::SettingsModel& settings) {
                     PAT_LOG_INFO("spike",
@@ -2276,6 +2415,11 @@ int main(int argc, char** argv) {
                 PAT_LOG_WARN("spike", "menu: {}", menu_result.error().message);
             }
         }
+    }
+
+    if (succession && (!menu || !time_bar || !character || !family || !pause_session || !event_window || !hud)) {
+        PAT_LOG_ERROR("spike", "missing a required succession interface");
+        return 1;
     }
 
     // Sun by the clock (phase P5): fixed with --time, cycling with --day-seconds or the N key.
@@ -2659,10 +2803,15 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
 
         const auto map_modal_open = [&] {
             return (menu && menu->visible()) || (pause_session && pause_session->active()) ||
-                   (family && family->visible());
+                   (family && family->visible()) || (event_window && event_window->visible()) ||
+                   decision_sent.has_value();
         };
 
         for (const Event& e : events) {
+            if (succession && (decision || decision_sent) && std::holds_alternative<event::Quit>(e)) {
+                quit_after_decision = true;
+                continue;
+            }
             // The UI sees every event first; what it consumes (hover over UI, text focus) the game ignores.
             const bool tooltip_was_open = tooltips && tooltips->open_levels() != 0;
             const bool event_was_open = event_window && event_window->visible();
@@ -2909,6 +3058,33 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         if (runner) {
             world_snapshot = runner->latest_snapshot();
         }
+        if (decision_sent && world_snapshot && world_snapshot->today() > *decision_sent) {
+            decision_sent.reset();
+            if (decision) {
+                event_window->close();
+                decision.reset();
+                time_bar->press_speed(speed_before_event == 0 ? 1 : speed_before_event);
+                speed_before_event = 0;
+            }
+        }
+        if (quit_after_decision && !decision && !decision_sent) {
+            quit_after_decision = false;
+            pause_session->request_quit();
+        }
+        if (succession && world_snapshot && !menu->visible() && !pause_session->active() &&
+            !event_window->visible() && !decision_sent) {
+            const int day = world_snapshot->today().days() - world_snapshot->game().setup.start_date.days();
+            if (const auto beat = pat::spike::council_due(last_council_day, day)) {
+                if (family->visible()) {
+                    family->show(false);
+                }
+                character_visible = false;
+                character->show(false);
+                decision = pat::spike::succession_card(ui_loc, *world_snapshot, *beat);
+                event_window->show_event(decision->snapshot);
+            }
+            last_council_day = day;
+        }
         if (opt.pause_save_smoke) {
             if (const auto ok = pause_smoke.advance(*pause_session, *menu, *runner)) {
                 if (!*ok) {
@@ -3130,6 +3306,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         : (selected < map_to_world.size() ? map_to_world[selected] : pat::sim::ProvinceId{});
                 pat::game::EconomyViewOptions options;
                 options.province_name = [&](pat::sim::ProvinceId province_id) -> std::string {
+                    if (succession && selected > 0 && selected <= map_keys.size()) {
+                        return ui_loc.format("province." + mapdata::province_content_id(map_keys[selected - 1]) + ".name");
+                    }
                     if (m1) {
                         const auto names = m1_province_names();
                         for (std::size_t raster = 1; raster < map_to_world.size() && raster < names.size();
@@ -3214,6 +3393,10 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (shown_character.valid()) {
                     pat::ui::CharacterSnapshot next = pat::game::character_snapshot(
                         ui_loc, *world_snapshot, shown_character, m1 ? m1->traits.get() : nullptr);
+                    if (succession) {
+                        next.can_designate_heir =
+                            pat::spike::appointment(*world_snapshot, shown_character).has_value();
+                    }
                     if (!(next == character->snapshot())) {
                         character->set_snapshot(next);
                     }
@@ -3649,8 +3832,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             }
         }
 
-        if (reload_status_changed ||
-            (clock.fps() > 0.0f && static_cast<std::int64_t>(clock.frame_count()) - last_title_frame_count >= 30)) {
+        if (!succession && (reload_status_changed ||
+            (clock.fps() > 0.0f && static_cast<std::int64_t>(clock.frame_count()) - last_title_frame_count >= 30))) {
             last_title_frame_count = static_cast<std::int64_t>(clock.frame_count());
             char info[96] = "";
             if (const auto* p = map.province(hovered != 0 ? hovered : selected)) {
