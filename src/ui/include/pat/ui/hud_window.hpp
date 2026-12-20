@@ -41,6 +41,9 @@ public:
     void set_snapshot(const HudSnapshot& snapshot);
     [[nodiscard]] const HudSnapshot& snapshot() const;
 
+    /// Looks up a ready resource's hover tooltip by its `hud.<resource>` key.
+    [[nodiscard]] const Explanation* explanation(std::string_view key) const;
+
     /// Re-reads every text from the Localizer: call after the language chain or the tables changed.
     void relocalize();
 

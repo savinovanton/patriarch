@@ -619,6 +619,42 @@ void check_caption(Rml::Element* sheet, Rml::Element* caption, const std::string
     check_rect(caption, rect, text.c_str());
 }
 
+TEST_CASE("HUD: a ready resource explanation replaces the one-line tooltip") {
+    if (!fonts_ok()) {
+        return;
+    }
+    auto snap = pat::ui::make_test_hud();
+    snap.resources[2].tip.label = "Влияние";
+    snap.resources[2].tip.lines.push_back("Доход за месяц");
+    HudFixture fx(pat::test::ui_localizer(), snap);
+    auto* influence = fx.by_id("res-influence");
+    CHECK(influence->GetAttribute<Rml::String>("data-tip", "") == "hud.influence");
+    CHECK(influence->GetAttribute<Rml::String>("title", "").empty());
+    const auto* tip = fx.hud->explanation("hud.influence");
+    REQUIRE(tip != nullptr);
+    CHECK(*tip == snap.resources[2].tip);
+    CHECK(fx.hud->explanation("influence") == nullptr);
+    CHECK(fx.hud->explanation("hud.unknown") == nullptr);
+    CHECK(fx.hud->explanation("hud.treasury") == nullptr);
+
+    snap.resources[2].ready = false;
+    fx.hud->set_snapshot(snap);
+    fx.ui->update();
+    influence = fx.by_id("res-influence");
+    CHECK(influence->GetAttribute<Rml::String>("data-tip", "").empty());
+    CHECK(influence->GetAttribute<Rml::String>("title", "").empty());
+    CHECK(fx.hud->explanation("hud.influence") == nullptr);
+
+    snap.resources[2].ready = true;
+    snap.resources[2].tip = {};
+    fx.hud->set_snapshot(snap);
+    fx.ui->update();
+    influence = fx.by_id("res-influence");
+    CHECK(influence->GetAttribute<Rml::String>("data-tip", "").empty());
+    CHECK_FALSE(influence->GetAttribute<Rml::String>("title", "").empty());
+    CHECK(fx.hud->explanation("hud.influence") == nullptr);
+}
+
 TEST_CASE("HUD: warnings, influence notices and piety hint follow the active snapshot (UI-D17)") {
     if (!fonts_ok()) {
         return;
@@ -719,6 +755,20 @@ TEST_CASE("HUD: influence history shows the latest eight rows and drops stale da
     }
     CHECK(monthly == 3);
     CHECK(fx.first_of(rows[1], "history-delta")->IsClassSet("negative"));
+
+    snap.influence_history = {{1, "ui.month.march", pat::ui::InfluenceEntry::kGift, 0, "−0,25", true},
+                              {1, "ui.month.march", pat::ui::InfluenceEntry::kEvent, 0, "+0,05", false}};
+    fx.hud->set_snapshot(snap);
+    fx.ui->update();
+    const auto exact_rows = visible_rows(sheet, "history-row");
+    REQUIRE(exact_rows.size() == 2);
+    auto* expense = fx.first_of(exact_rows[0], "history-delta");
+    auto* income = fx.first_of(exact_rows[1], "history-delta");
+    CHECK(expense->GetInnerRML() == "−0,25");
+    CHECK(expense->IsClassSet("negative"));
+    CHECK(income->GetInnerRML() == "+0,05");
+    CHECK_FALSE(income->IsClassSet("negative"));
+
     snap.influence_history.clear();
     snap.resources[2].value = 27;
     fx.hud->set_snapshot(snap);

@@ -432,10 +432,13 @@ sim::CharacterId dynasty_heir(const sim::World& world, sim::DynastyId dynasty) {
     return dynasty_succession(world, dynasty).winner;
 }
 
+std::string month_localization_key(sim::Date date) {
+    return "ui.month." + std::string(kMonthKeys[static_cast<std::size_t>(date.ymd().month - 1)]);
+}
+
 std::string format_date(const loc::Localizer& loc, sim::Date date) {
     const sim::YearMonthDay v = date.ymd();
-    const std::string month =
-        loc.format("ui.month." + std::string(kMonthKeys[static_cast<std::size_t>(v.month - 1)]));
+    const std::string month = loc.format(month_localization_key(date));
     return loc.format("ui.date.long",
                       {loc::Arg("day", v.day), loc::Arg("month", month), loc::Arg("year", v.year)});
 }

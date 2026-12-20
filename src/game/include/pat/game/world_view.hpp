@@ -27,6 +27,9 @@ struct MarriageRules;
 
 namespace pat::game {
 
+/// Localized month key for the calendar and dated history rows.
+[[nodiscard]] std::string month_localization_key(sim::Date date);
+
 /// "12 января 1703" - Julian date (the calendar itself is Julian, GDD) with the month name and the
 /// layout taken from the string table (ui.date.long, ui.month.*).
 [[nodiscard]] std::string format_date(const loc::Localizer& loc, sim::Date date);

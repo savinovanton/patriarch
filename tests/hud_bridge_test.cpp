@@ -2,19 +2,26 @@
 // World.
 
 #include "pat/game/hud_view.hpp"
+#include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/economy/production.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/systems.hpp"
 #include "pat/sim/economy/tables.hpp"
+#include "pat/sim/influence_rules.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/world.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <string>
+
+#include "ui_loc_fixture.hpp"
 
 namespace {
 
@@ -49,6 +56,18 @@ World make_world(std::uint32_t provinces) {
         (void)world.set_group_size(ProvinceId(p), Group::Townsfolk, 500 * (p + 1));
         world.economy_columns_mut().tax_policy[p] = static_cast<std::uint8_t>(rules().tax.default_level);
     }
+    return world;
+}
+
+World make_dynasty_world(DynastyId player) {
+    World world = make_world(3);
+    REQUIRE(world.enable_dynasty_mode());
+    sim::CharacterInit head;
+    head.dynasty = player;
+    head.birth_date = Date::from_ymd(1670, 1, 1);
+    const auto id = world.create_character(head);
+    REQUIRE(id.valid());
+    REQUIRE(world.set_dynasty_head(player, id));
     return world;
 }
 
@@ -237,4 +256,158 @@ TEST_CASE("hud bridge: after months of the simulation the numbers still equal th
         CHECK(hud.resources[4].value == world.economy().dynasties.manpower_reserve[d]);
     }
     CHECK(world.compute_hash().total == hash);
+}
+
+TEST_CASE("hud bridge: dynasty influence truncates the balance and rounds the simulation forecast") {
+    const DynastyId player(0);
+    World world = make_dynasty_world(player);
+    REQUIRE(world.add_influence(player, 1779, sim::InfluenceReason::Start) == 1779);
+    auto influence = sim::InfluenceRules::defaults();
+    influence.house_x100 = 150;
+    influence.rank_x100.fill(0);
+    influence.favor_permille = 0;
+    influence.unity_x100_per_point = 0;
+    influence.arrears_x100 = 300;
+    std::int32_t expected_x100 = 150;
+    std::int64_t expected_delta = 2;
+    SUBCASE("positive half point") {}
+    SUBCASE("negative half point") {
+        REQUIRE(world.post_money(AccountRef::of(player), LedgerCode::CourtUpkeep, -100) == -100);
+        expected_x100 = -150;
+        expected_delta = -2;
+    }
+    const auto hash = world.compute_hash();
+    const auto without_rules = game::make_hud(world, player);
+    REQUIRE(without_rules.resources[2].key == "influence");
+    CHECK(without_rules.resources[2].ready);
+    CHECK(without_rules.resources[2].value == 17);
+    CHECK(without_rules.resources[2].delta == 0);
+
+    const auto marriage = sim::MarriageRules::defaults();
+    const auto& loc = test::ui_localizer();
+    const game::HudOptions options{.influence = &influence, .marriage = &marriage, .loc = &loc};
+    const auto model = sim::influence_income(world, influence, marriage, player);
+    REQUIRE(model.delta_x100 == expected_x100);
+    const auto hud = game::make_hud(world, player, options);
+    const auto& projected = hud.resources[2];
+    CHECK(projected.key == "influence");
+    CHECK(projected.ready);
+    CHECK(projected.note == ui::HudNote::Delta);
+    CHECK(projected.value == 17);
+    CHECK(projected.delta == expected_delta);
+    CHECK_FALSE(projected.tip.label.empty());
+    const auto house_term = loc.format("influence.term.code_15301");
+    CHECK(std::ranges::any_of(projected.tip.terms, [&](const ui::Explanation& term) {
+        return term.label == house_term &&
+               term.value == game::format_breakdown_value(loc, sim::economy::Unit::Hundredths, 150, true);
+    }));
+    CHECK(world.compute_hash() == hash);
+}
+
+TEST_CASE("hud bridge: influence history and recent costs are newest first and scoped to the player") {
+    const DynastyId player(0);
+    const DynastyId other(1);
+    World world = make_dynasty_world(player);
+    REQUIRE(world.add_influence(player, 3000, sim::InfluenceReason::Start) == 3000);
+    REQUIRE(world.add_influence(other, 3000, sim::InfluenceReason::Start) == 3000);
+    REQUIRE(world.add_influence(player, -100, sim::InfluenceReason::GiftToMember) == -100);
+    (void)world.advance_day();
+    for (const int expense : {-200, -300, -400, -500}) {
+        REQUIRE(world.add_influence(player, expense, sim::InfluenceReason::PetitionPush) == expense);
+    }
+    REQUIRE(world.add_influence(player, 200, sim::InfluenceReason::Event) == 200);
+    REQUIRE(world.add_influence(other, -900, sim::InfluenceReason::PortfolioOrder) == -900);
+    REQUIRE(world.add_influence(player, -350, sim::InfluenceReason::MediationSoften) == -350);
+    const auto hash = world.compute_hash();
+    const auto& loc = test::ui_localizer();
+    const auto influence = sim::InfluenceRules::defaults();
+    const auto marriage = sim::MarriageRules::defaults();
+
+    const auto hud =
+        game::make_hud(world, player, {.influence = &influence, .marriage = &marriage, .loc = &loc});
+    const auto& history = hud.influence_history;
+    REQUIRE(history.size() == 8);
+    CHECK(history[0].reason_key == ui::InfluenceEntry::kMediation);
+    CHECK(history[0].day == 1);
+    CHECK(history[0].month_key == "ui.month.january");
+    CHECK(history[0].amount == game::format_decimal(loc, -350, 2, true));
+    CHECK(history[1].reason_key == ui::InfluenceEntry::kEvent);
+    CHECK(history[6].reason_key == ui::InfluenceEntry::kGift);
+    CHECK(history[6].day == 31);
+    CHECK(history[6].month_key == "ui.month.december");
+    const std::array expected_history{-4, 2, -5, -4, -3, -2, -1, 30};
+    for (std::size_t i = 0; i < history.size(); ++i) {
+        CHECK(history[i].delta == expected_history[i]);
+    }
+
+    const auto& terms = hud.resources[2].tip.terms;
+    const auto spending =
+        std::ranges::find(terms, loc.format("ui.hud.influence.recent_spending"), &ui::Explanation::label);
+    REQUIRE(spending != terms.end());
+    const std::array expected_expenses{-350, -500, -400, -300, -200};
+    REQUIRE(spending->terms.size() == expected_expenses.size());
+    CHECK(spending->terms.front().label == loc.format(ui::InfluenceEntry::kMediation));
+    for (std::size_t i = 0; i < spending->terms.size(); ++i) {
+        CHECK(spending->terms[i].value == game::format_decimal(loc, expected_expenses[i], 2, true));
+    }
+    CHECK(world.compute_hash() == hash);
+}
+
+TEST_CASE("hud bridge: prestige uses the last thirty days of the player's prestige changes") {
+    const DynastyId player(0);
+    World world = make_dynasty_world(player);
+    using core::Fixed32;
+    world.add_prestige(player, Fixed32::from_int(17), sim::kStandingReasonUnspecified);
+    (void)world.advance_day();
+    world.add_prestige(player, Fixed32::from_ratio(7, 2), sim::kStandingReasonUnspecified);
+    for (int day = 0; day < 29; ++day) {
+        (void)world.advance_day();
+    }
+    world.add_prestige(player, Fixed32::from_ratio(-3, 2), sim::kStandingReasonUnspecified);
+    world.add_prestige(DynastyId(1), Fixed32::from_int(11), sim::kStandingReasonUnspecified);
+    world.add_honor(player, 5);
+    const auto hash = world.compute_hash();
+    const auto& loc = test::ui_localizer();
+
+    const auto hud = game::make_hud(world, player, {.loc = &loc});
+    const auto& prestige = hud.resources[1];
+    CHECK(prestige.key == "prestige");
+    CHECK(prestige.ready);
+    CHECK(prestige.note == ui::HudNote::Delta);
+    CHECK(prestige.value == 69);
+    CHECK(prestige.delta == 2);
+    CHECK_FALSE(prestige.tip.label.empty());
+    const auto& piety = hud.resources[3];
+    CHECK(piety.key == "piety");
+    CHECK_FALSE(piety.ready);
+    CHECK(piety.note == ui::HudNote::Caption);
+    CHECK_FALSE(piety.tip.label.empty());
+    CHECK(world.compute_hash() == hash);
+}
+
+TEST_CASE("hud bridge: suspicion, discord and debt alerts follow their thresholds and priority") {
+    const DynastyId player(0);
+    World world = make_dynasty_world(player);
+    sim::crisis::Realm realm;
+    realm.enabled = 1;
+    realm.emperor = world.dynasties().head[player.index()];
+    realm.throne_house = player;
+    realm.line_house = player;
+    realm.reign_start = world.today();
+    REQUIRE(world.set_crisis_realm(realm));
+    REQUIRE(world.set_crisis_suspicion({player, 1900, 0, world.today()}));
+    world.set_dynasty_unity(player, core::Fixed32::from_int(30));
+    CHECK(game::make_hud(world, player).alerts.empty());
+
+    REQUIRE(world.set_crisis_suspicion({player, 2100, 1, world.today()}));
+    world.set_dynasty_unity(player, core::Fixed32::from_int(29));
+    REQUIRE(world.post_money(AccountRef::of(player), LedgerCode::CourtUpkeep, -50) == -50);
+    const auto hash = world.compute_hash();
+
+    const auto hud = game::make_hud(world, player);
+    REQUIRE(hud.alerts.size() == 3);
+    CHECK(hud.alerts[0].key == ui::HudAlert::kSuspicion);
+    CHECK(hud.alerts[1].key == ui::HudAlert::kDiscord);
+    CHECK(hud.alerts[2].key == ui::HudAlert::kDebt);
+    CHECK(world.compute_hash() == hash);
 }

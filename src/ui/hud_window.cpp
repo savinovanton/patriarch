@@ -13,8 +13,13 @@ namespace pat::ui {
 namespace {
 
 constexpr const char* kModelName = "hud";
+constexpr std::string_view kTipPrefix = "hud.";
 
 using loc::Arg;
+
+const Explanation* resource_explanation(const HudResource& resource) {
+    return resource.ready && !resource.tip.label.empty() ? &resource.tip : nullptr;
+}
 
 // Entries of the left navigation: the key (ui.nav.<key>) and the icon file (assets/ui/patriarch/icons).
 struct NavEntry {
@@ -94,7 +99,8 @@ struct ResourceRow {
     Rml::String note;
     Rml::String tone;     // "pos", "neg" or "zero": the colour of the note
     Rml::String icon;     // path of the icon relative to the document
-    Rml::String tooltip;  // "Казна: 1 248 ₽ (+42 / мес.)"
+    Rml::String tooltip;  // One-line fallback: "Казна: 1 248 ₽ (+42 / мес.)"
+    Rml::String tip;      // TooltipManager key for a ready explanation
 };
 
 struct NavRow {
@@ -241,14 +247,14 @@ struct HudWindow::Impl {
             t.history_title = text("ui.hud.influence.title");
             t.balance = text("ui.hud.influence.balance", {Arg("n", influence->value)});
             for (const InfluenceEntry& entry : snapshot.influence_history) {
-                if (history.size() == 8) {
+                if (history.size() == InfluenceEntry::kHistoryLimit) {
                     break;
                 }
                 history.push_back({text("ui.hud.influence.date",
                                         {Arg("day", entry.day), Arg("month", text(entry.month_key))}),
                                    text(entry.reason_key),
-                                   format_delta(*loc, entry.delta),
-                                   entry.delta < 0});
+                                   entry.amount.empty() ? format_delta(*loc, entry.delta) : entry.amount,
+                                   entry.delta < 0 || (entry.delta == 0 && entry.expense)});
             }
         } else if (has_influence && snapshot.influence_notice != InfluenceNotice::None) {
             const bool empty = snapshot.influence_notice == InfluenceNotice::Empty;
@@ -289,8 +295,6 @@ struct HudWindow::Impl {
                     break;
             }
             row.icon = icon_path(resource_icon(r.key), "gold");
-            row.tooltip = text("ui.res.tooltip",
-                               {Arg("label", row.label), Arg("value", row.value), Arg("note", row.note)});
             row.ready = r.ready;
             if (!r.ready) {
                 row.value = text("ui.hud.unavailable");
@@ -298,11 +302,15 @@ struct HudWindow::Impl {
                 if (r.note != HudNote::Caption) {
                     row.note.clear();
                 }
-                row.tooltip.clear();
                 if (r.key == "piety") {
                     row.piety_hint = text("ui.hud.piety_hint");
                     row.note = row.piety_hint;
                 }
+            } else if (resource_explanation(r) != nullptr) {
+                row.tip = std::string(kTipPrefix) + r.key;
+            } else {
+                row.tooltip = text("ui.res.tooltip",
+                                   {Arg("label", row.label), Arg("value", row.value), Arg("note", row.note)});
             }
             resources.push_back(std::move(row));
         }
@@ -351,6 +359,7 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
         res.RegisterMember("tone", &ResourceRow::tone);
         res.RegisterMember("icon", &ResourceRow::icon);
         res.RegisterMember("tooltip", &ResourceRow::tooltip);
+        res.RegisterMember("tip", &ResourceRow::tip);
     }
     ctor.RegisterArray<std::vector<ResourceRow>>();
     if (auto texts = ctor.RegisterStruct<HudTexts>()) {
@@ -465,6 +474,16 @@ void HudWindow::relocalize() {
 
 const HudSnapshot& HudWindow::snapshot() const {
     return impl_->snapshot;
+}
+
+const Explanation* HudWindow::explanation(std::string_view key) const {
+    if (!key.starts_with(kTipPrefix)) {
+        return nullptr;
+    }
+    key.remove_prefix(kTipPrefix.size());
+    const auto& resources = impl_->snapshot.resources;
+    const auto resource = std::ranges::find(resources, key, &HudResource::key);
+    return resource == resources.end() ? nullptr : resource_explanation(*resource);
 }
 
 std::string_view HudWindow::nav_key(int index) {

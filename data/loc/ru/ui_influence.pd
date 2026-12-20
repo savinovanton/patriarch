@@ -19,3 +19,13 @@ ui.hud.influence.empty = "Влияние на нуле"
 ui.hud.influence.empty_note = "Действия за влияние временно недоступны."
 ui.hud.influence.limit = "Влияние у предела"
 ui.hud.influence.limit_note = "Излишек следующего прихода будет потерян."
+
+ui.hud.influence.start = "Начальный запас"
+ui.hud.influence.scenario = "Изменение по сценарию"
+ui.hud.influence.recent_spending = "Последние траты"
+ui.hud.influence.weight = "Политический вес рода при дворе"
+ui.hud.influence.cap_loss = "Предел {cap} · потеряно {lost}"
+ui.hud.influence.suspicion = "Подозрение государя {n}"
+
+ui.hud.prestige.honor = "Честь {honor} · {rank}"
+ui.hud.prestige.changes = "Последние изменения за 30 дней"
