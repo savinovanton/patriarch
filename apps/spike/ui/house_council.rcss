@@ -1,0 +1,330 @@
+/* Penpot boards 60–61, 64–66. Position the paper over the shared HUD at the review-board scale. */
+body {
+    pointer-events: none;
+}
+
+#house-canvas {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1920dp;
+    height: 1080dp;
+    margin-left: -960dp;
+    margin-top: -540dp;
+}
+
+#house-book {
+    position: absolute;
+    left: 124dp;
+    top: 136dp;
+    width: 1764dp;
+    height: 864dp;
+    box-sizing: border-box;
+    background-color: $paper;
+    color: $text;
+    font-family: $sans;
+    line-height: 1.35;
+    pointer-events: auto;
+}
+
+.house-frame, .house-page, .house-rule {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.house-frame, .house-page { height: 100%; }
+.house-frame { border: $stroke_hairline $line; pointer-events: none; }
+.house-page { pointer-events: none; }
+.house-rule { height: $rule_window; background-color: $gold; pointer-events: none; }
+
+.house-ellipsis {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.house-caption, .house-heading, .house-subtitle {
+    position: absolute;
+    width: 1000dp;
+    margin: 0;
+}
+
+.house-caption { left: 30dp; top: 24dp; letter-spacing: 1.5dp; }
+
+.house-heading {
+    left: 28dp;
+    top: 52dp;
+    font-family: $serif;
+    font-size: $type_36;
+    font-weight: normal;
+    line-height: 1.35;
+}
+
+.house-subtitle {
+    left: 30dp;
+    top: 106dp;
+    height: 38dp;
+    overflow: hidden;
+    color: $muted;
+    font-size: $type_14;
+}
+
+#house-close {
+    position: absolute;
+    left: 1686dp;
+    top: 26dp;
+    width: 48dp;
+    height: 40dp;
+    padding: 0;
+}
+
+#house-close-icon {
+    margin-right: 0;
+    pointer-events: none;
+}
+
+.house-divider {
+    position: absolute;
+    left: 30dp;
+    width: 1704dp;
+    height: $stroke_hairline;
+    background-color: $line;
+    pointer-events: none;
+}
+
+.house-header-divider { top: 148dp; }
+.house-footer-divider { top: 780dp; }
+
+.house-name {
+    position: absolute;
+    left: 30dp;
+    top: 176dp;
+    width: 460dp;
+    height: 28dp;
+    box-sizing: border-box;
+    padding: 5dp 10dp;
+    background-color: $green;
+    color: $light;
+    font-size: $type_12;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.house-metric {
+    position: absolute;
+    top: 176dp;
+    height: 46dp;
+    font-size: $type_16;
+    pointer-events: auto;
+}
+
+#house-honor { left: 530dp; width: 530dp; }
+#house-unity { left: 1130dp; width: 574dp; }
+
+.house-metric-label, .house-metric-value {
+    position: absolute;
+    top: 5dp;
+}
+
+.house-metric-label { left: 0; right: 46%; color: $muted; }
+.house-metric-value { left: 54%; right: 0; text-align: right; }
+
+.house-unity-track, .house-unity-fill {
+    height: 6dp;
+    border-radius: $radius;
+}
+.house-unity-track { position: absolute; top: 39dp; width: 100%; background-color: $line; }
+.house-unity-fill { background-color: $green; }
+
+.house-member-head {
+    position: absolute;
+    left: 30dp;
+    top: 252dp;
+    width: 1130dp;
+    letter-spacing: 0.6dp;
+}
+
+.house-member-label, .house-age, .house-loyalty, .house-ambition {
+    position: absolute;
+    top: 0;
+}
+
+.house-member-label { left: 0; width: 600dp; }
+.house-age { left: 618dp; width: 120dp; }
+.house-loyalty { left: 760dp; width: 170dp; }
+.house-ambition { left: 950dp; width: 170dp; }
+
+.house-list {
+    position: absolute;
+    left: 30dp;
+    box-sizing: border-box;
+    padding-right: 10dp;
+    overflow-x: hidden;
+    overflow-y: auto;
+    pointer-events: auto;
+}
+
+#house-members { top: 290dp; width: 1144dp; height: 402dp; }
+#house-entries { top: 250dp; width: 1688dp; height: 454dp; }
+
+.house-list scrollbarvertical { width: 4dp; }
+.house-list scrollbarvertical slidertrack { background-color: $line; }
+.house-list scrollbarvertical sliderbar { background-color: $green; min-height: 24dp; }
+.house-list scrollbarvertical sliderbar:hover { background-color: $green_hover; }
+.house-list scrollbarvertical sliderarrowdec,
+.house-list scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+
+.house-member, .house-entry {
+    position: relative;
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    background-color: $paper2;
+    border: $stroke_hairline $line;
+    border-radius: $radius;
+}
+
+.house-member {
+    height: 74dp;
+    color: $text;
+    font-family: $sans;
+    font-size: $type_16;
+    text-align: left;
+    tab-index: auto;
+    cursor: pointer;
+}
+
+.house-member.house-spaced { margin-top: 8dp; }
+.house-member:hover { background-color: $paper; border-color: $green; }
+.kbd .house-member:focus { background-color: $paper; border-color: $gold; }
+
+.house-monogram {
+    position: absolute;
+    left: 9dp;
+    top: 5dp;
+    width: 52dp;
+    height: 64dp;
+    box-sizing: border-box;
+    background-color: $paper;
+    border: $stroke_hairline $gold;
+    border-radius: $radius;
+    color: $green;
+    font-family: $serif;
+    font-size: $type_22;
+    line-height: 62dp;
+    text-align: center;
+}
+
+.house-member-name, .house-member-branch {
+    position: absolute;
+    left: 80dp;
+    width: 510dp;
+}
+
+.house-member-name { top: 8dp; font-family: $serif; font-size: $type_20; }
+.house-member-branch { top: 43dp; color: $muted; font-size: $type_12; }
+.house-member .house-age, .house-member .house-loyalty, .house-member .house-ambition { top: 22dp; }
+
+.house-empty {
+    position: absolute;
+    left: 62dp;
+    color: $muted;
+    font-family: $serif;
+    font-size: $type_32;
+    white-space: pre-wrap;
+    pointer-events: none;
+}
+
+.house-members-empty { top: 358dp; width: 1060dp; }
+.house-entries-empty { top: 326dp; width: 1550dp; }
+
+.house-succession {
+    position: absolute;
+    left: 1190dp;
+    top: 252dp;
+    width: 514dp;
+    height: 486dp;
+    background-color: $paper2;
+    pointer-events: auto;
+}
+
+.house-succession > div {
+    position: absolute;
+    left: 22dp;
+    right: 22dp;
+    overflow: hidden;
+}
+
+.house-law-caption { top: 22dp; }
+.house-law { top: 66dp; height: 84dp; font-family: $serif; font-size: $type_32; }
+.house-first-heir { top: 154dp; height: 54dp; font-family: $serif; font-size: $type_18; }
+.house-next-heir { top: 218dp; height: 64dp; font-size: $type_16; }
+.house-law-note, .house-status-note { font-size: $type_16; white-space: pre-wrap; }
+
+.house-succession > .house-law-note {
+    top: 298dp;
+    height: 88dp;
+    color: $muted;
+}
+
+.house-succession > .house-status-note {
+    top: 394dp;
+    height: 72dp;
+    box-sizing: border-box;
+    padding: 10dp 14dp;
+    background-color: $paper;
+    border: $stroke_hairline $line;
+}
+
+.house-filter, .house-footer-btn {
+    position: absolute;
+    justify-content: flex-start;
+    font-size: $type_16;
+}
+
+.house-filter { top: 174dp; height: 40dp; }
+#house-kind { left: 30dp; width: 280dp; }
+#house-period { left: 334dp; width: 380dp; }
+#house-reset { left: 738dp; width: 240dp; }
+
+.house-entry { height: 100dp; }
+.house-entry.house-spaced { margin-top: 18dp; }
+
+.house-entry-date, .house-entry-kind, .house-entry-text {
+    position: absolute;
+}
+
+.house-entry-date, .house-entry-kind { left: 18dp; width: 280dp; }
+.house-entry-date { top: 15dp; font-family: $serif; font-size: $type_20; }
+.house-entry-kind { top: 57dp; color: $muted; font-size: $type_14; }
+
+.house-entry-text {
+    left: 330dp;
+    right: 24dp;
+    top: 14dp;
+    height: 72dp;
+    overflow: hidden;
+    font-family: $serif;
+    font-size: $type_18;
+    line-height: 24dp;
+    white-space: pre-wrap;
+}
+
+.house-footnote {
+    position: absolute;
+    left: 30dp;
+    top: 744dp;
+    width: 1130dp;
+    color: $muted;
+    font-size: $type_14;
+}
+
+.house-footer-btn { top: 800dp; height: 48dp; }
+.house-footer-start { left: 30dp; width: 300dp; }
+#house-tree { left: 354dp; width: 300dp; }
+.house-archive #house-tree { left: 1324dp; width: 380dp; }
+#house-branch { left: 678dp; width: 280dp; }
+#house-heir { left: 1284dp; width: 420dp; }

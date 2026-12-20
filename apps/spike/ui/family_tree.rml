@@ -20,7 +20,7 @@
     <div id="family-subtitle">{{ subtitle }}</div>
     <div id="family-count">{{ count }}</div>
     <button id="family-close" class="family-button" data-event-click="act('close')">{{ close }} · Esc</button>
-    <div id="family-tabs"><span>{{ title }}</span><span id="family-tab-note">{{ tree_label }}</span></div>
+    <div id="family-tabs"><span>{{ title }}</span><button id="family-members" data-if="has_book" class="family-button" data-event-click="act('members')">{{ members_tab }}</button><button id="family-history" data-if="has_book" class="family-button" data-event-click="act('history')">{{ history_tab }}</button><span id="family-tab-note">{{ tree_label }}</span></div>
     <div id="family-toolbar">
         <button id="family-filter-all" class="family-button family-filter" data-class-active="!living" data-event-click="act('all')">{{ all }}</button>
         <button id="family-filter-living" class="family-button family-filter" data-class-active="living" data-event-click="act('living')">{{ living_label }}</button>

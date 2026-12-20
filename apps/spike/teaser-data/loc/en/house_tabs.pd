@@ -1,0 +1,4 @@
+format_version = 1
+
+ui.house_tabs.members = "House members · {count}"
+ui.house_tabs.history = "House history"

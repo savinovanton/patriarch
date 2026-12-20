@@ -1,0 +1,119 @@
+<rml>
+<head>
+    <title></title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="house_council.rcss"/>
+</head>
+<body id="house_council" data-model="house_council" data-event-keydown="key()">
+<div id="house-canvas">
+    <div id="house-book" data-class-house-archive="page == 'chronicle'">
+        <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+        <div class="house-frame"></div>
+        <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+        <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+        <div class="art-chapter" data-if="page == 'council'"
+             data-style-decorator="'image(' + art + '/chapter_estate.jpg cover)'"></div>
+        <div class="art-chapter" data-if="page == 'chronicle'"
+             data-style-decorator="'image(' + art + '/chapter_archive.jpg cover)'"></div>
+        <svg class="art-wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+        <div class="art-letter">{{ letter }}</div>
+        <div class="house-rule"></div>
+
+        <div class="label house-caption house-ellipsis">{{ caption }}</div>
+        <h1 class="house-heading house-ellipsis">{{ heading }}</h1>
+        <div class="house-subtitle">{{ subtitle }}</div>
+        <button id="house-close" class="btn" data-event-click="act('close')" data-attr-title="close_label" data-attr-aria-label="close_label">
+            <svg id="house-close-icon" data-attr-src="close_icon"/>
+        </button>
+        <div class="house-divider house-header-divider"></div>
+
+        <div class="house-page" data-if="page == 'council'">
+            <div class="house-name house-ellipsis">{{ house_name }}</div>
+            <div class="house-metric" id="house-honor" data-tip="house.honor">
+                <div class="house-metric-label house-ellipsis">{{ honor_label }}</div>
+                <div class="house-metric-value house-ellipsis">{{ honor_value }}</div>
+            </div>
+            <div class="house-metric" id="house-unity" data-tip="house.unity">
+                <div class="house-metric-label house-ellipsis">{{ unity_label }}</div>
+                <div class="house-metric-value house-ellipsis">{{ unity_value }}</div>
+                <div class="house-unity-track"><div class="house-unity-fill" data-style-width="unity_width"></div></div>
+            </div>
+
+            <div class="house-member-head label">
+                <div class="house-member-label house-ellipsis">{{ member_label }}</div>
+                <div class="house-age house-ellipsis">{{ age_label }}</div>
+                <div class="house-loyalty house-ellipsis">{{ loyalty_label }}</div>
+                <div class="house-ambition house-ellipsis">{{ ambition_label }}</div>
+            </div>
+            <div id="house-members" class="house-list">
+                <button class="house-member" data-for="row, i : members"
+                        data-attr-id="'house-member-' + i" data-event-click="open_member(i)"
+                        data-class-house-spaced="i &gt; 0">
+                    <div class="house-monogram">{{ row.initials }}</div>
+                    <div class="house-member-name house-ellipsis">{{ row.name }}</div>
+                    <div class="house-member-branch house-ellipsis">{{ row.branch }}</div>
+                    <div class="house-age house-ellipsis">{{ row.age }}</div>
+                    <div class="house-loyalty house-ellipsis">{{ row.loyalty }}</div>
+                    <div class="house-ambition house-ellipsis">{{ row.ambition }}</div>
+                </button>
+            </div>
+            <div class="house-empty house-members-empty" data-if="empty_label != ''">{{ empty_label }}</div>
+
+            <div class="house-succession">
+                <div class="label house-law-caption house-ellipsis">{{ law_caption }}</div>
+                <div class="house-law">{{ law_label }}</div>
+                <div class="house-first-heir">{{ first_heir }}</div>
+                <div class="house-next-heir">{{ next_heir }}</div>
+                <div class="house-law-note" data-if="law_note != ''">{{ law_note }}</div>
+                <div class="house-status-note" data-if="status_note != ''">{{ status_note }}</div>
+            </div>
+
+            <button id="house-chronicle" class="btn house-footer-btn house-footer-start" data-event-click="act('chronicle')">
+                <span class="house-ellipsis">{{ to_chronicle }}</span>
+            </button>
+            <button id="house-branch" class="btn house-footer-btn" data-event-click="act('branch')">
+                <span class="house-ellipsis">{{ branch_label }}</span>
+            </button>
+            <button id="house-heir" class="btn btn-primary house-footer-btn" data-event-click="act('heir')"
+                    data-class-is-disabled="!can_open_heir" data-attrif-disabled="!can_open_heir">
+                <span class="house-ellipsis">{{ heir_label }}</span>
+            </button>
+        </div>
+
+        <div class="house-page" data-if="page == 'chronicle'">
+            <button id="house-kind" class="btn house-filter" data-event-click="act('kind')">
+                <span class="house-ellipsis">{{ kind_label }}</span>
+            </button>
+            <button id="house-period" class="btn house-filter" data-event-click="act('period')">
+                <span class="house-ellipsis">{{ period_label }}</span>
+            </button>
+            <button id="house-reset" class="btn house-filter" data-event-click="act('reset')">
+                <span class="house-ellipsis">{{ reset_label }}</span>
+            </button>
+
+            <div id="house-entries" class="house-list">
+                <div class="house-entry" data-for="entry, i : entries"
+                     data-attr-id="'house-entry-' + i" data-class-house-spaced="i &gt; 0">
+                    <div class="house-entry-date house-ellipsis">{{ entry.date }}</div>
+                    <div class="house-entry-kind house-ellipsis">{{ entry.kind }}</div>
+                    <div class="house-entry-text">{{ entry.text }}</div>
+                </div>
+            </div>
+            <div class="house-empty house-entries-empty" data-if="empty_label != ''">{{ empty_label }}</div>
+
+            <button id="house-council" class="btn house-footer-btn house-footer-start" data-event-click="act('council')">
+                <span class="house-ellipsis">{{ to_council }}</span>
+            </button>
+        </div>
+
+        <div class="house-footnote house-ellipsis" data-if="footnote != ''">{{ footnote }}</div>
+        <div class="house-divider house-footer-divider"></div>
+        <button id="house-tree" class="btn house-footer-btn" data-event-click="act('tree')">
+            <span class="house-ellipsis">{{ tree_label }}</span>
+        </button>
+    </div>
+</div>
+</body>
+</rml>
