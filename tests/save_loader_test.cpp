@@ -414,3 +414,148 @@ TEST_CASE("menu restore: succession resumes an appointment and rejects foreign s
     CHECK(result->outcome == LoadOutcome::Incompatible);
     CHECK(result->reason == LoadReason::DifferentContent);
 }
+
+TEST_CASE("menu restore: the new succession menu offers old and new games with their original systems") {
+    const auto old_session = content::SessionContent::succession_v1();
+    const auto new_session = content::SessionContent::succession_v2();
+    const auto old_player = content::kSuccessionHouses[2].dynasty;
+    const auto new_player = content::kSuccessionHouses[3].dynasty;
+    auto old_game = content::assemble_session(old_session, content::make_succession_scenario(7, old_player));
+    auto new_game =
+        content::assemble_session(new_session, content::make_succession_v2_scenario(1, new_player));
+    pat::test::TempDir dir("menu_restore_succession_versions");
+    const auto new_path = dir.path() / "new.psv";
+    const auto old_path = dir.path() / "old.psv";
+    write_save(dir.path() / "foreign.psv", demo_sim(1), 3000, "demo");
+    write_save(old_path, old_game, 2000, content::kSuccessionScenarioKey);
+    write_save(new_path, new_game, 1000, content::kSuccessionV2ScenarioKey);
+
+    game::MenuRestore menu(dir.path(), new_session, new_game.world().provinces().size());
+    const auto entries = menu.entries();
+    REQUIRE(entries.size() == 3);
+    CHECK(entries[0].cls == game::SaveClass::ForeignContent);
+    CHECK(entries[1].cls == game::SaveClass::Compatible);
+    CHECK(entries[2].cls == game::SaveClass::Compatible);
+
+    menu.request();
+    auto result = wait_for_restore(menu);
+    REQUIRE(result != nullptr);
+    REQUIRE(result->simulation.has_value());
+    CHECK(result->path == old_path);
+    REQUIRE(result->summary.has_value());
+    CHECK(result->summary->scenario == content::kSuccessionScenarioKey);
+    CHECK(result->summary->player_dynasty == old_player.value());
+    CHECK(result->summary->dynasty_key == content::kSuccessionHouses[2].key);
+    CHECK(result->simulation->world().game().setup.player == old_player);
+    (void)result->simulation->tick();
+    (void)old_game.tick();
+    CHECK(result->simulation->world().compute_hash() == old_game.world().compute_hash());
+
+    menu.request("new");
+    result = wait_for_restore(menu);
+    REQUIRE(result != nullptr);
+    REQUIRE(result->simulation.has_value());
+    CHECK(result->path == new_path);
+    REQUIRE(result->summary.has_value());
+    CHECK(result->summary->scenario == content::kSuccessionV2ScenarioKey);
+    CHECK(result->summary->player_dynasty == new_player.value());
+    CHECK(result->summary->dynasty_key == content::kSuccessionHouses[3].key);
+    CHECK(result->simulation->world().game().setup.player == new_player);
+    REQUIRE(new_game.world().family().negotiations.size() == 1);
+    REQUIRE(result->simulation->world().family().negotiations.size() == 1);
+    CHECK(result->simulation->world().family().negotiations.front() ==
+          new_game.world().family().negotiations.front());
+
+    CHECK(game::load_game(old_path, new_session).reason == LoadReason::DifferentContent);
+    CHECK(game::load_game(new_path, old_session, {.allow_legacy_succession = true}).reason ==
+          LoadReason::DifferentContent);
+    CHECK(game::continue_game(dir.path(), new_session).path == new_path);
+    const auto continued = game::continue_game(dir.path(), new_session, {.allow_legacy_succession = true});
+    REQUIRE(continued.simulation.has_value());
+    CHECK(continued.path == old_path);
+}
+
+TEST_CASE("load_game: a succession catalog label cannot override the world or import a pre-GameSetup save") {
+    const auto old_session = content::SessionContent::succession_v1();
+    const auto new_session = content::SessionContent::succession_v2();
+    const auto old_game = content::assemble_session(old_session, content::make_succession_scenario(1));
+    const auto new_game = content::assemble_session(new_session, content::make_succession_v2_scenario(1));
+    pat::test::TempDir dir("loader_succession_summary");
+    const auto path = dir.path() / "label.psv";
+    const game::LoadOptions options{.ignore_content_hash = true, .allow_legacy_succession = true};
+
+    SUBCASE("new header on an old world") {
+        write_save(path, old_game, 1000, content::kSuccessionV2ScenarioKey);
+    }
+    SUBCASE("old header on a new world") {
+        write_save(path, new_game, 1000, content::kSuccessionScenarioKey);
+    }
+    SUBCASE("succession header on an observer world") {
+        write_save(path, demo_sim(1), 1000, content::kSuccessionScenarioKey);
+    }
+    SUBCASE("misleading player id") {
+        auto summary = sim::summary_from_world(old_game.world());
+        summary.scenario = content::kSuccessionScenarioKey;
+        summary.player_dynasty = content::kSuccessionHouses[1].dynasty.value();
+        const auto bytes = sim::serialize_save(old_game.world(), old_game.pending_internal(), summary);
+        REQUIRE(sim::write_file_atomic(path, bytes).has_value());
+    }
+    const auto loaded = game::load_game(path, new_session, options);
+    CHECK(loaded.outcome == LoadOutcome::Incompatible);
+    CHECK(loaded.reason == LoadReason::DifferentContent);
+    CHECK_FALSE(loaded.simulation.has_value());
+
+    sim::SaveSummary migrated;
+    migrated.scenario = content::kSuccessionScenarioKey;
+    migrated.state_schema = 16;
+    CHECK_FALSE(game::matches_save_scenario(new_session, migrated, true));
+}
+
+TEST_CASE("load_game: a native old succession world can supply an absent scenario label") {
+    const auto session = content::SessionContent::succession_v1();
+    const auto player = content::kSuccessionHouses[1].dynasty;
+    const auto game = content::assemble_session(session, content::make_succession_scenario(1, player));
+    pat::test::TempDir dir("loader_succession_missing_label");
+    const auto path = dir.path() / "old.psv";
+    write_save(path, game, 1000);
+    const auto result = pat::game::load_game(path, session);
+    REQUIRE(result.simulation.has_value());
+    REQUIRE(result.summary.has_value());
+    CHECK(result.summary->scenario == content::kSuccessionScenarioKey);
+    CHECK(result.summary->player_dynasty == player.value());
+    CHECK(result.simulation->world().compute_hash() == game.world().compute_hash());
+
+    const auto current = content::SessionContent::succession_v2();
+    write_save(dir.path() / "observer.psv", demo_sim(1), 3000);
+    pat::game::MenuRestore menu(dir.path(), current, game.world().provinces().size());
+    const auto entries = menu.entries();
+    REQUIRE(entries.size() == 2);
+    CHECK(entries.front().path.filename() == "observer.psv");
+    CHECK(entries.front().cls == pat::game::SaveClass::ForeignContent);
+    CHECK(entries.back().path == path);
+    CHECK(entries.back().cls == pat::game::SaveClass::Compatible);
+    SUBCASE("select the unlabeled slot") {
+        menu.request("old");
+    }
+    SUBCASE("continue past a newer observer save") {
+        menu.request();
+    }
+    const auto restored = wait_for_restore(menu);
+    REQUIRE(restored);
+    REQUIRE(restored->simulation.has_value());
+    CHECK(restored->path == path);
+    CHECK(restored->simulation->world().compute_hash() == game.world().compute_hash());
+    REQUIRE(restored->summary.has_value());
+    CHECK(restored->summary->scenario == content::kSuccessionScenarioKey);
+    const auto continued = pat::game::continue_game(dir.path(), current, {.allow_legacy_succession = true});
+    REQUIRE(continued.simulation.has_value());
+    CHECK(continued.path == path);
+    CHECK(pat::game::continue_game(dir.path(), current).outcome == LoadOutcome::NothingToLoad);
+
+    auto incomplete = sim::summary_from_world(game.world());
+    incomplete.state_schema = 16;
+    CHECK_FALSE(pat::game::matches_save_scenario(current, incomplete, true));
+    incomplete.state_schema = sim::World::kStateSchema;
+    incomplete.content_hash = 42;
+    CHECK_FALSE(pat::game::matches_save_scenario(current, incomplete, true));
+}

@@ -172,6 +172,56 @@ TEST_CASE(
     CHECK(f.log.front() == "save:Перед челобитной:negotiations");
 }
 
+TEST_CASE("pause menu: a save from another scenario shares Load but does not reserve a manual name") {
+    if (!pat::test::game_fonts_present()) {
+        return;
+    }
+    Fixture f;
+    f.state.catalog.saves.resize(1);
+    f.state.same_save_scenario = {false};
+    const auto name = f.state.catalog.saves.front().name;
+
+    SUBCASE("a new file can take the name") {
+        f.window->set_snapshot(f.state);
+        f.hit("save");
+        CHECK(f.has("save-empty"));
+        CHECK_FALSE(f.has("slot-0"));
+        f.window->pick(0);
+        f.window->set_name(name);
+        f.window->press("submit");
+        REQUIRE(f.window->saving());
+        REQUIRE(f.log.size() == 1);
+        CHECK(f.log.front() == "save:" + name + ":");
+    }
+    SUBCASE("a same-scenario row still needs exact overwrite confirmation") {
+        auto current = f.state.catalog.saves.front();
+        current.id = "current-scenario";
+        f.state.catalog.saves.push_back(std::move(current));
+        f.state.same_save_scenario.push_back(true);
+        f.window->set_snapshot(f.state);
+        f.hit("save");
+        CHECK_FALSE(f.has("slot-0"));
+        CHECK(f.has("slot-1"));
+        f.window->set_name(name);
+        f.window->press("submit");
+        REQUIRE(f.window->screen() == PauseScreen::Overwrite);
+        CHECK(f.log.empty());
+        f.window->press("confirm");
+        REQUIRE(f.log.size() == 1);
+        CHECK(f.log.front() == "save:" + name + ":current-scenario");
+    }
+    SUBCASE("the other scenario remains available in Load") {
+        f.window->set_snapshot(f.state);
+        f.hit("load");
+        REQUIRE(f.window->screen() == PauseScreen::Load);
+        CHECK(f.has("load-slot-0"));
+        f.window->pick(0);
+        f.window->press("restore");
+        REQUIRE(f.log.size() == 1);
+        CHECK(f.log.front() == "load:negotiations");
+    }
+}
+
 TEST_CASE("pause menu: validation, first write, error, retry and explicit return after success") {
     if (!pat::test::game_fonts_present()) {
         return;

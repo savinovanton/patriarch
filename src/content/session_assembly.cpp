@@ -5,6 +5,7 @@
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/systems.hpp"
+#include "pat/sim/family_systems.hpp"
 #include "pat/sim/game/score_system.hpp"
 #include "pat/sim/mortality.hpp"
 #include "pat/sim/opinion.hpp"
@@ -38,8 +39,28 @@ SessionContent SessionContent::dynasty_v1() {
 SessionContent SessionContent::succession_v1() {
     SessionContent content = dynasty_v1();
     content.succession_scenario_systems = true;
+    content.succession_scenario_key = kSuccessionScenarioKey;
     content.replay_id = kSuccessionScenarioId;
     return content;
+}
+
+SessionContent SessionContent::succession_v2() {
+    SessionContent content = dynasty_v1();
+    content.succession_scenario_systems = true;
+    content.succession_scenario_key = kSuccessionV2ScenarioKey;
+    content.marriage_rules = succession_v2_marriage_rules();
+    content.replay_id = kSuccessionV2ScenarioId;
+    return content;
+}
+
+std::optional<SessionContent> SessionContent::for_succession_scenario(std::string_view scenario_key) {
+    if (scenario_key == kSuccessionScenarioKey) {
+        return succession_v1();
+    }
+    if (scenario_key == kSuccessionV2ScenarioKey) {
+        return succession_v2();
+    }
+    return std::nullopt;
 }
 
 SessionContent SessionContent::from_scenario(const M1Scenario& scenario) {
@@ -71,7 +92,10 @@ bool SessionContent::bind_score_roster(const ScenarioDefinition& definition,
 }
 
 bool SessionContent::matches_succession_scenario(std::string_view scenario_key) const {
-    return (scenario_key == kSuccessionScenarioKey) == succession_scenario_systems;
+    if (succession_scenario_systems) {
+        return scenario_key == succession_scenario_key;
+    }
+    return scenario_key != kSuccessionScenarioKey && scenario_key != kSuccessionV2ScenarioKey;
 }
 
 std::string SessionContent::save_error(const sim::World& world, bool ignore_hash) const {
@@ -118,12 +142,18 @@ sim::Simulation assemble_session(const SessionContent& content,
     } else {
         sim::demo::install_systems(simulation);
     }
+    const bool manual_marriage = content.succession_scenario_key == kSuccessionV2ScenarioKey;
     if (content.dynasty_scenario_systems) {
-        install_dynasty_scenario_systems(simulation);
+        install_dynasty_scenario_systems(simulation, !manual_marriage);
     }
     if (content.succession_scenario_systems) {
-        sim::install_succession_systems(simulation,
-                                        std::make_shared<const sim::SuccessionRules>(content.succession));
+        auto succession = std::make_shared<const sim::SuccessionRules>(content.succession);
+        if (manual_marriage) {
+            sim::install_family_systems(
+                simulation, content.marriage_rules, {}, std::move(succession), sim::Matchmaking::Monthly);
+        } else {
+            sim::install_succession_systems(simulation, std::move(succession));
+        }
     }
     if (content.has_content) {
         sim::economy::install_economy_systems(simulation, *content.economy_rules);

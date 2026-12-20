@@ -99,15 +99,20 @@ void fill_cost(ui::MarriageProposalView& out,
                const sim::World& world,
                const sim::MarriageRules& rules,
                sim::DynastyId actor) {
+    if (!world.economy_present()) {
+        out.cost.label = loc.format("marriage.envoy.total");
+        out.cost.value = loc.format("ui.marriage_inbox.no_fee");
+        out.cost.terms.push_back({loc.format("ui.marriage_inbox.reply_within"),
+                                  loc.format("marriage.inbox.days_left",
+                                             {Arg("n", static_cast<int>(rules.negotiation.answer_days))}),
+                                  {},
+                                  {}});
+        return;
+    }
     sim::economy::Breakdown cost;
-    if (world.economy().meta.present != 0) {
-        out.cost_kop = sim::envoy_cost(rules, out.dispensation, &cost);
-        if (world.exists(actor)) {
-            out.treasury_kop = world.treasury(sim::economy::AccountRef::of(actor));
-        }
-    } else {
-        // The simulation does not charge an envoy in a world without an economy.
-        cost.begin(sim::marriage_term::kEnvoyTotal, sim::economy::Unit::Kopecks, 0);
+    out.cost_kop = sim::envoy_cost(rules, out.dispensation, &cost);
+    if (world.exists(actor)) {
+        out.treasury_kop = world.treasury(sim::economy::AccountRef::of(actor));
     }
     out.cost = explain(loc, cost);
     out.remaining_kop = out.treasury_kop - out.cost_kop;

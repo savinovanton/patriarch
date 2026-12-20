@@ -55,11 +55,11 @@
         <div id="action-cost-part-three" class="kv action-cost-part" data-if="has_extra_cost">
             <span>{{ part3 }}</span><span class="kv-value">{{ amount3 }}</span>
         </div>
-        <div id="action-cost-rule" class="divider"></div>
-        <div id="action-cost-before-label" class="action-balance-label">{{ before_label }}</div>
-        <div id="action-cost-before-amount">{{ before_amount }}</div>
-        <div id="action-cost-after-label" class="action-balance-label">{{ after_label }}</div>
-        <div id="action-cost-after-amount">{{ after_amount }}</div>
+        <div id="action-cost-rule" data-if="before_amount != ''" class="divider"></div>
+        <div id="action-cost-before-label" data-if="before_amount != ''" class="action-balance-label">{{ before_label }}</div>
+        <div id="action-cost-before-amount" data-if="before_amount != ''">{{ before_amount }}</div>
+        <div id="action-cost-after-label" data-if="after_amount != ''" class="action-balance-label">{{ after_label }}</div>
+        <div id="action-cost-after-amount" data-if="after_amount != ''">{{ after_amount }}</div>
     </div>
 
     <div id="action-footer-rule" class="divider action-rule"></div>

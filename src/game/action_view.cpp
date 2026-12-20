@@ -98,14 +98,17 @@ std::optional<ui::ActionReceipt> marriage_envoy_receipt(const loc::Localizer& lo
     }
 
     const auto account = sim::economy::AccountRef::of(row->initiator);
-    return ui::ActionReceipt{loc.format("ui.action.envoy.sent"),
-                             loc.format("ui.action.envoy.couple",
-                                        {loc::Arg("groom", character_display_name(world, row->groom)),
-                                         loc::Arg("bride", character_display_name(world, row->bride))}),
-                             loc.format("ui.action.envoy.payment",
-                                        {loc::Arg("paid", format_money(loc, row->cost_kop)),
-                                         loc::Arg("remaining", format_money(loc, world.treasury(account)))}),
-                             loc.format("marriage.negotiation.pending")};
+    return ui::ActionReceipt{
+        loc.format("ui.action.envoy.sent"),
+        loc.format("ui.action.envoy.couple",
+                   {loc::Arg("groom", character_display_name(world, row->groom)),
+                    loc::Arg("bride", character_display_name(world, row->bride))}),
+        world.economy_present()
+            ? loc.format("ui.action.envoy.payment",
+                         {loc::Arg("paid", format_money(loc, row->cost_kop)),
+                          loc::Arg("remaining", format_money(loc, world.treasury(account)))})
+            : loc.format("ui.marriage_inbox.no_payment"),
+        loc.format("marriage.negotiation.pending")};
 }
 
 }  // namespace pat::game

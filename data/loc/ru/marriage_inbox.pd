@@ -1,0 +1,22 @@
+format_version = 1
+
+ui.marriage_inbox.attention = "Сватовство · Дела рода"
+ui.marriage_inbox.no_fee = "Без платы"
+ui.marriage_inbox.reply_within = "Срок ответа"
+ui.marriage_inbox.no_payment = "Посредник отправлен без платы."
+ui.marriage_inbox.free = "В этой партии отправка посредника бесплатна. Ожидайте ответа главы рода."
+
+ui.marriage_inbox.section = "ДЕЛА РОДА"
+ui.marriage_inbox.sender = "Предложение от рода {house}"
+ui.marriage_inbox.betrothal = "Предложение заключить помолвку."
+ui.marriage_inbox.dowry = "Приданое: {amount} от рода {house}."
+ui.marriage_inbox.no_dowry = "Приданое не предусмотрено."
+ui.marriage_inbox.dispensation = "С дозволением Церкви."
+ui.marriage_inbox.deadline = "{date} · Осталось: {days}"
+ui.marriage_inbox.reply = "Ответ на брачное предложение"
+ui.marriage_inbox.close = "Закрыть"
+ui.marriage_inbox.betrothed = "Помолвка заключена"
+ui.marriage_inbox.refused = "Предложение отклонено"
+ui.marriage_inbox.queue_failed = "Не удалось отправить ответ. Попробуйте ещё раз."
+ui.marriage_inbox.rejected = "Ответ не был принят. Проверьте условия предложения."
+ui.marriage_inbox.received = "Получено брачное предложение"

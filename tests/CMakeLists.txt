@@ -304,6 +304,9 @@ if(PATRIARCH_BUILD_ENGINE)
         map_overview_test.cpp
         marriage_dialog_test.cpp
         marriage_flow_test.cpp
+        marriage_inbox_dialog_test.cpp
+        marriage_windows_test.cpp
+        ../apps/spike/marriage_windows.cpp
         marriage_search_test.cpp
         marriage_view_test.cpp
         negotiation_view_test.cpp

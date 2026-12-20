@@ -1,5 +1,6 @@
 #include "pat/game/save_loader.hpp"
 
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/core/log.hpp"
 #include "pat/game/save_service.hpp"
 
@@ -14,6 +15,16 @@ namespace {
 constexpr int kCodeNoMigration = 21;
 constexpr int kCodeDiskFirst = 30;
 constexpr int kCodeDiskLast = 39;
+constexpr std::uint32_t kGameSetupSchema = 17;
+
+bool native_succession_summary(const sim::SaveSummary& summary) {
+    return summary.state_schema >= kGameSetupSchema && summary.content_hash == 0;
+}
+
+bool allows_legacy_succession(const content::SessionContent& content, bool requested) {
+    return requested && content.succession_scenario_systems &&
+           content.succession_scenario_key == content::kSuccessionV2ScenarioKey;
+}
 
 class Reporter {
 public:
@@ -73,6 +84,25 @@ LoadResult cancelled_result(LoadResult base) {
 
 }  // namespace
 
+bool matches_save_scenario(const content::SessionContent& content,
+                           const std::optional<sim::SaveSummary>& summary,
+                           bool allow_legacy_succession) {
+    const std::string_view key = summary ? std::string_view(summary->scenario) : std::string_view{};
+    // Older writers could omit the optional scenario label. A native game with a known player
+    // can still be selected in the succession menu. load_game verifies its actual GameSetup.
+    const bool unlabeled = summary && key.empty() && content.succession_scenario_systems &&
+                           (content.succession_scenario_key == content::kSuccessionScenarioKey ||
+                            allows_legacy_succession(content, allow_legacy_succession)) &&
+                           content::succession_house(sim::DynastyId(summary->player_dynasty));
+    if (summary && (unlabeled || content::is_succession_scenario(key)) &&
+        !native_succession_summary(*summary)) {
+        return false;
+    }
+    return unlabeled || content.matches_succession_scenario(key) ||
+           (key == content::kSuccessionScenarioKey &&
+            allows_legacy_succession(content, allow_legacy_succession));
+}
+
 LoadResult load_game(const std::filesystem::path& path,
                      const content::SessionContent& content,
                      const LoadOptions& options) {
@@ -118,18 +148,47 @@ LoadResult load_game(const std::filesystem::path& path,
 
     // Stage 2: the content check (step 8) and the session assembly (step 9).
     progress.report(LoadStage::BuildingWorld, 60);
+    const auto& world = data.value().world;
+    const std::string_view world_key = world.game().setup.scenario_key;
+    const auto& summary = info.value().summary;
+    const bool succession = content::is_succession_scenario(world_key);
+    const auto player = world.game().setup.player;
+    // Before schema 17 a summary could supply the key itself when migration created GameSetup.
+    if (summary && (succession || content::is_succession_scenario(summary->scenario)) &&
+        (!native_succession_summary(*summary) ||
+         (!summary->scenario.empty() && summary->scenario != world_key) ||
+         (summary->player_dynasty != sim::kNoPlayerDynasty && summary->player_dynasty != player.value()))) {
+        return fail(std::move(result),
+                    LoadOutcome::Incompatible,
+                    LoadReason::DifferentContent,
+                    "the succession save summary and world disagree on the scenario or player");
+    }
+
+    std::optional<content::SessionContent> older_session;
+    if (world_key == content::kSuccessionScenarioKey &&
+        allows_legacy_succession(content, options.allow_legacy_succession)) {
+        older_session = content::SessionContent::succession_v1();
+    }
+    const auto& session = older_session ? *older_session : content;
     // The demo systems cannot advance an economy world (simcli refuses it the same way).
-    std::string error = content.save_error(data.value().world, options.ignore_content_hash);
-    if (error.empty() && !content.has_content && data.value().world.economy_present()) {
+    std::string error = session.save_error(world, options.ignore_content_hash);
+    if (error.empty() && !session.has_content && world.economy_present()) {
         error = "the demo systems cannot advance an economy save";
     }
     if (!error.empty()) {
         return fail(std::move(result), LoadOutcome::Incompatible, LoadReason::DifferentContent, error);
     }
     result.summary = data.value().summary;
+    if (succession) {
+        result.summary->scenario = world_key;
+        result.summary->player_dynasty = player.value();
+        if (const auto* house = content::succession_house(player)) {
+            result.summary->dynasty_key = house->key;
+        }
+    }
     const std::uint64_t saved_world_hash = data.value().summary.world_hash;
     sim::Simulation simulation = content::assemble_session(
-        content, std::move(data.value().world), std::move(data.value().pending_internal));
+        session, std::move(data.value().world), std::move(data.value().pending_internal));
     progress.report(LoadStage::BuildingWorld, 90);
     if (progress.cancelled()) {
         return cancelled_result(std::move(result));
@@ -166,7 +225,13 @@ LoadResult continue_game(const std::filesystem::path& dir,
                          const LoadOptions& options) {
     ScanOptions scan;
     scan.expected_content_hash = options.ignore_content_hash ? 0 : content.content_hash;
-    const std::vector<SaveEntry> entries = scan_saves(dir, scan);
+    auto entries = scan_saves(dir, scan);
+    for (auto& entry : entries) {
+        if (entry.cls == SaveClass::Compatible &&
+            !matches_save_scenario(content, entry.summary, options.allow_legacy_succession)) {
+            entry.cls = SaveClass::ForeignContent;
+        }
+    }
     const auto path = pick_continue_save(entries);
     if (!path) {
         LoadResult result;

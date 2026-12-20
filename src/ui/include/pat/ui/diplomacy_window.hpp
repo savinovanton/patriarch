@@ -107,10 +107,16 @@ struct DiplomacyReceipt {
 class DiplomacyWindow {
 public:
     using Handler = std::function<void(DiplomacyRequest)>;
+    /// Called only when the player dismisses a focused marriage offer or its receipt.
+    using Closed = std::function<void(bool completed)>;
     [[nodiscard]] static core::Result<std::unique_ptr<DiplomacyWindow>>
     create(engine::UiContext& ui, const std::filesystem::path& document, const loc::Localizer& loc);
     ~DiplomacyWindow();
     void set_handler(Handler handler);
+    void set_closed_handler(Closed closed);
+    /// Show one marriage offer from the family's agenda. There is no directory to return to.
+    [[nodiscard]] bool show_marriage_offer(const DiplomacySnapshot& snapshot,
+                                           const std::string& message = {});
     /// Change revision on any change to visible data, eligibility or command terms.
     void show(const DiplomacySnapshot& snapshot);
     void close();

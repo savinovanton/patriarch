@@ -16,13 +16,15 @@ namespace pat::game {
                                                               const sim::FaithPolicy* faith = nullptr);
 
 /// Refreshes marriage entries for the active player house while preserving other incoming offers.
-/// Returns whether the inbox changed. The caller owns the snapshot revision.
+/// A negotiation id limits the marriage entries to the selected family member's proposal and
+/// presents the detailed terms for the focused response. The caller owns the snapshot revision.
 bool refresh_marriage_inbox(ui::DiplomacySnapshot& snapshot,
                             const loc::Localizer& loc,
                             const sim::World& world,
                             const sim::MarriageRules& rules,
                             sim::DynastyId active_house,
-                            const sim::FaithPolicy* faith = nullptr);
+                            const sim::FaithPolicy* faith = nullptr,
+                            std::optional<sim::family::NegotiationId> selected = std::nullopt);
 
 /// Translates an answer to the exact marriage offer shown in this snapshot. The application
 /// submits it as active_house through the ordinary command queue.

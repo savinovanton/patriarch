@@ -1,7 +1,10 @@
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/game/family_tree.hpp"
+#include "pat/game/marriage_search.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/succession.hpp"
+#include "pat/ui/family_tree_layout.hpp"
 
 #include <doctest/doctest.h>
 
@@ -378,4 +381,48 @@ TEST_CASE("family bridge projects betrothal, recorded marriage, widowhood and to
 
     REQUIRE(f.world.die(f.bride, sim::CauseOfDeath::Illness));
     CHECK(card_for(f.bride).marriage_status == tonsured.marriage_status);
+}
+
+TEST_CASE("family bridge: the short scenario exposes manual matchmaking for a reachable groom in v2") {
+    const auto& loc = test::ui_localizer();
+    const auto rules = content::succession_v2_marriage_rules();
+    const auto find_groom = [](const sim::World& world, sim::DynastyId house) {
+        const auto& people = world.characters();
+        const auto members = world.members_of(house);
+        const auto found = std::ranges::find_if(members, [&](sim::CharacterId id) {
+            return world.is_alive(id) && people.sex[id.index()] == sim::Sex::Male &&
+                   game::age_in_years(people.birth_date[id.index()], world.today()) == 22;
+        });
+        REQUIRE(found != members.end());
+        return *found;
+    };
+    const auto card = [&](const sim::World& world, sim::CharacterId id, const sim::MarriageRules& marriage) {
+        return game::character_snapshot(loc, world, id, nullptr, sim::kDefaultDemography, &marriage);
+    };
+    for (const auto& house : content::kSuccessionHouses) {
+        CAPTURE(house.key);
+        const auto v2 = content::make_succession_v2_scenario(7, house.dynasty);
+        const auto groom = find_groom(v2, house.dynasty);
+        const auto tree = game::family_tree_snapshot(loc, v2, {}, rules.get());
+        CHECK(tree.focus == game::family_id(v2, v2.dynasties().head[house.dynasty.index()]));
+        const auto id = game::family_id(v2, groom);
+        const auto layout = ui::layout_family_tree(tree, {});
+        CHECK(std::ranges::find(layout.nodes, id, &ui::FamilyNode::id) != layout.nodes.end());
+        CHECK(card(v2, groom, *rules).can_search_marriage);
+        CHECK_FALSE(card(v2, sim::CharacterId(tree.head.value()), *rules).can_search_marriage);
+
+        REQUIRE(v2.family().negotiations.size() == 1);
+        const auto pending = card(v2, v2.family().negotiations.front().bride, *rules);
+        CHECK(pending.envoy_sent);
+        CHECK(pending.envoy_incoming);
+        CHECK_FALSE(pending.can_search_marriage);
+        auto one_envoy = *rules;
+        one_envoy.negotiation.max_parallel_negotiations = 1;
+        CHECK_FALSE(card(v2, groom, one_envoy).can_search_marriage);
+
+        const auto v1 = content::make_succession_scenario(7, house.dynasty);
+        const auto legacy_groom = find_groom(v1, house.dynasty);
+        CHECK_FALSE(game::can_search_marriage(v1, *rules, legacy_groom));
+        CHECK_FALSE(card(v1, legacy_groom, *rules).can_search_marriage);
+    }
 }

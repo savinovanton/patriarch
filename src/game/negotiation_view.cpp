@@ -112,12 +112,32 @@ bool scored(const sim::World& world, const sim::family::NegotiationOutcome& row)
            row.reason <= sim::marriage_term::kExternal;
 }
 
+std::string focused_terms(const loc::Localizer& loc, const sim::World& world, const Negotiation& row) {
+    auto terms = loc.format("ui.marriage_inbox.betrothal");
+    if (world.economy_present()) {
+        terms += '\n';
+        if (row.dowry_kop > 0) {
+            terms += loc.format("ui.marriage_inbox.dowry",
+                                {Arg("amount", format_money(loc, row.dowry_kop)),
+                                 Arg("house", house_display_name(loc, world, row.dowry_source))});
+        } else {
+            terms += loc.format("ui.marriage_inbox.no_dowry");
+        }
+    }
+    if (row.dispensation != 0) {
+        terms += '\n';
+        terms += loc.format("ui.marriage_inbox.dispensation");
+    }
+    return terms;
+}
+
 ui::IncomingOffer incoming_offer(const loc::Localizer& loc,
                                  const sim::World& world,
                                  const sim::MarriageRules& rules,
                                  const Negotiation& row,
                                  sim::DynastyId actor,
-                                 const sim::FaithPolicy* faith) {
+                                 const sim::FaithPolicy* faith,
+                                 bool focused) {
     auto sender = house(loc, world, row.initiator);
     ui::IncomingOffer offer;
     offer.id = offer_id(row);
@@ -128,11 +148,20 @@ ui::IncomingOffer incoming_offer(const loc::Localizer& loc,
     offer.summary = loc.format("marriage.inbox.pair",
                                {Arg("groom", character_display_name(world, row.groom)),
                                 Arg("bride", character_display_name(world, row.bride))});
-    const auto dowry = format_money(loc, row.dowry_kop);
-    const Arg terms[] = {Arg("pair", offer.summary), Arg("dowry", dowry)};
-    offer.terms = loc.format(
-        row.dispensation ? "marriage.inbox.terms_with_dispensation" : "marriage.inbox.terms", terms);
-    offer.deadline = loc.format("marriage.inbox.days_left", {Arg("n", days_left(world, row))});
+    if (focused) {
+        offer.title = offer.summary;
+        offer.terms = focused_terms(loc, world, row);
+        offer.deadline = loc.format(
+            "ui.marriage_inbox.deadline",
+            {Arg("date", format_date(loc, row.answer_due)),
+             Arg("days", loc.format("marriage.inbox.days_left", {Arg("n", days_left(world, row))}))});
+    } else {
+        const auto dowry = format_money(loc, row.dowry_kop);
+        const Arg terms[] = {Arg("pair", offer.summary), Arg("dowry", dowry)};
+        offer.terms = loc.format(
+            row.dispensation ? "marriage.inbox.terms_with_dispensation" : "marriage.inbox.terms", terms);
+        offer.deadline = loc.format("marriage.inbox.days_left", {Arg("n", days_left(world, row))});
+    }
     auto replies = reply_options(loc, world, rules, row, actor, faith);
     if (replies.accept_disabled_reason == replies.refuse_disabled_reason) {
         offer.disabled_reason = std::move(replies.accept_disabled_reason);
@@ -211,12 +240,14 @@ bool refresh_marriage_inbox(ui::DiplomacySnapshot& snapshot,
                             const sim::World& world,
                             const sim::MarriageRules& rules,
                             sim::DynastyId active_house,
-                            const sim::FaithPolicy* faith) {
+                            const sim::FaithPolicy* faith,
+                            std::optional<sim::family::NegotiationId> selected) {
     auto inbox = snapshot.inbox;
     std::erase_if(inbox, [](const auto& offer) { return offer.kind == ui::OfferKind::Marriage; });
     for (const auto& row : world.family().negotiations) {
-        if (player_receives(world, row, active_house)) {
-            inbox.push_back(incoming_offer(loc, world, rules, row, active_house, faith));
+        if ((!selected || row.id == *selected) && player_receives(world, row, active_house)) {
+            inbox.push_back(
+                incoming_offer(loc, world, rules, row, active_house, faith, selected.has_value()));
         }
     }
     if (snapshot.inbox == inbox) {

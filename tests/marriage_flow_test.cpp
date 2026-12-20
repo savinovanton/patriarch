@@ -36,6 +36,34 @@ ui::ActionRequest request_for(const ui::ActionReview& review) {
 
 }  // namespace
 
+TEST_CASE("marriage flow: a free envoy has a reply period and no invented treasury balance") {
+    const auto& loc = test::ui_localizer();
+    test::marriage::Scene s;
+    REQUIRE(s.world.set_dynasty_head(s.groom_house, s.groom));
+    REQUIRE(s.world.set_dynasty_head(s.bride_house, s.bride));
+    test::start_game(s.world, s.groom_house);
+    auto rules = MarriageRules::defaults();
+    rules.negotiation.answer_days = 17;
+    const auto member = family_id(s.world, s.groom);
+    const auto match = family_id(s.world, s.bride);
+    const auto review = marriage_review(loc, s.world, rules, member, match, false, 1);
+    REQUIRE(review.has_value());
+    CHECK(review->treasury.empty());
+    CHECK(review->remaining.empty());
+    CHECK(review->cost.value == loc.format("ui.marriage_inbox.no_fee"));
+    REQUIRE(review->cost.terms.size() == 1);
+    CHECK(review->cost.terms.front().value ==
+          loc.format("marriage.inbox.days_left", {pat::loc::Arg("n", 17)}));
+    const auto command =
+        confirm_marriage_review(s.world, rules, member, match, false, 1, request_for(*review));
+    REQUIRE(command.has_value());
+    const auto id = s.world.family().next_negotiation_id;
+    apply(s.world, *command, CommandContent{.marriage = &rules});
+    const auto receipt = marriage_envoy_receipt(loc, s.world, *command, id);
+    REQUIRE(receipt.has_value());
+    CHECK(receipt->money == loc.format("ui.marriage_inbox.no_payment"));
+}
+
 TEST_CASE("marriage flow: either house can review, send and receive the posted envoy receipt") {
     const auto& loc = test::ui_localizer();
     constexpr std::uint64_t revision = 7;

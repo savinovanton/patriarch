@@ -155,7 +155,7 @@
             <div class="hr" style="left:0dp; top:179dp; width:368dp;"></div>
         </div>
         <div class="t cap" id="h-actions" style="left:0dp; top:202dp; width:368dp; letter-spacing:1.5dp;">{{ t.h_actions }}</div>
-        <button class="btn btn-primary" id="btn-marry" data-if="!envoy_sent" style="left:0dp; top:238dp; width:368dp; height:52dp;" data-event-click="command('marry')"><span>{{ t.cmd_marry }}</span></button>
+        <button class="btn btn-primary" id="btn-marry" data-if="can_marry" style="left:0dp; top:238dp; width:368dp; height:52dp;" data-event-click="command('marry')"><span>{{ t.cmd_marry }}</span></button>
         <div class="btn is-disabled" id="btn-envoy" data-if="envoy_sent" style="left:0dp; top:238dp; width:368dp; height:52dp;"><span>{{ t.cmd_marry }}</span></div>
         <button class="btn" id="btn-tree" style="left:0dp; top:308dp; width:368dp; height:46dp;" data-event-click="command('tree')"><span>{{ t.cmd_tree }}</span></button>
         <div class="hr" style="left:0dp; top:380dp; width:368dp;"></div>

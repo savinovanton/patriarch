@@ -86,7 +86,8 @@ std::optional<ui::ActionReview> marriage_review(const loc::Localizer& loc,
     review.criterion_two = std::move(proposal.kinship_check);
     review.check_first = proposal.free_to_marry;
     review.check_second = proposal.kinship_clear;
-    review.note = std::move(proposal.dowry_note);
+    review.note =
+        world.economy_present() ? std::move(proposal.dowry_note) : loc.format("ui.marriage_inbox.free");
     review.cost = std::move(proposal.cost);
     review.treasury = std::move(proposal.treasury);
     review.remaining = std::move(proposal.remaining);

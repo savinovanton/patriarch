@@ -53,11 +53,11 @@ sim::BirthContent birth_content() {
     return content;
 }
 
-void issue(sim::World& world, const sim::Command& command) {
-    const auto verdict = sim::validate(world, command);
+void issue(sim::World& world, const sim::Command& command, const sim::CommandContent& content = {}) {
+    const auto verdict = sim::validate(world, command, content);
     PAT_VERIFY(verdict.has_value(), "invalid built-in dynasty scenario command");
     if (verdict) {
-        sim::apply(world, command);
+        sim::apply(world, command, content);
     }
 }
 
@@ -208,13 +208,15 @@ const SuccessionHouse* succession_house(sim::DynastyId dynasty) {
     return found == kSuccessionHouses.end() ? nullptr : &*found;
 }
 
-sim::World make_succession_scenario(std::uint64_t seed, sim::DynastyId player) {
+namespace {
+
+sim::World make_succession_fixture(std::uint64_t seed, DynastyId player, std::string_view scenario_key) {
     auto world = make_dynasty_scenario(seed);
     if (!succession_house(player)) {
         return world;
     }
     sim::game::Setup setup;
-    setup.scenario_key = kSuccessionScenarioKey;
+    setup.scenario_key = scenario_key;
     setup.start_date = world.today();
     setup.player = player;
     PAT_VERIFY(world.create_game(setup, sim::game::Goal::Survive), "cannot start succession scenario");
@@ -225,11 +227,53 @@ sim::World make_succession_scenario(std::uint64_t seed, sim::DynastyId player) {
     return world;
 }
 
-void install_dynasty_scenario_systems(sim::Simulation& simulation) {
+}  // namespace
+
+sim::World make_succession_scenario(std::uint64_t seed, DynastyId player) {
+    return make_succession_fixture(seed, player, kSuccessionScenarioKey);
+}
+
+std::shared_ptr<const sim::MarriageRules> succession_v2_marriage_rules() {
+    static const auto rules = std::make_shared<const sim::MarriageRules>(sim::MarriageRules::defaults());
+    return rules;
+}
+
+sim::World make_succession_v2_scenario(std::uint64_t seed, DynastyId player) {
+    auto world = make_succession_fixture(seed, player, kSuccessionV2ScenarioKey);
+    if (!world.game().setup.player.valid()) {
+        return world;
+    }
+
+    const auto content = birth_content();
+    std::array<CharacterId, kHouses> marriageable_women;
+    for (const auto& house : kSuccessionHouses) {
+        marriageable_women[house.dynasty.index()] =
+            create_person(world, content, house.dynasty, 21, Sex::Female);
+    }
+
+    const auto sender = kSuccessionHouses[(player.index() + 1) % kHouses].dynasty;
+    const auto& people = world.characters();
+    const auto rules = succession_v2_marriage_rules();
+    const auto members = world.members_of(sender);
+    const auto groom = std::ranges::find_if(members, [&](CharacterId member) {
+        return people.sex[member.index()] == Sex::Male && sim::can_seek_marriage(world, *rules, member);
+    });
+    PAT_VERIFY(groom != members.end(), "cannot find the opening envoy's groom");
+    if (groom != members.end()) {
+        issue(world,
+              {sender, sim::cmd::SendMarriageEnvoy{*groom, marriageable_women[player.index()], 0}},
+              {.marriage = rules.get()});
+    }
+    return world;
+}
+
+void install_dynasty_scenario_systems(sim::Simulation& simulation, bool legacy_matchmaking) {
     simulation.add_system(sim::make_health_system(sim::kDefaultDemography));
     simulation.add_system(sim::make_conception_system(birth_content()));
     simulation.add_system(sim::make_education_system({}));
-    simulation.add_system(std::make_unique<MatchmakerSystem>());
+    if (legacy_matchmaking) {
+        simulation.add_system(std::make_unique<MatchmakerSystem>());
+    }
 }
 
 }  // namespace pat::content

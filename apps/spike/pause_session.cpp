@@ -50,6 +50,10 @@ void PauseSession::snapshot() {
     ui::PauseSnapshot view;
     view.catalog = menu_.snapshot();
     view.current = game::current_menu_save(*world, loc_, registry_);
+    view.same_save_scenario.reserve(view.catalog.saves.size());
+    for (const auto& entry : restore_.entries()) {
+        view.same_save_scenario.push_back(game::matches_manual_save_scenario(entry, *world));
+    }
     if (const auto* goal = sim::game::goal(*world, sim::game::kPrimarySlot)) {
         const auto key = goal->goal == sim::game::Goal::Score ? std::string_view{"dynasty"}
                                                               : sim::game::goal_key(goal->goal);

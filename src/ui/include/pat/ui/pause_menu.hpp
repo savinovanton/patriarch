@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace pat::ui {
 
@@ -17,6 +18,8 @@ struct PauseSnapshot {
     MenuSave current;  ///< The paused world. Its name is the suggested name for a new manual save.
     std::string goal;
     std::string context;  ///< Optional localized caption under the dynasty name.
+    /// Per catalogue row. False excludes another scenario from Save only. Empty includes every row.
+    std::vector<bool> same_save_scenario;
 };
 
 struct PauseActions {

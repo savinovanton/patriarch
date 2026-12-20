@@ -26,6 +26,8 @@ MarriageDialog::MarriageDialog(ui::MarriageSearch& search,
     });
     feedback_.set_handler([this](ui::ActionRequest request) { confirm(std::move(request)); });
     feedback_.set_closed_handler([this](bool completed) {
+        if (!world_)
+            return;
         if (completed) {
             finish(Exit::Sent);
         } else {
@@ -88,12 +90,24 @@ void MarriageDialog::return_to_search() {
 }
 
 void MarriageDialog::finish(Exit reason) {
-    world_.reset();
-    match_ = {};
-    const auto member = std::exchange(member_, {});
+    const auto member = member_;
+    reset();
     if (closed_) {
         closed_(reason, member);
     }
+}
+
+void MarriageDialog::reset() {
+    world_.reset();
+    member_ = {};
+    match_ = {};
+    search_.hide();
+    if (pending_) {
+        // A submitting review only allows dismissal once its outstanding request is resolved.
+        feedback_.reject(pending_->request, {});
+        pending_.reset();
+    }
+    feedback_.close();
 }
 
 void MarriageDialog::reject(const ui::ActionRequest& request, std::string_view message) {

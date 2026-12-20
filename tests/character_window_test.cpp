@@ -539,6 +539,28 @@ TEST_CASE(
     CHECK(f.by_id("h-actions")->GetInnerRML() == "ДЕЙСТВИЯ");
 }
 
+TEST_CASE("CharacterWindow: disabled matchmaking hides the action and an incoming envoy has a status") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_matchmaking");
+    auto s = board_character(f.loc);
+    s.can_search_marriage = false;
+    f.show(s, "overview");
+    CHECK_FALSE(f.has("btn-marry"));
+    CHECK_FALSE(f.has("btn-envoy"));
+    CHECK(f.has("btn-tree"));
+
+    s.envoy_sent = true;
+    s.envoy_incoming = true;
+    f.show(s, "overview");
+    CHECK_FALSE(f.has("btn-marry"));
+    REQUIRE(f.has("btn-envoy"));
+    CHECK(f.by_id("btn-envoy")->GetInnerRML().find(f.loc.format("ui.marriage_inbox.received")) !=
+          std::string::npos);
+    f.click(f.by_id("btn-envoy"));
+    CHECK(f.commands.empty());
+}
 TEST_CASE("CharacterWindow: tabs and buttons give their command ids") {
     if (!have_font()) {
         return;

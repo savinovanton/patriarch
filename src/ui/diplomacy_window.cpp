@@ -40,6 +40,7 @@ DiplomacyRow& add_row(Rows& rows, std::size_t start, std::size_t step) {
 struct DiplomacyWindow::Impl : detail::ReviewSheet {
     DiplomacySnapshot snapshot;
     Handler handler;
+    Closed closed;
     std::optional<DiplomacyRequest> pending;
     std::optional<std::uint64_t> consumed;
     std::uint64_t serial = 0;
@@ -60,6 +61,7 @@ struct DiplomacyWindow::Impl : detail::ReviewSheet {
     bool tip_open = false;
     bool explainable = false;
     bool ordinary = false;
+    bool focused_offer = false;
     bool is_counter = false;
     bool can_counter = false;
     bool blocked = false;
@@ -92,6 +94,7 @@ struct DiplomacyWindow::Impl : detail::ReviewSheet {
         ctor.Bind("tip_open", &tip_open);
         ctor.Bind("explainable", &explainable);
         ctor.Bind("ordinary", &ordinary);
+        ctor.Bind("focused_offer", &focused_offer);
         ctor.Bind("is_counter", &is_counter);
         ctor.Bind("can_counter", &can_counter);
         ctor.Bind("blocked", &blocked);
@@ -110,12 +113,18 @@ struct DiplomacyWindow::Impl : detail::ReviewSheet {
         fields["heading"] = next == "gift"
                                 ? text(heading, {Arg("name", snapshot.houses[selected_house].name)})
                                 : text(heading);
+        if (focused_offer) {
+            fields["heading"] =
+                loc->format(next == "reply" ? "ui.marriage_inbox.reply" : "marriage.inbox.title");
+        }
         fields["subtitle"] = subtitle;
         fields["message"] = reason;
         show_back = next == "terms" || next == "gift" || next == "inbox";
         show_confirm = next != "houses" && next != "inbox" && !(next == "terms" && tab_index == 3);
         fields["back_label"] =
             text(next == "gift" || (next == "terms" && tab_index != 3) ? "cancel" : "back");
+        if (focused_offer)
+            fields["back_label"] = loc->format("ui.marriage_inbox.close");
         blocked = show_back && (!handler || !reason.empty() || consumed == snapshot.revision);
         if (show_back && (show_confirm || next == "inbox") && reason.empty()) {
             if (consumed == snapshot.revision)
@@ -284,6 +293,13 @@ struct DiplomacyWindow::Impl : detail::ReviewSheet {
         model.DirtyAllVariables();
         handler(std::move(req));
     }
+    void close_focused() {
+        const bool completed = page == "reply";
+        present("");
+        if (auto notify = closed)
+            notify(completed);
+    }
+
     void act(const std::string& id) {
         if (page.empty())
             return;
@@ -295,8 +311,12 @@ struct DiplomacyWindow::Impl : detail::ReviewSheet {
             return;
         }
         if (busy) {
-            if (id == "escape")
+            if (!focused_offer && id == "escape")
                 present("");
+            return;
+        }
+        if (focused_offer && (id == "escape" || (page == "reply" && id == "confirm"))) {
+            close_focused();
             return;
         }
         if (id == "escape") {
@@ -496,16 +516,40 @@ void DiplomacyWindow::set_handler(Handler handler) {
         m.inbox();
 }
 
+void DiplomacyWindow::set_closed_handler(Closed closed) {
+    impl_->closed = std::move(closed);
+}
+
+bool DiplomacyWindow::show_marriage_offer(const DiplomacySnapshot& snapshot, const std::string& message) {
+    auto& m = *impl_;
+    if (m.busy || snapshot.inbox.size() != 1 || snapshot.inbox.front().kind != OfferKind::Marriage)
+        return false;
+    m.snapshot = snapshot;
+    m.focused_offer = true;
+    m.fields["section"] = m.loc->format("ui.marriage_inbox.section");
+    m.consumed.reset();
+    m.tip_open = false;
+    m.inbox_offset = m.selected_offer = 0;
+    m.inbox();
+    if (!message.empty()) {
+        m.fields["message"] = message;
+        m.model.DirtyAllVariables();
+    }
+    return true;
+}
+
 void DiplomacyWindow::show(const DiplomacySnapshot& snapshot) {
     auto& m = *impl_;
-    if (m.snapshot.revision == snapshot.revision && !m.page.empty())
+    if (!m.focused_offer && m.snapshot.revision == snapshot.revision && !m.page.empty())
         return;
-    if (m.snapshot.revision != snapshot.revision) {
+    if (m.focused_offer || m.snapshot.revision != snapshot.revision) {
         m.pending.reset();
         m.busy = false;
         m.consumed.reset();
     }
     m.snapshot = snapshot;
+    m.focused_offer = false;
+    m.fields["section"] = m.text("section");
     m.tip_open = false;
     m.offset = 0;
     m.directory();
@@ -516,8 +560,13 @@ void DiplomacyWindow::show(const DiplomacySnapshot& snapshot) {
 }
 
 void DiplomacyWindow::close() {
-    impl_->tip_open = false;
-    impl_->present("");
+    auto& m = *impl_;
+    if (m.focused_offer) {
+        m.pending.reset();
+        m.busy = false;
+    }
+    m.tip_open = false;
+    m.present("");
 }
 
 bool DiplomacyWindow::accept(const DiplomacyRequest& request, const DiplomacyReceipt& receipt) {
@@ -536,7 +585,8 @@ bool DiplomacyWindow::accept(const DiplomacyRequest& request, const DiplomacyRec
         m.fields["gift_note"] = receipt.detail;
         m.display("delivered", "gift_done", receipt.subtitle);
     } else if (!request.offer.empty()) {
-        m.fields["confirm"] = m.text(m.ordinary ? "saved" : "decided");
+        m.fields["confirm"] = m.focused_offer ? m.loc->format("ui.marriage_inbox.close")
+                                              : m.text(m.ordinary ? "saved" : "decided");
         m.display("reply",
                   m.ordinary ? "reply_sent" : (request.action == Action::Accept ? "accepted" : "refused"),
                   receipt.subtitle);

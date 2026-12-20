@@ -2,6 +2,7 @@
 #include "pat/content/m1_scenario.hpp"
 #include "pat/core/path_utf8.hpp"
 #include "pat/game/autosave.hpp"
+#include "pat/game/family_tree.hpp"
 #include "pat/game/menu_save.hpp"
 #include "pat/game/menu_save_view.hpp"
 #include "pat/game/save_catalog.hpp"
@@ -92,31 +93,64 @@ TEST_CASE("menu save: succession keeps a named house and cannot overwrite a demo
     REQUIRE(finish_save(save).state == SaveState::Done);
     demo.stop();
 
-    const auto session = content::SessionContent::succession_v1();
+    bool new_version = false;
+    SUBCASE("legacy short scenario") {}
+    SUBCASE("short scenario with manual marriage") {
+        new_version = true;
+    }
     const auto* house = content::succession_house("golitsyn");
     REQUIRE(house != nullptr);
-    sim::SimulationRunner runner(
-        content::assemble_session(session, content::make_succession_scenario(1, house->dynasty)));
+    std::string legacy_id;
+    if (new_version) {
+        sim::SimulationRunner legacy(content::assemble_session(content::SessionContent::succession_v1(),
+                                                               content::make_succession_scenario(7)));
+        legacy.start();
+        REQUIRE(save.begin_menu_save(&legacy, dir.path(), "Завещание") == MenuSaveResult::Started);
+        const auto status = finish_save(save);
+        REQUIRE(status.state == SaveState::Done);
+        legacy_id = core::path_to_utf8(status.path.stem());
+        legacy.stop();
+    }
+    const auto session =
+        new_version ? content::SessionContent::succession_v2() : content::SessionContent::succession_v1();
+    auto initial = new_version ? content::make_succession_v2_scenario(1, house->dynasty)
+                               : content::make_succession_scenario(1, house->dynasty);
+    sim::SimulationRunner runner(content::assemble_session(session, std::move(initial)));
     runner.start();
     const auto card = game::current_menu_save(*runner.latest_snapshot(), loc);
     CHECK(card.house == loc.format("dynasty.golitsyn.name"));
     REQUIRE(save.begin_menu_save(&runner, dir.path(), "Завещание") == MenuSaveResult::Started);
     const auto status = finish_save(save);
     REQUIRE(status.state == SaveState::Done);
+    if (new_version) {
+        CHECK(save.begin_menu_save(&runner, dir.path(), "Завещание", legacy_id) ==
+              MenuSaveResult::Unavailable);
+    }
     runner.stop();
 
     const auto entries = game::scan_saves(dir.path());
-    CHECK(entries.size() == 2);
+    CHECK(entries.size() == (new_version ? 3 : 2));
     auto loaded = game::load_game(status.path, session);
     REQUIRE(loaded.simulation.has_value());
     REQUIRE(loaded.summary.has_value());
-    CHECK(loaded.summary->scenario == content::kSuccessionScenarioKey);
+    CHECK(loaded.summary->scenario == session.succession_scenario_key);
     CHECK(loaded.summary->dynasty_key == "golitsyn");
     const auto& restored = loaded.simulation->world();
     CHECK(game::viewpoint_dynasty(restored) == house->dynasty);
     const auto restored_card = game::current_menu_save(restored, loc);
     CHECK(restored_card.house == card.house);
     CHECK(restored_card.head == card.head);
+    const auto setup_menu = game::succession_menu(loc, restored);
+    CHECK(setup_menu.scenario_only);
+    REQUIRE(setup_menu.houses.size() == content::kSuccessionHouses.size());
+    CHECK(setup_menu.houses[house->dynasty.index()].id == house->key);
+    CHECK(setup_menu.houses[house->dynasty.index()].name == card.house);
+
+    auto without_head = restored;
+    const auto head = without_head.dynasties().head[house->dynasty.index()];
+    REQUIRE(without_head.die(head, sim::CauseOfDeath::OldAge));
+    REQUIRE_FALSE(without_head.dynasties().head[house->dynasty.index()].valid());
+    CHECK(game::family_tree_snapshot(loc, without_head).house == card.house);
     const auto hud = game::succession_hud(loc, restored);
     CHECK(hud.house == card.house_gen);
     REQUIRE(hud.resources.size() == 6);
