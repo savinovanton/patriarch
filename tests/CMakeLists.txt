@@ -278,6 +278,7 @@ if(PATRIARCH_BUILD_ENGINE)
         settlements_test.cpp
         smoke_mist_test.cpp
         map_quality_test.cpp
+        character_education_test.cpp
         character_window_test.cpp
         court_dialogs_test.cpp
         credits_window_test.cpp

@@ -324,6 +324,12 @@ TEST_CASE_FIXTURE(FamilyFixture,
     CHECK(card_exists(ancestor));
     CHECK(window->selected() == ancestor);
     CHECK(text("family-selected-name") == "Андрей Голицын");
+
+    window->set_open_handler([this](FamilyId id) { opened.push_back(id); }, true);
+    settle();
+    press("family-open");
+    press_card(ancestor);
+    CHECK(opened == std::vector<FamilyId>{ancestor, ancestor});
 }
 
 TEST_CASE_FIXTURE(FamilyFixture, "family tree window: branches and selection survive snapshot updates") {

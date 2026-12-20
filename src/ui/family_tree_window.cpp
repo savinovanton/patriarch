@@ -122,6 +122,7 @@ struct FamilyTreeWindow::Impl {
     bool has_children = false, has_head = false, has_heir = false;
     bool show_match = false, match_available = false, can_arrange_match = false;
     std::function<void(FamilyId)> open_handler;
+    bool include_archived = false;
     std::function<void(FamilyId)> marriage_handler;
     std::function<void()> close_handler;
 
@@ -131,6 +132,9 @@ struct FamilyTreeWindow::Impl {
     const FamilyPerson* person(FamilyId id) const {
         const auto it = people.find(id);
         return it == people.end() ? nullptr : &tree.people[it->second];
+    }
+    bool may_open(const FamilyPerson* p) const {
+        return open_handler && p && (!p->archived || include_archived);
     }
     const std::string& full_name(const FamilyPerson& p) const {
         return p.full_name.empty() ? p.name : p.full_name;
@@ -190,7 +194,7 @@ struct FamilyTreeWindow::Impl {
         relatives.clear();
         const auto* p = person(selection);
         has_selection = p != nullptr;
-        can_open = p && !p->archived && bool(open_handler);
+        can_open = may_open(p);
         f["selected_name"] = p ? full_name(*p) : text("no_selection");
         f["selected_initials"] = p ? monogram(full_name(*p)) : "";
         f["selected_years"] = p ? years(*p) : "";
@@ -407,7 +411,7 @@ struct FamilyTreeWindow::Impl {
         const auto* p = person(id);
         if (!p)
             return;
-        if (selection == id && open_again && !p->archived && open_handler) {
+        if (selection == id && open_again && may_open(p)) {
             open_handler(id);
             return;
         }
@@ -711,7 +715,8 @@ void FamilyTreeWindow::focus(FamilyId id) {
 FamilyId FamilyTreeWindow::selected() const {
     return impl_->selection;
 }
-void FamilyTreeWindow::set_open_handler(std::function<void(FamilyId)> handler) {
+void FamilyTreeWindow::set_open_handler(std::function<void(FamilyId)> handler, bool include_archived) {
+    impl_->include_archived = include_archived;
     impl_->open_handler = std::move(handler);
     impl_->details();
 }

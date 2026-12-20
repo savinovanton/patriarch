@@ -58,6 +58,7 @@
 #include "pat/game/province_view.hpp"
 #include "pat/game/season.hpp"
 #include "pat/game/succession_view.hpp"
+#include "pat/game/character_education.hpp"
 #include "pat/game/family_tree.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/marriage_rules.hpp"
@@ -1820,7 +1821,7 @@ int main(int argc, char** argv) {
     };
     const auto show_character = [&](pat::ui::FamilyId id) {
         const pat::sim::CharacterId target(id.value());
-        if (!character || !world_snapshot || !world_snapshot->is_alive(target)) {
+        if (!character || !world_snapshot || !world_snapshot->exists(target)) {
             return;
         }
         shown_character = target;
@@ -1942,7 +1943,15 @@ int main(int argc, char** argv) {
                         hud->set_active_nav({});
                     }
                 });
-                family->set_open_handler(show_character);
+                family->set_open_handler(show_character, true);
+                character->set_education_handler(
+                    [&](pat::ui::FamilyId child, std::uint8_t focus, pat::ui::FamilyId tutor) {
+                        if (!runner || !world_snapshot || child.value() != shown_character.value()) {
+                            return false;
+                        }
+                        auto command = pat::game::education_command(*world_snapshot, shown_character, focus, tutor);
+                        return command && submit_decision(*command);
+                    });
                 character->set_command_handler([&](const std::string& id) {
                     if (id == "tree") {
                         show_family(shown_character);
@@ -2930,6 +2939,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (down && !key->repeat) {
                     if (key->scancode == scancode::escape) {
                         if (character && character_visible) {
+                            if (character->cancel_education()) {
+                                continue;
+                            }
                             character_visible = false;
                             character->show(false);
                             if (hud) {
@@ -2975,6 +2987,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         }
                     } else if (key->scancode == scancode::f3 && character != nullptr) {
                         character_visible = !character_visible;
+                        character_refresh = 1.0e9f;
                         character->show(character_visible);
                         if (hud != nullptr) {
                             hud->set_active_nav(character_visible ? std::string_view("dynasty") : std::string_view{});
@@ -3427,14 +3440,15 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 time_bar->set_speed(sp == pat::sim::Speed::Unlimited ? 5 : static_cast<int>(sp));
             }
             character_refresh += frame_dt;
-            if (character && character_refresh >= 0.25f && !teaser) {
+            if (character && (character_visible || (family && family->visible())) &&
+                character_refresh >= 0.25f && !teaser) {
                 character_refresh = 0.0f;
                 if (family && family->visible() && family_version != version) {
                     family->set_snapshot(pat::game::family_tree_snapshot(
                         ui_loc, *world_snapshot, family_root, &marriage_rules));
                     family_version = version;
                 }
-                if (!shown_character.valid() || !world_snapshot->is_alive(shown_character)) {
+                if (!world_snapshot->exists(shown_character)) {
                     if (succession) {
                         const auto house = pat::game::viewpoint_dynasty(*world_snapshot);
                         shown_character = world_snapshot->dynasties().head[house.index()];
@@ -3442,11 +3456,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         shown_character = pat::game::pick_character(*world_snapshot, 7);
                     }
                 }
-                if (shown_character.valid()) {
+                if (character_visible && shown_character.valid()) {
                     pat::ui::CharacterSnapshot next = pat::game::character_snapshot(
                         ui_loc, *world_snapshot, shown_character, session.traits.get(), session.demography,
                         &marriage_rules);
-                    if (succession) {
+                    if (succession && !next.archived) {
                         next.can_designate_heir =
                             pat::spike::appointment(*world_snapshot, shown_character).has_value();
                     }

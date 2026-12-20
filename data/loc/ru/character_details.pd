@@ -1,0 +1,28 @@
+format_version = 1
+
+ui.character.memorial = "РОДОСЛОВНАЯ"
+ui.character.age = "Возраст"
+ui.character.age.as_of = "На дату"
+ui.character.born = "Дата рождения"
+ui.character.died = "Дата смерти"
+ui.character.death_cause = "Причина смерти"
+ui.character.condition.fertility = "Плодовитость"
+
+ui.character.opinion.title = "Мнение о персонаже"
+ui.character.opinion.reason.other = "Прочие причины"
+ui.character.opinion.reason.trait_clash = "Противоположные черты"
+ui.character.opinion.reason.kindred = "Сходные черты"
+ui.character.opinion.reason.recorded = "Изменение отношения ({reason})"
+
+ui.character.succession.title = "Очередь наследования"
+ui.character.succession.unranked = "Не входит в очередь наследования"
+ui.character.succession.reason.eldest_son = "Старший сын"
+ui.character.succession.reason.youngest_son = "Младший сын"
+ui.character.succession.reason.appointed = "Выбор главы рода"
+ui.character.succession.reason.council_choice = "Порядок определён семейным советом"
+ui.character.succession.reason.son_line = "По линии сына"
+ui.character.succession.reason.daughter = "Дочь"
+ui.character.succession.reason.daughter_line = "По линии дочери"
+ui.character.succession.reason.brother = "Брат"
+ui.character.succession.reason.nephew = "Племянник"
+ui.character.succession.reason.kin = "Другое родство"
