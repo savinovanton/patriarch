@@ -475,9 +475,12 @@ CharacterId World::family_caretaker(DynastyId dynasty) const {
     return dispute != nullptr ? caretaker_of(*this, *dispute) : CharacterId{};
 }
 
-bool World::has_family_negotiation_capacity() const {
-    return allocatable(family_.next_negotiation_id) &&
-           family_.negotiations.size() < family::kMaxNegotiations && refusal_capacity(family_, today(), 1);
+bool World::has_family_negotiation_capacity(std::size_t reserved) const {
+    const auto next = family_.next_negotiation_id;
+    return allocatable(next) && reserved < std::numeric_limits<family::NegotiationId>::max() - next &&
+           reserved < family::kMaxNegotiations &&
+           family_.negotiations.size() < family::kMaxNegotiations - reserved &&
+           refusal_capacity(family_, today(), reserved + 1);
 }
 
 bool World::has_family_betrothal_capacity() const {

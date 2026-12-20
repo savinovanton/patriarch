@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <vector>
 
 // Read-only queries over the family tree (E7-T03, ADR-0006 D2). They use the parent columns and the
@@ -32,6 +33,31 @@ struct KinResult {
 };
 
 namespace kin {
+
+/// A small scan needs the same six-generation distances as blood_degree, but no
+/// index proportional to the entire archive. The first entry is the person.
+class AncestorDistances {
+public:
+    AncestorDistances(const World& world, CharacterId person, std::size_t max_generations = 6)
+        : AncestorDistances(world, person, max_generations, {}, 0) {}
+    [[nodiscard]] std::uint8_t degree_to(const AncestorDistances& other) const;
+
+private:
+    friend class MarriageQuery;
+    AncestorDistances(const World& world,
+                      CharacterId person,
+                      std::size_t max_generations,
+                      std::span<std::uint32_t> visits,
+                      std::uint32_t visit);
+    struct Entry {
+        CharacterId character;
+        std::uint8_t depth = 0;
+    };
+    std::array<Entry, 127> entries_{};
+    std::size_t count_ = 0;
+    [[nodiscard]] auto begin() const { return entries_.begin(); }
+    [[nodiscard]] auto end() const { return entries_.begin() + static_cast<std::ptrdiff_t>(count_); }
+};
 
 /// Read-only, request-local reuse for marriage queries against one fixed person. Retained ancestors,
 /// spouses and spiritual ties use the same bounds and conventions as the individual queries below.

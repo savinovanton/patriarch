@@ -4,6 +4,7 @@
 #include "pat/sim/marriage_check.hpp"
 
 #include <optional>
+#include <span>
 
 namespace pat::sim {
 
@@ -22,6 +23,7 @@ can_start_marriage_envoy(const World& world, const MarriageRules& rules, Dynasty
 /// disownment is checked. Without economy the cost is zero and funds are never a refusal.
 /// When requested, preview receives the unposted terms, including any widow's dowry, even if sending
 /// is denied. It is empty if the houses are unknown or the dates are unrepresentable.
+/// During a single planning pass, reserved holds earlier offers not yet applied to World.
 [[nodiscard]] MarriageDenials can_send_envoy(const World& world,
                                              const MarriageRules& rules,
                                              DynastyId actor,
@@ -29,7 +31,30 @@ can_start_marriage_envoy(const World& world, const MarriageRules& rules, Dynasty
                                              CharacterId bride,
                                              bool dispensation,
                                              const FaithPolicy* faith = nullptr,
-                                             std::optional<family::Negotiation>* preview = nullptr);
+                                             std::optional<family::Negotiation>* preview = nullptr,
+                                             std::span<const family::Negotiation> reserved = {});
+
+/// The planner considers only adults, without dispensation. Validation, inbox limits and quoted
+/// terms are shared with can_send_envoy. Caller holds the world and reservations fixed during a query.
+class AdultEnvoyQuery {
+public:
+    AdultEnvoyQuery(const World& world,
+                    const MarriageRules& rules,
+                    CharacterId member,
+                    const FaithPolicy* faith,
+                    std::span<const family::Negotiation> reserved);
+    [[nodiscard]] bool ready() const;
+    [[nodiscard]] bool may_consider(CharacterId other) const;
+    [[nodiscard]] std::optional<family::Negotiation> offer(CharacterId other) const;
+
+private:
+    const World& world_;
+    const MarriageRules& rules_;
+    CharacterId member_;
+    DynastyId sender_;
+    std::span<const family::Negotiation> reserved_;
+    AdultMarriageEligibility eligibility_;
+};
 
 /// Only the initiator may withdraw a pending negotiation; the system may withdraw any one.
 /// Being due for an answer does not close a negotiation: the first applied command wins.

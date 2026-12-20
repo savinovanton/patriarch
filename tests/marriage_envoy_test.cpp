@@ -597,3 +597,70 @@ TEST_CASE("marriage envoy: evicted refusals keep directional house and personal 
     advance(120);
     CHECK_FALSE(contains(reasons(scene.bride_house, scene.groom, scene.bride), Denial::RecentlyRefused));
 }
+
+TEST_CASE("marriage envoy: queued offers share the refusal capacity reserved by pending offers") {
+    Scene scene;
+    pat::test::start_game(scene.world, scene.bride_house);
+    const auto pending_groom = scene.person(scene.groom_house, Sex::Male);
+    const auto pending_bride = scene.person(scene.bride_house, Sex::Female);
+    scene.execute({scene.bride_house, cmd::SendMarriageEnvoy{pending_groom, pending_bride}});
+    const auto pending = scene.world.family().negotiations.front().id;
+    const auto spare_groom = scene.person(scene.groom_house, Sex::Male);
+    const auto spare_bride = scene.person(scene.bride_house, Sex::Female);
+
+    // Leave one slot free after accounting for the unresolved offer.
+    auto remaining = static_cast<std::uint32_t>(family::kMaxRefusalCooldowns - 2);
+    const auto history_size = remaining;
+    std::vector<DynastyId> older_houses;
+    while (older_houses.empty() || older_houses.size() * (older_houses.size() - 1) < history_size) {
+        older_houses.push_back(scene.world.create_dynasty({}));
+    }
+    pat::test::ByteWriter history;
+    history.u32(history_size);
+    for (const auto initiator : older_houses) {
+        for (const auto responder : older_houses) {
+            if (initiator != responder && remaining > 0) {
+                history.u32(initiator.value());
+                history.u32(responder.value());
+                history.i32(scene.world.today().days());
+                --remaining;
+            }
+        }
+    }
+    history.u32(0);  // No personal refusal entries yet.
+    const auto bytes = pat::test::edit_sections(pat::test::state_bytes(scene.world), [&](auto& sections) {
+        sections.rows.push_back({25, 1, history.take()});
+        std::ranges::sort(sections.rows, {}, &pat::test::Section::id);
+    });
+    auto loaded = pat::test::load_state(bytes);
+    REQUIRE(loaded.has_value());
+    scene.world = std::move(loaded.value());
+
+    const auto first = scene.send(scene.groom_house);
+    const Command second{scene.bride_house, cmd::SendMarriageEnvoy{spare_groom, spare_bride}};
+    REQUIRE(validate(scene.world, second, scene.content()).has_value());
+    std::optional<family::Negotiation> reserved;
+    REQUIRE(
+        can_send_envoy(
+            scene.world, scene.rules, scene.groom_house, scene.groom, scene.bride, false, nullptr, &reserved)
+            .empty());
+    REQUIRE(reserved.has_value());
+    const auto denials = can_send_envoy(scene.world,
+                                        scene.rules,
+                                        scene.bride_house,
+                                        spare_groom,
+                                        spare_bride,
+                                        false,
+                                        nullptr,
+                                        nullptr,
+                                        std::span(&*reserved, 1));
+    CHECK(denials == MarriageDenials{Denial::TableFull});
+
+    scene.execute(first);
+    const auto new_offer = scene.world.family().negotiations.back().id;
+    scene.execute({scene.bride_house, cmd::RespondMarriage{new_offer, family::NegotiationResult::Refused}});
+    scene.reject(second, Denial::TableFull);
+    scene.execute({scene.bride_house, cmd::WithdrawMarriageEnvoy{pending}});
+    REQUIRE(validate(scene.world, second, scene.content()).has_value());
+    scene.reject(first, Denial::RecentlyRefused);
+}

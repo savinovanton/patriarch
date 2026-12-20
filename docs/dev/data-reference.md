@@ -3009,6 +3009,7 @@
 | `ai_may_propose_to_player` | `bool` | обязательное | — | — | — |
 | `player_inbox_cap` | `int` | необязательное | — | диапазон -2147483648..2147483647 | — |
 | `player_pair_cooldown_days` | `int` | необязательное | — | диапазон -2147483648..2147483647 | — |
+| `matchmaker_candidate_cap` | `int` | необязательное | — | диапазон -2147483648..2147483647 | — |
 
 ## Вид `military_setup`
 

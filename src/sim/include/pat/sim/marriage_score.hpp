@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 // Evaluation of a match (E8-T05, docs/dev/marriage-succession-model.md sections 8.3, 8.4 and 9,
 // GDD 01 section 7.2): how good a marriage of two people is for each of the two houses, whether the
@@ -248,6 +249,36 @@ prepare_match_party(const World& world, CharacterId person, const MatchHouse& ho
                                                        const MatchParty& groom,
                                                        const MatchParty& bride);
 
+struct EnvoyScores {
+    std::int32_t match_value = 0;
+    std::optional<bool> would_accept;
+};
+
+/// Scores the quoted terms for a fixed proposing member in one read-only match scan.
+class EnvoyScoreQuery {
+public:
+    EnvoyScoreQuery(const World& world, const MarriageRules& rules, CharacterId member);
+    [[nodiscard]] std::optional<EnvoyScores> evaluate(const family::Negotiation& terms,
+                                                      bool predict_response);
+
+private:
+    struct HouseFacts {
+        MatchHouse candidate;
+        std::int32_t relation;
+    };
+
+    const World& world_;
+    const MarriageRules& rules_;
+    MatchSide side_ = MatchSide::Groom;
+    std::optional<MatchParty> proposer_;
+    std::vector<HouseFacts> houses_;
+    // Reuse the fixed terms of consecutive proposals only for an identical house and dowry.
+    DynastyId quoted_house_;
+    economy::Kopecks quoted_dowry_ = 0;
+    std::optional<AcceptScore> proposer_score_;
+    std::optional<AcceptScore> responder_score_;
+};
+
 /// The rank of a house with this honor: the highest rank whose threshold the honor reaches.
 [[nodiscard]] std::int32_t honor_rank(const MarriageRules& rules, std::int32_t honor) noexcept;
 
@@ -260,6 +291,16 @@ prepare_match_party(const World& world, CharacterId person, const MatchHouse& ho
                                                             CharacterId bride,
                                                             economy::Kopecks dowry_kop,
                                                             const MatchContext& context = {});
+
+/// Evaluate both sides of an envoy using its posted or quoted dowry and the houses' current relation.
+[[nodiscard]] std::optional<MatchEvaluation>
+evaluate_envoy_match(const World& world, const MarriageRules& rules, const family::Negotiation& row);
+
+/// Evaluate only the specified side of an envoy using the same scoring rules.
+[[nodiscard]] std::optional<AcceptScore> evaluate_envoy_side(const World& world,
+                                                             const MarriageRules& rules,
+                                                             const family::Negotiation& row,
+                                                             MatchSide side);
 
 /// accept_score of the match for the answering house `side`, optionally with its explanation: the
 /// root (marriage_term::kAcceptScore, unit Points) with the eight terms, and under the terms

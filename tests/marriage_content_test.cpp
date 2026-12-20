@@ -79,17 +79,27 @@ TEST_CASE("marriage content: an edited number reaches the existing calculation a
     CHECK(load_marriage(original).value().content_hash == baseline.value().content_hash);
 }
 
-TEST_CASE("marriage content: existing balance files default the player inbox limits") {
+TEST_CASE("marriage content: older balance files use defaults for optional matchmaker fields") {
     std::string text = shipped_marriage();
     replace_once(text, "ai_may_propose_to_player = yes", "ai_may_propose_to_player = no");
     replace_once(text, "        player_inbox_cap = 2\n", "");
     replace_once(text, "        player_pair_cooldown_days = 90\n", "");
+    replace_once(text, "        matchmaker_candidate_cap = 50\n", "");
     const auto loaded = load_marriage(text);
     REQUIRE(loaded.has_value());
     const auto& rules = loaded.value().rules.matchmaker;
     CHECK_FALSE(rules.ai_may_propose_to_player);
     CHECK(rules.player_inbox_cap == 2);
     CHECK(rules.player_pair_cooldown_days == 90);
+    CHECK(rules.matchmaker_candidate_cap == 50);
+}
+
+TEST_CASE("marriage content: balance files can lower the candidate cap") {
+    std::string text = shipped_marriage();
+    replace_once(text, "matchmaker_candidate_cap = 50", "matchmaker_candidate_cap = 12");
+    const auto loaded = load_marriage(text);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded.value().rules.matchmaker.matchmaker_candidate_cap == 12);
 }
 
 TEST_CASE("marriage content: invalid fields retain the exact file and source position") {
@@ -116,6 +126,10 @@ TEST_CASE("marriage content: invalid fields retain the exact file and source pos
     SUBCASE("a negative timing value") {
         replace_once(text, "answer_days = 30", "answer_days = -1");
         needle = "-1\n";
+    }
+    SUBCASE("a candidate cap above the upper limit") {
+        replace_once(text, "matchmaker_candidate_cap = 50", "matchmaker_candidate_cap = 51");
+        needle = "51\n";
     }
     SUBCASE("opposite sex restriction cannot be disabled in M1") {
         replace_once(text, "require_opposite_sex = yes", "require_opposite_sex = no");

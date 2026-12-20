@@ -510,7 +510,7 @@ score = domain_norm(0…1000) · net_goal/1000 · risk_mult/1000 · player_mult/
 
 | Задача домена | Правка | Почему |
 |---|---|---|
-| **E8-T20** ([#315](https://github.com/savinovanton/patriarch/issues/315)) | вынести `rank_matches` из `marriage.matchmaker`; страж `is_ai_managed`; входы `accept_score` задокументированы (F10) | F13 |
+| **E8-T20** ([#315](https://github.com/savinovanton/patriarch/issues/315)) | Реализован `rank_matches` в `pat/sim/marriage_matchmaker.hpp`. Фоновая система исключает дома `is_ai_managed`. У предложения игроку результат `would_accept` пуст. | F13 |
 | **E8-T21** ([#316](https://github.com/savinovanton/patriarch/issues/316)) | #695 C: ответ рода игрока на `RespondMarriage` (актор-ответчик), «молчание = отказ» (`NoAnswer`), лимиты `player_inbox_cap`/`player_pair_cooldown_days`, `ai_may_propose_to_player = yes` (с осознанным пересчётом затронутых golden, если сценарий golden имеет род игрока), представление входящих брачных предложений (+2 дня по решению #695) | F5 |
 | **E10-T16** ([#396](https://github.com/savinovanton/patriarch/issues/396)) | вынести `suggest_petition`; страж в `court.ai` | F11 |
 | **E12-T13** ([#414](https://github.com/savinovanton/patriarch/issues/414)) | разделить позицию (состояние) и `stance_actions` (действия); страж на действия | F12 |

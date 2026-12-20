@@ -139,6 +139,7 @@ add_library(patriarch_sim STATIC
     include/pat/sim/marriage_tonsure.hpp
     include/pat/sim/marriage_negotiations.hpp
     include/pat/sim/marriage_candidates.hpp
+    include/pat/sim/marriage_matchmaker.hpp
     include/pat/sim/dynasty_relation.hpp
     include/pat/sim/marriage_score.hpp
     include/pat/sim/mortality.hpp
@@ -243,6 +244,7 @@ add_library(patriarch_sim STATIC
     marriage_tonsure.cpp
     marriage_negotiations.cpp
     marriage_candidates.cpp
+    marriage_matchmaker.cpp
     dynasty_relation.cpp
     marriage_score.cpp
     mortality.cpp

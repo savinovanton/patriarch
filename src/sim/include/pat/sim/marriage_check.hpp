@@ -111,13 +111,42 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+/// Adult eligibility for a bounded scan. It reuses the proposer's individual check and the most
+/// recent candidate's check without indexing the full pedigree. The read-only inputs must stay fixed.
+class AdultMarriageEligibility {
+public:
+    AdultMarriageEligibility(const World& world,
+                             const MarriageRules& rules,
+                             CharacterId member,
+                             DynastyId actor,
+                             const FaithPolicy* faith);
+
+    [[nodiscard]] bool member_available() const noexcept { return member_available_; }
+    [[nodiscard]] bool candidate_available(CharacterId other) const;
+    [[nodiscard]] bool allows(CharacterId other) const;
+
+private:
+    const World& world_;
+    const MarriageRules& rules_;
+    CharacterId member_;
+    DynastyId actor_;
+    const FaithPolicy* faith_;
+    bool member_available_;
+    mutable std::optional<kin::AncestorDistances> member_line_;
+    mutable CharacterId candidate_;
+    mutable bool candidate_available_ = false;
+};
+
 /// Bounded family queries, including archived relatives. Zero degrees mean no detected relation.
 [[nodiscard]] KinResult kinship_for_marriage(const World& world, CharacterId a, CharacterId b);
 
 /// The first day on which mourning no longer bars marriage, or kNoDate without a widowhood date.
 [[nodiscard]] Date mourning_until(const MarriageRules& rules, Sex sex, Date widowed_on) noexcept;
 
-/// Individual eligibility before a house has chosen a partner. Does not check pair or spending rules.
+/// Individual eligibility before a house has chosen a partner. Disownment is checked for the acting
+/// house (the person's own house by default). Pair and spending checks happen separately.
+[[nodiscard]] bool
+can_seek_marriage(const World& world, const MarriageRules& rules, CharacterId member, DynastyId actor = {});
 [[nodiscard]] bool can_seek_betrothal(const World& world, const MarriageRules& rules, CharacterId member);
 
 /// Pure, complete eligibility query. Known archived people still contribute their retained facts.

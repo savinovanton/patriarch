@@ -36,35 +36,24 @@ void for_each_child(const World& world, CharacterId parent, Visit&& visit) {
     return da < db || (da == db && a < b);
 }
 
-struct AncestorDistance {
-    CharacterId character;
-    std::uint8_t depth = 0;
-};
+}  // namespace
 
-struct AncestorDistances {
-    std::array<AncestorDistance, 127> entries{};
-    std::size_t count = 0;
-
-    [[nodiscard]] auto begin() const { return entries.begin(); }
-    [[nodiscard]] auto end() const { return entries.begin() + static_cast<std::ptrdiff_t>(count); }
-};
-
-/// Breadth-first traversal records the shortest visit to each reachable ancestor. The list has at
-/// most 127 entries (self and six binary generations), independent of the size of World.
-AncestorDistances ancestor_distances(const World& world,
+// Breadth first, so that a person reached by several paths keeps the shortest distance.
+AncestorDistances::AncestorDistances(const World& world,
                                      CharacterId person,
                                      std::size_t max_generations,
-                                     std::span<std::uint32_t> visits = {},
-                                     std::uint32_t visit = 0) {
+                                     std::span<std::uint32_t> visits,
+                                     std::uint32_t visit) {
+    if (!world.dynasty_mode() || !world.exists(person))
+        return;
     const auto limit = std::min<std::size_t>(max_generations, 6);
-    AncestorDistances out;
-    out.entries[out.count++] = {person, 0};
+    entries_[count_++] = {person, 0};
     if (!visits.empty()) {
         visits[person.index()] = visit;
     }
     const auto& people = world.characters();
-    for (std::size_t i = 0; i < out.count; ++i) {
-        const auto current = out.entries[i];
+    for (std::size_t i = 0; i < count_; ++i) {
+        const auto current = entries_[i];
         if (current.depth >= limit) {
             continue;
         }
@@ -78,14 +67,32 @@ AncestorDistances ancestor_distances(const World& world,
                     continue;
                 }
                 visits[parent.index()] = visit;
-            } else if (std::ranges::find(out, parent, &AncestorDistance::character) != out.end()) {
+            } else if (std::ranges::find(begin(), end(), parent, &Entry::character) != end()) {
                 continue;
             }
-            out.entries[out.count++] = {parent, static_cast<std::uint8_t>(current.depth + 1)};
+            entries_[count_++] = {parent, static_cast<std::uint8_t>(current.depth + 1)};
         }
     }
-    return out;
 }
+
+std::uint8_t AncestorDistances::degree_to(const AncestorDistances& other) const {
+    if (count_ == 0 || other.count_ == 0 || entries_[0].character == other.entries_[0].character)
+        return 0;
+    std::uint8_t degree = 0;
+    for (const auto& left : *this) {
+        for (const auto& right : other) {
+            if (left.character == right.character) {
+                const auto distance = static_cast<std::uint8_t>(left.depth + right.depth);
+                if (degree == 0 || distance < degree) {
+                    degree = distance;
+                }
+            }
+        }
+    }
+    return degree;
+}
+
+namespace {
 
 bool is_godparent(const World& world, CharacterId godparent, CharacterId child) {
     if (!world.exists(godparent) || !world.exists(child)) {
@@ -128,7 +135,7 @@ MarriageQuery::MarriageQuery(const World& world, CharacterId member) : world_(wo
         add_spouse(spouse);
     }
     for (std::size_t i = 0; i < family_size_; ++i) {
-        for (const auto& ancestor : ancestor_distances(world, family_[i], 6, visits_, next_visit())) {
+        for (const auto& ancestor : AncestorDistances(world, family_[i], 6, visits_, next_visit())) {
             depths_[ancestor.character.index()][i] = ancestor.depth;
         }
     }
@@ -184,7 +191,7 @@ std::uint8_t MarriageQuery::member_blood(CharacterId other) {
         return cached;
     }
     cached = 0;
-    for (const auto& ancestor : ancestor_distances(world_, other, 6, visits_, next_visit())) {
+    for (const auto& ancestor : AncestorDistances(world_, other, 6, visits_, next_visit())) {
         const auto depth = depths_[ancestor.character.index()][0];
         if (depth != 255) {
             const auto degree = static_cast<std::uint8_t>(depth + ancestor.depth);
@@ -206,7 +213,7 @@ KinResult MarriageQuery::between(CharacterId other) {
             result = degree;
         }
     };
-    for (const auto& ancestor : ancestor_distances(world_, other, 6, visits_, next_visit())) {
+    for (const auto& ancestor : AncestorDistances(world_, other, 6, visits_, next_visit())) {
         const auto& depths = depths_[ancestor.character.index()];
         for (std::size_t i = 0; i < family_size_; ++i) {
             if (depths[i] == 255 || family_[i] == other) {
@@ -319,20 +326,8 @@ std::uint8_t blood_degree(const World& world, CharacterId a, CharacterId b, std:
     if (!world.dynasty_mode() || !world.exists(a) || !world.exists(b) || a == b) {
         return 0;
     }
-    const auto ancestors_a = ancestor_distances(world, a, max_generations);
-    const auto ancestors_b = ancestor_distances(world, b, max_generations);
-    std::uint8_t degree = 0;
-    for (const auto& left : ancestors_a) {
-        for (const auto& right : ancestors_b) {
-            if (left.character == right.character) {
-                const auto distance = static_cast<std::uint8_t>(left.depth + right.depth);
-                if (degree == 0 || distance < degree) {
-                    degree = distance;
-                }
-            }
-        }
-    }
-    return degree;
+    const AncestorDistances ancestors(world, a, max_generations);
+    return ancestors.degree_to(AncestorDistances(world, b, max_generations));
 }
 
 std::uint8_t affinity_degree(const World& world, CharacterId a, CharacterId b, std::size_t max_generations) {
