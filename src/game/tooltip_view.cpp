@@ -202,6 +202,25 @@ ui::Explanation breakdown_explanation(const loc::Localizer& loc,
     return root;
 }
 
+ui::Explanation* explanation_term(ui::Explanation& tooltip, const Breakdown& breakdown, NodeIndex index) {
+    if (index >= breakdown.size() || breakdown.truncated())
+        return nullptr;
+    if (index == sim::economy::kRootNode)
+        return &tooltip;
+
+    // node_explanation preserves sibling order and appends any display rounding last.
+    const auto parent = breakdown.node(index).parent;
+    auto* group = explanation_term(tooltip, breakdown, parent);
+    if (!group)
+        return nullptr;
+    std::size_t offset = 0;
+    for (NodeIndex i = 1; i < index; ++i) {
+        if (breakdown.node(i).parent == parent)
+            ++offset;
+    }
+    return offset < group->terms.size() ? &group->terms[offset] : nullptr;
+}
+
 ui::Explanation shortage_explanation(const loc::Localizer& loc,
                                      std::span<const CostPart> parts,
                                      std::int64_t available_kopecks) {

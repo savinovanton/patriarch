@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/economy/administrator.hpp"
+#include "pat/sim/economy/hooks.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/economy/policy.hpp"
@@ -58,6 +59,7 @@ compute_group_target(const EconomyRules& rules, const MoodInput& input, Group gr
         -static_cast<std::int64_t>(tax_mood_pressure(rules.tax, input.tax_level, group).raw());
     const std::int64_t recruit =
         -static_cast<std::int64_t>(recruit_mood_pressure(rules.recruit, input.recruit_level, group).raw());
+    const std::int64_t religion = -static_cast<std::int64_t>(input.religion_conflict[g].raw());
     const std::int64_t wealth = mul_permille(static_cast<std::int64_t>(input.wealth[g].raw()) -
                                                  static_cast<std::int64_t>(kNormalWealthPoints) * kOne,
                                              mood.wealth_slope_permille);
@@ -65,7 +67,7 @@ compute_group_target(const EconomyRules& rules, const MoodInput& input, Group gr
         mul_permille(static_cast<std::int64_t>(input.control.raw()) - kNeutralControlPoints * kOne,
                      mood.admin_slope_permille);
     const std::int64_t events = input.events[g].raw();
-    const std::int64_t sum = base + tax + recruit + wealth + administrator + events;
+    const std::int64_t sum = base + tax + recruit + religion + wealth + administrator + events;
     const std::int64_t target = std::clamp(sum, kMoodMinRaw, kMoodMaxRaw);
 
     if (breakdown != nullptr) {
@@ -76,6 +78,9 @@ compute_group_target(const EconomyRules& rules, const MoodInput& input, Group gr
         }
         if (recruit != 0) {
             (void)breakdown->add_term(kRootNode, term::kMoodRecruitPressure, recruit);
+        }
+        if (religion != 0) {
+            (void)breakdown->add_term(kRootNode, term::kMoodReligion, religion);
         }
         if (wealth != 0) {
             (void)breakdown->add_term(kRootNode, term::kMoodWealth, wealth, mood.wealth_slope_permille);
@@ -122,7 +127,10 @@ ProvinceMood compute_province_mood(const EconomyRules& rules, const MoodInput& i
 
 // ---- province --------------------------------------------------------------------------------------
 
-MoodInput mood_input(const World& world, const EconomyRules& rules, ProvinceId province) {
+MoodInput mood_input(const World& world,
+                     const EconomyRules& rules,
+                     ProvinceId province,
+                     const ProvinceReligionEffects* faith) {
     MoodInput in;
     if (!world.economy_present() || !world.exists(province)) {
         return in;
@@ -138,6 +146,8 @@ MoodInput mood_input(const World& world, const EconomyRules& rules, ProvinceId p
     const ProvinceModifiers modifiers = province_modifiers(world, rules, nullptr, province);
     in.tax_level = modifiers.tax_level;
     in.recruit_level = modifiers.recruit_level;
+    in.religion_conflict =
+        faith != nullptr ? faith->conflict : province_religion_effects(world, province).conflict;
     return in;
 }
 
@@ -152,11 +162,14 @@ void apply_province_mood(World& world, ProvinceId province, const ProvinceMood& 
     }
 }
 
-ProvinceMood step_province_mood(World& world, const EconomyRules& rules, ProvinceId province) {
+ProvinceMood step_province_mood(World& world,
+                                const EconomyRules& rules,
+                                ProvinceId province,
+                                const ProvinceReligionEffects* faith) {
     if (!world.economy_present() || !world.exists(province)) {
         return {};
     }
-    const ProvinceMood result = compute_province_mood(rules, mood_input(world, rules, province));
+    const ProvinceMood result = compute_province_mood(rules, mood_input(world, rules, province, faith));
     apply_province_mood(world, province, result);
     return result;
 }

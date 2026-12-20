@@ -26,7 +26,7 @@
 //          - tax_pressure[tax level][group]                  the tax policy of the province
 //          - recruit_pressure[recruit level][group]          the recruit policy of the province
 //          - coercion                                        0 in M1 (corvee, forced labour: M2)
-//          - religious conflict                              0 in M1 (E31)
+//          - religious conflict                             religious pressure on this group (E31)
 //          + wealth_slope x (wealth - 100)                   wealth of THIS group
 //          + admin_slope x (control - 50)                    the grip of the administrator
 //          + events                                          hook of E11 (a slot of the event system)
@@ -46,6 +46,8 @@ class World;
 
 namespace pat::sim::economy {
 
+struct ProvinceReligionEffects;
+
 /// Control at which the grip of the administrator neither raises nor lowers the mood (F8).
 inline constexpr std::int32_t kNeutralControlPoints = 50;
 
@@ -58,6 +60,7 @@ struct MoodInput {
     std::uint8_t recruit_level = 0;  ///< index into `RecruitRules::levels`
     /// Hook of E11: the mood effect of events and decrees per group, points; nothing writes it yet.
     std::array<core::Fixed32, kGroupCount> events{};
+    std::array<core::Fixed32, kGroupCount> religion_conflict{};
 };
 
 /// One group after the month.
@@ -82,7 +85,7 @@ recruit_mood_pressure(const RecruitRules& recruit, std::uint8_t level, Group gro
 
 /// The mood a group tends to. Root of the breakdown: term::kMoodTarget (Points); children in the order
 /// of the formula: kMoodBase, kMoodTaxPressure (negative for a heavy level), kMoodRecruitPressure,
-/// kMoodCoercion and kMoodReligion (zero in M1, so left out), kMoodWealth and kMoodAdministrator
+/// kMoodCoercion (reserved), kMoodReligion (negative), kMoodWealth and kMoodAdministrator
 /// (`factor_permille` = the slope), kMoodEvents and kMoodLimit (the step the clamp to -100..100 made);
 /// a term that is 0 is left out except the base. An unknown group gives 0.
 [[nodiscard]] core::Fixed32 compute_group_target(const EconomyRules& rules,
@@ -104,14 +107,21 @@ recruit_mood_pressure(const RecruitRules& recruit, std::uint8_t level, Group gro
 
 /// The input of a province as the World holds it; a default input for a world without economy or an
 /// unknown province. The policy levels are the ones the province is processed at (effective_*_level).
-[[nodiscard]] MoodInput mood_input(const World& world, const EconomyRules& rules, ProvinceId province);
+/// If supplied, faith is the slot's shared snapshot of the province's religious effects.
+[[nodiscard]] MoodInput mood_input(const World& world,
+                                   const EconomyRules& rules,
+                                   ProvinceId province,
+                                   const ProvinceReligionEffects* faith = nullptr);
 
 /// Writes the six moods of a result into the columns of the province.
 void apply_province_mood(World& world, ProvinceId province, const ProvinceMood& result);
 
 /// mood_input + compute_province_mood + apply_province_mood: step 5 (first half) of the slot of a
 /// province. Returns what it computed (all zero for a world without economy or an unknown province).
-ProvinceMood step_province_mood(World& world, const EconomyRules& rules, ProvinceId province);
+ProvinceMood step_province_mood(World& world,
+                                const EconomyRules& rules,
+                                ProvinceId province,
+                                const ProvinceReligionEffects* faith = nullptr);
 
 /// A one-off shift of the mood of one group (the event command AdjustGroupMood, E11-T10), clamped to
 /// -100..100; the next month moves the mood toward its target of F8 as usual. Returns the new mood (0,

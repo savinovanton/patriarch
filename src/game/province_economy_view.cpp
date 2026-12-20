@@ -1,10 +1,12 @@
 #include "pat/game/economy_view.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/sim/court/office_effects.hpp"
+#include "pat/sim/economy/hooks.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/mood.hpp"
 #include "pat/sim/economy/taxes.hpp"
 #include "pat/sim/economy/unrest.hpp"
+#include "pat/sim/religion/text.hpp"
 
 #include <array>
 #include <string_view>
@@ -20,6 +22,35 @@ using loc::Arg;
 
 std::string group_name(const loc::Localizer& loc, std::size_t group) {
     return loc.format("economy.unrest." + std::string(kGroupNames[group]));
+}
+
+/// Add a separate calculation to the already formatted economic term. In particular the
+/// permille factor below a tax delta is not a monetary summand.
+void attach_religion_detail(const loc::Localizer& loc,
+                            ui::Explanation& tooltip,
+                            const Breakdown& computed,
+                            std::uint16_t parent_code,
+                            const Breakdown& detail) {
+    if (detail.empty())
+        return;
+    auto* term = explanation_term(tooltip, computed, computed.find(parent_code));
+    if (!term)
+        return;
+
+    BreakdownTooltip options;
+    options.total_label_key = "";
+    options.label = [&](const BreakdownNode& row) {
+        const auto key = sim::religion::text_key(sim::religion::kBreakdownTexts, row.code);
+        return loc.format(key.empty() ? std::string_view("ui.explain.unknown_term") : key);
+    };
+    auto projected = breakdown_explanation(loc, detail, options);
+    if (parent_code == term::kTaxFaith) {
+        projected.value = format_factor(loc, static_cast<std::int32_t>(detail.total()));
+        projected.note = loc.format("ui.province.tax_faith_factor");
+    } else {
+        projected.note = loc.format("ui.province.mood_religion_conflict");
+    }
+    term->terms.push_back(std::move(projected));
 }
 
 std::string province_owner(const loc::Localizer& loc,
@@ -50,9 +81,10 @@ ui::EconomyNumber projected_owner_income(const loc::Localizer& loc,
                                          sim::ProvinceId province,
                                          const EconomyRules& rules,
                                          const ProductionInput& production_input,
+                                         const TaxInput& input,
+                                         const std::array<Breakdown, kGroupCount>& faith_tax,
                                          std::int32_t crown_income_permille) {
     const auto production = compute_province_production(rules, production_input);
-    const auto input = tax_input(world, rules, province);
     const auto base_income = compute_province_income(rules, input, production.holding_income_kop);
     const auto income =
         crown_income_permille == 0
@@ -68,7 +100,9 @@ ui::EconomyNumber projected_owner_income(const loc::Localizer& loc,
     out.explanation.value = format_money(loc, out.value);
     out.explanation.terms.clear();
     for (std::size_t g = 0; g < kGroupCount; ++g) {
-        auto tax = projected_economy_value(loc, explain_group_tax(rules, input, static_cast<Group>(g)), "");
+        const auto breakdown = explain_group_tax(rules, input, static_cast<Group>(g));
+        auto tax = projected_economy_value(loc, breakdown, "");
+        attach_religion_detail(loc, tax.explanation, breakdown, term::kTaxFaith, faith_tax[g]);
         tax.explanation.label = group_name(loc, g);
         out.explanation.terms.push_back(std::move(tax.explanation));
     }
@@ -131,7 +165,10 @@ ui::ProvinceEconomySnapshot province_economy_snapshot(const loc::Localizer& loc,
     }
     const auto modifiers = compute_province_modifiers(world, rules, administrators, province);
     const auto administration = administration_input(world, administrators, province, &modifiers);
-    const auto moods = mood_input(world, rules, province);
+    ReligionBreakdowns faith_details;
+    const auto faith = province_religion_effects(world, province, &faith_details);
+    const auto moods = mood_input(world, rules, province, &faith);
+    const auto taxes = tax_input(world, rules, province, &faith);
     out.population = recorded_economy_value(loc,
                                             ui::EconomyUnit::People,
                                             static_cast<std::int64_t>(world.population_persons(province)),
@@ -149,8 +186,10 @@ ui::ProvinceEconomySnapshot province_economy_snapshot(const loc::Localizer& loc,
             loc, ui::EconomyUnit::Points, economy.groups.mood[row].raw(), "ui.province.mood");
         group.wealth = recorded_economy_value(
             loc, ui::EconomyUnit::Points, economy.groups.wealth[row].raw(), "ui.province.wealth");
-        group.projected_mood = projected_economy_value(
-            loc, explain_mood(rules, moods, static_cast<Group>(g)), "ui.province.projected_mood");
+        const auto mood = explain_mood(rules, moods, static_cast<Group>(g));
+        group.projected_mood = projected_economy_value(loc, mood, "ui.province.projected_mood");
+        attach_religion_detail(
+            loc, group.projected_mood.explanation, mood, term::kMoodReligion, faith_details.conflict[g]);
         auto term = group.population.explanation;
         term.label = group.name;
         out.population.explanation.terms.push_back(std::move(term));
@@ -181,6 +220,8 @@ ui::ProvinceEconomySnapshot province_economy_snapshot(const loc::Localizer& loc,
         province,
         rules,
         production_input(world, options.prices ? *options.prices : prices, province, &modifiers),
+        taxes,
+        faith_details.tax,
         options.court_rules ? sim::court::office_effects(world, *options.court_rules).crown_income_permille
                             : 0);
     const std::size_t slots = provinces.slots_total[p];

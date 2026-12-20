@@ -4,6 +4,7 @@
 #include "pat/sim/calendar.hpp"
 #include "pat/sim/court/office_effects.hpp"
 #include "pat/sim/economy/administrator.hpp"
+#include "pat/sim/economy/hooks.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/mood.hpp"
 #include "pat/sim/economy/policy.hpp"
@@ -132,13 +133,14 @@ private:
         const ProvinceProduction production = step_province_production(world, rules_, *prices_, province);
         // Step 4: taxes of the groups and the holding income go to the owner (and the crown's share of
         // a city to the crown) through post_money; `income_last_month` is written (F6, E9-T08).
+        const auto faith = province_religion_effects(world, province);
         const ProvinceIncome income = step_province_taxes(
-            world, rules_, province, production.holding_income_kop, crown_income_permille);
+            world, rules_, province, production.holding_income_kop, crown_income_permille, &faith);
         // A province in turmoil pays its owner nothing; the incident log says so (E9-T10).
         (void)record_anarchy(world, province, income.anarchy);
         // Step 5: the moods of the groups (F8), then the unrest of the province from the new moods (F9);
         // a change of state goes to the incident log (E9-T11).
-        (void)step_province_mood(world, rules_, province);
+        (void)step_province_mood(world, rules_, province, &faith);
         (void)step_province_unrest(world, rules_, province);
         // Step 6: the recruit pool regenerates toward the potential (F11, E9-T13).
         (void)step_province_recruits(world, rules_, province, &recruit_inputs);

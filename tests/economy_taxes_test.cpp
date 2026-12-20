@@ -195,6 +195,34 @@ TEST_CASE("taxes: the multipliers act in the order of the spec and each one trun
     CHECK(tax_of(small, t, Group::Peasants).gross == 8);
 }
 
+TEST_CASE("taxes: faith scales one group after law and before low control") {
+    EconomyRules r = rules();
+    r.tax.law_permille = 1150;
+    TaxInput in = normal_input();
+    in.control = points(30);
+    in.size[kPeasants] = 12;
+    in.size[kTownsfolk] = 12;
+    const auto townsfolk = tax_of(r, in, Group::Townsfolk);
+    CHECK(tax_of(r, in, Group::Peasants).gross == 11);
+
+    in.faith_permille[kPeasants] = 900;
+    Breakdown b;
+    // 50 -> 15 under control -> 17 by law -> 15 by faith -> 10 under low control.
+    // Moving the faith factor before law or after low control would collect only 9.
+    CHECK(tax_of(r, in, Group::Peasants, &b).gross == 10);
+    REQUIRE(b.is_consistent());
+    CHECK(b.total() == 10);
+    const auto faith = b.find(term::kTaxFaith);
+    REQUIRE(faith != kNoNode);
+    CHECK(b.find(term::kTaxLaw) < faith);
+    CHECK(faith < b.find(term::kTaxLowControl));
+    CHECK(b.node(faith).factor_permille == 900);
+    CHECK(b.node(faith).value == -2);
+
+    CHECK(tax_of(r, in, Group::Townsfolk, &b) == townsfolk);
+    CHECK(b.find(term::kTaxFaith) == kNoNode);
+}
+
 TEST_CASE("taxes: a higher rate or a higher policy level raises the income (ECO-A1)") {
     TaxInput in = normal_input();
     in.size = {{0, 0, 3000, 40'000, 2000, 0}};

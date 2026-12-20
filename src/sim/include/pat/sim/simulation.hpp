@@ -57,6 +57,7 @@ struct SimulationConfig {
     std::shared_ptr<const InfluenceRules> influence_rules = {};
     std::shared_ptr<const game::FoundingRules> founding_rules = {};
     std::shared_ptr<const religion::ReligionRules> religion_rules = {};
+    economy::EconomyHooks economy_hooks{};
 };
 
 struct SystemRun {
@@ -128,6 +129,10 @@ public:
 
     void set_religion_content(std::shared_ptr<const religion::ReligionRules> rules) {
         config_.religion_rules = std::move(rules);
+    }
+    void set_religion_effect_source(std::shared_ptr<const economy::ReligionEffectSource> source) {
+        config_.economy_hooks.religion = std::move(source);
+        world_.set_economy_hooks(config_.economy_hooks);
     }
 
     void set_crisis_content(std::shared_ptr<const crisis::CrisisRules> rules) {
