@@ -8,6 +8,8 @@ add_library(patriarch_ui STATIC
     include/pat/ui/family_tree_snapshot.hpp
     include/pat/ui/family_tree_layout.hpp
     include/pat/ui/family_tree_window.hpp
+    include/pat/ui/marriage_snapshot.hpp
+    include/pat/ui/negotiation_snapshot.hpp
     include/pat/ui/component_gallery.hpp
     include/pat/ui/diplomacy_window.hpp
     include/pat/ui/court_dialogs.hpp

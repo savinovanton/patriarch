@@ -63,6 +63,8 @@ struct DiplomacyWindow::Impl : detail::ReviewSheet {
     bool is_counter = false;
     bool can_counter = false;
     bool blocked = false;
+    bool accept_blocked = false;
+    bool refuse_blocked = false;
 
     ~Impl() { unload(); }
     void bind(Rml::DataModelConstructor& ctor) {
@@ -93,6 +95,8 @@ struct DiplomacyWindow::Impl : detail::ReviewSheet {
         ctor.Bind("is_counter", &is_counter);
         ctor.Bind("can_counter", &can_counter);
         ctor.Bind("blocked", &blocked);
+        ctor.Bind("accept_blocked", &accept_blocked);
+        ctor.Bind("refuse_blocked", &refuse_blocked);
     }
 
     std::string text(const std::string& key, std::initializer_list<Arg> args = {}) const {
@@ -183,15 +187,21 @@ struct DiplomacyWindow::Impl : detail::ReviewSheet {
         ordinary = o.kind == OfferKind::Alliance;
         is_counter = o.kind == OfferKind::Counter;
         can_counter = ordinary && !o.counter_label.empty();
+        accept_blocked = !o.accept_disabled_reason.empty();
+        refuse_blocked = !o.refuse_disabled_reason.empty();
         fields["offer_title"] = o.title;
         fields["offer_terms"] = o.terms;
         fields["deadline"] = o.deadline;
-        fields["agree_label"] = text(ordinary ? "agree" : "agree_terms");
+        fields["agree_label"] = text(ordinary || o.kind == OfferKind::Marriage ? "agree" : "agree_terms");
         fields["counter_label"] = o.counter_label;
         display("inbox",
                 "inbox",
                 snapshot.inbox_subtitle,
                 o.id.empty() || o.house.empty() ? text("unavailable") : o.disabled_reason);
+        if (!blocked && (accept_blocked || refuse_blocked)) {
+            fields["message"] = accept_blocked ? o.accept_disabled_reason : o.refuse_disabled_reason;
+            model.DirtyAllVariables();
+        }
     }
 
     const TreatyPreview& preview() const {
@@ -358,9 +368,9 @@ struct DiplomacyWindow::Impl : detail::ReviewSheet {
                     return;
                 }
             }
-            if (id == "agree")
+            if (id == "agree" && !accept_blocked)
                 submit(Action::Accept);
-            else if (id == "refuse")
+            else if (id == "refuse" && !refuse_blocked)
                 submit(Action::Refuse);
             else if (id == "counter" && can_counter)
                 submit(Action::Counter);

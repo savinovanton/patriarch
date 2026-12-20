@@ -129,9 +129,16 @@ sim::MarriageRules read_rules(const data::TypedBlock& body) {
         }
     }
     if (const auto* block = detail::block_of(body, "matchmaker")) {
+        rules.matchmaker = sim::MarriageRules::defaults().matchmaker;
         rules.matchmaker.matchmaker_min_value = detail::i32_of(*block, "matchmaker_min_value");
         if (const auto* value = detail::value_of<bool>(*block, "ai_may_propose_to_player")) {
             rules.matchmaker.ai_may_propose_to_player = *value;
+        }
+        if (const auto* value = detail::value_of<std::int64_t>(*block, "player_inbox_cap")) {
+            rules.matchmaker.player_inbox_cap = static_cast<std::int32_t>(*value);
+        }
+        if (const auto* value = detail::value_of<std::int64_t>(*block, "player_pair_cooldown_days")) {
+            rules.matchmaker.player_pair_cooldown_days = static_cast<std::int32_t>(*value);
         }
     }
     return rules;

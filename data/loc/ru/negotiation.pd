@@ -1,0 +1,9 @@
+format_version = 1
+
+marriage.inbox.title = "Брачное предложение"
+marriage.inbox.pair = "{groom} и {bride}"
+marriage.inbox.terms = "{pair} · Приданое {dowry}"
+marriage.inbox.terms_with_dispensation = "{pair} · Приданое {dowry} · С дозволением Церкви"
+marriage.inbox.days_left = "{n} {n:plural(день|дня|дней)}"
+marriage.inbox.expired = "Срок для ответа истёк"
+marriage.inbox.unavailable = "Предложение больше недоступно"

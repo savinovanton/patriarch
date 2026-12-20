@@ -110,7 +110,13 @@ constexpr MarriageRules kDefaultMarriageRules{
             .bride_joins_groom_house = true,
         },
     // Specification section 8.9.
-    .matchmaker = {.matchmaker_min_value = 0, .ai_may_propose_to_player = false},
+    .matchmaker =
+        {
+            .matchmaker_min_value = 0,
+            .ai_may_propose_to_player = true,
+            .player_inbox_cap = 2,
+            .player_pair_cooldown_days = 90,
+        },
 };
 
 // ---- validation helpers ------------------------------------------------------------------------
@@ -257,7 +263,13 @@ Check check_consequences(const MarriageConsequenceRules& c) {
 }
 
 Check check_matchmaker(const MarriageMatchmakerRules& m) {
-    return in_range("matchmaker.matchmaker_min_value", m.matchmaker_min_value, -100'000, 100'000);
+    PAT_MARRIAGE_CHECK(
+        in_range("matchmaker.matchmaker_min_value", m.matchmaker_min_value, -100'000, 100'000));
+    PAT_MARRIAGE_CHECK(in_range("matchmaker.player_inbox_cap",
+                                m.player_inbox_cap,
+                                1,
+                                static_cast<std::int64_t>(family::kMaxNegotiations)));
+    return in_range("matchmaker.player_pair_cooldown_days", m.player_pair_cooldown_days, 0, 36'500);
 }
 
 #undef PAT_MARRIAGE_CHECK

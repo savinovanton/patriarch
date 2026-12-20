@@ -122,7 +122,10 @@ ObjectSchema consequences_schema() {
 
 ObjectSchema matchmaker_schema() {
     ObjectSchema s("matchmaker");
-    s.required("matchmaker_min_value", i32()).required("ai_may_propose_to_player", Type::boolean());
+    s.required("matchmaker_min_value", i32())
+        .required("ai_may_propose_to_player", Type::boolean())
+        .optional("player_inbox_cap", i32())
+        .optional("player_pair_cooldown_days", i32());
     return s;
 }
 

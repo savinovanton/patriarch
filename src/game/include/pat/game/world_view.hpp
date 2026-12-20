@@ -21,6 +21,10 @@
 // Demo names are derived from ids. Dynasty skills and traits use the configured simulation catalogue;
 // the spike keeps its generated values when no catalogue is supplied.
 
+namespace pat::sim {
+struct MarriageRules;
+}  // namespace pat::sim
+
 namespace pat::game {
 
 /// "12 января 1703" - Julian date (the calendar itself is Julian, GDD) with the month name and the
@@ -30,6 +34,13 @@ namespace pat::game {
 /// Placeholder clan name for a dynasty ("Шереметевы") and the male surname form ("Шереметев").
 [[nodiscard]] std::string dynasty_name(sim::DynastyId dynasty);
 [[nodiscard]] std::string dynasty_surname(sim::DynastyId dynasty);
+
+/// Localized scenario house name, or the demo clan name in other worlds.
+[[nodiscard]] std::string
+house_display_name(const loc::Localizer& loc, const sim::World& world, sim::DynastyId dynasty);
+
+/// The corresponding UI identifier for a living or archived character.
+[[nodiscard]] ui::FamilyId family_id(const sim::World& world, sim::CharacterId character);
 
 /// The same placeholder name used in the character window, including archived people.
 [[nodiscard]] std::string character_display_name(const sim::World& world, sim::CharacterId character);
@@ -68,13 +79,15 @@ development_palette(const sim::World& world,
 
 /// Window data for an existing character. Live dynasty attributes use the supplied traits, or their
 /// base values without a catalogue. Family cards contain opinions directed at this character only
-/// when both endpoints are alive. Ready text retains the language of `loc`.
+/// when both endpoints are alive. Ready text retains the language of `loc`. The mourning end date
+/// requires the rules configured for this world.
 [[nodiscard]] ui::CharacterSnapshot
 character_snapshot(const loc::Localizer& loc,
                    const sim::World& world,
                    sim::CharacterId character,
                    const sim::TraitCatalog* traits = nullptr,
-                   const sim::DemographyRules& demography = sim::kDefaultDemography);
+                   const sim::DemographyRules& demography = sim::kDefaultDemography,
+                   const sim::MarriageRules* marriage = nullptr);
 
 /// Localized explanation of a pure simulation query; decimal terms retain the exact Fixed32 value.
 [[nodiscard]] ui::Explanation character_explanation(const loc::Localizer& loc,

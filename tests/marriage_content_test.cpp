@@ -79,6 +79,19 @@ TEST_CASE("marriage content: an edited number reaches the existing calculation a
     CHECK(load_marriage(original).value().content_hash == baseline.value().content_hash);
 }
 
+TEST_CASE("marriage content: existing balance files default the player inbox limits") {
+    std::string text = shipped_marriage();
+    replace_once(text, "ai_may_propose_to_player = yes", "ai_may_propose_to_player = no");
+    replace_once(text, "        player_inbox_cap = 2\n", "");
+    replace_once(text, "        player_pair_cooldown_days = 90\n", "");
+    const auto loaded = load_marriage(text);
+    REQUIRE(loaded.has_value());
+    const auto& rules = loaded.value().rules.matchmaker;
+    CHECK_FALSE(rules.ai_may_propose_to_player);
+    CHECK(rules.player_inbox_cap == 2);
+    CHECK(rules.player_pair_cooldown_days == 90);
+}
+
 TEST_CASE("marriage content: invalid fields retain the exact file and source position") {
     std::string text = shipped_marriage();
     std::string_view needle;
@@ -198,7 +211,7 @@ TEST_CASE("marriage content: Russian table covers all issued denial and breakdow
     INFO(report);
     REQUIRE(loaded.ok());
     const auto& strings = loaded.localizer;
-    for (std::uint16_t value = 1; value <= static_cast<std::uint16_t>(sim::MarriageDenial::HouseChanged);
+    for (std::uint16_t value = 1; value <= static_cast<std::uint16_t>(sim::MarriageDenial::PlayerInboxFull);
          ++value) {
         const auto key = sim::marriage_denial_key(static_cast<sim::MarriageDenial>(value));
         if (!key.empty()) {

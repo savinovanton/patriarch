@@ -7,7 +7,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 // What the character window shows (E3-T07). It is a plain value type - a snapshot - so the UI never
@@ -36,6 +38,59 @@ struct RelativeCard {
     [[nodiscard]] bool operator==(const RelativeCard&) const = default;
 };
 
+/// Dates are localized Julian dates. An empty date or optional amount represents unavailable data.
+namespace marriage_status {
+
+struct Single {
+    [[nodiscard]] bool operator==(const Single&) const = default;
+};
+
+struct Betrothed {
+    FamilyId partner;
+    std::string wedding_not_before;
+    std::string wedding_deadline;
+    std::int64_t agreed_dowry_kop = 0;
+    [[nodiscard]] bool operator==(const Betrothed&) const = default;
+};
+
+struct Negotiating {
+    FamilyId partner;
+    std::string sent;
+    std::string answer_due;
+    std::int32_t days_left = 0;
+    std::int64_t cost_kop = 0;
+    [[nodiscard]] bool operator==(const Negotiating&) const = default;
+};
+
+struct Married {
+    FamilyId spouse;
+    std::string since;
+    std::optional<std::int64_t> dowry_kop;
+    [[nodiscard]] bool operator==(const Married&) const = default;
+};
+
+struct Widowed {
+    FamilyId spouse;
+    std::string since;
+    std::string mourning_until;
+    std::optional<std::int64_t> claim_kop;
+    [[nodiscard]] bool operator==(const Widowed&) const = default;
+};
+
+struct Tonsured {
+    std::string since;
+    [[nodiscard]] bool operator==(const Tonsured&) const = default;
+};
+
+}  // namespace marriage_status
+
+using MarriageStatus = std::variant<marriage_status::Single,
+                                    marriage_status::Betrothed,
+                                    marriage_status::Negotiating,
+                                    marriage_status::Married,
+                                    marriage_status::Widowed,
+                                    marriage_status::Tonsured>;
+
 struct CharacterSnapshot {
     std::string given_name;
     std::string patronymic;
@@ -58,7 +113,7 @@ struct CharacterSnapshot {
     bool heir = false;       ///< first in line: the eyebrow says "наследник" and the position block is filled
     std::string role_title;  ///< key under the portrait ("Наследник рода"); empty: the role of the subtitle
     std::string badge;       ///< key of the green badge under the title ("ПЕРВЫЙ В ОЧЕРЕДИ"); empty: none
-    std::string marital;     ///< key of "Не женат · Детей нет"
+    std::string marital;     ///< string-table key of the current status
     std::string lineage;     ///< key under the divider of the identity column ("Законный сын главы рода")
     std::string standing;    ///< key of the position in the house ("Первый наследник")
     std::string standing_note;        ///< key of the line under it ("Майорат · Старший сын")
@@ -79,6 +134,7 @@ struct CharacterSnapshot {
     std::vector<std::string> patrons;  ///< connections at court, ready lines; empty shows the empty state
 
     FamilyId character_id;  ///< stable across refreshes and name changes, invalid for fictional previews
+    MarriageStatus marriage_status;
 
     [[nodiscard]] std::string full_name() const;
     [[nodiscard]] bool operator==(const CharacterSnapshot&) const = default;

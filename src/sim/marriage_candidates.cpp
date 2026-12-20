@@ -33,10 +33,6 @@ namespace {
     return out;
 }
 
-[[nodiscard]] std::string_view name_of(const core::StringInterner& names, core::StringId id) {
-    return id.valid() && id.index() < names.size() ? names.view(id) : std::string_view{};
-}
-
 struct HouseFacts {
     std::optional<MatchHouse> match;
     std::string_view faith;
@@ -54,12 +50,16 @@ struct CandidateOrder {
 
 }  // namespace
 
+std::string_view candidate_name(const core::StringInterner& names, core::StringId id) {
+    return id.valid() && id.index() < names.size() ? names.view(id) : std::string_view{};
+}
+
 CandidateList find_candidates(const World& world, const MarriageRules& rules, const CandidateQuery& query) {
     CandidateList out;
     if (!world.dynasty_mode() || !world.is_alive(query.member) ||
         (query.min_age && query.max_age && *query.min_age > *query.max_age) ||
         (query.min_rank && query.max_rank && *query.min_rank > *query.max_rank) ||
-        (!query.text.empty() && query.names == nullptr)) {
+        (!query.text.empty() && query.names == nullptr && query.display_names == nullptr)) {
         return out;
     }
     const auto& people = world.characters();
@@ -81,7 +81,8 @@ CandidateList find_candidates(const World& world, const MarriageRules& rules, co
         facts.faith = faith.faith_of(house);
         facts.dowry_kop = standard_dowry(world, rules, house);
         if (!needle.empty()) {
-            facts.name = fold_name(name_of(*query.names, houses.name[i]));
+            facts.name = query.display_names ? fold_name(query.display_names->house_name(house))
+                                             : fold_name(candidate_name(*query.names, houses.name[i]));
         }
     }
 
@@ -134,9 +135,13 @@ CandidateList find_candidates(const World& world, const MarriageRules& rules, co
             (!query.faith.empty() && facts.faith != query.faith)) {
             continue;
         }
-        if (!needle.empty() && facts.name.find(needle) == std::string::npos &&
-            fold_name(name_of(*query.names, people.name[index])).find(needle) == std::string::npos) {
-            continue;
+        if (!needle.empty() && facts.name.find(needle) == std::string::npos) {
+            const auto name = query.display_names
+                                  ? fold_name(query.display_names->person_name(person))
+                                  : fold_name(candidate_name(*query.names, people.name[index]));
+            if (name.find(needle) == std::string::npos) {
+                continue;
+            }
         }
 
         MarriageCandidate row;

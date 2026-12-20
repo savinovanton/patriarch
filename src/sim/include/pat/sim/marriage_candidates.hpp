@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -14,6 +15,18 @@ namespace pat::sim {
 
 enum class CandidateAvailability : std::uint8_t { All, Available, Unavailable };
 enum class CandidateSort : std::uint8_t { MatchValue, Relation, Age };
+
+/// Never indexes an unknown StringId, including the sentinels in generated scenarios.
+[[nodiscard]] std::string_view candidate_name(const core::StringInterner& names, core::StringId id);
+
+/// Optional labels for scenarios with generated names.
+/// Only consulted when searching by text, never retained by the simulation.
+class CandidateDisplayNames {
+public:
+    virtual ~CandidateDisplayNames() = default;
+    [[nodiscard]] virtual std::string person_name(CharacterId person) const = 0;
+    [[nodiscard]] virtual std::string house_name(DynastyId house) const = 0;
+};
 
 /// Read-only search inputs. The proposing house is the house of member. By default the pool is
 /// every other living, housed person of the opposite sex, including unavailable people. An explicit
@@ -28,7 +41,7 @@ struct CandidateQuery {
     std::optional<std::int32_t> min_rank;
     std::optional<std::int32_t> max_rank;
     /// Substring of a person's name or house name. ASCII and Russian letters are compared without
-    /// case or locale dependence. Other characters are compared exactly. No name table = no match
+    /// case or locale dependence. Other characters are compared exactly. No name source = no match
     /// for a nonempty text filter; invalid StringIds are treated as empty names.
     std::string_view text;
     const core::StringInterner* names = nullptr;
@@ -41,6 +54,7 @@ struct CandidateQuery {
     CandidateAvailability availability = CandidateAvailability::All;
     CandidateSort sort = CandidateSort::MatchValue;
     bool ascending = false;  ///< Applies to the selected key; ties always use ascending person id.
+    const CandidateDisplayNames* display_names = nullptr;  ///< If supplied, use the displayed text.
 };
 
 struct MarriageCandidate {

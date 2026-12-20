@@ -247,10 +247,7 @@ struct Validator {
         return marriage_verdict(can_withdraw_envoy(world, actor, c.negotiation));
     }
     Result<void, CommandError> operator()(const cmd::RespondMarriage& c) const {
-        if (actor.valid()) {
-            return reject(Rejection::NotAuthorized, "only the system may answer a marriage proposal");
-        }
-        return validate_marriage_response(world, rules_or_default(marriage), c, faith);
+        return validate_marriage_response(world, rules_or_default(marriage), actor, c, faith);
     }
 
     Result<void, CommandError> operator()(const cmd::Betroth& c) const {
@@ -2456,6 +2453,11 @@ ApplyStats process_commands(World& world,
         entry.source = source;
         entry.command = command;
         auto verdict = [&] {
+            if (std::holds_alternative<cmd::RespondMarriage>(command.payload) &&
+                command.actor.valid() != (source == CommandSource::External)) {
+                return reject(Rejection::NotAuthorized,
+                              "only player marriage answers use the external queue");
+            }
             if (source == CommandSource::Internal && !command.actor.valid()) {
                 if (auto* transfer = std::get_if<cmd::TransferThrone>(&entry.command.payload)) {
                     return crisis::validate_transfer(world, command.actor, *transfer, content, transfer);

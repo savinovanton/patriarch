@@ -94,6 +94,11 @@ struct Negotiation {
     [[nodiscard]] bool operator==(const Negotiation&) const = default;
 };
 
+/// The initiator may represent either party. Use the houses recorded when the envoy left.
+[[nodiscard]] inline DynastyId negotiation_responder(const Negotiation& row) noexcept {
+    return row.initiator == row.groom_house ? row.bride_house : row.groom_house;
+}
+
 /// A preserved explanation of a completed negotiation, ordered by seq in the outcome ring.
 struct NegotiationOutcome {
     OutcomeSequence seq = 0;
@@ -121,7 +126,7 @@ negotiation_outcome(const Negotiation& row, Date answered, NegotiationResult res
     outcome.initiator = row.initiator;
     outcome.groom = row.groom;
     outcome.bride = row.bride;
-    outcome.responder = row.initiator == row.groom_house ? row.bride_house : row.groom_house;
+    outcome.responder = negotiation_responder(row);
     outcome.sent = row.sent;
     outcome.answered = answered;
     outcome.result = result;

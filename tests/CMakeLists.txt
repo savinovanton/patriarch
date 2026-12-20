@@ -295,6 +295,8 @@ if(PATRIARCH_BUILD_ENGINE)
         labels_test.cpp
         map_overlays_test.cpp
         map_overview_test.cpp
+        marriage_view_test.cpp
+        negotiation_view_test.cpp
         province_view_test.cpp
         province_window_test.cpp
         menu_save_test.cpp

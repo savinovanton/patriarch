@@ -8,10 +8,12 @@
 #include <array>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
 #include "marriage_test_fixture.hpp"
+#include "world_fixture.hpp"
 
 namespace {
 
@@ -63,7 +65,11 @@ bool contains(const MarriageDenials& reasons, Denial reason) {
 TEST_CASE("marriage envoy: send and withdraw persist complete rows without economy") {
     Scene scene;
     scene.rules.negotiation.answer_days = 17;
+    CHECK(can_seek_betrothal(scene.world, scene.rules, scene.groom));
+    CHECK_FALSE(can_seek_betrothal(scene.world, scene.rules, CharacterId{}));
     scene.execute(scene.send(scene.bride_house));
+    CHECK_FALSE(can_seek_betrothal(scene.world, scene.rules, scene.groom));
+    CHECK_FALSE(can_seek_betrothal(scene.world, scene.rules, scene.bride));
     REQUIRE(scene.world.family().negotiations.size() == 1);
     const auto row = scene.world.family().negotiations.front();
     CHECK(row.id == 1);
@@ -152,6 +158,8 @@ TEST_CASE("marriage envoy: denials preserve all shared eligibility reasons and s
             can_send_envoy(scene.world, scene.rules, scene.groom_house, scene.groom, scene.bride, false);
         CHECK(contains(reasons, Denial::DuplicateNegotiation));
         CHECK(contains(reasons, Denial::HouseBusy));
+        CHECK(contains(can_start_marriage_envoy(scene.world, scene.rules, scene.bride_house),
+                       Denial::HouseBusy));
         scene.reject(scene.send(scene.groom_house), Denial::InNegotiation);
         const auto other_groom = scene.person(scene.groom_house, Sex::Male);
         const auto other_bride = scene.person(scene.third_house, Sex::Female);
@@ -181,6 +189,8 @@ TEST_CASE("marriage envoy: denials preserve all shared eligibility reasons and s
     SUBCASE("counter exhausted") {
         const_cast<family::State&>(scene.world.family()).next_negotiation_id =
             std::numeric_limits<family::NegotiationId>::max();
+        CHECK(contains(can_start_marriage_envoy(scene.world, scene.rules, scene.groom_house),
+                       Denial::TableFull));
         scene.reject(scene.send(scene.groom_house), Denial::TableFull);
     }
     SUBCASE("withdrawal outcome counter exhausted") {
@@ -189,6 +199,77 @@ TEST_CASE("marriage envoy: denials preserve all shared eligibility reasons and s
             std::numeric_limits<family::OutcomeSequence>::max();
         scene.reject(Command{scene.groom_house, cmd::WithdrawMarriageEnvoy{1}}, Denial::TableFull);
     }
+}
+
+TEST_CASE("marriage envoy: player inbox switch only applies to incoming AI houses") {
+    Scene scene;
+    scene.rules.matchmaker.ai_may_propose_to_player = false;
+    pat::test::start_game(scene.world, scene.bride_house);
+    scene.reject(scene.send(scene.groom_house), Denial::PlayerInboxClosed);
+    scene.reject(scene.send({}), Denial::PlayerInboxClosed);
+    SUBCASE("outgoing player envoy") {
+        scene.execute(scene.send(scene.bride_house));
+    }
+    SUBCASE("envoy between AI houses") {
+        const auto other_bride = scene.person(scene.third_house, Sex::Female);
+        scene.execute(Command{scene.groom_house, cmd::SendMarriageEnvoy{scene.groom, other_bride}});
+    }
+}
+
+TEST_CASE("marriage envoy: player inbox allows two AI offers and one per sending house") {
+    Scene scene;
+    pat::test::start_game(scene.world, scene.bride_house);
+    scene.rules.negotiation.max_parallel_negotiations = 4;
+    const auto fourth_house = scene.world.create_dynasty({});
+    const auto third_groom = scene.person(scene.third_house, Sex::Male);
+    const auto fourth_groom = scene.person(fourth_house, Sex::Male);
+    REQUIRE(scene.world.set_dynasty_head(scene.third_house, third_groom));
+    REQUIRE(scene.world.set_dynasty_head(fourth_house, fourth_groom));
+
+    scene.execute(scene.send(scene.groom_house));
+    const auto second_groom = scene.person(scene.groom_house, Sex::Male);
+    const auto second_bride = scene.person(scene.bride_house, Sex::Female);
+    scene.reject(Command{scene.groom_house, cmd::SendMarriageEnvoy{second_groom, second_bride}},
+                 Denial::PlayerInboxFull);
+
+    const auto outgoing_bride = scene.person(scene.bride_house, Sex::Female);
+    scene.execute(Command{scene.bride_house, cmd::SendMarriageEnvoy{second_groom, outgoing_bride}});
+    scene.execute(Command{scene.third_house, cmd::SendMarriageEnvoy{third_groom, second_bride}});
+    const auto newest_bride = scene.person(scene.bride_house, Sex::Female);
+    const Command newest{fourth_house, cmd::SendMarriageEnvoy{newest_bride, fourth_groom}};
+    scene.reject(newest, Denial::PlayerInboxFull);
+
+    scene.execute(Command{scene.groom_house, cmd::WithdrawMarriageEnvoy{1}});
+    scene.execute(newest);
+}
+
+TEST_CASE("marriage envoy: incoming refusal cooldown covers the same direction until day 90") {
+    Scene scene;
+    pat::test::start_game(scene.world, scene.bride_house);
+    scene.execute(scene.send(scene.groom_house));
+    const auto first = scene.world.family().negotiations.front();
+    auto refused =
+        family::negotiation_outcome(first, scene.world.today(), family::NegotiationResult::Refused);
+    refused.reason = static_cast<std::uint16_t>(Denial::NoAnswer);
+    REQUIRE(scene.world.append_family_outcome(refused).has_value());
+    REQUIRE(scene.world.close_family_negotiation(first.id));
+
+    const auto new_groom = scene.person(scene.groom_house, Sex::Male);
+    const auto new_bride = scene.person(scene.bride_house, Sex::Female);
+    const Command different_people{scene.groom_house, cmd::SendMarriageEnvoy{new_groom, new_bride}};
+    scene.reject(different_people, Denial::RecentlyRefused);
+    const auto outsider = scene.person(scene.third_house, Sex::Male);
+    REQUIRE(scene.world.set_dynasty_head(scene.third_house, outsider));
+    scene.execute(Command{scene.third_house, cmd::SendMarriageEnvoy{outsider, new_bride}});
+
+    const auto last_day = refused.answered + scene.rules.matchmaker.player_pair_cooldown_days - 1;
+    while (scene.world.today() < last_day) {
+        (void)scene.world.advance_day();
+    }
+    scene.reject(scene.send(scene.groom_house), Denial::RecentlyRefused);
+    (void)scene.world.advance_day();
+    scene.reject(scene.send(scene.bride_house), Denial::RecentlyRefused);
+    scene.execute(scene.send(scene.groom_house));
 }
 
 TEST_CASE("marriage envoy: expense and bounded refund affect only envoy ledger line") {
@@ -200,6 +281,13 @@ TEST_CASE("marriage envoy: expense and bounded refund affect only envoy ledger l
     SUBCASE("insufficient treasury") {
         REQUIRE(scene.world.set_initial_treasury(payer, cost - 1));
         scene.reject(command, Denial::InsufficientFunds);
+        std::optional<family::Negotiation> preview;
+        const auto denials = can_send_envoy(
+            scene.world, scene.rules, scene.groom_house, scene.groom, scene.bride, true, nullptr, &preview);
+        CHECK(contains(denials, Denial::InsufficientFunds));
+        REQUIRE(preview.has_value());
+        CHECK(preview->dowry_kop == standard_dowry(scene.world, scene.rules, scene.bride_house));
+        CHECK(preview->answer_due == scene.world.today() + scene.rules.negotiation.answer_days);
         return;
     }
     REQUIRE(scene.world.set_initial_treasury(payer, cost));
@@ -232,6 +320,8 @@ TEST_CASE("marriage envoy: expense and bounded refund affect only envoy ledger l
 TEST_CASE("marriage envoy: system authority derives initiator and bypasses absent head") {
     Scene scene;
     REQUIRE(scene.world.set_dynasty_head(scene.groom_house, CharacterId()));
+    CHECK(contains(can_start_marriage_envoy(scene.world, scene.rules, scene.groom_house),
+                   Denial::NoActingHead));
     scene.reject(scene.send(scene.groom_house), Denial::NoActingHead);
     scene.execute(scene.send(DynastyId()));
     CHECK(scene.world.family().negotiations.front().initiator == scene.groom_house);

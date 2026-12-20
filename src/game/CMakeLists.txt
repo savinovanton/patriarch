@@ -10,6 +10,8 @@ add_library(patriarch_game STATIC
     include/pat/game/family_tree.hpp
     include/pat/game/hud_view.hpp
     include/pat/game/map_overview.hpp
+    include/pat/game/marriage_view.hpp
+    include/pat/game/negotiation_view.hpp
     include/pat/game/menu_restore.hpp
     include/pat/game/menu_save.hpp
     include/pat/game/menu_save_view.hpp
@@ -32,6 +34,8 @@ add_library(patriarch_game STATIC
     family_tree.cpp
     hud_view.cpp
     map_overview.cpp
+    marriage_view.cpp
+    negotiation_view.cpp
     menu_restore.cpp
     menu_save.cpp
     menu_save_view.cpp

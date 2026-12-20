@@ -60,6 +60,7 @@
 #include "pat/game/succession_view.hpp"
 #include "pat/game/family_tree.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/marriage_rules.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/sim/demo_scenario.hpp"
@@ -1674,6 +1675,7 @@ int main(int argc, char** argv) {
     }
 
     // ---- simulation on its own thread (E1): the UI only ever reads published snapshots
+    const auto marriage_rules = pat::sim::MarriageRules::defaults();
     const auto session = succession ? pat::content::SessionContent::succession_v1()
                          : m1 ? pat::content::SessionContent::from_scenario(*m1)
                          : family_world ? pat::content::SessionContent::dynasty_v1()
@@ -3441,7 +3443,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 }
                 if (shown_character.valid()) {
                     pat::ui::CharacterSnapshot next = pat::game::character_snapshot(
-                        ui_loc, *world_snapshot, shown_character, session.traits.get(), session.demography);
+                        ui_loc, *world_snapshot, shown_character, session.traits.get(), session.demography,
+                        &marriage_rules);
                     if (succession) {
                         next.can_designate_heir =
                             pat::spike::appointment(*world_snapshot, shown_character).has_value();
