@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import json
 from pathlib import Path
 import subprocess
@@ -26,16 +26,28 @@ def expected_cases(listing: bytes) -> Counter[tuple[str, tuple[str, ...]]]:
 
 def registered_cases(listing: bytes, executable: Path) -> Counter[tuple[str, tuple[str, ...]]]:
     cases = Counter()
+    other_executables = defaultdict(set)
     for test in json.loads(listing)["tests"]:
         command = test.get("command", [])
-        if not command or Path(command[0]).resolve() != executable:
+        if not command:
             continue
         filters = tuple(arg for arg in command[1:] if arg.startswith("--test-case="))
         if not filters:  # an aggregate/manual invocation is not a discovered case
             continue
         if any(prop["name"] == "DISABLED" and prop["value"] for prop in test.get("properties", [])):
             continue
-        cases[(test["name"], filters)] += 1
+        name = test["name"]
+        test_executable = Path(command[0]).resolve()
+        if test_executable == executable:
+            cases[(name, filters)] += 1
+        else:
+            other_executables[name].add(test_executable)
+
+    collisions = {name for name, _ in cases}.intersection(other_executables)
+    if collisions:
+        name = min(collisions)
+        others = ", ".join(str(path) for path in sorted(other_executables[name]))
+        raise ValueError(f"{name!r} is discovered by both {executable} and {others}")
     return cases
 
 

@@ -31,7 +31,14 @@ function(patriarch_configure_test_target target suite registration_test)
     set_target_properties(${target} PROPERTIES FOLDER "tests")
 
     patriarch_copy_asan_runtime(${target})
-    doctest_discover_tests(${target})
+    # doctest keys its generated list by target and discovery arguments. The
+    # former monolith also used patriarch_tests. Request every logic case
+    # explicitly so a UI-only rebuild cannot load the old combined list.
+    if(suite STREQUAL "logic")
+        doctest_discover_tests(${target} TEST_SPEC "*")
+    else()
+        doctest_discover_tests(${target})
+    endif()
 
     # doctest 2.5.3 splits literal semicolons in names during discovery. CTest can
     # mark the resulting empty invocations as passed; compare the actual registration.

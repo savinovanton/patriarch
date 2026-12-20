@@ -31,6 +31,31 @@ class CTestRegistrationTest(unittest.TestCase):
         self.assertNotEqual(self.registrations(*appropriate[:1]), expected)
         self.assertNotEqual(self.registrations(("x, y", "x, y"), ("x, y", "x, y")), expected)
 
+    def test_cross_executable_collision_is_rejected_in_either_order(self):
+        own = {"name": "same case", "command": [str(self.exe), "--test-case=same case"]}
+        other_exe = self.exe.with_name("other")
+        other = {"name": "same case", "command": [str(other_exe), "--test-case=wrong filter"]}
+        for entries in ((own, other), (other, own)):
+            with self.subTest(entries=entries):
+                with self.assertRaisesRegex(ValueError, "same case.*discovered by both") as error:
+                    self.listed_cases(entries)
+                self.assertIn(str(other_exe), str(error.exception))
+
+    def test_cross_executable_collision_requires_a_shared_discovered_name(self):
+        other_exe = str(self.exe.with_name("other"))
+        third_exe = str(self.exe.with_name("third"))
+        entries = [
+            {"name": "same case", "command": [str(self.exe), "--test-case=same case"]},
+            {"name": "same case", "command": [other_exe]},
+            {"name": "same case", "command": [other_exe, "--test-case=same case"],
+             "properties": [{"name": "DISABLED", "value": True}]},
+            {"name": "same case"},
+            {"name": "same case extended", "command": [other_exe, "--test-case=same case"]},
+            {"name": "other case", "command": [other_exe, "--test-case=other case"]},
+            {"name": "other case", "command": [third_exe, "--test-case=other case"]},
+        ]
+        self.assertEqual(self.listed_cases(entries), {("same case", ("--test-case=same case",)): 1})
+
     def test_empty_listing_cannot_pass(self):
         with self.assertRaises(ValueError):
             guard.expected_cases(b"<doctest/>")
@@ -46,6 +71,9 @@ class CTestRegistrationTest(unittest.TestCase):
             {"name": "disabled", "command": [str(self.exe), "--test-case=skip"],
              "properties": [{"name": "DISABLED", "value": True}]},
         ))
+        return self.listed_cases(entries)
+
+    def listed_cases(self, entries):
         return guard.registered_cases(json.dumps({"tests": entries}).encode(), self.exe)
 
 
