@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/economy/settlement.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_score.hpp"
 #include "pat/sim/world.hpp"
 
@@ -13,15 +14,7 @@
 namespace pat::sim {
 namespace {
 
-struct EnvoyParties {
-    CharacterId groom;
-    CharacterId bride;
-    DynastyId groom_house;
-    DynastyId bride_house;
-    DynastyId initiator;
-};
-
-EnvoyParties envoy_parties(const World& world, DynastyId actor, CharacterId groom, CharacterId bride) {
+family::Negotiation envoy_parties(const World& world, DynastyId actor, CharacterId groom, CharacterId bride) {
     const auto& people = world.characters();
     if (world.exists(groom) && world.exists(bride) && people.sex[groom.index()] == Sex::Female &&
         people.sex[bride.index()] == Sex::Male) {
@@ -29,11 +22,21 @@ EnvoyParties envoy_parties(const World& world, DynastyId actor, CharacterId groo
     }
     const auto groom_house = world.exists(groom) ? people.dynasty[groom.index()] : DynastyId{};
     const auto bride_house = world.exists(bride) ? people.dynasty[bride.index()] : DynastyId{};
-    return {groom, bride, groom_house, bride_house, actor.valid() ? actor : groom_house};
+    family::Negotiation row;
+    row.initiator = actor.valid() ? actor : groom_house;
+    row.groom = groom;
+    row.bride = bride;
+    row.groom_house = groom_house;
+    row.bride_house = bride_house;
+    return row;
 }
 
 bool same_pair(CharacterId a, CharacterId b, CharacterId groom, CharacterId bride) {
     return (a == groom && b == bride) || (a == bride && b == groom);
+}
+
+bool involves_house(const family::Negotiation& row, DynastyId house) {
+    return house.valid() && (row.groom_house == house || row.bride_house == house);
 }
 
 void sort_denials(MarriageDenials& denials) {
@@ -47,37 +50,50 @@ struct EnvoyDowry {
     DynastyId source;
 };
 
-EnvoyDowry envoy_dowry(const World& world, const MarriageRules& rules, const EnvoyParties& parties) {
+EnvoyDowry envoy_dowry(const World& world, const MarriageRules& rules, const family::Negotiation& parties) {
     if (const auto widow = widow_dowry(world, parties.bride, parties.groom_house)) {
         return {widow->amount, widow->source};
     }
     return {standard_dowry(world, rules, parties.bride_house), parties.bride_house};
 }
 
-bool answer_date_available(const World& world, const MarriageRules& rules) {
+std::optional<Date> envoy_answer_date(const World& world, const MarriageRules& rules) {
     const auto due = static_cast<std::int64_t>(world.today().days()) + rules.negotiation.answer_days;
-    return is_sane_date(world.today()) && due >= world.today().days() && due <= kSaneDateLimit;
-}
-
-std::optional<family::Negotiation>
-envoy_terms(const World& world, const MarriageRules& rules, const EnvoyParties& parties, bool dispensation) {
-    if (!answer_date_available(world, rules)) {
+    if (!is_sane_date(world.today()) || due < world.today().days() || due > kSaneDateLimit) {
         return std::nullopt;
     }
-    const auto dowry = envoy_dowry(world, rules, parties);
-    family::Negotiation row;
-    row.initiator = parties.initiator;
-    row.groom = parties.groom;
-    row.bride = parties.bride;
-    row.groom_house = parties.groom_house;
-    row.bride_house = parties.bride_house;
+    return Date::from_days(static_cast<std::int32_t>(due));
+}
+
+family::Negotiation envoy_terms(const World& world,
+                                const MarriageRules& rules,
+                                family::Negotiation row,
+                                bool dispensation,
+                                Date answer_due) {
+    const auto dowry = envoy_dowry(world, rules, row);
     row.sent = world.today();
-    row.answer_due = Date::from_days(static_cast<std::int32_t>(static_cast<std::int64_t>(row.sent.days()) +
-                                                               rules.negotiation.answer_days));
+    row.answer_due = answer_due;
     row.dowry_kop = dowry.amount;
     row.dowry_source = dowry.source;
     row.dispensation = static_cast<std::uint8_t>(dispensation);
     return row;
+}
+
+void append_start_denials(const World& world,
+                          const MarriageRules& rules,
+                          DynastyId actor,
+                          std::int32_t pending,
+                          bool answer_date_available,
+                          MarriageDenials& denials) {
+    if (actor.valid() && !family_acting_head(world, actor).valid()) {
+        denials.push_back(MarriageDenial::NoActingHead);
+    }
+    if (pending >= rules.negotiation.max_parallel_negotiations) {
+        denials.push_back(MarriageDenial::HouseBusy);
+    }
+    if (!world.has_family_negotiation_capacity() || !answer_date_available) {
+        denials.push_back(MarriageDenial::TableFull);
+    }
 }
 
 }  // namespace
@@ -97,13 +113,31 @@ CharacterId family_acting_head(const World& world, DynastyId house) {
     return world.is_alive(acting) ? acting : CharacterId{};
 }
 
+MarriageDenials can_start_marriage_envoy(const World& world, const MarriageRules& rules, DynastyId actor) {
+    if (!actor.valid()) {
+        return {MarriageDenial::NoActingHead};
+    }
+    const auto pending = std::ranges::count_if(
+        world.family().negotiations, [actor](const auto& row) { return involves_house(row, actor); });
+    MarriageDenials denials;
+    append_start_denials(world,
+                         rules,
+                         actor,
+                         static_cast<std::int32_t>(pending),
+                         envoy_answer_date(world, rules).has_value(),
+                         denials);
+    sort_denials(denials);
+    return denials;
+}
+
 MarriageDenials can_send_envoy(const World& world,
                                const MarriageRules& rules,
                                DynastyId actor,
                                CharacterId groom,
                                CharacterId bride,
                                bool dispensation,
-                               const FaithPolicy* faith) {
+                               const FaithPolicy* faith,
+                               std::optional<family::Negotiation>* preview) {
     auto denials = check_marriage(world,
                                   rules,
                                   groom,
@@ -111,49 +145,71 @@ MarriageDenials can_send_envoy(const World& world,
                                   {.as_betrothal = true, .dispensation = dispensation, .actor = actor},
                                   faith);
     const auto parties = envoy_parties(world, actor, groom, bride);
-    if (actor.valid() && !family_acting_head(world, actor).valid()) {
-        denials.push_back(MarriageDenial::NoActingHead);
-    }
+    const auto responder = family::negotiation_responder(parties);
+    const bool to_player = involves_house(parties, parties.initiator) &&
+                           !game::is_player(world, parties.initiator) && game::is_player(world, responder);
 
     std::int32_t groom_count = 0;
     std::int32_t bride_count = 0;
+    std::int32_t inbox_count = 0;
+    bool initiator_already_in_inbox = false;
+    bool duplicate = false;
     for (const auto& row : world.family().negotiations) {
-        if (parties.groom_house.valid() &&
-            (row.groom_house == parties.groom_house || row.bride_house == parties.groom_house)) {
+        if (involves_house(row, parties.groom_house)) {
             ++groom_count;
         }
-        if (parties.bride_house.valid() &&
-            (row.groom_house == parties.bride_house || row.bride_house == parties.bride_house)) {
+        if (involves_house(row, parties.bride_house)) {
             ++bride_count;
         }
-        if (same_pair(row.groom, row.bride, groom, bride)) {
-            denials.push_back(MarriageDenial::DuplicateNegotiation);
+        duplicate = duplicate || same_pair(row.groom, row.bride, groom, bride);
+        if (to_player && family::negotiation_responder(row) == responder) {
+            ++inbox_count;
+            initiator_already_in_inbox = initiator_already_in_inbox || row.initiator == parties.initiator;
         }
     }
-    if (groom_count >= rules.negotiation.max_parallel_negotiations ||
-        bride_count >= rules.negotiation.max_parallel_negotiations) {
-        denials.push_back(MarriageDenial::HouseBusy);
+    if (duplicate) {
+        denials.push_back(MarriageDenial::DuplicateNegotiation);
     }
-    for (const auto& outcome : world.family().outcomes) {
-        if (outcome.result == family::NegotiationResult::Refused &&
-            same_pair(outcome.groom, outcome.bride, groom, bride) &&
-            static_cast<std::int64_t>(world.today().days()) - outcome.answered.days() <
-                rules.negotiation.refusal_cooldown_days) {
-            denials.push_back(MarriageDenial::RecentlyRefused);
+    if (to_player) {
+        if (!rules.matchmaker.ai_may_propose_to_player) {
+            denials.push_back(MarriageDenial::PlayerInboxClosed);
+        } else if (initiator_already_in_inbox || inbox_count >= rules.matchmaker.player_inbox_cap) {
+            denials.push_back(MarriageDenial::PlayerInboxFull);
         }
+    }
+    const auto cooldown =
+        to_player ? rules.matchmaker.player_pair_cooldown_days : rules.negotiation.refusal_cooldown_days;
+    const auto recently_refused = [&](const family::NegotiationOutcome& outcome) {
+        if (outcome.result != family::NegotiationResult::Refused ||
+            static_cast<std::int64_t>(world.today().days()) - outcome.answered.days() >= cooldown) {
+            return false;
+        }
+        return to_player ? outcome.initiator == parties.initiator && outcome.responder == responder
+                         : same_pair(outcome.groom, outcome.bride, groom, bride);
+    };
+    if (std::ranges::any_of(world.family().outcomes, recently_refused)) {
+        denials.push_back(MarriageDenial::RecentlyRefused);
     }
 
-    const auto cost = world.economy().meta.present != 0 ? envoy_cost(rules, dispensation) : 0;
-    if (world.economy().meta.present != 0 &&
-        !economy::can_afford(world, economy::AccountRef::of(parties.initiator), cost)) {
+    if (world.economy().meta.present != 0 && !economy::can_afford(world,
+                                                                  economy::AccountRef::of(parties.initiator),
+                                                                  envoy_cost(rules, dispensation))) {
         denials.push_back(MarriageDenial::InsufficientFunds);
     }
-    if (!world.has_family_negotiation_capacity() || !answer_date_available(world, rules)) {
-        denials.push_back(MarriageDenial::TableFull);
+    const auto answer_due = envoy_answer_date(world, rules);
+    append_start_denials(
+        world, rules, actor, std::max(groom_count, bride_count), answer_due.has_value(), denials);
+    if (preview != nullptr) {
+        preview->reset();
     }
-    if (denials.empty()) {
-        const auto row = envoy_terms(world, rules, parties, dispensation);
-        if (!row || !world.can_create_family_negotiation(*row)) {
+    const bool preview_requested =
+        preview != nullptr && world.exists(parties.groom_house) && world.exists(parties.bride_house);
+    if (answer_due && (denials.empty() || preview_requested)) {
+        const auto row = envoy_terms(world, rules, parties, dispensation, *answer_due);
+        if (preview_requested) {
+            *preview = row;
+        }
+        if (denials.empty() && !world.can_create_family_negotiation(row)) {
             denials.push_back(MarriageDenial::TableFull);
         }
     }
@@ -186,13 +242,13 @@ family::NegotiationId send_marriage_envoy(World& world,
                                           CharacterId bride,
                                           bool dispensation,
                                           const FaithPolicy* /*faith*/) {
-    const auto parties = envoy_parties(world, actor, groom, bride);
-    const auto terms = envoy_terms(world, rules, parties, dispensation);
-    PAT_ASSERT(terms.has_value(), "validated marriage envoy must have a representable answer date");
-    if (!terms) {
+    const auto answer_due = envoy_answer_date(world, rules);
+    PAT_ASSERT(answer_due.has_value(), "validated marriage envoy must have a representable answer date");
+    if (!answer_due) {
         return 0;
     }
-    auto row = *terms;
+    auto row =
+        envoy_terms(world, rules, envoy_parties(world, actor, groom, bride), dispensation, *answer_due);
     const auto id = world.create_family_negotiation(row);
     PAT_ASSERT(id.has_value(), "validated marriage envoy must fit family storage");
     if (!id) {

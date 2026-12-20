@@ -81,13 +81,20 @@ TEST_CASE("marriage rules: consequences distinguish penalties, refunds and widow
         });
 }
 
-TEST_CASE("marriage rules: matchmaker policy accepts either flag and bounded signed scores") {
+TEST_CASE("marriage rules: matchmaker policy checks score, inbox capacity and cooldown") {
     using G = MarriageMatchmakerRules;
-    check_bounds(&MarriageRules::matchmaker,
-                 std::array{FieldBounds<G>{
-                     "matchmaker.matchmaker_min_value", &G::matchmaker_min_value, -100'000, 100'000}});
+    check_bounds(
+        &MarriageRules::matchmaker,
+        std::array{
+            FieldBounds<G>{"matchmaker.matchmaker_min_value", &G::matchmaker_min_value, -100'000, 100'000},
+            FieldBounds<G>{"matchmaker.player_inbox_cap",
+                           &G::player_inbox_cap,
+                           1,
+                           static_cast<std::int32_t>(family::kMaxNegotiations)},
+            FieldBounds<G>{"matchmaker.player_pair_cooldown_days", &G::player_pair_cooldown_days, 0, 36'500},
+        });
     auto rules = MarriageRules::defaults();
-    rules.matchmaker.ai_may_propose_to_player = true;
+    rules.matchmaker.ai_may_propose_to_player = false;
     rules.consequences.bride_joins_groom_house = false;
     CHECK(validate(rules).has_value());
 }

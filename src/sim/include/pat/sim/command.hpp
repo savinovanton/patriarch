@@ -780,7 +780,8 @@ struct WithdrawMarriageEnvoy {
            result == family::NegotiationResult::Void;
 }
 
-/// Resolves a pending negotiation with the answer calculated by the system. System only.
+/// Resolves a pending negotiation. The responding player supplies only Accepted or Refused.
+/// The system supplies NPC answers, invalidations and unanswered player refusals.
 struct RespondMarriage {
     family::NegotiationId negotiation = 0;
     family::NegotiationResult result = family::NegotiationResult::Accepted;

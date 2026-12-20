@@ -30,6 +30,12 @@ KinResult kinship_for_marriage(const World& world, CharacterId a, CharacterId b)
             kin::spiritually_related(world, a, b)};
 }
 
+Date mourning_until(const MarriageRules& rules, Sex sex, Date widowed_on) noexcept {
+    const auto days =
+        sex == Sex::Male ? rules.eligibility.mourning_days_male : rules.eligibility.mourning_days_female;
+    return widowed_on == kNoDate ? kNoDate : widowed_on + days;
+}
+
 namespace {
 
 void append_person_denials(const World& world,
@@ -84,9 +90,8 @@ void append_person_denials(const World& world,
             (!options.actor.valid() || people.dynasty[index] == options.actor)) {
             add(MarriageDenial::Disowned);
         }
-        const auto mourning_days = male ? eligibility.mourning_days_male : eligibility.mourning_days_female;
-        if (status->widowed_on != kNoDate &&
-            static_cast<std::int64_t>(date.days()) - status->widowed_on.days() < mourning_days) {
+        const auto end_of_mourning = mourning_until(rules, people.sex[index], status->widowed_on);
+        if (end_of_mourning != kNoDate && date < end_of_mourning) {
             add(MarriageDenial::Mourning);
         }
     }
@@ -160,6 +165,19 @@ MarriageDenials assemble_denials(const World& world,
 }
 
 }  // namespace
+
+bool can_seek_betrothal(const World& world, const MarriageRules& rules, CharacterId member) {
+    if (!world.dynasty_mode() || !world.is_alive(member)) {
+        return false;
+    }
+    const auto actor = world.characters().dynasty[member.index()];
+    if (!world.exists(actor)) {
+        return false;
+    }
+    MarriageDenials denials;
+    append_person_denials(world, rules, member, {.as_betrothal = true, .actor = actor}, denials);
+    return denials.empty();
+}
 
 MarriageDenials check_marriage(const World& world,
                                const MarriageRules& rules,
@@ -301,6 +319,9 @@ std::string_view marriage_denial_key(MarriageDenial reason) noexcept {
         PAT_MARRIAGE_DENIAL_KEY(CannotTonsureHead, cannot_tonsure_head)
         PAT_MARRIAGE_DENIAL_KEY(NotYourSpouse, not_your_spouse)
         PAT_MARRIAGE_DENIAL_KEY(HouseChanged, house_changed)
+        PAT_MARRIAGE_DENIAL_KEY(NoAnswer, no_answer)
+        PAT_MARRIAGE_DENIAL_KEY(PlayerInboxClosed, player_inbox_closed)
+        PAT_MARRIAGE_DENIAL_KEY(PlayerInboxFull, player_inbox_full)
 #undef PAT_MARRIAGE_DENIAL_KEY
     }
     return {};

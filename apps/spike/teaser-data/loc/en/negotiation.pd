@@ -1,0 +1,9 @@
+format_version = 1
+
+marriage.inbox.title = "Marriage proposal"
+marriage.inbox.pair = "{groom} and {bride}"
+marriage.inbox.terms = "{pair} · Dowry {dowry}"
+marriage.inbox.terms_with_dispensation = "{pair} · Dowry {dowry} · With a Church dispensation"
+marriage.inbox.days_left = "{n} {n:plural(day|days)}"
+marriage.inbox.expired = "The reply deadline has passed"
+marriage.inbox.unavailable = "The proposal is no longer available"

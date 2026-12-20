@@ -1,12 +1,16 @@
 #include "pat/game/world_view.hpp"
 
+#include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/succession_view.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/marriage_check.hpp"
 #include "pat/sim/succession.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace pat::game {
 
@@ -258,7 +262,84 @@ court_office_names(const loc::Localizer& loc, const sim::World& world, sim::Char
     return names;
 }
 
+void project_marriage_status(const loc::Localizer& loc,
+                             const sim::World& world,
+                             sim::CharacterId character,
+                             const sim::MarriageRules* rules,
+                             ui::CharacterSnapshot& out) {
+    using namespace ui::marriage_status;
+    const auto partner = [character](const auto& row) {
+        return row.groom == character ? row.bride : row.groom;
+    };
+    const auto set_status = [&](const char* key, auto status) {
+        out.marital = key;
+        out.marriage_status = std::move(status);
+    };
+
+    if (const auto* row = world.family_negotiation_of(character)) {
+        out.envoy_sent = true;
+        set_status("marriage.negotiation.pending",
+                   Negotiating{family_id(world, partner(*row)),
+                               format_date(loc, row->sent),
+                               format_date(loc, row->answer_due),
+                               std::max<std::int32_t>(0, row->answer_due - world.today()),
+                               row->cost_kop});
+        return;
+    }
+    const auto* status = world.family_status(character);
+    if (status != nullptr && (status->flags & sim::family::kPersonTonsured) != 0) {
+        set_status("marriage.end.tonsure", Tonsured{format_date(loc, status->tonsured_on)});
+        return;
+    }
+    if (const auto* row = world.family_betrothal_of(character)) {
+        set_status("marriage.betrothal.active",
+                   Betrothed{family_id(world, partner(*row)),
+                             format_date(loc, row->wedding_not_before),
+                             format_date(loc, row->wedding_deadline),
+                             row->dowry_kop});
+        return;
+    }
+
+    const auto& people = world.characters();
+    const auto spouse = people.spouse[character.index()];
+    if (world.exists(spouse)) {
+        Married married{family_id(world, spouse), {}, std::nullopt};
+        const auto* row = world.family_marriage_of(character);
+        if (row != nullptr && row->state == sim::family::MarriageState::Active && partner(*row) == spouse) {
+            married.since = format_date(loc, row->wedding);
+            married.dowry_kop = row->dowry_kop;
+        }
+        set_status("marriage.state.active", std::move(married));
+        return;
+    }
+    if (status != nullptr && status->widowed_on != sim::kNoDate) {
+        Widowed widowed{{}, format_date(loc, status->widowed_on), {}, std::nullopt};
+        if (rules != nullptr) {
+            widowed.mourning_until = format_date(
+                loc, sim::mourning_until(*rules, people.sex[character.index()], status->widowed_on));
+        }
+        if (const auto* row = world.family_marriage_of(character)) {
+            const auto former = partner(*row);
+            if (row->state == sim::family::MarriageState::Widowed && row->ended == status->widowed_on) {
+                widowed.spouse = family_id(world, former);
+                widowed.claim_kop = row->claim_kop;
+            } else if (row->state == sim::family::MarriageState::Active && world.is_archived(former) &&
+                       people.death_date[former.index()] == status->widowed_on) {
+                // Death records the widowhood date immediately; settlement records the claim later.
+                widowed.spouse = family_id(world, former);
+            }
+        }
+        set_status("marriage.state.widowed", std::move(widowed));
+        return;
+    }
+    set_status("marriage.state.single", Single{});
+}
+
 }  // namespace
+
+ui::FamilyId family_id(const sim::World& world, sim::CharacterId character) {
+    return world.exists(character) ? ui::FamilyId(character.value()) : ui::FamilyId{};
+}
 
 std::string character_display_name(const sim::World& world, sim::CharacterId character) {
     return world.exists(character) ? person_name(world, character) : std::string();
@@ -286,6 +367,12 @@ std::string dynasty_name(sim::DynastyId dynasty) {
         name += " " + std::to_string(i / kClans.size() + 1);
     }
     return name;
+}
+
+std::string house_display_name(const loc::Localizer& loc, const sim::World& world, sim::DynastyId dynasty) {
+    return world.game().setup.scenario_key == content::kSuccessionScenarioKey
+               ? succession_house_name(loc, dynasty)
+               : dynasty_name(dynasty);
 }
 
 std::string dynasty_surname(sim::DynastyId dynasty) {
@@ -430,14 +517,16 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
                                          const sim::World& world,
                                          sim::CharacterId character,
                                          const sim::TraitCatalog* traits,
-                                         const sim::DemographyRules& demography) {
+                                         const sim::DemographyRules& demography,
+                                         const sim::MarriageRules* marriage) {
     const sim::CharacterTable& t = world.characters();
     const std::size_t i = character.index();
     const sim::Date today = world.today();
 
     const bool live_dynasty = world.dynasty_mode() && world.is_alive(character);
     ui::CharacterSnapshot s;
-    s.character_id = ui::FamilyId(character.value());
+    s.character_id = family_id(world, character);
+    project_marriage_status(loc, world, character, marriage, s);
     // The spike has no dynasty attributes. Only its previews retain the generated skills.
     if (!world.dynasty_mode()) {
         auto preview = ui::make_test_character(loc, hash32(character.value() + 101U), 0);
@@ -570,11 +659,6 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
         if (world.find_crisis_claim(character) != nullptr) {
             s.claims = loc.format("ui.character.claims.throne");
         }
-        s.envoy_sent = world.family_negotiation_of(character) != nullptr;
-        if (s.envoy_sent) {
-            s.marital = "marriage.negotiation.pending";
-        }
-
         if (world.exists(dynasty)) {
             if (!is_head && world.is_alive(world.dynasties().head[dynasty.index()])) {
                 s.standing = "ui.character.standing.member";

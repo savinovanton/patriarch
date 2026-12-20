@@ -88,8 +88,8 @@
             <div class="panel-heading">{{ deadline_caption }}</div>
             <div class="panel-body">{{ deadline }}</div>
         </div>
-        <button id="agree" class="btn btn-primary" data-class-wide="!ordinary" data-class-is-disabled="blocked || busy" data-event-click="act('agree')"><span>{{ agree_label }}</span></button>
-        <button id="refuse" class="btn" data-class-shifted="!ordinary" data-class-is-disabled="blocked || busy" data-event-click="act('refuse')"><span>{{ refuse }}</span></button>
+        <button id="agree" class="btn btn-primary" data-class-wide="!ordinary" data-class-is-disabled="blocked || busy || accept_blocked" data-event-click="act('agree')"><span>{{ agree_label }}</span></button>
+        <button id="refuse" class="btn" data-class-shifted="!ordinary" data-class-is-disabled="blocked || busy || refuse_blocked" data-event-click="act('refuse')"><span>{{ refuse }}</span></button>
         <button id="counter" class="btn" data-if="can_counter" data-class-is-disabled="blocked || busy" data-event-click="act('counter')"><span>{{ counter_label }}</span></button>
         <div id="no-counter" data-if="is_counter">{{ no_counter }}</div>
     </div>

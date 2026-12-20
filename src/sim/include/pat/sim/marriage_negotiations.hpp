@@ -27,17 +27,19 @@ void add_family_head_opinion(
 
 /// Pure answer calculation from a pending row and this snapshot; never draws random numbers.
 /// A changed house cancels immediately, including retained snapshots from older saves. Other
-/// answers are calculated only when due. No value means there is no response to emit yet.
+/// answers are calculated only when due. A pending player answer expires as a refusal without a score.
+/// No value means there is no response to emit yet.
 [[nodiscard]] std::optional<cmd::RespondMarriage>
 compute_marriage_response(const World& world,
                           const MarriageRules& rules,
                           family::NegotiationId negotiation,
                           const FaithPolicy* faith = nullptr);
 
-/// Validates a system answer before any family row, opinion or chronicle entry changes.
+/// Validates a system or player answer before any family row, opinion or chronicle entry changes.
 [[nodiscard]] core::Result<void, CommandError>
 validate_marriage_response(const World& world,
                            const MarriageRules& rules,
+                           DynastyId actor,
                            const cmd::RespondMarriage& response,
                            const FaithPolicy* faith = nullptr);
 

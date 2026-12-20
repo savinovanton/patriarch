@@ -21,6 +21,7 @@ struct FamilyPerson {
     bool female = false;
     bool member = true;
     std::vector<FamilyId> former_spouses;
+    bool envoy_sent = false;  ///< this person participates in a pending marriage negotiation
     [[nodiscard]] bool operator==(const FamilyPerson&) const = default;
 };
 

@@ -32,6 +32,15 @@ struct Scene : pat::test::marriage::Scene {
         REQUIRE(world.set_dynasty_head(bride_house, bride));
     }
 
+    void set_player(DynastyId house) {
+        game::Setup setup;
+        setup.scenario_key = "m1";
+        setup.start_date = world.today();
+        setup.player = house;
+        REQUIRE(world.create_game(setup, game::Goal::Survive));
+        rules.matchmaker.ai_may_propose_to_player = true;
+    }
+
     CommandContent content(const FaithPolicy* faith = nullptr) const {
         return {nullptr, nullptr, &rules, nullptr, faith};
     }
@@ -63,12 +72,12 @@ struct Scene : pat::test::marriage::Scene {
         CHECK(world.check_invariants().empty());
     }
 
-    void reject(const Command& command) {
+    void reject(const Command& command, CommandSource source = CommandSource::Internal) {
         const auto before = world.compute_hash();
         const auto family_before = world.family();
         CommandLog log;
         const std::array commands{command};
-        const auto stats = process_commands(world, commands, CommandSource::Internal, log, content());
+        const auto stats = process_commands(world, commands, source, log, content());
         CHECK(stats.applied == 0);
         CHECK(stats.rejected == 1);
         CHECK(world.compute_hash() == before);
@@ -271,6 +280,159 @@ TEST_CASE("marriage negotiations: unauthorized and inconsistent responses are at
         REQUIRE(scene.world.set_family_status(status));
     }
     scene.reject(response);
+}
+
+TEST_CASE("marriage negotiations: the player can answer on either side through the deadline") {
+    for (const bool accept : {false, true}) {
+        CAPTURE(accept);
+        Scene scene;
+        scene.rules.negotiation.answer_days = 2;
+        scene.rules.negotiation.wedding_delay_days = 3;
+        scene.rules.score.accept_threshold = accept ? 1000 : -1000;
+        const auto player = accept ? scene.groom_house : scene.bride_house;
+        const auto initiator = accept ? scene.bride_house : scene.groom_house;
+        const auto player_head = accept ? scene.groom : scene.bride;
+        const auto initiator_head = accept ? scene.bride : scene.groom;
+        scene.set_player(player);
+        const auto row = scene.send(initiator);
+        scene.acknowledge_scenario_characters();
+        const auto rules = std::make_shared<MarriageRules>(scene.rules);
+        Simulation sim(scene.world);
+        install_family_systems(sim, rules);
+        ReplayRecorder recorder(299, 809, scene.world.today(), 1);
+        (void)sim.tick();
+        recorder.after_tick(sim);
+        CHECK(sim.pending_internal().empty());
+
+        const auto decision = accept ? Result::Accepted : Result::Refused;
+        const Command response{player, cmd::RespondMarriage{row.id, decision}};
+        REQUIRE(validate(sim.world(), response, scene.content()).has_value());
+        REQUIRE(sim.submit(response));
+        CHECK(sim.tick().external_commands.applied == 1);
+        recorder.after_tick(sim);
+        CHECK(sim.world().today() == row.answer_due);
+        CHECK(sim.pending_internal().empty());
+        CHECK(sim.world().family().negotiations.empty());
+        CHECK(sim.world().family().betrothals.size() == (accept ? 1u : 0u));
+        REQUIRE(sim.world().family().outcomes.size() == 1);
+        const auto& outcome = sim.world().family().outcomes.front();
+        CHECK(outcome.responder == player);
+        CHECK(outcome.result == decision);
+        CHECK(outcome.answered == row.answer_due);
+        CHECK(outcome.reason == 0);
+        CHECK(outcome.score == 0);
+        CHECK(outcome.threshold == 0);
+        CHECK(std::ranges::all_of(outcome.terms, [](std::int32_t term) { return term == 0; }));
+        const auto opinion = accept ? scene.rules.consequences.marriage_accepted_opinion
+                                    : -scene.rules.consequences.marriage_refused_opinion;
+        CHECK(sim.world().get_opinion(player_head, initiator_head) == pat::core::Fixed32::from_int(opinion));
+
+        REQUIRE(sim.submit(response));
+        CHECK(sim.tick().external_commands.rejected == 1);
+        recorder.after_tick(sim);
+        CHECK(sim.world().family().outcomes.size() == 1);
+        CHECK(sim.world().check_invariants().empty());
+
+        const auto replay = deserialize_replay(serialize_replay(recorder.finish(sim)));
+        REQUIRE(replay.has_value());
+        Simulation playback(scene.world);
+        install_family_systems(playback, rules);
+        CHECK(play_replay(playback, replay.value()).ok);
+        CHECK(playback.world().compute_hash() == sim.world().compute_hash());
+    }
+}
+
+TEST_CASE("marriage negotiations: an unanswered player offer expires without an opinion change") {
+    Scene scene;
+    scene.rules.negotiation.answer_days = 2;
+    scene.rules.score.accept_threshold = -1000;
+    scene.set_player(scene.bride_house);
+    const auto row = scene.send(scene.groom_house);
+    const auto reason = static_cast<std::uint16_t>(MarriageDenial::NoAnswer);
+    const Command timeout{{}, cmd::RespondMarriage{row.id, Result::Refused, reason}};
+    scene.reject(timeout);
+    scene.acknowledge_scenario_characters();
+    const auto rules = std::make_shared<MarriageRules>(scene.rules);
+    Simulation sim(scene.world);
+    install_family_systems(sim, rules);
+    (void)sim.tick();
+    CHECK(sim.pending_internal().empty());
+    (void)sim.tick();
+    CHECK(sim.world().today() == row.answer_due);
+    REQUIRE(sim.pending_internal().size() == 1);
+    CHECK(sim.pending_internal().front() == timeout);
+    CHECK(sim.world().family().outcomes.empty());
+
+    const Command late{scene.bride_house, cmd::RespondMarriage{row.id, Result::Accepted}};
+    REQUIRE(sim.submit(late));
+    CHECK(sim.tick().external_commands.rejected == 1);
+    REQUIRE(sim.world().family().outcomes.size() == 1);
+    const auto& outcome = sim.world().family().outcomes.front();
+    CHECK(outcome.result == Result::Refused);
+    CHECK(outcome.reason == reason);
+    CHECK(sim.world().family().betrothals.empty());
+    CHECK(sim.world().get_opinion(scene.bride, scene.groom) == pat::core::Fixed32{});
+    const auto notes = sim.world().chronicle(scene.groom_house);
+    CHECK(std::ranges::count_if(notes, [](const ChronicleEntry& entry) {
+              return entry.kind == ChronicleKind::Note && entry.param == 203;
+          }) == 1);
+}
+
+TEST_CASE("marriage negotiations: malformed player answers and forged authority are atomic") {
+    Scene scene;
+    scene.set_player(scene.bride_house);
+    const auto row = scene.send(scene.groom_house);
+    scene.advance_to(row.answer_due);
+    Command answer{scene.bride_house, cmd::RespondMarriage{row.id, Result::Accepted}};
+    REQUIRE(validate(scene.world, answer, scene.content()).has_value());
+    auto source = CommandSource::External;
+    auto& payload = std::get<cmd::RespondMarriage>(answer.payload);
+    SUBCASE("another house") {
+        answer.actor = scene.groom_house;
+    }
+    SUBCASE("system timeout forged by an external submitter") {
+        answer = scene.answer(row.id);
+    }
+    SUBCASE("player command forged by an internal system") {
+        source = CommandSource::Internal;
+    }
+    SUBCASE("system score substitutes for the player's decision") {
+        source = CommandSource::Internal;
+        answer.actor = {};
+    }
+    SUBCASE("late choice while the row is still pending") {
+        scene.advance_to(row.answer_due + 1);
+    }
+    SUBCASE("invented score") {
+        payload.score = 1;
+    }
+    SUBCASE("invented threshold") {
+        payload.threshold = 1;
+    }
+    SUBCASE("invented terms") {
+        payload.terms.front() = 1;
+    }
+    SUBCASE("invented refusal reason") {
+        payload.result = Result::Refused;
+        payload.reason = static_cast<std::uint16_t>(MarriageDenial::NoAnswer);
+    }
+    SUBCASE("void for a genuinely ineligible match still requires the system") {
+        const auto replacement_head = scene.person(scene.bride_house, Sex::Male);
+        REQUIRE(scene.world.set_dynasty_head(scene.bride_house, replacement_head));
+        family::PersonStatus status;
+        status.character = scene.bride;
+        status.flags = family::kPersonTonsured;
+        status.tonsured_on = scene.world.today();
+        REQUIRE(scene.world.set_family_status(status));
+        scene.reject(answer, source);
+        payload = std::get<cmd::RespondMarriage>(scene.answer(row.id).payload);
+        REQUIRE(payload.result == Result::Void);
+    }
+    SUBCASE("betrothal counter exhausted") {
+        const_cast<family::State&>(scene.world.family()).next_betrothal_id =
+            std::numeric_limits<family::BetrothalId>::max();
+    }
+    scene.reject(answer, source);
 }
 
 TEST_CASE("marriage negotiations: response wire tag 66 rejects truncation and unsupported results") {

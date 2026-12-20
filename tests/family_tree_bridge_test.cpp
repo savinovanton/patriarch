@@ -1,10 +1,13 @@
 #include "pat/game/family_tree.hpp"
+#include "pat/sim/command.hpp"
+#include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/succession.hpp"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 
+#include "marriage_test_fixture.hpp"
 #include "ui_loc_fixture.hpp"
 #include "world_fixture.hpp"
 
@@ -54,6 +57,21 @@ struct TreeFamily {
         const auto id = world.create_character(init);
         REQUIRE(id.valid());
         return id;
+    }
+};
+
+struct MarriageFamily : test::marriage::Scene {
+    sim::MarriageRules rules = sim::MarriageRules::defaults();
+
+    MarriageFamily() {
+        REQUIRE(world.set_dynasty_head(groom_house, person(groom_house, sim::Sex::Male)));
+        REQUIRE(world.set_dynasty_head(bride_house, person(bride_house, sim::Sex::Male)));
+    }
+
+    void execute(const sim::Command& command) {
+        const sim::CommandContent content{.marriage = &rules};
+        REQUIRE(sim::validate(world, command, content).has_value());
+        sim::apply(world, command, content);
     }
 };
 
@@ -107,6 +125,13 @@ TEST_CASE("family bridge preserves actual family links, external relatives and a
     REQUIRE(card.family.size() == 4);
     CHECK(card.family.front().name == dead.full_name);
     CHECK(card.family[1].name == person(tree, f.wife).full_name);
+    const auto* married = std::get_if<ui::marriage_status::Married>(&card.marriage_status);
+    REQUIRE(married != nullptr);
+    CHECK(married->spouse.value() == f.wife.value());
+    CHECK(married->since.empty());
+    CHECK_FALSE(married->dowry_kop.has_value());
+    CHECK(card.marital == "marriage.state.active");
+
     const auto partner = game::character_snapshot(loc, f.world, f.wife);
     REQUIRE_FALSE(partner.family.empty());
     CHECK(partner.family.front().name == person(tree, f.head).full_name);
@@ -204,4 +229,119 @@ TEST_CASE("family bridge returns empty for an empty world and never invents link
     CHECK_FALSE(tree.people.front().father.valid());
     CHECK_FALSE(tree.people.front().mother.valid());
     CHECK_FALSE(tree.people.front().spouse.valid());
+}
+
+TEST_CASE("family bridge projects a pending envoy for both participants without introducing a family link") {
+    MarriageFamily f;
+    const auto& loc = test::ui_localizer();
+    const auto initial = game::character_snapshot(loc, f.world, f.groom);
+    CHECK(std::holds_alternative<ui::marriage_status::Single>(initial.marriage_status));
+    CHECK(initial.marital == "marriage.state.single");
+    CHECK(loc.resolves(initial.marital));
+    CHECK_FALSE(initial.envoy_sent);
+    const auto initial_tree = game::family_tree_snapshot(loc, f.world, f.groom);
+    CHECK_FALSE(person(initial_tree, f.groom).envoy_sent);
+
+    f.rules.negotiation.answer_days = 7;
+    REQUIRE(f.world.enable_economy());
+    REQUIRE(f.world.set_initial_treasury(sim::economy::AccountRef::of(f.groom_house), 1'000'000));
+    f.execute({f.groom_house, sim::cmd::SendMarriageEnvoy{f.groom, f.bride, 0}});
+    REQUIRE(f.world.family().negotiations.size() == 1);
+    const auto row = f.world.family().negotiations.front();
+    REQUIRE(row.cost_kop > 0);
+    const auto before_read = f.world.compute_hash();
+    for (const auto id : {f.groom, f.bride}) {
+        const auto partner = id == f.groom ? f.bride : f.groom;
+        const auto card = game::character_snapshot(loc, f.world, id);
+        const auto* pending = std::get_if<ui::marriage_status::Negotiating>(&card.marriage_status);
+        REQUIRE(pending != nullptr);
+        CHECK(pending->partner.value() == partner.value());
+        CHECK(pending->sent == game::format_date(loc, row.sent));
+        CHECK(pending->answer_due == game::format_date(loc, row.answer_due));
+        CHECK(pending->days_left == 7);
+        CHECK(pending->cost_kop == row.cost_kop);
+        CHECK(card.envoy_sent);
+        CHECK(card.marital == "marriage.negotiation.pending");
+
+        const auto tree = game::family_tree_snapshot(loc, f.world, id);
+        CHECK(person(tree, id).envoy_sent);
+        CHECK_FALSE(person(tree, id).spouse.valid());
+        CHECK(std::ranges::none_of(tree.people,
+                                   [&](const auto& member) { return member.id.value() == partner.value(); }));
+    }
+    CHECK(f.world.compute_hash() == before_read);
+
+    f.execute({f.groom_house, sim::cmd::WithdrawMarriageEnvoy{row.id}});
+    const auto after = game::character_snapshot(loc, f.world, f.groom);
+    CHECK(std::holds_alternative<ui::marriage_status::Single>(after.marriage_status));
+    CHECK_FALSE(after.envoy_sent);
+    CHECK(after.marital == initial.marital);
+    CHECK(game::family_tree_snapshot(loc, f.world, f.groom) == initial_tree);
+}
+
+TEST_CASE("family bridge projects betrothal, recorded marriage, widowhood and tonsure") {
+    MarriageFamily f;
+    const auto& loc = test::ui_localizer();
+    const auto card_for = [&](sim::CharacterId id) {
+        return game::character_snapshot(loc, f.world, id, nullptr, sim::kDefaultDemography, &f.rules);
+    };
+    constexpr std::int64_t dowry = 1'000;
+    f.rules.eligibility.mourning_days_female = 41;
+    REQUIRE(f.world.enable_economy());
+    REQUIRE(f.world.set_initial_treasury(sim::economy::AccountRef::of(f.bride_house), dowry));
+    f.execute({{}, sim::cmd::Betroth{f.groom, f.bride, dowry, f.bride_house, false}});
+    const auto* engagement = f.world.family_betrothal_of(f.groom);
+    REQUIRE(engagement != nullptr);
+
+    const auto betrothed = card_for(f.groom);
+    const auto* terms = std::get_if<ui::marriage_status::Betrothed>(&betrothed.marriage_status);
+    REQUIRE(terms != nullptr);
+    CHECK(terms->partner.value() == f.bride.value());
+    CHECK(terms->wedding_not_before == game::format_date(loc, engagement->wedding_not_before));
+    CHECK(terms->wedding_deadline == game::format_date(loc, engagement->wedding_deadline));
+    CHECK(terms->agreed_dowry_kop == dowry);
+    CHECK_FALSE(betrothed.envoy_sent);
+    CHECK(betrothed.marital == "marriage.betrothal.active");
+    CHECK_FALSE(person(game::family_tree_snapshot(loc, f.world, f.groom), f.groom).envoy_sent);
+
+    f.execute({{}, sim::cmd::Wed{engagement->id}});
+    const auto married = card_for(f.bride);
+    const auto* marriage = std::get_if<ui::marriage_status::Married>(&married.marriage_status);
+    REQUIRE(marriage != nullptr);
+    CHECK(marriage->spouse.value() == f.groom.value());
+    CHECK(marriage->since == game::format_date(loc, f.world.today()));
+    CHECK(marriage->dowry_kop == dowry);
+
+    (void)f.world.advance_day();
+    REQUIRE(f.world.die(f.groom, sim::CauseOfDeath::Illness));
+    const auto pending_settlement = card_for(f.bride);
+    const auto* pending = std::get_if<ui::marriage_status::Widowed>(&pending_settlement.marriage_status);
+    REQUIRE(pending != nullptr);
+    CHECK(pending->spouse.value() == f.groom.value());
+    CHECK_FALSE(pending->claim_kop.has_value());
+    CHECK(pending->since == game::format_date(loc, f.world.today()));
+    CHECK(pending->mourning_until == game::format_date(loc, f.world.today() + 41));
+
+    f.execute({{}, sim::cmd::SettleWidowhood{f.groom}});
+    const auto widowed = card_for(f.bride);
+    const auto* widow = std::get_if<ui::marriage_status::Widowed>(&widowed.marriage_status);
+    REQUIRE(widow != nullptr);
+    const auto* row = f.world.family_marriage_of(f.bride);
+    REQUIRE(row != nullptr);
+    CHECK(widow->claim_kop == row->claim_kop);
+    CHECK(widowed.marital == "marriage.state.widowed");
+    const auto without_rules = game::character_snapshot(loc, f.world, f.bride);
+    CHECK(std::get<ui::marriage_status::Widowed>(without_rules.marriage_status).mourning_until.empty());
+
+    const auto house = f.world.characters().dynasty[f.bride.index()];
+    f.execute({house, sim::cmd::Tonsure{f.bride}});
+    const auto tonsured = card_for(f.bride);
+    const auto* status = std::get_if<ui::marriage_status::Tonsured>(&tonsured.marriage_status);
+    REQUIRE(status != nullptr);
+    CHECK(status->since == game::format_date(loc, f.world.today()));
+    CHECK(tonsured.marital == "marriage.end.tonsure");
+    CHECK_FALSE(tonsured.envoy_sent);
+
+    REQUIRE(f.world.die(f.bride, sim::CauseOfDeath::Illness));
+    CHECK(card_for(f.bride).marriage_status == tonsured.marriage_status);
 }

@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/dynasty_relation.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_score.hpp"
 
@@ -13,6 +14,8 @@ namespace {
 
 using Check = core::Result<void, CommandError>;
 
+constexpr auto kNoAnswerReason = static_cast<std::uint16_t>(MarriageDenial::NoAnswer);
+
 Check reject(Rejection rejection, const char* detail, std::uint16_t code = 0) {
     return Check::err(CommandError{rejection, detail, code});
 }
@@ -22,7 +25,7 @@ bool houses_changed(const World& world, const family::Negotiation& row) {
            (world.exists(row.bride) && world.characters().dynasty[row.bride.index()] != row.bride_house);
 }
 
-bool valid_void_shape(const cmd::RespondMarriage& response) {
+bool has_no_score(const cmd::RespondMarriage& response) {
     return response.score == 0 && response.threshold == 0 &&
            std::ranges::none_of(response.terms, [](std::int32_t value) { return value != 0; });
 }
@@ -173,6 +176,12 @@ std::optional<cmd::RespondMarriage> compute_marriage_response(const World& world
         response.reason = static_cast<std::uint16_t>(denials.front());
         return response;
     }
+    const auto responder = family::negotiation_responder(*row);
+    if (game::is_player(world, responder)) {
+        response.result = family::NegotiationResult::Refused;
+        response.reason = kNoAnswerReason;
+        return response;
+    }
     MatchContext context;
     context.initiator = row->initiator;
     context.relation = dynasty_relation(world, row->groom_house, row->bride_house, rules);
@@ -180,7 +189,7 @@ std::optional<cmd::RespondMarriage> compute_marriage_response(const World& world
     if (!evaluation) {
         return std::nullopt;
     }
-    const auto responder_side = row->initiator == row->groom_house ? MatchSide::Bride : MatchSide::Groom;
+    const auto responder_side = responder == row->bride_house ? MatchSide::Bride : MatchSide::Groom;
     const auto& score = evaluation->score(responder_side);
     response.result =
         score.accepted ? family::NegotiationResult::Accepted : family::NegotiationResult::Refused;
@@ -193,6 +202,7 @@ std::optional<cmd::RespondMarriage> compute_marriage_response(const World& world
 
 core::Result<void, CommandError> validate_marriage_response(const World& world,
                                                             const MarriageRules& rules,
+                                                            DynastyId actor,
                                                             const cmd::RespondMarriage& response,
                                                             const FaithPolicy* faith) {
     if (!cmd::is_marriage_response_result(response.result)) {
@@ -204,8 +214,17 @@ core::Result<void, CommandError> validate_marriage_response(const World& world,
                       "the marriage negotiation no longer exists",
                       static_cast<std::uint16_t>(MarriageDenial::NegotiationNotFound));
     }
+    const bool player_answer = actor.valid();
+    const auto responder = family::negotiation_responder(*row);
+    const bool player_responder = game::is_player(world, responder);
+    if (player_answer && (!player_responder || actor != responder)) {
+        return reject(Rejection::NotAuthorized, "only the responding player house may answer");
+    }
+    if (player_answer && world.today() > row->answer_due) {
+        return reject(Rejection::InvalidState, "the marriage answer deadline has passed");
+    }
     const bool changed_house = houses_changed(world, *row);
-    if (world.today() < row->answer_due && !changed_house) {
+    if (!player_answer && world.today() < row->answer_due && !changed_house) {
         return reject(Rejection::InvalidState, "the marriage answer is not due");
     }
     if (!world.has_family_outcome_capacity()) {
@@ -214,9 +233,9 @@ core::Result<void, CommandError> validate_marriage_response(const World& world,
                       static_cast<std::uint16_t>(MarriageDenial::TableFull));
     }
     if (changed_house) {
-        if (response.result != family::NegotiationResult::Void ||
+        if (player_answer || response.result != family::NegotiationResult::Void ||
             response.reason != static_cast<std::uint16_t>(MarriageDenial::HouseChanged) ||
-            !valid_void_shape(response)) {
+            !has_no_score(response)) {
             return reject(Rejection::InvalidState,
                           "the marriage participant changed house",
                           static_cast<std::uint16_t>(MarriageDenial::HouseChanged));
@@ -225,13 +244,22 @@ core::Result<void, CommandError> validate_marriage_response(const World& world,
     }
     const auto denials = response_denials(world, rules, *row, faith);
     if (response.result == family::NegotiationResult::Void) {
-        if (denials.empty() || response.reason != static_cast<std::uint16_t>(denials.front()) ||
-            !valid_void_shape(response)) {
+        if (player_answer || denials.empty() ||
+            response.reason != static_cast<std::uint16_t>(denials.front()) || !has_no_score(response)) {
             return reject(Rejection::InvalidArgument, "the void marriage answer has inconsistent facts");
         }
         return Check::ok();
     }
-    if (!valid_score_shape(rules, response)) {
+    if (player_answer) {
+        if (response.reason != 0 || !has_no_score(response)) {
+            return reject(Rejection::InvalidArgument, "the player answer must contain only the result");
+        }
+    } else if (player_responder) {
+        if (response.result != family::NegotiationResult::Refused || response.reason != kNoAnswerReason ||
+            !has_no_score(response)) {
+            return reject(Rejection::NotAuthorized, "the player's marriage answer must come from the player");
+        }
+    } else if (!valid_score_shape(rules, response)) {
         return reject(Rejection::InvalidArgument, "the marriage answer has an inconsistent score");
     }
     if (!denials.empty()) {
@@ -294,8 +322,10 @@ void respond_marriage(World& world,
     }
     PAT_VERIFY(world.close_family_negotiation(negotiation.id));
     if (response.result == family::NegotiationResult::Refused) {
-        response_opinion(
-            world, outcome, -rules.consequences.marriage_refused_opinion, kOpinionReasonMarriageRefused);
+        if (response.reason != kNoAnswerReason) {
+            response_opinion(
+                world, outcome, -rules.consequences.marriage_refused_opinion, kOpinionReasonMarriageRefused);
+        }
         PAT_VERIFY(world.record_chronicle_note(outcome.initiator, outcome.groom, outcome.bride, 203));
     }
 }

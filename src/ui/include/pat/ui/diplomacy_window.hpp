@@ -18,7 +18,7 @@ class ElementDocument;
 namespace pat::ui {
 
 enum class HouseRelation { Neutral, Friendly, Hostile };
-enum class OfferKind { Alliance, Pledge, Counter };
+enum class OfferKind { Alliance, Pledge, Counter, Marriage };
 enum class DiplomacyAction { Alliance, Pledge, Claim, Gift, Accept, Refuse, Counter };
 
 struct DiplomacyFactor {
@@ -74,6 +74,10 @@ struct IncomingOffer {
     std::string deadline;
     std::string counter_label;  ///< Empty if no counter is available.
     std::string disabled_reason;
+    std::string accept_disabled_reason{};
+    std::string refuse_disabled_reason{};
+    std::string command_terms{};  ///< Opaque identifier of the exact simulation terms shown.
+    bool operator==(const IncomingOffer&) const = default;
 };
 struct DiplomacySnapshot {
     std::uint64_t revision = 0;

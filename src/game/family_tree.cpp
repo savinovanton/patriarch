@@ -1,7 +1,6 @@
 #include "pat/game/family_tree.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
-#include "pat/game/succession_view.hpp"
 #include "pat/sim/kinship.hpp"
 
 #include <cstdint>
@@ -10,10 +9,6 @@
 namespace pat::game {
 
 namespace {
-
-ui::FamilyId family_id(const sim::World& world, sim::CharacterId id) {
-    return world.exists(id) ? ui::FamilyId(id.value()) : ui::FamilyId{};
-}
 
 sim::CharacterId default_focus(const sim::World& world) {
     const sim::DynastyId player = world.game().setup.player;
@@ -76,9 +71,7 @@ family_tree_snapshot(const loc::Localizer& loc, const sim::World& world, sim::Ch
     }
     const auto& t = world.characters();
     const sim::DynastyId house = t.dynasty[focus.index()];
-    out.house = world.game().setup.scenario_key == content::kSuccessionScenarioKey
-                    ? succession_house_name(loc, house)
-                    : dynasty_name(house);
+    out.house = house_display_name(loc, world, house);
     out.focus = family_id(world, focus);
     if (world.exists(house)) {
         out.head = family_id(world, world.dynasties().head[house.index()]);
@@ -112,7 +105,8 @@ family_tree_snapshot(const loc::Localizer& loc, const sim::World& world, sim::Ch
         }
     }
     const auto visible_id = [&](sim::CharacterId id) {
-        return world.exists(id) && included[id.index()] != 0 ? ui::FamilyId(id.value()) : ui::FamilyId{};
+        const auto existing = family_id(world, id);
+        return existing.valid() && included[id.index()] != 0 ? existing : ui::FamilyId{};
     };
     for (std::size_t i = 0; i < included.size(); ++i) {
         if (included[i] == 0) {
@@ -120,7 +114,7 @@ family_tree_snapshot(const loc::Localizer& loc, const sim::World& world, sim::Ch
         }
         const sim::CharacterId id(static_cast<std::uint32_t>(i));
         ui::FamilyPerson person;
-        person.id = ui::FamilyId(id.value());
+        person.id = family_id(world, id);
         person.father = visible_id(t.father[i]);
         person.mother = visible_id(t.mother[i]);
         person.spouse = visible_id(t.spouse[i]);
@@ -137,6 +131,7 @@ family_tree_snapshot(const loc::Localizer& loc, const sim::World& world, sim::Ch
         person.age = age_in_years(t.birth_date[i], person.archived ? t.death_date[i] : world.today());
         person.female = t.sex[i] == sim::Sex::Female;
         person.member = house.valid() ? t.dynasty[i] == house : id == focus;
+        person.envoy_sent = world.family_negotiation_of(id) != nullptr;
         out.people.push_back(std::move(person));
     }
     return out;

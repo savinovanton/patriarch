@@ -51,6 +51,9 @@ enum class MarriageDenial : std::uint16_t {
     CannotTonsureHead = 81,
     NotYourSpouse = 82,
     HouseChanged = 83,
+    NoAnswer = 84,
+    PlayerInboxClosed = 85,
+    PlayerInboxFull = 86,
 };
 
 /// Unique reasons in ascending numeric order. No reason is lost to a fixed-capacity buffer.
@@ -111,7 +114,13 @@ private:
 /// Bounded family queries, including archived relatives. Zero degrees mean no detected relation.
 [[nodiscard]] KinResult kinship_for_marriage(const World& world, CharacterId a, CharacterId b);
 
-/// Pure, complete eligibility query. Known archived people still contribute their retained facts;
+/// The first day on which mourning no longer bars marriage, or kNoDate without a widowhood date.
+[[nodiscard]] Date mourning_until(const MarriageRules& rules, Sex sex, Date widowed_on) noexcept;
+
+/// Individual eligibility before a house has chosen a partner. Does not check pair or spending rules.
+[[nodiscard]] bool can_seek_betrothal(const World& world, const MarriageRules& rules, CharacterId member);
+
+/// Pure, complete eligibility query. Known archived people still contribute their retained facts.
 /// unknown ids contribute NotAlive and are never indexed. No random draws, payments or mutations.
 /// Rules must pass validate(); M1 keeps the structural sex and house restrictions enabled.
 /// With dispensation only BloodKinshipDispensable is removed; envoy_cost() prices it separately.
