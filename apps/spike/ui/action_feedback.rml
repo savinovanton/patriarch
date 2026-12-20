@@ -1,0 +1,93 @@
+<rml>
+<head>
+    <title>Action feedback</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="action_feedback.rcss"/>
+</head>
+<body id="action_feedback" data-model="action_feedback" data-event-keydown="key()">
+<div id="action-dim" data-if="page == 'review'"></div>
+<div id="action-review" data-if="page == 'review'">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="action-frame"></div>
+    <div id="action-keyline"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <svg class="art-corner action-lower-left" data-attr-src="decor + '/engraved_corner_lower_left.svg'"/>
+    <svg class="art-corner action-lower-right" data-attr-src="decor + '/engraved_corner_lower_right.svg'"/>
+
+    <div id="action-caption" class="label">{{ caption }}</div>
+    <div id="action-step" class="badge" data-if="step_label != ''">{{ step_label }}</div>
+    <div id="action-heading">{{ heading }}</div>
+    <div id="action-subtitle">{{ subtitle }}</div>
+    <div id="action-heading-rule" class="divider action-rule"></div>
+
+    <div id="action-subject-label" class="label">{{ subject_label }}</div>
+    <div id="action-portrait" data-if="initials != ''"><span>{{ initials }}</span></div>
+    <div id="action-subject">{{ subject }}</div>
+    <div id="action-subject-detail">{{ subject_detail }}</div>
+    <div id="action-subject-house" class="badge" data-if="subject_house != ''">{{ subject_house }}</div>
+    <div id="action-subject-rule" class="divider action-rule"></div>
+
+    <div id="action-criterion-one" class="action-criterion" data-if="criterion_one != ''" data-class-failed="!check_first">
+        <svg data-if="check_first" data-attr-src="icons + '/check@green.svg'"/>
+        <svg data-if="!check_first" data-attr-src="icons + '/close@red.svg'"/>
+        <span>{{ criterion_one }}</span>
+    </div>
+    <div id="action-criterion-two" class="action-criterion" data-if="criterion_two != ''" data-class-failed="!check_second">
+        <svg data-if="check_second" data-attr-src="icons + '/check@green.svg'"/>
+        <svg data-if="!check_second" data-attr-src="icons + '/close@red.svg'"/>
+        <span>{{ criterion_two }}</span>
+    </div>
+    <div id="action-note" class="note" data-if="!has_reason">{{ note }}</div>
+
+    <div id="action-cost-panel" data-tip="action.cost" data-class-extra="has_extra_cost">
+        <div id="action-cost-label" class="label">{{ cost_label }}</div>
+        <div id="action-cost-total">{{ cost_total }}</div>
+        <div id="action-cost-info">i</div>
+        <div id="action-cost-part-one" class="kv action-cost-part" data-if="part1 != '' || amount1 != ''">
+            <span>{{ part1 }}</span><span class="kv-value">{{ amount1 }}</span>
+        </div>
+        <div id="action-cost-part-two" class="kv action-cost-part" data-if="part2 != '' || amount2 != ''">
+            <span>{{ part2 }}</span><span class="kv-value">{{ amount2 }}</span>
+        </div>
+        <div id="action-cost-part-three" class="kv action-cost-part" data-if="has_extra_cost">
+            <span>{{ part3 }}</span><span class="kv-value">{{ amount3 }}</span>
+        </div>
+        <div id="action-cost-rule" class="divider"></div>
+        <div id="action-cost-before-label" class="action-balance-label">{{ before_label }}</div>
+        <div id="action-cost-before-amount">{{ before_amount }}</div>
+        <div id="action-cost-after-label" class="action-balance-label">{{ after_label }}</div>
+        <div id="action-cost-after-amount">{{ after_amount }}</div>
+    </div>
+
+    <div id="action-footer-rule" class="divider action-rule"></div>
+    <button id="action-back" class="btn" data-class-is-disabled="busy" data-event-click="act('back')">
+        <span>{{ back_label }}</span>
+    </button>
+    <div id="action-reason" data-if="has_reason" data-tip="action.reason">
+        <div class="reason">{{ reason_title }}</div>
+        <div class="action-reason-detail">{{ reason_detail }}</div>
+    </div>
+    <button id="action-confirm" class="btn btn-action" data-class-is-disabled="disabled || busy"
+            data-tip="action.confirm" data-event-click="act('confirm')">
+        <svg data-if="!disabled &amp;&amp; !busy" data-attr-src="icons + '/quill@gold.svg'"/>
+        <svg data-if="disabled || busy" data-attr-src="icons + '/quill@green.svg'"/>
+        <span>{{ confirm_label }}</span>
+    </button>
+</div>
+
+<div id="action-receipt" data-if="page == 'receipt'">
+    <div id="action-receipt-rule"></div>
+    <svg id="action-receipt-check" data-attr-src="icons + '/check.svg'"/>
+    <div id="action-receipt-title">{{ receipt_title }}</div>
+    <div id="action-receipt-summary">{{ receipt_summary }}</div>
+    <div id="action-receipt-money">{{ receipt_money }}</div>
+    <div id="action-receipt-detail">{{ receipt_detail }}</div>
+    <button id="action-continue" class="btn action-continue" data-event-click="act('continue')">
+        <span>{{ continue_label }}</span>
+    </button>
+</div>
+</body>
+</rml>

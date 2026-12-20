@@ -1,4 +1,5 @@
 add_library(patriarch_game STATIC
+    include/pat/game/action_view.hpp
     include/pat/game/autosave.hpp
     include/pat/game/capture_path.hpp
     include/pat/game/credits_view.hpp
@@ -23,6 +24,7 @@ add_library(patriarch_game STATIC
     include/pat/game/succession_view.hpp
     include/pat/game/tooltip_view.hpp
     include/pat/game/world_view.hpp
+    action_view.cpp
     autosave.cpp
     capture_path.cpp
     credits_view.cpp

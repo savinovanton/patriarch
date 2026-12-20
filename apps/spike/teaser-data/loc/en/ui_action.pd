@@ -1,0 +1,21 @@
+format_version = 1
+
+ui.action.cost_now = "COST NOW"
+ui.action.treasury = "Currently in treasury"
+ui.action.remaining = "Remaining"
+ui.action.back = "Back"
+ui.action.continue = "Continue"
+ui.action.submitting = "Sending…"
+ui.action.unavailable = "Action unavailable"
+ui.action.with_cost = "{action} · {amount}"
+
+ui.reason.unavailable = "Action unavailable"
+ui.reason.unknown_entity = "A person or target is no longer available"
+ui.reason.not_authorized = "You do not have authority to take this action"
+ui.reason.invalid_argument = "The selected terms are invalid for this action"
+ui.reason.invalid_state = "This action is unavailable right now"
+ui.reason.retry_on = "You can try again on {date}"
+
+ui.action.envoy.sent = "Envoy sent"
+ui.action.envoy.couple = "Marriage proposal for {groom} and {bride}"
+ui.action.envoy.payment = "Paid {paid} · {remaining} left in the treasury"
