@@ -1,6 +1,7 @@
 #include "pat/sim/marriage_check.hpp"
 
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/religion/faith_policy.hpp"
 
 #include <algorithm>
 #include <array>
@@ -168,8 +169,11 @@ MarriageDenials assemble_denials(const World& world,
         if (kinship.spiritual) {
             add(MarriageDenial::SpiritualKinship);
         }
-        // Without an explicit policy every house has the same default Orthodox faith.
-        if (faith != nullptr && !faith->allows(world, groom, bride)) {
+        // Direct previews and AI queries can run without a Simulation. Use the same live policy
+        // there, and retain the scenario's original policy while religion is disabled.
+        const religion::ChurchFaithPolicy church(world);
+        const auto* active = church.active_or(faith);
+        if (active != nullptr && !active->allows(world, groom, bride)) {
             add(MarriageDenial::FaithMismatch);
         }
     }

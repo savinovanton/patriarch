@@ -62,7 +62,7 @@ struct MarriageCandidate {
     DynastyId house;
     std::int32_t age = 0;
     std::int32_t rank = 0;
-    /// Refers to the policy's caller-owned strings or to static default storage.
+    /// Borrows a key from the E31 snapshot, the legacy policy's strings or static default storage.
     std::string_view faith;
     KinResult kinship;
     MarriageDenials denials;

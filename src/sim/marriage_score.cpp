@@ -2,6 +2,7 @@
 
 #include "pat/sim/dynasty_relation.hpp"
 #include "pat/sim/marriage_envoy.hpp"
+#include "pat/sim/religion/faith_policy.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -180,18 +181,41 @@ std::optional<MatchParties> prepare_match_parties(const World& world,
     return MatchParties{*groom_party, *bride_party};
 }
 
-MatchContext envoy_match_context(const World& world,
-                                 const MarriageRules& rules,
-                                 const family::Negotiation& row,
-                                 std::optional<std::int32_t> relation = std::nullopt) {
+}  // namespace
+
+MatchContext make_match_context(const World& world,
+                                const MarriageRules& rules,
+                                DynastyId groom_house,
+                                DynastyId bride_house,
+                                DynastyId initiator) {
     MatchContext context;
-    context.initiator = row.initiator;
-    context.relation =
-        relation ? *relation : dynasty_relation(world, row.groom_house, row.bride_house, rules);
+    context.initiator = initiator;
+    if (!world.dynasty_mode() || groom_house == bride_house || !world.exists(groom_house) ||
+        !world.exists(bride_house)) {
+        return context;
+    }
+
+    context.relation = dynasty_relation(world, groom_house, bride_house, rules);
+    const auto& source = rules.match_context_source;
+    if (source.political_gain != nullptr) {
+        context.political_gain = {
+            source.political_gain(world, groom_house, bride_house),
+            source.political_gain(world, bride_house, groom_house),
+        };
+    }
+
+    auto faith_penalty = source.faith_penalty;
+    if (faith_penalty == nullptr && world.religion_enabled()) {
+        faith_penalty = religion::mixed_marriage_penalty;
+    }
+    if (faith_penalty != nullptr) {
+        context.faith_penalty = {
+            faith_penalty(world, groom_house, bride_house),
+            faith_penalty(world, bride_house, groom_house),
+        };
+    }
     return context;
 }
-
-}  // namespace
 
 std::string_view marriage_term_key(std::uint16_t code) noexcept {
     return economy::find_term_key(kMarriageTermKeys, code);
@@ -343,8 +367,12 @@ std::optional<MatchEvaluation> evaluate_match(const World& world,
 
 std::optional<MatchEvaluation>
 evaluate_envoy_match(const World& world, const MarriageRules& rules, const family::Negotiation& row) {
-    return evaluate_match(
-        world, rules, row.groom, row.bride, row.dowry_kop, envoy_match_context(world, rules, row));
+    return evaluate_match(world,
+                          rules,
+                          row.groom,
+                          row.bride,
+                          row.dowry_kop,
+                          make_match_context(world, rules, row.groom_house, row.bride_house, row.initiator));
 }
 
 std::optional<AcceptScore> evaluate_envoy_side(const World& world,
@@ -355,8 +383,12 @@ std::optional<AcceptScore> evaluate_envoy_side(const World& world,
     if (!parties) {
         return std::nullopt;
     }
-    return compute_score(
-        rules, parties->groom, parties->bride, row.dowry_kop, envoy_match_context(world, rules, row), side);
+    return compute_score(rules,
+                         parties->groom,
+                         parties->bride,
+                         row.dowry_kop,
+                         make_match_context(world, rules, row.groom_house, row.bride_house, row.initiator),
+                         side);
 }
 
 EnvoyScoreQuery::EnvoyScoreQuery(const World& world, const MarriageRules& rules, CharacterId member)
@@ -391,8 +423,9 @@ std::optional<EnvoyScores> EnvoyScoreQuery::evaluate(const family::Negotiation& 
         if (!candidate_house) {
             return std::nullopt;
         }
-        const auto relation = dynasty_relation(world_, terms.groom_house, terms.bride_house, rules_);
-        houses_.push_back({*candidate_house, relation});
+        const auto context =
+            make_match_context(world_, rules_, terms.groom_house, terms.bride_house, terms.initiator);
+        houses_.push_back({*candidate_house, context});
         found = houses_.end() - 1;
     }
     const auto age = age_years(people.birth_date[candidate.index()], world_.today());
@@ -412,8 +445,7 @@ std::optional<EnvoyScores> EnvoyScoreQuery::evaluate(const family::Negotiation& 
     const auto score = [&](MatchSide side, std::optional<AcceptScore>& base) {
         if (base)
             return reevaluate_match_score(rules_, *base, groom, bride, side);
-        const auto context = envoy_match_context(world_, rules_, terms, found->relation);
-        base = compute_score(rules_, groom, bride, dowry, context, side);
+        base = compute_score(rules_, groom, bride, dowry, found->context, side);
         return *base;
     };
     EnvoyScores scores;

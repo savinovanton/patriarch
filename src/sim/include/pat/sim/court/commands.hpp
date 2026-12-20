@@ -54,12 +54,19 @@ struct FavorChange {
     std::int8_t crossed = 0;
 };
 
+/// E31 needs the supporting house at the wedding boundary, before later commands can change faith.
+struct MixedMarriageChange {
+    std::size_t command_index = 0;
+    DynastyId recipient;
+};
+
 /// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
 struct CourtJournal {
     std::size_t begin = 0;
     std::vector<OfficeChange> offices = {};
     std::vector<ServantChange> servants = {};
     std::vector<FavorChange> favor = {};
+    std::vector<MixedMarriageChange> mixed_marriages = {};
 };
 
 [[nodiscard]] core::Result<void, CommandError> validate_favor_command(const World& world,

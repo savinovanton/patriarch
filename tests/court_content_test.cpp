@@ -128,6 +128,32 @@ TEST_CASE("court content: shipped files equal the defaults, field by field") {
     CHECK(rules == defaults);
 }
 
+TEST_CASE("court content: an office faith requirement is an optional boolean") {
+    const auto baseline = content::load_court_content(shipped_source());
+    REQUIRE(baseline.has_value());
+    for (const auto& office : baseline.value().rules.offices) {
+        CAPTURE(office.id);
+        CHECK(office.faith_required == (office.id == "tsarevich_tutor" || office.id == "duma_boyar"));
+    }
+    constexpr std::string_view anchor = "office \"bedchamberman\" {";
+    const std::string body = std::string(anchor) + "\n    faith_required = ";
+    auto offices = shipped_text(kOffices);
+    replace_once(offices, anchor, body + "yes");
+    const auto restricted = load_with(kOffices, offices);
+    REQUIRE(restricted.has_value());
+    CHECK(restricted.value().rules.find_office(1)->faith_required);
+    CHECK_FALSE(restricted.value().rules.find_office(2)->faith_required);
+    CHECK(restricted.value().content_hash != baseline.value().content_hash);
+
+    replace_once(offices, body + "yes", body + "no");
+    const auto unrestricted = load_with(kOffices, offices);
+    REQUIRE(unrestricted.has_value());
+    CHECK(unrestricted.value().rules == baseline.value().rules);
+
+    replace_once(offices, body + "no", body + "1");
+    CHECK_FALSE(load_with(kOffices, offices).has_value());
+}
+
 TEST_CASE("court effects: shipped office modifiers and additional E7 trait effects") {
     auto source = shipped_source();
     const auto loaded = content::load_court_content(source);

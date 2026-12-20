@@ -51,6 +51,7 @@ office "tsarevich_tutor" {
     group = court
     name_key = "office.tsarevich_tutor.name"
     desc_key = "office.tsarevich_tutor.desc"
+    faith_required = yes
     appointer = emperor
     seats = { rule = fixed slots = 1 }
     requirements = { min_age = 30  sex_allowed = male  min_honor = 500  skills = { learning = 10 }  not_traits = [ dimwitted, disgraced ] }
@@ -194,6 +195,7 @@ office "duma_boyar" {
     group = council
     name_key = "office.duma_boyar.name"
     desc_key = "office.duma_boyar.desc"
+    faith_required = yes
     appointer = emperor
     seats = { rule = fixed slots = 6 }
     requirements = { min_age = 30  sex_allowed = male  min_honor = 500 }

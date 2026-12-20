@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace pat::sim::religion {
@@ -121,6 +122,9 @@ struct State {
 // Derived from the rules on installation or load. Never part of the world payload.
 struct ValidationContext {
     std::array<std::uint8_t, kMaxFaiths + 1> status{}, family{};
+    std::array<bool, kMaxFaiths + 1> mixed_marriage{};
+    std::vector<std::string> keys;  ///< Owned by the snapshot, indexed by stable faith id. Zero is empty.
+    std::int32_t marriage_mixed_penalty = 0;
     std::uint64_t rules_hash = 0;
     std::int32_t favor_baseline_x100 = 0, schism_cap_x100 = 0;
     std::uint8_t default_band = 0x0F;

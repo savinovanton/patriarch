@@ -2,6 +2,7 @@
 // eight terms of accept_score, the decision and its refusal reason, the corridors of the dowry and of
 // the political gain, the Breakdown, the dowry and the cost of the envoy, and the rules.
 
+#include "pat/sim/marriage_candidates.hpp"
 #include "pat/sim/marriage_rules.hpp"
 #include "pat/sim/marriage_score.hpp"
 #include "pat/sim/world.hpp"
@@ -1197,4 +1198,69 @@ TEST_CASE("marriage terms: every issued code has a unique localisation key") {
     // The codes of the eight terms follow the order of the enumeration.
     CHECK(score_term_code(ScoreTerm::HonorGap) == 10001);
     CHECK(score_term_code(ScoreTerm::External) == 10008);
+}
+
+TEST_CASE("marriage score: runtime sources keep direction for envoys and both candidate lists") {
+    Scene scene;
+    REQUIRE_FALSE(scene.world.religion_enabled());
+    auto rules = MarriageRules::defaults();
+    const auto second_bride = scene.make(scene.bride_house, Sex::Female, 22, 50, 8, 50);
+    const auto bound = scene.world.compute_hash();
+    family::Negotiation offer;
+    offer.initiator = scene.groom_house;
+    offer.groom = scene.groom;
+    offer.bride = scene.bride;
+    offer.groom_house = scene.groom_house;
+    offer.bride_house = scene.bride_house;
+    offer.dowry_kop = standard_dowry(scene.world, rules, scene.bride_house);
+
+    const auto unset = evaluate_envoy_match(scene.world, rules, offer);
+    REQUIRE(unset.has_value());
+    CHECK(unset->score(MatchSide::Groom).political_gain_part == 0);
+    CHECK(unset->score(MatchSide::Bride).faith_part == 0);
+
+    rules.match_context_source.political_gain = [](const World&, DynastyId view, DynastyId other) {
+        return view < other ? std::int32_t{24} : std::int32_t{-9};
+    };
+    rules.match_context_source.faith_penalty = [](const World&, DynastyId view, DynastyId other) {
+        return view < other ? std::int32_t{12} : std::int32_t{4};
+    };
+
+    for (const auto side : {MatchSide::Groom, MatchSide::Bride}) {
+        const bool proposing_groom = side == MatchSide::Groom;
+        const auto answering_side = proposing_groom ? MatchSide::Bride : MatchSide::Groom;
+        offer.initiator = proposing_groom ? scene.groom_house : scene.bride_house;
+        const auto evaluation = evaluate_envoy_match(scene.world, rules, offer);
+        REQUIRE(evaluation.has_value());
+        CHECK(evaluation->context.initiator == offer.initiator);
+        CHECK(evaluation->score(MatchSide::Groom).political_gain_part == 24);
+        CHECK(evaluation->score(MatchSide::Bride).political_gain_part == -9);
+        CHECK(evaluation->score(MatchSide::Groom).faith_part == -12);
+        CHECK(evaluation->score(MatchSide::Bride).faith_part == -4);
+        const auto one_side = evaluate_envoy_side(scene.world, rules, offer, side);
+        REQUIRE(one_side.has_value());
+        CHECK(*one_side == evaluation->score(side));
+
+        CandidateQuery query;
+        query.member = proposing_groom ? scene.groom : scene.bride;
+        query.house = proposing_groom ? scene.bride_house : scene.groom_house;
+        const auto candidates = find_candidates(scene.world, rules, query);
+        REQUIRE(candidates.rows.size() >= 2);
+        if (proposing_groom) {
+            CHECK(std::ranges::any_of(
+                candidates.rows, [&](const MarriageCandidate& row) { return row.person == second_bride; }));
+        }
+        for (const auto& row : candidates.rows) {
+            auto candidate_offer = offer;
+            candidate_offer.groom = proposing_groom ? query.member : row.person;
+            candidate_offer.bride = proposing_groom ? row.person : query.member;
+            candidate_offer.dowry_kop = row.dowry_kop;
+            const auto expected = evaluate_envoy_match(scene.world, rules, candidate_offer);
+            REQUIRE(expected.has_value());
+            CHECK(row.relation == expected->context.relation);
+            CHECK(row.score == expected->score(side));
+            CHECK(row.forecast == forecast_of(rules, expected->score(answering_side)));
+        }
+    }
+    CHECK(scene.world.compute_hash() == bound);
 }

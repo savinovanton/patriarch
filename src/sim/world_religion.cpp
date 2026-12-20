@@ -49,7 +49,11 @@ bool World::init_religion_context(const religion::ReligionRules& rules, std::uin
         return false;
 
     religion::ValidationContext context;
+    context.keys.resize(rules.faiths.size() + 1);
+    context.marriage_mixed_penalty = rules.marriage_mixed_penalty;
     for (const auto& faith : rules.faiths) {
+        context.keys[faith.id] = faith.key;
+        context.mixed_marriage[faith.id] = faith.mixed_marriage;
         context.status[faith.id] = static_cast<std::uint8_t>(faith.status);
         const auto first = std::ranges::find(rules.faiths, faith.family, &religion::FaithDef::family);
         context.family[faith.id] = first->id;

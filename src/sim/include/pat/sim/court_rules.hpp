@@ -82,6 +82,7 @@ struct OfficeDef {
     OfficeAppointer appointer = OfficeAppointer::Emperor;
     OfficeSeats seats;
     OfficeRequirements requirements;
+    bool faith_required = false;  ///< New appointments are subject to the E31 faith restriction.
     /// Points per skill level in the "ability" term of the utility (term 1).
     std::array<std::int32_t, kCourtSkillCount> skill_weights{};
     economy::Kopecks salary_kop = 0;  ///< per month

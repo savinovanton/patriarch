@@ -1,6 +1,6 @@
 #include "pat/sim/marriage_candidates.hpp"
 
-#include "pat/sim/dynasty_relation.hpp"
+#include "pat/sim/religion/faith_policy.hpp"
 
 #include <algorithm>
 #include <string>
@@ -37,7 +37,7 @@ struct HouseFacts {
     std::optional<MatchHouse> match;
     std::string_view faith;
     std::string name;
-    std::optional<std::int32_t> relation;
+    std::optional<MatchContext> context;
     economy::Kopecks dowry_kop = 0;
     std::optional<MatchEvaluation> evaluation;
     std::int32_t responder_public_without_age = 0;
@@ -71,7 +71,9 @@ CandidateList find_candidates(const World& world, const MarriageRules& rules, co
     }
 
     const FaithPolicy default_faith;
-    const auto& faith = query.faith_policy != nullptr ? *query.faith_policy : default_faith;
+    const religion::ChurchFaithPolicy church(world);
+    const auto* fallback = query.faith_policy != nullptr ? query.faith_policy : &default_faith;
+    const FaithPolicy& faith = *church.active_or(fallback);
     const std::string needle = fold_name(query.text);
     std::vector<HouseFacts> house_facts(houses.size());
     for (std::size_t i = 0; i < houses.size(); ++i) {
@@ -166,19 +168,19 @@ CandidateList find_candidates(const World& world, const MarriageRules& rules, co
         row.denial = candidate_denial(row.denials);
         row.dispensable = row.kinship.blood_degree > rules.eligibility.blood_absolute_degree &&
                           row.kinship.blood_degree <= rules.eligibility.blood_forbidden_degree;
-        if (!facts.relation) {
-            facts.relation = dynasty_relation(world, member_house, house, rules);
-        }
-        row.relation = *facts.relation;
         const auto bride_id = member_male ? person : query.member;
         const auto groom_house = member_male ? member_house : house;
+        if (!facts.context) {
+            const auto bride_house = member_male ? house : member_house;
+            facts.context = make_match_context(world, rules, groom_house, bride_house, member_house);
+        }
+        const auto& context = *facts.context;
+        row.relation = context.relation;
         const auto widow = latest_marriages.empty()
                                ? std::nullopt
                                : widow_dowry(latest_marriages[bride_id.index()], bride_id, groom_house);
         row.dowry_kop = widow ? widow->amount : member_male ? facts.dowry_kop : member_facts.dowry_kop;
-        MatchContext context;
-        context.initiator = member_house;
-        context.relation = row.relation;
+
         const auto candidate_party = prepare_match_party(world, person, *facts.match, age);
         if (!candidate_party) {
             continue;  // The pool above guarantees living people with known houses.

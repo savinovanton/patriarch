@@ -5,6 +5,7 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/reconcile.hpp"
+#include "pat/sim/religion/faith_policy.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/succession_disputes.hpp"
 #include "pat/sim/succession_regency.hpp"
@@ -150,11 +151,13 @@ const TickReport& Simulation::tick() {
     budget_.reset(config_.wu_per_tick);
     std::vector<DepartedHead> departed_heads;
     auto* vacancies = world_.dynasty_mode() ? &departed_heads : nullptr;
+    // A snapshot-bound adapter stays local even if Simulation moves between sessions.
+    const religion::ChurchFaithPolicy church(world_);
     const CommandContent content{.traits = config_.traits.get(),
                                  .economy = config_.economy_rules.get(),
                                  .marriage = config_.marriage_rules.get(),
                                  .succession = config_.succession_rules.get(),
-                                 .faith = config_.faith_policy.get(),
+                                 .faith = church.active_or(config_.faith_policy.get()),
                                  .events = config_.event_settings.get(),
                                  .court = config_.court_rules.get(),
                                  .emperor = config_.emperor_source.get(),
@@ -285,7 +288,8 @@ const TickReport& Simulation::tick() {
                         court_journal.offices,
                         court_journal.servants,
                         court_journal.favor,
-                        &content};
+                        &content,
+                        court_journal.mixed_marriages};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

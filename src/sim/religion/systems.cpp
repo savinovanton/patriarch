@@ -1,5 +1,6 @@
 #include "pat/sim/religion/systems.hpp"
 
+#include "pat/sim/court/commands.hpp"
 #include "pat/sim/religion/church.hpp"
 #include "pat/sim/religion/council.hpp"
 #include "pat/sim/religion/favor.hpp"
@@ -7,10 +8,31 @@
 #include "pat/sim/religion/stance.hpp"
 #include "pat/sim/simulation.hpp"
 
+#include <cstdint>
 #include <utility>
+#include <variant>
 
 namespace pat::sim {
 namespace {
+
+void mixed_marriage_favor(const World& world, TickContext& context, const religion::ReligionRules& rules) {
+    for (const auto& marriage : context.mixed_marriages) {
+        // Moving the last bride can empty the original house and erase its faith row.
+        if (marriage.command_index >= context.applied_commands.size() || !world.exists(marriage.recipient) ||
+            world.dynasty_extinct(marriage.recipient)) {
+            continue;
+        }
+        const auto& applied = context.applied_commands[marriage.command_index];
+        if (applied.accepted() && std::holds_alternative<cmd::Wed>(applied.command.payload)) {
+            context.emit({{},
+                          cmd::AdjustChurchFavor{
+                              marriage.recipient,
+                              rules.marriage_mixed_favor * 100,
+                              static_cast<std::uint16_t>(religion::ReligionReason::MixedMarriage)}});
+        }
+    }
+}
+
 // Monthly policy and daily passes share the same immutable rule set.
 class ChurchSystem final : public System {
 public:
@@ -35,6 +57,7 @@ public:
             case Pass::Transitions:
                 religion::stance_transitions(world, context, *rules_);
                 religion::council_transitions(world, context, *rules_);
+                mixed_marriage_favor(world, context, *rules_);
                 break;
             case Pass::Favor:
                 religion::tick_favor(world, *rules_);

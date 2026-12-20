@@ -1415,6 +1415,10 @@ public:
 
     // ---- religion (E31-T02 and T03). Opt-in, with a derived transition index. ----
     [[nodiscard]] std::uint64_t religion_rules_hash() const noexcept { return religion_context_.rules_hash; }
+    /// Content-derived registry, rebuilt alongside the state after loading a save.
+    [[nodiscard]] const religion::ValidationContext& religion_context() const noexcept {
+        return religion_context_;
+    }
     [[nodiscard]] std::span<const std::pair<Date, DynastyId>> religion_transitions() const noexcept {
         return religion_transitions_;
     }
