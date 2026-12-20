@@ -1,6 +1,7 @@
 #include "pat/game/family_tree.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/marriage_search.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/marriage_envoy.hpp"
@@ -29,8 +30,7 @@ ui::FamilyHeirMatch heir_match(const loc::Localizer& loc,
     }
     static const auto defaults = sim::MarriageRules::defaults();
     const auto& rules = marriage ? *marriage : defaults;
-    if (sim::can_seek_betrothal(world, rules, heir) &&
-        sim::can_start_marriage_envoy(world, rules, house).empty()) {
+    if (can_search_marriage(world, rules, heir)) {
         return {ui::FamilyMatchState::Available, {}};
     }
     return {};

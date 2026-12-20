@@ -1,0 +1,99 @@
+<rml>
+<head>
+    <title>Marriage search</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="marriage_search.rcss"/>
+</head>
+<body id="marriage_search" data-model="marriage_search" data-event-keydown="key()">
+<div id="match-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div class="match-frame"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div class="art-chapter" data-style-decorator="'image(' + art + '/chapter_archive.jpg cover)'"></div>
+    <svg class="art-wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+    <div class="art-letter">{{ letter }}</div>
+    <div class="match-rule"></div>
+
+    <div class="label match-caption match-ellipsis">{{ caption }}</div>
+    <h1 class="match-ellipsis">{{ heading }}</h1>
+    <div class="match-steps">
+        <div class="match-step-current match-ellipsis">{{ step1 }}</div>
+        <div class="match-step-terms match-ellipsis">{{ step2 }}</div>
+        <div class="match-step-envoy match-ellipsis">{{ step3 }}</div>
+    </div>
+    <button class="btn" id="match-tree" data-event-click="act('tree')"><span class="match-ellipsis">{{ to_tree }}</span></button>
+    <div class="match-divider"></div>
+
+    <div id="match-filters">
+        <div class="label match-filter-title match-ellipsis">{{ search_title }}</div>
+        <label for="match-search" class="match-filter-label match-name-label">{{ name_label }}</label>
+        <div class="field-wrap">
+            <input id="match-search" type="text" class="field" data-value="search" data-event-change="act('search')"/>
+            <svg class="field-icon" data-attr-src="icons + '/search.svg'"/>
+        </div>
+
+        <div class="match-filter-label match-availability-label">{{ availability_label }}</div>
+        <button id="match-availability" class="btn match-filter-button" data-event-click="act('availability')"><span class="match-ellipsis">{{ availability }}</span></button>
+        <div class="match-filter-label match-faith-label">{{ faith_label }}</div>
+        <button id="match-faith" class="btn match-filter-button" data-event-click="act('faith')"><span class="match-ellipsis">{{ faith }}</span></button>
+        <div class="match-filter-label match-sort-label">{{ sort_label }}</div>
+        <button id="match-sort" class="btn match-filter-button" data-event-click="act('sort')"><span class="match-ellipsis">{{ sort }}</span></button>
+
+        <div class="match-divider"></div>
+        <div class="match-count match-ellipsis">{{ count_label }}</div>
+        <div class="match-guidance">{{ guidance }}</div>
+        <button id="match-reset" class="btn match-filter-button" data-event-click="act('reset')"><span class="match-ellipsis">{{ reset_label }}</span></button>
+    </div>
+
+    <div id="match-list">
+        <button class="match-row" data-for="row, i : rows"
+                data-attr-id="'match-row-' + i" data-event-click="select_row(i)" data-attr-data-tip="row.tip"
+                data-class-match-spaced="i &gt; 0" data-class-match-active="row.selected" data-class-match-unavailable="row.unavailable">
+            <div class="match-row-indicator"></div>
+            <div class="match-monogram">{{ row.initials }}</div>
+            <div class="match-row-name match-ellipsis">{{ row.name }}</div>
+            <div class="match-row-info match-ellipsis">{{ row.info }}</div>
+            <div class="match-row-note match-ellipsis">{{ row.note }}</div>
+            <div class="badge match-row-badge match-ellipsis" data-if="row.badge != ''">{{ row.badge }}</div>
+        </button>
+    </div>
+    <div id="match-empty" data-if="empty_message != ''">{{ empty_message }}</div>
+
+    <div id="match-selected" data-if="has_selection">
+        <div class="match-monogram">{{ selected_initials }}</div>
+        <div class="match-selected-name">{{ selected_name }}</div>
+        <div class="match-selected-age match-ellipsis">{{ selected_age }}</div>
+        <div class="badge match-relation match-ellipsis" data-if="selected_relation != ''">{{ selected_relation }}</div>
+        <div class="match-divider"></div>
+
+        <div class="match-detail match-detail-faith">
+            <span class="match-detail-label match-ellipsis">{{ faith_label }}</span>
+            <span class="match-detail-value match-ellipsis">{{ selected_faith }}</span>
+        </div>
+        <div class="match-detail match-detail-status">
+            <span class="match-detail-label match-ellipsis">{{ status_label }}</span>
+            <span class="match-detail-value match-ellipsis">{{ selected_status }}</span>
+        </div>
+        <div class="match-detail match-detail-kin">
+            <span class="match-detail-label match-ellipsis">{{ kin_label }}</span>
+            <span class="match-detail-value match-ellipsis">{{ selected_kin }}</span>
+        </div>
+        <div class="match-detail match-detail-dowry">
+            <span class="match-detail-label match-ellipsis">{{ dowry_label }}</span>
+            <span class="match-detail-value match-ellipsis">{{ selected_dowry }}</span>
+        </div>
+
+        <div class="match-forecast" data-if="problem == ''">{{ forecast }}</div>
+        <div id="match-problem" class="match-forecast" data-if="problem != ''">{{ problem }}</div>
+        <button id="match-discuss" class="btn btn-primary" data-event-click="act('discuss')"
+                data-class-is-disabled="!can_discuss" data-tip="marriage.discuss">
+            <svg data-attr-src="icons + '/quill.svg'"/><span class="match-ellipsis">{{ discuss_label }}</span>
+        </button>
+        <div class="match-cost match-ellipsis">{{ cost_note }}</div>
+    </div>
+</div>
+</body>
+</rml>

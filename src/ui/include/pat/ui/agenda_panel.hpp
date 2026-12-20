@@ -3,11 +3,14 @@
 #include "pat/core/result.hpp"
 #include "pat/engine/ui.hpp"
 #include "pat/loc/localizer.hpp"
+#include "pat/ui/family_id.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,16 +21,20 @@ class ElementDocument;
 
 namespace pat::ui {
 
-/// One affair of the house in the "Дела рода" panel. Like the other snapshots it holds no ready-made phrases:
-/// the texts are string-table keys with a number for plurals, the target is the key of the window it opens.
+inline constexpr std::size_t kMaxAgendaCards = 3;
+
+/// One affair of the house in the "Дела рода" panel. The panel localizes the keys and their arguments.
 struct AgendaItem {
     std::string title_key;   ///< "Наследник не обручён"
-    std::string detail_key;  ///< "Заключите союз с другим родом"; `{n}` and `{n:plural(...)}` take `count`
+    std::string detail_key;  ///< Localized with the count and house arguments.
     std::int64_t count = 0;
     /// Navigation key of the related window ("dynasty", "court", "treasury", ...): the chip shows its name
     /// (`ui.nav.<section>`) and a click on the card opens it.
     std::string section;
     bool attention = false;  ///< needs the player's attention: counted in the badge
+    std::string chip_key{};  ///< replaces the section name with a localized status when supplied
+    std::string house{};     ///< recorded, localized house name for the detail line
+    std::optional<FamilyId> member = std::nullopt;  ///< player participant, if a card can open the person
 };
 
 /// What the panel shows. `placeholder` is true while the data does not come from the world (the dynasty,
@@ -63,9 +70,11 @@ public:
 
     /// Called with the section key of a card when it is pressed (mouse, Enter).
     void set_open_handler(std::function<void(const std::string&)> handler);
+    /// A valid member opens the person through this handler. Without one the card opens its section.
+    void set_member_handler(std::function<void(FamilyId)> handler);
     /// Called when "Открыть журнал" is pressed.
     void set_journal_handler(std::function<void()> handler);
-    /// What a press of card `index` does (the handler with its section).
+    /// Opens the member or navigation section of the selected visible card.
     void press_item(std::size_t index);
     void press_journal();
 

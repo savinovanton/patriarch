@@ -9,6 +9,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/family_tree_snapshot.hpp
     include/pat/ui/family_tree_layout.hpp
     include/pat/ui/family_tree_window.hpp
+    include/pat/ui/marriage_search.hpp
     include/pat/ui/marriage_snapshot.hpp
     include/pat/ui/negotiation_snapshot.hpp
     include/pat/ui/component_gallery.hpp
@@ -52,6 +53,7 @@ add_library(patriarch_ui STATIC
     focus_visibility.cpp
     hud_window.cpp
     map_overlays.cpp
+    marriage_search.cpp
     menu.cpp
     pause_menu.cpp
     province_window.cpp

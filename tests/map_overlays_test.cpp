@@ -262,6 +262,53 @@ TEST_CASE("agenda: a click or Enter on a card opens its section, Tab walks cards
     CHECK(opened.size() == 3);
 }
 
+TEST_CASE("agenda: a negotiation shows its status and opens the player participant") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const auto& loc = pat::test::ui_localizer();
+    Fixture f;
+    auto snapshot = pat::ui::make_placeholder_agenda();
+    auto& negotiation = snapshot.items.front();
+    negotiation.title_key = "ui.marriage.agenda.negotiations";
+    negotiation.detail_key = "ui.marriage.agenda.outgoing";
+    negotiation.house = "Долгоруковы";
+    negotiation.chip_key = "marriage.negotiation.pending";
+    negotiation.attention = false;
+    negotiation.member = pat::ui::FamilyId(0);
+    f.agenda->set_snapshot(snapshot);
+    f.ui->update();
+
+    Rml::ElementList details;
+    f.agenda_el("agenda-card-0")->GetElementsByClassName(details, "agenda-card-detail");
+    REQUIRE(details.size() == 1);
+    CHECK(details.front()->GetInnerRML() ==
+          loc.format(negotiation.detail_key, {pat::loc::Arg("house", negotiation.house)}));
+    Rml::ElementList chips;
+    f.agenda_el("agenda-card-0")->GetElementsByClassName(chips, "agenda-chip");
+    REQUIRE(chips.size() == 1);
+    CHECK(chips.front()->GetInnerRML() == loc.format(negotiation.chip_key));
+    CHECK(f.agenda->attention_count() == 1);
+
+    std::vector<std::string> sections;
+    std::vector<pat::ui::FamilyId> members;
+    f.agenda->set_open_handler([&](const std::string& section) { sections.push_back(section); });
+    f.agenda->set_member_handler([&](pat::ui::FamilyId member) { members.push_back(member); });
+
+    f.click(f.agenda_el("agenda-card-0"));
+    REQUIRE(members.size() == 1);
+    CHECK(members.front() == negotiation.member);
+    CHECK(sections.empty());
+    f.agenda->press_item(1);
+    REQUIRE(sections.size() == 1);
+    CHECK(sections.back() == "court");
+
+    f.agenda->set_member_handler({});
+    f.agenda->press_item(0);
+    REQUIRE(sections.size() == 2);
+    CHECK(sections.back() == "dynasty");
+}
+
 TEST_CASE("overlays: the season badge, the caption over the realm and the plate of the selected province") {
     if (!fonts_ok()) {
         return;
