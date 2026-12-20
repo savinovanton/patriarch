@@ -1,5 +1,6 @@
 #include "pat/engine/ui.hpp"
 
+#include "pat/core/file_io.hpp"
 #include "pat/core/log.hpp"
 #include "pat/core/path_utf8.hpp"
 #include "pat/core/profile.hpp"
@@ -17,9 +18,27 @@
 #include <system_error>
 #include <utility>
 
+#include "cursor_image.hpp"
 #include "ui_render_pass.hpp"
 
 namespace pat::engine {
+
+lunasvg::Bitmap detail::load_cursor_bitmap(const std::filesystem::path& path) {
+    const auto text = core::read_file_text(path);
+    if (!text) {
+        return {};
+    }
+    const auto document = lunasvg::Document::loadFromData(text.value());
+    if (!document) {
+        return {};
+    }
+    auto bitmap = document->renderToBitmap();
+    if (bitmap.isNull() || bitmap.width() <= kCursorHotspot || bitmap.height() <= kCursorHotspot) {
+        return {};
+    }
+    bitmap.convertToRGBA();
+    return bitmap;
+}
 
 namespace {
 
@@ -118,6 +137,9 @@ public:
     ~UiSystemInterface() override {
         for (auto& [name, cursor] : cursors_) {
             if (cursor != nullptr) {
+                if (SDL_GetCursor() == cursor) {
+                    SDL_SetCursor(SDL_GetDefaultCursor());
+                }
                 SDL_DestroyCursor(cursor);
             }
         }
@@ -151,6 +173,35 @@ public:
                 break;
         }
         return type != Rml::Log::LT_ASSERT;
+    }
+
+    void install_cursors(const std::filesystem::path& directory) {
+        if (window_ == nullptr || directory.empty()) {
+            return;
+        }
+        // Decode once. SDL copies the surface, so it need not outlive the bitmap.
+        const auto install = [&](SDL_SystemCursor id, const char* file) {
+            auto bitmap = detail::load_cursor_bitmap(directory / file);
+            if (bitmap.isNull()) {
+                return;
+            }
+            auto* surface = SDL_CreateSurfaceFrom(
+                bitmap.width(), bitmap.height(), SDL_PIXELFORMAT_RGBA32, bitmap.data(), bitmap.stride());
+            if (!surface) {
+                return;
+            }
+            auto* themed = SDL_CreateColorCursor(surface, detail::kCursorHotspot, detail::kCursorHotspot);
+            SDL_DestroySurface(surface);
+            if (themed) {
+                std::swap(cursors_[id], themed);
+                if (themed) {
+                    SDL_DestroyCursor(themed);
+                }
+            }
+        };
+        install(SDL_SYSTEM_CURSOR_DEFAULT, "arrow.svg");
+        install(SDL_SYSTEM_CURSOR_POINTER, "pointer.svg");
+        SetMouseCursor("arrow");
     }
 
     void SetMouseCursor(const Rml::String& cursor_name) override {
@@ -398,6 +449,7 @@ UiContext::create(IRenderer& renderer, Window* window, const UiDesc& desc) {
     if (impl->context == nullptr) {
         return R::err(core::Error{82, "cannot create the UI context"});
     }
+    impl->system.install_cursors(desc.cursor_directory);
     impl->scale = desc.ui_scale;
     impl->context->SetDensityIndependentPixelRatio(desc.ui_scale);
     return R::ok(std::unique_ptr<UiContext>(new UiContext(std::move(impl))));

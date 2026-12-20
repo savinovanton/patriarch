@@ -123,6 +123,132 @@ TEST_CASE("camera: inspecting a settlement preserves the approach and holds the 
     CHECK(close_view.near_plane() > 0.0f);
 }
 
+TEST_CASE("camera: gameplay zoom caps distance without changing automatic tilt or fading") {
+    CameraLimits limits;
+    limits.map_width = 8192.0f;
+    limits.map_height = 4096.0f;
+    limits.min_distance = 18.0f;
+    limits.max_distance = 6000.0f;
+    limits.near_style_distance = 60.0f;
+    OrbitCamera standard(limits);
+
+    const float cap = 4096.0f * 0.60f;
+    limits.limit_gameplay_zoom();
+    CHECK(limits.max_distance == doctest::Approx(cap));
+
+    OrbitCamera gameplay(limits);
+    CHECK(gameplay.distance() == doctest::Approx(cap));
+    for (const float distance : {18.0f, 60.0f, 850.0f, cap}) {
+        standard.set_distance(distance);
+        gameplay.set_distance(distance);
+        CHECK(gameplay.pitch() == doctest::Approx(standard.pitch()));
+        CHECK(gameplay.zoom_fraction() == doctest::Approx(standard.zoom_fraction()));
+    }
+
+    gameplay.set_focus(4096.0f, 2048.0f);
+    gameplay.set_distance(10000.0f);
+    CHECK(gameplay.distance() == doctest::Approx(cap));
+    const Vec3 before = gameplay.focus();
+    gameplay.zoom_towards({before.x + 200.0f, before.y + 100.0f, 0.0f}, -1.0f);
+    CHECK(gameplay.distance() == doctest::Approx(cap));
+    CHECK(gameplay.focus().x == before.x);
+    CHECK(gameplay.focus().y == before.y);
+
+    gameplay.set_distance(1.0f);
+    CHECK(gameplay.distance() == limits.min_distance);
+}
+
+TEST_CASE("camera: gameplay zoom respects tighter limits and remains finite on small maps") {
+    CameraLimits limits;
+    limits.map_width = 500.0f;
+    limits.map_height = 1000.0f;
+    limits.max_distance = 200.0f;
+    limits.limit_gameplay_zoom();
+    CHECK(limits.max_distance == 200.0f);
+
+    limits.map_width = 32.0f;
+    limits.map_height = 16.0f;
+    limits.limit_gameplay_zoom();
+    OrbitCamera camera(limits);
+    CHECK(limits.max_distance == limits.min_distance);
+    CHECK(camera.distance() == limits.min_distance);
+    CHECK(std::isfinite(camera.pitch()));
+    CHECK(std::isfinite(camera.zoom_fraction()));
+}
+
+TEST_CASE("camera: terrain height follows motion smoothly and snaps after explicit repositioning") {
+    mapdata::MapData map = flat_map(512, 256, 5000);
+    for (std::uint32_t y = 0; y < map.height; ++y) {
+        for (std::uint32_t x = map.width / 2; x < map.width; ++x) {
+            map.heights[map.index(x, y)] = 60000;
+        }
+    }
+    const TerrainGeometry geometry = TerrainGeometry::from_map(map);
+    const HeightfieldPicker picker(map, geometry);
+    CameraLimits limits;
+    limits.map_width = geometry.width;
+    limits.map_height = geometry.height;
+    OrbitCamera camera(limits);
+    camera.set_distance(60.0f);
+    camera.set_focus(200.0f, 128.0f);
+    const float low = picker.height_at(200.0f, 128.0f);
+    const float high = picker.height_at(300.0f, 128.0f);
+    camera.follow_terrain(picker, 1.0f / 60.0f);
+    CHECK(near(camera.focus().z, low));
+
+    camera.move(1.0f, 0.0f, 100.0f, 1.0f);
+    OrbitCamera slower = camera;
+    OrbitCamera faster = camera;
+    for (int i = 0; i < 6; ++i) {
+        slower.follow_terrain(picker, 1.0f / 30.0f);
+    }
+    for (int i = 0; i < 24; ++i) {
+        faster.follow_terrain(picker, 1.0f / 120.0f);
+    }
+    CHECK(near(slower.focus().z, faster.focus().z));
+
+    camera.follow_terrain(picker, 1.0f / 60.0f);
+    CHECK(camera.focus().z > low);
+    CHECK(camera.focus().z < high);
+    for (int i = 0; i < 180; ++i) {
+        const float previous = camera.focus().z;
+        camera.follow_terrain(picker, 1.0f / 60.0f);
+        CHECK(camera.focus().z >= previous - 1e-3f);
+        CHECK(camera.focus().z <= high + 1e-3f);
+    }
+    CHECK(near(camera.focus().z, high));
+
+    camera.set_focus(200.0f, 128.0f);
+    camera.follow_terrain(picker, 1.0f / 60.0f);
+    CHECK(near(camera.focus().z, low));
+}
+
+TEST_CASE("camera: following terrain keeps the eye above a ridge behind the focus") {
+    mapdata::MapData map = flat_map(128, 128, 5000);
+    for (std::uint32_t y = 72; y < map.height; ++y) {
+        for (std::uint32_t x = 64; x < map.width; ++x) {
+            map.heights[map.index(x, y)] = 60000;
+        }
+    }
+    const TerrainGeometry geometry = TerrainGeometry::from_map(map, 0.5f);
+    const HeightfieldPicker picker(map, geometry);
+    CameraLimits limits;
+    limits.map_width = geometry.width;
+    limits.map_height = geometry.height;
+    limits.min_distance = 20.0f;
+    OrbitCamera camera(limits);
+    camera.set_distance(20.0f);
+    camera.set_focus(40.0f, 64.0f);
+    camera.follow_terrain(picker, 1.0f / 60.0f);
+
+    camera.move(1.0f, 0.0f, 40.0f, 1.0f);
+    const Vec3 before = camera.eye();
+    REQUIRE(before.z < picker.height_at(before.x, before.y));
+    camera.follow_terrain(picker, 1.0f / 60.0f);
+    const Vec3 eye = camera.eye();
+    CHECK(eye.z > picker.height_at(eye.x, eye.y));
+}
+
 TEST_CASE("camera: zooming towards a point slides the focus to it") {
     CameraLimits lim;
     lim.map_width = 1000;

@@ -19,7 +19,6 @@ namespace {
 using loc::Arg;
 
 constexpr const char* kModelName = "character";
-constexpr std::size_t kMaxRelatives = 4;  // the board holds two rows of two cards
 
 // Icons of the skill cards (board 10): the file name suffix picks the colour.
 constexpr std::array<const char*, kSkillCount> kSkillIcons = {"coin", "globe", "sword", "quill", "scroll"};
@@ -50,9 +49,6 @@ struct RelativeView {
     Rml::String kin;
     Rml::String badge;  // "+46 · Благосклонен", empty: none
     Rml::String initials;
-    Rml::String left;
-    Rml::String top;
-    Rml::String height;
 };
 
 /// Captions of the window (one struct so the document reads them as `t.name`).
@@ -152,6 +148,27 @@ struct CharacterWindow::Impl {
         return nullptr;
     }
 
+    void reset_family_scroll() {
+        if (Rml::ElementDocument* doc = find_document()) {
+            if (Rml::Element* scroll = doc->GetElementById("relatives-scroll")) {
+                scroll->SetScrollTop(0.0f);
+                // Replace any scroll animation still running on this list with a zero-distance scroll.
+                scroll->ScrollTo({0.0f, 0.0f}, Rml::ScrollBehavior::Auto);
+            }
+        }
+    }
+
+    void set_tab(std::string_view next_tab) {
+        if (tab == next_tab) {
+            return;
+        }
+        if (tab == "family") {
+            reset_family_scroll();
+        }
+        tab = next_tab;
+        handle.DirtyVariable("tab");
+    }
+
     [[nodiscard]] std::string text(std::string_view key, std::initializer_list<Arg> args = {}) const {
         return loc->format(key, args);
     }
@@ -190,7 +207,9 @@ struct CharacterWindow::Impl {
         t.marital = key_text(s.marital);
         t.lineage = key_text(s.lineage);
         t.standing = key_text(s.standing);
-        t.standing_note = key_text(s.standing_note);
+        t.standing_note = s.succession_rank > 0 && s.standing_note.empty()
+                              ? text("ui.character.standing.rank", {Arg("rank", s.succession_rank)})
+                              : key_text(s.standing_note);
         t.loyalty_label = text("ui.character.loyalty");
         t.loyalty = format_delta(*loc, s.loyalty);
         t.summary = s.summary;
@@ -252,7 +271,12 @@ struct CharacterWindow::Impl {
             c.left = dp(left);
             conditions.push_back(std::move(c));
         };
-        condition("ui.character.condition.health", s.health_value, text(s.health), "people", 370.0, true);
+        condition("ui.character.condition.health",
+                  s.health_value,
+                  key_text(s.health),
+                  "people",
+                  370.0,
+                  !s.health.empty());
         condition("ui.character.condition.stress",
                   s.stress,
                   key_text(s.stress_label),
@@ -270,8 +294,8 @@ struct CharacterWindow::Impl {
         patrons.assign(s.patrons.begin(), s.patrons.end());
 
         relatives.clear();
-        for (std::size_t i = 0; i < std::min(s.family.size(), kMaxRelatives); ++i) {
-            const RelativeCard& r = s.family[i];
+        relatives.reserve(s.family.size());
+        for (const RelativeCard& r : s.family) {
             RelativeView v;
             v.name = r.name;
             v.kin = r.kinship;
@@ -281,10 +305,6 @@ struct CharacterWindow::Impl {
                          {Arg("value", format_delta(*loc, r.opinion)), Arg("word", text(r.opinion_key))});
             }
             v.initials = monogram(r.name);
-            const std::size_t row = i / 2;
-            v.left = dp(i % 2 == 0 ? 370.0 : 856.0);
-            v.top = dp(row == 0 ? 256.0 : 438.0);  // board 11: 392 and 574 on a sheet that starts at 136
-            v.height = dp(row == 0 ? 160.0 : 146.0);
             relatives.push_back(std::move(v));
         }
 
@@ -408,9 +428,6 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
         rel.RegisterMember("kin", &RelativeView::kin);
         rel.RegisterMember("badge", &RelativeView::badge);
         rel.RegisterMember("initials", &RelativeView::initials);
-        rel.RegisterMember("left", &RelativeView::left);
-        rel.RegisterMember("top", &RelativeView::top);
-        rel.RegisterMember("height", &RelativeView::height);
     }
     ctor.RegisterArray<std::vector<RelativeView>>();
     ctor.RegisterArray<std::vector<Rml::String>>();
@@ -440,10 +457,9 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
     ctor.Bind("has_patrons", &m->has_patrons);
     m->handle = ctor.GetModelHandle();
 
-    ctor.BindEventCallback("set_tab", [m](Rml::DataModelHandle h, Rml::Event&, const Rml::VariantList& args) {
+    ctor.BindEventCallback("set_tab", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         if (!args.empty()) {
-            m->tab = args[0].Get<Rml::String>();
-            h.DirtyVariable("tab");
+            m->set_tab(args[0].Get<Rml::String>());
         }
     });
     ctor.BindEventCallback("command", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
@@ -465,6 +481,15 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
 }
 
 void CharacterWindow::set_snapshot(const CharacterSnapshot& snapshot) {
+    const CharacterSnapshot& previous = impl_->snapshot;
+    const bool same_character =
+        previous.character_id == snapshot.character_id &&
+        (snapshot.character_id.valid() ||
+         (previous.given_name == snapshot.given_name && previous.patronymic == snapshot.patronymic &&
+          previous.surname == snapshot.surname));
+    if (impl_->tab == "family" && !same_character) {
+        impl_->reset_family_scroll();
+    }
     impl_->snapshot = snapshot;
     // The character boards use the wide panel only for the top-level skill breakdown.
     for (auto& skill : impl_->snapshot.skill_explanations) {
@@ -495,8 +520,7 @@ const Explanation* CharacterWindow::explanation(std::string_view key) const {
 }
 
 void CharacterWindow::set_tab(std::string_view tab) {
-    impl_->tab = std::string(tab);
-    impl_->handle.DirtyVariable("tab");
+    impl_->set_tab(tab);
 }
 
 std::string_view CharacterWindow::tab() const {

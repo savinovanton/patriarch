@@ -9,6 +9,16 @@
 #include <utility>
 
 namespace pat::game {
+namespace {
+
+bool matches_menu_scenario(const content::SessionContent& session,
+                           const std::optional<sim::SaveSummary>& summary) {
+    const std::string_view key = summary ? std::string_view(summary->scenario) : std::string_view{};
+    return session.matches_succession_scenario(key) && key != content::kDynastyScenarioKey &&
+           (!summary || (summary->content_hash != 0) == session.has_content);
+}
+
+}  // namespace
 
 MenuRestore::MenuRestore(const std::filesystem::path& directory,
                          content::SessionContent content,
@@ -28,9 +38,7 @@ void MenuRestore::refresh(const std::filesystem::path& directory) {
     // A zero content hash is a wildcard for the generic catalog. The spike already has a
     // specific map and cannot interchange demo, dynasty-only and economy sessions.
     for (SaveEntry& entry : entries_) {
-        if (entry.cls == SaveClass::Compatible && entry.summary &&
-            ((entry.summary->content_hash != 0) != content_.has_content ||
-             entry.summary->scenario == content::kDynastyScenarioKey)) {
+        if (entry.cls == SaveClass::Compatible && !matches_menu_scenario(content_, entry.summary)) {
             entry.cls = SaveClass::ForeignContent;
         }
     }
@@ -107,8 +115,8 @@ std::unique_ptr<LoadResult> MenuRestore::poll() {
         if (result.simulation) {
             const auto& world = result.simulation->world();
             if (world.provinces().size() != province_count_ ||
-                (!content_.has_content && world.dynasty_mode()) ||
-                (result.summary && result.summary->scenario == content::kDynastyScenarioKey)) {
+                (!content_.has_content && !content_.succession_scenario_systems && world.dynasty_mode()) ||
+                !matches_menu_scenario(content_, result.summary)) {
                 result.simulation.reset();
                 result.outcome = LoadOutcome::Incompatible;
                 result.reason = LoadReason::DifferentContent;

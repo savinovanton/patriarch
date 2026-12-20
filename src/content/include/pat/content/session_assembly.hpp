@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // One assembly of a game session (E13-T07, #372; the shared piece of E30-T10): the systems, the rules and
@@ -30,6 +31,7 @@ struct SessionContent {
     bool has_content = false;
     bool dynasty_systems = false;
     bool dynasty_scenario_systems = false;
+    bool succession_scenario_systems = false;
     sim::DemographyRules demography = sim::kDefaultDemography;
     std::shared_ptr<const sim::TraitCatalog> traits;
     std::shared_ptr<const sim::economy::EconomyRules> economy_rules;
@@ -45,6 +47,8 @@ struct SessionContent {
     [[nodiscard]] static SessionContent dynasty();
     /// The versioned family fixture with births, education, health and temporary matchmaking.
     [[nodiscard]] static SessionContent dynasty_v1();
+    /// The family fixture with the appointment succession rules.
+    [[nodiscard]] static SessionContent succession_v1();
     /// The content of a loaded M1 scenario (copies the shared pointers and the rules, not the World).
     [[nodiscard]] static SessionContent from_scenario(const M1Scenario& scenario);
 
@@ -53,9 +57,11 @@ struct SessionContent {
     [[nodiscard]] bool bind_score_roster(const ScenarioDefinition& definition,
                                          const ScenarioPeopleSetup& setup);
 
-    /// Why a loaded world does not belong to this content set, empty if it does (the economy is on, its
-    /// `rules_hash` equals content_hash, every living character's traits are valid). Always empty for
-    /// the demo. `ignore_hash` is the `--dev` mode: the content hash is not compared.
+    /// The succession fixture and other sessions require distinct scenario keys.
+    [[nodiscard]] bool matches_succession_scenario(std::string_view scenario_key) const;
+
+    /// Why a loaded world does not belong to this content set, empty if it does.
+    /// `ignore_hash` is the `--dev` mode: the content hash is not compared.
     [[nodiscard]] std::string save_error(const sim::World& world, bool ignore_hash = false) const;
 };
 

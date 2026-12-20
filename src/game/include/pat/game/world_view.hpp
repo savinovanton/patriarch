@@ -2,6 +2,7 @@
 
 #include "pat/loc/localizer.hpp"
 #include "pat/sim/date.hpp"
+#include "pat/sim/demography.hpp"
 #include "pat/sim/traits.hpp"
 #include "pat/sim/world.hpp"
 #include "pat/ui/character_snapshot.hpp"
@@ -65,12 +66,15 @@ development_palette(const sim::World& world,
                                                       std::size_t map_province_count,
                                                       std::span<const sim::ProvinceId> map_to_world = {});
 
-/// Window data for a character. The character must be alive. Role, health and the phrases of the
-/// family and relation lines come from `loc` (the lines keep the language they were built in).
-[[nodiscard]] ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
-                                                       const sim::World& world,
-                                                       sim::CharacterId character,
-                                                       const sim::TraitCatalog* traits = nullptr);
+/// Window data for an existing character. Live dynasty attributes use the supplied traits, or their
+/// base values without a catalogue. Family cards contain opinions directed at this character only
+/// when both endpoints are alive. Ready text retains the language of `loc`.
+[[nodiscard]] ui::CharacterSnapshot
+character_snapshot(const loc::Localizer& loc,
+                   const sim::World& world,
+                   sim::CharacterId character,
+                   const sim::TraitCatalog* traits = nullptr,
+                   const sim::DemographyRules& demography = sim::kDefaultDemography);
 
 /// Localized explanation of a pure simulation query; decimal terms retain the exact Fixed32 value.
 [[nodiscard]] ui::Explanation character_explanation(const loc::Localizer& loc,

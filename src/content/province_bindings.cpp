@@ -1,12 +1,16 @@
 #include "pat/content/province_bindings.hpp"
 
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/mapdata/province_layer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
+#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -23,6 +27,29 @@ void sort_errors(std::vector<data::LoadError>& errors) {
                    a.root, a.file, a.diagnostic.pos.line, a.diagnostic.pos.column, a.diagnostic.message) <
                std::tie(b.root, b.file, b.diagnostic.pos.line, b.diagnostic.pos.column, b.diagnostic.message);
     });
+}
+
+std::optional<data::LoadError>
+validate_map_keys(const mapdata::MapData& map, std::span<const std::string> keys, bool allow_unkeyed) {
+    if (map.province_list.empty() || map.province_list.size() > std::numeric_limits<std::uint16_t>::max()) {
+        return map_error("map province count must be in 1..65535");
+    }
+    if (keys.size() != map.province_list.size() && !(allow_unkeyed && keys.empty())) {
+        return map_error("the map must have one province key per province");
+    }
+    return std::nullopt;
+}
+
+template <typename Matches>
+std::vector<ProvinceMapKey> match_keyed_provinces(std::span<const std::string> keys, Matches matches) {
+    std::vector<ProvinceMapKey> entries;
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        std::string id = mapdata::province_content_id(keys[i]);
+        if (matches(id)) {
+            entries.push_back({static_cast<std::uint16_t>(i + 1), std::move(id)});
+        }
+    }
+    return entries;
 }
 
 }  // namespace
@@ -97,10 +124,9 @@ ProvinceBindingsResult bind_pmd1_provinces(const data::ContentRegistry& registry
 ProvinceBindingsResult bind_scenario_provinces(const data::ContentRegistry& registry,
                                                const mapdata::MapData& map,
                                                std::span<const std::string> keys) {
-    if (map.province_list.empty() || map.province_list.size() > std::numeric_limits<std::uint16_t>::max()) {
-        return ProvinceBindingsResult::err({map_error("map province count must be in 1..65535")});
+    if (auto error = validate_map_keys(map, keys, /*allow_unkeyed=*/true)) {
+        return ProvinceBindingsResult::err({std::move(*error)});
     }
-    std::vector<ProvinceMapKey> entries;
     if (keys.empty()) {
         const auto* provinces = registry.table("province");
         const std::size_t count = provinces == nullptr ? 0 : provinces->objects().size();
@@ -111,22 +137,52 @@ ProvinceBindingsResult bind_scenario_provinces(const data::ContentRegistry& regi
                                        map.province_list.size(),
                                        count))});
         }
+        std::vector<ProvinceMapKey> entries;
         entries.reserve(count);
         for (std::size_t i = 0; i < count; ++i) {
             entries.push_back({static_cast<std::uint16_t>(i + 1), provinces->objects()[i].object.id});
         }
         return bind_provinces(registry, entries);
     }
-    if (keys.size() != map.province_list.size()) {
-        return ProvinceBindingsResult::err({map_error("the map must have one province key per province")});
+    const auto entries = match_keyed_provinces(
+        keys, [&registry](const std::string& id) { return registry.find("province", id) != nullptr; });
+    return bind_provinces(registry, entries);
+}
+
+SuccessionProvinceBindingsResult bind_succession_provinces(const mapdata::MapData& map,
+                                                           std::span<const std::string> keys) {
+    if (auto error = validate_map_keys(map, keys, /*allow_unkeyed=*/false)) {
+        return SuccessionProvinceBindingsResult::err({std::move(*error)});
     }
-    for (std::size_t i = 0; i < keys.size(); ++i) {
-        std::string id = mapdata::province_content_id(keys[i]);
-        if (registry.find("province", id) != nullptr) {
-            entries.push_back({static_cast<std::uint16_t>(i + 1), std::move(id)});
+    // make_dynasty_scenario creates one province per house in house order.
+    const auto entries = match_keyed_provinces(keys, [](std::string_view id) {
+        return std::ranges::find(kSuccessionHouses, id, &SuccessionHouse::holding_key) !=
+               kSuccessionHouses.end();
+    });
+    std::vector<sim::ProvinceId> map_to_world(map.province_list.size() + 1);
+    std::array<bool, kSuccessionHouses.size()> seen{};
+    std::vector<data::LoadError> errors;
+    for (const ProvinceMapKey& entry : entries) {
+        const auto house =
+            std::ranges::find(kSuccessionHouses, std::string_view(entry.key), &SuccessionHouse::holding_key);
+        const auto index = house->dynasty.index();
+        if (seen[index]) {
+            errors.push_back(map_error(std::format("duplicate map province key '{}'", entry.key)));
+        }
+        seen[index] = true;
+        map_to_world[entry.map_id] = sim::ProvinceId(house->dynasty.value());
+    }
+    for (std::size_t i = 0; i < seen.size(); ++i) {
+        if (!seen[i]) {
+            errors.push_back(map_error(std::format("succession holding '{}' has no map province",
+                                                   kSuccessionHouses[i].holding_key)));
         }
     }
-    return bind_provinces(registry, entries);
+    if (!errors.empty()) {
+        sort_errors(errors);
+        return SuccessionProvinceBindingsResult::err(std::move(errors));
+    }
+    return SuccessionProvinceBindingsResult::ok(std::move(map_to_world));
 }
 
 }  // namespace pat::content

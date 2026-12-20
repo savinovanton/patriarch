@@ -350,11 +350,49 @@ body {
 }
 
 /* ---- family tab */
-.relative {
+#relatives-scroll {
     position: absolute;
-    width: 462dp;
+    left: 370dp;
+    top: 256dp;
+    width: 964dp;
+    height: 328dp;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    column-gap: 24dp;
+    row-gap: 22dp;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+#office-text {
+    max-height: 36dp;
+    overflow-x: hidden;
+    overflow-y: auto;
+    white-space: normal;
+}
+
+#office-text scrollbarvertical,
+#relatives-scroll scrollbarvertical { width: 12dp; }
+#office-text scrollbarvertical slidertrack,
+#relatives-scroll scrollbarvertical slidertrack { background-color: $paper2; }
+#office-text scrollbarvertical sliderbar,
+#relatives-scroll scrollbarvertical sliderbar {
+    width: 12dp; min-height: 24dp; background-color: $line; border-radius: $radius;
+}
+#office-text scrollbarvertical sliderarrowdec,
+#office-text scrollbarvertical sliderarrowinc,
+#relatives-scroll scrollbarvertical sliderarrowdec,
+#relatives-scroll scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+
+.relative {
+    position: relative;
+    flex: 0 0 462dp;
+    height: 146dp;
     background-color: $paper2;
 }
+
+.relative.first-row { height: 160dp; }
 
 .rel-portrait {
     position: absolute;
