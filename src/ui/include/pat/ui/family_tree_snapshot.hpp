@@ -25,6 +25,14 @@ struct FamilyPerson {
     [[nodiscard]] bool operator==(const FamilyPerson&) const = default;
 };
 
+enum class FamilyMatchState { Hidden, Available, Outgoing, Incoming };
+
+struct FamilyHeirMatch {
+    FamilyMatchState state = FamilyMatchState::Hidden;
+    std::string other_house;
+    [[nodiscard]] bool operator==(const FamilyHeirMatch&) const = default;
+};
+
 /// Living and archived relatives from the same world snapshot. External relatives keep their own names.
 struct FamilyTreeSnapshot {
     std::string house;
@@ -32,6 +40,7 @@ struct FamilyTreeSnapshot {
     FamilyId heir;
     FamilyId focus;
     std::vector<FamilyPerson> people;
+    FamilyHeirMatch heir_match{};
     [[nodiscard]] bool operator==(const FamilyTreeSnapshot&) const = default;
 };
 

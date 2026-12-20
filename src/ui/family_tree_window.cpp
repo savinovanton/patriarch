@@ -4,6 +4,7 @@
 #include "pat/ui/text.hpp"
 
 #include <algorithm>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <unordered_map>
@@ -119,10 +120,14 @@ struct FamilyTreeWindow::Impl {
     int shown = -1;
     bool living = false, branch = false, can_open = false, has_selection = false;
     bool has_children = false, has_head = false, has_heir = false;
+    bool show_match = false, match_available = false, can_arrange_match = false;
     std::function<void(FamilyId)> open_handler;
+    std::function<void(FamilyId)> marriage_handler;
     std::function<void()> close_handler;
 
-    std::string text(const std::string& key) const { return sheet.loc->format("ui.family_tree." + key); }
+    std::string text(const std::string& key, std::initializer_list<loc::Arg> args = {}) const {
+        return sheet.loc->format("ui.family_tree." + key, args);
+    }
     const FamilyPerson* person(FamilyId id) const {
         const auto it = people.find(id);
         return it == people.end() ? nullptr : &tree.people[it->second];
@@ -144,6 +149,41 @@ struct FamilyTreeWindow::Impl {
         if (p.archived)
             return text("archive");
         return text(p.member ? "member" : "relative");
+    }
+    FamilyMatchState heir_match_state() const {
+        const auto* heir = person(tree.heir);
+        return tree.heir.valid() && heir && !heir->archived ? tree.heir_match.state
+                                                            : FamilyMatchState::Hidden;
+    }
+    bool can_arrange_marriage() const {
+        return marriage_handler && heir_match_state() == FamilyMatchState::Available;
+    }
+    void update_marriage_notice() {
+        const auto state = heir_match_state();
+        show_match = state != FamilyMatchState::Hidden;
+        match_available = state == FamilyMatchState::Available;
+        can_arrange_match = can_arrange_marriage();
+        if (!show_match)
+            return;
+
+        auto& f = sheet.fields;
+        f["match_caption"] = text(match_available ? "match_attention" : "match_progress");
+        if (match_available) {
+            f["match_title"] = text("match_available_title");
+            f["match_body"] = text("match_available_body");
+            f["match_action"] = text("match_find");
+            f["match_help"] = text("match_unavailable_help");
+            return;
+        }
+
+        const bool outgoing = state == FamilyMatchState::Outgoing;
+        const auto& house = tree.heir_match.other_house;
+        f["match_title"] = text(outgoing ? "match_outgoing_title" : "match_incoming_title");
+        f["match_body"] = house.empty() ? text(outgoing ? "match_outgoing_body" : "match_incoming_body")
+                                        : text(outgoing ? "match_outgoing_house" : "match_incoming_house",
+                                               {loc::Arg("house", house)});
+        f["match_action"] = text(outgoing ? "match_outgoing_action" : "match_incoming_action");
+        f["match_help"] = text(outgoing ? "match_outgoing_help" : "match_incoming_help");
     }
     void details() {
         auto& f = sheet.fields;
@@ -397,7 +437,10 @@ struct FamilyTreeWindow::Impl {
             reveal(tree.head);
         else if (command == "heir")
             reveal(tree.heir);
-        else if (command == "open") {
+        else if (command == "marriage") {
+            if (can_arrange_marriage())
+                marriage_handler(tree.heir);
+        } else if (command == "open") {
             if (can_open)
                 open_handler(selection);
         } else if (command == "all" || command == "living") {
@@ -487,6 +530,9 @@ struct FamilyTreeWindow::Impl {
         ctor.Bind("has_children", &has_children);
         ctor.Bind("has_head", &has_head);
         ctor.Bind("has_heir", &has_heir);
+        ctor.Bind("show_match", &show_match);
+        ctor.Bind("match_available", &match_available);
+        ctor.Bind("can_arrange_match", &can_arrange_match);
         ctor.BindEventCallback(
             "select", [this](Rml::DataModelHandle, Rml::Event& e, const Rml::VariantList& args) {
                 // RmlUi can send a click before dragend when the release is on the pressed card.
@@ -575,6 +621,11 @@ core::Result<std::unique_ptr<FamilyTreeWindow>> FamilyTreeWindow::create(engine:
                         "heir",
                         "heir_name",
                         "heir_note",
+                        "match_caption",
+                        "match_title",
+                        "match_body",
+                        "match_action",
+                        "match_help",
                         "actions",
                         "open",
                         "branch_label",
@@ -643,6 +694,7 @@ void FamilyTreeWindow::set_snapshot(const FamilyTreeSnapshot& snapshot) {
     m.sheet.fields["count"] = m.sheet.loc->format(
         "ui.family_tree.count",
         {loc::Arg("alive", alive), loc::Arg("total", static_cast<int>(snapshot.people.size()))});
+    m.update_marriage_notice();
     m.rebuild(false);
 }
 void FamilyTreeWindow::show(bool visible) {
@@ -662,6 +714,11 @@ FamilyId FamilyTreeWindow::selected() const {
 void FamilyTreeWindow::set_open_handler(std::function<void(FamilyId)> handler) {
     impl_->open_handler = std::move(handler);
     impl_->details();
+}
+void FamilyTreeWindow::set_marriage_handler(std::function<void(FamilyId)> handler) {
+    impl_->marriage_handler = std::move(handler);
+    impl_->can_arrange_match = impl_->can_arrange_marriage();
+    impl_->sheet.model.DirtyVariable("can_arrange_match");
 }
 void FamilyTreeWindow::set_close_handler(std::function<void()> handler) {
     impl_->close_handler = std::move(handler);

@@ -127,13 +127,22 @@ struct FamilyFixture : pat::test::UiWindowFixture<FamilyTreeWindow> {
 };
 }  // namespace
 
-TEST_CASE("family tree window: board 02 geometry at all reference sizes") {
+TEST_CASE("family tree window: board 02 and 08 geometry at all reference sizes") {
     constexpr const char* board = "board_02_dynasty_tree.pd";
+    constexpr const char* pending_board = "board_08_dynasty_waiting.pd";
     constexpr const char* sheet = "family_tree_window";
     const auto window = pat::test::find_layer(board, "Dynasty window");
     const auto chapter = pat::test::find_layer(board, "Art / Chapter illustration / archive");
     const auto tree = pat::test::find_layer(board, "Family tree");
     const auto identity = pat::test::find_layer(board, "Character summary / Михаил");
+    const auto available_button = pat::test::find_layer(board, "Button / Подобрать брачную пару");
+    const auto notice_rule = pat::test::find_layer(pending_board, "Divider", false, {}, 1);
+    const auto pending_caption = pat::test::find_layer(pending_board, "ПЕРЕГОВОРЫ ИДУТ", true);
+    const auto pending_title = pat::test::find_layer(pending_board, "Ожидается ответ рода", true);
+    const auto pending_body =
+        pat::test::find_layer(pending_board, "Брак даст роду союзников и укрепит линию наследования.");
+    const auto pending_button = pat::test::find_layer(pending_board, "Button / pending family reply");
+    const auto pending_help = pat::test::find_layer(pending_board, "Дождитесь ответа семьи.", true);
 
     for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}, PixelSize{2560, 1080}}) {
         CAPTURE(size.w);
@@ -162,10 +171,108 @@ TEST_CASE("family tree window: board 02 geometry at all reference sizes") {
               frame->GetAbsoluteLeft() + frame->GetOffsetWidth());
         CHECK(hint->GetAbsoluteTop() + hint->GetOffsetHeight() <=
               frame->GetAbsoluteTop() + frame->GetOffsetHeight());
+
+        CHECK_FALSE(f.has("family-marriage-notice"));
+        f.snapshot.heir_match.state = FamilyMatchState::Available;
+        f.refresh();
+        REQUIRE(f.has("family-marriage-notice"));
+        f.check_rect("family-marriage", available_button, sheet, scale);
+
+        f.snapshot.heir_match = {FamilyMatchState::Outgoing, "Долгоруковы"};
+        f.refresh();
+        f.check_rect("family-marriage-rule", notice_rule, sheet, scale);
+        f.check_rect("family-marriage-caption", pending_caption, sheet, scale);
+        f.check_rect("family-marriage-title", pending_title, sheet, scale);
+        f.check_rect("family-marriage-body", pending_body, sheet, scale);
+        f.check_rect("family-marriage", pending_button, sheet, scale);
+        f.check_rect("family-marriage-help", pending_help, sheet, scale);
+
+        auto* heir_note = f.el("family-heir-note");
+        auto* notice = f.el("family-marriage-notice");
+        auto* actions = f.el("family-actions");
+        auto* open = f.el("family-open");
+        auto* branch = f.el("family-branch");
+        auto* collapse = f.el("family-collapse");
+        auto* expand = f.el("family-expand");
+        CHECK(heir_note->GetAbsoluteTop() + heir_note->GetOffsetHeight() <= notice->GetAbsoluteTop());
+        CHECK(notice->GetAbsoluteTop() + notice->GetOffsetHeight() <= actions->GetAbsoluteTop());
+        CHECK(open->GetAbsoluteLeft() + open->GetOffsetWidth() <= branch->GetAbsoluteLeft());
+        CHECK(collapse->GetAbsoluteLeft() + collapse->GetOffsetWidth() <= expand->GetAbsoluteLeft());
+        CHECK(open->GetAbsoluteTop() + open->GetOffsetHeight() <= collapse->GetAbsoluteTop());
+        CHECK(expand->GetAbsoluteTop() + expand->GetOffsetHeight() <= legend->GetAbsoluteTop());
     }
 }
 
+TEST_CASE_FIXTURE(FamilyFixture, "family tree window: heir match action follows the current snapshot") {
+    constexpr const char* button = "family-marriage";
+    CHECK_FALSE(has("family-marriage-notice"));
+    snapshot.heir_match.state = FamilyMatchState::Available;
+    refresh();
+    CHECK(text("family-marriage-title") == "Наследник не обручён");
+    CHECK(text(button) == "Подобрать брачную пару");
+    CHECK(el(button)->HasAttribute("disabled"));
+    CHECK(text("family-marriage-help") == "Подбор пары пока недоступен.");
+
+    std::vector<FamilyId> matches;
+    window->set_marriage_handler([&](FamilyId id) { matches.push_back(id); });
+    settle();
+    CHECK_FALSE(el(button)->HasAttribute("disabled"));
+    CHECK_FALSE(has("family-marriage-help"));
+    CHECK(window->selected() == snapshot.head);
+    press(button);
+    REQUIRE(matches == std::vector{snapshot.heir});
+    CHECK(window->selected() == snapshot.head);
+    matches.clear();
+
+    // Dispatch to the previously active control before its disabled attribute updates.
+    snapshot.heir_match = {FamilyMatchState::Outgoing, "Долгоруковы"};
+    window->set_snapshot(snapshot);
+    el(button)->DispatchEvent("click", {});
+    settle();
+    CHECK(matches.empty());
+    CHECK(el(button)->HasAttribute("disabled"));
+    CHECK(text("family-marriage-caption") == "ПЕРЕГОВОРЫ ИДУТ");
+    CHECK(text("family-marriage-title") == "Ожидается ответ рода");
+    CHECK(text("family-marriage-body").find("Долгоруковы") != std::string::npos);
+    CHECK(text(button) == "Посредник уже отправлен");
+    CHECK(text("family-marriage-help") == "Дождитесь ответа семьи.");
+    press(button);
+    CHECK(matches.empty());
+
+    snapshot.heir_match = {FamilyMatchState::Incoming, "Репнины"};
+    refresh();
+    CHECK(el(button)->HasAttribute("disabled"));
+    CHECK(text("family-marriage-title") == "Получено предложение");
+    CHECK(text("family-marriage-body").find("Репнины") != std::string::npos);
+    CHECK(text("family-marriage-body").find("Долгоруковы") == std::string::npos);
+    CHECK(text(button) == "Ожидает решения");
+    CHECK(text("family-marriage-help") == "Ответьте до истечения срока.");
+    press(button);
+    CHECK(matches.empty());
+
+    snapshot.heir_match = {FamilyMatchState::Available, {}};
+    refresh();
+    CHECK_FALSE(el(button)->HasAttribute("disabled"));
+    const auto heir = std::find_if(snapshot.people.begin(),
+                                   snapshot.people.end(),
+                                   [this](const auto& person) { return person.id == snapshot.heir; });
+    REQUIRE(heir != snapshot.people.end());
+    heir->archived = true;
+    window->set_snapshot(snapshot);
+    el(button)->DispatchEvent("click", {});
+    settle();
+    CHECK(matches.empty());
+    CHECK_FALSE(has("family-marriage-notice"));
+
+    snapshot.heir = FamilyId(100);
+    refresh();
+    CHECK_FALSE(has("family-marriage-notice"));
+    CHECK(text("family-heir") == "Наследник не определён");
+}
+
 TEST_CASE_FIXTURE(FamilyFixture, "family tree window: selection, living character and succession links") {
+    snapshot.heir_match = {FamilyMatchState::Outgoing, "Долгоруковы"};
+    refresh();
     CHECK(window->visible());
     CHECK(text("family-house") == "Голицыны");
     CHECK(text("family-house-initial") == "Г");
@@ -220,6 +327,8 @@ TEST_CASE_FIXTURE(FamilyFixture,
 }
 
 TEST_CASE_FIXTURE(FamilyFixture, "family tree window: branches and selection survive snapshot updates") {
+    snapshot.heir_match = {FamilyMatchState::Incoming, "Репнины"};
+    refresh();
     press("family-collapse");
     CHECK_FALSE(card_exists(snapshot.heir));
     CHECK(window->selected() == snapshot.head);
@@ -346,6 +455,8 @@ TEST_CASE("family tree window: left drag pans both axes at reference scales and 
 }
 
 TEST_CASE_FIXTURE(FamilyFixture, "family tree window: dragging a card never clicks and small jitter does") {
+    snapshot.heir_match = {FamilyMatchState::Outgoing, "Долгоруковы"};
+    refresh();
     const auto heir = card_id(snapshot.heir);
     auto* viewport = el("family-viewport");
     const auto card_center = [&] {

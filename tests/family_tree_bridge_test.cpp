@@ -85,6 +85,40 @@ const ui::FamilyPerson& person(const ui::FamilyTreeSnapshot& tree, sim::Characte
 
 }  // namespace
 
+TEST_CASE("family bridge: the heir's pending envoy and the answering house come from the same world") {
+    const auto& loc = test::ui_localizer();
+    for (const bool outgoing : {true, false}) {
+        CAPTURE(outgoing);
+        TreeFamily f;
+        const auto rules = sim::MarriageRules::defaults();
+        const auto bride = f.add(f.other, 1684, sim::Sex::Female);
+        const auto snapshot = [&] { return game::family_tree_snapshot(loc, f.world, f.head, &rules); };
+        const auto before = snapshot();
+        REQUIRE(before.heir.value() == f.son.value());
+        CHECK(before.heir_match.state == ui::FamilyMatchState::Available);
+        CHECK(game::family_tree_snapshot(loc, f.world, f.unrelated).heir_match.state ==
+              ui::FamilyMatchState::Hidden);
+
+        const auto sender = outgoing ? f.house : f.other;
+        REQUIRE(sim::can_send_envoy(f.world, rules, sender, f.son, bride, false).empty());
+        const auto id = sim::send_marriage_envoy(f.world, rules, sender, f.son, bride, false);
+        REQUIRE(id != 0);
+        const auto hash = f.world.compute_hash();
+        const auto during = snapshot();
+        CHECK(during.heir == before.heir);
+        CHECK(during.heir_match.state ==
+              (outgoing ? ui::FamilyMatchState::Outgoing : ui::FamilyMatchState::Incoming));
+        CHECK(during.heir_match.other_house == game::house_display_name(loc, f.world, f.other));
+        CHECK(person(during, f.son).envoy_sent);
+        CHECK(f.world.compute_hash() == hash);
+        REQUIRE(sim::can_withdraw_envoy(f.world, sender, id).empty());
+        sim::withdraw_marriage_envoy(f.world, rules, id);
+        CHECK(snapshot().heir_match == before.heir_match);
+        REQUIRE(f.world.marry(f.son, bride));
+        CHECK(snapshot().heir_match.state == ui::FamilyMatchState::Hidden);
+    }
+}
+
 TEST_CASE("family bridge preserves actual family links, external relatives and archived people") {
     TreeFamily f;
     const auto& loc = test::ui_localizer();

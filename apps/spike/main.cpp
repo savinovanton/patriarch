@@ -1845,7 +1845,7 @@ int main(int argc, char** argv) {
         if (!family || !world_snapshot) {
             return;
         }
-        const auto snapshot = pat::game::family_tree_snapshot(ui_loc, *world_snapshot, focus);
+        const auto snapshot = pat::game::family_tree_snapshot(ui_loc, *world_snapshot, focus, &marriage_rules);
         family_root = pat::sim::CharacterId(snapshot.focus.value());
         family->set_snapshot(snapshot);
         family->focus(snapshot.focus);
@@ -2527,7 +2527,7 @@ int main(int argc, char** argv) {
                     if (open) {
                         const auto world = pat::content::make_dynasty_scenario(kSimulationSeed);
                         const auto head = world.dynasties().head[2];  // Dolgorukov in dynasty.v1
-                        auto tree = pat::game::family_tree_snapshot(ui_loc, world, head);
+                        auto tree = pat::game::family_tree_snapshot(ui_loc, world, head, &marriage_rules);
                         if (opt.lang == "en") {
                             tree.house = "House " + pat::spike::teaser_latin_house(tree.house);
                             for (auto& person : tree.people) {
@@ -3430,7 +3430,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             if (character && character_refresh >= 0.25f && !teaser) {
                 character_refresh = 0.0f;
                 if (family && family->visible() && family_version != version) {
-                    family->set_snapshot(pat::game::family_tree_snapshot(ui_loc, *world_snapshot, family_root));
+                    family->set_snapshot(pat::game::family_tree_snapshot(
+                        ui_loc, *world_snapshot, family_root, &marriage_rules));
                     family_version = version;
                 }
                 if (!shown_character.valid() || !world_snapshot->is_alive(shown_character)) {
