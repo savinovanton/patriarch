@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/core/profile.hpp"
+#include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/reconcile.hpp"
@@ -272,6 +273,30 @@ const TickReport& Simulation::tick() {
     if (content.court != nullptr) {
         apply_internal(due_office_releases(world_, *content.court));
         apply_internal(due_servant_releases(world_, *content.court));
+        retire_closed_vacancies(world_, *content.court);
+        // court.vacancy runs after releases and before the economy. Preserve vacancy ID order while
+        // applying each decision to the current world: earlier appointments change later eligibility.
+        if (world_.dynasty_mode()) {
+            const auto emperor = court_emperor(world_, content.emperor);
+            if (emperor.valid()) {
+                std::vector<court::VacancyId> due;
+                for (const auto& seat : world_.court().vacancies)
+                    if (seat.decide_by <= world_.today())
+                        due.push_back(seat.id);
+                for (const auto id : due) {
+                    const auto* seat = world_.find_court_vacancy(id);
+                    if (seat != nullptr) {
+                        if (auto decision = court::appointment_decision(
+                                world_, *content.court, *seat, emperor, content.traits)) {
+                            const Command command{{}, std::move(*decision)};
+                            apply_internal({&command, 1});
+                        }
+                    }
+                }
+            }
+            if (world_.today().ymd().day == 2)
+                apply_internal(new_court_vacancies(world_, *content.court));
+        }
     }
 
     // 4. systems

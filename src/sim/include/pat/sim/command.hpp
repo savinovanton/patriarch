@@ -122,10 +122,12 @@ enum class CommandType : std::uint16_t {
     AssignOffice = 128,                // E10-T06
     ResignOffice = 129,                // E10-T06
     DismissOffice = 130,               // E10-T06
+    DecideAppointment = 133,           // E10-T07
     HireServant = 134,                 // E10-T12
     FireServant = 135,                 // E10-T12
     GiftToEmperor = 136,               // E10-T14
     AdjustFavor = 137,                 // E10-T14
+    OpenVacancy = 139,                 // E10-T07
     AssignParty = 140,                 // E10-T15
     SetRealmState = 144,               // E12-T05 Monthly, T07 Illness (Init reserved)
     PressClaim = 149,                  // E12-T08
@@ -160,6 +162,8 @@ enum class CommandType : std::uint16_t {
 static_assert(static_cast<std::uint16_t>(CommandType::AssignOffice) == 128);
 static_assert(static_cast<std::uint16_t>(CommandType::ResignOffice) == 129);
 static_assert(static_cast<std::uint16_t>(CommandType::DismissOffice) == 130);
+static_assert(static_cast<std::uint16_t>(CommandType::DecideAppointment) == 133);
+static_assert(static_cast<std::uint16_t>(CommandType::OpenVacancy) == 139);
 
 /// Why a marriage is ended by cmd::EndMarriage. Death is not a reason: Die ends the marriage itself.
 enum class MarriageEnd : std::uint8_t { Annulment, Tonsure };
@@ -393,6 +397,23 @@ struct DismissOffice {
     OfficeDismissReason reason = OfficeDismissReason::Sovereign;
     std::uint16_t disgrace_days = 0;
     [[nodiscard]] bool operator==(const DismissOffice&) const = default;
+};
+
+/// The emperor's shortlist is immutable after validation. The first contender wins an appointment.
+struct DecideAppointment {
+    court::VacancyId vacancy = 0;
+    court::DecisionResult result = court::DecisionResult::NoCandidate;
+    bool exceptional = false;
+    std::vector<court::Contender> contenders{};
+    [[nodiscard]] bool operator==(const DecideAppointment&) const = default;
+};
+
+struct OpenVacancy {
+    court::OfficeTypeId type = 0;
+    std::uint32_t locus = 0;
+    court::VacancyReason reason = court::VacancyReason::NewSeat;
+    CharacterId previous_holder;
+    [[nodiscard]] bool operator==(const OpenVacancy&) const = default;
 };
 
 struct HireServant {
@@ -1152,10 +1173,12 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::AssignOffice,
                                     cmd::ResignOffice,
                                     cmd::DismissOffice,
+                                    cmd::DecideAppointment,
                                     cmd::HireServant,
                                     cmd::FireServant,
                                     cmd::GiftToEmperor,
                                     cmd::AdjustFavor,
+                                    cmd::OpenVacancy,
                                     cmd::AssignParty,
                                     cmd::SetServantMarket,
                                     cmd::PressClaim,

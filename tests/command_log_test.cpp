@@ -1,5 +1,6 @@
 #include "pat/core/hash_stream.hpp"
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/save.hpp"
 
 #include <doctest/doctest.h>
 
@@ -28,6 +29,14 @@ std::vector<Command> sample_commands() {
         Command{DynastyId(), cmd::AdjustHonor{DynastyId(4), -250}},
     };
 }
+
+const court::Contender kVacancyContender{
+    CharacterId(0x04030201), DynastyId(0x08070605), -31, {11, -23, 35, -47, 59, -61, 73, -89}, 0x0C0B0A09};
+const Command kDecideVacancy{
+    DynastyId(),
+    cmd::DecideAppointment{0x0D0E0F10, court::DecisionResult::Appointed, true, {kVacancyContender}}};
+const Command kOpenVacancy{
+    DynastyId(), cmd::OpenVacancy{63, 0x10111213, court::VacancyReason::Reform, CharacterId(0x14151617)}};
 
 CommandLog sample_log() {
     CommandLog log;
@@ -131,6 +140,123 @@ TEST_CASE("command log: unknown tags and truncated commands are rejected") {
         Command decoded;
         CHECK_FALSE(read_command(r, decoded));
     }
+}
+
+TEST_CASE("command log: court vacancy commands use the documented wire layout") {
+    ByteWriter actual;
+    write_command(actual, kDecideVacancy);
+    write_command(actual, kOpenVacancy);
+
+    ByteWriter expected;
+    expected.u8(0x85);  // DecideAppointment, tag 133
+    expected.u8(1);
+    expected.u32(0xFFFFFFFF);  // internal actor
+    expected.u32(0x0D0E0F10);
+    expected.u8(1);  // Appointed
+    expected.u8(1);  // exceptional
+    expected.u8(1);  // one contender
+    expected.u32(0x04030201);
+    expected.u32(0x08070605);
+    expected.i32(-31);
+    for (const int term : {11, -23, 35, -47, 59, -61, 73, -89}) {
+        expected.i32(term);
+    }
+    expected.u32(0x0C0B0A09);
+    expected.u8(0x8B);  // OpenVacancy, tag 139
+    expected.u8(1);
+    expected.u32(0xFFFFFFFF);
+    expected.u8(63);
+    expected.u32(0x10111213);
+    expected.u8(7);  // Reform
+    expected.u32(0x14151617);
+    CHECK(actual.data() == expected.data());
+
+    ByteReader in(expected.data());
+    Command decoded;
+    REQUIRE(read_command(in, decoded));
+    CHECK(decoded == kDecideVacancy);
+    REQUIRE(read_command(in, decoded));
+    CHECK(decoded == kOpenVacancy);
+    CHECK(in.at_end());
+}
+
+TEST_CASE("command log: court vacancy commands reject malformed records") {
+    constexpr std::size_t kActorEnd = 2 + 4;  // two tag bytes and a u32 actor
+    const auto rejects_byte = [](std::vector<std::uint8_t> bytes, std::size_t offset, std::uint8_t value) {
+        REQUIRE(offset < bytes.size());
+        bytes[offset] = value;
+        ByteReader in(bytes);
+        Command decoded;
+        CHECK_FALSE(read_command(in, decoded));
+    };
+
+    for (const auto& command : {kDecideVacancy, kOpenVacancy}) {
+        ByteWriter out;
+        write_command(out, command);
+        for (std::size_t size = 0; size < out.size(); ++size) {
+            CAPTURE(size);
+            ByteReader in(std::span<const std::uint8_t>(out.data()).first(size));
+            Command decoded;
+            CHECK_FALSE(read_command(in, decoded));
+        }
+    }
+
+    ByteWriter decision;
+    write_command(decision, kDecideVacancy);
+    constexpr std::size_t kResult = kActorEnd + 4;
+    rejects_byte(decision.data(), kResult, 0);
+    rejects_byte(decision.data(), kResult, 4);
+    rejects_byte(decision.data(), kResult + 1, 2);
+    rejects_byte(decision.data(), kResult + 2, 255);
+
+    // Check the count limit even when there are enough bytes for all advertised rows.
+    auto oversized = decision.data();
+    oversized.resize(kResult + 3 + 5 * 48);
+    rejects_byte(oversized, kResult + 2, 5);
+
+    auto invalid_command = kDecideVacancy;
+    std::get<cmd::DecideAppointment>(invalid_command.payload).contenders.resize(256);
+    ByteWriter invalid_out;
+    write_command(invalid_out, invalid_command);
+    ByteReader invalid_in(invalid_out.data());
+    Command invalid_decoded;
+    CHECK_FALSE(read_command(invalid_in, invalid_decoded));
+
+    ByteWriter vacancy;
+    write_command(vacancy, kOpenVacancy);
+    rejects_byte(vacancy.data(), kActorEnd, 0);
+    rejects_byte(vacancy.data(), kActorEnd, 64);
+    rejects_byte(vacancy.data(), kActorEnd + 5, 0);
+    rejects_byte(vacancy.data(), kActorEnd + 5, 8);
+}
+
+TEST_CASE("command log: court vacancy commands survive pending-internal saves") {
+    auto decision = kDecideVacancy;
+    auto& contenders = std::get<cmd::DecideAppointment>(decision.payload).contenders;
+    for (std::uint32_t i = 1; i < court::kDecisionContenders; ++i) {
+        auto contender = kVacancyContender;
+        contender.candidate = CharacterId(i);
+        contender.score = -31 - static_cast<std::int32_t>(i);
+        contenders.push_back(contender);
+    }
+    const Command empty_decision{DynastyId(),
+                                 cmd::DecideAppointment{7, court::DecisionResult::NoCandidate, false, {}}};
+    const std::vector pending{decision, empty_decision, kOpenVacancy};
+
+    const auto day = Date::from_ymd(1703, 1, 1);
+    const auto saved = serialize_save(World(day, 99), pending);
+    const auto loaded = deserialize_save(saved);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded.value().pending_internal == pending);
+
+    CommandLog log;
+    for (const auto& command : pending) {
+        log.append(LoggedCommand{day, CommandSource::Internal, Rejection::None, command});
+    }
+    const auto restored = CommandLog::deserialize(log.serialize());
+    REQUIRE(restored.has_value());
+    CHECK(restored.value() == log);
+    CHECK(restored.value().external_commands_on(day).empty());
 }
 
 TEST_CASE("command log: game start commands use the documented wire layout") {

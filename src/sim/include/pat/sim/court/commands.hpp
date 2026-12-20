@@ -5,11 +5,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace pat::sim {
 
 class Simulation;
+struct OfficeDef;
 
 /// The crown's acting head until the throne system supplies its own source (court-model D12).
 class EmperorSource {
@@ -114,6 +116,29 @@ void apply_party_command(World& world, const cmd::AssignParty& command);
                                                 DynastyId actor,
                                                 const cmd::DismissOffice& command,
                                                 const CommandContent& content);
+
+[[nodiscard]] core::Result<void, CommandError> validate_office_command(const World& world,
+                                                                       DynastyId actor,
+                                                                       const cmd::OpenVacancy& command,
+                                                                       const CommandContent& content);
+[[nodiscard]] core::Result<void, CommandError> validate_office_command(const World& world,
+                                                                       DynastyId actor,
+                                                                       const cmd::DecideAppointment& command,
+                                                                       const CommandContent& content);
+void apply_vacancy_command(World& world, const cmd::OpenVacancy& command, const CourtRules& rules);
+[[nodiscard]] std::optional<OfficeChange>
+apply_appointment_command(World& world, const cmd::DecideAppointment& command, const CommandContent& content);
+/// Must run before application consumes the petitions.
+[[nodiscard]] std::vector<Command> appointment_followups(const World& world,
+                                                         const cmd::DecideAppointment& command,
+                                                         const CommandContent& content);
+/// Counts regional seats under the same cap as already assigned offices.
+[[nodiscard]] std::size_t free_office_seat_count(const World& world, const OfficeDef& definition);
+/// Drop seats that no longer exist and return gifts on petitions cancelled by the court.
+void retire_closed_vacancies(World& world, const CourtRules& rules);
+
+/// Scheduled seats in type and locus order, bounded by the remaining capacity of the vacancy table.
+[[nodiscard]] std::vector<Command> new_court_vacancies(const World& world, const CourtRules& rules);
 
 /// Returns only the internal office releases due on this boundary, in OfficeId order (D10).
 [[nodiscard]] std::vector<Command> due_office_releases(const World& world, const CourtRules& rules);

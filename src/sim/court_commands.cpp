@@ -1,8 +1,8 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/favor.hpp"
-#include "pat/sim/court/invariants.hpp"
 #include "pat/sim/court/office_honor.hpp"
 #include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/economy/settlement.hpp"
@@ -84,11 +84,6 @@ bool regional(const OfficeDef& def) {
     return def.seats.rule != SeatRule::Fixed;
 }
 
-bool seat_open(const World& world, const OfficeDef& def, std::uint32_t locus) {
-    return court_seat_problem(world, def, locus, nullptr) == nullptr &&
-           office_date_denial(def, world.today()).code == CourtDenial::None;
-}
-
 bool is_seat_denial(const OfficeDenial& denial) {
     return denial.code == CourtDenial::NoSuchSeat || denial.code == CourtDenial::SeatOccupied ||
            denial.code == CourtDenial::DateWindowClosed;
@@ -106,7 +101,7 @@ CharacterId provincial_holder(const World& world, const CourtRules& rules, Provi
         const OfficeDef* def = rules.find_office(row.type);
         if (def != nullptr &&
             (preferred == nullptr || def->administrator_priority > preferred->administrator_priority) &&
-            seat_open(world, *def, row.locus) && world.is_alive(row.holder) &&
+            court_seat_open(world, *def, row.locus) && world.is_alive(row.holder) &&
             !world.is_tonsured(row.holder)) {
             preferred = def;
             holder = row.holder;
@@ -145,6 +140,15 @@ court::VacancyReason vacancy_reason(OfficeResignReason reason) {
     return court::VacancyReason::Reform;
 }
 
+court::Vacancy opened_vacancy(const World& world, const OfficeDef& def, const cmd::OpenVacancy& request) {
+    return {.type = request.type,
+            .locus = request.locus,
+            .opened = world.today(),
+            .decide_by = std::min(world.today() + def.decision_delay_days, Date::from_days(kSaneDateLimit)),
+            .reason = request.reason,
+            .previous_holder = request.previous_holder};
+}
+
 OfficeChange remove_office(World& world,
                            court::OfficeId id,
                            const CommandContent& content,
@@ -165,16 +169,9 @@ OfficeChange remove_office(World& world,
     }
 
     PAT_VERIFY(world.remove_court_office(id));
-    if (def != nullptr && seat_open(world, *def, row.locus)) {
-        const Date decide_by =
-            std::min(world.today() + def->decision_delay_days, Date::from_days(kSaneDateLimit));
-        // A full vacancy table cannot keep an invalid holder. T07's seat scan can fill the gap later.
-        (void)world.add_court_vacancy({.type = row.type,
-                                       .locus = row.locus,
-                                       .opened = world.today(),
-                                       .decide_by = decide_by,
-                                       .reason = cause,
-                                       .previous_holder = row.holder});
+    if (def != nullptr && court_seat_open(world, *def, row.locus)) {
+        // A full vacancy table cannot keep an invalid holder. The monthly scan fills the gap later.
+        (void)world.add_court_vacancy(opened_vacancy(world, *def, {row.type, row.locus, cause, row.holder}));
     }
     if (def != nullptr && def->grants_trait != 0 && content.traits != nullptr && world.is_alive(row.holder)) {
         const auto remaining = world.court_offices_of(row.holder);
@@ -289,10 +286,13 @@ OfficeResult validate_party_command(const World& world,
     return OfficeResult::ok();
 }
 
-OfficeResult validate_office_command(const World& world,
-                                     DynastyId actor,
-                                     const cmd::AssignOffice& command,
-                                     const CommandContent& content) {
+namespace {
+
+OfficeResult validate_assignment(const World& world,
+                                 DynastyId actor,
+                                 const cmd::AssignOffice& command,
+                                 const CommandContent& content,
+                                 bool resolves_petitions) {
     const auto available = court_available(world, content);
     if (!available) {
         return available;
@@ -346,15 +346,14 @@ OfficeResult validate_office_command(const World& world,
         state.meta.next_office_id == std::numeric_limits<court::OfficeId>::max()) {
         return reject(Rejection::InvalidState, "the court office table cannot add a holder");
     }
-    if (world.court_offices_of(command.character).size() >= court::kMaxOfficesPerHolder) {
-        return deny(CourtDenial::AlreadyHoldsOffice);
-    }
+    const auto* vacancy = world.court_vacancy_at(command.type, command.locus);
+    // Filling the reserved seat is allowed. A different province cannot take its last free slot.
     if (regional(*def) &&
-        std::ranges::count(state.offices, command.type, &court::Office::type) >= def->seats.max) {
+        (std::ranges::count(state.offices, command.type, &court::Office::type) >= def->seats.max ||
+         (vacancy == nullptr && free_office_seat_count(world, *def) == 0))) {
         return deny(CourtDenial::NoSuchSeat, Rejection::UnknownEntity);
     }
-    if (const auto* vacancy = world.court_vacancy_at(command.type, command.locus);
-        vacancy != nullptr &&
+    if (!resolves_petitions && vacancy != nullptr &&
         std::ranges::find(state.petitions, vacancy->id, &court::Petition::vacancy) != state.petitions.end()) {
         return reject(Rejection::InvalidState, "the vacancy has petitions awaiting a decision");
     }
@@ -362,13 +361,83 @@ OfficeResult validate_office_command(const World& world,
         if (content.traits == nullptr) {
             return reject(Rejection::InvalidState, "the office requires a trait catalogue");
         }
-        const TraitStatus status =
-            check_grant_trait(world, *content.traits, command.character, def->grants_trait);
-        if (status != TraitStatus::Ok && status != TraitStatus::AlreadyPresent) {
+        if (!office_trait_available(world, *def, command.character, content.traits)) {
             return deny(CourtDenial::ForbiddenTrait);
         }
     }
     return OfficeResult::ok();
+}
+
+}  // namespace
+
+OfficeResult validate_office_command(const World& world,
+                                     DynastyId actor,
+                                     const cmd::AssignOffice& command,
+                                     const CommandContent& content) {
+    return validate_assignment(world, actor, command, content, false);
+}
+
+OfficeResult validate_office_command(const World& world,
+                                     DynastyId actor,
+                                     const cmd::OpenVacancy& command,
+                                     const CommandContent& content) {
+    if (const auto available = court_available(world, content); !available)
+        return available;
+    if (actor.valid())
+        return deny(CourtDenial::InternalOnly, Rejection::NotAuthorized);
+    const auto* def = content.court->find_office(command.type);
+    if (!def)
+        return deny(CourtDenial::NoSuchOfficeType, Rejection::InvalidArgument);
+    if (!court_seat_open(world, *def, command.locus))
+        return deny(CourtDenial::NoSuchSeat);
+    if (world.court_office_at(command.type, command.locus) ||
+        world.court_vacancy_at(command.type, command.locus))
+        return deny(CourtDenial::SeatOccupied);
+    const auto reason = static_cast<std::uint8_t>(command.reason);
+    if (!reason || reason > court::kLastVacancyReason ||
+        (command.previous_holder.valid() && !world.exists(command.previous_holder)))
+        return reject(Rejection::InvalidArgument, "invalid vacancy cause");
+    const auto& state = world.court();
+    if (state.vacancies.size() >= court::kMaxVacancies ||
+        state.meta.next_vacancy_id == std::numeric_limits<court::VacancyId>::max())
+        return reject(Rejection::InvalidState, "the vacancy table is full");
+    if (free_office_seat_count(world, *def) == 0)
+        return deny(CourtDenial::NoSuchSeat);
+    return OfficeResult::ok();
+}
+
+OfficeResult validate_office_command(const World& world,
+                                     DynastyId actor,
+                                     const cmd::DecideAppointment& command,
+                                     const CommandContent& content) {
+    if (const auto available = court_available(world, content); !available)
+        return available;
+    if (actor.valid())
+        return deny(CourtDenial::InternalOnly, Rejection::NotAuthorized);
+    const auto* vacancy = world.find_court_vacancy(command.vacancy);
+    if (!vacancy || vacancy->decide_by > world.today())
+        return deny(CourtDenial::SeatNotVacant);
+    const auto* office = content.court->find_office(vacancy->type);
+    if (!office || !court_seat_open(world, *office, vacancy->locus))
+        return deny(CourtDenial::NoSuchSeat);
+    if (office->appointer != OfficeAppointer::Emperor)
+        return deny(CourtDenial::WrongAppointerKind);
+    const auto emperor = emperor_of(world, content);
+    if (!emperor.valid())
+        return deny(CourtDenial::NoEmperor);
+    if (world.court().meta.next_decision_seq == std::numeric_limits<court::DecisionSeq>::max())
+        return reject(Rejection::InvalidState, "the court decision counter is exhausted");
+    if (command.contenders.size() > court::kDecisionContenders ||
+        court::appointment_decision(world, *content.court, *vacancy, emperor, content.traits) != command)
+        return reject(Rejection::InvalidState, "the appointment does not match the current shortlist");
+    if (command.result != court::DecisionResult::Appointed)
+        return OfficeResult::ok();
+    return validate_assignment(world, {}, court::decided_assignment(world, *vacancy, command), content, true);
+}
+
+void apply_vacancy_command(World& world, const cmd::OpenVacancy& command, const CourtRules& rules) {
+    PAT_VERIFY(world.add_court_vacancy(opened_vacancy(world, *rules.find_office(command.type), command))
+                   .has_value());
 }
 
 OfficeResult validate_office_command(const World& world,
