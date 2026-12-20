@@ -4,6 +4,8 @@
 
 namespace pat::engine {
 
+class HeightfieldPicker;
+
 struct CameraLimits {
     float map_width = 1000.0f;  ///< The focus point is kept inside the map (plus `margin`).
     float map_height = 500.0f;
@@ -17,6 +19,10 @@ struct CameraLimits {
     /// Optional distance at which automatic tilt and map fading reach their near values.
     /// Zooming in further changes only the distance, preserving existing camera paths.
     float near_style_distance = 0.0f;
+    float far_style_distance = 0.0f;  ///< Zero follows max_distance, even for custom capture limits.
+
+    /// Limit interactive zoom without changing framing or map detail at existing distances.
+    void limit_gameplay_zoom() noexcept;
 };
 
 /// Orbit camera around a focus point on the ground. Zooming moves towards the cursor and automatically
@@ -43,7 +49,13 @@ public:
 
     void set_focus(float x, float y);
     /// Height of the ground below the focus; keeps the orbit centre on the terrain.
-    void set_focus_height(float z) noexcept { focus_.z = z; }
+    void set_focus_height(float z) noexcept {
+        focus_.z = z;
+        height_velocity_ = 0.0f;
+        height_initialized_ = true;
+    }
+    /// Ease over uneven terrain during navigation. Explicit set_focus jumps start at ground level.
+    void follow_terrain(const HeightfieldPicker& picker, float dt) noexcept;
     void set_distance(float d);
     void set_yaw(float yaw) noexcept { yaw_ = yaw; }
     /// Tilt over the automatic pitch, radians (positive: towards the top-down view; clamped like `rotate`).
@@ -79,6 +91,8 @@ private:
     float velocity_x_ = 0.0f;
     float velocity_y_ = 0.0f;
     bool dragging_ = false;
+    float height_velocity_ = 0.0f;
+    bool height_initialized_ = false;
 };
 
 /// World-space ray through a pixel of a viewport. Returns false if the matrix is singular.

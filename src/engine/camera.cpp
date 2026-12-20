@@ -1,5 +1,7 @@
 #include "pat/engine/camera.hpp"
 
+#include "pat/engine/terrain.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -15,16 +17,29 @@ float lerp(float a, float b, float t) {
 
 }  // namespace
 
+void CameraLimits::limit_gameplay_zoom() noexcept {
+    if (far_style_distance <= 0.0f) {
+        far_style_distance = max_distance;
+    }
+    const float regional_view = 0.6f * std::min(map_width, map_height);
+    max_distance = std::max(min_distance, std::min(regional_view, max_distance));
+}
+
 OrbitCamera::OrbitCamera(const CameraLimits& limits)
     : limits_(limits), focus_{limits.map_width * 0.5f, limits.map_height * 0.5f, 0.0f},
       distance_(limits.max_distance) {}
 
 float OrbitCamera::zoom_fraction() const noexcept {
-    const float near_style = limits_.near_style_distance < limits_.max_distance
+    const float far_style =
+        limits_.far_style_distance > 0.0f ? limits_.far_style_distance : limits_.max_distance;
+    if (far_style <= limits_.min_distance) {
+        return 0.0f;
+    }
+    const float near_style = limits_.near_style_distance < far_style
                                  ? std::max(limits_.min_distance, limits_.near_style_distance)
                                  : limits_.min_distance;
     const float lo = std::log(near_style);
-    const float hi = std::log(limits_.max_distance);
+    const float hi = std::log(far_style);
     return std::clamp((std::log(distance_) - lo) / (hi - lo), 0.0f, 1.0f);
 }
 
@@ -67,6 +82,30 @@ void OrbitCamera::set_focus(float x, float y) {
     focus_.x = x;
     focus_.y = y;
     clamp_focus();
+    height_initialized_ = false;
+}
+
+void OrbitCamera::follow_terrain(const HeightfieldPicker& picker, float dt) noexcept {
+    const float ground = picker.height_at(focus_.x, focus_.y);
+    if (!height_initialized_) {
+        set_focus_height(ground);
+    } else if (dt > 0.0f) {
+        // Exact solution of a critically damped spring for a constant target over this frame.
+        // Leave the actual terrain and picking surface intact. Only the orbit centre is filtered.
+        constexpr float kRate = 13.0f;
+        const float delta = focus_.z - ground;
+        const float slope = height_velocity_ + kRate * delta;
+        const float decay = std::exp(-kRate * dt);
+        focus_.z = ground + (delta + slope * dt) * decay;
+        height_velocity_ = (height_velocity_ - kRate * slope * dt) * decay;
+    }
+
+    // The eye may be over a higher slope behind the focus. Do not let the lag put it underground.
+    const Vec3 position = eye();
+    const float clearance = picker.height_at(position.x, position.y) + 2.0f * near_plane();
+    if (position.z < clearance) {
+        set_focus_height(focus_.z + (clearance - position.z));
+    }
 }
 
 void OrbitCamera::set_distance(float d) {
@@ -115,8 +154,7 @@ void OrbitCamera::set_tilt_bias(float tilt) noexcept {
 
 void OrbitCamera::zoom_towards(Vec3 ground_point, float steps) {
     const float old_distance = distance_;
-    distance_ =
-        std::clamp(distance_ * std::pow(kZoomStep, steps), limits_.min_distance, limits_.max_distance);
+    set_distance(distance_ * std::pow(kZoomStep, steps));
     const float actual = distance_ / old_distance;
     // Keep the point under the cursor roughly fixed on screen by sliding the focus towards it.
     focus_.x += (ground_point.x - focus_.x) * (1.0f - actual);

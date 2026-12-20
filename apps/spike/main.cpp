@@ -1563,9 +1563,14 @@ int main(int argc, char** argv) {
     limits.min_distance = 18.0f;
     limits.near_style_distance = 60.0f;
     limits.max_distance = std::max(geometry.width, geometry.height) * 1.1f;
+    const bool interactive_camera = !capturing && !opt.bench && !opt.bench_save && !desc.hidden &&
+                                    opt.shot_file.empty() && opt.ui_scene.empty();
+    if (interactive_camera) {
+        limits.limit_gameplay_zoom();
+    }
     OrbitCamera camera(limits);
     camera.set_focus(geometry.width * 0.5f, geometry.height * 0.5f);
-    camera.set_distance(geometry.width * 0.62f);  // start with the whole map in view
+    camera.set_distance(geometry.width * 0.62f);  // clamped to the regional view during play
     view->set_mode(static_cast<MapMode>(opt.start_mode));
     if (opt.view_dist > 0.0f) {
         camera.set_focus(geometry.width * opt.view_fx, geometry.height * opt.view_fy);
@@ -3467,7 +3472,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             camera.rotate(((key_e ? 1.0f : 0.0f) - (key_q ? 1.0f : 0.0f)) * 1.2f * frame_dt, 0.0f);
             camera.update(frame_dt);
         }
-        camera.set_focus_height(picker.height_at(camera.focus().x, camera.focus().y));
+        if (interactive_camera) {
+            camera.follow_terrain(picker, frame_dt);
+        } else {
+            camera.set_focus_height(picker.height_at(camera.focus().x, camera.focus().y));
+        }
         if (capture_task != nullptr && !capture_ground.empty()) {
             // Smoothed ground (see above), interpolated between the frames for a sub-frame.
             const float f = std::clamp(capture_u_frames, 0.0f, static_cast<float>(capture_ground.size() - 1));
