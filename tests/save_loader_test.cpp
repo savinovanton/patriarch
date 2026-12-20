@@ -1,3 +1,4 @@
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/m1_scenario.hpp"
 #include "pat/content/session_assembly.hpp"
 #include "pat/game/menu_restore.hpp"
@@ -6,15 +7,19 @@
 #include "pat/game/save_service.hpp"
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/sim/demo_scenario.hpp"
+#include "pat/sim/kinship.hpp"
 #include "pat/sim/save.hpp"
+#include "pat/sim/succession.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -42,9 +47,11 @@ sim::Simulation demo_sim(int days) {
 
 void write_save(const std::filesystem::path& path,
                 const sim::Simulation& simulation,
-                std::int64_t saved_at = 0) {
+                std::int64_t saved_at = 0,
+                std::string_view scenario = {}) {
     sim::SaveSummary summary = sim::summary_from_world(simulation.world());
     summary.saved_at = saved_at;
+    summary.scenario = scenario;
     const auto bytes = sim::serialize_save(simulation.world(), simulation.pending_internal(), summary);
     REQUIRE(sim::write_file_atomic(path, bytes).has_value());
 }
@@ -321,4 +328,89 @@ TEST_CASE("menu restore: M1 skips a newer demo and resumes at the saved tick") {
     REQUIRE(result != nullptr);
     CHECK(result->reason == LoadReason::DifferentContent);
     CHECK_FALSE(result->simulation.has_value());
+}
+
+TEST_CASE("menu restore: succession resumes an appointment and rejects foreign scenario keys") {
+    const auto session = content::SessionContent::succession_v1();
+    std::uint64_t seed = 1;
+    SUBCASE("playtest appointment") {
+        seed = 1;
+    }
+    SUBCASE("succession after the appointed brother dies") {
+        seed = 7;
+    }
+    auto first = content::assemble_session(session, content::make_succession_scenario(seed));
+    const auto& start = first.world();
+    const auto house = start.game().setup.player;
+    const auto head = start.dynasties().head[house.index()];
+    const auto siblings = sim::kin::siblings_of(start, head);
+    const auto brother = std::ranges::find_if(siblings, [&](sim::CharacterId id) {
+        return start.is_alive(id) && start.characters().sex[id.index()] == sim::Sex::Male;
+    });
+    REQUIRE(brother != siblings.end());
+    const auto heir = *brother;
+    REQUIRE(first.submit({house, sim::cmd::SetHeir{heir, {}}}));
+    CHECK(first.tick().external_commands.applied == 1);
+    const auto* appointment = first.world().family_succession(house);
+    REQUIRE(appointment != nullptr);
+    CHECK(appointment->designated_heir == heir);
+
+    pat::test::TempDir dir("menu_restore_succession");
+    write_save(dir.path() / "appointment.psv", first, 2000, content::kSuccessionScenarioKey);
+    write_save(dir.path() / "foreign-summary.psv", first, 3000, "demo");
+    const auto dynasty =
+        content::assemble_session(content::SessionContent::dynasty_v1(), content::make_dynasty_scenario(1));
+    write_save(dir.path() / "foreign-world.psv", dynasty, 1000, content::kSuccessionScenarioKey);
+
+    game::MenuRestore menu(dir.path(), session, start.provinces().size());
+    REQUIRE(menu.entries().size() == 3);
+    CHECK(menu.entries().front().cls == game::SaveClass::ForeignContent);
+    menu.request("foreign-world");
+    auto result = wait_for_restore(menu);
+    REQUIRE(result != nullptr);
+    CHECK(result->outcome == LoadOutcome::Incompatible);
+    CHECK(result->reason == LoadReason::DifferentContent);
+
+    menu.request();
+    result = wait_for_restore(menu);
+    REQUIRE(result != nullptr);
+    REQUIRE(result->outcome == LoadOutcome::Ok);
+    CHECK(result->path.filename() == "appointment.psv");
+    REQUIRE(result->simulation.has_value());
+    auto& restored = *result->simulation;
+    CHECK(restored.world().compute_hash() == first.world().compute_hash());
+    const auto* restored_appointment = restored.world().family_succession(house);
+    REQUIRE(restored_appointment != nullptr);
+    CHECK(restored_appointment->designated_heir == heir);
+
+    restored.run_days(content::kSuccessionDays - 1);
+    REQUIRE(restored.world().is_alive(head));
+    CHECK(restored.world().is_alive(heir) == (seed == 1));
+    restored.tick();
+    CHECK(restored.world().is_archived(head));
+    if (seed == 1) {
+        CHECK(restored.world().dynasties().head[house.index()] == heir);
+        CHECK(restored.world().family_regency(house) == nullptr);
+        CHECK(restored.world().family_dispute(house) == nullptr);
+        const auto day = restored.world().today();
+        const auto changes =
+            restored.world().query_chronicle(house, day, day, sim::ChronicleKind::HeadChanged);
+        REQUIRE(changes.size() == 1);
+        CHECK(changes.front().b == heir);
+        CHECK(changes.front().param == static_cast<std::int32_t>(sim::HeirReason::Appointed));
+    } else {
+        CHECK(restored.world().is_archived(heir));
+        CHECK(restored.world().dynasties().head[house.index()] != heir);
+        CHECK(restored.world().family_dispute(house) != nullptr);
+    }
+    first.run_days(content::kSuccessionDays);
+    CHECK(restored.world().compute_hash() == first.world().compute_hash());
+
+    // A compatible entry can change between the catalog scan and reopening the file.
+    write_save(dir.path() / "appointment.psv", first, 2000, "demo");
+    menu.request("appointment");
+    result = wait_for_restore(menu);
+    REQUIRE(result != nullptr);
+    CHECK(result->outcome == LoadOutcome::Incompatible);
+    CHECK(result->reason == LoadReason::DifferentContent);
 }

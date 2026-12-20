@@ -122,7 +122,7 @@
     height: 44dp;
     padding: 0;
     background-color: $ink;
-    border: 1dp #75664c;
+    border: 1dp $gold_a47;
     border-radius: $radius;
     pointer-events: auto;
     tab-index: auto;
@@ -147,7 +147,7 @@
 .social-link:hover,
 .social-link:active,
 .kbd .social-link:focus {
-    border-color: #F4DEAA;
+    border-color: $gold;
 }
 
 .social-link:active {
@@ -155,7 +155,7 @@
 }
 
 .social-link[disabled] {
-    border-color: #51493b;
+    border-color: $gold_a27;
     pointer-events: none;
     tab-index: none;
     focus: none;
@@ -207,7 +207,7 @@
     font-family: $serif;
     font-size: $type_20;
     letter-spacing: 2dp;
-    color: #F4DEAA;
+    color: $light;
 }
 
 #engine-name {
@@ -218,7 +218,7 @@
     font-size: 10dp;
     font-weight: bold;
     letter-spacing: 5.1dp;
-    color: #D9B66E;
+    color: $gold;
 }
 
 /* Penpot clips the same 84 x 112 engraving to each brand frame. */
@@ -1176,6 +1176,15 @@ scrollbarvertical sliderarrowinc {
 
 .house-note.custom {
     color: $green;
+}
+
+#scenario-availability {
+    position: absolute;
+    left: 124dp;
+    top: 858dp;
+    width: 1048dp;
+    font-size: $type_17;
+    color: $muted;
 }
 
 #house-summary,

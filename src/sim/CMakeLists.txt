@@ -307,4 +307,5 @@ target_include_directories(patriarch_sim PUBLIC
 target_link_libraries(patriarch_sim PUBLIC patriarch::core)
 
 patriarch_set_target_options(patriarch_sim)
+patriarch_precompile_msvc_headers(patriarch_sim)
 set_target_properties(patriarch_sim PROPERTIES FOLDER "src")

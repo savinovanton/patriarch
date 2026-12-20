@@ -22,15 +22,10 @@ struct PixelPoint {
 };
 [[nodiscard]] PixelPoint province_anchor(const MapData& map, const Province& province);
 
-/// Nearest allowed pixel of a province within a Chebyshev radius; raster order breaks ring ties.
-/// Shared by seat placement and presentation layers needing a nearby land anchor. Map is validated.
+/// Nearest allowed pixel within a Chebyshev radius; raster order breaks ring ties. Map is validated.
 template <class Accept>
-[[nodiscard]] std::optional<PixelPoint> nearest_province_pixel(const MapData& map,
-                                                               std::uint16_t province,
-                                                               std::int64_t x,
-                                                               std::int64_t y,
-                                                               std::uint32_t radius,
-                                                               Accept accept) {
+[[nodiscard]] std::optional<PixelPoint>
+nearest_map_pixel(const MapData& map, std::int64_t x, std::int64_t y, std::uint32_t radius, Accept accept) {
     for (std::int64_t r = 0; r <= static_cast<std::int64_t>(radius); ++r) {
         for (auto yy = std::max<std::int64_t>(0, y - r); yy <= std::min<std::int64_t>(map.height - 1, y + r);
              ++yy) {
@@ -41,13 +36,25 @@ template <class Accept>
                     continue;
                 }
                 const PixelPoint p{static_cast<std::uint32_t>(xx), static_cast<std::uint32_t>(yy)};
-                if (map.provinces[map.index(p.x, p.y)] == province && accept(p)) {
+                if (accept(p)) {
                     return p;
                 }
             }
         }
     }
     return std::nullopt;
+}
+
+template <class Accept>
+[[nodiscard]] std::optional<PixelPoint> nearest_province_pixel(const MapData& map,
+                                                               std::uint16_t province,
+                                                               std::int64_t x,
+                                                               std::int64_t y,
+                                                               std::uint32_t radius,
+                                                               Accept accept) {
+    return nearest_map_pixel(map, x, y, radius, [&](PixelPoint p) {
+        return map.provinces[map.index(p.x, p.y)] == province && accept(p);
+    });
 }
 
 /// Rank of a settlement: what it is drawn as (E5-A11, docs/dev/map-art-direction.md section 17).

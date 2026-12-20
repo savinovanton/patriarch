@@ -4,6 +4,8 @@
 // compared with data/ui/layout/menu_boards.pd (1 px at 1920x1080), texts come from the string table, and the
 // actions that need a world only reach the callbacks.
 
+#include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/succession_view.hpp"
 #include "pat/ui/menu.hpp"
 
 #include <doctest/doctest.h>
@@ -165,6 +167,7 @@ struct Fixture {
 
     explicit Fixture(PixelSize size = {1920, 1080},
                      bool with_saves = true,
+                     bool fixed_scenario = false,
                      const pat::loc::Localizer& strings = pat::test::ui_localizer()) {
         RendererDesc rd;
         rd.size = size;
@@ -192,7 +195,10 @@ struct Fixture {
             snapshot = pat::ui::make_placeholder_menu(pat::test::ui_localizer());
         }
         menu->set_snapshot(snapshot);
-        menu->set_new_game(pat::ui::make_placeholder_new_game(pat::test::ui_localizer()));
+        const auto& loc = strings;
+        menu->set_new_game(fixed_scenario
+                               ? pat::game::succession_menu(loc, pat::content::make_succession_scenario(1))
+                               : pat::ui::make_placeholder_new_game(loc));
         pat::ui::MenuActions actions;
         actions.start_game = [this](const pat::ui::MenuStart& start) { starts.push_back(start); };
         actions.cancel_prepare = [this] { log.push_back("cancel"); };
@@ -205,6 +211,12 @@ struct Fixture {
         };
         actions.quit = [this] { log.push_back("quit"); };
         actions.open_url = [this](const std::string& url) { log.push_back(url); };
+        if (fixed_scenario) {
+            actions.start_scenario = [this](const pat::ui::MenuStart& start) {
+                starts.push_back(start);
+                menu->close();
+            };
+        }
         menu->set_actions(actions);
     }
     ~Fixture() {
@@ -515,12 +527,22 @@ TEST_CASE("menu: the English main screen uses the game subtitle and English comm
     REQUIRE_MESSAGE(loaded.ok(), (loaded.errors.empty() ? "" : loaded.errors.front().format()));
     const std::string_view chain[] = {"en"};
     loaded.localizer.set_chain(chain);
-    Fixture f({1920, 1080}, false, loaded.localizer);
+    Fixture f({1920, 1080}, false, true, loaded.localizer);
     f.open();
     CHECK(text_of(f.el("menu-tagline")) == "A dynastic crisis in Russia");
     CHECK(text_of(f.el("menu-lang-text")) == "EN");
     CHECK(text_of(child_of_class(f.el("mi-new"), "mi-text")) == "New game");
     CHECK(text_of(child_of_class(f.el("mi-exit"), "mi-text")) == "Exit game");
+
+    f.click("mi-new");
+    REQUIRE(f.menu->screen() == MenuScreen::NewGame);
+    CHECK(f.starts.empty());
+    CHECK(text_of(f.el("scenario-availability")).find("In development") != std::string::npos);
+    CHECK(text_of(child_of_class(f.el("house-3"), "house-name")).find("Apraksin") != std::string::npos);
+    f.click("house-3");
+    f.click("btn-next");
+    REQUIRE(f.starts.size() == 1);
+    CHECK(f.starts.front().house_id == "apraksin");
 }
 
 TEST_CASE("menu: the first run shows the greeting of board 01") {
@@ -565,6 +587,43 @@ TEST_CASE("menu: Up and Down move the highlight, Enter presses, the actions only
     f.click("mi-new");  // "Новая игра" opens its own screen (part 2): nothing reaches the game yet
     CHECK(f.menu->screen() == MenuScreen::NewGame);
     CHECK(f.starts.empty());
+}
+
+TEST_CASE("menu: choose a succession house from Main and the empty save list") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f({1920, 1080}, false, true);
+
+    f.open();
+    f.menu->press_item("new");
+    f.settle();
+    REQUIRE(f.menu->screen() == MenuScreen::NewGame);
+    CHECK(f.starts.empty());
+    CHECK(f.has("house-0"));
+    CHECK(f.has("house-3"));
+    CHECK_FALSE(f.has("house-4"));
+    CHECK(f.el("scenario-availability")->GetInnerRML().find("В разработке") != std::string::npos);
+    f.menu->press_house(4);
+    f.menu->press_goal(0);
+    CHECK(f.menu->screen() == MenuScreen::NewGame);
+    CHECK(f.menu->current_start().goal_id.empty());
+    f.click("house-3");
+    f.click("btn-next");
+    CHECK_FALSE(f.menu->visible());
+    REQUIRE(f.starts.size() == 1);
+    CHECK(f.starts.back().house_id == "apraksin");
+    CHECK(f.starts.back().goal_id.empty());
+    CHECK_FALSE(f.starts.back().custom);
+
+    f.open(MenuScreen::Load);
+    f.click("btn-new");
+    REQUIRE(f.menu->screen() == MenuScreen::NewGame);
+    f.menu->press_house(1);
+    f.menu->press_next();
+    CHECK_FALSE(f.menu->visible());
+    REQUIRE(f.starts.size() == 2);
+    CHECK(f.starts.back().house_id == "golitsyn");
 }
 
 TEST_CASE("menu: the disabled entry is skipped and cannot be pressed") {

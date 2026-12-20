@@ -29,7 +29,7 @@ C:\Users\<вы>\vcpkg\bootstrap-vcpkg.bat -disableMetrics
 
 ## 3. Сборка и тесты
 
-Пресеты — в `CMakePresets.json`. Генератор Visual Studio мультиконфигурационный: **один** configure-пресет, конфигурация выбирается в build/test-пресете.
+Для полной сборки игры и всех тестов используйте пресеты из `CMakePresets.json`. В Visual Studio конфигурацию выбирают при сборке и запуске тестов.
 
 ```powershell
 cmake --preset win-msvc                         # конфигурация (скачивает и собирает зависимости)
@@ -37,7 +37,29 @@ cmake --build --preset win-msvc-debug           # или win-msvc-release / win-
 ctest --preset win-msvc-debug                   # запуск тестов
 ```
 
-AddressSanitizer:
+Для проверки симуляции, сохранений, данных и правил без графики есть отдельный каталог `out/win-msvc-logic`. Пресет отключает движок, графические зависимости vcpkg и бенчмарки. Цель `patriarch_tests` собирает только нужные ей библиотеки, включая API проверки контента.
+
+```powershell
+cmake --preset win-msvc-logic
+cmake --build --preset win-msvc-logic-debug
+ctest --preset win-msvc-logic-debug -R '^save corruption:|^patriarch_ctest_registration$'
+```
+
+Без `-R` этот пресет запускает всю группу `logic`. Если уже настроена полная сборка, та же группа доступна через `ctest --preset win-msvc-debug -L '^logic$'`. Переключаться в другой каталог не обязательно.
+
+Для окон, отрисовки, звука, карты в игре и связей интерфейса с симуляцией используйте цель `patriarch_ui_tests` и метку `ui`. Например, так можно проверить главное меню и регистрацию тестов интерфейса в чистой рабочей копии.
+
+```powershell
+cmake --preset win-msvc
+cmake --build --preset win-msvc-debug --target patriarch_ui_tests
+ctest --preset win-msvc-debug -L '^ui$' -R '^menu:|^patriarch_ui_ctest_registration$' --no-tests=error
+```
+
+В одном каталоге Visual Studio завершайте CTest до сборки следующей конфигурации. Файлы обнаружения doctest общие для конфигураций одной цели. У каждой группы есть собственная проверка регистрации. Полный CI запускает обе группы на Windows и сохраняет отдельные проверки утилит. Имена отдельных тестов и фильтры `-R` сохраняются.
+
+В MSVC для симуляции и обеих тестовых целей CMake предкомпилирует стандартные заголовки, а для тестов также заголовок doctest. У каждой цели и конфигурации свой PCH. Для обычной компиляции без PCH можно передать `-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON` при конфигурации.
+
+### AddressSanitizer
 
 ```powershell
 cmake --preset win-msvc-asan
@@ -47,7 +69,7 @@ ctest --preset win-msvc-asan-debug
 
 Профилировщик Tracy (необязательно): `cmake --preset win-msvc-tracy`, `cmake --build --preset win-msvc-tracy-relwithdebinfo`; подробности и версия GUI — в [profiling.md](profiling.md).
 
-Выходные каталоги: `out/win-msvc`, `out/win-msvc-asan`, `out/win-msvc-tracy` (в `.gitignore`).
+Выходные каталоги: `out/win-msvc`, `out/win-msvc-logic`, `out/win-msvc-asan`, `out/win-msvc-tracy` (в `.gitignore`).
 
 ## 4. Форматирование
 
