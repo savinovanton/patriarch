@@ -4,6 +4,8 @@
 #include "pat/sim/crisis/claims.hpp"
 #include "pat/sim/crisis_rules.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/religion/favor.hpp"
+#include "pat/sim/religion/rules.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/traits.hpp"
 #include "pat/sim/world.hpp"
@@ -17,9 +19,18 @@ namespace pat::sim::crisis {
 namespace {
 
 constexpr std::uint16_t kStrength = 16000;
+constexpr std::uint16_t kChurch = 16009;
 constexpr std::uint16_t kOutsideLine = 16011;
 constexpr std::uint16_t kClamp = 16013;
-constexpr std::uint16_t kOutsideLineBase = 16014;
+// Preserve the guard (16018) and phase (16019) codes. Relief applies in the order of section 8.4.
+constexpr std::array<std::uint16_t, 7> kOutsideLineCodes{16014, 16015, 16016, 16017, 16020, 16018, 16019};
+constexpr std::uint16_t kChurchWeight = 16021;
+
+struct ChurchSupport {
+    std::int32_t blessing = 0;
+    std::int32_t weight_pm = 0;
+    bool enabled = false;
+};
 
 struct SupportShare {
     std::int64_t supporting = 0;
@@ -92,7 +103,7 @@ std::int32_t points_raw(std::int32_t hundredths) {
 }
 
 using ScoreTerms = std::array<std::int32_t, 12>;
-using PenaltyTerms = std::array<std::int32_t, 6>;
+using PenaltyTerms = std::array<std::int32_t, kOutsideLineCodes.size()>;
 
 PenaltyTerms outside_line_penalty(const ClaimRules& rules,
                                   const Realm& realm,
@@ -100,6 +111,7 @@ PenaltyTerms outside_line_penalty(const ClaimRules& rules,
                                   DynastyId spouse_house,
                                   bool designated,
                                   const SupportShare& council,
+                                  bool church_relief,
                                   std::int32_t guard_x100) {
     if (house == realm.line_house) {
         return {};
@@ -109,6 +121,7 @@ PenaltyTerms outside_line_penalty(const ClaimRules& rules,
         spouse_house == realm.line_house ? rules.penalty_relief_marriage * 100 : 0,
         designated ? rules.penalty_relief_appointment * 100 : 0,
         council.share_of(rules.penalty_relief_council_max * 100, 2),
+        church_relief ? rules.penalty_relief_church * 100 : 0,
         guard_x100 >= rules.penalty_relief_guard_from * 100 ? rules.penalty_relief_guard * 100 : 0,
         0,
     };
@@ -127,21 +140,25 @@ PenaltyTerms outside_line_penalty(const ClaimRules& rules,
 void explain_score(economy::Breakdown& explanation,
                    std::int32_t strength,
                    const ScoreTerms& terms,
-                   const PenaltyTerms& penalty) {
+                   const PenaltyTerms& penalty,
+                   ChurchSupport church = {}) {
     explanation.begin(kStrength, economy::Unit::Points, points_raw(strength));
     for (std::size_t i = 0; i < terms.size(); ++i) {
         const auto code = static_cast<std::uint16_t>(kStrength + i + 1);
         const auto term = explanation.add_term(economy::kRootNode, code, points_raw(terms[i]));
+        if (code == kChurch && church.enabled) {
+            const auto before = points_raw(church.blessing * 100);
+            explanation.add_term(term, religion::kBlessing, before);
+            explanation.add_step(term, kChurchWeight, before, points_raw(terms[i]), church.weight_pm);
+        }
         if (code == kOutsideLine && penalty.front() != 0) {
             std::int32_t subtotal = 0;
             for (std::size_t j = 0; j < penalty.size(); ++j) {
                 if (penalty[j] != 0) {
                     const auto previous = subtotal;
                     subtotal += penalty[j];
-                    explanation.add_step(term,
-                                         static_cast<std::uint16_t>(kOutsideLineBase + j),
-                                         points_raw(previous),
-                                         points_raw(subtotal));
+                    explanation.add_step(
+                        term, kOutsideLineCodes[j], points_raw(previous), points_raw(subtotal));
                 }
             }
         }
@@ -175,7 +192,10 @@ ClaimStrength claim_strength(const World& world,
                              CharacterId claimant,
                              CharacterId predecessor,
                              const CommandContent& content,
-                             economy::Breakdown* explanation) {
+                             economy::Breakdown* explanation,
+                             economy::Breakdown* blessing) {
+    if (blessing != nullptr)
+        *blessing = {};
     const auto& state = world.crisis();
     const auto& realm = state.realm;
     ClaimStrength result;
@@ -238,8 +258,16 @@ ClaimStrength claim_strength(const World& world,
     const auto prestige_x100 =
         static_cast<std::int32_t>(std::int64_t{world.dynasties().prestige[house.index()].raw()} * 100 /
                                   (core::Fixed32::one_raw * rules.support_prestige_div));
-    const auto penalty =
-        outside_line_penalty(rules, realm, house, spouse_house, designated, council, guard_x100);
+    ChurchSupport church;
+    bool church_relief = false;
+    if (content.religion != nullptr && world.religion_enabled()) {
+        church.enabled = true;
+        church.blessing = religion::church_blessing(world, *content.religion, house, blessing);
+        church.weight_pm = rules.support_w_church_pm;
+        church_relief = church.blessing > 0 && church.blessing >= content.religion->blessing_soften_min;
+    }
+    const auto penalty = outside_line_penalty(
+        rules, realm, house, spouse_house, designated, council, church_relief, guard_x100);
     const ScoreTerms terms{
         blood > 0 ? rules.blood[std::min<std::size_t>(blood, rules.blood.size()) - 1] * 100 : 0,
         married && blood == 0 ? rules.basis_marriage * 100 : 0,
@@ -251,8 +279,8 @@ ClaimStrength claim_strength(const World& world,
         std::min(rules.support_guard_cap * 100, guard_x100 * rules.support_guard_k_pm / 1000),
         houses.share_of(rules.support_houses_max * 100),
         council.share_of(rules.support_council_max * 100),
-        0,  // public
-        0,  // church
+        0,                                                  // public
+        (church.blessing * church.weight_pm / 1000) * 100,  // Whole points, religion-model section 11.3.
         std::min(rules.support_prestige_cap * 100, prestige_x100),
         std::accumulate(penalty.begin(), penalty.end(), 0),
         ((people.legitimacy[index] == Legitimacy::Illegitimate ? rules.penalty_illegitimate : 0) +
@@ -261,7 +289,7 @@ ClaimStrength claim_strength(const World& world,
     };
     result.strength_x100 = std::clamp(std::accumulate(terms.begin(), terms.end(), 0), 0, kMaxPointsX100);
     if (explanation != nullptr) {
-        explain_score(*explanation, result.strength_x100, terms, penalty);
+        explain_score(*explanation, result.strength_x100, terms, penalty, church);
     }
     return result;
 }

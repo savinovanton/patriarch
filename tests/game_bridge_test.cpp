@@ -2,7 +2,12 @@
 // consistent snapshots while the simulation thread runs.
 
 #include "pat/game/world_view.hpp"
+#include "pat/sim/command.hpp"
+#include "pat/sim/crisis_rules.hpp"
+#include "pat/sim/crisis_text.hpp"
 #include "pat/sim/demo_scenario.hpp"
+#include "pat/sim/religion/rules.hpp"
+#include "pat/sim/religion/text.hpp"
 #include "pat/sim/runner.hpp"
 #include "pat/sim/simulation.hpp"
 
@@ -610,4 +615,96 @@ TEST_CASE("the UI can read snapshots while the simulation thread runs, and every
     CHECK(runner.snapshot_version() >= 3);
     CHECK(distinct_ticks >= 3);  // the simulation really advanced while we were reading
     CHECK(last_tick == 2 * kBatch);
+}
+
+TEST_CASE("dynasty character claim tooltip nests the actual Church contribution and its blessing reasons") {
+    const auto& loc = test::ui_localizer();
+    const auto today = sim::Date::from_ymd(1703, 5, 1);
+    sim::World world(today, 733);
+    REQUIRE(world.enable_dynasty_mode());
+    const auto throne = world.create_dynasty({});
+    const auto house = world.create_dynasty({});
+    sim::CharacterInit init;
+    init.dynasty = throne;
+    init.birth_date = sim::Date::from_ymd(1650, 1, 1);
+    const auto sovereign = world.create_character(init);
+    init.dynasty = house;
+    init.birth_date = sim::Date::from_ymd(1670, 1, 1);
+    const auto claimant = world.create_character(init);
+    REQUIRE(world.set_dynasty_head(throne, sovereign));
+    REQUIRE(world.set_dynasty_head(house, claimant));
+
+    sim::crisis::Realm realm;
+    realm.enabled = 1;
+    realm.throne_house = throne;
+    realm.line_house = throne;
+    realm.emperor = sovereign;
+    realm.reign_start = today;
+    REQUIRE(world.set_crisis_realm(realm));
+    REQUIRE(world.set_crisis_claim({claimant, house, sim::crisis::ClaimBasis::Force, today, 0}));
+
+    const auto crisis = sim::crisis::CrisisRules::defaults();
+    const auto faith = sim::religion::ReligionRules::defaults();
+    sim::CommandContent content{.crisis = &crisis};
+    const auto card = [&](sim::CharacterId person, const sim::CommandContent* rules = nullptr) {
+        return game::character_snapshot(
+            loc, world, person, nullptr, sim::kDefaultDemography, nullptr, nullptr, rules);
+    };
+    const auto legacy = card(claimant);
+    CHECK_FALSE(legacy.claims.empty());
+    CHECK(legacy.claims_explanation.label.empty());
+    const auto without_religion = card(claimant, &content);
+    CHECK_FALSE(without_religion.claims_explanation.label.empty());
+
+    const auto crisis_label = [&](std::uint16_t code) { return loc.format(sim::crisis::term_key(code)); };
+    const auto find_term = [](const ui::Explanation& parent, std::string_view label) {
+        return std::ranges::find(parent.terms, label, &ui::Explanation::label);
+    };
+    const auto church_without_source = find_term(without_religion.claims_explanation, crisis_label(16009));
+    if (church_without_source != without_religion.claims_explanation.terms.end()) {
+        CHECK(church_without_source->terms.empty());
+    }
+
+    REQUIRE(world.enable_religion(faith));
+    auto row = world.dynasty_faith(house);
+    row.favor_x100 = 8000;
+    REQUIRE(world.set_dynasty_faith(row));
+    auto church = world.religion().church;
+    church.authority_x100 = 8000;
+    church.head_form = sim::religion::HeadForm::Patriarch;
+    REQUIRE(world.set_church_state(church));
+    content.religion = &faith;
+    const auto hash = world.compute_hash();
+
+    const auto current = card(claimant, &content);
+    const auto& tooltip = current.claims_explanation;
+    CHECK(current.claims == legacy.claims);
+    const auto church_support = find_term(tooltip, crisis_label(16009));
+    REQUIRE(church_support != tooltip.terms.end());
+    CHECK(church_support->value == "+25,0");
+    CHECK(church_support->terms.size() == 2);
+    const auto weight = find_term(*church_support, crisis_label(16021));
+    REQUIRE(weight != church_support->terms.end());
+    CHECK(weight->value == "−39,0");
+
+    const auto rel_label = [&](std::uint16_t code) {
+        return loc.format(sim::religion::text_key(sim::religion::kBreakdownTexts, code));
+    };
+    const auto blessing = find_term(*church_support, rel_label(21600));
+    REQUIRE(blessing != church_support->terms.end());
+    CHECK(blessing->value == "+64,0");
+    REQUIRE(blessing->terms.size() == 4);
+    for (std::size_t index = 0; index < blessing->terms.size(); ++index) {
+        CHECK(blessing->terms[index].label == rel_label(static_cast<std::uint16_t>(21601 + index)));
+    }
+    const auto outside = find_term(tooltip, crisis_label(16011));
+    REQUIRE(outside != tooltip.terms.end());
+    const auto relief = find_term(*outside, crisis_label(16020));
+    REQUIRE(relief != outside->terms.end());
+    CHECK(relief->value == "+10,0");
+
+    const auto no_claim = card(sovereign, &content);
+    CHECK(no_claim.claims.empty());
+    CHECK(no_claim.claims_explanation.label.empty());
+    CHECK(world.compute_hash() == hash);
 }

@@ -171,6 +171,10 @@ public:
         return config_.succession_rules;
     }
 
+    /// Borrowed session balances, fixed before the first tick. No world reference, per-tick faith
+    /// adapter or hot-reloadable event set. The caller must not outlive this simulation's content.
+    [[nodiscard]] CommandContent installed_rules() const noexcept;
+
     /// Diagnostic observer, independent of World/save/replay. Enable after registering systems;
     /// add_system() disables it, restore_state() clears its window. Simulation thread, between ticks.
     [[nodiscard]] core::Result<void> enable_telemetry(std::size_t window = 1024);

@@ -327,6 +327,7 @@ inline constexpr std::size_t kCrisisBalanceFieldCount = 0
     X(support, std::int32_t, council_max, 15, 0, 100)                                                        \
     X(support, std::int32_t, prestige_div, 10, 1, 1'000)                                                     \
     X(support, std::int32_t, prestige_cap, 10, 0, 100)                                                       \
+    X(support, std::int32_t, w_church_pm, 400, 0, 1'000)                                                      \
     X(penalty, std::int32_t, outside_line, -30, -100, 0)                                                     \
     X(penalty, std::int32_t, relief_marriage, 15, 0, 100)                                                    \
     X(penalty, std::int32_t, relief_appointment, 30, 0, 100)                                                 \

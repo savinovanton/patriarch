@@ -1,5 +1,7 @@
+#include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/date.hpp"
 #include "pat/sim/economy/breakdown.hpp"
+#include "pat/sim/economy/rules.hpp"
 #include "pat/sim/religion/church.hpp"
 #include "pat/sim/religion/systems.hpp"
 #include "pat/sim/simulation.hpp"
@@ -8,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -190,6 +193,125 @@ TEST_CASE("church monthly: population weights refresh the cache for the followin
     CHECK(sim.world().religion().church.unity_x100 == 4480);
     CHECK(sim.world().religion().meta.ob_avg_pm == 100);
     CHECK(sim.pending_internal().empty());
+}
+
+TEST_CASE("church conflict: dependence, persecution, share and the ceiling are explained in hundredths") {
+    auto church = starting_church();
+    church.policy = rel::ChurchPolicy::Tolerance;
+    const auto rules = rel::ReligionRules::defaults();
+    economy::Breakdown explain;
+
+    CHECK(rel::church_conflict_x100(church, rules, 80, &explain) == 650);
+    CHECK(explain.root().code == 21900);
+    CHECK(explain.total() == 650);
+    CHECK(explain.is_consistent());
+    CHECK(term_value(explain, 21901) == 250);
+    CHECK(term_value(explain, 21902) == 0);
+    CHECK(term_value(explain, 21903) == 400);
+    CHECK(term_value(explain, 21904) == 0);
+
+    church.policy = rel::ChurchPolicy::Persecution;
+    CHECK(rel::church_conflict_x100(church, rules, 80, &explain) == 1650);
+    CHECK(term_value(explain, 21902) == 1000);
+    CHECK(explain.is_consistent());
+
+    church.dependence_x100 = 10'000;
+    church.veto_heat_x100 = 10'000;
+    CHECK(rel::church_conflict_x100(church, rules, 1000, &explain) == 10'000);
+    CHECK(term_value(explain, 21905) == -8500);
+    CHECK(explain.is_consistent());
+}
+
+TEST_CASE("church conflict: the due stability result uses the accepted input in either system order") {
+    auto world = church_world(false);
+    auto rules = std::make_shared<rel::ReligionRules>(rel::ReligionRules::defaults());
+    rules->targets_dependence_emperor_pm = 0;  // Dependence stays at the Locum target of 55.
+    rules->shares_owner_pull_micro = rules->shares_persecution_micro = rules->shares_diffusion_pm = 0;
+    REQUIRE(world.enable_religion(*rules));
+    const auto site = province(world, 20, 100);
+    set_persecuted_share(world, site, 80);
+
+    auto church = starting_church();
+    church.policy = rel::ChurchPolicy::Tolerance;
+    church.policy_locked_until = date_plus_months(kStart, 24);
+    REQUIRE(world.set_church_state(church));
+    crisis::Realm realm;
+    realm.enabled = 1;
+    realm.throne_house = realm.line_house = DynastyId(0);
+    realm.emperor = world.living().front();
+    realm.reign_start = kStart - 365;
+    realm.authority_x100 = 7000;
+    realm.stability_x100 = 5000;
+    REQUIRE(world.set_crisis_realm(realm));
+
+    Simulation sim(std::move(world));
+    const auto install_crisis = [&] {
+        crisis::install_monthly_system(
+            sim,
+            std::make_shared<const crisis::CrisisRules>(crisis::CrisisRules::defaults()),
+            std::make_shared<const economy::EconomyRules>(economy::EconomyRules::defaults()),
+            std::make_shared<const SuccessionRules>(SuccessionRules::defaults()));
+    };
+    SUBCASE("Church runs before stability") {
+        install_religion_systems(sim, rules);
+        install_crisis();
+    }
+    SUBCASE("stability runs before Church") {
+        install_crisis();
+        install_religion_systems(sim, rules);
+    }
+
+    constexpr auto slot = static_cast<std::size_t>(crisis::Component::Church);
+    const auto church_input = [](const Command& command) {
+        const auto* input = std::get_if<cmd::SetRealmInput>(&command.payload);
+        return input != nullptr && input->slot == 2;
+    };
+    const auto check_pending = [&](std::int32_t expected) {
+        const auto pending = sim.pending_internal();
+        const auto input = std::ranges::find_if(pending, church_input);
+        REQUIRE(input != pending.end());
+        CHECK(std::ranges::count_if(pending, church_input) == 1);
+        CHECK_FALSE(input->actor.valid());
+        CHECK(std::get<cmd::SetRealmInput>(input->payload) == cmd::SetRealmInput{2, 1, expected});
+    };
+    const auto check_applied = [&](std::int32_t expected, std::int32_t target) {
+        CHECK(sim.world().religion().church.conflict_sent_x100 == expected);
+        CHECK(sim.world().crisis().realm.church_conflict_x100 == expected);
+        CHECK(sim.world().crisis().realm.target_x100[slot] == target);
+        const auto monthly =
+            std::ranges::find_if(sim.command_log().entries(), [&](const LoggedCommand& entry) {
+                const auto* state = std::get_if<cmd::SetRealmState>(&entry.command.payload);
+                return entry.date == sim.world().today() && state != nullptr &&
+                       state->kind != cmd::SetRealmState::kIllness;
+            });
+        REQUIRE(monthly != sim.command_log().entries().end());
+        CHECK(monthly->accepted());
+        const auto& calculated = std::get<cmd::SetRealmState>(monthly->command.payload);
+        CHECK(calculated.church_conflict_x100 == expected);
+        CHECK(calculated.target_x100[slot] == target);
+    };
+
+    CHECK(sim.tick().date == Date::from_ymd(1703, 2, 1));
+    check_pending(650);
+    CHECK(sim.world().religion().church.conflict_sent_x100 == 0);
+    CHECK(sim.tick().internal_commands.rejected == 0);
+    check_applied(650, -52);
+
+    const auto march = Date::from_ymd(1703, 3, 1);
+    sim.run_days(march - sim.world().today());
+    CHECK(std::ranges::none_of(sim.pending_internal(), church_input));
+    CHECK(sim.tick().internal_commands.rejected == 0);
+    check_applied(650, -52);
+
+    auto snapshot = sim.world();
+    set_persecuted_share(snapshot, site, 120);
+    sim.restore_state(std::move(snapshot), {});
+    const auto april = Date::from_ymd(1703, 4, 1);
+    sim.run_days(april - sim.world().today());
+    check_pending(850);
+    CHECK(sim.world().religion().church.conflict_sent_x100 == 650);
+    CHECK(sim.tick().internal_commands.rejected == 0);
+    check_applied(850, -68);
 }
 
 TEST_CASE("church monthly: twenty years respect both locks and preserve the vacancy") {

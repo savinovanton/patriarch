@@ -150,8 +150,13 @@ cmd::SetRealmState monthly_command(const World& world,
             validate_illness(world, pending.actor, *stage, *context.content)) {
             realm.illness = stage->illness;
         } else if (const auto* input = std::get_if<cmd::SetRealmInput>(&pending.payload);
-                   input && input->slot == 4 && validate_realm_command(world, pending.actor, *input)) {
-            batch.record(*input);
+                   input && (input->slot == 4 || (input->slot == 2 && world.religion_enabled())) &&
+                   validate_realm_command(world, pending.actor, *input)) {
+            if (input->slot == 4) {
+                batch.record(*input);
+            } else {
+                realm.church_conflict_x100 = adjust_points(realm.church_conflict_x100, *input);
+            }
         }
     }
     const auto cursor = incident_end(world);
@@ -525,16 +530,27 @@ void settle_monthly(const World& world,
                            ? world.crisis().realm.authority_x100
                            : calculate_authority_through(
                                  world, realm, rules.balance, command.incident_cursor, batch.delta_x100);
-    if (!batch.transferred && command.authority_x100 == value)
+    const bool authority_changed = batch.transferred || command.authority_x100 != value;
+    const bool conflict_changed =
+        world.religion_enabled() && command.church_conflict_x100 != realm.church_conflict_x100;
+    if (!authority_changed && !conflict_changed)
         return;
 
     // An earlier command may have invalidated the projected illness or changed event inputs.
     // Keep the other sampled targets and apply the same glide to the corrected command and log.
     command.authority_x100 = realm.authority_x100 = value;
-    constexpr auto slot = static_cast<std::size_t>(Component::Authority);
     const auto corrected = calculate_stability(realm, rules, {});
-    command.target_x100[slot] = corrected.target_x100[slot];
-    command.reason[slot] = corrected.reason[slot];
+    const auto update = [&](Component component) {
+        const auto slot = static_cast<std::size_t>(component);
+        command.target_x100[slot] = corrected.target_x100[slot];
+        command.reason[slot] = corrected.reason[slot];
+    };
+    if (authority_changed)
+        update(Component::Authority);
+    if (conflict_changed) {
+        command.church_conflict_x100 = realm.church_conflict_x100;
+        update(Component::Church);
+    }
     if (batch.transferred)
         command.target_x100[kLegacySlot] = realm.target_x100[kLegacySlot];
     advance_stability(realm, rules.balance, command);
@@ -570,6 +586,13 @@ void apply_realm_command(World& world, const cmd::SetRealmInput& c) {
         realm.flags = static_cast<std::uint8_t>(realm.flags & ~c.value);
     }
     PAT_VERIFY(world.set_crisis_realm(realm));
+    if (c.slot == 2 && c.mode == 1 && world.religion_enabled()) {
+        auto church = world.religion().church;
+        if (church.conflict_sent_x100 != realm.church_conflict_x100) {
+            church.conflict_sent_x100 = realm.church_conflict_x100;
+            PAT_VERIFY(world.set_church_state(church));
+        }
+    }
 }
 
 }  // namespace pat::sim::crisis

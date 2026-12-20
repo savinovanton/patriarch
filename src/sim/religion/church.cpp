@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <numeric>
+#include <variant>
 
 namespace pat::sim::religion {
 namespace {
@@ -205,6 +206,32 @@ std::uint16_t persecuted_share_pm(const World& world, const ReligionRules& rules
     return static_cast<std::uint16_t>(total == 0 ? 0 : weighted / total);
 }
 
+std::int32_t church_conflict_x100(const ChurchState& church,
+                                  const ReligionRules& rules,
+                                  std::uint16_t ob_avg_pm,
+                                  economy::Breakdown* explain) {
+    constexpr std::uint16_t code = 21900;
+    const std::array terms{
+        scale_pm(std::max(0, church.dependence_x100 - rules.conflict_dependence_pivot * kPoint),
+                 rules.conflict_dependence_pm),
+        church.policy == ChurchPolicy::Persecution ? rules.conflict_persecution * kPoint : 0,
+        ob_avg_pm * kPoint / rules.conflict_ob_divisor,
+        church.veto_heat_x100,
+    };
+    const auto sum = std::accumulate(terms.begin(), terms.end(), 0);
+    const auto conflict = std::clamp(sum, 0, kMaxMetric);
+    if (explain != nullptr) {
+        explain->begin(code, economy::Unit::Hundredths, conflict);
+        for (std::size_t i = 0; i < terms.size(); ++i) {
+            explain->add_term(economy::kRootNode, static_cast<std::uint16_t>(code + 1 + i), terms[i]);
+        }
+        if (conflict != sum) {
+            explain->add_step(economy::kRootNode, code + 5, sum, conflict);
+        }
+    }
+    return conflict;
+}
+
 void church_monthly(const World& world, TickContext& context, const ReligionRules& rules) {
     if (!world.religion_enabled())
         return;
@@ -236,6 +263,20 @@ void church_monthly(const World& world, TickContext& context, const ReligionRule
                              cmd::SetChurchPolicy{static_cast<std::uint8_t>(plan.policy),
                                                   static_cast<std::uint8_t>(rules.policy_lock_months),
                                                   static_cast<std::uint16_t>(ReligionReason::Drift)}});
+    }
+    if (world.crisis().realm.enabled) {
+        // Sample confirmed Church indicators and the current population; the plans above have not applied.
+        const auto conflict = church_conflict_x100(church, rules, ob_avg_pm);
+        if (conflict != church.conflict_sent_x100) {
+            // Both systems run on day 1 and apply their results on day 2. Let E12 settle its
+            // component against the accepted input even when its system ran first.
+            const auto recalculation = std::ranges::find_if(context.emitted, [&](const Command& pending) {
+                const auto* state = std::get_if<cmd::SetRealmState>(&pending.payload);
+                return state != nullptr && state->kind != cmd::SetRealmState::kIllness &&
+                       state->last_calc == context.date;
+            });
+            context.emitted.insert(recalculation, Command{{}, cmd::SetRealmInput{2, 1, conflict}});
+        }
     }
     convene_council(world, context, rules, pressure);
 }

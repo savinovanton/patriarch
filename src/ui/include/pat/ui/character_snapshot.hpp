@@ -175,6 +175,7 @@ struct CharacterSnapshot {
     Explanation piety_explanation;
     Explanation fertility_explanation;
     Explanation succession_explanation;
+    Explanation claims_explanation;
     std::vector<Explanation> trait_explanations;
 
     [[nodiscard]] std::string full_name() const;

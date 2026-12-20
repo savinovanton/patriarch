@@ -82,6 +82,7 @@ struct CharacterTexts {
     Rml::String office;
     Rml::String claims_title;
     Rml::String claims;
+    Rml::String claims_tip;
     Rml::String cmd_marry;
     Rml::String cmd_tree;
     Rml::String cmd_educate;
@@ -348,6 +349,7 @@ struct CharacterWindow::Impl {
         t.office = s.office.empty() ? text("ui.character.office.none") : s.office;
         t.claims_title = text("ui.character.claims.title");
         t.claims = s.claims.empty() ? text("ui.character.claims.none") : s.claims;
+        t.claims_tip = s.claims_explanation.label.empty() ? "" : "character.claims";
         t.cmd_marry = text(s.envoy_incoming ? "ui.marriage_inbox.received"
                            : s.envoy_sent   ? "ui.character.cmd.envoy_sent"
                                             : "ui.character.cmd.marry");
@@ -518,6 +520,7 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
         PAT_CHAR_TEXT(office);
         PAT_CHAR_TEXT(claims_title);
         PAT_CHAR_TEXT(claims);
+        PAT_CHAR_TEXT(claims_tip);
         PAT_CHAR_TEXT(cmd_marry);
         PAT_CHAR_TEXT(cmd_tree);
         PAT_CHAR_TEXT(cmd_educate);
@@ -675,6 +678,8 @@ const Explanation* CharacterWindow::explanation(std::string_view key) const {
         return present(s.education.explanation);
     if (key == "character.succession")
         return present(s.succession_explanation);
+    if (key == "character.claims")
+        return present(s.claims_explanation);
     if (key == "character.loyalty")
         return present(s.loyalty_explanation);
     if (key == "ui.character.condition.health")

@@ -868,10 +868,13 @@ TEST_CASE("CharacterWindow: living detail tooltips read the supplied explanation
         return;
     }
     Fixture f("patriarch_char_detail_tooltips");
-    const auto s = explained_character(f.loc);
+    auto s = explained_character(f.loc);
+    s.claims = "Претензия на престол";
+    s.claims_explanation = {"Сила претензии", "25", "", {{"Поддержка Церкви", "+10", "", {}}}};
     f.show(s, "overview");
 
     const std::pair<const char*, const pat::ui::Explanation*> tips[] = {
+        {"character.claims", &s.claims_explanation},
         {"character.age", &s.age_explanation},
         {"character.loyalty", &s.loyalty_explanation},
         {"character.succession", &s.succession_explanation},
@@ -907,6 +910,24 @@ TEST_CASE("CharacterWindow: living detail tooltips read the supplied explanation
     CHECK(f.by_id("fertility")->GetAttribute<Rml::String>("data-tip", "") ==
           "ui.character.condition.fertility");
     CHECK(f.by_id("subtitle")->GetAttribute<Rml::String>("data-tip", "") == "character.age");
+    for (int state = 0; state < 3; ++state) {
+        CAPTURE(state);
+        s.envoy_sent = state != 0;
+        s.envoy_incoming = state == 2;
+        s.can_search_marriage = true;
+        f.show(s, "overview");
+        CHECK(f.by_id("claims")->GetAttribute<Rml::String>("data-tip", "") == "character.claims");
+        const auto* id = s.envoy_sent ? "btn-envoy" : "btn-marry";
+        const auto* key = state == 0   ? "ui.character.cmd.marry"
+                          : state == 1 ? "ui.character.cmd.envoy_sent"
+                                       : "ui.marriage_inbox.received";
+        REQUIRE(f.has(id));
+        CHECK(f.by_id(id)->GetInnerRML().find(f.loc.format(key)) != std::string::npos);
+    }
+    s.claims_explanation = {};
+    f.show(s, "overview");
+    CHECK(f.by_id("claims")->GetAttribute<Rml::String>("data-tip", "").empty());
+    CHECK(f.window->explanation("character.claims") == nullptr);
     const auto traits = f.shown("trait");
     REQUIRE(!traits.empty());
     CHECK(traits.front()->GetAttribute<Rml::String>("data-tip", "") == "trait:0");

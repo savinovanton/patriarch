@@ -32,10 +32,13 @@ struct ClaimStrength {
 /// Pure evaluation. The predecessor may be archived, or invalid in a vacancy with no known sovereign.
 /// Basis flags describe personal eligibility and grounds; the command handles timing and claim limits.
 /// Weighted houses are the non-extinct members of the E10 court parties.
+/// The optional blessing breakdown expands 21600 under 16009 beyond the three-level claim tree.
+/// Without a Church or an installed religion balance, the blessing breakdown is empty.
 [[nodiscard]] ClaimStrength claim_strength(const World& world,
                                            CharacterId claimant,
                                            CharacterId predecessor,
                                            const CommandContent& content,
-                                           economy::Breakdown* explanation = nullptr);
+                                           economy::Breakdown* explanation = nullptr,
+                                           economy::Breakdown* blessing = nullptr);
 }  // namespace crisis
 }  // namespace pat::sim
