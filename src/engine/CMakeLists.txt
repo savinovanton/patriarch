@@ -1,6 +1,7 @@
 find_package(SDL3 CONFIG REQUIRED)
 find_package(OpusFile CONFIG REQUIRED)
 find_package(RmlUi CONFIG REQUIRED)
+find_package(lunasvg CONFIG REQUIRED)
 find_package(freetype CONFIG REQUIRED)
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 
@@ -72,7 +73,7 @@ target_include_directories(patriarch_engine PUBLIC
     PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 # engine may depend on core and mapdata only; it must never depend on sim (and sim never on engine) - ADR-0001.
 # SDL3 and the graphics API are private: no SDL/D3D types appear in engine headers.
-target_link_libraries(patriarch_engine PUBLIC patriarch::core patriarch::mapdata RmlUi::RmlUi PRIVATE SDL3::SDL3 OpusFile::opusfile freetype)
+target_link_libraries(patriarch_engine PUBLIC patriarch::core patriarch::mapdata RmlUi::RmlUi PRIVATE SDL3::SDL3 OpusFile::opusfile freetype lunasvg::lunasvg)
 
 # Directory with the shader sources, for hot reload in development builds (RendererDesc::shader_dir).
 set(PATRIARCH_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders" CACHE INTERNAL "")

@@ -1,5 +1,6 @@
 format_version = 1
 # Exact geometry exported from the Penpot file "Patriarch Design UX/UI", page "00 · Сквозной прототип" (snapshot 2026-12-07).
+# Main menu boards 01 and 02 updated from the visible Penpot layers on 2026-12-19.
 # Each board lists its visible layers depth-first (hidden layers and icon internals are skipped).
 # Keys: n layer name, t type, x y offset from the board's top-left in px at the 1920x1080 reference, w h size,
 # f fills (hex[@opacity] | img:name | gradient block), s strokes (c colour, w width, a align, cap line cap), r radius, rc per-corner radii (tl tr br bl),
@@ -202,15 +203,36 @@ board "МЕНЮ / 01 Главное меню / первый запуск" {
     { n = "МЕНЮ / 01 Главное меню / первый запуск" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] }
     { n = "Winter study / menu concept art" t = rectangle x = 0 y = 0 w = 1920 h = 1080 f = ["img:Patriarch / Winter study / menu concept"] }
     { n = "Menu art shade" t = rectangle x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] op = 0.08 }
-    { t = text x = 54 y = 1036 w = 1160 h = 17 f = ["#bac1b1"] txt = "© 2026 savinovanton · Все права защищены" ff = "PT Sans Caption" fs = 12 fw = 400 grow = "auto-height" }
-    { t = text x = 1510 y = 1033 w = 350 h = 21 f = ["#d2b77d"] txt = "Россия · 1703" ff = "PT Serif" fs = 15 fw = 400 ta = right grow = "auto-height" }
+    { n = "SAVINOV GAMES / Знак с сайта" t = group x = 54 y = 1015 w = 32 h = 32 }
+    { t = text x = 96 y = 1022 w = 176 h = 26 f = ["#f3ead6"] txt = "SAVINOV GAMES" ff = "PT Sans Caption" fs = 15 fw = 700 ls = 1.05 lh = 1.2 }
+    { n = "IMPERIUM ENGINE / Знак" t = group x = 290 y = 1012 w = 38 h = 38 }
+    { t = text x = 338 y = 1012 w = 155 h = 25 f = ["#f4deaa"] txt = "IMPERIUM" ff = "PT Serif" fs = 20 fw = 400 ls = 2 lh = 1.2 }
+    { t = text x = 339 y = 1037 w = 142 h = 14 f = ["#d9b66e"] txt = "ENGINE" ff = "PT Sans Caption" fs = 10 fw = 700 ls = 5.1 lh = 1.2 }
+    { n = "Соцсети / Telegram" t = group x = 1544 y = 1010 w = 44 h = 44 }
+    { n = "Фон / Telegram" t = rectangle x = 1544 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#75664c" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / Telegram" t = group x = 1554 y = 1020 w = 24 h = 24 }
+    { n = "Соцсети / VK" t = group x = 1598 y = 1010 w = 44 h = 44 }
+    { n = "Фон / VK" t = rectangle x = 1598 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#75664c" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / VK" t = group x = 1608 y = 1020 w = 24 h = 24 }
+    { n = "Соцсети / Discord · недоступно" t = group x = 1652 y = 1010 w = 44 h = 44 }
+    { n = "Фон / Discord · недоступно" t = rectangle x = 1652 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#51493b" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / Discord · недоступно" t = group x = 1662 y = 1020 w = 24 h = 24 }
+    { n = "Соцсети / YouTube" t = group x = 1706 y = 1010 w = 44 h = 44 }
+    { n = "Фон / YouTube" t = rectangle x = 1706 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#75664c" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / YouTube" t = group x = 1716 y = 1020 w = 24 h = 24 }
+    { n = "Соцсети / Instagram" t = group x = 1760 y = 1010 w = 44 h = 44 }
+    { n = "Фон / Instagram" t = rectangle x = 1760 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#75664c" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / Instagram" t = group x = 1770 y = 1020 w = 24 h = 24 }
+    { n = "Соцсети / savinov.games" t = group x = 1814 y = 1010 w = 44 h = 44 }
+    { n = "Фон / savinov.games" t = rectangle x = 1814 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#75664c" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / savinov.games" t = group x = 1824 y = 1020 w = 24 h = 24 }
     { n = "Left navigation contrast" t = rectangle x = 0 y = 0 w = 910 h = 1080 f = ["#1b2523"] op = 0.33 }
     { n = "Art / Shared root brand" t = board x = 145 y = 82 w = 64 h = 85.33 }
     { n = "Art / Engraved wreath" t = group x = 135 y = 68.67 w = 84 h = 112 }
     { n = "svg-path" t = path x = 139 y = 79.67 w = 76 h = 94 s = [{ c = "#d2b77d" w = 1.4 cap = round }] }
     { t = text x = 145 y = 114 w = 64 h = 29 f = ["#f3ead6"] txt = "П" ff = "PT Serif" fs = 21 fw = 700 ta = center grow = "auto-height" }
     { t = text x = 138 y = 158 w = 1160 h = 122 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 90 fw = 400 ls = 6 grow = "auto-height" }
-    { t = text x = 147 y = 284 w = 1000 h = 19 f = ["#d2b77d"] txt = "РОД · ВЛАСТЬ · НАСЛЕДИЕ" ff = "PT Sans Caption" fs = 14 fw = 700 ls = 4 grow = "auto-height" }
+    { t = text x = 147 y = 284 w = 1000 h = 19 f = ["#d2b77d"] txt = "Династический кризис в России" ff = "PT Sans Caption" fs = 14 fw = 700 ls = 2 grow = "auto-height" }
     { n = "Engraved title rule" t = group x = 146 y = 325 w = 580 h = 26 }
     { n = "svg-path" t = path x = 146 y = 329 w = 580 h = 18 s = [{ c = "#d2b77d" w = 1.5 cap = round }] }
     { t = text x = 145 y = 366 w = 890 h = 40 f = ["#f3ead6"] txt = "Россия. Начало XVIII века." ff = "PT Serif" fs = 29 fw = 400 grow = "auto-height" }
@@ -230,10 +252,8 @@ board "МЕНЮ / 01 Главное меню / первый запуск" {
     { t = text x = 149 y = 677 w = 660 h = 18 f = ["#bac1b1"] txt = "Пока нет сохранений" ff = "PT Sans Caption" fs = 13 fw = 400 grow = "auto-height" }
     { n = "Menu item / Настройки" t = board x = 146 y = 726 w = 548 h = 54 f = ["#1b2523"] op = 0.86 }
     { t = text x = 146 y = 735 w = 484 h = 36 f = ["#f3ead6"] txt = "Настройки" ff = "PT Serif" fs = 26 fw = 400 grow = "auto-height" }
-    { n = "Menu item / Об игре" t = board x = 146 y = 798 w = 548 h = 54 f = ["#1b2523"] op = 0.86 }
-    { t = text x = 146 y = 807 w = 484 h = 36 f = ["#f3ead6"] txt = "Об игре" ff = "PT Serif" fs = 26 fw = 400 grow = "auto-height" }
-    { n = "Menu item / Выйти из игры" t = board x = 146 y = 870 w = 548 h = 54 f = ["#1b2523"] op = 0.86 }
-    { t = text x = 146 y = 879 w = 484 h = 36 f = ["#f3ead6"] txt = "Выйти из игры" ff = "PT Serif" fs = 26 fw = 400 grow = "auto-height" }
+    { n = "Menu item / Выйти из игры" t = board x = 146 y = 798 w = 548 h = 54 f = ["#1b2523"] op = 0.86 }
+    { t = text x = 146 y = 807 w = 484 h = 36 f = ["#f3ead6"] txt = "Выйти из игры" ff = "PT Serif" fs = 26 fw = 400 grow = "auto-height" }
     { n = "Language selector / RU" t = board x = 1778 y = 38 w = 88 h = 40 f = ["#1b2523"] }
     { n = "Icon / globe" t = group x = 1790 y = 48 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 }] paths = 3 }
     { t = text x = 1821 y = 48 w = 36 h = 21 f = ["#f3ead6"] txt = "RU" ff = "PT Sans Caption" fs = 15 fw = 700 grow = "auto-height" }
@@ -246,15 +266,36 @@ board "МЕНЮ / 02 Главное меню / есть сохранение" {
     { n = "МЕНЮ / 02 Главное меню / есть сохранение" t = board x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] }
     { n = "Winter study / menu concept art" t = rectangle x = 0 y = 0 w = 1920 h = 1080 f = ["img:Patriarch / Winter study / menu concept"] }
     { n = "Menu art shade" t = rectangle x = 0 y = 0 w = 1920 h = 1080 f = ["#1b2523"] op = 0.08 }
-    { t = text x = 54 y = 1036 w = 1160 h = 17 f = ["#bac1b1"] txt = "© 2026 savinovanton · Все права защищены" ff = "PT Sans Caption" fs = 12 fw = 400 grow = "auto-height" }
-    { t = text x = 1510 y = 1033 w = 350 h = 21 f = ["#d2b77d"] txt = "Россия · 1703" ff = "PT Serif" fs = 15 fw = 400 ta = right grow = "auto-height" }
+    { n = "SAVINOV GAMES / Знак с сайта" t = group x = 54 y = 1015 w = 32 h = 32 }
+    { t = text x = 96 y = 1022 w = 176 h = 26 f = ["#f3ead6"] txt = "SAVINOV GAMES" ff = "PT Sans Caption" fs = 15 fw = 700 ls = 1.05 lh = 1.2 }
+    { n = "IMPERIUM ENGINE / Знак" t = group x = 290 y = 1012 w = 38 h = 38 }
+    { t = text x = 338 y = 1012 w = 155 h = 25 f = ["#f4deaa"] txt = "IMPERIUM" ff = "PT Serif" fs = 20 fw = 400 ls = 2 lh = 1.2 }
+    { t = text x = 339 y = 1037 w = 142 h = 14 f = ["#d9b66e"] txt = "ENGINE" ff = "PT Sans Caption" fs = 10 fw = 700 ls = 5.1 lh = 1.2 }
+    { n = "Соцсети / Telegram" t = group x = 1544 y = 1010 w = 44 h = 44 }
+    { n = "Фон / Telegram" t = rectangle x = 1544 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#75664c" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / Telegram" t = group x = 1554 y = 1020 w = 24 h = 24 }
+    { n = "Соцсети / VK" t = group x = 1598 y = 1010 w = 44 h = 44 }
+    { n = "Фон / VK" t = rectangle x = 1598 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#75664c" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / VK" t = group x = 1608 y = 1020 w = 24 h = 24 }
+    { n = "Соцсети / Discord · недоступно" t = group x = 1652 y = 1010 w = 44 h = 44 }
+    { n = "Фон / Discord · недоступно" t = rectangle x = 1652 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#51493b" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / Discord · недоступно" t = group x = 1662 y = 1020 w = 24 h = 24 }
+    { n = "Соцсети / YouTube" t = group x = 1706 y = 1010 w = 44 h = 44 }
+    { n = "Фон / YouTube" t = rectangle x = 1706 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#75664c" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / YouTube" t = group x = 1716 y = 1020 w = 24 h = 24 }
+    { n = "Соцсети / Instagram" t = group x = 1760 y = 1010 w = 44 h = 44 }
+    { n = "Фон / Instagram" t = rectangle x = 1760 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#75664c" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / Instagram" t = group x = 1770 y = 1020 w = 24 h = 24 }
+    { n = "Соцсети / savinov.games" t = group x = 1814 y = 1010 w = 44 h = 44 }
+    { n = "Фон / savinov.games" t = rectangle x = 1814 y = 1010 w = 44 h = 44 f = ["#1b2523"] s = [{ c = "#75664c" w = 1 a = inner }] r = 2 }
+    { n = "Логотип / savinov.games" t = group x = 1824 y = 1020 w = 24 h = 24 }
     { n = "Left navigation contrast" t = rectangle x = 0 y = 0 w = 910 h = 1080 f = ["#1b2523"] op = 0.33 }
     { n = "Art / Shared root brand" t = board x = 145 y = 82 w = 64 h = 85.33 }
     { n = "Art / Engraved wreath" t = group x = 135 y = 68.67 w = 84 h = 112 }
     { n = "svg-path" t = path x = 139 y = 79.67 w = 76 h = 94 s = [{ c = "#d2b77d" w = 1.4 cap = round }] }
     { t = text x = 145 y = 114 w = 64 h = 29 f = ["#f3ead6"] txt = "П" ff = "PT Serif" fs = 21 fw = 700 ta = center grow = "auto-height" }
     { t = text x = 138 y = 158 w = 1160 h = 122 f = ["#f3ead6"] txt = "PATRIARCH" ff = "PT Serif" fs = 90 fw = 400 ls = 6 grow = "auto-height" }
-    { t = text x = 147 y = 284 w = 1000 h = 19 f = ["#d2b77d"] txt = "РОД · ВЛАСТЬ · НАСЛЕДИЕ" ff = "PT Sans Caption" fs = 14 fw = 700 ls = 4 grow = "auto-height" }
+    { t = text x = 147 y = 284 w = 1000 h = 19 f = ["#d2b77d"] txt = "Династический кризис в России" ff = "PT Sans Caption" fs = 14 fw = 700 ls = 2 grow = "auto-height" }
     { n = "Engraved title rule" t = group x = 146 y = 325 w = 580 h = 26 }
     { n = "svg-path" t = path x = 146 y = 329 w = 580 h = 18 s = [{ c = "#d2b77d" w = 1.5 cap = round }] }
     { t = text x = 145 y = 366 w = 890 h = 40 f = ["#f3ead6"] txt = "Ваша история продолжается." ff = "PT Serif" fs = 29 fw = 400 grow = "auto-height" }
@@ -275,10 +316,8 @@ board "МЕНЮ / 02 Главное меню / есть сохранение" {
     { t = text x = 146 y = 659 w = 484 h = 36 f = ["#f3ead6"] txt = "Загрузить игру" ff = "PT Serif" fs = 26 fw = 400 grow = "auto-height" }
     { n = "Menu item / Настройки" t = board x = 146 y = 722 w = 548 h = 54 f = ["#1b2523"] op = 0.86 }
     { t = text x = 146 y = 731 w = 484 h = 36 f = ["#f3ead6"] txt = "Настройки" ff = "PT Serif" fs = 26 fw = 400 grow = "auto-height" }
-    { n = "Menu item / Об игре" t = board x = 146 y = 794 w = 548 h = 54 f = ["#1b2523"] op = 0.86 }
-    { t = text x = 146 y = 803 w = 484 h = 36 f = ["#f3ead6"] txt = "Об игре" ff = "PT Serif" fs = 26 fw = 400 grow = "auto-height" }
-    { n = "Menu item / Выйти из игры" t = board x = 146 y = 866 w = 548 h = 54 f = ["#1b2523"] op = 0.86 }
-    { t = text x = 146 y = 875 w = 484 h = 36 f = ["#f3ead6"] txt = "Выйти из игры" ff = "PT Serif" fs = 26 fw = 400 grow = "auto-height" }
+    { n = "Menu item / Выйти из игры" t = board x = 146 y = 794 w = 548 h = 54 f = ["#1b2523"] op = 0.86 }
+    { t = text x = 146 y = 803 w = 484 h = 36 f = ["#f3ead6"] txt = "Выйти из игры" ff = "PT Serif" fs = 26 fw = 400 grow = "auto-height" }
     { n = "Language selector / RU" t = board x = 1778 y = 38 w = 88 h = 40 f = ["#1b2523"] }
     { n = "Icon / globe" t = group x = 1790 y = 48 w = 24 h = 24 s = [{ c = "#d2b77d" w = 1.5 }] paths = 3 }
     { t = text x = 1821 y = 48 w = 36 h = 21 f = ["#f3ead6"] txt = "RU" ff = "PT Sans Caption" fs = 15 fw = 700 grow = "auto-height" }

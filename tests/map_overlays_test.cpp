@@ -12,6 +12,7 @@
 
 #ifdef _WIN32
 
+#include "pat/core/path_utf8.hpp"
 #include "pat/engine/dpi.hpp"
 #include "pat/engine/renderer.hpp"
 #include "pat/engine/ui.hpp"
@@ -23,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "test_files.hpp"
 #include "test_fonts.hpp"
 #include "ui_layout_fixture.hpp"
 #include "ui_theme_fixture.hpp"
@@ -44,7 +46,9 @@ struct Fixture {
     std::unique_ptr<MapOverlays> overlays;
 
     explicit Fixture(PixelSize size = {1920, 1080},
-                     const pat::loc::Localizer& loc = pat::test::ui_localizer()) {
+                     const pat::loc::Localizer& loc = pat::test::ui_localizer(),
+                     const std::filesystem::path& overlays_document =
+                         std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "overlays.rml") {
         RendererDesc rd;
         rd.size = size;
         rd.software = true;
@@ -65,8 +69,7 @@ struct Fixture {
             *ui, std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "agenda.rml", icons, loc);
         REQUIRE(a.has_value());
         agenda = std::move(a).value();
-        auto o = MapOverlays::create(
-            *ui, std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "overlays.rml", icons, loc);
+        auto o = MapOverlays::create(*ui, overlays_document, icons, loc);
         REQUIRE(o.has_value());
         overlays = std::move(o).value();
         ui->update();
@@ -397,6 +400,31 @@ TEST_CASE("overlays: the minimap sits where board 01 puts it, shows the view and
     f.click(area, 0.25f, 0.5f);  // a quarter of the way across the area: map_w 208 of 222 is fitted at 7 dp
     CHECK(jump_x < 0.5f);
     CHECK(jump_x > 0.15f);
+}
+
+TEST_CASE("overlays: minimap URLs preserve Unicode Windows paths") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const pat::test::TempDir temp("map_overlays_utf8");
+    const auto document_dir = temp.path() / pat::core::path_from_utf8("Патриарх 🗺");
+    const auto image_dir = temp.path() / pat::core::path_from_utf8("地图");
+    std::filesystem::create_directory(document_dir);
+    std::filesystem::create_directory(image_dir);
+    const auto document = document_dir / "overlays.rml";
+    pat::test::write_text(document,
+                          R"(<rml><head><title>Map overlays</title></head><body data-model="overlays">
+<svg id="mm-land"/><svg id="mm-owned"/></body></rml>)");
+
+    const pat::ui::MinimapOverview overview{image_dir / "land.svg", image_dir / "realm.svg"};
+    const std::string svg = R"(<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>)";
+    pat::test::write_text(overview.land, svg);
+    pat::test::write_text(overview.owned, svg);
+
+    Fixture f({1920, 1080}, pat::test::ui_localizer(), document);
+    f.overlays->set_overview(overview);
+    CHECK(f.overlay_el("mm-land")->GetAttribute<Rml::String>("src", "") == "../地图/land.svg");
+    CHECK(f.overlay_el("mm-owned")->GetAttribute<Rml::String>("src", "") == "../地图/realm.svg");
 }
 
 TEST_CASE("overlays: only the panels take the mouse, the rest of the map stays operable") {

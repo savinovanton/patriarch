@@ -31,7 +31,11 @@ sim::SaveSummary menu_summary(const sim::World& world, const data::ContentRegist
         return summary;
     }
     const auto& houses = world.dynasties();
-    if (const auto* table = registry ? registry->table("dynasty") : nullptr) {
+    if (summary.scenario == content::kSuccessionScenarioKey) {
+        if (const auto* house = content::succession_house(dynasty)) {
+            summary.dynasty_key = house->key;
+        }
+    } else if (const auto* table = registry ? registry->table("dynasty") : nullptr) {
         if (const auto* house = table->find(houses.name[dynasty.index()], registry->ids())) {
             summary.dynasty_key = house->object.id;
         }
@@ -50,7 +54,13 @@ sim::SaveSummary menu_summary(const sim::World& world, const data::ContentRegist
     return summary;
 }
 
-bool matches_manual(const SaveEntry& entry, std::string_view name, std::uint64_t content_hash) {
+bool matches_manual(const SaveEntry& entry, std::string_view name, const sim::World& world) {
+    // The alpha and demo have no economy hash. Their manual slots must still remain separate.
+    const auto content_hash = world.economy().meta.rules_hash;
+    const bool succession = world.game().setup.scenario_key == content::kSuccessionScenarioKey;
+    if (succession != (entry.summary && entry.summary->scenario == content::kSuccessionScenarioKey)) {
+        return false;
+    }
     if (entry.cls != SaveClass::Compatible || entry.file_stem.starts_with('_')) {
         return false;
     }
@@ -123,9 +133,9 @@ MenuSaveResult MenuSave::begin_menu_save(sim::SimulationRunner* runner,
     // Re-read the directory on submission. Never treat a UI identifier as a path or a blanket permission.
     const bool overwrite = !overwrite_id.empty();
     expected_.reset();
-    const auto hash = runner->latest_snapshot()->economy().meta.rules_hash;
+    const auto world = runner->latest_snapshot();
     for (const SaveEntry& entry : scan_saves(directory)) {
-        if (!matches_manual(entry, name, hash)) {
+        if (!matches_manual(entry, name, *world)) {
             continue;
         }
         if (!overwrite) {

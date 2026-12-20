@@ -18,6 +18,8 @@ cmake --build --preset win-msvc-debug
 ctest --preset win-msvc-debug
 ```
 
+Для проверки логики без графики есть пресет `win-msvc-logic`. Окна и движок можно собирать и проверять отдельно через `patriarch_ui_tests`. [Команды для обеих групп](docs/dev/setup.md#3-сборка-и-тесты).
+
 ## Документация
 
 | Файл | Содержание |

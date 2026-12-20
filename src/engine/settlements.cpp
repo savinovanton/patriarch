@@ -574,6 +574,14 @@ private:
     float max_half_width_ = 0.0f;
 };
 
+constexpr bool wall_kind(BuildingKind kind) {
+    return kind == BuildingKind::StoneWall || kind == BuildingKind::Palisade;
+}
+
+float building_foot(BuildingKind kind, float size) {
+    return size * (kind == BuildingKind::Watermill ? kWatermillFoot : wall_kind(kind) ? 0.18f : 0.45f);
+}
+
 class Planner {
 public:
     Planner(const mapdata::MapData& map, std::span<const RiverVertex> rivers, SettlementLayout& out)
@@ -610,6 +618,84 @@ public:
                   (!map_.vegetation.empty() &&
                    density(mapdata::Vegetation::Conifer) + density(mapdata::Vegetation::Birch) >= 64);
         first_ = out_.sites.size();
+        public_end_ = first_;
+    }
+
+    bool place_landmark(const mapdata::SettlementSite& site, std::span<const BuildingSite> plan) {
+        if (plan.empty() || !(site.x >= 0.0f && site.y >= 0.0f && site.x < static_cast<float>(map_.width) &&
+                              site.y < static_cast<float>(map_.height))) {
+            return false;
+        }
+        constexpr std::uint32_t kSearchRadius = 8;
+        constexpr float kBankReserve = 0.12f;
+        constexpr std::array scales{1.0f, 0.9f, 0.8f};
+        constexpr std::array turns{0.0f, kPi / 12.0f, -kPi / 12.0f, kPi / 6.0f, -kPi / 6.0f};
+        const auto anchor_x = static_cast<std::int64_t>(site.x);
+        const auto anchor_y = static_cast<std::int64_t>(site.y);
+        const auto position = [&](mapdata::PixelPoint pixel) {
+            return mapdata::LandmarkPoint{
+                site.x + static_cast<float>(static_cast<std::int64_t>(pixel.x) - anchor_x),
+                site.y + static_cast<float>(static_cast<std::int64_t>(pixel.y) - anchor_y)};
+        };
+        std::vector<BuildingSite> placed;
+        placed.reserve(plan.size());
+        const auto fits_at = [&](mapdata::LandmarkPoint centre, float scale, float turn) {
+            const float cs = std::cos(turn);
+            const float sn = std::sin(turn);
+            placed.clear();
+            for (auto building : plan) {
+                const float x = centre.x + scale * (cs * building.x - sn * building.y);
+                const float y = centre.y + scale * (sn * building.x + cs * building.y);
+                building.x = x;
+                building.y = y;
+                building.turn += turn;
+                building.size *= scale;
+                building.rank = static_cast<float>(site.rank);
+                const auto kind = static_cast<BuildingKind>(building.kind);
+                const float foot = building_foot(kind, building.size);
+                const float radius = foot + kBankReserve;
+                if (!free(x, y, radius)) {
+                    return false;
+                }
+                // The wall mesh stretches to both ends of the segment. Check the ends as well as the centre.
+                const float half_span = wall_kind(kind) ? 0.5f * building.size * building.length
+                                                        : foot * std::max(building.length - 1.0f, 0.0f);
+                if (half_span > 0.0f) {
+                    const float dx = half_span * std::cos(building.turn);
+                    const float dy = half_span * std::sin(building.turn);
+                    if (!free(x + dx, y + dy, radius) || !free(x - dx, y - dy, radius)) {
+                        return false;
+                    }
+                }
+                placed.push_back(building);
+            }
+            return true;
+        };
+        const auto pixel = mapdata::nearest_map_pixel(
+            map_, anchor_x, anchor_y, kSearchRadius, [&](mapdata::PixelPoint candidate) {
+                const auto centre = position(candidate);
+                if (!land(centre.x, centre.y, site.province) || !free(centre.x, centre.y, kBankReserve)) {
+                    return false;
+                }
+                for (const float scale : scales) {
+                    for (const float turn : turns) {
+                        if (fits_at(centre, scale, turn)) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+        if (!pixel) {
+            return false;
+        }
+        const auto centre = position(*pixel);
+        begin(centre.x, centre.y, site.province, site.rank);
+        for (const auto& building : placed) {
+            add(building);
+        }
+        public_end_ = out_.sites.size();
+        return true;
     }
 
     /// Places a building at an offset (dx, dy) from the centre; false when it does not fit there.
@@ -627,25 +713,10 @@ public:
                     (!wooded_ && rank_ <= mapdata::SettlementRank::Ostrog && seed < 0.75f))) {
             kind = BuildingKind::WoodChapel;
         }
-        const bool wall = kind == BuildingKind::StoneWall || kind == BuildingKind::Palisade;
-        const float radius = size * (kind == BuildingKind::Watermill ? kWatermillFoot : wall ? 0.18f : 0.45f);
-        if (!free(x, y, radius)) {
+        if (!free(x, y, building_foot(kind, size))) {
             return false;
         }
-        BuildingSite s;
-        s.x = x;
-        s.y = y;
-        s.turn = turn;
-        s.size = size;
-        s.length = length;
-        s.seed = seed;
-        s.kind = static_cast<float>(kind);
-        s.rank = static_cast<float>(rank_);
-        out_.sites.push_back(s);
-        ++out_.per_kind[static_cast<std::size_t>(kind)];
-        if (kind == BuildingKind::Outskirts) {
-            out_.clearings.push_back({x, y, 5.2f * size + 1.0f});
-        }
+        add({x, y, turn, size, length, seed, static_cast<float>(kind), static_cast<float>(rank_)});
         return true;
     }
 
@@ -739,23 +810,26 @@ public:
         }
         // Generate the whole street plan first, so resolving roof collisions never consumes more
         // random numbers or moves the next landmark. Reserve public buildings before private yards.
-        const auto house = [](const BuildingSite& s) {
-            return s.kind == static_cast<float>(BuildingKind::Izba) ||
-                   s.kind == static_cast<float>(BuildingKind::RaisedIzba);
-        };
         auto plots = std::span(out_.sites).subspan(first_);
+        const auto house = [&](std::size_t i) {
+            return first_ + i >= public_end_ &&
+                   (plots[i].kind == static_cast<float>(BuildingKind::Izba) ||
+                    plots[i].kind == static_cast<float>(BuildingKind::RaisedIzba));
+        };
         yards_.clear();
-        for (const auto& s : plots) {
-            if (!house(s)) {
+        for (std::size_t i = 0; i < plots.size(); ++i) {
+            const auto& s = plots[i];
+            if (!house(i)) {
                 yards_.push_back({s.x, s.y, 0.68f * s.size * s.length});
             }
         }
         float tallest = 0.0f;
         float extent = 2.0f;
         std::size_t kept = 0;
-        for (const auto& s : plots) {
+        for (std::size_t i = 0; i < plots.size(); ++i) {
+            const auto& s = plots[i];
             const auto kind = static_cast<std::size_t>(s.kind);
-            if (house(s)) {
+            if (house(i)) {
                 const float radius = 0.60f * s.size * s.length;
                 if (std::any_of(yards_.begin(), yards_.end(), [&](const Yard& yard) {
                         const float dx = yard.x - s.x;
@@ -769,7 +843,9 @@ public:
                 yards_.push_back({s.x, s.y, radius});
             }
             tallest = std::max(tallest, kBuildingHeights[kind] * s.size);
-            extent = std::max(extent, std::hypot(s.x - cx_, s.y - cy_) + s.size);
+            const float footprint =
+                first_ + i < public_end_ ? s.size * std::max(1.0f, 0.5f * s.length) : s.size;
+            extent = std::max(extent, std::hypot(s.x - cx_, s.y - cy_) + footprint);
             plots[kept++] = s;
         }
         out_.sites.resize(first_ + kept);
@@ -787,6 +863,15 @@ public:
     }
 
 private:
+    void add(const BuildingSite& building) {
+        out_.sites.push_back(building);
+        const auto kind = static_cast<BuildingKind>(building.kind);
+        ++out_.per_kind[static_cast<std::size_t>(kind)];
+        if (kind == BuildingKind::Outskirts) {
+            out_.clearings.push_back({building.x, building.y, 5.2f * building.size + 1.0f});
+        }
+    }
+
     const mapdata::MapData& map_;
     RiverIndex rivers_;
     SettlementLayout& out_;
@@ -797,6 +882,7 @@ private:
     bool wooded_ = false;
     std::vector<std::pair<float, float>> watermills_;
     std::size_t first_ = 0;
+    std::size_t public_end_ = 0;
     struct Yard {
         float x, y, radius;
     };
@@ -846,6 +932,31 @@ void posad(Planner& p, core::Pcg32& rng, int streets, int houses, float r0, floa
     }
 }
 
+template <class Put>
+void wall_edge(Put put,
+               core::Pcg32& rng,
+               mapdata::LandmarkPoint a,
+               mapdata::LandmarkPoint b,
+               BuildingKind wall,
+               float turn,
+               float size,
+               bool limewashed) {
+    const float len = std::hypot(b.x - a.x, b.y - a.y);
+    const int pieces = std::max(1, static_cast<int>(std::ceil(len / 1.4f)));
+    const float piece = len / static_cast<float>(pieces);
+    for (int k = 0; k < pieces; ++k) {
+        const float t = (static_cast<float>(k) + 0.5f) / static_cast<float>(pieces);
+        const float seed = unit(rng);
+        put(wall,
+            a.x + (b.x - a.x) * t,
+            a.y + (b.y - a.y) * t,
+            turn,
+            size,
+            (piece + 0.06f) / size,
+            limewashed ? -1.0f - seed : seed);
+    }
+}
+
 /// A ring of walls with towers at its corners around the centre (radius r, `towers` corners).
 void walls_around(Planner& p,
                   core::Pcg32& rng,
@@ -856,25 +967,91 @@ void walls_around(Planner& p,
                   BuildingKind tower,
                   float tower_size) {
     const float base = between(rng, 0.0f, 2.0f * kPi);
-    std::vector<std::pair<float, float>> corners;
+    std::vector<mapdata::LandmarkPoint> corners;
     for (int i = 0; i < towers; ++i) {
         const float a = base + 2.0f * kPi * static_cast<float>(i) / static_cast<float>(towers);
         const float rr = r * (1.0f + jitter * (unit(rng) - 0.5f));
-        corners.emplace_back(std::cos(a) * rr, std::sin(a) * rr);
+        corners.push_back({std::cos(a) * rr, std::sin(a) * rr});
     }
+    const auto put =
+        [&](BuildingKind kind, float x, float y, float turn, float size, float length, float seed) {
+            (void)p.put(kind, x, y, turn, size, length, seed);
+        };
     for (int i = 0; i < towers; ++i) {
-        const auto [x0, y0] = corners[static_cast<std::size_t>(i)];
-        const auto [x1, y1] = corners[static_cast<std::size_t>((i + 1) % towers)];
-        const float len = std::hypot(x1 - x0, y1 - y0);
-        const float turn = std::atan2(y1 - y0, x1 - x0);
-        const int pieces = std::max(1, static_cast<int>(std::ceil(len / 1.4f)));
-        const float piece = len / static_cast<float>(pieces);
-        for (int k = 0; k < pieces; ++k) {
-            const float t = (static_cast<float>(k) + 0.5f) / static_cast<float>(pieces);
-            (void)p.put(wall, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, turn, 1.0f, piece + 0.06f, unit(rng));
-        }
-        (void)p.put(tower, x0, y0, turn, tower_size, 1.0f, unit(rng));
+        const auto a = corners[static_cast<std::size_t>(i)];
+        const auto b = corners[static_cast<std::size_t>((i + 1) % towers)];
+        const float turn = std::atan2(b.y - a.y, b.x - a.x);
+        wall_edge(put, rng, a, b, wall, turn, 1.0f, false);
+        (void)p.put(tower, a.x, a.y, turn, tower_size, 1.0f, unit(rng));
     }
+}
+
+BuildingKind building_kind(mapdata::LandmarkKind kind) {
+    constexpr std::array kinds{
+        BuildingKind::Church,
+        BuildingKind::Cathedral,
+        BuildingKind::BellTower,
+        BuildingKind::TentChurch,
+        BuildingKind::WoodChapel,
+        BuildingKind::RaisedIzba,
+        BuildingKind::StoneWall,
+        BuildingKind::StoneTower,
+        BuildingKind::Palisade,
+        BuildingKind::WoodTower,
+    };
+    return kinds[static_cast<std::size_t>(kind)];
+}
+
+std::vector<BuildingSite> draft_landmark(core::Pcg32& rng, const mapdata::LandmarkPlan& plan) {
+    std::vector<BuildingSite> sites;
+    const auto put =
+        [&](BuildingKind kind, float x, float y, float turn, float size, float length, float seed) {
+            sites.push_back({x, y, turn, size, length, seed, static_cast<float>(kind)});
+        };
+    for (const auto& part : plan.parts) {
+        const auto kind = building_kind(part.kind);
+        const float seed = unit(rng);
+        put(kind,
+            part.offset.x,
+            part.offset.y,
+            part.turn_degrees * (kPi / 180.0f),
+            part.size,
+            part.length,
+            plan.limewashed && kind == BuildingKind::StoneTower ? -1.0f - seed : seed);
+    }
+    // Adjacent enclosures can share walls and tower positions. The first contour supplies the mesh and scale.
+    std::vector<std::pair<mapdata::LandmarkPoint, mapdata::LandmarkPoint>> wall_edges;
+    std::vector<mapdata::LandmarkPoint> tower_corners;
+    const auto same_point = [](mapdata::LandmarkPoint a, mapdata::LandmarkPoint b) {
+        return a.x == b.x && a.y == b.y;
+    };
+    for (const auto& enclosure : plan.enclosures) {
+        const auto wall = building_kind(enclosure.wall);
+        const auto tower = building_kind(enclosure.tower);
+        const bool limewashed = plan.limewashed && wall == BuildingKind::StoneWall;
+        for (std::size_t i = 0; i < enclosure.corners.size(); ++i) {
+            const auto a = enclosure.corners[i];
+            const auto b = enclosure.corners[(i + 1U) % enclosure.corners.size()];
+            const float turn = std::atan2(b.y - a.y, b.x - a.x);
+            const bool shared_wall = std::ranges::any_of(wall_edges, [&](const auto& edge) {
+                const auto [start, end] = edge;
+                return (same_point(a, start) && same_point(b, end)) ||
+                       (same_point(a, end) && same_point(b, start));
+            });
+            if (!shared_wall) {
+                wall_edge(put, rng, a, b, wall, turn, enclosure.wall_size, limewashed);
+                wall_edges.emplace_back(a, b);
+            }
+            if (enclosure.tower_size > 0.0f && std::ranges::none_of(tower_corners, [&](const auto& corner) {
+                    return same_point(a, corner);
+                })) {
+                tower_corners.push_back(a);
+                const float seed = unit(rng);
+                put(tower, a.x, a.y, turn, enclosure.tower_size, 1.0f, limewashed ? -1.0f - seed : seed);
+            }
+        }
+    }
+    return sites;
 }
 
 /// A building at (r, a) from the centre.
@@ -898,19 +1075,21 @@ void put_mill(Planner& p, core::Pcg32& rng, float r0, float r1, float size) {
     }
 }
 
-void lay_out(Planner& p, core::Pcg32& rng, mapdata::SettlementRank rank) {
+void lay_out(Planner& p, core::Pcg32& rng, mapdata::SettlementRank rank, bool default_center = true) {
     using mapdata::SettlementRank;
     switch (rank) {
         case SettlementRank::Capital: {
-            walls_around(p, rng, 3.6f, 8, 0.25f, BuildingKind::StoneWall, BuildingKind::StoneTower, 1.0f);
-            const float a = between(rng, 0.0f, 2.0f * kPi);
-            const auto inside = [&](BuildingKind kind, float r, float da, float size) {
-                (void)p.put(kind, std::cos(a + da) * r, std::sin(a + da) * r, a, size, 1.0f, unit(rng));
-            };
-            inside(BuildingKind::Cathedral, 0.4f, 0.0f, 1.0f);
-            inside(BuildingKind::BellTower, 1.9f, 1.4f, 1.0f);
-            inside(BuildingKind::Cathedral, 1.9f, -1.3f, 0.8f);
-            inside(BuildingKind::Church, 2.0f, 3.0f, 0.8f);
+            if (default_center) {
+                walls_around(p, rng, 3.6f, 8, 0.25f, BuildingKind::StoneWall, BuildingKind::StoneTower, 1.0f);
+                const float a = between(rng, 0.0f, 2.0f * kPi);
+                const auto inside = [&](BuildingKind kind, float r, float da, float size) {
+                    (void)p.put(kind, std::cos(a + da) * r, std::sin(a + da) * r, a, size, 1.0f, unit(rng));
+                };
+                inside(BuildingKind::Cathedral, 0.4f, 0.0f, 1.0f);
+                inside(BuildingKind::BellTower, 1.9f, 1.4f, 1.0f);
+                inside(BuildingKind::Cathedral, 1.9f, -1.3f, 0.8f);
+                inside(BuildingKind::Church, 2.0f, 3.0f, 0.8f);
+            }
             posad(p, rng, 10, 70, 4.8f, 12.0f, 1.0f);
             for (int i = 0; i < 8; ++i) {
                 put_somewhere(p, rng, BuildingKind::Church, 5.0f, 11.5f, between(rng, 0.8f, 1.0f));
@@ -926,10 +1105,12 @@ void lay_out(Planner& p, core::Pcg32& rng, mapdata::SettlementRank rank) {
             break;
         }
         case SettlementRank::Town: {
-            walls_around(p, rng, 2.2f, 6, 0.25f, BuildingKind::Palisade, BuildingKind::WoodTower, 0.9f);
-            (void)p.put(
-                BuildingKind::TownCathedral, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.75f, 1.0f, unit(rng));
-            put_somewhere(p, rng, BuildingKind::BellTower, 1.2f, 1.5f, 0.55f);
+            if (default_center) {
+                walls_around(p, rng, 2.2f, 6, 0.25f, BuildingKind::Palisade, BuildingKind::WoodTower, 0.9f);
+                (void)p.put(
+                    BuildingKind::TownCathedral, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.75f, 1.0f, unit(rng));
+                put_somewhere(p, rng, BuildingKind::BellTower, 1.2f, 1.5f, 0.55f);
+            }
             posad(p, rng, 6, 22, 3.1f, 6.8f, 1.0f);
             put_somewhere(p, rng, BuildingKind::Church, 3.5f, 6.0f, 0.8f);
             put_somewhere(p, rng, BuildingKind::TentChurch, 3.5f, 6.5f, 0.75f);
@@ -938,13 +1119,19 @@ void lay_out(Planner& p, core::Pcg32& rng, mapdata::SettlementRank rank) {
             break;
         }
         case SettlementRank::Ostrog: {
-            walls_around(p, rng, 1.85f, 4, 0.0f, BuildingKind::Palisade, BuildingKind::WoodTower, 0.85f);
-            (void)p.put(BuildingKind::TentChurch, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.6f, 1.0f, unit(rng));
+            if (default_center) {
+                walls_around(p, rng, 1.85f, 4, 0.0f, BuildingKind::Palisade, BuildingKind::WoodTower, 0.85f);
+                (void)p.put(
+                    BuildingKind::TentChurch, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.6f, 1.0f, unit(rng));
+            }
             posad(p, rng, 3, 6, 2.8f, 4.8f, 0.95f);
             break;
         }
         case SettlementRank::Sloboda: {
-            (void)p.put(BuildingKind::TentChurch, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.8f, 1.0f, unit(rng));
+            if (default_center) {
+                (void)p.put(
+                    BuildingKind::TentChurch, 0.0f, 0.0f, between(rng, 0.0f, kPi), 0.8f, 1.0f, unit(rng));
+            }
             posad(p, rng, 3 + static_cast<int>(rng.bounded(2)), 11, 1.6f, 4.8f, 0.95f);
             put_mill(p, rng, 5.0f, 6.0f, 0.95f);
             break;
@@ -1148,7 +1335,8 @@ SettlementMeshes build_city_silhouette(const CitySilhouetteDesc& desc) {
 
 SettlementLayout layout_settlements(std::span<const mapdata::SettlementSite> settlements,
                                     const mapdata::MapData& map,
-                                    std::span<const RiverVertex> rivers) {
+                                    std::span<const RiverVertex> rivers,
+                                    std::span<const mapdata::CityLandmark> landmarks) {
     SettlementLayout out;
     if (map.width == 0 || map.height == 0 || map.heights.size() != map.pixel_count()) {
         return out;
@@ -1167,13 +1355,23 @@ SettlementLayout layout_settlements(std::span<const mapdata::SettlementSite> set
     };
 
     for (const mapdata::SettlementSite& s : settlements) {
-        if (!planner.land(s.x, s.y)) {
-            continue;
+        const auto landmark = std::ranges::find_if(landmarks, [&](const auto& candidate) {
+            return !candidate.standalone && candidate.site.province == s.province;
+        });
+        core::Pcg32 rng(s.seed, static_cast<std::uint64_t>(s.rank) + 1U);
+        bool has_landmark = false;
+        if (landmark != landmarks.end()) {
+            auto landmark_rng = rng;
+            has_landmark = planner.place_landmark(s, draft_landmark(landmark_rng, landmark->plan));
+        }
+        if (!has_landmark) {
+            if (!planner.land(s.x, s.y)) {
+                continue;
+            }
+            planner.begin(s.x, s.y, s.province, s.rank);
         }
         ++out.settlements;
-        core::Pcg32 rng(s.seed, static_cast<std::uint64_t>(s.rank) + 1U);
-        planner.begin(s.x, s.y, s.province, s.rank);
-        lay_out(planner, rng, s.rank);
+        lay_out(planner, rng, s.rank, !has_landmark);
         planner.end(s.rank != mapdata::SettlementRank::Village);
         planner.outskirts(s);
 
@@ -1197,10 +1395,47 @@ SettlementLayout layout_settlements(std::span<const mapdata::SettlementSite> set
             }
         }
     }
+    std::vector<const mapdata::CityLandmark*> standalone;
+    for (const auto& landmark : landmarks) {
+        if (landmark.standalone) {
+            standalone.push_back(&landmark);
+        }
+    }
+    std::ranges::stable_sort(standalone, {}, [](const auto* landmark) { return landmark->visible_from; });
+    out.permanent_sites = out.sites.size();
+    for (const auto* landmark : standalone) {
+        const auto& s = landmark->site;
+        core::Pcg32 rng(s.seed, static_cast<std::uint64_t>(s.rank) + 1U);
+        if (!planner.place_landmark(s, draft_landmark(rng, landmark->plan))) {
+            continue;
+        }
+        planner.end(true);
+        ++out.settlements;
+        if (landmark->visible_from == mapdata::kLandmarkAlwaysVisible) {
+            out.permanent_sites = out.sites.size();
+        } else {
+            out.dated_ranges.push_back({landmark->visible_from, out.sites.size(), out.clearings.back()});
+            out.clearings.pop_back();
+        }
+    }
     return out;
 }
 
-void clear_forest(ForestTexture& texture, std::span<const SettlementClearing> clearings) {
+std::size_t visible_settlement_sites(std::size_t permanent_sites,
+                                     std::span<const SettlementLayout::DatedRange> ranges,
+                                     std::int32_t day) {
+    const auto next = std::ranges::upper_bound(ranges, day, {}, &SettlementLayout::DatedRange::visible_from);
+    return next == ranges.begin() ? permanent_sites : (next - 1)->end;
+}
+
+namespace {
+
+/// Only record a row when clearing the forest would change it. Rows may overlap;
+/// each one remembers the state left behind by the earlier settlements.
+void apply_clearings(ForestTexture& texture,
+                     std::span<const SettlementClearing> clearings,
+                     std::vector<DatedForestRow>* rows,
+                     std::size_t end) {
     if (texture.empty()) {
         return;
     }
@@ -1212,17 +1447,53 @@ void clear_forest(ForestTexture& texture, std::span<const SettlementClearing> cl
         const int y0 = std::max(static_cast<int>(std::floor((c.y - c.radius) / cell)), 0);
         const int y1 = std::min(static_cast<int>(std::floor((c.y + c.radius) / cell)),
                                 static_cast<int>(texture.height) - 1);
+        if (x1 < x0) {
+            continue;
+        }
         for (int cy = y0; cy <= y1; ++cy) {
+            auto line =
+                std::span(texture.texels)
+                    .subspan(static_cast<std::size_t>(cy) * texture.width + static_cast<std::size_t>(x0),
+                             static_cast<std::size_t>(x1 - x0 + 1));
+            std::vector<std::uint32_t> previous;
+            if (rows != nullptr) {
+                previous.assign(line.begin(), line.end());
+            }
             for (int cx = x0; cx <= x1; ++cx) {
                 const float dx = (static_cast<float>(cx) + 0.5f) * cell - c.x;
                 const float dy = (static_cast<float>(cy) + 0.5f) * cell - c.y;
                 if (dx * dx + dy * dy <= c.radius * c.radius) {
-                    texture.texels[static_cast<std::size_t>(cy) * texture.width +
-                                   static_cast<std::size_t>(cx)] &= 0xFF000000U;
+                    line[static_cast<std::size_t>(cx - x0)] &= 0xFF000000U;
                 }
+            }
+            if (rows != nullptr && !std::ranges::equal(previous, line)) {
+                rows->push_back({end,
+                                 static_cast<std::uint32_t>(x0),
+                                 static_cast<std::uint32_t>(cy),
+                                 std::move(previous),
+                                 {line.begin(), line.end()}});
             }
         }
     }
+}
+
+}  // namespace
+
+void clear_forest(ForestTexture& texture, std::span<const SettlementClearing> clearings) {
+    apply_clearings(texture, clearings, nullptr, 0);
+}
+
+std::vector<DatedForestRow> dated_forest_rows(ForestTexture& texture,
+                                              std::span<const SettlementLayout::DatedRange> ranges) {
+    std::vector<DatedForestRow> rows;
+    for (const auto& range : ranges) {
+        apply_clearings(texture, std::span(&range.clearing, 1), &rows, range.end);
+    }
+    for (auto it = rows.rbegin(); it != rows.rend(); ++it) {
+        const auto start = static_cast<std::size_t>(it->y) * texture.width + it->x;
+        std::ranges::copy(it->before, texture.texels.data() + start);
+    }
+    return rows;
 }
 
 SiteLook site_look(const BuildingSite& site,

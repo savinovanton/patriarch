@@ -1,8 +1,53 @@
 find_package(doctest CONFIG REQUIRED)
 find_package(zstd CONFIG REQUIRED)
+find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
+
+include(CTest)
+include(${doctest_DIR}/doctest.cmake)
+
+function(patriarch_configure_test_target target suite registration_test)
+    target_sources(${target} PRIVATE main.cpp)
+    target_include_directories(${target} PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/content
+        ${CMAKE_SOURCE_DIR}/src/mapdata
+        ${CMAKE_SOURCE_DIR}/tools/common)
+    target_link_libraries(${target} PRIVATE
+        patriarch::core
+        patriarch::sim
+        patriarch::mapdata
+        patriarch::data
+        patriarch::loc
+        patriarch::content
+        doctest::doctest
+        zstd::libzstd)
+
+    # Use the real <ostream>/<string> so doctest can stringify std::string_view etc.
+    target_compile_definitions(${target} PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS
+        PATRIARCH_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data"
+        PATRIARCH_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+        PATRIARCH_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    patriarch_set_target_options(${target})
+    patriarch_precompile_msvc_headers(${target} <doctest/doctest.h>)
+    set_target_properties(${target} PROPERTIES FOLDER "tests")
+
+    patriarch_copy_asan_runtime(${target})
+    doctest_discover_tests(${target})
+
+    # doctest 2.5.3 splits literal semicolons in names during discovery. CTest can
+    # mark the resulting empty invocations as passed; compare the actual registration.
+    add_test(NAME ${registration_test}
+        COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/check_ctest_registration.py"
+            --ctest "${CMAKE_CTEST_COMMAND}"
+            --build-dir "${CMAKE_BINARY_DIR}"
+            "--config=$<CONFIG>"
+            --executable "$<TARGET_FILE:${target}>")
+    set_tests_properties(${registration_test} PROPERTIES LABELS "${suite}")
+endfunction()
+
+# main.cpp defines DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN before its first doctest include.
+set_source_files_properties(main.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 add_executable(patriarch_tests
-    main.cpp
     ai_framework_test.cpp
     ai_content_test.cpp
     army_content_test.cpp
@@ -200,27 +245,18 @@ add_executable(patriarch_tests
     world_model_test.cpp
     world_test.cpp)
 
-# typed_access_test.cpp checks the content module's internal accessors (src/content/typed_accessors.hpp).
-target_include_directories(patriarch_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/content ${CMAKE_SOURCE_DIR}/src/mapdata ${CMAKE_SOURCE_DIR}/tools/common)
-
-target_link_libraries(patriarch_tests PRIVATE
-    patriarch::core
-    patriarch::sim
-    patriarch::mapdata
-    patriarch::data
-    patriarch::loc
-    patriarch::content
-    doctest::doctest
-    zstd::libzstd)
-
 if(PATRIARCH_BUILD_TOOLS)
     # contentlint's library part (E4-T08) is tested through its API with in-memory corpora.
     target_sources(patriarch_tests PRIVATE contentlint_test.cpp)
     target_link_libraries(patriarch_tests PRIVATE patriarch::contentlint)
 endif()
 
+target_sources(patriarch_tests PRIVATE telemetry_test.cpp)
+patriarch_configure_test_target(patriarch_tests logic patriarch_ctest_registration)
+
 if(PATRIARCH_BUILD_ENGINE)
-    target_sources(patriarch_tests PRIVATE
+    add_executable(patriarch_ui_tests)
+    target_sources(patriarch_ui_tests PRIVATE
         army_window_test.cpp
         camera_terrain_test.cpp
         capture_path_test.cpp
@@ -265,6 +301,8 @@ if(PATRIARCH_BUILD_ENGINE)
         save_loader_test.cpp
         save_service_test.cpp
         season_test.cpp
+        succession_cards_test.cpp
+        ../apps/spike/succession_cards.cpp
         time_bar_test.cpp
         ui_components_test.cpp
         hud_bridge_test.cpp
@@ -278,38 +316,18 @@ if(PATRIARCH_BUILD_ENGINE)
         tooltip_view_test.cpp
         ui_test.cpp
         window_test.cpp)
-    target_link_libraries(patriarch_tests PRIVATE patriarch::engine patriarch::ui patriarch::game)
-    target_compile_definitions(patriarch_tests PRIVATE
+    find_package(lunasvg CONFIG REQUIRED)
+    target_include_directories(patriarch_ui_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/engine ${CMAKE_SOURCE_DIR}/apps/spike)
+    target_link_libraries(patriarch_ui_tests PRIVATE patriarch::engine patriarch::ui patriarch::game lunasvg::lunasvg)
+    target_compile_definitions(patriarch_ui_tests PRIVATE
         PATRIARCH_ENGINE_SHADER_DIR="${PATRIARCH_ENGINE_SHADER_DIR}"
         PATRIARCH_SPIKE_UI_DIR="${CMAKE_SOURCE_DIR}/apps/spike/ui"
         PATRIARCH_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
+    # Keep concurrent ASan post-build copies in separate executable directories.
+    set_target_properties(patriarch_ui_tests PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ui")
+    patriarch_configure_test_target(patriarch_ui_tests ui patriarch_ui_ctest_registration)
 endif()
 
-# Use the real <ostream>/<string> so doctest can stringify std::string_view etc.
-target_compile_definitions(patriarch_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS
-    PATRIARCH_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data"
-    PATRIARCH_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
-    PATRIARCH_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-
-patriarch_set_target_options(patriarch_tests)
-set_target_properties(patriarch_tests PROPERTIES FOLDER "tests")
-
-patriarch_copy_asan_runtime(patriarch_tests)
-
-include(CTest)
-include(${doctest_DIR}/doctest.cmake)
-doctest_discover_tests(patriarch_tests)
 set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/doctest_case_properties.cmake")
-
-# doctest 2.5.3 splits literal semicolons in names during discovery. CTest can
-# mark the resulting empty invocations as passed; compare the actual registration.
-find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
-add_test(NAME patriarch_ctest_registration
-    COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/check_ctest_registration.py"
-        --ctest "${CMAKE_CTEST_COMMAND}"
-        --build-dir "${CMAKE_BINARY_DIR}"
-        "--config=$<CONFIG>"
-        --executable "$<TARGET_FILE:patriarch_tests>")
-
-target_sources(patriarch_tests PRIVATE telemetry_test.cpp)
