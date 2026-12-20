@@ -115,6 +115,33 @@ TEST_CASE("family bridge preserves actual family links, external relatives and a
     CHECK(son_card.heir == (tree.heir.value() == f.son.value()));
 }
 
+TEST_CASE("family bridge shows each living relative's opinion of the selected character") {
+    TreeFamily f;
+    const auto& loc = test::ui_localizer();
+    REQUIRE(f.world.add_opinion(f.wife, f.head, core::Fixed32::from_ratio(81, 2), 1));
+    REQUIRE(f.world.add_opinion(f.head, f.wife, core::Fixed32::from_int(-8), 1));
+    REQUIRE(f.world.add_opinion(f.son, f.head, core::Fixed32::from_int(10), 1));
+    f.world.set_character_stress(f.son, core::Fixed32::from_int(90));
+    const auto before = f.world.compute_hash();
+    const auto card = game::character_snapshot(loc, f.world, f.head);
+    REQUIRE(card.family.size() == 4);
+    CHECK(card.family[0].opinion_key.empty());  // archived father
+    CHECK(card.family[1].opinion == 41);
+    CHECK(card.family[1].opinion_key == "ui.character.opinion.favourable");
+    CHECK(card.family[2].opinion_key == "ui.character.opinion.good");
+    CHECK(card.family[3].opinion == 0);
+    CHECK(card.family[3].opinion_key == "ui.character.opinion.neutral");
+    CHECK(loc.resolves(card.family[3].opinion_key));
+    const auto spouse = game::character_snapshot(loc, f.world, f.wife);
+    REQUIRE_FALSE(spouse.family.empty());
+    CHECK(spouse.family[0].opinion == -8);
+    CHECK(spouse.family[0].opinion_key == "ui.character.opinion.cool");
+    const auto son = game::character_snapshot(loc, f.world, f.son);
+    CHECK(son.stress_label == "ui.character.level.critical");
+    CHECK(loc.resolves(son.stress_label));
+    CHECK(f.world.compute_hash() == before);
+}
+
 TEST_CASE("family bridge falls back to the saved player and switches to an external relative's house") {
     TreeFamily f;
     const auto& loc = test::ui_localizer();

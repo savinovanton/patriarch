@@ -4,6 +4,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/character_snapshot.hpp
     include/pat/ui/economy_snapshot.hpp
     include/pat/ui/character_window.hpp
+    include/pat/ui/family_id.hpp
     include/pat/ui/family_tree_snapshot.hpp
     include/pat/ui/family_tree_layout.hpp
     include/pat/ui/family_tree_window.hpp

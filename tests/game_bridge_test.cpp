@@ -167,6 +167,9 @@ TEST_CASE("dynasty character snapshots use trait queries and explain displayed r
     init.dynasty = world.create_dynasty(core::StringId(0));
     init.birth_date = sim::Date::from_ymd(1670, 1, 1);
     init.health = core::Fixed32::from_int(90);
+    init.stress = core::Fixed32::from_ratio(119, 2);
+    init.piety = core::Fixed32::from_int(92);
+    init.loyalty_head = core::Fixed32::from_int(-5);
     init.skills[0] = core::Fixed32::from_ratio(37, 4);
     init.skills[1] = core::Fixed32::from_int(18);
     const sim::CharacterId id = world.create_character(init);
@@ -183,12 +186,35 @@ TEST_CASE("dynasty character snapshots use trait queries and explain displayed r
     trait.attribute_modifiers[static_cast<std::size_t>(sim::CharacterAttribute::Health)] =
         core::Fixed32::from_int(-20);
     trait.health_multiplier_permille = 500;
+    trait.attribute_modifiers[static_cast<std::size_t>(sim::CharacterAttribute::Stress)] =
+        core::Fixed32::from_ratio(1, 2);
+    trait.attribute_modifiers[static_cast<std::size_t>(sim::CharacterAttribute::Piety)] =
+        core::Fixed32::from_int(10);
+    trait.attribute_modifiers[static_cast<std::size_t>(sim::CharacterAttribute::LoyaltyHead)] =
+        core::Fixed32::from_int(-10);
     catalog.definitions.push_back(trait);
     REQUIRE(sim::validate(catalog).has_value());
     REQUIRE(sim::grant_trait(world, catalog, id, trait.id) == sim::TraitStatus::Ok);
     const auto hash = world.compute_hash();
 
     const ui::CharacterSnapshot snapshot = game::character_snapshot(loc, world, id, &catalog);
+    CHECK(snapshot.character_id == ui::FamilyId(id.value()));
+    CHECK(snapshot.health_value == 35);
+    CHECK(snapshot.stress == 60);
+    CHECK(snapshot.stress_label == "ui.character.level.high");
+    CHECK(snapshot.piety == 100);
+    CHECK(snapshot.piety_label == "ui.character.piety.personal");
+    CHECK(snapshot.loyalty == -15);
+    const auto base = game::character_snapshot(loc, world, id);
+    CHECK(base.health_value == 90);
+    CHECK(base.piety == 92);
+    CHECK(base.loyalty == -5);
+    CHECK(base.stress_label == "ui.character.level.low");  // use the unrounded value for thresholds
+    CHECK(base.skills[0] == 9);
+    CHECK(base.traits.empty());
+    auto rules = sim::kDefaultDemography;
+    rules.stress_high_from = 61;
+    CHECK(game::character_snapshot(loc, world, id, &catalog, rules).stress_label == "ui.character.level.low");
     CHECK(snapshot.skills[0] == 11);  // 9.25 base + 1.25 trait, rounded from 10.5.
     CHECK(snapshot.skills[1] == 20);  // The effective simulation value is clamped.
     REQUIRE(snapshot.traits.size() == 1);
@@ -226,6 +252,135 @@ TEST_CASE("dynasty character snapshots use trait queries and explain displayed r
     CHECK(world.compute_hash() == hash);
     CHECK(world.characters().skills[id.index()][0] == init.skills[0]);
     CHECK(world.characters().health[id.index()] == init.health);
+}
+
+TEST_CASE("dynasty character snapshots show current offices, throne claims and marriage negotiations") {
+    const loc::Localizer& loc = test::ui_localizer();
+    const auto today = sim::Date::from_ymd(1703, 1, 1);
+    sim::World world(today, 7);
+    REQUIRE(world.enable_dynasty_mode());
+    const auto house = world.create_dynasty(core::StringId(0));
+    const auto other_house = world.create_dynasty(core::StringId(1));
+    sim::CharacterInit init;
+    init.dynasty = house;
+    init.birth_date = sim::Date::from_ymd(1660, 1, 1);
+    const auto head = world.create_character(init);
+    init.birth_date = sim::Date::from_ymd(1680, 1, 1);
+    const auto groom = world.create_character(init);
+    init.dynasty = other_house;
+    init.sex = sim::Sex::Female;
+    const auto bride = world.create_character(init);
+    REQUIRE(world.set_dynasty_head(house, head));
+
+    sim::crisis::Realm realm;
+    realm.enabled = 1;
+    realm.throne_house = house;
+    realm.line_house = house;
+    realm.emperor = head;
+    realm.reign_start = today;
+    REQUIRE(world.set_crisis_realm(realm));
+    REQUIRE(world.set_crisis_claim({groom, house, sim::crisis::ClaimBasis::Blood, today, 0}));
+
+    sim::court::Office office;
+    office.type = 1;  // Bedchamberman.
+    office.holder = groom;
+    office.since = today;
+    REQUIRE(world.add_court_office(office));
+    office.type = 2;  // Orderly.
+    REQUIRE(world.add_court_office(office));
+
+    sim::family::Negotiation negotiation;
+    negotiation.initiator = house;
+    negotiation.groom = groom;
+    negotiation.bride = bride;
+    negotiation.groom_house = house;
+    negotiation.bride_house = other_house;
+    negotiation.sent = today;
+    negotiation.answer_due = today + 14;
+    negotiation.dowry_source = other_house;
+    const auto proposal = world.create_family_negotiation(negotiation);
+    REQUIRE(proposal);
+
+    const auto groom_card = game::character_snapshot(loc, world, groom);
+    CHECK(groom_card.office ==
+          loc.format("office.bedchamberman.name") + " · " + loc.format("office.orderly.name"));
+    REQUIRE(loc.resolves("ui.character.claims.throne"));
+    CHECK(groom_card.claims == loc.format("ui.character.claims.throne"));
+    CHECK(groom_card.envoy_sent);
+    CHECK(groom_card.marital == "marriage.negotiation.pending");
+    const auto bride_card = game::character_snapshot(loc, world, bride);
+    CHECK(bride_card.envoy_sent);
+    CHECK(bride_card.marital == "marriage.negotiation.pending");
+    CHECK(bride_card.office.empty());
+    CHECK(bride_card.claims.empty());
+
+    REQUIRE(world.close_family_negotiation(*proposal));
+    CHECK_FALSE(game::character_snapshot(loc, world, groom).envoy_sent);
+    CHECK_FALSE(game::character_snapshot(loc, world, bride).envoy_sent);
+    REQUIRE(world.die(groom, sim::CauseOfDeath::Illness));
+    const auto archived = game::character_snapshot(loc, world, groom);
+    CHECK(archived.health.empty());
+    CHECK(archived.stress_label.empty());
+    CHECK(archived.piety_label.empty());
+    CHECK(archived.office.empty());
+    CHECK(archived.claims.empty());
+    CHECK_FALSE(archived.heir);
+    CHECK_FALSE(archived.envoy_sent);
+}
+
+TEST_CASE("dynasty character snapshots follow the house succession law and its current heir") {
+    const loc::Localizer& loc = test::ui_localizer();
+    sim::World world(sim::Date::from_ymd(1703, 1, 1), 7);
+    REQUIRE(world.enable_dynasty_mode());
+    const auto house = world.create_dynasty(core::StringId(0));
+    sim::CharacterInit init;
+    init.dynasty = house;
+    init.birth_date = sim::Date::from_ymd(1660, 1, 1);
+    const auto head = world.create_character(init);
+    init.father = head;
+    init.birth_date = sim::Date::from_ymd(1680, 1, 1);
+    const auto elder = world.create_character(init);
+    init.birth_date = sim::Date::from_ymd(1685, 1, 1);
+    const auto younger = world.create_character(init);
+    REQUIRE(world.set_dynasty_head(house, head));
+
+    const auto majorat = game::character_snapshot(loc, world, elder);
+    CHECK(majorat.heir);
+    CHECK(majorat.standing == "ui.character.standing.first_heir");
+    CHECK(majorat.standing_note == "ui.character.standing.majorat_eldest");
+    CHECK(majorat.succession_note == "ui.character.succession.majorat");
+    CHECK(majorat.succession_rank == 1);
+    const auto second = game::character_snapshot(loc, world, younger);
+    CHECK_FALSE(second.heir);
+    CHECK(second.succession_rank == 2);
+
+    world.set_dynasty_succession_law(house, sim::SuccessionLaw::Minorat);
+    CHECK_FALSE(game::character_snapshot(loc, world, elder).heir);
+    const auto minorat = game::character_snapshot(loc, world, younger);
+    CHECK(minorat.heir);
+    CHECK(minorat.standing == "ui.character.standing.first_heir");
+    CHECK(minorat.standing_note.empty());
+    CHECK(minorat.succession_note == "ui.character.succession.minorat");
+    CHECK(loc.resolves(minorat.succession_note));
+
+    world.set_dynasty_succession_law(house, sim::SuccessionLaw::Appointment);
+    const auto pending_appointment = game::character_snapshot(loc, world, elder);
+    CHECK_FALSE(pending_appointment.heir);
+    CHECK(pending_appointment.standing == "ui.character.standing.member");
+    CHECK(pending_appointment.standing_note.empty());
+    CHECK(game::character_snapshot(loc, world, head).standing.empty());
+    CHECK(pending_appointment.succession_note == "ui.character.succession.appointment");
+    CHECK(loc.resolves(pending_appointment.succession_note));
+    sim::family::SuccessionState row;
+    row.dynasty = house;
+    row.designated_heir = younger;
+    REQUIRE(world.set_family_succession(row));
+    const auto chosen = game::character_snapshot(loc, world, younger);
+    CHECK(chosen.heir);
+    CHECK(chosen.standing == "ui.character.standing.appointed");
+    CHECK(chosen.succession_rank == 2);
+    CHECK(chosen.badge.empty());
+    CHECK(game::dynasty_heir(world, house) == younger);
 }
 
 TEST_CASE("province heads and random characters") {

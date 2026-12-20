@@ -139,6 +139,14 @@ Explanation make_skill_explanation(const loc::Localizer& loc,
 
 }  // namespace
 
+void RelativeCard::set_opinion(int value) {
+    opinion = value;
+    opinion_key = value >= 40   ? "ui.character.opinion.favourable"
+                  : value >= 10 ? "ui.character.opinion.good"
+                  : value == 0  ? "ui.character.opinion.neutral"
+                                : "ui.character.opinion.cool";
+}
+
 std::string CharacterSnapshot::full_name() const {
     return given_name + " " + patronymic + " " + surname;
 }
@@ -176,13 +184,10 @@ make_test_character(const loc::Localizer& loc, std::uint32_t seed, std::size_t r
         RelativeCard card;
         card.name = std::string(pick(rng, kGivenNames)) + " " + c.surname;
         card.kinship = loc.format(pick(rng, kKin));
-        card.opinion = static_cast<int>(rng.range(0, 90)) - 20;
-        card.opinion_key = card.opinion >= 40   ? "ui.character.opinion.favourable"
-                           : card.opinion >= 10 ? "ui.character.opinion.good"
-                                                : "ui.character.opinion.cool";
+        card.set_opinion(static_cast<int>(rng.range(0, 90)) - 20);
         c.family.push_back(std::move(card));
     }
-    // Placeholders for the fields no bridge fills yet (docs/dev/ui-design.md section 12.5, UI-D13c).
+    // Fictional values for previews and fixtures of boards 10-13.
     c.female = false;
     c.dynasty_name = loc.format("ui.character.dynasty_name", {Arg("name", c.surname)});
     c.faith = "ui.faith.orthodox";

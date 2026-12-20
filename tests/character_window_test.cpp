@@ -334,6 +334,11 @@ TEST_CASE("CharacterWindow: board 10 - the column of the position in the house a
     check_rect(f.by_id("btn-heir-off"), L("Button / Назначить наследником"));
     check_text(f.by_id("succession-note"), T("При майорате очередь определяется\nстаршинством сыновей."));
     check_rect(f.by_id("info-succession"), L("Info / succession"));
+    s.standing = "ui.character.standing.member";
+    s.standing_note.clear();
+    s.succession_rank = 2;
+    f.show(s, "overview");
+    CHECK(f.by_id("standing-note")->GetInnerRML() == "Место в очереди · 2");
     CHECK(f.by_id("btn-marry")->GetComputedValues().background_color().red == 0x36);     // green
     CHECK(f.by_id("btn-heir-off")->GetComputedValues().background_color().red == 0xE1);  // dimmed: paper2
 }
@@ -358,6 +363,8 @@ TEST_CASE("CharacterWindow: board 11 - the family tab: relatives, opinions and t
 
     const auto relatives = f.shown("relative");
     REQUIRE(relatives.size() == 4);
+    Rml::Element* scroll = f.by_id("relatives-scroll");
+    CHECK(scroll->GetScrollHeight() == scroll->GetClientHeight());
     const char* cards[] = {"Relative / Михаил Голицын",
                            "Relative / Анна Голицына",
                            "Relative / Мария Голицына",
@@ -389,18 +396,88 @@ TEST_CASE("CharacterWindow: board 11 - the family tab: relatives, opinions and t
     CHECK_FALSE(f.has("court-empty"));  // data-if keeps the hidden block in the document
     CHECK(f.by_id("court")->GetInnerRML().find("Фёдор Апраксин") != std::string::npos);
 
-    // More relatives than the board holds are cut to four; a relative without an opinion has no badge.
-    s = board_character(f.loc);
-    for (int i = 0; i < 3; ++i) {
-        s.family.push_back({"Дальний родич", "Родич", 0, ""});
-    }
     s.family[0].opinion_key.clear();
     f.show(s, "family");
-    CHECK(f.shown("relative").size() == 4);
     CHECK(f.shown("rel-badge").size() == 3);
+}
+
+TEST_CASE("CharacterWindow: the family list scrolls through every relative") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_family_scroll");
+    f.ui->context()->SetDefaultScrollBehavior(Rml::ScrollBehavior::Instant, 1.0f);
+    CharacterSnapshot s = board_character(f.loc);
+    s.family.push_back({"Relative 5", "Relative", 0, ""});
+    s.family.push_back({"Relative 6", "Relative", 0, ""});
+    s.family.push_back({"Relative 7", "Relative", 0, ""});
+    f.show(s, "family");
+
+    Rml::Element* scroll = f.by_id("relatives-scroll");
+    const auto relatives = f.shown("relative");
+    const auto names = f.shown("rel-name");
+    REQUIRE(relatives.size() == 7);
+    REQUIRE(names.size() == relatives.size());
+    CHECK(names[4]->GetInnerRML() == "Relative 5");
+    CHECK(names[5]->GetInnerRML() == "Relative 6");
+    CHECK(names[6]->GetInnerRML() == "Relative 7");
+
+    const float top = scroll->GetAbsoluteTop();
+    const float bottom = top + scroll->GetClientHeight();
+    const float court_top = f.by_id("court")->GetAbsoluteTop();
+    CHECK(scroll->GetScrollTop() == 0.0f);
+    CHECK(scroll->GetScrollHeight() > scroll->GetClientHeight());
+    CHECK(relatives.front()->GetAbsoluteTop() == top);
+    CHECK(relatives[4]->GetAbsoluteTop() > bottom);
+    CHECK(f.ui->handle_event(event::MouseMove{scroll->GetAbsoluteLeft() + 40.0f, top + 40.0f, 0, 0}));
+    CHECK(f.ui->handle_event(event::MouseWheel{0.0f, -20.0f}));
+    f.frame();
+    const float scrolled = scroll->GetScrollTop();
+    CHECK(scrolled > 0.0f);
+    CHECK(relatives.back()->GetAbsoluteTop() >= top);
+    CHECK(relatives.back()->GetAbsoluteTop() + relatives.back()->GetOffsetHeight() <= bottom);
+    CHECK(f.by_id("court")->GetAbsoluteTop() == court_top);
+    f.click(f.by_id("btn-tree"));
+    REQUIRE(f.commands.size() == 1);
+    CHECK(f.commands[0] == "tree");
+
+    // A live update for the same character preserves the reader's place.
+    s.age += 1;
+    s.family[5].opinion = 10;
+    f.show(s, "family");
+    CHECK(scroll->GetScrollTop() == scrolled);
+
+    f.click(f.by_id("tab-overview"));
+    CHECK_FALSE(f.has("relatives-scroll"));
+    CHECK(f.shown("relative").empty());
+    f.click(f.by_id("tab-family"));
+    CHECK(scroll->GetScrollTop() == 0.0f);
+
+    scroll->SetScrollTop(scrolled);
+    s.given_name = "New character";
+    f.show(s, "family");
+    CHECK(scroll->GetScrollTop() == 0.0f);
+
+    s.character_id = pat::ui::FamilyId(0);
+    f.show(s, "family");
+    scroll->SetScrollTop(scrolled);
+    s.given_name = "Shared name";
+    f.show(s, "family");
+    CHECK(scroll->GetScrollTop() == scrolled);
+    s.character_id = pat::ui::FamilyId(1);
+    f.show(s, "family");
+    CHECK(scroll->GetScrollTop() == 0.0f);
+
+    scroll->SetScrollTop(scrolled);
+    s.family.resize(4);
+    f.show(s, "family");
+    CHECK(scroll->GetScrollHeight() == scroll->GetClientHeight());
+    CHECK(scroll->GetScrollTop() == 0.0f);
+
     s.family.clear();
     f.show(s, "family");
     CHECK(f.shown("relative").empty());
+    CHECK(scroll->GetScrollHeight() == scroll->GetClientHeight());
 }
 
 TEST_CASE(
@@ -497,7 +574,10 @@ TEST_CASE("CharacterWindow: the snapshot drives the view and fields the world ca
     next.marital.clear();
     next.lineage.clear();
     next.standing.clear();
+    next.health.clear();
     next.stress_label.clear();
+    next.office = "Обер-камергер · Камергер · Стольник · Обер-гофмейстер · Гофмейстер · Стряпчий · "
+                  "Камер-юнкер · Гофмаршал · Начальник дворцовой стражи";
     next.traits.push_back("Щедрый");
     next.skills[0] = 20;
     f.show(next, "overview");
@@ -509,9 +589,16 @@ TEST_CASE("CharacterWindow: the snapshot drives the view and fields the world ca
     CHECK_FALSE(f.has("lineage"));
     CHECK_FALSE(f.has("standing"));
     CHECK(f.has("h-actions"));  // the actions are always there
-    // The unknown stress is a dash with an empty bar.
+    auto* office = f.by_id("office-text");
+    CHECK(office->GetScrollHeight() > office->GetClientHeight());
+    CHECK(office->GetAbsoluteTop() + office->GetOffsetHeight() <=
+          f.by_id("office")->GetAbsoluteTop() + f.by_id("office")->GetOffsetHeight());
+    office->SetScrollTop(office->GetScrollHeight());
+    CHECK(office->GetScrollTop() > 0);
+    // Unknown health and stress use a dash with an empty bar.
     const auto conditions = f.shown("cond");
     REQUIRE(conditions.size() == 3);
+    CHECK(conditions[0]->GetInnerRML().find("—") != std::string::npos);
     CHECK(conditions[1]->GetInnerRML().find("—") != std::string::npos);
     const auto skills = f.shown("skill");
     Rml::ElementList fills;
