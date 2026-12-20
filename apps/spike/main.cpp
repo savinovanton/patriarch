@@ -1339,6 +1339,7 @@ int main(int argc, char** argv) {
     desc.title = succession ? "PATRIARCH | Closed Alpha" : "Patriarch - spike";
     const bool offscreen = opt.offscreen_w > 0;
     desc.hidden = opt.hidden || offscreen;
+    desc.fullscreen = !desc.hidden && !capturing && opt.shot_file.empty() && !opt.bench;
     auto created = Window::create(desc);
     if (!created) {
         PAT_LOG_ERROR("spike", "{}", created.error().message);

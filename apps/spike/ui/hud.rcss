@@ -4,6 +4,11 @@
    issue 476): the house block, six resource blocks, then the date and the controls (timebar.rcss).
    The bars stretch with the window, the navigation keeps its width and the bottom bar its height. */
 
+/* Keep the frame below the separate time bar even when a HUD control receives focus. */
+body {
+    z-index: -2;
+}
+
 /* ---- top bar: 96dp of ink with a 2dp gold rule at its bottom edge */
 #topbar {
     position: absolute;

@@ -3,6 +3,8 @@
 
 #include "pat/engine/renderer.hpp"
 #include "pat/engine/ui.hpp"
+#include "pat/ui/hud_window.hpp"
+#include "pat/ui/menu.hpp"
 #include "pat/ui/time_bar.hpp"
 
 #include <doctest/doctest.h>
@@ -31,14 +33,20 @@ using pat::ui::TimeBar;
 
 constexpr const char* kHudFile = "review_influence_hud.pd";
 constexpr const char* kHudBoard = "HUD · 1920 × 1080 · Влияние";
+const std::filesystem::path kUiDir = PATRIARCH_SPIKE_UI_DIR;
+const std::filesystem::path kIcons =
+    std::filesystem::path(PATRIARCH_ASSETS_DIR) / "ui" / "patriarch" / "icons";
 
 struct BarFixture {
     std::unique_ptr<IRenderer> renderer;
     std::unique_ptr<UiContext> ui;
+    std::unique_ptr<pat::ui::HudWindow> hud;
     std::unique_ptr<TimeBar> bar;
     Rml::ElementDocument* doc = nullptr;
 
-    explicit BarFixture(const pat::loc::Localizer& loc, PixelSize size = {1920, 1080}) {
+    explicit BarFixture(const pat::loc::Localizer& loc,
+                        PixelSize size = {1920, 1080},
+                        bool with_hud = false) {
         RendererDesc rd;
         rd.size = size;
         rd.software = true;
@@ -53,30 +61,26 @@ struct BarFixture {
         REQUIRE(ui_created.has_value());
         ui = std::move(ui_created).value();
         pat::test::install_game_theme(*ui);
-        auto bar_created =
-            TimeBar::create(*ui,
-                            std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "timebar.rml",
-                            std::filesystem::path(PATRIARCH_ASSETS_DIR) / "ui" / "patriarch" / "icons",
-                            loc);
+        if (with_hud) {
+            auto hud_created = pat::ui::HudWindow::create(*ui, kUiDir / "hud.rml", kIcons, loc);
+            REQUIRE(hud_created.has_value());
+            hud = std::move(hud_created).value();
+            hud->set_snapshot(pat::ui::make_test_hud());
+        }
+        auto bar_created = TimeBar::create(*ui, kUiDir / "timebar.rml", kIcons, loc);
         REQUIRE(bar_created.has_value());
         bar = std::move(bar_created).value();
         ui->update();
         doc = bar->document();
         REQUIRE(doc != nullptr);
     }
-    ~BarFixture() {
-        bar.reset();
-        ui.reset();
-        renderer.reset();
-    }
-
     Rml::Element* by_id(const char* id) const {
         Rml::Element* e = doc->GetElementById(id);
         REQUIRE_MESSAGE(e != nullptr, "no element #" << id);
         return e;
     }
-    void click(const char* id) {
-        Rml::Element* e = by_id(id);
+    void click(const char* id) { click(by_id(id)); }
+    void click(Rml::Element* e) {
         const float x = e->GetAbsoluteLeft() + e->GetOffsetWidth() * 0.5f;
         const float y = e->GetAbsoluteTop() + e->GetOffsetHeight() * 0.5f;
         ui->handle_event(event::MouseMove{x, y, 0, 0});
@@ -116,6 +120,56 @@ bool fonts_ok() {
 
 bool lit(Rml::Element* e) {  // a speed segment lit gold (#D2B77D) rather than raised (#34423B)
     return e->GetComputedValues().background_color().red == 0xD2;
+}
+
+TEST_CASE("TimeBar: stays above the focused HUD after leaving the restore menu") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const auto& loc = pat::test::ui_localizer();
+    BarFixture fx(loc, {1280, 720}, true);
+    auto menu_created = pat::ui::MenuWindow::create(*fx.ui, kUiDir / "menu.rml", kIcons, loc);
+    REQUIRE(menu_created.has_value());
+    auto menu = std::move(menu_created).value();
+    std::vector<int> requested;
+    fx.bar->set_speed(2);
+    fx.bar->set_speed_handler([&](int speed) {
+        requested.push_back(speed);
+        fx.bar->set_speed(speed);
+    });
+    pat::ui::MenuActions actions;
+    actions.enter_game = [&] {
+        fx.bar->set_date("12 января 1703");
+        fx.bar->set_speed(0);
+        menu->close();
+    };
+    menu->set_actions(std::move(actions));
+
+    fx.hud->set_nav_available("dynasty", true);
+    fx.ui->update();
+    auto* dynasty = fx.hud->document()->GetElementById("nav-dynasty");
+    REQUIRE(dynasty != nullptr);
+    fx.click(dynasty);
+    auto* hud_focus = fx.ui->context()->GetFocusElement();
+    REQUIRE(hud_focus != nullptr);
+    REQUIRE(hud_focus->GetOwnerDocument() == fx.hud->document());
+
+    menu->open_world(pat::ui::MenuWorldKind::Restore, 100, "");
+    fx.ui->update();
+    fx.click("pause");
+    CHECK(requested.empty());
+
+    menu->press_enter();
+    REQUIRE_FALSE(menu->visible());
+    fx.ui->update();
+    CHECK(fx.ui->context()->GetFocusElement() == hud_focus);
+    CHECK(fx.by_id("date")->GetInnerRML() == "12 января 1703");
+    CHECK(fx.by_id("badge-paused")->IsVisible());
+    fx.click("pause");
+    fx.click("spd-5");
+    fx.click("pause");
+    const std::vector<int> expected = {2, 5, 0};
+    CHECK(requested == expected);
 }
 
 TEST_CASE("TimeBar: the date and controls follow the scaled HUD board at each resolution") {
