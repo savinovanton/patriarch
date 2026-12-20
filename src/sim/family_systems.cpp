@@ -1,6 +1,7 @@
 #include "pat/sim/family_systems.hpp"
 
 #include "pat/sim/marriage_godparents.hpp"
+#include "pat/sim/marriage_matchmaker.hpp"
 #include "pat/sim/marriage_negotiations.hpp"
 #include "pat/sim/marriage_rules.hpp"
 #include "pat/sim/marriage_weddings.hpp"
@@ -91,6 +92,22 @@ private:
     std::shared_ptr<const FaithPolicy> faith_;
 };
 
+class MarriageMatchmakerSystem final : public System {
+public:
+    MarriageMatchmakerSystem(std::shared_ptr<const MarriageRules> rules,
+                             std::shared_ptr<const FaithPolicy> faith)
+        : rules_(std::move(rules)), faith_(std::move(faith)) {}
+    [[nodiscard]] std::string_view name() const override { return kMarriageMatchmakerSystemName; }
+    [[nodiscard]] Cadence cadence() const override { return Cadence::Daily; }
+    void run(World& world, TickContext& context) override {
+        plan_marriage_envoys(world, *rules_, faith_.get(), context);
+    }
+
+private:
+    std::shared_ptr<const MarriageRules> rules_;
+    std::shared_ptr<const FaithPolicy> faith_;
+};
+
 class MarriageGodparentsSystem final : public System {
 public:
     [[nodiscard]] std::string_view name() const override { return kMarriageGodparentsSystemName; }
@@ -145,15 +162,24 @@ std::unique_ptr<System> make_marriage_weddings_system(std::shared_ptr<const Marr
     return std::make_unique<MarriageWeddingsSystem>(ensure_rules(std::move(rules)), std::move(faith));
 }
 
+std::unique_ptr<System> make_marriage_matchmaker_system(std::shared_ptr<const MarriageRules> rules,
+                                                        std::shared_ptr<const FaithPolicy> faith) {
+    return std::make_unique<MarriageMatchmakerSystem>(ensure_rules(std::move(rules)), std::move(faith));
+}
+
 void install_family_systems(Simulation& simulation,
                             std::shared_ptr<const MarriageRules> rules,
                             std::shared_ptr<const FaithPolicy> faith,
-                            std::shared_ptr<const SuccessionRules> succession) {
+                            std::shared_ptr<const SuccessionRules> succession,
+                            Matchmaking matchmaking) {
     rules = ensure_rules(std::move(rules));
     simulation.set_family_content(rules, faith);
     simulation.add_system(make_marriage_negotiations_system(rules, faith));
-    simulation.add_system(make_marriage_weddings_system(std::move(rules), std::move(faith)));
+    simulation.add_system(make_marriage_weddings_system(rules, faith));
     simulation.add_system(make_marriage_godparents_system());
+    if (matchmaking == Matchmaking::Monthly) {
+        simulation.add_system(make_marriage_matchmaker_system(std::move(rules), std::move(faith)));
+    }
     if (succession) {
         install_succession_systems(simulation, std::move(succession));
     }

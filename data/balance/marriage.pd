@@ -83,5 +83,6 @@ marriage_rules "main" {
         ai_may_propose_to_player = yes
         player_inbox_cap = 2
         player_pair_cooldown_days = 90
+        matchmaker_candidate_cap = 50
     }
 }

@@ -154,10 +154,13 @@ struct MarriageConsequenceRules {
 
 /// AI proposal policy (specification section 8.9).
 struct MarriageMatchmakerRules {
+    static constexpr std::int32_t kMaxCandidates = 50;
+
     std::int32_t matchmaker_min_value = 0;
     bool ai_may_propose_to_player = false;
     std::int32_t player_inbox_cap = 0;
     std::int32_t player_pair_cooldown_days = 0;
+    std::int32_t matchmaker_candidate_cap = kMaxCandidates;
 
     [[nodiscard]] bool operator==(const MarriageMatchmakerRules&) const = default;
 };

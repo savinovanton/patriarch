@@ -261,6 +261,8 @@ struct AiRules {
     [[nodiscard]] std::uint64_t hash() const noexcept;
     bool operator==(const AiRules&) const = default;
 };
+/// Shared fallback for simulations without an installed E17 ruleset.
+[[nodiscard]] const AiRules& rules_or_default(const AiRules* rules);
 struct AiRulesError {
     std::string message;
     std::string field;

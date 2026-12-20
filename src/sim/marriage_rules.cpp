@@ -116,6 +116,7 @@ constexpr MarriageRules kDefaultMarriageRules{
             .ai_may_propose_to_player = true,
             .player_inbox_cap = 2,
             .player_pair_cooldown_days = 90,
+            .matchmaker_candidate_cap = MarriageMatchmakerRules::kMaxCandidates,
         },
 };
 
@@ -270,10 +271,14 @@ Check check_matchmaker(const MarriageMatchmakerRules& m) {
                                 m.player_inbox_cap,
                                 1,
                                 static_cast<std::int64_t>(family::kMaxNegotiations)));
-    return in_range("matchmaker.player_pair_cooldown_days",
-                    m.player_pair_cooldown_days,
-                    0,
-                    family::kMaxRefusalCooldownDays);
+    PAT_MARRIAGE_CHECK(in_range("matchmaker.player_pair_cooldown_days",
+                                m.player_pair_cooldown_days,
+                                0,
+                                family::kMaxRefusalCooldownDays));
+    return in_range("matchmaker.matchmaker_candidate_cap",
+                    m.matchmaker_candidate_cap,
+                    1,
+                    MarriageMatchmakerRules::kMaxCandidates);
 }
 
 #undef PAT_MARRIAGE_CHECK

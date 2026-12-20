@@ -140,6 +140,9 @@ sim::MarriageRules read_rules(const data::TypedBlock& body) {
         if (const auto* value = detail::value_of<std::int64_t>(*block, "player_pair_cooldown_days")) {
             rules.matchmaker.player_pair_cooldown_days = static_cast<std::int32_t>(*value);
         }
+        if (const auto* value = detail::value_of<std::int64_t>(*block, "matchmaker_candidate_cap")) {
+            rules.matchmaker.matchmaker_candidate_cap = static_cast<std::int32_t>(*value);
+        }
     }
     return rules;
 }

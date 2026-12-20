@@ -8,6 +8,11 @@
 #include <set>
 #include <utility>
 namespace pat::sim::ai {
+const AiRules& rules_or_default(const AiRules* rules) {
+    static const AiRules defaults = AiRules::defaults();
+    return rules ? *rules : defaults;
+}
+
 AiRules AiRules::defaults() {
     AiRules out;
 #define PAT_AI_DEFAULT(name, def, lo, hi) out.budget.name = def;

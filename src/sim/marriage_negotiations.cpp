@@ -1,7 +1,6 @@
 #include "pat/sim/marriage_negotiations.hpp"
 
 #include "pat/core/assert.hpp"
-#include "pat/sim/dynasty_relation.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_score.hpp"
@@ -182,21 +181,17 @@ std::optional<cmd::RespondMarriage> compute_marriage_response(const World& world
         response.reason = kNoAnswerReason;
         return response;
     }
-    MatchContext context;
-    context.initiator = row->initiator;
-    context.relation = dynasty_relation(world, row->groom_house, row->bride_house, rules);
-    const auto evaluation = evaluate_match(world, rules, row->groom, row->bride, row->dowry_kop, context);
-    if (!evaluation) {
+    const auto responder_side = responder == row->bride_house ? MatchSide::Bride : MatchSide::Groom;
+    const auto score = evaluate_envoy_side(world, rules, *row, responder_side);
+    if (!score) {
         return std::nullopt;
     }
-    const auto responder_side = responder == row->bride_house ? MatchSide::Bride : MatchSide::Groom;
-    const auto& score = evaluation->score(responder_side);
     response.result =
-        score.accepted ? family::NegotiationResult::Accepted : family::NegotiationResult::Refused;
-    response.reason = score.refusal_code;
-    response.score = score.score;
-    response.threshold = score.threshold;
-    response.terms = score.terms;
+        score->accepted ? family::NegotiationResult::Accepted : family::NegotiationResult::Refused;
+    response.reason = score->refusal_code;
+    response.score = score->score;
+    response.threshold = score->threshold;
+    response.terms = score->terms;
     return response;
 }
 

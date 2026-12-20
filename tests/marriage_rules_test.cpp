@@ -81,7 +81,7 @@ TEST_CASE("marriage rules: consequences distinguish penalties, refunds and widow
         });
 }
 
-TEST_CASE("marriage rules: matchmaker policy checks score, inbox capacity and cooldown") {
+TEST_CASE("marriage rules: matchmaker policy checks score, inbox capacity, cooldown and candidate cap") {
     using G = MarriageMatchmakerRules;
     check_bounds(
         &MarriageRules::matchmaker,
@@ -92,6 +92,7 @@ TEST_CASE("marriage rules: matchmaker policy checks score, inbox capacity and co
                            1,
                            static_cast<std::int32_t>(family::kMaxNegotiations)},
             FieldBounds<G>{"matchmaker.player_pair_cooldown_days", &G::player_pair_cooldown_days, 0, 36'500},
+            FieldBounds<G>{"matchmaker.matchmaker_candidate_cap", &G::matchmaker_candidate_cap, 1, 50},
         });
     auto rules = MarriageRules::defaults();
     rules.matchmaker.ai_may_propose_to_player = false;

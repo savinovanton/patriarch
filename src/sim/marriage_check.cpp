@@ -24,10 +24,17 @@ bool FaithPolicy::allows(const World& world, CharacterId a, CharacterId b) const
     return faith_of(people.dynasty[a.index()]) == faith_of(people.dynasty[b.index()]);
 }
 
-KinResult kinship_for_marriage(const World& world, CharacterId a, CharacterId b) {
-    return {kin::blood_degree(world, a, b),
+namespace {
+KinResult
+member_kinship(const World& world, CharacterId a, CharacterId b, const kin::AncestorDistances& ancestors) {
+    return {ancestors.degree_to(kin::AncestorDistances(world, b)),
             kin::affinity_degree(world, a, b),
             kin::spiritually_related(world, a, b)};
+}
+}  // namespace
+
+KinResult kinship_for_marriage(const World& world, CharacterId a, CharacterId b) {
+    return member_kinship(world, a, b, kin::AncestorDistances(world, a));
 }
 
 Date mourning_until(const MarriageRules& rules, Sex sex, Date widowed_on) noexcept {
@@ -38,16 +45,16 @@ Date mourning_until(const MarriageRules& rules, Sex sex, Date widowed_on) noexce
 
 namespace {
 
-void append_person_denials(const World& world,
-                           const MarriageRules& rules,
-                           CharacterId person,
-                           MarriageCheckOptions options,
-                           MarriageDenials& out,
-                           std::optional<std::int32_t> cached_age = std::nullopt) {
+template <class Add>
+void visit_person_denials(const World& world,
+                          const MarriageRules& rules,
+                          CharacterId person,
+                          MarriageCheckOptions options,
+                          Add&& add,
+                          std::optional<std::int32_t> cached_age = std::nullopt) {
     if (!world.exists(person)) {
         return;
     }
-    const auto add = [&](MarriageDenial reason) { out.push_back(reason); };
     const auto& people = world.characters();
     const auto& eligibility = rules.eligibility;
     const auto index = person.index();
@@ -95,6 +102,16 @@ void append_person_denials(const World& world,
             add(MarriageDenial::Mourning);
         }
     }
+}
+
+void append_person_denials(const World& world,
+                           const MarriageRules& rules,
+                           CharacterId person,
+                           MarriageCheckOptions options,
+                           MarriageDenials& out,
+                           std::optional<std::int32_t> cached_age = std::nullopt) {
+    visit_person_denials(
+        world, rules, person, options, [&](MarriageDenial reason) { out.push_back(reason); }, cached_age);
 }
 
 MarriageDenials assemble_denials(const World& world,
@@ -164,19 +181,32 @@ MarriageDenials assemble_denials(const World& world,
     return out;
 }
 
-}  // namespace
-
-bool can_seek_betrothal(const World& world, const MarriageRules& rules, CharacterId member) {
+bool can_seek(
+    const World& world, const MarriageRules& rules, CharacterId member, DynastyId actor, bool as_betrothal) {
     if (!world.dynasty_mode() || !world.is_alive(member)) {
         return false;
     }
-    const auto actor = world.characters().dynasty[member.index()];
-    if (!world.exists(actor)) {
+    const auto house = world.characters().dynasty[member.index()];
+    if (!world.exists(house) || (actor.valid() && !world.exists(actor))) {
         return false;
     }
-    MarriageDenials denials;
-    append_person_denials(world, rules, member, {.as_betrothal = true, .actor = actor}, denials);
-    return denials.empty();
+    bool available = true;
+    visit_person_denials(world,
+                         rules,
+                         member,
+                         {.as_betrothal = as_betrothal, .actor = actor.valid() ? actor : house},
+                         [&](MarriageDenial) { available = false; });
+    return available;
+}
+
+}  // namespace
+
+bool can_seek_betrothal(const World& world, const MarriageRules& rules, CharacterId member) {
+    return can_seek(world, rules, member, {}, true);
+}
+
+bool can_seek_marriage(const World& world, const MarriageRules& rules, CharacterId member, DynastyId actor) {
+    return can_seek(world, rules, member, actor, false);
 }
 
 MarriageDenials check_marriage(const World& world,
@@ -261,6 +291,38 @@ MarriageDenials MarriageCheckContext::check(CharacterId other, KinResult* kinshi
                             context.faith,
                             kinship,
                             std::move(out));
+}
+
+AdultMarriageEligibility::AdultMarriageEligibility(const World& world,
+                                                   const MarriageRules& rules,
+                                                   CharacterId member,
+                                                   DynastyId actor,
+                                                   const FaithPolicy* faith)
+    : world_(world), rules_(rules), member_(member), actor_(actor), faith_(faith),
+      member_available_(can_seek_marriage(world, rules, member, actor)) {}
+
+bool AdultMarriageEligibility::candidate_available(CharacterId other) const {
+    if (candidate_ != other) {
+        candidate_ = other;
+        candidate_available_ = can_seek_marriage(world_, rules_, other, actor_);
+    }
+    return candidate_available_;
+}
+
+bool AdultMarriageEligibility::allows(CharacterId other) const {
+    if (!member_available_ || !candidate_available(other))
+        return false;
+    if (!member_line_)
+        member_line_.emplace(world_, member_);
+    return assemble_denials(world_,
+                            rules_,
+                            member_,
+                            other,
+                            {.actor = actor_},
+                            faith_,
+                            member_kinship(world_, member_, other, *member_line_),
+                            {})
+        .empty();
 }
 
 std::optional<MarriageDenial> candidate_denial(const MarriageDenials& denials) {

@@ -213,6 +213,7 @@ add_executable(patriarch_tests
     marriage_candidates_test.cpp
     marriage_content_test.cpp
     marriage_envoy_test.cpp
+    marriage_matchmaker_test.cpp
     marriage_negotiations_test.cpp
     marriage_weddings_test.cpp
     marriage_godparents_test.cpp

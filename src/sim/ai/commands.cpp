@@ -21,8 +21,7 @@ Verdict ok() {
     return Verdict::ok();
 }
 const AiRules& rules_of(const CommandContent& content) {
-    static const AiRules defaults = AiRules::defaults();
-    return content.ai ? *content.ai : defaults;
+    return rules_or_default(content.ai);
 }
 
 // Only AI rows are staged. All row/reference checks remain World storage invariants.

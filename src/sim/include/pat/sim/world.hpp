@@ -925,7 +925,7 @@ public:
     // ---- family tables (E8-T02; rules, systems and persistence follow in E8) ----
     [[nodiscard]] const family::State& family() const noexcept { return family_; }
     /// Pure storage availability, including monotone-id exhaustion (the outcome ring evicts).
-    [[nodiscard]] bool has_family_negotiation_capacity() const;
+    [[nodiscard]] bool has_family_negotiation_capacity(std::size_t reserved = 0) const;
     [[nodiscard]] bool has_family_betrothal_capacity() const;
     [[nodiscard]] bool has_family_marriage_capacity() const;
     [[nodiscard]] bool has_family_outcome_capacity() const;

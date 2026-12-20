@@ -1,5 +1,6 @@
 #include "pat/sim/marriage_score.hpp"
 
+#include "pat/sim/dynasty_relation.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 
 #include <algorithm>
@@ -161,6 +162,35 @@ constexpr std::array kMarriageTermKeys{
 
 static_assert(economy::is_sorted_term_table(kMarriageTermKeys));
 
+struct MatchParties {
+    MatchParty groom;
+    MatchParty bride;
+};
+
+std::optional<MatchParties> prepare_match_parties(const World& world,
+                                                  const MarriageRules& rules,
+                                                  CharacterId groom,
+                                                  CharacterId bride,
+                                                  DynastyId initiator) {
+    const auto groom_party = prepare_match_party(world, rules, groom, initiator);
+    const auto bride_party = prepare_match_party(world, rules, bride, initiator);
+    if (!groom_party || !bride_party) {
+        return std::nullopt;
+    }
+    return MatchParties{*groom_party, *bride_party};
+}
+
+MatchContext envoy_match_context(const World& world,
+                                 const MarriageRules& rules,
+                                 const family::Negotiation& row,
+                                 std::optional<std::int32_t> relation = std::nullopt) {
+    MatchContext context;
+    context.initiator = row.initiator;
+    context.relation =
+        relation ? *relation : dynasty_relation(world, row.groom_house, row.bride_house, rules);
+    return context;
+}
+
 }  // namespace
 
 std::string_view marriage_term_key(std::uint16_t code) noexcept {
@@ -304,12 +334,95 @@ std::optional<MatchEvaluation> evaluate_match(const World& world,
                                               CharacterId bride,
                                               Kopecks dowry_kop,
                                               const MatchContext& context) {
-    auto groom_party = prepare_match_party(world, rules, groom, context.initiator);
-    auto bride_party = prepare_match_party(world, rules, bride, context.initiator);
-    if (!groom_party || !bride_party) {
+    const auto parties = prepare_match_parties(world, rules, groom, bride, context.initiator);
+    if (!parties) {
         return std::nullopt;
     }
-    return evaluate_prepared_match(rules, *groom_party, *bride_party, dowry_kop, context);
+    return evaluate_prepared_match(rules, parties->groom, parties->bride, dowry_kop, context);
+}
+
+std::optional<MatchEvaluation>
+evaluate_envoy_match(const World& world, const MarriageRules& rules, const family::Negotiation& row) {
+    return evaluate_match(
+        world, rules, row.groom, row.bride, row.dowry_kop, envoy_match_context(world, rules, row));
+}
+
+std::optional<AcceptScore> evaluate_envoy_side(const World& world,
+                                               const MarriageRules& rules,
+                                               const family::Negotiation& row,
+                                               MatchSide side) {
+    const auto parties = prepare_match_parties(world, rules, row.groom, row.bride, row.initiator);
+    if (!parties) {
+        return std::nullopt;
+    }
+    return compute_score(
+        rules, parties->groom, parties->bride, row.dowry_kop, envoy_match_context(world, rules, row), side);
+}
+
+EnvoyScoreQuery::EnvoyScoreQuery(const World& world, const MarriageRules& rules, CharacterId member)
+    : world_(world), rules_(rules) {
+    if (world_.is_alive(member)) {
+        const auto& people = world_.characters();
+        side_ = people.sex[member.index()] == Sex::Male ? MatchSide::Groom : MatchSide::Bride;
+        proposer_ = prepare_match_party(world_, rules_, member, people.dynasty[member.index()]);
+    }
+}
+
+std::optional<EnvoyScores> EnvoyScoreQuery::evaluate(const family::Negotiation& terms,
+                                                     bool predict_response) {
+    const bool proposes_groom = side_ == MatchSide::Groom;
+    if (!proposer_ || terms.initiator != proposer_->house ||
+        (proposes_groom ? terms.groom : terms.bride) != proposer_->person) {
+        return std::nullopt;
+    }
+    const auto candidate = proposes_groom ? terms.bride : terms.groom;
+    if (!world_.is_alive(candidate)) {
+        return std::nullopt;
+    }
+    const auto& people = world_.characters();
+    const auto house = people.dynasty[candidate.index()];
+    if (terms.groom_house != (proposes_groom ? proposer_->house : house) ||
+        terms.bride_house != (proposes_groom ? house : proposer_->house)) {
+        return std::nullopt;
+    }
+    auto found = std::ranges::find(houses_, house, [](const auto& facts) { return facts.candidate.house; });
+    if (found == houses_.end()) {
+        const auto candidate_house = prepare_match_house(world_, rules_, house, terms.initiator);
+        if (!candidate_house) {
+            return std::nullopt;
+        }
+        const auto relation = dynasty_relation(world_, terms.groom_house, terms.bride_house, rules_);
+        houses_.push_back({*candidate_house, relation});
+        found = houses_.end() - 1;
+    }
+    const auto age = age_years(people.birth_date[candidate.index()], world_.today());
+    const auto party = prepare_match_party(world_, candidate, found->candidate, age);
+    if (!party) {
+        return std::nullopt;
+    }
+    const auto& groom = proposes_groom ? *proposer_ : *party;
+    const auto& bride = proposes_groom ? *party : *proposer_;
+    const auto dowry = std::max<economy::Kopecks>(terms.dowry_kop, 0);
+    if (quoted_house_ != house || quoted_dowry_ != dowry) {
+        quoted_house_ = house;
+        quoted_dowry_ = dowry;
+        proposer_score_.reset();
+        responder_score_.reset();
+    }
+    const auto score = [&](MatchSide side, std::optional<AcceptScore>& base) {
+        if (base)
+            return reevaluate_match_score(rules_, *base, groom, bride, side);
+        const auto context = envoy_match_context(world_, rules_, terms, found->relation);
+        base = compute_score(rules_, groom, bride, dowry, context, side);
+        return *base;
+    };
+    EnvoyScores scores;
+    scores.match_value = score(side_, proposer_score_).score;
+    if (predict_response) {
+        const auto responder = proposes_groom ? MatchSide::Bride : MatchSide::Groom;
+        scores.would_accept = score(responder, responder_score_).accepted;
+    }
+    return scores;
 }
 
 const AcceptScore& accept_score(const MatchEvaluation& evaluation, MatchSide side, Breakdown* explain) {
