@@ -92,6 +92,7 @@
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 
@@ -1010,7 +1011,7 @@ const char* mode_name(pat::engine::MapMode m) {
     }
 }
 
-/// Opens the start menu at the screen `name` (--menu-screen; the screenshots of the boards): main, load, about,
+/// Opens the start menu at the screen `name` (--menu-screen; the screenshots of the boards): main, load,
 /// overview, new (choice of the house), custom (own house), goal, goal-custom, world (preparation at 68 %),
 /// restore, ready (world ready), saved (save ready); settings (tab "Изображение"), settings-interface,
 /// settings-audio, settings-controls (the tabs), settings-changed ("есть изменения"), settings-saved
@@ -1045,8 +1046,6 @@ void open_menu_screen(pat::ui::MenuWindow& menu, const std::string& name) {
         }
     } else if (name == "load") {
         menu.open(MenuScreen::Load);
-    } else if (name == "about") {
-        menu.open(MenuScreen::About);
     } else if (name == "overview") {
         menu.open(MenuScreen::Overview);
     } else if (name == "new") {
@@ -1879,6 +1878,7 @@ int main(int argc, char** argv) {
         UiDesc ud;
         ud.size = renderer->size();
         ud.ui_scale = ui_scale;
+        ud.cursor_directory = std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR).parent_path() / "cursors";
         // The first file is also the fallback face for glyphs a font lacks.
         for (const char* font : {"pt-serif/PT_Serif-Web-Regular.ttf", "pt-serif/PT_Serif-Web-Bold.ttf",
                                  "pt-sans-caption/PT_Sans-Caption-Web-Regular.ttf",
@@ -2406,6 +2406,11 @@ int main(int argc, char** argv) {
                         menu_quit_deadline_ns = now_ns() + 1'000'000'000LL;
                     } else {
                         running = false;
+                    }
+                };
+                actions.open_url = [](const std::string& url) {
+                    if (!SDL_OpenURL(url.c_str())) {
+                        PAT_LOG_WARN("spike", "could not open {}: {}", url, SDL_GetError());
                     }
                 };
                 menu->set_actions(std::move(actions));

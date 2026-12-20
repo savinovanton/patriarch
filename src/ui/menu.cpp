@@ -344,8 +344,6 @@ const char* screen_name(MenuScreen screen) {
             return "main";
         case MenuScreen::Load:
             return "load";
-        case MenuScreen::About:
-            return "about";
         case MenuScreen::Overview:
             return "overview";
         case MenuScreen::NewGame:
@@ -789,6 +787,26 @@ struct MenuWindow::Impl {
         }
     }
 
+    void open_social(std::string_view id) const {
+        if (!visible || nav.top() != MenuScreen::Main || nav.dialog() != MenuDialog::None ||
+            !actions.open_url) {
+            return;
+        }
+        constexpr std::pair<std::string_view, const char*> links[] = {
+            {"telegram", "https://t.me/patriarch_game"},
+            {"vk", "https://vk.com/patriarch_game"},
+            {"youtube", "https://www.youtube.com/@savinovgames"},
+            {"instagram", "https://instagram.com/savinovgames"},
+            {"website", "https://savinov.games/"},
+        };
+        for (const auto& [key, url] : links) {
+            if (id == key) {
+                actions.open_url(url);
+                return;
+            }
+        }
+    }
+
     // ---- building the rows
 
     void build_items() {
@@ -805,14 +823,12 @@ struct MenuWindow::Impl {
                      {"new", 578, kItemHeight},
                      {"load", 650, kItemHeight},
                      {"settings", 722, kItemHeight},
-                     {"about", 794, kItemHeight},
-                     {"exit", 866, kItemHeight}};
+                     {"exit", 794, kItemHeight}};
         } else {
             specs = {{"new", 521, kPrimaryHeight},
                      {"load", 616, kItemHeight},
                      {"settings", 726, kItemHeight},
-                     {"about", 798, kItemHeight},
-                     {"exit", 870, kItemHeight}};
+                     {"exit", 798, kItemHeight}};
         }
         items.clear();
         for (const Spec& s : specs) {
@@ -898,11 +914,6 @@ struct MenuWindow::Impl {
                 nav.top() != MenuScreen::World;
         back_label = text("ui.menu.button.main");
         switch (nav.top()) {
-            case MenuScreen::About:
-                page_caption = text("ui.menu.about.caption");
-                page_title = text("ui.menu.about.title");
-                page_subtitle = text("ui.menu.about.subtitle");
-                break;
             case MenuScreen::NewGame:
                 page_caption = text("ui.menu.newgame.caption");
                 page_title = text("ui.menu.newgame.title");
@@ -1216,8 +1227,6 @@ struct MenuWindow::Impl {
             case MenuScreen::Load:
                 build_saves();
                 break;
-            case MenuScreen::About:
-                break;
             case MenuScreen::Overview:
                 build_cards();
                 break;
@@ -1273,9 +1282,6 @@ struct MenuWindow::Impl {
                 break;
             case MenuScreen::Load:
                 focus(has_saves ? "save-" + std::to_string(sel_save) : std::string("btn-new"));
-                break;
-            case MenuScreen::About:
-                focus("btn-main");
                 break;
             case MenuScreen::Overview:
                 for (const CardRow& c : cards) {
@@ -1386,8 +1392,6 @@ struct MenuWindow::Impl {
             enter_screen(MenuScreen::Load);
         } else if (id == "settings") {
             enter_screen(MenuScreen::Settings);
-        } else if (id == "about") {
-            enter_screen(MenuScreen::About);
         } else if (id == "exit") {
             nav.open_dialog(MenuDialog::Exit);
             changed();
@@ -2417,6 +2421,12 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
             m->do_item(args[0].Get<Rml::String>());
         }
     });
+    ctor.BindEventCallback("open_social",
+                           [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+                               if (!args.empty()) {
+                                   m->open_social(args[0].Get<Rml::String>());
+                               }
+                           });
     ctor.BindEventCallback("hover", [m](Rml::DataModelHandle, Rml::Event& ev, const Rml::VariantList& args) {
         if (!args.empty() && m->nav.dialog() == MenuDialog::None) {
             // A focus event comes from the keyboard (the focus is already there); a mouseover must move it.

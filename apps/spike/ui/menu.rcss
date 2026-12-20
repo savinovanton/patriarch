@@ -89,16 +89,6 @@
     tab-index: none;
 }
 
-#menu-copyright {
-    position: absolute;
-    left: 54dp;
-    top: 1036dp;
-    width: 1160dp;
-    font-size: $type_12;
-    color: $quiet;
-    white-space: nowrap;
-}
-
 #menu-region {
     position: absolute;
     left: 1510dp;
@@ -110,12 +100,127 @@
     white-space: nowrap;
 }
 
-#menu-copyright.overview,
 #menu-region.overview {
     color: $muted;
 }
 
+#menu-social-links {
+    position: absolute;
+    left: 1544dp;
+    top: 1010dp;
+    width: 314dp;
+    height: 44dp;
+    display: flex;
+    flex-direction: row;
+}
+
+.social-link {
+    position: relative;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    width: 44dp;
+    height: 44dp;
+    padding: 0;
+    background-color: $ink;
+    border: 1dp $gold_a47;
+    border-radius: $radius;
+    pointer-events: auto;
+    tab-index: auto;
+    cursor: pointer;
+}
+
+.social-link + .social-link {
+    margin-left: 10dp;
+}
+
+.social-link svg {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 24dp;
+    height: 24dp;
+    margin-left: -12dp;
+    margin-top: -12dp;
+    pointer-events: none;
+}
+
+.social-link:hover,
+.social-link:active,
+.kbd .social-link:focus {
+    border-color: $gold;
+}
+
+.social-link:active {
+    background-color: $raised;
+}
+
+.social-link[disabled] {
+    border-color: $gold_a27;
+    pointer-events: none;
+    tab-index: none;
+    focus: none;
+}
+
 /* ---- main menu */
+#menu-studios {
+    position: absolute;
+    left: 54dp;
+    top: 1012dp;
+    width: 424dp;
+    height: 38dp;
+    white-space: nowrap;
+}
+
+#menu-studios > * {
+    position: absolute;
+}
+
+#savinov-games-mark {
+    left: 0;
+    top: 3dp;
+    width: 32dp;
+    height: 32dp;
+}
+
+#savinov-games-name {
+    left: 42dp;
+    top: 10dp;
+    width: 170dp;
+    font-family: $sans;
+    font-size: $type_15;
+    font-weight: bold;
+    letter-spacing: 1.05dp;
+    color: $light;
+}
+
+#imperium-engine-mark {
+    left: 236dp;
+    top: 0;
+    width: 38dp;
+    height: 38dp;
+}
+
+#imperium-name {
+    left: 284dp;
+    top: 0;
+    width: 140dp;
+    font-family: $serif;
+    font-size: $type_20;
+    letter-spacing: 2dp;
+    color: $light;
+}
+
+#engine-name {
+    left: 285dp;
+    top: 25dp;
+    width: 139dp;
+    font-family: $sans;
+    font-size: 10dp;
+    font-weight: bold;
+    letter-spacing: 5.1dp;
+    color: $gold;
+}
+
 /* Penpot clips the same 84 x 112 engraving to each brand frame. */
 .brand-frame {
     position: absolute;
@@ -166,7 +271,7 @@
     width: 1000dp;
     font-size: $type_14;
     font-weight: bold;
-    letter-spacing: 4dp;
+    letter-spacing: 2dp;
     color: $gold;
     white-space: nowrap;
 }
@@ -329,7 +434,7 @@
     color: $light;
 }
 
-/* ---- page frame of "Загрузка" and "Об игре" */
+/* ---- shared frame of the secondary menu screens */
 #page-brand-frame {
     left: 54dp;
     top: 31dp;
@@ -721,136 +826,6 @@ scrollbarvertical sliderarrowinc {
     top: 724dp;
     width: 496dp;
     height: $btn_h_action;
-}
-
-/* ---- about */
-#about-story,
-#about-credits {
-    position: absolute;
-    top: 340dp;
-    height: 528dp;
-    background-color: $paper2;
-}
-
-#about-story {
-    left: 128dp;
-    width: 1000dp;
-}
-
-#about-credits {
-    left: 1160dp;
-    width: 632dp;
-}
-
-#about-story-title {
-    position: absolute;
-    left: 28dp;
-    top: 32dp;
-    width: 944dp;
-    font-family: $serif;
-    font-size: $type_36;
-    color: $text;
-    white-space: nowrap;
-}
-
-#about-story-text {
-    position: absolute;
-    left: 30dp;
-    top: 117dp;
-    width: 940dp;
-    font-family: $serif;
-    font-size: $type_23;
-    color: $text;
-    white-space: nowrap;
-}
-
-#about-divider {
-    left: 30dp;
-    top: 282dp;
-    width: 940dp;
-}
-
-.about-key,
-.about-value {
-    position: absolute;
-    white-space: nowrap;
-}
-
-.about-key {
-    left: 30dp;
-    width: 250dp;
-    font-size: $type_17;
-    color: $muted;
-}
-
-.about-value {
-    left: 294dp;
-    width: 676dp;
-    font-size: $type_20;
-    color: $text;
-}
-
-#about-key-era { top: 312dp; }
-#about-value-era { top: 312dp; }
-#about-key-mode { top: 372dp; }
-#about-value-mode { top: 372dp; }
-#about-key-people { top: 432dp; }
-#about-value-people { top: 432dp; }
-
-#about-credits-caption {
-    position: absolute;
-    left: 26dp;
-    top: 28dp;
-    width: 580dp;
-    font-size: $type_12;
-    font-weight: bold;
-    letter-spacing: 2dp;
-    color: $green;
-    white-space: nowrap;
-}
-
-.credit-key,
-.credit-value {
-    position: absolute;
-    left: 26dp;
-    width: 580dp;
-    white-space: nowrap;
-}
-
-.credit-key {
-    font-size: $type_14;
-    color: $muted;
-}
-
-.credit-value {
-    font-family: $serif;
-    font-size: $type_22;
-    color: $text;
-}
-
-#credit-key-author { top: 82dp; }
-#credit-value-author { top: 111dp; }
-#credit-key-look { top: 165dp; }
-#credit-value-look { top: 194dp; }
-#credit-key-type { top: 248dp; }
-#credit-value-type { top: 277dp; }
-#credit-key-art { top: 331dp; }
-#credit-value-art { top: 360dp; }
-
-#credits-divider {
-    left: 26dp;
-    top: 430dp;
-    width: 580dp;
-}
-
-#credits-link {
-    position: absolute;
-    left: 26dp;
-    top: 457dp;
-    width: 580dp;
-    font-size: $type_17;
-    color: $green;
-    white-space: nowrap;
 }
 
 /* ---- overview of the start screens */
