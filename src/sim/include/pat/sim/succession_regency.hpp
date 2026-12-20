@@ -13,9 +13,14 @@ inline constexpr std::int32_t kNoteRegencyEnded = 218;
 inline constexpr std::int32_t kNoteRegencyUsurpation = 219;
 inline constexpr std::int32_t kNoteRegentDismissed = 223;
 inline constexpr std::int32_t kNoteRegencyWardDied = 224;
+inline constexpr StandingReason kStandingReasonRegentDismissed = 205;
+inline constexpr StandingReason kStandingReasonUsurpation = 206;
 
 [[nodiscard]] std::optional<cmd::AssignRegent>
 choose_regent(const World& world, const SuccessionRules& rules, DynastyId dynasty, CharacterId excluded = {});
+
+/// The regent's loyalty to the ward, in points. Imperial regencies have no personal regent.
+[[nodiscard]] std::optional<core::Fixed32> regent_loyalty(const World& world, const family::Regency& row);
 
 [[nodiscard]] std::uint16_t regent_risk(const World& world,
                                         const SuccessionRules& rules,
@@ -24,12 +29,15 @@ choose_regent(const World& world, const SuccessionRules& rules, DynastyId dynast
                                         economy::Breakdown* explain = nullptr);
 
 struct RegentDismissalSupport {
-    std::int64_t points = 0;
+    std::int64_t points = 0;  ///< Raw Q16.16 points.
     bool meets_risk_threshold = false;
 };
 
-[[nodiscard]] RegentDismissalSupport
-regent_dismissal_support(const World& world, const SuccessionRules& rules, const family::Regency& row);
+/// The points tree explains the sum of weighted opinions and loyalty. The risk threshold is separate.
+[[nodiscard]] RegentDismissalSupport regent_dismissal_support(const World& world,
+                                                              const SuccessionRules& rules,
+                                                              const family::Regency& row,
+                                                              economy::Breakdown* explain = nullptr);
 
 [[nodiscard]] std::optional<cmd::RegencyEndReason> regency_end_due(const World& world,
                                                                    const family::Regency& row);

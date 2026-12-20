@@ -2,6 +2,7 @@
 
 #include "pat/ui/explanation.hpp"
 #include "pat/ui/family_id.hpp"
+#include "pat/ui/family_reason.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -11,11 +12,7 @@
 
 namespace pat::ui {
 
-struct MarriageReason {
-    std::uint16_t code = 0;
-    std::string text;
-    [[nodiscard]] bool operator==(const MarriageReason&) const = default;
-};
+using MarriageReason = FamilyReason;
 
 /// The identities are stable across sorting and language changes. No borrowed text.
 struct MarriageMemberView {

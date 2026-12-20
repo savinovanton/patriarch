@@ -89,7 +89,8 @@ sim::CharacterId default_focus(const sim::World& world) {
 ui::FamilyTreeSnapshot family_tree_snapshot(const loc::Localizer& loc,
                                             const sim::World& world,
                                             sim::CharacterId focus,
-                                            const sim::MarriageRules* marriage) {
+                                            const sim::MarriageRules* marriage,
+                                            const sim::SuccessionRules* succession_rules) {
     ui::FamilyTreeSnapshot out;
     if (!world.exists(focus)) {
         focus = default_focus(world);
@@ -103,7 +104,7 @@ ui::FamilyTreeSnapshot family_tree_snapshot(const loc::Localizer& loc,
     out.focus = family_id(world, focus);
     if (world.exists(house)) {
         out.head = family_id(world, world.dynasties().head[house.index()]);
-        const auto heir = dynasty_heir(world, house);
+        const auto heir = dynasty_heir(world, house, succession_rules);
         out.heir = family_id(world, heir);
         out.heir_match = heir_match(loc, world, house, heir, marriage);
     }

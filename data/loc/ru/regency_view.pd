@@ -1,0 +1,7 @@
+format_version = 1
+
+succession.regency.kind.mother = "Мать подопечного"
+succession.regency.kind.guardian = "Опекун по завещанию"
+succession.regency.kind.uncle = "Дядя по отцу"
+succession.regency.kind.council = "Регент по выбору семейного совета"
+succession.regency.kind.imperial = "Имперское регентство"

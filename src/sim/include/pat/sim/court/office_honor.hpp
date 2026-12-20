@@ -10,6 +10,7 @@ struct CourtRules;
 
 namespace court {
 inline constexpr std::string_view kOfficeHonorSystemName = "court.office_honor";
+inline constexpr StandingReason kOfficeAssignedHonorReason = 301;
 inline constexpr StandingReason kOfficeMonthlyHonorReason = 303;
 
 /// Awards each house the sum of its active offices once at the monthly boundary.

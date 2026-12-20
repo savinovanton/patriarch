@@ -755,13 +755,74 @@ TEST_CASE("regency: risk uses directed ward opinion until the ward becomes the r
     row.kind = regent_house == f.dynasty ? family::RegencyKind::Council : family::RegencyKind::Mother;
     row.started = kStart;
     const auto base = f.rules.regency_base_permille;
+    CHECK(regent_loyalty(f.world, row) == Fixed32{});
     CHECK(regent_risk(f.world, f.rules, row) == base + 80);
     REQUIRE(f.world.add_opinion(ward, regent, Fixed32::from_int(50), 1));
+    CHECK(regent_loyalty(f.world, row) == Fixed32{});
     CHECK(regent_risk(f.world, f.rules, row) == base + 80);
     REQUIRE(f.world.add_opinion(regent, ward, Fixed32::from_int(-50), 1));
+    CHECK(regent_loyalty(f.world, row) == Fixed32::from_int(-50));
     CHECK(regent_risk(f.world, f.rules, row) == base + 120);
     REQUIRE(f.world.set_dynasty_head(f.dynasty, ward));
+    CHECK(regent_loyalty(f.world, row) == Fixed32::from_int(regent_house == f.dynasty ? 100 : -50));
     CHECK(regent_risk(f.world, f.rules, row) == (regent_house == f.dynasty ? base : base + 120));
+
+    row.kind = family::RegencyKind::Imperial;
+    CHECK_FALSE(regent_loyalty(f.world, row).has_value());
+    row.kind = family::RegencyKind::Council;
+    row.regent = {};
+    CHECK_FALSE(regent_loyalty(f.world, row).has_value());
+}
+
+TEST_CASE("regency: dismissal explains the exact fixed-point support, with risk checked separately") {
+    using pat::core::Fixed32;
+    Family f;
+    const auto ward = f.person(8);
+    const auto first = f.person(20);
+    const auto second = f.person(30);
+    const auto foreign_house = f.world.create_dynasty(pat::core::StringId(2));
+    const auto regent = f.person(40, Sex::Female, {}, {}, foreign_house);
+    for (const auto adult : {first, second}) {
+        REQUIRE(f.world.add_opinion(adult, regent, Fixed32::from_raw(-3), 1));
+        f.world.set_character_loyalty_head(adult, Fixed32::from_raw(19));
+    }
+    REQUIRE(f.world.add_opinion(ward, regent, Fixed32::from_int(-80), 1));
+    f.world.set_character_loyalty_head(ward, Fixed32::from_int(80));
+
+    family::Regency row;
+    row.dynasty = f.dynasty;
+    row.ward = ward;
+    row.regent = regent;
+    row.kind = family::RegencyKind::Mother;
+    row.started = kStart;
+    const auto without_explanation = regent_dismissal_support(f.world, f.rules, row);
+    CHECK(without_explanation.points == 4);
+    CHECK_FALSE(without_explanation.meets_risk_threshold);
+
+    economy::Breakdown explain;
+    row.last_risk_permille = f.rules.dismiss_risk_threshold;
+    const auto support = regent_dismissal_support(f.world, f.rules, row, &explain);
+    CHECK(support.points == without_explanation.points);
+    CHECK(support.meets_risk_threshold);
+    REQUIRE(explain.size() == 3);
+    CHECK(explain.is_consistent());
+    CHECK(explain.root().code == succession_term::kDismissalSupport);
+    CHECK(explain.root().unit == economy::Unit::Points);
+    CHECK(explain.total() == support.points);
+    const auto opinions = explain.find(succession_term::kDismissalOpinions);
+    const auto loyalty = explain.find(succession_term::kDismissalLoyalty);
+    REQUIRE(opinions != economy::kNoNode);
+    REQUIRE(loyalty != economy::kNoNode);
+    CHECK(explain.node(opinions).value == 2);
+    CHECK(explain.node(loyalty).value == 2);
+
+    row.kind = family::RegencyKind::Imperial;
+    row.regent = {};
+    const auto imperial = regent_dismissal_support(f.world, f.rules, row, &explain);
+    CHECK(imperial.points == 0);
+    CHECK_FALSE(imperial.meets_risk_threshold);
+    CHECK(explain.is_consistent());
+    CHECK(explain.total() == 0);
 }
 
 TEST_CASE("succession laws: majorat admits the eldest son at seventeen and a minor needs a regent") {

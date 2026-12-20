@@ -22,13 +22,7 @@ public:
         : loc_(loc), world_(world), names_(names) {}
 
     std::string person_name(sim::CharacterId person) const override {
-        if (names_ != nullptr) {
-            const auto name = sim::candidate_name(*names_, world_.characters().name[person.index()]);
-            if (!name.empty()) {
-                return std::string(name);
-            }
-        }
-        return character_display_name(world_, person);
+        return character_display_name(world_, person, names_);
     }
 
     std::string house_name(sim::DynastyId house) const override {

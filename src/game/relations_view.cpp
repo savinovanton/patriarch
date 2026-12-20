@@ -2,7 +2,6 @@
 
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
-#include "pat/sim/marriage_candidates.hpp"
 #include "pat/sim/relations_causes.hpp"
 #include "pat/sim/relations_commands.hpp"
 #include "pat/sim/relations_rules.hpp"
@@ -61,16 +60,6 @@ RelationScores read_scores(const sim::World& world, CharacterId holder, Characte
 const sim::RelationsRules& view_rules(const sim::CommandContent& content) {
     static const auto defaults = sim::RelationsRules::defaults();
     return content.relations == nullptr ? defaults : *content.relations;
-}
-
-std::string member_name(const sim::World& world, CharacterId id, const core::StringInterner* names) {
-    if (names != nullptr) {
-        const auto name = sim::candidate_name(*names, world.characters().name[id.index()]);
-        if (!name.empty()) {
-            return std::string(name);
-        }
-    }
-    return character_display_name(world, id);
 }
 
 ui::RelationDate view_date(const loc::Localizer& loc, sim::Date date) {
@@ -183,7 +172,7 @@ ui::RelationRowView relation_row(const loc::Localizer& loc,
                                  const core::StringInterner* names) {
     ui::RelationRowView row;
     row.target = family_id(world, scores.target);
-    row.name = member_name(world, scores.target, names);
+    row.name = character_display_name(world, scores.target, names);
     row.opinion = scores.opinion;
     row.level = static_cast<ui::RelationLevel>(scores.level);
     row.reverse_opinion = scores.reverse_opinion;
@@ -266,8 +255,8 @@ ui::PairConflictView pair_conflict(const loc::Localizer& loc,
     ui::PairConflictView view;
     view.a = family_id(world, pair.lo);
     view.b = family_id(world, pair.hi);
-    view.name_a = member_name(world, pair.lo, names);
-    view.name_b = member_name(world, pair.hi, names);
+    view.name_a = character_display_name(world, pair.lo, names);
+    view.name_b = character_display_name(world, pair.hi, names);
     view.opinion_ab = world.get_opinion(pair.lo, pair.hi);
     view.opinion_ba = world.get_opinion(pair.hi, pair.lo);
     view.level_ab = static_cast<ui::RelationLevel>(pair.level_lo_hi);
@@ -353,7 +342,7 @@ std::optional<ui::RelationTooltipView> relation_tooltip_view(const loc::Localize
             {ui::RelationApproach::Marriage, loc.format("relations.approach.marriage"), std::nullopt},
             {ui::RelationApproach::Events, loc.format("relations.approach.events"), std::nullopt}};
     }
-    view.explanation = relation_explanation(loc, member_name(world, holder, names), view);
+    view.explanation = relation_explanation(loc, character_display_name(world, holder, names), view);
     return view;
 }
 

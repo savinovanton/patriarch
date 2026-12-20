@@ -2,9 +2,11 @@
 
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/game/character_education.hpp"
+#include "pat/game/house_succession.hpp"
 #include "pat/game/succession_view.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/marriage_candidates.hpp"
 #include "pat/sim/marriage_check.hpp"
 #include "pat/sim/relations_causes.hpp"
 #include "pat/sim/succession.hpp"
@@ -260,7 +262,8 @@ std::uint32_t economy_color(std::int64_t good, std::int64_t range) {
     return red | (green << 8U) | (56U << 16U) | 0xFF000000U;
 }
 
-sim::SuccessionResult dynasty_succession(const sim::World& world, sim::DynastyId dynasty) {
+sim::SuccessionResult
+dynasty_succession(const sim::World& world, sim::DynastyId dynasty, const sim::SuccessionRules* rules) {
     if (!world.dynasty_mode() || !world.exists(dynasty)) {
         return {};
     }
@@ -268,50 +271,8 @@ sim::SuccessionResult dynasty_succession(const sim::World& world, sim::DynastyId
     if (!world.is_alive(head)) {
         return {};
     }
-    return sim::resolve_successor(world, sim::SuccessionRules::defaults(), dynasty, head);
-}
-
-const char* succession_note_key(sim::SuccessionLaw law) {
-    switch (law) {
-        case sim::SuccessionLaw::Majorat:
-            return "ui.character.succession.majorat";
-        case sim::SuccessionLaw::Minorat:
-            return "ui.character.succession.minorat";
-        case sim::SuccessionLaw::Partition:
-            return "ui.character.succession.partition";
-        case sim::SuccessionLaw::FamilyCouncil:
-            return "ui.character.succession.council";
-        case sim::SuccessionLaw::Appointment:
-            return "ui.character.succession.appointment";
-    }
-    return "";
-}
-
-std::string_view succession_reason_key(sim::HeirReason reason) {
-    using enum sim::HeirReason;
-    switch (reason) {
-        case EldestSon:
-            return "ui.character.succession.reason.eldest_son";
-        case YoungestSon:
-            return "ui.character.succession.reason.youngest_son";
-        case Appointed:
-            return "ui.character.succession.reason.appointed";
-        case CouncilChoice:
-            return "ui.character.succession.reason.council_choice";
-        case SonLine:
-            return "ui.character.succession.reason.son_line";
-        case Daughter:
-            return "ui.character.succession.reason.daughter";
-        case DaughterLine:
-            return "ui.character.succession.reason.daughter_line";
-        case Brother:
-            return "ui.character.succession.reason.brother";
-        case Nephew:
-            return "ui.character.succession.reason.nephew";
-        case Kin:
-            return "ui.character.succession.reason.kin";
-    }
-    return {};
+    static const auto defaults = sim::SuccessionRules::defaults();
+    return sim::resolve_successor(world, rules ? *rules : defaults, dynasty, head);
 }
 
 std::string
@@ -424,12 +385,24 @@ ui::FamilyId family_id(const sim::World& world, sim::CharacterId character) {
     return world.exists(character) ? ui::FamilyId(character.value()) : ui::FamilyId{};
 }
 
-std::string character_display_name(const sim::World& world, sim::CharacterId character) {
-    return world.exists(character) ? person_name(world, character) : std::string();
+std::string character_display_name(const sim::World& world,
+                                   sim::CharacterId character,
+                                   const core::StringInterner* names) {
+    if (!world.exists(character)) {
+        return {};
+    }
+    if (names != nullptr) {
+        const auto name = sim::candidate_name(*names, world.characters().name[character.index()]);
+        if (!name.empty()) {
+            return std::string(name);
+        }
+    }
+    return person_name(world, character);
 }
 
-sim::CharacterId dynasty_heir(const sim::World& world, sim::DynastyId dynasty) {
-    return dynasty_succession(world, dynasty).winner;
+sim::CharacterId
+dynasty_heir(const sim::World& world, sim::DynastyId dynasty, const sim::SuccessionRules* rules) {
+    return dynasty_succession(world, dynasty, rules).winner;
 }
 
 std::string month_localization_key(sim::Date date) {
@@ -604,7 +577,8 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
                                          sim::CharacterId character,
                                          const sim::TraitCatalog* traits,
                                          const sim::DemographyRules& demography,
-                                         const sim::MarriageRules* marriage) {
+                                         const sim::MarriageRules* marriage,
+                                         const sim::SuccessionRules* succession_rules) {
     const sim::CharacterTable& t = world.characters();
     const std::size_t i = character.index();
     const sim::Date today = world.today();
@@ -826,7 +800,7 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
                 s.standing = "ui.character.standing.member";
             }
             const auto law = world.dynasties().succession_law[dynasty.index()];
-            const auto succession = dynasty_succession(world, dynasty);
+            const auto succession = dynasty_succession(world, dynasty, succession_rules);
             s.succession_note = succession_note_key(law);
             const auto candidate =
                 std::ranges::find(succession.order, character, &sim::SuccessionCandidate::character);

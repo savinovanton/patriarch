@@ -1,0 +1,12 @@
+format_version = 1
+
+succession.law.majorat = "Майорат"
+succession.law.minorat = "Минорат"
+succession.law.partition = "Раздел"
+succession.law.council = "Семейный совет"
+succession.law.appointment = "Назначение"
+succession.dispute.close = "Совет не смог выбрать между претендентами."
+succession.dispute.unpopular = "Род оспаривает права законного наследника."
+succession.dispute.no_appointment = "Глава рода не оставил действующего назначения."
+succession.dispute.frozen = "Оценка при открытии спора"
+succession.dispute.reproduced = "Текущая оценка совпадает с записанной при открытии спора."
