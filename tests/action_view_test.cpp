@@ -3,6 +3,7 @@
 #include "pat/game/world_view.hpp"
 #include "pat/sim/marriage_check.hpp"
 #include "pat/sim/marriage_score.hpp"
+#include "pat/sim/relations_commands.hpp"
 
 #include <array>
 #include <filesystem>
@@ -29,6 +30,20 @@ struct EnvoyScene : pat::test::marriage::Scene {
 };
 
 }  // namespace
+
+TEST_CASE("action view: family actions share the exact refusal wording and ignore unknown codes") {
+    const auto& loc = pat::test::ui_localizer();
+    CHECK(feud_denial_key(FeudDenial::None).empty());
+    CHECK(feud_denial_key(static_cast<FeudDenial>(255)).empty());
+    for (const auto type : {CommandType::MediateFeud, CommandType::GiftToMember}) {
+        CommandError error{
+            Rejection::InvalidState, "", static_cast<std::uint16_t>(FeudDenial::NotEnoughInfluence)};
+        CHECK(command_rejection_explanation(loc, type, error).label ==
+              loc.format("relations.denial.not_enough_influence"));
+        error.code += 256;
+        CHECK(command_rejection_explanation(loc, type, error).label == loc.format("ui.reason.invalid_state"));
+    }
+}
 
 TEST_CASE("action view: command refusals use localized reasons and keep an authoritative retry date") {
     const auto& loc = pat::test::ui_localizer();

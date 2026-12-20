@@ -3,7 +3,7 @@ format_version = 1
 # UI-D19. Названия, события и ответы по review_relations.pd.
 ui.feud.cooling.name = "Охлаждение"
 ui.feud.cooling.mark = "−"
-ui.feud.cooling.toast = "Отношения {first} и {second} охладели."
+ui.feud.cooling.toast = "{first} и {second} заметно отдалились друг от друга."
 ui.feud.rivalry.name = "Соперничество"
 ui.feud.rivalry.mark = "◆"
 ui.feud.rivalry.toast = "{first} и {second} стали соперниками."

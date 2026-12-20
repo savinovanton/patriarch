@@ -28,6 +28,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/pause_menu.hpp
     include/pat/ui/province_snapshot.hpp
     include/pat/ui/province_window.hpp
+    include/pat/ui/relations_snapshot.hpp
     include/pat/ui/settings_file.hpp
     include/pat/ui/text.hpp
     include/pat/ui/theme.hpp

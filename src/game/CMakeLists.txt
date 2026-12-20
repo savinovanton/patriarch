@@ -21,6 +21,7 @@ add_library(patriarch_game STATIC
     include/pat/game/menu_save.hpp
     include/pat/game/menu_save_view.hpp
     include/pat/game/province_view.hpp
+    include/pat/game/relations_view.hpp
     include/pat/game/save_catalog.hpp
     include/pat/game/save_loader.hpp
     include/pat/game/save_service.hpp
@@ -51,6 +52,7 @@ add_library(patriarch_game STATIC
     menu_save_view.cpp
     province_economy_view.cpp
     province_view.cpp
+    relations_view.cpp
     save_catalog.cpp
     save_loader.cpp
     save_service.cpp

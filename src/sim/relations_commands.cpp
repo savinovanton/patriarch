@@ -20,18 +20,18 @@ constexpr OpinionReason kMediated = 50;
 constexpr OpinionReason kReconciled = 51;
 constexpr OpinionReason kGift = 52;
 constexpr std::array<std::string_view, 13> kDenialKeys{"",
-                                                       "relations.denial.NotDynastyMode",
-                                                       "relations.denial.NotMember",
-                                                       "relations.denial.SameCharacter",
-                                                       "relations.denial.NotAdult",
-                                                       "relations.denial.NoConflict",
-                                                       "relations.denial.OnCooldown",
-                                                       "relations.denial.FeudTooDeep",
-                                                       "relations.denial.NotEnoughMoney",
-                                                       "relations.denial.NotEnoughInfluence",
-                                                       "relations.denial.AmountTooSmall",
-                                                       "relations.denial.FeudRefusal",
-                                                       "relations.denial.RegencyForbids"};
+                                                       "relations.denial.not_dynasty_mode",
+                                                       "relations.denial.not_member",
+                                                       "relations.denial.same_character",
+                                                       "relations.denial.not_adult",
+                                                       "relations.denial.no_conflict",
+                                                       "relations.denial.on_cooldown",
+                                                       "relations.denial.feud_too_deep",
+                                                       "relations.denial.not_enough_money",
+                                                       "relations.denial.not_enough_influence",
+                                                       "relations.denial.amount_too_small",
+                                                       "relations.denial.feud_refusal",
+                                                       "relations.denial.regency_forbids"};
 
 const RelationsRules& relations_rules(const CommandContent& content) {
     static const auto defaults = RelationsRules::defaults();
@@ -119,9 +119,8 @@ core::Result<void, CommandError> verdict(std::span<const FeudDenial> denials) {
         return core::Result<void, CommandError>::ok();
     }
     const auto denial = denials.front();
-    return core::Result<void, CommandError>::err({Rejection::InvalidState,
-                                                  kDenialKeys[static_cast<std::size_t>(denial)].data(),
-                                                  static_cast<std::uint16_t>(denial)});
+    return core::Result<void, CommandError>::err(
+        {Rejection::InvalidState, feud_denial_key(denial).data(), static_cast<std::uint16_t>(denial)});
 }
 
 bool known_payment(FeudPayment pay) {
@@ -135,6 +134,11 @@ Fixed32 gift_points(std::int64_t amount, std::int64_t unit, int points, int maxi
 }
 
 }  // namespace
+
+std::string_view feud_denial_key(FeudDenial denial) noexcept {
+    const auto code = static_cast<std::size_t>(denial);
+    return code < kDenialKeys.size() ? kDenialKeys[code] : "";
+}
 
 MediationPreview preview_mediation(const World& world,
                                    DynastyId actor,

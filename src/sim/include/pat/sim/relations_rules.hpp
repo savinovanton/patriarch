@@ -166,6 +166,9 @@ struct RelationUnityPairs {
     std::uint32_t mutual_feud = 0;
 };
 
+/// Classify one stored pair for monthly unity, including truce and mutual hostility.
+void count_relation_unity_pair(RelationUnityPairs& pairs, const FeudRow& row, Date today) noexcept;
+
 /// Monthly effect of the pairs alone. When requested, the explanation also includes ordinary unity drift.
 [[nodiscard]] core::Fixed32 relation_unity_pressure(const RelationsRules& rules,
                                                     const RelationUnityPairs& pairs,

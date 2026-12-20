@@ -48,6 +48,9 @@ house_display_name(const loc::Localizer& loc, const sim::World& world, sim::Dyna
 /// The same placeholder name used in the character window, including archived people.
 [[nodiscard]] std::string character_display_name(const sim::World& world, sim::CharacterId character);
 
+/// Shared by the character and relationship explanations, including legacy reason codes.
+[[nodiscard]] std::string opinion_reason_label(const loc::Localizer& loc, sim::OpinionReason reason);
+
 /// Successor under the simulation's default succession rules; invalid for a vacant/unknown house.
 [[nodiscard]] sim::CharacterId dynasty_heir(const sim::World& world, sim::DynastyId dynasty);
 
