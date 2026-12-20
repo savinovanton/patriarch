@@ -38,6 +38,8 @@ const Command kDecideVacancy{
 const Command kOpenVacancy{
     DynastyId(), cmd::OpenVacancy{63, 0x10111213, court::VacancyReason::Reform, CharacterId(0x14151617)}};
 
+const Command kEndDisgrace{DynastyId(), cmd::EndDisgrace{CharacterId(0x18191A1B)}};
+
 CommandLog sample_log() {
     CommandLog log;
     Date day = Date::from_ymd(1703, 1, 1);
@@ -142,10 +144,11 @@ TEST_CASE("command log: unknown tags and truncated commands are rejected") {
     }
 }
 
-TEST_CASE("command log: court vacancy commands use the documented wire layout") {
+TEST_CASE("command log: court appointment and disgrace commands use the documented wire layout") {
     ByteWriter actual;
     write_command(actual, kDecideVacancy);
     write_command(actual, kOpenVacancy);
+    write_command(actual, kEndDisgrace);
 
     ByteWriter expected;
     expected.u8(0x85);  // DecideAppointment, tag 133
@@ -169,6 +172,10 @@ TEST_CASE("command log: court vacancy commands use the documented wire layout") 
     expected.u32(0x10111213);
     expected.u8(7);  // Reform
     expected.u32(0x14151617);
+    expected.u8(0x8D);  // EndDisgrace, tag 141
+    expected.u8(1);
+    expected.u32(0xFFFFFFFF);
+    expected.u32(0x18191A1B);
     CHECK(actual.data() == expected.data());
 
     ByteReader in(expected.data());
@@ -177,10 +184,13 @@ TEST_CASE("command log: court vacancy commands use the documented wire layout") 
     CHECK(decoded == kDecideVacancy);
     REQUIRE(read_command(in, decoded));
     CHECK(decoded == kOpenVacancy);
+    REQUIRE(read_command(in, decoded));
+    CHECK(decoded == kEndDisgrace);
+    CHECK(to_string(type_of(decoded)) == "EndDisgrace");
     CHECK(in.at_end());
 }
 
-TEST_CASE("command log: court vacancy commands reject malformed records") {
+TEST_CASE("command log: court appointment and disgrace commands reject malformed records") {
     constexpr std::size_t kActorEnd = 2 + 4;  // two tag bytes and a u32 actor
     const auto rejects_byte = [](std::vector<std::uint8_t> bytes, std::size_t offset, std::uint8_t value) {
         REQUIRE(offset < bytes.size());
@@ -190,7 +200,7 @@ TEST_CASE("command log: court vacancy commands reject malformed records") {
         CHECK_FALSE(read_command(in, decoded));
     };
 
-    for (const auto& command : {kDecideVacancy, kOpenVacancy}) {
+    for (const auto& command : {kDecideVacancy, kOpenVacancy, kEndDisgrace}) {
         ByteWriter out;
         write_command(out, command);
         for (std::size_t size = 0; size < out.size(); ++size) {
@@ -230,7 +240,7 @@ TEST_CASE("command log: court vacancy commands reject malformed records") {
     rejects_byte(vacancy.data(), kActorEnd + 5, 8);
 }
 
-TEST_CASE("command log: court vacancy commands survive pending-internal saves") {
+TEST_CASE("command log: court appointment and disgrace commands survive pending-internal saves") {
     auto decision = kDecideVacancy;
     auto& contenders = std::get<cmd::DecideAppointment>(decision.payload).contenders;
     for (std::uint32_t i = 1; i < court::kDecisionContenders; ++i) {
@@ -241,7 +251,7 @@ TEST_CASE("command log: court vacancy commands survive pending-internal saves") 
     }
     const Command empty_decision{DynastyId(),
                                  cmd::DecideAppointment{7, court::DecisionResult::NoCandidate, false, {}}};
-    const std::vector pending{decision, empty_decision, kOpenVacancy};
+    const std::vector pending{decision, empty_decision, kOpenVacancy, kEndDisgrace};
 
     const auto day = Date::from_ymd(1703, 1, 1);
     const auto saved = serialize_save(World(day, 99), pending);

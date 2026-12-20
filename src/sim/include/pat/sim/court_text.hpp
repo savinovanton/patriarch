@@ -71,6 +71,8 @@ enum class CourtReasonKind : std::uint8_t { Vacancy, Resign, Dismiss, Withdraw, 
 
 /// The holder is the first person in a grant note. Add the office type slot to the base.
 inline constexpr std::int32_t kOfficeAssignedNote = 3100;
+inline constexpr std::int32_t kDisgracedNote = 3400;
+inline constexpr std::int32_t kDisgraceEndedNote = 3500;
 
 /// `chronicle.court.<name>` for ChronicleKind::Note param `3000 + 100 * kind + slot` (office or servant
 /// role).

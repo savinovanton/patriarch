@@ -26,6 +26,7 @@ using cmd::ServantFireReason;
 
 constexpr std::int32_t kOfficeResignedNote = 3200;
 constexpr std::int32_t kOfficeDismissedNote = 3300;
+constexpr OpinionReason kDismissed = 303;
 constexpr std::int32_t kServantHiredNote = 3900;
 constexpr std::int32_t kServantLeftNote = 4000;
 
@@ -150,6 +151,73 @@ court::Vacancy opened_vacancy(const World& world, const OfficeDef& def, const cm
             .previous_holder = request.previous_holder};
 }
 
+bool loses_office_trait(const World& world,
+                        const CourtRules& rules,
+                        const court::Office& row,
+                        const OfficeDef& def) {
+    return def.grants_trait != 0 &&
+           std::ranges::none_of(world.court_offices_of(row.holder), [&](court::OfficeId other) {
+               if (other == row.id)
+                   return false;
+               const OfficeDef* granting = rules.find_office(world.find_court_office(other)->type);
+               return granting != nullptr && granting->grants_trait == def.grants_trait;
+           });
+}
+
+std::uint16_t disgrace_trait(const TraitCatalog* catalog) {
+    if (catalog == nullptr)
+        return 0;
+    if (const auto* trait = catalog->find(kTraitDisgraced);
+        trait != nullptr && (trait->key.empty() || trait->key == "disgraced"))
+        return trait->id;
+    const auto found = std::ranges::find(catalog->definitions, "disgraced", &TraitDef::key);
+    return found == catalog->definitions.end() ? 0 : found->id;
+}
+
+// Project the removal first. A full trait set can still exchange the last favourite grant
+// for disgrace, but a second office granting the same trait keeps it in its slot.
+bool can_take_disgrace_trait(const World& world,
+                             const CommandContent& content,
+                             const court::Office& row,
+                             const OfficeDef& def) {
+    const auto trait = disgrace_trait(content.traits);
+    if (trait == 0)
+        return true;
+    const auto& catalog = *content.traits;
+    if (!loses_office_trait(world, *content.court, row, def)) {
+        const auto status = check_grant_trait(world, catalog, row.holder, trait);
+        return status == TraitStatus::Ok || status == TraitStatus::AlreadyPresent;
+    }
+    auto projected = world.characters().traits[row.holder.index()];
+    if (check_trait_set(catalog, projected) != TraitStatus::Ok)
+        return false;
+    std::ranges::replace(projected, def.grants_trait, std::uint16_t{0});
+    if (std::ranges::find(projected, trait) == projected.end()) {
+        auto slot = std::ranges::find(projected, std::uint16_t{0});
+        if (slot == projected.end())
+            return false;
+        *slot = trait;
+    }
+    return check_trait_set(catalog, projected) == TraitStatus::Ok;
+}
+
+court::DisgraceReason disgrace_reason(cmd::OfficeDismissReason reason) {
+    switch (reason) {
+        case cmd::OfficeDismissReason::Sovereign:
+            return court::DisgraceReason::Sovereign;
+        case cmd::OfficeDismissReason::Investigation:
+        case cmd::OfficeDismissReason::Purge:
+            return court::DisgraceReason::Investigation;
+        case cmd::OfficeDismissReason::Event:
+            return court::DisgraceReason::Event;
+    }
+    return court::DisgraceReason::Sovereign;
+}
+
+bool disgrace_due(const World& world, const court::Disgrace& row) {
+    return row.until <= world.today() || !world.is_alive(row.character);
+}
+
 OfficeChange remove_office(World& world,
                            court::OfficeId id,
                            const CommandContent& content,
@@ -174,15 +242,9 @@ OfficeChange remove_office(World& world,
         // A full vacancy table cannot keep an invalid holder. The monthly scan fills the gap later.
         (void)world.add_court_vacancy(opened_vacancy(world, *def, {row.type, row.locus, cause, row.holder}));
     }
-    if (def != nullptr && def->grants_trait != 0 && content.traits != nullptr && world.is_alive(row.holder)) {
-        const auto remaining = world.court_offices_of(row.holder);
-        const bool still_granted = std::ranges::any_of(remaining, [&](court::OfficeId other) {
-            const OfficeDef* other_def = rules.find_office(world.find_court_office(other)->type);
-            return other_def != nullptr && other_def->grants_trait == def->grants_trait;
-        });
-        if (!still_granted) {
-            (void)revoke_trait(world, *content.traits, row.holder, def->grants_trait);
-        }
+    if (def != nullptr && content.traits != nullptr && world.is_alive(row.holder) &&
+        loses_office_trait(world, rules, row, *def)) {
+        (void)revoke_trait(world, *content.traits, row.holder, def->grants_trait);
     }
     update_administrator(world, rules, change.province, row.holder);
     PAT_VERIFY(world.record_chronicle_note(change.house, row.holder, change.appointer, note + row.type));
@@ -488,10 +550,60 @@ OfficeResult validate_office_command(const World& world,
     if (command.disgrace_days > content.court->balance.disgrace_max_days) {
         return reject(Rejection::InvalidArgument, "disgrace exceeds the configured maximum");
     }
-    if (command.disgrace_days != 0) {
-        return reject(Rejection::InvalidState, "dismissal with disgrace is not enabled");
-    }
+    if (command.disgrace_days == 0)
+        return OfficeResult::ok();
+
+    const auto* def = content.court->find_office(office->type);
+    if (def == nullptr)
+        return deny(CourtDenial::NoSuchOfficeType, Rejection::UnknownEntity);
+    if (!world.is_alive(office->holder))
+        return deny(CourtDenial::NotAlive, Rejection::UnknownEntity);
+    if (!world.exists(house_of(world, office->holder)))
+        return deny(CourtDenial::NotInHouse);
+    if (!is_sane_date(world.today()) || !is_sane_date(world.today() + command.disgrace_days))
+        return reject(Rejection::InvalidArgument, "invalid disgrace interval");
+    const auto* current = world.court_disgrace(office->holder);
+    if (current != nullptr && !disgrace_due(world, *current))
+        return deny(CourtDenial::Disgraced);
+    if (current == nullptr && world.court().disgraces.size() >= court::kMaxDisgraces)
+        return reject(Rejection::InvalidState, "court disgrace table full");
+    if (!can_take_disgrace_trait(world, content, *office, *def))
+        return deny(CourtDenial::ForbiddenTrait);
     return OfficeResult::ok();
+}
+
+OfficeResult validate_office_command(const World& world,
+                                     DynastyId actor,
+                                     const cmd::EndDisgrace& command,
+                                     const CommandContent& content) {
+    const auto available = court_available(world, content);
+    if (!available)
+        return available;
+    if (actor.valid())
+        return deny(CourtDenial::InternalOnly, Rejection::NotAuthorized);
+    const auto* row = world.court_disgrace(command.character);
+    if (row == nullptr || !disgrace_due(world, *row))
+        return reject(Rejection::InvalidState, "no expired disgrace");
+    return OfficeResult::ok();
+}
+
+std::vector<Command>
+disgrace_followups(const World& world, const cmd::DismissOffice& command, const CommandContent& content) {
+    std::vector<Command> effects;
+    const auto* row = world.find_court_office(command.office);
+    if (row == nullptr || command.disgrace_days == 0 || !content.court)
+        return effects;
+    const auto emperor = emperor_of(world, content);
+    const auto house = house_of(world, row->holder);
+    const auto& balance = content.court->balance;
+    if (emperor.valid() && emperor != row->holder && balance.dismiss_opinion != 0)
+        effects.push_back(
+            {{},
+             cmd::AdjustOpinion{
+                 row->holder, emperor, core::Fixed32::from_int(-balance.dismiss_opinion), kDismissed}});
+    if (balance.disgrace_one_off_x100 != 0 && house != world.economy().meta.crown_dynasty)
+        effects.push_back({{}, cmd::AdjustFavor{house, -balance.disgrace_one_off_x100, 0, kDismissed}});
+    return effects;
 }
 
 OfficeChange apply_office_command(World& world,
@@ -565,13 +677,47 @@ OfficeChange apply_office_command(World& world,
                                   const cmd::DismissOffice& command,
                                   const CommandContent& content) {
     constexpr std::uint8_t kDismissalReasonOffset = 10;
-    return remove_office(
+    const auto change = remove_office(
         world,
         command.office,
         content,
         court::VacancyReason::Dismissed,
         static_cast<std::uint8_t>(kDismissalReasonOffset + static_cast<std::uint8_t>(command.reason)),
         kOfficeDismissedNote);
+    if (command.disgrace_days != 0) {
+        const auto until = world.today() + command.disgrace_days;
+        PAT_VERIFY(world.set_court_disgrace({change.holder, until, disgrace_reason(command.reason)}));
+        if (const auto trait = disgrace_trait(content.traits); trait != 0) {
+            const auto status = grant_trait(world, *content.traits, change.holder, trait);
+            PAT_ASSERT(status == TraitStatus::Ok || status == TraitStatus::AlreadyPresent,
+                       "validated disgrace trait changed before application");
+        }
+        const auto honor = content.court->find_office(change.type)->honor_on_assign;
+        if (honor != 0)
+            world.add_honor(change.house, -honor, court::kOfficeDismissedHonorReason);
+        PAT_VERIFY(world.record_chronicle_note(
+            change.house, change.holder, change.appointer, kDisgracedNote + change.type));
+    }
+    return change;
+}
+
+std::vector<Command> due_disgrace_releases(const World& world) {
+    std::vector<Command> commands;
+    for (const auto& row : world.court().disgraces)
+        if (disgrace_due(world, row))
+            commands.push_back({{}, cmd::EndDisgrace{row.character}});
+    return commands;
+}
+
+void apply_end_disgrace(World& world, const cmd::EndDisgrace& command, const CommandContent& content) {
+    PAT_VERIFY(world.clear_court_disgrace(command.character));
+    if (!world.is_alive(command.character))
+        return;
+    if (const auto trait = disgrace_trait(content.traits); trait != 0)
+        (void)revoke_trait(world, *content.traits, command.character, trait);
+    const auto house = house_of(world, command.character);
+    if (world.exists(house))
+        PAT_VERIFY(world.record_chronicle_note(house, command.character, {}, kDisgraceEndedNote));
 }
 
 std::vector<Command> due_office_releases(const World& world, const CourtRules& rules) {

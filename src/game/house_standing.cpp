@@ -48,6 +48,7 @@ constexpr std::array kStandingReasons{
     StandingReasonText{sim::kStandingReasonFemaleHead, "house.standing.reason.female_head"},
     StandingReasonText{sim::kStandingReasonUnequalPartition, "house.standing.reason.unequal_partition"},
     StandingReasonText{sim::court::kOfficeAssignedHonorReason, "house.standing.reason.office_assigned"},
+    StandingReasonText{sim::court::kOfficeDismissedHonorReason, "house.standing.reason.office_dismissed"},
     StandingReasonText{sim::court::kOfficeMonthlyHonorReason, "house.standing.reason.office_monthly"},
     StandingReasonText{sim::events::kStandingReasonEvent, "house.standing.reason.event"},
 };

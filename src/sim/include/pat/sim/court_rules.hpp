@@ -25,6 +25,9 @@
 
 namespace pat::sim {
 
+/// Stable M1 trait slot, shared by eligibility and the lifetime of a disgrace.
+inline constexpr std::uint16_t kTraitDisgraced = 23;
+
 /// Group of an office (section 11.1); the order is stable.
 enum class OfficeGroup : std::uint8_t { Court, Regional, Military, Chancery, Council, Favourite };
 inline constexpr std::size_t kOfficeGroupCount = 6;

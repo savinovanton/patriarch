@@ -61,6 +61,16 @@ void apply_party_command(World& world, const cmd::AssignParty& command);
                                                                        DynastyId actor,
                                                                        const cmd::DismissOffice& command,
                                                                        const CommandContent& content);
+[[nodiscard]] core::Result<void, CommandError> validate_office_command(const World& world,
+                                                                       DynastyId actor,
+                                                                       const cmd::EndDisgrace& command,
+                                                                       const CommandContent& content);
+/// Prepared before removal, while the seat still identifies the holder and house.
+[[nodiscard]] std::vector<Command>
+disgrace_followups(const World& world, const cmd::DismissOffice& command, const CommandContent& content);
+[[nodiscard]] std::vector<Command> due_disgrace_releases(const World& world);
+void apply_end_disgrace(World& world, const cmd::EndDisgrace& command, const CommandContent& content);
+
 [[nodiscard]] OfficeChange apply_office_command(World& world,
                                                 DynastyId actor,
                                                 const cmd::AssignOffice& command,

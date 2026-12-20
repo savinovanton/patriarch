@@ -129,6 +129,7 @@ enum class CommandType : std::uint16_t {
     AdjustFavor = 137,                 // E10-T14
     OpenVacancy = 139,                 // E10-T07
     AssignParty = 140,                 // E10-T15
+    EndDisgrace = 141,                 // E10-T11
     SetRealmState = 144,               // E12-T05 Monthly, T07 Illness (Init reserved)
     PressClaim = 149,                  // E12-T08
     WithdrawClaim = 150,
@@ -164,6 +165,7 @@ static_assert(static_cast<std::uint16_t>(CommandType::ResignOffice) == 129);
 static_assert(static_cast<std::uint16_t>(CommandType::DismissOffice) == 130);
 static_assert(static_cast<std::uint16_t>(CommandType::DecideAppointment) == 133);
 static_assert(static_cast<std::uint16_t>(CommandType::OpenVacancy) == 139);
+static_assert(static_cast<std::uint16_t>(CommandType::EndDisgrace) == 141);
 
 /// Why a marriage is ended by cmd::EndMarriage. Death is not a reason: Die ends the marriage itself.
 enum class MarriageEnd : std::uint8_t { Annulment, Tonsure };
@@ -414,6 +416,13 @@ struct OpenVacancy {
     court::VacancyReason reason = court::VacancyReason::NewSeat;
     CharacterId previous_holder;
     [[nodiscard]] bool operator==(const OpenVacancy&) const = default;
+};
+
+/// The court holder pass removes an expired disgrace from a character.
+struct EndDisgrace {
+    CharacterId character;
+
+    [[nodiscard]] bool operator==(const EndDisgrace&) const = default;
 };
 
 struct HireServant {
@@ -1180,6 +1189,7 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::AdjustFavor,
                                     cmd::OpenVacancy,
                                     cmd::AssignParty,
+                                    cmd::EndDisgrace,
                                     cmd::SetServantMarket,
                                     cmd::PressClaim,
                                     cmd::WithdrawClaim,
