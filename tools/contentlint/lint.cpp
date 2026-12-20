@@ -21,6 +21,7 @@
 #include "pat/content/relations_content.hpp"
 #include "pat/content/religion_content.hpp"
 #include "pat/content/scenario_content.hpp"
+#include "pat/content/succession_content.hpp"
 #include "pat/content/traits_content.hpp"
 #include "pat/data/army_schemas.hpp"
 #include "pat/data/content_loader.hpp"
@@ -299,6 +300,10 @@ Report lint(std::span<const data::ContentSource* const> roots,
             const content::MarriageRulesResult marriage = content::build_marriage_rules(loaded.registry);
             if (!marriage) {
                 for (const data::LoadError& error : marriage.error())
+                    findings.push_back(from_load_error(error));
+            }
+            if (const auto succession = content::build_succession_rules(loaded.registry); !succession) {
+                for (const auto& error : succession.error())
                     findings.push_back(from_load_error(error));
             }
             if (const auto* portfolios = loaded.registry.table(data::kPortfolioKind);

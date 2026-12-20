@@ -60,7 +60,8 @@ event_root(const loc::Localizer& loc, const sim::World& world, const ev::EventDe
                    : loc.format("tooltip.event.no_target");
 }
 
-std::string_view chronicle_note_key(std::int32_t param) {
+std::string_view chronicle_note_key(const sim::ChronicleEntry& entry) {
+    const auto param = entry.param;
     switch (param) {
         case sim::kNoteStressStrained:
             return "chronicle.stress.strained";
@@ -70,7 +71,8 @@ std::string_view chronicle_note_key(std::int32_t param) {
             return "chronicle.come_of_age";
     }
     if (param >= 0 && param <= std::numeric_limits<std::uint16_t>::max()) {
-        if (const auto key = sim::marriage_chronicle_key(static_cast<std::uint16_t>(param)); !key.empty()) {
+        if (const auto key = sim::marriage_chronicle_key(static_cast<std::uint16_t>(param), entry.b.valid());
+            !key.empty()) {
             return key;
         }
     }
@@ -90,7 +92,7 @@ std::string_view chronicle_key(const sim::ChronicleEntry& entry,
             return "chronicle.extinction";
         case ChronicleKind::Note: {
             const auto key = editorial.find(entry.param);
-            return key != editorial.end() ? std::string_view(key->second) : chronicle_note_key(entry.param);
+            return key != editorial.end() ? std::string_view(key->second) : chronicle_note_key(entry);
         }
     }
     return "chronicle.note";

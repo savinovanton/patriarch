@@ -795,6 +795,9 @@ trait "a" {
     CHECK(std::ranges::any_of(report.findings, [](const Finding& finding) {
         return finding.code == "PD115" && finding.message.find("marriage_rules") != std::string::npos;
     }));
+    CHECK(std::ranges::any_of(report.findings, [](const Finding& finding) {
+        return finding.code == "PD115" && finding.message.find("succession_rules") != std::string::npos;
+    }));
     CHECK(report.exit_code() == 1);
     options.run_rules = false;
     CHECK(lint_memory(root, options).exit_code() == 0);

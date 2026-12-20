@@ -15,6 +15,8 @@
 #include <string_view>
 #include <utility>
 
+#include "court_fixture.hpp"
+
 namespace {
 
 using namespace pat;
@@ -348,6 +350,9 @@ TEST_CASE("scenario: shipped m1_demo represents the legacy map and four houses")
 TEST_CASE("scenario people: build three generations across houses with stable setup IDs and hash") {
     auto source = scenario_source();
     source.add("scenarios/fixture/houses.pd", kGenerations);
+    auto succession = court_fixture::shipped_text("balance/succession.pd");
+    court_fixture::replace_once(succession, "son_bonus = 30", "son_bonus = 37");
+    source.add("balance/succession.pd", std::move(succession));
     source.add("skills/fixture.pd",
                "format_version = 1\nskill \"diplomacy\" { slot = 1 name_key = \"skill.diplomacy\" desc_key = "
                "\"skill.diplomacy.desc\" }");
@@ -360,6 +365,8 @@ TEST_CASE("scenario people: build three generations across houses with stable se
         REQUIRE(loaded.has_value());
     }
     const auto& definition = loaded.value();
+    REQUIRE(definition.people_rules.has_value());
+    CHECK(definition.people_rules->succession.son_bonus == 37);
     CHECK(definition.houses[0].people.back().historical);
     CHECK(definition.houses[0].people.back().father_name == "male");
     const auto built = content::build_people(definition, 927);

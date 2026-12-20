@@ -34,6 +34,7 @@ add_library(patriarch_content STATIC
     include/pat/content/m1_scenario.hpp
     include/pat/content/scenario_content.hpp
     include/pat/content/marriage_content.hpp
+    include/pat/content/succession_content.hpp
     include/pat/content/names_content.hpp
     include/pat/content/province_bindings.hpp
     include/pat/content/session_assembly.hpp
@@ -67,6 +68,7 @@ add_library(patriarch_content STATIC
     scenario_content.cpp
     scenario_people.cpp
     marriage_content.cpp
+    succession_content.cpp
     names_content.cpp
     province_bindings.cpp
     session_assembly.cpp

@@ -1,0 +1,81 @@
+format_version = 1
+
+# Правила наследования E8. Возраст указан в годах, сроки в днях и цена реформы в копейках.
+# Слагаемые потерь — величины штрафов. female_head_honor и trait_mods сохраняют знак.
+succession_rules "main" {
+    reform {
+        reform_selectable = [ majorat, partition, appointment ]
+        reform_money_kop = 30000
+        reform_cooldown_days = 1825
+        reform_honor = 25
+        reform_unity = 10
+        reform_first_opinion = 25
+        reform_other_opinion = 5
+        reform_max_losers = 8
+        appointment_skip_unity = 3
+        appointment_skip_opinion = 15
+        disown_unity = 5
+        disown_opinion = 60
+        disown_loyalty = 30
+        grant_loyalty = 10
+        revoked_grant_loyalty = 5
+        land_grant_income_permille = 250
+        unequal_partition_unity = 5
+    }
+    inheritance {
+        female_succession = if_no_adult_male
+        illegitimate_inherit = no
+        adult_age = 16
+        female_head_honor = -10
+    }
+    council {
+        skills_weight_permille = 400
+        age_weight_permille = 500
+        age_years_cap = 34
+        son_bonus = 30
+        daughter_bonus = 15
+        brother_bonus = 20
+        nephew_bonus = 10
+        opinion_weight_permille = 500
+        loyalty_weight_permille = 200
+        piety_weight_permille = 100
+        legitimized_penalty = 10
+        female_penalty = 15
+        council_clear_margin = 15
+    }
+    dispute {
+        unpopular_dispute_enabled = yes
+        support_loyalty_weight_permille = 500
+        dispute_support_threshold = -20
+        dispute_margin = 20
+        lawful_bonus = 10
+        appointment_bonus = 20
+        dispute_days = 180
+        dispute_monthly_unity = 2
+        dispute_resolution_unity = 5
+        dispute_loser_opinion = 20
+        dispute_loser_loyalty = 10
+        imperial_intervention_permille = 0
+    }
+    regency {
+        regent_priority = [ mother, guardian, uncle, council, imperial ]
+        trait_mods {
+            ambitious = 40
+            loyal = -30
+        }
+        regency_base_permille = 15
+        regency_divisor = 2500
+        regency_unity_weight = 2
+        regency_cap = 600
+        usurpation_unity = 15
+        usurpation_honor = 20
+        usurpation_opinion = 30
+        dismiss_support_threshold = 60
+        dismiss_risk_threshold = 100
+        dismiss_opinion_weight_permille = 500
+        dismiss_loyalty_weight_permille = 100
+        dismiss_unity = 5
+        dismiss_honor = 10
+        dismiss_opinion = 30
+    }
+}

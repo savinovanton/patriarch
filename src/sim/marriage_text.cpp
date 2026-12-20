@@ -1,5 +1,7 @@
 #include "pat/sim/marriage_text.hpp"
 
+#include "pat/sim/succession_regency.hpp"
+
 namespace pat::sim {
 
 std::string_view marriage_negotiation_result_key(family::NegotiationResult result) noexcept {
@@ -54,7 +56,7 @@ std::string_view marriage_end_reason_key(family::MarriageEndReason reason) noexc
     return {};
 }
 
-std::string_view marriage_chronicle_key(std::uint16_t param) noexcept {
+std::string_view marriage_chronicle_key(std::uint16_t param, bool has_second_character) noexcept {
     switch (param) {
         case 201:
             return "chronicle.family.envoy_sent";
@@ -84,6 +86,28 @@ std::string_view marriage_chronicle_key(std::uint16_t param) noexcept {
             return "chronicle.family.heir_designated";
         case 216:
             return "chronicle.family.disowned";
+        case kNoteRegencyStarted:
+            return has_second_character ? "chronicle.family.regency_started"
+                                        : "chronicle.family.imperial_regency_started";
+        case kNoteRegencyEnded:
+            return has_second_character ? "chronicle.family.regency_ended"
+                                        : "chronicle.family.imperial_regency_ended";
+        case kNoteRegencyUsurpation:
+            return "chronicle.family.regency_usurpation";
+        case 220:
+            return "chronicle.family.dispute_opened";
+        case 221:
+            return has_second_character ? "chronicle.family.dispute_resolved"
+                                        : "chronicle.family.dispute_closed_without_successor";
+        case 222:
+            return "chronicle.family.land_granted";
+        case kNoteRegentDismissed:
+            return "chronicle.family.regent_dismissed";
+        case kNoteRegencyWardDied:
+            return has_second_character ? "chronicle.family.regency_ward_died"
+                                        : "chronicle.family.imperial_regency_ward_died";
+        case 225:
+            return "chronicle.family.estate_partitioned";
     }
     return {};
 }

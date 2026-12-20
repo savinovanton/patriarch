@@ -21,7 +21,9 @@ inline constexpr std::string_view kMarriageBetrothalBrokenKey = "marriage.betrot
 
 inline constexpr std::uint16_t kChronicleBetrothalPartyDied = 209;
 
-// ChronicleKind::Note parameters 201...216 (marriage-succession-model.md section 10.2).
-[[nodiscard]] std::string_view marriage_chronicle_key(std::uint16_t param) noexcept;
+// ChronicleKind::Note parameters 201...225 (marriage-succession-model.md section 10.2).
+// An absent second character distinguishes imperial regencies and disputes closed without a successor.
+[[nodiscard]] std::string_view marriage_chronicle_key(std::uint16_t param,
+                                                      bool has_second_character = true) noexcept;
 
 }  // namespace pat::sim

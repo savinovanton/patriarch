@@ -20,6 +20,7 @@
 #include "pat/data/relations_schemas.hpp"
 #include "pat/data/religion_schemas.hpp"
 #include "pat/data/scenario_schemas.hpp"
+#include "pat/data/succession_schemas.hpp"
 
 namespace pat::data {
 
@@ -33,6 +34,7 @@ SchemaSet content_schemas() {
     add_demography_schemas(set);
     // E8-T07: the marriage balance (data/balance/).
     add_marriage_schemas(set);
+    add_succession_schemas(set);
     // E10-T04: the court kinds (data/court/ and data/balance/court.pd).
     add_court_schemas(set);
     // E12-T04: the crisis kinds (data/balance/crisis.pd and data/crisis/).

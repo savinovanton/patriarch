@@ -1,16 +1,19 @@
-// Marriage balance and Russian localisation content (E8-T07).
+// Marriage balance and family localisation content (E8-T07, E8-T19).
 #include "pat/content/marriage_content.hpp"
 #include "pat/data/content_source.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/sim/marriage_check.hpp"
 #include "pat/sim/marriage_score.hpp"
 #include "pat/sim/marriage_text.hpp"
+#include "pat/sim/succession_commands.hpp"
+#include "pat/sim/succession_regency.hpp"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -268,7 +271,7 @@ TEST_CASE("marriage content: Russian table covers all issued denial and breakdow
         CHECK(strings.contains("ru", key));
         CHECK_FALSE(strings.format(key).empty());
     }
-    for (std::uint16_t param = 201; param <= 216; ++param) {
+    for (std::uint16_t param = 201; param <= sim::kChronicleBetrothalPartyDied; ++param) {
         const auto key = sim::marriage_chronicle_key(param);
         CAPTURE(key);
         CHECK_FALSE(key.empty());
@@ -286,6 +289,68 @@ TEST_CASE("marriage content: Russian table covers all issued denial and breakdow
     CHECK(sim::marriage_betrothal_origin_key(static_cast<sim::family::BetrothalOrigin>(0)).empty());
     CHECK(sim::marriage_state_key(static_cast<sim::family::MarriageState>(0)).empty());
     CHECK(sim::marriage_end_reason_key(static_cast<sim::family::MarriageEndReason>(255)).empty());
+}
+
+TEST_CASE("marriage content: Russian and English cover succession denials, terms and chronicle entries") {
+    using namespace sim::succession_term;
+    const data::DirectorySource base(PATRIARCH_DATA_DIR);
+    const data::DirectorySource teaser(PATRIARCH_SOURCE_DIR "/apps/spike/teaser-data");
+    const data::ContentSource* roots[] = {&base, &teaser};
+    auto loaded = loc::load_localization(roots);
+    REQUIRE(loaded.ok());
+    auto& strings = loaded.localizer;
+    const auto check_note = [&](std::string_view language, std::uint16_t param, bool has_second_character) {
+        const auto key = sim::marriage_chronicle_key(param, has_second_character);
+        CAPTURE(param);
+        CAPTURE(key);
+        REQUIRE_FALSE(key.empty());
+        CHECK(strings.contains(language, key));
+        const loc::Arg args[] = {{"a", "Иван"},
+                                 {"character", "Иван"},
+                                 {"predecessor", "Иван"},
+                                 {"b", "Анна"},
+                                 {"successor", "Анна"}};
+        std::string text;
+        const auto result =
+            strings.format_to(text, key, std::span(args).first(has_second_character ? 5U : 3U));
+        CHECK(result.ok());
+        CHECK_FALSE(text.empty());
+    };
+    for (const std::string_view language : {"ru", "en"}) {
+        CAPTURE(language);
+        const std::array chain{language};
+        REQUIRE(strings.set_chain(chain) == 1);
+        for (auto code = static_cast<std::uint16_t>(sim::SuccessionDenial::NoActingHead);
+             code <= static_cast<std::uint16_t>(sim::SuccessionDenial::AlreadyLandHolder);
+             ++code) {
+            const auto key = sim::succession_denial_key(static_cast<sim::SuccessionDenial>(code));
+            CAPTURE(key);
+            CHECK(strings.contains(language, key));
+        }
+        for (const auto& range : {std::pair{kCouncilScore, kStatus},
+                                  std::pair{kClaimantScore, kClaimantAppointment},
+                                  std::pair{kRegencyRisk, kRegencyClamp},
+                                  std::pair{kReformCost, kReformOpinions}}) {
+            for (auto code = range.first; code <= range.second; ++code) {
+                const auto key = sim::succession_term_key(code);
+                CAPTURE(code);
+                CHECK_FALSE(key.empty());
+                CHECK(strings.contains(language, key));
+            }
+        }
+        CHECK(strings.contains(language, "chronicle.head_changed"));
+        CHECK(strings.contains(language, "chronicle.head_cleared"));
+        for (std::uint16_t param = 210; param <= 225; ++param) {
+            check_note(language, param, true);
+        }
+        constexpr std::array<std::uint16_t, 4> secondary_optional{
+            sim::kNoteRegencyStarted, sim::kNoteRegencyEnded, 221, sim::kNoteRegencyWardDied};
+        for (const auto param : secondary_optional) {
+            CAPTURE(param);
+            CHECK(sim::marriage_chronicle_key(param, false) != sim::marriage_chronicle_key(param));
+            check_note(language, param, false);
+        }
+    }
     CHECK(sim::marriage_chronicle_key(200).empty());
-    CHECK(sim::marriage_chronicle_key(217).empty());
+    CHECK(sim::marriage_chronicle_key(226).empty());
 }
