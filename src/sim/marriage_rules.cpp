@@ -236,7 +236,8 @@ Check check_negotiation(const MarriageNegotiationRules& n) {
                                 n.max_parallel_negotiations,
                                 1,
                                 static_cast<std::int64_t>(family::kMaxNegotiations)));
-    PAT_MARRIAGE_CHECK(in_range("negotiation.refusal_cooldown_days", n.refusal_cooldown_days, 0, 36'500));
+    PAT_MARRIAGE_CHECK(in_range(
+        "negotiation.refusal_cooldown_days", n.refusal_cooldown_days, 0, family::kMaxRefusalCooldownDays));
     PAT_MARRIAGE_CHECK(in_range("negotiation.withdraw_refund_permille", n.withdraw_refund_permille, 0, 1000));
     PAT_MARRIAGE_CHECK(in_range("negotiation.wedding_delay_days", n.wedding_delay_days, 0, 36'500));
     PAT_MARRIAGE_CHECK(in_range("negotiation.wedding_grace_days", n.wedding_grace_days, 1, 36'500));
@@ -269,7 +270,10 @@ Check check_matchmaker(const MarriageMatchmakerRules& m) {
                                 m.player_inbox_cap,
                                 1,
                                 static_cast<std::int64_t>(family::kMaxNegotiations)));
-    return in_range("matchmaker.player_pair_cooldown_days", m.player_pair_cooldown_days, 0, 36'500);
+    return in_range("matchmaker.player_pair_cooldown_days",
+                    m.player_pair_cooldown_days,
+                    0,
+                    family::kMaxRefusalCooldownDays);
 }
 
 #undef PAT_MARRIAGE_CHECK

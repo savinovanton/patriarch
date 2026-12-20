@@ -10,9 +10,12 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "marriage_test_fixture.hpp"
+#include "state_sections_fixture.hpp"
+#include "test_bytes.hpp"
 #include "world_fixture.hpp"
 
 namespace {
@@ -484,4 +487,113 @@ TEST_CASE("marriage envoy: wire tags flags and truncation remain stable") {
     REQUIRE_FALSE(invalid.has_value());
     CHECK(invalid.error().reason == Rejection::InvalidArgument);
     CHECK(static_cast<int>(CommandType::AdjustHonor) == 5);
+}
+
+TEST_CASE("marriage envoy: evicted refusals keep directional house and personal cooldowns across saves") {
+    Scene scene;
+    constexpr std::uint16_t refusal_section = 25;
+    constexpr std::uint32_t previous_schema = 22;
+    constexpr auto refusal_part = static_cast<std::size_t>(ExtPart::MarriageRefusals);
+    scene.rules.negotiation.refusal_cooldown_days = 120;
+    REQUIRE(scene.rules.matchmaker.player_pair_cooldown_days == 90);
+    pat::test::start_game(scene.world, scene.bride_house);
+
+    scene.execute(scene.send(scene.groom_house));
+    const auto first = scene.world.family().negotiations.front();
+    auto refused =
+        family::negotiation_outcome(first, scene.world.today(), family::NegotiationResult::Refused);
+    refused.reason = static_cast<std::uint16_t>(Denial::NoAnswer);
+    REQUIRE(scene.world.append_family_outcome(refused).has_value());
+    REQUIRE(scene.world.close_family_negotiation(first.id));
+
+    auto previous = pat::test::state_bytes(scene.world);
+    pat::test::store_le<std::uint32_t>(previous, 0, previous_schema);
+    const auto older = pat::test::load_state(previous);
+    REQUIRE(older.has_value());
+    CHECK(older.value().compute_hash() == scene.world.compute_hash());
+    CHECK(older.value().family_recently_refused(scene.groom_house, scene.bride_house, 90));
+    CHECK(older.value().compute_hash().ext[refusal_part] == 0);
+
+    const auto outsider = scene.person(scene.third_house, Sex::Female);
+    REQUIRE(scene.world.set_dynasty_head(scene.third_house, outsider));
+    for (std::size_t i = 0; i < family::kNegotiationOutcomeRingSize; ++i) {
+        scene.execute({scene.groom_house, cmd::SendMarriageEnvoy{scene.groom, outsider}});
+        const auto id = scene.world.family().negotiations.front().id;
+        scene.execute({scene.groom_house, cmd::WithdrawMarriageEnvoy{id}});
+    }
+    REQUIRE(scene.world.family().outcomes.size() == family::kNegotiationOutcomeRingSize);
+    CHECK(std::ranges::none_of(scene.world.family().outcomes, [](const auto& outcome) {
+        return outcome.result == family::NegotiationResult::Refused;
+    }));
+    CHECK(scene.world.family().next_outcome_seq == family::kNegotiationOutcomeRingSize + 2);
+    auto bytes = pat::test::state_bytes(scene.world);
+    const auto reloaded = pat::test::load_state(bytes);
+    REQUIRE(reloaded.has_value());
+    CHECK(reloaded.value().compute_hash() == scene.world.compute_hash());
+    CHECK(reloaded.value().compute_hash().ext[refusal_part] != 0);
+
+    // A previous writer only knew about the ring. Discarding the extension cannot resurrect a refusal.
+    auto already_lost = pat::test::edit_sections(bytes, [&](auto& sections) {
+        std::erase_if(sections.rows, [&](const auto& row) { return row.id == refusal_section; });
+    });
+    pat::test::store_le<std::uint32_t>(already_lost, 0, previous_schema);
+    const auto legacy_without_history = pat::test::load_state(already_lost);
+    REQUIRE(legacy_without_history.has_value());
+    CHECK_FALSE(
+        legacy_without_history.value().family_recently_refused(scene.groom_house, scene.bride_house, 90));
+    CHECK_FALSE(legacy_without_history.value().family_recently_refused(scene.groom, scene.bride, 120));
+    CHECK(legacy_without_history.value().compute_hash().ext[refusal_part] == 0);
+    CHECK(legacy_without_history.value().compute_hash().ext[static_cast<std::size_t>(ExtPart::Negotiation)] ==
+          reloaded.value().compute_hash().ext[static_cast<std::size_t>(ExtPart::Negotiation)]);
+
+    const auto malformed_version = pat::test::edit_sections(
+        bytes, [&](auto& sections) { pat::test::section(sections, refusal_section).version = 2; });
+    pat::test::expect_rejected(malformed_version);
+    const std::array malformed_words{
+        std::pair{std::size_t{0}, static_cast<std::uint32_t>(family::kMaxRefusalCooldowns + 1)},
+        std::pair{std::size_t{4}, std::numeric_limits<std::uint32_t>::max()},
+        std::pair{std::size_t{12}, static_cast<std::uint32_t>((refused.answered + 1).days())},
+        std::pair{std::size_t{20}, scene.bride.value()},
+    };
+    for (const auto& [offset, value] : malformed_words) {
+        CAPTURE(offset);
+        const auto invalid = pat::test::edit_sections(bytes, [&](auto& sections) {
+            auto& body = pat::test::section(sections, refusal_section).body;
+            pat::test::store_le(body, offset, value);
+        });
+        pat::test::expect_rejected(invalid);
+    }
+    const auto duplicated_key = pat::test::edit_sections(bytes, [&](auto& sections) {
+        auto& body = pat::test::section(sections, refusal_section).body;
+        const std::vector<std::uint8_t> row(body.begin() + 4, body.begin() + 16);
+        body.insert(body.begin() + 16, row.begin(), row.end());
+        pat::test::store_le<std::uint32_t>(body, 0, 2);
+    });
+    pat::test::expect_rejected(duplicated_key);
+    pat::test::store_le<std::uint32_t>(bytes, 0, previous_schema);
+    pat::test::expect_rejected(bytes);
+
+    scene.world = reloaded.value();
+    const auto new_groom = scene.person(scene.groom_house, Sex::Male);
+    const auto new_bride = scene.person(scene.bride_house, Sex::Female);
+    const auto reasons = [&](DynastyId actor, CharacterId a, CharacterId b) {
+        return can_send_envoy(scene.world, scene.rules, actor, a, b, false);
+    };
+    const auto advance = [&](int day) {
+        while (scene.world.today() < refused.answered + day) {
+            (void)scene.world.advance_day();
+        }
+    };
+    advance(89);
+    CHECK(contains(reasons(scene.groom_house, new_groom, new_bride), Denial::RecentlyRefused));
+    CHECK_FALSE(scene.world.family_recently_refused(scene.bride_house, scene.groom_house, 90));
+    CHECK_FALSE(contains(reasons(scene.bride_house, new_groom, new_bride), Denial::RecentlyRefused));
+    advance(90);
+    CHECK_FALSE(contains(reasons(scene.groom_house, new_groom, new_bride), Denial::RecentlyRefused));
+    CHECK(contains(reasons(scene.bride_house, scene.bride, scene.groom), Denial::RecentlyRefused));
+    CHECK(scene.world.family_recently_refused(scene.bride, scene.groom, 120));
+    advance(119);
+    CHECK(contains(reasons(scene.bride_house, scene.groom, scene.bride), Denial::RecentlyRefused));
+    advance(120);
+    CHECK_FALSE(contains(reasons(scene.bride_house, scene.groom, scene.bride), Denial::RecentlyRefused));
 }

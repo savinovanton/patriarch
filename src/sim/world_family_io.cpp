@@ -12,7 +12,7 @@
 
 #include "state_sections.hpp"
 
-// E8-T03. Version-1 sections 16..23 and extended hash parts 8..14.
+// E8: version-1 sections 16..23 and 25, extended hash parts 8..15.
 // Shared emitters define both the little-endian file fields and their FNV byte representation.
 // Loading writes raw rows: public mutators assign new ids and check today's house membership,
 // whereas these houses are historical snapshots. World::load_state validates cross-table links
@@ -23,6 +23,7 @@ namespace {
 
 constexpr std::size_t kNegotiationRowBytes = 55;
 constexpr std::size_t kOutcomeRowBytes = 75;
+constexpr std::size_t kRefusalRowBytes = 12;
 constexpr std::size_t kBetrothalRowBytes = 50;
 constexpr std::size_t kMarriageRowBytes = 54;
 constexpr std::size_t kStatusRowBytes = 17;
@@ -66,6 +67,13 @@ void write_row(Sink& out, const family::NegotiationOutcome& row) {
     for (const auto term : row.terms) {
         out.i32(term);
     }
+}
+
+template <class Sink, class Id>
+void write_row(Sink& out, const family::RefusalCooldown<Id>& row) {
+    out.u32(row.key.first.value());
+    out.u32(row.key.second.value());
+    out.i32(row.answered.days());
 }
 
 template <class Sink>
@@ -197,6 +205,10 @@ void write_body(Sink& out, std::uint16_t id, const family::State& state) {
         case detail::kSectionDispute:
             write_rows(out, state.disputes);
             break;
+        case detail::kSectionMarriageRefusals:
+            write_rows(out, state.house_refusals);
+            write_rows(out, state.person_refusals);
+            break;
         default:
             break;
     }
@@ -239,6 +251,14 @@ bool read_row(core::ByteReader& in, family::NegotiationOutcome& row) {
     }
     return in.ok() && row.seq > 0 && row.negotiation > 0 &&
            row.result >= family::NegotiationResult::Accepted && row.result <= family::NegotiationResult::Void;
+}
+
+template <class Id>
+bool read_row(core::ByteReader& in, family::RefusalCooldown<Id>& row) {
+    row.key = {Id(in.u32()), Id(in.u32())};
+    row.answered = Date::from_days(in.i32());
+    return in.ok() && row.key.first.valid() && row.key.second.valid() && row.key.first != row.key.second &&
+           is_sane_date(row.answered);
 }
 
 bool read_row(core::ByteReader& in, family::Betrothal& row) {
@@ -364,13 +384,15 @@ bool World::family_section_present(std::uint16_t id) const {
             return !family_.regencies.empty();
         case detail::kSectionDispute:
             return !family_.disputes.empty();
+        case detail::kSectionMarriageRefusals:
+            return !family_.house_refusals.empty() || !family_.person_refusals.empty();
         default:
             return false;
     }
 }
 
 void World::family_write_sections(std::vector<StateSection>& sections) const {
-    for (std::uint16_t id = detail::kSectionFamilyCounters; id <= detail::kSectionDispute; ++id) {
+    for (std::uint16_t id = detail::kSectionFamilyCounters; id <= detail::kSectionMarriageRefusals; ++id) {
         if (family_section_present(id)) {
             StateSection section{id, 1, {}};
             write_body(section.body, id, family_);
@@ -473,14 +495,29 @@ const char* World::family_read_section(std::uint16_t id, core::ByteReader& in) {
             family_.disputes = std::move(rows);
             break;
         }
+        case detail::kSectionMarriageRefusals:
+            if (!read_rows(in,
+                           family_.house_refusals,
+                           family::kMaxRefusalCooldowns,
+                           kRefusalRowBytes,
+                           &family::HouseRefusal::key) ||
+                !read_rows(in,
+                           family_.person_refusals,
+                           family::kMaxRefusalCooldowns,
+                           kRefusalRowBytes,
+                           &family::PersonRefusal::key) ||
+                !family_section_present(detail::kSectionMarriageRefusals)) {
+                return "invalid family refusal section";
+            }
+            break;
         default:
             return "unknown family section";
     }
     return in.ok() && in.at_end() ? nullptr : "a family section is truncated or has extra bytes";
 }
 
-std::array<std::uint64_t, 7> World::family_hash_parts() const {
-    std::array<std::uint64_t, 7> parts{};
+std::array<std::uint64_t, 8> World::family_hash_parts() const {
+    std::array<std::uint64_t, 8> parts{};
     if (family_section_present(detail::kSectionFamilyCounters) ||
         family_section_present(detail::kSectionNegotiations)) {
         core::HashStream hash;
@@ -488,12 +525,13 @@ std::array<std::uint64_t, 7> World::family_hash_parts() const {
         write_body(hash, detail::kSectionNegotiations, family_);
         parts[0] = nonzero(hash.value());
     }
-    constexpr std::array<std::uint16_t, 6> sections = {detail::kSectionBetrothals,
+    constexpr std::array<std::uint16_t, 7> sections = {detail::kSectionBetrothals,
                                                        detail::kSectionMarriages,
                                                        detail::kSectionPersonStatus,
                                                        detail::kSectionSuccession,
                                                        detail::kSectionRegency,
-                                                       detail::kSectionDispute};
+                                                       detail::kSectionDispute,
+                                                       detail::kSectionMarriageRefusals};
     for (std::size_t i = 0; i < sections.size(); ++i) {
         if (family_section_present(sections[i])) {
             core::HashStream hash;

@@ -99,3 +99,13 @@ python tools/make_save_fixture --simcli "$schema21_checkout/out/win-msvc/tools/D
 ```
 
 Тест `save_fixture_test.cpp` сверяет хеш восстановленной партии со сводкой PSV. Старые контрольные значения сохранены.
+
+## Схема 23. Совместимость с предыдущей версией
+
+Файл `22/m1_seed7_day365.psv` создал `simcli` схемы 22 из локальной сборки E8-T20 до добавления раздела 25. Код записи мира совпадает с базой #1072. Хеш мира равен `7255b74200c4c61b`. SHA-256 файла равен `bffd42cbde8dd704849bc48ef98c9a74496b4494ead7e4bad0c1963692e69641`.
+
+```powershell
+python tools/make_save_fixture --simcli "$schema22_checkout/out/win-msvc-logic/tools/RelWithDebInfo/simcli.exe" --scenario m1 --seed 7 --days 365
+```
+
+Отдельный тест `marriage envoy: evicted refusals` проверяет отказы, сохранившиеся в последних 64 исходах старой партии, и отсутствие сведений о более ранних отказах.
