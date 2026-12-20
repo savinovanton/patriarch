@@ -3,6 +3,7 @@
 #include "pat/core/result.hpp"
 #include "pat/data/content_loader.hpp"
 #include "pat/mapdata/map_data.hpp"
+#include "pat/sim/entity_ids.hpp"
 
 #include <cstdint>
 #include <span>
@@ -48,5 +49,13 @@ using ProvinceBindingsResult = core::Result<std::vector<ProvinceBinding>, std::v
 [[nodiscard]] ProvinceBindingsResult bind_scenario_provinces(const data::ContentRegistry& registry,
                                                              const mapdata::MapData& map,
                                                              std::span<const std::string> keys);
+
+using SuccessionProvinceBindingsResult =
+    core::Result<std::vector<sim::ProvinceId>, std::vector<data::LoadError>>;
+
+/// Binds the four holdings of the built-in dynasty scenario to a keyed PMD2 map.
+/// Indexed by one-based map id, with invalid entries for water and all other provinces.
+[[nodiscard]] SuccessionProvinceBindingsResult bind_succession_provinces(const mapdata::MapData& map,
+                                                                         std::span<const std::string> keys);
 
 }  // namespace pat::content

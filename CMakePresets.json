@@ -21,6 +21,18 @@
       "inherits": "base"
     },
     {
+      "name": "win-msvc-logic",
+      "displayName": "Windows / MSVC (standalone logic tests)",
+      "inherits": "win-msvc",
+      "cacheVariables": {
+        "VCPKG_MANIFEST_NO_DEFAULT_FEATURES": "ON",
+        "PATRIARCH_BUILD_ENGINE": "OFF",
+        "PATRIARCH_BUILD_BENCHMARKS": "OFF",
+        "PATRIARCH_BUILD_TOOLS": "ON",
+        "PATRIARCH_BUILD_TESTS": "ON"
+      }
+    },
+    {
       "name": "win-clangcl",
       "displayName": "Windows / clang-cl (Visual Studio ClangCL toolset, multi-config)",
       "inherits": "base",
@@ -75,6 +87,7 @@
     }
   ],
   "buildPresets": [
+    { "name": "win-msvc-logic-debug", "configurePreset": "win-msvc-logic", "configuration": "Debug", "targets": ["patriarch_tests"] },
     { "name": "win-msvc-debug", "configurePreset": "win-msvc", "configuration": "Debug" },
     { "name": "win-msvc-release", "configurePreset": "win-msvc", "configuration": "Release" },
     { "name": "win-msvc-relwithdebinfo", "configurePreset": "win-msvc", "configuration": "RelWithDebInfo" },
@@ -92,6 +105,14 @@
     { "name": "linux-clang", "configurePreset": "linux-clang" }
   ],
   "testPresets": [
+    {
+      "name": "win-msvc-logic-debug",
+      "configurePreset": "win-msvc-logic",
+      "configuration": "Debug",
+      "filter": { "include": { "label": "logic" } },
+      "execution": { "noTestsAction": "error" },
+      "output": { "outputOnFailure": true }
+    },
     {
       "name": "win-msvc-debug",
       "configurePreset": "win-msvc",

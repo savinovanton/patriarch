@@ -28,6 +28,8 @@ struct UiDesc {
     /// Initial size of the UI surface in pixels and the UI scale (display scale x user scale).
     PixelSize size{1280, 720};
     float ui_scale = 1.0f;
+    /// Optional arrow.svg and pointer.svg for interactive windows. Other cursors remain native.
+    std::filesystem::path cursor_directory;
 };
 
 /// Game UI on top of RmlUi (ADR-0001): owns the RmlUi system/file/render interfaces, one context, input

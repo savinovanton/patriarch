@@ -74,3 +74,16 @@ TEST_CASE("dynasty.v1 DYN-A1: the founding house has births over five years") {
     }
     CHECK(within_range > kSeeds / 2);
 }
+
+TEST_CASE("succession.v1: starts with the Sheremetevs under appointment law") {
+    const auto world = content::make_succession_scenario(7);
+    REQUIRE(world.check_invariants().empty());
+    const auto& setup = world.game().setup;
+    REQUIRE(setup.present == 1);
+    CHECK(setup.scenario_key == content::kSuccessionScenarioKey);
+    CHECK(setup.player == sim::DynastyId(0));
+    CHECK(world.dynasties().succession_law[setup.player.index()] == sim::SuccessionLaw::Appointment);
+    const auto head = world.dynasties().head[setup.player.index()];
+    REQUIRE(world.is_alive(head));
+    CHECK(world.characters().planned_death[head.index()] == world.today() + content::kSuccessionDays);
+}

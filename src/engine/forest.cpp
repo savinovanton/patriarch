@@ -315,16 +315,9 @@ ForestRange forest_range(float pixels_per_unit_at_1, float range_scale, bool loc
     const float tree_px =
         kTreeHeightTexels * std::max(pixels_per_unit_at_1, 0.0f);  // on-screen height times distance
     ForestRange r;
-    r.end = tree_px / kTreeFadePixels * scale;
-    if (locked) {
-        // A circular neighbourhood of radius seven tiles touches at most 15 x 15 tiles.
-        // No camera rotation can evict visible trees from the nearest-tile budget.
-        constexpr int kRadius = 7;
-        static_assert((2 * kRadius + 1) * (2 * kRadius + 1) <= kMaxForestTiles);
-        r.end = std::min(r.end, kRadius * kForestTileTexels);
-    }
+    r.end = std::min(tree_px / kTreeFadePixels * scale, kForestMaxRange);
     r.fade = 0.7f * r.end;
-    r.lod = std::min(tree_px / kTreeLodPixels * scale, r.fade);
+    r.lod = std::min(tree_px / kTreeLodPixels * scale, locked ? r.fade : std::min(r.fade, kForestMaxLod));
     return r;
 }
 
@@ -354,7 +347,10 @@ void select_forest_tiles(const TerrainGeometry& geometry,
             const float dy = std::max({lo.y - eye.y, 0.0f, eye.y - hi.y});
             const float dz = std::max({lo.z - eye.z, 0.0f, eye.z - hi.z});
             const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
-            if (d <= max_distance && frustum.intersects_aabb(lo, hi)) {
+            // The distance is to possible roots. Visibility also needs the wind-swept crowns and shadows.
+            constexpr float kMaxHeight = kTreeHeightTexels * (1.0f + kTreeHeightVariation);
+            constexpr Vec3 canopy_bounds{kMaxHeight, kMaxHeight, kMaxHeight};
+            if (d <= max_distance && frustum.intersects_aabb(lo - canopy_bounds, hi + canopy_bounds)) {
                 found.emplace_back(d, ty, tx);
             }
         }

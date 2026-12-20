@@ -2,6 +2,7 @@
 
 #include "pat/content/ai_content.hpp"
 #include "pat/content/army_content.hpp"
+#include "pat/content/city_landmark_content.hpp"
 #include "pat/content/court_content.hpp"
 #include "pat/content/credits_content.hpp"
 #include "pat/content/crisis_content.hpp"
@@ -436,6 +437,12 @@ Report lint(std::span<const data::ContentSource* const> roots,
     for (const std::string& language : options.fallback) {
         if (std::ranges::find(loc_options.chain, language) == loc_options.chain.end())
             loc_options.chain.push_back(language);
+    }
+    const auto landmarks = content::load_city_landmarks(roots, options.run_rules);
+    if (!landmarks) {
+        for (const data::LoadError& error : landmarks.error()) {
+            findings.push_back(from_load_error(error));
+        }
     }
     loc::LocLoadResult localized = loc::load_localization(roots, loc_options);
     for (const loc::LocError& error : localized.errors)

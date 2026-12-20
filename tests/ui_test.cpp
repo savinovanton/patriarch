@@ -6,7 +6,27 @@
 
 #include <doctest/doctest.h>
 
+#include "cursor_image.hpp"
 #include "test_files.hpp"
+
+TEST_CASE("UI cursor: both game states render with a shared opaque tip and transparent surround") {
+    const auto dir = std::filesystem::path(PATRIARCH_ASSETS_DIR) / "ui" / "patriarch" / "cursors";
+    using namespace pat::engine::detail;
+    auto arrow = load_cursor_bitmap(dir / "arrow.svg");
+    auto pointer = load_cursor_bitmap(dir / "pointer.svg");
+    for (auto* bitmap : {&arrow, &pointer}) {
+        REQUIRE_FALSE(bitmap->isNull());
+        REQUIRE(bitmap->width() == 36);
+        REQUIRE(bitmap->height() == 40);
+        CHECK(bitmap->data()[kCursorHotspot * bitmap->stride() + 4 * kCursorHotspot + 3] >= 245);
+        CHECK(bitmap->data()[4 * (bitmap->width() - 1) + 3] == 0);
+    }
+    const auto red_at_jewel = [](lunasvg::Bitmap& image) {
+        return image.data()[21 * image.stride() + 4 * 16];
+    };
+    CHECK(red_at_jewel(pointer) > red_at_jewel(arrow));
+    CHECK(load_cursor_bitmap(dir / "missing.svg").isNull());
+}
 
 #ifdef _WIN32
 
