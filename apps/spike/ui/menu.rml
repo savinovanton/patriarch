@@ -20,8 +20,7 @@
 
     <div id="stage" data-class-blocked="dialog != ''">
 
-        <div id="menu-copyright" data-class-overview="screen == 'overview'">{{ rev | tr('ui.menu.copyright') }}</div>
-        <div id="menu-region" data-class-overview="screen == 'overview'">{{ rev | tr('ui.menu.region') }}</div>
+        <div id="menu-region" data-if="screen != 'main'" data-class-overview="screen == 'overview'">{{ rev | tr('ui.menu.region') }}</div>
 
         <!-- ================= main menu (boards 01 and 02) ================= -->
         <div id="screen-main" class="screen" data-if="screen == 'main'">
@@ -52,6 +51,33 @@
             <div id="menu-lang">
                 <svg data-attr-src="icons + '/globe@light.svg'"/>
                 <div id="menu-lang-text">{{ rev | tr('ui.menu.lang') }}</div>
+            </div>
+            <div id="menu-studios">
+                <svg id="savinov-games-mark" data-attr-src="art + '/savinov_games.svg'"/>
+                <div id="savinov-games-name">SAVINOV GAMES</div>
+                <svg id="imperium-engine-mark" data-attr-src="art + '/imperium_engine.svg'"/>
+                <div id="imperium-name">IMPERIUM</div>
+                <div id="engine-name">ENGINE</div>
+            </div>
+            <div id="menu-social-links">
+                <button id="social-telegram" class="social-link" aria-label="Telegram" title="Telegram" data-event-click="open_social('telegram')">
+                    <svg data-attr-src="art + '/social_telegram.svg'"/>
+                </button>
+                <button id="social-vk" class="social-link" aria-label="VK" title="VK" data-event-click="open_social('vk')">
+                    <svg data-attr-src="art + '/social_vk.svg'"/>
+                </button>
+                <button id="social-discord" class="social-link" aria-label="Discord" title="Discord" disabled="disabled">
+                    <svg data-attr-src="art + '/social_discord.svg'"/>
+                </button>
+                <button id="social-youtube" class="social-link" aria-label="YouTube" title="YouTube" data-event-click="open_social('youtube')">
+                    <svg data-attr-src="art + '/social_youtube.svg'"/>
+                </button>
+                <button id="social-instagram" class="social-link" aria-label="Instagram" title="Instagram" data-event-click="open_social('instagram')">
+                    <svg data-attr-src="art + '/social_instagram.svg'"/>
+                </button>
+                <button id="social-site" class="social-link" aria-label="savinov.games" title="savinov.games" data-event-click="open_social('website')">
+                    <svg data-attr-src="art + '/social_site.svg'"/>
+                </button>
             </div>
         </div>
 
@@ -128,34 +154,6 @@
             </div>
         </div>
 
-        <!-- ================= about ================= -->
-        <div id="screen-about" class="screen" data-if="screen == 'about'">
-            <div id="about-story">
-                <div id="about-story-title">{{ rev | tr('ui.menu.about.story.title') }}</div>
-                <div id="about-story-text">{{ rev | tr('ui.menu.about.story.line1') }}<br/>{{ rev | tr('ui.menu.about.story.line2') }}<br/>{{ rev | tr('ui.menu.about.story.line3') }}<br/>{{ rev | tr('ui.menu.about.story.line4') }}</div>
-                <div class="page-divider" id="about-divider"></div>
-                <div class="about-key" id="about-key-era">{{ rev | tr('ui.menu.about.era') }}</div>
-                <div class="about-value" id="about-value-era">{{ rev | tr('ui.menu.about.era.value') }}</div>
-                <div class="about-key" id="about-key-mode">{{ rev | tr('ui.menu.about.mode') }}</div>
-                <div class="about-value" id="about-value-mode">{{ rev | tr('ui.menu.about.mode.value') }}</div>
-                <div class="about-key" id="about-key-people">{{ rev | tr('ui.menu.about.people') }}</div>
-                <div class="about-value" id="about-value-people">{{ rev | tr('ui.menu.about.people.value') }}</div>
-            </div>
-            <div id="about-credits">
-                <div id="about-credits-caption">{{ rev | tr('ui.menu.about.credits.caption') }}</div>
-                <div class="credit-key" id="credit-key-author">{{ rev | tr('ui.menu.about.author') }}</div>
-                <div class="credit-value" id="credit-value-author">{{ rev | tr('ui.menu.about.author.value') }}</div>
-                <div class="credit-key" id="credit-key-look">{{ rev | tr('ui.menu.about.look') }}</div>
-                <div class="credit-value" id="credit-value-look">{{ rev | tr('ui.menu.about.look.value') }}</div>
-                <div class="credit-key" id="credit-key-type">{{ rev | tr('ui.menu.about.type') }}</div>
-                <div class="credit-value" id="credit-value-type">{{ rev | tr('ui.menu.about.type.value') }}</div>
-                <div class="credit-key" id="credit-key-art">{{ rev | tr('ui.menu.about.art') }}</div>
-                <div class="credit-value" id="credit-value-art">{{ rev | tr('ui.menu.about.art.value') }}</div>
-                <div class="page-divider" id="credits-divider"></div>
-                <div id="credits-link">{{ rev | tr('ui.menu.about.link') }}</div>
-            </div>
-        </div>
-
         <!-- ================= new game: choice of the house (board 03) ================= -->
         <div id="screen-newgame" class="screen" data-if="screen == 'newgame'">
             <button class="house" data-for="h : houses" data-attr-id="'house-' + h.index"
@@ -164,11 +162,12 @@
                     data-event-click="house(h.index)" data-event-focus="house_focus(h.index)">
                 <div class="house-frame"></div>
                 <svg class="house-icon" data-attr-src="h.icon"/>
-                <div class="house-badge">{{ sel_house == h.index ? chosen : h.badge }}</div>
+                <div class="house-badge" data-if="sel_house == h.index || h.badge != ''">{{ sel_house == h.index ? chosen : h.badge }}</div>
                 <div class="house-name">{{ h.name }}</div>
                 <div class="house-line">{{ h.line }}</div>
                 <div class="house-note" data-class-custom="h.custom">{{ h.note }}</div>
             </button>
+            <div id="scenario-availability" data-if="scenario_only">{{ rev | tr('ui.alpha.menu.in_development') }}</div>
             <div id="house-summary" data-if="has_house">
                 <div id="hsum-portrait" data-style-decorator="hs.portrait"></div>
                 <div id="hsum-name">{{ hs.name }}</div>
@@ -178,11 +177,11 @@
                 <div class="page-divider" id="hsum-divider"></div>
                 <div class="hsum-key" id="hsum-key-0">{{ rev | tr('ui.menu.newgame.sum.treasury') }}</div>
                 <div class="hsum-value" id="hsum-value-0">{{ hs.treasury }}</div>
-                <div class="hsum-key" id="hsum-key-1">{{ rev | tr('ui.menu.newgame.sum.prestige') }}</div>
+                <div class="hsum-key" id="hsum-key-1">{{ hs.prestige_label }}</div>
                 <div class="hsum-value" id="hsum-value-1">{{ hs.prestige }}</div>
                 <div class="hsum-key" id="hsum-key-2">{{ rev | tr('ui.menu.newgame.sum.heir') }}</div>
                 <div class="hsum-value" id="hsum-value-2">{{ hs.heir }}</div>
-                <div id="hsum-blurb">{{ rev | tr('ui.menu.newgame.blurb.line1') }}<br/>{{ rev | tr('ui.menu.newgame.blurb.line2') }}</div>
+                <div id="hsum-blurb" data-if="!scenario_only">{{ rev | tr('ui.menu.newgame.blurb.line1') }}<br/>{{ rev | tr('ui.menu.newgame.blurb.line2') }}</div>
             </div>
         </div>
 

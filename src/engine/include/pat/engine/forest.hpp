@@ -19,10 +19,8 @@
 // sees are selected (select_forest_tiles) and a compute pass (cs_trees in terrain.hlsl) visits a fixed grid
 // of candidate places in each: a hash of the global candidate cell jitters the place and decides, against the
 // densities of the vegetation layer (A7), whether a tree stands there and of which kind - so the forest is
-// the same in every frame and on every machine, without any per-tree state. Trees are drawn with procedural
-// models (build_tree_meshes: spruce, pine, birch; a full model near the camera and a simpler one further
-// away) and shrink away at the distance where they would be a few pixels high; the terrain shader blends
-// to the distant crowns over the same range.
+// anchored to the map without any per-tree state. Every candidate fits through the full draw radius,
+// even in a forest of a single species. At the outer edge the canopy takes over from the models.
 
 namespace pat::engine {
 
@@ -60,7 +58,7 @@ inline constexpr int kCanopyTextureSize = 128;
 [[nodiscard]] std::vector<std::uint32_t> build_canopy_texture();
 
 /// Size of TreeInstance in terrain.hlsl (written by the compute pass, read by the tree vertex shader).
-inline constexpr std::size_t kTreeInstanceBytes = 32;
+inline constexpr std::size_t kTreeInstanceBytes = 16;
 
 inline constexpr float kForestTileTexels = 32.0f;  ///< Edge of a forest tile.
 inline constexpr std::uint32_t kForestSlotsPerTile =
@@ -68,11 +66,33 @@ inline constexpr std::uint32_t kForestSlotsPerTile =
 /// Most trees a tile can hold (a tile fully covered by forest), the target of #456: <= 3000.
 inline constexpr std::uint32_t kMaxTreesPerTile = kForestSlotsPerTile * kForestSlotsPerTile;
 inline constexpr std::size_t kMaxForestTiles = 256;  ///< Tiles per frame (nearest first).
-/// Instances per mesh and frame; beyond it trees are dropped (a far tile in a dense taiga at most).
-inline constexpr std::uint32_t kTreeCapacityPerMesh = 65536;
-/// A fixed shot must fit even when every dispatched candidate uses the same mesh.
-[[nodiscard]] constexpr std::uint32_t tree_capacity_per_mesh(bool locked) noexcept {
-    return locked ? static_cast<std::uint32_t>(kMaxForestTiles * kMaxTreesPerTile) : kTreeCapacityPerMesh;
+/// A sphere of radius seven tiles fits inside the tile budget regardless of camera angle.
+inline constexpr int kForestRadiusTiles = 7;
+inline constexpr float kForestMaxRange = kForestRadiusTiles * kForestTileTexels;
+static_assert((2 * kForestRadiusTiles + 1) * (2 * kForestRadiusTiles + 1) <= kMaxForestTiles);
+
+inline constexpr float kForestMaxLod = 54.0f;
+inline constexpr float kTreeLodVariation = 0.08f;
+inline constexpr float kTreeHeightVariation = 0.25f;
+
+/// Share the existing instance budget according to the maximum footprint of each level.
+inline constexpr std::uint32_t kTreeInstanceBudget = 18 * 1024 * 1024 / kTreeInstanceBytes;
+[[nodiscard]] constexpr std::array<std::uint32_t, kTreeDrawCount> tree_mesh_capacities(bool locked) noexcept {
+    // Worst case for each species: every cell in the disk, including those touching its rim.
+    constexpr std::uint32_t close = 10240;
+    constexpr std::uint32_t full = 25088;
+    constexpr std::uint32_t simple = kTreeInstanceBudget / kTreeKindCount - close - full;
+    std::array<std::uint32_t, kTreeDrawCount> capacities{};
+    for (std::size_t kind = 0; kind < kTreeKindCount; ++kind) {
+        capacities[kind * kTreeLodCount] = full;
+        capacities[kind * kTreeLodCount + 1] = simple;
+        capacities[kTreeMeshCount + kind] = close;
+    }
+    if (locked) {
+        // A fixed shot can draw every candidate from the complete footprint, even with one species.
+        capacities.fill(static_cast<std::uint32_t>(kMaxForestTiles * kMaxTreesPerTile));
+    }
+    return capacities;
 }
 
 // Look of the forest [предл.]: sized for the screen like the rivers and fields, not for life (one texel of
@@ -106,8 +126,8 @@ struct ForestRange {
     float fade = 0.0f;  ///< Beyond it trees start to shrink away and the forest colour takes over.
     float end = 0.0f;   ///< Beyond it no trees.
 };
-/// `range_scale` (MapStyle::forest_range) moves all three: 1 = default, below 1 fewer trees (quality
-/// presets).
+/// `range_scale` (MapStyle::forest_range) scales the projected-size thresholds within the tile budget.
+/// A locked shot uses the full per-mesh allocation and can keep more detailed models.
 [[nodiscard]] ForestRange
 forest_range(float pixels_per_unit_at_1, float range_scale, bool locked = false) noexcept;
 

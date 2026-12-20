@@ -4,20 +4,53 @@ add_executable(patriarch_spike main.cpp live_event_demo.cpp live_event_demo.hpp
     pause_session.cpp pause_session.hpp pause_smoke.hpp teaser_scene.cpp teaser_scene.hpp)
 target_link_libraries(patriarch_spike PRIVATE patriarch::engine patriarch::ui patriarch::game
     patriarch::content SDL3::SDL3)
-# Development builds load shaders from the source tree so they can be hot-reloaded (F5 or on save).
+option(PATRIARCH_PORTABLE "Load spike resources from a staged portable Windows package" OFF)
+if(PATRIARCH_PORTABLE)
+    if(NOT WIN32 OR NOT MSVC OR NOT VCPKG_TARGET_TRIPLET STREQUAL "x64-windows-static-md")
+        message(FATAL_ERROR "PATRIARCH_PORTABLE requires the Windows MSVC x64-windows-static-md build")
+    endif()
+    set(spike_app_prefix "")
+    set(spike_assets_dir "assets")
+    set(spike_data_dir "data")
+    set(spike_shader_dir "shaders")
+    target_compile_definitions(patriarch_spike PRIVATE PATRIARCH_PORTABLE=1)
+
+    # The vcpkg dependencies are static, but the MSVC runtime is linked dynamically.
+    # Record the app-local redistributables and notice directory for tools/package_alpha.py.
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+    include(InstallRequiredSystemLibraries)
+    if(NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+        message(FATAL_ERROR "PATRIARCH_PORTABLE requires the MSVC C++ redistributable files")
+    endif()
+    set(spike_package_manifest "${CMAKE_CURRENT_BINARY_DIR}/portable-$<CONFIG>.txt")
+    file(GENERATE OUTPUT "${spike_package_manifest}" CONTENT
+        "$<CONFIG>\n${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share\n$<JOIN:${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS},\n>\n")
+    add_custom_command(TARGET patriarch_spike POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${spike_package_manifest}" "$<TARGET_FILE_DIR:patriarch_spike>/patriarch-portable-runtime.txt"
+        VERBATIM)
+else()
+    # Development builds load shaders from the source tree so they can be hot-reloaded (F5 or on save).
+    set(spike_app_prefix "${CMAKE_CURRENT_SOURCE_DIR}/")
+    set(spike_assets_dir "${CMAKE_SOURCE_DIR}/assets")
+    set(spike_data_dir "${PROJECT_SOURCE_DIR}/data")
+    set(spike_shader_dir "${PATRIARCH_ENGINE_SHADER_DIR}")
+endif()
+
 target_compile_definitions(patriarch_spike PRIVATE
-    PATRIARCH_M1_DATA_DIR="${PROJECT_SOURCE_DIR}/data"
-    PATRIARCH_SPIKE_SHADER_DIR="${PATRIARCH_ENGINE_SHADER_DIR}"
-    PATRIARCH_SPIKE_EVENT_DEMO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/event-demo-data"
-    PATRIARCH_SPIKE_TEASER_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/teaser-data"
-    PATRIARCH_SPIKE_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui"
-    PATRIARCH_SPIKE_OLIVE_DIR="${CMAKE_SOURCE_DIR}/assets/ui/olive"
-    PATRIARCH_SPIKE_ICONS_DIR="${CMAKE_SOURCE_DIR}/assets/ui/patriarch/icons"
-    PATRIARCH_SPIKE_MUSIC_DIR="${CMAKE_SOURCE_DIR}/assets/audio/music"
-    PATRIARCH_SPIKE_FONT_DIR="${CMAKE_SOURCE_DIR}/assets/fonts")
+    PATRIARCH_M1_DATA_DIR="${spike_data_dir}"
+    PATRIARCH_SPIKE_SHADER_DIR="${spike_shader_dir}"
+    PATRIARCH_SPIKE_EVENT_DEMO_DIR="${spike_app_prefix}event-demo-data"
+    PATRIARCH_SPIKE_TEASER_DATA_DIR="${spike_app_prefix}teaser-data"
+    PATRIARCH_SPIKE_UI_DIR="${spike_app_prefix}ui"
+    PATRIARCH_SPIKE_OLIVE_DIR="${spike_assets_dir}/ui/olive"
+    PATRIARCH_SPIKE_ICONS_DIR="${spike_assets_dir}/ui/patriarch/icons"
+    PATRIARCH_SPIKE_MUSIC_DIR="${spike_assets_dir}/audio/music"
+    PATRIARCH_SPIKE_FONT_DIR="${spike_assets_dir}/fonts")
 patriarch_set_target_options(patriarch_spike)
 patriarch_copy_asan_runtime(patriarch_spike)
 set_target_properties(patriarch_spike PROPERTIES FOLDER "apps")
+target_sources(patriarch_spike PRIVATE succession_cards.cpp succession_cards.hpp)
 
 if(PATRIARCH_BUILD_TESTS)
     # Headless smoke run: opens a hidden window on SDL's dummy video driver, pumps 30 frames, exits 0.

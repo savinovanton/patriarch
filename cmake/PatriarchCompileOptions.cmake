@@ -48,6 +48,18 @@ function(patriarch_set_target_options target)
     endif()
 endfunction()
 
+# Keep each target's macros, PDB and sanitizer options local to its configuration.
+# Other toolchains compile the original includes; CMAKE_DISABLE_PRECOMPILE_HEADERS
+# can do the same for cl.exe. Frequently edited project headers stay out of the PCH.
+function(patriarch_precompile_msvc_headers target)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+        target_precompile_headers(${target} PRIVATE
+            <algorithm> <array> <cstddef> <cstdint> <format> <limits>
+            <string> <string_view> <utility> <vector>
+            ${ARGN})
+    endif()
+endfunction()
+
 # MSVC's ASan runtime DLLs live next to cl.exe and are not on PATH. Every executable built with
 # ASan needs them beside it: call this for each executable target (tests, tools).
 function(patriarch_copy_asan_runtime target)

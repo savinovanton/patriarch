@@ -31,7 +31,7 @@ constexpr int kOverviewTop = 260;
 constexpr int kOverviewPitchX = 470;
 constexpr int kOverviewPitchY = 214;
 
-// Cards of "Новая игра" (board 03): three houses and "Основать свой род" in a grid of two, 510x236.
+// Cards of "Новая игра" (board 03): four cards in a grid of two, 510x236.
 struct Place {
     int left;
     int top;
@@ -95,6 +95,7 @@ struct HouseSummary {
     Rml::String members;
     Rml::String treasury;
     Rml::String prestige;
+    Rml::String prestige_label;
     Rml::String heir;
     Rml::String portrait = "none";  // decorator of the portrait
 };
@@ -343,8 +344,6 @@ const char* screen_name(MenuScreen screen) {
             return "main";
         case MenuScreen::Load:
             return "load";
-        case MenuScreen::About:
-            return "about";
         case MenuScreen::Overview:
             return "overview";
         case MenuScreen::NewGame:
@@ -788,6 +787,26 @@ struct MenuWindow::Impl {
         }
     }
 
+    void open_social(std::string_view id) const {
+        if (!visible || nav.top() != MenuScreen::Main || nav.dialog() != MenuDialog::None ||
+            !actions.open_url) {
+            return;
+        }
+        constexpr std::pair<std::string_view, const char*> links[] = {
+            {"telegram", "https://t.me/patriarch_game"},
+            {"vk", "https://vk.com/patriarch_game"},
+            {"youtube", "https://www.youtube.com/@savinovgames"},
+            {"instagram", "https://instagram.com/savinovgames"},
+            {"website", "https://savinov.games/"},
+        };
+        for (const auto& [key, url] : links) {
+            if (id == key) {
+                actions.open_url(url);
+                return;
+            }
+        }
+    }
+
     // ---- building the rows
 
     void build_items() {
@@ -804,14 +823,12 @@ struct MenuWindow::Impl {
                      {"new", 578, kItemHeight},
                      {"load", 650, kItemHeight},
                      {"settings", 722, kItemHeight},
-                     {"about", 794, kItemHeight},
-                     {"exit", 866, kItemHeight}};
+                     {"exit", 794, kItemHeight}};
         } else {
             specs = {{"new", 521, kPrimaryHeight},
                      {"load", 616, kItemHeight},
                      {"settings", 726, kItemHeight},
-                     {"about", 798, kItemHeight},
-                     {"exit", 870, kItemHeight}};
+                     {"exit", 798, kItemHeight}};
         }
         items.clear();
         for (const Spec& s : specs) {
@@ -897,15 +914,12 @@ struct MenuWindow::Impl {
                 nav.top() != MenuScreen::World;
         back_label = text("ui.menu.button.main");
         switch (nav.top()) {
-            case MenuScreen::About:
-                page_caption = text("ui.menu.about.caption");
-                page_title = text("ui.menu.about.title");
-                page_subtitle = text("ui.menu.about.subtitle");
-                break;
             case MenuScreen::NewGame:
                 page_caption = text("ui.menu.newgame.caption");
                 page_title = text("ui.menu.newgame.title");
-                page_subtitle = text("ui.menu.newgame.subtitle");
+                page_subtitle = ng.scenario_only
+                                    ? text("ui.alpha.menu.subtitle", {Arg("date", ng.start_date)})
+                                    : text("ui.menu.newgame.subtitle");
                 break;
             case MenuScreen::Custom:
                 page_caption = text("ui.menu.custom.caption");
@@ -934,9 +948,10 @@ struct MenuWindow::Impl {
                 page_subtitle = text(empty ? "ui.menu.load.subtitle.empty" : "ui.menu.load.subtitle");
                 break;
         }
-        const bool goal = nav.top() == MenuScreen::Goal;
-        next_label = text(goal ? "ui.menu.button.start" : "ui.menu.button.next_goal");
-        next_icon = icons + (goal ? "/play@gold.svg" : "/chevron@gold.svg");
+        const bool start =
+            nav.top() == MenuScreen::Goal || (nav.top() == MenuScreen::NewGame && ng.scenario_only);
+        next_label = text(start ? "ui.menu.button.start" : "ui.menu.button.next_goal");
+        next_icon = icons + (start ? "/play@gold.svg" : "/chevron@gold.svg");
         chosen = text("ui.menu.newgame.chosen");
         update_next();
         update_chapter_art();
@@ -945,7 +960,7 @@ struct MenuWindow::Impl {
     void update_next() {
         switch (nav.top()) {
             case MenuScreen::NewGame:
-                next_ok = has_house;
+                next_ok = has_house && (!ng.scenario_only || static_cast<bool>(actions.start_scenario));
                 break;
             case MenuScreen::Custom:
                 next_ok = cust_ok;
@@ -962,7 +977,7 @@ struct MenuWindow::Impl {
     // ---- new game, own house, goal, world
 
     [[nodiscard]] std::size_t house_count() const {
-        return std::min(ng.houses.size(), kHousePlaces.size() - 1);
+        return std::min(ng.houses.size(), kHousePlaces.size() - (ng.scenario_only ? 0u : 1u));
     }
     [[nodiscard]] std::size_t goal_count() const { return std::min(ng.goals.size(), kGoalPlaces.size()); }
     [[nodiscard]] const MenuHouse* house_at(int index) const {
@@ -1027,17 +1042,19 @@ struct MenuWindow::Impl {
             row.top = dp(kHousePlaces[i].top);
             houses.push_back(std::move(row));
         }
-        HouseRow custom;  // "Основать свой род" is always the last card
-        custom.index = static_cast<int>(count);
-        custom.name = text("ui.menu.newgame.custom.name");
-        custom.line = text("ui.menu.newgame.custom.line");
-        custom.note = text("ui.menu.newgame.custom.note");
-        custom.badge = text("ui.menu.newgame.custom.badge");
-        custom.icon = icons + "/quill@green.svg";
-        custom.left = dp(kHousePlaces[count].left);
-        custom.top = dp(kHousePlaces[count].top);
-        custom.custom = true;
-        houses.push_back(std::move(custom));
+        if (!ng.scenario_only) {
+            HouseRow custom;
+            custom.index = static_cast<int>(count);
+            custom.name = text("ui.menu.newgame.custom.name");
+            custom.line = text("ui.menu.newgame.custom.line");
+            custom.note = text("ui.menu.newgame.custom.note");
+            custom.badge = text("ui.menu.newgame.custom.badge");
+            custom.icon = icons + "/quill@green.svg";
+            custom.left = dp(kHousePlaces[count].left);
+            custom.top = dp(kHousePlaces[count].top);
+            custom.custom = true;
+            houses.push_back(std::move(custom));
+        }
         has_house = count > 0;
         if (!has_house) {
             sel_house = -1;
@@ -1060,6 +1077,7 @@ struct MenuWindow::Impl {
         hs.members = text("ui.menu.newgame.members", {Arg("n", h->members)});
         hs.treasury = h->treasury;
         hs.prestige = h->prestige;
+        hs.prestige_label = text(ng.scenario_only ? "ui.alpha.menu.honor" : "ui.menu.newgame.sum.prestige");
         hs.heir = h->heir;
         hs.portrait = art_image(h->portrait);
     }
@@ -1209,8 +1227,6 @@ struct MenuWindow::Impl {
             case MenuScreen::Load:
                 build_saves();
                 break;
-            case MenuScreen::About:
-                break;
             case MenuScreen::Overview:
                 build_cards();
                 break;
@@ -1266,9 +1282,6 @@ struct MenuWindow::Impl {
                 break;
             case MenuScreen::Load:
                 focus(has_saves ? "save-" + std::to_string(sel_save) : std::string("btn-new"));
-                break;
-            case MenuScreen::About:
-                focus("btn-main");
                 break;
             case MenuScreen::Overview:
                 for (const CardRow& c : cards) {
@@ -1349,6 +1362,8 @@ struct MenuWindow::Impl {
         }
     }
 
+    void do_new_game() { enter_screen(MenuScreen::NewGame); }
+
     void do_item(const std::string& id) {
         if (nav.dialog() != MenuDialog::None) {
             return;
@@ -1356,37 +1371,30 @@ struct MenuWindow::Impl {
         if (nav.top() == MenuScreen::Load) {
             // "Новая игра" of the empty list of saves is not a row of the main menu.
             if (id == "new") {
-                enter_screen(MenuScreen::NewGame);
+                do_new_game();
             }
             return;
         }
-        if (nav.top() != MenuScreen::Main) {
+        if (nav.top() != MenuScreen::Main ||
+            std::ranges::none_of(items, [&](const ItemRow& row) { return row.id == id && row.enabled; })) {
             return;
         }
-        for (const ItemRow& row : items) {
-            if (row.id != id || !row.enabled) {
-                continue;
-            }
-            if (id == "continue") {
-                if (const auto* newest = data().latest_compatible()) {
-                    begin_restore(*newest);
-                    if (!preview) {
-                        call(actions.continue_game, "continue");
-                    }
+        if (id == "continue") {
+            if (const auto* newest = data().latest_compatible()) {
+                begin_restore(*newest);
+                if (!preview) {
+                    call(actions.continue_game, "continue");
                 }
-            } else if (id == "new") {
-                enter_screen(MenuScreen::NewGame);
-            } else if (id == "load") {
-                enter_screen(MenuScreen::Load);
-            } else if (id == "settings") {
-                enter_screen(MenuScreen::Settings);
-            } else if (id == "about") {
-                enter_screen(MenuScreen::About);
-            } else if (id == "exit") {
-                nav.open_dialog(MenuDialog::Exit);
-                changed();
             }
-            return;
+        } else if (id == "new") {
+            do_new_game();
+        } else if (id == "load") {
+            enter_screen(MenuScreen::Load);
+        } else if (id == "settings") {
+            enter_screen(MenuScreen::Settings);
+        } else if (id == "exit") {
+            nav.open_dialog(MenuDialog::Exit);
+            changed();
         }
     }
 
@@ -1466,7 +1474,11 @@ struct MenuWindow::Impl {
         switch (nav.top()) {
             case MenuScreen::NewGame:
                 goal_custom = false;
-                enter_screen(MenuScreen::Goal);
+                if (ng.scenario_only) {
+                    actions.start_scenario(make_start());
+                } else {
+                    enter_screen(MenuScreen::Goal);
+                }
                 break;
             case MenuScreen::Custom:
                 goal_custom = true;
@@ -1506,7 +1518,7 @@ struct MenuWindow::Impl {
         if (nav.top() != MenuScreen::NewGame || nav.dialog() != MenuDialog::None) {
             return;
         }
-        if (index == static_cast<int>(house_count())) {
+        if (!ng.scenario_only && index == static_cast<int>(house_count())) {
             goal_custom = true;  // "Основать свой род" opens the form at once
             enter_screen(MenuScreen::Custom);
         } else {
@@ -2265,6 +2277,7 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
         house_sum.RegisterMember("members", &HouseSummary::members);
         house_sum.RegisterMember("treasury", &HouseSummary::treasury);
         house_sum.RegisterMember("prestige", &HouseSummary::prestige);
+        house_sum.RegisterMember("prestige_label", &HouseSummary::prestige_label);
         house_sum.RegisterMember("heir", &HouseSummary::heir);
         house_sum.RegisterMember("portrait", &HouseSummary::portrait);
     }
@@ -2375,6 +2388,7 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
     ctor.Bind("cust_ok", &m->cust_ok);
     ctor.Bind("chosen", &m->chosen);
     ctor.Bind("has_house", &m->has_house);
+    ctor.Bind("scenario_only", &m->ng.scenario_only);
     ctor.Bind("houses", &m->houses);
     ctor.Bind("sel_house", &m->sel_house);
     ctor.Bind("hs", &m->hs);
@@ -2407,6 +2421,12 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
             m->do_item(args[0].Get<Rml::String>());
         }
     });
+    ctor.BindEventCallback("open_social",
+                           [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+                               if (!args.empty()) {
+                                   m->open_social(args[0].Get<Rml::String>());
+                               }
+                           });
     ctor.BindEventCallback("hover", [m](Rml::DataModelHandle, Rml::Event& ev, const Rml::VariantList& args) {
         if (!args.empty() && m->nav.dialog() == MenuDialog::None) {
             // A focus event comes from the keyboard (the focus is already there); a mouseover must move it.
@@ -2518,6 +2538,7 @@ const MenuSnapshot& MenuWindow::snapshot() const {
 void MenuWindow::set_new_game(const MenuNewGame& data) {
     Impl& m = *impl_;
     m.ng = data;
+    m.handle.DirtyVariable("scenario_only");
     m.cust = data.custom_defaults;
     m.sel_house = 0;
     m.sel_goal =
@@ -2531,6 +2552,8 @@ const MenuNewGame& MenuWindow::new_game() const {
 
 void MenuWindow::set_actions(MenuActions actions) {
     impl_->actions = std::move(actions);
+    impl_->update_next();
+    impl_->handle.DirtyVariable("next_ok");
 }
 
 void MenuWindow::set_settings(const SettingsModel& applied) {

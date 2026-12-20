@@ -1,5 +1,7 @@
 #include "pat/game/family_tree.hpp"
 
+#include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/succession_view.hpp"
 #include "pat/sim/kinship.hpp"
 
 #include <cstdint>
@@ -19,6 +21,22 @@ sim::CharacterId default_focus(const sim::World& world) {
         const auto head = world.dynasties().head[player.index()];
         if (world.exists(head)) {
             return head;
+        }
+        if (world.game().setup.scenario_key == content::kSuccessionScenarioKey) {
+            // A vacant headship or a dispute still belongs to the player's family.
+            const auto& people = world.characters();
+            for (const auto id : world.living()) {
+                if (people.dynasty[id.index()] == player) {
+                    return id;
+                }
+            }
+            for (std::size_t i = 0; i < people.ids.capacity(); ++i) {
+                const sim::CharacterId id(static_cast<std::uint32_t>(i));
+                if (world.is_archived(id) && people.dynasty[i] == player) {
+                    return id;
+                }
+            }
+            return {};
         }
     }
     // Observer scenarios have no player. Prefer a living house head to a deceased founder.
@@ -49,8 +67,6 @@ sim::CharacterId default_focus(const sim::World& world) {
 
 ui::FamilyTreeSnapshot
 family_tree_snapshot(const loc::Localizer& loc, const sim::World& world, sim::CharacterId focus) {
-    // Names currently share the character window's presentation; the source is the same World.
-    (void)loc;
     ui::FamilyTreeSnapshot out;
     if (!world.exists(focus)) {
         focus = default_focus(world);
@@ -60,7 +76,9 @@ family_tree_snapshot(const loc::Localizer& loc, const sim::World& world, sim::Ch
     }
     const auto& t = world.characters();
     const sim::DynastyId house = t.dynasty[focus.index()];
-    out.house = dynasty_name(house);
+    out.house = world.game().setup.scenario_key == content::kSuccessionScenarioKey
+                    ? succession_house_name(loc, house)
+                    : dynasty_name(house);
     out.focus = family_id(world, focus);
     if (world.exists(house)) {
         out.head = family_id(world, world.dynasties().head[house.index()]);
