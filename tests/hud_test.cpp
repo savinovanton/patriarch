@@ -758,8 +758,10 @@ TEST_CASE("HUD: influence history shows the latest eight rows and drops stale da
 
     snap.influence_history = {{1, "ui.month.march", pat::ui::InfluenceEntry::kGift, 0, "−0,25", true},
                               {1, "ui.month.march", pat::ui::InfluenceEntry::kEvent, 0, "+0,05", false}};
+    snap.influence_balance = "27,79";
     fx.hud->set_snapshot(snap);
     fx.ui->update();
+    CHECK(fx.by_id("history-balance")->GetInnerRML() == "Остаток: 27,79");
     const auto exact_rows = visible_rows(sheet, "history-row");
     REQUIRE(exact_rows.size() == 2);
     auto* expense = fx.first_of(exact_rows[0], "history-delta");
@@ -770,10 +772,12 @@ TEST_CASE("HUD: influence history shows the latest eight rows and drops stale da
     CHECK_FALSE(income->IsClassSet("negative"));
 
     snap.influence_history.clear();
+    snap.influence_balance.clear();
     snap.resources[2].value = 27;
     fx.hud->set_snapshot(snap);
     fx.ui->update();
     CHECK(fx.by_id("history-balance")->GetInnerRML() == "Остаток: 27");
+    CHECK(fx.by_id("history-empty")->GetInnerRML() == "Пока нет записей.");
     CHECK(visible_rows(sheet, "history-row").empty());
     fx.click("res-influence");
     CHECK_FALSE(sheet->IsVisible());

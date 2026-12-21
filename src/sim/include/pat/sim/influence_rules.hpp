@@ -89,6 +89,11 @@ influence_income_all(const World& world, const InfluenceRules& rules, const Marr
                                          const MarriageRules& marriage_rules,
                                          DynastyId dynasty,
                                          economy::Breakdown* breakdown = nullptr) noexcept;
+/// Both arguments are in hundredths. The balance comes from the current snapshot.
+[[nodiscard]] constexpr std::int32_t influence_shortfall(std::int32_t balance_x100,
+                                                         std::int32_t price_x100) noexcept {
+    return price_x100 <= balance_x100 ? 0 : price_x100 - balance_x100;
+}
 [[nodiscard]] std::int32_t
 influence_shortfall(const World& world, DynastyId dynasty, std::int32_t price_x100) noexcept;
 

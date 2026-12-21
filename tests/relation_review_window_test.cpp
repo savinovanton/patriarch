@@ -155,17 +155,38 @@ TEST_CASE("relation review: gift steps use current units and respect INT64_MAX a
     f.click(f.el("relation-review-decrease"));
     REQUIRE(choices.size() == 3);
     CHECK(choices.back().amount == kMaxAmount - 500);
+
+    view.choice.amount = 1000;
+    view.gift.cost_kop = 1000;
+    view.gift.money_shortfall = 950;
+    view.treasury_available = true;
+    view.treasury_kop = 50;
+    view.influence_x100 = 100;
+    view.alternate_gift.emplace();
+    view.alternate_gift->pay = RelationPayment::Influence;
+    view.alternate_gift->amount = 300;
+    view.alternate_gift->cost_influence_x100 = 300;
+    view.alternate_gift->influence_shortfall_x100 = 200;
+    f.window->set_snapshot(view);
+    f.settle();
     check_button_label(f, "relation-review-influence");
+    const auto& loc = test::ui_localizer();
+    CHECK(f.text("relation-review-money-cost") == loc.format("ui.fmt.rouble", {pat::loc::Arg("n", 10)}));
+    CHECK(f.text("relation-review-influence-cost").find("3") != std::string::npos);
+    CHECK_FALSE(f.text("relation-review-money-shortfall").empty());
+    CHECK_FALSE(f.text("relation-review-influence-shortfall").empty());
     f.click(f.el("relation-review-influence"));
     REQUIRE(choices.size() == 4);
-    CHECK(choices.back() == RelationChoice{RelationAction::Gift, RelationPayment::Influence, 0});
+    CHECK(choices.back() == RelationChoice{RelationAction::Gift, RelationPayment::Influence, 300});
+    view.gift = *view.alternate_gift;
+    view.alternate_gift.reset();
     view.min_gift = 150;
     f.window->set_snapshot(view);
     f.settle();
     f.click(f.el("relation-review-increase"));
     REQUIRE(choices.size() == 5);
-    CHECK(choices.back().amount == 150);
-    CHECK(f.text("relation-review-amount").find("1,50") != std::string::npos);
+    CHECK(choices.back().amount == 450);
+    CHECK(f.text("relation-review-amount").find("4,50") != std::string::npos);
 }
 
 TEST_CASE("relation review: long reasons scroll and a committed result keeps only the exit") {

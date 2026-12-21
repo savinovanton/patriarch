@@ -90,8 +90,9 @@ struct HudSnapshot {
     HudGrain grain;
     std::vector<HudHolding> holdings;
     std::vector<HudAlert> alerts;
-    std::vector<InfluenceEntry> influence_history;  // newest first, balance from resources
+    std::vector<InfluenceEntry> influence_history;  // newest first
     InfluenceNotice influence_notice = InfluenceNotice::None;
+    std::string influence_balance;  // localized exact balance; empty uses the whole resource value
 };
 
 /// Placeholder content matching the mockup (board 01): six resources (board "HUD · Влияние") with the numbers

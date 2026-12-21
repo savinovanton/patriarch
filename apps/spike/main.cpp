@@ -53,6 +53,7 @@
 #include "pat/mapdata/province_layer.hpp"
 #include "pat/mapdata/vegetation.hpp"
 #include "pat/game/capture_path.hpp"
+#include "pat/game/court_spending_view.hpp"
 #include "pat/game/credits_view.hpp"
 #include "pat/game/hud_view.hpp"
 #include "pat/game/map_overview.hpp"
@@ -705,14 +706,9 @@ pat::ui::GiftSnapshot teaser_gift() {
     return gift;
 }
 
-pat::ui::PetitionSnapshot teaser_petition() {
-    pat::ui::PetitionSnapshot petition;
-    petition.influence = 45;
-    petition.per_weight = 5;
-    petition.max_spend = 20;
-    petition.steps = {0, 5, 10, 20};
-    petition.selected = 0;
-    return petition;
+pat::ui::PetitionReview teaser_petition() {
+    // The example balance on the petition board is 64 points.
+    return pat::game::petition_review(pat::sim::InfluenceRules::defaults(), 6400);
 }
 #endif
 
@@ -1868,11 +1864,19 @@ int main(int argc, char** argv) {
             agenda->show(hud_visible && agenda_open);
         }
     };
+    const auto current_hud_options = [&] {
+        const auto rules = runner ? runner->installed_rules() : pat::sim::CommandContent{};
+        pat::game::HudOptions options;
+        options.loc = &ui_loc;
+        options.influence = rules.influence;
+        options.marriage = rules.marriage ? rules.marriage : &marriage_rules;
+        return options;
+    };
     const auto update_affairs = [&] {
         if (!succession || !hud || !agenda || !world_snapshot) {
             return;
         }
-        auto state = pat::game::succession_hud(ui_loc, *world_snapshot);
+        auto state = pat::game::succession_hud(ui_loc, *world_snapshot, current_hud_options());
         const bool available = manual_marriages();
         hud->set_nav_available("agenda", available);
         if (available) {
@@ -2230,8 +2234,9 @@ int main(int argc, char** argv) {
             if (hud_result) {
                 hud = std::move(hud_result).value();
                 // Placeholder resources of the mockup until the first snapshot of the world arrives (make_hud, E9-T20).
-                hud->set_snapshot(succession ? pat::game::succession_hud(ui_loc, *world_snapshot)
-                                             : pat::ui::make_test_hud());
+                hud->set_snapshot(succession
+                                      ? pat::game::succession_hud(ui_loc, *world_snapshot, current_hud_options())
+                                      : pat::ui::make_test_hud());
                 pat::ui::HudWindow* h = hud.get();
                 pat::ui::CreditsWindow* credits_window = credits.get();
                 h->set_nav_available("dynasty", family != nullptr);
@@ -3793,9 +3798,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     update_affairs();
                 } else if (hud && m1) {
                     // Restored games carry their player; observer scenarios retain the demo viewpoint.
-                    pat::game::HudOptions hud_options;
-                    hud_options.loc = &ui_loc;
-                    hud_options.marriage = &marriage_rules;
+                    auto hud_options = current_hud_options();
                     hud_options.province_name = [&](pat::sim::ProvinceId province) -> std::string {
                         const auto names = m1_province_names();
                         for (std::size_t raster = 1; raster < map_to_world.size() && raster < names.size(); ++raster) {

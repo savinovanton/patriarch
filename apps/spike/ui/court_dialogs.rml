@@ -37,10 +37,14 @@
     <button class="btn court-close" id="court-pet-close" data-event-click="close()"><span class="court-caption">×</span></button>
     <div class="court-line court-sub" id="court-pet-rate">{{ t.pet_rate }}</div>
     <div class="court-pet-value" id="court-pet-value">{{ t.pet_value }}</div>
-    <div class="court-line court-rest" id="court-pet-rest">{{ t.pet_rest }}</div>
-    <button class="btn court-pet-step" data-for="row : rows" data-attr-id="'court-step-' + row.index"
-            data-style-left="row.left" data-class-btn-primary="pet_sel == row.index"
-            data-event-click="pick(row.index)"><span class="court-caption">{{ row.label }}</span></button>
+    <div class="court-line court-rest" id="court-pet-rest" data-class-is-short="petition_denied">{{ t.pet_rest }}</div>
+    <div id="court-pet-options">
+        <button class="btn court-pet-step" data-for="row : rows" data-attr-id="'court-step-' + row.index"
+                data-attr-data-petition-index="row.index" data-attr-data-petition-amount="row.influence_x100"
+                data-style-left="row.left" data-class-btn-primary="pet_sel == row.index &amp;&amp; !row.unavailable"
+                data-class-is-disabled="row.unavailable" data-attr-title="row.denial"
+                data-event-click="pick()"><span class="court-caption">{{ row.label }}</span></button>
+    </div>
     <div class="court-line court-note" id="court-pet-note">{{ t.pet_note }}</div>
 </div>
 </body>

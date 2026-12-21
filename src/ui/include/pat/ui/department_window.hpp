@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -17,11 +18,21 @@ class ElementDocument;
 
 namespace pat::ui {
 
+struct DepartmentOrderAmounts {
+    std::int64_t money_kop = 0;
+    std::int32_t influence_x100 = 0;
+    std::int32_t favor_x100 = 0;
+};
+
 struct DepartmentOrder {
     int rubles = 0;
     int days = 0;
     bool available = false;
     std::string denial;  ///< Localized by the bridge, e.g. the unmet unrest threshold.
+    /// Final price from the live preview, including any fees.
+    std::optional<DepartmentOrderAmounts> cost = std::nullopt;
+    /// Missing amounts computed by the same preview.
+    std::optional<DepartmentOrderAmounts> shortfall = std::nullopt;
 };
 
 struct EducatorView {

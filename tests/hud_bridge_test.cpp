@@ -1,9 +1,12 @@
 // The economy -> top bar bridge (E9-T20, US-9.9): the numbers of game::make_hud equal the tables of the
 // World.
 
+#include "pat/game/court_spending_view.hpp"
 #include "pat/game/hud_view.hpp"
+#include "pat/game/succession_view.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/court/portfolio_rules.hpp"
 #include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/economy/production.hpp"
@@ -72,6 +75,57 @@ World make_dynasty_world(DynastyId player) {
 }
 
 }  // namespace
+
+TEST_CASE("court spending: petition options use the live rate and stop at the current cap") {
+    auto influence = sim::InfluenceRules::defaults();
+    const auto board = game::petition_review(influence, 6400);
+    REQUIRE(board.steps.size() == 4);
+    CHECK(board.per_weight_x100 == 200);
+    CHECK(board.max_spend_x100 == 3000);
+    CHECK(board.steps.back().balance_after_x100 == 3400);
+    CHECK(board.steps.back().weight_bonus == 15);
+
+    influence.petition_x100_per_utility = 125;
+    influence.petition_max_utility = 2;
+    const auto short_by_one = game::petition_review(influence, 249);
+    REQUIRE(short_by_one.steps.size() == 3);
+    CHECK(short_by_one.steps[1].influence_x100 == 125);
+    CHECK(short_by_one.steps[1].balance_after_x100 == 124);
+    CHECK_FALSE(short_by_one.steps.back().available);
+    CHECK(short_by_one.steps.back().shortfall_x100 == 1);
+    CHECK(short_by_one.steps.back().balance_after_x100 == 249);
+    influence.petition_max_utility = 0;
+    const auto free_only = game::petition_review(influence, 0);
+    REQUIRE(free_only.steps.size() == 1);
+    CHECK(free_only.steps.front().available);
+    CHECK(free_only.steps.front().influence_x100 == 0);
+}
+
+TEST_CASE("court spending: the three parts of a quoted order use the same player's accounts") {
+    const DynastyId player(1);
+    auto world = make_dynasty_world(player);
+    REQUIRE(world.set_initial_treasury(AccountRef::of(player), 325));
+    REQUIRE(world.add_influence(player, 150, sim::InfluenceReason::Start) == 150);
+    const auto favor = world.court_favor_x100(player);
+    const auto before = world.compute_hash();
+    ui::DepartmentOrder order;
+    order.denial = "Not in office";
+    game::set_order_price(order, world, player, {400, 151, favor + 2, 0});
+    REQUIRE(order.cost);
+    REQUIRE(order.shortfall);
+    CHECK(order.cost->money_kop == 400);
+    CHECK(order.shortfall->money_kop == 75);
+    CHECK(order.shortfall->influence_x100 == 1);
+    CHECK(order.shortfall->favor_x100 == 2);
+    game::set_order_price(order, world, player, {325, 150, favor, 0});
+    REQUIRE(order.shortfall);
+    CHECK(order.shortfall->money_kop == 0);
+    CHECK(order.shortfall->influence_x100 == 0);
+    CHECK(order.shortfall->favor_x100 == 0);
+    CHECK(order.denial == "Not in office");
+    CHECK_FALSE(order.available);
+    CHECK(world.compute_hash() == before);
+}
 
 TEST_CASE("hud bridge: kopecks become whole roubles, truncated toward zero") {
     CHECK(game::kopecks_to_roubles(0) == 0);
@@ -296,12 +350,50 @@ TEST_CASE("hud bridge: dynasty influence truncates the balance and rounds the si
     CHECK(projected.value == 17);
     CHECK(projected.delta == expected_delta);
     CHECK_FALSE(projected.tip.label.empty());
+    CHECK(hud.influence_balance == game::format_decimal(loc, 1779, 2));
+    const auto council = game::succession_hud(loc, world, {.influence = &influence, .marriage = &marriage});
+    CHECK(council.resources[2].delta == expected_delta);
+    CHECK(council.influence_balance == hud.influence_balance);
+    CHECK(hud.influence_notice == ui::InfluenceNotice::None);
     const auto house_term = loc.format("influence.term.code_15301");
     CHECK(std::ranges::any_of(projected.tip.terms, [&](const ui::Explanation& term) {
         return term.label == house_term &&
                term.value == game::format_breakdown_value(loc, sim::economy::Unit::Hundredths, 150, true);
     }));
     CHECK(world.compute_hash() == hash);
+}
+
+TEST_CASE("hud bridge: influence notices follow the player's balance and actual cap loss") {
+    const DynastyId player(0);
+    const DynastyId other(1);
+    World world = make_dynasty_world(player);
+    REQUIRE(world.add_influence(other, 1700, sim::InfluenceReason::Start) == 1700);
+    auto hud = game::make_hud(world, player);
+    CHECK_FALSE(hud.resources[2].ready);
+    CHECK(hud.influence_notice == ui::InfluenceNotice::None);
+
+    auto influence = sim::InfluenceRules::defaults();
+    influence.cap_base_x100 = 1800;
+    influence.cap_per_rank_x100 = 0;
+    influence.house_x100 = 150;
+    influence.rank_x100.fill(0);
+    influence.favor_permille = 0;
+    influence.unity_x100_per_point = 0;
+    const auto marriage = sim::MarriageRules::defaults();
+    const game::HudOptions options{.influence = &influence, .marriage = &marriage};
+
+    hud = game::make_hud(world, player, options);
+    CHECK(hud.resources[2].ready);
+    CHECK(hud.influence_notice == ui::InfluenceNotice::Empty);
+
+    REQUIRE(world.add_influence(player, 1650, sim::InfluenceReason::Start) == 1650);
+    REQUIRE(sim::influence_income(world, influence, marriage, player).lost_x100 == 0);
+    CHECK(game::make_hud(world, player, options).influence_notice == ui::InfluenceNotice::None);
+
+    REQUIRE(world.add_influence(player, 1, sim::InfluenceReason::Event) == 1);
+    REQUIRE(sim::influence_income(world, influence, marriage, player).lost_x100 == 1);
+    CHECK(game::make_hud(world, player, options).influence_notice == ui::InfluenceNotice::NearLimit);
+    CHECK(game::make_hud(world, player).influence_notice == ui::InfluenceNotice::None);
 }
 
 TEST_CASE("hud bridge: influence history and recent costs are newest first and scoped to the player") {

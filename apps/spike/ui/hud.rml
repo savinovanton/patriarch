@@ -70,6 +70,7 @@
     <div id="history-title">{{ t.history_title }}</div>
     <div id="history-balance">{{ t.balance }}</div>
     <div id="history-rows">
+        <div id="history-empty" data-if="t.history_empty != ''">{{ t.history_empty }}</div>
         <div class="history-row" data-for="entry : history">
             <div class="history-rule"></div>
             <div class="history-date">{{ entry.date }}</div>

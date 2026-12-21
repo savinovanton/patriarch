@@ -33,13 +33,25 @@
         </div>
         <div id="relation-review-payment" class="relation-review-controls"
              data-if="payment_choice &amp;&amp; !committed">
-            <button id="relation-review-money" class="btn relation-review-tab" data-class-selected="money_selected &amp;&amp; !busy"
+            <button id="relation-review-money" class="btn relation-review-tab relation-review-payment-card"
+                    data-class-selected="money_selected &amp;&amp; !busy" data-class-short="money_shortfall != ''"
                     data-class-is-disabled="busy" data-event-click="act('money')">
-                <span>{{ money_label }}</span>
+                <div class="relation-review-payment-heading">
+                    <span>{{ money_label }}</span>
+                    <span id="relation-review-money-cost" class="relation-review-payment-cost">{{ money_cost }}</span>
+                </div>
+                <span id="relation-review-money-funds" class="relation-review-payment-status">{{ money_funds }}</span>
+                <span id="relation-review-money-shortfall" class="relation-review-payment-status">{{ money_shortfall }}</span>
             </button>
-            <button id="relation-review-influence" class="btn relation-review-tab" data-class-selected="!money_selected &amp;&amp; !busy"
+            <button id="relation-review-influence" class="btn relation-review-tab relation-review-payment-card"
+                    data-class-selected="!money_selected &amp;&amp; !busy" data-class-short="influence_shortfall != ''"
                     data-class-is-disabled="busy" data-event-click="act('influence')">
-                <span>{{ influence_label }}</span>
+                <div class="relation-review-payment-heading">
+                    <span>{{ influence_label }}</span>
+                    <span id="relation-review-influence-cost" class="relation-review-payment-cost">{{ influence_cost }}</span>
+                </div>
+                <span id="relation-review-influence-funds" class="relation-review-payment-status">{{ influence_funds }}</span>
+                <span id="relation-review-influence-shortfall" class="relation-review-payment-status">{{ influence_shortfall }}</span>
             </button>
         </div>
         <div id="relation-review-gift-amount" class="relation-review-controls" data-if="gift &amp;&amp; !committed">
@@ -94,7 +106,7 @@
         </div>
 
         <div class="relation-review-rule relation-review-foot-rule"></div>
-        <div id="relation-review-balances" data-if="!committed">
+        <div id="relation-review-balances" data-if="!committed &amp;&amp; !payment_choice">
             <div id="relation-review-cost">{{ cost }}</div>
             <div id="relation-review-funds">{{ funds }}</div>
         </div>

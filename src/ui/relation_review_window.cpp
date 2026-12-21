@@ -26,30 +26,11 @@ struct RelationReviewLine {
     bool nested = false;
 };
 
-std::string scaled_hundredths(const loc::Localizer& loc, std::int64_t amount, bool money = false) {
-    // Divide before taking the magnitude, including when amount is INT64_MIN.
-    const auto whole = amount / 100;
-    const auto remainder = amount % 100;
-    const auto magnitude = whole < 0 ? -whole : whole;
-    const auto fraction = remainder < 0 ? -remainder : remainder;
-    std::string result;
-    if (fraction == 0) {
-        result = money ? loc.format("ui.fmt.rouble", {Arg("n", magnitude)}) : format_number(loc, magnitude);
-    } else {
-        const auto digits = std::to_string(100 + fraction).substr(1);
-        result = money ? loc.format("ui.fmt.rouble_kop", {Arg("n", magnitude), Arg("kop", digits)})
-                       : loc.format("ui.fmt.decimal", {Arg("whole", magnitude), Arg("frac", digits)});
-    }
-    if (amount < 0)
-        result.insert(0, "−");
-    return result;
-}
-
 std::string points(const loc::Localizer& loc, core::Fixed32 value, bool delta = false) {
     const auto raw = static_cast<std::int64_t>(value.raw());
     const auto half = core::Fixed32::one_raw / 2;
     const auto rounded = (raw * 100 + (raw < 0 ? -half : half)) / core::Fixed32::one_raw;
-    auto result = scaled_hundredths(loc, rounded);
+    auto result = format_hundredths(loc, rounded, HundredthsStyle::TwoDigits);
     if (delta && rounded > 0)
         result.insert(0, "+");
     return result;
@@ -136,9 +117,10 @@ struct RelationReviewWindow::Impl {
         return sheet.loc->format("ui.relation_review." + std::string(key), args);
     }
 
-    std::string amount(std::int64_t value) const {
-        auto formatted = scaled_hundredths(*sheet.loc, value, money);
-        return money ? formatted : text("influence_value", {Arg("value", std::move(formatted))});
+    std::string amount(std::int64_t value, bool use_money) const {
+        const auto style = use_money ? HundredthsStyle::Roubles : HundredthsStyle::TwoDigits;
+        auto formatted = format_hundredths(*sheet.loc, value, style);
+        return use_money ? formatted : text("influence_value", {Arg("value", std::move(formatted))});
     }
 
     std::string_view action_key() const { return gift ? "give" : soften ? "soften" : "reconcile"; }
@@ -233,16 +215,35 @@ struct RelationReviewWindow::Impl {
         fields["subject"] = gift ? view.name_a : text("pair", {Arg("a", view.name_a), Arg("b", name_b)});
         fields["subheading"] = gift ? text("recipient") : named("mediator", view.head_name);
         fields["badge"] = gift ? std::string{} : sheet.loc->format(level_key(view.row.effective_level));
-        fields["amount"] = amount(value);
-        fields["minimum"] = step > 0 ? text("minimum", {Arg("value", amount(step))}) : std::string{};
-        const auto cost = money ? (gift ? view.gift.cost_kop : view.mediation.cost_kop)
-                                : (gift ? view.gift.cost_influence_x100 : view.mediation.cost_influence_x100);
-        const auto shortfall =
-            money ? (gift ? view.gift.money_shortfall : view.mediation.money_shortfall)
-                  : (gift ? view.gift.influence_shortfall_x100 : view.mediation.influence_shortfall_x100);
-        fields["funds"] = text(money ? "treasury" : "available_influence",
-                               {Arg("value", amount(money ? view.treasury_kop : view.influence_x100))});
-        fields["cost"] = text("cost", {Arg("value", amount(cost))});
+        fields["amount"] = amount(value, money);
+        fields["minimum"] = step > 0 ? text("minimum", {Arg("value", amount(step, money))}) : std::string{};
+        const auto& money_gift = !money && view.alternate_gift ? *view.alternate_gift : view.gift;
+        const auto& influence_gift = money && view.alternate_gift ? *view.alternate_gift : view.gift;
+        const auto money_cost = gift ? money_gift.cost_kop : view.mediation.cost_kop;
+        const auto influence_cost =
+            gift ? influence_gift.cost_influence_x100 : view.mediation.cost_influence_x100;
+        const auto money_shortfall = gift ? money_gift.money_shortfall : view.mediation.money_shortfall;
+        const auto influence_shortfall =
+            gift ? influence_gift.influence_shortfall_x100 : view.mediation.influence_shortfall_x100;
+        const auto quoted_mediation = view.mediation.allowed ||
+                                      view.mediation.cooldown_until.days.has_value() || money_cost != 0 ||
+                                      influence_cost != 0;
+        fields["money_cost"] = (gift ? money_cost != 0 : quoted_mediation) ? amount(money_cost, true) : "—";
+        fields["influence_cost"] =
+            (gift ? influence_cost != 0 : quoted_mediation) ? amount(influence_cost, false) : "—";
+        fields["money_funds"] = view.treasury_available
+                                    ? text("treasury", {Arg("value", amount(view.treasury_kop, true))})
+                                    : text("treasury_unavailable");
+        fields["influence_funds"] =
+            text("available_influence", {Arg("value", amount(view.influence_x100, false))});
+        fields["money_shortfall"] = view.treasury_available && money_shortfall > 0
+                                        ? text("shortfall", {Arg("value", amount(money_shortfall, true))})
+                                        : std::string{};
+        fields["influence_shortfall"] =
+            influence_shortfall > 0 ? text("shortfall", {Arg("value", amount(influence_shortfall, false))})
+                                    : std::string{};
+        fields["funds"] = fields[money ? "money_funds" : "influence_funds"];
+        fields["cost"] = text("cost", {Arg("value", fields[money ? "money_cost" : "influence_cost"])});
         fields["confirm"] = sheet.busy ? text("pending") : text(action_key());
         fields["cancel"] = text(committed ? "close" : "cancel");
         fields["result"] = view.result;
@@ -258,8 +259,9 @@ struct RelationReviewWindow::Impl {
         const auto& reasons = gift ? view.gift.denials : view.mediation.denials;
         for (const auto& reason : reasons)
             denials.push_back({reason.label.empty() ? sheet.loc->format(reason.key) : reason.label, {}, {}});
-        if (shortfall > 0)
-            denials.push_back({text("shortfall", {Arg("value", amount(shortfall))}), {}, {}});
+        const auto& shortfall = fields[money ? "money_shortfall" : "influence_shortfall"];
+        if (!payment_choice && !shortfall.empty())
+            denials.push_back({shortfall, {}, {}});
         has_breakdown = !breakdown.empty();
         has_details = !details.empty();
         has_denials = !denials.empty();
@@ -326,7 +328,7 @@ struct RelationReviewWindow::Impl {
             if (choice.pay != payment) {
                 choice.pay = payment;
                 if (gift)
-                    choice.amount = 0;
+                    choice.amount = view.alternate_gift ? view.alternate_gift->amount : 0;
             }
         } else if (gift && action == "increase" && can_increase) {
             choice.amount = choice.amount < view.min_gift ? view.min_gift : choice.amount + view.min_gift;
@@ -371,6 +373,12 @@ RelationReviewWindow::create(engine::UiContext& ui,
                            "minimum",
                            "funds",
                            "cost",
+                           "money_cost",
+                           "money_funds",
+                           "money_shortfall",
+                           "influence_cost",
+                           "influence_funds",
+                           "influence_shortfall",
                            "power",
                            "confirm",
                            "cancel",

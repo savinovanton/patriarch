@@ -1,5 +1,6 @@
 #include "pat/core/string_interner.hpp"
 #include "pat/game/relation_review.hpp"
+#include "pat/sim/influence_rules.hpp"
 #include "pat/sim/relations_commands.hpp"
 #include "pat/sim/relations_rules.hpp"
 
@@ -83,7 +84,6 @@ struct House {
             bridge::relation_decision(test::ui_localizer(), world, player, a, b, choice, content, &names);
         CHECK(world.compute_hash() == hash);
         CHECK(result.review.ready);
-        CHECK_FALSE(result.review.payment_choice);
         return result;
     }
 };
@@ -117,6 +117,10 @@ TEST_CASE("relation review bridge: opening a gift uses the active minimum and it
     CHECK(review.enemy_name == "Пётр");
     CHECK(review.treasury_kop == house.world.treasury(house.account()));
     CHECK(review.gift.cost_kop == minimum);
+    CHECK(review.payment_choice);
+    CHECK(review.treasury_available);
+    REQUIRE(review.alternate_gift.has_value());
+    CHECK(review.alternate_gift->amount == InfluenceRules::defaults().gift_min_x100);
     const auto before_head = house.world.get_opinion(house.ivan, house.head);
     const auto before_enemy = house.world.get_opinion(house.ivan, house.peter);
     REQUIRE(validate(house.world, *decision.command, content));
@@ -206,14 +210,16 @@ TEST_CASE("relation review bridge: denied decisions only expose the actual refus
         REQUIRE(denied.review.gift.denials.size() == 1);
         CHECK(denied.review.gift.denials.front().key == "relations.denial.amount_too_small");
     }
-    SUBCASE("influence does not make an otherwise blocked choice available") {
+    SUBCASE("influence cannot override the refusal to reconcile a feud") {
         REQUIRE(house.world.add_influence(house.player, 10'000, InfluenceReason::Start) == 10'000);
-        const auto denied = house.decide(
-            {RelationAction::Soften, RelationPayment::Influence}, view_id(house.ivan), view_id(house.peter));
+        REQUIRE(house.world.set_feud_level(house.ivan, house.peter, FeudLevel::Feud, house.world.today()));
+        const auto denied = house.decide({RelationAction::Reconcile, RelationPayment::Influence},
+                                         view_id(house.ivan),
+                                         view_id(house.peter));
         CHECK_FALSE(denied.command);
         CHECK_FALSE(denied.review.row.can_mediate);
         REQUIRE(denied.review.mediation.denials.size() == 1);
-        CHECK(denied.review.mediation.denials.front().key == "relations.decision.money_only");
+        CHECK(denied.review.mediation.denials.front().key == "relations.denial.feud_too_deep");
     }
     SUBCASE("the player cannot issue a command for another house") {
         const auto other = house.world.create_dynasty({});
@@ -240,14 +246,59 @@ TEST_CASE("relation review bridge: denied decisions only expose the actual refus
     }
 }
 
-TEST_CASE("relation review bridge: missing treasury and missing player refuse safely") {
+TEST_CASE("relation review bridge: only the selected currency is required") {
     const auto gift = RelationChoice{RelationAction::Gift};
-    SUBCASE("the player's world has no economy") {
+    SUBCASE("a gift spends the configured influence amount even without a treasury") {
         House house;
-        const auto denied = house.decide(gift, view_id(house.ivan));
-        CHECK_FALSE(denied.command);
-        REQUIRE(denied.review.gift.denials.size() == 1);
-        CHECK(denied.review.gift.denials.front().key == "relations.decision.economy_unavailable");
+        REQUIRE(house.world.add_influence(house.player, 1000, InfluenceReason::Start) == 1000);
+        auto relations = RelationsRules::defaults();
+        relations.gift.min_kop = 1575;
+        auto influence = InfluenceRules::defaults();
+        influence.gift_min_x100 = 130;
+        const CommandContent content{.relations = &relations, .influence = &influence};
+        const auto opening = house.decide(gift, view_id(house.ivan), {}, content);
+        CHECK_FALSE(opening.command);
+        CHECK_FALSE(opening.review.treasury_available);
+        REQUIRE(opening.review.gift.denials.size() == 1);
+        CHECK(opening.review.gift.denials.front().key == "relations.denial.not_enough_money");
+        REQUIRE(opening.review.alternate_gift.has_value());
+        CHECK(opening.review.alternate_gift->amount == 130);
+        CHECK(opening.review.alternate_gift->allowed);
+        const auto selected = house.decide(
+            {RelationAction::Gift, RelationPayment::Influence, 260}, view_id(house.ivan), {}, content);
+        REQUIRE(selected.command.has_value());
+        const auto* payload = std::get_if<cmd::GiftToMember>(&selected.command->payload);
+        REQUIRE(payload != nullptr);
+        CHECK(*payload == cmd::GiftToMember{house.ivan, FeudPayment::Influence, 260});
+        CHECK(selected.review.min_gift == 130);
+        REQUIRE(selected.review.alternate_gift.has_value());
+        CHECK(selected.review.alternate_gift->cost_kop == 3150);
+        CHECK(selected.review.gift.cost_influence_x100 == 260);
+        REQUIRE(validate(house.world, *selected.command, content));
+        apply(house.world, *selected.command, content);
+        CHECK(house.world.influence_x100(house.player) == 740);
+        CHECK_FALSE(house.world.economy_present());
+        CHECK(house.world.get_opinion(house.ivan, house.head) == selected.review.gift.delta_head);
+        CHECK(bridge::relation_receipt(test::ui_localizer(), selected.review).find("влияния") !=
+              std::string::npos);
+    }
+    SUBCASE("a funded influence mediation ignores the money shortfall") {
+        House house;
+        house.enable_funds(50);
+        house.establish_conflict();
+        REQUIRE(house.world.add_influence(house.player, 1000, InfluenceReason::Start) == 1000);
+        const auto result = house.decide(
+            {RelationAction::Soften, RelationPayment::Influence}, view_id(house.ivan), view_id(house.peter));
+        REQUIRE(result.command.has_value());
+        CHECK(result.review.mediation.money_shortfall > 0);
+        CHECK(result.review.mediation.influence_shortfall_x100 == 0);
+        const auto* payload = std::get_if<cmd::MediateFeud>(&result.command->payload);
+        REQUIRE(payload != nullptr);
+        CHECK(payload->pay == FeudPayment::Influence);
+        REQUIRE(validate(house.world, *result.command));
+        apply(house.world, *result.command);
+        CHECK(house.world.treasury(house.account()) == 50);
+        CHECK(1000 - house.world.influence_x100(house.player) == result.review.mediation.cost_influence_x100);
     }
     SUBCASE("an observer world has no player") {
         House house(false);

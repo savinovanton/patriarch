@@ -22,7 +22,7 @@ struct RelationDecision {
 };
 
 /// Read-only review of the player's choice. For a gift, `a` is the recipient and `b` is empty.
-/// A zero gift amount selects the active rules' minimum. A command still needs validation when submitted.
+/// A zero gift amount selects the active minimum for the chosen currency. A command still needs validation.
 [[nodiscard]] RelationDecision relation_decision(const loc::Localizer& loc,
                                                  const sim::World& world,
                                                  sim::DynastyId actor,

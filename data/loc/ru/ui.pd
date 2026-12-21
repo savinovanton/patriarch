@@ -897,3 +897,6 @@ ui.court.petition.rate = "{per} влияния за +1 к весу · Макси
 ui.court.petition.value = "{n} влияния    +{w} к весу"
 ui.court.petition.rest = "Остаток после подачи {n}"
 ui.court.petition.note = "Подкрепление учитывается при подаче челобитной."
+ui.court.petition.shortfall = "Не хватает влияния · {n}"
+ui.court.petition.out_of_range = "Сумма за пределами допустимого диапазона."
+ui.court.petition.unavailable = "Этот вариант хлопот недоступен."

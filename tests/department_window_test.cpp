@@ -143,6 +143,51 @@ TEST_CASE_FIXTURE(DepartmentFixture, "departments: educator and governor follow 
 }
 
 TEST_CASE_FIXTURE(DepartmentFixture,
+                  "departments: live prices and each missing currency are visible for blocked orders") {
+    auto snapshot = governor_snapshot();
+    auto& order = std::get<GovernorView>(snapshot.detail).audit;
+    order.cost = DepartmentOrderAmounts{40025, 250, 105};
+    order.shortfall = DepartmentOrderAmounts{1050, 25, 50};
+    show(snapshot);
+    CHECK(text("first").find("400,25 ₽ · 2,5 влияния · 1,05 милости · 270 дней") != std::string::npos);
+    CHECK(text("first-detail") == "Не хватает 10,50 ₽ · 0,25 влияния · 0,5 милости");
+    auto* label = el("first")->QuerySelector("span");
+    auto* shortage = el("first-detail");
+    REQUIRE(label != nullptr);
+    REQUIRE(shortage != nullptr);
+    CHECK(label->GetOffsetWidth() > 0);
+    CHECK(label->GetAbsoluteTop() >= el("first")->GetAbsoluteTop() - 1);
+    CHECK(label->GetAbsoluteTop() + label->GetOffsetHeight() <= shortage->GetAbsoluteTop() + 1);
+    CHECK(shortage->GetScrollWidth() <= shortage->GetClientWidth() + 1);
+    CHECK(el("first")->IsClassSet("is-disabled"));
+    click(el("first"));
+    CHECK(requests.empty());
+
+    ++snapshot.revision;
+    order.available = false;
+    order.denial = "Срок повторного приказа не истёк";
+    order.shortfall.reset();
+    show(snapshot);
+    CHECK(text("first").find("400,25 ₽ · 2,5 влияния · 1,05 милости") != std::string::npos);
+    CHECK(text("first-detail") == order.denial);
+    click(el("first"));
+    CHECK(requests.empty());
+
+    ++snapshot.revision;
+    order.available = true;
+    order.denial.clear();
+    order.cost = DepartmentOrderAmounts{};
+    order.days = 0;
+    show(snapshot);
+    CHECK(text("first").find("Бесплатно") != std::string::npos);
+    CHECK_FALSE(has("first-detail"));
+    click(el("first"));
+    REQUIRE(requests.size() == 1);
+    CHECK(requests.front().revision == snapshot.revision);
+    CHECK(requests.front().action == DepartmentAction::Audit);
+}
+
+TEST_CASE_FIXTURE(DepartmentFixture,
                   "departments: hostile successor revokes orders and only permits the gift dialog") {
     auto seat = educator_snapshot();
     show(seat);

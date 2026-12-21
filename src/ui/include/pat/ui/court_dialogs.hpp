@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace Rml {
@@ -32,21 +33,27 @@ struct GiftSnapshot {
     std::size_t selected = 0;
 };
 
-/// What the petition ("Khlopoty", influence spent on a petition) window shows (boards "Челобитная / Хлопоты
-/// · 0/2/4/30"): the amount of influence put behind the petition and the weight it adds.
-struct PetitionSnapshot {
-    std::int32_t influence = 0;                    ///< the house's influence now
-    std::int32_t per_weight = 2;                   ///< influence per +1 to the weight of the petition
-    std::int32_t max_spend = 30;                   ///< the largest amount that counts
-    std::vector<std::int32_t> steps{0, 2, 4, 30};  ///< the buttons of the board
-    std::size_t selected = 0;
+struct PetitionStepView {
+    std::int32_t influence_x100 = 0;
+    std::int32_t weight_bonus = 0;        ///< Utility points supplied by the petition preview.
+    std::int32_t balance_after_x100 = 0;  ///< Balance after this option is filed, when available.
+    std::int32_t shortfall_x100 = 0;
+    bool available = true;
+    std::string denial;  ///< Optional localized refusal supplied by the host.
+};
+
+/// Authoritative payment options for one immutable petition preview. Influence is always in hundredths.
+struct PetitionReview {
+    std::int32_t per_weight_x100 = 0;
+    std::int32_t max_spend_x100 = 0;
+    std::vector<PetitionStepView> steps;
+    std::size_t selected = 0;  ///< The draft's current option index.
 };
 
 /// The two small court windows of the mockup (UI-D16): the gift to the sovereign with its "sent" answer, and
 /// the influence of a petition. Modal, one at a time, over the dimmed map; Esc and the cross close them.
 ///
-/// A read-only view of snapshots: the window changes nothing in the world. The host turns the handlers into
-/// commands (E10 has no gift or petition command yet, see the follow-up issue of UI-D16).
+/// A read-only view. Choosing petition backing updates a draft through the host.
 ///
 /// Input: minus/plus (or Left/Right) walk along the gift steps, Enter on the focused button presses it; in
 /// the petition the buttons choose the amount (Left/Right move, a click or Enter chooses).
@@ -66,7 +73,8 @@ public:
     /// The answer after the gift was sent ("Подарок отправлен"); the host calls it when the command
     /// succeeded.
     void show_gift_sent();
-    void show_petition(const PetitionSnapshot& snapshot);
+    /// Also refreshes a visible petition without choosing an option or notifying the host.
+    void show_petition(const PetitionReview& review);
     void close();
     [[nodiscard]] Mode mode() const;
     [[nodiscard]] bool visible() const;
@@ -74,8 +82,8 @@ public:
     /// "Send the gift": gets the amount in roubles. The window stays open until the host answers with
     /// show_gift_sent() or close().
     void set_gift_handler(std::function<void(std::int64_t rubles)> handler);
-    /// The amount of influence the player chose in the petition (called on each choice).
-    void set_petition_handler(std::function<void(std::int32_t influence)> handler);
+    /// A valid draft choice in hundredths of influence. The host revalidates it when filing the petition.
+    void set_petition_handler(std::function<void(std::int32_t influence_x100)> handler);
     /// Called after the window was closed by the player (cross, Esc, "Ко двору").
     void set_closed_handler(std::function<void()> handler);
 
@@ -85,7 +93,7 @@ public:
     /// Gift: presses "send" as a click does; false when the window is not the gift one or the step is not
     /// affordable.
     bool send_gift();
-    /// Petition: chooses the step `index`; false when out of range.
+    /// Petition: chooses the step `index`. An unavailable step shows its refusal and keeps the draft choice.
     bool choose_petition(std::size_t index);
     [[nodiscard]] std::size_t petition_selected() const;
 

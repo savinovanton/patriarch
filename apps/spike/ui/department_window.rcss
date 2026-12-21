@@ -36,8 +36,15 @@ div, button { position: absolute; box-sizing: border-box; line-height: 1.25; }
 #course-rule { left: 746dp; top: 474dp; width: 1016dp; height: 1dp; background-color: $line; }
 #orders { left: 746dp; top: 510dp; width: 972dp; height: 40dp; font-size: $type_32; }
 button.btn { left: 746dp; width: 986dp; height: 68dp; justify-content: flex-start; font-size: $type_16; }
+button.btn span { width: 100%; min-width: 0; white-space: normal; }
 #first { top: 583dp; }
 #second { top: 699dp; }
+.order-detail {
+    left: 746dp; width: 986dp; max-height: 40dp; overflow-y: auto;
+    color: $red; font-size: $type_16;
+}
+#first-detail { top: 655dp; }
+#second-detail { top: 771dp; }
 .foreign #first { top: 588dp; width: 500dp; height: 56dp; }
 .foreign #second { top: 735dp; width: 409dp; height: 56dp; }
 #vacancy { left: 746dp; top: 664dp; width: 945dp; height: 24dp; font-size: $type_19; color: $muted; }
