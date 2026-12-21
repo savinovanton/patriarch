@@ -319,6 +319,10 @@ if(PATRIARCH_BUILD_ENGINE)
         settings_file_test.cpp
         house_council_bridge_test.cpp
         house_council_window_test.cpp
+        council_review_test.cpp
+        council_review_window_test.cpp
+        council_dialog_test.cpp
+        ../apps/spike/council_dialog.cpp
         house_standing_test.cpp
         house_succession_test.cpp
         regency_view_test.cpp

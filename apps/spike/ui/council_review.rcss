@@ -1,0 +1,227 @@
+/* Board 71. Fixed paper and footer, with independent scroll viewports for choices and the preview. */
+body { pointer-events: none; }
+
+#council-review-canvas {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1920dp;
+    height: 1080dp;
+    margin-left: -960dp;
+    margin-top: -540dp;
+}
+
+#council-review-sheet {
+    position: absolute;
+    left: 124dp;
+    top: 136dp;
+    width: 1764dp;
+    height: 864dp;
+    box-sizing: border-box;
+    background-color: $paper;
+    color: $text;
+    font-family: $sans;
+    line-height: 1.35;
+    pointer-events: auto;
+}
+
+.council-review-frame, .council-review-rule {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+.council-review-frame { height: 100%; border: $stroke_hairline $line; }
+.council-review-rule { height: $rule_window; background-color: $gold; }
+
+.council-review-caption, .council-review-heading, .council-review-modes {
+    position: absolute;
+    left: 30dp;
+    margin: 0;
+}
+
+.council-review-caption { top: 24dp; letter-spacing: 1.5dp; }
+
+.council-review-heading {
+    left: 28dp;
+    top: 52dp;
+    width: 980dp;
+    font-family: $serif;
+    font-size: $type_36;
+    font-weight: normal;
+    line-height: 1.35;
+}
+
+.council-review-modes { top: 106dp; display: flex; flex-direction: row; }
+.council-review-tab {
+    min-width: 154dp;
+    height: 32dp;
+    margin-right: $space_8;
+    padding: 0 16dp;
+    white-space: nowrap;
+    font-size: $type_14;
+}
+
+#council-review-disown { min-width: 206dp; }
+.council-review-tab.selected { border-color: $green; background-color: $paper2; }
+
+#council-review-close {
+    position: absolute;
+    left: 1686dp;
+    top: 26dp;
+    width: 48dp;
+    height: 40dp;
+    padding: 0;
+}
+
+#council-review-close-icon { margin-right: 0; pointer-events: none; }
+
+.council-review-divider {
+    position: absolute;
+    left: 30dp;
+    width: 1704dp;
+    height: $stroke_hairline;
+    background-color: $line;
+    pointer-events: none;
+}
+
+.council-review-header-divider { top: 148dp; }
+.council-review-footer-divider { top: 780dp; }
+
+#council-review-choices, #council-review-preview {
+    position: absolute;
+    top: 182dp;
+    height: 556dp;
+    box-sizing: border-box;
+    overflow: auto;
+}
+
+#council-review-choices { left: 30dp; width: 1010dp; }
+
+.council-review-empty { color: $muted; padding: $space_16; }
+
+.council-review-card {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 78dp;
+    margin: 0 0 $space_8 0;
+    padding: 12dp 20dp;
+    border: 2dp $line;
+    background-color: $paper2;
+    color: $text;
+    font-family: $sans;
+    text-align: left;
+    white-space: normal;
+    cursor: pointer;
+    tab-index: auto;
+}
+
+.council-review-law { min-height: 150dp; margin-bottom: 25dp; padding: 14dp 20dp 20dp; }
+.council-review-card.selected, .council-review-card:hover { background-color: $paper; }
+.council-review-card.selected { border-color: $green; }
+.council-review-card.inactive { cursor: default; tab-index: none; }
+.kbd .council-review-card:focus { border-color: $gold; }
+
+.council-review-card-title { font-family: $serif; font-size: $type_28; line-height: 1.35; }
+.council-review-card-note { margin-top: $space_4; color: $muted; font-size: $type_18; }
+.council-review-law .council-review-card-note { margin-top: $space_24; }
+
+#council-review-preview {
+    left: 1070dp;
+    width: 634dp;
+    background-color: $paper2;
+    font-size: $type_16;
+    line-height: 22dp;
+    overflow-x: hidden;
+}
+
+.council-review-subject, .council-review-cost, #council-review-reason,
+#council-review-heir-picker, #council-review-consequence {
+    position: absolute;
+    left: 24dp;
+    width: 586dp;
+    box-sizing: border-box;
+}
+
+.council-review-subject {
+    top: 18dp;
+    max-height: 76dp;
+    overflow-y: auto;
+    font-family: $serif;
+    font-size: $type_28;
+    line-height: 38dp;
+}
+
+.council-review-cost {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    height: 32dp;
+    color: $muted;
+}
+
+.council-review-money-row { top: 150dp; }
+.council-review-honor-row { top: 204dp; }
+.council-review-unity-row { top: 258dp; }
+.council-review-cost-label { width: 55%; }
+.council-review-cost-value { width: 45%; font-weight: bold; color: $text; }
+
+#council-review-reason {
+    top: 340dp;
+    padding: 10dp $space_16;
+    min-height: 56dp;
+    max-height: 94dp;
+    overflow-y: auto;
+    background-color: $paper;
+    color: $green;
+}
+
+#council-review-reason, #council-review-consequence { white-space: pre-wrap; }
+#council-review-reason.inactive { color: $red; }
+#council-review-consequence {
+    top: 446dp;
+    height: 96dp;
+    overflow-y: auto;
+    color: $muted;
+}
+
+/* An appointment needs a separate list. Keep the price and the selected name in view. */
+.picking .council-review-subject { max-height: 52dp; line-height: 26dp; font-size: $type_22; }
+.picking .council-review-money-row { top: 78dp; }
+.picking .council-review-honor-row { top: 110dp; }
+.picking .council-review-unity-row { top: 142dp; }
+#council-review-heir-picker { top: 178dp; }
+.council-review-picker-label { font-weight: bold; margin-bottom: $space_8; }
+#council-review-heirs { height: 130dp; overflow-x: hidden; overflow-y: auto; }
+.council-review-heir {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    min-height: 56dp;
+    padding: $space_4 $space_8;
+}
+.council-review-heir .council-review-card-title { width: 70%; font-size: $type_18; line-height: 24dp; }
+.council-review-heir .council-review-card-note {
+    margin: 0;
+    width: 30%;
+    font-size: $type_14;
+    line-height: 18dp;
+    text-align: right;
+}
+.picking #council-review-reason { top: 344dp; min-height: 48dp; max-height: 68dp; }
+.picking #council-review-consequence { top: 418dp; height: 126dp; line-height: 20dp; }
+
+#council-review-cancel, #council-review-confirm {
+    position: absolute;
+    top: 800dp;
+    height: 48dp;
+    justify-content: center;
+    font-size: $type_16;
+}
+
+#council-review-cancel { left: 30dp; width: 280dp; }
+#council-review-confirm { left: 1204dp; width: 500dp; }

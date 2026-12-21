@@ -3,6 +3,7 @@
 #include "pat/game/event_log_view.hpp"
 #include "pat/game/house_standing.hpp"
 #include "pat/game/house_succession.hpp"
+#include "pat/game/regency_view.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/marriage_candidates.hpp"
@@ -72,6 +73,96 @@ void append_standing_terms(const loc::Localizer& loc,
     }
 }
 
+void append_line(std::string& lines, const std::string& text) {
+    if (!lines.empty()) {
+        lines += '\n';
+    }
+    lines += text;
+}
+
+void describe_succession(const loc::Localizer& loc,
+                         const sim::World& world,
+                         sim::DynastyId dynasty,
+                         const sim::SuccessionRules& rules,
+                         const core::StringInterner* names,
+                         const ui::SuccessionView& result,
+                         ui::HouseCouncilSnapshot& out) {
+    auto& tip = out.succession_tip;
+    tip.label = out.law;
+    tip.note = out.law_note;
+    if (out.extinct) {
+        out.orders_blocked = loc.format("house.council.end_orders");
+        return;
+    }
+    if (result.dispute.open) {
+        const auto& dispute = result.dispute;
+        out.orders_blocked = loc.format(sim::succession_denial_key(sim::SuccessionDenial::DisputeOpen));
+        out.succession_title = loc.format("house.council.deadline", {Arg("date", dispute.resolve_by)});
+        out.succession_detail =
+            loc.format("house.council.unity_month",
+                       {Arg("delta", format_decimal(loc, dispute.unity_per_month, 0, true))});
+        tip.label = out.status;
+        tip.note = dispute.reason;
+        for (const auto& member : dispute.claimants) {
+            const auto name =
+                member.alive ? member.name : loc.format("house.council.deceased", {Arg("name", member.name)});
+            const auto score = format_decimal(loc, member.score, 0);
+            append_line(out.succession_detail,
+                        loc.format("house.council.claimant", {Arg("name", name), Arg("score", score)}));
+            auto row = member.explanation;
+            row.label = name;
+            tip.terms.push_back(std::move(row));
+        }
+        return;
+    }
+    if (world.family_regency(dynasty)) {
+        const auto regency = regency_view(loc, world, rules, dynasty, nullptr, names);
+        out.orders_blocked = loc.format(sim::succession_denial_key(sim::SuccessionDenial::RegencyActive));
+        out.succession_title =
+            loc.format("house.council.ward", {Arg("name", regency.ward.name), Arg("age", regency.ward.age)});
+        out.succession_detail =
+            loc.format("house.council.regent",
+                       {Arg("name", regency.regent.id.valid() ? regency.regent.name : regency.kind_label),
+                        Arg("date", regency.ends)});
+        if (regency.loyalty) {
+            append_line(
+                out.succession_detail,
+                loc.format(
+                    "house.council.loyalty",
+                    {Arg("value", format_breakdown_value(loc, Unit::Points, regency.loyalty->raw(), true))}));
+        }
+        tip = regency.risk;
+        append_line(out.succession_detail, loc.format("house.council.risk", {Arg("value", tip.value)}));
+        return;
+    }
+    if (!out.head.valid()) {
+        out.orders_blocked = loc.format(sim::succession_denial_key(sim::SuccessionDenial::NoActingHead));
+    } else if (world.game().setup.player != dynasty) {
+        out.orders_blocked = loc.format("house.council.other_house");
+    }
+    if (out.heir.valid() && result.law == ui::SuccessionLaw::Appointment &&
+        out.heir == result.designated_heir) {
+        out.succession_title = loc.format("house.council.appointed", {Arg("name", out.first_heir)});
+    }
+    if (result.dispute.projected) {
+        tip.note = result.dispute.reason;
+        append_line(out.succession_detail, result.dispute.reason);
+    }
+    for (const auto& candidate : result.order) {
+        ui::Explanation entry{candidate.name, std::to_string(candidate.rank), candidate.reason, {}};
+        if (result.law == ui::SuccessionLaw::FamilyCouncil) {
+            entry.terms = candidate.council.terms;
+        }
+        tip.terms.push_back(std::move(entry));
+        if (candidate.character != out.heir) {
+            append_line(out.succession_detail,
+                        loc.format("house.council.line",
+                                   {Arg("name", candidate.name), Arg("reason", candidate.reason)}));
+        }
+    }
+    append_line(out.succession_detail, out.law_note);
+}
+
 void project_standing(const loc::Localizer& loc,
                       ui::HouseCouncilSnapshot& out,
                       const ui::HouseStanding& standing,
@@ -118,6 +209,7 @@ ui::HouseCouncilSnapshot house_council_snapshot(const loc::Localizer& loc,
     ui::HouseCouncilSnapshot out;
     if (!world.dynasty_mode() || !world.exists(dynasty)) {
         out.status = loc.format("house.council.no_data");
+        out.orders_blocked = out.status;
         return out;
     }
 
@@ -157,6 +249,7 @@ ui::HouseCouncilSnapshot house_council_snapshot(const loc::Localizer& loc,
             }
         }
     }
+    describe_succession(loc, world, dynasty, succession, names, result, out);
     static const auto defaults = sim::MarriageRules::defaults();
     project_standing(loc, out, result.standing, marriage != nullptr ? *marriage : defaults);
 

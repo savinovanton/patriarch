@@ -1,6 +1,7 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/session_assembly.hpp"
 #include "pat/game/family_tree.hpp"
+#include "pat/game/house_succession.hpp"
 #include "pat/game/hud_view.hpp"
 #include "pat/game/succession_view.hpp"
 #include "pat/game/world_view.hpp"
@@ -91,6 +92,31 @@ TEST_CASE("succession cards: council offers the minor son, adult brother and ins
     CHECK(spike::appointment(world, son) == council.commands[0]);
     CHECK(spike::appointment(world, brother) == council.commands[1]);
     CHECK_FALSE(spike::appointment(world, sim::CharacterId{}).has_value());
+}
+
+TEST_CASE("succession cards: changed law replaces manual appointment while lessons remain available") {
+    auto session = content::assemble_session(content::SessionContent::succession_v1(),
+                                             content::make_succession_scenario(7));
+    const auto house = session.world().game().setup.player;
+    const sim::Command reform{house, sim::cmd::ChangeSuccessionLaw{sim::SuccessionLaw::Majorat, {}}};
+    REQUIRE(sim::validate(session.world(), reform).has_value());
+    REQUIRE(session.submit(reform));
+    REQUIRE(session.tick().external_commands.applied == 1);
+    const auto& loc = pat::test::ui_localizer();
+    const auto law = session.world().dynasties().succession_law[house.index()];
+    CHECK(law == sim::SuccessionLaw::Majorat);
+    for (const auto beat : {spike::SuccessionBeat::Council, spike::SuccessionBeat::Review}) {
+        const auto result = card(
+            session.world(), beat, beat == spike::SuccessionBeat::Council ? "alpha.council" : "alpha.review");
+        CHECK(result.snapshot.event.text.find(loc.format(pat::game::succession_law_key(law))) !=
+              std::string::npos);
+        REQUIRE(result.commands.size() == 1);
+        CHECK_FALSE(result.commands.front().has_value());
+    }
+    const auto education = card(session.world(), spike::SuccessionBeat::Education, "alpha.education");
+    CHECK(choice<sim::cmd::SetEducation>(education, 0).focus ==
+          static_cast<int>(sim::Skill::Stewardship) + 1);
+    CHECK(choice<sim::cmd::SetEducation>(education, 1).focus == static_cast<int>(sim::Skill::Diplomacy) + 1);
 }
 
 TEST_CASE("succession cards: an alternate house trains its heir and enters regency") {

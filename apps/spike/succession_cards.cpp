@@ -2,6 +2,7 @@
 
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/game/hud_view.hpp"
+#include "pat/game/house_succession.hpp"
 #include "pat/game/succession_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/kinship.hpp"
@@ -178,6 +179,10 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
     }
 
     const auto* succession = world.family_succession(house);
+    const auto law = world.exists(house) ? world.dynasties().succession_law[house.index()]
+                                         : sim::SuccessionLaw::Appointment;
+    const bool appointment_law = law == sim::SuccessionLaw::Appointment;
+    const auto law_label = [&] { return loc.format(game::succession_law_key(law)); };
     const auto appointed = succession ? succession->designated_heir : sim::CharacterId{};
     const auto son = eligible_relative(world, sim::kin::children_of(world, head), true);
     const auto brother = eligible_relative(world, sim::kin::siblings_of(world, head), false);
@@ -185,6 +190,13 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
     switch (beat) {
         case SuccessionBeat::Council: {
             event.id = "alpha.council";
+            if (!appointment_law) {
+                event.title = loc.format("ui.alpha.law.title");
+                event.subtitle = loc.format("ui.alpha.council.subtitle", {loc::Arg("house", house_gen)});
+                event.text = loc.format("ui.alpha.law.text", {loc::Arg("law", law_label())});
+                add_option(card, loc.format("ui.alpha.leave"), loc.format("ui.alpha.leave.detail"));
+                break;
+            }
             event.title = loc.format("ui.alpha.council.title");
             event.subtitle = loc.format("ui.alpha.council.subtitle", {loc::Arg("house", house_gen)});
             event.text = loc.format("ui.alpha.council.text", {loc::Arg("house", house_name)});
@@ -207,7 +219,22 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
             event.title = loc.format("ui.alpha.education.title", {loc::Arg("house", house_gen)});
             event.subtitle = loc.format("ui.alpha.education.subtitle");
             const auto pupil = world.is_alive(appointed) && is_minor(world, appointed) ? appointed : son;
-            if (!add_education_options(card, loc, world, pupil)) {
+            bool education_added = false;
+            if (appointment_law) {
+                education_added = add_education_options(card, loc, world, pupil);
+            } else if (world.is_alive(head)) {
+                for (const auto child : sim::kin::children_of(world, head)) {
+                    if (add_education_options(card, loc, world, child)) {
+                        education_added = true;
+                        break;
+                    }
+                }
+            }
+            if (!education_added && !appointment_law) {
+                event.title = loc.format("ui.alpha.law.title");
+                event.text = loc.format("ui.alpha.law.text", {loc::Arg("law", law_label())});
+                add_option(card, loc.format("ui.alpha.leave"), loc.format("ui.alpha.leave.detail"));
+            } else if (!education_added) {
                 event.title = loc.format("ui.alpha.education.fallback.title");
                 event.text = loc.format("ui.alpha.education.fallback.text");
                 add_appointment(card, loc, world, appointed, "ui.alpha.heir.confirm");
@@ -220,6 +247,13 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
         }
         case SuccessionBeat::Review:
             event.id = "alpha.review";
+            if (!appointment_law) {
+                event.title = loc.format("ui.alpha.law.title");
+                event.subtitle = loc.format("ui.alpha.council.subtitle", {loc::Arg("house", house_gen)});
+                event.text = loc.format("ui.alpha.law.text", {loc::Arg("law", law_label())});
+                add_option(card, loc.format("ui.alpha.leave"), loc.format("ui.alpha.leave.detail"));
+                break;
+            }
             event.title = loc.format("ui.alpha.review.title");
             event.subtitle = loc.format("ui.alpha.review.subtitle");
             event.text = loc.format("ui.alpha.review.text");

@@ -71,8 +71,21 @@ struct LawChangePreview {
     std::vector<ReformLoser> losers;
     SuccessionResult before;
     SuccessionResult after;
+    CharacterId passed_over;  ///< The eldest eligible adult son skipped by a new projected heir.
     SuccessionDenials denials;
     bool needs_heir = false;
+};
+
+struct HeirAppointmentEffects {
+    CharacterId passed_over;
+    std::int32_t unity_delta = 0;
+    std::int32_t opinion_delta = 0;
+};
+
+struct DisownEffects {
+    std::int32_t unity_delta = 0;
+    std::int32_t opinion_delta = 0;
+    std::int32_t loyalty_delta = 0;
 };
 
 /// Pure complete sorted denials; validate and UI share exactly this request path.
@@ -94,6 +107,11 @@ struct LawChangePreview {
                                                   CharacterId heir = {},
                                                   economy::Breakdown* points = nullptr,
                                                   economy::Breakdown* money = nullptr);
+
+/// Effects of an appointment or disowning, separate from the shared command validation.
+[[nodiscard]] HeirAppointmentEffects
+preview_heir_appointment(const World& world, const SuccessionRules& rules, DynastyId actor, CharacterId heir);
+[[nodiscard]] DisownEffects preview_disown(const SuccessionRules& rules) noexcept;
 
 /// Bookkeeping only, after validation against the same snapshot.
 void apply_succession_command(World& world,

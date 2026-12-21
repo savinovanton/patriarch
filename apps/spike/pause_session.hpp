@@ -31,7 +31,8 @@ public:
     [[nodiscard]] bool active() const { return previous_.has_value(); }
     [[nodiscard]] ui::PauseMenu& window() const { return *window_; }
     void open();
-    void request_quit();
+    /// An order may have paused the game before the player requested exit.
+    void request_quit(std::optional<sim::Speed> resume_speed = std::nullopt);
     void update();
     void restore_failed(std::string message);
     void restored();

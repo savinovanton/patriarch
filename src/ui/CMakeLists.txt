@@ -13,6 +13,8 @@ add_library(patriarch_ui STATIC
     include/pat/ui/family_tree_window.hpp
     include/pat/ui/house_council_snapshot.hpp
     include/pat/ui/house_council_window.hpp
+    include/pat/ui/council_review.hpp
+    include/pat/ui/council_review_window.hpp
     include/pat/ui/marriage_search.hpp
     include/pat/ui/marriage_snapshot.hpp
     include/pat/ui/negotiation_snapshot.hpp
@@ -50,6 +52,7 @@ add_library(patriarch_ui STATIC
     family_tree_layout.cpp
     family_tree_window.cpp
     house_council_window.cpp
+    council_review_window.cpp
     component_gallery.cpp
     diplomacy_window.cpp
     court_dialogs.cpp

@@ -259,24 +259,39 @@ body {
 }
 
 .house-law-caption { top: 22dp; }
-.house-law { top: 66dp; height: 84dp; font-family: $serif; font-size: $type_32; }
-.house-first-heir { top: 154dp; height: 54dp; font-family: $serif; font-size: $type_18; }
-.house-next-heir { top: 218dp; height: 64dp; font-size: $type_16; }
-.house-law-note, .house-status-note { font-size: $type_16; white-space: pre-wrap; }
+.house-law { top: 66dp; height: 54dp; font-family: $serif; font-size: $type_32; }
+.house-first-heir { top: 130dp; height: 58dp; font-size: $type_18; font-weight: bold; white-space: pre-wrap; }
 
-.house-succession > .house-law-note {
-    top: 298dp;
+.house-succession > .house-succession-detail {
+    top: 196dp;
     height: 88dp;
+    font-size: $type_16;
+    line-height: 22dp;
     color: $muted;
+    white-space: pre-wrap;
+    overflow-y: auto;
 }
 
 .house-succession > .house-status-note {
-    top: 394dp;
-    height: 72dp;
+    top: 298dp;
+    height: 96dp;
     box-sizing: border-box;
-    padding: 10dp 14dp;
+    padding: 11dp 15dp;
     background-color: $paper;
     border: $stroke_hairline $line;
+    overflow-y: auto;
+}
+
+.house-notice-title { font-size: $type_16; font-weight: bold; line-height: 22dp; }
+.house-notice-body { margin-top: 6dp; font-size: $type_14; line-height: 19dp; color: $muted; }
+#house-reform {
+    position: absolute;
+    top: 414dp;
+    left: 22dp;
+    width: 470dp;
+    height: 48dp;
+    font-size: $type_16;
+    justify-content: flex-start;
 }
 
 .house-filter, .house-footer-btn {

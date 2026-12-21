@@ -9,6 +9,7 @@
 namespace pat::game {
 
 /// Shared wording for the character card and the house council.
+[[nodiscard]] std::string_view succession_law_key(sim::SuccessionLaw law);
 [[nodiscard]] const char* succession_note_key(sim::SuccessionLaw law);
 [[nodiscard]] std::string_view succession_reason_key(sim::HeirReason reason);
 [[nodiscard]] ui::Explanation succession_explanation(const loc::Localizer& loc,

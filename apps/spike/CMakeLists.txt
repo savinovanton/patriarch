@@ -51,7 +51,8 @@ patriarch_set_target_options(patriarch_spike)
 patriarch_copy_asan_runtime(patriarch_spike)
 set_target_properties(patriarch_spike PROPERTIES FOLDER "apps")
 target_sources(patriarch_spike PRIVATE succession_cards.cpp succession_cards.hpp
-    marriage_windows.cpp marriage_windows.hpp)
+    marriage_windows.cpp marriage_windows.hpp decision_submit.hpp
+    council_dialog.cpp council_dialog.hpp)
 
 if(PATRIARCH_BUILD_TESTS)
     # Headless smoke run: opens a hidden window on SDL's dummy video driver, pumps 30 frames, exits 0.

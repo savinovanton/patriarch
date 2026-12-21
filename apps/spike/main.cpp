@@ -10,6 +10,7 @@
 
 #include "live_event_demo.hpp"
 #include "pause_session.hpp"
+#include "council_dialog.hpp"
 #include "marriage_windows.hpp"
 #include "pause_smoke.hpp"
 #include "succession_cards.hpp"
@@ -1763,6 +1764,10 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::CharacterWindow> character;  // declared after `ui`: destroyed first
     std::unique_ptr<pat::ui::FamilyTreeWindow> family;
     std::unique_ptr<pat::ui::HouseCouncilWindow> house_book;
+    std::unique_ptr<pat::spike::CouncilDialog> council;
+    auto speed_before_council = pat::sim::Speed::Paused;
+    pat::ui::FamilyId council_from_character;
+    bool council_decision_applied = false;
     pat::sim::DynastyId book_dynasty;
     pat::sim::CharacterId family_root;
     std::uint64_t family_version = ~std::uint64_t{0};
@@ -1781,11 +1786,20 @@ int main(int argc, char** argv) {
     using MarriageWindows = pat::spike::MarriageWindows;
     struct PendingDecision {
         std::future<pat::sim::RunnerDecision> result;
-        MarriageWindows::Complete complete;
+        pat::spike::DecisionComplete complete;
     };
     std::optional<PendingDecision> decision_sent;
     bool quit_after_decision = false;
-    const auto submit_decision = [&](const pat::sim::Command& command, MarriageWindows::Complete done = {}) {
+    std::optional<pat::sim::Speed> deferred_resume_speed;
+    const auto resume_after_dialog = [&](pat::sim::Speed speed) {
+        if (quit_after_decision) {
+            // The confirmation can be cancelled. Hand off the previous speed without running a day.
+            deferred_resume_speed = speed;
+        } else {
+            runner->set_speed(speed);
+        }
+    };
+    const auto submit_decision = [&](const pat::sim::Command& command, pat::spike::DecisionComplete done = {}) {
         if (decision_sent || !runner) {
             return false;
         }
@@ -1857,8 +1871,12 @@ int main(int argc, char** argv) {
         hud->set_snapshot(state);
     };
     const auto update_book = [&] {
-        house_book->set_snapshot(pat::game::house_council_snapshot(
-            ui_loc, *world_snapshot, book_dynasty, session.succession, &marriage_rules));
+        auto view = pat::game::house_council_snapshot(
+            ui_loc, *world_snapshot, book_dynasty, session.succession, &marriage_rules);
+        if (council_decision_applied && view.status.empty()) {
+            view.status = ui_loc.format("house.council.applied");
+        }
+        house_book->set_snapshot(view);
     };
     const auto show_character = [&](pat::ui::FamilyId id) {
         const pat::sim::CharacterId target(id.value());
@@ -1920,13 +1938,38 @@ int main(int argc, char** argv) {
             tooltips->close_all();
         }
         family->show(false);
+        council_decision_applied = false;
         update_book();
         using Page = pat::ui::HouseCouncilWindow::Page;
         house_book->open(chronicle ? Page::Chronicle : Page::Council);
     };
+    const auto review_council = [&](pat::sim::DynastyId house, pat::ui::FamilyId appointee) {
+        if (!runner || !council || decision_sent || decision || council->visible() ||
+            (marriage && marriage->visible()) || (pause_session && pause_session->active())) {
+            return;
+        }
+        speed_before_council = runner->speed();
+        runner->set_speed(pat::sim::Speed::Paused);
+        if (!council->open(house, appointee)) {
+            runner->set_speed(speed_before_council);
+            speed_before_council = pat::sim::Speed::Paused;
+            return;
+        }
+        council_from_character = appointee;
+        council_decision_applied = false;
+        if (tooltips) {
+            tooltips->close_all();
+        }
+        if (appointee.valid()) {
+            character_visible = false;
+            character->show(false);
+        } else {
+            house_book->hide();
+        }
+    };
     const auto open_marriage = [&](pat::ui::FamilyId member, MarriageWindows::Page page) {
         if (!manual_marriages() || !marriage || decision_sent || decision || !runner ||
-            !marriage->open(world_snapshot, member, page)) {
+            (council && council->visible()) || !marriage->open(world_snapshot, member, page)) {
             return false;
         }
         // The player can read the exact offer and compare terms without losing days.
@@ -1959,9 +2002,7 @@ int main(int argc, char** argv) {
         } else {
             show_character(member);
         }
-        if (!quit_after_decision) {
-            runner->set_speed(speed_before_marriage);
-        }
+        resume_after_dialog(speed_before_marriage);
         speed_before_marriage = pat::sim::Speed::Paused;
     };
     // The map readout of the demo panel (demo_fps.rml); looked up by element id, as a hot reload recreates documents.
@@ -2085,9 +2126,9 @@ int main(int argc, char** argv) {
                     } else if (id == "marry" && shown_character.valid()) {
                         (void)open_marriage(pat::ui::FamilyId(shown_character.value()), MarriageWindows::Page::Character);
                     } else if (succession && id == "heir" && runner && world_snapshot) {
-                        auto appointment = pat::spike::appointment(*world_snapshot, shown_character);
-                        if (appointment && submit_decision(*appointment)) {
-                            show_family(shown_character);
+                        if (pat::spike::appointment(*world_snapshot, shown_character)) {
+                            review_council(world_snapshot->game().setup.player,
+                                           pat::ui::FamilyId(shown_character.value()));
                         }
                     } else {
                         PAT_LOG_INFO("spike", "character command: {}", id);
@@ -2151,9 +2192,9 @@ int main(int argc, char** argv) {
                 pat::ui::CreditsWindow* credits_window = credits.get();
                 h->set_nav_available("dynasty", family != nullptr);
                 h->set_nav_available("system", credits_window != nullptr);
-                hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &marriage, &agenda_open,
-                                      &refresh_agenda](const std::string& key) {
-                    if (decision_sent || (marriage && marriage->visible())) {
+                hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &marriage,
+                                      &council, &agenda_open, &refresh_agenda](const std::string& key) {
+                    if (decision_sent || (marriage && marriage->visible()) || (council && council->visible())) {
                         return;
                     }
                     if (key == "system" && pause_session) {
@@ -2295,7 +2336,10 @@ int main(int argc, char** argv) {
             if (bar) {
                 time_bar = std::move(bar).value();
                 pat::ui::TimeBar* tb = time_bar.get();
-                time_bar->set_speed_handler([&runner, tb](int speed) {
+                time_bar->set_speed_handler([&runner, &council, &marriage, tb](int speed) {
+                    if ((council && council->visible()) || (marriage && marriage->visible())) {
+                        return;
+                    }
                     runner->set_speed(static_cast<pat::sim::Speed>(speed));
                     tb->set_speed(speed);
                 });
@@ -2478,6 +2522,13 @@ int main(int argc, char** argv) {
                             marriage->reset();
                         }
                         speed_before_marriage = pat::sim::Speed::Paused;
+                        if (council) {
+                            council->reset();
+                        }
+                        speed_before_council = pat::sim::Speed::Paused;
+                        council_from_character = {};
+                        council_decision_applied = false;
+                        deferred_resume_speed.reset();
                         if (pause_session) {
                             pause_session->restored();
                         }
@@ -2661,6 +2712,39 @@ int main(int argc, char** argv) {
             return 1;
         }
         marriage = std::move(windows).value();
+        if (runner && house_book) {
+            auto review = pat::ui::CouncilReviewWindow::create(
+                *ui, std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "council_review.rml",
+                PATRIARCH_SPIKE_ICONS_DIR, ui_loc);
+            if (!review) {
+                PAT_LOG_ERROR("spike", "succession review: {}", review.error().message);
+                return 1;
+            }
+            council = std::make_unique<pat::spike::CouncilDialog>(
+                std::move(review).value(), ui_loc, session.succession,
+                [&] { return runner->latest_snapshot(); }, [&] { return runner->request_checkpoint(); },
+                submit_decision, [&](bool applied) {
+                    if (auto latest = runner->latest_snapshot()) {
+                        world_snapshot = std::move(latest);
+                    }
+                    const auto origin = std::exchange(council_from_character, pat::ui::FamilyId{});
+                    if (origin.valid()) {
+                        if (applied) {
+                            show_family(pat::sim::CharacterId(origin.value()));
+                        } else {
+                            show_character(origin);
+                        }
+                    } else {
+                        // Keep the receipt on ordinary refreshes until this book closes or another review opens.
+                        council_decision_applied = applied;
+                        update_book();
+                        house_book->resume_council();
+                    }
+                    resume_after_dialog(speed_before_council);
+                    speed_before_council = pat::sim::Speed::Paused;
+                });
+            house_book->set_review_handler([&] { review_council(book_dynasty, {}); });
+        }
     }
 
     // Sun by the clock (phase P5): fixed with --time, cycling with --day-seconds or the N key.
@@ -3045,7 +3129,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         const auto map_modal_open = [&] {
             return (menu && menu->visible()) || (pause_session && pause_session->active()) ||
                    (family && family->visible()) || (house_book && house_book->visible()) ||
-                   (marriage && marriage->visible()) ||
+                   (marriage && marriage->visible()) || (council && council->visible()) ||
                    (event_window && event_window->visible()) || decision_sent.has_value();
         };
 
@@ -3309,6 +3393,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         if (runner) {
             world_snapshot = runner->latest_snapshot();
         }
+        if (council && council->visible()) {
+            council->update();
+        }
         if (decision_sent &&
             decision_sent->result.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             auto done = std::move(*decision_sent);
@@ -3337,10 +3424,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         if (quit_after_decision && !decision && !decision_sent) {
             quit_after_decision = false;
-            pause_session->request_quit();
+            pause_session->request_quit(std::exchange(deferred_resume_speed, std::nullopt));
         }
         if (succession && world_snapshot && !menu->visible() && !pause_session->active() &&
-            !event_window->visible() && !decision_sent && !(marriage && marriage->visible())) {
+            !event_window->visible() && !decision_sent && !(marriage && marriage->visible()) &&
+            !(council && council->visible())) {
             const int day = world_snapshot->today().days() - world_snapshot->game().setup.start_date.days();
             if (const auto beat = pat::spike::council_due(last_council_day, day)) {
                 if (family->visible()) {
@@ -4105,6 +4193,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 running = false;
             }
             renderer->end_frame();
+            if (council && council->visible() && !(pause_session && pause_session->active())) {
+                council->frame_presented();
+            }
             min_trees = std::min(min_trees, view->last_tree_count());
             max_trees = std::max(max_trees, view->last_tree_count());
             max_buildings = std::max(max_buildings, view->last_building_count());

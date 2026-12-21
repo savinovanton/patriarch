@@ -11,6 +11,8 @@ ui.alpha.menu.heir_unset = "Не назначен"
 ui.alpha.house = "Род {house}"
 ui.alpha.leave = "Вернуться к делам рода"
 ui.alpha.leave.detail = "Оставить порядок наследования без изменений."
+ui.alpha.law.title = "Порядок наследования"
+ui.alpha.law.text = "В родовых делах указан действующий закон наследования: {law}."
 
 ui.alpha.council.title = "Кому доверить родовую печать"
 ui.alpha.council.subtitle = "Совет рода {house}"
