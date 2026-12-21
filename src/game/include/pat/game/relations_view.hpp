@@ -14,6 +14,15 @@ relation_rows_view(const loc::Localizer& loc,
                    sim::DynastyId actor,
                    sim::CharacterId holder,
                    const sim::CommandContent& content = {},
+                   const core::StringInterner* names = nullptr,
+                   std::optional<ui::RelationPayment> payment = std::nullopt);
+
+/// Projects the directed pair and its sources without evaluating any mediation choice.
+[[nodiscard]] std::optional<ui::RelationRowView>
+relation_pair_view(const loc::Localizer& loc,
+                   const sim::World& world,
+                   sim::CharacterId holder,
+                   sim::CharacterId target,
                    const core::StringInterner* names = nullptr);
 
 [[nodiscard]] std::optional<ui::RelationTooltipView>

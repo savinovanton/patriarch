@@ -52,7 +52,7 @@ relations.reason.code_303 = "Снятие с должности"
 
 # Отношения и способы примирения
 relations.level.none = "Без конфликта"
-relations.tooltip.title = "Отношение {holder} → {target}"
+relations.tooltip.title = "Мнение персонажа «{holder}» о персонаже «{target}»"
 relations.tooltip.current_threshold = "{level} (порог {threshold})"
 relations.tooltip.next_threshold = "Порог уровня «{level}» равен {threshold}. До него ещё {gap}."
 relations.tooltip.reconciliation = "Как помириться"

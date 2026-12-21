@@ -292,6 +292,7 @@ if(PATRIARCH_BUILD_ENGINE)
         map_quality_test.cpp
         character_education_test.cpp
         character_window_test.cpp
+        character_relations_test.cpp
         court_dialogs_test.cpp
         credits_window_test.cpp
         department_window_test.cpp
@@ -308,6 +309,7 @@ if(PATRIARCH_BUILD_ENGINE)
         event_view_test.cpp
         event_window_test.cpp
         feud_window_test.cpp
+        feud_notices_test.cpp
         labels_test.cpp
         map_overlays_test.cpp
         map_overview_test.cpp
@@ -328,10 +330,17 @@ if(PATRIARCH_BUILD_ENGINE)
         settings_file_test.cpp
         house_council_bridge_test.cpp
         house_council_window_test.cpp
+        house_conflicts_window_test.cpp
         council_review_test.cpp
         council_review_window_test.cpp
         council_dialog_test.cpp
         ../apps/spike/council_dialog.cpp
+        ../apps/spike/decision_review.cpp
+        ../apps/spike/relation_dialog.cpp
+        ../apps/spike/feud_toasts.cpp
+        relation_dialog_test.cpp
+        relation_review_test.cpp
+        relation_review_window_test.cpp
         house_standing_test.cpp
         house_succession_test.cpp
         regency_view_test.cpp

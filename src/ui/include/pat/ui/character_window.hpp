@@ -4,12 +4,15 @@
 #include "pat/engine/ui.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/ui/character_snapshot.hpp"
+#include "pat/ui/relations_snapshot.hpp"
 
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Rml {
 class ElementDocument;
@@ -53,13 +56,21 @@ public:
     /// the provider of a TooltipManager.
     [[nodiscard]] const Explanation* explanation(std::string_view key) const;
 
-    /// "overview" or "family".
+    /// "overview", "family", or "relations" when relation data is available.
     void set_tab(std::string_view tab);
     [[nodiscard]] std::string_view tab() const;
 
     /// Called with the command id when a button is pressed: "marry", "tree" (both tree buttons), "educate",
     /// "heir". Dimmed buttons do not call it.
     void set_command_handler(std::function<void(const std::string&)> handler);
+
+    /// Associates the relation list and gift preview with snapshot().character_id.
+    void set_relations(std::vector<RelationRowView> rows, GiftPreview gift);
+    void clear_relations();
+    void set_mediation_handler(std::function<void(FamilyId, FamilyId)> handler);
+    void set_gift_handler(std::function<void(FamilyId)> handler);
+    void
+    set_relation_tip_handler(std::function<std::optional<RelationTooltipView>(FamilyId, FamilyId)> handler);
 
     /// Called only on confirmation. The host revalidates the child and tutor in the current world
     /// and returns true only after enqueuing the command.

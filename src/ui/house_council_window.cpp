@@ -25,6 +25,11 @@ struct RecordRow {
     std::string date, kind, text;
 };
 
+struct ConflictRow {
+    std::string name_a, name_b, level, opinions, dates, reasons, denial;
+    bool can_mediate = false;
+};
+
 // Entries retain the order of the immutable world snapshot. Only the displayed rows are rebuilt.
 constexpr std::array kKinds{
     "kind_all", "kind_birth", "kind_death", "kind_head", "kind_extinction", "kind_marriage", "kind_note"};
@@ -42,6 +47,14 @@ constexpr std::array kPeriods{Period{0, "period_all"},
 struct HouseCouncilWindow::Impl {
     detail::ReviewSheet sheet;
     HouseCouncilSnapshot view;
+    std::optional<HouseConflictsView> conflicts;
+    std::function<void(FamilyId, FamilyId)> mediation_handler;
+    std::function<MediationPreview(FamilyId, FamilyId)> mediation_preview;
+    std::vector<ConflictRow> conflict_rows;
+    std::optional<std::size_t> focused_conflict;
+    std::string conflict_focus_action = "a";
+    float conflict_scroll = 0.0f;
+    bool has_conflicts = false;
     std::function<void(FamilyId)> open_handler;
     std::function<void()> close_handler;
     std::function<void()> review_handler;
@@ -70,8 +83,46 @@ struct HouseCouncilWindow::Impl {
             row.RegisterMember("kind", &RecordRow::kind);
             row.RegisterMember("text", &RecordRow::text);
         }
+        if (auto row = ctor.RegisterStruct<ConflictRow>()) {
+            row.RegisterMember("name_a", &ConflictRow::name_a);
+            row.RegisterMember("name_b", &ConflictRow::name_b);
+            row.RegisterMember("level", &ConflictRow::level);
+            row.RegisterMember("opinions", &ConflictRow::opinions);
+            row.RegisterMember("dates", &ConflictRow::dates);
+            row.RegisterMember("reasons", &ConflictRow::reasons);
+            row.RegisterMember("denial", &ConflictRow::denial);
+            row.RegisterMember("can_mediate", &ConflictRow::can_mediate);
+        }
         ctor.RegisterArray<std::vector<MemberRow>>();
         ctor.RegisterArray<std::vector<RecordRow>>();
+        ctor.RegisterArray<std::vector<ConflictRow>>();
+        ctor.Bind("conflict_rows", &conflict_rows);
+        ctor.Bind("has_conflicts", &has_conflicts);
+        ctor.BindEventCallback("conflict_action",
+                               [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+                                   if (sheet.page != "conflicts" || !conflicts || args.size() < 2)
+                                       return;
+                                   const auto index = static_cast<std::size_t>(args[0].Get<int>());
+                                   if (index >= conflicts->pairs.size())
+                                       return;
+                                   const auto pair = conflicts->pairs[index];
+                                   focused_conflict = index;
+                                   if (auto* doc = sheet.document()) {
+                                       if (auto* list = doc->GetElementById("house-conflict-list"))
+                                           conflict_scroll = list->GetScrollTop();
+                                   }
+                                   const auto action = args[1].Get<Rml::String>();
+                                   conflict_focus_action = action;
+                                   if (action == "a")
+                                       show_member(pair.a);
+                                   else if (action == "b")
+                                       show_member(pair.b);
+                                   else if (action == "mediate" && mediation_handler && mediation_preview &&
+                                            mediation_preview(pair.a, pair.b).allowed) {
+                                       sheet.present("");
+                                       mediation_handler(pair.a, pair.b);
+                                   }
+                               });
         ctor.Bind("members", &members);
         ctor.Bind("entries", &entries);
         ctor.Bind("can_open_heir", &can_open_heir);
@@ -189,21 +240,94 @@ struct HouseCouncilWindow::Impl {
               view.records.empty() ? "no_records" : "no_matches");
     }
 
+    std::string conflict_text(std::string_view key, std::initializer_list<Arg> args = {}) const {
+        return sheet.loc->format("ui.house_conflicts." + std::string(key), args);
+    }
+
+    std::string level_label(RelationLevel level) const {
+        constexpr std::array keys{"none", "cooling", "rivalry", "feud"};
+        const auto i = static_cast<std::size_t>(level);
+        return conflict_text(i < keys.size() ? keys[i] : "none");
+    }
+
+    void conflict_page() {
+        auto& fields = sheet.fields;
+        conflict_rows.clear();
+        fields["empty_label"] = conflicts && !conflicts->pairs.empty() ? "" : conflict_text("empty");
+        fields["conflict_unity"] = conflicts ? format_number(*sheet.loc, conflicts->unity.to_int()) : "";
+        if (!conflicts)
+            return;
+        for (const auto& pair : conflicts->pairs) {
+            ConflictRow row;
+            row.name_a = pair.name_a;
+            row.name_b = pair.name_b;
+            row.level = level_label(pair.effective_level);
+            row.opinions = conflict_text("opinions",
+                                         {Arg("a", format_delta(*sheet.loc, pair.opinion_ab.to_int())),
+                                          Arg("b", format_delta(*sheet.loc, pair.opinion_ba.to_int()))});
+            if (!pair.since.label.empty())
+                row.dates = conflict_text("since", {Arg("date", pair.since.label)});
+            if (!pair.truce_until.label.empty()) {
+                if (!row.dates.empty())
+                    row.dates += " · ";
+                row.dates += conflict_text("truce", {Arg("date", pair.truce_until.label)});
+            }
+            if (!pair.mediation_ready.label.empty()) {
+                if (!row.dates.empty())
+                    row.dates += " · ";
+                row.dates += conflict_text("ready", {Arg("date", pair.mediation_ready.label)});
+            }
+            // The same cause can affect both opinions. List it once in the pair summary.
+            std::unordered_set<std::string> displayed;
+            auto append_sources = [&](const auto& sources) {
+                for (const auto& source : sources) {
+                    if (source.label.empty() || !displayed.insert(source.label).second)
+                        continue;
+                    if (!row.reasons.empty())
+                        row.reasons += " · ";
+                    row.reasons += source.label;
+                }
+            };
+            append_sources(pair.sources_ab);
+            append_sources(pair.sources_ba);
+            if (mediation_preview) {
+                const auto preview = mediation_preview(pair.a, pair.b);
+                row.can_mediate = preview.allowed && bool(mediation_handler);
+                for (const auto& denial : preview.denials) {
+                    if (!row.denial.empty())
+                        row.denial += " · ";
+                    row.denial += denial.label;
+                }
+            }
+            if (!row.can_mediate && row.denial.empty())
+                row.denial = conflict_text("unavailable");
+            conflict_rows.push_back(std::move(row));
+        }
+    }
+
     void display(Page page, bool reset_scroll) {
         const bool council = page == Page::Council;
+        const bool conflicts_page = page == Page::Conflicts;
         auto& fields = sheet.fields;
         fields["letter"] = house_initial(view.house);
-        fields["heading"] = text(council ? "council_heading" : "chronicle_heading");
-        fields["caption"] = text(council ? "council_caption" : "chronicle_caption");
-        fields["subtitle"] =
-            text(council ? "council_subtitle" : "chronicle_subtitle", {Arg("house", view.house)});
+        fields["heading"] = conflicts_page ? conflict_text("heading")
+                                           : text(council ? "council_heading" : "chronicle_heading");
+        fields["caption"] = conflicts_page ? conflict_text("caption")
+                                           : text(council ? "council_caption" : "chronicle_caption");
+        fields["subtitle"] = conflicts_page ? conflict_text("subtitle", {Arg("house", view.house)})
+                                            : text(council ? "council_subtitle" : "chronicle_subtitle",
+                                                   {Arg("house", view.house)});
         if (council)
             roster();
+        else if (conflicts_page)
+            conflict_page();
         else
             history();
-        sheet.present(council ? "council" : "chronicle");
+        sheet.present(council ? "council" : conflicts_page ? "conflicts" : "chronicle");
         if (auto* doc = sheet.document(); doc && reset_scroll) {
-            if (auto* list = doc->GetElementById(council ? "house-members" : "house-entries"))
+            if (auto* list = doc->GetElementById(council          ? "house-members"
+                                                 : conflicts_page ? "house-conflict-list"
+                                                                  : "house-entries"))
                 list->SetScrollTop(0.0f);
         }
     }
@@ -215,6 +339,10 @@ struct HouseCouncilWindow::Impl {
             sheet.present("");
             if (close_handler)
                 close_handler();
+        } else if (action == "conflicts" && has_conflicts) {
+            focused_conflict.reset();
+            conflict_scroll = 0.0f;
+            display(Page::Conflicts, true);
         } else if (sheet.page == "council") {
             if (action == "heir" && can_open_heir)
                 show_member(view.heir);
@@ -228,6 +356,9 @@ struct HouseCouncilWindow::Impl {
             }
         } else if (action == "council") {
             display(Page::Council, true);
+        } else if (sheet.page == "conflicts") {
+            if (action == "chronicle")
+                display(Page::Chronicle, true);
         } else {
             if (action == "kind")
                 kind = (kind + 1) % kKinds.size();
@@ -261,19 +392,58 @@ HouseCouncilWindow::create(engine::UiContext& ui,
                           path,
                           loc,
                           "house_council",
-                          {"close_label",   "tree_label",     "member_label", "age_label",
-                           "loyalty_label", "ambition_label", "law_caption",  "to_chronicle",
-                           "heir_label",    "reset_label",    "to_council",   "art",
-                           "decor",         "letter",         "caption",      "heading",
-                           "subtitle",      "empty_label",    "footnote",     "house_name",
-                           "honor_label",   "honor_value",    "unity_label",  "unity_value",
-                           "unity_width",   "law_label",      "first_heir",   "succession_detail",
-                           "review_label",  "review_hint",    "status_note",  "branch_label",
-                           "kind_label",    "period_label",   "close_icon"},
+                          {"close_label",
+                           "tree_label",
+                           "member_label",
+                           "age_label",
+                           "loyalty_label",
+                           "ambition_label",
+                           "law_caption",
+                           "to_chronicle",
+                           "heir_label",
+                           "reset_label",
+                           "to_council",
+                           "art",
+                           "decor",
+                           "letter",
+                           "caption",
+                           "heading",
+                           "subtitle",
+                           "empty_label",
+                           "footnote",
+                           "house_name",
+                           "honor_label",
+                           "honor_value",
+                           "unity_label",
+                           "unity_value",
+                           "unity_width",
+                           "law_label",
+                           "first_heir",
+                           "succession_detail",
+                           "review_label",
+                           "review_hint",
+                           "status_note",
+                           "branch_label",
+                           "kind_label",
+                           "period_label",
+                           "close_icon",
+                           "conflict_unity",
+                           "conflict_heading",
+                           "conflict_unity_label",
+                           "conflict_mediate",
+                           "conflict_council",
+                           "conflict_chronicle",
+                           "conflict_reason"},
                           *impl))
         return Result::err(core::Error{105, "cannot load the family council and chronicle"});
     fields["honor_label"] = loc.format("house.council.honor");
     fields["unity_label"] = loc.format("house.council.unity");
+    fields["conflict_heading"] = impl->conflict_text("heading");
+    fields["conflict_unity_label"] = impl->conflict_text("unity");
+    fields["conflict_mediate"] = impl->conflict_text("mediate");
+    fields["conflict_council"] = impl->text("to_council");
+    fields["conflict_chronicle"] = impl->text("to_chronicle");
+    fields["conflict_reason"] = impl->conflict_text("reasons");
     for (const auto* key : {"close_label",
                             "tree_label",
                             "member_label",
@@ -298,10 +468,64 @@ void HouseCouncilWindow::set_snapshot(const HouseCouncilSnapshot& snapshot) {
 void HouseCouncilWindow::open(Page page) {
     impl_->branch.reset();
     impl_->kind = impl_->period = 0;
-    impl_->display(page, true);
+    impl_->display(page == Page::Conflicts && !impl_->has_conflicts ? Page::Council : page, true);
 }
 void HouseCouncilWindow::resume_council() {
     impl_->display(Page::Council, false);
+}
+void HouseCouncilWindow::resume_conflicts() {
+    if (!impl_->has_conflicts) {
+        resume_council();
+        return;
+    }
+    impl_->display(Page::Conflicts, false);
+    if (auto* doc = impl_->sheet.document()) {
+        if (impl_->focused_conflict) {
+            const auto id = "house-conflict-" + impl_->conflict_focus_action + "-" +
+                            std::to_string(*impl_->focused_conflict);
+            if (auto* element = doc->GetElementById(id))
+                element->Focus();
+        }
+        if (auto* list = doc->GetElementById("house-conflict-list"))
+            list->SetScrollTop(impl_->conflict_scroll);
+    }
+}
+void HouseCouncilWindow::set_conflicts(HouseConflictsView conflicts) {
+    if (impl_->conflicts && impl_->focused_conflict &&
+        *impl_->focused_conflict < impl_->conflicts->pairs.size()) {
+        const auto& previous = impl_->conflicts->pairs[*impl_->focused_conflict];
+        impl_->focused_conflict.reset();
+        for (std::size_t i = 0; i < conflicts.pairs.size(); ++i) {
+            if (conflicts.pairs[i].a == previous.a && conflicts.pairs[i].b == previous.b) {
+                impl_->focused_conflict = i;
+                break;
+            }
+        }
+    }
+    impl_->conflicts = std::move(conflicts);
+    impl_->has_conflicts = true;
+    if (visible())
+        impl_->display(page(), false);
+}
+void HouseCouncilWindow::clear_conflicts() {
+    impl_->conflicts.reset();
+    impl_->has_conflicts = false;
+    impl_->conflict_rows.clear();
+    impl_->focused_conflict.reset();
+    impl_->conflict_scroll = 0.0f;
+    if (visible())
+        impl_->display(page() == Page::Conflicts ? Page::Council : page(), false);
+}
+void HouseCouncilWindow::set_mediation_handler(std::function<void(FamilyId, FamilyId)> handler) {
+    impl_->mediation_handler = std::move(handler);
+    if (visible() && page() == Page::Conflicts)
+        impl_->display(Page::Conflicts, false);
+}
+void HouseCouncilWindow::set_mediation_preview_handler(
+    std::function<MediationPreview(FamilyId, FamilyId)> handler) {
+    impl_->mediation_preview = std::move(handler);
+    if (visible() && page() == Page::Conflicts)
+        impl_->display(Page::Conflicts, false);
 }
 void HouseCouncilWindow::hide() {
     impl_->sheet.present("");
@@ -310,7 +534,9 @@ bool HouseCouncilWindow::visible() const {
     return !impl_->sheet.page.empty();
 }
 HouseCouncilWindow::Page HouseCouncilWindow::page() const {
-    return impl_->sheet.page == "chronicle" ? Page::Chronicle : Page::Council;
+    return impl_->sheet.page == "chronicle"   ? Page::Chronicle
+           : impl_->sheet.page == "conflicts" ? Page::Conflicts
+                                              : Page::Council;
 }
 void HouseCouncilWindow::set_open_handler(std::function<void(FamilyId)> handler) {
     impl_->open_handler = std::move(handler);

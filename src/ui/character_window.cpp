@@ -52,6 +52,56 @@ struct RelativeView {
     Rml::String initials;
 };
 
+struct RelationCard {
+    Rml::String name;
+    Rml::String cause;
+    Rml::String opinion;
+    Rml::String reverse;
+    Rml::String level;
+    Rml::String tip;
+    Rml::String tone;
+    Rml::String reverse_tone;
+    bool selected = false;
+    bool feud = false;
+};
+
+struct RelationTerm {
+    Rml::String label;
+    Rml::String value;
+};
+
+struct RelationPanel {
+    Rml::String tab, heading, member, outgoing, incoming, conflict, causes, empty, select;
+    Rml::String gift, mediate;
+    Rml::String banner, summary, title, value, note, gift_denial, mediation_denial;
+    std::vector<RelationTerm> terms;
+    std::vector<Rml::String> lines;
+    bool active = false;
+    bool has_rows = false;
+    bool feud = false;
+    bool selected = false;
+    bool can_gift = false;
+    bool can_mediate = false;
+};
+
+const char* relation_tone(core::Fixed32 value) {
+    if (value == core::Fixed32{}) {
+        return "";
+    }
+    return value < core::Fixed32{} ? "relation-negative" : "relation-positive";
+}
+
+std::string relation_points(const loc::Localizer& loc, core::Fixed32 value) {
+    const auto raw = static_cast<std::int64_t>(value.raw());
+    const auto magnitude = raw < 0 ? -raw : raw;
+    const auto tenths = (magnitude * 10 + core::Fixed32::one_raw / 2) / core::Fixed32::one_raw;
+    if (tenths % 10 == 0) {
+        return format_delta(loc, raw < 0 ? -tenths / 10 : tenths / 10);
+    }
+    return std::string(raw < 0 ? "−" : "+") +
+           loc.format("ui.fmt.decimal", {Arg("whole", tenths / 10), Arg("frac", tenths % 10)});
+}
+
 /// Captions of the window (one struct so the document reads them as `t.name`).
 struct CharacterTexts {
     Rml::String eyebrow;
@@ -160,6 +210,16 @@ struct CharacterWindow::Impl {
     bool envoy_sent = false;
     bool has_patrons = false;
 
+    RelationPanel relations;
+    std::vector<RelationRowView> relation_rows;
+    std::vector<RelationCard> relation_cards;
+    GiftPreview gift;
+    FamilyId relation_target;
+    std::function<void(FamilyId, FamilyId)> on_mediation;
+    std::function<void(FamilyId)> on_gift;
+    std::function<std::optional<RelationTooltipView>(FamilyId, FamilyId)> on_relation_tip;
+    mutable std::optional<RelationTooltipView> hover_relation_tip;
+
     [[nodiscard]] Rml::ElementDocument* find_document() const {
         Rml::Context* ctx = ui->context();
         for (int i = 0; i < ctx->GetNumDocuments(); ++i) {
@@ -185,6 +245,12 @@ struct CharacterWindow::Impl {
         if (tab == next_tab) {
             return;
         }
+        if (next_tab == "relations" && !relations.active) {
+            return;
+        }
+        if (next_tab == "relations") {
+            cancel_education();
+        }
         if (tab == "family") {
             reset_family_scroll();
         }
@@ -197,6 +263,165 @@ struct CharacterWindow::Impl {
     }
     [[nodiscard]] std::string key_text(const std::string& key) const {
         return key.empty() ? std::string{} : text(key);
+    }
+
+    std::string relation_text(std::string_view key, std::initializer_list<Arg> args = {}) const {
+        return text("ui.character.relations." + std::string(key), args);
+    }
+
+    std::string relation_level(RelationLevel level) const {
+        constexpr std::array keys{"none", "cooling", "rivalry", "feud"};
+        const auto index = static_cast<std::size_t>(level);
+        return relation_text(index < keys.size() ? keys[index] : keys.front());
+    }
+
+    std::string relation_denial(const std::vector<RelationDenialView>& denials) const {
+        const auto denial = std::ranges::find_if(
+            denials, [](const auto& entry) { return !entry.label.empty() || !entry.key.empty(); });
+        if (denial == denials.end()) {
+            return relation_text("unavailable");
+        }
+        return denial->label.empty() ? text(denial->key) : denial->label;
+    }
+
+    const RelationRowView* find_relation(FamilyId target) const {
+        if (!relations.active || !snapshot.character_id.valid() || snapshot.archived || !target.valid() ||
+            target == snapshot.character_id) {
+            return nullptr;
+        }
+        const auto row = std::ranges::find(relation_rows, target, &RelationRowView::target);
+        return row == relation_rows.end() ? nullptr : &*row;
+    }
+
+    std::optional<RelationTooltipView> relation_tip(FamilyId target) const {
+        if (!on_relation_tip || !find_relation(target)) {
+            return std::nullopt;
+        }
+        auto tip = on_relation_tip(snapshot.character_id, target);
+        if (!tip || tip->holder != snapshot.character_id || tip->row.target != target) {
+            return std::nullopt;
+        }
+        return tip;
+    }
+
+    void reset_relation_scroll(const char* id) {
+        if (auto* doc = find_document()) {
+            if (auto* scroll = doc->GetElementById(id)) {
+                scroll->ScrollTo({0.0f, 0.0f}, Rml::ScrollBehavior::Auto);
+            }
+        }
+    }
+
+    void refresh_relation_selection() {
+        const auto* row = find_relation(relation_target);
+        relations.has_rows = !relation_rows.empty();
+        relations.selected = row != nullptr;
+        relations.feud = row && row->effective_level == RelationLevel::Feud;
+        relations.can_mediate = row && row->can_mediate && on_mediation;
+        relations.can_gift = relations.active && !snapshot.archived && snapshot.character_id.valid() &&
+                             gift.allowed && gift.recipient == snapshot.character_id && on_gift;
+        relations.gift_denial = relations.can_gift ? std::string{} : relation_denial(gift.denials);
+        relations.mediation_denial =
+            row && !relations.can_mediate ? relation_denial(row->denials) : std::string{};
+        relations.banner =
+            row ? relation_text("pair",
+                                {Arg("level", relation_level(row->effective_level)), Arg("name", row->name)})
+                : relations.select;
+        relations.summary.clear();
+        relations.title.clear();
+        relations.value.clear();
+        relations.note.clear();
+        relations.terms.clear();
+        relations.lines.clear();
+
+        if (row) {
+            if (!row->sources.empty()) {
+                relations.summary = row->sources.front().label;
+            }
+            if (!row->truce_until.label.empty()) {
+                if (!relations.summary.empty()) {
+                    relations.summary += '\n';
+                }
+                relations.summary += relation_text("truce_until", {Arg("date", row->truce_until.label)});
+            }
+            if (const auto tip = relation_tip(row->target); tip && !tip->explanation.label.empty()) {
+                const auto& explanation = tip->explanation;
+                relations.title = explanation.label;
+                relations.value = explanation.value;
+                relations.note = explanation.note;
+                relations.lines = explanation.lines;
+                for (const auto& term : explanation.terms) {
+                    relations.terms.push_back({term.label, term.value});
+                }
+            } else {
+                relations.title = row->name;
+                relations.value = relation_points(*loc, row->opinion);
+                relations.note = relation_level(row->level);
+                for (const auto& source : row->sources) {
+                    relations.terms.push_back({source.label, relation_points(*loc, source.value)});
+                }
+                if (row->other != core::Fixed32{}) {
+                    relations.terms.push_back({relation_text("other"), relation_points(*loc, row->other)});
+                }
+            }
+        }
+        for (std::size_t i = 0; i < relation_cards.size(); ++i) {
+            relation_cards[i].selected = relation_rows[i].target == relation_target;
+        }
+        handle.DirtyVariable("relations");
+        handle.DirtyVariable("relation_cards");
+    }
+
+    void refresh_relations() {
+        relations.tab = relation_text("tab");
+        relations.heading = relation_text("heading");
+        relations.member = relation_text("member");
+        relations.outgoing = relation_text("outgoing");
+        relations.incoming = relation_text("incoming");
+        relations.conflict = relation_text("conflict");
+        relations.causes = relation_text("causes");
+        relations.empty = relation_text("empty");
+        relations.select = relation_text("select");
+        relations.gift = relation_text("gift");
+        relations.mediate = relation_text("mediate");
+
+        relation_cards.clear();
+        for (const auto& row : relation_rows) {
+            relation_cards.push_back({row.name,
+                                      row.sources.empty() ? std::string{} : row.sources.front().label,
+                                      relation_points(*loc, row.opinion),
+                                      relation_points(*loc, row.reverse_opinion),
+                                      relation_level(row.effective_level),
+                                      "relation:" + std::to_string(row.target.value()),
+                                      relation_tone(row.opinion),
+                                      relation_tone(row.reverse_opinion),
+                                      row.target == relation_target,
+                                      row.effective_level == RelationLevel::Feud});
+        }
+        refresh_relation_selection();
+    }
+
+    void choose_relation(int index) {
+        if (tab != "relations" || index < 0 || static_cast<std::size_t>(index) >= relation_rows.size()) {
+            return;
+        }
+        const auto target = relation_rows[static_cast<std::size_t>(index)].target;
+        if (target != relation_target && find_relation(target)) {
+            relation_target = target;
+            refresh_relation_selection();
+            reset_relation_scroll("relation-detail");
+        }
+    }
+
+    void relation_action(std::string_view action) {
+        if (tab != "relations" || !relations.active) {
+            return;
+        }
+        if (action == "mediate" && relations.can_mediate && find_relation(relation_target)) {
+            on_mediation(snapshot.character_id, relation_target);
+        } else if (action == "gift" && relations.can_gift) {
+            on_gift(snapshot.character_id);
+        }
     }
 
     bool begin_education() {
@@ -573,7 +798,57 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
     ctor.RegisterArray<std::vector<RelativeView>>();
     ctor.RegisterArray<std::vector<Rml::String>>();
 
+    if (auto row = ctor.RegisterStruct<RelationCard>()) {
+        row.RegisterMember("name", &RelationCard::name);
+        row.RegisterMember("cause", &RelationCard::cause);
+        row.RegisterMember("opinion", &RelationCard::opinion);
+        row.RegisterMember("reverse", &RelationCard::reverse);
+        row.RegisterMember("level", &RelationCard::level);
+        row.RegisterMember("tip", &RelationCard::tip);
+        row.RegisterMember("tone", &RelationCard::tone);
+        row.RegisterMember("reverse_tone", &RelationCard::reverse_tone);
+        row.RegisterMember("selected", &RelationCard::selected);
+        row.RegisterMember("feud", &RelationCard::feud);
+    }
+    if (auto term = ctor.RegisterStruct<RelationTerm>()) {
+        term.RegisterMember("label", &RelationTerm::label);
+        term.RegisterMember("value", &RelationTerm::value);
+    }
+    ctor.RegisterArray<std::vector<RelationCard>>();
+    ctor.RegisterArray<std::vector<RelationTerm>>();
+    if (auto view = ctor.RegisterStruct<RelationPanel>()) {
+#define PAT_RELATION_VIEW(name) view.RegisterMember(#name, &RelationPanel::name)
+        PAT_RELATION_VIEW(tab);
+        PAT_RELATION_VIEW(heading);
+        PAT_RELATION_VIEW(member);
+        PAT_RELATION_VIEW(outgoing);
+        PAT_RELATION_VIEW(incoming);
+        PAT_RELATION_VIEW(conflict);
+        PAT_RELATION_VIEW(causes);
+        PAT_RELATION_VIEW(empty);
+        PAT_RELATION_VIEW(gift);
+        PAT_RELATION_VIEW(mediate);
+        PAT_RELATION_VIEW(banner);
+        PAT_RELATION_VIEW(summary);
+        PAT_RELATION_VIEW(title);
+        PAT_RELATION_VIEW(value);
+        PAT_RELATION_VIEW(note);
+        PAT_RELATION_VIEW(gift_denial);
+        PAT_RELATION_VIEW(mediation_denial);
+        PAT_RELATION_VIEW(terms);
+        PAT_RELATION_VIEW(lines);
+        PAT_RELATION_VIEW(active);
+        PAT_RELATION_VIEW(has_rows);
+        PAT_RELATION_VIEW(feud);
+        PAT_RELATION_VIEW(selected);
+        PAT_RELATION_VIEW(can_gift);
+        PAT_RELATION_VIEW(can_mediate);
+#undef PAT_RELATION_VIEW
+    }
+
     Impl* m = impl.get();
+    ctor.Bind("relations", &m->relations);
+    ctor.Bind("relation_cards", &m->relation_cards);
     ctor.Bind("t", &m->t);
     ctor.Bind("full_name", &m->full_name);
     ctor.Bind("initials", &m->initials);
@@ -624,6 +899,19 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
             m->choose(args.front().Get<Rml::String>(), args.size() > 1 ? args[1].Get<int>() : -1);
     });
 
+    ctor.BindEventCallback("relation_select",
+                           [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+                               if (!args.empty()) {
+                                   m->choose_relation(args.front().Get<int>());
+                               }
+                           });
+    ctor.BindEventCallback("relation_action",
+                           [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+                               if (!args.empty()) {
+                                   m->relation_action(args.front().Get<Rml::String>());
+                               }
+                           });
+
     Rml::ElementDocument* loaded = ui.load_document(document);
     if (loaded == nullptr) {
         ui.context()->RemoveDataModel(kModelName);
@@ -652,6 +940,17 @@ void CharacterWindow::set_snapshot(const CharacterSnapshot& snapshot) {
         impl_->submitted = false;
     }
     impl_->snapshot = snapshot;
+    if (!same_character || snapshot.archived) {
+        impl_->relation_rows.clear();
+        impl_->relation_target = {};
+        impl_->gift = {};
+        impl_->hover_relation_tip.reset();
+        impl_->reset_relation_scroll("relation-rows");
+        impl_->reset_relation_scroll("relation-detail");
+        if (impl_->relations.active) {
+            impl_->refresh_relations();
+        }
+    }
     // The character boards use the wide panel only for the top-level skill breakdown.
     for (auto& skill : impl_->snapshot.skill_explanations) {
         skill.wide = true;
@@ -661,6 +960,9 @@ void CharacterWindow::set_snapshot(const CharacterSnapshot& snapshot) {
 
 void CharacterWindow::relocalize() {
     impl_->refresh_snapshot_variables();
+    if (impl_->relations.active) {
+        impl_->refresh_relations();
+    }
 }
 
 const CharacterSnapshot& CharacterWindow::snapshot() const {
@@ -699,6 +1001,14 @@ const Explanation* CharacterWindow::explanation(std::string_view key) const {
     const auto [end, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), index);
     if (ec != std::errc{} || end != digits.data() + digits.size())
         return nullptr;
+    if (list == "relation" && impl_->tab == "relations" && index < FamilyId::kInvalid) {
+        impl_->hover_relation_tip = impl_->relation_tip(FamilyId(static_cast<FamilyId::value_type>(index)));
+        if (!impl_->hover_relation_tip) {
+            return nullptr;
+        }
+        impl_->hover_relation_tip->explanation.wide = true;
+        return present(impl_->hover_relation_tip->explanation);
+    }
     if (list == "skill" && index < s.skill_explanations.size())
         return &s.skill_explanations[index];
     if (list == "trait" && index < s.trait_explanations.size())
@@ -718,6 +1028,62 @@ std::string_view CharacterWindow::tab() const {
 
 void CharacterWindow::set_command_handler(std::function<void(const std::string&)> handler) {
     impl_->on_command = std::move(handler);
+}
+
+void CharacterWindow::set_relations(std::vector<RelationRowView> rows, GiftPreview gift) {
+    std::erase_if(rows, [holder = impl_->snapshot.character_id](const auto& row) {
+        return !row.target.valid() || row.target == holder;
+    });
+    impl_->relations.active = true;
+    impl_->relation_rows = std::move(rows);
+    impl_->gift = std::move(gift);
+    impl_->hover_relation_tip.reset();
+    if (!impl_->find_relation(impl_->relation_target)) {
+        impl_->relation_target = {};
+        impl_->reset_relation_scroll("relation-detail");
+    }
+    impl_->refresh_relations();
+}
+
+void CharacterWindow::clear_relations() {
+    if (!impl_->relations.active) {
+        return;
+    }
+    if (impl_->tab == "relations") {
+        impl_->set_tab("overview");
+    }
+    impl_->reset_relation_scroll("relation-rows");
+    impl_->reset_relation_scroll("relation-detail");
+    impl_->relations.active = false;
+    impl_->relation_rows.clear();
+    impl_->relation_cards.clear();
+    impl_->relation_target = {};
+    impl_->gift = {};
+    impl_->hover_relation_tip.reset();
+    impl_->refresh_relation_selection();
+}
+
+void CharacterWindow::set_mediation_handler(std::function<void(FamilyId, FamilyId)> handler) {
+    impl_->on_mediation = std::move(handler);
+    if (impl_->relations.active) {
+        impl_->refresh_relation_selection();
+    }
+}
+
+void CharacterWindow::set_gift_handler(std::function<void(FamilyId)> handler) {
+    impl_->on_gift = std::move(handler);
+    if (impl_->relations.active) {
+        impl_->refresh_relation_selection();
+    }
+}
+
+void CharacterWindow::set_relation_tip_handler(
+    std::function<std::optional<RelationTooltipView>(FamilyId, FamilyId)> handler) {
+    impl_->on_relation_tip = std::move(handler);
+    impl_->hover_relation_tip.reset();
+    if (impl_->relations.active) {
+        impl_->refresh_relation_selection();
+    }
 }
 
 void CharacterWindow::set_education_handler(EducationHandler handler) {

@@ -239,7 +239,7 @@ body {
 }
 
 .house-members-empty { top: 358dp; width: 1060dp; }
-.house-entries-empty { top: 326dp; width: 1550dp; }
+.house-entries-empty, #house-conflicts-empty { top: 326dp; width: 1550dp; }
 
 .house-succession {
     position: absolute;
@@ -343,3 +343,19 @@ body {
 .house-archive #house-tree { left: 1324dp; width: 380dp; }
 #house-branch { left: 678dp; width: 280dp; }
 #house-heir { left: 1284dp; width: 420dp; }
+
+#house-conflicts-link { position: absolute; left: 740dp; top: 26dp; width: 300dp; height: 40dp; }
+.conflict-unity { position: absolute; left: 30dp; top: 174dp; font-family: $serif; font-size: $type_20; }
+.house-list.conflict-list { top: 218dp; height: 510dp; width: 1704dp; }
+.conflict-row { position: relative; height: 174dp; margin-bottom: 12dp; background-color: $paper2; border: $stroke_hairline $line; }
+.conflict-row > div, .conflict-row > button { position: absolute; }
+.conflict-person, .conflict-person-b { top: 10dp; width: 330dp; height: 38dp; }
+.conflict-person { left: 16dp; }
+.conflict-person-b { left: 360dp; }
+.conflict-level { left: 710dp; top: 16dp; width: 220dp; font-weight: bold; }
+.conflict-opinions { left: 950dp; top: 16dp; width: 350dp; }
+.conflict-dates { left: 16dp; top: 58dp; width: 1250dp; color: $muted; font-size: $type_14; }
+.conflict-reasons { left: 16dp; top: 90dp; width: 1240dp; height: 68dp; overflow-y: auto; font-size: $type_14; }
+.conflict-mediate { left: 1320dp; top: 10dp; width: 360dp; height: 38dp; }
+.conflict-denial { left: 1320dp; top: 58dp; width: 360dp; height: 104dp; overflow-y: auto; color: $muted; font-size: $type_14; }
+.conflict-chronicle { left: 354dp; width: 300dp; }

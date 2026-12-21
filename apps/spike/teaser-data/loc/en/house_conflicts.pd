@@ -1,0 +1,18 @@
+format_version = 1
+
+ui.house_conflicts.heading = "Conflicts"
+ui.house_conflicts.caption = "HOUSE / CONFLICTS"
+ui.house_conflicts.subtitle = "{house} · Relations between family members."
+ui.house_conflicts.unity = "House unity"
+ui.house_conflicts.mediate = "Mediation"
+ui.house_conflicts.empty = "There are no conflicting pairs in the house."
+ui.house_conflicts.none = "No conflict"
+ui.house_conflicts.cooling = "Cooling"
+ui.house_conflicts.rivalry = "Rivalry"
+ui.house_conflicts.feud = "Feud"
+ui.house_conflicts.opinions = "Opinions · {a} / {b}"
+ui.house_conflicts.since = "Since {date}"
+ui.house_conflicts.truce = "Truce until {date}"
+ui.house_conflicts.ready = "Mediation from {date}"
+ui.house_conflicts.reasons = "Reasons"
+ui.house_conflicts.unavailable = "Mediation is unavailable."

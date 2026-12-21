@@ -4,6 +4,7 @@
 #include "pat/engine/ui.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/ui/house_council_snapshot.hpp"
+#include "pat/ui/relations_snapshot.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -19,7 +20,7 @@ namespace pat::ui {
 /// The family book is read-only. Legal changes open a separate review before submission.
 class HouseCouncilWindow {
 public:
-    enum class Page { Council, Chronicle };
+    enum class Page { Council, Chronicle, Conflicts };
 
     [[nodiscard]] static core::Result<std::unique_ptr<HouseCouncilWindow>>
     create(engine::UiContext& ui,
@@ -34,6 +35,11 @@ public:
     void hide();
     /// Return from the review without clearing the selected branch.
     void resume_council();
+    void resume_conflicts();
+    void set_conflicts(HouseConflictsView conflicts);
+    void clear_conflicts();
+    void set_mediation_handler(std::function<void(FamilyId, FamilyId)> handler);
+    void set_mediation_preview_handler(std::function<MediationPreview(FamilyId, FamilyId)> handler);
     [[nodiscard]] bool visible() const;
     [[nodiscard]] Page page() const;
 

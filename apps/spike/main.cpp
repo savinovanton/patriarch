@@ -11,6 +11,8 @@
 #include "live_event_demo.hpp"
 #include "pause_session.hpp"
 #include "council_dialog.hpp"
+#include "feud_toasts.hpp"
+#include "relation_dialog.hpp"
 #include "marriage_windows.hpp"
 #include "pause_smoke.hpp"
 #include "succession_cards.hpp"
@@ -1765,8 +1767,23 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::FamilyTreeWindow> family;
     std::unique_ptr<pat::ui::HouseCouncilWindow> house_book;
     std::unique_ptr<pat::spike::CouncilDialog> council;
-    auto speed_before_council = pat::sim::Speed::Paused;
-    pat::ui::FamilyId council_from_character;
+    std::unique_ptr<pat::spike::RelationDialog> relations;
+    std::unique_ptr<pat::spike::FeudToasts> feud_toasts;
+    auto speed_before_review = pat::sim::Speed::Paused;
+    pat::ui::FamilyId review_from_character;
+    // Loading a different session resets the queue separately. Every publication inside the
+    // current session, including a completed order between frames, advances the same baseline.
+    const auto adopt_world = [&](std::shared_ptr<const pat::sim::World> latest) {
+        if (latest && latest != world_snapshot) {
+            if (feud_toasts && world_snapshot) {
+                feud_toasts->publish(*world_snapshot, *latest);
+            }
+            world_snapshot = std::move(latest);
+        }
+    };
+    const auto reviewing_order = [&] {
+        return (council && council->visible()) || (relations && relations->visible());
+    };
     bool council_decision_applied = false;
     pat::sim::DynastyId book_dynasty;
     pat::sim::CharacterId family_root;
@@ -1877,6 +1894,9 @@ int main(int argc, char** argv) {
             view.status = ui_loc.format("house.council.applied");
         }
         house_book->set_snapshot(view);
+        if (relations) {
+            relations->update_book(*house_book, world_snapshot, book_dynasty);
+        }
     };
     const auto show_character = [&](pat::ui::FamilyId id) {
         const pat::sim::CharacterId target(id.value());
@@ -1943,33 +1963,57 @@ int main(int argc, char** argv) {
         using Page = pat::ui::HouseCouncilWindow::Page;
         house_book->open(chronicle ? Page::Chronicle : Page::Council);
     };
-    const auto review_council = [&](pat::sim::DynastyId house, pat::ui::FamilyId appointee) {
-        if (!runner || !council || decision_sent || decision || council->visible() ||
+    const auto review_order = [&](pat::ui::FamilyId origin, auto open) {
+        if (!runner || decision_sent || decision || reviewing_order() ||
             (marriage && marriage->visible()) || (pause_session && pause_session->active())) {
             return;
         }
-        speed_before_council = runner->speed();
+        speed_before_review = runner->speed();
         runner->set_speed(pat::sim::Speed::Paused);
-        if (!council->open(house, appointee)) {
-            runner->set_speed(speed_before_council);
-            speed_before_council = pat::sim::Speed::Paused;
+        if (!open()) {
+            runner->set_speed(speed_before_review);
+            speed_before_review = pat::sim::Speed::Paused;
             return;
         }
-        council_from_character = appointee;
+        review_from_character = origin;
         council_decision_applied = false;
         if (tooltips) {
             tooltips->close_all();
         }
-        if (appointee.valid()) {
+        if (origin.valid()) {
             character_visible = false;
             character->show(false);
         } else {
             house_book->hide();
         }
     };
+    const auto review_council = [&](pat::sim::DynastyId house, pat::ui::FamilyId appointee) {
+        review_order(appointee, [&] { return council && council->open(house, appointee); });
+    };
+    const auto return_from_review = [&](bool applied, bool conflicts) {
+        adopt_world(runner->latest_snapshot());
+        const auto origin = std::exchange(review_from_character, pat::ui::FamilyId{});
+        if (origin.valid()) {
+            if (applied && !conflicts) {
+                show_family(pat::sim::CharacterId(origin.value()));
+            } else {
+                show_character(origin);
+            }
+        } else {
+            council_decision_applied = applied && !conflicts;
+            update_book();
+            if (conflicts) {
+                house_book->resume_conflicts();
+            } else {
+                house_book->resume_council();
+            }
+        }
+        resume_after_dialog(speed_before_review);
+        speed_before_review = pat::sim::Speed::Paused;
+    };
     const auto open_marriage = [&](pat::ui::FamilyId member, MarriageWindows::Page page) {
         if (!manual_marriages() || !marriage || decision_sent || decision || !runner ||
-            (council && council->visible()) || !marriage->open(world_snapshot, member, page)) {
+            reviewing_order() || !marriage->open(world_snapshot, member, page)) {
             return false;
         }
         // The player can read the exact offer and compare terms without losing days.
@@ -2193,8 +2237,8 @@ int main(int argc, char** argv) {
                 h->set_nav_available("dynasty", family != nullptr);
                 h->set_nav_available("system", credits_window != nullptr);
                 hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &marriage,
-                                      &council, &agenda_open, &refresh_agenda](const std::string& key) {
-                    if (decision_sent || (marriage && marriage->visible()) || (council && council->visible())) {
+                                      &reviewing_order, &agenda_open, &refresh_agenda](const std::string& key) {
+                    if (decision_sent || (marriage && marriage->visible()) || reviewing_order()) {
                         return;
                     }
                     if (key == "system" && pause_session) {
@@ -2336,8 +2380,8 @@ int main(int argc, char** argv) {
             if (bar) {
                 time_bar = std::move(bar).value();
                 pat::ui::TimeBar* tb = time_bar.get();
-                time_bar->set_speed_handler([&runner, &council, &marriage, tb](int speed) {
-                    if ((council && council->visible()) || (marriage && marriage->visible())) {
+                time_bar->set_speed_handler([&runner, &reviewing_order, &marriage, tb](int speed) {
+                    if (reviewing_order() || (marriage && marriage->visible())) {
                         return;
                     }
                     runner->set_speed(static_cast<pat::sim::Speed>(speed));
@@ -2525,8 +2569,14 @@ int main(int argc, char** argv) {
                         if (council) {
                             council->reset();
                         }
-                        speed_before_council = pat::sim::Speed::Paused;
-                        council_from_character = {};
+                        if (relations) {
+                            relations->reset();
+                        }
+                        if (feud_toasts) {
+                            feud_toasts->reset();
+                        }
+                        speed_before_review = pat::sim::Speed::Paused;
+                        review_from_character = {};
                         council_decision_applied = false;
                         deferred_resume_speed.reset();
                         if (pause_session) {
@@ -2560,6 +2610,7 @@ int main(int argc, char** argv) {
                         book_dynasty = {};
                         if (house_book) {
                             house_book->hide();
+                            house_book->clear_conflicts();
                             house_book->set_snapshot({});
                         }
                         if (family) {
@@ -2580,6 +2631,7 @@ int main(int argc, char** argv) {
                             family_version = ~std::uint64_t{0};
                             character_visible = false;
                             character->show(false);
+                            character->clear_relations();
                             character->set_snapshot({});
                             hud->set_active_nav({});
                             if (tooltips) {
@@ -2720,30 +2772,35 @@ int main(int argc, char** argv) {
                 PAT_LOG_ERROR("spike", "succession review: {}", review.error().message);
                 return 1;
             }
+            const auto latest = [&] { return runner->latest_snapshot(); };
+            const auto checkpoint = [&] { return runner->request_checkpoint(); };
             council = std::make_unique<pat::spike::CouncilDialog>(
-                std::move(review).value(), ui_loc, session.succession,
-                [&] { return runner->latest_snapshot(); }, [&] { return runner->request_checkpoint(); },
-                submit_decision, [&](bool applied) {
-                    if (auto latest = runner->latest_snapshot()) {
-                        world_snapshot = std::move(latest);
-                    }
-                    const auto origin = std::exchange(council_from_character, pat::ui::FamilyId{});
-                    if (origin.valid()) {
-                        if (applied) {
-                            show_family(pat::sim::CharacterId(origin.value()));
-                        } else {
-                            show_character(origin);
-                        }
-                    } else {
-                        // Keep the receipt on ordinary refreshes until this book closes or another review opens.
-                        council_decision_applied = applied;
-                        update_book();
-                        house_book->resume_council();
-                    }
-                    resume_after_dialog(speed_before_council);
-                    speed_before_council = pat::sim::Speed::Paused;
-                });
+                std::move(review).value(), ui_loc, session.succession, latest, checkpoint,
+                submit_decision, [&](bool applied) { return_from_review(applied, false); });
             house_book->set_review_handler([&] { review_council(book_dynasty, {}); });
+
+            const std::filesystem::path assets(PATRIARCH_SPIKE_UI_DIR);
+            auto settle = pat::ui::RelationReviewWindow::create(
+                *ui, assets / "relation_review.rml", PATRIARCH_SPIKE_ICONS_DIR, ui_loc);
+            if (!settle) {
+                PAT_LOG_ERROR("spike", "relations review: {}", settle.error().message);
+                return 1;
+            }
+            relations = std::make_unique<pat::spike::RelationDialog>(
+                std::move(settle).value(), ui_loc, [&] { return runner->installed_rules(); },
+                latest, checkpoint, submit_decision, [&] { return_from_review(false, true); });
+            relations->connect(*character, *house_book,
+                               [&](pat::ui::FamilyId a, pat::ui::FamilyId b, bool from_book) {
+                                   review_order(from_book ? pat::ui::FamilyId{} : a,
+                                                [&] { return relations->open(a, b); });
+                               });
+
+            auto messages = pat::ui::FeudWindow::create(*ui, assets / "feud_window.rml", ui_loc);
+            if (!messages) {
+                PAT_LOG_ERROR("spike", "conflict notices: {}", messages.error().message);
+                return 1;
+            }
+            feud_toasts = std::make_unique<pat::spike::FeudToasts>(std::move(messages).value());
         }
     }
 
@@ -3129,7 +3186,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         const auto map_modal_open = [&] {
             return (menu && menu->visible()) || (pause_session && pause_session->active()) ||
                    (family && family->visible()) || (house_book && house_book->visible()) ||
-                   (marriage && marriage->visible()) || (council && council->visible()) ||
+                   (marriage && marriage->visible()) || reviewing_order() ||
                    (event_window && event_window->visible()) || decision_sent.has_value();
         };
 
@@ -3149,6 +3206,10 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 cursor_y = move->y;
             }
             const bool ui_consumed = ui != nullptr && ui->handle_event(e);
+            if (!running) {
+                // A quit confirmation hides its sheet. Do not send queued input to the order underneath.
+                break;
+            }
             if (modal && (std::holds_alternative<event::MouseMove>(e) ||
                           std::holds_alternative<event::MouseButton>(e) ||
                           std::holds_alternative<event::MouseWheel>(e))) {
@@ -3375,6 +3436,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             }
         }
 
+        if (!running) {
+            break;
+        }
         if (pause_session) {
             pause_session->update();
         }
@@ -3391,10 +3455,13 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         // when a command causes the runner to publish just before pausing.
         const std::uint64_t frame_version = runner ? runner->snapshot_version() : 0;
         if (runner) {
-            world_snapshot = runner->latest_snapshot();
+            adopt_world(runner->latest_snapshot());
         }
         if (council && council->visible()) {
             council->update();
+        }
+        if (relations && relations->visible()) {
+            relations->update();
         }
         if (decision_sent &&
             decision_sent->result.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -3402,7 +3469,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             decision_sent.reset();
             const auto result = done.result.get();
             if (result.world && (!world_snapshot || world_snapshot->today() < result.world->today())) {
-                world_snapshot = result.world;
+                adopt_world(result.world);
             }
             if (done.complete) {
                 done.complete(result);
@@ -3428,7 +3495,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         if (succession && world_snapshot && !menu->visible() && !pause_session->active() &&
             !event_window->visible() && !decision_sent && !(marriage && marriage->visible()) &&
-            !(council && council->visible())) {
+            !reviewing_order()) {
             const int day = world_snapshot->today().days() - world_snapshot->game().setup.start_date.days();
             if (const auto beat = pat::spike::council_due(last_council_day, day)) {
                 if (family->visible()) {
@@ -3786,8 +3853,15 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     if (!(next == character->snapshot())) {
                         character->set_snapshot(next);
                     }
+                    if (relations) {
+                        relations->update_card(*character, world_snapshot, shown_character);
+                    }
                 }
             }
+        }
+        if (feud_toasts) {
+            feud_toasts->update(frame_dt, hud_visible && !map_modal_open() && !character_visible &&
+                                             !province_open && !agenda_open);
         }
         logic_steps += static_cast<std::uint64_t>(step.fixed_steps);
 
@@ -4194,8 +4268,13 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 running = false;
             }
             renderer->end_frame();
-            if (council && council->visible() && !(pause_session && pause_session->active())) {
-                council->frame_presented();
+            if (!(pause_session && pause_session->active())) {
+                if (council && council->visible()) {
+                    council->frame_presented();
+                }
+                if (relations && relations->visible()) {
+                    relations->frame_presented();
+                }
             }
             min_trees = std::min(min_trees, view->last_tree_count());
             max_trees = std::max(max_trees, view->last_tree_count());

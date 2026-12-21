@@ -168,7 +168,6 @@ ui::RelationRowView relation_row(const loc::Localizer& loc,
                                  const sim::World& world,
                                  CharacterId holder,
                                  const RelationScores& scores,
-                                 const MediationOptions& soften,
                                  const core::StringInterner* names) {
     ui::RelationRowView row;
     row.target = family_id(world, scores.target);
@@ -185,13 +184,18 @@ ui::RelationRowView relation_row(const loc::Localizer& loc,
         row.truce_until = view_date(loc, scores.pair->truce_until);
         row.mediation_ready = view_date(loc, scores.pair->mediation_ready);
     }
+    return row;
+}
+
+void set_mediation_options(const loc::Localizer& loc,
+                           ui::RelationRowView& row,
+                           std::span<const sim::MediationPreview> soften) {
     row.can_mediate = std::ranges::any_of(soften, &sim::MediationPreview::allowed);
     if (!row.can_mediate) {
         for (const auto& preview : soften) {
             add_denials(loc, preview.denials, row.denials);
         }
     }
-    return row;
 }
 
 ui::RelationApproachView mediation_approach(const loc::Localizer& loc,
@@ -279,7 +283,8 @@ std::vector<ui::RelationRowView> relation_rows_view(const loc::Localizer& loc,
                                                     sim::DynastyId actor,
                                                     CharacterId holder,
                                                     const sim::CommandContent& content,
-                                                    const core::StringInterner* names) {
+                                                    const core::StringInterner* names,
+                                                    std::optional<ui::RelationPayment> payment) {
     if (!world.dynasty_mode() || !world.is_alive(holder)) {
         return {};
     }
@@ -298,11 +303,32 @@ std::vector<ui::RelationRowView> relation_rows_view(const loc::Localizer& loc,
     std::vector<ui::RelationRowView> rows;
     rows.reserve(static_cast<std::size_t>(end - sorted.begin()));
     for (auto it = sorted.begin(); it != end; ++it) {
-        const auto options =
-            mediation_options(world, actor, holder, it->target, FeudMediationMode::Soften, content);
-        rows.push_back(relation_row(loc, world, holder, *it, options, names));
+        auto row = relation_row(loc, world, holder, *it, names);
+        if (payment) {
+            const auto pay =
+                *payment == ui::RelationPayment::Money ? FeudPayment::Money : FeudPayment::Influence;
+            const auto option = sim::preview_mediation(
+                world, actor, {holder, it->target, FeudMediationMode::Soften, pay}, content);
+            set_mediation_options(loc, row, std::span{&option, 1u});
+        } else {
+            const auto options =
+                mediation_options(world, actor, holder, it->target, FeudMediationMode::Soften, content);
+            set_mediation_options(loc, row, options);
+        }
+        rows.push_back(std::move(row));
     }
     return rows;
+}
+
+std::optional<ui::RelationRowView> relation_pair_view(const loc::Localizer& loc,
+                                                      const sim::World& world,
+                                                      CharacterId holder,
+                                                      CharacterId target,
+                                                      const core::StringInterner* names) {
+    if (!world.feud_pair_ok(holder, target)) {
+        return std::nullopt;
+    }
+    return relation_row(loc, world, holder, read_scores(world, holder, target), names);
 }
 
 std::optional<ui::RelationTooltipView> relation_tooltip_view(const loc::Localizer& loc,
@@ -319,7 +345,8 @@ std::optional<ui::RelationTooltipView> relation_tooltip_view(const loc::Localize
     const auto soften = mediation_options(world, actor, holder, target, FeudMediationMode::Soften, content);
     ui::RelationTooltipView view;
     view.holder = family_id(world, holder);
-    view.row = relation_row(loc, world, holder, scores, soften, names);
+    view.row = relation_row(loc, world, holder, scores, names);
+    set_mediation_options(loc, view.row, soften);
     const auto& enter = view_rules(content).enter;
     const auto level = static_cast<std::size_t>(scores.level);
     if (level != 0) {

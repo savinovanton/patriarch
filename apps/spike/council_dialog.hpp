@@ -3,22 +3,19 @@
 #include "pat/game/council_review.hpp"
 #include "pat/ui/council_review_window.hpp"
 
-#include <cstdint>
 #include <functional>
-#include <future>
 #include <memory>
-#include <string_view>
 
-#include "decision_submit.hpp"
+#include "decision_review.hpp"
 
 namespace pat::spike {
 
 /// The book remains with its original house until the command result returns.
 class CouncilDialog {
 public:
-    using Snapshot = std::shared_ptr<const sim::World>;
-    using Latest = std::function<Snapshot()>;
-    using Checkpoint = std::function<std::future<sim::RunnerCheckpoint>()>;
+    using Snapshot = DecisionReview::Snapshot;
+    using Latest = DecisionReview::Latest;
+    using Checkpoint = DecisionReview::Checkpoint;
     using Closed = std::function<void(bool applied)>;
 
     CouncilDialog(std::unique_ptr<ui::CouncilReviewWindow> window,
@@ -42,26 +39,16 @@ public:
     void reset();
 
 private:
-    void present(ui::CouncilChoice choice, Snapshot world, std::string_view message = {});
     void refresh_window();
-    void confirm();
-    void complete(std::uint64_t token, const sim::RunnerDecision& result);
     void finish(bool applied);
 
     std::unique_ptr<ui::CouncilReviewWindow> window_;
     const loc::Localizer& loc_;
     const sim::SuccessionRules& rules_;
-    Latest latest_;
-    Checkpoint checkpoint_;
-    SubmitDecision submit_;
     Closed closed_;
-    std::future<sim::RunnerCheckpoint> pause_;
-    Snapshot world_;
     sim::DynastyId dynasty_;
-    game::CouncilDecision decision_;
-    std::uint64_t serial_ = 0;
-    bool pause_ready_ = false;
-    bool frame_seen_ = false;
+    ui::CouncilReview view_;
+    DecisionReview review_;
 };
 
 }  // namespace pat::spike
