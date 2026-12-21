@@ -169,7 +169,8 @@ TEST_CASE("dynasty character snapshots use trait queries and explain displayed r
     init.health = core::Fixed32::from_int(90);
     init.stress = core::Fixed32::from_ratio(119, 2);
     init.piety = core::Fixed32::from_int(92);
-    init.loyalty_head = core::Fixed32::from_int(-5);
+    init.fertility = core::Fixed32::from_ratio(169, 4);
+    init.loyalty_head = core::Fixed32::from_ratio(-21, 4);
     init.skills[0] = core::Fixed32::from_ratio(37, 4);
     init.skills[1] = core::Fixed32::from_int(18);
     const sim::CharacterId id = world.create_character(init);
@@ -186,6 +187,9 @@ TEST_CASE("dynasty character snapshots use trait queries and explain displayed r
     trait.attribute_modifiers[static_cast<std::size_t>(sim::CharacterAttribute::Health)] =
         core::Fixed32::from_int(-20);
     trait.health_multiplier_permille = 500;
+    trait.attribute_modifiers[static_cast<std::size_t>(sim::CharacterAttribute::Fertility)] =
+        core::Fixed32::from_ratio(-11, 4);
+    trait.fertility_multiplier_permille = 500;
     trait.attribute_modifiers[static_cast<std::size_t>(sim::CharacterAttribute::Stress)] =
         core::Fixed32::from_ratio(1, 2);
     trait.attribute_modifiers[static_cast<std::size_t>(sim::CharacterAttribute::Piety)] =
@@ -199,7 +203,15 @@ TEST_CASE("dynasty character snapshots use trait queries and explain displayed r
 
     const ui::CharacterSnapshot snapshot = game::character_snapshot(loc, world, id, &catalog);
     CHECK(snapshot.character_id == ui::FamilyId(id.value()));
+    CHECK_FALSE(snapshot.archived);
+    CHECK(snapshot.born_on == game::format_date(loc, init.birth_date));
+    CHECK(snapshot.died_on.empty());
+    CHECK(snapshot.death_cause.empty());
+    REQUIRE(snapshot.age_explanation.terms.size() == 2);
+    CHECK(snapshot.age_explanation.terms[0].value == snapshot.born_on);
+    CHECK(snapshot.age_explanation.terms[1].value == game::format_date(loc, world.today()));
     CHECK(snapshot.health_value == 35);
+    CHECK(snapshot.fertility == 20);  // (42.25 - 2.75) * 0.5 = 19.75.
     CHECK(snapshot.stress == 60);
     CHECK(snapshot.stress_label == "ui.character.level.high");
     CHECK(snapshot.piety == 100);
@@ -249,9 +261,112 @@ TEST_CASE("dynasty character snapshots use trait queries and explain displayed r
     REQUIRE(health.terms.size() == 3);
     CHECK(health.terms.back().value == "-35");
     CHECK(health.terms.back().note == loc.format("ui.explain.multiplier", {loc::Arg("factor", "0.5")}));
+    CHECK(snapshot.health_explanation.terms == health.terms);
+    const auto check_total = [](const ui::Explanation& explanation, int displayed) {
+        CHECK(explanation.value == std::to_string(displayed));
+        double sum = 0;
+        for (const auto& term : explanation.terms) {
+            sum += std::stod(term.value);
+        }
+        CHECK(sum == doctest::Approx(displayed));
+    };
+    check_total(snapshot.health_explanation, snapshot.health_value);
+    check_total(snapshot.stress_explanation, snapshot.stress);
+    check_total(snapshot.piety_explanation, snapshot.piety);
+    check_total(snapshot.loyalty_explanation, snapshot.loyalty);
+    check_total(snapshot.fertility_explanation, snapshot.fertility);
+    REQUIRE(snapshot.fertility_explanation.terms.size() == 4);
+    CHECK(snapshot.fertility_explanation.terms.back().label == loc.format("ui.explain.rounding"));
+    CHECK(snapshot.fertility_explanation.terms.back().value == "+0.25");
+
+    REQUIRE(snapshot.trait_explanations.size() == 1);
+    const auto& explained_trait = snapshot.trait_explanations.front();
+    CHECK(explained_trait.label == loc.format(trait.name_key));
+    CHECK(explained_trait.note == loc.format(trait.desc_key));
+    const auto fertility_effect =
+        std::ranges::find_if(explained_trait.terms, [&](const ui::Explanation& term) {
+            return term.label == snapshot.fertility_explanation.label && term.value == "-19.75";
+        });
+    REQUIRE(fertility_effect != explained_trait.terms.end());
+    CHECK(fertility_effect->note == loc.format("ui.explain.multiplier", {loc::Arg("factor", "0.5")}));
     CHECK(world.compute_hash() == hash);
     CHECK(world.characters().skills[id.index()][0] == init.skills[0]);
     CHECK(world.characters().health[id.index()] == init.health);
+}
+
+TEST_CASE("dynasty character snapshots use prototype portraits only for matching life stages") {
+    const auto& loc = test::ui_localizer();
+    sim::World world(sim::Date::from_ymd(1703, 1, 1), 7);
+    REQUIRE(world.enable_dynasty_mode());
+    sim::CharacterInit subject;
+    subject.dynasty = world.create_dynasty(core::StringId(0));
+    subject.birth_date = sim::Date::from_ymd(1680, 1, 1);
+    subject.sex = sim::Sex::Male;
+    const auto person = world.create_character(subject);
+    using Portrait = ui::CharacterPortrait;
+    CHECK(game::character_snapshot(loc, world, person).portrait == Portrait::Monogram);
+    world.set_character_portrait(person, 1);
+    CHECK(game::character_snapshot(loc, world, person).portrait == Portrait::YoungMan);
+    subject.portrait = 1;
+    subject.sex = sim::Sex::Female;
+    CHECK(game::character_snapshot(loc, world, world.create_character(subject)).portrait ==
+          Portrait::YoungWoman);
+    subject.birth_date = sim::Date::from_ymd(1698, 1, 1);
+    CHECK(game::character_snapshot(loc, world, world.create_character(subject)).portrait ==
+          Portrait::Monogram);
+}
+
+TEST_CASE("dynasty character snapshots explain family opinions in the relative's direction") {
+    const auto& loc = test::ui_localizer();
+    sim::World world(sim::Date::from_ymd(1703, 1, 1), 7);
+    REQUIRE(world.enable_dynasty_mode());
+    sim::CharacterInit init;
+    init.dynasty = world.create_dynasty(core::StringId(0));
+    init.birth_date = sim::Date::from_ymd(1650, 1, 1);
+    const auto father = world.create_character(init);
+    init.birth_date = sim::Date::from_ymd(1670, 1, 1);
+    init.sex = sim::Sex::Female;
+    const auto mother = world.create_character(init);
+    init.sex = sim::Sex::Male;
+    init.father = father;
+    init.mother = mother;
+    init.birth_date = sim::Date::from_ymd(1690, 1, 1);
+    const auto child = world.create_character(init);
+    REQUIRE(
+        world.add_opinion(father, child, core::Fixed32::from_ratio(-21, 4), sim::kOpinionReasonHeirRivalry));
+    REQUIRE(
+        world.add_opinion(father, child, core::Fixed32::from_ratio(-9, 4), sim::kOpinionReasonTraitClash));
+    REQUIRE(world.add_opinion(child, father, core::Fixed32::from_int(60), sim::kOpinionReasonKindred));
+
+    const auto snapshot = game::character_snapshot(loc, world, child);
+    REQUIRE(snapshot.family.size() == 2);
+    const auto& opinion = snapshot.family[0];
+    CHECK(opinion.opinion == -8);
+    CHECK(opinion.opinion_explanation.value == "-8");
+    REQUIRE(opinion.opinion_explanation.terms.size() == 3);
+    const auto& terms = opinion.opinion_explanation.terms;
+    REQUIRE(loc.resolves("relations.reason.code_42"));
+    REQUIRE(loc.resolves("ui.character.opinion.reason.trait_clash"));
+    CHECK(terms[0].label == loc.format("relations.reason.code_42"));
+    CHECK(terms[0].value == "-5.25");
+    CHECK(terms[1].label == loc.format("ui.character.opinion.reason.trait_clash"));
+    CHECK(terms[1].value == "-2.25");
+    CHECK(terms[2].label == loc.format("ui.explain.rounding"));
+    CHECK(terms[2].value == "-0.5");
+    CHECK(snapshot.family[1].opinion_key == "ui.character.opinion.neutral");
+    CHECK(snapshot.family[1].opinion_explanation.value == "0");
+    CHECK(snapshot.family[1].opinion_explanation.terms.empty());
+
+    REQUIRE(world.die(father, sim::CauseOfDeath::OldAge));
+    const auto with_archived_father = game::character_snapshot(loc, world, child);
+    REQUIRE(with_archived_father.family.size() == 2);
+    CHECK(with_archived_father.family[0].opinion_key.empty());
+    CHECK(with_archived_father.family[0].opinion_explanation.label.empty());
+
+    const auto archived = game::character_snapshot(loc, world, father);
+    REQUIRE(archived.family.size() == 1);
+    CHECK(archived.family[0].opinion_key.empty());
+    CHECK(archived.family[0].opinion_explanation.label.empty());
 }
 
 TEST_CASE("dynasty character snapshots show current offices, throne claims and marriage negotiations") {
@@ -318,7 +433,22 @@ TEST_CASE("dynasty character snapshots show current offices, throne claims and m
     CHECK_FALSE(game::character_snapshot(loc, world, groom).envoy_sent);
     CHECK_FALSE(game::character_snapshot(loc, world, bride).envoy_sent);
     REQUIRE(world.die(groom, sim::CauseOfDeath::Illness));
+    world.advance_day();
     const auto archived = game::character_snapshot(loc, world, groom);
+    CHECK(archived.archived);
+    CHECK(archived.born_on == game::format_date(loc, sim::Date::from_ymd(1680, 1, 1)));
+    CHECK(archived.died_on == game::format_date(loc, today));
+    REQUIRE(loc.resolves("tooltip.event.enum.illness"));
+    CHECK(archived.death_cause == loc.format("tooltip.event.enum.illness"));
+    CHECK(archived.age == 23);
+    REQUIRE(archived.age_explanation.terms.size() == 2);
+    CHECK(archived.age_explanation.terms[1].value == archived.died_on);
+    CHECK(archived.health_explanation.label.empty());
+    CHECK(archived.fertility_explanation.label.empty());
+    CHECK(archived.skill_explanations[0].label.empty());
+    CHECK(archived.trait_explanations.empty());
+    CHECK(archived.succession_explanation.label.empty());
+    CHECK_FALSE(archived.education.available);
     CHECK(archived.health.empty());
     CHECK(archived.stress_label.empty());
     CHECK(archived.piety_label.empty());
@@ -350,6 +480,10 @@ TEST_CASE("dynasty character snapshots follow the house succession law and its c
     CHECK(majorat.standing_note == "ui.character.standing.majorat_eldest");
     CHECK(majorat.succession_note == "ui.character.succession.majorat");
     CHECK(majorat.succession_rank == 1);
+    CHECK(majorat.succession_explanation.value == "1");
+    CHECK(majorat.succession_explanation.note == loc.format(majorat.succession_note));
+    REQUIRE(majorat.succession_explanation.lines.size() == 1);
+    CHECK(majorat.succession_explanation.lines[0] == loc.format("ui.character.succession.reason.eldest_son"));
     const auto second = game::character_snapshot(loc, world, younger);
     CHECK_FALSE(second.heir);
     CHECK(second.succession_rank == 2);
@@ -379,6 +513,9 @@ TEST_CASE("dynasty character snapshots follow the house succession law and its c
     CHECK(chosen.heir);
     CHECK(chosen.standing == "ui.character.standing.appointed");
     CHECK(chosen.succession_rank == 2);
+    CHECK(chosen.succession_explanation.value == "2");
+    REQUIRE(chosen.succession_explanation.lines.size() == 1);
+    CHECK(chosen.succession_explanation.lines[0] == loc.format("ui.character.succession.reason.appointed"));
     CHECK(chosen.badge.empty());
     CHECK(game::dynasty_heir(world, house) == younger);
 }

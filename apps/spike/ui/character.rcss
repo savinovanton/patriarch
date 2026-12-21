@@ -158,7 +158,7 @@ body {
     background-color: $paper2;
 }
 
-/* The portrait is a monogram until the portraits have recorded rights (issue 896). */
+/* Prototype portraits follow issue 254. The same frame holds initials for missing artwork. */
 #portrait {
     position: absolute;
     left: 24dp;
@@ -170,6 +170,7 @@ body {
     border: $stroke_hairline $gold;
 }
 
+#portrait-art { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #portrait-initials {
     position: absolute;
     left: 0;
@@ -505,3 +506,52 @@ body {
     line-height: 1.35;
     color: $green;
 }
+
+/* Education occupies the same right column as the character actions. */
+#education-editor {
+    position: absolute;
+    left: 1366dp;
+    top: 216dp;
+    width: 368dp;
+    height: 618dp;
+}
+
+#education-title { left: 0; top: 0; width: 368dp; }
+#education-focus { left: 0; top: 46dp; width: 368dp; }
+#education-tutors { left: 0; top: 306dp; width: 368dp; }
+#course-choices, #tutor-choices { position: absolute; left: 0; width: 368dp; }
+#course-choices { top: 72dp; height: 225dp; }
+#tutor-choices { top: 334dp; height: 138dp; overflow-y: auto; overflow-x: hidden; }
+
+#education-editor .study-choice {
+    position: relative;
+    width: 100%;
+    height: 39dp;
+    margin-bottom: 6dp;
+    justify-content: flex-start;
+    padding: 0 14dp;
+    font-size: $type_15;
+}
+
+.study-choice span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#education-editor .study-choice.selected { color: $light; background-color: $green; border-color: $green; }
+#education-editor .study-choice.selected:hover { background-color: $green_hover; }
+#education-warning { left: 0; top: 482dp; width: 368dp; white-space: normal; color: $red; }
+#education-cancel, #education-apply { top: 565dp; height: 48dp; padding: 0; }
+#education-cancel { left: 0; width: 118dp; }
+#education-apply { left: 130dp; width: 238dp; font-size: $type_16; }
+#educate-note { white-space: normal; }
+#fertility { left: 930dp; top: 571dp; width: 388dp; }
+#fertility span { color: $green; font-weight: bold; }
+
+/* Dates and the recorded cause of death replace the active character's statistics. */
+#memorial-label { left: 370dp; top: 216dp; width: 948dp; letter-spacing: 1.5dp; }
+.life-card { top: 260dp; width: 462dp; height: 132dp; }
+#life-birth { left: 370dp; }
+#life-death { left: 856dp; }
+.life-card .muted { left: 24dp; top: 24dp; width: 414dp; }
+.life-card .serif25 { left: 24dp; top: 60dp; width: 414dp; }
+#life-rule { left: 370dp; top: 432dp; width: 948dp; }
+#life-cause-label { left: 370dp; top: 464dp; width: 948dp; }
+#life-cause { left: 370dp; top: 504dp; width: 948dp; white-space: normal; }
+#memorial-tree { left: 1366dp; top: 260dp; width: 368dp; height: 52dp; }

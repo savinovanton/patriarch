@@ -30,7 +30,8 @@ public:
     [[nodiscard]] bool visible() const;
     void focus(FamilyId id);
     [[nodiscard]] FamilyId selected() const;
-    void set_open_handler(std::function<void(FamilyId)> handler);
+    /// Opt in only when the host can display a read-only memorial for archived people.
+    void set_open_handler(std::function<void(FamilyId)> handler, bool include_archived = false);
     void set_marriage_handler(std::function<void(FamilyId)> handler);
     void set_close_handler(std::function<void()> handler);
     [[nodiscard]] Rml::ElementDocument* document() const;

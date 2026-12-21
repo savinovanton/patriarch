@@ -39,6 +39,7 @@ struct ConditionCard {
     Rml::String value;  // "78", or a dash when the world cannot say
     Rml::String of;     // "/ 100", empty for the dash
     Rml::String word;   // "Хорошее"
+    Rml::String tip;
     Rml::String width;
     Rml::String icon;
     Rml::String left;
@@ -90,6 +91,16 @@ struct CharacterTexts {
     Rml::String court_title;
     Rml::String court_text;
     Rml::String court_note;
+    Rml::String born;
+    Rml::String died;
+    Rml::String cause;
+    Rml::String fertility;
+    Rml::String fertility_value;
+    Rml::String edu_title;
+    Rml::String edu_focus;
+    Rml::String edu_tutor;
+    Rml::String edu_apply;
+    Rml::String edu_cancel;
 };
 
 std::string dp(double v) {
@@ -113,8 +124,18 @@ struct CharacterWindow::Impl {
     Rml::String art;
     Rml::String decor;
     Rml::String house_letter;
+    Rml::String portrait;
     CharacterSnapshot snapshot;
     std::function<void(const std::string&)> on_command;
+
+    EducationHandler on_education;
+    bool editing = false;
+    bool submitted = false;
+    bool can_apply = false;
+    int focus = 0;
+    int tutor = 0;
+    Rml::String warning;
+    std::vector<Rml::String> tutor_names;
 
     // ---- bound variables (names are used by the document)
     CharacterTexts t;
@@ -176,18 +197,127 @@ struct CharacterWindow::Impl {
         return key.empty() ? std::string{} : text(key);
     }
 
+    bool begin_education() {
+        const auto& study = snapshot.education;
+        if (snapshot.archived || !snapshot.character_id.valid() || !study.available || !on_education ||
+            submitted || editing)
+            return false;
+        focus = study.focus;
+        tutor = 0;
+        tutor_names = {text("ui.character.education.no_tutor")};
+        for (const auto& entry : study.tutors) {
+            if (entry.id == study.tutor)
+                tutor = static_cast<int>(tutor_names.size());
+            tutor_names.push_back(entry.name);
+        }
+        editing = true;
+        update_course();
+        handle.DirtyVariable("tutor_names");
+        return true;
+    }
+
+    FamilyId chosen_tutor() const {
+        return tutor == 0 ? FamilyId{} : snapshot.education.tutors[static_cast<std::size_t>(tutor - 1)].id;
+    }
+
+    void update_course(bool rejected = false) {
+        const auto& study = snapshot.education;
+        const bool changed = focus != study.focus;
+        can_apply = editing && focus > 0 && (changed || chosen_tutor() != study.tutor);
+        warning.clear();
+        if (rejected)
+            warning = text("ui.character.education.rejected");
+        else if (editing && changed && study.level > 0)
+            warning = text("ui.character.education.focus_reset");
+        for (const char* key : {"editing", "course_focus", "course_tutor", "can_apply", "course_warning"})
+            handle.DirtyVariable(key);
+    }
+
+    bool cancel_education() {
+        if (!editing)
+            return false;
+        editing = false;
+        update_course();
+        return true;
+    }
+
+    void choose(std::string_view action, int index) {
+        if (!editing || !on_education || !snapshot.education.available || snapshot.archived)
+            return;
+        if (action == "cancel") {
+            cancel_education();
+        } else if (action == "focus" && index > 0 && index <= static_cast<int>(kSkillCount)) {
+            focus = index;
+            update_course();
+        } else if (action == "tutor" && index >= 0 && index < static_cast<int>(tutor_names.size())) {
+            tutor = index;
+            update_course();
+        } else if (action == "apply" && can_apply) {
+            if (!on_education(snapshot.character_id, static_cast<std::uint8_t>(focus), chosen_tutor())) {
+                update_course(true);
+                return;
+            }
+            cancel_education();
+            submitted = true;
+            refresh_snapshot_variables();
+        }
+    }
+
+    void command(const std::string& id) {
+        if (id == "tree") {
+            cancel_education();
+        } else if (snapshot.archived || editing) {
+            return;
+        } else if (id == "educate") {
+            if (!can_educate || begin_education() || snapshot.education.available)
+                return;
+        } else if ((id != "marry" || envoy_sent) && (id != "heir" || !can_heir)) {
+            return;
+        }
+        if (on_command)
+            on_command(id);
+    }
+
     void refresh_snapshot_variables() {
         const CharacterSnapshot& s = snapshot;
         full_name = s.full_name();
         initials = monogram(s.given_name + " " + s.surname);
         house_letter = house_initial(s.surname);
+        switch (s.portrait) {
+            case CharacterPortrait::YoungMan:
+                portrait = "image(" + art + "/portrait_ivan_golitsyn.jpg cover)";
+                break;
+            case CharacterPortrait::YoungWoman:
+                portrait = "image(" + art + "/portrait_sofya_dolgorukova.jpg cover)";
+                break;
+            case CharacterPortrait::OlderMan:
+                portrait = "image(" + art + "/portrait_head_of_dynasty.jpg cover)";
+                break;
+            case CharacterPortrait::Monogram:
+                portrait.clear();
+                break;
+        }
 
-        t.eyebrow = text(s.heir ? "ui.character.eyebrow.heir" : "ui.character.eyebrow.member");
+        t.eyebrow = text(s.archived ? "ui.character.memorial"
+                                    : (s.heir ? "ui.character.eyebrow.heir" : "ui.character.eyebrow.member"));
+        t.born = text("ui.character.born");
+        t.died = text("ui.character.died");
+        t.cause = text("ui.character.death_cause");
+        t.fertility = text("ui.character.condition.fertility");
+        t.fertility_value = s.fertility_explanation.value;
+        t.edu_title = text("ui.character.education.title");
+        t.edu_focus = text("ui.character.education.focus");
+        t.edu_tutor = text("ui.character.education.tutor");
+        t.edu_apply = text("ui.character.education.apply");
+        t.edu_cancel = text("ui.character.education.cancel");
         t.subtitle = text("ui.character.subtitle",
-                          {Arg("role", text(s.role)),
+                          {Arg("role", key_text(s.role)),
                            Arg("age", text("ui.age.years", {Arg("n", s.age)})),
                            Arg("dynasty", s.dynasty_name),
                            Arg("faith", key_text(s.faith))});
+        if (s.archived) {
+            t.subtitle = s.age_explanation.value;
+        }
         t.to_tree = text("ui.character.to_tree");
         t.tab_overview = text("ui.character.tab.overview");
         t.tab_family = text("ui.character.tab.family");
@@ -201,7 +331,7 @@ struct CharacterWindow::Impl {
         t.h_family = text("ui.character.heading.family");
         t.h_opinion = text(s.female ? "ui.character.heading.opinion_f" : "ui.character.heading.opinion_m");
         t.h_court = text("ui.character.heading.court");
-        t.role_title = key_text(s.role_title);
+        t.role_title = s.archived ? s.dynasty_name : key_text(s.role_title);
         t.badge = key_text(s.badge);
         t.marital_label = text("ui.character.marital.label");
         t.marital = key_text(s.marital);
@@ -221,18 +351,23 @@ struct CharacterWindow::Impl {
         t.cmd_tree = text("ui.character.cmd.tree");
         t.cmd_educate = text("ui.character.cmd.educate");
         t.cmd_heir = text("ui.character.cmd.heir");
-        t.educate_note = s.education_done ? text("ui.character.cmd.educate_done") : std::string{};
+        t.educate_note = s.education_done ? text("ui.character.cmd.educate_done") : s.education.summary;
+        if (!s.education.unavailable.empty())
+            t.educate_note = s.education.unavailable;
+        if (submitted)
+            t.educate_note = text("ui.character.education.submitted");
         t.succession_note = key_text(s.succession_note);
         t.court_title = text("ui.character.court.empty.title");
         t.court_text = text("ui.character.court.empty.text");
         t.court_note = text("ui.character.court.empty.note");
-        has_badge = !s.badge.empty();
+        has_badge = !s.archived && !s.badge.empty();
         has_standing = !s.standing.empty();
         has_summary = !s.summary.empty();
-        has_lineage = !s.lineage.empty();
-        has_marital = !s.marital.empty();
-        can_educate = !s.education_done;
-        can_heir = s.can_designate_heir;
+        has_lineage = !s.archived && !s.lineage.empty();
+        has_marital = !s.archived && !s.marital.empty();
+        can_educate = !s.archived && !s.education_done && !submitted &&
+                      (!s.education.available || static_cast<bool>(on_education));
+        can_heir = !s.archived && s.can_designate_heir;
         envoy_sent = s.envoy_sent;
         has_patrons = !s.patrons.empty();
 
@@ -263,6 +398,7 @@ struct CharacterWindow::Impl {
                                    bool known) {
             ConditionCard c;
             c.label = text(label);
+            c.tip = label;
             c.value = known ? std::to_string(value) : text("ui.character.condition.unknown");
             c.of = known ? text("ui.character.of", {Arg("max", 100)}) : std::string{};
             c.word = word;
@@ -299,7 +435,7 @@ struct CharacterWindow::Impl {
             RelativeView v;
             v.name = r.name;
             v.kin = r.kinship;
-            if (!r.opinion_key.empty()) {
+            if (!s.archived && !r.opinion_key.empty()) {
                 v.badge =
                     text("ui.character.opinion.badge",
                          {Arg("value", format_delta(*loc, r.opinion)), Arg("word", text(r.opinion_key))});
@@ -308,24 +444,11 @@ struct CharacterWindow::Impl {
             relatives.push_back(std::move(v));
         }
 
-        for (const char* name : {"t",
-                                 "full_name",
-                                 "initials",
-                                 "house_letter",
-                                 "skills",
-                                 "conditions",
-                                 "traits",
-                                 "relatives",
-                                 "patrons",
-                                 "has_badge",
-                                 "has_standing",
-                                 "has_summary",
-                                 "has_lineage",
-                                 "has_marital",
-                                 "can_educate",
-                                 "can_heir",
-                                 "envoy_sent",
-                                 "has_patrons"}) {
+        for (const char* name :
+             {"t",           "full_name",   "initials",    "house_letter", "portrait_art", "skills",
+              "conditions",  "traits",      "relatives",   "patrons",      "has_badge",    "has_standing",
+              "has_summary", "has_lineage", "has_marital", "can_educate",  "can_heir",     "envoy_sent",
+              "archived",    "born_on",     "died_on",     "death_cause",  "has_patrons"}) {
             handle.DirtyVariable(name);
         }
     }
@@ -400,6 +523,16 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
         PAT_CHAR_TEXT(court_title);
         PAT_CHAR_TEXT(court_text);
         PAT_CHAR_TEXT(court_note);
+        PAT_CHAR_TEXT(born);
+        PAT_CHAR_TEXT(died);
+        PAT_CHAR_TEXT(cause);
+        PAT_CHAR_TEXT(fertility);
+        PAT_CHAR_TEXT(fertility_value);
+        PAT_CHAR_TEXT(edu_title);
+        PAT_CHAR_TEXT(edu_focus);
+        PAT_CHAR_TEXT(edu_tutor);
+        PAT_CHAR_TEXT(edu_apply);
+        PAT_CHAR_TEXT(edu_cancel);
 #undef PAT_CHAR_TEXT
     }
     if (auto skill = ctor.RegisterStruct<SkillCard>()) {
@@ -418,6 +551,7 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
         cond.RegisterMember("value", &ConditionCard::value);
         cond.RegisterMember("of", &ConditionCard::of);
         cond.RegisterMember("word", &ConditionCard::word);
+        cond.RegisterMember("tip", &ConditionCard::tip);
         cond.RegisterMember("width", &ConditionCard::width);
         cond.RegisterMember("icon", &ConditionCard::icon);
         cond.RegisterMember("left", &ConditionCard::left);
@@ -438,6 +572,7 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
     ctor.Bind("initials", &m->initials);
     ctor.Bind("tab", &m->tab);
     ctor.Bind("house_letter", &m->house_letter);
+    ctor.Bind("portrait_art", &m->portrait);
     ctor.Bind("art", &m->art);
     ctor.Bind("decor", &m->decor);
     ctor.Bind("crown_icon", &m->crown_icon);
@@ -455,6 +590,16 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
     ctor.Bind("can_heir", &m->can_heir);
     ctor.Bind("envoy_sent", &m->envoy_sent);
     ctor.Bind("has_patrons", &m->has_patrons);
+    ctor.Bind("archived", &m->snapshot.archived);
+    ctor.Bind("born_on", &m->snapshot.born_on);
+    ctor.Bind("died_on", &m->snapshot.died_on);
+    ctor.Bind("death_cause", &m->snapshot.death_cause);
+    ctor.Bind("editing", &m->editing);
+    ctor.Bind("course_focus", &m->focus);
+    ctor.Bind("course_tutor", &m->tutor);
+    ctor.Bind("tutor_names", &m->tutor_names);
+    ctor.Bind("course_warning", &m->warning);
+    ctor.Bind("can_apply", &m->can_apply);
     m->handle = ctor.GetModelHandle();
 
     ctor.BindEventCallback("set_tab", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
@@ -463,9 +608,12 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
         }
     });
     ctor.BindEventCallback("command", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-        if (!args.empty() && m->on_command) {
-            m->on_command(args[0].Get<Rml::String>());
-        }
+        if (!args.empty())
+            m->command(args[0].Get<Rml::String>());
+    });
+    ctor.BindEventCallback("choose", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty())
+            m->choose(args.front().Get<Rml::String>(), args.size() > 1 ? args[1].Get<int>() : -1);
     });
 
     Rml::ElementDocument* loaded = ui.load_document(document);
@@ -490,6 +638,11 @@ void CharacterWindow::set_snapshot(const CharacterSnapshot& snapshot) {
     if (impl_->tab == "family" && !same_character) {
         impl_->reset_family_scroll();
     }
+    if (!same_character || previous.education != snapshot.education || snapshot.archived ||
+        snapshot.education_done) {
+        impl_->cancel_education();
+        impl_->submitted = false;
+    }
     impl_->snapshot = snapshot;
     // The character boards use the wide panel only for the top-level skill breakdown.
     for (auto& skill : impl_->snapshot.skill_explanations) {
@@ -507,15 +660,41 @@ const CharacterSnapshot& CharacterWindow::snapshot() const {
 }
 
 const Explanation* CharacterWindow::explanation(std::string_view key) const {
-    constexpr std::string_view kSkillPrefix = "skill:";
-    if (key.substr(0, kSkillPrefix.size()) == kSkillPrefix) {
-        std::size_t index = 0;
-        const std::string_view digits = key.substr(kSkillPrefix.size());
-        const auto [end, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), index);
-        if (ec == std::errc{} && end == digits.data() + digits.size() && index < kSkillCount) {
-            return &impl_->snapshot.skill_explanations[index];
-        }
-    }
+    const auto& s = impl_->snapshot;
+    const auto present = [](const Explanation& tip) { return tip.label.empty() ? nullptr : &tip; };
+    if (key == "character.age")
+        return present(s.age_explanation);
+    if (s.archived)
+        return nullptr;
+    if (key == "character.education")
+        return present(s.education.explanation);
+    if (key == "character.succession")
+        return present(s.succession_explanation);
+    if (key == "character.loyalty")
+        return present(s.loyalty_explanation);
+    if (key == "ui.character.condition.health")
+        return present(s.health_explanation);
+    if (key == "ui.character.condition.stress")
+        return present(s.stress_explanation);
+    if (key == "ui.character.condition.piety")
+        return present(s.piety_explanation);
+    if (key == "ui.character.condition.fertility")
+        return present(s.fertility_explanation);
+    const auto delim = key.find(':');
+    if (delim == std::string_view::npos)
+        return nullptr;
+    const auto list = key.substr(0, delim);
+    const auto digits = key.substr(delim + 1);
+    std::size_t index = 0;
+    const auto [end, ec] = std::from_chars(digits.data(), digits.data() + digits.size(), index);
+    if (ec != std::errc{} || end != digits.data() + digits.size())
+        return nullptr;
+    if (list == "skill" && index < s.skill_explanations.size())
+        return &s.skill_explanations[index];
+    if (list == "trait" && index < s.trait_explanations.size())
+        return present(s.trait_explanations[index]);
+    if (list == "opinion" && index < s.family.size())
+        return present(s.family[index].opinion_explanation);
     return nullptr;
 }
 
@@ -531,6 +710,16 @@ void CharacterWindow::set_command_handler(std::function<void(const std::string&)
     impl_->on_command = std::move(handler);
 }
 
+void CharacterWindow::set_education_handler(EducationHandler handler) {
+    impl_->cancel_education();
+    impl_->on_education = std::move(handler);
+    impl_->refresh_snapshot_variables();
+}
+
+bool CharacterWindow::cancel_education() {
+    return impl_->cancel_education();
+}
+
 Rml::ElementDocument* CharacterWindow::document() const {
     return impl_->find_document();
 }
@@ -543,6 +732,7 @@ void CharacterWindow::show(bool visible) {
     if (visible) {
         doc->Show();
     } else {
+        impl_->cancel_education();
         doc->Hide();
     }
 }

@@ -2,6 +2,7 @@ add_library(patriarch_game STATIC
     include/pat/game/action_view.hpp
     include/pat/game/autosave.hpp
     include/pat/game/capture_path.hpp
+    include/pat/game/character_education.hpp
     include/pat/game/credits_view.hpp
     include/pat/game/economy_view.hpp
     include/pat/game/event_log_view.hpp
@@ -27,6 +28,7 @@ add_library(patriarch_game STATIC
     action_view.cpp
     autosave.cpp
     capture_path.cpp
+    character_education.cpp
     credits_view.cpp
     economy_number.cpp
     event_log_view.cpp

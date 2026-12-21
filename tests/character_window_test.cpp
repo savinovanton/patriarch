@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "test_fonts.hpp"
@@ -67,6 +68,7 @@ CharacterSnapshot board_character(const pat::loc::Localizer& loc) {
     s.given_name = "Иван";
     s.patronymic = "Михайлович";
     s.surname = "Голицын";
+    s.dynasty_name = "Род Голицыных";
     s.role = "ui.character.role.stolnik";
     s.age = 22;
     s.skills = {9, 14, 7, 9, 8};
@@ -81,6 +83,24 @@ CharacterSnapshot board_character(const pat::loc::Localizer& loc) {
     s.can_designate_heir = false;
     s.envoy_sent = false;
     s.patrons.clear();
+    return s;
+}
+
+CharacterSnapshot explained_character(const pat::loc::Localizer& loc) {
+    auto s = board_character(loc);
+    s.character_id = pat::ui::FamilyId(4);
+    s.age_explanation = {
+        loc.format("ui.character.age"), loc.format("ui.age.years", {pat::loc::Arg("n", s.age)}), "", {}};
+    s.loyalty_explanation = {"Loyalty", "+52", "", {}};
+    s.succession_explanation = {"Succession", "1", "Majorat", {}};
+    s.education.explanation = {"Education", "14", "Diplomacy", {}};
+    s.health_explanation = {"Health", "72", "", {}};
+    s.stress_explanation = {"Stress", "34", "", {}};
+    s.piety_explanation = {"Piety", "85", "", {}};
+    s.fertility = 68;
+    s.fertility_explanation = {"Fertility", std::to_string(s.fertility), "", {}};
+    s.trait_explanations = {{s.traits.front(), "", "Trait description", {}}, {}};
+    s.family.front().opinion_explanation = {"Opinion", "+46", "", {{"Contribution", "+46", "", {}}}};
     return s;
 }
 
@@ -557,6 +577,133 @@ TEST_CASE("CharacterWindow: tabs and buttons give their command ids") {
     CHECK(f.commands[4] == "heir");
 }
 
+TEST_CASE("CharacterWindow: education choices are sent only when confirmed") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_education_choice");
+    auto child = board_character(f.loc);
+    child.age = 12;
+    child.character_id = pat::ui::FamilyId(20);
+    child.education_done = false;
+    child.education.available = true;
+    child.education.focus = 1;
+    child.education.level = 45;
+    child.education.tutor = pat::ui::FamilyId(11);
+    child.education.tutors = {{pat::ui::FamilyId(10), "Анна Голицына"},
+                              {child.education.tutor, "Михаил Голицын"}};
+    child.education.summary = "Хозяйство · Прогресс 45 / 100";
+    f.show(child, "overview");
+
+    struct Choice {
+        pat::ui::FamilyId child;
+        std::uint8_t focus;
+        pat::ui::FamilyId tutor;
+    };
+    std::vector<Choice> choices;
+    f.window->set_education_handler(
+        [&](pat::ui::FamilyId subject, std::uint8_t focus, pat::ui::FamilyId tutor) {
+            choices.push_back({subject, focus, tutor});
+            return choices.size() > 1;
+        });
+    f.frame();
+    REQUIRE(f.has("btn-educate"));
+    f.click(f.by_id("btn-educate"));
+    REQUIRE(f.has("education-editor"));
+    CHECK(f.by_id("education-apply")->HasAttribute("disabled"));
+    CHECK_FALSE(f.has("education-warning"));
+    CHECK(choices.empty());
+    CHECK(f.commands.empty());
+
+    f.click(f.by_id("course-3"));
+    REQUIRE(f.has("education-warning"));
+    CHECK(f.by_id("education-warning")
+              ->GetInnerRML()
+              .find(f.loc.format("ui.character.education.focus_reset")) != std::string::npos);
+    f.click(f.by_id("tutor-0"));
+    CHECK_FALSE(f.by_id("education-apply")->HasAttribute("disabled"));
+    CHECK(choices.empty());
+
+    f.click(f.by_id("education-apply"));
+    REQUIRE(choices.size() == 1);
+    CHECK(choices[0].child == child.character_id);
+    CHECK(choices[0].focus == 3);
+    CHECK_FALSE(choices[0].tutor.valid());
+    REQUIRE(f.has("education-editor"));
+    CHECK(f.by_id("education-warning")->GetInnerRML().find(f.loc.format("ui.character.education.rejected")) !=
+          std::string::npos);
+
+    f.click(f.by_id("tutor-1"));
+    f.click(f.by_id("education-apply"));
+    REQUIRE(choices.size() == 2);
+    CHECK(choices[1].child == child.character_id);
+    CHECK(choices[1].focus == 3);
+    CHECK(choices[1].tutor == child.education.tutors[0].id);
+    CHECK_FALSE(f.has("education-editor"));
+    const auto submitted = f.loc.format("ui.character.education.submitted");
+    CHECK(f.by_id("educate-note")->GetInnerRML().find(submitted) != std::string::npos);
+    CHECK(f.commands.empty());
+
+    child.education.focus = 3;
+    child.education.level = 0;
+    child.education.tutor = child.education.tutors[0].id;
+    child.education.summary = "Воинское дело · Прогресс 0 / 100";
+    f.show(child, "overview");
+    CHECK(f.by_id("educate-note")->GetInnerRML().find(submitted) == std::string::npos);
+    CHECK(choices.size() == 2);
+}
+
+TEST_CASE("CharacterWindow: closing education discards changes and never sends them") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_education_cancel");
+    auto child = board_character(f.loc);
+    child.age = 10;
+    child.character_id = pat::ui::FamilyId(20);
+    child.education_done = false;
+    child.education.available = true;
+    child.education.focus = 2;
+    f.show(child, "overview");
+
+    int sent = 0;
+    f.window->set_education_handler([&](pat::ui::FamilyId, std::uint8_t, pat::ui::FamilyId) {
+        ++sent;
+        return true;
+    });
+    f.frame();
+    const auto change_course = [&] {
+        f.click(f.by_id("btn-educate"));
+        REQUIRE(f.has("education-editor"));
+        CHECK(f.by_id("education-apply")->HasAttribute("disabled"));
+        f.click(f.by_id("course-5"));
+        CHECK_FALSE(f.by_id("education-apply")->HasAttribute("disabled"));
+    };
+
+    change_course();
+    f.click(f.by_id("education-cancel"));
+    CHECK_FALSE(f.has("education-editor"));
+
+    change_course();
+    CHECK(f.window->cancel_education());
+    f.frame();
+    CHECK_FALSE(f.has("education-editor"));
+    CHECK_FALSE(f.window->cancel_education());
+
+    change_course();
+    child.character_id = pat::ui::FamilyId(21);
+    f.show(child, "overview");
+    CHECK_FALSE(f.has("education-editor"));
+
+    change_course();
+    child.education_done = true;
+    child.education.available = false;
+    f.show(child, "overview");
+    CHECK_FALSE(f.has("education-editor"));
+    CHECK(sent == 0);
+    CHECK(f.commands.empty());
+}
+
 TEST_CASE("CharacterWindow: the snapshot drives the view and fields the world cannot fill are hidden") {
     if (!have_font()) {
         return;
@@ -611,6 +758,141 @@ TEST_CASE("CharacterWindow: the snapshot drives the view and fields the world ca
     REQUIRE(f.window->explanation("skill:2") != nullptr);
     CHECK(f.window->explanation("skill:5") == nullptr);
     CHECK(f.window->explanation("nope") == nullptr);
+}
+
+TEST_CASE("CharacterWindow: portraits and monograms share one frame without a stale image") {
+    if (!have_font())
+        return;
+    Fixture f("patriarch_char_portrait");
+    auto s = board_character(f.loc);
+    for (const auto art : {pat::ui::CharacterPortrait::YoungWoman,
+                           pat::ui::CharacterPortrait::YoungMan,
+                           pat::ui::CharacterPortrait::OlderMan}) {
+        s.portrait = art;
+        f.show(s, "overview");
+        CHECK(f.has("portrait-art"));
+        CHECK_FALSE(f.has("portrait-initials"));
+    }
+    s.portrait = pat::ui::CharacterPortrait::Monogram;
+    f.show(s, "overview");
+    CHECK_FALSE(f.has("portrait-art"));
+    CHECK(f.has("portrait-initials"));
+}
+
+TEST_CASE("CharacterWindow: a memorial shows recorded life facts and keeps the tree available") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_memorial");
+    auto s = explained_character(f.loc);
+    s.archived = true;
+    s.born_on = "15 мая 1680";
+    s.died_on = "22 февраля 1703";
+    s.death_cause = f.loc.format("tooltip.event.enum.illness");
+    // Even a snapshot with populated living fields should display a read-only memorial.
+    s.education_done = false;
+    s.education.available = true;
+    s.can_designate_heir = true;
+    f.show(s, "overview");
+
+    REQUIRE(f.has("memorial"));
+    CHECK(f.by_id("role-title")->GetInnerRML() == s.dynasty_name);
+    CHECK(f.by_id("subtitle")->GetInnerRML() == s.age_explanation.value);
+    CHECK_FALSE(f.has("badge"));
+    CHECK_FALSE(f.has("marital"));
+    CHECK_FALSE(f.has("lineage"));
+    REQUIRE(f.has("life-born-on"));
+    REQUIRE(f.has("life-died-on"));
+    REQUIRE(f.has("life-cause"));
+    CHECK(f.by_id("life-born-on")->GetInnerRML() == s.born_on);
+    CHECK(f.by_id("life-died-on")->GetInnerRML() == s.died_on);
+    CHECK(f.by_id("life-cause")->GetInnerRML() == s.death_cause);
+    CHECK_FALSE(f.has("overview"));
+    CHECK_FALSE(f.has("side"));
+    CHECK_FALSE(f.has("btn-marry"));
+    CHECK_FALSE(f.has("btn-educate"));
+    CHECK_FALSE(f.has("btn-heir"));
+    CHECK_FALSE(f.has("education-editor"));
+
+    const auto* age = f.window->explanation("character.age");
+    REQUIRE(age != nullptr);
+    CHECK(*age == s.age_explanation);
+    for (const char* key : {"character.loyalty",
+                            "character.succession",
+                            "character.education",
+                            "ui.character.condition.health",
+                            "ui.character.condition.stress",
+                            "ui.character.condition.piety",
+                            "ui.character.condition.fertility",
+                            "skill:0",
+                            "trait:0",
+                            "opinion:0"}) {
+        CAPTURE(key);
+        CHECK(f.window->explanation(key) == nullptr);
+    }
+
+    REQUIRE(f.has("btn-tree-top"));
+    f.click(f.by_id("btn-tree-top"));
+    REQUIRE(f.commands.size() == 1);
+    CHECK(f.commands.front() == "tree");
+
+    f.show(s, "family");
+    CHECK_FALSE(f.has("h-opinion"));
+    CHECK(f.shown("rel-badge").empty());
+}
+
+TEST_CASE("CharacterWindow: living detail tooltips read the supplied explanations") {
+    if (!have_font()) {
+        return;
+    }
+    Fixture f("patriarch_char_detail_tooltips");
+    const auto s = explained_character(f.loc);
+    f.show(s, "overview");
+
+    const std::pair<const char*, const pat::ui::Explanation*> tips[] = {
+        {"character.age", &s.age_explanation},
+        {"character.loyalty", &s.loyalty_explanation},
+        {"character.succession", &s.succession_explanation},
+        {"character.education", &s.education.explanation},
+        {"ui.character.condition.health", &s.health_explanation},
+        {"ui.character.condition.stress", &s.stress_explanation},
+        {"ui.character.condition.piety", &s.piety_explanation},
+        {"ui.character.condition.fertility", &s.fertility_explanation},
+        {"trait:0", &s.trait_explanations[0]},
+        {"opinion:0", &s.family[0].opinion_explanation},
+    };
+    for (const auto& [key, expected] : tips) {
+        CAPTURE(key);
+        const auto* actual = f.window->explanation(key);
+        REQUIRE(actual != nullptr);
+        CHECK(*actual == *expected);
+    }
+    for (const char* key : {"",
+                            "trait:",
+                            "trait:1junk",
+                            "trait:1",
+                            "trait:3",
+                            "opinion:-1",
+                            "opinion:1",
+                            "opinion:9",
+                            "other:0"}) {
+        CAPTURE(key);
+        CHECK(f.window->explanation(key) == nullptr);
+    }
+
+    REQUIRE(f.has("fertility"));
+    CHECK(f.by_id("fertility")->GetInnerRML().find(s.fertility_explanation.value) != std::string::npos);
+    CHECK(f.by_id("fertility")->GetAttribute<Rml::String>("data-tip", "") ==
+          "ui.character.condition.fertility");
+    CHECK(f.by_id("subtitle")->GetAttribute<Rml::String>("data-tip", "") == "character.age");
+    const auto traits = f.shown("trait");
+    REQUIRE(!traits.empty());
+    CHECK(traits.front()->GetAttribute<Rml::String>("data-tip", "") == "trait:0");
+
+    f.show(s, "family");
+    const auto opinions = f.shown("rel-badge");
+    REQUIRE(!opinions.empty());
+    CHECK(opinions.front()->GetAttribute<Rml::String>("data-tip", "") == "opinion:0");
 }
 
 TEST_CASE("CharacterWindow: captions come from the string table, a missing key shows as [[key]]") {

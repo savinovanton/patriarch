@@ -33,6 +33,7 @@ struct RelativeCard {
     int opinion = 0;      ///< signed opinion value
     std::string
         opinion_key;  ///< string-table key of the opinion word, e.g. "ui.character.opinion.favourable"
+    Explanation opinion_explanation{};
     /// A known zero opinion is neutral. Leave opinion_key empty for an unavailable opinion.
     void set_opinion(int value);
     [[nodiscard]] bool operator==(const RelativeCard&) const = default;
@@ -91,6 +92,28 @@ using MarriageStatus = std::variant<marriage_status::Single,
                                     marriage_status::Widowed,
                                     marriage_status::Tonsured>;
 
+struct EducationTutor {
+    FamilyId id;
+    std::string name;
+    [[nodiscard]] bool operator==(const EducationTutor&) const = default;
+};
+
+/// The enrolled course and eligible tutors at the time the character was viewed.
+struct CharacterEducation {
+    bool available = false;
+    std::uint8_t focus = 0;  ///< 1..5 in skill order. Zero means no course is selected.
+    int level = 0;
+    FamilyId tutor;
+    std::string summary;
+    std::string unavailable;
+    std::vector<EducationTutor> tutors;
+    Explanation explanation;
+    [[nodiscard]] bool operator==(const CharacterEducation&) const = default;
+};
+
+/// Temporary Penpot artwork for adult portraits in the prototype (#254).
+enum class CharacterPortrait { Monogram, YoungMan, YoungWoman, OlderMan };
+
 struct CharacterSnapshot {
     std::string given_name;
     std::string patronymic;
@@ -135,6 +158,21 @@ struct CharacterSnapshot {
 
     FamilyId character_id;  ///< stable across refreshes and name changes, invalid for fictional previews
     MarriageStatus marriage_status;
+    CharacterEducation education;
+    CharacterPortrait portrait = CharacterPortrait::Monogram;
+    bool archived = false;
+    std::string born_on;
+    std::string died_on;
+    std::string death_cause;
+    int fertility = 0;
+    Explanation age_explanation;
+    Explanation loyalty_explanation;
+    Explanation health_explanation;
+    Explanation stress_explanation;
+    Explanation piety_explanation;
+    Explanation fertility_explanation;
+    Explanation succession_explanation;
+    std::vector<Explanation> trait_explanations;
 
     [[nodiscard]] std::string full_name() const;
     [[nodiscard]] bool operator==(const CharacterSnapshot&) const = default;

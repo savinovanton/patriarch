@@ -61,6 +61,12 @@ public:
     /// "heir". Dimmed buttons do not call it.
     void set_command_handler(std::function<void(const std::string&)> handler);
 
+    /// Called only on confirmation. The host revalidates the child and tutor in the current world
+    /// and returns true only after enqueuing the command.
+    using EducationHandler = std::function<bool(FamilyId, std::uint8_t, FamilyId)>;
+    void set_education_handler(EducationHandler handler);
+    bool cancel_education();
+
     /// Kept for the host loop (nothing to do per frame any more).
     void update() {}
 

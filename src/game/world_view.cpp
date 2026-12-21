@@ -1,10 +1,12 @@
 #include "pat/game/world_view.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/character_education.hpp"
 #include "pat/game/succession_view.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/marriage_check.hpp"
+#include "pat/sim/relations_causes.hpp"
 #include "pat/sim/succession.hpp"
 
 #include <algorithm>
@@ -179,6 +181,60 @@ std::string point_value(core::Fixed32 value, bool signed_value = false) {
     return decimal_value(value.raw(), core::Fixed32::one_raw, signed_value);
 }
 
+void explain_rounding(const loc::Localizer& loc,
+                      core::Fixed32 value,
+                      int displayed,
+                      ui::Explanation& explanation,
+                      bool signed_total = false) {
+    const auto rounded = core::Fixed32::from_int(displayed);
+    explanation.value = point_value(rounded, signed_total);
+    const auto rounding = rounded - value;
+    if (rounding != core::Fixed32::zero()) {
+        explanation.terms.push_back({loc.format("ui.explain.rounding"), point_value(rounding, true), {}, {}});
+    }
+}
+
+std::string opinion_reason_label(const loc::Localizer& loc, sim::OpinionReason reason) {
+    switch (reason) {
+        case sim::kOtherOpinionReason:
+            return loc.format("ui.character.opinion.reason.other");
+        case sim::kOpinionReasonTraitClash:
+            return loc.format("ui.character.opinion.reason.trait_clash");
+        case sim::kOpinionReasonKindred:
+            return loc.format("ui.character.opinion.reason.kindred");
+    }
+    const auto key = sim::relations::reason_key(reason);
+    return key.empty() ? loc.format("ui.character.opinion.reason.recorded", {loc::Arg("reason", reason)})
+                       : loc.format(key);
+}
+
+std::string_view death_cause_key(sim::CauseOfDeath cause) {
+    using enum sim::CauseOfDeath;
+    switch (cause) {
+        case OldAge:
+            return "tooltip.event.enum.old_age";
+        case Illness:
+            return "tooltip.event.enum.illness";
+        case Childbirth:
+            return "tooltip.event.enum.childbirth";
+        case War:
+            return "tooltip.event.enum.war";
+        case Execution:
+            return "tooltip.event.enum.execution";
+        case Murder:
+            return "tooltip.event.enum.murder";
+        case Accident:
+            return "tooltip.event.enum.accident";
+        case Wounds:
+            return "tooltip.event.enum.wounds";
+        case Grief:
+            return "tooltip.event.enum.grief";
+        case None:
+            break;
+    }
+    return {};
+}
+
 sim::ProvinceId
 world_province(const sim::World& world, std::size_t map_id, std::span<const sim::ProvinceId> map_to_world) {
     if (map_id == 0) {
@@ -243,6 +299,33 @@ const char* succession_note_key(sim::SuccessionLaw law) {
             return "ui.character.succession.appointment";
     }
     return "";
+}
+
+std::string_view succession_reason_key(sim::HeirReason reason) {
+    using enum sim::HeirReason;
+    switch (reason) {
+        case EldestSon:
+            return "ui.character.succession.reason.eldest_son";
+        case YoungestSon:
+            return "ui.character.succession.reason.youngest_son";
+        case Appointed:
+            return "ui.character.succession.reason.appointed";
+        case CouncilChoice:
+            return "ui.character.succession.reason.council_choice";
+        case SonLine:
+            return "ui.character.succession.reason.son_line";
+        case Daughter:
+            return "ui.character.succession.reason.daughter";
+        case DaughterLine:
+            return "ui.character.succession.reason.daughter_line";
+        case Brother:
+            return "ui.character.succession.reason.brother";
+        case Nephew:
+            return "ui.character.succession.reason.nephew";
+        case Kin:
+            return "ui.character.succession.reason.kin";
+    }
+    return {};
 }
 
 std::string
@@ -544,46 +627,114 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     s.patronymic = full.substr(first_space + 1, second_space - first_space - 1);
     s.surname = full.substr(second_space + 1);
 
-    s.age = age_in_years(t.birth_date[i], world.is_archived(character) ? t.death_date[i] : today);
-    if (world.is_alive(character)) {
-        const auto health = sim::effective_health(world, character, live_dynasty ? traits : nullptr);
+    s.archived = world.is_archived(character);
+    const auto born = t.birth_date[i];
+    const auto age_on = s.archived ? t.death_date[i] : today;
+    s.age = age_in_years(born, age_on);
+    if (world.dynasty_mode() && t.portrait[i] != 0) {
+        // The prototype pool has art for three roles. Keep the monogram when the age or sex has no match.
+        const auto stage = sim::life_stage(demography, s.age);
+        const bool male = t.sex[i] == sim::Sex::Male;
+        if (stage == sim::LifeStage::Prime) {
+            s.portrait = male ? ui::CharacterPortrait::YoungMan : ui::CharacterPortrait::YoungWoman;
+        } else if (male && (stage == sim::LifeStage::Mature || stage == sim::LifeStage::Elder)) {
+            s.portrait = ui::CharacterPortrait::OlderMan;
+        }
+    }
+    if (live_dynasty || s.archived) {
+        s.born_on = format_date(loc, born);
+        const auto age_date_key = s.archived ? "ui.character.died" : "ui.character.age.as_of";
+        const std::string age_date = format_date(loc, age_on);
+        s.age_explanation = {loc.format("ui.character.age"),
+                             loc.format("ui.age.years", {loc::Arg("n", s.age)}),
+                             {},
+                             {{loc.format("ui.character.born"), s.born_on, {}, {}},
+                              {loc.format(age_date_key), age_date, {}, {}}}};
+        if (s.archived) {
+            s.died_on = age_date;
+            const auto key = death_cause_key(static_cast<sim::CauseOfDeath>(t.cause_of_death[i]));
+            if (!key.empty()) {
+                s.death_cause = loc.format(key);
+            }
+        }
+    }
+
+    if (world.is_alive(character) && !live_dynasty) {
+        const auto health = sim::effective_health(world, character, nullptr);
         s.health = health_key(health);
         s.health_value = health.round_int();
     }
     if (live_dynasty) {
+        s.education = character_education(loc, world, character);
+        s.education_done = !s.education.available;
         // With no catalogue an empty one still projects the stored base values, without modifiers.
         static const sim::TraitCatalog empty_traits;
         const auto& catalog = traits != nullptr ? *traits : empty_traits;
-        static_assert(ui::kSkillCount == sim::kSkillCount);
-        for (std::size_t skill = 0; skill < sim::kSkillCount; ++skill) {
-            const sim::CharacterBreakdown breakdown =
-                sim::skill_breakdown(world, catalog, character, static_cast<sim::Skill>(skill));
-            s.skills[skill] = breakdown.total.round_int();
-            ui::Explanation explanation =
-                character_explanation(loc, catalog, breakdown, ui::kSkillKeys[skill]);
-            explanation.value = std::to_string(s.skills[skill]);
-            explanation.note =
-                loc.format("ui.skill.note", {loc::Arg("min", 0), loc::Arg("max", ui::kSkillMax)});
-            const core::Fixed32 rounding = core::Fixed32::from_int(s.skills[skill]) - breakdown.total;
-            if (rounding != core::Fixed32::zero()) {
-                explanation.terms.push_back(
-                    {loc.format("ui.explain.rounding"), point_value(rounding, true), "", {}});
-            }
-            s.skill_explanations[skill] = std::move(explanation);
-        }
+        core::StaticVec<const sim::TraitDef*, sim::kTraitSlots> active_traits;
         for (std::uint16_t id : t.traits[i]) {
             if (const sim::TraitDef* trait = catalog.find(id)) {
+                active_traits.push_back(trait);
                 s.traits.push_back(loc.format(trait->name_key));
+                s.trait_explanations.emplace_back(
+                    s.traits.back(), "", loc.format(trait->desc_key), std::vector<ui::Explanation>{});
             }
         }
-        const auto attribute = [&](sim::CharacterAttribute which) {
-            return sim::attribute_breakdown(world, catalog, character, which).total;
+
+        const auto explain_value =
+            [&](const sim::CharacterBreakdown& breakdown, std::string_view label, int displayed) {
+                auto explanation = character_explanation(loc, catalog, breakdown, label);
+                for (std::size_t n = 0; n < breakdown.terms.size(); ++n) {
+                    const auto& source = breakdown.terms[n];
+                    if (source.kind != sim::CharacterTermKind::Trait &&
+                        source.kind != sim::CharacterTermKind::Multiplier) {
+                        continue;
+                    }
+                    const auto trait = std::ranges::find(active_traits, source.trait, &sim::TraitDef::id);
+                    if (trait != active_traits.end()) {
+                        auto term = explanation.terms[n];
+                        term.label = explanation.label;
+                        s.trait_explanations[static_cast<std::size_t>(trait - active_traits.begin())]
+                            .terms.push_back(std::move(term));
+                    }
+                }
+                explain_rounding(loc, breakdown.total, displayed, explanation);
+                return explanation;
+            };
+
+        static_assert(ui::kSkillCount == sim::kSkillCount);
+        for (std::size_t skill = 0; skill < sim::kSkillCount; ++skill) {
+            const auto breakdown =
+                sim::skill_breakdown(world, catalog, character, static_cast<sim::Skill>(skill));
+            s.skills[skill] = breakdown.total.round_int();
+            auto& explanation = s.skill_explanations[skill];
+            explanation = explain_value(breakdown, ui::kSkillKeys[skill], s.skills[skill]);
+            explanation.note =
+                loc.format("ui.skill.note", {loc::Arg("min", 0), loc::Arg("max", ui::kSkillMax)});
+        }
+        const auto attribute = [&](sim::CharacterAttribute which,
+                                   std::string_view label,
+                                   int& displayed,
+                                   ui::Explanation& explanation) {
+            const auto breakdown = sim::attribute_breakdown(world, catalog, character, which);
+            displayed = breakdown.total.round_int();
+            explanation = explain_value(breakdown, label, displayed);
+            return breakdown.total;
         };
-        s.loyalty = attribute(sim::CharacterAttribute::LoyaltyHead).round_int();
-        s.piety = attribute(sim::CharacterAttribute::Piety).round_int();
+        s.health = health_key(attribute(sim::CharacterAttribute::Health,
+                                        "ui.character.condition.health",
+                                        s.health_value,
+                                        s.health_explanation));
+        attribute(
+            sim::CharacterAttribute::LoyaltyHead, "ui.character.loyalty", s.loyalty, s.loyalty_explanation);
+        attribute(
+            sim::CharacterAttribute::Piety, "ui.character.condition.piety", s.piety, s.piety_explanation);
         s.piety_label = "ui.character.piety.personal";
-        const auto stress = attribute(sim::CharacterAttribute::Stress);
-        s.stress = stress.round_int();
+        attribute(sim::CharacterAttribute::Fertility,
+                  "ui.character.condition.fertility",
+                  s.fertility,
+                  s.fertility_explanation);
+        const auto stress = attribute(
+            sim::CharacterAttribute::Stress, "ui.character.condition.stress", s.stress, s.stress_explanation);
         switch (sim::stress_level(demography, stress)) {
             case sim::StressLevel::Calm:
                 s.stress_label = "ui.character.level.low";
@@ -611,7 +762,15 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
         ui::RelativeCard c;
         c.name = character_display_name(world, other);
         if (live_dynasty && world.is_alive(other)) {
-            c.set_opinion(world.get_opinion(other, character).round_int());
+            const auto opinion = world.get_opinion(other, character);
+            c.set_opinion(opinion.round_int());
+            c.opinion_explanation.label = loc.format("ui.character.opinion.title");
+            c.opinion_explanation.note = loc.format(c.opinion_key);
+            for (const auto& source : world.opinion_sources(other, character)) {
+                c.opinion_explanation.terms.push_back(
+                    {opinion_reason_label(loc, source.reason), point_value(source.value, true), {}, {}});
+            }
+            explain_rounding(loc, opinion, c.opinion, c.opinion_explanation, true);
         }
         c.kinship = loc.format(
             "ui.character.kin_age",
@@ -668,8 +827,17 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
             s.succession_note = succession_note_key(law);
             const auto candidate =
                 std::ranges::find(succession.order, character, &sim::SuccessionCandidate::character);
-            if (candidate != succession.order.end()) {
-                s.succession_rank = static_cast<int>(candidate - succession.order.begin()) + 1;
+            if (!is_head) {
+                s.succession_explanation.label = loc.format("ui.character.succession.title");
+                s.succession_explanation.note = loc.format(s.succession_note);
+                if (candidate != succession.order.end()) {
+                    s.succession_rank = static_cast<int>(candidate - succession.order.begin()) + 1;
+                    s.succession_explanation.value = std::to_string(s.succession_rank);
+                    s.succession_explanation.lines.push_back(
+                        loc.format(succession_reason_key(candidate->reason)));
+                } else {
+                    s.succession_explanation.lines.push_back(loc.format("ui.character.succession.unranked"));
+                }
             }
             s.heir = succession.winner == character;
             if (s.heir) {
