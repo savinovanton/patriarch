@@ -178,15 +178,23 @@ TEST_CASE_FIXTURE(FeudFixture, "feud window: event and answer geometry, command 
 }
 
 TEST_CASE_FIXTURE(FeudFixture, "feud window: passive toasts, levels, restrictions and disabled options") {
+    constexpr auto unknown = static_cast<RelationLevel>(255);
+    CHECK_FALSE(window->show_toast(RelationLevel::None, "Иван", "Пётр"));
+    CHECK_FALSE(window->show_toast(unknown, "Иван", "Пётр"));
+    CHECK(window->mode() == FeudWindow::Mode::Hidden);
+
     for (const auto level : {RelationLevel::Cooling, RelationLevel::Rivalry, RelationLevel::Feud}) {
-        REQUIRE(window->show_toast(level, "Анна", "Мария"));
+        REQUIRE(window->show_toast(level, "Иван", "Пётр"));
         settle();
         const std::string board = "Тост · " + element("toast-name")->GetInnerRML();
         check("toast", board.c_str(), "Предпросмотр уведомления");
         check("indicator", board.c_str(), "Индикатор уровня");
         check("toast-mark", board.c_str(), "Значок отношения / Уровень");
-        CHECK(element("toast-text")->GetInnerRML().find("Анна") != std::string::npos);
-        CHECK(element("toast-text")->GetInnerRML().find("Мария") != std::string::npos);
+        const auto text = element("toast-text")->GetInnerRML();
+        CHECK(text.starts_with("Иван и Пётр"));
+        if (level == RelationLevel::Cooling) {
+            CHECK(text == "Иван и Пётр заметно отдалились друг от друга.");
+        }
     }
     window->show_levels(event.house, {{-19, -36, -65}, "1704"});
     settle();
@@ -216,8 +224,11 @@ TEST_CASE_FIXTURE(FeudFixture, "feud window: passive toasts, levels, restriction
     }
     escape();
     CHECK(window->mode() == FeudWindow::Mode::Hidden);
-    event.level = RelationLevel::Cooling;
-    CHECK_FALSE(window->show_event(event));
+    for (const auto level : {RelationLevel::None, RelationLevel::Cooling, unknown}) {
+        event.level = level;
+        CHECK_FALSE(window->show_event(event));
+        CHECK(window->mode() == FeudWindow::Mode::Hidden);
+    }
     event.level = RelationLevel::Feud;
     event.unavailable[0] = "Недоступно";
     REQUIRE(window->show_event(event));

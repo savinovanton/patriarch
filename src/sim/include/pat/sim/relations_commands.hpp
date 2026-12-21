@@ -3,7 +3,12 @@
 #include "pat/sim/command.hpp"
 #include "pat/sim/economy/breakdown.hpp"
 
+#include <string_view>
+
 namespace pat::sim {
+
+/// Stable localization key, empty for an allowed action or an unknown code.
+[[nodiscard]] std::string_view feud_denial_key(FeudDenial denial) noexcept;
 
 /// Pure result shared by command validation, application and the snapshot bridge.
 struct MediationPreview {

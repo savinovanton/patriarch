@@ -126,6 +126,28 @@ Fixed32 mediation_delta(const RelationsRules& rules, Fixed32 power) noexcept {
                       Fixed32::from_int(rules.mediation.mediate_max));
 }
 
+void count_relation_unity_pair(RelationUnityPairs& pairs, const FeudRow& row, Date today) noexcept {
+    const auto peak = row.effective_level();
+    const auto level = row.has_truce(today) ? std::min(peak, FeudLevel::Cooling) : peak;
+    switch (level) {
+        case FeudLevel::Cooling:
+            ++pairs.cooling;
+            break;
+        case FeudLevel::Rivalry:
+            ++pairs.rivalry;
+            break;
+        case FeudLevel::Feud:
+            if (row.level_lo_hi == row.level_hi_lo) {
+                ++pairs.mutual_feud;
+            } else {
+                ++pairs.feud;
+            }
+            break;
+        case FeudLevel::None:
+            break;
+    }
+}
+
 Fixed32 relation_unity_pressure(const RelationsRules& rules,
                                 const RelationUnityPairs& pairs,
                                 Fixed32 current_unity,

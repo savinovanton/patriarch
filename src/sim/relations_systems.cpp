@@ -394,29 +394,9 @@ public:
         std::map<DynastyId, RelationUnityPairs> by_house;
         for (const auto& row : world.feud_rows()) {
             context.budget.spend(1);
-            const auto max_level = row.effective_level();
-            const auto level =
-                row.has_truce(context.date) ? std::min(max_level, FeudLevel::Cooling) : max_level;
-            if (level == FeudLevel::None) {
-                continue;
-            }
-            auto& pairs = by_house[world.characters().dynasty[row.lo.index()]];
-            switch (level) {
-                case FeudLevel::Cooling:
-                    ++pairs.cooling;
-                    break;
-                case FeudLevel::Rivalry:
-                    ++pairs.rivalry;
-                    break;
-                case FeudLevel::Feud:
-                    if (row.level_lo_hi == row.level_hi_lo) {
-                        ++pairs.mutual_feud;
-                    } else {
-                        ++pairs.feud;
-                    }
-                    break;
-                case FeudLevel::None:
-                    break;
+            if (row.effective_level() != FeudLevel::None) {
+                auto& pairs = by_house[world.characters().dynasty[row.lo.index()]];
+                count_relation_unity_pair(pairs, row, context.date);
             }
         }
         for (const auto& [house, pairs] : by_house) {

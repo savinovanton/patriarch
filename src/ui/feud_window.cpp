@@ -14,6 +14,21 @@ constexpr const char* kModel = "feud_window";
 constexpr std::array<const char*, 3> kLevels{"cooling", "rivalry", "feud"};
 constexpr std::array<const char*, 4> kChoices{"talk", "open", "postpone", "restrain"};
 
+// The document indexes three visible rows starting at Cooling.
+std::optional<int> row_index(RelationLevel level) {
+    switch (level) {
+        case RelationLevel::Cooling:
+            return 0;
+        case RelationLevel::Rivalry:
+            return 1;
+        case RelationLevel::Feud:
+            return 2;
+        case RelationLevel::None:
+            break;
+    }
+    return std::nullopt;
+}
+
 struct LevelRow {
     int index;
     std::string name;
@@ -200,14 +215,15 @@ void FeudWindow::set_choice_handler(Handler handler) {
 
 bool FeudWindow::show_event(const FeudEventView& event) {
     auto& m = *impl_;
-    if (event.id.empty() || (event.level != RelationLevel::Rivalry && event.level != RelationLevel::Feud)) {
+    const auto index = row_index(event.level);
+    if (event.id.empty() || !index || event.level == RelationLevel::Cooling) {
         return false;
     }
     if (m.id != event.id) {
         m.pending.reset();
     }
     m.id = event.id;
-    m.level = static_cast<int>(event.level);
+    m.level = *index;
     const std::string prefix = kLevels[m.level];
     m.heading(event.house, prefix);
     m.badge = upper_text(m.rows[m.level].name);
@@ -232,12 +248,12 @@ bool FeudWindow::show_event(const FeudEventView& event) {
 
 bool FeudWindow::show_toast(RelationLevel level, const std::string& first, const std::string& second) {
     auto& m = *impl_;
-    const auto index = static_cast<std::size_t>(level);
-    if ((m.mode != Mode::Hidden && m.mode != Mode::Toast) || index >= kLevels.size()) {
+    const auto index = row_index(level);
+    if ((m.mode != Mode::Hidden && m.mode != Mode::Toast) || !index) {
         return false;
     }
-    m.level = static_cast<int>(index);
-    m.narrative = m.loc->format(std::string("ui.feud.") + kLevels[index] + ".toast",
+    m.level = *index;
+    m.narrative = m.loc->format(std::string("ui.feud.") + kLevels[m.level] + ".toast",
                                 {loc::Arg("first", first), loc::Arg("second", second)});
     m.show(Mode::Toast);
     return true;

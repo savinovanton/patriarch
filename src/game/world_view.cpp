@@ -194,20 +194,6 @@ void explain_rounding(const loc::Localizer& loc,
     }
 }
 
-std::string opinion_reason_label(const loc::Localizer& loc, sim::OpinionReason reason) {
-    switch (reason) {
-        case sim::kOtherOpinionReason:
-            return loc.format("ui.character.opinion.reason.other");
-        case sim::kOpinionReasonTraitClash:
-            return loc.format("ui.character.opinion.reason.trait_clash");
-        case sim::kOpinionReasonKindred:
-            return loc.format("ui.character.opinion.reason.kindred");
-    }
-    const auto key = sim::relations::reason_key(reason);
-    return key.empty() ? loc.format("ui.character.opinion.reason.recorded", {loc::Arg("reason", reason)})
-                       : loc.format(key);
-}
-
 std::string_view death_cause_key(sim::CauseOfDeath cause) {
     using enum sim::CauseOfDeath;
     switch (cause) {
@@ -419,6 +405,20 @@ void project_marriage_status(const loc::Localizer& loc,
 }
 
 }  // namespace
+
+std::string opinion_reason_label(const loc::Localizer& loc, sim::OpinionReason reason) {
+    switch (reason) {
+        case sim::kOtherOpinionReason:
+            return loc.format("ui.character.opinion.reason.other");
+        case sim::kOpinionReasonTraitClash:
+            return loc.format("ui.character.opinion.reason.trait_clash");
+        case sim::kOpinionReasonKindred:
+            return loc.format("ui.character.opinion.reason.kindred");
+    }
+    const auto key = sim::relations::reason_key(reason);
+    return key.empty() ? loc.format("ui.character.opinion.reason.recorded", {loc::Arg("reason", reason)})
+                       : loc.format(key);
+}
 
 ui::FamilyId family_id(const sim::World& world, sim::CharacterId character) {
     return world.exists(character) ? ui::FamilyId(character.value()) : ui::FamilyId{};

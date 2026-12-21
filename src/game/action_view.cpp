@@ -4,8 +4,11 @@
 #include "pat/game/world_view.hpp"
 #include "pat/sim/court_text.hpp"
 #include "pat/sim/marriage_check.hpp"
+#include "pat/sim/relations_commands.hpp"
 #include "pat/sim/religion/text.hpp"
 #include "pat/sim/succession_commands.hpp"
+
+#include <utility>
 
 namespace pat::game {
 namespace {
@@ -46,6 +49,11 @@ std::string_view domain_key(sim::CommandType command, std::uint16_t code) {
         case Type::FireServant:
         case Type::GiftToEmperor:
             return sim::court_denial_key(static_cast<sim::CourtDenial>(code));
+        case Type::MediateFeud:
+        case Type::GiftToMember:
+            return std::in_range<std::uint8_t>(code)
+                       ? sim::feud_denial_key(static_cast<sim::FeudDenial>(code))
+                       : std::string_view{};
         case Type::SetFaithStance:
         case Type::DonateToChurch:
             return sim::religion::text_key(sim::religion::kDenialTexts, code);
