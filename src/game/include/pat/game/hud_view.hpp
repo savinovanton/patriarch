@@ -1,8 +1,11 @@
 #pragma once
 
+#include "pat/loc/localizer.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/entity_ids.hpp"
+#include "pat/sim/influence_rules.hpp"
+#include "pat/sim/marriage_rules.hpp"
 #include "pat/sim/world.hpp"
 #include "pat/ui/hud_snapshot.hpp"
 
@@ -28,7 +31,11 @@ struct HudOptions {
     const sim::economy::EconomyRules* rules = nullptr;
     /// Name of a province for the list of holdings; with no function the name stays empty and the window
     /// falls back to "Province N" by `HudHolding::id`.
-    std::function<std::string(sim::ProvinceId)> province_name;
+    std::function<std::string(sim::ProvinceId)> province_name{};
+    /// Without influence rules the stored balance and history remain visible, with no projected change.
+    const sim::InfluenceRules* influence = nullptr;
+    const sim::MarriageRules* marriage = nullptr;
+    const loc::Localizer* loc = nullptr;
 };
 
 /// "Шереметевы" -> "Шереметевых", "Одоевские" -> "Одоевских" (the house in the genitive, "РОД ШЕРЕМЕТЕВЫХ").
@@ -40,9 +47,8 @@ struct HudOptions {
 ///              pools of its provinces (what a full conscription would give);
 ///   grain    - the sum of the grain stocks of its provinces and its change per month (HudOptions::rules);
 ///   holdings - its provinces in the order of World::provinces_of, the population in thousands (truncated).
-/// Prestige and influence keep the placeholder numbers of make_test_hud() until E7/E31.
-/// Piety remains unavailable until it has a source in the game HUD.
-/// A world without the economy, an unknown dynasty or an invalid id gives make_test_hud() unchanged.
+/// Dynasty games show prestige, available influence and active warnings even without an economy.
+/// Piety is unavailable until it has a source. Unknown players and worlds with neither system use the mockup.
 [[nodiscard]] ui::HudSnapshot
 make_hud(const sim::World& world, sim::DynastyId player, const HudOptions& options = {});
 

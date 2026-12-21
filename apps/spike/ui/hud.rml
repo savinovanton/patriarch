@@ -16,7 +16,7 @@
     <div id="resources">
         <!-- Bind per-row attributes one level below data-for so removed rows are detached first. -->
         <div data-for="r : resources">
-            <div class="res" data-attr-id="'res-' + r.key" data-attr-title="r.tooltip"
+            <div class="res" data-attr-id="'res-' + r.key" data-attr-title="r.tooltip" data-attr-data-tip="r.tip"
                  data-class-unavailable="!r.ready" data-event-click="toggle_history(r.key)">
                 <svg data-attr-src="r.icon"/>
                 <div class="piety-tip" data-if="r.piety_hint != ''"><div>{{ r.piety_hint }}</div></div>

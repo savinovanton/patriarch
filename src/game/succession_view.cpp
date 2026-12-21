@@ -57,16 +57,9 @@ ui::MenuNewGame succession_menu(const loc::Localizer& loc, const sim::World& wor
 }
 
 ui::HudSnapshot succession_hud(const loc::Localizer& loc, const sim::World& world) {
-    auto hud = ui::make_test_hud();
     const auto house = viewpoint_dynasty(world);
+    auto hud = make_hud(world, house, {.loc = &loc});
     hud.house = clan_genitive(succession_house_name(loc, house));
-    hud.holdings.clear();
-    hud.alerts.clear();
-    hud.influence_history.clear();
-    hud.grain = {};
-    for (auto& resource : hud.resources) {
-        resource.ready = false;
-    }
     return hud;
 }
 

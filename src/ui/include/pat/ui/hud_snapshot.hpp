@@ -1,13 +1,14 @@
 #pragma once
 
+#include "pat/ui/explanation.hpp"
+
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-// Plain data of the heads-up display (docs/dev/ui-design.md section 2, board 01). The snapshot holds no
-// ready-made interface text: numbers are numbers and phrases are string-table keys, so the window formats
-// everything through the Localizer and can switch language without a new snapshot. Only names that come
-// from content (the house) are plain text.
+// Board 01 counters and alert labels use numbers and string-table keys. The bridge localizes detailed
+// explanations and exact amounts when it builds the snapshot, including after a locale switch.
 
 namespace pat::ui {
 
@@ -27,6 +28,7 @@ struct HudResource {
     std::int64_t capacity = 0;  // for HudNote::Capacity
     HudNote note = HudNote::Delta;
     bool ready = true;  // false: no number or change to report yet
+    Explanation tip{};  // empty label keeps the standard one-line hint
 };
 
 /// A province of the player's house (list of holdings).
@@ -58,7 +60,10 @@ struct HudAlert {
 };
 
 struct InfluenceEntry {
+    static constexpr std::size_t kHistoryLimit = 8;
     // Shared localization keys for the bridge and snapshot producers.
+    static constexpr char kStart[] = "ui.hud.influence.start";
+    static constexpr char kScenario[] = "ui.hud.influence.scenario";
     static constexpr char kMonthly[] = "ui.hud.influence.monthly";
     static constexpr char kPetition[] = "ui.hud.influence.petition";
     static constexpr char kGift[] = "ui.hud.influence.gift";
@@ -70,6 +75,8 @@ struct InfluenceEntry {
     std::string month_key;  // ui.month.march, etc.
     std::string reason_key;
     std::int64_t delta = 0;
+    std::string amount{};  // signed exact amount, empty for snapshots with whole-point changes
+    bool expense = false;  // preserves the sign of a cost that rounds to zero
 };
 
 /// The host controls the lifetime and thresholds of notifications, including dismissal.
@@ -88,8 +95,7 @@ struct HudSnapshot {
 };
 
 /// Placeholder content matching the mockup (board 01): six resources (board "HUD · Влияние") with the numbers
-/// of the board and the house of the mockup. game::make_hud (E9-T20) returns it for a world without the
-/// economy; prestige, influence and piety stay these numbers until E7/E31.
+/// of the board and the house of the mockup. Used for previews and worlds without a player or systems.
 [[nodiscard]] HudSnapshot make_test_hud();
 
 }  // namespace pat::ui

@@ -2164,8 +2164,13 @@ int main(int argc, char** argv) {
                 pat::ui::CharacterWindow* window_ptr = character.get();
                 pat::ui::ProvinceWindow* province_ptr = province.get();
                 tooltips->set_icons_directory(std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR));
-                tooltips->set_provider([window_ptr, province_ptr, &gallery, &event_window](
+                tooltips->set_provider([window_ptr, province_ptr, &gallery, &event_window, &hud, &hud_visible](
                                            std::string_view key) -> const pat::ui::Explanation* {
+                    if (hud && hud_visible) {
+                        if (const auto* tip = hud->explanation(key)) {
+                            return tip;
+                        }
+                    }
                     if (province_ptr != nullptr && province_ptr->visible()) {
                         if (const pat::ui::Explanation* e = province_ptr->explanation(key)) {
                             return e;
@@ -3418,6 +3423,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 } else if (hud && m1) {
                     // Restored games carry their player; observer scenarios retain the demo viewpoint.
                     pat::game::HudOptions hud_options;
+                    hud_options.loc = &ui_loc;
+                    hud_options.marriage = &marriage_rules;
                     hud_options.province_name = [&](pat::sim::ProvinceId province) -> std::string {
                         const auto names = m1_province_names();
                         for (std::size_t raster = 1; raster < map_to_world.size() && raster < names.size(); ++raster) {

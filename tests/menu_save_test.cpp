@@ -117,7 +117,16 @@ TEST_CASE("menu save: succession keeps a named house and cannot overwrite a demo
     const auto restored_card = game::current_menu_save(restored, loc);
     CHECK(restored_card.house == card.house);
     CHECK(restored_card.head == card.head);
-    CHECK(game::succession_hud(loc, restored).house == card.house_gen);
+    const auto hud = game::succession_hud(loc, restored);
+    CHECK(hud.house == card.house_gen);
+    REQUIRE(hud.resources.size() == 6);
+    CHECK_FALSE(hud.resources[0].ready);
+    CHECK(hud.resources[1].ready);
+    CHECK(hud.resources[1].value == restored.dynasties().prestige[house->dynasty.index()].to_int());
+    CHECK_FALSE(hud.resources[2].ready);
+    CHECK_FALSE(hud.resources[3].ready);
+    CHECK_FALSE(hud.resources[4].ready);
+    CHECK_FALSE(hud.resources[5].ready);
     const auto owned = restored.provinces_of(house->dynasty);
     REQUIRE(owned.size() == 1);
     CHECK(game::succession_holding_name(loc, owned.front()) == loc.format("province.ru_tver.name"));
