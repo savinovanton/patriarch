@@ -1,0 +1,348 @@
+/* Action feedback (UI-D08). Review geometry follows board 05, refusal follows board 09,
+   and the persistent dispatch receipt follows board 06. Coordinates are in design pixels. */
+div, button {
+    position: absolute;
+    box-sizing: border-box;
+}
+
+#action-dim {
+    left: 96dp;
+    top: 96dp;
+    right: 0;
+    bottom: 44dp;
+    background-color: $ink_a74;
+    pointer-events: auto;
+}
+
+#action-review {
+    left: 50%;
+    top: 50%;
+    margin-left: -512dp;
+    margin-top: -400dp;
+    width: 1080dp;
+    height: 800dp;
+    background-color: $paper;
+    font-family: $sans;
+    line-height: $line_height;
+    color: $text;
+    pointer-events: auto;
+}
+
+#action-frame {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    border: $stroke_window $gold;
+    pointer-events: none;
+}
+
+#action-keyline {
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 6dp;
+    background-color: $green;
+    pointer-events: none;
+}
+
+.art-corner.action-lower-left,
+.art-corner.action-lower-right {
+    bottom: 6dp;
+    width: 28dp;
+    height: 28dp;
+}
+
+.action-lower-left { left: 10dp; }
+.action-lower-right { right: 10dp; }
+
+#action-caption {
+    left: 34dp;
+    top: 27dp;
+    width: 680dp;
+}
+
+#action-step {
+    left: 838dp;
+    top: 23dp;
+    width: 208dp;
+    color: $green;
+}
+
+#action-heading {
+    left: 32dp;
+    top: 67dp;
+    width: 1012dp;
+    font-family: $serif;
+    font-size: $type_40;
+}
+
+#action-subtitle {
+    left: 34dp;
+    top: 131dp;
+    width: 1000dp;
+    font-family: $serif;
+    font-size: $type_21;
+    color: $muted;
+}
+
+.action-rule { left: 34dp; width: 1012dp; }
+#action-heading-rule { top: 181dp; }
+#action-footer-rule { top: 680dp; }
+
+#action-subject-label {
+    left: 34dp;
+    top: 207dp;
+    width: 630dp;
+    letter-spacing: 1.5dp;
+}
+
+#action-portrait {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    left: 34dp;
+    top: 244dp;
+    width: 144dp;
+    height: 180dp;
+    background-color: $paper;
+    border: $stroke_hairline $gold;
+    font-family: $serif;
+    font-size: $type_40;
+    color: $muted;
+}
+
+#action-subject {
+    left: 202dp;
+    top: 247dp;
+    width: 470dp;
+    height: 74dp;
+    font-family: $serif;
+    font-size: $type_27;
+    white-space: pre-wrap;
+    overflow: hidden;
+}
+
+#action-subject-detail {
+    left: 204dp;
+    top: 341dp;
+    width: 468dp;
+    font-size: $type_16;
+    color: $muted;
+}
+
+#action-subject-house {
+    left: 204dp;
+    top: 383dp;
+    width: 466dp;
+    color: $green;
+}
+
+#action-subject-rule {
+    top: 454dp;
+    width: 638dp;
+}
+
+.action-criterion {
+    display: flex;
+    align-items: flex-start;
+    left: 34dp;
+    width: 630dp;
+    font-size: $type_16;
+}
+
+.action-criterion svg {
+    width: $icon_size;
+    height: $icon_size;
+    margin: 1dp 10dp 0 0;
+    flex-shrink: 0;
+    pointer-events: none;
+}
+
+.action-criterion.failed { color: $red; }
+#action-criterion-one { top: 484dp; }
+#action-criterion-two { top: 526dp; }
+
+#action-note {
+    left: 34dp;
+    top: 584dp;
+    width: 638dp;
+    font-size: $type_17;
+    white-space: pre-wrap;
+}
+
+#action-cost-panel {
+    left: 708dp;
+    top: 207dp;
+    width: 338dp;
+    height: 436dp;
+    background-color: $paper2;
+    pointer-events: auto;
+}
+
+#action-cost-label {
+    left: 22dp;
+    top: 22dp;
+    width: 250dp;
+    letter-spacing: 1.5dp;
+}
+
+#action-cost-total {
+    left: 20dp;
+    top: 57dp;
+    width: 294dp;
+    font-family: $serif;
+    font-size: $type_48;
+}
+
+#action-cost-info {
+    left: 281dp;
+    top: 16dp;
+    width: 34dp;
+    height: 34dp;
+    background-color: $paper;
+    font-family: $serif;
+    font-size: $type_20;
+    font-weight: bold;
+    line-height: 34dp;
+    text-align: center;
+    color: $green;
+}
+
+.action-cost-part {
+    left: 22dp;
+    right: 22dp;
+    height: 22dp;
+    font-size: $type_15;
+    color: $muted;
+}
+
+.action-cost-part span:first-child { margin-right: $space_8; }
+.action-cost-part .kv-value { font-size: $type_16; color: $text; white-space: nowrap; }
+#action-cost-part-one { top: 143dp; }
+#action-cost-part-two { top: 187dp; }
+#action-cost-part-three { top: 201dp; }
+.extra #action-cost-part-one { top: 137dp; }
+.extra #action-cost-part-two { top: 169dp; }
+
+#action-cost-rule {
+    left: 22dp;
+    top: 234dp;
+    width: 294dp;
+}
+
+.action-balance-label {
+    left: 22dp;
+    width: 294dp;
+    font-size: $type_14;
+    color: $muted;
+}
+
+#action-cost-before-label { top: 261dp; }
+#action-cost-after-label { top: 343dp; }
+
+#action-cost-before-amount,
+#action-cost-after-amount {
+    left: 22dp;
+    width: 294dp;
+    font-family: $serif;
+    white-space: pre;
+}
+
+#action-cost-before-amount { top: 290dp; font-size: $type_25; }
+#action-cost-after-amount { top: 371dp; font-size: 30dp; color: $green; }
+
+#action-back,
+#action-confirm {
+    top: 708dp;
+    height: 54dp;
+}
+
+#action-back { left: 34dp; width: 304dp; }
+#action-confirm { left: 642dp; width: 404dp; }
+#action-confirm svg { flex-shrink: 0; pointer-events: none; }
+
+#action-reason {
+    left: 356dp;
+    top: 690dp;
+    width: 268dp;
+    pointer-events: auto;
+}
+
+#action-reason .reason,
+.action-reason-detail {
+    position: relative;
+    white-space: pre-wrap;
+}
+
+.action-reason-detail {
+    margin-top: $space_4;
+    font-size: $type_16;
+    color: $muted;
+}
+
+#action-receipt {
+    left: 50%;
+    top: 162dp;
+    margin-left: -374dp;
+    width: 842dp;
+    height: 236dp;
+    background-color: $panel;
+    font-family: $sans;
+    line-height: $line_height;
+    color: $light;
+    pointer-events: auto;
+}
+
+#action-receipt-rule {
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 3dp;
+    background-color: $gold;
+}
+
+#action-receipt-check {
+    position: absolute;
+    left: 26dp;
+    top: 26dp;
+    width: $icon_size;
+    height: $icon_size;
+    pointer-events: none;
+}
+
+#action-receipt-title {
+    left: 74dp;
+    top: 22dp;
+    width: 705dp;
+    font-family: $serif;
+    font-size: $type_31;
+}
+
+#action-receipt-summary,
+#action-receipt-money,
+#action-receipt-detail {
+    left: 28dp;
+    width: 786dp;
+    white-space: pre-wrap;
+}
+
+#action-receipt-summary { top: 81dp; font-size: $type_17; color: $quiet; }
+#action-receipt-money { top: 120dp; font-size: $type_19; font-weight: bold; color: $gold; }
+#action-receipt-detail { top: 166dp; width: 616dp; font-size: $type_14; color: $quiet; }
+
+#action-continue {
+    left: 665dp;
+    top: 168dp;
+    width: 151dp;
+    height: $tab_h;
+    font-size: $type_15;
+    color: $light;
+}
+
+#action-continue {
+    background-color: $raised;
+    border-color: $raised;
+}
+
+#action-continue:hover { background-color: $green_hover; }

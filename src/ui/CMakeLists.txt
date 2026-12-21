@@ -1,4 +1,5 @@
 add_library(patriarch_ui STATIC
+    include/pat/ui/action_feedback.hpp
     include/pat/ui/agenda_panel.hpp
     include/pat/ui/army_window.hpp
     include/pat/ui/character_snapshot.hpp
@@ -32,6 +33,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/tooltip_manager.hpp
     include/pat/ui/time_bar.hpp
     include/pat/ui/tooltip_state.hpp
+    action_feedback.cpp
     agenda_panel.cpp
     art_paths.hpp
     army_window.cpp

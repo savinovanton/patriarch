@@ -1,0 +1,21 @@
+format_version = 1
+
+ui.action.cost_now = "РАСХОД СЕЙЧАС"
+ui.action.treasury = "Сейчас в казне"
+ui.action.remaining = "Останется"
+ui.action.back = "Назад"
+ui.action.continue = "Продолжить"
+ui.action.submitting = "Отправляется…"
+ui.action.unavailable = "Действие недоступно"
+ui.action.with_cost = "{action} · {amount}"
+
+ui.reason.unavailable = "Действие недоступно"
+ui.reason.unknown_entity = "Участник или цель больше недоступны"
+ui.reason.not_authorized = "У вас нет полномочий для этого действия"
+ui.reason.invalid_argument = "Выбранные условия не подходят для этого действия"
+ui.reason.invalid_state = "Сейчас это действие невозможно"
+ui.reason.retry_on = "Можно повторить с {date}"
+
+ui.action.envoy.sent = "Посредник отправлен"
+ui.action.envoy.couple = "{groom} и {bride} · Брачное предложение"
+ui.action.envoy.payment = "Уплачено {paid} · В казне осталось {remaining}"

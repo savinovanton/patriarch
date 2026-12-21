@@ -265,6 +265,8 @@ patriarch_configure_test_target(patriarch_tests logic patriarch_ctest_registrati
 if(PATRIARCH_BUILD_ENGINE)
     add_executable(patriarch_ui_tests)
     target_sources(patriarch_ui_tests PRIVATE
+        action_feedback_test.cpp
+        action_view_test.cpp
         army_window_test.cpp
         camera_terrain_test.cpp
         capture_path_test.cpp
