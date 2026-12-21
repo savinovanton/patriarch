@@ -28,6 +28,8 @@ add_library(patriarch_data STATIC
     include/pat/data/example_schemas.hpp
     include/pat/data/m1_schemas.hpp
     include/pat/data/marriage_schemas.hpp
+    include/pat/data/succession_fields.hpp
+    include/pat/data/succession_schemas.hpp
     include/pat/data/names_schemas.hpp
     include/pat/data/scenario_schemas.hpp
     include/pat/data/pd_parser.hpp
@@ -53,6 +55,7 @@ add_library(patriarch_data STATIC
     example_schemas.cpp
     m1_schemas.cpp
     marriage_schemas.cpp
+    succession_schemas.cpp
     names_schemas.cpp
     scenario_schemas.cpp
     pd_internal.hpp

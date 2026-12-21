@@ -3,11 +3,13 @@
 #include "pat/content/demography_content.hpp"
 #include "pat/content/marriage_content.hpp"
 #include "pat/content/names_content.hpp"
+#include "pat/content/succession_content.hpp"
 #include "pat/content/traits_content.hpp"
 #include "pat/core/hash_stream.hpp"
 #include "pat/data/demography_schemas.hpp"
 #include "pat/data/marriage_schemas.hpp"
 #include "pat/data/names_schemas.hpp"
+#include "pat/data/succession_schemas.hpp"
 #include "pat/sim/conception.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/marriage_check.hpp"
@@ -203,6 +205,10 @@ public:
             table != nullptr && !table->empty()) {
             take_rules(build_marriage_rules(registry_), rules.marriage);
         }
+        if (const auto* table = registry_.table(data::kSuccessionRulesKind);
+            table != nullptr && !table->empty()) {
+            take_rules(build_succession_rules(registry_), rules.succession);
+        }
         std::vector<std::string_view> dynasties;
         for (const auto& house : definition_.houses) {
             dynasties.push_back(house.dynasty);
@@ -269,23 +275,16 @@ private:
     }
 
     void read_law(const ContentObject& object, ScenarioHouse& house) {
-        constexpr std::array laws{
-            std::pair{std::string_view("majorat"), sim::SuccessionLaw::Majorat},
-            std::pair{std::string_view("primogeniture"), sim::SuccessionLaw::Majorat},
-            std::pair{std::string_view("minorat"), sim::SuccessionLaw::Minorat},
-            std::pair{std::string_view("partition"), sim::SuccessionLaw::Partition},
-            std::pair{std::string_view("family_council"), sim::SuccessionLaw::FamilyCouncil},
-            std::pair{std::string_view("appointment"), sim::SuccessionLaw::Appointment},
-        };
         if (const auto* key = detail::value_of<std::string>(house.fields, "succession_law")) {
-            const auto law = std::ranges::find_if(laws, [&](const auto& item) { return item.first == *key; });
-            if (law == laws.end()) {
+            const std::string_view name = *key == "primogeniture" ? "majorat" : std::string_view(*key);
+            const auto law = std::ranges::find(data::kSuccessionLaws, name);
+            if (law == data::kSuccessionLaws.end()) {
                 errors_.fail(object,
                              detail::field_pos(object, "succession_law"),
                              ErrorCode::ScenarioHead,
                              std::format("unknown succession law '{}'", *key));
             } else {
-                house.succession_law = law->second;
+                house.succession_law = static_cast<sim::SuccessionLaw>(law - data::kSuccessionLaws.begin());
             }
         }
     }

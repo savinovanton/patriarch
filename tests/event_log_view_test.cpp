@@ -3,6 +3,7 @@
 #include "pat/sim/command.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/marriage_check.hpp"
+#include "pat/sim/succession_regency.hpp"
 
 #include <doctest/doctest.h>
 
@@ -137,4 +138,42 @@ TEST_CASE("event log view: one chronicle contains each E7 and E8 fact and editor
     REQUIRE(heads.size() == 3);
     CHECK(heads.back().text ==
           pat::game::character_display_name(s.world, s.groom) + " больше не возглавляет род.");
+}
+
+TEST_CASE("event log view: the regency chronicle handles a named or imperial regent") {
+    for (const bool imperial : {false, true}) {
+        CAPTURE(imperial);
+        Scene s;
+        const auto ward = s.person(s.groom_house, Sex::Male, s.world.today());
+        REQUIRE(s.world.set_dynasty_head(s.groom_house, ward));
+        execute(
+            s.world,
+            Command{{},
+                    cmd::AssignRegent{s.groom_house,
+                                      ward,
+                                      imperial ? CharacterId{} : s.groom,
+                                      imperial ? family::RegencyKind::Imperial : family::RegencyKind::Council,
+                                      {}}});
+        REQUIRE(s.world.die(ward, CauseOfDeath::Illness));
+        const auto notes =
+            build_chronicle(test::ui_localizer(), s.world, s.groom_house, {.kind = ChronicleKind::Note});
+        REQUIRE(notes.size() == 2);
+        CHECK(notes.front().entry.param == kNoteRegencyStarted);
+        CHECK(notes.back().entry.param == kNoteRegencyWardDied);
+        const auto name = pat::game::character_display_name(s.world, ward);
+        REQUIRE_FALSE(name.empty());
+        CHECK(notes.front().text.find(name) != std::string::npos);
+        CHECK(notes.back().text.find(name) != std::string::npos);
+        if (imperial) {
+            CHECK(notes.front().text.find("имперское регентство") != std::string::npos);
+            CHECK(notes.back().text.find("Имперское регентство") != std::string::npos);
+            CHECK(notes.front().text.find("неизвестный участник") == std::string::npos);
+            CHECK(notes.back().text.find("неизвестный участник") == std::string::npos);
+        } else {
+            const auto regent = pat::game::character_display_name(s.world, s.groom);
+            REQUIRE_FALSE(regent.empty());
+            CHECK(notes.front().text.find(regent) != std::string::npos);
+            CHECK(notes.back().text.find(regent) != std::string::npos);
+        }
+    }
 }
