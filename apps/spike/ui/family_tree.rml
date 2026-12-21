@@ -61,18 +61,30 @@
         </div>
         <div id="family-empty">{{ empty }}</div>
     </div>
-    <div id="family-succession">
+    <div id="family-succession" data-class-has-match="show_match">
         <div class="family-caption">{{ succession }}</div>
         <div class="family-small-label">{{ head }}</div>
-        <button id="family-head" class="family-person-link" data-attr-disabled="!has_head" data-event-click="act('head')">{{ head_name }}</button>
+        <button id="family-head" class="family-person-link" data-attrif-disabled="!has_head" data-event-click="act('head')">{{ head_name }}</button>
         <div class="family-small-label">{{ heir }}</div>
-        <button id="family-heir" class="family-person-link" data-attr-disabled="!has_heir" data-event-click="act('heir')">{{ heir_name }}</button>
+        <button id="family-heir" class="family-person-link" data-attrif-disabled="!has_heir" data-event-click="act('heir')">{{ heir_name }}</button>
         <div id="family-heir-note">{{ heir_note }}</div>
-        <div class="family-caption family-actions-title">{{ actions }}</div>
-        <button id="family-open" class="family-button family-primary" data-attr-disabled="!can_open" data-event-click="act('open')">{{ open }}</button>
-        <button id="family-branch" class="family-button" data-class-active="branch" data-attr-disabled="!has_selection" data-event-click="act('branch')">{{ branch_label }}</button>
-        <button id="family-collapse" class="family-button" data-attr-disabled="!has_children" data-event-click="act('collapse')">{{ collapse_label }}</button>
-        <button id="family-expand" class="family-button" data-event-click="act('expand')">{{ expand }}</button>
+        <div id="family-marriage-notice" data-if="show_match" data-class-match-available="match_available">
+            <div id="family-marriage-rule"></div>
+            <div id="family-marriage-caption" class="family-caption">{{ match_caption }}</div>
+            <div id="family-marriage-title">{{ match_title }}</div>
+            <div id="family-marriage-body">{{ match_body }}</div>
+            <button id="family-marriage" class="family-button family-primary" data-attrif-disabled="!can_arrange_match" data-event-click="act('marriage')">{{ match_action }}</button>
+            <div id="family-marriage-help" data-if="!can_arrange_match">{{ match_help }}</div>
+        </div>
+        <div id="family-actions">
+            <div class="family-caption family-actions-title">{{ actions }}</div>
+            <div id="family-action-buttons">
+                <button id="family-open" class="family-button family-primary" data-attrif-disabled="!can_open" data-event-click="act('open')">{{ open }}</button>
+                <button id="family-branch" class="family-button" data-class-active="branch" data-attrif-disabled="!has_selection" data-event-click="act('branch')">{{ branch_label }}</button>
+                <button id="family-collapse" class="family-button" data-attrif-disabled="!has_children" data-event-click="act('collapse')">{{ collapse_label }}</button>
+                <button id="family-expand" class="family-button" data-event-click="act('expand')">{{ expand }}</button>
+            </div>
+        </div>
     </div>
     <div id="family-footer">
         <span id="family-legend">{{ legend }}</span>

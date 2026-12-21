@@ -1,7 +1,9 @@
 #include "pat/game/family_tree.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/marriage_envoy.hpp"
 
 #include <cstdint>
 #include <utility>
@@ -9,6 +11,30 @@
 namespace pat::game {
 
 namespace {
+
+ui::FamilyHeirMatch heir_match(const loc::Localizer& loc,
+                               const sim::World& world,
+                               sim::DynastyId house,
+                               sim::CharacterId heir,
+                               const sim::MarriageRules* marriage) {
+    if (!sim::game::is_player(world, house) || !world.is_alive(heir) ||
+        world.characters().dynasty[heir.index()] != house) {
+        return {};
+    }
+    if (const auto* row = world.family_negotiation_of(heir)) {
+        const bool sent = row->initiator == house;
+        const auto other = sent ? sim::family::negotiation_responder(*row) : row->initiator;
+        return {sent ? ui::FamilyMatchState::Outgoing : ui::FamilyMatchState::Incoming,
+                house_display_name(loc, world, other)};
+    }
+    static const auto defaults = sim::MarriageRules::defaults();
+    const auto& rules = marriage ? *marriage : defaults;
+    if (sim::can_seek_betrothal(world, rules, heir) &&
+        sim::can_start_marriage_envoy(world, rules, house).empty()) {
+        return {ui::FamilyMatchState::Available, {}};
+    }
+    return {};
+}
 
 sim::CharacterId default_focus(const sim::World& world) {
     const sim::DynastyId player = world.game().setup.player;
@@ -60,8 +86,10 @@ sim::CharacterId default_focus(const sim::World& world) {
 
 }  // namespace
 
-ui::FamilyTreeSnapshot
-family_tree_snapshot(const loc::Localizer& loc, const sim::World& world, sim::CharacterId focus) {
+ui::FamilyTreeSnapshot family_tree_snapshot(const loc::Localizer& loc,
+                                            const sim::World& world,
+                                            sim::CharacterId focus,
+                                            const sim::MarriageRules* marriage) {
     ui::FamilyTreeSnapshot out;
     if (!world.exists(focus)) {
         focus = default_focus(world);
@@ -75,7 +103,9 @@ family_tree_snapshot(const loc::Localizer& loc, const sim::World& world, sim::Ch
     out.focus = family_id(world, focus);
     if (world.exists(house)) {
         out.head = family_id(world, world.dynasties().head[house.index()]);
-        out.heir = family_id(world, dynasty_heir(world, house));
+        const auto heir = dynasty_heir(world, house);
+        out.heir = family_id(world, heir);
+        out.heir_match = heir_match(loc, world, house, heir, marriage);
     }
 
     std::vector<std::uint8_t> included(t.ids.capacity(), 0);
