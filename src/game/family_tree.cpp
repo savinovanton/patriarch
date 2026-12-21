@@ -29,7 +29,7 @@ ui::FamilyHeirMatch heir_match(const loc::Localizer& loc,
                 house_display_name(loc, world, other)};
     }
     static const auto defaults = sim::MarriageRules::defaults();
-    const auto& fallback = world.game().setup.scenario_key == content::kSuccessionV2ScenarioKey
+    const auto& fallback = content::has_manual_marriages(world.game().setup.scenario_key)
                                ? *content::succession_v2_marriage_rules()
                                : defaults;
     const auto& rules = marriage ? *marriage : fallback;

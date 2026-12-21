@@ -22,10 +22,16 @@ inline constexpr std::string_view kSuccessionScenarioKey = "succession.v1";
 inline constexpr std::uint64_t kSuccessionScenarioId = core::fnv1a64(kSuccessionScenarioKey);
 inline constexpr std::string_view kSuccessionV2ScenarioKey = "succession.v2";
 inline constexpr std::uint64_t kSuccessionV2ScenarioId = core::fnv1a64(kSuccessionV2ScenarioKey);
+inline constexpr std::string_view kSuccessionV3ScenarioKey = "succession.v3";
+inline constexpr std::uint64_t kSuccessionV3ScenarioId = core::fnv1a64(kSuccessionV3ScenarioKey);
 inline constexpr std::int32_t kSuccessionDays = 730;
 
+[[nodiscard]] constexpr bool has_manual_marriages(std::string_view key) noexcept {
+    return key == kSuccessionV2ScenarioKey || key == kSuccessionV3ScenarioKey;
+}
+
 [[nodiscard]] constexpr bool is_succession_scenario(std::string_view key) noexcept {
-    return key == kSuccessionScenarioKey || key == kSuccessionV2ScenarioKey;
+    return key == kSuccessionScenarioKey || has_manual_marriages(key);
 }
 
 struct SuccessionHouse {
@@ -59,6 +65,10 @@ inline constexpr std::array kSuccessionHouses{
 /// Starts the same succession story with a marriageable roster and a pending envoy for the player.
 [[nodiscard]] sim::World
 make_succession_v2_scenario(std::uint64_t seed, sim::DynastyId player = kSuccessionHouses.front().dynasty);
+
+/// Starts the v2 family fixture with house treasuries and a rivalry between the head and his brother.
+[[nodiscard]] sim::World
+make_succession_v3_scenario(std::uint64_t seed, sim::DynastyId player = kSuccessionHouses.front().dynasty);
 
 /// Adds the fixture's health, birth, education and temporary matchmaking systems after the common
 /// dynasty systems. SessionContent::dynasty_v1() is the normal installation path.

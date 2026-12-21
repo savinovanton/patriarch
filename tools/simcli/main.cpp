@@ -362,7 +362,7 @@ struct ScenarioStart {
 
     [[nodiscard]] pat::core::Result<Simulation> resume(SaveData save, bool advance) const {
         using Result = pat::core::Result<Simulation>;
-        if (!session.has_content && advance && save.world.economy_present()) {
+        if (!session.supports_economy_state() && advance && save.world.economy_present()) {
             return Result::err({kBadSave,
                                 "this scenario cannot advance an economy save. Use --scenario m1 for an "
                                 "M1 save or --days 0 to inspect it"});

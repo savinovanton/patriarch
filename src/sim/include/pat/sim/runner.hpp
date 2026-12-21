@@ -37,10 +37,14 @@ struct RunnerConfig {
     bool pause_on_events = false;
 };
 
+enum class CheckpointKind { Save, OrderReview };
+
 /// A read-only save point at a single tick boundary. A UI snapshot alone lacks pending commands.
 struct RunnerCheckpoint {
     std::shared_ptr<const World> world;
     std::vector<Command> pending_internal;
+    /// Order review only. The copy after tomorrow's internal commands is never used for saves.
+    std::shared_ptr<const World> before_orders{};
 };
 
 /// Result of an external command and the immutable snapshot of the day that processed it.
@@ -83,12 +87,19 @@ public:
     /// The future is invalid if the runner is inactive, the queue is full or a decision is pending.
     [[nodiscard]] std::future<RunnerDecision> submit_decision(const Command& command);
 
+    /// Queues a reviewed order only against the non-null `before_orders` from the last order review
+    /// checkpoint, while the boundary is still paused and the command passes validation there.
+    [[nodiscard]] std::future<RunnerDecision>
+    submit_reviewed_decision(const Command& command, const std::shared_ptr<const World>& before_orders);
+
     /// Requests the latest validated event set at the next safe boundary, also while paused.
     [[nodiscard]] bool request_event_reload(std::shared_ptr<const events::EventSet> set);
 
     /// Request a checkpoint between ticks, also while paused. An invalid future means the runner
     /// is not running, is stopping or already has an outstanding request. stop() drains accepted requests.
-    [[nodiscard]] std::future<RunnerCheckpoint> request_checkpoint();
+    /// An order review can be unavailable while a step or another external command is pending.
+    [[nodiscard]] std::future<RunnerCheckpoint>
+    request_checkpoint(CheckpointKind kind = CheckpointKind::Save);
 
     /// The most recently published state; never null. Cheap to call every frame.
     [[nodiscard]] std::shared_ptr<const World> latest_snapshot() const { return snapshot_.load(); }
@@ -118,11 +129,19 @@ private:
         std::uint64_t position;
     };
 
+    struct OrderQuote {
+        std::weak_ptr<const World> world;
+        std::weak_ptr<const World> before_orders;
+        std::uint64_t generation;
+    };
+
     void run();
     bool take_step() noexcept;
     void reload_pending_events();
     void fulfill_checkpoint();
-    void finish_decision(RunnerDecision result);  // mutex_ held
+    [[nodiscard]] bool can_review_order() const noexcept;
+    [[nodiscard]] std::future<RunnerDecision> queue_decision(const Command& command);  // mutex_ held
+    void finish_decision(RunnerDecision result);                                       // mutex_ held
     void tick_once();
     void publish(bool force, bool world_changed = false);
     void wait_for_change(Clock::time_point deadline, bool has_deadline, std::uint64_t seen_generation);
@@ -142,6 +161,8 @@ private:
     std::shared_ptr<const events::EventSet> pending_event_set_;  // guarded by mutex_
     std::optional<std::promise<RunnerCheckpoint>> checkpoint_;   // guarded by mutex_
     std::atomic<bool> checkpoint_requested_{false};              // avoid taking mutex_ on every tick
+    CheckpointKind checkpoint_kind_ = CheckpointKind::Save;      // published by checkpoint_requested_
+    std::optional<OrderQuote> quoted_order_;                     // guarded by mutex_
     std::optional<DecisionRequest> decision_;                    // guarded by mutex_
     std::atomic<bool> decision_requested_{false};                // lets the paused worker advance
     std::uint64_t next_submission_ = 0;                          // producer thread only

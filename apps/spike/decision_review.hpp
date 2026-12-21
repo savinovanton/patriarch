@@ -21,7 +21,7 @@ public:
     using Paint = std::function<void()>;
     using Finish = std::function<void(bool applied)>;
 
-    DecisionReview(Latest latest, Checkpoint checkpoint, SubmitDecision submit,
+    DecisionReview(Latest latest, Checkpoint checkpoint, SubmitReviewedDecision submit,
                    Preview preview, Paint paint, Finish finish);
     DecisionReview(const DecisionReview&) = delete;
     DecisionReview& operator=(const DecisionReview&) = delete;
@@ -41,15 +41,17 @@ public:
 private:
     struct Ticket {};
     void present(Snapshot world, std::string_view message = {});
+    void reconsider(Snapshot world, std::string_view message);
     void complete(const sim::RunnerDecision& result);
     Latest latest_;
     Checkpoint checkpoint_;
-    SubmitDecision submit_;
+    SubmitReviewedDecision submit_;
     Preview preview_;
     Paint paint_;
     Finish finish_;
     std::future<sim::RunnerCheckpoint> pause_;
-    Snapshot world_;
+    Snapshot world_;          // actual boundary used to detect a stale order
+    Snapshot before_orders_;  // projected cost after the next day's internal commands
     std::optional<sim::Command> command_;
     std::shared_ptr<Ticket> pending_;
     std::string_view notice_;

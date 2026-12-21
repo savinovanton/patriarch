@@ -12,7 +12,7 @@ CouncilDialog::CouncilDialog(std::unique_ptr<ui::CouncilReviewWindow> window,
                              const sim::SuccessionRules& rules,
                              Latest latest,
                              Checkpoint checkpoint,
-                             SubmitDecision submit,
+                             SubmitReviewedDecision submit,
                              Closed closed)
     : window_(std::move(window)), loc_(loc), rules_(rules), closed_(std::move(closed)),
       review_(std::move(latest), std::move(checkpoint), std::move(submit),

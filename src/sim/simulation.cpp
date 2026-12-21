@@ -27,6 +27,46 @@ void bind_session_rules(World& world, const SimulationConfig& config) {
     else
         world.set_cooperation_rules({});
 }
+
+struct InternalCommands {
+    World& world;
+    const CommandContent& content;
+    CommandLog& log;
+    CommandChanges& changes;
+    ApplyStats& stats;
+
+    void apply(std::span<const Command> commands, std::vector<DepartedHead>* departures = nullptr) const {
+        if (commands.empty()) {
+            return;
+        }
+        const auto result = process_commands(
+            world, commands, CommandSource::Internal, log, content, departures, nullptr, &changes);
+        stats.applied += result.applied;
+        stats.rejected += result.rejected;
+    }
+
+    void end_due_regencies() const {
+        if (content.succession == nullptr) {
+            return;
+        }
+        std::vector<Command> dismissals;
+        for (const auto& row : world.family().regencies) {
+            if (const auto reason = regency_end_due(world, row)) {
+                dismissals.push_back({{}, cmd::DismissRegent{row.dynasty, *reason, row.ward}});
+            }
+        }
+        apply(dismissals);
+    }
+
+    void apply_opening(std::span<const Command> pending, std::vector<DepartedHead>* departures) const {
+        // The last excluded day is until - 1. Remove the trait before testing today's petitions and grants.
+        if (content.court != nullptr && !world.court().disgraces.empty())
+            apply(due_disgrace_releases(world));
+        // A ward comes of age on this date, before the queued commands can use a regent's authority.
+        end_due_regencies();
+        apply(pending, departures);
+    }
+};
 }  // namespace
 
 Simulation::Simulation(World world, SimulationConfig config)
@@ -165,6 +205,31 @@ CommandContent Simulation::installed_rules() const noexcept {
             .religion = config_.religion_rules.get()};
 }
 
+CommandContent Simulation::day_rules(const FaithPolicy* faith, std::int64_t tick) const noexcept {
+    auto content = installed_rules();
+    content.faith = faith;
+    content.events = config_.event_settings.get();
+    content.event_set = event_set_.get();
+    content.developer_mode = developer_mode_;
+    content.start_boundary = tick == 1;
+    return content;
+}
+
+std::shared_ptr<const World> Simulation::order_snapshot() const {
+    auto next = std::make_shared<World>(world_);
+    (void)next->advance_day();
+    const religion::ChurchFaithPolicy church(*next);
+    const auto content =
+        day_rules(church.active_or(config_.faith_policy.get()), next->calendar().tick_count());
+    CommandLog log;
+    CommandChanges changes{};
+    ApplyStats stats{};
+    std::vector<DepartedHead> departures;
+    const InternalCommands orders{*next, content, log, changes, stats};
+    orders.apply_opening(pending_internal_, next->dynasty_mode() ? &departures : nullptr);
+    return next;
+}
+
 const TickReport& Simulation::tick() {
     PAT_PROFILE_SCOPE("sim.tick");
     core::TelemetryFrame telemetry_frame(telemetry_.get(), tick_count() + 1);
@@ -190,50 +255,22 @@ const TickReport& Simulation::tick() {
     auto* vacancies = world_.dynasty_mode() ? &departed_heads : nullptr;
     // A snapshot-bound adapter stays local even if Simulation moves between sessions.
     const religion::ChurchFaithPolicy church(world_);
-    auto content = installed_rules();
-    content.faith = church.active_or(config_.faith_policy.get());
-    content.events = config_.event_settings.get();
-    content.event_set = event_set_.get();
-    content.developer_mode = developer_mode_;
-    content.start_boundary = report_.tick_index == 1;
+    const auto content = day_rules(church.active_or(config_.faith_policy.get()), report_.tick_index);
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();
     CommandChanges command_changes{log_begin};
     report_.internal_commands = {};
-    const auto apply_internal = [&](std::span<const Command> commands,
-                                    std::vector<DepartedHead>* deaths = nullptr) {
-        if (commands.empty())
-            return;
-        const auto result = process_commands(
-            world_, commands, CommandSource::Internal, log_, content, deaths, nullptr, &command_changes);
-        report_.internal_commands.applied += result.applied;
-        report_.internal_commands.rejected += result.rejected;
-    };
-    const auto end_due_regencies = [&] {
-        if (content.succession == nullptr) {
-            return;
-        }
-        std::vector<Command> changes;
-        for (const auto& row : world_.family().regencies) {
-            if (const auto reason = regency_end_due(world_, row)) {
-                changes.push_back({{}, cmd::DismissRegent{row.dynasty, *reason, row.ward}});
-            }
-        }
-        apply_internal(changes);
-    };
+    const InternalCommands orders{world_, content, log_, command_changes, report_.internal_commands};
     {
         PAT_SCOPED_TIMER(telemetry_.get(), telemetry_metrics_.internal, "sim.commands.internal");
-        // The last excluded day is until - 1. Remove the trait before testing today's petitions and grants.
-        if (content.court != nullptr && !world_.court().disgraces.empty())
-            apply_internal(due_disgrace_releases(world_));
-        // A ward comes of age on this date, before the queued commands can use a regent's authority.
-        end_due_regencies();
+        std::span<const Command> pending;
         if (!pending_internal_.empty()) {
             batch_ = std::move(pending_internal_);
             pending_internal_.clear();
-            apply_internal(batch_, vacancies);
+            pending = batch_;
         }
+        orders.apply_opening(pending, vacancies);
     }
 
     // 3. commands submitted from outside (bounded by what is queued right now, so a fast producer
@@ -273,32 +310,32 @@ const TickReport& Simulation::tick() {
             const auto command = succession_step(
                 world_, dynasty, config_.succession_policy->resolve(world_, dynasty, predecessor));
             if (command) {
-                apply_internal({&*command, 1}, vacancies);
+                orders.apply({&*command, 1}, vacancies);
             }
             continue;
         }
         const CharacterId successor = fallback_successor(world_, dynasty, predecessor);
         if (successor.valid()) {
             const Command appointment{{}, cmd::SetDynastyHead{dynasty, successor}};
-            apply_internal({&appointment, 1});
+            orders.apply({&appointment, 1});
         }
     }
 
     // Deaths can remove or change a dispute caretaker, or invalidate an unrelated dynasty's regent.
     if (content.succession != nullptr) {
-        end_due_regencies();
+        orders.end_due_regencies();
         for (const auto& dispute : world_.family().disputes) {
             if (const auto appointment = choose_regent(world_, *content.succession, dispute.dynasty)) {
                 const Command command{{}, *appointment};
-                apply_internal({&command, 1});
+                orders.apply({&command, 1});
             }
         }
     }
 
     // court.holders checks the final state of the command boundary before the economy and event systems.
     if (content.court != nullptr) {
-        apply_internal(due_office_releases(world_, *content.court));
-        apply_internal(due_servant_releases(world_, *content.court));
+        orders.apply(due_office_releases(world_, *content.court));
+        orders.apply(due_servant_releases(world_, *content.court));
         retire_closed_vacancies(world_, *content.court);
         // court.vacancy runs after releases and before the economy. Preserve vacancy ID order while
         // applying each decision to the current world: earlier appointments change later eligibility.
@@ -315,13 +352,13 @@ const TickReport& Simulation::tick() {
                         if (auto decision = court::appointment_decision(
                                 world_, *content.court, *seat, emperor, content.traits)) {
                             const Command command{{}, std::move(*decision)};
-                            apply_internal({&command, 1});
+                            orders.apply({&command, 1});
                         }
                     }
                 }
             }
             if (world_.today().ymd().day == 2)
-                apply_internal(new_court_vacancies(world_, *content.court));
+                orders.apply(new_court_vacancies(world_, *content.court));
         }
     }
 

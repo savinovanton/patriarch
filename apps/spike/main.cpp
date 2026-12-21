@@ -1222,7 +1222,7 @@ int main(int argc, char** argv) {
     mapdata::MapData map;
     std::optional<pat::sim::World> family_world;
     if (succession) {
-        family_world.emplace(pat::content::make_succession_v2_scenario(kSimulationSeed));
+        family_world.emplace(pat::content::make_succession_v3_scenario(kSimulationSeed));
     } else if (opt.scenario == ScenarioKind::Dynasty) {
         family_world.emplace(pat::content::make_dynasty_scenario(kSimulationSeed));
     }
@@ -1679,7 +1679,7 @@ int main(int argc, char** argv) {
     }
 
     // ---- simulation on its own thread (E1): the UI only ever reads published snapshots
-    auto session = succession ? pat::content::SessionContent::succession_v2()
+    auto session = succession ? pat::content::SessionContent::succession_v3()
                          : m1 ? pat::content::SessionContent::from_scenario(*m1)
                          : family_world ? pat::content::SessionContent::dynasty_v1()
                                         : pat::content::SessionContent::demo();
@@ -1812,11 +1812,13 @@ int main(int argc, char** argv) {
             runner->set_speed(speed);
         }
     };
-    const auto submit_decision = [&](const pat::sim::Command& command, pat::spike::DecisionComplete done = {}) {
-        if (decision_sent || !runner) {
+    const auto submit_decision = [&](const pat::sim::Command& command, pat::spike::DecisionComplete done = {},
+                                     const std::shared_ptr<const pat::sim::World>& before_orders = {}) {
+        if (decision_sent || !runner || reviewing_order() != static_cast<bool>(before_orders)) {
             return false;
         }
-        auto future = runner->submit_decision(command);
+        auto future = before_orders ? runner->submit_reviewed_decision(command, before_orders)
+                                    : runner->submit_decision(command);
         if (!future.valid()) {
             return false;
         }
@@ -1857,7 +1859,7 @@ int main(int argc, char** argv) {
     auto speed_before_marriage = pat::sim::Speed::Paused;
     const auto manual_marriages = [&] {
         return succession && world_snapshot &&
-               world_snapshot->game().setup.scenario_key == pat::content::kSuccessionV2ScenarioKey;
+               pat::content::has_manual_marriages(world_snapshot->game().setup.scenario_key);
     };
     const auto refresh_agenda = [&] {
         if (agenda) {
@@ -2673,8 +2675,8 @@ int main(int argc, char** argv) {
                         }
                         prepared_save = std::make_unique<pat::game::LoadResult>();
                         prepared_save->simulation.emplace(pat::content::assemble_session(
-                            pat::content::SessionContent::succession_v2(),
-                            pat::content::make_succession_v2_scenario(kSimulationSeed, house->dynasty)));
+                            pat::content::SessionContent::succession_v3(),
+                            pat::content::make_succession_v3_scenario(kSimulationSeed, house->dynasty)));
                         camera.set_focus(geometry.width * opt.view_fx, geometry.height * opt.view_fy);
                         camera.set_distance(opt.view_dist);
                         camera.set_yaw(opt.view_yaw);
@@ -2778,7 +2780,9 @@ int main(int argc, char** argv) {
                 return 1;
             }
             const auto latest = [&] { return runner->latest_snapshot(); };
-            const auto checkpoint = [&] { return runner->request_checkpoint(); };
+            const auto checkpoint = [&] {
+                return runner->request_checkpoint(pat::sim::CheckpointKind::OrderReview);
+            };
             council = std::make_unique<pat::spike::CouncilDialog>(
                 std::move(review).value(), ui_loc, session.succession, latest, checkpoint,
                 submit_decision, [&](bool applied) { return_from_review(applied, false); });

@@ -25,7 +25,7 @@ public:
                    Rules rules,
                    DecisionReview::Latest latest,
                    DecisionReview::Checkpoint checkpoint,
-                   SubmitDecision submit,
+                   SubmitReviewedDecision submit,
                    Closed closed);
     RelationDialog(const RelationDialog&) = delete;
     RelationDialog& operator=(const RelationDialog&) = delete;

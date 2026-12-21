@@ -9,6 +9,7 @@
 #include "pat/sim/game/score_system.hpp"
 #include "pat/sim/mortality.hpp"
 #include "pat/sim/opinion.hpp"
+#include "pat/sim/relations_systems.hpp"
 #include "pat/sim/succession_disputes.hpp"
 
 #include <format>
@@ -53,12 +54,22 @@ SessionContent SessionContent::succession_v2() {
     return content;
 }
 
+SessionContent SessionContent::succession_v3() {
+    SessionContent content = succession_v2();
+    content.succession_scenario_key = kSuccessionV3ScenarioKey;
+    content.replay_id = kSuccessionV3ScenarioId;
+    return content;
+}
+
 std::optional<SessionContent> SessionContent::for_succession_scenario(std::string_view scenario_key) {
     if (scenario_key == kSuccessionScenarioKey) {
         return succession_v1();
     }
     if (scenario_key == kSuccessionV2ScenarioKey) {
         return succession_v2();
+    }
+    if (scenario_key == kSuccessionV3ScenarioKey) {
+        return succession_v3();
     }
     return std::nullopt;
 }
@@ -95,7 +106,12 @@ bool SessionContent::matches_succession_scenario(std::string_view scenario_key) 
     if (succession_scenario_systems) {
         return scenario_key == succession_scenario_key;
     }
-    return scenario_key != kSuccessionScenarioKey && scenario_key != kSuccessionV2ScenarioKey;
+    return !is_succession_scenario(scenario_key);
+}
+
+bool SessionContent::supports_economy_state() const {
+    return has_content ||
+           (succession_scenario_systems && succession_scenario_key == kSuccessionV3ScenarioKey);
 }
 
 std::string SessionContent::save_error(const sim::World& world, bool ignore_hash) const {
@@ -106,6 +122,12 @@ std::string SessionContent::save_error(const sim::World& world, bool ignore_hash
         return "the save is not in dynasty mode";
     }
     if (!has_content) {
+        if (succession_scenario_systems && supports_economy_state() != world.economy_present()) {
+            return "the succession version and the house treasuries disagree";
+        }
+        if (succession_scenario_systems && world.economy_present() && world.economy().meta.rules_hash != 0) {
+            return "the succession scenario cannot resume an M1 economy";
+        }
         return {};
     }
     if (!world.economy_present()) {
@@ -142,7 +164,7 @@ sim::Simulation assemble_session(const SessionContent& content,
     } else {
         sim::demo::install_systems(simulation);
     }
-    const bool manual_marriage = content.succession_scenario_key == kSuccessionV2ScenarioKey;
+    const bool manual_marriage = has_manual_marriages(content.succession_scenario_key);
     if (content.dynasty_scenario_systems) {
         install_dynasty_scenario_systems(simulation, !manual_marriage);
     }
@@ -154,6 +176,9 @@ sim::Simulation assemble_session(const SessionContent& content,
         } else {
             sim::install_succession_systems(simulation, std::move(succession));
         }
+    }
+    if (content.succession_scenario_key == kSuccessionV3ScenarioKey) {
+        sim::install_relations_systems(simulation);
     }
     if (content.has_content) {
         sim::economy::install_economy_systems(simulation, *content.economy_rules);

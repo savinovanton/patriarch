@@ -3,9 +3,12 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/conception.hpp"
+#include "pat/sim/economy/money.hpp"
 #include "pat/sim/education.hpp"
 #include "pat/sim/health.hpp"
+#include "pat/sim/kinship.hpp"
 #include "pat/sim/marriage_check.hpp"
+#include "pat/sim/relations_causes.hpp"
 #include "pat/sim/simulation.hpp"
 
 #include <algorithm>
@@ -227,19 +230,8 @@ sim::World make_succession_fixture(std::uint64_t seed, DynastyId player, std::st
     return world;
 }
 
-}  // namespace
-
-sim::World make_succession_scenario(std::uint64_t seed, DynastyId player) {
-    return make_succession_fixture(seed, player, kSuccessionScenarioKey);
-}
-
-std::shared_ptr<const sim::MarriageRules> succession_v2_marriage_rules() {
-    static const auto rules = std::make_shared<const sim::MarriageRules>(sim::MarriageRules::defaults());
-    return rules;
-}
-
-sim::World make_succession_v2_scenario(std::uint64_t seed, DynastyId player) {
-    auto world = make_succession_fixture(seed, player, kSuccessionV2ScenarioKey);
+sim::World make_succession_fixture_with_envoy(std::uint64_t seed, DynastyId player, std::string_view key) {
+    auto world = make_succession_fixture(seed, player, key);
     if (!world.game().setup.player.valid()) {
         return world;
     }
@@ -264,6 +256,66 @@ sim::World make_succession_v2_scenario(std::uint64_t seed, DynastyId player) {
               {sender, sim::cmd::SendMarriageEnvoy{*groom, marriageable_women[player.index()], 0}},
               {.marriage = rules.get()});
     }
+    return world;
+}
+
+void seed_opening_rivalry(sim::World& world, DynastyId house) {
+    const auto head = world.dynasties().head[house.index()];
+    const auto siblings = sim::kin::siblings_of(world, head);
+    const auto& people = world.characters();
+    const auto brother = std::ranges::find_if(siblings, [&](CharacterId sibling) {
+        return world.feud_pair_ok(head, sibling) && people.sex[sibling.index()] == Sex::Male &&
+               sim::adulthood_date(people.birth_date[sibling.index()]) <= world.today();
+    });
+    PAT_VERIFY(brother != siblings.end(), "cannot find the head's brother for the opening rivalry");
+    if (brother == siblings.end()) {
+        return;
+    }
+
+    const auto rules = sim::RelationsRules::defaults();
+    const auto pressure = Fixed32::from_int(rules.causes.heir_rivalry_dispute_cap);
+    const std::array directions{std::pair{head, *brother}, std::pair{*brother, head}};
+    for (const auto& [holder, target] : directions) {
+        sim::relations::apply_cause(
+            world, holder, target, sim::kOpinionReasonHeirRivalry, -pressure, pressure);
+        const auto level =
+            sim::feud_level_for(world.get_opinion(holder, target), sim::FeudLevel::None, rules);
+        PAT_VERIFY(level == sim::FeudLevel::Rivalry, "opening grievance must produce rivalry");
+        PAT_VERIFY(world.set_feud_level(holder, target, level, world.today()),
+                   "cannot seed the opening rivalry");
+    }
+}
+
+}  // namespace
+
+sim::World make_succession_scenario(std::uint64_t seed, DynastyId player) {
+    return make_succession_fixture(seed, player, kSuccessionScenarioKey);
+}
+
+std::shared_ptr<const sim::MarriageRules> succession_v2_marriage_rules() {
+    static const auto rules = std::make_shared<const sim::MarriageRules>(sim::MarriageRules::defaults());
+    return rules;
+}
+
+sim::World make_succession_v2_scenario(std::uint64_t seed, DynastyId player) {
+    return make_succession_fixture_with_envoy(seed, player, kSuccessionV2ScenarioKey);
+}
+
+sim::World make_succession_v3_scenario(std::uint64_t seed, DynastyId player) {
+    auto world = make_succession_fixture_with_envoy(seed, player, kSuccessionV3ScenarioKey);
+    if (!world.game().setup.player.valid()) {
+        return world;
+    }
+
+    // Open the starting balances after creating the fixture's envoy.
+    constexpr sim::economy::Kopecks kStartingTreasuryKop = 100'000;
+    PAT_VERIFY(world.enable_economy(), "cannot enable the succession scenario treasuries");
+    for (const auto& house : kSuccessionHouses) {
+        PAT_VERIFY(
+            world.set_initial_treasury(sim::economy::AccountRef::of(house.dynasty), kStartingTreasuryKop),
+            "cannot initialize a succession scenario treasury");
+    }
+    seed_opening_rivalry(world, player);
     return world;
 }
 

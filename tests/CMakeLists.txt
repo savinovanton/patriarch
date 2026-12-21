@@ -252,6 +252,7 @@ add_executable(patriarch_tests
     simulation_test.cpp
     succession_commands_test.cpp
     succession_content_test.cpp
+    succession_treasury_test.cpp
     succession_test.cpp
     slot_map_test.cpp
     sparse_set_test.cpp

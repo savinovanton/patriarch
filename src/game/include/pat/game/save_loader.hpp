@@ -60,7 +60,7 @@ struct LoadOptions {
     std::function<void(const LoadProgress&)> on_progress;
     /// Polled between stages; true cancels the load (the result is Cancelled, nothing else happens).
     std::function<bool()> cancelled;
-    /// The new short-scenario menu can also restore succession.v1 using its original systems.
+    /// The short-scenario menu may restore earlier versions with their original systems.
     bool allow_legacy_succession = false;
 };
 

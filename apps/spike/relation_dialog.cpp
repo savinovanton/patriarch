@@ -16,7 +16,7 @@ RelationDialog::RelationDialog(std::unique_ptr<ui::RelationReviewWindow> window,
                                Rules rules,
                                DecisionReview::Latest latest,
                                DecisionReview::Checkpoint checkpoint,
-                               SubmitDecision submit,
+                               SubmitReviewedDecision submit,
                                Closed closed)
     : window_(std::move(window)), loc_(loc), rules_(std::move(rules)), closed_(std::move(closed)),
       review_(std::move(latest), std::move(checkpoint), std::move(submit),

@@ -208,12 +208,17 @@ public:
 
     [[nodiscard]] const World& world() const noexcept { return world_; }
     [[nodiscard]] std::shared_ptr<const World> snapshot() const { return world_.snapshot(); }
+    /// Projects the next day through its due and pending internal commands. Simulation thread only.
+    /// The returned copy is the world before the external queue and the systems run.
+    [[nodiscard]] std::shared_ptr<const World> order_snapshot() const;
     [[nodiscard]] const CommandLog& command_log() const noexcept { return log_; }
     [[nodiscard]] const TickReport& last_report() const noexcept { return report_; }
     [[nodiscard]] std::int64_t tick_count() const noexcept { return world_.calendar().tick_count(); }
     [[nodiscard]] std::size_t system_count() const noexcept { return systems_.size(); }
 
 private:
+    [[nodiscard]] CommandContent day_rules(const FaithPolicy* faith, std::int64_t tick) const noexcept;
+
     World world_;
     SimulationConfig config_;
     std::shared_ptr<const events::EventSet> event_set_;

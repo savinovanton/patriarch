@@ -5,7 +5,7 @@
 
 namespace pat::spike {
 
-DecisionReview::DecisionReview(Latest latest, Checkpoint checkpoint, SubmitDecision submit,
+DecisionReview::DecisionReview(Latest latest, Checkpoint checkpoint, SubmitReviewedDecision submit,
                                Preview preview, Paint paint, Finish finish)
     : latest_(std::move(latest)), checkpoint_(std::move(checkpoint)), submit_(std::move(submit)),
       preview_(std::move(preview)), paint_(std::move(paint)), finish_(std::move(finish)) {}
@@ -35,13 +35,28 @@ void DecisionReview::present(Snapshot world, std::string_view message) {
     world_ = std::move(world);
     seen_ = false;
     notice_ = message;
-    command_ = preview_(*world_);
+    command_ = preview_(before_orders_ ? *before_orders_ : *world_);
     paint_();
 }
 
+void DecisionReview::reconsider(Snapshot world, std::string_view message) {
+    if (before_orders_) {
+        // A projection is tied to one boundary. Never enable the order on an unquoted replacement.
+        before_orders_.reset();
+        paused_ = false;
+        pause_ = {};
+    }
+    present(std::move(world), message);
+}
+
 void DecisionReview::reselect() {
-    if (world_ && !busy())
-        present(latest_());
+    if (!world_ || busy())
+        return;
+    auto current = latest_();
+    if (current != world_)
+        reconsider(std::move(current), "house.council.changed");
+    else
+        present(std::move(current));
 }
 
 void DecisionReview::update() {
@@ -58,7 +73,9 @@ void DecisionReview::update() {
             return;
         Snapshot checkpoint;
         try {
-            checkpoint = pause_.get().world;
+            auto point = pause_.get();
+            checkpoint = std::move(point.world);
+            before_orders_ = std::move(point.before_orders);
         } catch (const std::future_error&) {
             // The request can be retried on the next update. Cancel remains available.
         }
@@ -67,12 +84,12 @@ void DecisionReview::update() {
             return;
         }
         paused_ = true;
-        present(std::move(checkpoint));
+        present(std::move(checkpoint), notice_);
     }
 
     auto current = latest_();
     if (current != world_)
-        present(std::move(current), "house.council.changed");
+        reconsider(std::move(current), "house.council.changed");
 }
 
 void DecisionReview::frame_presented() {
@@ -87,7 +104,7 @@ void DecisionReview::confirm() {
         return;
     auto current = latest_();
     if (current != world_) {
-        present(std::move(current), "house.council.changed");
+        reconsider(std::move(current), "house.council.changed");
         return;
     }
 
@@ -98,13 +115,16 @@ void DecisionReview::confirm() {
     auto order = std::move(*command_);
     command_.reset();
     paint_();
-    const bool submitted = submit_(order, [this, ticket](const sim::RunnerDecision& result) {
-        if (!ticket.expired())
-            complete(result);
-    });
+    const bool submitted = submit_(
+        order,
+        [this, ticket](const sim::RunnerDecision& result) {
+            if (!ticket.expired())
+                complete(result);
+        },
+        before_orders_);
     if (!submitted && !ticket.expired()) {
         pending_.reset();
-        present(latest_(), "house.council.not_sent");
+        reconsider(latest_(), "house.council.not_sent");
     }
 }
 
@@ -114,7 +134,7 @@ void DecisionReview::complete(const sim::RunnerDecision& result) {
         reset();
         finish_(true);
     } else {
-        present(result.world, "house.council.rejected");
+        reconsider(result.world, "house.council.rejected");
     }
 }
 
@@ -122,6 +142,7 @@ void DecisionReview::reset() {
     pending_.reset();
     command_.reset();
     world_.reset();
+    before_orders_.reset();
     pause_ = {};
     paused_ = false;
     seen_ = false;

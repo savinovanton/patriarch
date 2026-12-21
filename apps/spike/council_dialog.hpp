@@ -23,7 +23,7 @@ public:
                   const sim::SuccessionRules& rules,
                   Latest latest,
                   Checkpoint checkpoint,
-                  SubmitDecision submit,
+                  SubmitReviewedDecision submit,
                   Closed closed);
 
     CouncilDialog(const CouncilDialog&) = delete;

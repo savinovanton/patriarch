@@ -21,9 +21,15 @@ bool native_succession_summary(const sim::SaveSummary& summary) {
     return summary.state_schema >= kGameSetupSchema && summary.content_hash == 0;
 }
 
-bool allows_legacy_succession(const content::SessionContent& content, bool requested) {
-    return requested && content.succession_scenario_systems &&
-           content.succession_scenario_key == content::kSuccessionV2ScenarioKey;
+bool allows_legacy_succession(const content::SessionContent& session,
+                              std::string_view saved,
+                              bool requested) {
+    if (!requested || !session.succession_scenario_systems) {
+        return false;
+    }
+    const auto menu = session.succession_scenario_key;
+    return (saved == content::kSuccessionScenarioKey && content::has_manual_marriages(menu)) ||
+           (saved == content::kSuccessionV2ScenarioKey && menu == content::kSuccessionV3ScenarioKey);
 }
 
 class Reporter {
@@ -90,17 +96,17 @@ bool matches_save_scenario(const content::SessionContent& content,
     const std::string_view key = summary ? std::string_view(summary->scenario) : std::string_view{};
     // Older writers could omit the optional scenario label. A native game with a known player
     // can still be selected in the succession menu. load_game verifies its actual GameSetup.
-    const bool unlabeled = summary && key.empty() && content.succession_scenario_systems &&
-                           (content.succession_scenario_key == content::kSuccessionScenarioKey ||
-                            allows_legacy_succession(content, allow_legacy_succession)) &&
-                           content::succession_house(sim::DynastyId(summary->player_dynasty));
+    const bool unlabeled =
+        summary && key.empty() && content.succession_scenario_systems &&
+        (content.succession_scenario_key == content::kSuccessionScenarioKey ||
+         allows_legacy_succession(content, content::kSuccessionScenarioKey, allow_legacy_succession)) &&
+        content::succession_house(sim::DynastyId(summary->player_dynasty));
     if (summary && (unlabeled || content::is_succession_scenario(key)) &&
         !native_succession_summary(*summary)) {
         return false;
     }
     return unlabeled || content.matches_succession_scenario(key) ||
-           (key == content::kSuccessionScenarioKey &&
-            allows_legacy_succession(content, allow_legacy_succession));
+           allows_legacy_succession(content, key, allow_legacy_succession);
 }
 
 LoadResult load_game(const std::filesystem::path& path,
@@ -165,14 +171,13 @@ LoadResult load_game(const std::filesystem::path& path,
     }
 
     std::optional<content::SessionContent> older_session;
-    if (world_key == content::kSuccessionScenarioKey &&
-        allows_legacy_succession(content, options.allow_legacy_succession)) {
-        older_session = content::SessionContent::succession_v1();
+    if (allows_legacy_succession(content, world_key, options.allow_legacy_succession)) {
+        older_session = content::SessionContent::for_succession_scenario(world_key);
     }
     const auto& session = older_session ? *older_session : content;
     // The demo systems cannot advance an economy world (simcli refuses it the same way).
     std::string error = session.save_error(world, options.ignore_content_hash);
-    if (error.empty() && !session.has_content && world.economy_present()) {
+    if (error.empty() && !session.supports_economy_state() && world.economy_present()) {
         error = "the demo systems cannot advance an economy save";
     }
     if (!error.empty()) {

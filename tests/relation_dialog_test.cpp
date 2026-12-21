@@ -87,15 +87,23 @@ ui::FamilyId family(sim::CharacterId id) {
 
 }  // namespace
 
-TEST_CASE("RelationDialog sends the switched influence gift only after presenting the new choice") {
-    House house(false);
+TEST_CASE("RelationDialog confirms a cash or influence gift only at the last presented price") {
+    bool influence = false;
+    SUBCASE("Spend the displayed treasury amount") {}
+    SUBCASE("Switch to influence without a treasury") {
+        influence = true;
+    }
+    House house(!influence);
     REQUIRE(house.world.add_influence(house.actor, 1000, sim::InfluenceReason::Start) == 1000);
     sim::SimulationRunner runner(sim::Simulation(std::move(house.world)));
     runner.start();
     auto latest = runner.latest_snapshot();
     const auto opened_on = latest->today();
     const auto& loc = test::ui_localizer();
-    const auto chosen_amount = sim::InfluenceRules::defaults().gift_min_x100 * 2;
+    const auto money_amount = sim::RelationsRules::defaults().gift.min_kop * 2;
+    const auto chosen_amount = influence ? sim::InfluenceRules::defaults().gift_min_x100 * 2 : money_amount;
+    const auto payment = influence ? sim::FeudPayment::Influence : sim::FeudPayment::Money;
+    const auto selected = influence ? ui::RelationPayment::Influence : ui::RelationPayment::Money;
     ReviewUi form;
     std::promise<sim::RunnerCheckpoint> pause;
     std::future<sim::RunnerDecision> pending;
@@ -108,13 +116,16 @@ TEST_CASE("RelationDialog sends the switched influence gift only after presentin
         [&] { return runner.installed_rules(); },
         [&] { return latest; },
         [&] { return pause.get_future(); },
-        [&](const sim::Command& order, spike::DecisionComplete done) {
+        [&](const sim::Command& order,
+            spike::DecisionComplete done,
+            const spike::DecisionReview::Snapshot& before_orders) {
             ++submissions;
             CHECK(order.actor == house.actor);
             const auto* gift = std::get_if<sim::cmd::GiftToMember>(&order.payload);
             REQUIRE(gift != nullptr);
-            CHECK(*gift == sim::cmd::GiftToMember{house.first, sim::FeudPayment::Influence, chosen_amount});
-            pending = runner.submit_decision(order);
+            CHECK(*gift == sim::cmd::GiftToMember{house.first, payment, chosen_amount});
+            REQUIRE(before_orders != nullptr);
+            pending = runner.submit_reviewed_decision(order, before_orders);
             complete = std::move(done);
             return pending.valid();
         },
@@ -123,7 +134,7 @@ TEST_CASE("RelationDialog sends the switched influence gift only after presentin
     REQUIRE(dialog.open(family(house.first)));
     form.settle();
     form.press("relation-review-increase");
-    const auto displayed_amount = game::format_money(loc, sim::RelationsRules::defaults().gift.min_kop * 2);
+    const auto displayed_amount = game::format_money(loc, money_amount);
     CHECK(form.review_text("relation-review-amount") == displayed_amount);
     dialog.frame_presented();
     form.press(kConfirm);
@@ -131,41 +142,48 @@ TEST_CASE("RelationDialog sends the switched influence gift only after presentin
 
     runner.step(1);
     REQUIRE(runner.wait_for_ticks(1, 5s));
-    auto checkpoint = runner.request_checkpoint();
+    auto checkpoint = runner.request_checkpoint(sim::CheckpointKind::OrderReview);
     REQUIRE(checkpoint.valid());
     REQUIRE(checkpoint.wait_for(5s) == std::future_status::ready);
     auto frozen = checkpoint.get();
     REQUIRE(frozen.world != nullptr);
+    REQUIRE(frozen.before_orders != nullptr);
+    CHECK(frozen.before_orders->today() == opened_on + 2);
     latest = frozen.world;
     CHECK(latest->today() == opened_on + 1);
     const auto frozen_influence = latest->influence_x100(house.actor);
+    const auto frozen_treasury = influence ? 0 : latest->treasury(house.account());
     const auto name = form.review_text("relation-review-subject");
-    const auto expected =
-        game::relation_decision(loc,
-                                *latest,
-                                house.actor,
-                                family(house.first),
-                                {},
-                                {ui::RelationAction::Gift, ui::RelationPayment::Influence, chosen_amount},
-                                runner.installed_rules());
+    const auto expected = game::relation_decision(loc,
+                                                  *frozen.before_orders,
+                                                  house.actor,
+                                                  family(house.first),
+                                                  {},
+                                                  {ui::RelationAction::Gift, selected, chosen_amount},
+                                                  runner.installed_rules());
     REQUIRE(expected.command.has_value());
     pause.set_value(std::move(frozen));
     dialog.update();
     form.settle();
     CHECK(form.review_text("relation-review-amount") == displayed_amount);
-    CHECK(form.review_text("relation-review-money-funds") ==
-          loc.format("ui.relation_review.treasury_unavailable"));
+    if (influence) {
+        CHECK(form.review_text("relation-review-money-funds") ==
+              loc.format("ui.relation_review.treasury_unavailable"));
+    }
     form.press(kConfirm);
     CHECK(submissions == 0);
 
     dialog.frame_presented();
     form.settle();
-    form.press("relation-review-influence");
-    CHECK(form.review_text("relation-review-amount") == form.review_text("relation-review-influence-cost"));
-    form.press(kConfirm);
-    CHECK(submissions == 0);
-    dialog.frame_presented();
-    form.settle();
+    if (influence) {
+        form.press("relation-review-influence");
+        CHECK(form.review_text("relation-review-amount") ==
+              form.review_text("relation-review-influence-cost"));
+        form.press(kConfirm);
+        CHECK(submissions == 0);
+        dialog.frame_presented();
+        form.settle();
+    }
     form.press(kConfirm);
     REQUIRE(submissions == 1);
     REQUIRE(pending.valid());
@@ -181,8 +199,12 @@ TEST_CASE("RelationDialog sends the switched influence gift only after presentin
     REQUIRE(applied.outcome == sim::Rejection::None);
     REQUIRE(applied.world != nullptr);
     CHECK(applied.world->today() == opened_on + 2);
-    CHECK(applied.world->influence_x100(house.actor) == frozen_influence - chosen_amount);
-    CHECK_FALSE(applied.world->economy_present());
+    CHECK(applied.world->influence_x100(house.actor) == frozen_influence - (influence ? chosen_amount : 0));
+    if (influence) {
+        CHECK_FALSE(applied.world->economy_present());
+    } else {
+        CHECK(applied.world->treasury(house.account()) == frozen_treasury - chosen_amount);
+    }
     CHECK(applied.world->get_opinion(house.first, house.head) -
               latest->get_opinion(house.first, house.head) ==
           expected.review.gift.delta_head);
@@ -216,7 +238,9 @@ TEST_CASE("RelationDialog offers gift and mediation entry points when only influ
         [] { return sim::CommandContent{}; },
         [&] { return world; },
         [] { return std::future<sim::RunnerCheckpoint>{}; },
-        [](const sim::Command&, spike::DecisionComplete) { return false; },
+        [](const sim::Command&, spike::DecisionComplete, const spike::DecisionReview::Snapshot&) {
+            return false;
+        },
         [] {});
     int entries = 0;
     dialog.connect(*card.value(), *book.value(), [&](ui::FamilyId a, ui::FamilyId b, bool from_book) {
@@ -277,7 +301,7 @@ TEST_CASE("RelationDialog requires another presented frame after changed terms a
             pause = std::promise<sim::RunnerCheckpoint>{};
             return pause.get_future();
         },
-        [&](const sim::Command& order, spike::DecisionComplete done) {
+        [&](const sim::Command& order, spike::DecisionComplete done, const spike::DecisionReview::Snapshot&) {
             ++submissions;
             const auto* mediation = std::get_if<sim::cmd::MediateFeud>(&order.payload);
             REQUIRE(mediation != nullptr);

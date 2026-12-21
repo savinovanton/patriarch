@@ -58,11 +58,19 @@ sim::CharacterId groom_for_search(const sim::World& world, sim::DynastyId actor)
 
 TEST_CASE("MarriageWindows: the paused succession session answers and sends real marriage proposals") {
     const auto actor = content::kSuccessionHouses.front().dynasty;
-    const auto session = content::SessionContent::succession_v2();
+    bool treasury = false;
+    SUBCASE("manual marriage session") {}
+    SUBCASE("house treasuries and rivalry") {
+        treasury = true;
+    }
+    const auto session =
+        treasury ? content::SessionContent::succession_v3() : content::SessionContent::succession_v2();
     REQUIRE(session.marriage_rules);
     const auto& rules = *session.marriage_rules;
     sim::SimulationRunner runner(
-        content::assemble_session(session, content::make_succession_v2_scenario(7, actor)));
+        content::assemble_session(session,
+                                  treasury ? content::make_succession_v3_scenario(7, actor)
+                                           : content::make_succession_v2_scenario(7, actor)));
     runner.start();
     auto world = runner.latest_snapshot();
     REQUIRE(world != nullptr);
