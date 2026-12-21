@@ -1,0 +1,15 @@
+format_version = 1
+
+ui.marriage.review.caption = "MARRIAGE NEGOTIATIONS"
+ui.marriage.review.step = "2 / 3 · TERMS"
+ui.marriage.review.heading = "Send an envoy"
+ui.marriage.review.couple = "{member} and {match}"
+ui.marriage.review.subject = "PROPOSED MATCH"
+ui.marriage.review.back = "Back to matches"
+ui.marriage.review.confirm = "Send envoy"
+
+ui.marriage.agenda.negotiations = "Marriage negotiations"
+ui.marriage.agenda.outgoing = "Envoy sent · {house}"
+ui.marriage.agenda.incoming = "Proposal · {house}"
+ui.marriage.agenda.answer = "Reply needed"
+ui.marriage.agenda.closed = "Reply unavailable"

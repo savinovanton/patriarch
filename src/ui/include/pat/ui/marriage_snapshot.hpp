@@ -46,6 +46,7 @@ struct CandidateRowView {
     std::string availability_label;
     std::vector<MarriageReason> denials;
     bool dispensable = false;
+    bool kinship_clear = false;
     int relation = 0;
     std::string relation_label;
     int match_value = 0;

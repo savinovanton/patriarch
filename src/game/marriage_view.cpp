@@ -184,6 +184,9 @@ ui::CandidateListView candidate_list_view(const loc::Localizer& loc,
                                                              : std::string_view("ui.marriage.free"));
         row.denials = marriage_denials(loc, candidate.denials);
         row.dispensable = candidate.dispensable;
+        row.kinship_clear = std::ranges::none_of(candidate.denials, [](Denial reason) {
+            return availability_for(reason) == Availability::Related;
+        });
         row.relation = candidate.relation;
         row.relation_label = loc.format("ui.marriage.relation",
                                         {Arg("value", format_decimal(loc, candidate.relation, 0, true))});

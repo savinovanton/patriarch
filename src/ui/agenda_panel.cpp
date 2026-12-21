@@ -12,7 +12,6 @@ namespace pat::ui {
 namespace {
 
 constexpr const char* kModelName = "agenda";
-constexpr std::size_t kMaxCards = 3;  // the panel of the mockup holds three cards
 
 using loc::Arg;
 
@@ -55,7 +54,6 @@ struct AgendaRow {
     Rml::String number;  // "01"
     Rml::String title;
     Rml::String detail;
-    Rml::String section;
     Rml::String section_name;
     Rml::String icon;
     bool attention = false;
@@ -82,6 +80,7 @@ struct AgendaPanel::Impl {
     std::string icons_rel;
     AgendaSnapshot snapshot;
     std::function<void(const std::string&)> on_open;
+    std::function<void(FamilyId)> on_member;
     std::function<void()> on_journal;
 
     AgendaTexts t;
@@ -121,7 +120,7 @@ struct AgendaPanel::Impl {
             if (item.attention) {
                 ++count;
             }
-            if (rows.size() >= kMaxCards) {
+            if (rows.size() >= kMaxAgendaCards) {
                 continue;
             }
             AgendaRow row;
@@ -129,9 +128,8 @@ struct AgendaPanel::Impl {
             row.number = rows.size() + 1 < 10 ? "0" + std::to_string(rows.size() + 1)
                                               : std::to_string(rows.size() + 1);
             row.title = text(item.title_key);
-            row.detail = text(item.detail_key, {Arg("n", item.count)});
-            row.section = item.section;
-            row.section_name = text("ui.nav." + item.section);
+            row.detail = text(item.detail_key, {Arg("n", item.count), Arg("house", item.house)});
+            row.section_name = item.chip_key.empty() ? text("ui.nav." + item.section) : text(item.chip_key);
             row.icon = icons_rel + "/" + section_icon(item.section) + "@gold.svg";
             row.attention = item.attention;
             rows.push_back(std::move(row));
@@ -142,6 +140,19 @@ struct AgendaPanel::Impl {
         handle.DirtyVariable("shown");
         handle.DirtyVariable("count");
         handle.DirtyVariable("count_text");
+    }
+
+    void press_item(std::size_t index) {
+        if (index >= rows.size()) {
+            return;
+        }
+        const auto& item = snapshot.items[index];
+        if (on_member && item.member && item.member->valid()) {
+            on_member(*item.member);
+        } else if (on_open) {
+            const auto section = item.section;
+            on_open(section);
+        }
     }
 };
 
@@ -187,7 +198,6 @@ core::Result<std::unique_ptr<AgendaPanel>> AgendaPanel::create(engine::UiContext
         item.RegisterMember("number", &AgendaRow::number);
         item.RegisterMember("title", &AgendaRow::title);
         item.RegisterMember("detail", &AgendaRow::detail);
-        item.RegisterMember("section", &AgendaRow::section);
         item.RegisterMember("section_name", &AgendaRow::section_name);
         item.RegisterMember("icon", &AgendaRow::icon);
         item.RegisterMember("attention", &AgendaRow::attention);
@@ -203,10 +213,10 @@ core::Result<std::unique_ptr<AgendaPanel>> AgendaPanel::create(engine::UiContext
     ctor.Bind("count_text", &m->count_text);
     m->handle = ctor.GetModelHandle();
     ctor.BindEventCallback("open", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-        if (!args.empty() && m->on_open) {
+        if (!args.empty()) {
             const int index = args[0].Get<int>();
-            if (index >= 0 && static_cast<std::size_t>(index) < m->rows.size()) {
-                m->on_open(m->rows[static_cast<std::size_t>(index)].section);
+            if (index >= 0) {
+                m->press_item(static_cast<std::size_t>(index));
             }
         }
     });
@@ -244,14 +254,16 @@ void AgendaPanel::set_open_handler(std::function<void(const std::string&)> handl
     impl_->on_open = std::move(handler);
 }
 
+void AgendaPanel::set_member_handler(std::function<void(FamilyId)> handler) {
+    impl_->on_member = std::move(handler);
+}
+
 void AgendaPanel::set_journal_handler(std::function<void()> handler) {
     impl_->on_journal = std::move(handler);
 }
 
 void AgendaPanel::press_item(std::size_t index) {
-    if (index < impl_->rows.size() && impl_->on_open) {
-        impl_->on_open(impl_->rows[index].section);
-    }
+    impl_->press_item(index);
 }
 
 void AgendaPanel::press_journal() {

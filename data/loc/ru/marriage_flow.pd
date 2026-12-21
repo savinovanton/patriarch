@@ -1,0 +1,15 @@
+format_version = 1
+
+ui.marriage.review.caption = "БРАЧНЫЕ ПЕРЕГОВОРЫ"
+ui.marriage.review.step = "2 / 3 · УСЛОВИЯ"
+ui.marriage.review.heading = "Послать посредника"
+ui.marriage.review.couple = "{member} и {match}"
+ui.marriage.review.subject = "НАМЕЧЕННАЯ ПАРТИЯ"
+ui.marriage.review.back = "Вернуться к выбору"
+ui.marriage.review.confirm = "Отправить посредника"
+
+ui.marriage.agenda.negotiations = "Брачные переговоры"
+ui.marriage.agenda.outgoing = "Посредник отправлен · {house}"
+ui.marriage.agenda.incoming = "Предложение · {house}"
+ui.marriage.agenda.answer = "Требуется ответ"
+ui.marriage.agenda.closed = "Ответ недоступен"
