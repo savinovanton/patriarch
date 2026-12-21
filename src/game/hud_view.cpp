@@ -1,15 +1,14 @@
 #include "pat/game/hud_view.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/game/house_standing.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/production.hpp"
 #include "pat/sim/economy/tables.hpp"
-#include "pat/sim/marriage_score.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <ranges>
 #include <string_view>
@@ -89,20 +88,13 @@ void prestige_view(ui::HudResource& prestige,
     }
     prestige.delta = sum.round_int();
     if (loc) {
-        static constexpr std::array ranks{"honor_rank.impoverished.name",
-                                          "honor_rank.service.name",
-                                          "honor_rank.noble.name",
-                                          "honor_rank.great.name",
-                                          "honor_rank.foremost.name"};
-        static_assert(ranks.size() == sim::kMarriageRankCount);
         const auto honor = houses.honor[player.index()];
-        const auto rank = static_cast<std::size_t>(sim::honor_rank(marriage, honor));
         auto& tip = prestige.tip;
         tip.label = loc->format("ui.res.prestige");
         tip.value = format_decimal(*loc, prestige.value, 0);
-        tip.note = loc->format(
-            "ui.hud.prestige.honor",
-            {loc::Arg("honor", format_decimal(*loc, honor, 0)), loc::Arg("rank", loc->format(ranks[rank]))});
+        tip.note = loc->format("ui.hud.prestige.honor",
+                               {loc::Arg("honor", format_decimal(*loc, honor, 0)),
+                                loc::Arg("rank", loc->format(honor_rank_key(marriage, honor)))});
         if (!changes.terms.empty()) {
             changes.label = loc->format("ui.hud.prestige.changes");
             changes.value = format_breakdown_value(*loc, sim::economy::Unit::Points, sum.raw(), true);

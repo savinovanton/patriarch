@@ -22,7 +22,6 @@ using OfficeResult = core::Result<void, CommandError>;
 using cmd::OfficeResignReason;
 using cmd::ServantFireReason;
 
-constexpr StandingReason kOfficeAssigned = 301;
 constexpr std::int32_t kOfficeAssignedNote = 3100;
 constexpr std::int32_t kOfficeResignedNote = 3200;
 constexpr std::int32_t kOfficeDismissedNote = 3300;
@@ -464,7 +463,7 @@ OfficeChange apply_office_command(World& world,
     }
     update_administrator(world, *content.court, change.province, {});
     if (def.honor_on_assign != 0) {
-        world.add_honor(change.house, def.honor_on_assign, kOfficeAssigned);
+        world.add_honor(change.house, def.honor_on_assign, court::kOfficeAssignedHonorReason);
     }
     PAT_VERIFY(world.record_chronicle_note(
         change.house, command.character, change.appointer, kOfficeAssignedNote + command.type));

@@ -18,8 +18,6 @@ using family::Regency;
 using family::RegencyKind;
 using Verdict = core::Result<void, CommandError>;
 
-constexpr StandingReason kStandingReasonRegentDismissed = 205;
-constexpr StandingReason kStandingReasonUsurpation = 206;
 constexpr OpinionReason kOpinionReasonRegentDismissed = 204;
 constexpr OpinionReason kOpinionReasonUsurped = 205;
 constexpr std::int64_t kPointScale = core::Fixed32::one_raw;
@@ -231,6 +229,14 @@ choose_regent(const World& world, const SuccessionRules& rules, DynastyId dynast
     return imperial;
 }
 
+std::optional<core::Fixed32> regent_loyalty(const World& world, const Regency& row) {
+    if (row.kind == RegencyKind::Imperial || !world.exists(row.dynasty) || !world.is_alive(row.ward) ||
+        !world.is_alive(row.regent)) {
+        return std::nullopt;
+    }
+    return ward_loyalty(world, row, row.regent);
+}
+
 std::uint16_t regent_risk(const World& world,
                           const SuccessionRules& rules,
                           const Regency& row,
@@ -268,23 +274,30 @@ std::uint16_t regent_risk(const World& world,
     return static_cast<std::uint16_t>(risk);
 }
 
-RegentDismissalSupport
-regent_dismissal_support(const World& world, const SuccessionRules& rules, const Regency& row) {
-    RegentDismissalSupport result;
-    if (!world.is_alive(row.regent)) {
-        return result;
-    }
-    for (const CharacterId member : world.members_of(row.dynasty)) {
-        if (adult(world, member)) {
-            result.points -= static_cast<std::int64_t>(world.get_opinion(member, row.regent).raw()) *
-                             rules.dismiss_opinion_weight_permille / 1000;
-            result.points +=
-                static_cast<std::int64_t>(world.characters().loyalty_head[member.index()].raw()) *
-                rules.dismiss_loyalty_weight_permille / 1000;
+RegentDismissalSupport regent_dismissal_support(const World& world,
+                                                const SuccessionRules& rules,
+                                                const Regency& row,
+                                                economy::Breakdown* explain) {
+    std::int64_t opinions = 0;
+    std::int64_t loyalty = 0;
+    const bool live_regent = world.is_alive(row.regent);
+    if (live_regent) {
+        for (const CharacterId member : world.members_of(row.dynasty)) {
+            if (adult(world, member)) {
+                opinions -= static_cast<std::int64_t>(world.get_opinion(member, row.regent).raw()) *
+                            rules.dismiss_opinion_weight_permille / 1000;
+                loyalty += static_cast<std::int64_t>(world.characters().loyalty_head[member.index()].raw()) *
+                           rules.dismiss_loyalty_weight_permille / 1000;
+            }
         }
     }
-    result.meets_risk_threshold = row.last_risk_permille >= rules.dismiss_risk_threshold;
-    return result;
+    const auto points = opinions + loyalty;
+    if (explain != nullptr) {
+        explain->begin(succession_term::kDismissalSupport, economy::Unit::Points, points);
+        explain->add_term(economy::kRootNode, succession_term::kDismissalOpinions, opinions);
+        explain->add_term(economy::kRootNode, succession_term::kDismissalLoyalty, loyalty);
+    }
+    return {points, live_regent && row.last_risk_permille >= rules.dismiss_risk_threshold};
 }
 
 std::optional<RegencyEndReason> regency_end_due(const World& world, const Regency& row) {

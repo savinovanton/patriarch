@@ -1,0 +1,5 @@
+format_version = 1
+
+succession.dismissal.support = "Support for dismissing the regent"
+succession.dismissal.opinions = "Opinions of the regent"
+succession.dismissal.loyalty = "Loyalty to the head of the house"

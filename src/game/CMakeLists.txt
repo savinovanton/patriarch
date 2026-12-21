@@ -10,6 +10,8 @@ add_library(patriarch_game STATIC
     include/pat/game/event_option_view.hpp
     include/pat/game/event_view.hpp
     include/pat/game/family_tree.hpp
+    include/pat/game/house_standing.hpp
+    include/pat/game/house_succession.hpp
     include/pat/game/hud_view.hpp
     include/pat/game/map_overview.hpp
     include/pat/game/marriage_dialog.hpp
@@ -21,6 +23,7 @@ add_library(patriarch_game STATIC
     include/pat/game/menu_save.hpp
     include/pat/game/menu_save_view.hpp
     include/pat/game/province_view.hpp
+    include/pat/game/regency_view.hpp
     include/pat/game/relations_view.hpp
     include/pat/game/save_catalog.hpp
     include/pat/game/save_loader.hpp
@@ -40,6 +43,8 @@ add_library(patriarch_game STATIC
     event_option_view.cpp
     event_view.cpp
     family_tree.cpp
+    house_standing.cpp
+    house_succession.cpp
     hud_view.cpp
     map_overview.cpp
     marriage_dialog.cpp
@@ -52,6 +57,7 @@ add_library(patriarch_game STATIC
     menu_save_view.cpp
     province_economy_view.cpp
     province_view.cpp
+    regency_view.cpp
     relations_view.cpp
     save_catalog.cpp
     save_loader.cpp

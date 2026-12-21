@@ -6,6 +6,8 @@ add_library(patriarch_ui STATIC
     include/pat/ui/economy_snapshot.hpp
     include/pat/ui/character_window.hpp
     include/pat/ui/family_id.hpp
+    include/pat/ui/family_reason.hpp
+    include/pat/ui/house_standing.hpp
     include/pat/ui/family_tree_snapshot.hpp
     include/pat/ui/family_tree_layout.hpp
     include/pat/ui/family_tree_window.hpp
@@ -28,7 +30,9 @@ add_library(patriarch_ui STATIC
     include/pat/ui/pause_menu.hpp
     include/pat/ui/province_snapshot.hpp
     include/pat/ui/province_window.hpp
+    include/pat/ui/regency_snapshot.hpp
     include/pat/ui/relations_snapshot.hpp
+    include/pat/ui/succession_snapshot.hpp
     include/pat/ui/settings_file.hpp
     include/pat/ui/text.hpp
     include/pat/ui/theme.hpp

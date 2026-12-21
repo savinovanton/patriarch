@@ -1846,7 +1846,8 @@ int main(int argc, char** argv) {
         if (!family || !world_snapshot) {
             return;
         }
-        const auto snapshot = pat::game::family_tree_snapshot(ui_loc, *world_snapshot, focus, &marriage_rules);
+        const auto snapshot = pat::game::family_tree_snapshot(
+            ui_loc, *world_snapshot, focus, &marriage_rules, &session.succession);
         family_root = pat::sim::CharacterId(snapshot.focus.value());
         family->set_snapshot(snapshot);
         family->focus(snapshot.focus);
@@ -2541,7 +2542,8 @@ int main(int argc, char** argv) {
                     if (open) {
                         const auto world = pat::content::make_dynasty_scenario(kSimulationSeed);
                         const auto head = world.dynasties().head[2];  // Dolgorukov in dynasty.v1
-                        auto tree = pat::game::family_tree_snapshot(ui_loc, world, head, &marriage_rules);
+                        auto tree = pat::game::family_tree_snapshot(
+                            ui_loc, world, head, &marriage_rules, &session.succession);
                         if (opt.lang == "en") {
                             tree.house = "House " + pat::spike::teaser_latin_house(tree.house);
                             for (auto& person : tree.people) {
@@ -3452,7 +3454,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 character_refresh = 0.0f;
                 if (family && family->visible() && family_version != version) {
                     family->set_snapshot(pat::game::family_tree_snapshot(
-                        ui_loc, *world_snapshot, family_root, &marriage_rules));
+                        ui_loc, *world_snapshot, family_root, &marriage_rules, &session.succession));
                     family_version = version;
                 }
                 if (!world_snapshot->exists(shown_character)) {
@@ -3466,7 +3468,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 if (character_visible && shown_character.valid()) {
                     pat::ui::CharacterSnapshot next = pat::game::character_snapshot(
                         ui_loc, *world_snapshot, shown_character, session.traits.get(), session.demography,
-                        &marriage_rules);
+                        &marriage_rules, &session.succession);
                     if (succession && !next.archived) {
                         next.can_designate_heir =
                             pat::spike::appointment(*world_snapshot, shown_character).has_value();

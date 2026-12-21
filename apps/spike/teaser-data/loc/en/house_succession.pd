@@ -1,0 +1,12 @@
+format_version = 1
+
+succession.law.majorat = "Majorat"
+succession.law.minorat = "Minorat"
+succession.law.partition = "Partition"
+succession.law.council = "Family council"
+succession.law.appointment = "Appointment"
+succession.dispute.close = "The council could not decide between the claimants."
+succession.dispute.unpopular = "The house challenges the lawful heir’s claim."
+succession.dispute.no_appointment = "The head of the house left no valid appointment."
+succession.dispute.frozen = "Score when the dispute began"
+succession.dispute.reproduced = "The current score matches the one recorded when the dispute began."

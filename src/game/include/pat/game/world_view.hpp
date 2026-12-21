@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/core/string_interner.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/sim/date.hpp"
 #include "pat/sim/demography.hpp"
@@ -23,6 +24,7 @@
 
 namespace pat::sim {
 struct MarriageRules;
+struct SuccessionRules;
 }  // namespace pat::sim
 
 namespace pat::game {
@@ -45,14 +47,17 @@ house_display_name(const loc::Localizer& loc, const sim::World& world, sim::Dyna
 /// The corresponding UI identifier for a living or archived character.
 [[nodiscard]] ui::FamilyId family_id(const sim::World& world, sim::CharacterId character);
 
-/// The same placeholder name used in the character window, including archived people.
-[[nodiscard]] std::string character_display_name(const sim::World& world, sim::CharacterId character);
+/// The scenario name when available, otherwise the name used in the character window.
+[[nodiscard]] std::string character_display_name(const sim::World& world,
+                                                 sim::CharacterId character,
+                                                 const core::StringInterner* names = nullptr);
 
 /// Shared by the character and relationship explanations, including legacy reason codes.
 [[nodiscard]] std::string opinion_reason_label(const loc::Localizer& loc, sim::OpinionReason reason);
 
-/// Successor under the simulation's default succession rules; invalid for a vacant/unknown house.
-[[nodiscard]] sim::CharacterId dynasty_heir(const sim::World& world, sim::DynastyId dynasty);
+/// Successor under the active session rules, absent for a vacant or unknown house.
+[[nodiscard]] sim::CharacterId
+dynasty_heir(const sim::World& world, sim::DynastyId dynasty, const sim::SuccessionRules* rules = nullptr);
 
 /// RGBA8 colour (red in the lowest byte, alpha 255) of a dynasty on the political map.
 [[nodiscard]] std::uint32_t dynasty_color(sim::DynastyId dynasty);
@@ -93,7 +98,8 @@ character_snapshot(const loc::Localizer& loc,
                    sim::CharacterId character,
                    const sim::TraitCatalog* traits = nullptr,
                    const sim::DemographyRules& demography = sim::kDefaultDemography,
-                   const sim::MarriageRules* marriage = nullptr);
+                   const sim::MarriageRules* marriage = nullptr,
+                   const sim::SuccessionRules* succession_rules = nullptr);
 
 /// Localized explanation of a pure simulation query; decimal terms retain the exact Fixed32 value.
 [[nodiscard]] ui::Explanation character_explanation(const loc::Localizer& loc,

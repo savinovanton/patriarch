@@ -312,6 +312,9 @@ if(PATRIARCH_BUILD_ENGINE)
         pause_menu_test.cpp
         menu_test.cpp
         settings_file_test.cpp
+        house_standing_test.cpp
+        house_succession_test.cpp
+        regency_view_test.cpp
         relations_view_test.cpp
         renderer_test.cpp
         autosave_test.cpp

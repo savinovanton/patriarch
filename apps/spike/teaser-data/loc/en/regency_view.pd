@@ -1,0 +1,7 @@
+format_version = 1
+
+succession.regency.kind.mother = "Ward's mother"
+succession.regency.kind.guardian = "Guardian appointed by will"
+succession.regency.kind.uncle = "Paternal uncle"
+succession.regency.kind.council = "Regent chosen by the family council"
+succession.regency.kind.imperial = "Imperial regency"

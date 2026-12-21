@@ -1,0 +1,5 @@
+format_version = 1
+
+succession.dismissal.support = "Поддержка смещения регента"
+succession.dismissal.opinions = "Отношение к регенту"
+succession.dismissal.loyalty = "Верность главе рода"
