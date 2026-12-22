@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,9 +33,11 @@ struct SessionContent {
     bool dynasty_systems = false;
     bool dynasty_scenario_systems = false;
     bool succession_scenario_systems = false;
+    std::string_view succession_scenario_key;
     sim::DemographyRules demography = sim::kDefaultDemography;
     std::shared_ptr<const sim::TraitCatalog> traits;
     std::shared_ptr<const sim::economy::EconomyRules> economy_rules;
+    std::shared_ptr<const sim::MarriageRules> marriage_rules;
     sim::game::GameRules game_rules = {};
     std::vector<sim::DynastyId> scored = {};
     sim::SuccessionRules succession = sim::SuccessionRules::defaults();
@@ -49,6 +52,10 @@ struct SessionContent {
     [[nodiscard]] static SessionContent dynasty_v1();
     /// The family fixture with the appointment succession rules.
     [[nodiscard]] static SessionContent succession_v1();
+    /// The short succession fixture with player envoys and monthly AI matchmaking.
+    [[nodiscard]] static SessionContent succession_v2();
+    /// Returns the precise short-scenario version carried by a save.
+    [[nodiscard]] static std::optional<SessionContent> for_succession_scenario(std::string_view scenario_key);
     /// The content of a loaded M1 scenario (copies the shared pointers and the rules, not the World).
     [[nodiscard]] static SessionContent from_scenario(const M1Scenario& scenario);
 

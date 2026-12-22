@@ -14,7 +14,7 @@ namespace {
 bool matches_menu_scenario(const content::SessionContent& session,
                            const std::optional<sim::SaveSummary>& summary) {
     const std::string_view key = summary ? std::string_view(summary->scenario) : std::string_view{};
-    return session.matches_succession_scenario(key) && key != content::kDynastyScenarioKey &&
+    return matches_save_scenario(session, summary, true) && key != content::kDynastyScenarioKey &&
            (!summary || (summary->content_hash != 0) == session.has_content);
 }
 
@@ -102,6 +102,7 @@ std::unique_ptr<LoadResult> MenuRestore::poll() {
     worker_ = std::async(std::launch::async, [this, path = std::move(path)] {
         LoadOptions options;
         options.ignore_content_hash = ignore_content_hash_;
+        options.allow_legacy_succession = true;
         if (options.ignore_content_hash) {
             PAT_LOG_WARN("save", "--dev: skipping content hash comparison for {}", core::path_to_utf8(path));
         }

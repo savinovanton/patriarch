@@ -6,6 +6,7 @@
 #include <chrono>
 #include <future>
 #include <latch>
+#include <memory>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -23,6 +24,24 @@ demo::Config small_config(std::uint64_t seed = 1) {
     c.characters_per_dynasty = 4;
     return c;
 }
+
+class FirstDayGate final : public System {
+public:
+    FirstDayGate(std::promise<void>& reached, std::latch& release) : reached_(reached), release_(release) {}
+
+    [[nodiscard]] std::string_view name() const override { return "runner day gate"; }
+    [[nodiscard]] Cadence cadence() const override { return Cadence::Daily; }
+    void run(World& world, TickContext&) override {
+        if (world.calendar().tick_count() == 1) {
+            reached_.set_value();
+            release_.wait();
+        }
+    }
+
+private:
+    std::promise<void>& reached_;
+    std::latch& release_;
+};
 
 }  // namespace
 
@@ -173,6 +192,134 @@ TEST_CASE("runner: commands submitted from the UI thread are applied") {
     const std::int32_t after = runner.latest_snapshot()->dynasties().honor[target.index()];
     CHECK(after == before + 50);
     runner.stop();
+}
+
+TEST_CASE("runner: one paused decision identifies the second identical command in the day log") {
+    World world(Date::from_ymd(1703, 1, 1), 1);
+    const auto house = world.create_dynasty(pat::core::StringId(0));
+    CharacterInit init{};
+    init.dynasty = house;
+    init.birth_date = Date::from_ymd(1670, 1, 1);
+    const auto member = world.create_character(init);
+    const Command kill{house, cmd::KillCharacter{member}};
+    const Command honor{{}, cmd::AdjustHonor{house, 1}};
+    Simulation simulation(world);
+    simulation.restore_state(std::move(world), {honor});
+    REQUIRE(simulation.submit(kill));
+
+    SimulationRunner runner(std::move(simulation));
+    CHECK_FALSE(runner.submit_decision(kill).valid());
+    runner.start();
+    auto decision = runner.submit_decision(kill);
+    REQUIRE(decision.valid());
+    REQUIRE(decision.wait_for(5000ms) == std::future_status::ready);
+    const auto result = decision.get();
+    REQUIRE(result.world != nullptr);
+    CHECK(result.outcome == Rejection::UnknownEntity);
+    CHECK(result.world == runner.latest_snapshot());
+    CHECK(result.world->calendar().tick_count() == 1);
+    CHECK_FALSE(result.world->is_alive(member));
+    runner.stop();
+    CHECK(runner.ticks_done() == 1);
+
+    const auto log = runner.simulation_when_stopped().command_log().entries();
+    REQUIRE(log.size() == 3);
+    CHECK(log[0].source == CommandSource::Internal);
+    CHECK(log[1].source == CommandSource::External);
+    CHECK(log[2].source == CommandSource::External);
+    CHECK(log[1].command == log[2].command);
+    CHECK(log[1].outcome == Rejection::None);
+    CHECK(log[2].outcome == result.outcome);
+}
+
+TEST_CASE("runner: an in-flight tick that misses a decision is followed by one paused day") {
+    std::promise<void> reached;
+    auto in_flight = reached.get_future();
+    std::latch release{1};
+    Simulation simulation = demo::make_simulation(small_config());
+    simulation.add_system(std::make_unique<FirstDayGate>(reached, release));
+    SimulationRunner runner(std::move(simulation));
+    runner.start();
+    runner.set_speed(Speed::Unlimited);
+    const auto status = in_flight.wait_for(5000ms);
+    if (status != std::future_status::ready) {
+        release.count_down();
+    }
+    REQUIRE(status == std::future_status::ready);
+
+    auto decision = runner.submit_decision(Command{{}, cmd::AdjustHonor{DynastyId(0), 1}});
+    runner.set_speed(Speed::Paused);
+    release.count_down();
+    REQUIRE(decision.valid());
+    REQUIRE(decision.wait_for(5000ms) == std::future_status::ready);
+    const auto result = decision.get();
+    REQUIRE(result.world != nullptr);
+    CHECK(result.outcome == Rejection::None);
+    CHECK(result.world->calendar().tick_count() == 2);
+    std::this_thread::sleep_for(30ms);
+    CHECK(runner.ticks_done() == 2);
+}
+
+TEST_CASE("runner: a decision keeps its own published day at unlimited speed") {
+    RunnerConfig config;
+    config.max_snapshots_per_second = 1.0;
+    SimulationRunner runner(demo::make_simulation(small_config()), config);
+    runner.start();
+    runner.set_speed(Speed::Unlimited);
+    const Command honor{{}, cmd::AdjustHonor{DynastyId(0), 1}};
+    auto decision = runner.submit_decision(honor);
+    REQUIRE(decision.valid());
+    REQUIRE(decision.wait_for(5000ms) == std::future_status::ready);
+    const auto result = decision.get();
+    REQUIRE(result.world != nullptr);
+    CHECK(result.outcome == Rejection::None);
+    REQUIRE(runner.wait_for_ticks(result.world->calendar().tick_count() + 3, 5000ms));
+    runner.stop();
+    CHECK(runner.latest_snapshot()->today() > result.world->today());
+
+    const auto log = runner.simulation_when_stopped().command_log().entries();
+    const LoggedCommand* entry = nullptr;
+    for (const auto& candidate : log) {
+        if (candidate.source == CommandSource::External) {
+            REQUIRE(entry == nullptr);
+            entry = &candidate;
+        }
+    }
+    REQUIRE(entry != nullptr);
+    CHECK(entry->command == honor);
+    CHECK(entry->date == result.world->today());
+    CHECK(entry->outcome == result.outcome);
+}
+
+TEST_CASE("runner: a full queue refuses a decision and stopping resolves a queued decision") {
+    const Command honor{{}, cmd::AdjustHonor{DynastyId(0), 1}};
+    SUBCASE("full external queue") {
+        SimulationConfig config;
+        config.external_queue_capacity = 2;
+        SimulationRunner runner(Simulation(World(Date::from_ymd(1703, 1, 1), 1), config));
+        runner.start();
+        REQUIRE(runner.submit(honor));
+        REQUIRE(runner.submit(honor));
+        CHECK_FALSE(runner.submit_decision(honor).valid());
+        runner.stop();
+        CHECK(runner.ticks_done() == 0);
+    }
+    SUBCASE("paused by stopping before the next paced day") {
+        RunnerConfig config;
+        config.days_per_second[static_cast<std::size_t>(Speed::X1)] = 0.01;
+        SimulationRunner runner(demo::make_simulation(small_config()), config);
+        runner.start();
+        runner.set_speed(Speed::X1);
+        REQUIRE(runner.wait_for_ticks(1, 5000ms));
+        auto decision = runner.submit_decision(honor);
+        REQUIRE(decision.valid());
+        CHECK_FALSE(runner.submit_decision(honor).valid());
+        runner.stop();
+        CHECK(runner.ticks_done() == 1);
+        REQUIRE(decision.wait_for(0ms) == std::future_status::ready);
+        CHECK(decision.get().world == nullptr);
+        CHECK_FALSE(runner.submit_decision(honor).valid());
+    }
 }
 
 TEST_CASE("runner: a run through the thread equals a direct run (determinism is not affected by threading)") {

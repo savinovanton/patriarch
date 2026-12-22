@@ -185,6 +185,9 @@ public:
     /// Queues a command from the producer thread. Returns false if the queue is full.
     [[nodiscard]] bool submit(const Command& command) { return external_->try_push(command); }
 
+    /// Exact count while stopped, for handing an existing queue over to a runner.
+    [[nodiscard]] std::size_t queued_external_commands() const noexcept { return external_->size_approx(); }
+
     /// Advances the world by one day.
     const TickReport& tick();
     /// Convenience for tests and tools: runs `days` ticks.

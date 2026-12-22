@@ -24,11 +24,13 @@ SimulationRunner::~SimulationRunner() {
 
 void SimulationRunner::start() {
     PAT_ASSERT(!thread_.joinable(), "SimulationRunner::start called twice");
-    if (thread_.joinable()) {
+    if (thread_.joinable() || stop_requested_.load()) {
         return;
     }
-    running_.store(true);
+    next_submission_ = simulation_.queued_external_commands();
+    std::lock_guard lock(mutex_);
     thread_ = std::thread([this] { run(); });
+    running_.store(true);
 }
 
 void SimulationRunner::stop() {
@@ -67,6 +69,36 @@ void SimulationRunner::step(int ticks) {
     wake_.notify_all();
 }
 
+bool SimulationRunner::submit(const Command& command) {
+    if (!simulation_.submit(command)) {
+        return false;
+    }
+    ++next_submission_;
+    return true;
+}
+
+std::future<RunnerDecision> SimulationRunner::submit_decision(const Command& command) {
+    std::lock_guard lock(mutex_);
+    if (!running_.load() || stop_requested_.load() || decision_) {
+        return {};
+    }
+
+    // The tick may begin consuming the queue immediately. It takes this mutex before reporting
+    // progress, so a successfully queued decision always has its position registered in time.
+    DecisionRequest request{std::promise<RunnerDecision>{}, next_submission_};
+    auto future = request.completion.get_future();
+    if (!submit(command)) {
+        return {};
+    }
+    decision_.emplace(std::move(request));
+    decision_requested_.store(true);
+    if (speed_.load() == Speed::Paused) {
+        generation_.fetch_add(1);
+        wake_.notify_all();
+    }
+    return future;
+}
+
 bool SimulationRunner::request_event_reload(std::shared_ptr<const events::EventSet> set) {
     if (!dev_events_ || !set) {
         return false;
@@ -103,6 +135,12 @@ void SimulationRunner::fulfill_checkpoint() {
     checkpoint_->set_value(std::move(point));
     checkpoint_.reset();
     checkpoint_requested_.store(false);
+}
+
+void SimulationRunner::finish_decision(RunnerDecision result) {
+    decision_->completion.set_value(std::move(result));
+    decision_.reset();
+    decision_requested_.store(false);
 }
 
 void SimulationRunner::reload_pending_events() {
@@ -173,7 +211,9 @@ void SimulationRunner::publish(bool force, bool world_changed) {
 }
 
 void SimulationRunner::tick_once() {
-    (void)simulation_.tick();
+    const auto log_begin = simulation_.command_log().size();
+    const auto& report = simulation_.tick();
+    const auto count = report.external_commands.applied + report.external_commands.rejected;
     if (config_.pause_on_events && events::autopause_pending(simulation_.world())) {
         speed_.store(Speed::Paused);
     }
@@ -181,7 +221,27 @@ void SimulationRunner::tick_once() {
         // Updating the counter under the mutex pairs with the waiters in wait_for_ticks().
         std::lock_guard lock(mutex_);
         ticks_done_.store(simulation_.tick_count());
+        if (decision_) {
+            auto offset = decision_->position - external_processed_;
+            if (offset < count) {
+                RunnerDecision result;
+                for (const auto& entry : simulation_.command_log().entries().subspan(log_begin)) {
+                    if (entry.source != CommandSource::External) {
+                        continue;
+                    }
+                    if (offset == 0) {
+                        publish(true);
+                        result = {latest_snapshot(), entry.outcome};
+                        break;
+                    }
+                    --offset;
+                }
+                PAT_ASSERT(result.world, "processed external command has a command log entry");
+                finish_decision(std::move(result));
+            }
+        }
     }
+    external_processed_ += count;
     progress_.notify_all();
 }
 
@@ -197,7 +257,12 @@ void SimulationRunner::run() {
         const Speed speed = speed_.load();
         const double rate = config_.days_per_second[static_cast<std::size_t>(speed)];
 
-        if (take_step()) {
+        const bool requested = take_step() || (speed == Speed::Paused && decision_requested_.load());
+        // A stop observed while servicing a checkpoint wins over a still unstarted decision.
+        if (stop_requested_.load()) {
+            break;
+        }
+        if (requested) {
             tick_once();
             publish(pending_steps_.load() == 0 && speed == Speed::Paused);
             continue;
@@ -241,6 +306,12 @@ void SimulationRunner::run() {
 
     publish(true);
     fulfill_checkpoint();
+    {
+        std::lock_guard lock(mutex_);
+        if (decision_) {
+            finish_decision({});
+        }
+    }
     running_.store(false);
     progress_.notify_all();
 }

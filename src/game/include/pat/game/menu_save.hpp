@@ -21,6 +21,9 @@ namespace pat::game {
 /// An active game has a player. Observer scenarios use the same viewpoint as the map and HUD.
 [[nodiscard]] sim::DynastyId viewpoint_dynasty(const sim::World& world);
 
+/// Load may offer multiple short-scenario versions. Manual save names are scoped to one version.
+[[nodiscard]] bool matches_manual_save_scenario(const SaveEntry& entry, const sim::World& world);
+
 /// Formats the pause screen using the same house, head, date and balance as a manual save.
 [[nodiscard]] ui::MenuSave current_menu_save(const sim::World& world,
                                              const loc::Localizer& loc,

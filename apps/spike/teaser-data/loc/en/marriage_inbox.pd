@@ -1,0 +1,22 @@
+format_version = 1
+
+ui.marriage_inbox.attention = "Offer · House Affairs"
+ui.marriage_inbox.no_fee = "Free"
+ui.marriage_inbox.reply_within = "Reply within"
+ui.marriage_inbox.no_payment = "The envoy was sent at no cost."
+ui.marriage_inbox.free = "Sending an envoy is free in this scenario. The head of the house will reply."
+
+ui.marriage_inbox.section = "HOUSE AFFAIRS"
+ui.marriage_inbox.sender = "Proposal from House {house}"
+ui.marriage_inbox.betrothal = "Proposal to arrange a betrothal."
+ui.marriage_inbox.dowry = "Dowry: {amount} from House {house}."
+ui.marriage_inbox.no_dowry = "No dowry is included."
+ui.marriage_inbox.dispensation = "With a Church dispensation."
+ui.marriage_inbox.deadline = "{date} · {days} remaining"
+ui.marriage_inbox.reply = "Reply to the marriage proposal"
+ui.marriage_inbox.close = "Close"
+ui.marriage_inbox.betrothed = "Betrothal agreed"
+ui.marriage_inbox.refused = "Proposal declined"
+ui.marriage_inbox.queue_failed = "Could not send the reply. Try again."
+ui.marriage_inbox.rejected = "The reply was not accepted. Review the proposal."
+ui.marriage_inbox.received = "Marriage proposal received"

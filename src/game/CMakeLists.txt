@@ -17,6 +17,7 @@ add_library(patriarch_game STATIC
     include/pat/game/map_overview.hpp
     include/pat/game/marriage_dialog.hpp
     include/pat/game/marriage_flow.hpp
+    include/pat/game/marriage_inbox_dialog.hpp
     include/pat/game/marriage_search.hpp
     include/pat/game/marriage_view.hpp
     include/pat/game/negotiation_view.hpp
@@ -51,6 +52,7 @@ add_library(patriarch_game STATIC
     map_overview.cpp
     marriage_dialog.cpp
     marriage_flow.cpp
+    marriage_inbox_dialog.cpp
     marriage_search.cpp
     marriage_view.cpp
     negotiation_view.cpp

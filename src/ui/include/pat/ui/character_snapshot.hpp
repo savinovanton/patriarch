@@ -153,8 +153,11 @@ struct CharacterSnapshot {
     bool education_done = true;       ///< the "continue education" button is dimmed with a note
     bool can_designate_heir = false;  ///< the "make heir" button is live
     std::string succession_note;      ///< key of the note under the last button
-    bool envoy_sent = false;  ///< marriage negotiations are on (boards 12-13): the marry button is dimmed
+    bool envoy_sent = false;  ///< an active negotiation replaces manual matchmaking with the envoy status
     std::vector<std::string> patrons;  ///< connections at court, ready lines; empty shows the empty state
+
+    bool can_search_marriage = true;  ///< legacy previews show the matchmaking action by default
+    bool envoy_incoming = false;      ///< the player's house received this envoy
 
     FamilyId character_id;  ///< stable across refreshes and name changes, invalid for fictional previews
     MarriageStatus marriage_status;

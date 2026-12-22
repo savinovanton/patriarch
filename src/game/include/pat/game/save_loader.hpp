@@ -60,6 +60,8 @@ struct LoadOptions {
     std::function<void(const LoadProgress&)> on_progress;
     /// Polled between stages; true cancels the load (the result is Cancelled, nothing else happens).
     std::function<bool()> cancelled;
+    /// The new short-scenario menu can also restore succession.v1 using its original systems.
+    bool allow_legacy_succession = false;
 };
 
 struct LoadResult {
@@ -78,11 +80,16 @@ struct LoadResult {
                                    const content::SessionContent& content,
                                    const LoadOptions& options = {});
 
+/// Preliminary scenario compatibility using a catalog summary. The full loader checks the world.
+[[nodiscard]] bool matches_save_scenario(const content::SessionContent& content,
+                                         const std::optional<sim::SaveSummary>& summary,
+                                         bool allow_legacy_succession = false);
+
 /// "Continue": the newest save of the list that the catalog calls Compatible (any kind), or nullopt.
 /// `entries` come from scan_saves() (newest first).
 [[nodiscard]] std::optional<std::filesystem::path> pick_continue_save(std::span<const SaveEntry> entries);
 
-/// Scans `dir` (the content hash of `content` as the expected one) and loads the newest compatible save.
+/// Scans `dir` for the expected content and scenario, then loads the newest compatible save.
 /// Nothing to continue gives NothingToLoad. A corrupt newest save is reported as Corrupt, not skipped:
 /// the restore screen offers the next one (docs/dev/save-format.md 9.5).
 [[nodiscard]] LoadResult continue_game(const std::filesystem::path& dir,

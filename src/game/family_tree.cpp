@@ -29,7 +29,10 @@ ui::FamilyHeirMatch heir_match(const loc::Localizer& loc,
                 house_display_name(loc, world, other)};
     }
     static const auto defaults = sim::MarriageRules::defaults();
-    const auto& rules = marriage ? *marriage : defaults;
+    const auto& fallback = world.game().setup.scenario_key == content::kSuccessionV2ScenarioKey
+                               ? *content::succession_v2_marriage_rules()
+                               : defaults;
+    const auto& rules = marriage ? *marriage : fallback;
     if (can_search_marriage(world, rules, heir)) {
         return {ui::FamilyMatchState::Available, {}};
     }
@@ -43,7 +46,7 @@ sim::CharacterId default_focus(const sim::World& world) {
         if (world.exists(head)) {
             return head;
         }
-        if (world.game().setup.scenario_key == content::kSuccessionScenarioKey) {
+        if (content::is_succession_scenario(world.game().setup.scenario_key)) {
             // A vacant headship or a dispute still belongs to the player's family.
             const auto& people = world.characters();
             for (const auto id : world.living()) {

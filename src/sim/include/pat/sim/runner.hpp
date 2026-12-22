@@ -43,12 +43,18 @@ struct RunnerCheckpoint {
     std::vector<Command> pending_internal;
 };
 
+/// Result of an external command and the immutable snapshot of the day that processed it.
+struct RunnerDecision {
+    std::shared_ptr<const World> world;  ///< null if the runner stopped before processing the command
+    Rejection outcome = Rejection::None;
+};
+
 /// Runs a Simulation on its own thread and publishes immutable snapshots for the UI (ADR-0001/0002).
 ///
 /// Threads:
 ///   * the simulation thread (owned by the runner) is the only one that ticks the simulation;
-///   * one UI thread calls submit(), set_speed(), step() and request_checkpoint(); snapshots and
-///     read-only counters are safe from any number of threads.
+///   * one UI thread controls the runner and submits commands; snapshots and read-only counters
+///     are safe from any number of threads.
 /// Readers never wait for a tick: they receive the last published `shared_ptr<const World>`.
 class SimulationRunner {
 public:
@@ -71,7 +77,11 @@ public:
     void step(int ticks);
 
     /// Queues a command for the next tick boundary. Returns false if the command queue is full.
-    [[nodiscard]] bool submit(const Command& command) { return simulation_.submit(command); }
+    [[nodiscard]] bool submit(const Command& command);
+
+    /// Queues one tracked command. A paused runner advances to the boundary needed to process it.
+    /// The future is invalid if the runner is inactive, the queue is full or a decision is pending.
+    [[nodiscard]] std::future<RunnerDecision> submit_decision(const Command& command);
 
     /// Requests the latest validated event set at the next safe boundary, also while paused.
     [[nodiscard]] bool request_event_reload(std::shared_ptr<const events::EventSet> set);
@@ -99,10 +109,16 @@ public:
     [[nodiscard]] Simulation& simulation_when_stopped();
 
 private:
+    struct DecisionRequest {
+        std::promise<RunnerDecision> completion;
+        std::uint64_t position;
+    };
+
     void run();
     bool take_step() noexcept;
     void reload_pending_events();
     void fulfill_checkpoint();
+    void finish_decision(RunnerDecision result);  // mutex_ held
     void tick_once();
     void publish(bool force, bool world_changed = false);
     void wait_for_change(Clock::time_point deadline, bool has_deadline, std::uint64_t seen_generation);
@@ -122,6 +138,10 @@ private:
     std::shared_ptr<const events::EventSet> pending_event_set_;  // guarded by mutex_
     std::optional<std::promise<RunnerCheckpoint>> checkpoint_;   // guarded by mutex_
     std::atomic<bool> checkpoint_requested_{false};              // avoid taking mutex_ on every tick
+    std::optional<DecisionRequest> decision_;                    // guarded by mutex_
+    std::atomic<bool> decision_requested_{false};                // lets the paused worker advance
+    std::uint64_t next_submission_ = 0;                          // producer thread only
+    std::uint64_t external_processed_ = 0;                       // simulation thread only
     std::condition_variable wake_;
     mutable std::condition_variable progress_;
 

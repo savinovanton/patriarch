@@ -31,7 +31,7 @@ sim::SaveSummary menu_summary(const sim::World& world, const data::ContentRegist
         return summary;
     }
     const auto& houses = world.dynasties();
-    if (summary.scenario == content::kSuccessionScenarioKey) {
+    if (content::is_succession_scenario(summary.scenario)) {
         if (const auto* house = content::succession_house(dynasty)) {
             summary.dynasty_key = house->key;
         }
@@ -55,10 +55,8 @@ sim::SaveSummary menu_summary(const sim::World& world, const data::ContentRegist
 }
 
 bool matches_manual(const SaveEntry& entry, std::string_view name, const sim::World& world) {
-    // The alpha and demo have no economy hash. Their manual slots must still remain separate.
     const auto content_hash = world.economy().meta.rules_hash;
-    const bool succession = world.game().setup.scenario_key == content::kSuccessionScenarioKey;
-    if (succession != (entry.summary && entry.summary->scenario == content::kSuccessionScenarioKey)) {
+    if (!matches_manual_save_scenario(entry, world)) {
         return false;
     }
     if (entry.cls != SaveClass::Compatible || entry.file_stem.starts_with('_')) {
@@ -75,6 +73,14 @@ bool matches_manual(const SaveEntry& entry, std::string_view name, const sim::Wo
 }
 
 }  // namespace
+
+bool matches_manual_save_scenario(const SaveEntry& entry, const sim::World& world) {
+    // The alpha and demo have no economy hash. Their manual slots must still remain separate.
+    const std::string_view key = world.game().setup.scenario_key;
+    const std::string_view saved =
+        entry.summary ? std::string_view(entry.summary->scenario) : std::string_view{};
+    return key == saved || (!content::is_succession_scenario(key) && !content::is_succession_scenario(saved));
+}
 
 sim::DynastyId viewpoint_dynasty(const sim::World& world) {
     return sim::game::has_game(world) ? sim::game::player_dynasty(world) : first_owner(world);

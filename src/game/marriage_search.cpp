@@ -1,5 +1,6 @@
 #include "pat/game/marriage_search.hpp"
 
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/world.hpp"
@@ -8,8 +9,8 @@ namespace pat::game {
 
 bool can_search_marriage(const sim::World& world, const sim::MarriageRules& rules, sim::CharacterId person) {
     const auto actor = sim::game::player_dynasty(world);
-    return world.dynasty_mode() && actor.valid() && world.is_alive(person) &&
-           world.characters().dynasty[person.index()] == actor &&
+    return world.game().setup.scenario_key != content::kSuccessionScenarioKey && world.dynasty_mode() &&
+           actor.valid() && world.is_alive(person) && world.characters().dynasty[person.index()] == actor &&
            sim::can_seek_betrothal(world, rules, person) &&
            sim::can_start_marriage_envoy(world, rules, actor).empty();
 }

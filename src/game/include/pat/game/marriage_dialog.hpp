@@ -35,6 +35,8 @@ public:
 
     void set_closed_handler(Closed closed);
     [[nodiscard]] bool open(std::shared_ptr<const sim::World> world, ui::FamilyId member);
+    /// Dismiss the interaction and its pending request without invoking the closed handler.
+    void reset();
     /// An intervening day need not include a just-enqueued order. Supply the matching outcome
     /// only with or after its processed snapshot, also when the snapshot has already been published.
     void publish(std::shared_ptr<const sim::World> world, const Outcome* outcome = nullptr);

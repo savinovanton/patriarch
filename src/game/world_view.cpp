@@ -3,6 +3,7 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/game/character_education.hpp"
 #include "pat/game/house_succession.hpp"
+#include "pat/game/marriage_search.hpp"
 #include "pat/game/succession_view.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/kinship.hpp"
@@ -308,6 +309,11 @@ void project_marriage_status(const loc::Localizer& loc,
 
     if (const auto* row = world.family_negotiation_of(character)) {
         out.envoy_sent = true;
+        if (world.game().setup.scenario_key == content::kSuccessionV2ScenarioKey) {
+            const auto responder = sim::family::negotiation_responder(*row);
+            out.envoy_incoming = responder == world.game().setup.player &&
+                                 world.characters().dynasty[character.index()] == responder;
+        }
         set_status("marriage.negotiation.pending",
                    Negotiating{family_id(world, partner(*row)),
                                format_date(loc, row->sent),
@@ -429,7 +435,7 @@ std::string dynasty_name(sim::DynastyId dynasty) {
 }
 
 std::string house_display_name(const loc::Localizer& loc, const sim::World& world, sim::DynastyId dynasty) {
-    return world.game().setup.scenario_key == content::kSuccessionScenarioKey
+    return content::is_succession_scenario(world.game().setup.scenario_key)
                ? succession_house_name(loc, dynasty)
                : dynasty_name(dynasty);
 }
@@ -587,6 +593,10 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     ui::CharacterSnapshot s;
     s.character_id = family_id(world, character);
     project_marriage_status(loc, world, character, marriage, s);
+    if (content::is_succession_scenario(world.game().setup.scenario_key)) {
+        const auto& rules = marriage ? *marriage : *content::succession_v2_marriage_rules();
+        s.can_search_marriage = can_search_marriage(world, rules, character);
+    }
     // The spike has no dynasty attributes. Only its previews retain the generated skills.
     if (!world.dynasty_mode()) {
         auto preview = ui::make_test_character(loc, hash32(character.value() + 101U), 0);

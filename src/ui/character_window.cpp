@@ -155,6 +155,7 @@ struct CharacterWindow::Impl {
     bool has_marital = false;
     bool can_educate = false;
     bool can_heir = false;
+    bool can_marry = false;
     bool envoy_sent = false;
     bool has_patrons = false;
 
@@ -271,7 +272,7 @@ struct CharacterWindow::Impl {
         } else if (id == "educate") {
             if (!can_educate || begin_education() || snapshot.education.available)
                 return;
-        } else if ((id != "marry" || envoy_sent) && (id != "heir" || !can_heir)) {
+        } else if ((id != "marry" || !can_marry) && (id != "heir" || !can_heir)) {
             return;
         }
         if (on_command)
@@ -347,7 +348,9 @@ struct CharacterWindow::Impl {
         t.office = s.office.empty() ? text("ui.character.office.none") : s.office;
         t.claims_title = text("ui.character.claims.title");
         t.claims = s.claims.empty() ? text("ui.character.claims.none") : s.claims;
-        t.cmd_marry = text(s.envoy_sent ? "ui.character.cmd.envoy_sent" : "ui.character.cmd.marry");
+        t.cmd_marry = text(s.envoy_incoming ? "ui.marriage_inbox.received"
+                           : s.envoy_sent   ? "ui.character.cmd.envoy_sent"
+                                            : "ui.character.cmd.marry");
         t.cmd_tree = text("ui.character.cmd.tree");
         t.cmd_educate = text("ui.character.cmd.educate");
         t.cmd_heir = text("ui.character.cmd.heir");
@@ -369,6 +372,7 @@ struct CharacterWindow::Impl {
                       (!s.education.available || static_cast<bool>(on_education));
         can_heir = !s.archived && s.can_designate_heir;
         envoy_sent = s.envoy_sent;
+        can_marry = s.can_search_marriage && !envoy_sent;
         has_patrons = !s.patrons.empty();
 
         std::size_t best = 0;
@@ -447,8 +451,8 @@ struct CharacterWindow::Impl {
         for (const char* name :
              {"t",           "full_name",   "initials",    "house_letter", "portrait_art", "skills",
               "conditions",  "traits",      "relatives",   "patrons",      "has_badge",    "has_standing",
-              "has_summary", "has_lineage", "has_marital", "can_educate",  "can_heir",     "envoy_sent",
-              "archived",    "born_on",     "died_on",     "death_cause",  "has_patrons"}) {
+              "has_summary", "has_lineage", "has_marital", "can_educate",  "can_heir",     "can_marry",
+              "envoy_sent",  "archived",    "born_on",     "died_on",      "death_cause",  "has_patrons"}) {
             handle.DirtyVariable(name);
         }
     }
@@ -588,6 +592,7 @@ core::Result<std::unique_ptr<CharacterWindow>> CharacterWindow::create(engine::U
     ctor.Bind("has_marital", &m->has_marital);
     ctor.Bind("can_educate", &m->can_educate);
     ctor.Bind("can_heir", &m->can_heir);
+    ctor.Bind("can_marry", &m->can_marry);
     ctor.Bind("envoy_sent", &m->envoy_sent);
     ctor.Bind("has_patrons", &m->has_patrons);
     ctor.Bind("archived", &m->snapshot.archived);

@@ -137,6 +137,15 @@ struct PauseMenu::Impl : detail::ReviewSheet {
                    : nullptr;
     }
 
+    [[nodiscard]] bool matches_save_scenario(std::size_t index) const {
+        return index >= snapshot.same_save_scenario.size() || snapshot.same_save_scenario[index];
+    }
+
+    [[nodiscard]] bool can_overwrite(int index) const {
+        const auto* slot = slot_at(index);
+        return slot && matches_save_scenario(static_cast<std::size_t>(index)) && writable(*slot);
+    }
+
     [[nodiscard]] std::string kind(MenuSaveKind type, bool compact) const {
         switch (type) {
             case MenuSaveKind::Manual:
@@ -162,7 +171,7 @@ struct PauseMenu::Impl : detail::ReviewSheet {
         empty_list = saves.empty();
         const auto* chosen = slot_at(selected);
         can_restore = loading && chosen && chosen->can_load();
-        overwriting = !loading && chosen && writable(*chosen);
+        overwriting = !loading && can_overwrite(selected);
         if (empty_list || (!loading && page != "save")) {
             return;
         }
@@ -176,6 +185,9 @@ struct PauseMenu::Impl : detail::ReviewSheet {
                              true});
         }
         for (std::size_t i = 0; i < saves.size(); ++i) {
+            if (!loading && !matches_save_scenario(i)) {
+                continue;
+            }
             const MenuSave& save = saves[i];
             PauseSlot row;
             row.index = static_cast<int>(i);
@@ -194,6 +206,10 @@ struct PauseMenu::Impl : detail::ReviewSheet {
                     loc->format(save.foreign_content ? "ui.menu.load.foreign" : "ui.menu.load.newer");
             }
             slots.push_back(std::move(row));
+        }
+        if (!loading && slots.size() == 1) {
+            slots.clear();
+            empty_list = true;
         }
     }
 
@@ -287,7 +303,7 @@ struct PauseMenu::Impl : detail::ReviewSheet {
                 return;
             }
         } else {
-            if (index != -1 && (!slot || !writable(*slot))) {
+            if (index != -1 && !can_overwrite(index)) {
                 return;
             }
             fields["save_name"] = slot ? slot->name : snapshot.current.name;
@@ -358,7 +374,7 @@ struct PauseMenu::Impl : detail::ReviewSheet {
             const auto& saves = snapshot.catalog.saves;
             int match = -1;
             for (std::size_t i = 0; i < saves.size(); ++i) {
-                if (saves[i].name != requested) {
+                if (!matches_save_scenario(i) || saves[i].name != requested) {
                     continue;
                 }
                 if (match != -1 || !writable(saves[i])) {
@@ -374,7 +390,7 @@ struct PauseMenu::Impl : detail::ReviewSheet {
             return;
         }
         const auto* slot = slot_at(selected);
-        if (!slot || !writable(*slot) || slot->name != requested) {
+        if (!can_overwrite(selected) || slot->name != requested) {
             fail_save(loc->format("ui.pause.protected"));
             return;
         }
@@ -385,7 +401,7 @@ struct PauseMenu::Impl : detail::ReviewSheet {
     void confirm() {
         const auto* slot = slot_at(selected);
         const bool valid =
-            slot && writable(*slot) && slot->id == confirmed_id && slot->name == fields["save_name"];
+            can_overwrite(selected) && slot->id == confirmed_id && slot->name == fields["save_name"];
         show("save", "save-name");
         if (valid) {
             write(confirmed_id);
@@ -493,7 +509,7 @@ struct PauseMenu::Impl : detail::ReviewSheet {
             const int last = static_cast<int>(snapshot.catalog.saves.size());
             for (int i = selected + delta; i >= first && i < last; i += delta) {
                 const auto* slot = slot_at(i);
-                if (i == -1 || (slot && (page == "save" ? writable(*slot) : slot->can_load()))) {
+                if (i == -1 || (page == "save" ? can_overwrite(i) : slot && slot->can_load())) {
                     pick(i);
                     return;
                 }

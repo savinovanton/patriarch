@@ -1,0 +1,281 @@
+#include "pat/content/dynasty_scenario.hpp"
+#include "pat/content/session_assembly.hpp"
+#include "pat/game/marriage_flow.hpp"
+#include "pat/game/negotiation_view.hpp"
+#include "pat/game/world_view.hpp"
+#include "pat/ui/agenda_panel.hpp"
+#include "pat/ui/character_window.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <filesystem>
+#include <future>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "marriage_windows.hpp"
+#include "ui_window_fixture.hpp"
+
+namespace {
+
+using namespace pat;
+using spike::MarriageWindows;
+using Page = MarriageWindows::Page;
+using namespace std::chrono_literals;
+
+const auto kUi = std::filesystem::path(PATRIARCH_SPIKE_UI_DIR);
+const auto kIcons = std::filesystem::path(PATRIARCH_ASSETS_DIR) / "ui" / "patriarch" / "icons";
+
+Rml::Element* visible_element(Rml::Context& context, const char* id) {
+    for (int i = 0; i < context.GetNumDocuments(); ++i) {
+        auto* document = context.GetDocument(i);
+        if (document->IsVisible()) {
+            auto* element = document->GetElementById(id);
+            if (element && element->IsVisible(true))
+                return element;
+        }
+    }
+    return nullptr;
+}
+
+sim::CharacterId groom_for_search(const sim::World& world, sim::DynastyId actor) {
+    const auto members = world.members_of(actor);
+    const auto& people = world.characters();
+    const auto groom = std::ranges::find_if(members, [&](sim::CharacterId id) {
+        return world.is_alive(id) && people.sex[id.index()] == sim::Sex::Male &&
+               game::age_in_years(people.birth_date[id.index()], world.today()) == 22;
+    });
+    REQUIRE(groom != members.end());
+    return *groom;
+}
+
+}  // namespace
+
+TEST_CASE("MarriageWindows: the paused succession session answers and sends real marriage proposals") {
+    const auto actor = content::kSuccessionHouses.front().dynasty;
+    const auto session = content::SessionContent::succession_v2();
+    REQUIRE(session.marriage_rules);
+    const auto& rules = *session.marriage_rules;
+    sim::SimulationRunner runner(
+        content::assemble_session(session, content::make_succession_v2_scenario(7, actor)));
+    runner.start();
+    auto world = runner.latest_snapshot();
+    REQUIRE(world != nullptr);
+    REQUIRE(world->family().negotiations.size() == 1);
+    const auto incoming = world->family().negotiations.front();
+    const auto bride = game::family_id(*world, incoming.bride);
+    const auto groom = groom_for_search(*world, actor);
+    const auto member = game::family_id(*world, groom);
+
+    test::UiWindowFixture<ui::CharacterWindow> card("character.rml", kIcons);
+    const auto& loc = test::ui_localizer();
+    auto agenda = ui::AgendaPanel::create(*card.ui, kUi / "agenda.rml", kIcons, loc);
+    REQUIRE(agenda.has_value());
+    auto affairs = std::move(agenda).value();
+    const auto show_agenda = [&] {
+        affairs->set_snapshot(game::marriage_agenda(game::negotiation_state_view(loc, *world, rules, actor)));
+        affairs->show(true);
+    };
+    const auto find = [&](const char* id) { return visible_element(*card.ui->context(), id); };
+    const auto click = [&](const char* id) {
+        auto* element = find(id);
+        REQUIRE_MESSAGE(element != nullptr, "no visible element #" << id);
+        card.click(element);
+    };
+
+    std::future<sim::RunnerDecision> pending;
+    MarriageWindows::Complete complete;
+    std::size_t submitted = 0;
+    std::vector<std::pair<Page, ui::FamilyId>> exits;
+    auto created = MarriageWindows::create(
+        *card.ui,
+        kUi,
+        kIcons,
+        loc,
+        rules,
+        [&](const sim::Command& order, MarriageWindows::Complete on_complete) {
+            ++submitted;
+            auto decision = runner.submit_decision(order);
+            if (!decision.valid())
+                return false;
+            pending = std::move(decision);
+            complete = std::move(on_complete);
+            return true;
+        },
+        [&](Page page, ui::FamilyId selected) {
+            exits.emplace_back(page, selected);
+            if (page == Page::Agenda)
+                show_agenda();
+        });
+    REQUIRE(created.has_value());
+    auto windows = std::move(created).value();
+    const auto process_decision = [&] {
+        REQUIRE(pending.valid());
+        REQUIRE(pending.wait_for(5s) == std::future_status::ready);
+        const auto result = pending.get();
+        REQUIRE(result.world != nullptr);
+        REQUIRE(result.outcome == sim::Rejection::None);
+        CHECK(result.world->today() == world->today() + 1);
+        CHECK(runner.speed() == sim::Speed::Paused);
+        world = result.world;
+        auto notify = std::exchange(complete, {});
+        REQUIRE(static_cast<bool>(notify));
+        notify(result);
+        windows->publish(world);
+        card.settle();
+    };
+
+    const auto legacy = std::make_shared<const sim::World>(content::make_succession_scenario(7, actor));
+    CHECK_FALSE(windows->open(legacy, member, Page::Character));
+    CHECK_FALSE(windows->open(legacy, member, Page::Agenda));
+    CHECK_FALSE(windows->visible());
+
+    card.window->show(false);
+    affairs->set_member_handler([&](ui::FamilyId selected) {
+        REQUIRE(selected == bride);
+        REQUIRE(windows->open(world, selected, Page::Agenda));
+        affairs->show(false);
+    });
+    show_agenda();
+    card.settle();
+    click("agenda-card-0");
+    REQUIRE(windows->visible());
+    click("agree");
+    REQUIRE(submitted == 1);
+    CHECK(find("result-title") == nullptr);
+    process_decision();
+    CHECK(world->find_family_negotiation(incoming.id) == nullptr);
+    CHECK(world->family_betrothal_of(incoming.bride) != nullptr);
+    auto* response = find("result-title");
+    REQUIRE(response != nullptr);
+    CHECK(response->GetInnerRML() == loc.format("ui.marriage_inbox.betrothed"));
+    click("confirm");
+    REQUIRE(exits.size() == 1);
+    CHECK(exits.front().first == Page::Agenda);
+    CHECK(exits.front().second == bride);
+    CHECK(affairs->document()->IsVisible());
+    CHECK_FALSE(windows->visible());
+
+    affairs->show(false);
+    card.window->set_snapshot(game::character_snapshot(
+        loc, *world, groom, session.traits.get(), session.demography, &rules, &session.succession));
+    card.window->set_command_handler([&](const std::string& command) {
+        REQUIRE(command == "marry");
+        REQUIRE(windows->open(world, member, Page::Character));
+        card.window->show(false);
+    });
+    card.window->show(true);
+    card.settle();
+    click("btn-marry");
+    click("match-availability");
+    click("match-row-0");
+    click("match-discuss");
+    click("action-confirm");
+    REQUIRE(submitted == 2);
+    CHECK(find("action-receipt") == nullptr);
+    process_decision();
+    const auto* offer = world->family_negotiation_of(groom);
+    REQUIRE(offer != nullptr);
+    CHECK(offer->initiator == actor);
+    click("action-continue");
+    REQUIRE(exits.size() == 2);
+    CHECK(exits.back().first == Page::Agenda);
+    CHECK(exits.back().second == member);
+    CHECK_FALSE(windows->visible());
+    auto* waiting = find("agenda-card-0");
+    REQUIRE(waiting != nullptr);
+    CHECK(waiting->GetInnerRML().find(loc.format("marriage.negotiation.pending")) != std::string::npos);
+    runner.stop();
+    CHECK(runner.ticks_done() == 2);
+}
+
+TEST_CASE("MarriageWindows: replacing a session clears an open request and allows a new one") {
+    const auto actor = content::kSuccessionHouses.front().dynasty;
+    const auto rules = content::succession_v2_marriage_rules();
+    const auto first = std::make_shared<const sim::World>(content::make_succession_v2_scenario(7, actor));
+    const auto second = std::make_shared<const sim::World>(content::make_succession_v2_scenario(8, actor));
+
+    Page page = Page::Character;
+    SUBCASE("outgoing envoy") {
+        page = Page::Character;
+    }
+    SUBCASE("incoming offer") {
+        page = Page::Agenda;
+    }
+
+    test::UiWindowFixture<ui::CharacterWindow> card("character.rml", kIcons);
+    card.window->show(false);
+    const auto find = [&](const char* id) { return visible_element(*card.ui->context(), id); };
+    const auto click = [&](const char* id) {
+        auto* element = find(id);
+        REQUIRE_MESSAGE(element != nullptr, "no visible element #" << id);
+        card.click(element);
+    };
+    std::vector<MarriageWindows::Complete> completions;
+    int exits = 0;
+    auto created = MarriageWindows::create(
+        *card.ui,
+        kUi,
+        kIcons,
+        test::ui_localizer(),
+        *rules,
+        [&](const sim::Command&, MarriageWindows::Complete complete) {
+            completions.push_back(std::move(complete));
+            return true;
+        },
+        [&](Page, ui::FamilyId) { ++exits; });
+    REQUIRE(created.has_value());
+    auto windows = std::move(created).value();
+    const auto open = [&](const std::shared_ptr<const sim::World>& world) {
+        sim::CharacterId selected;
+        if (page == Page::Agenda) {
+            REQUIRE(world->family().negotiations.size() == 1);
+            selected = world->family().negotiations.front().bride;
+        } else {
+            selected = groom_for_search(*world, actor);
+        }
+        REQUIRE(windows->open(world, game::family_id(*world, selected), page));
+        card.settle();
+    };
+    const auto submit = [&] {
+        if (page == Page::Agenda) {
+            click("agree");
+        } else {
+            click("match-availability");
+            click("match-row-0");
+            click("match-discuss");
+            click("action-confirm");
+        }
+    };
+    const auto check_reset = [&] {
+        card.settle();
+        CHECK_FALSE(windows->visible());
+        CHECK(find("agree") == nullptr);
+        CHECK(find("match-availability") == nullptr);
+        CHECK(find("action-confirm") == nullptr);
+        CHECK(exits == 0);
+    };
+
+    open(first);
+    submit();
+    REQUIRE(completions.size() == 1);
+    windows->reset();
+    windows->publish(second);
+    check_reset();
+
+    open(second);
+    submit();
+    REQUIRE(completions.size() == 2);
+    completions.front()({});  // Cancellation from the replaced session must not close this one.
+    CHECK(windows->visible());
+    completions.back()({});
+    check_reset();
+
+    open(second);
+    CHECK(windows->visible());
+}

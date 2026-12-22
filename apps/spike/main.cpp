@@ -10,6 +10,7 @@
 
 #include "live_event_demo.hpp"
 #include "pause_session.hpp"
+#include "marriage_windows.hpp"
 #include "pause_smoke.hpp"
 #include "succession_cards.hpp"
 
@@ -115,6 +116,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <future>
 #include <optional>
 #include <fstream>
 #include <functional>
@@ -1221,7 +1223,7 @@ int main(int argc, char** argv) {
     mapdata::MapData map;
     std::optional<pat::sim::World> family_world;
     if (succession) {
-        family_world.emplace(pat::content::make_succession_scenario(kSimulationSeed));
+        family_world.emplace(pat::content::make_succession_v2_scenario(kSimulationSeed));
     } else if (opt.scenario == ScenarioKind::Dynasty) {
         family_world.emplace(pat::content::make_dynasty_scenario(kSimulationSeed));
     }
@@ -1678,11 +1680,11 @@ int main(int argc, char** argv) {
     }
 
     // ---- simulation on its own thread (E1): the UI only ever reads published snapshots
-    const auto marriage_rules = pat::sim::MarriageRules::defaults();
-    const auto session = succession ? pat::content::SessionContent::succession_v1()
+    auto session = succession ? pat::content::SessionContent::succession_v2()
                          : m1 ? pat::content::SessionContent::from_scenario(*m1)
                          : family_world ? pat::content::SessionContent::dynasty_v1()
                                         : pat::content::SessionContent::demo();
+    const auto marriage_rules = session.marriage_rules ? *session.marriage_rules : pat::sim::MarriageRules::defaults();
     pat::sim::RunnerConfig pacing;
     if (succession) {
         // Two game years in about 24 minutes at the first speed, plus time spent at family councils.
@@ -1776,17 +1778,23 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::ComponentGallery> gallery;   // likewise: the page of the shared components (--gallery)
     std::optional<pat::spike::SuccessionCard> decision;
     int last_council_day = -1;
-    std::optional<pat::sim::Date> decision_sent;
+    using MarriageWindows = pat::spike::MarriageWindows;
+    struct PendingDecision {
+        std::future<pat::sim::RunnerDecision> result;
+        MarriageWindows::Complete complete;
+    };
+    std::optional<PendingDecision> decision_sent;
     bool quit_after_decision = false;
-    const auto submit_decision = [&](const pat::sim::Command& command) {
-        if (decision_sent || !runner->submit(command)) {
+    const auto submit_decision = [&](const pat::sim::Command& command, MarriageWindows::Complete done = {}) {
+        if (decision_sent || !runner) {
             return false;
         }
-        // A checkpoint omits outstanding external commands. Wait for a published day before saving.
-        decision_sent = world_snapshot->today();
-        if (runner->speed() == pat::sim::Speed::Paused) {
-            runner->step(1);
+        auto future = runner->submit_decision(command);
+        if (!future.valid()) {
+            return false;
         }
+        // Block save/restore until the exact command has crossed a simulation boundary.
+        decision_sent.emplace(PendingDecision{std::move(future), std::move(done)});
         return true;
     };
     std::unique_ptr<pat::ui::EventWindow> event_window;   // likewise: the important event (--event), UI-D07
@@ -1818,10 +1826,35 @@ int main(int argc, char** argv) {
     pat::content::CreditsList credits_list;               // data/credits, read once (and again on a reload)
     bool hud_visible = true;
     bool agenda_open = false;
+    std::unique_ptr<MarriageWindows> marriage;
+    auto speed_before_marriage = pat::sim::Speed::Paused;
+    const auto manual_marriages = [&] {
+        return succession && world_snapshot &&
+               world_snapshot->game().setup.scenario_key == pat::content::kSuccessionV2ScenarioKey;
+    };
     const auto refresh_agenda = [&] {
         if (agenda) {
             agenda->show(hud_visible && agenda_open);
         }
+    };
+    const auto update_affairs = [&] {
+        if (!succession || !hud || !agenda || !world_snapshot) {
+            return;
+        }
+        auto state = pat::game::succession_hud(ui_loc, *world_snapshot);
+        const bool available = manual_marriages();
+        hud->set_nav_available("agenda", available);
+        if (available) {
+            const auto view = pat::game::negotiation_state_view(
+                ui_loc, *world_snapshot, marriage_rules, pat::game::viewpoint_dynasty(*world_snapshot));
+            agenda->set_snapshot(pat::game::marriage_agenda(view));
+            if (agenda->attention_count() > 0) {
+                state.alerts.push_back({"ui.marriage_inbox.attention", pat::ui::AlertTone::Attention});
+            }
+        } else {
+            agenda->set_snapshot({});
+        }
+        hud->set_snapshot(state);
     };
     const auto update_book = [&] {
         house_book->set_snapshot(pat::game::house_council_snapshot(
@@ -1874,6 +1907,62 @@ int main(int argc, char** argv) {
         if (hud) {
             hud->set_active_nav("dynasty");
         }
+    };
+    const auto open_book = [&](bool chronicle) {
+        if (!world_snapshot || !world_snapshot->dynasty_mode() || !family || !house_book) {
+            return;
+        }
+        // A relative can change houses during a wedding. Keep the book on the house opened.
+        book_dynasty = world_snapshot->exists(family_root)
+                           ? world_snapshot->characters().dynasty[family_root.index()]
+                           : pat::game::viewpoint_dynasty(*world_snapshot);
+        if (tooltips) {
+            tooltips->close_all();
+        }
+        family->show(false);
+        update_book();
+        using Page = pat::ui::HouseCouncilWindow::Page;
+        house_book->open(chronicle ? Page::Chronicle : Page::Council);
+    };
+    const auto open_marriage = [&](pat::ui::FamilyId member, MarriageWindows::Page page) {
+        if (!manual_marriages() || !marriage || decision_sent || decision || !runner ||
+            !marriage->open(world_snapshot, member, page)) {
+            return false;
+        }
+        // The player can read the exact offer and compare terms without losing days.
+        speed_before_marriage = runner->speed();
+        runner->set_speed(pat::sim::Speed::Paused);
+        agenda_open = false;
+        refresh_agenda();
+        family->show(false);
+        character_visible = false;
+        character->show(false);
+        if (province && province_open) {
+            province_open = false;
+            province->show(false);
+        }
+        if (tooltips) {
+            tooltips->close_all();
+        }
+        return true;
+    };
+    const auto return_from_marriage = [&](MarriageWindows::Page page, pat::ui::FamilyId member) {
+        if (tooltips) {
+            tooltips->close_all();
+        }
+        if (page == MarriageWindows::Page::Agenda) {
+            agenda_open = true;
+            refresh_agenda();
+            hud->set_active_nav("agenda");
+        } else if (page == MarriageWindows::Page::Tree) {
+            show_family(pat::sim::CharacterId(member.value()));
+        } else {
+            show_character(member);
+        }
+        if (!quit_after_decision) {
+            runner->set_speed(speed_before_marriage);
+        }
+        speed_before_marriage = pat::sim::Speed::Paused;
     };
     // The map readout of the demo panel (demo_fps.rml); looked up by element id, as a hot reload recreates documents.
     const auto find_demo_readout = [&]() -> Rml::ElementDocument* {
@@ -1976,22 +2065,12 @@ int main(int argc, char** argv) {
                     character_refresh = 1.0e9f;
                     family->show(true);
                 });
-                family->set_book_handler([&](bool chronicle) {
-                    if (!world_snapshot || !world_snapshot->dynasty_mode()) {
-                        return;
-                    }
-                    // A relative can change houses during a wedding. Keep the book on the house opened.
-                    book_dynasty = world_snapshot->exists(family_root)
-                                       ? world_snapshot->characters().dynasty[family_root.index()]
-                                       : pat::game::viewpoint_dynasty(*world_snapshot);
-                    if (tooltips) {
-                        tooltips->close_all();
-                    }
-                    family->show(false);
-                    update_book();
-                    using Page = pat::ui::HouseCouncilWindow::Page;
-                    house_book->open(chronicle ? Page::Chronicle : Page::Council);
-                });
+                family->set_book_handler(open_book);
+                if (succession) {
+                    family->set_marriage_handler([&](pat::ui::FamilyId member) {
+                        (void)open_marriage(member, MarriageWindows::Page::Tree);
+                    });
+                }
                 character->set_education_handler(
                     [&](pat::ui::FamilyId child, std::uint8_t focus, pat::ui::FamilyId tutor) {
                         if (!runner || !world_snapshot || child.value() != shown_character.value()) {
@@ -2003,6 +2082,8 @@ int main(int argc, char** argv) {
                 character->set_command_handler([&](const std::string& id) {
                     if (id == "tree") {
                         show_family(shown_character);
+                    } else if (id == "marry" && shown_character.valid()) {
+                        (void)open_marriage(pat::ui::FamilyId(shown_character.value()), MarriageWindows::Page::Character);
                     } else if (succession && id == "heir" && runner && world_snapshot) {
                         auto appointment = pat::spike::appointment(*world_snapshot, shown_character);
                         if (appointment && submit_decision(*appointment)) {
@@ -2070,9 +2151,9 @@ int main(int argc, char** argv) {
                 pat::ui::CreditsWindow* credits_window = credits.get();
                 h->set_nav_available("dynasty", family != nullptr);
                 h->set_nav_available("system", credits_window != nullptr);
-                hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &agenda_open,
+                hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &marriage, &agenda_open,
                                       &refresh_agenda](const std::string& key) {
-                    if (decision_sent) {
+                    if (decision_sent || (marriage && marriage->visible())) {
                         return;
                     }
                     if (key == "system" && pause_session) {
@@ -2104,9 +2185,7 @@ int main(int argc, char** argv) {
             }
         }
         if (hud) {
-            // Overlays of the map screen (UI-D05). The affairs are a PLACEHOLDER snapshot until the dynasty, event
-            // and economy bridges exist; a card opens its section through the navigation (entries without a screen
-            // ignore it).
+            // The short scenario uses the actual negotiation inbox. Other demo screens retain their preview.
             pat::ui::HudWindow* h = hud.get();
             auto agenda_result = pat::ui::AgendaPanel::create(*ui,
                                                               std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "agenda.rml",
@@ -2115,10 +2194,30 @@ int main(int argc, char** argv) {
             if (agenda_result) {
                 agenda = std::move(agenda_result).value();
                 refresh_agenda();
-                h->set_nav_available("agenda", !succession);
-                agenda->set_snapshot(pat::ui::make_placeholder_agenda());
                 agenda->set_open_handler([h](const std::string& section) { h->press_nav(section); });
-                agenda->set_journal_handler([h] { h->press_nav("chronicle"); });
+                if (succession) {
+                    update_affairs();
+                    agenda->set_member_handler([&](pat::ui::FamilyId member) {
+                        if (!decision_sent && !decision && !open_marriage(member, MarriageWindows::Page::Agenda)) {
+                            // Outgoing proposals have no answer buttons. Show the family member instead.
+                            agenda_open = false;
+                            refresh_agenda();
+                            show_character(member);
+                        }
+                    });
+                    agenda->set_journal_handler([&] {
+                        if (!decision_sent && !decision) {
+                            agenda_open = false;
+                            refresh_agenda();
+                            show_family({});
+                            open_book(true);
+                        }
+                    });
+                } else {
+                    h->set_nav_available("agenda", true);
+                    agenda->set_snapshot(pat::ui::make_placeholder_agenda());
+                    agenda->set_journal_handler([h] { h->press_nav("chronicle"); });
+                }
             } else {
                 PAT_LOG_WARN("spike", "agenda panel: {}", agenda_result.error().message);
             }
@@ -2212,8 +2311,11 @@ int main(int argc, char** argv) {
                 pat::ui::CharacterWindow* window_ptr = character.get();
                 pat::ui::ProvinceWindow* province_ptr = province.get();
                 tooltips->set_icons_directory(std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR));
-                tooltips->set_provider([window_ptr, province_ptr, &gallery, &event_window, &hud, &hud_visible, &house_book](
+                tooltips->set_provider([window_ptr, province_ptr, &gallery, &event_window, &hud, &hud_visible, &house_book, &marriage](
                                            std::string_view key) -> const pat::ui::Explanation* {
+                    if (marriage && marriage->visible()) {
+                        return marriage->tooltip(key);
+                    }
                     if (house_book && house_book->visible()) {
                         return house_book->tooltip(key);
                     }
@@ -2358,11 +2460,27 @@ int main(int argc, char** argv) {
                     prepared_save.reset();
                 };
                 actions.enter_game = [&] {
+                    if (decision_sent) {
+                        return;
+                    }
                     if (prepared_save) {
+                        auto& loaded = *prepared_save->simulation;
+                        if (succession) {
+                            auto exact = pat::content::SessionContent::for_succession_scenario(
+                                loaded.world().game().setup.scenario_key);
+                            if (!exact) {
+                                PAT_LOG_ERROR("spike", "unexpected scenario in a prepared succession game");
+                                return;
+                            }
+                            session = std::move(*exact);
+                        }
+                        if (marriage) {
+                            marriage->reset();
+                        }
+                        speed_before_marriage = pat::sim::Speed::Paused;
                         if (pause_session) {
                             pause_session->restored();
                         }
-                        auto& loaded = *prepared_save->simulation;
                         if (runner) {
                             if (dev_events) {
                                 // A dispatcher must be registered before tick one. Reconcile with the latest
@@ -2403,9 +2521,11 @@ int main(int argc, char** argv) {
                             last_council_day = world_snapshot->today().days() -
                                                world_snapshot->game().setup.start_date.days();
                             decision.reset();
-                            decision_sent.reset();
                             quit_after_decision = false;
                             event_window->close();
+                            agenda_open = false;
+                            refresh_agenda();
+                            update_affairs();
                             family_version = ~std::uint64_t{0};
                             character_visible = false;
                             character->show(false);
@@ -2445,7 +2565,8 @@ int main(int argc, char** argv) {
                         }
                         prepared_save = std::make_unique<pat::game::LoadResult>();
                         prepared_save->simulation.emplace(pat::content::assemble_session(
-                            session, pat::content::make_succession_scenario(kSimulationSeed, house->dynasty)));
+                            pat::content::SessionContent::succession_v2(),
+                            pat::content::make_succession_v2_scenario(kSimulationSeed, house->dynasty)));
                         camera.set_focus(geometry.width * opt.view_fx, geometry.height * opt.view_fy);
                         camera.set_distance(opt.view_dist);
                         camera.set_yaw(opt.view_yaw);
@@ -2528,9 +2649,18 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (succession && (!menu || !time_bar || !character || !family || !pause_session || !event_window || !hud)) {
-        PAT_LOG_ERROR("spike", "missing a required succession interface");
-        return 1;
+    if (succession) {
+        if (!menu || !time_bar || !character || !family || !pause_session || !event_window || !hud || !agenda) {
+            PAT_LOG_ERROR("spike", "missing a required succession interface");
+            return 1;
+        }
+        auto windows = MarriageWindows::create(*ui, PATRIARCH_SPIKE_UI_DIR, PATRIARCH_SPIKE_ICONS_DIR,
+                                               ui_loc, marriage_rules, submit_decision, return_from_marriage);
+        if (!windows) {
+            PAT_LOG_ERROR("spike", "marriage windows: {}", windows.error().message);
+            return 1;
+        }
+        marriage = std::move(windows).value();
     }
 
     // Sun by the clock (phase P5): fixed with --time, cycling with --day-seconds or the N key.
@@ -2915,6 +3045,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         const auto map_modal_open = [&] {
             return (menu && menu->visible()) || (pause_session && pause_session->active()) ||
                    (family && family->visible()) || (house_book && house_book->visible()) ||
+                   (marriage && marriage->visible()) ||
                    (event_window && event_window->visible()) || decision_sent.has_value();
         };
 
@@ -2937,7 +3068,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             if (modal && (std::holds_alternative<event::MouseMove>(e) ||
                           std::holds_alternative<event::MouseButton>(e) ||
                           std::holds_alternative<event::MouseWheel>(e))) {
-                if (tooltips && house_book && house_book->visible()) {
+                if (tooltips && ((house_book && house_book->visible()) || (marriage && marriage->visible()))) {
                     tooltips->handle_event(e);
                 }
                 continue;
@@ -3172,25 +3303,44 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         const FrameStep step = clock.advance(frame_start);
 
-        // One snapshot per frame feeds the map and every window, so they always agree (US-3.5).
+        // Load the version first. A concurrent publication must still reach a later frame
+        // when a command causes the runner to publish just before pausing.
+        const std::uint64_t frame_version = runner ? runner->snapshot_version() : 0;
         if (runner) {
             world_snapshot = runner->latest_snapshot();
         }
-        if (decision_sent && world_snapshot && world_snapshot->today() > *decision_sent) {
+        if (decision_sent &&
+            decision_sent->result.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            auto done = std::move(*decision_sent);
             decision_sent.reset();
-            if (decision) {
-                event_window->close();
-                decision.reset();
-                time_bar->press_speed(speed_before_event == 0 ? 1 : speed_before_event);
-                speed_before_event = 0;
+            const auto result = done.result.get();
+            if (result.world && (!world_snapshot || world_snapshot->today() < result.world->today())) {
+                world_snapshot = result.world;
             }
+            if (done.complete) {
+                done.complete(result);
+            } else if (decision && result.world) {
+                if (result.outcome == pat::sim::Rejection::None) {
+                    event_window->close();
+                    decision.reset();
+                    time_bar->press_speed(speed_before_event == 0 ? 1 : speed_before_event);
+                    speed_before_event = 0;
+                } else {
+                    // A candidate can cease to qualify on the day the order arrives.
+                    decision = pat::spike::succession_card(ui_loc, *world_snapshot, decision->beat);
+                    event_window->show_event(decision->snapshot);
+                }
+            }
+        }
+        if (marriage && !decision_sent) {
+            marriage->publish(world_snapshot);
         }
         if (quit_after_decision && !decision && !decision_sent) {
             quit_after_decision = false;
             pause_session->request_quit();
         }
         if (succession && world_snapshot && !menu->visible() && !pause_session->active() &&
-            !event_window->visible() && !decision_sent) {
+            !event_window->visible() && !decision_sent && !(marriage && marriage->visible())) {
             const int day = world_snapshot->today().days() - world_snapshot->game().setup.start_date.days();
             if (const auto beat = pat::spike::council_due(last_council_day, day)) {
                 if (family->visible()) {
@@ -3421,7 +3571,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                                                             : pat::sim::Date::from_ymd(1703, 1, 1);
         if (world_snapshot) {
             day_of_year = season_date.day_of_year();
-            const std::uint64_t version = runner ? runner->snapshot_version() : 0;
+            const auto version = frame_version;
             if (province && province_open && hud_visible &&
                 (province_dirty || province_seen_version != version)) {
                 const pat::sim::ProvinceId id =
@@ -3485,7 +3635,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     time_bar->set_date(pat::game::format_date(ui_loc, world_snapshot->today()));
                 }
                 if (hud && succession) {
-                    hud->set_snapshot(pat::game::succession_hud(ui_loc, *world_snapshot));
+                    update_affairs();
                 } else if (hud && m1) {
                     // Restored games carry their player; observer scenarios retain the demo viewpoint.
                     pat::game::HudOptions hud_options;
