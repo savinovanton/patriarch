@@ -84,7 +84,9 @@ TEST_CASE("religion: mixed faith scores agree across envoy selection and candida
 
     const auto proposer = groom_proposes ? MatchSide::Groom : MatchSide::Bride;
     const auto responder = groom_proposes ? MatchSide::Bride : MatchSide::Groom;
-    const auto candidates = find_candidates(scene.world, marriage, {.member = member});
+    CandidateQuery query{};
+    query.member = member;
+    const auto candidates = find_candidates(scene.world, marriage, query);
     const AdultEnvoyQuery offers(scene.world, marriage, member, nullptr, {});
     REQUIRE(offers.ready());
     EnvoyScoreQuery fast(scene.world, marriage, member);
