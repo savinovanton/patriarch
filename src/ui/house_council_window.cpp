@@ -44,6 +44,7 @@ struct HouseCouncilWindow::Impl {
     HouseCouncilSnapshot view;
     std::function<void(FamilyId)> open_handler;
     std::function<void()> close_handler;
+    std::function<void()> review_handler;
     std::vector<MemberRow> members;
     std::vector<RecordRow> entries;
     std::optional<std::uint32_t> branch;
@@ -51,6 +52,7 @@ struct HouseCouncilWindow::Impl {
     std::size_t kind = 0;
     std::size_t period = 0;
     bool can_open_heir = false;
+    bool can_review = false;
 
     ~Impl() { sheet.unload(); }
 
@@ -73,6 +75,7 @@ struct HouseCouncilWindow::Impl {
         ctor.Bind("members", &members);
         ctor.Bind("entries", &entries);
         ctor.Bind("can_open_heir", &can_open_heir);
+        ctor.Bind("can_review", &can_review);
         ctor.BindEventCallback("open_member",
                                [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
                                    if (sheet.page != "council" || args.empty())
@@ -129,12 +132,21 @@ struct HouseCouncilWindow::Impl {
         fields["unity_value"] = view.unity_value;
         fields["unity_width"] = std::to_string(std::clamp(view.unity_percent, 0, 100)) + "%";
         fields["law_label"] = view.law;
-        fields["law_note"] = view.law_note;
-        fields["status_note"] = view.status;
-        fields["first_heir"] =
-            view.first_heir.empty() ? text("no_heir") : text("first_heir", {Arg("name", view.first_heir)});
-        fields["next_heir"] =
-            view.next_heir.empty() ? std::string{} : text("next_heir", {Arg("name", view.next_heir)});
+        can_review = review_handler && !view.extinct && view.head.valid() && view.orders_blocked.empty();
+        fields["status_note"] = view.status.empty() ? text("review_label") : view.status;
+        fields["review_hint"] = !view.orders_blocked.empty() ? view.orders_blocked
+                                                             : text(can_review ? "review_hint" : "read_only");
+        fields["first_heir"] = !view.succession_title.empty() ? view.succession_title
+                               : view.first_heir.empty()      ? text("no_heir")
+                                                         : text("first_heir", {Arg("name", view.first_heir)});
+        auto& detail = fields["succession_detail"];
+        detail = view.succession_detail;
+        if (detail.empty()) {
+            if (!view.next_heir.empty()) {
+                detail = text("next_heir", {Arg("name", view.next_heir)}) + "\n";
+            }
+            detail += view.law_note;
+        }
         can_open_heir = !view.extinct && view.heir.valid() && open_handler != nullptr;
         members.clear();
         members.reserve(view.members.size());
@@ -206,6 +218,8 @@ struct HouseCouncilWindow::Impl {
         } else if (sheet.page == "council") {
             if (action == "heir" && can_open_heir)
                 show_member(view.heir);
+            else if (action == "reform" && can_review)
+                review_handler();
             else if (action == "chronicle")
                 display(Page::Chronicle, true);
             else if (action == "branch") {
@@ -247,13 +261,15 @@ HouseCouncilWindow::create(engine::UiContext& ui,
                           path,
                           loc,
                           "house_council",
-                          {"close_label",    "tree_label",  "member_label", "age_label",   "loyalty_label",
-                           "ambition_label", "law_caption", "to_chronicle", "heir_label",  "reset_label",
-                           "to_council",     "art",         "decor",        "letter",      "caption",
-                           "heading",        "subtitle",    "empty_label",  "footnote",    "house_name",
-                           "honor_label",    "honor_value", "unity_label",  "unity_value", "unity_width",
-                           "law_label",      "first_heir",  "next_heir",    "law_note",    "status_note",
-                           "branch_label",   "kind_label",  "period_label", "close_icon"},
+                          {"close_label",   "tree_label",     "member_label", "age_label",
+                           "loyalty_label", "ambition_label", "law_caption",  "to_chronicle",
+                           "heir_label",    "reset_label",    "to_council",   "art",
+                           "decor",         "letter",         "caption",      "heading",
+                           "subtitle",      "empty_label",    "footnote",     "house_name",
+                           "honor_label",   "honor_value",    "unity_label",  "unity_value",
+                           "unity_width",   "law_label",      "first_heir",   "succession_detail",
+                           "review_label",  "review_hint",    "status_note",  "branch_label",
+                           "kind_label",    "period_label",   "close_icon"},
                           *impl))
         return Result::err(core::Error{105, "cannot load the family council and chronicle"});
     fields["honor_label"] = loc.format("house.council.honor");
@@ -266,6 +282,7 @@ HouseCouncilWindow::create(engine::UiContext& ui,
                             "ambition_label",
                             "law_caption",
                             "to_chronicle",
+                            "review_label",
                             "heir_label",
                             "reset_label",
                             "to_council"})
@@ -283,6 +300,9 @@ void HouseCouncilWindow::open(Page page) {
     impl_->kind = impl_->period = 0;
     impl_->display(page, true);
 }
+void HouseCouncilWindow::resume_council() {
+    impl_->display(Page::Council, false);
+}
 void HouseCouncilWindow::hide() {
     impl_->sheet.present("");
 }
@@ -297,12 +317,19 @@ void HouseCouncilWindow::set_open_handler(std::function<void(FamilyId)> handler)
     if (visible() && page() == Page::Council)
         impl_->display(Page::Council, false);
 }
+void HouseCouncilWindow::set_review_handler(std::function<void()> handler) {
+    impl_->review_handler = std::move(handler);
+    if (visible() && page() == Page::Council)
+        impl_->display(Page::Council, false);
+}
 void HouseCouncilWindow::set_close_handler(std::function<void()> handler) {
     impl_->close_handler = std::move(handler);
 }
 const Explanation* HouseCouncilWindow::tooltip(std::string_view key) const {
     if (!visible() || page() != Page::Council)
         return nullptr;
+    if (key == "house.succession" && !impl_->view.succession_tip.label.empty())
+        return &impl_->view.succession_tip;
     if (key == "house.honor")
         return &impl_->view.honor_tip;
     if (key == "house.unity")

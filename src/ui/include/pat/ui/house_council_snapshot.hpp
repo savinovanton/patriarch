@@ -39,6 +39,10 @@ struct HouseCouncilSnapshot {
     std::string first_heir;
     std::string next_heir;
     std::string status;
+    std::string succession_title;  ///< A regency, dispute, or explicitly appointed heir.
+    std::string succession_detail;
+    std::string orders_blocked;
+    Explanation succession_tip;
     std::string honor_value;
     std::string honor_rank;
     std::string unity_value;

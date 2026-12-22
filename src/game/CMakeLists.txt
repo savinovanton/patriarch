@@ -11,6 +11,7 @@ add_library(patriarch_game STATIC
     include/pat/game/event_view.hpp
     include/pat/game/family_tree.hpp
     include/pat/game/house_council.hpp
+    include/pat/game/council_review.hpp
     include/pat/game/house_standing.hpp
     include/pat/game/house_succession.hpp
     include/pat/game/hud_view.hpp
@@ -46,6 +47,7 @@ add_library(patriarch_game STATIC
     event_view.cpp
     family_tree.cpp
     house_council.cpp
+    council_review.cpp
     house_standing.cpp
     house_succession.cpp
     hud_view.cpp

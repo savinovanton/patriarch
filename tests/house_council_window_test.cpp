@@ -101,6 +101,9 @@ void expect_scroll(
 TEST_CASE("house council: sheet and scroll viewports follow the Penpot geometry") {
     const auto sheet = test::find_layer("house_council.pd", "Window / Совет рода");
     REQUIRE(sheet.found);
+    auto review = test::find_layer("house_council.pd", "Button / Реформа наследования");
+    review.x -= sheet.x;
+    review.y -= sheet.y;
     auto close = test::find_layer("house_council.pd", "Button / ×");
     close.x -= sheet.x;
     close.y -= sheet.y;
@@ -127,6 +130,7 @@ TEST_CASE("house council: sheet and scroll viewports follow the Penpot geometry"
         CHECK(std::abs(panel->GetOffsetWidth() - sheet.w * scale) <= 1.0);
         CHECK(std::abs(panel->GetOffsetHeight() - sheet.h * scale) <= 1.0);
         f.check_rect("house-close", close, kSheet, scale);
+        f.check_rect("house-reform", review, kSheet, scale);
         auto* icon = f.el("house-close-icon");
         REQUIRE(icon != nullptr);
         CHECK(icon->GetAttribute<Rml::String>("src", "").ends_with("/close@muted.svg"));
@@ -139,6 +143,40 @@ TEST_CASE("house council: sheet and scroll viewports follow the Penpot geometry"
         CHECK(f.el(kSheet) == panel);
         expect_scroll(f, "house-entries", "house-entry-3", "house-entry-4", "house-entry-7");
     }
+}
+
+TEST_CASE("house council: the review follows authority and preserves the branch on return") {
+    CouncilFixture f(kDocument, kIcons);
+    auto state = snapshot();
+    state.succession_tip = {"Order", "Test law", "", {}};
+    f.window->set_snapshot(state);
+    f.window->open();
+    f.settle();
+    CHECK(f.el("house-reform")->IsClassSet("is-disabled"));
+    int opens = 0;
+    f.window->set_review_handler([&] {
+        ++opens;
+        f.window->hide();
+    });
+    f.settle();
+    f.click(f.el("house-branch"));
+    const auto filter = f.text("house-branch");
+    REQUIRE(f.window->tooltip("house.succession") != nullptr);
+    f.click(f.el("house-reform"));
+    CHECK(opens == 1);
+    CHECK_FALSE(f.window->visible());
+    state.orders_blocked = "A regency is in effect";
+    state.succession_title = "Ward";
+    state.succession_detail = "Regent until 1713";
+    f.window->set_snapshot(state);
+    f.window->resume_council();
+    f.settle();
+    CHECK(f.text("house-branch") == filter);
+    CHECK(f.text(kSheet).find(state.orders_blocked) != std::string::npos);
+    CHECK(f.text("house-lineage").find(state.succession_detail) != std::string::npos);
+    CHECK(f.el("house-reform")->IsClassSet("is-disabled"));
+    f.click(f.el("house-reform"));
+    CHECK(opens == 1);
 }
 
 TEST_CASE("house council: equal branch names keep distinct filters and member identities") {

@@ -1,0 +1,17 @@
+format_version = 1
+
+ui.council_review.law_change = "From {from} to {to}"
+ui.council_review.designated = "Appointed heir, {age}"
+ui.council_review.choose_member = "Choose a member of the house"
+ui.council_review.reform_allowed = "The house can adopt this law."
+ui.council_review.appoint_allowed = "This member is eligible to inherit."
+ui.council_review.disown_allowed = "The head of the house can remove this member's inheritance rights."
+ui.council_review.heir = "{name} will become the appointed heir."
+ui.council_review.successor = "Under the new law, {name} would lead the house if succession opened today."
+ui.council_review.no_successor = "The new law identifies no successor at present."
+ui.council_review.projected_dispute = "The new law would lead to a dispute if succession opened today."
+ui.council_review.passed_over = "The eldest son, {name}, would yield his place to the new heir."
+ui.council_review.reform_loser = "{name} would move down the line of succession. Their opinion of the head would change by {opinion}."
+ui.council_review.appoint_passed_over = "The eldest son, {name}, would be passed over. His opinion of the head would change by {opinion}."
+ui.council_review.disowned = "{name} would lose the right to inherit. Their opinion of the head would change by {opinion} and their loyalty by {loyalty}."
+ui.council_review.revoked_grants = "The house will revoke any granted appanages."

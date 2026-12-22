@@ -1,0 +1,98 @@
+<rml>
+<head>
+    <title></title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="council_review.rcss"/>
+</head>
+<body id="council_review" data-model="council_review" data-event-keydown="key()">
+<div id="council-review-canvas">
+    <div id="council-review-sheet">
+        <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+        <div class="council-review-frame"></div>
+        <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+        <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+        <div class="art-chapter" data-style-decorator="'image(' + art + '/chapter_archive.jpg cover)'"></div>
+        <svg class="art-wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+        <div class="council-review-rule"></div>
+
+        <div class="label council-review-caption">{{ caption }}</div>
+        <h1 class="council-review-heading">{{ heading }}</h1>
+        <div class="council-review-modes">
+            <button id="council-review-reform" class="btn council-review-tab"
+                    data-class-selected="reform" data-class-is-disabled="busy"
+                    data-event-click="act('reform')"><span id="council-review-reform-text">{{ reform_label }}</span></button>
+            <button id="council-review-appoint" class="btn council-review-tab"
+                    data-class-selected="appoint" data-class-is-disabled="busy"
+                    data-event-click="act('appoint')"><span id="council-review-appoint-text">{{ appoint_label }}</span></button>
+            <button id="council-review-disown" class="btn council-review-tab"
+                    data-class-selected="!reform &amp;&amp; !appoint" data-class-is-disabled="busy"
+                    data-event-click="act('disown')"><span id="council-review-disown-text">{{ disown_label }}</span></button>
+        </div>
+        <button id="council-review-close" class="btn" data-class-is-disabled="busy"
+                data-event-click="act('close')" data-attr-title="close_label" data-attr-aria-label="close_label">
+            <svg id="council-review-close-icon" data-attr-src="close_icon"/>
+        </button>
+        <div class="council-review-divider council-review-header-divider"></div>
+
+        <div id="council-review-choices">
+            <div data-if="reform">
+                <div class="council-review-empty" data-if="!has_laws">{{ no_laws }}</div>
+                <button class="council-review-card council-review-law" data-for="row, i : laws"
+                        data-attr-id="'council-review-law-' + i" data-class-selected="row.selected"
+                        data-class-inactive="busy" data-event-click="choose(true, i)">
+                    <div class="council-review-card-title">{{ row.title }}</div>
+                    <div class="council-review-card-note" data-if="row.note != ''">{{ row.note }}</div>
+                </button>
+            </div>
+            <div data-if="!reform">
+                <div class="council-review-empty" data-if="!has_members">{{ no_members }}</div>
+                <button class="council-review-card" data-for="row, i : members"
+                        data-attr-id="'council-review-member-' + i" data-class-selected="row.selected"
+                        data-class-inactive="busy" data-event-click="choose(false, i)">
+                    <div class="council-review-card-title">{{ row.title }}</div>
+                    <div class="council-review-card-note" data-if="row.note != ''">{{ row.note }}</div>
+                </button>
+            </div>
+        </div>
+
+        <div id="council-review-preview" data-class-picking="choose_reform_heir">
+            <div id="council-review-subject" class="council-review-subject" data-if="subject != ''">{{ subject }}</div>
+            <div class="council-review-cost council-review-money-row" data-if="money != ''">
+                <div class="council-review-cost-label">{{ money_label }}</div><div class="council-review-cost-value" id="council-review-money">{{ money }}</div>
+            </div>
+            <div class="council-review-cost council-review-honor-row" data-if="honor != ''">
+                <div class="council-review-cost-label">{{ honor_label }}</div><div class="council-review-cost-value" id="council-review-honor">{{ honor }}</div>
+            </div>
+            <div class="council-review-cost council-review-unity-row" data-if="unity != ''">
+                <div class="council-review-cost-label">{{ unity_label }}</div><div class="council-review-cost-value" id="council-review-unity">{{ unity }}</div>
+            </div>
+            <div id="council-review-heir-picker" data-if="choose_reform_heir">
+                <div class="council-review-picker-label">{{ heir_label }}</div>
+                <div class="council-review-empty" data-if="!has_members">{{ no_members }}</div>
+                <div id="council-review-heirs" data-if="has_members">
+                    <button class="council-review-card council-review-heir" data-for="row, i : members"
+                            data-attr-id="'council-review-heir-' + i" data-class-selected="row.selected"
+                            data-class-inactive="busy" data-event-click="choose(false, i)">
+                        <div class="council-review-card-title">{{ row.title }}</div>
+                        <div class="council-review-card-note" data-if="row.note != ''">{{ row.note }}</div>
+                    </button>
+                </div>
+            </div>
+            <div id="council-review-reason" data-class-inactive="!can_confirm &amp;&amp; !busy"
+                 data-if="reason != ''">{{ reason }}</div>
+            <div id="council-review-consequence" data-if="consequence != ''">{{ consequence }}</div>
+        </div>
+
+        <div class="council-review-divider council-review-footer-divider"></div>
+        <button id="council-review-cancel" class="btn" data-class-is-disabled="busy"
+                data-event-click="act('close')"><span id="council-review-cancel-text">{{ cancel_label }}</span></button>
+        <button id="council-review-confirm" class="btn btn-primary" data-class-is-disabled="!can_confirm"
+                data-event-click="act('confirm')">
+            <span data-if="!busy">{{ confirm_label }}</span><span data-if="busy">{{ pending_label }}</span>
+        </button>
+    </div>
+</div>
+</body>
+</rml>

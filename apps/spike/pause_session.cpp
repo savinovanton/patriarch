@@ -75,11 +75,15 @@ void PauseSession::open() {
     window_->open();
 }
 
-void PauseSession::request_quit() {
+void PauseSession::request_quit(std::optional<sim::Speed> resume_speed) {
     if (writing_ || menu_.visible()) {
         return;
     }
+    const bool opening = !active();
     open();
+    if (opening && active() && resume_speed) {
+        previous_ = resume_speed;
+    }
     window_->request_exit(true);
 }
 

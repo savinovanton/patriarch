@@ -1,0 +1,17 @@
+format_version = 1
+
+ui.council_review.law_change = "«{from}» сменится на «{to}»"
+ui.council_review.designated = "Назначенный наследник, {age}"
+ui.council_review.choose_member = "Выберите члена рода"
+ui.council_review.reform_allowed = "Род может принять этот закон."
+ui.council_review.appoint_allowed = "Выбранный член рода вправе наследовать."
+ui.council_review.disown_allowed = "Глава рода может лишить этого человека наследственных прав."
+ui.council_review.heir = "Назначенным наследником станет {name}."
+ui.council_review.successor = "По новому закону род возглавит {name}, если наследство откроется сейчас."
+ui.council_review.no_successor = "По новому закону преемник пока не определён."
+ui.council_review.projected_dispute = "Если наследство откроется сейчас, по новому закону возникнет спор."
+ui.council_review.passed_over = "Старший сын {name} уступит место новому наследнику."
+ui.council_review.reform_loser = "{name} уступит место в порядке наследования. Мнение о главе изменится на {opinion}."
+ui.council_review.appoint_passed_over = "Старший сын {name} останется без назначения. Его мнение о главе изменится на {opinion}."
+ui.council_review.disowned = "{name} лишится права наследования. Мнение о главе изменится на {opinion}, а лояльность на {loyalty}."
+ui.council_review.revoked_grants = "Род отзовёт пожалованные уделы."

@@ -1,5 +1,6 @@
 #include "pat/core/string_interner.hpp"
 #include "pat/game/house_council.hpp"
+#include "pat/game/regency_view.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/court/office_honor.hpp"
@@ -134,6 +135,9 @@ TEST_CASE(
     CHECK(view.head == ui_id(head));
     CHECK(view.heir == ui_id(expected.winner));
     CHECK(view.first_heir == "Фёдор");
+    CHECK(view.succession_title.find(view.first_heir) != std::string::npos);
+    CHECK(view.succession_detail.find("Иван") != std::string::npos);
+    REQUIRE(view.succession_tip.terms.size() == expected.order.size());
     CHECK(view.next_heir == "Иван");
     CHECK(view.law == "Назначение");
     CHECK_FALSE(view.law_note.empty());
@@ -222,6 +226,27 @@ TEST_CASE("house council bridge: the chronicle shows newest insertions first and
     CHECK(view.records[4].kind == ui::RecordKind::Head);
 }
 
+TEST_CASE("house council bridge: regency shows the ward, regent, end date and real risk") {
+    House house;
+    const auto guardian = house.member("Степан", 35);
+    const auto head = house.member("Иван", 6);
+    REQUIRE(house.world.set_dynasty_head(house.dynasty, head));
+    const auto kind = family::RegencyKind::Council;
+    const cmd::AssignRegent order{house.dynasty, head, guardian, kind, {}};
+    REQUIRE(validate_regency_command(house.world, house.succession, {}, order).has_value());
+    apply_regency_command(house.world, house.succession, order);
+    const auto expected = bridge::regency_view(
+        test::ui_localizer(), house.world, house.succession, house.dynasty, nullptr, &house.names);
+    REQUIRE(expected.active);
+    const auto view = house.snapshot();
+    CHECK_FALSE(view.orders_blocked.empty());
+    CHECK(view.succession_title.find("Иван") != std::string::npos);
+    CHECK(view.succession_detail.find("Степан") != std::string::npos);
+    CHECK(view.succession_detail.find(expected.ends) != std::string::npos);
+    CHECK(view.succession_tip.value == expected.risk.value);
+    CHECK(view.succession_tip.terms.size() == expected.risk.terms.size());
+}
+
 TEST_CASE("house council bridge: an open dispute suppresses a hypothetical heir") {
     House house;
     const auto head = house.member("Пётр", 63);
@@ -242,6 +267,12 @@ TEST_CASE("house council bridge: an open dispute suppresses a hypothetical heir"
 
     const auto view = house.snapshot();
     CHECK(view.status == "Идёт спор о наследовании");
+    CHECK_FALSE(view.orders_blocked.empty());
+    CHECK(view.succession_title.find(bridge::format_date(test::ui_localizer(), dispute.resolve_by)) !=
+          std::string::npos);
+    REQUIRE(view.succession_tip.terms.size() == 2);
+    CHECK(view.succession_detail.find(view.succession_tip.terms[0].label) != std::string::npos);
+    CHECK(view.succession_detail.find(view.succession_tip.terms[1].label) != std::string::npos);
     CHECK_FALSE(view.extinct);
     CHECK_FALSE(view.head.valid());
     CHECK_FALSE(view.heir.valid());

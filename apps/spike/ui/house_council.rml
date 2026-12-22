@@ -63,11 +63,17 @@
 
             <div class="house-succession">
                 <div class="label house-law-caption house-ellipsis">{{ law_caption }}</div>
-                <div class="house-law">{{ law_label }}</div>
+                <div class="house-law" data-tip="house.succession">{{ law_label }}</div>
                 <div class="house-first-heir">{{ first_heir }}</div>
-                <div class="house-next-heir">{{ next_heir }}</div>
-                <div class="house-law-note" data-if="law_note != ''">{{ law_note }}</div>
-                <div class="house-status-note" data-if="status_note != ''">{{ status_note }}</div>
+                <div class="house-succession-detail" id="house-lineage">{{ succession_detail }}</div>
+                <div class="house-status-note">
+                    <div class="house-notice-title">{{ status_note }}</div>
+                    <div class="house-notice-body">{{ review_hint }}</div>
+                </div>
+                <button id="house-reform" class="btn" data-event-click="act('reform')"
+                        data-class-is-disabled="!can_review" data-attrif-disabled="!can_review">
+                    <span class="house-ellipsis">{{ review_label }}</span>
+                </button>
             </div>
 
             <button id="house-chronicle" class="btn house-footer-btn house-footer-start" data-event-click="act('chronicle')">

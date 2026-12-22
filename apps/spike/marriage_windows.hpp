@@ -3,7 +3,7 @@
 #include "pat/core/result.hpp"
 #include "pat/game/marriage_dialog.hpp"
 #include "pat/game/marriage_inbox_dialog.hpp"
-#include "pat/sim/runner.hpp"
+#include "decision_submit.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -17,8 +17,8 @@ namespace pat::spike {
 class MarriageWindows {
 public:
     enum class Page { Character, Tree, Agenda };
-    using Complete = std::function<void(const sim::RunnerDecision&)>;
-    using Submit = std::function<bool(const sim::Command&, Complete)>;
+    using Complete = DecisionComplete;
+    using Submit = SubmitDecision;
     using Closed = std::function<void(Page, ui::FamilyId)>;
 
     [[nodiscard]] static core::Result<std::unique_ptr<MarriageWindows>>

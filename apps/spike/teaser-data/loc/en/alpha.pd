@@ -78,6 +78,8 @@ ui.menu.world.enter.restore = "Continue the game"
 ui.alpha.house = "House {house}"
 ui.alpha.leave = "Return to the estate"
 ui.alpha.leave.detail = "Leave the succession as it stands."
+ui.alpha.law.title = "Succession law"
+ui.alpha.law.text = "The house records list the current succession law as {law}."
 ui.event.kind.family = "FAMILY AFFAIR"
 
 ui.alpha.council.title = "Who will inherit the family seal?"

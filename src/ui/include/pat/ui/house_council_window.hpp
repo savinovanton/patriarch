@@ -16,7 +16,7 @@ class ElementDocument;
 
 namespace pat::ui {
 
-/// Read-only pages of the family book, opened from the currently displayed tree.
+/// The family book is read-only. Legal changes open a separate review before submission.
 class HouseCouncilWindow {
 public:
     enum class Page { Council, Chronicle };
@@ -32,11 +32,14 @@ public:
     void set_snapshot(const HouseCouncilSnapshot& snapshot);
     void open(Page page = Page::Council);
     void hide();
+    /// Return from the review without clearing the selected branch.
+    void resume_council();
     [[nodiscard]] bool visible() const;
     [[nodiscard]] Page page() const;
 
     void set_open_handler(std::function<void(FamilyId)> handler);
     void set_close_handler(std::function<void()> handler);
+    void set_review_handler(std::function<void()> handler);
     [[nodiscard]] const Explanation* tooltip(std::string_view key) const;
     [[nodiscard]] Rml::ElementDocument* document() const;
 

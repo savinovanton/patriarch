@@ -101,7 +101,7 @@ ui::ReformPreviewView reform_option(const loc::Localizer& loc,
     ui::ReformPreviewView option;
     option.from = static_cast<ui::SuccessionLaw>(preview.from);
     option.to = static_cast<ui::SuccessionLaw>(preview.to);
-    option.label = loc.format(law_keys[static_cast<std::size_t>(law)]);
+    option.label = loc.format(succession_law_key(law));
     option.heir = family_id(world, heir);
     option.winner = family_id(world, preview.after.winner);
     option.available = preview.denials.empty();
@@ -241,6 +241,11 @@ ui::DisputeView dispute_view(const loc::Localizer& loc,
 
 }  // namespace
 
+std::string_view succession_law_key(sim::SuccessionLaw law) {
+    const auto index = static_cast<std::size_t>(law);
+    return index < law_keys.size() ? std::string_view(law_keys[index]) : std::string_view{};
+}
+
 ui::SuccessionView succession_view(const loc::Localizer& loc,
                                    const sim::World& world,
                                    const sim::SuccessionRules& rules,
@@ -267,7 +272,7 @@ ui::SuccessionView succession_view(const loc::Localizer& loc,
         return view;
     }
     view.law = static_cast<ui::SuccessionLaw>(law);
-    view.law_label = loc.format(law_keys[static_cast<std::size_t>(law)]);
+    view.law_label = loc.format(succession_law_key(law));
     view.law_note = loc.format(succession_note_key(law));
     if (const auto* state = world.family_succession(dynasty)) {
         view.designated_heir = family_id(world, state->designated_heir);

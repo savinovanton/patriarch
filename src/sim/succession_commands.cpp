@@ -265,6 +265,15 @@ CharacterId skipped_son(const World& world, const SuccessionRules& rules, Dynast
     return {};
 }
 
+CharacterId reform_passed_over(const World& world,
+                               const SuccessionRules& rules,
+                               DynastyId actor,
+                               const LawChangePreview& preview) {
+    const auto heir = preview.after.winner;
+    return heir.valid() && preview.before.winner != heir ? skipped_son(world, rules, actor, heir)
+                                                         : CharacterId{};
+}
+
 void apply_passed_over(World& world, const RelationsRules& rules, CharacterId skipped, CharacterId heir) {
     if (skipped.valid()) {
         relations::apply_cause(world,
@@ -370,7 +379,26 @@ LawChangePreview preview_law_change(const World& world,
                                     economy::Breakdown* money) {
     auto preview = law_change_effects(world, rules, actor, law, heir, points, money);
     preview.denials = check_request(world, rules, actor, cmd::ChangeSuccessionLaw{law, heir});
+    if (preview.denials.empty())
+        preview.passed_over = reform_passed_over(world, rules, actor, preview);
     return preview;
+}
+
+HeirAppointmentEffects preview_heir_appointment(const World& world,
+                                                const SuccessionRules& rules,
+                                                DynastyId actor,
+                                                CharacterId heir) {
+    if (!world.exists(actor) || !world.is_alive(heir) || state_of(world, actor).designated_heir == heir)
+        return {};
+    const auto skipped = skipped_son(world, rules, actor, heir);
+    return skipped.valid() ? HeirAppointmentEffects{skipped,
+                                                    -rules.appointment_skip_unity,
+                                                    -rules.appointment_skip_opinion}
+                           : HeirAppointmentEffects{};
+}
+
+DisownEffects preview_disown(const SuccessionRules& rules) noexcept {
+    return {-rules.disown_unity, -rules.disown_opinion, -rules.disown_loyalty};
 }
 
 void apply_succession_command(World& world,
@@ -379,23 +407,20 @@ void apply_succession_command(World& world,
                               const cmd::SetHeir& command,
                               const RelationsRules* relation_rules) {
     auto state = state_of(world, actor);
-    const auto skipped = state.designated_heir == command.heir
-                             ? CharacterId{}
-                             : skipped_son(world, rules, actor, command.heir);
+    const auto effects = preview_heir_appointment(world, rules, actor, command.heir);
     state.designated_heir = command.heir;
     if (command.guardian.valid())
         state.guardian = command.guardian;
     PAT_VERIFY(world.set_family_succession(state));
-    if (skipped.valid()) {
-        world.add_unity(
-            actor, core::Fixed32::from_int(-rules.appointment_skip_unity), kStandingReasonAppointmentSkip);
+    if (effects.passed_over.valid()) {
+        world.add_unity(actor, core::Fixed32::from_int(effects.unity_delta), kStandingReasonAppointmentSkip);
         add_family_head_opinion(world,
-                                skipped,
+                                effects.passed_over,
                                 family_acting_head(world, actor),
-                                -rules.appointment_skip_opinion,
+                                effects.opinion_delta,
                                 kOpinionReasonLawReformLoser);
         if (relation_rules != nullptr) {
-            apply_passed_over(world, *relation_rules, skipped, command.heir);
+            apply_passed_over(world, *relation_rules, effects.passed_over, command.heir);
         }
     }
     PAT_VERIFY(world.record_chronicle_note(actor, command.heir, family_acting_head(world, actor), 215));
@@ -424,8 +449,8 @@ void apply_succession_command(World& world,
         add_family_head_opinion(
             world, loser.character, head, loser.opinion_delta, kOpinionReasonLawReformLoser);
     const auto heir = preview.after.winner;
-    if (relation_rules != nullptr && heir.valid() && preview.before.winner != heir) {
-        apply_passed_over(world, *relation_rules, skipped_son(world, rules, actor, heir), heir);
+    if (relation_rules != nullptr) {
+        apply_passed_over(world, *relation_rules, reform_passed_over(world, rules, actor, preview), heir);
     }
     PAT_VERIFY(
         world.record_chronicle_note(actor, head, command.heir, 210 + static_cast<std::uint8_t>(command.law)));
@@ -435,6 +460,7 @@ void apply_succession_command(World& world,
                               const SuccessionRules& rules,
                               DynastyId actor,
                               const cmd::Disown& command) {
+    const auto effects = preview_disown(rules);
     const auto target = command.character;
     world.revoke_family_land_grants(target);
     auto status =
@@ -443,12 +469,12 @@ void apply_succession_command(World& world,
     status.flags |= family::kPersonDisowned;
     status.disowned_on = world.today();
     PAT_VERIFY(world.set_family_status(status));
-    world.add_unity(actor, core::Fixed32::from_int(-rules.disown_unity), kStandingReasonDisown);
+    world.add_unity(actor, core::Fixed32::from_int(effects.unity_delta), kStandingReasonDisown);
     add_family_head_opinion(
-        world, target, family_acting_head(world, actor), -rules.disown_opinion, kOpinionReasonDisowned);
+        world, target, family_acting_head(world, actor), effects.opinion_delta, kOpinionReasonDisowned);
     world.set_character_loyalty_head(target,
-                                     world.characters().loyalty_head[target.index()] -
-                                         core::Fixed32::from_int(rules.disown_loyalty));
+                                     world.characters().loyalty_head[target.index()] +
+                                         core::Fixed32::from_int(effects.loyalty_delta));
     PAT_VERIFY(world.record_chronicle_note(actor, target, family_acting_head(world, actor), 216));
 }
 
