@@ -2,6 +2,7 @@
 
 #include "pat/core/result.hpp"
 #include "pat/sim/economy/money.hpp"
+#include "pat/sim/entity_ids.hpp"
 
 #include <array>
 #include <cstddef>
@@ -165,6 +166,18 @@ struct MarriageMatchmakerRules {
     [[nodiscard]] bool operator==(const MarriageMatchmakerRules&) const = default;
 };
 
+class World;
+
+/// Optional pure providers of the external score terms for one house's view of a match.
+/// These runtime hooks are neither saved nor loaded as content.
+struct MatchContextSource {
+    using Term = std::int32_t (*)(const World&, DynastyId view, DynastyId other);
+    Term political_gain = nullptr;
+    Term faith_penalty = nullptr;
+
+    [[nodiscard]] bool operator==(const MatchContextSource&) const = default;
+};
+
 struct MarriageRules {
     MarriageRankRules ranks;
     MarriageScoreRules score;
@@ -174,6 +187,7 @@ struct MarriageRules {
     MarriageNegotiationRules negotiation{};
     MarriageConsequenceRules consequences{};
     MarriageMatchmakerRules matchmaker{};
+    MatchContextSource match_context_source{};
 
     /// The default rules: the one table of numeric constants (marriage_rules.cpp).
     [[nodiscard]] static MarriageRules defaults();

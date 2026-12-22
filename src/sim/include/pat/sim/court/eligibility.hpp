@@ -20,6 +20,13 @@ namespace pat::sim {
 class World;
 class FaithPolicy;
 
+namespace religion {
+
+/// Whether current Church policy bars the house from new faith-restricted office appointments.
+[[nodiscard]] bool house_barred_from_office(const World& world, DynastyId house);
+
+}  // namespace religion
+
 /// One reason with the two numbers of its text (section 7.3): e.g. SkillTooLow {Skill, level}.
 struct OfficeDenial {
     CourtDenial code = CourtDenial::None;
@@ -39,11 +46,11 @@ struct OfficeEligibilityContext {
     /// A petitioning dynasty: the candidate must be its member (NotInHouse). Invalid = no petition.
     DynastyId petitioner;
     /// An office being rechecked (its holder, the system court.holders, invariant C-3): the office is
-    /// ignored by SeatOccupied and AlreadyHoldsOffice. 0 = none.
+    /// ignored by SeatOccupied and AlreadyHoldsOffice. E31 restrictions apply to new appointments.
+    /// 0 = none.
     court::OfficeId recheck_office = 0;
-    /// FaithMismatch stub until E31: checked only when both are given, as faith->allows(candidate,
-    /// faith_reference) (the reference is the appointer, normally the emperor). M1 passes neither, so the
-    /// reason does not arise.
+    /// An additional faith check when both fields are supplied: faith->allows(candidate, faith_reference).
+    /// The reference is the appointer, normally the emperor.
     const FaithPolicy* faith = nullptr;
     CharacterId faith_reference;
 };
@@ -62,7 +69,7 @@ struct OfficeEligibilityContext {
 /// The reasons `candidate` cannot hold seat (`type`, `locus`), all of them, ascending by (code, a):
 ///   * person (1...13): NotAlive; TooYoung {age, min_age}; SexNotAllowed; RankTooLow {honor, min_honor};
 ///     SkillTooLow {Skill, level} per skill; ForbiddenTrait {trait} per trait; Tonsured; Disowned;
-///     Disgraced {days left}; FaithMismatch (stub); AlreadyHoldsOffice {type held}; NotInHouse (with a
+///     Disgraced {days left}; FaithMismatch; AlreadyHoldsOffice {type held}; NotInHouse (with a
 ///     petitioner); ChildHead (head of his dynasty under kComingOfAgeYears);
 ///   * seat (20...26): NoSuchOfficeType (then nothing else); NoSuchSeat; SeatOccupied;
 ///     DateWindowClosed {days until the window opens, 0 = closed for good}.

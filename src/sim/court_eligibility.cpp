@@ -13,6 +13,12 @@
 #include <cstdint>
 
 namespace pat::sim {
+
+bool religion::house_barred_from_office(const World& world, DynastyId house) {
+    return world.religion_enabled() && world.religion().church.policy >= ChurchPolicy::Normal &&
+           world.dynasty_faith(house).stance == FaithStance::Schism;
+}
+
 namespace {
 
 bool holds_favourite(const OfficeDef* def) {
@@ -72,8 +78,10 @@ void add_person_denials(const World& world,
         disgrace != nullptr && disgrace->until > on) {
         add(CourtDenial::Disgraced, disgrace->until - on);
     }
-    if (context.faith != nullptr && context.faith_reference.valid() &&
-        !context.faith->allows(world, candidate, context.faith_reference)) {
+    const bool restricted_appointment = def.faith_required && context.recheck_office == 0 &&
+                                        religion::house_barred_from_office(world, dynasty);
+    if (restricted_appointment || (context.faith != nullptr && context.faith_reference.valid() &&
+                                   !context.faith->allows(world, candidate, context.faith_reference))) {
         add(CourtDenial::FaithMismatch);
     }
 

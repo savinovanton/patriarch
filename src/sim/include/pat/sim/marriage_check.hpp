@@ -60,8 +60,8 @@ enum class MarriageDenial : std::uint16_t {
 using MarriageDenials = std::vector<MarriageDenial>;
 
 /// Read-only content adapter for E31. Missing/empty house faith entries mean "orthodox".
-/// The caller owns the strings and the span for the lifetime of this policy. A future policy can
-/// override allows(); it is not persistent simulation state.
+/// The caller owns the strings and the span for the lifetime of this policy. With E31 enabled,
+/// ChurchFaithPolicy reads the current snapshot instead of the starting house strings.
 class FaithPolicy {
 public:
     explicit FaithPolicy(std::span<const std::string_view> faith_by_house = {})

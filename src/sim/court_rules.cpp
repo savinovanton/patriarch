@@ -62,6 +62,7 @@ struct OfficeSpec {
     std::int32_t crown_income_permille;
     std::int32_t crown_expense_permille;
     std::int32_t court_cohesion_x100;
+    bool faith_required = false;
 };
 
 constexpr OfficeSeats fixed_seats(std::int32_t count) {
@@ -75,7 +76,7 @@ const std::array<OfficeSpec, 13> kOfficeSpecs{{
     {2, "orderly", OfficeGroup::Court, fixed_seats(2), 16, 0, {0, 0, 6, 0, 0},
      {0, 0, 4, 1, 0}, 500, 10, 1, 90, 0, false, kNoDate, 0, 0, false, 0, 0, 0},
     {3, "tsarevich_tutor", OfficeGroup::Court, fixed_seats(1), 30, 500, {0, 0, 0, 0, 10},
-     {0, 1, 0, 0, 4}, 1200, 10, 1, 90, 0, true, kNoDate, 0, 0, false, 0, 0, 0},
+     {0, 1, 0, 0, 4}, 1200, 10, 1, 90, 0, true, kNoDate, 0, 0, false, 0, 0, 0, true},
     {4, "court_steward", OfficeGroup::Court, fixed_seats(1), 25, 100, {10, 0, 0, 0, 0},
      {4, 0, 0, 1, 0}, 1500, 10, 1, 90, 0, false, kNoDate, 0, 0, false, 0, 0, 0},
     {5, "voivode", OfficeGroup::Regional,
@@ -96,7 +97,7 @@ const std::array<OfficeSpec, 13> kOfficeSpecs{{
     {11, "treasurer", OfficeGroup::Chancery, fixed_seats(1), 30, 100, {12, 0, 0, 0, 0},
      {5, 0, 0, 1, 0}, 3500, 10, 1, 60, 0, false, kNoDate, 0, 0, false, 10, -10, 0},
     {12, "duma_boyar", OfficeGroup::Council, fixed_seats(6), 30, 500, {0, 0, 0, 0, 0},
-     {1, 2, 0, 0, 1}, 2000, 10, 1, 90, 0, false, kNoDate, 0, 1, false, 0, 0, 0},
+     {1, 2, 0, 0, 1}, 2000, 10, 1, 90, 0, false, kNoDate, 0, 1, false, 0, 0, 0, true},
     {13, "favourite", OfficeGroup::Favourite, fixed_seats(1), 16, 0, {0, 0, 0, 0, 0},
      {0, 0, 0, 0, 0}, 0, 0, 0, 30, 0, false, kNoDate, kTraitEmperorFavorite, 0, false, 0, 0, 0},
 }};
@@ -111,6 +112,7 @@ OfficeDef make_office(const OfficeSpec& spec) {
     def.group = spec.group;
     def.appointer = OfficeAppointer::Emperor;
     def.seats = spec.seats;
+    def.faith_required = spec.faith_required;
     def.requirements.min_age = spec.min_age;
     def.requirements.sex_allowed = SexRule::Male;
     def.requirements.min_honor = spec.min_honor;

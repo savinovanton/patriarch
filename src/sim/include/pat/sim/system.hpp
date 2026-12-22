@@ -23,6 +23,7 @@ namespace pat::sim {
 struct OfficeChange;
 struct ServantChange;
 struct FavorChange;
+struct MixedMarriageChange;
 
 /// How often a system runs (ADR-0002 P2). Heavy per-entity work inside a periodic system should
 /// still be spread with the stagger helpers of calendar.hpp.
@@ -65,6 +66,8 @@ struct TickContext {
     std::span<const FavorChange> favor_changes{};
     /// Immutable command content shared by all systems for this tick.
     const CommandContent* content = nullptr;
+    /// Wedding-time recipients whose command indices refer to applied_commands.
+    std::span<const MixedMarriageChange> mixed_marriages{};
 
     /// Queues a command (for example from AI). It is validated and applied at the start of the next
     /// tick, before any system runs, and recorded in the command log as Internal.

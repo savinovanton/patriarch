@@ -30,6 +30,7 @@
 #include "pat/sim/relations_causes.hpp"
 #include "pat/sim/relations_commands.hpp"
 #include "pat/sim/religion/commands.hpp"
+#include "pat/sim/religion/faith_policy.hpp"
 #include "pat/sim/religion/favor.hpp"
 #include "pat/sim/religion/stance.hpp"
 #include "pat/sim/succession_commands.hpp"
@@ -1390,7 +1391,18 @@ struct Applier {
         apply_tonsure(world, rules_or_default(marriage), actor, c);
     }
     void operator()(const cmd::Wed& c) const {
+        DynastyId recipient;
+        if (court_journal != nullptr && content.religion != nullptr && world.religion_enabled()) {
+            if (const auto* betrothal = world.find_family_betrothal(c.betrothal)) {
+                recipient =
+                    religion::mixed_marriage_recipient(world, betrothal->groom_house, betrothal->bride_house);
+            }
+        }
+        const auto next_marriage = world.family().next_marriage_id;
         apply_wed(world, rules_or_default(marriage), c, content.relations);
+        if (recipient.valid() && world.family().next_marriage_id != next_marriage) {
+            record(MixedMarriageChange{.recipient = recipient}, &CourtJournal::mixed_marriages);
+        }
     }
     void operator()(const cmd::SettleWidowhood& c) const {
         apply_settle_widowhood(world, rules_or_default(marriage), c);

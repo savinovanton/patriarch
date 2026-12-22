@@ -1,0 +1,6 @@
+format_version = 1
+
+rel.faith.orthodox = "Orthodoxy"
+rel.faith.old_believers = "Old Believers"
+rel.reason.mixed_marriage = "Marriage to a house of another faith"
+court.denial.faith_mismatch = "This office is closed to members of this faith."

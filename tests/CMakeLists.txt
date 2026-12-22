@@ -65,7 +65,9 @@ add_executable(patriarch_tests
     religion_save_test.cpp
     religion_shares_test.cpp
     religion_commands_test.cpp
+    religion_faith_policy_test.cpp
     religion_favor_test.cpp
+    religion_marriage_test.cpp
     religion_stance_test.cpp
     religion_stance_replay_test.cpp
     church_commands_test.cpp

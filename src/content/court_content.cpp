@@ -143,6 +143,9 @@ private:
         def.desc_key = detail::text_of(object, "desc_key");
         def.group = static_cast<sim::OfficeGroup>(detail::enum_index_of(object, "group"));
         def.appointer = static_cast<sim::OfficeAppointer>(detail::enum_index_of(object, "appointer"));
+        if (const auto* required = detail::value_of<bool>(body, "faith_required")) {
+            def.faith_required = *required;
+        }
         if (const auto* seats = detail::block_of(body, "seats")) {
             const auto* rule = detail::value_of<data::EnumValue>(*seats, "rule");
             def.seats.rule = static_cast<sim::SeatRule>(rule != nullptr ? rule->index : 0);

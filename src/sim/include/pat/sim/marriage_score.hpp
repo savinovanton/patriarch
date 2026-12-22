@@ -104,21 +104,28 @@ inline constexpr std::uint16_t kDowryLimit = 10204;       // the clamp to the tr
 
 // ---- input and result --------------------------------------------------------------------------
 
-/// What the evaluation cannot read from the World alone.
+/// House-pair inputs shared by both views of the match.
 struct MatchContext {
     /// The house that sent the envoy. Invalid = nobody (the term of the opinion is 0).
     DynastyId initiator;
     /// The relation of the two houses, -100...100 (dynasty_relation of E8-T06; 0 until then).
     std::int32_t relation = 0;
     /// Hook of E12/E15: the political gain of the match for each house (points), indexed by MatchSide;
-    /// 0 in M1. Clamped to the corridor of the rules.
+    /// Zero without a provider. Clamped to the corridor of the rules.
     std::array<std::int32_t, kMatchSideCount> political_gain{};
     /// Hook of E31: the penalty of each house for the faith (a positive number of points), indexed by
-    /// MatchSide; 0 in M1. Clamped to 0...faith_penalty_cap.
+    /// MatchSide. Clamped to 0...faith_penalty_cap.
     std::array<std::int32_t, kMatchSideCount> faith_penalty{};
 
     [[nodiscard]] bool operator==(const MatchContext&) const = default;
 };
+
+/// Read the fixed house-pair inputs once per match or per candidate house in a batch.
+[[nodiscard]] MatchContext make_match_context(const World& world,
+                                              const MarriageRules& rules,
+                                              DynastyId groom_house,
+                                              DynastyId bride_house,
+                                              DynastyId initiator);
 
 /// Facts shared by the members of a house in one read-only match query.
 struct MatchHouse {
@@ -264,7 +271,7 @@ public:
 private:
     struct HouseFacts {
         MatchHouse candidate;
-        std::int32_t relation;
+        MatchContext context;
     };
 
     const World& world_;

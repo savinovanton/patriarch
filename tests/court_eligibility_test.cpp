@@ -3,6 +3,7 @@
 // invariant C-3 of check_court_invariants().
 
 #include "pat/core/fixed.hpp"
+#include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/invariants.hpp"
 #include "pat/sim/court/tables.hpp"
@@ -232,7 +233,7 @@ TEST_CASE("court eligibility: tonsure, disownment and disgrace") {
     CHECK(check_office_eligibility(world, rules, kSteward, 0, b, ended).empty());
 }
 
-TEST_CASE("court eligibility: faith is a stub that needs a policy and a reference") {
+TEST_CASE("court eligibility: the appointer faith check needs a policy and a reference") {
     const CourtRules rules = CourtRules::defaults();
     World world = make_world();
     const CharacterId a = make(world, able());
@@ -245,8 +246,65 @@ TEST_CASE("court eligibility: faith is a stub that needs a policy and a referenc
     context.faith_reference = emperor;
     CHECK(check_office_eligibility(world, rules, kSteward, 0, a, context) ==
           OfficeDenials{{CourtDenial::FaithMismatch, 0, 0}});
-    context.faith = &orthodox;  // M1: every house is orthodox
+    context.faith = &orthodox;
     CHECK(check_office_eligibility(world, rules, kSteward, 0, a, context).empty());
+}
+
+TEST_CASE("court eligibility: Church policy bars schismatic appointments and preserves existing holders") {
+    auto rules = CourtRules::defaults();
+    rules.offices[kOrderly - 1].faith_required = true;
+    const CommandContent content{.court = &rules};
+    World world = make_world();
+    const DynastyId house(0);
+    const auto candidate = make(world, able());
+    const auto incumbent = make(world, able());
+    const auto reference = make(world, able(1));
+    const cmd::AssignOffice appointment{kOrderly, 1, candidate, court::kOfficeExceptional, {}};
+    CHECK_FALSE(religion::house_barred_from_office(world, house));
+    CHECK(validate_office_command(world, {}, appointment, content).has_value());
+    REQUIRE(world.add_court_office(office(incumbent, kOrderly, 0)));
+
+    const auto religion_rules = religion::ReligionRules::defaults();
+    REQUIRE(world.enable_religion(religion_rules));
+    CHECK_FALSE(religion::house_barred_from_office(world, house));
+    auto faith = world.dynasty_faith(house);
+    faith.pending_target = static_cast<std::uint8_t>(religion::FaithStance::Schism);
+    faith.pending_since = today();
+    faith.pending_due = today() + 180;
+    REQUIRE(world.set_dynasty_faith(faith));
+    CHECK(validate_office_command(world, {}, appointment, content).has_value());
+
+    const auto* schism_faith = religion_rules.find_faith("old_believers");
+    REQUIRE(schism_faith != nullptr);
+    faith.faith = schism_faith->id;
+    faith.stance = religion::FaithStance::Schism;
+    faith.favor_x100 = 0;
+    religion::clear_pending_stance(faith);
+    REQUIRE(world.set_dynasty_faith(faith));
+
+    auto church = world.religion().church;
+    church.policy = religion::ChurchPolicy::Tolerance;
+    REQUIRE(world.set_church_state(church));
+    CHECK_FALSE(religion::house_barred_from_office(world, house));
+    CHECK(validate_office_command(world, {}, appointment, content).has_value());
+
+    const RefusingFaith refusing;
+    OfficeEligibilityContext context;
+    context.faith = &refusing;
+    context.faith_reference = reference;
+    for (const auto policy : {religion::ChurchPolicy::Normal, religion::ChurchPolicy::Persecution}) {
+        church.policy = policy;
+        REQUIRE(world.set_church_state(church));
+        CHECK(religion::house_barred_from_office(world, house));
+        CHECK_FALSE(religion::house_barred_from_office(world, DynastyId(1)));
+        const auto verdict = validate_office_command(world, {}, appointment, content);
+        REQUIRE_FALSE(verdict.has_value());
+        CHECK(verdict.error().code == static_cast<std::uint16_t>(CourtDenial::FaithMismatch));
+        CHECK(check_office_eligibility(world, rules, kOrderly, 1, candidate, context) ==
+              OfficeDenials{{CourtDenial::FaithMismatch, 0, 0}});
+        CHECK(check_office_eligibility(world, rules, kSteward, 0, candidate).empty());
+        CHECK(due_office_releases(world, rules).empty());
+    }
 }
 
 TEST_CASE("court eligibility: offices per person, the favourite does not count") {

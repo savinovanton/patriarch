@@ -192,6 +192,9 @@ ObjectSchema office_schema() {
         .describe("Правило мест.")
         .required("requirements", Type::block(requirements_schema()))
         .describe("Требования к кандидату.")
+        .optional("faith_required", Type::boolean())
+        .describe("При обычной политике или гонениях запрещает новые назначения из рода в расколе. "
+                  "По умолчанию ограничение выключено.")
         .optional("modifiers", Type::block(office_modifiers_schema()))
         .describe("Постоянные эффекты должности (court-model §8.8); пропуск — нейтральные эффекты.")
         .optional("skill_weights", Type::map(Type::integer(0, 100)))
