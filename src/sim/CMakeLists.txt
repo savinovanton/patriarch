@@ -1,4 +1,4 @@
-add_library(patriarch_sim STATIC
+set(sim_sources
     ai/commands.cpp
     ai/command_io.cpp
     ai/framework.cpp
@@ -303,13 +303,40 @@ add_library(patriarch_sim STATIC
     world_io.cpp
     world_opinion.cpp
     world_pregnancy.cpp)
+# The public target and include surface stay the same for all consumers (ADR-0001).
+function(patriarch_configure_sim_target target)
+    target_include_directories(${target} PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+    target_link_libraries(${target} PUBLIC patriarch::core)
+    patriarch_set_target_options(${target})
+    patriarch_precompile_msvc_headers(${target})
+    set_target_properties(${target} PROPERTIES FOLDER "src")
+endfunction()
+
+if(MSVC)
+    # A single Debug COFF archive no longer fits lib.exe's 32-bit file offsets (LNK1248).
+    # Partition the source list once. Keep non-Windows archive extraction unchanged.
+    set(sim_runtime ${sim_sources})
+    list(FILTER sim_runtime INCLUDE REGEX "^(command|command_log|replay|save|simulation)[.]cpp$")
+    set(sim_events ${sim_sources})
+    list(FILTER sim_events INCLUDE REGEX "^events/.*[.]cpp$")
+    list(REMOVE_ITEM sim_sources ${sim_runtime} ${sim_events})
+
+    add_library(patriarch_sim_runtime OBJECT ${sim_runtime})
+    add_library(patriarch_sim_events OBJECT ${sim_events})
+    patriarch_configure_sim_target(patriarch_sim_runtime)
+    patriarch_configure_sim_target(patriarch_sim_events)
+endif()
+
+add_library(patriarch_sim STATIC ${sim_sources})
 add_library(patriarch::sim ALIAS patriarch_sim)
+patriarch_configure_sim_target(patriarch_sim)
 
-target_include_directories(patriarch_sim PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
-# sim must stay free of engine/ui/platform dependencies (ADR-0001).
-target_link_libraries(patriarch_sim PUBLIC patriarch::core)
-
-patriarch_set_target_options(patriarch_sim)
-patriarch_precompile_msvc_headers(patriarch_sim)
-set_target_properties(patriarch_sim PROPERTIES FOLDER "src")
+if(MSVC)
+    # Only final link steps consume these objects. Adding them to the static library's own
+    # sources or implementation dependencies would put them back into the oversized archive.
+    add_dependencies(patriarch_sim patriarch_sim_runtime patriarch_sim_events)
+    target_link_libraries(patriarch_sim INTERFACE
+        "$<TARGET_OBJECTS:patriarch_sim_runtime>"
+        "$<TARGET_OBJECTS:patriarch_sim_events>")
+endif()
