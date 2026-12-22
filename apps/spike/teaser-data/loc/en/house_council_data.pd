@@ -1,0 +1,13 @@
+format_version = 1
+
+house.council.no_data = "No house information"
+house.council.extinct = "The house has died out"
+house.council.dispute = "Succession is disputed"
+house.council.regency = "A regency is in effect"
+house.council.vacant = "The house has no head"
+house.council.branch = "Branch {id}"
+house.council.honor = "House honor"
+house.council.honor.rank = "Rank: {rank}"
+house.council.honor.previous = "Previous rank threshold: {rank}"
+house.council.honor.next = "Next rank threshold: {rank}"
+house.council.unity = "House unity"

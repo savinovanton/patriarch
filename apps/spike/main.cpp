@@ -60,6 +60,7 @@
 #include "pat/game/succession_view.hpp"
 #include "pat/game/character_education.hpp"
 #include "pat/game/family_tree.hpp"
+#include "pat/game/house_council.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/marriage_rules.hpp"
 #include "pat/loc/localizer.hpp"
@@ -73,6 +74,7 @@
 #include "pat/ui/explanation.hpp"
 #include "pat/ui/character_window.hpp"
 #include "pat/ui/family_tree_window.hpp"
+#include "pat/ui/house_council_window.hpp"
 #include "pat/ui/agenda_panel.hpp"
 #include "pat/ui/component_gallery.hpp"
 #include "pat/ui/credits_window.hpp"
@@ -1758,6 +1760,8 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::TooltipManager> tooltips;  // after `character`: destroyed first
     std::unique_ptr<pat::ui::CharacterWindow> character;  // declared after `ui`: destroyed first
     std::unique_ptr<pat::ui::FamilyTreeWindow> family;
+    std::unique_ptr<pat::ui::HouseCouncilWindow> house_book;
+    pat::sim::DynastyId book_dynasty;
     pat::sim::CharacterId family_root;
     std::uint64_t family_version = ~std::uint64_t{0};
     std::unique_ptr<pat::ui::ProvinceWindow> province;    // selected holding, likewise
@@ -1819,6 +1823,10 @@ int main(int argc, char** argv) {
             agenda->show(hud_visible && agenda_open);
         }
     };
+    const auto update_book = [&] {
+        house_book->set_snapshot(pat::game::house_council_snapshot(
+            ui_loc, *world_snapshot, book_dynasty, session.succession, &marriage_rules));
+    };
     const auto show_character = [&](pat::ui::FamilyId id) {
         const pat::sim::CharacterId target(id.value());
         if (!character || !world_snapshot || !world_snapshot->exists(target)) {
@@ -1826,6 +1834,9 @@ int main(int argc, char** argv) {
         }
         shown_character = target;
         character_refresh = 1.0e9f;
+        if (house_book && house_book->visible()) {
+            house_book->hide();
+        }
         if (family) {
             family->show(false);
         }
@@ -1849,6 +1860,9 @@ int main(int argc, char** argv) {
         const auto snapshot = pat::game::family_tree_snapshot(
             ui_loc, *world_snapshot, focus, &marriage_rules, &session.succession);
         family_root = pat::sim::CharacterId(snapshot.focus.value());
+        if (house_book && house_book->visible()) {
+            house_book->hide();
+        }
         family->set_snapshot(snapshot);
         family->focus(snapshot.focus);
         character_visible = false;
@@ -1945,6 +1959,39 @@ int main(int argc, char** argv) {
                     }
                 });
                 family->set_open_handler(show_character, true);
+                auto book = pat::ui::HouseCouncilWindow::create(
+                    *ui, ui_dir / "house_council.rml", std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR), ui_loc);
+                if (!book) {
+                    PAT_LOG_ERROR("spike", "house council: {}", book.error().message);
+                    return 1;
+                }
+                house_book = std::move(book).value();
+                house_book->set_open_handler(show_character);
+                house_book->set_close_handler([&] {
+                    if (tooltips) {
+                        tooltips->close_all();
+                    }
+                    // Restore this tree and its selection, including any branch the player collapsed.
+                    family_version = ~std::uint64_t{0};
+                    character_refresh = 1.0e9f;
+                    family->show(true);
+                });
+                family->set_book_handler([&](bool chronicle) {
+                    if (!world_snapshot || !world_snapshot->dynasty_mode()) {
+                        return;
+                    }
+                    // A relative can change houses during a wedding. Keep the book on the house opened.
+                    book_dynasty = world_snapshot->exists(family_root)
+                                       ? world_snapshot->characters().dynasty[family_root.index()]
+                                       : pat::game::viewpoint_dynasty(*world_snapshot);
+                    if (tooltips) {
+                        tooltips->close_all();
+                    }
+                    family->show(false);
+                    update_book();
+                    using Page = pat::ui::HouseCouncilWindow::Page;
+                    house_book->open(chronicle ? Page::Chronicle : Page::Council);
+                });
                 character->set_education_handler(
                     [&](pat::ui::FamilyId child, std::uint8_t focus, pat::ui::FamilyId tutor) {
                         if (!runner || !world_snapshot || child.value() != shown_character.value()) {
@@ -2165,8 +2212,11 @@ int main(int argc, char** argv) {
                 pat::ui::CharacterWindow* window_ptr = character.get();
                 pat::ui::ProvinceWindow* province_ptr = province.get();
                 tooltips->set_icons_directory(std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR));
-                tooltips->set_provider([window_ptr, province_ptr, &gallery, &event_window, &hud, &hud_visible](
+                tooltips->set_provider([window_ptr, province_ptr, &gallery, &event_window, &hud, &hud_visible, &house_book](
                                            std::string_view key) -> const pat::ui::Explanation* {
+                    if (house_book && house_book->visible()) {
+                        return house_book->tooltip(key);
+                    }
                     if (hud && hud_visible) {
                         if (const auto* tip = hud->explanation(key)) {
                             return tip;
@@ -2338,6 +2388,11 @@ int main(int argc, char** argv) {
                         province_dirty = true;
                         shown_character = {};
                         family_root = {};
+                        book_dynasty = {};
+                        if (house_book) {
+                            house_book->hide();
+                            house_book->set_snapshot({});
+                        }
                         if (family) {
                             family->show(false);
                             family->set_snapshot({});
@@ -2859,8 +2914,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
 
         const auto map_modal_open = [&] {
             return (menu && menu->visible()) || (pause_session && pause_session->active()) ||
-                   (family && family->visible()) || (event_window && event_window->visible()) ||
-                   decision_sent.has_value();
+                   (family && family->visible()) || (house_book && house_book->visible()) ||
+                   (event_window && event_window->visible()) || decision_sent.has_value();
         };
 
         for (const Event& e : events) {
@@ -2882,6 +2937,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             if (modal && (std::holds_alternative<event::MouseMove>(e) ||
                           std::holds_alternative<event::MouseButton>(e) ||
                           std::holds_alternative<event::MouseWheel>(e))) {
+                if (tooltips && house_book && house_book->visible()) {
+                    tooltips->handle_event(e);
+                }
                 continue;
             }
             if (const auto* key = std::get_if<event::Key>(&e);
@@ -3137,6 +3195,12 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             if (const auto beat = pat::spike::council_due(last_council_day, day)) {
                 if (family->visible()) {
                     family->show(false);
+                }
+                if (house_book && house_book->visible()) {
+                    house_book->hide();
+                    if (tooltips) {
+                        tooltips->close_all();
+                    }
                 }
                 character_visible = false;
                 character->show(false);
@@ -3449,10 +3513,17 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 time_bar->set_speed(sp == pat::sim::Speed::Unlimited ? 5 : static_cast<int>(sp));
             }
             character_refresh += frame_dt;
-            if (character && (character_visible || (family && family->visible())) &&
+            const bool reading_book = house_book && house_book->visible();
+            if (character && (character_visible || reading_book || (family && family->visible())) &&
                 character_refresh >= 0.25f && !teaser) {
                 character_refresh = 0.0f;
-                if (family && family->visible() && family_version != version) {
+                if (reading_book && family_version != version) {
+                    update_book();
+                    family_version = version;
+                    if (tooltips) {
+                        tooltips->refresh();
+                    }
+                } else if (family && family->visible() && family_version != version) {
                     family->set_snapshot(pat::game::family_tree_snapshot(
                         ui_loc, *world_snapshot, family_root, &marriage_rules, &session.succession));
                     family_version = version;

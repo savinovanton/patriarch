@@ -314,6 +314,8 @@ if(PATRIARCH_BUILD_ENGINE)
         pause_menu_test.cpp
         menu_test.cpp
         settings_file_test.cpp
+        house_council_bridge_test.cpp
+        house_council_window_test.cpp
         house_standing_test.cpp
         house_succession_test.cpp
         regency_view_test.cpp

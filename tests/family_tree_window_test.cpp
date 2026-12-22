@@ -127,6 +127,25 @@ struct FamilyFixture : pat::test::UiWindowFixture<FamilyTreeWindow> {
 };
 }  // namespace
 
+TEST_CASE("family tree window: book tabs require a handler and keep the tree open") {
+    FamilyFixture f;
+    CHECK_FALSE(f.has("family-members"));
+    CHECK_FALSE(f.has("family-history"));
+    std::vector<bool> actions;
+    f.window->set_book_handler([&](bool chronicle) { actions.push_back(chronicle); });
+    f.settle();
+    f.press("family-members");
+    f.press("family-history");
+    REQUIRE(actions.size() == 2);
+    CHECK_FALSE(actions[0]);
+    CHECK(actions[1]);
+    CHECK(f.window->visible());
+    CHECK(f.closed == 0);
+    f.window->set_book_handler({});
+    f.settle();
+    CHECK_FALSE(f.has("family-members"));
+}
+
 TEST_CASE("family tree window: board 02 and 08 geometry at all reference sizes") {
     constexpr const char* board = "board_02_dynasty_tree.pd";
     constexpr const char* pending_board = "board_08_dynasty_waiting.pd";
