@@ -125,8 +125,10 @@ ui::HouseCouncilSnapshot house_council_snapshot(const loc::Localizer& loc,
     const auto name =
         names == nullptr ? std::string_view{} : sim::candidate_name(*names, houses.name[dynasty.index()]);
     out.house = name.empty() ? house_display_name(loc, world, dynasty) : std::string(name);
-    const auto result =
-        succession_view(loc, world, succession, dynasty, {.marriage = marriage, .names = names});
+    SuccessionSelection selection{};
+    selection.marriage = marriage;
+    selection.names = names;
+    const auto result = succession_view(loc, world, succession, dynasty, selection);
     out.extinct = result.extinct;
     out.law = result.law_label;
     out.law_note = result.law_note;
