@@ -139,7 +139,8 @@ std::vector<JournalViewRow> build_journal(const loc::Localizer& loc,
 std::vector<ChronicleViewRow> build_chronicle(const loc::Localizer& loc,
                                               const sim::World& world,
                                               sim::DynastyId dynasty,
-                                              const ChronicleFilter& filter) {
+                                              const ChronicleFilter& filter,
+                                              const core::StringInterner* names) {
     const auto entries = world.query_chronicle(
         dynasty, filter.from.value_or(sim::kNoDate), filter.through.value_or(world.today()), filter.kind);
     std::vector<ChronicleViewRow> out;
@@ -149,7 +150,7 @@ std::vector<ChronicleViewRow> build_chronicle(const loc::Localizer& loc,
     const auto editorial = template_keys<std::int32_t>(loc, "chronicle.", ev::chronicle_event_param);
     out.reserve(entries.size());
     const auto name = [&](sim::CharacterId person) {
-        const auto visible = character_display_name(world, person);
+        const auto visible = character_display_name(world, person, names);
         return visible.empty() ? loc.format("chronicle.unknown_person") : visible;
     };
     for (const auto& entry : entries) {

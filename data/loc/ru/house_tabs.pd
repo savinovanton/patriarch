@@ -1,0 +1,4 @@
+format_version = 1
+
+ui.house_tabs.members = "Члены рода · {count}"
+ui.house_tabs.history = "История рода"

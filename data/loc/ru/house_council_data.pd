@@ -1,0 +1,13 @@
+format_version = 1
+
+house.council.no_data = "Нет сведений о роде"
+house.council.extinct = "Род угас"
+house.council.dispute = "Идёт спор о наследовании"
+house.council.regency = "Действует регентство"
+house.council.vacant = "У рода нет главы"
+house.council.branch = "Ветвь {id}"
+house.council.honor = "Честь рода"
+house.council.honor.rank = "Ранг: {rank}"
+house.council.honor.previous = "Порог предыдущего ранга: {rank}"
+house.council.honor.next = "Порог следующего ранга: {rank}"
+house.council.unity = "Единство рода"

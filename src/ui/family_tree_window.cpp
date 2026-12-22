@@ -124,6 +124,8 @@ struct FamilyTreeWindow::Impl {
     std::function<void(FamilyId)> open_handler;
     bool include_archived = false;
     std::function<void(FamilyId)> marriage_handler;
+    std::function<void(bool)> book_handler;
+    bool has_book = false;
     std::function<void()> close_handler;
 
     std::string text(const std::string& key, std::initializer_list<loc::Arg> args = {}) const {
@@ -435,7 +437,10 @@ struct FamilyTreeWindow::Impl {
             close_handler();
     }
     void act(const std::string& command) {
-        if (command == "close" || command == "escape")
+        if (command == "members" || command == "history") {
+            if (book_handler)
+                book_handler(command == "history");
+        } else if (command == "close" || command == "escape")
             close();
         else if (command == "head")
             reveal(tree.head);
@@ -528,6 +533,7 @@ struct FamilyTreeWindow::Impl {
                                });
         ctor.Bind("relatives", &relatives);
         ctor.Bind("living", &living);
+        ctor.Bind("has_book", &has_book);
         ctor.Bind("branch", &branch);
         ctor.Bind("can_open", &can_open);
         ctor.Bind("has_selection", &has_selection);
@@ -646,7 +652,9 @@ core::Result<std::unique_ptr<FamilyTreeWindow>> FamilyTreeWindow::create(engine:
                         "empty",
                         "legend",
                         "selection_note",
-                        "tree_label"},
+                        "tree_label",
+                        "members_tab",
+                        "history_tab"},
                        *m)) {
         m->sheet.unload();
         return Result::err(core::Error{94, "cannot load the family tree window"});
@@ -671,6 +679,8 @@ core::Result<std::unique_ptr<FamilyTreeWindow>> FamilyTreeWindow::create(engine:
                             "tree_label"})
         m->sheet.fields[key] = m->text(key);
     m->sheet.fields["living_label"] = m->text("living");
+    m->sheet.fields["history_tab"] = loc.format("ui.house_tabs.history");
+    m->sheet.fields["members_tab"] = loc.format("ui.house_tabs.members", {loc::Arg("count", 0)});
     m->sheet.model.DirtyAllVariables();
     return Result::ok(std::unique_ptr<FamilyTreeWindow>(new FamilyTreeWindow(std::move(m))));
 }
@@ -698,6 +708,7 @@ void FamilyTreeWindow::set_snapshot(const FamilyTreeSnapshot& snapshot) {
     m.sheet.fields["count"] = m.sheet.loc->format(
         "ui.family_tree.count",
         {loc::Arg("alive", alive), loc::Arg("total", static_cast<int>(snapshot.people.size()))});
+    m.sheet.fields["members_tab"] = m.sheet.loc->format("ui.house_tabs.members", {loc::Arg("count", alive)});
     m.update_marriage_notice();
     m.rebuild(false);
 }
@@ -724,6 +735,11 @@ void FamilyTreeWindow::set_marriage_handler(std::function<void(FamilyId)> handle
     impl_->marriage_handler = std::move(handler);
     impl_->can_arrange_match = impl_->can_arrange_marriage();
     impl_->sheet.model.DirtyVariable("can_arrange_match");
+}
+void FamilyTreeWindow::set_book_handler(std::function<void(bool)> handler) {
+    impl_->book_handler = std::move(handler);
+    impl_->has_book = static_cast<bool>(impl_->book_handler);
+    impl_->sheet.model.DirtyVariable("has_book");
 }
 void FamilyTreeWindow::set_close_handler(std::function<void()> handler) {
     impl_->close_handler = std::move(handler);

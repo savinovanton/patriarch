@@ -28,6 +28,7 @@ body { pointer-events: none; }
 #family-tabs { position: absolute; left: 30dp; top: 147dp; width: 1704dp; height: 39dp; border-bottom: 1.5dp $line; color: $green; font-size: 18dp; font-weight: bold; }
 #family-tabs > span { display: inline-block; padding-bottom: 11dp; border-bottom: 3dp $green; }
 #family-tab-note { position: absolute; right: 0; top: 0; color: $muted; font-size: 13dp; font-weight: normal; border-bottom-width: 0; }
+#family-members, #family-history { height: 34dp; padding: 5dp 12dp; font-weight: normal; margin-left: 12dp; }
 /* Board coordinates for positioned children start inside the sheet border. */
 #family-toolbar { position: absolute; left: 373dp; top: 202dp; width: 974dp; height: 42dp; }
 #family-filter-all { width: 166dp; margin-right: 6dp; }

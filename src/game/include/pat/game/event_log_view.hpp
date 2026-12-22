@@ -8,6 +8,10 @@
 #include <string>
 #include <vector>
 
+namespace pat::core {
+class StringInterner;
+}
+
 namespace pat::game {
 
 struct JournalViewRow {
@@ -39,6 +43,7 @@ struct ChronicleViewRow {
 [[nodiscard]] std::vector<ChronicleViewRow> build_chronicle(const loc::Localizer& loc,
                                                             const sim::World& world,
                                                             sim::DynastyId dynasty,
-                                                            const ChronicleFilter& filter = {});
+                                                            const ChronicleFilter& filter = {},
+                                                            const core::StringInterner* names = nullptr);
 
 }  // namespace pat::game
