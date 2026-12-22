@@ -37,6 +37,12 @@ content::SessionContent demo_session() {
     return content::SessionContent::demo();
 }
 
+game::LoadOptions legacy_succession_options() {
+    game::LoadOptions options{};
+    options.allow_legacy_succession = true;
+    return options;
+}
+
 sim::Simulation demo_sim(int days) {
     sim::demo::Config config;
     config.seed = 9;
@@ -467,10 +473,10 @@ TEST_CASE("menu restore: the new succession menu offers old and new games with t
           new_game.world().family().negotiations.front());
 
     CHECK(game::load_game(old_path, new_session).reason == LoadReason::DifferentContent);
-    CHECK(game::load_game(new_path, old_session, {.allow_legacy_succession = true}).reason ==
+    CHECK(game::load_game(new_path, old_session, legacy_succession_options()).reason ==
           LoadReason::DifferentContent);
     CHECK(game::continue_game(dir.path(), new_session).path == new_path);
-    const auto continued = game::continue_game(dir.path(), new_session, {.allow_legacy_succession = true});
+    const auto continued = game::continue_game(dir.path(), new_session, legacy_succession_options());
     REQUIRE(continued.simulation.has_value());
     CHECK(continued.path == old_path);
 }
@@ -482,7 +488,8 @@ TEST_CASE("load_game: a succession catalog label cannot override the world or im
     const auto new_game = content::assemble_session(new_session, content::make_succession_v2_scenario(1));
     pat::test::TempDir dir("loader_succession_summary");
     const auto path = dir.path() / "label.psv";
-    const game::LoadOptions options{.ignore_content_hash = true, .allow_legacy_succession = true};
+    auto options = legacy_succession_options();
+    options.ignore_content_hash = true;
 
     SUBCASE("new header on an old world") {
         write_save(path, old_game, 1000, content::kSuccessionV2ScenarioKey);
@@ -547,7 +554,7 @@ TEST_CASE("load_game: a native old succession world can supply an absent scenari
     CHECK(restored->simulation->world().compute_hash() == game.world().compute_hash());
     REQUIRE(restored->summary.has_value());
     CHECK(restored->summary->scenario == content::kSuccessionScenarioKey);
-    const auto continued = pat::game::continue_game(dir.path(), current, {.allow_legacy_succession = true});
+    const auto continued = pat::game::continue_game(dir.path(), current, legacy_succession_options());
     REQUIRE(continued.simulation.has_value());
     CHECK(continued.path == path);
     CHECK(pat::game::continue_game(dir.path(), current).outcome == LoadOutcome::NothingToLoad);

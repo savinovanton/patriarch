@@ -197,8 +197,10 @@ TEST_CASE("runner: commands submitted from the UI thread are applied") {
 TEST_CASE("runner: one paused decision identifies the second identical command in the day log") {
     World world(Date::from_ymd(1703, 1, 1), 1);
     const auto house = world.create_dynasty(pat::core::StringId(0));
-    const auto member =
-        world.create_character(CharacterInit{.dynasty = house, .birth_date = Date::from_ymd(1670, 1, 1)});
+    CharacterInit init{};
+    init.dynasty = house;
+    init.birth_date = Date::from_ymd(1670, 1, 1);
+    const auto member = world.create_character(init);
     const Command kill{house, cmd::KillCharacter{member}};
     const Command honor{{}, cmd::AdjustHonor{house, 1}};
     Simulation simulation(world);
