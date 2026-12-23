@@ -34,14 +34,18 @@ std::int32_t ability(const World& world, const OfficeDef& office, CharacterId ca
     return static_cast<std::int32_t>(total / kPoint);
 }
 
-Contender score(const World& world,
-                const CourtRules& rules,
-                const OfficeDef& office,
-                CharacterId candidate,
-                CharacterId emperor,
-                const PartyStandings& parties,
-                bool exceptional,
-                const Petition* petition) {
+}  // namespace
+
+Contender office_score(const World& world,
+                       const CourtRules& rules,
+                       const OfficeDef& office,
+                       CharacterId candidate,
+                       CharacterId emperor,
+                       const PartyStandings& parties,
+                       bool exceptional,
+                       const Petition* petition) {
+    if (!world.is_alive(candidate))
+        return {};
     const auto house = world.characters().dynasty[candidate.index()];
     const auto& balance = rules.balance;
     const auto backing = party_utility(world,
@@ -77,32 +81,26 @@ Contender score(const World& world,
     return contender;
 }
 
-enum class Eligibility { Regular, Exceptional, Ineligible };
-
-Eligibility eligibility(const World& world,
-                        const CourtRules& rules,
-                        const OfficeDef& office,
-                        const Vacancy& vacancy,
-                        CharacterId candidate,
-                        bool allow_exception,
-                        const TraitCatalog* traits,
-                        DynastyId petitioner = {}) {
+AppointmentEligibility appointment_eligibility(const World& world,
+                                               const CourtRules& rules,
+                                               const OfficeDef& office,
+                                               std::uint32_t locus,
+                                               CharacterId candidate,
+                                               bool allow_exception,
+                                               const TraitCatalog* traits,
+                                               DynastyId petitioner) {
     const auto& people = world.characters();
     if (!world.is_alive(candidate) || !world.exists(people.dynasty[candidate.index()]) ||
         age_years(people.birth_date[candidate.index()], world.today()) < kComingOfAgeYears ||
         !office_trait_available(world, office, candidate, traits)) {
-        return Eligibility::Ineligible;
+        return AppointmentEligibility::Ineligible;
     }
-    const auto denials = check_office_eligibility(world,
-                                                  rules,
-                                                  vacancy.type,
-                                                  vacancy.locus,
-                                                  candidate,
-                                                  {.petitioner = petitioner, .faith_reference = {}});
+    const auto denials = check_office_eligibility(
+        world, rules, office.slot, locus, candidate, {.petitioner = petitioner, .faith_reference = {}});
     if (denials.empty())
-        return Eligibility::Regular;
+        return AppointmentEligibility::Regular;
     if (!allow_exception || office_denials_block(denials, true))
-        return Eligibility::Ineligible;
+        return AppointmentEligibility::Ineligible;
 
     const auto& balance = rules.balance;
     const auto within_exception = [&](const OfficeDenial& denial) {
@@ -111,9 +109,11 @@ Eligibility eligibility(const World& world,
         const auto skill = people.skills[candidate.index()][static_cast<std::size_t>(denial.a)];
         return skill >= core::Fixed32::from_int(denial.b - balance.exceptional_max_skill_gap);
     };
-    return std::ranges::all_of(denials, within_exception) ? Eligibility::Exceptional
-                                                          : Eligibility::Ineligible;
+    return std::ranges::all_of(denials, within_exception) ? AppointmentEligibility::Exceptional
+                                                          : AppointmentEligibility::Ineligible;
 }
+
+namespace {
 
 struct Nomination {
     CharacterId candidate;
@@ -152,11 +152,17 @@ std::array<CandidatePool, 2> candidate_pools(const World& world,
     for (const auto& petition : world.court().petitions) {
         if (petition.vacancy != vacancy.id)
             continue;
-        const auto qualified = eligibility(
-            world, rules, office, vacancy, petition.candidate, allow_exception, traits, petition.petitioner);
-        if (qualified == Eligibility::Ineligible)
+        const auto qualified = appointment_eligibility(world,
+                                                       rules,
+                                                       office,
+                                                       vacancy.locus,
+                                                       petition.candidate,
+                                                       allow_exception,
+                                                       traits,
+                                                       petition.petitioner);
+        if (qualified == AppointmentEligibility::Ineligible)
             continue;
-        pools[qualified == Eligibility::Exceptional].petitions.push_back(&petition);
+        pools[qualified == AppointmentEligibility::Exceptional].petitions.push_back(&petition);
         petition_candidates.push_back(petition.candidate);
     }
     std::ranges::sort(petition_candidates);
@@ -168,9 +174,10 @@ std::array<CandidatePool, 2> candidate_pools(const World& world,
              world.court_favor_x100(house) < 100 * rules.balance.self_nomination_min_favor)) {
             continue;
         }
-        const auto qualified = eligibility(world, rules, office, vacancy, candidate, allow_exception, traits);
-        if (qualified != Eligibility::Ineligible) {
-            keep_nomination(pools[qualified == Eligibility::Exceptional].nominations,
+        const auto qualified =
+            appointment_eligibility(world, rules, office, vacancy.locus, candidate, allow_exception, traits);
+        if (qualified != AppointmentEligibility::Ineligible) {
+            keep_nomination(pools[qualified == AppointmentEligibility::Exceptional].nominations,
                             {candidate, ability(world, office, candidate) + honor_of(world, house) / 10},
                             limit);
         }
@@ -189,10 +196,10 @@ std::vector<Contender> rank_candidates(const World& world,
     ranked.reserve(pool.petitions.size() + pool.nominations.size());
     for (const auto* petition : pool.petitions)
         ranked.push_back(
-            score(world, rules, office, petition->candidate, emperor, parties, exceptional, petition));
+            office_score(world, rules, office, petition->candidate, emperor, parties, exceptional, petition));
     for (const auto entry : pool.nominations)
         ranked.push_back(
-            score(world, rules, office, entry.candidate, emperor, parties, exceptional, nullptr));
+            office_score(world, rules, office, entry.candidate, emperor, parties, exceptional, nullptr));
     std::ranges::sort(ranked, [&](const Contender& first, const Contender& second) {
         if (first.score != second.score)
             return first.score > second.score;
@@ -220,16 +227,14 @@ Contender office_score(const World& world,
                        CharacterId emperor,
                        bool exceptional,
                        const Petition* petition) {
-    if (!world.is_alive(candidate))
-        return {};
-    return score(world,
-                 rules,
-                 office,
-                 candidate,
-                 emperor,
-                 party_standing(world, rules, emperor),
-                 exceptional,
-                 petition);
+    return office_score(world,
+                        rules,
+                        office,
+                        candidate,
+                        emperor,
+                        party_standing(world, rules, emperor),
+                        exceptional,
+                        petition);
 }
 
 economy::Breakdown office_score_breakdown(const Contender& contender) {

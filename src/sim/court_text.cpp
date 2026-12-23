@@ -163,7 +163,7 @@ std::string_view court_reason_key(CourtReasonKind kind, std::uint8_t reason) noe
 }
 
 std::string_view court_chronicle_key(std::uint16_t param) noexcept {
-    if (param < 3100 || param >= 4100) {
+    if (param < kOfficeAssignedNote || param >= 4100) {
         return {};
     }
     const auto kind = static_cast<std::size_t>((param - 3000) / 100);  // 1...10

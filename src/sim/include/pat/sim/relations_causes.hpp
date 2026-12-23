@@ -6,16 +6,24 @@
 #include <span>
 #include <string_view>
 
+namespace pat::sim {
+struct CommandContent;
+namespace cmd {
+struct AssignOffice;
+}
+}  // namespace pat::sim
+
 namespace pat::sim::relations {
 
 inline constexpr OpinionReason kHeirPassedOver = 41;
+inline constexpr OpinionReason kOfficePassedOver = 43;
 inline constexpr OpinionReason kFavouritism = 44;
 inline constexpr OpinionReason kUnwantedMatch = 45;
 inline constexpr OpinionReason kDefiedHead = 46;
 inline constexpr OpinionReason kShamedHouse = 47;
 inline constexpr OpinionReason kCompensated = 53;
 
-/// Localisation key for an E7-T29 cause in an opinion breakdown.
+/// Localisation key for a household cause in an opinion breakdown.
 [[nodiscard]] std::string_view reason_key(OpinionReason reason) noexcept;
 
 enum class CauseKind { OneOff, Pressure };
@@ -50,6 +58,12 @@ void apply_favouritism(World& world,
                        CharacterId recipient,
                        std::span<const CharacterId> prior_recipients,
                        std::int32_t factor_permille = 1000);
+
+/// Evaluate causes 43 and 44 before the grant changes the seat, traits, honour or petitions.
+void apply_office_causes(World& world,
+                         const CommandContent& content,
+                         const cmd::AssignOffice& grant,
+                         CharacterId emperor);
 
 /// Evaluates a wedding from one participant's pre-wedding house and rank.
 void apply_wedding_causes(World& world,

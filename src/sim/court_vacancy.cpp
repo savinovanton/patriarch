@@ -154,13 +154,6 @@ std::optional<OfficeChange> apply_appointment_command(World& world,
     assignment.flags |= court::kOfficeBySystem;
     const auto emperor = court_emperor(world, content.emperor);
     const auto appointer = world.characters().dynasty[emperor.index()];
-    std::vector<court::PetitionId> petitions;
-    for (const auto& petition : world.court().petitions) {
-        if (petition.vacancy == command.vacancy)
-            petitions.push_back(petition.id);
-    }
-    for (auto id : petitions)
-        PAT_VERIFY(world.remove_court_petition(id));
     return apply_office_command(world, appointer, assignment, content);
 }
 

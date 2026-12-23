@@ -1,5 +1,9 @@
 #include "pat/sim/relations_causes.hpp"
 
+#include "pat/sim/court/appointment.hpp"
+#include "pat/sim/court/parties.hpp"
+#include "pat/sim/court_rules.hpp"
+#include "pat/sim/court_text.hpp"
 #include "pat/sim/economy/breakdown.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/marriage_envoy.hpp"
@@ -20,6 +24,7 @@ using enum TraitSlot;
 constexpr std::array kReasonKeys{
     economy::TermKey{kHeirPassedOver, "relations.reason.code_41"},
     economy::TermKey{kOpinionReasonHeirRivalry, "relations.reason.code_42"},
+    economy::TermKey{kOfficePassedOver, "relations.reason.code_43"},
     economy::TermKey{kFavouritism, "relations.reason.code_44"},
     economy::TermKey{kUnwantedMatch, "relations.reason.code_45"},
     economy::TermKey{kDefiedHead, "relations.reason.code_46"},
@@ -179,6 +184,93 @@ void apply_favouritism(World& world,
                     -Fixed32::from_int(cause.favouritism_member) * Fixed32::from_ratio(factor_permille, 1000),
                     Fixed32::from_int(cause.favouritism_member_cap));
     }
+}
+
+void apply_office_causes(World& world,
+                         const CommandContent& content,
+                         const cmd::AssignOffice& grant,
+                         CharacterId emperor) {
+    if (content.relations == nullptr)
+        return;
+
+    constexpr auto kAmbitionThreshold = Fixed32::from_int(40);
+    const auto& people = world.characters();
+    const auto house = people.dynasty[grant.character.index()];
+    const auto head = family_acting_head(world, house);
+    const auto& office = *content.court->find_office(grant.type);
+    // Finish comparisons before changing opinions. The sovereign may belong to the same house.
+    struct Contender {
+        CharacterId id;
+        bool exceptional;
+    };
+    const bool exceptional_grant = (grant.flags & court::kOfficeExceptional) != 0;
+    std::vector<Contender> overlooked;
+    for (const auto member : world.members_of(house)) {
+        if (!world.feud_pair_ok(member, grant.character))
+            continue;
+        const auto& traits = people.traits[member.index()];
+        if (people.ambition[member.index()] < kAmbitionThreshold &&
+            std::ranges::find(traits, Ambitious) == traits.end())
+            continue;
+        const auto eligible = court::appointment_eligibility(
+            world, *content.court, office, grant.locus, member, exceptional_grant, content.traits);
+        if (eligible != court::AppointmentEligibility::Ineligible)
+            overlooked.push_back({member, eligible == court::AppointmentEligibility::Exceptional});
+    }
+    if (!overlooked.empty()) {
+        // Each house may have only one petition for the vacancy. Its backing belongs to that nominee.
+        const auto parties = court::party_standing(world, *content.court, emperor);
+        const auto* vacancy = world.court_vacancy_at(grant.type, grant.locus);
+        const auto& petitions = world.court().petitions;
+        const auto petition =
+            vacancy == nullptr
+                ? petitions.end()
+                : std::ranges::find_if(petitions, [house, vacancy](const court::Petition& row) {
+                      return row.vacancy == vacancy->id && row.petitioner == house;
+                  });
+        const auto utility = [&](CharacterId candidate, bool exceptional) {
+            const auto* support =
+                petition != petitions.end() && petition->candidate == candidate ? &*petition : nullptr;
+            return court::office_score(
+                       world, *content.court, office, candidate, emperor, parties, exceptional, support)
+                .score;
+        };
+        const auto winner_score = utility(grant.character, exceptional_grant);
+        std::erase_if(overlooked,
+                      [&](Contender other) { return utility(other.id, other.exceptional) < winner_score; });
+    }
+
+    const auto& cause = content.relations->causes;
+    const auto cap = Fixed32::from_int(cause.office_passed_over_cap);
+    for (const auto& other : overlooked) {
+        const auto member = other.id;
+        apply_cause(world,
+                    member,
+                    grant.character,
+                    kOfficePassedOver,
+                    -Fixed32::from_int(cause.office_passed_over),
+                    cap);
+        if (head != grant.character && world.feud_pair_ok(member, head))
+            apply_cause(world,
+                        member,
+                        head,
+                        kOfficePassedOver,
+                        -Fixed32::from_int(cause.office_passed_over_head),
+                        cap);
+    }
+
+    std::vector<CharacterId> prior;
+    for (const auto& seat : world.court().offices)
+        if (world.feud_pair_ok(grant.character, seat.holder))
+            prior.push_back(seat.holder);
+    // A resignation ends a holding but does not erase the house's memory of the grant.
+    for (const auto& entry : world.chronicle(house)) {
+        if (entry.kind == ChronicleKind::Note && entry.param > kOfficeAssignedNote &&
+            entry.param <= kOfficeAssignedNote + court::kMaxOfficeTypeSlot &&
+            world.feud_pair_ok(grant.character, entry.a))
+            prior.push_back(entry.a);
+    }
+    apply_favouritism(world, *content.relations, head, grant.character, prior);
 }
 
 void apply_wedding_causes(World& world,
