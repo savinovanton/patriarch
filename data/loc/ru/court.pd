@@ -66,6 +66,7 @@ court.denial.faith_mismatch = "Вероисповедание не допуск�
 court.denial.already_holds_office = "Уже занимает должность"
 court.denial.not_in_house = "Кандидат не принадлежит вашему роду"
 court.denial.child_head = "Малолетний глава рода не может служить"
+court.denial.feud_refusal = "Кандидат отказывается служить из-за вражды с главой рода"
 court.denial.no_such_office_type = "Такой должности нет"
 court.denial.no_such_seat = "Такого места нет"
 court.denial.seat_occupied = "Место уже занято"

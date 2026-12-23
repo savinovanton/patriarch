@@ -41,6 +41,7 @@ marriage.denial.house_changed = "Участник сменил род"
 marriage.denial.no_answer = "Род не ответил в срок"
 marriage.denial.player_inbox_closed = "Род игрока не принимает брачные предложения"
 marriage.denial.player_inbox_full = "Род игрока уже рассматривает другие предложения"
+marriage.denial.feud_refusal = "Участник отказывается от сватовства из-за вражды с главой своего рода"
 
 marriage.score.total = "Оценка брачной партии"
 marriage.score.honor_gap = "Разница чести родов"

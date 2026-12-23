@@ -26,6 +26,7 @@ constexpr std::array kDenials{
     DenialName{CourtDenial::AlreadyHoldsOffice, "court.denial.already_holds_office"},
     DenialName{CourtDenial::NotInHouse, "court.denial.not_in_house"},
     DenialName{CourtDenial::ChildHead, "court.denial.child_head"},
+    DenialName{CourtDenial::FeudRefusal, "court.denial.feud_refusal"},
     DenialName{CourtDenial::NoSuchOfficeType, "court.denial.no_such_office_type"},
     DenialName{CourtDenial::NoSuchSeat, "court.denial.no_such_seat"},
     DenialName{CourtDenial::SeatOccupied, "court.denial.seat_occupied"},

@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/relations_rules.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -29,8 +30,16 @@ bool eligible(const World& world, CharacterId child, CharacterId candidate) {
         return false;
     }
     const auto house = people.dynasty[candidate.index()];
-    return (world.exists(father) && house == people.dynasty[father.index()]) ||
-           (world.exists(mother) && house == people.dynasty[mother.index()]);
+    const bool family_house = (world.exists(father) && house == people.dynasty[father.index()]) ||
+                              (world.exists(mother) && house == people.dynasty[mother.index()]);
+    if (!family_house || world.feud_rows().empty()) {
+        return family_house;
+    }
+    const auto refuses = [&](CharacterId parent) {
+        return cooperation(world, candidate, parent, CooperationKind::Marriage).denial ==
+               FeudDenial::FeudRefusal;
+    };
+    return !refuses(father) && !refuses(mother);
 }
 
 std::int32_t candidate_score(const World& world, CharacterId child, CharacterId candidate) {

@@ -26,6 +26,7 @@ enum class CourtDenial : std::uint16_t {
     AlreadyHoldsOffice = 11,
     NotInHouse = 12,
     ChildHead = 13,
+    FeudRefusal = 14,
     NoSuchOfficeType = 20,
     NoSuchSeat = 21,
     SeatOccupied = 22,

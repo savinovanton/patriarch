@@ -130,6 +130,11 @@ constexpr std::array kTermKeys{
     TermKey{relations_term::kUnityTension, "relations.term.code_15102"},
     TermKey{relations_term::kUnityFeud, "relations.term.code_15103"},
     TermKey{relations_term::kUnityCap, "relations.term.code_15104"},
+    TermKey{relations_term::kCooperation, "relations.term.code_15200"},
+    TermKey{relations_term::kCooperationBase, "relations.term.code_15201"},
+    TermKey{relations_term::kCooperationRivalry, "relations.term.code_15202"},
+    TermKey{relations_term::kCooperationFeud, "relations.term.code_15203"},
+    TermKey{relations_term::kCooperationTruce, "relations.term.code_15204"},
 
     TermKey{influence_term::kIncome, "influence.term.code_15300"},
     TermKey{influence_term::kHouse, "influence.term.code_15301"},

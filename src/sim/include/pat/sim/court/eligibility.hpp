@@ -47,8 +47,8 @@ struct OfficeEligibilityContext {
     /// A petitioning dynasty: the candidate must be its member (NotInHouse). Invalid = no petition.
     DynastyId petitioner;
     /// An office being rechecked (its holder, the system court.holders, invariant C-3): the office is
-    /// ignored by SeatOccupied and AlreadyHoldsOffice. E31 restrictions apply to new appointments.
-    /// 0 = none.
+    /// ignored by SeatOccupied and AlreadyHoldsOffice. Faith restrictions and feud refusal apply to new
+    /// appointments. 0 = none.
     court::OfficeId recheck_office = 0;
     /// An additional faith check when both fields are supplied: faith->allows(candidate, faith_reference).
     /// The reference is the appointer, normally the emperor.
@@ -77,10 +77,10 @@ struct OfficeEligibilityContext {
 [[nodiscard]] OfficeDenial office_date_denial(const OfficeDef& definition, Date on) noexcept;
 
 /// The reasons `candidate` cannot hold seat (`type`, `locus`), all of them, ascending by (code, a):
-///   * person (1...13): NotAlive; TooYoung {age, min_age}; SexNotAllowed; RankTooLow {honor, min_honor};
+///   * person (1...14): NotAlive; TooYoung {age, min_age}; SexNotAllowed; RankTooLow {honor, min_honor};
 ///     SkillTooLow {Skill, level} per skill; ForbiddenTrait {trait} per trait; Tonsured; Disowned;
 ///     Disgraced {days left}; FaithMismatch; AlreadyHoldsOffice {type held}; NotInHouse (with a
-///     petitioner); ChildHead (head of his dynasty under kComingOfAgeYears);
+///     petitioner); ChildHead (head of his dynasty under kComingOfAgeYears); FeudRefusal;
 ///   * seat (20...26): NoSuchOfficeType (then nothing else); NoSuchSeat; SeatOccupied;
 ///     DateWindowClosed {days until the window opens, 0 = closed for good}.
 /// An unknown or dead candidate gives NotAlive and the seat reasons only (his columns are not current).

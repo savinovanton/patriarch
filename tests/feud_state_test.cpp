@@ -7,7 +7,10 @@
 #include "pat/core/fixed.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/economy/breakdown.hpp"
 #include "pat/sim/feud.hpp"
+#include "pat/sim/relations_rules.hpp"
+#include "pat/sim/simulation.hpp"
 #include "pat/sim/world.hpp"
 
 #include <doctest/doctest.h>
@@ -15,6 +18,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -90,6 +94,72 @@ TEST_CASE("feud: a world without feuds has no rows and no part 38") {
     CHECK(h.world.set_mediation_ready(h.members[0], h.members[1], kNoDate));
     CHECK(h.world.clear_feud_dirty(h.members[0], h.members[1]));
     CHECK(h.world.feud_rows().empty());
+}
+
+TEST_CASE("feud cooperation: either direction, active truce and additive explanation") {
+    House h;
+    const auto a = h.members[0];
+    const auto b = h.members[1];
+    RelationsRules rules;
+    rules.rivalry_permille = 635;
+    economy::Breakdown explanation;
+    const auto office = [&] {
+        return cooperation(h.world, rules, a, b, CooperationKind::Office, &explanation);
+    };
+    CHECK(office().factor_permille == 1000);
+    CHECK(explanation.root().code == relations_term::kCooperation);
+    CHECK(explanation.root().unit == economy::Unit::Permille);
+    CHECK(explanation.is_consistent());
+
+    REQUIRE(h.world.set_feud_level(b, a, FeudLevel::Rivalry, today()));
+    CHECK(office().factor_permille == 635);
+    CHECK(explanation.total() == 635);
+    CHECK(explanation.find(relations_term::kCooperationRivalry) != economy::kNoNode);
+    CHECK(explanation.is_consistent());
+    REQUIRE(h.world.set_feud_level(a, b, FeudLevel::Feud, today()));
+    CHECK(office().denial == FeudDenial::FeudRefusal);
+    CHECK(explanation.total() == 0);
+    CHECK(explanation.find(relations_term::kCooperationFeud) != economy::kNoNode);
+    CHECK(explanation.is_consistent());
+    CHECK(cooperation(h.world, b, a, CooperationKind::Order).denial == FeudDenial::FeudRefusal);
+    CHECK(cooperation(h.world, a, h.outsider, CooperationKind::Office).factor_permille == 1000);
+
+    REQUIRE(h.world.begin_truce(a, b, today() + 1));
+    const auto during = office();
+    CHECK(during.factor_permille == 1000);
+    CHECK(during.level == FeudLevel::Cooling);
+    CHECK(during.denial == FeudDenial::None);
+    CHECK(explanation.find(relations_term::kCooperationTruce) != economy::kNoNode);
+    CHECK(explanation.is_consistent());
+    const auto* row = h.world.feud_pair(a, b);
+    REQUIRE(row != nullptr);
+    const auto expired = cooperation(rules, *row, today() + 1, CooperationKind::Council);
+    CHECK(expired.level == FeudLevel::Feud);
+    CHECK(expired.denial == FeudDenial::None);
+    CHECK(h.world.feud_level(a, b) == FeudLevel::Feud);
+}
+
+TEST_CASE("feud cooperation: snapshots retain session rules and restores rebind the active balance") {
+    House h;
+    const auto a = h.members[0];
+    const auto b = h.members[1];
+    REQUIRE(h.world.set_feud_level(a, b, FeudLevel::Rivalry, today()));
+    const auto hash = h.world.compute_hash();
+    RelationsRules rules;
+    rules.rivalry_permille = 610;
+    SimulationConfig config;
+    config.relations_rules = std::make_shared<const RelationsRules>(rules);
+    Simulation simulation(h.world, config);
+    const auto snapshot = simulation.snapshot();
+    rules.rivalry_permille = 820;
+    simulation.set_relations_content(std::make_shared<const RelationsRules>(rules));
+    simulation.restore_state(h.world, {});
+    CHECK(cooperation(*snapshot, a, b, CooperationKind::Office).factor_permille == 610);
+    CHECK(cooperation(simulation.world(), a, b, CooperationKind::Office).factor_permille == 820);
+    CHECK(simulation.world().compute_hash() == hash);
+    simulation.set_relations_content(nullptr);
+    CHECK(cooperation(simulation.world(), a, b, CooperationKind::Office).factor_permille ==
+          RelationsRules::defaults().rivalry_permille);
 }
 
 TEST_CASE("feud: directed levels, effective level, since and the peak of the episode") {

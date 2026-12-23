@@ -12,6 +12,11 @@ relations.term.code_15101 = "Drift toward normal unity"
 relations.term.code_15102 = "Cooling and rivalry"
 relations.term.code_15103 = "Feuds"
 relations.term.code_15104 = "Monthly pressure cap"
+relations.term.code_15200 = "Cooperation"
+relations.term.code_15201 = "Base strength"
+relations.term.code_15202 = "Rivalry"
+relations.term.code_15203 = "Feud"
+relations.term.code_15204 = "Active truce"
 
 # Other house-relations causes are defined in character_details.pd.
 relations.reason.code_43 = "Passed over for office"

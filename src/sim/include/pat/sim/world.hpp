@@ -26,6 +26,7 @@
 #include "pat/sim/feud.hpp"
 #include "pat/sim/game/tables.hpp"
 #include "pat/sim/influence.hpp"
+#include "pat/sim/relations_rules.hpp"
 #include "pat/sim/religion/tables.hpp"
 #include "pat/sim/scheduled_queue.hpp"
 
@@ -657,6 +658,11 @@ public:
     // only way to change the table; they keep R-1...R-5 and drop a row that became empty (FeudRow::empty).
     // die() and a change of house erase the rows of the person (R-8). The rules that call them are
     // E7-T28...E7-T31; the levels are derived from the opinions there.
+    /// Read-only views and batched checks use the same session balance as commands. The simulation
+    /// reinstalls it on load, so snapshots can carry it without extending the save format.
+    [[nodiscard]] const CooperationRules& cooperation_rules() const noexcept { return cooperation_rules_; }
+    void set_cooperation_rules(CooperationRules rules) noexcept { cooperation_rules_ = rules; }
+
     /// Two different living members of one house, dynasty mode.
     [[nodiscard]] bool feud_pair_ok(CharacterId a, CharacterId b) const;
     /// Every pair, ascending (lo, hi).
@@ -1907,6 +1913,7 @@ private:
     religion::ValidationContext religion_context_;
     std::vector<std::pair<Date, DynastyId>> religion_transitions_;  // Derived from pending rows.
     diplomacy::State diplomacy_;             // E15-T02: DiplomacyMeta and the sparse tables of the relations
+    CooperationRules cooperation_rules_;     // Derived session balance, never saved or hashed.
     std::vector<FeudRow> feuds_;             // E7-T26: pairs of members, ascending (lo, hi)
     economy::EconomyState economy_;          // E9-T02: empty unless enable_economy() was called
     economy::ModifierCache modifier_cache_;  // E9-T17: derived, never saved, hashed or compared

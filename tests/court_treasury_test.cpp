@@ -93,10 +93,16 @@ TEST_CASE("court treasury: shifts clamp without overflow and large taxes retain 
 }
 
 TEST_CASE("court treasury: forecast and actual postings agree for separate and united accounts") {
+    struct OfficeShift {
+        std::int32_t shift;
+        bool rivalry = false;
+    };
+    const std::array<OfficeShift, 6> shifts{{{-1000}, {-137}, {0}, {137}, {1000}, {137, true}}};
     CHECK_FALSE(is_expense_source_code(LedgerCode::DowryOut));
     for (const bool united : {false, true}) {
-        for (const std::int32_t shift : {-1000, -137, 0, 137, 1000}) {
-            INFO(united, shift);
+        for (const auto effect : shifts) {
+            const auto shift = effect.shift;
+            INFO(united, shift, effect.rivalry);
             World world(Date::from_ymd(1703, 5, 1), 389);
             REQUIRE(world.enable_dynasty_mode());
             const DynastyId house = world.create_dynasty(pat::core::StringId(1));
@@ -106,6 +112,12 @@ TEST_CASE("court treasury: forecast and actual postings agree for separate and u
             const CharacterId person = world.create_character(init);
             REQUIRE(person.valid());
             REQUIRE(world.set_dynasty_head(house, person));
+            if (effect.rivalry) {
+                const auto head = world.create_character(init);
+                REQUIRE(head.valid());
+                REQUIRE(world.set_dynasty_head(house, head));
+                REQUIRE(world.set_feud_level(head, person, FeudLevel::Rivalry, world.today()));
+            }
             for (std::uint32_t p = 0; p < 2; ++p) {
                 (void)world.create_province(pat::core::StringId(10 + p), house, Fixed32::from_int(1));
             }
@@ -136,8 +148,9 @@ TEST_CASE("court treasury: forecast and actual postings agree for separate and u
             office.since = world.today();
             REQUIRE(world.add_court_office(office).has_value());
             const auto effects = court::office_effects(world, court_rules);
-            REQUIRE(effects.crown_income_permille == shift);
-            REQUIRE(effects.crown_expense_permille == shift);
+            const auto expected = effect.rivalry ? 102 : shift;
+            REQUIRE(effects.crown_income_permille == expected);
+            REQUIRE(effects.crown_expense_permille == expected);
             const StaticPriceSource prices(rules.production);
             const ExpenseSources sources{std::make_shared<Expenses>()};
             const std::array<AccountRef, 2> accounts{AccountRef::crown(), AccountRef::of(house)};
@@ -161,9 +174,9 @@ TEST_CASE("court treasury: forecast and actual postings agree for separate and u
                 const auto modifiers = province_modifiers(world, rules, nullptr, province);
                 const auto production =
                     compute_province_production(rules, production_input(world, prices, province, &modifiers));
-                (void)step_province_taxes(world, rules, province, production.holding_income_kop, shift);
+                (void)step_province_taxes(world, rules, province, production.holding_income_kop, expected);
             }
-            REQUIRE(settle_month(world, rules, sources, Date::from_ymd(1703, 6, 1), false, shift).closed);
+            REQUIRE(settle_month(world, rules, sources, Date::from_ymd(1703, 6, 1), false, expected).closed);
             for (std::size_t a = 0; a < accounts.size(); ++a) {
                 const auto row = world.resolve_account(accounts[a]);
                 REQUIRE(row.has_value());

@@ -2,7 +2,9 @@
 #include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/invariants.hpp"
 #include "pat/sim/court/office_effects.hpp"
+#include "pat/sim/economy/money.hpp"
 #include "pat/sim/marriage_envoy.hpp"
+#include "pat/sim/relations_rules.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -28,24 +30,27 @@ bool active_office(const World& world, const OfficeDef& def, const Office& offic
 }
 
 OfficeEffects office_effects(const World& world, const CourtRules& rules) {
-    // Sum before saturating: the result must not depend on the order of bonuses and penalties.
+    // Keep fractional contributions until the sum, then truncate toward zero and clamp.
     std::int64_t income = 0, expenses = 0, cohesion = 0, votes = 0;
     for (const auto& def : rules.offices) {
         if (!def.crown_income_permille && !def.crown_expense_permille && !def.court_cohesion_x100 &&
             !def.council_vote_weight) {
             continue;
         }
-        visit_seats(world, def, [&](CharacterId) {
-            income += def.crown_income_permille;
-            expenses += def.crown_expense_permille;
-            cohesion += def.court_cohesion_x100;
-            votes += def.council_vote_weight;
+        visit_seats(world, def, [&](CharacterId holder) {
+            const auto factor =
+                std::int64_t{cooperation_with_head(world, holder, CooperationKind::Office).factor_permille};
+            income += def.crown_income_permille * factor;
+            expenses += def.crown_expense_permille * factor;
+            cohesion += def.court_cohesion_x100 * factor;
+            votes += def.council_vote_weight * factor;
         });
     }
-    return {static_cast<std::int32_t>(std::clamp<std::int64_t>(income, -1000, 1000)),
-            static_cast<std::int32_t>(std::clamp<std::int64_t>(expenses, -1000, 1000)),
-            static_cast<std::int32_t>(std::clamp<std::int64_t>(cohesion, -10000, 10000)),
-            static_cast<std::int32_t>(votes)};
+    return {
+        static_cast<std::int32_t>(std::clamp<std::int64_t>(income / economy::kPermilleOne, -1000, 1000)),
+        static_cast<std::int32_t>(std::clamp<std::int64_t>(expenses / economy::kPermilleOne, -1000, 1000)),
+        static_cast<std::int32_t>(std::clamp<std::int64_t>(cohesion / economy::kPermilleOne, -10000, 10000)),
+        static_cast<std::int32_t>(votes / economy::kPermilleOne)};
 }
 
 std::vector<CharacterId> guard_commanders(const World& world, const CourtRules& rules) {

@@ -2,6 +2,7 @@
 
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/breakdown.hpp"
+#include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -151,10 +152,65 @@ Fixed32 mediation_delta(const RelationsRules& rules, Fixed32 power) noexcept {
                       Fixed32::from_int(rules.mediation.mediate_max));
 }
 
+Cooperation cooperation(const CooperationRules& rules,
+                        const FeudRow& row,
+                        Date today,
+                        CooperationKind kind,
+                        economy::Breakdown* explain) noexcept {
+    const auto factor = [&](FeudLevel level) {
+        if (level == FeudLevel::Feud)
+            return 0;
+        return level == FeudLevel::Rivalry ? rules.rivalry_permille : 1000;
+    };
+    const auto level = row.consequence_level(today);
+    const auto value = factor(level);
+    if (explain != nullptr) {
+        using namespace relations_term;
+        explain->begin(kCooperation, economy::Unit::Permille, value);
+        explain->add_term(economy::kRootNode, kCooperationBase, 1000);
+        const auto stored = row.effective_level();
+        if (stored >= FeudLevel::Rivalry) {
+            const auto code = stored == FeudLevel::Feud ? kCooperationFeud : kCooperationRivalry;
+            const auto before = factor(stored);
+            explain->add_step(economy::kRootNode, code, 1000, before);
+            if (level != stored)
+                explain->add_step(economy::kRootNode, kCooperationTruce, before, value);
+        }
+    }
+    const bool refused = level == FeudLevel::Feud && kind != CooperationKind::Council;
+    return {value, refused ? FeudDenial::FeudRefusal : FeudDenial::None, level};
+}
+
+Cooperation cooperation(const World& world,
+                        const CooperationRules& rules,
+                        CharacterId a,
+                        CharacterId b,
+                        CooperationKind kind,
+                        economy::Breakdown* explain) noexcept {
+    const auto* pair = world.feud_rows().empty() ? nullptr : world.feud_pair(a, b);
+    if (pair == nullptr && explain == nullptr)
+        return {};
+    const FeudRow empty{};
+    return cooperation(rules, pair == nullptr ? empty : *pair, world.today(), kind, explain);
+}
+
+Cooperation cooperation(const World& world,
+                        CharacterId a,
+                        CharacterId b,
+                        CooperationKind kind,
+                        economy::Breakdown* explain) noexcept {
+    return cooperation(world, world.cooperation_rules(), a, b, kind, explain);
+}
+
+Cooperation cooperation_with_head(const World& world, CharacterId member, CooperationKind kind) {
+    if (world.feud_rows().empty() || !world.is_alive(member))
+        return {};
+    const auto head = family_acting_head(world, world.characters().dynasty[member.index()]);
+    return cooperation(world, member, head, kind);
+}
+
 void count_relation_unity_pair(RelationUnityPairs& pairs, const FeudRow& row, Date today) noexcept {
-    const auto peak = row.effective_level();
-    const auto level = row.has_truce(today) ? std::min(peak, FeudLevel::Cooling) : peak;
-    switch (level) {
+    switch (row.consequence_level(today)) {
         case FeudLevel::Cooling:
             ++pairs.cooling;
             break;

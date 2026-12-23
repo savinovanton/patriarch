@@ -135,9 +135,7 @@ public:
     }
 
     /// Shares the relations balance with commands. Set when installing the relations systems.
-    void set_relations_content(std::shared_ptr<const RelationsRules> rules) {
-        config_.relations_rules = std::move(rules);
-    }
+    void set_relations_content(std::shared_ptr<const RelationsRules> rules);
 
     /// Shares the settings of the event engine with its commands. Call before the first tick.
     void set_event_settings(std::shared_ptr<const events::EventSettings> settings) {

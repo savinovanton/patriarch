@@ -94,6 +94,11 @@ struct FeudRow {
     [[nodiscard]] bool has_truce(Date today) const noexcept {
         return truce_until != kNoDate && today < truce_until;
     }
+    /// A truce suppresses the consequences of rivalry and feud, not the underlying directed levels.
+    [[nodiscard]] FeudLevel consequence_level(Date today) const noexcept {
+        const auto level = effective_level();
+        return has_truce(today) ? std::min(level, FeudLevel::Cooling) : level;
+    }
     /// A row is kept while one of these holds (section 3.2). The date-free form: an expired truce or cooldown
     /// still keeps its row until the pass that clears it (E7-T28), so that time alone never breaks R-4.
     [[nodiscard]] bool empty() const noexcept {

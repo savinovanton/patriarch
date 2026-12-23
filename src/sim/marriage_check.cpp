@@ -1,6 +1,7 @@
 #include "pat/sim/marriage_check.hpp"
 
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/relations_rules.hpp"
 #include "pat/sim/religion/faith_policy.hpp"
 
 #include <algorithm>
@@ -73,6 +74,7 @@ void visit_person_denials(const World& world,
         add(MarriageDenial::AlreadyMarried);
     }
     const auto engagement = world.engagement_of(person);
+    bool contracted_wedding = false;
     if (engagement == 1) {
         const auto* negotiation = world.family_negotiation_of(person);
         if (negotiation == nullptr || negotiation->id != options.ignore_negotiation) {
@@ -80,9 +82,15 @@ void visit_person_denials(const World& world,
         }
     } else if (engagement == 2) {
         const auto* betrothal = options.ignore_betrothal == 0 ? nullptr : world.family_betrothal_of(person);
-        if (betrothal == nullptr || betrothal->id != options.ignore_betrothal) {
+        contracted_wedding = betrothal != nullptr && betrothal->id == options.ignore_betrothal;
+        if (!contracted_wedding) {
             add(MarriageDenial::Betrothed);
         }
+    }
+    // A new refusal can stop negotiations but does not reopen a marriage contract.
+    if (!contracted_wedding &&
+        cooperation_with_head(world, person, CooperationKind::Marriage).denial == FeudDenial::FeudRefusal) {
+        add(MarriageDenial::FeudRefusal);
     }
     if (people.marriages[index] >= kMaxMarriages) {
         add(MarriageDenial::MarriageLimit);
@@ -388,6 +396,7 @@ std::string_view marriage_denial_key(MarriageDenial reason) noexcept {
         PAT_MARRIAGE_DENIAL_KEY(NoAnswer, no_answer)
         PAT_MARRIAGE_DENIAL_KEY(PlayerInboxClosed, player_inbox_closed)
         PAT_MARRIAGE_DENIAL_KEY(PlayerInboxFull, player_inbox_full)
+        PAT_MARRIAGE_DENIAL_KEY(FeudRefusal, feud_refusal)
 #undef PAT_MARRIAGE_DENIAL_KEY
     }
     return {};

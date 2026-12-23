@@ -366,3 +366,27 @@ TEST_CASE("marriage godparents: tag 77 retains its fixed body and rejects every 
         }
     }
 }
+
+TEST_CASE("marriage godparents: hostile candidates are excluded from ranking and command validation") {
+    Scene scene;
+    const auto man = scene.adult(scene.groom_house, Sex::Male);
+    const auto woman = scene.adult(scene.bride_house, Sex::Female);
+    const auto alternate = scene.adult(scene.bride_house, Sex::Female);
+    const auto child = scene.child();
+    const auto assigned = Command{{}, cmd::AssignGodparents{child, {man, woman}}};
+    REQUIRE(scene.world.set_feud_level(scene.bride, woman, FeudLevel::Rivalry, scene.world.today()));
+    REQUIRE(validate(scene.world, assigned).has_value());
+
+    REQUIRE(scene.world.set_feud_level(scene.bride, woman, FeudLevel::Feud, scene.world.today()));
+    REQUIRE(scene.world.set_feud_level(man, scene.groom, FeudLevel::Feud, scene.world.today()));
+    CHECK(choose_godparents(scene.world, child) == Godparents{alternate, {}});
+    scene.reject(assigned, Rejection::InvalidArgument);
+    scene.reject(Command{{}, cmd::AssignGodparents{child, {man, alternate}}}, Rejection::InvalidArgument);
+
+    REQUIRE(scene.world.begin_truce(woman, scene.bride, scene.world.today() + 1));
+    REQUIRE(scene.world.begin_truce(man, scene.groom, scene.world.today() + 1));
+    const auto restored = godparent_candidates(scene.world, child);
+    CHECK(std::ranges::find(restored, man, &GodparentCandidate::character) != restored.end());
+    CHECK(std::ranges::find(restored, woman, &GodparentCandidate::character) != restored.end());
+    scene.execute(assigned);
+}

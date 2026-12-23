@@ -2,6 +2,7 @@
 
 #include "pat/sim/demography.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/relations_rules.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -83,6 +84,7 @@ constexpr std::array kSuccessionTermKeys{
     economy::TermKey{succession_term::kLoyalty, "succession.council.loyalty"},
     economy::TermKey{succession_term::kPiety, "succession.council.piety"},
     economy::TermKey{succession_term::kStatus, "succession.council.status"},
+    economy::TermKey{succession_term::kFeudPenalty, "succession.council.feud_penalty"},
     economy::TermKey{succession_term::kClaimantScore, "succession.claimant.total"},
     economy::TermKey{succession_term::kClaimantCouncil, "succession.claimant.council"},
     economy::TermKey{succession_term::kClaimantLawful, "succession.claimant.lawful"},
@@ -146,13 +148,19 @@ struct Relations {
     }
 };
 
-/// Zero opinions count in the denominator. Walk only living adult members and their stored
-/// opinion rows, once per request, rather than querying every pair of members separately.
-struct CouncilOpinions {
+/// Living adult members vote. Zero opinions count in the denominator. Walk only stored opinions
+/// and feud rows once per request, then score each candidate using those totals.
+struct CouncilVotes {
+    struct Pressure {
+        std::int32_t rivals = 0;
+        std::int32_t enemies = 0;
+    };
+
     std::vector<std::int64_t> sums;
+    std::vector<Pressure> pressure;
     std::int64_t adults = 0;
 
-    CouncilOpinions(const World& world, const SuccessionRules& rules, DynastyId dynasty)
+    CouncilVotes(const World& world, const SuccessionRules& rules, DynastyId dynasty)
         : sums(world.characters().dynasty.size()) {
         const auto& t = world.characters();
         for (const CharacterId from : world.members_of(dynasty)) {
@@ -167,11 +175,47 @@ struct CouncilOpinions {
                 }
             }
         }
+
+        if (adults == 0 || world.feud_rows().empty()) {
+            return;
+        }
+        pressure.resize(sums.size());
+        const auto& feud_rules = world.cooperation_rules();
+        const auto accumulate = [&](CharacterId voter, CharacterId candidate, FeudLevel level) {
+            if (!adult(world, rules, voter)) {
+                return;
+            }
+            auto& term = pressure[candidate.index()];
+            const auto& weights = feud_rules.council;
+            if (level == FeudLevel::Feud) {
+                term.enemies = std::min(term.enemies + weights.enemy_penalty, weights.enemy_cap);
+            } else {
+                term.rivals = std::min(term.rivals + weights.rival_penalty, weights.rival_cap);
+            }
+        };
+        for (const auto& pair : world.feud_rows()) {
+            if (t.dynasty[pair.lo.index()] != dynasty) {
+                continue;
+            }
+            const auto level = cooperation(feud_rules, pair, world.today(), CooperationKind::Council).level;
+            if (level >= FeudLevel::Rivalry) {
+                accumulate(pair.lo, pair.hi, level);
+                accumulate(pair.hi, pair.lo, level);
+            }
+        }
     }
 
     std::int32_t mean(const World& world, const SuccessionRules& rules, CharacterId id) const {
         const auto count = adults - (adult(world, rules, id) ? 1 : 0);
         return count == 0 ? 0 : static_cast<std::int32_t>(sums[id.index()] / (count * kPointScale));
+    }
+
+    std::int32_t feud_penalty(CharacterId id) const {
+        if (pressure.empty()) {
+            return 0;
+        }
+        const auto& terms = pressure[id.index()];
+        return -(terms.rivals + terms.enemies);
     }
 };
 
@@ -179,7 +223,7 @@ CouncilScore score_candidate(const World& world,
                              const SuccessionRules& rules,
                              const Relations& relations,
                              CharacterId id,
-                             std::int32_t opinion_mean) {
+                             const CouncilVotes& votes) {
     const auto& t = world.characters();
     const auto i = id.index();
     CouncilScore score;
@@ -207,12 +251,14 @@ CouncilScore score_candidate(const World& world,
         default:
             break;
     }
+    const auto opinion_mean = votes.mean(world, rules, id);
     score.opinion_mean = opinion_mean;
     score.terms[3] = weighted_points(opinion_mean * kPointScale, rules.opinion_weight_permille);
     score.terms[4] = weighted_points(t.loyalty_head[i].raw(), rules.loyalty_weight_permille);
     score.terms[5] = weighted_points(t.piety[i].raw(), rules.piety_weight_permille);
     score.terms[6] = (t.legitimacy[i] == Legitimacy::Legitimized ? -rules.legitimized_penalty : 0) +
                      (t.sex[i] == Sex::Female ? -rules.female_penalty : 0);
+    score.terms[7] = votes.feud_penalty(id);
     score.total = std::accumulate(score.terms.begin(), score.terms.end(), std::int32_t{0});
     score.support =
         opinion_mean + weighted_points(t.loyalty_head[i].raw(), rules.support_loyalty_weight_permille);
@@ -368,11 +414,13 @@ bool older_first(const World& world, CharacterId a, CharacterId b) {
     return std::tuple{births[a.index()], a} < std::tuple{births[b.index()], b};
 }
 
+auto council_rank(const World& world, CharacterId candidate, std::int32_t score) {
+    return std::tuple{-std::int64_t{score}, world.characters().birth_date[candidate.index()], candidate};
+}
+
 void sort_council(const World& world, std::vector<SuccessionCandidate>& rows) {
-    std::ranges::sort(rows, [&](const auto& a, const auto& b) {
-        return a.council.total == b.council.total ? older_first(world, a.character, b.character)
-                                                  : a.council.total > b.council.total;
-    });
+    std::ranges::sort(
+        rows, {}, [&](const auto& row) { return council_rank(world, row.character, row.council.total); });
 }
 
 SuccessionDispute propose_dispute(const World& world,
@@ -442,13 +490,34 @@ CouncilScore council_score(const World& world,
         world.characters().dynasty[candidate.index()] == dynasty) {
         const Relations relations(world,
                                   predecessor.valid() ? predecessor : succession_predecessor(world, dynasty));
-        const CouncilOpinions opinions(world, rules, dynasty);
-        score = score_candidate(world, rules, relations, candidate, opinions.mean(world, rules, candidate));
+        const CouncilVotes votes(world, rules, dynasty);
+        score = score_candidate(world, rules, relations, candidate, votes);
     }
     if (explain != nullptr) {
         explain_council_score(score, *explain);
     }
     return score;
+}
+
+CharacterId best_council_candidate(const World& world,
+                                   const SuccessionRules& rules,
+                                   DynastyId dynasty,
+                                   CharacterId predecessor,
+                                   std::span<const CharacterId> candidates) {
+    if (candidates.empty() || !world.dynasty_mode() || !world.exists(dynasty)) {
+        return {};
+    }
+    const Relations relations(world,
+                              predecessor.valid() ? predecessor : succession_predecessor(world, dynasty));
+    const CouncilVotes votes(world, rules, dynasty);
+    std::tuple<std::int64_t, Date, CharacterId> best{std::numeric_limits<std::int64_t>::max(), {}, {}};
+    for (const auto id : candidates) {
+        if (world.is_alive(id) && world.characters().dynasty[id.index()] == dynasty) {
+            const auto score = score_candidate(world, rules, relations, id, votes);
+            best = std::min(best, council_rank(world, id, score.total));
+        }
+    }
+    return std::get<CharacterId>(best);
 }
 
 SuccessionResult resolve_successor(const World& world,
@@ -521,7 +590,7 @@ SuccessionResult resolve_successor(const World& world,
     const auto members = world.members_of(dynasty);
     const bool has_adult_male = has_adult_male_candidate(world, rules, dynasty, result.predecessor);
     const Relations relations(world, result.predecessor);
-    const CouncilOpinions opinions(world, rules, dynasty);
+    const CouncilVotes votes(world, rules, dynasty);
     for (const CharacterId id : members) {
         if (!succession_candidate_eligible(world, rules, dynasty, result.predecessor, id)) {
             continue;
@@ -533,7 +602,7 @@ SuccessionResult resolve_successor(const World& world,
         }
         result.order.push_back({id,
                                 HeirReason::Kin,
-                                score_candidate(world, rules, relations, id, opinions.mean(world, rules, id)),
+                                score_candidate(world, rules, relations, id, votes),
                                 !adult(world, rules, id),
                                 female});
     }
