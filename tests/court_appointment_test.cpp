@@ -57,8 +57,11 @@ struct Scene {
     OfficeDef& office() { return rules.offices[kOrderly - 1]; }
 
     Vacancy vacancy(std::uint32_t locus = 0, std::int32_t open_days = 0) {
-        const auto id = world.add_court_vacancy(
-            {.type = kOrderly, .locus = locus, .opened = kToday - open_days, .decide_by = kToday});
+        const auto id = world.add_court_vacancy({.type = kOrderly,
+                                                 .locus = locus,
+                                                 .opened = kToday - open_days,
+                                                 .decide_by = kToday,
+                                                 .previous_holder = {}});
         REQUIRE(id.has_value());
         return *world.find_court_vacancy(*id);
     }
@@ -87,7 +90,8 @@ TEST_CASE("court appointment: the eight terms explain the exact score retained f
     const auto candidate = scene.person(house_id, Fixed32::from_ratio(13, 2), Fixed32::from_ratio(5, 2));
     const auto favourite = scene.person(house_id, {});
     REQUIRE(scene.world.set_dynasty_head(house_id, favourite));
-    REQUIRE(scene.world.add_court_office({.type = kFavourite, .holder = favourite, .since = kToday}));
+    REQUIRE(scene.world.add_court_office(
+        {.type = kFavourite, .holder = favourite, .appointer = {}, .since = kToday, .patron = {}}));
     REQUIRE(
         scene.world.set_court_favor({.dynasty = house_id, .favor_x100 = 5050, .party = Party::OldNobility}));
     REQUIRE(scene.world.add_opinion(scene.emperor, candidate, Fixed32::from_ratio(-21, 2), 401));

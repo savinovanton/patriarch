@@ -74,8 +74,11 @@ struct Court {
     }
 
     court::VacancyId vacancy(std::uint32_t locus = 0) {
-        const auto result = world.add_court_vacancy(
-            {.type = kVoivode, .locus = locus, .opened = world.today(), .decide_by = world.today() + 1});
+        const auto result = world.add_court_vacancy({.type = kVoivode,
+                                                     .locus = locus,
+                                                     .opened = world.today(),
+                                                     .decide_by = world.today() + 1,
+                                                     .previous_holder = {}});
         REQUIRE(result.has_value());
         return *result;
     }

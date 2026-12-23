@@ -93,8 +93,12 @@ Eligibility eligibility(const World& world,
         !office_trait_available(world, office, candidate, traits)) {
         return Eligibility::Ineligible;
     }
-    const auto denials = check_office_eligibility(
-        world, rules, vacancy.type, vacancy.locus, candidate, {.petitioner = petitioner});
+    const auto denials = check_office_eligibility(world,
+                                                  rules,
+                                                  vacancy.type,
+                                                  vacancy.locus,
+                                                  candidate,
+                                                  {.petitioner = petitioner, .faith_reference = {}});
     if (denials.empty())
         return Eligibility::Regular;
     if (!allow_exception || office_denials_block(denials, true))
