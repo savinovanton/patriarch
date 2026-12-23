@@ -289,7 +289,7 @@ struct OnSpec {
     bool dormant;
 };
 
-// Section 8.1: the producers of the codes 1..25 are alive; the rest waits for its epic.
+// Section 8.1: only entries with a producer may be subscribed to in shipped content.
 constexpr OnSpec kOnActions[] = {
     {1, "on_game_start", "realm:r", "", false},
     {6, "on_birth", "child:c house:d", "mother:c father:c", false},
@@ -312,6 +312,9 @@ constexpr OnSpec kOnActions[] = {
     {23, "on_loan_overdue", "dynasty:d", "", false},
     {24, "on_quota_short", "dynasty:d", "", false},
     {25, "on_building_completed", "province:p owner:d", "", false},
+    {26, "on_feud_level_changed", "holder:c target:c house:d", "holder:c target:c", false},
+    {27, "on_reconciled", "a:c b:c house:d", "mediator:c", false},
+    {28, "on_house_conflict_threshold", "dynasty:d", "", false},
     {50, "on_marriage_answered", "initiator:d responder:d", "groom:c bride:c", true},
     {51, "on_betrothal", "groom_house:d bride_house:d", "groom:c bride:c", true},
     {52, "on_betrothal_broken", "groom_house:d bride_house:d", "groom:c bride:c", true},

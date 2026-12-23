@@ -395,6 +395,7 @@ TEST_CASE("character effects: every entry has a Russian template, golden strings
 
     Catalog c = Catalog::engine();
     register_character_effects(c);
+    register_feud_effects(c);
     std::size_t effects = 0;
     for (const CatalogEntry& e : c.entries()) {
         if (e.space != NameSpace::Effect) {
@@ -412,7 +413,7 @@ TEST_CASE("character effects: every entry has a Russian template, golden strings
             CHECK(allowed.contains(p));
         }
     }
-    CHECK(effects == 24);
+    CHECK(effects == 26);
 
     using pat::loc::Arg;
     const std::vector<std::pair<std::string, std::string>> golden{
@@ -451,6 +452,17 @@ TEST_CASE("character effects: every entry has a Russian template, golden strings
         {strings.format("tooltip.effect.dismiss_regent"), "Регентство прекращено"},
         {strings.format("tooltip.effect.resolve_succession_dispute", {Arg("winner", "Алексей")}),
          "Спор о наследстве решён: Алексей"},
+        {strings.format("tooltip.effect.mediate_feud",
+                        {Arg("a", "Иван"),
+                         Arg("b", "Фёдор"),
+                         Arg("mode", strings.format("tooltip.event.enum.soften")),
+                         Arg("pay", strings.format("tooltip.event.enum.money"))}),
+         "Иван и Фёдор — смягчить вражду (деньги)"},
+        {strings.format("tooltip.effect.gift_to_member",
+                        {Arg("recipient", "Фёдор"),
+                         Arg("amount", "10"),
+                         Arg("pay", strings.format("tooltip.event.enum.influence"))}),
+         "Фёдор получает дар — 10 (влияние)"},
     };
     CHECK(golden.size() == effects);
     for (const auto& [have, want] : golden) {

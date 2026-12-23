@@ -61,6 +61,7 @@ class World;
 struct OfficeChange;
 struct ServantChange;
 struct FavorChange;
+struct FeudEventChange;
 }  // namespace pat::sim
 
 namespace pat::sim::events {
@@ -91,6 +92,9 @@ inline constexpr std::uint16_t kBankruptcy = 22;
 inline constexpr std::uint16_t kLoanOverdue = 23;
 inline constexpr std::uint16_t kQuotaShort = 24;
 inline constexpr std::uint16_t kBuildingCompleted = 25;
+inline constexpr std::uint16_t kFeudLevelChanged = 26;
+inline constexpr std::uint16_t kReconciled = 27;
+inline constexpr std::uint16_t kHouseConflictThreshold = 28;
 inline constexpr std::uint16_t kSuccession = 55;
 inline constexpr std::uint16_t kSuccessionDispute = 56;
 inline constexpr std::uint16_t kRegentUsurpation = 57;
@@ -331,7 +335,7 @@ public:
     [[nodiscard]] std::uint64_t vm_ns() const noexcept { return vm_ns_; }
     [[nodiscard]] DispatchMode mode() const noexcept { return mode_; }
 
-    /// Copies the owners of the provinces: the "old owner" of the next SetProvinceOwner. Call after the
+    /// Restore the previous provinces, house conflict counts and throne for comparison. Call after the
     /// world was loaded or replaced (the commands of the next tick are not applied yet).
     void rebaseline(const World& world);
 
@@ -345,7 +349,8 @@ public:
              WorkBudget* budget = nullptr,
              std::span<const OfficeChange> office_changes = {},
              std::span<const ServantChange> servant_changes = {},
-             std::span<const FavorChange> favor_changes = {});
+             std::span<const FavorChange> favor_changes = {},
+             std::span<const FeudEventChange> feud_changes = {});
 
     // The stages of run(), public for the benchmark and the tests (call in this order).
     void begin(World& world);        // resets the pass
@@ -354,11 +359,12 @@ public:
                              std::span<const LoggedCommand> applied,
                              std::span<const OfficeChange> office_changes = {},
                              std::span<const ServantChange> servant_changes = {},
-                             std::span<const FavorChange> favor_changes = {});  // stage 1
-    void collect_candidates(World& world);                                      // stage 2 (rolls)
-    void gate(World& world);                                                    // stage 3
-    void fire(World& world);                                                    // stages 4 and 5
-    void finish(World& world);                                                  // cursors, owners
+                             std::span<const FavorChange> favor_changes = {},
+                             std::span<const FeudEventChange> feud_changes = {});  // stage 1
+    void collect_candidates(World& world);                                         // stage 2 (rolls)
+    void gate(World& world);                                                       // stage 3
+    void fire(World& world);                                                       // stages 4 and 5
+    void finish(World& world);                                                     // cursors, owners
     /// Stage -1 (`events.resolve`, before stage 0): the Chosen instances are resolved, in instance order,
     /// after their option is checked again (a refused one waits again with a new mask); the deferred ones
     /// whose day came are back in the queue (under the monthly limit when they were deferred by it).
@@ -472,6 +478,8 @@ private:
     std::array<const OnActionEntry*, kActionCodes> actions_{};
     Vm vm_;
     std::vector<DynastyId> prev_owner_;
+    std::vector<std::int32_t> prev_house_conflicts_;
+    std::vector<std::int32_t> house_conflicts_;
     CharacterId prev_emperor_;
     CharacterId vacancy_predecessor_;
     std::uint8_t prev_crisis_phase_ = 0;

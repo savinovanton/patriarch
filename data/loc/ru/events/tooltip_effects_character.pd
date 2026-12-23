@@ -36,3 +36,11 @@ tooltip.effect.grant_land = "{character} получает во владение 
 tooltip.effect.assign_regent = "Регент рода: {regent}"
 tooltip.effect.dismiss_regent = "Регентство прекращено"
 tooltip.effect.resolve_succession_dispute = "Спор о наследстве решён: {winner}"
+
+# ---- Отношения внутри рода ----
+tooltip.effect.mediate_feud = "{a} и {b} — {mode} ({pay})"
+tooltip.effect.gift_to_member = "{recipient} получает дар — {amount} ({pay})"
+tooltip.event.enum.soften = "смягчить вражду"
+tooltip.event.enum.reconcile = "примирить стороны"
+tooltip.event.enum.money = "деньги"
+tooltip.event.enum.influence = "влияние"

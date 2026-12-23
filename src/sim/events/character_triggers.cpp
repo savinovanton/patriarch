@@ -4,6 +4,7 @@
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/relations_rules.hpp"
 #include "pat/sim/succession.hpp"
 
 #include <algorithm>
@@ -56,6 +57,16 @@ struct Person {
 
 [[nodiscard]] Scope scope_arg(std::span<const Word> args, std::size_t at) {
     return at < args.size() ? Scope::from_word(args[at]) : Scope{};
+}
+
+[[nodiscard]] CharacterId
+feud_target(const World& world, const std::optional<Person>& person, std::span<const Word> args) {
+    const Scope target = scope_arg(args, 0);
+    const CharacterId id{target.id};
+    if (!person || target.kind != ScopeKind::Character || !world.feud_pair_ok(person->id, id)) {
+        return {};
+    }
+    return id;
 }
 
 /// The effective value of an attribute (traits included), the stored column without a catalogue.
@@ -193,6 +204,11 @@ eval_character_predicate(const TriggerEnv& env, Scope scope, std::uint16_t code,
             return yes(d.valid() &&
                        static_cast<int>(world.dynasties().succession_law[d.index()]) == index_arg(args, 0));
         }
+        case kTrigInTruce: {
+            const auto target = feud_target(world, person, args);
+            const auto* feud = target.valid() ? world.feud_pair(person->id, target) : nullptr;
+            return yes(feud != nullptr && feud->has_truce(world.today()));
+        }
         case kTrigHasOffice:
             return TriggerResult{0, false};  // E10: there are no offices in the World yet
         default:
@@ -254,6 +270,18 @@ eval_character_value(const TriggerEnv& env, Scope scope, std::uint16_t code, std
             }
             return number(word_from_fixed32(world.get_opinion(person->id, CharacterId{target.id})));
         }
+        case kValFeudLevel:
+        case kValFeudEffectiveLevel: {
+            const auto target = feud_target(world, person, args);
+            if (!target.valid()) {
+                return number(0);
+            }
+            const auto level = code == kValFeudLevel ? world.feud_level(person->id, target)
+                                                     : world.feud_effective_level(person->id, target);
+            return number(word_from_whole(static_cast<std::int32_t>(level)));
+        }
+        case kValHouseConflicts:
+            return number(dynasty.valid() ? word_from_whole(house_conflict_count(world, dynasty)) : 0);
         case kValKinshipDegree: {
             const Scope target = scope_arg(args, 0);
             if (!person || target.kind != ScopeKind::Character) {

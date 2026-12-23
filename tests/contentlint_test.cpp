@@ -140,6 +140,25 @@ TEST_CASE("contentlint: events require localization and an M1 image category") {
     CHECK(has_code(report, "EV111"));
 }
 
+TEST_CASE("contentlint: house conflict producers supply their typed scopes") {
+    const auto source = event_source(
+        hidden_event("test.level",
+                     "on = on_feud_level_changed.holder "
+                     "trigger { feud_level = { target = scope:target value = 2 } }") +
+        hidden_event("test.settled", "on = on_reconciled.b trigger { in_truce = scope:mediator }") +
+        R"(event "test.crossed" {
+            scope = dynasty type = hidden category = general review = reviewed
+            on = on_house_conflict_threshold.dynasty
+            trigger { house_conflicts >= 1 }
+        })");
+    const auto report = lint_memory(source, plain_options());
+    for (const auto& finding : report.findings) {
+        INFO(finding.code << " " << finding.message);
+        CHECK(finding.severity != Severity::Error);
+    }
+    CHECK(count_code(report, "EL201") == 0);
+}
+
 TEST_CASE("contentlint: events need a producer reachable from an on-action") {
     const auto source = event_source(
         hidden_event("test.root", "on = monthly_pulse immediate { trigger_event = test.child }") +

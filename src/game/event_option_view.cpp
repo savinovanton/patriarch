@@ -258,6 +258,9 @@ struct Formatter {
             if (unconditional && !first_money) {
                 first_money = pays ? -money->amount_kop : money->amount_kop;
             }
+        } else if (const auto* gift = std::get_if<sim::cmd::GiftToMember>(&payload)) {
+            args["amount"] = gift->pay == sim::FeudPayment::Money ? format_money(loc, gift->amount)
+                                                                  : format_decimal(loc, gift->amount, 2);
         } else if (const auto* honor = std::get_if<sim::cmd::AdjustHonorWithReason>(&payload)) {
             args["value"] = number(loc, ev::word_from_int(honor->delta), true);
         } else if (const auto* unity = std::get_if<sim::cmd::AdjustUnity>(&payload)) {

@@ -89,4 +89,26 @@ void register_character_triggers(Catalog& c) {
                   {arg_enum("law", {"majorat", "minorat", "partition", "family_council", "appointment"})});
 }
 
+void register_feud_triggers(Catalog& c) {
+    add_value(c,
+              kValFeudLevel,
+              "feud_level",
+              kC,
+              "feud_level = { target = scope:rival  value >= 2 }",
+              {arg_scope("target", ScopeKind::Character)});
+    add_value(c,
+              kValFeudEffectiveLevel,
+              "feud_effective_level",
+              kC,
+              "feud_effective_level = { target = scope:rival  value >= 2 }",
+              {arg_scope("target", ScopeKind::Character)});
+    add_value(c, kValHouseConflicts, "house_conflicts", kD, "house_conflicts >= 2");
+    add_predicate(c,
+                  kTrigInTruce,
+                  "in_truce",
+                  kC,
+                  "in_truce = scope:rival",
+                  {arg_scope("target", ScopeKind::Character)});
+}
+
 }  // namespace pat::sim::events

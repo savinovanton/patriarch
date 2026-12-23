@@ -61,10 +61,10 @@ struct GiftPreview {
                                                                           DynastyId actor,
                                                                           const cmd::GiftToMember& command,
                                                                           const CommandContent& content);
-void apply_relations_command(World& world,
-                             DynastyId actor,
-                             const cmd::MediateFeud& command,
-                             const CommandContent& content);
+CharacterId apply_relations_command(World& world,
+                                    DynastyId actor,
+                                    const cmd::MediateFeud& command,
+                                    const CommandContent& content);
 void apply_relations_command(World& world,
                              DynastyId actor,
                              const cmd::GiftToMember& command,

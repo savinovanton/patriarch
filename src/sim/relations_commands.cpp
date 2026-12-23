@@ -303,10 +303,10 @@ core::Result<void, CommandError> validate_relations_command(const World& world,
     return verdict(preview_gift(world, actor, command, content).denials);
 }
 
-void apply_relations_command(World& world,
-                             DynastyId actor,
-                             const cmd::MediateFeud& command,
-                             const CommandContent& content) {
+CharacterId apply_relations_command(World& world,
+                                    DynastyId actor,
+                                    const cmd::MediateFeud& command,
+                                    const CommandContent& content) {
     const auto result = preview_mediation(world, actor, command, content);
     PAT_ASSERT(result.allowed, "mediation must be validated against the same state");
     const bool reconcile = command.mode == FeudMediationMode::Reconcile;
@@ -329,6 +329,7 @@ void apply_relations_command(World& world,
               content);
         PAT_VERIFY(world.record_chronicle_note(actor, command.a, command.b, kNoteReconciled));
     }
+    return result.head;
 }
 
 void apply_relations_command(World& world,

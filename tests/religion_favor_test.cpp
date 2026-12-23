@@ -1,3 +1,4 @@
+#include "pat/sim/command_changes.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court_rules.hpp"
@@ -30,7 +31,7 @@ struct Scene {
     rel::ReligionRules religion = rel::ReligionRules::defaults();
     CourtRules court_rules = CourtRules::defaults();
     CommandLog log;
-    CourtJournal court_journal;
+    CommandChanges command_changes;
 
     explicit Scene(std::int32_t cooldown = 30,
                    economy::Kopecks treasury = 1'000'000,
@@ -63,7 +64,7 @@ struct Scene {
 
     void execute(const Command& command, CommandSource source = CommandSource::External) {
         const std::array commands{command};
-        REQUIRE(process_commands(world, commands, source, log, content(), nullptr, nullptr, &court_journal)
+        REQUIRE(process_commands(world, commands, source, log, content(), nullptr, nullptr, &command_changes)
                     .applied == 1);
     }
 

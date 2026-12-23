@@ -385,14 +385,18 @@ E8 `Wed` (хук E7-T29): если женится член M с направле
 
 ## 12. Контракт с E11
 
-### 12.1 On-action (коды 26…49 свободны, [event-engine.md](event-engine.md) §8.1)
+### 12.1 On-action ([event-engine.md](event-engine.md) §8.1)
 
 | Код | Имя | Корни | `scope:` | `param` | Производитель | В M1 |
 |---:|---|---|---|---|---|---|
-| 26 | `on_feud_level_changed` | `holder`, `target → character`; `house → dynasty` | `holder`, `target` | `новый + 256 × прежний` | журнал: `SetFeudLevel` | после E7-T33 |
-| 27 | `on_reconciled` | `a`, `b → character`; `house → dynasty` | `mediator` | режим `MediateFeud` (1, 2) | журнал: `MediateFeud` | после E7-T33 |
-| 28 | `on_house_conflict_threshold` | `dynasty` | — | число пар `Rivalry` и выше, пересечение порогов 1, 3 | хвост летописи за сегодня: заметки 110, 112 и счёт таблицы | после E7-T33 |
+| 26 | `on_feud_level_changed` | `holder`, `target → character`; `house → dynasty` | `holder`, `target` | `новый + 256 × прежний` | применение `SetFeudLevel` | да |
+| 27 | `on_reconciled` | `a`, `b → character`; `house → dynasty` | `mediator` | режим `MediateFeud` (1, 2) | применение `MediateFeud` | да |
+| 28 | `on_house_conflict_threshold` | `dynasty` | — | число пар `Rivalry` и выше, пересечение порогов 1, 3 | сравнение числа пар в конце соседних дней | да |
 | 29 | резерв | | | | | |
+
+Журнал хранит прежний направленный уровень и род в момент каждого изменения. Отказ и повтор того же уровня не дают события 26. Для 27 берётся фактический посредник при исполнении команды. Заметки летописи 110, 111 и 112 сохраняют прежние условия записи.
+
+Заметки 110 и 112 охватывают только `Feud`. Поэтому для 28 диспетчер сверяет число конфликтующих пар в роду, включая `Rivalry`, в обоих направлениях перехода через порог. Одна пара учитывается один раз даже при взаимной вражде. Если за день пройдены оба порога, род получает одно событие с итоговым числом пар. После загрузки точкой отсчёта служит состояние сохранённой партии.
 
 ### 12.2 Триггеры, значения, эффекты
 
@@ -402,8 +406,8 @@ E8 `Wed` (хук E7-T29): если женится член M с направле
 | 1251 | `feud_effective_level` | эффективный уровень пары |
 | 1252 | `house_conflicts` (значение, `dynasty`) | число пар `Rivalry` и выше |
 | 1253 | `in_truce` (предикат, `character` с аргументом `target`) | перемирие |
-| 2350 | `mediate_feud` (эффект) | `MediateFeud` (23), `mode` |
-| 2351 | `gift_to_member` (эффект) | `GiftToMember` (24) |
+| 2350 | `mediate_feud` (эффект) | `MediateFeud` (23) от имени рода, `a`, `b`, `mode = soften/reconcile`, `pay = money/influence` |
+| 2351 | `gift_to_member` (эффект) | `GiftToMember` (24) от имени рода, `recipient`, `pay = money/influence`, `amount` в копейках либо сотых долях влияния |
 | 2004 (`change_opinion`) | уже в каталоге | принимает `reason` 54/55 и коды §4.2 по перечню `data/lint/` |
 
 Диапазоны 1250…1259 и 2350…2359 выделены E7-T25 по правилу [event-engine.md](event-engine.md) §8.2/§8.3 (E10 — 1200…1249, 2300…2349).
@@ -555,7 +559,7 @@ relations_rules "main" {
 | [GDD 01](../gdd/01-dynasty.md) | §8.4 «Отношения и вражда внутри рода»; уточнения в §8.2, §9, §10, §11, §14 |
 | [save-format.md](save-format.md) | §5: раздел 8 `feud_pairs`; §6: теги 22…24 — **внесено E7-T25**; статус «в коде» и ExtPart 38 — при E7-T26 |
 | [ADR-0006](../adr/0006-character-storage.md) D6/D7 | строка «8 `feud_pairs`, часть хеша 38» — **внесено E7-T25** (D6); `ExtPart` в D7 — при E7-T26 |
-| [event-engine.md](event-engine.md) | §8.1: коды 26…28 и диапазоны 1250…1259, 2350…2359 — **выданы E7-T25**; записи каталога — при E7-T33 |
+| [event-engine.md](event-engine.md) | §8.1: коды 26…28 и диапазоны 1250…1259, 2350…2359 — **выданы E7-T25**; записи каталога добавлены в E7-T33 |
 | [marriage-succession-model.md](marriage-succession-model.md) | §8.8: ссылка на коды причин 40…79 (E7-T25); `MarriageDenial::FeudRefusal`, слагаемое `feud_penalty` — при E7-T32 |
 | [court-model.md](court-model.md) | `OfficeDenial::FeudRefusal`, множитель `factor` пары (держатель, `acting_head`) — при E7-T32 |
 | [epics/README.md](../epics/README.md) | очередь W: E7-T26 после E10-T03 |

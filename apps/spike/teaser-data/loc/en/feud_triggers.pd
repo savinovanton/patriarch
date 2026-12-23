@@ -1,0 +1,11 @@
+format_version = 1
+
+tooltip.trigger.feud_level = "Feud level toward {target} {need}"
+tooltip.trigger.feud_level.fail = "Required: feud level toward {target} {need} (currently {have})"
+tooltip.trigger.feud_effective_level = "Feud level between this character and {target} {need}"
+tooltip.trigger.feud_effective_level.fail = "Required: feud level between this character and {target} {need} (currently {have})"
+tooltip.trigger.house_conflicts = "Number of conflicts within the house {need}"
+tooltip.trigger.house_conflicts.fail = "Required: number of conflicts within the house {need} (currently {have})"
+tooltip.trigger.in_truce = "A truce is in effect with {target}"
+tooltip.trigger.in_truce.not = "No truce is in effect with {target}"
+tooltip.trigger.in_truce.fail = "Required: an active truce with {target}"

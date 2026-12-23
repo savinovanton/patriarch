@@ -14,8 +14,10 @@ namespace pat::sim::events {
 Catalog Catalog::standard() {
     Catalog c = engine();
     register_character_triggers(c);
+    register_feud_triggers(c);
     register_realm_triggers(c);
     register_character_effects(c);
+    register_feud_effects(c);
     register_realm_effects(c);
     register_state_effects(c);
     register_court_entries(c);

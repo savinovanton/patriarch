@@ -60,6 +60,31 @@ RelationsRules RelationsRules::defaults() {
     return rules;
 }
 
+namespace {
+template <class Visit>
+void for_each_house_conflict(const World& world, Visit visit) {
+    // One row per unordered pair, even when both directions are hostile.
+    for (const auto& pair : world.feud_rows()) {
+        if (pair.effective_level() >= FeudLevel::Rivalry)
+            visit(world.characters().dynasty[pair.lo.index()]);
+    }
+}
+}  // namespace
+
+std::int32_t house_conflict_count(const World& world, DynastyId house) {
+    std::int32_t count = 0;
+    for_each_house_conflict(world, [&](DynastyId owner) {
+        if (owner == house)
+            ++count;
+    });
+    return count;
+}
+
+void house_conflict_counts(const World& world, std::vector<std::int32_t>& counts) {
+    counts.assign(world.dynasties().size(), 0);
+    for_each_house_conflict(world, [&](DynastyId owner) { ++counts[owner.index()]; });
+}
+
 FeudLevel feud_level_for(Fixed32 opinion, FeudLevel current, const RelationsRules& rules) noexcept {
     for (std::size_t index = rules.enter.size(); index > 0; --index) {
         const auto level = static_cast<FeudLevel>(index);

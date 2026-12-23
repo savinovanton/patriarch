@@ -9,6 +9,7 @@
 #include <vector>
 
 namespace pat::sim {
+class World;
 namespace economy {
 class Breakdown;
 }
@@ -137,6 +138,11 @@ struct RelationsRules {
 /// Negative opinions can meet a higher entry threshold or retain a current level by hysteresis.
 [[nodiscard]] FeudLevel
 feud_level_for(core::Fixed32 opinion, FeudLevel current, const RelationsRules& rules) noexcept;
+
+/// Number of unordered pairs at Rivalry or Feud in a house (event value 1252).
+[[nodiscard]] std::int32_t house_conflict_count(const World& world, DynastyId house);
+/// Same count for every house in one pass, indexed by dynasty ID (event 28).
+void house_conflict_counts(const World& world, std::vector<std::int32_t>& counts);
 
 /// Whether one of the stable ambitious/proud trait slots is present (monthly heir rivalry).
 [[nodiscard]] bool has_heir_rivalry_trait(std::span<const std::uint16_t> traits) noexcept;

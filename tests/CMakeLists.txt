@@ -122,6 +122,9 @@ add_executable(patriarch_tests
     economy_world_test.cpp
     fixed_test.cpp
     event_dispatch_test.cpp
+    feud_event_dispatch_test.cpp
+    feud_event_effects_test.cpp
+    feud_event_triggers_test.cpp
     event_dev_runtime_test.cpp
     event_console_test.cpp
     event_save_test.cpp

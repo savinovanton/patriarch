@@ -2,6 +2,7 @@
 
 #include "pat/sim/ai/commands.hpp"
 #include "pat/sim/army/commands.hpp"
+#include "pat/sim/command_changes.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/favor.hpp"
@@ -1292,14 +1293,14 @@ struct Applier {
     const SuccessionRules* succession;
     const events::EventSettings* events;
     const CommandContent& content;
-    CourtJournal* court_journal;
+    CommandChanges* command_changes;
     std::size_t command_index;
 
     template <class Change>
-    void record(Change change, std::vector<Change> CourtJournal::* journal) const {
-        if (court_journal != nullptr) {
-            change.command_index = command_index - court_journal->begin;
-            (court_journal->*journal).push_back(change);
+    void record(Change change, std::vector<Change> CommandChanges::* journal) const {
+        if (command_changes != nullptr) {
+            change.command_index = command_index - command_changes->begin;
+            (command_changes->*journal).push_back(change);
         }
     }
     void operator()(const ai::FrameworkCommand auto& c) const { ai::apply_command(world, c, content); }
@@ -1323,18 +1324,18 @@ struct Applier {
     void operator()(const cmd::AdvanceChurchHead& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::SetRealmInput& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const OfficeCommand auto& c) const {
-        record(apply_office_command(world, actor, c, content), &CourtJournal::offices);
+        record(apply_office_command(world, actor, c, content), &CommandChanges::offices);
     }
     void operator()(const cmd::OpenVacancy& c) const { apply_vacancy_command(world, c, *content.court); }
     void operator()(const cmd::DecideAppointment& c) const {
         if (auto change = apply_appointment_command(world, c, content))
-            record(*change, &CourtJournal::offices);
+            record(*change, &CommandChanges::offices);
     }
     void operator()(const cmd::HireServant& c) const {
-        record(apply_servant_command(world, actor, c, content), &CourtJournal::servants);
+        record(apply_servant_command(world, actor, c, content), &CommandChanges::servants);
     }
     void operator()(const cmd::FireServant& c) const {
-        record(apply_servant_command(world, c), &CourtJournal::servants);
+        record(apply_servant_command(world, c), &CommandChanges::servants);
     }
     void operator()(const cmd::AdjustRelation& c) const {
         diplomacy::apply_adjust_relation(world, diplomacy_or_default(content), actor, c);
@@ -1345,7 +1346,7 @@ struct Applier {
     void operator()(const FavorCommand auto& c) const {
         const auto crossed = apply_favor_command(world, c, *content.court);
         if (crossed != 0) {
-            record(FavorChange{.dynasty = c.dynasty, .crossed = crossed}, &CourtJournal::favor);
+            record(FavorChange{.dynasty = c.dynasty, .crossed = crossed}, &CommandChanges::favor);
         }
     }
     void operator()(const cmd::AssignParty& c) const { apply_party_command(world, c); }
@@ -1403,7 +1404,7 @@ struct Applier {
     }
     void operator()(const cmd::Wed& c) const {
         DynastyId recipient;
-        if (court_journal != nullptr && content.religion != nullptr && world.religion_enabled()) {
+        if (command_changes != nullptr && content.religion != nullptr && world.religion_enabled()) {
             if (const auto* betrothal = world.find_family_betrothal(c.betrothal)) {
                 recipient =
                     religion::mixed_marriage_recipient(world, betrothal->groom_house, betrothal->bride_house);
@@ -1412,7 +1413,7 @@ struct Applier {
         const auto next_marriage = world.family().next_marriage_id;
         apply_wed(world, rules_or_default(marriage), c, content.relations);
         if (recipient.valid() && world.family().next_marriage_id != next_marriage) {
-            record(MixedMarriageChange{.recipient = recipient}, &CourtJournal::mixed_marriages);
+            record(MixedMarriageChange{.recipient = recipient}, &CommandChanges::mixed_marriages);
         }
     }
     void operator()(const cmd::SettleWidowhood& c) const {
@@ -1512,6 +1513,7 @@ struct Applier {
         (void)world.add_opinion(c.from, c.to, c.delta, c.reason);
     }
     void operator()(const cmd::SetFeudLevel& c) const {
+        const auto directed = world.feud_level(c.holder, c.target);
         const auto before = world.feud_effective_level(c.holder, c.target);
         if (!world.set_feud_level(c.holder, c.target, c.level, world.today())) {
             return;  // A full table can refuse its weakest pair.
@@ -1519,14 +1521,19 @@ struct Applier {
         if (c.reason == FeudChange::TruceEnded || c.reason == FeudChange::TruceBroken) {
             PAT_VERIFY(world.begin_truce(c.holder, c.target, kNoDate));
         }
+        const auto house = world.characters().dynasty[c.holder.index()];
+        if (directed != c.level)
+            record(FeudEventChange{.house = house, .previous = directed}, &CommandChanges::feuds);
         const auto after = world.feud_effective_level(c.holder, c.target);
         if (before != after && (before == FeudLevel::Feud || after == FeudLevel::Feud)) {
-            const auto house = world.characters().dynasty[c.holder.index()];
             const auto note = after == FeudLevel::Feud ? kNoteFeudBegan : kNoteFeudEnded;
             PAT_VERIFY(world.record_chronicle_note(house, c.holder, c.target, note));
         }
     }
-    void operator()(const cmd::MediateFeud& c) const { apply_relations_command(world, actor, c, content); }
+    void operator()(const cmd::MediateFeud& c) const {
+        const auto mediator = apply_relations_command(world, actor, c, content);
+        record(FeudEventChange{.house = actor, .mediator = mediator}, &CommandChanges::feuds);
+    }
     void operator()(const cmd::GiftToMember& c) const { apply_relations_command(world, actor, c, content); }
     void operator()(const cmd::AdjustSkill& c) const {
         const auto skill = static_cast<Skill>(c.skill);
@@ -2402,7 +2409,7 @@ namespace {
 void apply_command(World& world,
                    const Command& command,
                    const CommandContent& content,
-                   CourtJournal* court_journal,
+                   CommandChanges* command_changes,
                    std::size_t command_index) {
     std::visit(Applier{world,
                        command.actor,
@@ -2413,7 +2420,7 @@ void apply_command(World& world,
                        content.succession,
                        content.events,
                        content,
-                       court_journal,
+                       command_changes,
                        command_index},
                command.payload);
 }
@@ -2448,12 +2455,12 @@ ApplyStats process_commands(World& world,
                             const CommandContent& content,
                             std::vector<DepartedHead>* departed_heads,
                             ApplyStats* internal_followups,
-                            CourtJournal* court_journal) {
+                            CommandChanges* command_changes) {
     ApplyStats stats;
     crisis::AuthorityBatch authority{world.crisis().realm.authority_x100};
     const auto internal = [&](const Command& next) {
         const auto result = process_commands(
-            world, {&next, 1}, CommandSource::Internal, log, content, nullptr, nullptr, court_journal);
+            world, {&next, 1}, CommandSource::Internal, log, content, nullptr, nullptr, command_changes);
         if (source == CommandSource::Internal || internal_followups != nullptr) {
             auto& target = source == CommandSource::Internal ? stats : *internal_followups;
             target.applied += result.applied;
@@ -2642,7 +2649,7 @@ ApplyStats process_commands(World& world,
                 if (auto cost = religion::donation_favor_cost(world, *donation, content))
                     followups.push_back({DynastyId{}, *cost});
             }
-            apply_command(world, *to_apply, content, court_journal, log.size());
+            apply_command(world, *to_apply, content, command_changes, log.size());
             if (transfer) {
                 authority = crisis::AuthorityBatch{world.crisis().realm.authority_x100, 0, true};
                 if (transfer->to.valid()) {

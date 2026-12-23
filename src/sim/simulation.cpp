@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/core/profile.hpp"
+#include "pat/sim/command_changes.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/events/dispatch.hpp"
@@ -176,14 +177,14 @@ const TickReport& Simulation::tick() {
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();
-    CourtJournal court_journal{log_begin};
+    CommandChanges command_changes{log_begin};
     report_.internal_commands = {};
     const auto apply_internal = [&](std::span<const Command> commands,
                                     std::vector<DepartedHead>* deaths = nullptr) {
         if (commands.empty())
             return;
         const auto result = process_commands(
-            world_, commands, CommandSource::Internal, log_, content, deaths, nullptr, &court_journal);
+            world_, commands, CommandSource::Internal, log_, content, deaths, nullptr, &command_changes);
         report_.internal_commands.applied += result.applied;
         report_.internal_commands.rejected += result.rejected;
     };
@@ -232,7 +233,7 @@ const TickReport& Simulation::tick() {
                                                          content,
                                                          vacancies,
                                                          &report_.internal_commands,
-                                                         &court_journal);
+                                                         &command_changes);
         }
     }
 
@@ -310,11 +311,12 @@ const TickReport& Simulation::tick() {
                         pending_internal_,
                         telemetry_.get(),
                         log_.entries().subspan(log_begin),
-                        court_journal.offices,
-                        court_journal.servants,
-                        court_journal.favor,
+                        command_changes.offices,
+                        command_changes.servants,
+                        command_changes.favor,
                         &content,
-                        court_journal.mixed_marriages};
+                        command_changes.mixed_marriages,
+                        command_changes.feuds};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;
