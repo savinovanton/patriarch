@@ -41,6 +41,7 @@ succession.council.opinion = "Среднее мнение членов рода 
 succession.council.loyalty = "Верность главе рода"
 succession.council.piety = "Благочестие"
 succession.council.status = "Положение кандидата"
+succession.council.feud_penalty = "Вражда в семейном совете"
 succession.claimant.total = "Оценка претендента"
 succession.claimant.council = "Оценка семейного совета"
 succession.claimant.lawful = "Право наследования по закону"

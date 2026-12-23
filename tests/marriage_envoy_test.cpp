@@ -1,4 +1,5 @@
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/marriage_candidates.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_score.hpp"
 #include "pat/sim/replay.hpp"
@@ -663,4 +664,45 @@ TEST_CASE("marriage envoy: queued offers share the refusal capacity reserved by 
     scene.execute({scene.bride_house, cmd::WithdrawMarriageEnvoy{pending}});
     REQUIRE(validate(scene.world, second, scene.content()).has_value());
     scene.reject(first, Denial::RecentlyRefused);
+}
+
+TEST_CASE("marriage envoy: either direction of a feud bars courtship until a truce") {
+    Scene scene;
+    const auto head = scene.person(scene.bride_house, Sex::Male, Date::from_ymd(1650, 1, 1));
+    REQUIRE(scene.world.set_dynasty_head(scene.bride_house, head));
+    REQUIRE(scene.world.set_feud_level(scene.bride, head, FeudLevel::Rivalry, scene.world.today()));
+    CHECK(
+        can_send_envoy(scene.world, scene.rules, scene.groom_house, scene.groom, scene.bride, false).empty());
+
+    REQUIRE(scene.world.set_feud_level(head, scene.bride, FeudLevel::Feud, scene.world.today()));
+    CHECK(scene.world.feud_level(scene.bride, head) == FeudLevel::Rivalry);
+    const auto hash = scene.world.compute_hash();
+    const auto denials =
+        can_send_envoy(scene.world, scene.rules, scene.groom_house, scene.groom, scene.bride, false);
+    CHECK(denials == MarriageDenials{Denial::FeudRefusal});
+    CHECK_FALSE(can_seek_marriage(scene.world, scene.rules, scene.bride, scene.groom_house));
+    const AdultEnvoyQuery planner(scene.world, scene.rules, scene.groom, nullptr, {});
+    CHECK_FALSE(planner.offer(scene.bride).has_value());
+
+    CandidateQuery query;
+    query.member = scene.groom;
+    query.house = scene.bride_house;
+    const auto candidates = find_candidates(scene.world, scene.rules, query);
+    REQUIRE(candidates.rows.size() == 1);
+    CHECK(candidates.rows.front().person == scene.bride);
+    CHECK(candidates.rows.front().denials == denials);
+    CHECK(candidates.rows.front().denial == Denial::FeudRefusal);
+    CHECK(scene.world.compute_hash() == hash);
+    scene.reject(scene.send(scene.groom_house), Denial::FeudRefusal);
+    scene.reject(scene.send(scene.bride_house), Denial::FeudRefusal);
+
+    REQUIRE(scene.world.begin_truce(head, scene.bride, scene.world.today() + 1));
+    CHECK(
+        can_send_envoy(scene.world, scene.rules, scene.groom_house, scene.groom, scene.bride, false).empty());
+    const AdultEnvoyQuery allowed(scene.world, scene.rules, scene.groom, nullptr, {});
+    CHECK(allowed.offer(scene.bride).has_value());
+    (void)scene.world.advance_day();
+    CHECK(
+        contains(can_send_envoy(scene.world, scene.rules, scene.groom_house, scene.groom, scene.bride, false),
+                 Denial::FeudRefusal));
 }

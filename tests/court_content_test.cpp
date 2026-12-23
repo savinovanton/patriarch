@@ -512,7 +512,7 @@ TEST_CASE("court localisation: every key the rules and the code name exists in t
             require_key(key);
         }
     }
-    CHECK(denials == 42);  // codes of court-model section 7.3
+    CHECK(denials == 43);
     CHECK(sim::court_denial_key(sim::CourtDenial::None).empty());
     std::size_t terms = 0;
     for (std::uint16_t code = 14000; code <= 14602; ++code) {

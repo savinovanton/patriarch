@@ -54,6 +54,7 @@ enum class MarriageDenial : std::uint16_t {
     NoAnswer = 84,
     PlayerInboxClosed = 85,
     PlayerInboxFull = 86,
+    FeudRefusal = 87,
 };
 
 /// Unique reasons in ascending numeric order. No reason is lost to a fixed-capacity buffer.

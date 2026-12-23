@@ -64,6 +64,7 @@ marriage.denial.house_changed = "One party has changed houses"
 marriage.denial.no_answer = "The house did not reply in time"
 marriage.denial.player_inbox_closed = "The player's house is not accepting marriage proposals"
 marriage.denial.player_inbox_full = "The player's house is already considering other proposals"
+marriage.denial.feud_refusal = "A member refuses the match because of a feud with their acting house head"
 
 marriage.score.total = "Marriage match score"
 marriage.score.honor_gap = "Difference in house honor"

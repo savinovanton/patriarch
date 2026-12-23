@@ -13,6 +13,11 @@ relations.term.code_15101 = "Движение к обычному единств
 relations.term.code_15102 = "Охлаждение и соперничество"
 relations.term.code_15103 = "Вражда"
 relations.term.code_15104 = "Месячный предел давления"
+relations.term.code_15200 = "Сила сотрудничества"
+relations.term.code_15201 = "Базовая сила"
+relations.term.code_15202 = "Соперничество"
+relations.term.code_15203 = "Вражда"
+relations.term.code_15204 = "Действует перемирие"
 
 # Причины отношения
 relations.reason.code_41 = "Обошли при назначении наследника"

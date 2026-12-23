@@ -1,5 +1,6 @@
 #include "pat/sim/family_systems.hpp"
 #include "pat/sim/marriage_envoy.hpp"
+#include "pat/sim/relations_rules.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
@@ -580,6 +581,42 @@ TEST_CASE("regency: accession chooses a widow, guardian, eldest paternal uncle, 
     CHECK(sim.world().check_invariants().empty());
 }
 
+TEST_CASE("regency: the council and explicit assignment bar a ward's enemy until a truce") {
+    Family f;
+    f.rules = neutral_council_rules();
+    const auto ward = f.person(10);
+    const auto enemy = f.person(35);
+    const auto younger = f.person(27);
+    const auto first_older = f.person(30);
+    const auto second_older = f.person(30);
+    REQUIRE(f.world.set_dynasty_head(f.dynasty, ward));
+    f.skill_points(enemy, 20);
+    for (const auto candidate : {younger, first_older, second_older}) {
+        f.skill_points(candidate, 10);
+    }
+
+    auto holder = ward;
+    auto target = enemy;
+    SUBCASE("ward to candidate") {}
+    SUBCASE("candidate to ward") {
+        std::swap(holder, target);
+    }
+    REQUIRE(f.world.set_feud_level(holder, target, FeudLevel::Feud, f.world.today()));
+    const Command manual{{}, cmd::AssignRegent{f.dynasty, ward, enemy, family::RegencyKind::Council}};
+    const CommandContent content{.succession = &f.rules};
+    CHECK_FALSE(validate(f.world, manual, content).has_value());
+    const auto regular = choose_regent(f.world, f.rules, f.dynasty);
+    REQUIRE(regular.has_value());
+    CHECK(regular->kind == family::RegencyKind::Council);
+    CHECK(regular->regent == first_older);
+
+    REQUIRE(f.world.begin_truce(ward, enemy, f.world.today() + 30));
+    CHECK(validate(f.world, manual, content).has_value());
+    const auto truced = choose_regent(f.world, f.rules, f.dynasty);
+    REQUIRE(truced.has_value());
+    CHECK(truced->regent == enemy);
+}
+
 TEST_CASE("regency: unauthorized dismissal fails and replacements never restore dismissed regents") {
     using pat::core::Fixed32;
     Family f;
@@ -1085,7 +1122,7 @@ TEST_CASE("succession laws: council score preserves fractional skills and zero o
     static_cast<void>(neutral);
     economy::Breakdown explain;
     const auto score = council_score(f.world, f.rules, f.dynasty, head, son, &explain);
-    CHECK(score.terms == std::array<std::int32_t, kCouncilScoreTerms>{35, 12, 30, 10, -5, 7, -10});
+    CHECK(score.terms == std::array<std::int32_t, kCouncilScoreTerms>{35, 12, 30, 10, -5, 7, -10, 0});
     CHECK(score.total == 79);
     CHECK(score.opinion_mean == 20);
     CHECK(score.support == 8);
@@ -1102,6 +1139,65 @@ TEST_CASE("succession laws: council score preserves fractional skills and zero o
         CHECK_FALSE(succession_term_key(code).empty());
     }
     CHECK(succession_term_key(65535).empty());
+}
+
+TEST_CASE("succession laws: council hostility counts adult pairs once and caps each level") {
+    Family f;
+    const auto predecessor = f.person(70);
+    const auto candidate = f.person(29, Sex::Male, predecessor);
+    f.retire(predecessor);
+    f.rules = neutral_council_rules();
+
+    const auto rival = f.person(40);
+    const auto enemy = f.person(40);
+    REQUIRE(f.world.set_feud_level(rival, candidate, FeudLevel::Rivalry, f.world.today()));
+    REQUIRE(f.world.set_feud_level(candidate, rival, FeudLevel::Rivalry, f.world.today()));
+    REQUIRE(f.world.set_feud_level(candidate, enemy, FeudLevel::Rivalry, f.world.today()));
+    REQUIRE(f.world.set_feud_level(enemy, candidate, FeudLevel::Feud, f.world.today()));
+    const auto score_of_candidate = [&] {
+        return council_score(f.world, f.rules, f.dynasty, predecessor, candidate);
+    };
+    CHECK(score_of_candidate().terms.back() == -15);
+
+    for (int i = 0; i < 3; ++i) {
+        REQUIRE(f.world.set_feud_level(f.person(36), candidate, FeudLevel::Rivalry, f.world.today()));
+        REQUIRE(f.world.set_feud_level(f.person(36), candidate, FeudLevel::Feud, f.world.today()));
+    }
+    const auto truced = f.person(36);
+    REQUIRE(f.world.set_feud_level(truced, candidate, FeudLevel::Feud, f.world.today()));
+    REQUIRE(f.world.begin_truce(truced, candidate, f.world.today() + 30));
+    REQUIRE(f.world.set_feud_level(f.person(10), candidate, FeudLevel::Feud, f.world.today()));
+    CHECK(score_of_candidate().terms.back() == -45);
+
+    auto rules = f.world.cooperation_rules();
+    rules.council = {.rival_penalty = 3, .rival_cap = 100, .enemy_penalty = 7, .enemy_cap = 100};
+    f.world.set_cooperation_rules(rules);
+    const auto score = score_of_candidate();
+    CHECK(score.terms.back() == -40);
+    CHECK(score.total == -40);
+    CHECK(score.support == 0);
+    const auto result = f.resolve(predecessor);
+    const auto row = std::ranges::find(result.order, candidate, &SuccessionCandidate::character);
+    REQUIRE(row != result.order.end());
+    CHECK(row->council == score);
+
+    economy::Breakdown explain;
+    explain_council_score(score, explain);
+    const auto feud = explain.find(succession_term::kFeudPenalty);
+    REQUIRE(feud != economy::kNoNode);
+    CHECK(explain.node(feud).value == -40 * std::int64_t{pat::core::Fixed32::one_raw});
+    CHECK(explain.is_consistent());
+    CHECK(succession_term_key(succession_term::kFeudPenalty) == "succession.council.feud_penalty");
+}
+
+TEST_CASE("succession laws: a candidate does not vote for themselves and a minor feud is not a vote") {
+    Family f;
+    const auto candidate = f.person(27);
+    const auto minor = f.person(10);
+    REQUIRE(f.world.set_feud_level(minor, candidate, FeudLevel::Feud, f.world.today()));
+    const auto score = council_score(f.world, f.rules, f.dynasty, {}, candidate);
+    CHECK(score.opinion_mean == 0);
+    CHECK(score.terms.back() == 0);
 }
 
 TEST_CASE("succession laws: direct kinship council bonuses and female status penalty are distinct") {

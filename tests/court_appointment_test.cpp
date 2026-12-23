@@ -222,3 +222,28 @@ TEST_CASE("court appointment: relaxation observes the day, exact skill limits an
     CHECK(decision->contenders.front().candidate == below);
     CHECK_FALSE(appointment_decision(scene.world, scene.rules, old, {}).has_value());
 }
+TEST_CASE("court appointment: a later feud disqualifies a petition in the exceptional pool") {
+    Scene scene;
+    scene.rules.balance.min_utility = -1000;
+    scene.rules.balance.exceptional_max_skill_gap = 1;
+    const auto house = scene.house();
+    const auto head = scene.person(house, {});
+    REQUIRE(scene.world.set_dynasty_head(house, head));
+    const auto candidate = scene.person(house, Fixed32::from_int(5));
+    const auto vacancy = scene.vacancy(0, scene.rules.balance.relax_after_days);
+    const auto petition = scene.petition(vacancy, house, candidate);
+
+    const auto before = appointment_decision(scene.world, scene.rules, vacancy, scene.emperor);
+    REQUIRE(before.has_value());
+    REQUIRE(before->result == DecisionResult::Appointed);
+    REQUIRE(before->exceptional);
+    REQUIRE(before->contenders.size() == 1);
+    CHECK(before->contenders.front().petition == petition);
+
+    REQUIRE(scene.world.set_feud_level(head, candidate, FeudLevel::Feud, kToday));
+    const auto after = appointment_decision(scene.world, scene.rules, vacancy, scene.emperor);
+    REQUIRE(after.has_value());
+    CHECK(after->result == DecisionResult::NoCandidate);
+    CHECK(after->contenders.empty());
+    CHECK(scene.world.find_court_petition(petition) != nullptr);
+}

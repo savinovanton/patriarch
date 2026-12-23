@@ -19,10 +19,26 @@
 
 namespace pat::sim {
 
+namespace {
+void bind_cooperation_rules(World& world, const SimulationConfig& config) {
+    if (config.relations_rules)
+        world.set_cooperation_rules(*config.relations_rules);
+    else
+        world.set_cooperation_rules({});
+}
+}  // namespace
+
 Simulation::Simulation(World world, SimulationConfig config)
     : world_(std::move(world)), config_(config), executor_(std::make_unique<SerialExecutor>()),
       external_(std::make_unique<core::SpscQueue<Command>>(config.external_queue_capacity)),
-      scratch_(config.scratch_block_bytes) {}
+      scratch_(config.scratch_block_bytes) {
+    bind_cooperation_rules(world_, config_);
+}
+
+void Simulation::set_relations_content(std::shared_ptr<const RelationsRules> rules) {
+    config_.relations_rules = std::move(rules);
+    bind_cooperation_rules(world_, config_);
+}
 
 void Simulation::add_system(std::unique_ptr<System> system) {
     PAT_ASSERT(system != nullptr, "add_system(nullptr)");
@@ -113,6 +129,7 @@ bool Simulation::reload_events(std::shared_ptr<const events::EventSet> set) {
 
 void Simulation::restore_state(World world, std::vector<Command> pending_internal) {
     world_ = std::move(world);
+    bind_cooperation_rules(world_, config_);
     // A loaded or copied world has exactly-sized columns; leave room so the first births after a
     // load do not reallocate every character column (E2 benchmark sim.telemetry_tick, #217).
     const std::size_t characters = world_.characters().ids.capacity();

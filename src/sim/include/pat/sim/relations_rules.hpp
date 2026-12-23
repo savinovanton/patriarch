@@ -51,6 +51,45 @@ struct RelationCouncilRules {
     [[nodiscard]] bool operator==(const RelationCouncilRules&) const = default;
 };
 
+/// The balance shared by command checks, council ranking and office forecasts in the same session.
+struct CooperationRules {
+    std::int32_t rivalry_permille = 750;
+    RelationCouncilRules council;
+
+    [[nodiscard]] bool operator==(const CooperationRules&) const = default;
+};
+
+enum class CooperationKind : std::uint8_t { Marriage, Office, Council, Regency, Order };
+
+struct Cooperation {
+    std::int32_t factor_permille = 1000;
+    FeudDenial denial = FeudDenial::None;
+    FeudLevel level = FeudLevel::None;
+};
+
+/// One consequence per unordered pair. A council voter penalises a rival but cannot veto an heir.
+[[nodiscard]] Cooperation cooperation(const CooperationRules& rules,
+                                      const FeudRow& row,
+                                      Date today,
+                                      CooperationKind kind,
+                                      economy::Breakdown* explain = nullptr) noexcept;
+
+[[nodiscard]] Cooperation cooperation(const World& world,
+                                      const CooperationRules& rules,
+                                      CharacterId a,
+                                      CharacterId b,
+                                      CooperationKind kind,
+                                      economy::Breakdown* explain = nullptr) noexcept;
+
+[[nodiscard]] Cooperation cooperation(const World& world,
+                                      CharacterId a,
+                                      CharacterId b,
+                                      CooperationKind kind,
+                                      economy::Breakdown* explain = nullptr) noexcept;
+
+/// Marriage and service use the acting head of the member's own dynasty (including a caretaker).
+[[nodiscard]] Cooperation cooperation_with_head(const World& world, CharacterId member, CooperationKind kind);
+
 struct RelationMediationRules {
     std::int32_t base = 10;
     std::int32_t mediate_min = 3;
@@ -115,14 +154,12 @@ struct RelationCauseRules {
 };
 
 /// Balance data for house relations (house-relations-model.md sections 4, 6, 7 and 13).
-struct RelationsRules {
+struct RelationsRules : CooperationRules {
     // Indexed by directed feud level minus one.
     std::array<core::Fixed32, kFeudLevelCount - 1> enter{
         core::Fixed32::from_int(-20), core::Fixed32::from_int(-40), core::Fixed32::from_int(-65)};
     core::Fixed32 hysteresis = core::Fixed32::from_int(8);
     RelationUnityRules unity_per_month;
-    std::int32_t rivalry_permille = 750;
-    RelationCouncilRules council;
     RelationMediationRules mediation;
     std::int32_t truce_months = 24;
     std::int32_t reconcile_unity = 2;
@@ -194,6 +231,11 @@ inline constexpr std::uint16_t kUnityDrift = 15101;
 inline constexpr std::uint16_t kUnityTension = 15102;
 inline constexpr std::uint16_t kUnityFeud = 15103;
 inline constexpr std::uint16_t kUnityCap = 15104;
+inline constexpr std::uint16_t kCooperation = 15200;
+inline constexpr std::uint16_t kCooperationBase = 15201;
+inline constexpr std::uint16_t kCooperationRivalry = 15202;
+inline constexpr std::uint16_t kCooperationFeud = 15203;
+inline constexpr std::uint16_t kCooperationTruce = 15204;
 }  // namespace relations_term
 
 }  // namespace pat::sim

@@ -6,6 +6,7 @@
 #include "pat/sim/court/invariants.hpp"
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/marriage_check.hpp"
+#include "pat/sim/relations_rules.hpp"
 #include "pat/sim/traits.hpp"
 #include "pat/sim/world.hpp"
 
@@ -117,6 +118,10 @@ void add_person_denials(const World& world,
     }
     if (has_dynasty && age < kComingOfAgeYears && world.dynasties().head[dynasty.index()] == candidate) {
         add(CourtDenial::ChildHead);
+    }
+    if (has_dynasty && context.recheck_office == 0 &&
+        cooperation_with_head(world, candidate, CooperationKind::Office).denial == FeudDenial::FeudRefusal) {
+        add(CourtDenial::FeudRefusal);
     }
 }
 

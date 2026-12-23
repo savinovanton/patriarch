@@ -257,14 +257,18 @@ enum class CooperationKind : u8 { Marriage, Office, Council, Regency, Order };
 
 | Кто | Где | Что делает |
 |---|---|---|
-| E8 | `check_marriage`/`validate` `SendMarriageEnvoy` | если `level(M → acting_head) = Feud` для члена M — отказ `MarriageDenial::FeudRefusal` с причиной в тултипе; `AssignGodparents` — штраф кандидата −∞ при `Feud` с родителем |
-| E8 | `council_score` | слагаемое `feud_penalty` (§6.1) |
-| E8 | `AssignRegent` | враг рода-опекаемого — не кандидат |
-| E10 | `validate` `AssignOffice`/`PetitionForOffice` | при `Feud(M → acting_head)` кандидат M отказывается: `OfficeDenial::FeudRefusal` |
+| E8 | `check_marriage`/`validate` `SendMarriageEnvoy` | при вражде с действующим главой члена рода действует `MarriageDenial::FeudRefusal`. Заключённая помолвка сохраняется. Кандидат в восприемники исключается при вражде с родителем |
+| E8 | `council_score` | слагаемое `feud_penalty` (11008) с отдельными пределами для соперников и врагов среди взрослых избирателей (§6.1) |
+| E8 | `AssignRegent` | вражда с подопечным закрывает новое назначение регента |
+| E10 | `AssignOffice`, отбор по челобитной и решение по вакансии | при вражде кандидата с действующим главой его рода возвращается `CourtDenial::FeudRefusal`. Исключительное назначение тоже запрещено |
 | E10, E10-T22 | эффект должности и портфеля | умножает силу на `factor` пары `(holder, acting_head)` (0,75 на соперничестве) |
 | E17 (M2) | `OrderMember` | отказ при `Feud`, мягче при `Rivalry` |
 
-Решения [#529](https://github.com/savinovanton/patriarch/issues/529) (принуждение за цену) и [#526](https://github.com/savinovanton/patriarch/issues/526) меняют только данные и один флаг «вопреки» в командах потребителей.
+По решениям [#526](https://github.com/savinovanton/patriarch/issues/526) и [#529](https://github.com/savinovanton/patriarch/issues/529) для отказа берётся больший уровень пары. Перемирие ограничивает последствия уровнем `Cooling` вплоть до начала дня его истечения. Соперничество ослабляет сотрудничество по параметру `rivalry_permille`. Вражду нельзя обойти доплатой.
+
+Оценка 15200 складывается из базовых 1 000‰ (15201), поправки соперничества (15202) или вражды (15203) и восстановления силы на время перемирия (15204). Занятая должность сохраняется. Сила влияет на доходы и расходы короны, сплочённость двора и вес голоса. Для каждого показателя вклады всех должностей суммируются до округления. Сама должность, её оклад и честь держателя от этого множителя не зависят.
+
+Снимок мира получает параметры сотрудничества и совета из правил текущей партии. При восстановлении симуляция повторно привязывает эти параметры. Формат сохранения и хеш состояния не меняются.
 
 ## 7. Примирение
 
@@ -560,8 +564,8 @@ relations_rules "main" {
 | [save-format.md](save-format.md) | §5: раздел 8 `feud_pairs`; §6: теги 22…24 — **внесено E7-T25**; статус «в коде» и ExtPart 38 — при E7-T26 |
 | [ADR-0006](../adr/0006-character-storage.md) D6/D7 | строка «8 `feud_pairs`, часть хеша 38» — **внесено E7-T25** (D6); `ExtPart` в D7 — при E7-T26 |
 | [event-engine.md](event-engine.md) | §8.1: коды 26…28 и диапазоны 1250…1259, 2350…2359 — **выданы E7-T25**; записи каталога добавлены в E7-T33 |
-| [marriage-succession-model.md](marriage-succession-model.md) | §8.8: ссылка на коды причин 40…79 (E7-T25); `MarriageDenial::FeudRefusal`, слагаемое `feud_penalty` — при E7-T32 |
-| [court-model.md](court-model.md) | `OfficeDenial::FeudRefusal`, множитель `factor` пары (держатель, `acting_head`) — при E7-T32 |
+| [marriage-succession-model.md](marriage-succession-model.md) | §8.8: ссылка на коды причин 40…79 (E7-T25); `MarriageDenial::FeudRefusal` и слагаемое `feud_penalty` добавлены в E7-T32 |
+| [court-model.md](court-model.md) | `CourtDenial::FeudRefusal` и множитель `factor` пары (держатель, `acting_head`) добавлены в E7-T32 |
 | [epics/README.md](../epics/README.md) | очередь W: E7-T26 после E10-T03 |
 | [03-open-questions.md](../03-open-questions.md) | «Решения владельца 2026-11-15» (отношения в роду) |
 

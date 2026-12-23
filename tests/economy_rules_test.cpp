@@ -596,7 +596,8 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
                    (code >= influence::kCap && code <= influence::kCapOffices)) {
             CHECK(key == "influence.term.code_" + std::to_string(code));
         } else if ((code >= relations::kMediationPower && code <= relations::kMediationDepth) ||
-                   (code >= relations::kUnity && code <= relations::kUnityCap)) {
+                   (code >= relations::kUnity && code <= relations::kUnityCap) ||
+                   (code >= relations::kCooperation && code <= relations::kCooperationTruce)) {
             CHECK(key == "relations.term.code_" + std::to_string(code));
         } else if (code >= score::kScore && code <= score::kClamp) {
             CHECK(key.starts_with("game.score."));

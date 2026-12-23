@@ -500,3 +500,15 @@ TEST_CASE("marriage weddings: stable command tags round trip and reject truncati
         }
     }
 }
+
+TEST_CASE("marriage weddings: a new feud does not undo an existing marriage contract") {
+    Scene scene;
+    const auto row = scene.engage();
+    const auto head = scene.world.dynasties().head[scene.bride_house.index()];
+    REQUIRE(scene.world.set_feud_level(head, scene.bride, FeudLevel::Feud, scene.world.today()));
+    scene.advance_to(row.wedding_not_before);
+
+    scene.execute(Command{{}, cmd::Wed{row.id}});
+    CHECK(scene.world.characters().spouse[scene.groom.index()] == scene.bride);
+    CHECK(scene.world.characters().spouse[scene.bride.index()] == scene.groom);
+}

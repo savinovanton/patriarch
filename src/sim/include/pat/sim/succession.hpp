@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -47,6 +48,7 @@ inline constexpr std::uint16_t kOpinion = 11004;
 inline constexpr std::uint16_t kLoyalty = 11005;
 inline constexpr std::uint16_t kPiety = 11006;
 inline constexpr std::uint16_t kStatus = 11007;
+inline constexpr std::uint16_t kFeudPenalty = 11008;
 inline constexpr std::uint16_t kClaimantScore = 11100;
 inline constexpr std::uint16_t kClaimantCouncil = 11101;
 inline constexpr std::uint16_t kClaimantLawful = 11102;
@@ -67,7 +69,7 @@ inline constexpr std::uint16_t kReformMoney = 12203;
 inline constexpr std::uint16_t kReformOpinions = 12204;
 }  // namespace succession_term
 
-inline constexpr std::size_t kCouncilScoreTerms = 7;
+inline constexpr std::size_t kCouncilScoreTerms = 8;
 
 /// Compact explanation, shared by a standalone score, the resolver and UI. Each weighted term
 /// truncates toward zero; opinion_mean includes zero opinions of all other living adult members.
@@ -165,6 +167,12 @@ struct SuccessionResult {
                                          CharacterId predecessor,
                                          CharacterId candidate,
                                          economy::Breakdown* explain = nullptr);
+/// Select from the supplied eligible members using one preparation of the council voters.
+[[nodiscard]] CharacterId best_council_candidate(const World& world,
+                                                 const SuccessionRules& rules,
+                                                 DynastyId dynasty,
+                                                 CharacterId predecessor,
+                                                 std::span<const CharacterId> candidates);
 void explain_council_score(const CouncilScore& score, economy::Breakdown& explain);
 void explain_claimant_score(const SuccessionClaimant& claimant, economy::Breakdown& explain);
 [[nodiscard]] std::string_view succession_term_key(std::uint16_t code) noexcept;

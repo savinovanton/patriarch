@@ -1,6 +1,7 @@
 #include "pat/sim/succession_regency.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/relations_rules.hpp"
 #include "pat/sim/succession_commands.hpp"
 #include "pat/sim/system.hpp"
 #include "pat/sim/traits.hpp"
@@ -9,6 +10,7 @@
 #include <limits>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace pat::sim {
 namespace {
@@ -78,7 +80,10 @@ Regency regency_row(const World& world, const cmd::AssignRegent& command) {
 }
 
 bool eligible_regent(const World& world, CharacterId predecessor, const Regency& row) {
-    if (!world.can_set_family_regency(row) || (row.regent.valid() && previously_dismissed(world, row))) {
+    if (!world.can_set_family_regency(row) ||
+        (row.regent.valid() && (previously_dismissed(world, row) ||
+                                cooperation(world, row.regent, row.ward, CooperationKind::Regency).denial ==
+                                    FeudDenial::FeudRefusal))) {
         return false;
     }
     switch (row.kind) {
@@ -199,24 +204,23 @@ choose_regent(const World& world, const SuccessionRules& rules, DynastyId dynast
                 }
                 break;
             case RegencyKind::Uncle:
-            case RegencyKind::Council: {
-                std::int64_t best_score = std::numeric_limits<std::int64_t>::min();
                 for (const CharacterId member : world.members_of(dynasty)) {
-                    if (!eligible(member, kind)) {
-                        continue;
-                    }
-                    const auto score = kind == RegencyKind::Council
-                                           ? council_score(world, rules, dynasty, predecessor, member).total
-                                           : std::int64_t{0};
-                    const auto older = [&] {
-                        return std::tuple{people.birth_date[member.index()], member} <
-                               std::tuple{people.birth_date[candidate.index()], candidate};
-                    };
-                    if (!candidate.valid() || score > best_score || (score == best_score && older())) {
+                    if (eligible(member, kind) &&
+                        (!candidate.valid() ||
+                         std::tuple{people.birth_date[member.index()], member} <
+                             std::tuple{people.birth_date[candidate.index()], candidate})) {
                         candidate = member;
-                        best_score = score;
                     }
                 }
+                break;
+            case RegencyKind::Council: {
+                std::vector<CharacterId> candidates;
+                for (const CharacterId member : world.members_of(dynasty)) {
+                    if (eligible(member, kind)) {
+                        candidates.push_back(member);
+                    }
+                }
+                candidate = best_council_candidate(world, rules, dynasty, predecessor, candidates);
                 break;
             }
             case RegencyKind::Imperial:

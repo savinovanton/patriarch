@@ -126,6 +126,52 @@ std::vector<events::Occurrence> office_events(const events::Dispatcher& dispatch
 
 }  // namespace
 
+TEST_CASE("court commands: a feud with the acting head blocks regular and exceptional appointments") {
+    Scene s;
+    REQUIRE(s.world.set_feud_level(s.head, s.holder, FeudLevel::Feud, s.world.today()));
+    const auto normal = assign(kVoivode, s.holder, kProvince.value());
+    const auto exceptional = assign(kVoivode, s.holder, kProvince.value(), kCrown, court::kOfficeExceptional);
+    for (const auto& command : {normal, exceptional})
+        check_rejection(s.world, command, s.content(), Rejection::InvalidState, CourtDenial::FeudRefusal);
+
+    const auto petition_denials = check_office_eligibility(s.world,
+                                                           *s.rules,
+                                                           kVoivode,
+                                                           kProvince.value(),
+                                                           s.holder,
+                                                           {.petitioner = kHouse, .faith_reference = {}});
+    CHECK(petition_denials == OfficeDenials{{CourtDenial::FeudRefusal, 0, 0}});
+    CHECK(court_denial_key(CourtDenial::FeudRefusal) == "court.denial.feud_refusal");
+    CHECK(s.world.court().offices.empty());
+}
+
+TEST_CASE("court effects: feud reduces an incumbent's effects without removing the holder") {
+    Scene s;
+    constexpr court::OfficeTypeId kColonel = 8;
+    auto& definition = s.rules->offices[kColonel - 1];
+    definition.crown_income_permille = 1;
+    definition.crown_expense_permille = -3;
+    definition.court_cohesion_x100 = 101;
+    definition.council_vote_weight = 1;
+    const auto second = s.person();
+    execute(s, assign(kColonel, s.holder));
+    execute(s, assign(kColonel, second, 1));
+    CHECK(court::office_effects(s.world, *s.rules) == court::OfficeEffects{2, -6, 202, 2});
+
+    REQUIRE(s.world.set_feud_level(s.head, s.holder, FeudLevel::Rivalry, s.world.today()));
+    REQUIRE(s.world.set_feud_level(second, s.head, FeudLevel::Rivalry, s.world.today()));
+    CHECK(court::office_effects(s.world, *s.rules) == court::OfficeEffects{1, -4, 151, 1});
+
+    REQUIRE(s.world.set_feud_level(s.head, s.holder, FeudLevel::Feud, s.world.today()));
+    CHECK(court::office_effects(s.world, *s.rules) == court::OfficeEffects{0, -2, 75, 0});
+    CHECK(check_court_invariants(s.world, *s.rules).empty());
+    auto sim = s.simulation();
+    (void)sim.tick();
+    const auto* office = sim.world().court_office_at(kColonel, 0);
+    REQUIRE(office != nullptr);
+    CHECK(office->holder == s.holder);
+}
+
 TEST_CASE("court effects: the seat index follows appointments, removal and the court rebuild") {
     Scene s;
     s.world.add_honor(kHouse, 300);
