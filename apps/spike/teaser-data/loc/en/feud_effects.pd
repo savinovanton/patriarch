@@ -1,0 +1,8 @@
+format_version = 1
+
+tooltip.effect.mediate_feud = "{a} and {b} — {mode} ({pay})"
+tooltip.effect.gift_to_member = "{recipient} receives a gift of {amount} ({pay})"
+tooltip.event.enum.soften = "ease the feud"
+tooltip.event.enum.reconcile = "reconcile"
+tooltip.event.enum.money = "money"
+tooltip.event.enum.influence = "influence"

@@ -126,6 +126,50 @@ EffectStatus betroth(DynastyId house, std::span<const Word> args, std::vector<Co
     return EffectStatus::Issued;
 }
 
+[[nodiscard]] std::optional<FeudPayment> payment_arg(Word value) {
+    if (value == word_from_int(0)) {
+        return FeudPayment::Money;
+    }
+    if (value == word_from_int(1)) {
+        return FeudPayment::Influence;
+    }
+    return std::nullopt;
+}
+
+EffectStatus mediate_feud(DynastyId actor, std::span<const Word> args, std::vector<Command>& out) {
+    if (args.size() != 4) {
+        return EffectStatus::BadArgument;
+    }
+    const auto a = person_arg(args, 0);
+    const auto b = person_arg(args, 1);
+    const auto mode = args[2];
+    const auto pay = payment_arg(args[3]);
+    if (!a || !a->valid() || !b || !b->valid() || !pay ||
+        (mode != word_from_int(0) && mode != word_from_int(1))) {
+        return EffectStatus::BadArgument;
+    }
+    const auto mediation =
+        mode == word_from_int(0) ? FeudMediationMode::Soften : FeudMediationMode::Reconcile;
+    out.push_back(Command{actor, cmd::MediateFeud{*a, *b, mediation, *pay}});
+    return EffectStatus::Issued;
+}
+
+EffectStatus gift_to_member(DynastyId actor, std::span<const Word> args, std::vector<Command>& out) {
+    if (args.size() != 3) {
+        return EffectStatus::BadArgument;
+    }
+    const auto recipient = person_arg(args, 0);
+    const auto pay = payment_arg(args[1]);
+    // The effect accepts exact kopecks or hundredths of an influence point.
+    const auto amount = fixed_from_word(args[2]);
+    if (!recipient || !recipient->valid() || !pay || amount.raw() <= 0 ||
+        amount.raw() % core::Fixed64::one_raw != 0) {
+        return EffectStatus::BadArgument;
+    }
+    out.push_back(Command{actor, cmd::GiftToMember{*recipient, *pay, amount.to_int()}});
+    return EffectStatus::Issued;
+}
+
 }  // namespace
 
 std::optional<EffectStatus> character_effect_commands(const EffectEnv& env,
@@ -140,6 +184,18 @@ std::optional<EffectStatus> character_effect_commands(const EffectEnv& env,
     };
     const CharacterId who{target.id};
     switch (code) {
+        case kEffMediateFeud:
+        case kEffGiftToMember: {
+            if (target.kind != ScopeKind::Dynasty) {
+                return EffectStatus::BadScope;
+            }
+            const auto actor = house_of(world, target);
+            if (!actor) {
+                return EffectStatus::BadScope;
+            }
+            return code == kEffMediateFeud ? mediate_feud(*actor, args, out)
+                                           : gift_to_member(*actor, args, out);
+        }
         case kEffChangeHonor:
         case kEffChangeUnity:
         case kEffChangePrestige:

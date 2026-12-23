@@ -27,7 +27,7 @@ struct RelationsRules;
 struct InfluenceRules;
 class FaithPolicy;
 class EmperorSource;
-struct CourtJournal;
+struct CommandChanges;
 struct ServantNames;
 namespace game {
 struct FoundingRules;
@@ -1337,6 +1337,6 @@ ApplyStats process_commands(World& world,
                             const CommandContent& content,
                             std::vector<DepartedHead>* departed_heads = nullptr,
                             ApplyStats* internal_followups = nullptr,
-                            CourtJournal* court_journal = nullptr);
+                            CommandChanges* command_changes = nullptr);
 
 }  // namespace pat::sim

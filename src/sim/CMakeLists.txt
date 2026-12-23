@@ -57,6 +57,7 @@ set(sim_sources
     world_religion_io.cpp
     include/pat/sim/calendar.hpp
     include/pat/sim/command.hpp
+    include/pat/sim/command_changes.hpp
     include/pat/sim/command_log.hpp
     include/pat/sim/date.hpp
     include/pat/sim/demography.hpp

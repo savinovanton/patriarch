@@ -2,7 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/calendar.hpp"
-#include "pat/sim/court/commands.hpp"
+#include "pat/sim/command_changes.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/events/effects.hpp"
@@ -12,6 +12,7 @@
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/health.hpp"
 #include "pat/sim/kinship.hpp"
+#include "pat/sim/relations_rules.hpp"
 #include "pat/sim/succession_regency.hpp"
 #include "pat/sim/world.hpp"
 
@@ -191,6 +192,7 @@ void Dispatcher::replace_set(std::shared_ptr<const EventSet> set) {
 
 void Dispatcher::rebaseline(const World& world) {
     prev_owner_ = world.provinces().owner;
+    house_conflict_counts(world, prev_house_conflicts_);
     prev_emperor_ = world.crisis().realm.emperor;
     vacancy_predecessor_ = prev_emperor_.valid() ? CharacterId{} : crisis::throne_predecessor(world);
     prev_crisis_phase_ = world.crisis().realm.phase;
@@ -202,11 +204,12 @@ void Dispatcher::run(World& world,
                      WorkBudget* budget,
                      std::span<const OfficeChange> office_changes,
                      std::span<const ServantChange> servant_changes,
-                     std::span<const FavorChange> favor_changes) {
+                     std::span<const FavorChange> favor_changes,
+                     std::span<const FeudEventChange> feud_changes) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
-    collect_occurrences(world, applied, office_changes, servant_changes, favor_changes);
+    collect_occurrences(world, applied, office_changes, servant_changes, favor_changes, feud_changes);
     fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
@@ -263,7 +266,8 @@ void Dispatcher::collect_occurrences(World& world,
                                      std::span<const LoggedCommand> applied,
                                      std::span<const OfficeChange> office_changes,
                                      std::span<const ServantChange> servant_changes,
-                                     std::span<const FavorChange> favor_changes) {
+                                     std::span<const FavorChange> favor_changes,
+                                     std::span<const FeudEventChange> feud_changes) {
     const Date today = world.today();
     const State& state = world.event_state();
     const CharacterTable& chars = world.characters();
@@ -512,6 +516,26 @@ void Dispatcher::collect_occurrences(World& world,
         const LoggedCommand& entry = applied[index];
         if (entry.accepted()) {
             std::visit(visitor, entry.command.payload);
+            if (!feud_changes.empty() && feud_changes.front().command_index == index) {
+                const auto& change = feud_changes.front();
+                const auto house = dynasty_scope(change.house);
+                if (const auto* level = std::get_if<cmd::SetFeudLevel>(&entry.command.payload)) {
+                    const auto holder = character_scope(level->holder);
+                    const auto target = character_scope(level->target);
+                    add_occurrence(occurrences_,
+                                   action::kFeudLevelChanged,
+                                   static_cast<int>(level->level) + 256 * static_cast<int>(change.previous),
+                                   {holder, target, house},
+                                   {holder, target});
+                } else if (const auto* mediation = std::get_if<cmd::MediateFeud>(&entry.command.payload)) {
+                    add_occurrence(occurrences_,
+                                   action::kReconciled,
+                                   static_cast<int>(mediation->mode),
+                                   {character_scope(mediation->a), character_scope(mediation->b), house},
+                                   {character_scope(change.mediator)});
+                }
+                feud_changes = feud_changes.subspan(1);
+            }
             if (!office_changes.empty() && office_changes.front().command_index == index) {
                 const OfficeChange& office = office_changes.front();
                 if (office.end_reason == 0) {
@@ -607,13 +631,17 @@ void Dispatcher::collect_occurrences(World& world,
         }
     }
 
-    // 3. the tail of the chronicle of today: a change of head, the stress notes.
+    // 3. The chronicle records Feud but not every Rivalry. Compare actual daily totals to include
+    // both levels, deaths and departures, without counting two directions or transient changes twice.
+    house_conflict_counts(world, house_conflicts_);
     for (std::size_t d = 0; d < world.dynasties().size(); ++d) {
         const DynastyId dynasty{static_cast<std::uint32_t>(d)};
         const std::span<const ChronicleEntry> chronicle = world.chronicle(dynasty);
-        if (chronicle.empty() || chronicle.back().date != today) {
+        const auto before = d < prev_house_conflicts_.size() ? prev_house_conflicts_[d] : 0;
+        const auto after = house_conflicts_[d];
+        const bool crossed = (before >= 1) != (after >= 1) || (before >= 3) != (after >= 3);
+        if (!crossed && (chronicle.empty() || chronicle.back().date != today))
             continue;
-        }
         std::size_t first = chronicle.size();
         while (first > 0 && chronicle[first - 1].date == today) {
             --first;
@@ -634,7 +662,10 @@ void Dispatcher::collect_occurrences(World& world,
                                {character_scope(e.a), dynasty_scope(dynasty)});
             }
         }
+        if (crossed)
+            add_occurrence(occurrences_, action::kHouseConflictThreshold, after, {dynasty_scope(dynasty)});
     }
+    prev_house_conflicts_.swap(house_conflicts_);
     stats_.occurrences = static_cast<std::uint32_t>(occurrences_.size());
 }
 

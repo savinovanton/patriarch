@@ -6,7 +6,7 @@
 
 Столбцы: **Код** — стабильный числовой код записи (не меняется и не переиспользуется); **Области** — где запись допустима без перехода; **Аргументы** — подписи аргументов в блоке `имя = { аргумент = … }` (главный аргумент можно писать как `имя = значение`); **Ключи тултипа** — шаблоны на русском в `data/loc/ru/events/` (`.not` — предикат с `= no`, `.fail` — причина недоступности варианта); **Пример** — запись в файле события. Запись с пометкой «заглушка» уже допустима в файлах событий, но система за ней ещё не создана: вычислитель отвечает «нет данных» (значение 0).
 
-## Предикаты (триггеры) (29)
+## Предикаты (триггеры) (30)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -38,9 +38,10 @@
 | 1121 | `has_cooldown` | любая | `name`: имя | `tooltip.trigger.has_cooldown`, `tooltip.trigger.has_cooldown.not`, `tooltip.trigger.has_cooldown.fail` | `has_cooldown = theft_found` | — |
 | 1125 | `has_quota` | dynasty | `kind`: any \| money \| recruits (необяз.) | `tooltip.trigger.has_quota`, `tooltip.trigger.has_quota.not`, `tooltip.trigger.has_quota.fail` | `has_quota = recruits` | — |
 | 1200 | `has_office` | character | `type`: ссылка `office:` (необяз.) | `tooltip.trigger.has_office`, `tooltip.trigger.has_office.not`, `tooltip.trigger.has_office.fail` | `has_office = yes` | заглушка до E10: «нет данных» |
+| 1253 | `in_truce` | character | `target`: область character | `tooltip.trigger.in_truce`, `tooltip.trigger.in_truce.not`, `tooltip.trigger.in_truce.fail` | `in_truce = scope:rival` | — |
 | 1263 | `can_afford_influence` | dynasty | `value`: число | `tooltip.trigger.can_afford_influence`, `tooltip.trigger.can_afford_influence.not`, `tooltip.trigger.can_afford_influence.fail` | `can_afford_influence = 2` | — |
 
-## Значения (35)
+## Значения (38)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -76,11 +77,14 @@
 | 1123 | `group_mood` | province | вид: nobility \| clergy \| townsfolk \| peasants \| cossacks \| natives | `tooltip.trigger.group_mood`, `tooltip.trigger.group_mood.fail` | `group_mood.nobility < -20` | — |
 | 1124 | `debt` | dynasty | — | `tooltip.trigger.debt`, `tooltip.trigger.debt.fail` | `debt > 1000` | — |
 | 1205 | `favor` | dynasty | — | `tooltip.trigger.favor`, `tooltip.trigger.favor.fail` | `favor >= 60` | — |
+| 1250 | `feud_level` | character | `target`: область character | `tooltip.trigger.feud_level`, `tooltip.trigger.feud_level.fail` | `feud_level = { target = scope:rival  value >= 2 }` | — |
+| 1251 | `feud_effective_level` | character | `target`: область character | `tooltip.trigger.feud_effective_level`, `tooltip.trigger.feud_effective_level.fail` | `feud_effective_level = { target = scope:rival  value >= 2 }` | — |
+| 1252 | `house_conflicts` | dynasty | — | `tooltip.trigger.house_conflicts`, `tooltip.trigger.house_conflicts.fail` | `house_conflicts >= 2` | — |
 | 1260 | `influence` | dynasty | — | `tooltip.trigger.influence`, `tooltip.trigger.influence.fail` | `influence >= 2` | — |
 | 1261 | `influence_cap` | dynasty | — | `tooltip.trigger.influence_cap`, `tooltip.trigger.influence_cap.fail` | `influence_cap >= 60` | — |
 | 1262 | `influence_income` | dynasty | — | `tooltip.trigger.influence_income`, `tooltip.trigger.influence_income.fail` | `influence_income >= 1` | — |
 
-## Эффекты (35)
+## Эффекты (37)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -118,6 +122,8 @@
 | 2108 | `start_construction` | province | `building`: ссылка `building:` | `tooltip.effect.start_construction` | `start_construction = mill` | — |
 | 2109 | `conscript` | province | `count`: число | `tooltip.effect.conscript` | `conscript = 200` | — |
 | 2302 | `adjust_favor` | dynasty | `delta`: число; `service`: число (необяз.) | `tooltip.effect.adjust_favor` | `adjust_favor = { delta = 2.5 service = 1 }` | — |
+| 2350 | `mediate_feud` | dynasty | `a`: область character; `b`: область character; `mode`: soften \| reconcile; `pay`: money \| influence | `tooltip.effect.mediate_feud` | `mediate_feud = { a = scope:a  b = scope:b  mode = soften  pay = money }` | — |
+| 2351 | `gift_to_member` | dynasty | `recipient`: область character; `pay`: money \| influence; `amount`: число | `tooltip.effect.gift_to_member` | `gift_to_member = { recipient = scope:member  pay = money  amount = 1000 }` | — |
 | 2352 | `adjust_influence` | dynasty | `value`: число | `tooltip.effect.adjust_influence` | `adjust_influence = -2` | — |
 
 ## Операции состояния (13)

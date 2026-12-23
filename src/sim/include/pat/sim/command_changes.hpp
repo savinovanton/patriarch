@@ -1,0 +1,65 @@
+#pragma once
+
+#include "pat/sim/court/tables.hpp"
+#include "pat/sim/feud.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace pat::sim {
+
+/// Metadata of an applied office command that E11 needs even after the seat has changed again.
+/// The index is relative to the beginning of the tick's command journal.
+struct OfficeChange {
+    std::size_t command_index = 0;
+    CharacterId holder;
+    DynastyId house;
+    CharacterId appointer;
+    ProvinceId province;
+    DynastyId petitioner;
+    court::OfficeTypeId type = 0;
+    /// 0 = appointment, 1..5 = resignation, 11..14 = dismissal (court-model section 10.1).
+    std::uint8_t end_reason = 0;
+};
+
+/// Metadata of an applied hire or release that E11 needs even after the row is gone.
+struct ServantChange {
+    std::size_t command_index = 0;
+    DynastyId dynasty;
+    court::ServantRole role;
+    /// 0 = hire, 1..5 = release (cmd::ServantFireReason).
+    std::uint8_t end_reason = 0;
+};
+
+struct FavorChange {
+    std::size_t command_index = 0;
+    DynastyId dynasty;
+    std::int8_t crossed = 0;
+};
+
+/// E31 needs the supporting house at the wedding boundary, before later commands can change faith.
+struct MixedMarriageChange {
+    std::size_t command_index = 0;
+    DynastyId recipient;
+};
+
+/// The log contains the new directed level or mediation mode, but not the previous state.
+struct FeudEventChange {
+    std::size_t command_index = 0;
+    DynastyId house;
+    FeudLevel previous = FeudLevel::None;
+    CharacterId mediator{};
+};
+
+/// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
+struct CommandChanges {
+    std::size_t begin = 0;
+    std::vector<OfficeChange> offices = {};
+    std::vector<ServantChange> servants = {};
+    std::vector<FavorChange> favor = {};
+    std::vector<MixedMarriageChange> mixed_marriages = {};
+    std::vector<FeudEventChange> feuds = {};
+};
+
+}  // namespace pat::sim

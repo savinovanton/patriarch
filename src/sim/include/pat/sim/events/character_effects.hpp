@@ -45,6 +45,9 @@ inline constexpr std::uint16_t kEffAssignRegent = 2022;              // stub unt
 inline constexpr std::uint16_t kEffDismissRegent = 2023;             // stub until E8-T17
 inline constexpr std::uint16_t kEffResolveSuccessionDispute = 2024;  // stub until E8-T16
 
+inline constexpr std::uint16_t kEffMediateFeud = 2350;
+inline constexpr std::uint16_t kEffGiftToMember = 2351;
+
 /// The reason of the honor, unity and prestige changes made by events (the block 500...599 of the
 /// standing and opinion reasons belongs to E11; E9 has 1...3, E7 10...79, E8 101...299, E10 300...399,
 /// E12 400...499).
@@ -63,6 +66,8 @@ inline constexpr std::int32_t kChronicleEventBit = 0x40000000;
 
 /// Registers the entries of E11-T09 in `catalog` (after Catalog::engine()).
 void register_character_effects(Catalog& catalog);
+/// Register the household commands of E7-T33.
+void register_feud_effects(Catalog& catalog);
 
 /// The commands of an effect of this block, or nullopt when the code is not one of it.
 [[nodiscard]] std::optional<EffectStatus> character_effect_commands(const EffectEnv& env,

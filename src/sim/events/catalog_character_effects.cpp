@@ -147,4 +147,25 @@ void register_character_effects(Catalog& c) {
                "E8");
 }
 
+void register_feud_effects(Catalog& c) {
+    // ---- house relations of E7 ----
+    add_effect(c,
+               kEffMediateFeud,
+               "mediate_feud",
+               kD,
+               "mediate_feud = { a = scope:a  b = scope:b  mode = soften  pay = money }",
+               {arg_scope("a", ScopeKind::Character),
+                arg_scope("b", ScopeKind::Character),
+                arg_enum("mode", {"soften", "reconcile"}),
+                arg_enum("pay", {"money", "influence"})});
+    add_effect(c,
+               kEffGiftToMember,
+               "gift_to_member",
+               kD,
+               "gift_to_member = { recipient = scope:member  pay = money  amount = 1000 }",
+               {arg_scope("recipient", ScopeKind::Character),
+                arg_enum("pay", {"money", "influence"}),
+                arg_number("amount")});
+}
+
 }  // namespace pat::sim::events

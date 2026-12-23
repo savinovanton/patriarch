@@ -79,6 +79,29 @@ ev::EventSet compile(const ev::Catalog& catalog, std::string_view options, std::
 
 }  // namespace
 
+TEST_CASE("event option tooltip: gifts render kopecks and influence hundredths in the selected unit") {
+    Scenario fixture;
+    const auto set = compile(fixture.catalog, R"(
+        option "gifts" {
+            text = "tooltip.event.consequences"
+            effect = { dynasty = {
+                gift_to_member = { recipient = root pay = money amount = 1250 }
+                gift_to_member = { recipient = root pay = influence amount = 1250 }
+            } }
+        }
+    )");
+    const auto& loc = pat::test::ui_localizer();
+    const auto row = fixture.instance("t.ev");
+    const ev::DispatchConfig config;
+    const auto env = config.trigger_env(fixture.world);
+    const auto tooltip = pat::game::explain_option(loc, env, fixture.catalog, set, row, 0);
+    REQUIRE(tooltip);
+    const auto& terms = tooltip->consequences.terms;
+    REQUIRE(terms.size() == 2);
+    CHECK(terms[0].label.ends_with("12,50 ₽ (деньги)"));
+    CHECK(terms[1].label.ends_with("12,5 (влияние)"));
+}
+
 TEST_CASE("event option tooltip: stable consequences agree with issued commands and timer") {
     Scenario fixture;
     const auto set = compile(fixture.catalog, R"(

@@ -142,3 +142,14 @@ tooltip.trigger.favor.fail = "Требуется милость государя
 
 tooltip.trigger.treasury = "Казна рода {need} ₽"
 tooltip.trigger.treasury.fail = "Требуется: казна рода {need} ₽ (сейчас {have} ₽)"
+
+# ---- Вражда внутри рода ----
+tooltip.trigger.feud_level = "Уровень вражды к {target} {need}"
+tooltip.trigger.feud_level.fail = "Требуется: уровень вражды к {target} {need} (сейчас {have})"
+tooltip.trigger.feud_effective_level = "Уровень вражды в паре с {target} {need}"
+tooltip.trigger.feud_effective_level.fail = "Требуется: уровень вражды в паре с {target} {need} (сейчас {have})"
+tooltip.trigger.house_conflicts = "Число конфликтов в роду {need}"
+tooltip.trigger.house_conflicts.fail = "Требуется: число конфликтов в роду {need} (сейчас {have})"
+tooltip.trigger.in_truce = "Действует перемирие с {target}"
+tooltip.trigger.in_truce.not = "Нет перемирия с {target}"
+tooltip.trigger.in_truce.fail = "Требуется: действующее перемирие с {target}"

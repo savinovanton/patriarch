@@ -51,6 +51,8 @@ inline constexpr std::uint16_t kTrigCanInheritDynasty = 1017;
 inline constexpr std::uint16_t kTrigHasSuccessionLaw = 1035;
 inline constexpr std::uint16_t kTrigHasOffice = 1200;  // E10 owns the block 1200..1249; a stub until E10-T06
 
+inline constexpr std::uint16_t kTrigInTruce = 1253;
+
 // Values.
 inline constexpr std::uint16_t kValAge = 1021;
 inline constexpr std::uint16_t kValSkill = 1022;
@@ -67,6 +69,10 @@ inline constexpr std::uint16_t kValUnity = 1032;
 inline constexpr std::uint16_t kValPrestige = 1033;
 inline constexpr std::uint16_t kValTreasury = 1034;
 inline constexpr std::uint16_t kValChildCount = 1036;
+
+inline constexpr std::uint16_t kValFeudLevel = 1250;
+inline constexpr std::uint16_t kValFeudEffectiveLevel = 1251;
+inline constexpr std::uint16_t kValHouseConflicts = 1252;
 
 /// `kinship_degree` of persons that are not (blood) relatives or whose degree is not known.
 inline constexpr std::int32_t kNoKinship = 255;
@@ -104,6 +110,9 @@ struct TriggerResult {
 /// Registers the entries of E11-T07 in `catalog` (the language entries of Catalog::engine() are
 /// expected to be there already). Codes and names must not be registered twice.
 void register_character_triggers(Catalog& catalog);
+
+/// Registers the house-relations triggers and values (E7-T33).
+void register_feud_triggers(Catalog& catalog);
 
 /// The predicate with this code over `scope`, or nullopt when the code is not one of this block.
 /// A scope of the wrong kind, an unknown or dead person: false.
