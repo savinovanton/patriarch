@@ -293,7 +293,11 @@ core::Result<void> populate_economy(sim::World& world, const EconomyConfig& conf
             }
             (void)world.post_money(who, LedgerCode::CourtUpkeep, -scaled(rng, 1, 30'000, 300'000));
             if (rng.chance_permille(300)) {
-                (void)world.post_money(who, LedgerCode::SalariesOut, -scaled(rng, 1, 10'000, 150'000));
+                (void)world.transfer(crown,
+                                     who,
+                                     LedgerCode::SalariesOut,
+                                     LedgerCode::SalariesIn,
+                                     scaled(rng, 1, 10'000, 150'000));
             }
             if (rng.chance_permille(250)) {
                 (void)world.post_money(who, LedgerCode::Construction, -scaled(rng, 1, 100'000, 2'000'000));

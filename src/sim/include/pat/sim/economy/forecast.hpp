@@ -57,7 +57,7 @@ struct TreasuryForecast {
 /// The forecast of `account`. Zeroes (all lines and balances) for an account that does not exist or
 /// in a world without economy. `prices` is the source the simulation uses (the static prices of the
 /// rules unless E19 plugs in the trade nodes); `sources` the expense sources of the settlement.
-/// `court_rules` enables the current office effects; null preserves the unmodified rates.
+/// With court rules, include office effects, the salary pair and servant upkeep at current rates.
 [[nodiscard]] TreasuryForecast forecast_treasury(const World& world,
                                                  const EconomyRules& rules,
                                                  const PriceSource& prices,

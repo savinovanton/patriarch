@@ -156,6 +156,7 @@ struct LedgerPair {
 };
 
 inline constexpr std::array kLedgerPairs = {
+    LedgerPair{LedgerCode::SalariesOut, LedgerCode::SalariesIn},      // salary: crown -> dynasty
     LedgerPair{LedgerCode::LoanIssued, LedgerCode::LoanTaken},        // issue: crown -> dynasty
     LedgerPair{LedgerCode::LoanRepaid, LedgerCode::LoanCollected},    // repayment: dynasty -> crown
     LedgerPair{LedgerCode::QuotaMoney, LedgerCode::QuotaCollected},   // money quota: dynasty -> crown

@@ -117,6 +117,7 @@ set(sim_sources
     include/pat/sim/court/eligibility.hpp
     include/pat/sim/court/invariants.hpp
     include/pat/sim/court/servant_market.hpp
+    include/pat/sim/court/payroll.hpp
     include/pat/sim/court/portfolio.hpp
     include/pat/sim/court/tables.hpp
     include/pat/sim/crisis/invariants.hpp
@@ -300,6 +301,7 @@ set(sim_sources
     court_vacancy.cpp
     court_office_effects.cpp
     court_office_honor.cpp
+    court_payroll.cpp
     court_favor.cpp
     court_parties.cpp
     servant_market.cpp

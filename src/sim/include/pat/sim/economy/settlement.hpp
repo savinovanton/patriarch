@@ -18,13 +18,14 @@
 //
 // The system `economy.settlement` runs on the 1st of every month, BEFORE the slot of the first day of
 // `economy.provinces` (registration order, section 7.1), and does, for the month that ends:
+//   0. pays the holders of imperial offices by paired transfer when court rules are present;
 //   1. posts the flat expenses of the closing month to every account, ascending by row: the upkeep of
 //      the buildings of its provinces (`building_upkeep`), then the lines of the registered
 //      ExpenseSources in ascending order of the ledger code;
 //   2. settles due quotas, posts the interest of crown loans, marks overdue loans and refreshes bankruptcy;
 //   3. rotates the ring of the statement (World::close_ledger_month): the open lines become the newest
 //      closed month, the balance becomes the opening balance, the open lines restart at zero.
-// Every posting goes through World::post_money; nothing here writes a balance. An expense is NEVER
+// All postings use World::post_money or World::transfer. An expense is NEVER
 // refused for lack of money: the balance may go negative (that is what debt is); only the commands that
 // spend (construction, repayment, ...) check `can_afford` before they act.
 //
@@ -33,7 +34,8 @@
 
 namespace pat::sim {
 class World;
-}
+struct CourtRules;
+}  // namespace pat::sim
 
 namespace pat::sim::economy {
 
@@ -47,15 +49,15 @@ struct ExpenseLine {
 };
 
 /// The ledger codes an ExpenseSource may use: the flat-expense lines that belong to other epics
-/// (`court_upkeep`, `salaries_out`, `army_upkeep`, `gifts_bribes`, `church_donations`).
-/// Dowries are two-sided transfers and must go through World::transfer.
+/// (`court_upkeep`, `army_upkeep`, `gifts_bribes`, `church_donations`).
+/// Salaries and dowries are two-sided transfers and must go through World::transfer.
 /// The other lines have their own writers (upkeep of buildings, construction, embezzlement, raids,
 /// interest, quotas) or are income or transfers.
 [[nodiscard]] bool is_expense_source_code(LedgerCode code) noexcept;
 
 /// A source of flat expenses of another epic (court and family - E7/E10, armies and fortresses - E16).
 /// Stateless from the point of view of the economy: it reads the World and answers; it must not change
-/// anything and must be deterministic. In M1 no source is registered (the court and the army cost 0).
+/// anything and must be deterministic. Court rules enable the built-in servant upkeep source.
 class ExpenseSource {
 public:
     virtual ~ExpenseSource() = default;
@@ -119,8 +121,7 @@ SettlementReport settle_month(World& world,
                               const EconomyRules& rules,
                               const ExpenseSources& sources,
                               Date month_start,
-                              bool track_court = false,
-                              std::int32_t crown_expense_permille = 0);
+                              const CourtRules* court_rules = nullptr);
 
 // ---- affordability --------------------------------------------------------------------------------
 

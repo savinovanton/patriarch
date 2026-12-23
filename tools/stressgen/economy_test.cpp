@@ -1,4 +1,5 @@
 #include "pat/core/telemetry.hpp"
+#include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/systems.hpp"
 #include "pat/sim/save.hpp"
@@ -88,14 +89,23 @@ TEST_CASE("stressgen economy: the profiles are valid, reproducible and round-tri
         CHECK(std::any_of(e.provinces.slot_building.begin(),
                           e.provinces.slot_building.end(),
                           [](std::uint8_t b) { return b != 0; }));
-        // The ledger is filled by postings and transfers: both the plain and the nonzero_lines codes appear.
-        std::size_t nonzero_lines = 0;
-        for (std::size_t m = 0; m < 12; ++m) {
-            for (const auto line : e.accounts.ring_lines(0, m)) {
-                nonzero_lines += line != 0 ? 1U : 0U;
+        // Salaries leave the crown account and arrive in the same month at the receiving houses.
+        using sim::economy::LedgerCode;
+        const auto crown = world.resolve_account(sim::economy::AccountRef::crown());
+        REQUIRE(crown);
+        const auto out = *sim::economy::ledger_index(LedgerCode::SalariesOut);
+        const auto in = *sim::economy::ledger_index(LedgerCode::SalariesIn);
+        bool has_salary = false;
+        for (std::size_t m = 0; m < e.meta.closed_months; ++m) {
+            const auto spent = -e.accounts.ring_lines(*crown, m)[out];
+            std::int64_t received = 0;
+            for (std::size_t row = 0; row < e.accounts.size(); ++row) {
+                received += e.accounts.ring_lines(row, m)[in];
             }
+            CHECK(received == spent);
+            has_salary |= spent > 0;
         }
-        CHECK(nonzero_lines > 0);
+        CHECK(has_salary);
 
         auto saved = sim::deserialize_save(sim::serialize_save(world));
         REQUIRE(saved);

@@ -1,0 +1,5 @@
+format_version = 1
+
+ui.treasury.line.code12 = "Salary income"
+ui.treasury.line.code103 = "Court upkeep"
+ui.treasury.line.code104 = "Salary payments"

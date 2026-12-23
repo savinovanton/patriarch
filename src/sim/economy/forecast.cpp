@@ -1,6 +1,7 @@
 #include "pat/sim/economy/forecast.hpp"
 
 #include "pat/sim/court/office_effects.hpp"
+#include "pat/sim/court/payroll.hpp"
 #include "pat/sim/economy/crown_budget.hpp"
 #include "pat/sim/economy/loans.hpp"
 #include "pat/sim/economy/taxes.hpp"
@@ -84,9 +85,15 @@ TreasuryForecast forecast_treasury(const World& world,
         building_upkeep_by_account(world, rules.buildings, effects.crown_expense_permille);
     add_line(out, LedgerCode::BuildingUpkeep, -upkeep[*row]);
     const Date next_month = world.today().first_of_next_month();
+    const court::MonthlyPayroll payroll(world, court_rules, next_month);
+    if (is_crown_row)
+        add_line(out, LedgerCode::SalariesOut, -payroll.salaries_out());
     std::vector<ExpenseLine> lines;
     const auto ask = [&](AccountRef who) {
         lines.clear();
+        if (who.kind == AccountKind::Dynasty)
+            add_line(out, LedgerCode::SalariesIn, payroll.salaries_in(who.dynasty));
+        payroll.collect(world, who, next_month, lines);
         for (const auto& source : sources) {
             if (source) {
                 source->collect(world, who, next_month, lines);

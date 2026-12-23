@@ -39,7 +39,6 @@ public:
     void collect(const World&, AccountRef, Date, std::vector<ExpenseLine>& out) const override {
         out.push_back({LedgerCode::CourtUpkeep, 101});
         out.push_back({LedgerCode::ArmyUpkeep, 103});
-        out.push_back({LedgerCode::SalariesOut, 107});
         out.push_back({LedgerCode::GiftsBribes, 109});
         out.push_back({LedgerCode::ChurchDonations, 113});
     }
@@ -135,6 +134,7 @@ TEST_CASE("court treasury: forecast and actual postings agree for separate and u
             bool found = false;
             for (OfficeDef& def : court_rules.offices) {
                 if (def.slot == 11) {
+                    def.salary_kop = 107;
                     def.crown_income_permille = shift;
                     def.crown_expense_permille = shift;
                     found = true;
@@ -147,6 +147,13 @@ TEST_CASE("court treasury: forecast and actual postings agree for separate and u
             office.holder = person;
             office.since = world.today();
             REQUIRE(world.add_court_office(office).has_value());
+            auto unshifted = court_rules;
+            for (auto& def : unshifted.offices) {
+                if (def.slot == 11) {
+                    def.crown_income_permille = 0;
+                    def.crown_expense_permille = 0;
+                }
+            }
             const auto effects = court::office_effects(world, court_rules);
             const auto expected = effect.rivalry ? 102 : shift;
             REQUIRE(effects.crown_income_permille == expected);
@@ -157,7 +164,7 @@ TEST_CASE("court treasury: forecast and actual postings agree for separate and u
             std::array<TreasuryForecast, 2> forecasts;
             for (std::size_t a = 0; a < accounts.size(); ++a) {
                 forecasts[a] = forecast_treasury(world, rules, prices, sources, accounts[a], &court_rules);
-                const auto base = forecast_treasury(world, rules, prices, sources, accounts[a]);
+                const auto base = forecast_treasury(world, rules, prices, sources, accounts[a], &unshifted);
                 for (const LedgerCode code :
                      {LedgerCode::SalariesOut, LedgerCode::GiftsBribes, LedgerCode::ChurchDonations}) {
                     const auto line = *ledger_index(code);
@@ -176,7 +183,7 @@ TEST_CASE("court treasury: forecast and actual postings agree for separate and u
                     compute_province_production(rules, production_input(world, prices, province, &modifiers));
                 (void)step_province_taxes(world, rules, province, production.holding_income_kop, expected);
             }
-            REQUIRE(settle_month(world, rules, sources, Date::from_ymd(1703, 6, 1), false, expected).closed);
+            REQUIRE(settle_month(world, rules, sources, Date::from_ymd(1703, 6, 1), &court_rules).closed);
             for (std::size_t a = 0; a < accounts.size(); ++a) {
                 const auto row = world.resolve_account(accounts[a]);
                 REQUIRE(row.has_value());

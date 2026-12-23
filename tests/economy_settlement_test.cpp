@@ -249,6 +249,8 @@ TEST_CASE("settlement: a month is closed once, and only on the first day of a la
 }
 
 TEST_CASE("settlement: the expense sources add their lines to the accounts they are asked about") {
+    CHECK(is_ledger_pair(LedgerCode::SalariesOut, LedgerCode::SalariesIn));
+    CHECK_FALSE(is_expense_source_code(LedgerCode::SalariesOut));
     World world = make_world(3);
     const AccountRef d0 = AccountRef::of(DynastyId(0));
     const AccountRef d2 = AccountRef::of(DynastyId(2));
@@ -257,7 +259,7 @@ TEST_CASE("settlement: the expense sources add their lines to the accounts they 
         {1, {LedgerCode::ArmyUpkeep, 700}},
         {1, {LedgerCode::CourtUpkeep, 300}},
         {1, {LedgerCode::CourtUpkeep, 50}},
-        {1, {LedgerCode::SalariesOut, 0}},
+        {1, {LedgerCode::ChurchDonations, 0}},
         {1, {LedgerCode::GiftsBribes, -9}},
         {3, {LedgerCode::ChurchDonations, 1'200}},
         {0, {LedgerCode::ArmyUpkeep, 40'000}},
@@ -268,7 +270,7 @@ TEST_CASE("settlement: the expense sources add their lines to the accounts they 
     CHECK(report.other_expenses == 700 + 300 + 50 + 1'200 + 40'000);
     CHECK(closed_line(world, d0, LedgerCode::ArmyUpkeep) == -700);
     CHECK(closed_line(world, d0, LedgerCode::CourtUpkeep) == -350);
-    CHECK(closed_line(world, d0, LedgerCode::SalariesOut) == 0);
+    CHECK(closed_line(world, d0, LedgerCode::ChurchDonations) == 0);
     CHECK(closed_line(world, d0, LedgerCode::GiftsBribes) == 0);
     CHECK(closed_line(world, d2, LedgerCode::ChurchDonations) == -1'200);
     CHECK(closed_line(world, AccountRef::crown(), LedgerCode::ArmyUpkeep) == -40'000);
@@ -425,7 +427,7 @@ std::shared_ptr<FixedExpenses> standard_court() {
         {1, {LedgerCode::CourtUpkeep, 1'000}},
         {2, {LedgerCode::CourtUpkeep, 2'000}},
         {3, {LedgerCode::CourtUpkeep, 3'000}},
-        {3, {LedgerCode::SalariesOut, 120}},
+        {3, {LedgerCode::GiftsBribes, 120}},
     });
 }
 
