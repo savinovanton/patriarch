@@ -23,6 +23,7 @@
 // the spike keeps its generated values when no catalogue is supplied.
 
 namespace pat::sim {
+struct CommandContent;
 struct MarriageRules;
 struct SuccessionRules;
 }  // namespace pat::sim
@@ -99,7 +100,8 @@ character_snapshot(const loc::Localizer& loc,
                    const sim::TraitCatalog* traits = nullptr,
                    const sim::DemographyRules& demography = sim::kDefaultDemography,
                    const sim::MarriageRules* marriage = nullptr,
-                   const sim::SuccessionRules* succession_rules = nullptr);
+                   const sim::SuccessionRules* succession_rules = nullptr,
+                   const sim::CommandContent* claim_content = nullptr);
 
 /// Localized explanation of a pure simulation query; decimal terms retain the exact Fixed32 value.
 [[nodiscard]] ui::Explanation character_explanation(const loc::Localizer& loc,

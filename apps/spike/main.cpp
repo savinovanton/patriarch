@@ -3775,9 +3775,10 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     }
                 }
                 if (character_visible && shown_character.valid()) {
+                    const auto claim_content = runner ? runner->installed_rules() : pat::sim::CommandContent{};
                     pat::ui::CharacterSnapshot next = pat::game::character_snapshot(
                         ui_loc, *world_snapshot, shown_character, session.traits.get(), session.demography,
-                        &marriage_rules, &session.succession);
+                        &marriage_rules, &session.succession, &claim_content);
                     if (succession && !next.archived) {
                         next.can_designate_heir =
                             pat::spike::appointment(*world_snapshot, shown_character).has_value();

@@ -140,6 +140,7 @@ rel.term.conflict_dependence = "Зависимость от государств
 rel.term.conflict_policy = "Гонения"
 rel.term.conflict_old_believers = "Доля старообрядцев"
 rel.term.conflict_veto_heat = "Память об отказе государя"
+rel.term.conflict_clamp = "Предел церковного конфликта"
 
 ui.rel.title = "Вера и Церковь"
 ui.rel.church = "Церковь"

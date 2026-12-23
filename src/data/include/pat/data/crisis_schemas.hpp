@@ -3,6 +3,8 @@
 #include "pat/data/schema.hpp"
 
 #include <array>
+#include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -31,6 +33,8 @@ struct CrisisBalanceField {
     std::string_view name;
     bool wide;
     std::string_view description;
+    /// Optional keys with a typed default hash identically to an explicit value.
+    std::optional<std::int64_t> default_value = std::nullopt;
 };
 
 /// Every scalar field of `crisis_balance` in schema order (a test pins it to PAT_CRISIS_BALANCE_FIELDS).

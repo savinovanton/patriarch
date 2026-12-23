@@ -48,6 +48,12 @@ struct ChurchMonthlyPlan {
 /// Population-weighted share of persecuted faiths, or equal province weights in a world without E9.
 [[nodiscard]] std::uint16_t persecuted_share_pm(const World& world, const ReligionRules& rules);
 
+/// Section 5.4. The realm input in hundredths of a point and its optional explanation (21900).
+[[nodiscard]] std::int32_t church_conflict_x100(const ChurchState& church,
+                                                const ReligionRules& rules,
+                                                std::uint16_t ob_avg_pm,
+                                                economy::Breakdown* explain = nullptr);
+
 /// Queues the Church's monthly decisions for the next command boundary.
 void church_monthly(const World& world, TickContext& context, const ReligionRules& rules);
 

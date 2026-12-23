@@ -270,6 +270,7 @@ const std::vector<CrisisBalanceField> kClaimFields{
     {"support", "council_max", false, "Размах поддержки Думы, очков."},
     {"support", "prestige_div", false, "Делитель престижа дома."},
     {"support", "prestige_cap", false, "Потолок вклада престижа, очков."},
+    {"support", "w_church_pm", false, "Вес благословения Церкви в силе претензии (16009), 0...1000 промилле.", 400},
     {"penalty", "outside_line", false, "Штраф претендента вне линии престола."},
     {"penalty", "relief_marriage", false, "Смягчение: брак с линией."},
     {"penalty", "relief_appointment", false, "Смягчение: назначение (снимает штраф целиком)."},
@@ -322,10 +323,16 @@ ObjectSchema group_schema(const std::vector<CrisisBalanceField>& fields,
         }
     }
     for (const CrisisBalanceField& field : fields) {
-        if (field.group == group) {
-            s.required(std::string(field.name), field.wide ? i64() : i32())
-                .describe(std::string(field.description));
+        if (field.group != group) {
+            continue;
         }
+        const Type type = field.wide ? i64() : i32();
+        if (field.default_value) {
+            s.optional(std::string(field.name), type, TypedValue::of(*field.default_value));
+        } else {
+            s.required(std::string(field.name), type);
+        }
+        s.describe(std::string(field.description));
     }
     return s;
 }

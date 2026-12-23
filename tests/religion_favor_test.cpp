@@ -329,3 +329,88 @@ TEST_CASE("religion favor: internal deltas clamp and record each strict threshol
     CHECK(s.donation_line() == -10'000);
     pat::test::require_valid(s.world);
 }
+
+TEST_CASE("religion blessing: claimant favour and church authority use the installed head multiplier") {
+    Scene s;
+    auto faith = s.world.dynasty_faith(kHouse);
+    faith.favor_x100 = 6000;
+    REQUIRE(s.world.set_dynasty_faith(faith));
+    auto church = s.world.religion().church;
+    church.authority_x100 = 6000;
+
+    constexpr std::int64_t scale = pat::core::Fixed32::one_raw;
+    struct Example {
+        rel::HeadForm form;
+        std::int32_t blessing;
+        std::int32_t head_delta;
+    };
+    constexpr std::array examples{Example{rel::HeadForm::Locum, 25, -11},
+                                  Example{rel::HeadForm::Patriarch, 36, 0},
+                                  Example{rel::HeadForm::Synod, 30, -6}};
+    for (const auto& example : examples) {
+        CAPTURE(example.form);
+        church.head_form = example.form;
+        REQUIRE(s.world.set_church_state(church));
+        const auto hash = s.world.compute_hash();
+        economy::Breakdown details;
+        CHECK(rel::church_blessing(s.world, s.religion, kHouse) == example.blessing);
+        CHECK(rel::church_blessing(s.world, s.religion, kHouse, &details) == example.blessing);
+        CHECK(details.root().code == 21600);
+        CHECK(details.root().unit == economy::Unit::Points);
+        CHECK(details.total() == example.blessing * scale);
+        CHECK(term_value(details, 21601) == 60 * scale);
+        CHECK(term_value(details, 21602) == -24 * scale);
+        CHECK(term_value(details, 21603) == example.head_delta * scale);
+        CHECK(term_value(details, 21604) == 0);
+        CHECK(details.is_consistent());
+        CHECK(s.world.compute_hash() == hash);
+    }
+}
+
+TEST_CASE("religion blessing: fractional points survive until after the configured multiplier") {
+    Scene s;
+    s.religion.heads[0].blessing_pm = 703;
+    auto faith = s.world.dynasty_faith(kHouse);
+    faith.favor_x100 = 8099;
+    REQUIRE(s.world.set_dynasty_faith(faith));
+    auto church = s.world.religion().church;
+    church.head_form = rel::HeadForm::Locum;
+    church.authority_x100 = 8099;
+    REQUIRE(s.world.set_church_state(church));
+
+    // 80.99 * 80.99 / 100 * 0.703 is over 46. Rounding the intermediate to 65 loses a point.
+    economy::Breakdown details;
+    CHECK(rel::church_blessing(s.world, s.religion, kHouse, &details) == 46);
+    CHECK(details.total() == 46 * pat::core::Fixed32::one_raw);
+    CHECK(details.is_consistent());
+}
+
+TEST_CASE("religion blessing: Schism suppresses the computed points and absent state gives zero") {
+    Scene s;
+    auto faith = s.world.dynasty_faith(kHouse);
+    faith.stance = rel::FaithStance::Schism;
+    faith.faith = s.religion.stance_costs[0].faith;
+    faith.favor_x100 = 3000;
+    REQUIRE(s.world.set_dynasty_faith(faith));
+    auto church = s.world.religion().church;
+    church.head_form = rel::HeadForm::Patriarch;
+    church.authority_x100 = 6000;
+    REQUIRE(s.world.set_church_state(church));
+
+    economy::Breakdown details;
+    CHECK(rel::church_blessing(s.world, s.religion, kHouse, &details) == 0);
+    CHECK(details.total() == 0);
+    CHECK(term_value(details, 21604) == -18 * pat::core::Fixed32::one_raw);
+    CHECK(details.is_consistent());
+
+    const auto empty_house = s.world.create_dynasty({});
+    REQUIRE(empty_house.valid());
+    CHECK(rel::church_blessing(s.world, s.religion, empty_house) == 0);
+    CHECK(rel::church_blessing(s.world, s.religion, DynastyId{}) == 0);
+    const World legacy{kStart, 7};
+    CHECK(rel::church_blessing(legacy, s.religion, kHouse, &details) == 0);
+    CHECK(details.root().code == 21600);
+    CHECK(details.root().unit == economy::Unit::Points);
+    CHECK(details.total() == 0);
+    CHECK(details.is_consistent());
+}

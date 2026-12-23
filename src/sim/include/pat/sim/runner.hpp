@@ -92,6 +92,10 @@ public:
 
     /// The most recently published state; never null. Cheap to call every frame.
     [[nodiscard]] std::shared_ptr<const World> latest_snapshot() const { return snapshot_.load(); }
+    /// Read-only session balances for snapshot queries. A live runner never replaces these
+    /// objects. Borrow the pointers only for the current call, before stopping or replacing the runner.
+    [[nodiscard]] CommandContent installed_rules() const noexcept { return simulation_.installed_rules(); }
+
     /// Latest detached telemetry summary, or null when disabled. Safe for overlay readers.
     [[nodiscard]] std::shared_ptr<const core::TelemetrySnapshot> latest_telemetry() const {
         return telemetry_.load();

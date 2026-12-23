@@ -5,11 +5,17 @@
 #include "pat/game/house_succession.hpp"
 #include "pat/game/marriage_search.hpp"
 #include "pat/game/succession_view.hpp"
+#include "pat/game/tooltip_view.hpp"
+#include "pat/sim/command.hpp"
 #include "pat/sim/court_rules.hpp"
+#include "pat/sim/crisis/claims.hpp"
+#include "pat/sim/crisis/throne.hpp"
+#include "pat/sim/crisis_text.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/marriage_candidates.hpp"
 #include "pat/sim/marriage_check.hpp"
 #include "pat/sim/relations_causes.hpp"
+#include "pat/sim/religion/text.hpp"
 #include "pat/sim/succession.hpp"
 
 #include <algorithm>
@@ -20,6 +26,46 @@
 namespace pat::game {
 
 namespace {
+
+/// The renderer preserves source order for siblings and only adds display rounding at the end.
+std::size_t term_offset(const sim::economy::Breakdown& breakdown, sim::economy::NodeIndex index) {
+    const auto parent = breakdown.node(index).parent;
+    std::size_t offset = 0;
+    for (sim::economy::NodeIndex i = 1; i < index; ++i) {
+        if (breakdown.node(i).parent == parent)
+            ++offset;
+    }
+    return offset;
+}
+
+ui::Explanation claim_explanation(const loc::Localizer& loc,
+                                  const sim::World& world,
+                                  sim::CharacterId character,
+                                  const sim::CommandContent& content) {
+    sim::economy::Breakdown explanation, blessing;
+    (void)sim::crisis::claim_strength(
+        world, character, sim::crisis::throne_predecessor(world), content, &explanation, &blessing);
+    BreakdownTooltip options;
+    options.label = [&](const sim::economy::BreakdownNode& node) {
+        auto key = sim::religion::text_key(sim::religion::kBreakdownTexts, node.code);
+        if (key.empty())
+            key = sim::crisis::term_key(node.code);
+        return loc.format(key.empty() ? std::string_view("ui.explain.unknown_term") : key);
+    };
+    auto tooltip = breakdown_explanation(loc, explanation, options);
+    if (!blessing.empty()) {
+        const auto node = explanation.find(blessing.root().code);
+        if (node != sim::economy::kNoNode) {
+            // The simulation tree has three levels. The explanation can show the separate
+            // blessing calculation underneath its already weighted parent without recalculating it.
+            const auto church = explanation.node(node).parent;
+            auto& church_tip = tooltip.terms[term_offset(explanation, church)];
+            auto& blessing_tip = church_tip.terms[term_offset(explanation, node)];
+            blessing_tip.terms = breakdown_explanation(loc, blessing, options).terms;
+        }
+    }
+    return tooltip;
+}
 
 // The month names themselves live in the string table as ui.month.<name>.
 constexpr std::array<const char*, 12> kMonthKeys = {"january",
@@ -584,7 +630,8 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
                                          const sim::TraitCatalog* traits,
                                          const sim::DemographyRules& demography,
                                          const sim::MarriageRules* marriage,
-                                         const sim::SuccessionRules* succession_rules) {
+                                         const sim::SuccessionRules* succession_rules,
+                                         const sim::CommandContent* claim_content) {
     const sim::CharacterTable& t = world.characters();
     const std::size_t i = character.index();
     const sim::Date today = world.today();
@@ -804,6 +851,10 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
         s.office = court_office_names(loc, world, character);
         if (world.find_crisis_claim(character) != nullptr) {
             s.claims = loc.format("ui.character.claims.throne");
+            if (claim_content != nullptr && claim_content->crisis != nullptr &&
+                world.crisis().realm.enabled) {
+                s.claims_explanation = claim_explanation(loc, world, character, *claim_content);
+            }
         }
         if (world.exists(dynasty)) {
             if (!is_head && world.is_alive(world.dynasties().head[dynasty.index()])) {

@@ -323,6 +323,7 @@ claim_rules "main" {
         council_max = 15
         prestige_div = 10
         prestige_cap = 10
+        w_church_pm = 400
     }
 
     # Штраф вне линии, смягчения и прочее (§8.4).

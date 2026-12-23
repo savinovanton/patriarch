@@ -17,6 +17,14 @@ void change_favor(World& world, DynastyFaithRow& row, std::int64_t delta_x100, c
                                                  DynastyId house,
                                                  std::int32_t event_delta_x100 = 0);
 
+inline constexpr std::uint16_t kBlessing = 21600;
+
+/// Whole blessing points granted to a claimant's house. The optional explanation uses Q16.16 points.
+[[nodiscard]] std::int32_t church_blessing(const World& world,
+                                           const ReligionRules& rules,
+                                           DynastyId claimant_house,
+                                           economy::Breakdown* explain = nullptr);
+
 /// Imperial favour cost for a patriarchal Council donation when court rules are installed.
 [[nodiscard]] std::optional<cmd::AdjustFavor>
 donation_favor_cost(const World& world, const cmd::DonateToChurch& command, const CommandContent& content);

@@ -147,6 +147,23 @@ void Simulation::restore_state(World world, std::vector<Command> pending_interna
         telemetry_->clear();
 }
 
+CommandContent Simulation::installed_rules() const noexcept {
+    return {.traits = config_.traits.get(),
+            .economy = config_.economy_rules.get(),
+            .marriage = config_.marriage_rules.get(),
+            .succession = config_.succession_rules.get(),
+            .court = config_.court_rules.get(),
+            .emperor = config_.emperor_source.get(),
+            .servant_names = config_.servant_names.get(),
+            .relations = config_.relations_rules.get(),
+            .army = config_.army_rules.get(),
+            .crisis = config_.crisis_rules.get(),
+            .ai = config_.ai_rules.get(),
+            .influence = config_.influence_rules.get(),
+            .founding = config_.founding_rules.get(),
+            .religion = config_.religion_rules.get()};
+}
+
 const TickReport& Simulation::tick() {
     PAT_PROFILE_SCOPE("sim.tick");
     core::TelemetryFrame telemetry_frame(telemetry_.get(), tick_count() + 1);
@@ -172,25 +189,12 @@ const TickReport& Simulation::tick() {
     auto* vacancies = world_.dynasty_mode() ? &departed_heads : nullptr;
     // A snapshot-bound adapter stays local even if Simulation moves between sessions.
     const religion::ChurchFaithPolicy church(world_);
-    const CommandContent content{.traits = config_.traits.get(),
-                                 .economy = config_.economy_rules.get(),
-                                 .marriage = config_.marriage_rules.get(),
-                                 .succession = config_.succession_rules.get(),
-                                 .faith = church.active_or(config_.faith_policy.get()),
-                                 .events = config_.event_settings.get(),
-                                 .court = config_.court_rules.get(),
-                                 .emperor = config_.emperor_source.get(),
-                                 .servant_names = config_.servant_names.get(),
-                                 .event_set = event_set_.get(),
-                                 .developer_mode = developer_mode_,
-                                 .relations = config_.relations_rules.get(),
-                                 .army = config_.army_rules.get(),
-                                 .crisis = config_.crisis_rules.get(),
-                                 .ai = config_.ai_rules.get(),
-                                 .influence = config_.influence_rules.get(),
-                                 .founding = config_.founding_rules.get(),
-                                 .religion = config_.religion_rules.get(),
-                                 .start_boundary = report_.tick_index == 1};
+    auto content = installed_rules();
+    content.faith = church.active_or(config_.faith_policy.get());
+    content.events = config_.event_settings.get();
+    content.event_set = event_set_.get();
+    content.developer_mode = developer_mode_;
+    content.start_boundary = report_.tick_index == 1;
 
     // 2. commands emitted by systems during the previous tick
     const std::size_t log_begin = log_.size();

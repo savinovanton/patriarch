@@ -3,6 +3,8 @@
 #include "pat/sim/crisis/claims.hpp"
 #include "pat/sim/crisis_rules.hpp"
 #include "pat/sim/economy/breakdown.hpp"
+#include "pat/sim/religion/rules.hpp"
+#include "pat/sim/runner.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/traits.hpp"
 #include "pat/sim/world.hpp"
@@ -11,6 +13,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 
 namespace {
 
@@ -150,6 +153,96 @@ TEST_CASE("throne claims: kinship and appointment use the E7 blood degree and E8
     const auto vacant = claim_strength(f.world, second, {}, f.content);
     CHECK_FALSE(vacant.blood);
     CHECK(vacant.rank > 0);
+}
+
+TEST_CASE("throne claims: a blessing contributes whole points and only cancels an existing penalty") {
+    Fixture f;
+    const auto claimant = f.person(kRival, 34);
+    const auto spouse = f.person(kLine, 25, f.emperor, Sex::Female);
+    REQUIRE(f.world.marry(claimant, spouse));
+    auto rules = religion::ReligionRules::defaults();
+    economy::Breakdown score, blessing;
+    const auto evaluate = [&] {
+        const auto result = claim_strength(f.world, claimant, f.emperor, f.content, &score, &blessing);
+        CHECK(score.is_consistent());
+        CHECK(f.score(claimant).strength_x100 == result.strength_x100);
+        return result.strength_x100;
+    };
+    const auto baseline = evaluate();
+    REQUIRE(baseline == 500);
+    CHECK(term_value(score, 16010) == points_raw(baseline));  // Founding prestige.
+    CHECK(blessing.empty());
+    f.content.religion = &rules;
+    CHECK(evaluate() == baseline);
+    CHECK(blessing.empty());
+
+    REQUIRE(f.world.enable_religion(rules));
+    auto church = f.world.religion().church;
+    church.authority_x100 = 6000;
+    church.head_form = religion::HeadForm::Locum;
+    REQUIRE(f.world.set_church_state(church));
+    auto faith = f.world.dynasty_faith(kRival);
+    faith.favor_x100 = 6000;
+    REQUIRE(f.world.set_dynasty_faith(faith));
+    CHECK(evaluate() == baseline + 1000);
+    REQUIRE(blessing.is_consistent());
+    CHECK(blessing.total() == points_raw(2500));
+    CHECK(term_value(score, 16009) == points_raw(1000));
+    CHECK(term_value(score, 21600) == blessing.total());
+    CHECK(score.node(score.find(21600)).parent == score.find(16009));
+    CHECK(term_value(score, 16021) == points_raw(-1500));
+    CHECK(score.node(score.find(16021)).factor_permille == 400);
+    CHECK(score.find(16020) == economy::kNoNode);
+    church.head_form = religion::HeadForm::Patriarch;
+    REQUIRE(f.world.set_church_state(church));
+    CHECK(evaluate() == baseline + 1400);
+
+    SUBCASE("a runner lends the same rules as its simulation, including a custom claim weight") {
+        f.crisis.claims.support_w_church_pm = 750;
+        SimulationConfig config;
+        config.crisis_rules = std::make_shared<const CrisisRules>(f.crisis);
+        config.religion_rules = std::make_shared<const religion::ReligionRules>(rules);
+        SimulationRunner runner(Simulation(f.world, config));
+        const auto snapshot = runner.latest_snapshot();
+        const auto installed = runner.installed_rules();
+        const auto result = claim_strength(*snapshot, claimant, f.emperor, installed);
+        CHECK(result.strength_x100 == baseline + 2700);
+        CHECK(evaluate() == result.strength_x100);
+    }
+    SUBCASE("at the threshold the relief is capped at the remaining outside-line penalty") {
+        church.authority_x100 = 10000;
+        REQUIRE(f.world.set_church_state(church));
+        faith.favor_x100 = 3999;
+        REQUIRE(f.world.set_dynasty_faith(faith));
+        CHECK(evaluate() == baseline + 1500);
+        CHECK(score.find(16020) == economy::kNoNode);
+        faith.favor_x100 = 4000;
+        REQUIRE(f.world.set_dynasty_faith(faith));
+        CHECK(evaluate() == baseline + 2600);
+        CHECK(term_value(score, 16020) == points_raw(1000));
+        CHECK(term_value(score, 16011) == points_raw(-500));
+        f.crisis.claims.penalty_outside_line = -20;
+        CHECK(evaluate() == baseline + 3100);
+        CHECK(term_value(score, 16020) == points_raw(500));
+        CHECK(term_value(score, 16011) == 0);
+    }
+    SUBCASE("Schism removes the blessing and relief, even with a zero threshold") {
+        rules.blessing_soften_min = 0;
+        faith.stance = religion::FaithStance::Schism;
+        faith.faith = rules.stance_costs[0].faith;
+        faith.favor_x100 = 3000;
+        REQUIRE(f.world.set_dynasty_faith(faith));
+        CHECK(evaluate() == baseline);
+        CHECK(term_value(score, 16009) == 0);
+        CHECK(score.find(16020) == economy::kNoNode);
+        CHECK(blessing.is_consistent());
+    }
+    SUBCASE("missing rules never leave a stale blessing in a reused explanation") {
+        f.content.religion = nullptr;
+        CHECK(evaluate() == baseline);
+        CHECK(blessing.empty());
+        CHECK(score.find(21600) == economy::kNoNode);
+    }
 }
 
 TEST_CASE("throne claims: marriage and occupied Duma seats give additive relief") {

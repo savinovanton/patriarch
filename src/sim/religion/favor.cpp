@@ -106,6 +106,42 @@ economy::Breakdown favor_breakdown(const World& world,
     return details;
 }
 
+std::int32_t church_blessing(const World& world,
+                             const ReligionRules& rules,
+                             DynastyId claimant_house,
+                             economy::Breakdown* explain) {
+    if (!world.religion_enabled() || !world.exists(claimant_house) || world.dynasty_extinct(claimant_house)) {
+        if (explain != nullptr)
+            explain->begin(kBlessing, economy::Unit::Points, 0);
+        return 0;
+    }
+
+    const auto faith = world.dynasty_faith(claimant_house);
+    const auto& church = world.religion().church;
+    const auto head_index = static_cast<std::size_t>(church.head_form) - 1;
+    const auto head_pm = rules.heads[head_index].blessing_pm;
+    const auto product = static_cast<std::int64_t>(faith.favor_x100) * church.authority_x100;
+    // Both metrics are hundredths. Authority is a percentage and head_pm is per mille.
+    constexpr std::int64_t kAuthorityDivisor = static_cast<std::int64_t>(kPoint) * kPoint * 100;
+    const auto after_head =
+        std::clamp<std::int64_t>(product * head_pm / (kAuthorityDivisor * kPermille), 0, 100);
+    const auto result = faith.stance == FaithStance::Schism ? 0 : after_head;
+
+    if (explain != nullptr) {
+        constexpr std::int64_t scale = core::Fixed32::one_raw;
+        const auto favor_raw = faith.favor_x100 * scale / kPoint;
+        const auto authority_raw = product * scale / kAuthorityDivisor;
+        const auto head_raw = after_head * scale;
+        const auto result_raw = result * scale;
+        explain->begin(kBlessing, economy::Unit::Points, result_raw);
+        explain->add_term(economy::kRootNode, 21601, favor_raw);
+        explain->add_term(economy::kRootNode, 21602, authority_raw - favor_raw);
+        explain->add_term(economy::kRootNode, 21603, head_raw - authority_raw);
+        explain->add_term(economy::kRootNode, 21604, result_raw - head_raw);
+    }
+    return static_cast<std::int32_t>(result);
+}
+
 std::optional<cmd::AdjustFavor>
 donation_favor_cost(const World& world, const cmd::DonateToChurch& command, const CommandContent& content) {
     const auto& church = world.religion().church;

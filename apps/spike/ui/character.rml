@@ -94,7 +94,7 @@
             <div class="t serif19" style="left:16dp; top:13dp; width:430dp;">{{ t.office_title }}</div>
             <div class="t muted t15" id="office-text" style="left:16dp; top:48dp; width:430dp;">{{ t.office }}</div>
         </div>
-        <div class="card" id="claims" style="left:856dp; top:746dp; width:462dp; height:88dp;">
+        <div class="card" id="claims" data-attr-data-tip="t.claims_tip" style="left:856dp; top:746dp; width:462dp; height:88dp;">
             <div class="t serif19" style="left:16dp; top:13dp; width:430dp;">{{ t.claims_title }}</div>
             <div class="t muted t15" id="claims-text" style="left:16dp; top:48dp; width:430dp;">{{ t.claims }}</div>
         </div>

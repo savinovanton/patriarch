@@ -187,6 +187,30 @@ TEST_CASE("crisis content: an edited number reaches the rules and the content ha
     }
 }
 
+TEST_CASE("crisis content: church blessing weight defaults without changing the content hash") {
+    const std::string text = shipped_text(kCrisisBalance);
+    const auto explicit_default = load_with(kCrisisBalance, text);
+    REQUIRE(explicit_default.has_value());
+    CHECK(explicit_default.value().rules.claims.support_w_church_pm == 400);
+
+    std::string legacy = text;
+    replace_once(legacy, "        w_church_pm = 400", "");
+    const auto omitted = load_with(kCrisisBalance, legacy);
+    REQUIRE(omitted.has_value());
+    CHECK(omitted.value().rules == explicit_default.value().rules);
+    CHECK(omitted.value().content_hash == explicit_default.value().content_hash);
+
+    for (const int weight : {0, 1'000}) {
+        CAPTURE(weight);
+        std::string customized = text;
+        replace_once(customized, "w_church_pm = 400", "w_church_pm = " + std::to_string(weight));
+        const auto loaded = load_with(kCrisisBalance, customized);
+        REQUIRE(loaded.has_value());
+        CHECK(loaded.value().rules.claims.support_w_church_pm == weight);
+        CHECK(loaded.value().content_hash != explicit_default.value().content_hash);
+    }
+}
+
 TEST_CASE("crisis content: invalid data is reported with the file and the position of the key") {
     std::string file{kCrisisBalance};
     std::string text;
@@ -229,6 +253,18 @@ TEST_CASE("crisis content: invalid data is reported with the file and the positi
         replace_once(text, "outside_line = -30", "outside_line = 30");
         anchor = "penalty";
         needle = "outside_line";
+    }
+    SUBCASE("a negative church blessing weight") {
+        text = shipped_text(kCrisisBalance);
+        replace_once(text, "w_church_pm = 400", "w_church_pm = -1");
+        anchor = "claim_rules";
+        needle = "w_church_pm";
+    }
+    SUBCASE("a church blessing weight above 1000") {
+        text = shipped_text(kCrisisBalance);
+        replace_once(text, "w_church_pm = 400", "w_church_pm = 1001");
+        anchor = "claim_rules";
+        needle = "w_church_pm";
     }
     SUBCASE("blood terms that grow with the degree") {
         text = shipped_text(kCrisisBalance);
@@ -311,9 +347,9 @@ TEST_CASE("crisis content: the three kinds stay out of the compatibility hash") 
     REQUIRE(trait_with != nullptr);
     REQUIRE(trait_without != nullptr);
     CHECK(trait_with->id == trait_without->id);
-    // Editing a crisis file leaves the excluded hash unchanged.
+    // Editing a claim rule leaves the excluded hash unchanged.
     std::string text = shipped_text(kCrisisBalance);
-    replace_once(text, "years = 5", "years = 6");
+    replace_once(text, "w_church_pm = 400", "w_church_pm = 500");
     auto source = crisis_source();
     source.add(std::string(kCrisisBalance), text);
     const auto edited = data::load_content(source, data::content_schemas());
