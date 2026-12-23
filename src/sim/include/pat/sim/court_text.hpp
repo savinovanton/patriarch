@@ -68,6 +68,9 @@ enum class CourtReasonKind : std::uint8_t { Vacancy, Resign, Dismiss, Withdraw, 
 /// `court.reason.<kind>.<name>`; reasons count from 1.
 [[nodiscard]] std::string_view court_reason_key(CourtReasonKind kind, std::uint8_t reason) noexcept;
 
+/// The holder is the first person in a grant note. Add the office type slot to the base.
+inline constexpr std::int32_t kOfficeAssignedNote = 3100;
+
 /// `chronicle.court.<name>` for ChronicleKind::Note param `3000 + 100 * kind + slot` (office or servant
 /// role).
 [[nodiscard]] std::string_view court_chronicle_key(std::uint16_t param) noexcept;

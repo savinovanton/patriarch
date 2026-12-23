@@ -5,8 +5,10 @@
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court/office_honor.hpp"
 #include "pat/sim/court/servant_market.hpp"
+#include "pat/sim/court_text.hpp"
 #include "pat/sim/economy/settlement.hpp"
 #include "pat/sim/marriage_envoy.hpp"
+#include "pat/sim/relations_causes.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/traits.hpp"
 
@@ -22,7 +24,6 @@ using OfficeResult = core::Result<void, CommandError>;
 using cmd::OfficeResignReason;
 using cmd::ServantFireReason;
 
-constexpr std::int32_t kOfficeAssignedNote = 3100;
 constexpr std::int32_t kOfficeResignedNote = 3200;
 constexpr std::int32_t kOfficeDismissedNote = 3300;
 constexpr std::int32_t kServantHiredNote = 3900;
@@ -506,7 +507,15 @@ OfficeChange apply_office_command(World& world,
     change.province = province_seat ? ProvinceId(command.locus) : ProvinceId{};
     change.petitioner = house_of(world, command.patron);
     change.type = command.type;
+    relations::apply_office_causes(world, content, command, change.appointer);
     if (const auto* vacancy = world.court_vacancy_at(command.type, command.locus)) {
+        // Direct grants reject pending petitions. Imperial decisions resolve them after scoring.
+        std::vector<court::PetitionId> petitions;
+        for (const auto& petition : world.court().petitions)
+            if (petition.vacancy == vacancy->id)
+                petitions.push_back(petition.id);
+        for (const auto id : petitions)
+            PAT_VERIFY(world.remove_court_petition(id));
         PAT_VERIFY(world.remove_court_vacancy(vacancy->id));
     }
     std::uint8_t flags = command.flags;
