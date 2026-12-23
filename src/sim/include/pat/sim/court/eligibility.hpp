@@ -19,6 +19,7 @@ namespace pat::sim {
 
 class World;
 class FaithPolicy;
+struct TraitCatalog;
 
 namespace religion {
 
@@ -55,6 +56,12 @@ struct OfficeEligibilityContext {
     CharacterId faith_reference;
 };
 
+/// Selection and the final assignment must agree about the trait attached to a seat.
+[[nodiscard]] bool office_trait_available(const World& world,
+                                          const OfficeDef& definition,
+                                          CharacterId candidate,
+                                          const TraitCatalog* traits);
+
 /// Soft reasons (RankTooLow, SkillTooLow) are waived "in exceptional order"; every other reason is
 /// hard (section 8.1).
 [[nodiscard]] bool is_soft_office_denial(CourtDenial code) noexcept;
@@ -62,6 +69,9 @@ struct OfficeEligibilityContext {
 /// True when the denials forbid the appointment: any hard reason, or a soft one without `exceptional`.
 /// A petition never passes `exceptional` (section 7.4); only the system or the emperor may.
 [[nodiscard]] bool office_denials_block(const OfficeDenials& denials, bool exceptional) noexcept;
+
+/// The seat exists for the current region, owner and date, regardless of occupancy.
+[[nodiscard]] bool court_seat_open(const World& world, const OfficeDef& definition, std::uint32_t locus);
 
 /// Date-window denial for the given day, or None when the type is open.
 [[nodiscard]] OfficeDenial office_date_denial(const OfficeDef& definition, Date on) noexcept;

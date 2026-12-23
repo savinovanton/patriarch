@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "court_contender_io.hpp"
 #include "state_sections.hpp"
 
 // E10-T03. Sections 64..71 of the court (docs/dev/court-model.md sections 13.1 and 20.13) and
@@ -56,7 +57,6 @@ using detail::write_i16;
 constexpr std::size_t kOfficeRowBytes = 4 + 1 + 4 + 4 + 4 + 4 + 4 + 1;
 constexpr std::size_t kDisgraceRowBytes = 4 + 4 + 1;
 constexpr std::size_t kVacancyRowBytes = 4 + 1 + 4 + 4 + 4 + 1 + 4 + 1;
-constexpr std::size_t kContenderBytes = 4 + 4 + 4 + 4 * court::kDecisionTerms + 4;
 constexpr std::size_t kDecisionRowBytes = 4 + 4 + 1 + 4 + 4 + 1 + 1;  // without contenders
 constexpr std::size_t kPetitionRowBytes = 4 + 4 + 4 + 4 + 4 + 8 + 1 + 4;
 constexpr std::size_t kServantRowBytes = 4 + 4 + 4 + 2 + 2 + 1 + 1 + 1 + 1 + 2 + 1 + 1;
@@ -114,14 +114,7 @@ void write_row(Sink& out, const court::Decision& row) {
     out.u8(static_cast<std::uint8_t>(row.result));
     out.u8(row.n);
     for (std::size_t i = 0; i < row.n && i < row.contenders.size(); ++i) {
-        const court::Contender& contender = row.contenders[i];
-        out.u32(contender.candidate.value());
-        out.u32(contender.dynasty.value());
-        out.i32(contender.score);
-        for (const std::int32_t term : contender.terms) {
-            out.i32(term);
-        }
-        out.u32(contender.petition);
+        detail::write_contender(out, row.contenders[i]);
     }
 }
 
@@ -340,18 +333,11 @@ bool read_row(core::ByteReader& in, court::Decision& row) {
     row.decided = read_date(in);
     row.result = static_cast<court::DecisionResult>(in.u8());
     row.n = in.u8();
-    if (!in.ok() || row.n > court::kDecisionContenders || !in.can_hold(row.n, kContenderBytes)) {
+    if (!in.ok() || row.n > court::kDecisionContenders || !in.can_hold(row.n, detail::kContenderBytes)) {
         return false;
     }
     for (std::size_t i = 0; i < row.n; ++i) {
-        court::Contender& contender = row.contenders[i];
-        contender.candidate = CharacterId(in.u32());
-        contender.dynasty = DynastyId(in.u32());
-        contender.score = in.i32();
-        for (std::int32_t& term : contender.terms) {
-            term = in.i32();
-        }
-        contender.petition = in.u32();
+        row.contenders[i] = detail::read_contender(in);
     }
     return in.ok();
 }

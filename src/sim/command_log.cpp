@@ -10,6 +10,8 @@
 #include <string_view>
 #include <utility>
 
+#include "court_contender_io.hpp"
+
 namespace pat::sim {
 
 namespace {
@@ -420,6 +422,26 @@ struct Writer {
         out.u32(c.office);
         out.u8(static_cast<std::uint8_t>(c.reason));
         out.u16(c.disgrace_days);
+    }
+    void operator()(const cmd::DecideAppointment& c) const {
+        out.u32(c.vacancy);
+        out.u8(static_cast<std::uint8_t>(c.result));
+        out.boolean(c.exceptional);
+        if (c.contenders.size() > court::kDecisionContenders) {
+            // An oversized list has no wire representation. Emit a bounded invalid count.
+            out.u8(static_cast<std::uint8_t>(court::kDecisionContenders + 1));
+            return;
+        }
+        out.u8(static_cast<std::uint8_t>(c.contenders.size()));
+        for (const auto& contender : c.contenders) {
+            detail::write_contender(out, contender);
+        }
+    }
+    void operator()(const cmd::OpenVacancy& c) const {
+        out.u8(c.type);
+        out.u32(c.locus);
+        out.u8(static_cast<std::uint8_t>(c.reason));
+        out.u32(c.previous_holder.value());
     }
     void operator()(const cmd::HireServant& c) const {
         out.u8(static_cast<std::uint8_t>(c.role));
@@ -1216,6 +1238,37 @@ bool read_command(core::ByteReader& in, Command& out) {
             const auto office = in.u32();
             const auto reason = static_cast<cmd::OfficeDismissReason>(in.u8());
             out.payload = cmd::DismissOffice{office, reason, in.u16()};
+            break;
+        }
+        case CommandType::DecideAppointment: {
+            const auto vacancy = in.u32();
+            const auto result = in.u8();
+            const auto exceptional = in.u8();
+            const auto count = in.u8();
+            if (result == 0 || result > court::kLastDecisionResult || exceptional > 1 ||
+                count > court::kDecisionContenders || !in.can_hold(count, detail::kContenderBytes)) {
+                return false;
+            }
+            cmd::DecideAppointment c{
+                vacancy, static_cast<court::DecisionResult>(result), exceptional != 0, {}};
+            c.contenders.reserve(count);
+            for (std::size_t i = 0; i < count; ++i) {
+                c.contenders.push_back(detail::read_contender(in));
+            }
+            out.payload = std::move(c);
+            break;
+        }
+        case CommandType::OpenVacancy: {
+            const auto type = in.u8();
+            const auto locus = in.u32();
+            const auto reason = in.u8();
+            const CharacterId previous_holder(in.u32());
+            if (type == 0 || type > court::kMaxOfficeTypeSlot || reason == 0 ||
+                reason > court::kLastVacancyReason) {
+                return false;
+            }
+            out.payload =
+                cmd::OpenVacancy{type, locus, static_cast<court::VacancyReason>(reason), previous_holder};
             break;
         }
         case CommandType::HireServant:

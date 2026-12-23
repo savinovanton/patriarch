@@ -57,17 +57,37 @@ DynastyId favourite_house(const World& world, const CourtRules& rules) {
     return world.characters().dynasty[seat->holder.index()];
 }
 
-Kopecks gift_payment(const World& world, DynastyId dynasty, Kopecks amount) {
+enum class GiftDirection { ToCrown = 1, ToHouse = -1 };
+
+Kopecks gift_payment(const World& world, DynastyId dynasty, Kopecks amount, GiftDirection direction) {
     if (!world.exists(dynasty) || is_crown(world, dynasty) || amount <= 0) {
         return 0;
     }
     if (!world.economy_present()) {
-        return amount;
+        return direction == GiftDirection::ToCrown ? amount : 0;
     }
-    const AccountRef payer = AccountRef::of(dynasty);
-    const AccountRef receiver = AccountRef::crown();
-    return std::min(-world.preview_money_posting(payer, LedgerCode::GiftsBribes, -amount, true),
-                    world.preview_money_posting(receiver, LedgerCode::GrantsIn, amount, true));
+    // Both treasury and ledger-line limits apply to the same amount, in either direction.
+    const auto sign = static_cast<Kopecks>(direction);
+    const auto house =
+        world.preview_money_posting(AccountRef::of(dynasty), LedgerCode::GiftsBribes, -sign * amount, true);
+    const auto crown =
+        world.preview_money_posting(AccountRef::crown(), LedgerCode::GrantsIn, sign * amount, true);
+    return std::min(-sign * house, sign * crown);
+}
+
+void post_gift(World& world, DynastyId dynasty, Kopecks payment, GiftDirection direction) {
+    if (!world.economy_present())
+        return;
+
+    const auto sign = static_cast<Kopecks>(direction);
+    for (auto remaining = payment; remaining > 0;) {
+        const auto chunk = std::min(remaining, economy::kMaxPostingKop);
+        const auto to_crown = sign * chunk;
+        PAT_VERIFY(world.post_money(AccountRef::of(dynasty), LedgerCode::GiftsBribes, -to_crown) ==
+                   -to_crown);
+        PAT_VERIFY(world.post_money(AccountRef::crown(), LedgerCode::GrantsIn, to_crown) == to_crown);
+        remaining -= chunk;
+    }
 }
 
 struct GiftFavor {
@@ -78,7 +98,7 @@ struct GiftFavor {
 
 GiftFavor
 calculate_gift(const World& world, const CourtBalance& balance, const court::Favor& row, Kopecks amount) {
-    const Kopecks payment = gift_payment(world, row.dynasty, amount);
+    const Kopecks payment = gift_payment(world, row.dynasty, amount, GiftDirection::ToCrown);
     const auto gross = economy::checked_mul_div(payment, balance.gift_per_100_rub_x100, kGiftUnitKop)
                            .value_or(std::numeric_limits<std::int64_t>::max());
     const auto month = court_month(world.today());
@@ -225,6 +245,13 @@ Breakdown gift_preview(const World& world, const CourtRules& rules, DynastyId dy
     return explanation;
 }
 
+std::int64_t refund_petition_gift(World& world, DynastyId dynasty, std::int64_t amount_kop) {
+    constexpr auto direction = GiftDirection::ToHouse;
+    const auto payment = gift_payment(world, dynasty, amount_kop, direction);
+    post_gift(world, dynasty, payment, direction);
+    return payment;
+}
+
 Breakdown
 monthly_favor(const World& world, const CourtRules& rules, DynastyId dynasty, const EmperorSource* emperor) {
     Household house;
@@ -294,15 +321,7 @@ void apply_party_command(World& world, const cmd::AssignParty& command) {
 std::int8_t apply_favor_command(World& world, const cmd::GiftToEmperor& command, const CourtRules& rules) {
     auto row = favor_row(world, command.dynasty);
     const auto result = calculate_gift(world, rules.balance, row, command.amount_kop);
-    if (world.economy_present()) {
-        for (auto remaining = result.payment; remaining > 0;) {
-            const auto chunk = std::min(remaining, economy::kMaxPostingKop);
-            PAT_VERIFY(world.post_money(AccountRef::of(command.dynasty), LedgerCode::GiftsBribes, -chunk) ==
-                       -chunk);
-            PAT_VERIFY(world.post_money(AccountRef::crown(), LedgerCode::GrantsIn, chunk) == chunk);
-            remaining -= chunk;
-        }
-    }
+    post_gift(world, command.dynasty, result.payment, GiftDirection::ToCrown);
     const auto crossed = court::favor_crossing(world, rules, command.dynasty, result.delta);
     if (result.delta != 0) {
         const auto month = court_month(world.today());

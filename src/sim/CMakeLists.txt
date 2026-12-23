@@ -109,6 +109,7 @@ set(sim_sources
     include/pat/sim/education.hpp
     include/pat/sim/health.hpp
     include/pat/sim/court_rules.hpp
+    include/pat/sim/court/appointment.hpp
     include/pat/sim/court/eligibility.hpp
     include/pat/sim/court/invariants.hpp
     include/pat/sim/court/servant_market.hpp
@@ -267,6 +268,7 @@ set(sim_sources
     world.cpp
     world_events.cpp
     world_events_io.cpp
+    court_contender_io.hpp
     world_court_io.cpp
     world_court.cpp
     court_invariants.cpp
@@ -288,7 +290,9 @@ set(sim_sources
     crisis_invariants.cpp
     court_eligibility.cpp
     include/pat/sim/court/commands.hpp
+    court_appointment.cpp
     court_commands.cpp
+    court_vacancy.cpp
     court_office_effects.cpp
     court_office_honor.cpp
     court_favor.cpp

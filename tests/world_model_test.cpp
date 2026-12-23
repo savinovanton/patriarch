@@ -927,6 +927,8 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::SetEventSettings& /*c*/) { return false; }
     // The court is opt-in and has its own model coverage in court_commands_test.cpp.
     bool apply(DynastyId /*actor*/, const cmd::AssignOffice& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::OpenVacancy& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::DecideAppointment& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::ResignOffice& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::DismissOffice& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::HireServant& /*c*/) { return false; }

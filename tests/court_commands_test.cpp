@@ -339,6 +339,47 @@ TEST_CASE(
     pat::test::require_valid(sim.world());
 }
 
+TEST_CASE("court vacancy: twenty years without a player fill every opening by the configured deadline") {
+    Scene s;
+    // Cover the complete default court, including high-rank seats, with a supply of qualified adults.
+    for (const auto house : {kHouse, kLastHouse}) {
+        s.world.add_honor(house, 300);
+        for (int i = 0; i < 25; ++i)
+            (void)s.person(house, Sex::Male, Date::from_ymd(1668, 1, 1), 19);
+    }
+    Simulation sim = s.simulation();
+    const auto until = Date::from_ymd(kStart.year() + 20, kStart.month(), kStart.ymd().day);
+    int replacements = 0;
+    while (sim.world().today() < until) {
+        const auto day = sim.world().today().ymd();
+        if (day.month == 1 && day.day == 1) {
+            // Annual deaths exercise turnover after the original seats have been filled.
+            const auto* incumbent = sim.world().court_office_at(kVoivode, kProvince.value());
+            REQUIRE(incumbent != nullptr);
+            REQUIRE(incumbent->holder != s.emperor);
+            REQUIRE(sim.submit({{}, cmd::Die{incumbent->holder, CauseOfDeath::Illness}}));
+            ++replacements;
+        }
+        const auto& tick = sim.tick();
+        REQUIRE(tick.external_commands.rejected == 0);
+        REQUIRE(tick.internal_commands.rejected == 0);
+        for (const auto& seat : sim.world().court().vacancies) {
+            const auto* def = s.rules->find_office(seat.type);
+            REQUIRE(def != nullptr);
+            const auto& balance = s.rules->balance;
+            const auto limit = def->decision_delay_days + balance.max_postponements * balance.postpone_days;
+            REQUIRE(tick.date - seat.opened < limit);
+        }
+    }
+    CHECK(replacements == 20);
+    CHECK(sim.world().court().vacancies.empty());
+    CHECK(sim.world().court_office_at(kVoivode, kProvince.value()) != nullptr);
+    CHECK(sim.world().court_office_at(kFavourite, 0) != nullptr);
+    CHECK(new_court_vacancies(sim.world(), *s.rules).empty());
+    CHECK(check_court_invariants(sim.world(), *s.rules).empty());
+    pat::test::require_valid(sim.world());
+}
+
 TEST_CASE("court commands: same-tick death and tonsure free offices before event dispatch, and replay "
           "regenerates them") {
     Scene s;

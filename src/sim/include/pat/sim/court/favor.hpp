@@ -22,6 +22,9 @@ inline constexpr std::string_view kFavorSystemName = "court.favor";
 [[nodiscard]] economy::Breakdown
 gift_preview(const World& world, const CourtRules& rules, DynastyId dynasty, std::int64_t amount_kop);
 
+/// Reverse a petition's gift on both ledger lines, returning the amount actually refunded.
+[[nodiscard]] std::int64_t refund_petition_gift(World& world, DynastyId dynasty, std::int64_t amount_kop);
+
 /// The seven monthly sources and any final clamping, in hundredths of a point.
 [[nodiscard]] economy::Breakdown monthly_favor(const World& world,
                                                const CourtRules& rules,

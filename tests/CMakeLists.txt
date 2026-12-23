@@ -155,7 +155,9 @@ add_executable(patriarch_tests
     army_save_test.cpp
     court_save_test.cpp
     court_eligibility_test.cpp
+    court_appointment_test.cpp
     court_commands_test.cpp
+    court_vacancy_test.cpp
     court_office_honor_test.cpp
     court_treasury_test.cpp
     court_favor_test.cpp

@@ -6,6 +6,7 @@
 #include "pat/sim/court/invariants.hpp"
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/marriage_check.hpp"
+#include "pat/sim/traits.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -90,7 +91,8 @@ void add_person_denials(const World& world,
     std::int32_t counted = 0;
     std::int32_t first_counted = 0;
     std::int32_t favourite_held = 0;
-    for (const court::OfficeId id : world.court_offices_of(candidate)) {
+    const auto offices = world.court_offices_of(candidate);
+    for (const court::OfficeId id : offices) {
         if (id == context.recheck_office) {
             continue;
         }
@@ -104,7 +106,9 @@ void add_person_denials(const World& world,
             first_counted = held->type;
         }
     }
-    if (target_favourite ? favourite_held != 0 : counted >= rules.balance.max_offices_per_person) {
+    const bool holder_full = context.recheck_office == 0 && offices.size() >= court::kMaxOfficesPerHolder;
+    if (holder_full ||
+        (target_favourite ? favourite_held != 0 : counted >= rules.balance.max_offices_per_person)) {
         add(CourtDenial::AlreadyHoldsOffice, target_favourite ? favourite_held : first_counted);
     }
 
@@ -135,6 +139,11 @@ void add_seat_denials(const World& world,
 
 }  // namespace
 
+bool court_seat_open(const World& world, const OfficeDef& def, std::uint32_t locus) {
+    return court_seat_problem(world, def, locus, nullptr) == nullptr &&
+           office_date_denial(def, world.today()).code == CourtDenial::None;
+}
+
 OfficeDenial office_date_denial(const OfficeDef& definition, Date on) noexcept {
     if (definition.from_date != kNoDate && on < definition.from_date) {
         return {CourtDenial::DateWindowClosed, definition.from_date - on, 0};
@@ -143,6 +152,18 @@ OfficeDenial office_date_denial(const OfficeDef& definition, Date on) noexcept {
         return {CourtDenial::DateWindowClosed, 0, 0};
     }
     return {};
+}
+
+bool office_trait_available(const World& world,
+                            const OfficeDef& definition,
+                            CharacterId candidate,
+                            const TraitCatalog* traits) {
+    if (definition.grants_trait == 0)
+        return true;
+    if (traits == nullptr)
+        return false;
+    const auto status = check_grant_trait(world, *traits, candidate, definition.grants_trait);
+    return status == TraitStatus::Ok || status == TraitStatus::AlreadyPresent;
 }
 
 bool is_soft_office_denial(CourtDenial code) noexcept {

@@ -115,6 +115,95 @@ TEST_CASE("court favor: gifts reject invalid amounts, foreign payers and unaffor
     CHECK_FALSE(validate(s.world, {kHouse, cmd::GiftToEmperor{kHouse, 10'000}}, s.content()).has_value());
 }
 
+TEST_CASE("court favor: a gift refund reverses both ledger lines across chunks without changing favor") {
+    Scene s;
+    constexpr auto crown = economy::AccountRef::crown();
+    constexpr auto receiver = economy::AccountRef::of(kOther);
+    constexpr auto gift = economy::kMaxPostingKop + 50;
+    REQUIRE(s.world.set_initial_treasury(receiver, gift + 73));
+    REQUIRE(s.world.set_court_favor({.dynasty = kOther, .favor_x100 = 4'200, .services = 2}));
+    s.execute({kOther, cmd::GiftToEmperor{kOther, gift}});
+
+    const auto favor = *s.world.court_favor_row(kOther);
+    const auto house_row = *s.world.resolve_account(receiver);
+    const auto crown_row = *s.world.resolve_account(crown);
+    const auto& accounts = s.world.economy().accounts;
+    CHECK(accounts.open_line(house_row, economy::LedgerCode::GiftsBribes) == -gift);
+    CHECK(accounts.open_line(crown_row, economy::LedgerCode::GrantsIn) == gift);
+    CHECK(court::refund_petition_gift(s.world, kOther, gift) == gift);
+    CHECK(s.world.treasury(receiver) == gift + 73);
+    CHECK(s.world.treasury(crown) == 0);
+    CHECK(accounts.open_line(house_row, economy::LedgerCode::GiftsBribes) == 0);
+    CHECK(accounts.open_line(crown_row, economy::LedgerCode::GrantsIn) == 0);
+    CHECK(*s.world.court_favor_row(kOther) == favor);
+    pat::test::require_valid(s.world);
+}
+
+TEST_CASE("court favor: a gift refund moves only what both balances and lines can accept") {
+    using economy::AccountRef;
+    using economy::Kopecks;
+    using economy::LedgerCode;
+
+    Scene s;
+    constexpr auto crown = AccountRef::crown();
+    constexpr auto receiver = AccountRef::of(kOther);
+    constexpr Kopecks room = 17;
+    constexpr auto max_balance = economy::kMaxTreasuryKop;
+    constexpr auto max_line = economy::kMaxLedgerLineKop;
+
+    const auto post_chunks = [&](AccountRef account, LedgerCode line, Kopecks positive, int sign) {
+        for (auto remaining = positive; remaining > 0;) {
+            const auto chunk = std::min(remaining, economy::kMaxPostingKop);
+            REQUIRE(s.world.post_money(account, line, sign * chunk) == sign * chunk);
+            remaining -= chunk;
+        }
+    };
+    const auto leave_line_room = [&](AccountRef account, LedgerCode line, int sign) {
+        REQUIRE(s.world.set_initial_treasury(account, -sign * max_balance));
+        post_chunks(account, line, max_line - room, sign);
+        post_chunks(account, LedgerCode::Adjustment, max_balance - room, -sign);
+        CHECK(s.world.treasury(account) == 0);
+    };
+
+    SUBCASE("the receiver reaches its maximum balance") {
+        REQUIRE(s.world.set_initial_treasury(receiver, max_balance - room));
+    }
+    SUBCASE("the crown reaches its minimum balance") {
+        REQUIRE(s.world.set_initial_treasury(crown, -max_balance + room));
+    }
+    SUBCASE("the receiver's gifts line reaches its upper limit while its balance has room") {
+        leave_line_room(receiver, LedgerCode::GiftsBribes, 1);
+    }
+    SUBCASE("the crown's grants line reaches its lower limit while its balance has room") {
+        leave_line_room(crown, LedgerCode::GrantsIn, -1);
+    }
+
+    const auto house_row = *s.world.resolve_account(receiver);
+    const auto crown_row = *s.world.resolve_account(crown);
+    const auto& accounts = s.world.economy().accounts;
+    const auto house_balance = s.world.treasury(receiver);
+    const auto crown_balance = s.world.treasury(crown);
+    const auto house_line = accounts.open_line(house_row, LedgerCode::GiftsBribes);
+    const auto crown_line = accounts.open_line(crown_row, LedgerCode::GrantsIn);
+    CHECK(court::refund_petition_gift(s.world, kOther, 100) == room);
+    CHECK(court::refund_petition_gift(s.world, kOther, 100) == 0);
+    CHECK(s.world.treasury(receiver) == house_balance + room);
+    CHECK(s.world.treasury(crown) == crown_balance - room);
+    CHECK(accounts.open_line(house_row, LedgerCode::GiftsBribes) == house_line + room);
+    CHECK(accounts.open_line(crown_row, LedgerCode::GrantsIn) == crown_line - room);
+    pat::test::require_valid(s.world);
+}
+
+TEST_CASE("court favor: a gift refund is a no-op without an economy") {
+    World world{kStart, 394};
+    REQUIRE(world.enable_dynasty_mode());
+    const auto house = world.create_dynasty(StringId(1));
+    REQUIRE(house.valid());
+    const auto before = world.compute_hash();
+    CHECK(court::refund_petition_gift(world, house, 100) == 0);
+    CHECK(world.compute_hash() == before);
+}
+
 TEST_CASE("court favor: internal adjustment clamps favor and services and denies player authority") {
     Scene s;
     CHECK_FALSE(validate(s.world, {kHouse, cmd::AdjustFavor{kHouse, 100, 1, 0, 0}}, s.content()).has_value());
