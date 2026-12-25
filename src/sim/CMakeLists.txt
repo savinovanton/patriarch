@@ -325,12 +325,15 @@ if(MSVC)
     list(FILTER sim_runtime INCLUDE REGEX "^(command|command_log|replay|save|simulation)[.]cpp$")
     set(sim_events ${sim_sources})
     list(FILTER sim_events INCLUDE REGEX "^events/.*[.]cpp$")
-    list(REMOVE_ITEM sim_sources ${sim_runtime} ${sim_events})
+    set(sim_decisions ${sim_sources})
+    list(FILTER sim_decisions INCLUDE REGEX "^(ai/|court_|crisis_).*[.]cpp$")
 
-    add_library(patriarch_sim_runtime OBJECT ${sim_runtime})
-    add_library(patriarch_sim_events OBJECT ${sim_events})
-    patriarch_configure_sim_target(patriarch_sim_runtime)
-    patriarch_configure_sim_target(patriarch_sim_events)
+    set(sim_object_modules runtime events decisions)
+    foreach(module IN LISTS sim_object_modules)
+        list(REMOVE_ITEM sim_sources ${sim_${module}})
+        add_library(patriarch_sim_${module} OBJECT ${sim_${module}})
+        patriarch_configure_sim_target(patriarch_sim_${module})
+    endforeach()
 endif()
 
 add_library(patriarch_sim STATIC ${sim_sources})
@@ -340,8 +343,8 @@ patriarch_configure_sim_target(patriarch_sim)
 if(MSVC)
     # Only final link steps consume these objects. Adding them to the static library's own
     # sources or implementation dependencies would put them back into the oversized archive.
-    add_dependencies(patriarch_sim patriarch_sim_runtime patriarch_sim_events)
-    target_link_libraries(patriarch_sim INTERFACE
-        "$<TARGET_OBJECTS:patriarch_sim_runtime>"
-        "$<TARGET_OBJECTS:patriarch_sim_events>")
+    foreach(module IN LISTS sim_object_modules)
+        add_dependencies(patriarch_sim patriarch_sim_${module})
+        target_link_libraries(patriarch_sim INTERFACE "$<TARGET_OBJECTS:patriarch_sim_${module}>")
+    endforeach()
 endif()
