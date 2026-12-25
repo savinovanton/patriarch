@@ -38,6 +38,7 @@ set(sim_sources
     religion/rules.cpp
     include/pat/sim/religion/commands.hpp
     include/pat/sim/religion/shares.hpp
+    include/pat/sim/religion/economy.hpp
     include/pat/sim/religion/systems.hpp
     include/pat/sim/religion/church.hpp
     religion/church.cpp
@@ -51,6 +52,7 @@ set(sim_sources
     religion/stance.cpp
     religion/commands.cpp
     religion/shares.cpp
+    religion/economy.cpp
     religion/systems.cpp
     include/pat/sim/religion/tables.hpp
     world_religion.cpp
@@ -65,6 +67,7 @@ set(sim_sources
     include/pat/sim/dynasty_standing.hpp
     include/pat/sim/economy/administrator.hpp
     include/pat/sim/economy/breakdown.hpp
+    include/pat/sim/economy/hooks.hpp
     include/pat/sim/economy/construction.hpp
     include/pat/sim/economy/forecast.hpp
     include/pat/sim/economy/invariants.hpp
@@ -172,6 +175,7 @@ set(sim_sources
     family_systems.cpp
     economy/administrator.cpp
     economy/breakdown.cpp
+    economy/hooks.cpp
     economy/construction.cpp
     economy/forecast.cpp
     economy/invariants.cpp

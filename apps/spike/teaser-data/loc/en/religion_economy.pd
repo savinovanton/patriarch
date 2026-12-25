@@ -1,0 +1,15 @@
+format_version = 1
+
+economy.tax.faith = "Religious tax surcharge"
+economy.mood.religion = "Religion"
+ui.province.mood_religion_conflict = "Subtracted from target mood"
+ui.province.tax_faith_factor = "Tax multiplier"
+rel.term.conflict_group = "Religious discontent"
+rel.term.conflict_mismatch = "Difference from the owner’s faith"
+rel.term.conflict_cohesion = "Shared faith"
+rel.term.conflict_persecution = "Persecution"
+rel.term.conflict_group_clamp = "Limit on mood effects"
+rel.term.tax_faith = "Tax by faith"
+rel.term.tax_persecuted_share = "Share of persecuted believers"
+rel.term.tax_factor = "Persecution surcharge"
+rel.term.tax_other_share = "Other residents’ share"

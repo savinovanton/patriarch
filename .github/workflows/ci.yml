@@ -121,7 +121,7 @@ jobs:
       matrix:
         include:
           - preset: debug
-            timeout_minutes: 40
+            timeout_minutes: 60
           - preset: relwithdebinfo
             timeout_minutes: 75
     # Keep matrix names available to branch protection even when no build is needed.
@@ -381,7 +381,7 @@ jobs:
     if: needs.assets.outputs.docs != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     name: clang-tidy (report only)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7

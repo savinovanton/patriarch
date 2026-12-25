@@ -3,6 +3,7 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/economy/administrator.hpp"
 #include "pat/sim/economy/crown_budget.hpp"
+#include "pat/sim/economy/hooks.hpp"
 #include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/policy.hpp"
@@ -116,11 +117,12 @@ GroupTax compute_group_tax(const TaxRules& tax,
         std::uint16_t code;
         std::int32_t permille;
     };
-    const std::array<Step, 5> steps{{
+    const std::array<Step, 6> steps{{
         {term::kTaxPolicy, policy_permille(tax, input.tax_level)},
         {term::kTaxWealth, points_permille(input.wealth[g])},
         {term::kTaxControl, control_permille(input.control)},
         {term::kTaxLaw, tax.law_permille},
+        {term::kTaxFaith, input.faith_permille[g]},
         {term::kTaxLowControl, low_control ? tax.low_control_tax_permille : kPermilleOne},
     }};
 
@@ -205,7 +207,10 @@ ProvinceIncome compute_province_income(const EconomyRules& rules,
 
 // ---- province --------------------------------------------------------------------------------------
 
-TaxInput tax_input(const World& world, const EconomyRules& rules, ProvinceId province) {
+TaxInput tax_input(const World& world,
+                   const EconomyRules& rules,
+                   ProvinceId province,
+                   const ProvinceReligionEffects* faith) {
     TaxInput in;
     if (!world.economy_present() || !world.exists(province)) {
         return in;
@@ -222,6 +227,7 @@ TaxInput tax_input(const World& world, const EconomyRules& rules, ProvinceId pro
     in.kind = static_cast<ProvinceKind>(e.provinces.kind[p]);
     in.owner_kind = static_cast<OwnerKind>(e.provinces.owner_kind[p]);
     in.tax_level = province_modifiers(world, rules, nullptr, province).tax_level;
+    in.faith_permille = faith != nullptr ? faith->tax_pm : province_religion_effects(world, province).tax_pm;
     return in;
 }
 
@@ -284,12 +290,13 @@ ProvinceIncome step_province_taxes(World& world,
                                    const EconomyRules& rules,
                                    ProvinceId province,
                                    Kopecks holding_income_kop,
-                                   std::int32_t crown_income_permille) {
+                                   std::int32_t crown_income_permille,
+                                   const ProvinceReligionEffects* faith) {
     if (!world.economy_present() || !world.exists(province)) {
         return {};
     }
     ProvinceIncome income = compute_province_income(
-        rules, tax_input(world, rules, province), holding_income_kop, crown_income_permille);
+        rules, tax_input(world, rules, province, faith), holding_income_kop, crown_income_permille);
     (void)post_province_income(world, province, income, &income.refused_kop);
     return income;
 }

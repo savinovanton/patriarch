@@ -3,6 +3,7 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/religion/church.hpp"
 #include "pat/sim/religion/council.hpp"
+#include "pat/sim/religion/economy.hpp"
 #include "pat/sim/religion/favor.hpp"
 #include "pat/sim/religion/shares.hpp"
 #include "pat/sim/religion/stance.hpp"
@@ -101,6 +102,7 @@ void install_religion_systems(Simulation& simulation,
     if (!rules)
         rules = std::make_shared<const religion::ReligionRules>(religion::ReligionRules::defaults());
     simulation.set_religion_content(rules);
+    simulation.set_religion_effect_source(religion::make_religion_effect_source(rules));
     // A monthly command emitted on the decision date must precede the Council outcome.
     simulation.add_system(std::make_unique<ChurchSystem>(rules, ChurchSystem::Pass::Monthly));
     simulation.add_system(std::make_unique<ChurchSystem>(rules, ChurchSystem::Pass::Transitions));

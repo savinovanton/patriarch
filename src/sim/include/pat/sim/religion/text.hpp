@@ -107,7 +107,7 @@ inline constexpr std::array<TextKey, 15> kDenialTexts{{
     {15, "rel.denial.internal_only"},
 }};
 
-inline constexpr std::array<TextKey, 64> kBreakdownTexts{{
+inline constexpr std::array<TextKey, 66> kBreakdownTexts{{
     {21000, "rel.term.favor"},
     {21001, "rel.term.favor_baseline"},
     {21002, "rel.term.favor_piety"},
@@ -125,9 +125,11 @@ inline constexpr std::array<TextKey, 64> kBreakdownTexts{{
     {21201, "rel.term.conflict_mismatch"},
     {21202, "rel.term.conflict_cohesion"},
     {21203, "rel.term.conflict_persecution"},
+    {21204, "rel.term.conflict_group_clamp"},
     {21300, "rel.term.tax_faith"},
     {21301, "rel.term.tax_persecuted_share"},
     {21302, "rel.term.tax_factor"},
+    {21303, "rel.term.tax_other_share"},
     {21400, "rel.term.church_targets"},
     {21401, "rel.term.target_authority"},
     {21402, "rel.term.target_unity"},

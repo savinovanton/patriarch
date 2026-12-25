@@ -26,6 +26,9 @@ struct ShareStepInput {
     std::int32_t neighbor_count = 0;
 };
 
+/// Current faith of the owner; Crown and Church use the official faith.
+[[nodiscard]] std::uint8_t province_owner_faith(const World& world, ProvinceId province);
+
 /// Encodes the dominant faith and small community slots for ProvinceFaithRow::band.
 [[nodiscard]] std::uint8_t faith_share_band(const ProvinceFaithRow& row, const ReligionRules& rules);
 

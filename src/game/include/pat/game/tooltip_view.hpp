@@ -54,6 +54,12 @@ struct BreakdownTooltip {
                                                     const sim::economy::Breakdown& breakdown,
                                                     const BreakdownTooltip& options = {});
 
+/// Locate an original node in the corresponding tooltip, ignoring appended rounding rows.
+/// Returns null for a missing node or a truncated calculation.
+[[nodiscard]] ui::Explanation* explanation_term(ui::Explanation& tooltip,
+                                                const sim::economy::Breakdown& breakdown,
+                                                sim::economy::NodeIndex index);
+
 struct CostPart {
     std::string label;  ///< "Дары и письмо"
     std::int64_t kopecks = 0;

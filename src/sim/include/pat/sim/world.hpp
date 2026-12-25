@@ -15,6 +15,7 @@
 #include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/date.hpp"
 #include "pat/sim/diplomacy/tables.hpp"
+#include "pat/sim/economy/hooks.hpp"
 #include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/money.hpp"
@@ -757,6 +758,8 @@ public:
     bool enable_economy(DynastyId crown_dynasty = DynastyId());
     [[nodiscard]] bool economy_present() const noexcept { return economy_.meta.present != 0; }
     [[nodiscard]] const economy::EconomyState& economy() const noexcept { return economy_; }
+    [[nodiscard]] const economy::EconomyHooks& economy_hooks() const noexcept { return economy_hooks_; }
+    void set_economy_hooks(economy::EconomyHooks hooks) noexcept { economy_hooks_ = std::move(hooks); }
     /// Writable views of the plain numeric columns for systems; empty spans without economy. Values
     /// are not clamped here, see economy::EconomyColumnsMut.
     [[nodiscard]] economy::EconomyColumnsMut economy_columns_mut() noexcept;
@@ -1916,6 +1919,7 @@ private:
     CooperationRules cooperation_rules_;     // Derived session balance, never saved or hashed.
     std::vector<FeudRow> feuds_;             // E7-T26: pairs of members, ascending (lo, hi)
     economy::EconomyState economy_;          // E9-T02: empty unless enable_economy() was called
+    economy::EconomyHooks economy_hooks_;    // Session rules shared by snapshots, never saved or hashed.
     economy::ModifierCache modifier_cache_;  // E9-T17: derived, never saved, hashed or compared
 };
 

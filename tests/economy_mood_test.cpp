@@ -106,10 +106,11 @@ TEST_CASE("F8 target: the terms, their sign and their order, hand-computed") {
     in.wealth[3] = points(150);  // +50 over the norm
     in.control = points(70);     // +20 over the neutral 50
     in.events[3] = raw(3 * kOne / 2);
+    in.religion_conflict[3] = raw(9 * kOne / 4);
 
-    // 4 - 14 - 8 + 50 x 0.1 + 20 x 0.1 + 1.5 = -9.5 points
+    // 4 - 14 - 8 - 2.25 + 50 x 0.1 + 20 x 0.1 + 1.5 = -11.75 points
     const Fixed32 target = compute_group_target(r, in, Group::Peasants);
-    CHECK(target == raw(-19 * kOne / 2));
+    CHECK(target == raw(-47 * kOne / 4));
 
     Breakdown b;
     CHECK(compute_group_target(r, in, Group::Peasants, &b) == target);
@@ -120,6 +121,7 @@ TEST_CASE("F8 target: the terms, their sign and their order, hand-computed") {
     CHECK(b.node(b.find(term::kMoodBase)).value == 4 * kOne);
     CHECK(b.node(b.find(term::kMoodTaxPressure)).value == -14 * kOne);
     CHECK(b.node(b.find(term::kMoodRecruitPressure)).value == -8 * kOne);
+    CHECK(b.node(b.find(term::kMoodReligion)).value == -9 * kOne / 4);
     CHECK(b.node(b.find(term::kMoodWealth)).value == 5 * kOne);
     CHECK(b.node(b.find(term::kMoodWealth)).factor_permille == r.mood.wealth_slope_permille);
     CHECK(b.node(b.find(term::kMoodAdministrator)).value == 2 * kOne);
@@ -128,13 +130,13 @@ TEST_CASE("F8 target: the terms, their sign and their order, hand-computed") {
     // the terms are in the order of the formula
     CHECK(b.find(term::kMoodBase) < b.find(term::kMoodTaxPressure));
     CHECK(b.find(term::kMoodTaxPressure) < b.find(term::kMoodRecruitPressure));
-    CHECK(b.find(term::kMoodRecruitPressure) < b.find(term::kMoodWealth));
+    CHECK(b.find(term::kMoodRecruitPressure) < b.find(term::kMoodReligion));
+    CHECK(b.find(term::kMoodReligion) < b.find(term::kMoodWealth));
     CHECK(b.find(term::kMoodWealth) < b.find(term::kMoodAdministrator));
     CHECK(b.find(term::kMoodAdministrator) < b.find(term::kMoodEvents));
-    // the terms of M1 that are 0 (coercion, religion) and the clamp are not listed
     CHECK(b.find(term::kMoodCoercion) == kNoNode);
-    CHECK(b.find(term::kMoodReligion) == kNoNode);
     CHECK(b.find(term::kMoodLimit) == kNoNode);
+    CHECK(explain_mood(r, in, Group::Townsfolk).find(term::kMoodReligion) == kNoNode);
 }
 
 TEST_CASE("F8 target: a neutral province is at the base, and only the base is listed") {

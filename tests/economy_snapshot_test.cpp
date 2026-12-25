@@ -7,10 +7,14 @@
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/economy/taxes.hpp"
+#include "pat/sim/religion/economy.hpp"
+#include "pat/sim/religion/rules.hpp"
+#include "pat/sim/religion/text.hpp"
 #include "pat/sim/traits.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -589,4 +593,107 @@ TEST_CASE("economy snapshots: dynasty scores use the whole count presentation") 
     CHECK(partial.unit == EconomyUnit::Count);
     CHECK(partial.explanation.value == projected.explanation.value);
     CHECK_FALSE(partial.explanation.footer.empty());
+}
+
+TEST_CASE("economy snapshots: religious mood and tax explain the shared provincial faith effects") {
+    const auto& loc = test::ui_localizer();
+    auto rules = EconomyRules::defaults();
+    const auto peasants = index_of(Group::Peasants);
+    rules.tax.head_tax_kop_year.fill(0);
+    rules.tax.head_tax_kop_year[peasants] = 1200;
+    for (auto& level : rules.tax.levels)
+        level.tax_permille = 1000;
+    rules.tax.law_permille = 1000;
+    rules.production.base_price_kop.fill(0);
+
+    const DynastyId house(0);
+    auto world = finance_world();
+    REQUIRE(world.enable_dynasty_mode());
+    CharacterInit init;
+    init.dynasty = house;
+    init.birth_date = Date::from_ymd(1670, 1, 1);
+    const auto head = world.create_character(init);
+    REQUIRE(world.set_dynasty_head(house, head));
+    const auto province = world.create_province(StringId(3), house, Fixed32::from_int(100));
+    REQUIRE(province.valid());
+    REQUIRE(world.set_group_size(province, Group::Peasants, 1000) == 1000);
+    auto columns = world.economy_columns_mut();
+    columns.control[province.index()] = Fixed32::from_int(100);
+    columns.corruption[province.index()] = Fixed32::zero();
+    columns.wealth[province.index() * kGroupCount + peasants] = Fixed32::from_int(100);
+
+    namespace religion = pat::sim::religion;
+    const auto faith_rules =
+        std::make_shared<const religion::ReligionRules>(religion::ReligionRules::defaults());
+    REQUIRE(world.enable_religion(*faith_rules));
+    auto church = world.religion().church;
+    church.policy = religion::ChurchPolicy::Persecution;
+    REQUIRE(world.set_church_state(church));
+    const auto orthodox = world.religion().meta.official_faith;
+    const auto old_believers = faith_rules->stance_costs[0].faith;
+    religion::ProvinceFaithRow shares;
+    shares.province = province;
+    shares.faith = {orthodox, old_believers, religion::kEmptyFaith, religion::kEmptyFaith};
+    shares.share_pm = {600, 400};
+    REQUIRE(world.set_province_faith(shares));
+
+    const auto legacy = pat::game::province_economy_snapshot(loc, world, province, rules);
+    REQUIRE(legacy.available);
+    CHECK(legacy.projected_income.value == 100'000);
+    world.set_economy_hooks({.religion = religion::make_religion_effect_source(faith_rules)});
+    const auto hash = world.compute_hash();
+    const auto projected = pat::game::province_economy_snapshot(loc, world, province, rules);
+    CHECK(projected.projected_income.value == 140'000);
+    REQUIRE(projected.groups.size() == kGroupCount);
+
+    const auto find_term = [](const ui::Explanation& parent, std::string_view label) {
+        return std::ranges::find(parent.terms, label, &ui::Explanation::label);
+    };
+    const auto mood_label = loc.format(term_key(term::kMoodReligion));
+    const auto tax_label = loc.format(term_key(term::kTaxFaith));
+    const auto& old_mood = legacy.groups[peasants].projected_mood.explanation;
+    CHECK(find_term(old_mood, mood_label) == old_mood.terms.end());
+    const auto& mood = projected.groups[peasants].projected_mood.explanation;
+    const auto mood_faith = find_term(mood, mood_label);
+    REQUIRE(mood_faith != mood.terms.end());
+    CHECK(shown_value(mood_faith->value, EconomyUnit::Points) == -64);
+    REQUIRE(mood_faith->terms.size() == 1);
+    const auto& conflict = mood_faith->terms.front();
+    CHECK(conflict.label == loc.format(religion::text_key(religion::kBreakdownTexts, 21200)));
+    CHECK(conflict.note == loc.format("ui.province.mood_religion_conflict"));
+    CHECK(shown_value(conflict.value, EconomyUnit::Points) == 64);
+    check_explanation(conflict, EconomyUnit::Points);
+
+    const auto& income = projected.projected_income.explanation;
+    const auto peasant_tax = find_term(income, loc.format("economy.unrest.peasants"));
+    REQUIRE(peasant_tax != income.terms.end());
+    const auto tax_faith = find_term(*peasant_tax, tax_label);
+    REQUIRE(tax_faith != peasant_tax->terms.end());
+    CHECK(shown_value(tax_faith->value, EconomyUnit::Kopecks) == 40'000);
+    REQUIRE(tax_faith->terms.size() == 1);
+    const auto& multiplier = tax_faith->terms.front();
+    CHECK(multiplier.label == loc.format(religion::text_key(religion::kBreakdownTexts, 21300)));
+    CHECK(multiplier.note == loc.format("ui.province.tax_faith_factor"));
+    CHECK(multiplier.value == pat::game::format_factor(loc, 1400));
+    REQUIRE_FALSE(multiplier.terms.empty());
+    CHECK(world.compute_hash() == hash);
+
+    church.policy = religion::ChurchPolicy::Tolerance;
+    REQUIRE(world.set_church_state(church));
+    auto owner_faith = world.dynasty_faith(house);
+    owner_faith.stance = religion::FaithStance::Schism;
+    owner_faith.faith = old_believers;
+    owner_faith.favor_x100 = 0;
+    REQUIRE(world.set_dynasty_faith(owner_faith));
+    shares.faith = {old_believers, religion::kEmptyFaith, religion::kEmptyFaith, religion::kEmptyFaith};
+    shares.share_pm = {1000};
+    REQUIRE(world.set_province_faith(shares));
+    const auto tolerant = pat::game::province_economy_snapshot(loc, world, province, rules);
+    CHECK(tolerant.projected_income.value == legacy.projected_income.value);
+    const auto& tolerant_mood = tolerant.groups[peasants].projected_mood.explanation;
+    const auto tolerant_faith = find_term(tolerant_mood, mood_label);
+    REQUIRE(tolerant_faith != tolerant_mood.terms.end());
+    CHECK(shown_value(tolerant_faith->value, EconomyUnit::Points) == 50);
+    REQUIRE(tolerant_faith->terms.size() == 1);
+    CHECK(shown_value(tolerant_faith->terms.front().value, EconomyUnit::Points) == -50);
 }

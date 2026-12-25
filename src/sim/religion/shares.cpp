@@ -306,17 +306,6 @@ std::optional<ProvinceFaithRow> adjusted_row(const World& world,
     return row;
 }
 
-std::uint8_t province_owner_faith(const World& world, ProvinceId province, std::uint8_t official) {
-    if (world.economy_present()) {
-        const auto kind =
-            static_cast<economy::OwnerKind>(world.economy().provinces.owner_kind[province.index()]);
-        if (kind == economy::OwnerKind::Crown || kind == economy::OwnerKind::Church)
-            return official;
-    }
-    const auto owner = world.provinces().owner[province.index()];
-    return owner.valid() ? world.dynasty_faith(owner).faith : kEmptyFaith;
-}
-
 void add_neighbors(const World& world,
                    const army::ProvinceGraph& graph,
                    std::span<const ProvinceId> graph_provinces,
@@ -334,6 +323,20 @@ void add_neighbors(const World& world,
 }
 
 }  // namespace
+
+std::uint8_t province_owner_faith(const World& world, ProvinceId province) {
+    if (!world.religion_enabled() || !world.exists(province))
+        return kEmptyFaith;
+
+    if (world.economy_present()) {
+        const auto kind =
+            static_cast<economy::OwnerKind>(world.economy().provinces.owner_kind[province.index()]);
+        if (kind == economy::OwnerKind::Crown || kind == economy::OwnerKind::Church)
+            return world.religion().meta.official_faith;
+    }
+    const auto owner = world.provinces().owner[province.index()];
+    return owner.valid() ? world.dynasty_faith(owner).faith : kEmptyFaith;
+}
 
 std::uint8_t faith_share_band(const ProvinceFaithRow& row, const ReligionRules& rules) {
     const auto dominant = dominant_slot(row, rules);
@@ -491,7 +494,7 @@ void tick_faith_shares(World& world,
     const auto& state = world.religion();
     for (auto index = first; index < province_count; index += stride) {
         const ProvinceId province(index);
-        const auto owner = province_owner_faith(world, province, state.meta.official_faith);
+        const auto owner = province_owner_faith(world, province);
         const auto* stored = world.find_province_faith(province);
         if (stored == nullptr && (owner == kEmptyFaith || owner == 0 || owner == state.meta.default_faith))
             continue;

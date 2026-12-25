@@ -2,6 +2,7 @@
 
 #include "pat/core/fixed.hpp"
 #include "pat/sim/economy/breakdown.hpp"
+#include "pat/sim/economy/hooks.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/tables.hpp"
@@ -22,7 +23,7 @@
 //
 // The tax of a group (F6), kopecks per month:
 //   base   = size x head_tax_kop_year[group] / 12                       (truncated)
-//   gross  = base x policy.tax x wealth/100 x control/100 x law [x low_control_tax]
+//   gross  = base x policy.tax x wealth/100 x control/100 x law x faith [x low_control_tax]
 //            (per-mille multipliers applied in this order and truncated toward zero; the last one only
 //            while control is below `control.low_threshold`)
 //   gross  = 0 while control is below `control.anarchy_threshold`: the province is in turmoil and
@@ -56,6 +57,7 @@ struct TaxInput {
     ProvinceKind kind = ProvinceKind::Rural;
     OwnerKind owner_kind = OwnerKind::Unowned;
     std::uint8_t tax_level = 0;  ///< index into `TaxRules::levels`; an index past the table is clamped
+    std::array<std::int32_t, kGroupCount> faith_permille = kNeutralTaxFactors;
 };
 
 /// The tax of one group, split by subtraction: gross == leak + crown + owner.
@@ -105,7 +107,7 @@ struct ProvinceIncome {
 
 /// F6: the tax of one group. Root of the breakdown: term::kTaxTotal (Kopecks) = what the owner keeps
 /// (`owner()`); children: kTaxBase, then one step per multiplier that is not 1000 (kTaxPolicy,
-/// kTaxWealth, kTaxControl, kTaxLaw, kTaxLowControl; the multiplier is in `factor_permille`),
+/// kTaxWealth, kTaxControl, kTaxLaw, kTaxFaith, kTaxLowControl; the multiplier is in `factor_permille`),
 /// kTaxAnarchy (a step to zero), kTaxLeak (negative) and kTaxCrownShare (negative); a term that is 0
 /// is left out except the base. An unknown group gives a zero tax.
 [[nodiscard]] GroupTax compute_group_tax(const TaxRules& tax,
@@ -126,8 +128,12 @@ struct ProvinceIncome {
 
 /// The input of a province as the World holds it; a default input for a world without economy or an
 /// unknown province. The policy level is the one the province is processed at (effective_tax_level:
-/// the choice of the owner dynasty, or the default of the rules).
-[[nodiscard]] TaxInput tax_input(const World& world, const EconomyRules& rules, ProvinceId province);
+/// the choice of the owner dynasty, or the default of the rules). If supplied, faith is the slot's
+/// shared snapshot of the province's religious effects.
+[[nodiscard]] TaxInput tax_input(const World& world,
+                                 const EconomyRules& rules,
+                                 ProvinceId province,
+                                 const ProvinceReligionEffects* faith = nullptr);
 
 /// The account that receives what a province earns: the account of the owning dynasty, the crown
 /// account, or nobody (Unowned, Church, Free; a dynasty owner that does not exist).
@@ -151,7 +157,8 @@ ProvinceIncome step_province_taxes(World& world,
                                    const EconomyRules& rules,
                                    ProvinceId province,
                                    Kopecks holding_income_kop,
-                                   std::int32_t crown_income_permille = 0);
+                                   std::int32_t crown_income_permille = 0,
+                                   const ProvinceReligionEffects* faith = nullptr);
 
 // ---- explanations (the same code path as the simulation) ------------------------------------------
 

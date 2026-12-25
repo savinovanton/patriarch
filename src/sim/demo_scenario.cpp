@@ -1,7 +1,9 @@
 #include "pat/sim/demo_scenario.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -49,17 +51,27 @@ public:
         // This system never stops at the quota. Charge the same work in one operation
         // and keep command construction out of the health update loop.
         context.budget.spend(living.size());
-        auto lowest = kDailyDecay.raw();  // A positive starting value also covers an empty world.
-        const auto decay = [&](Fixed32& value) {
+        const auto decay = [](Fixed32& value, std::int32_t& lowest) {
             value = value - kDailyDecay;
             lowest = std::min(lowest, value.raw());
         };
+        auto lowest = kDailyDecay.raw();  // Positive even for an empty world.
         if (living.size() == health.size()) {
-            for (auto& value : health)
-                decay(value);
+            // Independent minima keep the dense column update from waiting on one reduction
+            // across the entire population. Only the final zero crossing needs the living IDs.
+            std::array<std::int32_t, 4> minima;
+            minima.fill(lowest);
+            const auto body = health.size() - health.size() % minima.size();
+            for (std::size_t i = 0; i < body; i += minima.size()) {
+                for (std::size_t lane = 0; lane < minima.size(); ++lane)
+                    decay(health[i + lane], minima[lane]);
+            }
+            lowest = *std::min_element(minima.begin(), minima.end());
+            for (auto& value : health.subspan(body))
+                decay(value, lowest);
         } else {
             for (const auto id : living)
-                decay(health[id.index()]);
+                decay(health[id.index()], lowest);
         }
         if (lowest <= 0) {
             // Commands apply tomorrow. The living index stays sorted and stable throughout this pass.

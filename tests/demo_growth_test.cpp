@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstdint>
 
 using namespace pat::sim;
 
@@ -34,6 +35,34 @@ TEST_CASE("demo growth: inactive month-end days create the RNG stream without dr
         REQUIRE(growth != report.systems.end());
         CHECK(growth->ran);
         CHECK(growth->wu_used == 0);
+    }
+}
+
+TEST_CASE("demo ageing: dense groups and tails detect a single death in every position") {
+    using pat::core::Fixed32;
+    constexpr auto decay = Fixed32::one_raw / 64;
+    for (std::uint32_t count = 0; count <= 11; ++count) {
+        auto simulation = demo::make_simulation({7, 1, 0, count});
+        auto world = simulation.world();
+        for (std::uint32_t due = 0; due <= count; ++due) {
+            CAPTURE(count);
+            CAPTURE(due);
+            auto health = world.character_health_mut();
+            std::fill(health.begin(), health.end(), Fixed32::from_raw(decay + 1));
+            if (due < count)
+                health[due] = Fixed32::from_raw(decay);
+            simulation.restore_state(world, {});
+
+            CHECK(simulation.tick().wu_used == count);
+            const auto& after = simulation.world().characters().health;
+            REQUIRE(after.size() == count);
+            for (std::uint32_t i = 0; i < count; ++i)
+                CHECK(after[i].raw() == (i == due ? 0 : 1));
+            const auto pending = simulation.pending_internal();
+            REQUIRE(pending.size() == (due < count ? 1u : 0u));
+            if (due < count)
+                CHECK((pending[0] == Command{{}, cmd::KillCharacter{CharacterId{due}}}));
+        }
     }
 }
 
