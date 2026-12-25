@@ -1,6 +1,7 @@
 #include "pat/game/event_log_view.hpp"
 
 #include "pat/game/world_view.hpp"
+#include "pat/sim/court_text.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/health.hpp"
 #include "pat/sim/marriage_text.hpp"
@@ -70,6 +71,8 @@ std::string_view chronicle_note_key(const sim::ChronicleEntry& entry) {
         case sim::kNoteComeOfAge:
             return "chronicle.come_of_age";
     }
+    if (param >= sim::kDisgracedNote && param <= sim::kDisgraceEndedNote)
+        return sim::court_chronicle_key(static_cast<std::uint16_t>(param));
     if (param >= 0 && param <= std::numeric_limits<std::uint16_t>::max()) {
         if (const auto key = sim::marriage_chronicle_key(static_cast<std::uint16_t>(param), entry.b.valid());
             !key.empty()) {
@@ -160,6 +163,7 @@ std::vector<ChronicleViewRow> build_chronicle(const loc::Localizer& loc,
                             {"b", b},
                             {"param", entry.param},
                             {"character", a},
+                            {"who", a},
                             {"predecessor", a},
                             {"successor", b},
                             {"groom", a},

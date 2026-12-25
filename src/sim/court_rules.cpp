@@ -24,7 +24,6 @@ namespace {
 constexpr std::uint16_t kTraitGenerous = 5;
 constexpr std::uint16_t kTraitGreedy = 6;
 constexpr std::uint16_t kTraitDimwitted = 21;
-constexpr std::uint16_t kTraitDisgraced = 23;
 constexpr std::uint16_t kTraitEmperorFavorite = 24;
 
 // Skill indices (Skill of world.hpp; a test pins them).

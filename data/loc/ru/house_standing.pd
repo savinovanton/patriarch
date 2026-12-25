@@ -22,5 +22,6 @@ house.standing.reason.appointment_skip = "Обход законного насл
 house.standing.reason.female_head = "Наследование женщиной"
 house.standing.reason.unequal_partition = "Неравный раздел владений"
 house.standing.reason.office_assigned = "Назначение на должность"
+house.standing.reason.office_dismissed = "Снятие с должности с опалой"
 house.standing.reason.office_monthly = "Служба на должности"
 house.standing.reason.event = "Событие"

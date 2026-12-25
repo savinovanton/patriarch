@@ -443,6 +443,7 @@ struct Writer {
         out.u8(static_cast<std::uint8_t>(c.reason));
         out.u32(c.previous_holder.value());
     }
+    void operator()(const cmd::EndDisgrace& c) const { out.u32(c.character.value()); }
     void operator()(const cmd::HireServant& c) const {
         out.u8(static_cast<std::uint8_t>(c.role));
         out.u8(c.index);
@@ -1271,6 +1272,9 @@ bool read_command(core::ByteReader& in, Command& out) {
                 cmd::OpenVacancy{type, locus, static_cast<court::VacancyReason>(reason), previous_holder};
             break;
         }
+        case CommandType::EndDisgrace:
+            out.payload = cmd::EndDisgrace{CharacterId(in.u32())};
+            break;
         case CommandType::HireServant:
             out.payload = cmd::HireServant{static_cast<court::ServantRole>(in.u8()), in.u8()};
             break;

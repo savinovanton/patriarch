@@ -434,7 +434,7 @@
 |---|---|
 | `AssignOffice` | режим династии → правила → тип/место существует и открыто (окно дат) → место свободно (нет держания) → актор: система либо император для `appointer = emperor` → `check_office_eligibility`: **жёсткие** причины отказывают всегда, **мягкие** (`RankTooLow`, `SkillTooLow`) — если не `exceptional` → при `exceptional` актор обязан быть системой или императором |
 | `ResignOffice` | держание существует → `reason = 1`: актор — род держателя; прочие `reason` — только система |
-| `DismissOffice` | держание существует → актор — назначивший род либо система; `disgrace_days ≤ disgrace_max_days`; положительный срок опалы вступает в силу с T11 |
+| `DismissOffice` | держание существует → актор — назначивший род либо система; `disgrace_days ≤ disgrace_max_days`; при положительном сроке держатель жив, ещё не в опале и может получить черту после снятия должностной черты |
 | `PetitionForOffice` | вакансия существует и не отложена в бесконечность → актор — подающий род, кандидат — его живой член → `check_office_eligibility` (жёсткие и мягкие: для челобитной **не** допускается `exceptional`) → лимиты и дубли → `gift_kop` в границах и `can_afford` → флаги: `services > 0` / `party != 0` и не в кулдауне |
 | `WithdrawPetition` | челобитная существует → `reason = 1`: актор — подающий род |
 | `DecideAppointment` | внутренняя; вакансия существует; `decide_by ≤ today`; победитель удовлетворяет жёстким требованиям (повторная проверка против того же состояния) |
@@ -444,7 +444,7 @@
 | `AdjustFavor` / `AdjustServantLoyalty` | система; значения зажимаются в границы (не отказ) |
 | `OpenVacancy` | внутренняя; место открыто и свободно; нет дубля |
 | `AssignParty` | система; род существует; `party ≤ 3` |
-| `EndDisgrace` | внутренняя; запись существует |
+| `EndDisgrace` | внутренняя команда для существующей записи при `until ≤ today` или смерти |
 | `SetServantMarket` | внутренняя; `month` не меньше предыдущего |
 
 ### 7.5 `apply` (что меняется)
@@ -452,7 +452,7 @@
 | Команда | Эффекты |
 |---|---|
 | `AssignOffice` | создаёт держание; удаляет вакансию места (если была); для типов с `grants_trait` — `GrantTrait` (фаворит: `emperor_favorite`); региональные — метод `World` назначения управителя провинции (D11); `honor_on_assign` → `AdjustHonorWithReason`(301); запись летописи `Note` (`3000 + 100·1 + type`); для `patron` — запоминает. Один `on_office_assigned` в журнале |
-| `ResignOffice` / `DismissOffice` | удаляет держание; открывает вакансию (`decide_by = today + decision_delay_days`, `reason` по поводу); региональные — снимает управителя; `RevokeTrait` для типов с `grants_trait`; `DismissOffice` с опалой — запись в `DisgraceTable`, черта `disgraced`, `honor_on_dismiss` (302), мнение держателя → император (−`dismiss_opinion`, 303); хук «падение фаворита» (§10.3); летопись |
+| `ResignOffice` / `DismissOffice` | удаляет держание; открывает вакансию (`decide_by = today + decision_delay_days`, `reason` по поводу); региональные — снимает управителя; `RevokeTrait` для типов с `grants_trait`; `DismissOffice` с опалой — запись в `DisgraceTable`, черта `disgraced`, разовая потеря `honor_on_assign` (302, решение владельца для #391), мнение держателя → император (−`dismiss_opinion`, 303); хук «падение фаворита» (§10.3); летопись |
 | `PetitionForOffice` | создаёт челобитную; списывает подарок (§5.1); при `services` — `services −= 1`; при партии — `party_support_on = today`; `on_petition_submitted` не нужен (E11 берёт `PetitionForOffice` из журнала) |
 | `WithdrawPetition` | удаляет челобитную; при `reason ≠ 1` — возвращает подарок (§5.1) |
 | `DecideAppointment` | `result = 1`: как `AssignOffice` для победителя (флаг «в исключительном порядке» — по `exceptional`), `patron` = глава рода-подавшего; удаляет вакансию и **все** челобитные на неё; проигравшим подавшим — `AdjustOpinion` (кандидат → император, `−reject_opinion`, 301), победитель — `+grant_opinion` (302); победителю-роду `AdjustFavor +favor_on_grant`; кольцо итогов получает запись. `result = 2`: `decide_by += postpone_days`, `postponed += 1`, запись в кольцо. `result = 3`: то же без претендентов |
@@ -635,7 +635,7 @@
 
 ### 8.11 Опала и снятие (T11)
 
-`DismissOffice{reason = 2, disgrace_days > 0}`: запись в `DisgraceTable` (`until = today + disgrace_days`, ≤ `disgrace_max_days` = 730 `[предл.]`), `GrantTrait disgraced`, `AdjustHonorWithReason(302)` дому, мнение держателя к императору, `favor −disgrace_one_off_x100` (500). Ссылка, конфискация, пострижение — **не** E10: хуки (§10.3) для команд E12/E14/E8. Падение фаворита: после `ResignOffice`/`DismissOffice` типа `favourite` журнал даёт `on_office_removed` (причина → E11); цепной чистки клиентов нет (E20).
+При `DismissOffice` с положительным сроком воля государя даёт причину `Sovereign`, расследование и чистка — `Investigation`, событие — `Event`. До обработки команд первого разрешённого дня `EndDisgrace` снимает запрет и черту. При смерти запись удаляется в день смерти. Опала даёт запись в `DisgraceTable` (`until = today + disgrace_days`, ≤ `disgrace_max_days` = 730 `[предл.]`), `GrantTrait disgraced`, разовое списание с дома чести за назначение (302), мнение держателя к императору, `favor −disgrace_one_off_x100` (500). Ссылка, конфискация, пострижение — **не** E10: хуки (§10.3) для команд E12/E14/E8. Падение фаворита: после `ResignOffice`/`DismissOffice` типа `favourite` журнал даёт `on_office_removed` (причина → E11); цепной чистки клиентов нет (E20).
 
 ## 9. `Breakdown` — разложения
 

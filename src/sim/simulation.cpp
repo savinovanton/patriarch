@@ -224,6 +224,9 @@ const TickReport& Simulation::tick() {
     };
     {
         PAT_SCOPED_TIMER(telemetry_.get(), telemetry_metrics_.internal, "sim.commands.internal");
+        // The last excluded day is until - 1. Remove the trait before testing today's petitions and grants.
+        if (content.court != nullptr && !world_.court().disgraces.empty())
+            apply_internal(due_disgrace_releases(world_));
         // A ward comes of age on this date, before the queued commands can use a regent's authority.
         end_due_regencies();
         if (!pending_internal_.empty()) {

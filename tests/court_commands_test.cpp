@@ -317,10 +317,9 @@ TEST_CASE("court commands: commission, resignation, dismissal and court favourit
            Rejection::InvalidArgument);
     reject({kCrown, cmd::DismissOffice{favourite, cmd::OfficeDismissReason::Investigation, 65535}},
            Rejection::InvalidArgument);
-    reject({kCrown, cmd::DismissOffice{favourite, cmd::OfficeDismissReason::Investigation, 1}},
-           Rejection::InvalidState);
 
     execute(s, {kCrown, cmd::DismissOffice{favourite}});
+    CHECK(s.world.court_disgrace(s.holder) == nullptr);
     CHECK(check_revoke_trait(s.world, *s.traits, s.holder, trait) == TraitStatus::Missing);
     const auto* dismissed = s.world.court_vacancy_at(kFavourite, 0);
     REQUIRE(dismissed != nullptr);
@@ -502,6 +501,226 @@ TEST_CASE("court commands: same-tick death and tonsure free offices before event
     CHECK(office_events(*next) == occurrences);
     pat::test::require_valid(sim.world());
     CHECK(check_court_invariants(sim.world(), *s.rules).empty());
+}
+
+TEST_CASE("court disgrace: bounded dismissal applies penalties once, then expiry replays") {
+    Scene s;
+    constexpr std::uint16_t kDisgracedTrait = 23;
+    constexpr std::uint16_t kDays = 3;
+    TraitDef disgraced;
+    disgraced.id = kDisgracedTrait;
+    s.traits->definitions.insert(s.traits->definitions.begin(), disgraced);
+    execute(s, assign(kVoivode, s.holder, kProvince.value()));
+
+    const auto* office = s.world.court_office_at(kVoivode, kProvince.value());
+    REQUIRE(office != nullptr);
+    const auto vacancy_locus = office->locus;
+    const auto id = office->id;
+    const auto initial_honor = s.world.dynasties().honor[kHouse.index()];
+    const auto honor_loss = s.rules->find_office(kVoivode)->honor_on_assign;
+    REQUIRE(honor_loss > 0);
+    const auto initial_favor = s.world.court_favor_x100(kHouse);
+    const auto opinion_loss = -Fixed32::from_int(s.rules->balance.dismiss_opinion);
+    const cmd::DismissOffice dismiss{id, cmd::OfficeDismissReason::Investigation, kDays};
+
+    Simulation sim = s.simulation();
+    ReplayRecorder recorder(kSeed, 386, kStart, 1);
+    REQUIRE(sim.submit({kHouse, dismiss}));
+    REQUIRE(sim.submit({kCrown, dismiss}));
+    REQUIRE(sim.submit({kCrown, dismiss}));
+    const auto& fired = sim.tick();
+    CHECK(fired.external_commands.applied == 1);
+    CHECK(fired.external_commands.rejected == 2);
+    recorder.after_tick(sim);
+
+    const Date until = fired.date + kDays;
+    const auto* row = sim.world().court_disgrace(s.holder);
+    REQUIRE(row != nullptr);
+    CHECK(row->until == until);
+    CHECK(row->reason == court::DisgraceReason::Investigation);
+    CHECK(sim.world().find_court_office(id) == nullptr);
+    const auto* vacancy = sim.world().court_vacancy_at(kVoivode, vacancy_locus);
+    REQUIRE(vacancy != nullptr);
+    CHECK(vacancy->previous_holder == s.holder);
+    const auto notes = sim.world().chronicle(kHouse);
+    REQUIRE(notes.size() >= 2);
+    CHECK(notes[notes.size() - 2].param == 3300 + kVoivode);
+    CHECK(notes.back().param == 3400 + kVoivode);
+    CHECK(check_revoke_trait(sim.world(), *s.traits, s.holder, kDisgracedTrait) == TraitStatus::Ok);
+    const auto denials = check_office_eligibility(sim.world(), *s.rules, kSteward, 0, s.holder);
+    CHECK(std::ranges::find(denials, CourtDenial::Disgraced, &OfficeDenial::code) != denials.end());
+    CHECK(office_denials_block(denials, true));
+
+    const auto check_penalties = [&](const World& world) {
+        CHECK(world.dynasties().honor[kHouse.index()] == initial_honor - honor_loss);
+        const auto standing = world.standing_changes(kHouse);
+        CHECK(std::ranges::count_if(standing, [](const auto& change) { return change.reason == 302; }) == 1);
+        CHECK(world.court_favor_x100(kHouse) == initial_favor - s.rules->balance.disgrace_one_off_x100);
+        const auto opinion = world.opinion_sources(s.holder, s.emperor);
+        const auto source = std::ranges::find(opinion, 303, &OpinionSource::reason);
+        REQUIRE(source != opinion.end());
+        CHECK(source->value == opinion_loss);
+    };
+    check_penalties(sim.world());
+    CHECK_FALSE(validate(sim.world(), {{}, cmd::EndDisgrace{s.holder}}, s.content()).has_value());
+
+    while (sim.world().today() + 1 < until) {
+        (void)sim.tick();
+        recorder.after_tick(sim);
+        REQUIRE(sim.world().court_disgrace(s.holder) != nullptr);
+    }
+    const cmd::EndDisgrace expire{s.holder};
+    REQUIRE(sim.submit({kHouse, expire}));
+    REQUIRE(sim.submit({{}, expire}));
+    const auto& expired = sim.tick();
+    REQUIRE(expired.date == until);
+    CHECK(expired.external_commands.applied == 0);
+    CHECK(expired.external_commands.rejected == 2);
+    recorder.after_tick(sim);
+    CHECK(sim.world().court_disgrace(s.holder) == nullptr);
+    CHECK(sim.world().chronicle(kHouse).back().param == 3500);
+    CHECK(check_revoke_trait(sim.world(), *s.traits, s.holder, kDisgracedTrait) == TraitStatus::Missing);
+    CHECK(check_office_eligibility(sim.world(), *s.rules, kSteward, 0, s.holder).empty());
+    check_penalties(sim.world());
+
+    (void)sim.tick();
+    recorder.after_tick(sim);
+    check_penalties(sim.world());
+    const auto log = sim.command_log().entries();
+    CHECK(std::ranges::count_if(log, [&](const LoggedCommand& entry) {
+              return entry == LoggedCommand{until, CommandSource::Internal, Rejection::None, {{}, expire}};
+          }) == 1);
+    CHECK(std::ranges::count_if(log, [](const LoggedCommand& entry) {
+              return std::holds_alternative<cmd::EndDisgrace>(entry.command.payload) && entry.accepted();
+          }) == 1);
+
+    // The automatic step ran before these two external commands. A house has no authority
+    // to lift disgrace, and the system actor can no longer find an expired row.
+    CHECK(
+        std::ranges::count(
+            log, LoggedCommand{until, CommandSource::External, Rejection::NotAuthorized, {kHouse, expire}}) ==
+        1);
+    CHECK(std::ranges::count(
+              log, LoggedCommand{until, CommandSource::External, Rejection::InvalidState, {{}, expire}}) ==
+          1);
+
+    const auto replay = recorder.finish(sim);
+    REQUIRE(replay.commands.size() == 1);
+    CHECK(replay.commands.front().command == Command{kCrown, dismiss});
+    const auto decoded = deserialize_replay(serialize_replay(replay));
+    REQUIRE(decoded.has_value());
+    auto again = s.simulation();
+    REQUIRE(play_replay(again, decoded.value()).ok);
+    CHECK(again.world().compute_hash() == sim.world().compute_hash());
+    CHECK(again.world().court_disgrace(s.holder) == nullptr);
+    check_penalties(again.world());
+}
+
+TEST_CASE("court disgrace: full traits and two seats cannot cause a partial or duplicate penalty") {
+    Scene s;
+    const auto favourite_trait = s.rules->find_office(kFavourite)->grants_trait;
+    for (std::uint16_t id : {std::uint16_t{23},
+                             std::uint16_t{7},
+                             std::uint16_t{6},
+                             std::uint16_t{5},
+                             std::uint16_t{4},
+                             std::uint16_t{3},
+                             std::uint16_t{2},
+                             std::uint16_t{1}}) {
+        TraitDef trait;
+        trait.id = id;
+        s.traits->definitions.insert(s.traits->definitions.begin(), trait);
+    }
+    execute(s, assign(kSteward, s.holder));
+    execute(s, assign(kFavourite, s.holder));
+    for (std::uint16_t id = 1; id <= 7; ++id)
+        REQUIRE(grant_trait(s.world, *s.traits, s.holder, id) == TraitStatus::Ok);
+    const auto steward = s.world.court_office_at(kSteward, 0)->id;
+    const auto favourite = s.world.court_office_at(kFavourite, 0)->id;
+    const Command remove_steward{kCrown, cmd::DismissOffice{steward, cmd::OfficeDismissReason::Purge, 2}};
+    const Command remove_favourite{kCrown, cmd::DismissOffice{favourite, cmd::OfficeDismissReason::Event, 2}};
+    const auto before = s.world.compute_hash();
+    check_rejection(
+        s.world, remove_steward, s.content(), Rejection::InvalidState, CourtDenial::ForbiddenTrait);
+    CHECK(s.world.compute_hash() == before);
+
+    auto sim = s.simulation();
+    REQUIRE(sim.submit(remove_favourite));
+    REQUIRE(sim.submit(remove_steward));
+    const auto& fired = sim.tick();
+    CHECK(fired.external_commands.applied == 1);
+    CHECK(fired.external_commands.rejected == 1);
+    const auto* row = sim.world().court_disgrace(s.holder);
+    REQUIRE(row != nullptr);
+    CHECK(row->reason == court::DisgraceReason::Event);
+    CHECK(check_revoke_trait(sim.world(), *s.traits, s.holder, favourite_trait) == TraitStatus::Missing);
+    CHECK(check_revoke_trait(sim.world(), *s.traits, s.holder, 23) == TraitStatus::Ok);
+    CHECK(sim.world().court_offices_of(s.holder).empty());
+    CHECK(sim.world().court_favor_x100(kHouse) ==
+          s.world.court_favor_x100(kHouse) - s.rules->balance.disgrace_one_off_x100);
+    (void)sim.tick();
+    REQUIRE(sim.submit(assign(kSteward, s.holder)));
+    CHECK(sim.tick().external_commands.applied == 1);
+    CHECK(sim.world().court_disgrace(s.holder) == nullptr);
+    CHECK(check_revoke_trait(sim.world(), *s.traits, s.holder, 23) == TraitStatus::Missing);
+}
+
+TEST_CASE("court disgrace: a record without the trait catalog bars appointments and clears on death") {
+    Scene s;
+    execute(s, assign(kVoivode, s.holder, kProvince.value()));
+    const auto* office = s.world.court_office_at(kVoivode, kProvince.value());
+    REQUIRE(office != nullptr);
+    const auto id = office->id;
+    constexpr std::uint16_t kDisgracedTrait = 23;
+
+    Simulation sim(s.world);
+    install_court_systems(sim, s.rules);
+    REQUIRE(sim.submit({kCrown, cmd::DismissOffice{id, cmd::OfficeDismissReason::Sovereign, 30}}));
+    REQUIRE(sim.tick().external_commands.applied == 1);
+    REQUIRE(sim.world().court_disgrace(s.holder) != nullptr);
+    const auto& traits = sim.world().characters().traits[s.holder.index()];
+    CHECK(std::ranges::find(traits, kDisgracedTrait) == traits.end());
+    auto content = s.content();
+    content.traits = nullptr;
+    check_rejection(sim.world(),
+                    assign(kSteward, s.holder, 0, kCrown, court::kOfficeExceptional),
+                    content,
+                    Rejection::InvalidState,
+                    CourtDenial::Disgraced);
+
+    REQUIRE(sim.submit({{}, cmd::Die{s.holder, CauseOfDeath::Illness}}));
+    REQUIRE(sim.tick().external_commands.applied == 1);
+    CHECK_FALSE(sim.world().is_alive(s.holder));
+    CHECK(sim.world().court_disgrace(s.holder) == nullptr);
+}
+
+TEST_CASE("court disgrace: a death frees the last slot for the next order in the same batch") {
+    Scene s;
+    execute(s, assign(kVoivode, s.holder, kProvince.value()));
+    const auto* office = s.world.court_office_at(kVoivode, kProvince.value());
+    REQUIRE(office != nullptr);
+    const auto id = office->id;
+    const auto until = s.world.today() + 30;
+    for (std::size_t i = 0; i < court::kMaxDisgraces; ++i) {
+        REQUIRE(s.world.set_court_disgrace({s.person(), until, court::DisgraceReason::Sovereign}));
+    }
+    const auto deceased = s.world.court().disgraces.front().character;
+    auto sim = s.simulation();
+    REQUIRE(sim.submit({{}, cmd::Die{deceased, CauseOfDeath::Illness}}));
+    REQUIRE(sim.submit({kCrown, cmd::DismissOffice{id, cmd::OfficeDismissReason::Sovereign, 30}}));
+    const auto& day = sim.tick();
+    CHECK(day.external_commands.applied == 2);
+    CHECK(day.external_commands.rejected == 0);
+    CHECK(sim.world().court_disgrace(deceased) == nullptr);
+    CHECK(sim.world().court_disgrace(s.holder) != nullptr);
+    CHECK(sim.world().court().disgraces.size() == court::kMaxDisgraces);
+    CHECK(sim.world().check_invariants().empty());
+    const auto log = sim.command_log().entries();
+    CHECK(std::ranges::count(log,
+                             LoggedCommand{day.date,
+                                           CommandSource::Internal,
+                                           Rejection::None,
+                                           {{}, cmd::EndDisgrace{deceased}}}) == 1);
 }
 
 TEST_CASE("court commands: every wire tag uses two bytes and the command log round-trips") {

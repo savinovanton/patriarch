@@ -224,6 +224,9 @@ struct Validator {
     Result<void, CommandError> operator()(const cmd::OpenVacancy& c) const {
         return validate_office_command(world, actor, c, content);
     }
+    Result<void, CommandError> operator()(const cmd::EndDisgrace& c) const {
+        return validate_office_command(world, actor, c, content);
+    }
     Result<void, CommandError> operator()(const cmd::DecideAppointment& c) const {
         return validate_office_command(world, actor, c, content);
     }
@@ -1327,6 +1330,7 @@ struct Applier {
         record(apply_office_command(world, actor, c, content), &CommandChanges::offices);
     }
     void operator()(const cmd::OpenVacancy& c) const { apply_vacancy_command(world, c, *content.court); }
+    void operator()(const cmd::EndDisgrace& c) const { apply_end_disgrace(world, c, content); }
     void operator()(const cmd::DecideAppointment& c) const {
         if (auto change = apply_appointment_command(world, c, content))
             record(*change, &CommandChanges::offices);
@@ -1976,6 +1980,10 @@ struct CommandTag<cmd::OpenVacancy> {
     static constexpr CommandType value = CommandType::OpenVacancy;
 };
 template <>
+struct CommandTag<cmd::EndDisgrace> {
+    static constexpr CommandType value = CommandType::EndDisgrace;
+};
+template <>
 struct CommandTag<cmd::DecideAppointment> {
     static constexpr CommandType value = CommandType::DecideAppointment;
 };
@@ -2261,6 +2269,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "DismissOffice";
         case CommandType::OpenVacancy:
             return "OpenVacancy";
+        case CommandType::EndDisgrace:
+            return "EndDisgrace";
         case CommandType::DecideAppointment:
             return "DecideAppointment";
         case CommandType::HireServant:
@@ -2478,6 +2488,7 @@ ApplyStats process_commands(World& world,
         const bool internal_court = holder_release ||
                                     (fire != nullptr && fire->reason != cmd::ServantFireReason::Dismissed) ||
                                     std::holds_alternative<cmd::OpenVacancy>(command.payload) ||
+                                    std::holds_alternative<cmd::EndDisgrace>(command.payload) ||
                                     std::holds_alternative<cmd::DecideAppointment>(command.payload) ||
                                     std::holds_alternative<cmd::AdjustFavor>(command.payload) ||
                                     std::holds_alternative<cmd::AssignParty>(command.payload) ||
@@ -2642,6 +2653,13 @@ ApplyStats process_commands(World& world,
                 to_apply = &entry.command;
             } else if (const auto* appointment = std::get_if<cmd::DecideAppointment>(&command.payload)) {
                 followups = appointment_followups(world, *appointment, content);
+            } else if (const auto* dismiss = std::get_if<cmd::DismissOffice>(&command.payload);
+                       dismiss != nullptr && dismiss->disgrace_days > 0) {
+                followups = disgrace_followups(world, *dismiss, content);
+            } else if (const auto* death = std::get_if<cmd::Die>(&command.payload);
+                       death != nullptr && content.court && world.court_disgrace(death->character)) {
+                // A later order in this batch may need the freed slot.
+                followups.push_back({{}, cmd::EndDisgrace{death->character}});
             } else if (const auto* stance = std::get_if<cmd::ApplyFaithStance>(&command.payload)) {
                 // A cancelled or superseded change must never issue its penalties.
                 followups = religion::stance_followups(world, *stance, content);
