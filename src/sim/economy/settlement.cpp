@@ -1,6 +1,8 @@
 #include "pat/sim/economy/settlement.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/court/office_effects.hpp"
+#include "pat/sim/court/payroll.hpp"
 #include "pat/sim/economy/crown_budget.hpp"
 #include "pat/sim/economy/loans.hpp"
 #include "pat/sim/economy/taxes.hpp"
@@ -44,7 +46,6 @@ namespace {
 bool is_expense_source_code(LedgerCode code) noexcept {
     switch (code) {
         case LedgerCode::CourtUpkeep:
-        case LedgerCode::SalariesOut:
         case LedgerCode::ArmyUpkeep:
         case LedgerCode::GiftsBribes:
         case LedgerCode::ChurchDonations:
@@ -111,14 +112,19 @@ SettlementReport settle_month(World& world,
                               const EconomyRules& rules,
                               const ExpenseSources& sources,
                               Date month_start,
-                              bool track_court,
-                              std::int32_t crown_expense_permille) {
+                              const CourtRules* court_rules) {
     SettlementReport report;
     if (!world.economy_present() || !is_sane_date(month_start) || month_start.day() != 1 ||
         month_start <= world.economy().meta.open_month_start) {
         return report;
     }
     report.closed_month_start = world.economy().meta.open_month_start;
+
+    // court.pay belongs to the ledger being closed. The date guard above also prevents a second payday.
+    const court::MonthlyPayroll payroll(world, court_rules, report.closed_month_start);
+    report.refused_kop = payroll.pay_salaries(world);
+    const auto crown_expense_permille =
+        court_rules ? court::office_effects(world, *court_rules).crown_expense_permille : 0;
 
     // Step 1: the flat expenses of the closing month, account by account in ascending row order.
     const std::vector<Kopecks> upkeep =
@@ -128,6 +134,7 @@ SettlementReport settle_month(World& world,
     std::vector<ExpenseLine> lines;
     const auto collect = [&](AccountRef who) {
         lines.clear();
+        payroll.collect(world, who, report.closed_month_start, lines);
         for (const auto& source : sources) {
             if (source) {
                 source->collect(world, who, report.closed_month_start, lines);
@@ -169,7 +176,8 @@ SettlementReport settle_month(World& world,
 
     // Step 2: quotas in quota-id order, then interest and first overdue dates in loan-id order.
     report.refused_kop = saturating_add(
-        report.refused_kop, world.settle_quotas(rules.recruit.quota_penalty_honor, month_start, track_court));
+        report.refused_kop,
+        world.settle_quotas(rules.recruit.quota_penalty_honor, month_start, court_rules != nullptr));
     const LoanSettlementReport loans = world.settle_loans(rules.loans, month_start);
     report.loan_interest = loans.interest_kop;
     report.refused_kop = saturating_add(report.refused_kop, loans.refused_kop);
@@ -178,6 +186,9 @@ SettlementReport settle_month(World& world,
     const bool rotated = world.close_ledger_month(month_start);
     PAT_ASSERT(rotated, "the month to close was checked to be earlier than the next one");
     report.closed = rotated;
+    if (rotated && court_rules != nullptr) {
+        court::settle_servant_pay(world, *court_rules, report.closed_month_start);
+    }
     // Step 4: the books of the new month start clean (the full E-M1/E-M2 check is check_invariants).
 #if PAT_ASSERTS_ENABLED
     PAT_ASSERT(books_start_clean(world), "after the rotation every account must start the month clean");

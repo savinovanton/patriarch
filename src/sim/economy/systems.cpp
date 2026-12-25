@@ -37,14 +37,11 @@ public:
             return;
         }
         const auto* court_rules = context.content ? context.content->court : nullptr;
-        const auto effects =
-            court_rules ? court::office_effects(world, *court_rules) : court::OfficeEffects{};
         (void)settle_month(world,
                            rules_,
                            expenses_,
                            Date::from_ymd(context.date.year(), context.date.month(), 1),
-                           court_rules != nullptr,
-                           effects.crown_expense_permille);
+                           court_rules);
     }
 
 private:

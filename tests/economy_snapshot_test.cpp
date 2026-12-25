@@ -1,5 +1,6 @@
 #include "pat/game/economy_view.hpp"
 #include "pat/game/tooltip_view.hpp"
+#include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/economy/forecast.hpp"
 #include "pat/sim/economy/ledger.hpp"
@@ -696,4 +697,99 @@ TEST_CASE("economy snapshots: religious mood and tax explain the shared provinci
     CHECK(shown_value(tolerant_faith->value, EconomyUnit::Points) == 50);
     REQUIRE(tolerant_faith->terms.size() == 1);
     CHECK(shown_value(tolerant_faith->terms.front().value, EconomyUnit::Points) == -50);
+}
+TEST_CASE("economy snapshots: court payroll projects salary and upkeep on their localized ledger lines") {
+    const auto& russian = test::ui_localizer();
+    const auto rules = EconomyRules::defaults();
+    const auto court_rules = CourtRules::defaults();
+    constexpr DynastyId crown_house(0);
+    constexpr DynastyId paid_house(1);
+    auto world = finance_world(crown_house);
+    REQUIRE(world.enable_dynasty_mode());
+
+    CharacterInit init;
+    init.birth_date = Date::from_ymd(1670, 1, 1);
+    init.dynasty = crown_house;
+    const auto crown_head = world.create_character(init);
+    REQUIRE(crown_head.valid());
+    REQUIRE(world.set_dynasty_head(crown_house, crown_head));
+    init.dynasty = paid_house;
+    const auto holder = world.create_character(init);
+    REQUIRE(holder.valid());
+    REQUIRE(world.set_dynasty_head(paid_house, holder));
+    world.add_honor(paid_house, 100);
+    REQUIRE(world.set_initial_treasury(AccountRef::crown(), 100'000));
+
+    constexpr court::OfficeTypeId bedchamberman = 1;
+    const auto* office = court_rules.find_office(bedchamberman);
+    REQUIRE(office != nullptr);
+    REQUIRE(office->salary_kop == 600);
+    REQUIRE(world
+                .add_court_office({.type = bedchamberman,
+                                   .holder = holder,
+                                   .appointer = {},
+                                   .since = world.today(),
+                                   .patron = {}})
+                .has_value());
+    constexpr std::uint16_t wage = 375;
+    REQUIRE(world
+                .add_court_servant({.dynasty = crown_house,
+                                    .name = {},
+                                    .birth_year = 1670,
+                                    .hired_month = static_cast<std::uint16_t>(court_month(world.today()) - 1),
+                                    .role = court::ServantRole::Steward,
+                                    .skill = 8,
+                                    .loyalty = 50,
+                                    .wage_kop = wage})
+                .has_value());
+
+    const data::DirectorySource base(PATRIARCH_DATA_DIR);
+    const data::DirectorySource teaser(PATRIARCH_SOURCE_DIR "/apps/spike/teaser-data");
+    const data::ContentSource* roots[] = {&base, &teaser};
+    loc::LoadOptions language;
+    language.chain = {"en", "ru"};
+    const auto english = loc::load_localization(roots, language);
+    REQUIRE(english.ok());
+    for (const auto key :
+         {"ui.treasury.line.code12", "ui.treasury.line.code103", "ui.treasury.line.code104"}) {
+        CHECK(english.localizer.contains("en", key));
+    }
+
+    pat::game::EconomyViewOptions options;
+    options.court_rules = &court_rules;
+    const auto hash = world.compute_hash();
+    const auto project = [&](const loc::Localizer& strings, AccountRef account) {
+        return pat::game::treasury_snapshot(strings, world, account, rules, options);
+    };
+    const auto crown = project(russian, AccountRef::crown());
+    const auto paid = project(russian, AccountRef::of(paid_house));
+    check_treasury(crown);
+    check_treasury(paid);
+    const auto line_for = [](const ui::TreasurySnapshot& snapshot, LedgerCode code) -> const auto& {
+        const auto row = std::ranges::find_if(snapshot.projected_lines, [code](const auto& candidate) {
+            return candidate.code == static_cast<std::uint16_t>(code);
+        });
+        REQUIRE(row != snapshot.projected_lines.end());
+        return *row;
+    };
+    const auto& salary_in = line_for(paid, LedgerCode::SalariesIn);
+    const auto& upkeep = line_for(crown, LedgerCode::CourtUpkeep);
+    const auto& salary_out = line_for(crown, LedgerCode::SalariesOut);
+    CHECK(salary_in.name == "Жалованье");
+    CHECK(salary_in.amount.value == office->salary_kop);
+    CHECK(upkeep.name == "Содержание двора");
+    CHECK(upkeep.amount.value == -wage);
+    CHECK(salary_out.name == "Выплаты жалованья");
+    CHECK(salary_out.amount.value == -salary_in.amount.value);
+    CHECK(crown.projected_monthly_net.value == upkeep.amount.value + salary_out.amount.value);
+    CHECK(paid.projected_monthly_net.value == salary_in.amount.value);
+    CHECK(crown.current.net.value == 0);
+    CHECK(paid.current.net.value == 0);
+
+    const auto english_crown = project(english.localizer, AccountRef::crown());
+    const auto english_paid = project(english.localizer, AccountRef::of(paid_house));
+    CHECK(line_for(english_paid, LedgerCode::SalariesIn).name == "Salary income");
+    CHECK(line_for(english_crown, LedgerCode::CourtUpkeep).name == "Court upkeep");
+    CHECK(line_for(english_crown, LedgerCode::SalariesOut).name == "Salary payments");
+    CHECK(world.compute_hash() == hash);
 }

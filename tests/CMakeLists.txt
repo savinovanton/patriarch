@@ -166,6 +166,7 @@ add_executable(patriarch_tests
     court_relations_test.cpp
     court_office_honor_test.cpp
     court_treasury_test.cpp
+    court_payroll_test.cpp
     court_favor_test.cpp
     court_parties_test.cpp
     court_party_command_test.cpp
