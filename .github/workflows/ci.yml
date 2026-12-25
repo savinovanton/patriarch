@@ -121,7 +121,7 @@ jobs:
       matrix:
         include:
           - preset: debug
-            timeout_minutes: 40
+            timeout_minutes: 60
           - preset: relwithdebinfo
             timeout_minutes: 75
     # Keep matrix names available to branch protection even when no build is needed.
