@@ -13,7 +13,7 @@
         <div class="house-frame"></div>
         <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
         <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
-        <div class="art-chapter" data-if="page == 'council'"
+        <div id="house-council-art" class="art-chapter" data-if="page == 'council'"
              data-style-decorator="'image(' + art + '/chapter_estate.jpg cover)'"></div>
         <div class="art-chapter" data-if="page == 'chronicle'"
              data-style-decorator="'image(' + art + '/chapter_archive.jpg cover)'"></div>
@@ -28,6 +28,7 @@
             <svg id="house-close-icon" data-attr-src="close_icon"/>
         </button>
         <div class="house-divider house-header-divider"></div>
+        <button id="house-conflicts-link" class="btn" data-if="has_conflicts &amp;&amp; page != 'conflicts'" data-event-click="act('conflicts')"><span id="house-conflicts-link-label" class="house-ellipsis">{{ conflict_heading }}</span></button>
 
         <div class="house-page" data-if="page == 'council'">
             <div class="house-name house-ellipsis">{{ house_name }}</div>
@@ -86,6 +87,25 @@
                     data-class-is-disabled="!can_open_heir" data-attrif-disabled="!can_open_heir">
                 <span class="house-ellipsis">{{ heir_label }}</span>
             </button>
+        </div>
+
+        <div class="house-page" data-if="page == 'conflicts'">
+            <div class="conflict-unity">{{ conflict_unity_label }} · {{ conflict_unity }}</div>
+            <div id="house-conflict-list" class="house-list conflict-list">
+                <div class="conflict-row" data-for="row, i : conflict_rows">
+                    <button class="btn conflict-person" data-attr-id="'house-conflict-a-' + i" data-event-click="conflict_action(i, 'a')"><span class="house-ellipsis">{{ row.name_a }}</span></button>
+                    <button class="btn conflict-person-b" data-attr-id="'house-conflict-b-' + i" data-event-click="conflict_action(i, 'b')"><span class="house-ellipsis">{{ row.name_b }}</span></button>
+                    <div class="conflict-level">{{ row.level }}</div>
+                    <div class="conflict-opinions">{{ row.opinions }}</div>
+                    <div class="conflict-dates">{{ row.dates }}</div>
+                    <div class="conflict-reasons" data-if="row.reasons != ''">{{ conflict_reason }} · {{ row.reasons }}</div>
+                    <button class="btn conflict-mediate" data-attr-id="'house-conflict-mediate-' + i" data-class-is-disabled="!row.can_mediate" data-attrif-disabled="!row.can_mediate" data-event-click="conflict_action(i, 'mediate')"><span class="house-ellipsis">{{ conflict_mediate }}</span></button>
+                    <div class="conflict-denial" data-if="row.denial != ''">{{ row.denial }}</div>
+                </div>
+            </div>
+            <div id="house-conflicts-empty" class="house-empty" data-if="empty_label != ''">{{ empty_label }}</div>
+            <button id="house-conflicts-council" class="btn house-footer-btn house-footer-start" data-event-click="act('council')"><span class="house-ellipsis">{{ conflict_council }}</span></button>
+            <button id="house-conflicts-chronicle" class="btn house-footer-btn conflict-chronicle" data-event-click="act('chronicle')"><span class="house-ellipsis">{{ conflict_chronicle }}</span></button>
         </div>
 
         <div class="house-page" data-if="page == 'chronicle'">

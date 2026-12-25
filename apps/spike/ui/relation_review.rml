@@ -1,0 +1,107 @@
+<rml>
+<head>
+    <title></title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="relation_review.rcss"/>
+</head>
+<body id="relation_review" data-model="relation_review" data-event-keydown="key()">
+    <div id="relation-review-sheet" data-class-gift="gift" data-class-picking-payment="payment_choice"
+         data-class-committed="committed">
+        <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+        <div class="relation-review-frame"></div>
+        <h1 id="relation-review-heading">{{ heading }}</h1>
+        <button id="relation-review-close" class="btn" data-class-is-disabled="busy"
+                data-event-click="act('close')" data-attr-title="close_label" data-attr-aria-label="close_label">
+            <svg id="relation-review-close-icon" data-attr-src="close_icon"/>
+        </button>
+        <div id="relation-review-subject">{{ subject }}</div>
+        <div id="relation-review-subheading">{{ subheading }}</div>
+        <div id="relation-review-badge" data-if="badge != ''">{{ badge }}</div>
+        <div class="relation-review-rule relation-review-head-rule"></div>
+
+        <div id="relation-review-modes" class="relation-review-controls" data-if="!gift &amp;&amp; !committed">
+            <button id="relation-review-soften" class="btn relation-review-tab" data-class-selected="soften &amp;&amp; !busy"
+                    data-class-is-disabled="busy" data-event-click="act('soften')">
+                <span>{{ soften_label }}</span>
+            </button>
+            <button id="relation-review-reconcile" class="btn relation-review-tab" data-class-selected="!soften &amp;&amp; !busy"
+                    data-class-is-disabled="busy" data-event-click="act('reconcile')">
+                <span>{{ reconcile_label }}</span>
+            </button>
+        </div>
+        <div id="relation-review-payment" class="relation-review-controls"
+             data-if="payment_choice &amp;&amp; !committed">
+            <button id="relation-review-money" class="btn relation-review-tab" data-class-selected="money_selected &amp;&amp; !busy"
+                    data-class-is-disabled="busy" data-event-click="act('money')">
+                <span>{{ money_label }}</span>
+            </button>
+            <button id="relation-review-influence" class="btn relation-review-tab" data-class-selected="!money_selected &amp;&amp; !busy"
+                    data-class-is-disabled="busy" data-event-click="act('influence')">
+                <span>{{ influence_label }}</span>
+            </button>
+        </div>
+        <div id="relation-review-gift-amount" class="relation-review-controls" data-if="gift &amp;&amp; !committed">
+            <span class="relation-review-label">{{ amount_label }}</span>
+            <button id="relation-review-decrease" class="btn relation-review-step" data-class-is-disabled="!can_decrease"
+                    data-event-click="act('decrease')" data-attr-title="decrease_label" data-attr-aria-label="decrease_label">
+                <span>−</span>
+            </button>
+            <div id="relation-review-amount">{{ amount }}</div>
+            <button id="relation-review-increase" class="btn relation-review-step" data-class-is-disabled="!can_increase"
+                    data-event-click="act('increase')" data-attr-title="increase_label" data-attr-aria-label="increase_label">
+                <span>+</span>
+            </button>
+            <div id="relation-review-minimum" data-if="minimum != ''">{{ minimum }}</div>
+        </div>
+
+        <div id="relation-review-scroll" data-event-keydown="read_key()">
+            <div id="relation-review-result" class="relation-review-notice" data-if="result != ''">{{ result }}</div>
+            <div data-if="!committed">
+                <div id="relation-review-denials" class="relation-review-notice relation-review-denials" data-if="has_denials">
+                    <div class="relation-review-label">{{ blocked_label }}</div>
+                    <div class="relation-review-denial" data-for="entry : denials">{{ entry.label }}</div>
+                </div>
+                <div id="relation-review-forecast" class="relation-review-panel">
+                    <h2>{{ forecast_label }}</h2>
+                    <div class="relation-review-line" data-for="entry : forecast">
+                        <div class="relation-review-line-label">{{ entry.label }}</div>
+                        <div class="relation-review-line-value">{{ entry.value }}</div>
+                        <div class="relation-review-line-delta" data-if="entry.note != ''">{{ entry.note }}</div>
+                    </div>
+                </div>
+                <div id="relation-review-breakdown" class="relation-review-section" data-if="has_breakdown">
+                    <h2>{{ power_label }} <span id="relation-review-power">{{ power }}</span></h2>
+                    <div data-for="entry : breakdown">
+                        <div data-class-nested="entry.nested">
+                            <div class="relation-review-line">
+                                <div class="relation-review-line-label">{{ entry.label }}</div>
+                                <div class="relation-review-line-value">{{ entry.value }}</div>
+                            </div>
+                            <div class="relation-review-line-note" data-if="entry.note != ''">{{ entry.note }}</div>
+                        </div>
+                    </div>
+                </div>
+                <div id="relation-review-details" class="relation-review-section" data-if="has_details">
+                    <h2>{{ details_label }}</h2>
+                    <div class="relation-review-line" data-for="entry : details">
+                        <div class="relation-review-line-label">{{ entry.label }}</div>
+                        <div class="relation-review-line-value">{{ entry.value }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="relation-review-rule relation-review-foot-rule"></div>
+        <div id="relation-review-balances" data-if="!committed">
+            <div id="relation-review-cost">{{ cost }}</div>
+            <div id="relation-review-funds">{{ funds }}</div>
+        </div>
+        <button id="relation-review-cancel" class="btn" data-class-is-disabled="busy"
+                data-class-final="committed" data-event-click="act('close')"><span>{{ cancel }}</span></button>
+        <button id="relation-review-confirm" class="btn btn-primary" data-if="!committed"
+                data-class-is-disabled="!can_confirm" data-event-click="act('confirm')"><span>{{ confirm }}</span></button>
+    </div>
+</body>
+</rml>

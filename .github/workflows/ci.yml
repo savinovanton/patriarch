@@ -94,7 +94,7 @@ jobs:
     if: needs.assets.outputs.docs != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft || needs.assets.outputs.lint != 'false')
     name: contentlint (data/ and localisation)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-vcpkg

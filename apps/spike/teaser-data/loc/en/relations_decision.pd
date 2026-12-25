@@ -1,0 +1,9 @@
+format_version = 1
+
+relations.decision.not_player = "The player can only act for their own house."
+relations.decision.economy_unavailable = "The treasury is unavailable in this game."
+relations.decision.money_only = "Only payment in money is available."
+relations.decision.invalid_choice = "This action is unavailable for that selection."
+relations.decision.gift_receipt = "The gift for {recipient} was sent. The treasury paid {amount}."
+relations.decision.soften_receipt = "Mediation between {a} and {b} took place."
+relations.decision.reconcile_receipt = "{a} and {b} agreed to a truce."

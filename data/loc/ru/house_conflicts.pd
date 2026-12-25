@@ -1,0 +1,18 @@
+format_version = 1
+
+ui.house_conflicts.heading = "Конфликты"
+ui.house_conflicts.caption = "РОД / КОНФЛИКТЫ"
+ui.house_conflicts.subtitle = "{house} · Отношения между членами рода."
+ui.house_conflicts.unity = "Единство рода"
+ui.house_conflicts.mediate = "Посредничество"
+ui.house_conflicts.empty = "В роду нет конфликтующих пар."
+ui.house_conflicts.none = "Нет конфликта"
+ui.house_conflicts.cooling = "Охлаждение"
+ui.house_conflicts.rivalry = "Соперничество"
+ui.house_conflicts.feud = "Вражда"
+ui.house_conflicts.opinions = "Мнения · {a} / {b}"
+ui.house_conflicts.since = "С даты {date}"
+ui.house_conflicts.truce = "Перемирие до {date}"
+ui.house_conflicts.ready = "Посредничество с {date}"
+ui.house_conflicts.reasons = "Причины"
+ui.house_conflicts.unavailable = "Посредничество недоступно."

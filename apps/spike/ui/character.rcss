@@ -374,17 +374,21 @@ body {
 }
 
 #office-text scrollbarvertical,
-#relatives-scroll scrollbarvertical { width: 12dp; }
+#relatives-scroll scrollbarvertical,
+#relation-detail scrollbarvertical { width: 12dp; }
 #office-text scrollbarvertical slidertrack,
 #relatives-scroll scrollbarvertical slidertrack { background-color: $paper2; }
 #office-text scrollbarvertical sliderbar,
-#relatives-scroll scrollbarvertical sliderbar {
+#relatives-scroll scrollbarvertical sliderbar,
+#relation-detail scrollbarvertical sliderbar {
     width: 12dp; min-height: 24dp; background-color: $line; border-radius: $radius;
 }
 #office-text scrollbarvertical sliderarrowdec,
 #office-text scrollbarvertical sliderarrowinc,
 #relatives-scroll scrollbarvertical sliderarrowdec,
-#relatives-scroll scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+#relatives-scroll scrollbarvertical sliderarrowinc,
+#relation-detail scrollbarvertical sliderarrowdec,
+#relation-detail scrollbarvertical sliderarrowinc { width: 0; height: 0; }
 
 .relative {
     position: relative;
@@ -555,3 +559,150 @@ body {
 #life-cause-label { left: 370dp; top: 464dp; width: 948dp; }
 #life-cause { left: 370dp; top: 504dp; width: 948dp; white-space: normal; }
 #memorial-tree { left: 1366dp; top: 260dp; width: 368dp; height: 52dp; }
+
+/* "Персонаж · Отношения": keep the character shell, with a separate opinion list and explanation. */
+#tab-relations { left: 416dp; top: 148dp; width: 156dp; height: 44dp; }
+#tab-rule.third { left: 416dp; top: 190dp; width: 156dp; }
+
+#relation-gift-controls { position: absolute; left: 54dp; top: 762dp; width: 260dp; }
+#relation-gift { width: 260dp; height: 44dp; padding: 0 $space_8; font-size: $type_16; }
+#relation-gift-denial {
+    position: absolute;
+    top: 49dp;
+    width: 260dp;
+    max-height: 47dp;
+    overflow-y: auto;
+    font-size: $type_13;
+    color: $red;
+}
+
+#relation-banner {
+    position: absolute;
+    left: 372dp;
+    top: 216dp;
+    width: 1362dp;
+    height: 90dp;
+    box-sizing: border-box;
+    background-color: $paper2;
+    border-left: 4dp $green;
+}
+#relation-banner.relation-feud { border-left-color: $red; }
+#relation-banner-title {
+    position: absolute;
+    left: 45dp;
+    top: 10dp;
+    width: 1040dp;
+    max-height: 39dp;
+    overflow-y: auto;
+    font-family: $serif;
+    font-size: $type_27;
+}
+.relation-feud #relation-banner-title { color: $red; }
+#relation-banner-note, #relation-mediation-denial {
+    position: absolute;
+    left: 45dp;
+    top: 50dp;
+    width: 1035dp;
+    max-height: 33dp;
+    overflow-y: auto;
+    color: $muted;
+    font-size: $type_14;
+    white-space: pre-wrap;
+}
+#relation-mediation-denial { color: $red; }
+#relation-mediate { left: 1128dp; top: 23dp; width: 206dp; height: 44dp; font-size: $type_16; }
+
+#relation-list { position: absolute; left: 372dp; top: 330dp; width: 898dp; height: 504dp; }
+#relation-heading { font-family: $serif; font-size: $type_28; }
+.relation-columns {
+    position: absolute;
+    left: 0;
+    top: 51dp;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 16dp;
+    display: flex;
+    flex-direction: row;
+    font-size: $type_13;
+}
+#relation-rows {
+    position: absolute;
+    top: 84dp;
+    width: 100%;
+    height: 420dp;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+#relation-empty { position: absolute; top: 66dp; color: $muted; font-size: $type_16; }
+.relation-row {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 70dp;
+    margin: 0 0 9dp;
+    padding: 8dp 15dp;
+    background-color: $paper2;
+    border: $stroke_hairline $line;
+    border-radius: $radius;
+    color: $text;
+    text-align: left;
+    white-space: normal;
+    tab-index: auto;
+    cursor: pointer;
+}
+.relation-row > span { pointer-events: none; }
+.relation-row:hover, .relation-row.relation-selected { background-color: $paper; }
+.relation-row.relation-selected { border-left: 3dp $green; padding-left: 13dp; border-color: $green; }
+.kbd #tab-relations:focus { background-color: $paper2; }
+.kbd .relation-row:focus { border-color: $gold; }
+.relation-member { width: 37%; }
+.relation-outgoing { width: 21%; }
+.relation-incoming { width: 19%; }
+.relation-level { width: 23%; }
+.relation-row .relation-outgoing, .relation-row .relation-incoming {
+    font-family: $serif;
+    font-size: $type_23;
+}
+.relation-row .relation-negative { color: $red; }
+.relation-row .relation-positive { color: $green; }
+.relation-row .relation-level { color: $muted; font-size: $type_14; font-weight: bold; }
+.relation-row.relation-feud .relation-level { color: $red; }
+.relation-name, .relation-cause { display: block; padding-right: $space_16; }
+.relation-name { font-family: $serif; font-size: $type_22; }
+.relation-cause { color: $muted; font-size: $type_13; }
+
+#relation-detail {
+    position: absolute;
+    left: 1294dp;
+    top: 330dp;
+    width: 440dp;
+    max-height: 504dp;
+    box-sizing: border-box;
+    padding: 16dp 19dp 20dp;
+    border: $stroke_hairline $gold;
+    background-color: $panel;
+    color: $quiet;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+#relation-detail scrollbarvertical slidertrack { background-color: $panel; }
+#relation-detail scrollbarvertical sliderbar { background-color: $gold; }
+#relation-detail-title { font-family: $serif; font-size: $type_23; color: $light; }
+#relation-detail-value { font-family: $serif; font-size: $type_38; color: $light; margin-top: $space_8; }
+#relation-detail.relation-feud #relation-detail-value { color: $softred; }
+#relation-detail-note { color: $light; font-size: $type_14; }
+.relation-detail-rule { height: $stroke_hairline; background-color: $rule; margin: $space_16 0 $space_8; }
+.relation-detail-heading { font-size: $type_13; font-weight: bold; color: $gold; letter-spacing: 1dp; }
+.relation-term {
+    display: flex;
+    flex-direction: row;
+    column-gap: $space_8;
+    font-size: $type_15;
+    padding-top: $space_4;
+}
+.relation-term-label { flex: 1; min-width: 0; }
+.relation-term-value { min-width: 72dp; color: $light; text-align: right; white-space: nowrap; }
+.relation-detail-line { font-size: $type_14; margin-top: $space_8; }

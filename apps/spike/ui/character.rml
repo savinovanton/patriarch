@@ -28,7 +28,9 @@
     <!-- tabs -->
     <button class="tab" id="tab-overview" data-class-active="tab == 'overview'" style="left:30dp; width:112dp;" data-event-click="set_tab('overview')">{{ t.tab_overview }}</button>
     <button class="tab" id="tab-family" data-class-active="tab == 'family'" style="left:166dp; width:226dp;" data-event-click="set_tab('family')">{{ t.tab_family }}</button>
-    <div id="tab-rule" data-class-second="tab == 'family'"></div>
+    <button class="tab" id="tab-relations" data-if="relations.active" data-class-active="tab == 'relations'"
+            data-event-click="set_tab('relations')"><span>{{ relations.tab }}</span></button>
+    <div id="tab-rule" data-class-second="tab == 'family'" data-class-third="tab == 'relations'"></div>
     <div class="hr" id="tabs-divider" style="left:30dp; top:190dp; width:1704dp;"></div>
 
     <!-- identity column -->
@@ -43,8 +45,68 @@
             <div class="t muted t13" id="marital-label" style="left:24dp; top:478dp; width:260dp;">{{ t.marital_label }}</div>
             <div class="t t18" id="marital" style="left:24dp; top:507dp; width:260dp;">{{ t.marital }}</div>
         </div>
-        <div class="hr" id="identity-divider" data-if="has_lineage" style="left:24dp; top:550dp; width:260dp;"></div>
-        <div class="t muted t15" id="lineage" data-if="has_lineage" style="left:24dp; top:574dp; width:260dp;">{{ t.lineage }}</div>
+        <div class="hr" id="identity-divider" data-if="has_lineage &amp;&amp; tab != 'relations'" style="left:24dp; top:550dp; width:260dp;"></div>
+        <div class="t muted t15" id="lineage" data-if="has_lineage &amp;&amp; tab != 'relations'" style="left:24dp; top:574dp; width:260dp;">{{ t.lineage }}</div>
+    </div>
+
+    <!-- relations -->
+    <div id="character-relations" data-if="relations.active &amp;&amp; tab == 'relations'">
+        <div id="relation-gift-controls">
+            <button id="relation-gift" class="btn" data-class-is-disabled="!relations.can_gift"
+                    data-attrif-disabled="!relations.can_gift" data-event-click="relation_action('gift')">
+                <span>{{ relations.gift }}</span>
+            </button>
+            <div id="relation-gift-denial" data-if="relations.gift_denial != ''"
+                 data-attr-title="relations.gift_denial">{{ relations.gift_denial }}</div>
+        </div>
+
+        <div id="relation-banner" data-class-relation-feud="relations.feud">
+            <div id="relation-banner-title">{{ relations.banner }}</div>
+            <div id="relation-banner-note" data-if="relations.mediation_denial == ''">{{ relations.summary }}</div>
+            <div id="relation-mediation-denial" data-if="relations.mediation_denial != ''"
+                 data-attr-title="relations.mediation_denial">{{ relations.mediation_denial }}</div>
+            <button id="relation-mediate" class="btn btn-primary" data-if="relations.selected"
+                    data-class-is-disabled="!relations.can_mediate" data-attrif-disabled="!relations.can_mediate"
+                    data-event-click="relation_action('mediate')"><span>{{ relations.mediate }}</span></button>
+        </div>
+
+        <div id="relation-list">
+            <div id="relation-heading">{{ relations.heading }}</div>
+            <div class="relation-columns cap" data-if="relations.has_rows">
+                <span class="relation-member">{{ relations.member }}</span>
+                <span class="relation-outgoing">{{ relations.outgoing }}</span>
+                <span class="relation-incoming">{{ relations.incoming }}</span>
+                <span class="relation-level">{{ relations.conflict }}</span>
+            </div>
+            <div id="relation-empty" data-if="!relations.has_rows">{{ relations.empty }}</div>
+            <div id="relation-rows">
+                <button class="relation-row" data-for="row, i : relation_cards"
+                        data-attr-id="'relation-row-' + i" data-attr-data-tip="row.tip"
+                        data-class-relation-selected="row.selected" data-class-relation-feud="row.feud"
+                        data-event-click="relation_select(i)">
+                    <span class="relation-member">
+                        <span class="relation-name">{{ row.name }}</span>
+                        <span class="relation-cause" data-if="row.cause != ''">{{ row.cause }}</span>
+                    </span>
+                    <span data-attr-class="'relation-outgoing ' + row.tone">{{ row.opinion }}</span>
+                    <span data-attr-class="'relation-incoming ' + row.reverse_tone">{{ row.reverse }}</span>
+                    <span class="relation-level">{{ row.level }}</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="relation-detail" data-if="relations.selected" data-class-relation-feud="relations.feud">
+            <div id="relation-detail-title">{{ relations.title }}</div>
+            <div id="relation-detail-value">{{ relations.value }}</div>
+            <div id="relation-detail-note">{{ relations.note }}</div>
+            <div class="relation-detail-rule"></div>
+            <div class="relation-detail-heading">{{ relations.causes }}</div>
+            <div class="relation-term" data-for="term : relations.terms">
+                <div class="relation-term-label">{{ term.label }}</div>
+                <div class="relation-term-value">{{ term.value }}</div>
+            </div>
+            <div class="relation-detail-line" data-for="line : relations.lines">{{ line }}</div>
+        </div>
     </div>
 
     <!-- overview tab -->
@@ -128,7 +190,7 @@
     </div>
 
     <!-- position in the house and the actions -->
-    <div id="side-divider"></div>
+    <div id="side-divider" data-if="tab != 'relations'"></div>
     <div id="education-editor" data-if="editing">
         <div class="t serif25" id="education-title">{{ t.edu_title }}</div>
         <div class="t cap" id="education-focus">{{ t.edu_focus }}</div>
@@ -144,7 +206,7 @@
         <button class="btn btn-primary" id="education-apply" data-attrif-disabled="!can_apply" data-class-is-disabled="!can_apply" data-event-click="choose('apply')"><span>{{ t.edu_apply }}</span></button>
     </div>
     <button class="btn" id="memorial-tree" data-if="archived" data-event-click="command('tree')"><span>{{ t.cmd_tree }}</span></button>
-    <div id="side" data-if="!editing &amp;&amp; !archived">
+    <div id="side" data-if="!editing &amp;&amp; !archived &amp;&amp; tab != 'relations'">
         <div data-if="has_standing">
             <div class="t cap" id="h-position" style="left:0dp; top:0dp; width:368dp; letter-spacing:1.3dp;">{{ t.h_position }}</div>
             <div class="t serif27" id="standing" data-tip="character.succession" style="left:0dp; top:35dp; width:334dp;">{{ t.standing }}</div>

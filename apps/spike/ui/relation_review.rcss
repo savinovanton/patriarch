@@ -1,0 +1,171 @@
+/* Relationship review boards. Keep the controls and confirmation outside the scroll viewport. */
+body { pointer-events: none; }
+
+#relation-review-sheet {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 848dp; height: 852dp;
+    margin-left: -424dp; margin-top: -426dp;
+    background-color: $paper;
+    color: $text;
+    box-sizing: border-box;
+    font-family: $sans;
+    line-height: 1.35;
+    pointer-events: auto;
+}
+#relation-review-sheet.gift {
+    width: 690dp; height: 458dp;
+    margin-left: -345dp; margin-top: -229dp;
+}
+.relation-review-frame {
+    position: absolute;
+    left: 0; top: 0; width: 100%; height: 100%;
+    border: 2dp $gold;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+#relation-review-heading, #relation-review-subject, #relation-review-subheading {
+    position: absolute;
+    left: 52dp; right: 112dp;
+    margin: 0;
+}
+#relation-review-heading { top: 41dp; font-family: $serif; font-size: $type_36; font-weight: normal; }
+#relation-review-subject {
+    top: 93dp; right: 214dp;
+    font-family: $serif; font-size: $type_22;
+    line-height: 1.2;
+}
+#relation-review-subheading { top: 151dp; right: 52dp; color: $muted; font-size: $type_14; }
+.gift #relation-review-heading, .gift #relation-review-subject, .gift #relation-review-subheading {
+    left: 24dp; right: 85dp;
+}
+.gift #relation-review-heading { top: 17dp; font-size: 30dp; }
+.gift #relation-review-subject { top: 66dp; font-size: $type_23; }
+.gift #relation-review-subheading { top: 102dp; }
+#relation-review-badge {
+    position: absolute;
+    right: 52dp; top: 107dp;
+    min-width: 132dp;
+    padding: 6dp 10dp;
+    background-color: $paper2;
+    color: $green;
+    text-align: center;
+    font-weight: bold;
+}
+#relation-review-close {
+    position: absolute;
+    right: 52dp; top: 45dp;
+    width: 44dp; height: 44dp;
+    padding: 0;
+}
+.gift #relation-review-close { right: 24dp; top: 18dp; }
+#relation-review-close-icon { margin-right: 0; pointer-events: none; }
+.relation-review-rule {
+    position: absolute;
+    left: 52dp; right: 52dp;
+    height: $stroke_hairline;
+    background-color: $line;
+    pointer-events: none;
+}
+.relation-review-head-rule { top: 182dp; }
+.relation-review-foot-rule { bottom: 101dp; }
+.gift .relation-review-rule { left: 24dp; right: 24dp; }
+.gift .relation-review-head-rule { top: 131dp; }
+.gift .relation-review-foot-rule { bottom: 80dp; }
+
+.relation-review-controls {
+    position: absolute;
+    left: 52dp; right: 52dp;
+    height: 44dp;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+#relation-review-modes { top: 195dp; }
+#relation-review-payment { top: 251dp; }
+.gift .relation-review-controls { left: 24dp; right: 24dp; }
+.gift #relation-review-payment { top: 143dp; }
+.relation-review-tab { width: 366dp; height: 44dp; }
+.gift .relation-review-tab { width: 315dp; }
+.relation-review-tab.selected, .relation-review-tab.selected:hover {
+    color: $paper;
+    background-color: $green;
+    border-color: $green;
+}
+#relation-review-gift-amount { top: 146dp; }
+.gift.picking-payment #relation-review-gift-amount { top: 194dp; }
+.relation-review-label { color: $green; font-size: $type_14; font-weight: bold; }
+.relation-review-step { width: 44dp; height: 44dp; }
+#relation-review-amount {
+    min-width: 144dp;
+    padding: 7dp 6dp;
+    border: $stroke_hairline $green;
+    text-align: center;
+    font-family: $serif;
+    font-size: $type_22;
+}
+#relation-review-minimum { width: 36%; color: $muted; font-size: $type_14; }
+
+#relation-review-scroll {
+    position: absolute;
+    top: 258dp; bottom: 114dp;
+    left: 52dp; right: 52dp;
+    overflow-x: hidden; overflow-y: auto;
+    padding-right: 6dp;
+    box-sizing: border-box;
+    tab-index: auto;
+}
+.picking-payment #relation-review-scroll { top: 306dp; }
+.gift #relation-review-scroll { top: 204dp; bottom: 90dp; left: 24dp; right: 24dp; }
+.gift.picking-payment #relation-review-scroll { top: 250dp; }
+.committed #relation-review-scroll { top: 207dp; }
+.gift.committed #relation-review-scroll { top: 148dp; }
+#relation-review-scroll scrollbarvertical { width: 10dp; }
+#relation-review-scroll scrollbarvertical slidertrack { background-color: $line; }
+#relation-review-scroll scrollbarvertical sliderbar { background-color: $green; min-height: 24dp; }
+#relation-review-scroll scrollbarvertical sliderbar:hover { background-color: $green_hover; }
+#relation-review-scroll scrollbarvertical sliderarrowdec,
+#relation-review-scroll scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+.kbd #relation-review-scroll:focus { border: $stroke_hairline $green; }
+.relation-review-panel, .relation-review-section, .relation-review-notice {
+    padding: 10dp 14dp;
+    margin-bottom: 10dp;
+}
+.relation-review-panel, .relation-review-notice { background-color: $paper2; }
+.relation-review-notice { color: $green; white-space: pre-wrap; }
+.relation-review-denials { color: $red; }
+.relation-review-denials .relation-review-label { color: $red; }
+.relation-review-denial { padding-top: 5dp; }
+.relation-review-panel h2, .relation-review-section h2 {
+    margin: 0 0 5dp 0;
+    font-family: $serif;
+    font-size: $type_22;
+    font-weight: normal;
+}
+.relation-review-section { border-top: $stroke_hairline $line; }
+.relation-review-line { display: flex; padding: 3dp 0; }
+.relation-review-line-label { flex: 1; min-width: 0; }
+.relation-review-line-value { min-width: 110dp; text-align: right; padding-left: 10dp; }
+.relation-review-line-delta { min-width: 92dp; text-align: right; padding-left: 8dp; color: $green; }
+.relation-review-line-note { color: $muted; font-size: $type_14; padding-bottom: 4dp; }
+.nested { padding-left: 16dp; }
+#relation-review-power { color: $green; }
+
+#relation-review-balances {
+    position: absolute;
+    left: 52dp; right: 385dp; bottom: 37dp;
+    color: $muted;
+    font-size: $type_14;
+}
+.gift #relation-review-balances { left: 24dp; right: 351dp; bottom: 25dp; }
+#relation-review-confirm, #relation-review-cancel {
+    position: absolute;
+    bottom: 37dp;
+    height: 44dp;
+}
+#relation-review-confirm { right: 52dp; width: 180dp; justify-content: center; }
+#relation-review-cancel { right: 244dp; width: 144dp; }
+#relation-review-cancel.final { right: 52dp; }
+.gift #relation-review-confirm, .gift #relation-review-cancel { bottom: 26dp; }
+.gift #relation-review-confirm, .gift #relation-review-cancel.final { right: 24dp; }
+.gift #relation-review-cancel { right: 216dp; }
