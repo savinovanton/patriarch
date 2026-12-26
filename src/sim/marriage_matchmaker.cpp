@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <utility>
 #include <variant>
 
@@ -31,46 +32,59 @@ bool ranks_before(const RankedMatch& left, const RankedMatch& right) {
                                                  : left.person.value() < right.person.value();
 }
 
+/// An upper bound includes that candidate. A lower bound resumes strictly after it.
+/// Returns false when the work budget or candidate cap interrupts the scan.
 template <class Visit>
-void visit_scored_matches(const World& world,
+bool visit_scored_matches(const World& world,
                           const MarriageRules& rules,
                           CharacterId member,
                           const MatchFilter& filter,
                           std::int32_t& remaining,
-                          Visit&& visit) {
+                          Visit&& visit,
+                          CharacterId after = {},
+                          CharacterId through = {},
+                          CharacterId* last_checked = nullptr) {
     if (!world.dynasty_mode() || !world.is_alive(member) || reserved_for_envoy(filter.reserved, member)) {
-        return;
+        return true;
     }
     const auto& costs = ai::rules_or_default(filter.ai).budget;
     if (filter.budget && filter.budget->remaining() < static_cast<std::uint64_t>(costs.filter_wu)) {
-        return;
+        return false;
     }
     const AdultEnvoyQuery query(world, rules, member, filter.faith, filter.reserved);
     if (!query.ready()) {
-        return;
+        return true;
     }
     EnvoyScoreQuery scores(world, rules, member);
     std::int32_t left_in_block = 0;
-    for (const auto person : world.living()) {
+    const auto living = world.living();
+    // The living index is sorted by ID. Seeking a boundary skips the checked prefix.
+    const auto first = after.valid() ? std::upper_bound(living.begin(), living.end(), after) : living.begin();
+    const auto last = through.valid() ? std::upper_bound(first, living.end(), through) : living.end();
+    for (auto current = first; current != last; ++current) {
         if (remaining <= 0) {
-            break;
+            return false;
         }
         if (filter.budget) {
             if (left_in_block == 0) {
                 if (!filter.budget->try_spend(static_cast<std::uint64_t>(costs.filter_wu))) {
-                    break;
+                    return false;
                 }
                 left_in_block = costs.filter_rows;
             }
             --left_in_block;
         }
+        const auto person = *current;
         if (!query.may_consider(person) || reserved_for_envoy(filter.reserved, person)) {
             continue;
         }
         if (filter.budget && !filter.budget->try_spend(static_cast<std::uint64_t>(costs.marriage_wu))) {
-            break;
+            return false;
         }
         --remaining;  // A detailed check consumes a slot even if kinship or terms rule out the pair.
+        if (last_checked != nullptr) {
+            *last_checked = person;
+        }
         const auto terms = query.offer(person);
         if (!terms) {
             continue;
@@ -80,6 +94,7 @@ void visit_scored_matches(const World& world,
             visit(RankedMatch{person, score->match_value, score->would_accept, *terms});
         }
     }
+    return true;
 }
 
 }  // namespace
@@ -88,13 +103,13 @@ std::vector<RankedMatch>
 rank_matches(const World& world, const MarriageRules& rules, CharacterId member, const MatchFilter& filter) {
     std::vector<RankedMatch> matches;
     auto remaining = rules.matchmaker.matchmaker_candidate_cap;
-    visit_scored_matches(
+    (void)visit_scored_matches(
         world, rules, member, filter, remaining, [&](const RankedMatch& row) { matches.push_back(row); });
     std::ranges::sort(matches, ranks_before);
     return matches;
 }
 
-void plan_marriage_envoys(const World& world,
+void plan_marriage_envoys(World& world,
                           const MarriageRules& rules,
                           const FaithPolicy* faith,
                           TickContext& tick) {
@@ -141,6 +156,7 @@ void plan_marriage_envoys(const World& world,
         return std::pair{world.characters().birth_date[id.index()], id.value()};
     };
     std::vector<CharacterId> members;
+    std::vector<CharacterId> prefix;
     // Divide the remaining allowance among houses still due. Unused shares remain available.
     for (std::size_t i = 0; i < senders.size(); ++i) {
         const auto house = senders[i];
@@ -159,27 +175,93 @@ void plan_marriage_envoys(const World& world,
         auto remaining = rules.matchmaker.matchmaker_candidate_cap;
         std::optional<RankedMatch> selected;
         const MatchFilter filter{faith, reserved, &budget, ai_rules};
-        // Priority belongs to the first adult with a viable match. Every sibling draws on
-        // the same scan budget and the same number of detailed checks for this house.
-        while (!members.empty() && remaining > 0 &&
-               budget.remaining() >= static_cast<std::uint64_t>(costs.filter_wu + costs.marriage_wu)) {
-            visit_scored_matches(
-                world, rules, members.front(), filter, remaining, [&](const RankedMatch& row) {
+
+        const auto* cursor =
+            rules.matchmaker.resume_capped_searches ? world.marriage_search_cursor(house) : nullptr;
+        const auto pop_member = [&] {
+            std::ranges::pop_heap(members, std::ranges::greater{}, birth_order);
+            members.pop_back();
+        };
+        prefix.clear();
+        if (cursor != nullptr) {
+            const auto start = std::pair{cursor->sender_birth_date, cursor->sender.value()};
+            // Save the older members in birth order for the wrap. The cursor's member can
+            // take part twice, with disjoint candidate ranges.
+            while (!members.empty() && birth_order(members.front()) < start) {
+                prefix.push_back(members.front());
+                pop_member();
+            }
+            if (!members.empty() && birth_order(members.front()) == start) {
+                prefix.push_back(members.front());
+            }
+        }
+
+        std::optional<family::MarriageSearchCursor> latest;
+        const auto scan_member = [&](CharacterId member, CharacterId after, CharacterId through) {
+            if (remaining <= 0 ||
+                budget.remaining() < static_cast<std::uint64_t>(costs.filter_wu + costs.marriage_wu)) {
+                return false;
+            }
+            CharacterId last_checked;
+            const bool finished = visit_scored_matches(
+                world,
+                rules,
+                member,
+                filter,
+                remaining,
+                [&](const RankedMatch& row) {
                     if (row.match_value >= rules.matchmaker.matchmaker_min_value &&
                         row.would_accept.value_or(true) && (!selected || ranks_before(row, *selected))) {
                         selected = row;
                     }
-                });
-            if (selected) {
+                },
+                after,
+                through,
+                &last_checked);
+            if (last_checked.valid()) {
+                latest = family::MarriageSearchCursor{birth_order(member).first, member, last_checked};
+            }
+            return finished;
+        };
+
+        // Priority belongs to the first adult with a viable match. Every sibling draws on
+        // the same scan budget and the same number of detailed checks for this house.
+        bool completed = true;
+        while (!members.empty() && !selected) {
+            const auto member = members.front();
+            const auto after =
+                cursor != nullptr && member == cursor->sender ? cursor->candidate : CharacterId{};
+            if (!scan_member(member, after, {})) {
+                completed = false;
                 break;
             }
-            std::ranges::pop_heap(members, std::ranges::greater{}, birth_order);
-            members.pop_back();
+            pop_member();
+        }
+        if (cursor != nullptr && completed && !selected) {
+            for (const auto member : prefix) {
+                const auto through = member == cursor->sender ? cursor->candidate : CharacterId{};
+                if (!scan_member(member, {}, through)) {
+                    completed = false;
+                    break;
+                }
+                if (selected) {
+                    break;
+                }
+            }
         }
         allowance.spend(budget.used());
         if (!selected) {
+            if (completed) {
+                (void)world.clear_marriage_search_cursor(house);
+            } else if (rules.matchmaker.resume_capped_searches && latest &&
+                       (remaining == 0 || cursor != nullptr)) {
+                // A capped initial search starts a continuation. A work-budget stop can
+                // advance an existing continuation without repeating its checked prefix.
+                (void)world.set_marriage_search_cursor(house, *latest);
+            }
             continue;
         }
+        (void)world.clear_marriage_search_cursor(house);
         const auto& terms = selected->terms;
         allowance.spend(emit_cost);
         reserved.push_back(terms);

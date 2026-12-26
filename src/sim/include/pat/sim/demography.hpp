@@ -21,9 +21,6 @@
 // Every probability function returns a ProbabilityBreakdown: the base value followed by signed terms
 // whose sum is exactly the result. The UI turns it into an explanation tree (FR-UI-3) without any
 // hand-written text per case.
-//
-// ALL numbers in kDefaultDemography are [predl.] placeholders from the GDD; they are meant to be
-// tuned (E7-T19) and are replaced from data files by E7-T07.
 
 namespace pat::sim {
 
@@ -196,20 +193,19 @@ struct DemographyRules {
     static constexpr std::int32_t kMaxVitalsStep = 10000;
 };
 
-/// The one table of default values. Every number is a [predl.] placeholder from GDD 01 section 3;
-/// E7-T07 reproduces exactly these values in `data/balance/demography.pd`.
+/// Default values matching `data/balance/demography.pd`, including the E7-T19 calibration.
 inline constexpr DemographyRules kDefaultDemography{
-    // GDD 01 3.2: base yearly mortality, per mille [predl.]
+    // E7-T19: base yearly mortality, per mille.
     .mortality = {.buckets = {{
-                      {0, 220},   // first year of life (includes miscarriage/stillbirth share)
-                      {1, 70},    // 1-4
-                      {5, 20},    // 5-14
-                      {15, 15},   // 15-29
-                      {30, 22},   // 30-44
-                      {45, 45},   // 45-59
-                      {60, 110},  // 60-69
-                      {70, 240},  // 70-79
-                      {80, 450},  // 80+
+                      {0, 117},   // first year after a live birth
+                      {1, 46},    // 1-4
+                      {5, 13},    // 5-14
+                      {15, 10},   // 15-29
+                      {30, 14},   // 30-44
+                      {45, 29},   // 45-59
+                      {60, 72},   // 60-69
+                      {70, 156},  // 70-79
+                      {80, 293},  // 80+
                   }},
                   .count = 9},
     // GDD 01 3.2: nobles x0.8 on the child buckets (ages 0-14) [predl.]
@@ -221,8 +217,8 @@ inline constexpr DemographyRules kDefaultDemography{
     .low_health_mortality_permille = 2000,
     .high_health_mortality_permille = 750,
 
-    // GDD 01 3.3: base_conception ~ 12 per mille per month [predl.]
-    .base_conception_permille = 12,
+    // E7-T19: 64 per mille per month before age, health, trait and crowding factors.
+    .base_conception_permille = 64,
     // GDD 01 3.3: age_factor 15-19: 0.8; 20-29: 1.0; 30-34: 0.8; 35-39: 0.5; 40-44: 0.2; 45+: 0.0
     // (below 15 the wife cannot conceive: GDD 01 3.1 minimum marriage age 15) [predl.]
     .age_factor = {.buckets = {{
@@ -247,8 +243,7 @@ inline constexpr DemographyRules kDefaultDemography{
     .crowding_from_living = 3000,
     .crowding_to_living = 5000,
     .crowding_min_permille = 50,
-    // E7-T12: 3 % of the pregnancies end in a miscarriage [predl.]. GDD 01 3.3 counts miscarriages and
-    // stillbirths inside the first-year mortality (220 per mille); E7-T19 settles the overlap.
+    // E7-T12: 3 % of pregnancies end in a miscarriage [predl.].
     .miscarriage_permille = 30,
 
     // GDD 01 3.3: 105 boys per 100 girls [predl.]
@@ -300,6 +295,17 @@ inline constexpr DemographyRules kDefaultDemography{
     .education_bonus_max = 2,
     .education_tutor_bonus_permille = 150,
 };
+
+/// Pre-calibration values for sessions created with the earlier rules.
+inline constexpr DemographyRules kLegacyDemography = [] {
+    DemographyRules rules = kDefaultDemography;
+    constexpr std::array<std::int32_t, 9> mortality{220, 70, 20, 15, 22, 45, 110, 240, 450};
+    for (std::size_t i = 0; i < mortality.size(); ++i) {
+        rules.mortality.buckets[i].value = mortality[i];
+    }
+    rules.base_conception_permille = 12;
+    return rules;
+}();
 
 // ---- validation --------------------------------------------------------------------------------
 

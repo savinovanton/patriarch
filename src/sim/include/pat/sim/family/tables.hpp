@@ -253,6 +253,22 @@ struct RefusalCooldown {
 using HouseRefusal = RefusalCooldown<DynastyId>;     ///< ordered (initiator, responder)
 using PersonRefusal = RefusalCooldown<CharacterId>;  ///< canonical (lower ID, higher ID)
 
+/// Last scored position. The stored ordering keys remain usable when either person leaves the search.
+struct MarriageSearchCursor {
+    Date sender_birth_date = kNoDate;
+    CharacterId sender;
+    CharacterId candidate;
+
+    [[nodiscard]] bool operator==(const MarriageSearchCursor&) const = default;
+};
+
+struct MarriageSearchCursorRow {
+    DynastyId dynasty;
+    MarriageSearchCursor cursor;
+
+    [[nodiscard]] bool operator==(const MarriageSearchCursorRow&) const = default;
+};
+
 using NegotiationTable = std::vector<Negotiation>;
 using NegotiationOutcomeRing = std::vector<NegotiationOutcome>;
 using BetrothalTable = std::vector<Betrothal>;
@@ -269,6 +285,7 @@ struct State {
     NegotiationOutcomeRing outcomes;
     std::vector<HouseRefusal> house_refusals;
     std::vector<PersonRefusal> person_refusals;
+    std::vector<MarriageSearchCursorRow> marriage_search_cursors;
     BetrothalTable betrothals;
     MarriageTable marriages;
     PersonStatusTable person_statuses;

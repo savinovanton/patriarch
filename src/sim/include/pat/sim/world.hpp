@@ -500,6 +500,7 @@ enum class ExtPart : std::uint8_t {
     Diplomacy = 62,       // E15-T03, combined hash of sections 112..118
     Religion = 63,        // E31-T03, combined hash of sections 120..123
     Game = 64,            // E30-T03 (64 is E30's, 65 reserved): hash of the sub-hashes of sections 84..87
+    MarriageSearch = 66,  // E8, section 26: marriage search continuation by dynasty
 };
 /// The size of WorldHash::ext in memory only (no file stores the parts): raising it changes no format.
 inline constexpr std::size_t kExtPartCount = 128;
@@ -984,6 +985,11 @@ public:
     bool clear_family_land_grant(ProvinceId province);
     void revoke_family_land_grants(CharacterId holder);
     bool set_family_godparent_cursor(std::uint32_t cursor);
+    /// The last checked position, independent of the current membership and eligibility of either person.
+    [[nodiscard]] const family::MarriageSearchCursor*
+    marriage_search_cursor(DynastyId dynasty) const noexcept;
+    bool set_marriage_search_cursor(DynastyId dynasty, family::MarriageSearchCursor cursor);
+    bool clear_marriage_search_cursor(DynastyId dynasty);
     [[nodiscard]] const family::Negotiation* find_family_negotiation(family::NegotiationId id) const;
     [[nodiscard]] const family::Betrothal* find_family_betrothal(family::BetrothalId id) const;
     [[nodiscard]] const family::Marriage* find_family_marriage(family::MarriageId id) const;
@@ -1607,7 +1613,8 @@ public:
     ///  21  + monthly court favour quotas
     ///  22  + sections 120..123 (E31 religion), disabled for older saves
     ///  23  + section 25 (E8 refusal cooldowns); older saves start with only the recorded outcome ring
-    static constexpr std::uint32_t kStateSchema = 23;
+    ///  24  + section 26 (E8 marriage search cursors); older saves start without continuation
+    static constexpr std::uint32_t kStateSchema = 24;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1763,12 +1770,13 @@ private:
         core::ByteWriter body;
     };
     [[nodiscard]] bool family_section_present(std::uint16_t id) const;
-    /// Appends nondefault family sections 16..23 and 25 in ascending order.
+    /// Appends nondefault family sections 16..23, 25 and 26 in ascending order.
     void family_write_sections(std::vector<StateSection>& sections) const;
     /// Reads raw rows; the caller checks cross-table invariants after every section is loaded.
     [[nodiscard]] const char* family_read_section(std::uint16_t id, core::ByteReader& in);
     /// Parts 8..15 in order; default content yields zero and contributes nothing to the total.
     [[nodiscard]] std::array<std::uint64_t, 8> family_hash_parts() const;
+    [[nodiscard]] std::uint64_t marriage_search_hash_part() const;
     [[nodiscard]] bool events_section_present(std::uint16_t id) const;
     /// Appends the non-empty event sections 48..57 in ascending order (world_events_io.cpp).
     void events_write_sections(std::vector<StateSection>& sections) const;

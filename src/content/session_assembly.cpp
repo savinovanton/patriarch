@@ -33,7 +33,16 @@ SessionContent SessionContent::dynasty() {
 SessionContent SessionContent::dynasty_v1() {
     SessionContent content = dynasty();
     content.dynasty_scenario_systems = true;
+    content.demography = sim::kLegacyDemography;
     content.replay_id = kDynastyScenarioId;
+    return content;
+}
+
+SessionContent SessionContent::dynasty_calibration(const sim::DemographyRules& rules) {
+    SessionContent content = dynasty_v1();
+    content.demography = rules;
+    content.marriage_rules = succession_marriage_rules(kSuccessionV3ScenarioKey);
+    content.replay_id = 0;
     return content;
 }
 
@@ -57,6 +66,8 @@ SessionContent SessionContent::succession_v2() {
 SessionContent SessionContent::succession_v3() {
     SessionContent content = succession_v2();
     content.succession_scenario_key = kSuccessionV3ScenarioKey;
+    content.demography = sim::kDefaultDemography;
+    content.marriage_rules = succession_marriage_rules(content.succession_scenario_key);
     content.replay_id = kSuccessionV3ScenarioId;
     return content;
 }
@@ -164,13 +175,13 @@ sim::Simulation assemble_session(const SessionContent& content,
     } else {
         sim::demo::install_systems(simulation);
     }
-    const bool manual_marriage = has_manual_marriages(content.succession_scenario_key);
+    const bool monthly_matchmaking = content.marriage_rules != nullptr;
     if (content.dynasty_scenario_systems) {
-        install_dynasty_scenario_systems(simulation, !manual_marriage);
+        install_dynasty_scenario_systems(simulation, content.demography, !monthly_matchmaking);
     }
-    if (content.succession_scenario_systems) {
+    if (content.succession_scenario_systems || monthly_matchmaking) {
         auto succession = std::make_shared<const sim::SuccessionRules>(content.succession);
-        if (manual_marriage) {
+        if (monthly_matchmaking) {
             sim::install_family_systems(
                 simulation, content.marriage_rules, {}, std::move(succession), sim::Matchmaking::Monthly);
         } else {

@@ -2,9 +2,14 @@
 // the builder that turns loaded content into pat::sim::DemographyRules.
 
 #include "pat/content/demography_content.hpp"
+#include "pat/content/dynasty_scenario.hpp"
+#include "pat/content/session_assembly.hpp"
 #include "pat/data/content_schemas.hpp"
 #include "pat/data/demography_schemas.hpp"
 #include "pat/sim/demography.hpp"
+#include "pat/sim/family_systems.hpp"
+#include "pat/sim/marriage_matchmaker.hpp"
+#include "pat/sim/marriage_rules.hpp"
 
 #include <doctest/doctest.h>
 
@@ -93,6 +98,14 @@ void edit(Files& files, const std::string& file, const std::string& from, const 
 }
 
 constexpr const char* kFile = "demography.pd";
+
+std::string assignment(std::string_view key, std::int64_t value) {
+    return std::string(key) + " = " + std::to_string(value);
+}
+
+std::string mortality_step(sim::AgeBucket bucket, std::string_view value_key = "permille") {
+    return assignment("from_age", bucket.from_age) + ", " + assignment(value_key, bucket.value);
+}
 
 /// 1-based line and column of the first occurrence of `needle` (ASCII text before it on the line);
 /// `skip` moves the column right, to point at a value after `key = `.
@@ -239,6 +252,51 @@ TEST_CASE("demography content: data/balance loads and equals kDefaultDemography 
     CHECK(result.value().content_hash != 0);
 }
 
+TEST_CASE(
+    "demography calibration: use the shipped table and real negotiations independently of legacy games") {
+    const DirectorySource source(fs::path(PATRIARCH_DATA_DIR) / "balance");
+    const auto loaded = content::load_demography_content(source);
+    INFO((loaded ? std::string() : content::format_errors(loaded.error())));
+    REQUIRE(loaded.has_value());
+    const auto& rules = loaded.value().rules;
+    const auto session = content::SessionContent::dynasty_calibration(rules);
+    check_same(session.demography, rules);
+    CHECK(session.demography.base_conception_permille == 64);
+    CHECK(session.demography.mortality.buckets[0].value == 117);
+    CHECK(session.demography.noble_child_multiplier_permille == 800);
+    CHECK(session.replay_id == 0);
+    REQUIRE(session.marriage_rules != nullptr);
+
+    auto simulation = content::assemble_session(session, content::make_dynasty_scenario(1));
+    const auto& report = simulation.tick();
+    const auto count = [&](std::string_view name) {
+        return std::ranges::count(report.systems, name, &pat::sim::SystemRun::name);
+    };
+    CHECK(count(pat::sim::kMarriageMatchmakerSystemName) == 1);
+    CHECK(count(pat::sim::kMarriageNegotiationsSystemName) == 1);
+    CHECK(count(pat::sim::kMarriageWeddingsSystemName) == 1);
+    CHECK(count("succession.regency") == 1);
+    CHECK(count("succession.dispute") == 1);
+    CHECK(count("dynasty.v1.matchmaker") == 0);
+
+    const auto legacy = content::SessionContent::dynasty_v1();
+    CHECK(legacy.replay_id == content::kDynastyScenarioId);
+    CHECK(legacy.marriage_rules == nullptr);
+    check_same(legacy.demography, sim::kLegacyDemography);
+    check_same(content::SessionContent::succession_v1().demography, sim::kLegacyDemography);
+    const auto v2 = content::SessionContent::succession_v2();
+    check_same(v2.demography, sim::kLegacyDemography);
+    REQUIRE(v2.marriage_rules);
+    CHECK(v2.marriage_rules->score.skills_neutral == 40);
+    CHECK_FALSE(v2.marriage_rules->matchmaker.resume_capped_searches);
+    const auto v3 = content::SessionContent::succession_v3();
+    check_same(v3.demography, rules);
+    REQUIRE(v3.marriage_rules);
+    CHECK(v3.marriage_rules == session.marriage_rules);
+    CHECK(v3.marriage_rules->score.skills_neutral == 20);
+    CHECK(v3.marriage_rules->matchmaker.resume_capped_searches);
+}
+
 TEST_CASE("demography content: the whole data/ directory loads the same rules as data/balance") {
     const DirectorySource all(std::string(PATRIARCH_DATA_DIR));
     const DemographyContentResult result = content::load_demography_content(all);
@@ -315,30 +373,18 @@ namespace {
 
 struct Tweak {
     const char* name;
-    const char* from;
-    const char* to;
+    std::string from;
+    std::string to;
     /// Names (flatten()) of the fields that must differ from the defaults afterwards.
     std::vector<std::string> changed;
 };
 
 /// One tweak for every number of the file (scalars and age-table steps).
 std::vector<Tweak> tweaks() {
-    return {
-        {"mortality first bucket", "permille = 220", "permille = 230", {"mortality[0].value"}},
-        {"mortality bucket 1", "permille = 70 }", "permille = 75 }", {"mortality[1].value"}},
-        {"mortality bucket 2",
-         "from_age = 5, permille = 20",
-         "from_age = 5, permille = 21",
-         {"mortality[2].value"}},
-        {"mortality bucket 3", "permille = 15 }", "permille = 16 }", {"mortality[3].value"}},
-        {"mortality bucket 4", "permille = 22 }", "permille = 23 }", {"mortality[4].value"}},
-        {"mortality bucket 5", "permille = 45 }", "permille = 46 }", {"mortality[5].value"}},
-        {"mortality bucket 6", "permille = 110 }", "permille = 111 }", {"mortality[6].value"}},
-        {"mortality bucket 7", "permille = 240 }", "permille = 241 }", {"mortality[7].value"}},
-        {"mortality last bucket", "permille = 450 }", "permille = 451 }", {"mortality[8].value"}},
+    std::vector<Tweak> result = {
         {"mortality bucket age",
-         "from_age = 70, permille",
-         "from_age = 75, permille",
+         mortality_step(kDefaultDemography.mortality.buckets[7]),
+         mortality_step({75, kDefaultDemography.mortality.buckets[7].value}),
          {"mortality[7].from_age"}},
         {"noble child age",
          "noble_child_age_limit = 15",
@@ -358,7 +404,10 @@ std::vector<Tweak> tweaks() {
          {"high_health_mortality_permille"}},
         {"low health", "low_below = 30", "low_below = 25", {"low_health_below"}},
         {"high health", "high_from = 80", "high_from = 85", {"high_health_from"}},
-        {"base conception", "base_permille = 12", "base_permille = 15", {"base_conception_permille"}},
+        {"base conception",
+         assignment("base_permille", kDefaultDemography.base_conception_permille),
+         assignment("base_permille", kDefaultDemography.base_conception_permille + 3),
+         {"base_conception_permille"}},
         {"age factor first",
          "from_age = 0, factor_permille = 0",
          "from_age = 0, factor_permille = 10",
@@ -470,6 +519,15 @@ std::vector<Tweak> tweaks() {
          "tutor_bonus_permille = 200 ",
          {"education_tutor_bonus_permille"}},
     };
+    const auto& mortality = kDefaultDemography.mortality;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(mortality.count); ++i) {
+        const auto bucket = mortality.buckets[i];
+        result.push_back({"mortality bucket value",
+                          mortality_step(bucket),
+                          mortality_step({bucket.from_age, bucket.value + 1}),
+                          {"mortality[" + std::to_string(i) + "].value"}});
+    }
+    return result;
 }
 
 }  // namespace
@@ -537,12 +595,18 @@ TEST_CASE("demography content: a file edited on disk is picked up without recomp
 
 TEST_CASE("demography content: a changed value changes the probabilities the functions return") {
     Files files = shipped_files();
-    edit(files, kFile, "noble_child_multiplier_permille = 800", "noble_child_multiplier_permille = 500");
+    constexpr int kReducedMultiplier = 500;
+    constexpr std::string_view kKey = "noble_child_multiplier_permille";
+    edit(files,
+         kFile,
+         assignment(kKey, kDefaultDemography.noble_child_multiplier_permille),
+         assignment(kKey, kReducedMultiplier));
     const DemographyRules rules = rules_of(files);
     const auto changed = sim::mortality_permille(rules, 0, Fixed32::from_int(50), true).total;
     const auto original = sim::mortality_permille(kDefaultDemography, 0, Fixed32::from_int(50), true).total;
     CHECK(changed < original);
-    CHECK(changed == core::Fixed64::from_int(110));  // 220 x 0.5
+    const auto base = kDefaultDemography.mortality.buckets.front().value;
+    CHECK(changed == core::Fixed64::from_ratio(base * kReducedMultiplier, 1000));
 }
 
 // ---- a second root (a mod) replaces the object whole ---------------------------------------------
@@ -642,12 +706,13 @@ TEST_CASE("demography content: a value outside its corridor is PD104 at the valu
 
 TEST_CASE("demography content: a value inside an age table step is positioned at the value") {
     Files files = shipped_files();
-    edit(files, kFile, "from_age = 80, permille = 450", "from_age = 80, permille = 4500");
+    const auto bucket = kDefaultDemography.mortality.buckets[8];
+    const auto invalid = mortality_step({bucket.from_age, 4500});
+    edit(files, kFile, mortality_step(bucket), invalid);
     const auto result = load(files);
     const LoadError* error = first_error(result);
     CHECK(error->diagnostic.code == data::ErrorCode::ValueOutOfRange);
-    CHECK(error->diagnostic.pos ==
-          locate(files[kFile], "permille = 4500", std::string("permille = ").size()));
+    CHECK(error->diagnostic.pos == locate(files[kFile], invalid, invalid.find("4500")));
 }
 
 TEST_CASE("demography content: a typo in a field name is PD101 with a hint") {
@@ -675,7 +740,8 @@ TEST_CASE("demography content: a typo in a field name is PD101 with a hint") {
 TEST_CASE("demography content: a typo in a step field and a missing field are reported with positions") {
     SUBCASE("a step field") {
         Files files = shipped_files();
-        edit(files, kFile, "from_age = 45, permille = 45", "from_age = 45, pemille = 45");
+        const auto bucket = kDefaultDemography.mortality.buckets[5];
+        edit(files, kFile, mortality_step(bucket), mortality_step(bucket, "pemille"));
         const auto result = load(files);
         REQUIRE_FALSE(result.has_value());
         bool hinted = false;
@@ -708,7 +774,7 @@ TEST_CASE("demography content: the schema corridors agree with validate() at the
     // pinned here with the constants of the sim. Rule violations that validate() reports as Multiplier
     // and Conception errors cannot get past the schema: they are PD104 at the value.
     struct Edge {
-        const char* from;
+        std::string from;
         const char* key;
         std::int64_t max;
     };
@@ -721,7 +787,7 @@ TEST_CASE("demography content: the schema corridors agree with validate() at the
         {"high_health_factor_permille = 1100", "high_health_factor_permille", multiplier_max},
         {"from_age = 20, factor_permille = 1000", "from_age = 20, factor_permille", multiplier_max},
         {"noble_child_age_limit = 15", "noble_child_age_limit", 200},
-        {"base_permille = 12", "base_permille", 1000},
+        {assignment("base_permille", kDefaultDemography.base_conception_permille), "base_permille", 1000},
         {"crowding_to_living = 5000", "crowding_to_living", 1048576},
         {"crowding_min_permille = 50", "crowding_min_permille", 1000},
         {"miscarriage_permille = 30", "miscarriage_permille", 1000},
@@ -731,7 +797,7 @@ TEST_CASE("demography content: the schema corridors agree with validate() at the
         {"skill_spread = 3", "skill_spread", 20},
         {"pregnancy_months = 9", "pregnancy_months", 24},
         {"boys_per_100_girls = 105", "boys_per_100_girls", 10000},
-        {"from_age = 15, permille = 15", "from_age = 15, permille", 1000},
+        {mortality_step(kDefaultDemography.mortality.buckets[3]), "from_age = 15, permille", 1000},
         {"high_from = 80", "high_from", 100},
         {"child = 15 ", "child", 10000},
         {"elder = -40 ", "elder", 10000},
@@ -764,13 +830,14 @@ TEST_CASE("demography content: the schema corridors agree with validate() at the
 
     // The lower edges.
     struct Low {
-        const char* from;
-        const char* to;
+        std::string from;
+        std::string to;
     };
+    const auto first = kDefaultDemography.mortality.buckets.front();
     const Low lows[] = {{"max_children_per_woman = 14", "max_children_per_woman = 0"},
                         {"pregnancy_months = 9", "pregnancy_months = 0"},
                         {"boys_per_100_girls = 105", "boys_per_100_girls = 0"},
-                        {"permille = 220", "permille = -1"},
+                        {mortality_step(first), mortality_step({first.from_age, -1})},
                         {"adolescent_from = 7", "adolescent_from = 0"},
                         {"low_below = 30", "low_below = -1"},
                         {"crowding_from_living = 3000", "crowding_from_living = -1"},
@@ -789,30 +856,49 @@ TEST_CASE("demography content: the schema corridors agree with validate() at the
 
 TEST_CASE("demography content: mortality steps that do not increase are reported at the step") {
     Files files = shipped_files();
-    edit(files, kFile, "from_age = 5, permille = 20", "from_age = 1, permille = 20");  // 1 again
+    const auto& buckets = kDefaultDemography.mortality.buckets;
+    const auto repeated = mortality_step({buckets[1].from_age, buckets[2].value});
+    edit(files, kFile, mortality_step(buckets[2]), repeated);
     const auto result = load(files);
     const LoadError* error = first_error(result);
     CHECK(error->diagnostic.code == data::ErrorCode::ContentRule);
     CHECK(error->file == kFile);
     CHECK(error->diagnostic.message.find("inconsistent") != std::string::npos);
     CHECK(error->diagnostic.message.find("mortality") != std::string::npos);
-    CHECK(error->diagnostic.pos ==
-          locate(files[kFile], "from_age = 1, permille = 20", std::string("from_age = ").size()));
+    CHECK(error->diagnostic.pos == locate(files[kFile], repeated, std::string_view("from_age = ").size()));
 }
 
 TEST_CASE("demography content: a mortality table that has a gap at the start is reported at the first step") {
     Files files = shipped_files();
-    edit(files, kFile, "from_age = 0, permille = 220", "from_age = 1, permille = 220");
-    edit(files, kFile, "from_age = 1, permille = 70", "from_age = 2, permille = 70");
+    const auto& buckets = kDefaultDemography.mortality.buckets;
+    const auto gap = mortality_step({buckets[0].from_age + 1, buckets[0].value});
+    edit(files, kFile, mortality_step(buckets[0]), gap);
+    edit(files,
+         kFile,
+         mortality_step(buckets[1]),
+         mortality_step({buckets[1].from_age + 1, buckets[1].value}));
     const auto result = load(files);
     const LoadError* error = first_error(result);
     CHECK(error->diagnostic.code == data::ErrorCode::ContentRule);
     CHECK(error->diagnostic.message.find("not 0") != std::string::npos);
-    CHECK(error->diagnostic.pos ==
-          locate(files[kFile], "from_age = 1, permille = 220", std::string("from_age = ").size()));
+    CHECK(error->diagnostic.pos == locate(files[kFile], gap, std::string_view("from_age = ").size()));
 }
 
 TEST_CASE("demography content: an empty or too long mortality table") {
+    constexpr auto kMaxBuckets = static_cast<std::int32_t>(sim::AgeTable::kMaxBuckets);
+    const auto extend_mortality = [](Files& files, std::int32_t count) {
+        const auto& mortality = kDefaultDemography.mortality;
+        auto bucket = mortality.buckets[static_cast<std::size_t>(mortality.count - 1)];
+        const auto last_step = "{ " + mortality_step(bucket) + " }";
+        std::string extended = last_step;
+        for (auto i = mortality.count; i < count; ++i) {
+            ++bucket.from_age;
+            extended += "\n            { " + mortality_step(bucket) + " }";
+        }
+        edit(files, kFile, last_step, extended);
+        return bucket;
+    };
+
     SUBCASE("empty: reported at the field") {
         Files files = shipped_files();
         const std::size_t open = files[kFile].find("buckets = [");
@@ -828,28 +914,21 @@ TEST_CASE("demography content: an empty or too long mortality table") {
     }
     SUBCASE("17 steps: reported at the 17th") {
         Files files = shipped_files();
-        std::string more = "{ from_age = 80, permille = 450 }";
-        for (int age = 81; age <= 88; ++age) {
-            more += "\n            { from_age = " + std::to_string(age) + ", permille = 450 }";
-        }
-        edit(files, kFile, "{ from_age = 80, permille = 450 }", more);
+        const auto last = extend_mortality(files, kMaxBuckets + 1);
         const auto result = load(files);
         const LoadError* error = first_error(result);
         CHECK(error->diagnostic.code == data::ErrorCode::ContentRule);
-        CHECK(error->diagnostic.message.find("bucket count 17") != std::string::npos);
+        CHECK(error->diagnostic.message.find("bucket count " + std::to_string(kMaxBuckets + 1)) !=
+              std::string::npos);
         CHECK(error->diagnostic.pos ==
-              locate(files[kFile], "from_age = 88", std::string("from_age = ").size()));
+              locate(files[kFile], mortality_step(last), std::string_view("from_age = ").size()));
     }
     SUBCASE("16 steps are fine") {
         Files files = shipped_files();
-        std::string more = "{ from_age = 80, permille = 450 }";
-        for (int age = 81; age <= 87; ++age) {
-            more += "\n            { from_age = " + std::to_string(age) + ", permille = 450 }";
-        }
-        edit(files, kFile, "{ from_age = 80, permille = 450 }", more);
+        const auto last = extend_mortality(files, kMaxBuckets);
         const DemographyRules rules = rules_of(files);
-        CHECK(rules.mortality.count == 16);
-        CHECK(rules.mortality.lookup(87) == 450);
+        CHECK(rules.mortality.count == kMaxBuckets);
+        CHECK(rules.mortality.lookup(last.from_age) == last.value);
     }
 }
 

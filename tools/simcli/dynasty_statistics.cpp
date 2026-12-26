@@ -1,5 +1,6 @@
 #include "dynasty_statistics.hpp"
 
+#include "pat/sim/demography.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/simulation.hpp"
 
@@ -7,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <limits>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -49,6 +51,7 @@ struct Cohort {
     std::uint64_t births = 0;
     std::uint64_t deaths = 0;
     std::uint64_t lifespan_days = 0;
+    std::uint64_t restricted_lifespan_days = 0;
     std::uint64_t living = 0;
     std::uint64_t married_deceased_women = 0;
     std::uint64_t children_of_deceased_women = 0;
@@ -56,17 +59,22 @@ struct Cohort {
     std::uint64_t children_of_living_women = 0;
     std::uint64_t unmarried_deceased_women = 0;
     std::uint64_t unmarried_living_women = 0;
+    std::uint64_t married_mature_living_women = 0;
+    std::uint64_t children_of_mature_living_women = 0;
 
-    void add(const World& world, CharacterId id) {
+    void add(const World& world, CharacterId id, Date end, int horizon_days, int completion_age) {
         const auto& people = world.characters();
         const auto index = id.index();
         ++births;
         const bool alive = world.is_alive(id);
+        const Date last_observed = alive ? end : people.death_date[index];
+        const auto age_days = last_observed - people.birth_date[index];
+        restricted_lifespan_days += static_cast<std::uint64_t>(std::min(age_days, horizon_days));
         if (alive) {
             ++living;
         } else {
             ++deaths;
-            lifespan_days += static_cast<std::uint64_t>(people.death_date[index] - people.birth_date[index]);
+            lifespan_days += static_cast<std::uint64_t>(age_days);
         }
         if (people.sex[index] != Sex::Female) {
             return;
@@ -79,7 +87,12 @@ struct Cohort {
             }
         } else if (alive) {
             ++married_living_women;
-            children_of_living_women += kin::child_count(world, id);
+            const auto children = kin::child_count(world, id);
+            children_of_living_women += children;
+            if (age_years(people.birth_date[index], end) >= completion_age) {
+                ++married_mature_living_women;
+                children_of_mature_living_women += children;
+            }
         } else {
             ++married_deceased_women;
             children_of_deceased_women += kin::child_count(world, id);
@@ -89,7 +102,10 @@ struct Cohort {
 
 }  // namespace
 
-void report_dynasty_statistics(Simulation& simulation, int days, std::ostream& output) {
+void report_dynasty_statistics(Simulation& simulation,
+                               int days,
+                               std::ostream& output,
+                               const DemographyRules& demography) {
     const World& initial = simulation.world();
     const Date start = initial.today();
     const std::size_t initial_slots = initial.characters().ids.capacity();
@@ -113,6 +129,13 @@ void report_dynasty_statistics(Simulation& simulation, int days, std::ostream& o
     // In the century run, early births are followed for at least 80 years. Count survivors separately
     // when reporting the mean age at death.
     const Date early_through = std::min(end, anniversary_in_year(start, start.year() + 20));
+    const int horizon_days = end - early_through;
+    const auto& age_factors = demography.age_factor;
+    const auto& last_factor = age_factors.buckets[static_cast<std::size_t>(age_factors.count - 1)];
+    // Include pregnancies that began in the last fertile year and completed after it.
+    const int completion_age = last_factor.value == 0
+                                   ? last_factor.from_age + (demography.pregnancy_months + 11) / 12
+                                   : std::numeric_limits<int>::max();
     std::uint64_t live_births = 0;
     std::uint64_t boys = 0;
     Cohort early;
@@ -125,7 +148,7 @@ void report_dynasty_statistics(Simulation& simulation, int days, std::ostream& o
         ++live_births;
         boys += people.sex[index] == Sex::Male ? 1U : 0U;
         if (people.birth_date[index] <= early_through) {
-            early.add(world, id);
+            early.add(world, id, end, horizon_days, completion_age);
         }
     }
     std::uint64_t initial_houses = 0;
@@ -154,32 +177,42 @@ void report_dynasty_statistics(Simulation& simulation, int days, std::ostream& o
                           live_births,
                           boys,
                           ratio(boys, live_births, 100.0));
+    const auto completed_women = early.married_deceased_women + early.married_mature_living_women;
+    const auto completed_children = early.children_of_deceased_women + early.children_of_mature_living_women;
     output << std::format(
         "dynasty_early_cohort birth_interval=({},{}] births={} minimum_followup_days={} "
-        "deceased={} living_censored={} observed_death_mean_years={} year_unit_days=365.25\n"
-        "dynasty_fertility cohort=early_births completion=death ever_married_deceased_women={} "
+        "deceased={} living_censored={} observed_death_mean_years={} lifespan_days={} "
+        "followup_horizon_days={} restricted_lifespan_days={} year_unit_days=365.25\n"
+        "dynasty_fertility cohort=early_births completion=death_or_age_{} ever_married_deceased_women={} "
         "liveborn_children={} children_per_woman={} ever_married_living_incomplete={} "
         "children_of_incomplete_women={} never_married_deceased_excluded={} "
-        "never_married_living_incomplete={}\n",
+        "never_married_living_incomplete={} completed_ever_married_women={} "
+        "completed_liveborn_children={}\n",
         date_text(start),
         date_text(early_through),
         early.births,
-        end - early_through,
+        horizon_days,
         early.deaths,
         early.living,
         ratio(early.lifespan_days, early.deaths, 1.0 / 365.25),
+        early.lifespan_days,
+        horizon_days,
+        early.restricted_lifespan_days,
+        completion_age,
         early.married_deceased_women,
         early.children_of_deceased_women,
-        ratio(early.children_of_deceased_women, early.married_deceased_women),
-        early.married_living_women,
-        early.children_of_living_women,
+        ratio(completed_children, completed_women),
+        early.married_living_women - early.married_mature_living_women,
+        early.children_of_living_women - early.children_of_mature_living_women,
         early.unmarried_deceased_women,
-        early.unmarried_living_women);
+        early.unmarried_living_women,
+        completed_women,
+        completed_children);
     output << std::format(
         "dynasty_extinction initially_nonempty_houses={} extinct={} percent={} "
         "initially_twelve_houses={} extinct_twelve={} percent_twelve={} threshold_X=uncalibrated\n"
         "dynasty_statistics_note provisional_GDD_13.1_ranges=not_pass_fail "
-        "lifespan=observed_deaths_not_life_expectancy fertility=death_completed_cohort "
+        "lifespan=observed_deaths_not_life_expectancy fertility=completed_cohort "
         "living_observations=right_censored plateau=inspect_yearly_population_series\n",
         initial_houses,
         extinct_initial_houses,

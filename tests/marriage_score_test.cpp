@@ -44,8 +44,8 @@ struct SceneParams {
     int groom_health = 50;
     int bride_health = 50;
     int bride_fertility = 50;
-    int groom_skills = 8;  // each of the five skills; the sum is 5x
-    int bride_skills = 8;
+    int groom_skills = 4;  // each of the five skills; the neutral sum is 20
+    int bride_skills = 4;
     int opinion = 0;  // opinion of the head of each house about the head of the proposing house
 };
 
@@ -113,10 +113,7 @@ SceneParams with_bride_honor(std::int32_t honor) {
 
 /// A neutral scene: equal houses, both people at the neutral values of every quality, ages 25 and 20.
 SceneParams neutral() {
-    SceneParams p;
-    p.groom_skills = 8;  // the sum of five skills = 40
-    p.bride_skills = 8;
-    return p;
+    return {};
 }
 
 constexpr Kopecks kStandardDowry = 27'000;  // honor 340: 100 + 170 roubles
@@ -138,6 +135,7 @@ TEST_CASE("marriage rules: the defaults are valid and match the specification ta
     CHECK(rules.score.opinion_weight_permille == 500);
     CHECK(rules.score.age_gap_penalty == 8);
     CHECK(rules.score.age_gap_free_years == 10);
+    CHECK(rules.score.skills_neutral == 20);
     CHECK(rules.score.accept_threshold == 0);
     CHECK(rules.score.forecast_margin == 15);
     CHECK(rules.money.dowry_base_kop == 10'000);
@@ -512,8 +510,8 @@ TEST_CASE("accept_score: every term computes as the specification says") {
     p.groom_health = 90;     // +40 x 0.2 = 8
     p.bride_health = 70;     // +20 x 0.2 = 4
     p.bride_fertility = 80;  // +30 x 0.2 = 6
-    p.groom_skills = 10;     // sum 50: +10 x 0.15 = 1 (truncated from 1.5)
-    p.bride_skills = 6;      // sum 30: -10 x 0.15 = -1 (truncated from -1.5)
+    p.groom_skills = 10;     // sum 50: +30 x 0.15 = 4 (truncated from 4.5)
+    p.bride_skills = 2;      // sum 10: -10 x 0.15 = -1 (truncated from -1.5)
     p.opinion = 30;          // x 0.5 = 15
     Scene s(p);
     MatchContext context;
@@ -532,7 +530,7 @@ TEST_CASE("accept_score: every term computes as the specification says") {
     CHECK(g.terms[idx(ScoreTerm::OpinionOfProposer)] == 15);
     CHECK(g.health_part == 4);     // the bride: 70
     CHECK(g.fertility_part == 6);  // the bride: 80
-    CHECK(g.skills_part == -1);    // the bride: 30
+    CHECK(g.skills_part == -1);    // the bride: 10
     CHECK(g.terms[idx(ScoreTerm::MemberQuality)] == 9);
     CHECK(g.terms[idx(ScoreTerm::AgeGap)] == -96);  // 12 years above ten, 8 each
     CHECK(g.political_gain_part == 7);
@@ -551,13 +549,13 @@ TEST_CASE("accept_score: every term computes as the specification says") {
     CHECK(b.terms[idx(ScoreTerm::OpinionOfProposer)] == 15);
     CHECK(b.health_part == 8);     // the groom: 90
     CHECK(b.fertility_part == 0);  // fertility counts for the bride only
-    CHECK(b.skills_part == 1);     // the groom: 50
-    CHECK(b.terms[idx(ScoreTerm::MemberQuality)] == 9);
+    CHECK(b.skills_part == 4);     // the groom: 50
+    CHECK(b.terms[idx(ScoreTerm::MemberQuality)] == 12);
     CHECK(b.terms[idx(ScoreTerm::AgeGap)] == -96);
     CHECK(b.political_gain_part == -4);
     CHECK(b.faith_part == -9);
     CHECK(b.terms[idx(ScoreTerm::External)] == -13);
-    CHECK(b.score == -45 - 40 - 8 - 22 + 15 + 9 - 96 - 13);
+    CHECK(b.score == -45 - 40 - 8 - 22 + 15 + 12 - 96 - 13);
 }
 
 TEST_CASE("accept_score: the opinion is that of the answering house's head, and a proposer asks nobody") {
@@ -678,8 +676,8 @@ TEST_CASE("accept_score: houses of the same honor and rank, the standard dowry (
     // The groom's house: +10 dowry, +5 +5 for the bride; the answer is clearly yes.
     CHECK(eval.score(MatchSide::Groom).score == 20);
     CHECK(eval.score(MatchSide::Groom).accepted);
-    // The bride's house: -10 dowry, +2 +1 for the groom; the answer is no, by the dowry.
-    CHECK(eval.score(MatchSide::Bride).score == -7);
+    // The bride's house: -10 dowry, +2 +4 for the groom; the answer is no, by the dowry.
+    CHECK(eval.score(MatchSide::Bride).score == -4);
     CHECK(eval.score(MatchSide::Bride).refusal_code == marriage_term::kDowry);
 }
 
@@ -997,8 +995,8 @@ TEST_CASE("accept_score: scale bounds, corridors and the whole range of the scor
     CHECK(term_bounds(rules, ScoreTerm::Dowry).max == 30);
     CHECK(term_bounds(rules, ScoreTerm::Relation).max == 50);
     CHECK(term_bounds(rules, ScoreTerm::OpinionOfProposer).min == -50);
-    CHECK(term_bounds(rules, ScoreTerm::MemberQuality).min == -26);  // -10 -10 -6
-    CHECK(term_bounds(rules, ScoreTerm::MemberQuality).max == 29);   // 10 10 9
+    CHECK(term_bounds(rules, ScoreTerm::MemberQuality).min == -23);  // -10 -10 -3
+    CHECK(term_bounds(rules, ScoreTerm::MemberQuality).max == 32);   // 10 10 12
     CHECK(term_bounds(rules, ScoreTerm::AgeGap).min == -240);
     CHECK(term_bounds(rules, ScoreTerm::External).min == -130);
     CHECK(term_bounds(rules, ScoreTerm::External).max == 30);

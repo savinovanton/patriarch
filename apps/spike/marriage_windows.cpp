@@ -102,10 +102,10 @@ bool MarriageWindows::open(std::shared_ptr<const sim::World> world, ui::FamilyId
     return outgoing_.open(std::move(world), member);
 }
 
-void MarriageWindows::reset() {
+void MarriageWindows::reset(const sim::MarriageRules* rules) {
     ++generation_;
-    outgoing_.reset();
-    incoming_.reset();
+    outgoing_.reset(rules);
+    incoming_.reset(rules);
     published_.reset();
     origin_ = Page::Character;
 }

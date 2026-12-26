@@ -7,6 +7,7 @@
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
+#include "pat/sim/system.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,6 +15,7 @@
 #include <memory>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "marriage_test_fixture.hpp"
 
@@ -53,6 +55,25 @@ void add_matchmaker(Simulation& sim, const SimulationConfig& config) {
 void check_proposal(const Simulation& sim, DynastyId actor, CharacterId groom, CharacterId bride) {
     REQUIRE(sim.pending_internal().size() == 1);
     CHECK(sim.pending_internal().front() == Command{actor, cmd::SendMarriageEnvoy{groom, bride, 0}});
+}
+
+std::vector<Command> plan_current_slot(Scene& scene, const FaithPolicy* faith = nullptr) {
+    pat::core::Arena scratch;
+    WorkBudget budget;
+    budget.reset(SimulationConfig{}.wu_per_tick);
+    SerialExecutor executor;
+    std::vector<Command> commands;
+    auto& world = scene.world;
+    TickContext tick{world.today(),
+                     events_for(world.today()),
+                     world.calendar().tick_count(),
+                     scratch,
+                     budget,
+                     executor,
+                     commands};
+    plan_marriage_envoys(world, scene.rules, faith, tick);
+    CHECK_FALSE(budget.over_budget());
+    return commands;
 }
 
 }  // namespace
@@ -399,6 +420,67 @@ TEST_CASE("marriage matchmaker: the per-house cap counts rejected detailed check
     REQUIRE(ranked.size() == 1);
     CHECK(ranked.front().person == allowed);
     CHECK(budget.remaining() == 0);
+}
+
+TEST_CASE("marriage matchmaker: the next monthly slot starts after the fiftieth rejected candidate") {
+    Scene scene(Date::from_ymd(1703, 5, 1));
+    auto boundary = scene.bride;
+    for (std::int32_t i = 1; i < MarriageMatchmakerRules::kMaxCandidates; ++i) {
+        boundary = scene.person(scene.bride_house, Sex::Female);
+    }
+    const auto match = scene.person(scene.third_house, Sex::Female);
+    REQUIRE(scene.world.set_dynasty_head(scene.third_house, match));
+    REQUIRE(scene.rules.matchmaker.matchmaker_candidate_cap == 50);
+
+    std::array<std::string_view, 3> religions{"orthodox", "catholic", "orthodox"};
+    SUBCASE("Legacy succession restarts from the same boundary every month") {
+        scene.rules = MarriageRules::legacy_succession();
+    }
+    SUBCASE("Orthodox house") {}
+    SUBCASE("Catholic house") {
+        religions = {"catholic", "orthodox", "catholic"};
+    }
+    const FaithPolicy faith(religions);
+    if (!scene.rules.matchmaker.resume_capped_searches) {
+        CHECK(plan_current_slot(scene, &faith).empty());
+        CHECK(scene.world.marriage_search_cursor(scene.groom_house) == nullptr);
+        while (scene.world.today() < Date::from_ymd(1703, 6, 1)) {
+            scene.world.advance_day();
+        }
+        CHECK(plan_current_slot(scene, &faith).empty());
+        CHECK(scene.world.marriage_search_cursor(scene.groom_house) == nullptr);
+        return;
+    }
+
+    CHECK(plan_current_slot(scene, &faith).empty());
+    const auto* cursor = scene.world.marriage_search_cursor(scene.groom_house);
+    REQUIRE(cursor != nullptr);
+    CHECK(cursor->sender == scene.groom);
+    CHECK(cursor->sender_birth_date == scene.world.characters().birth_date[scene.groom.index()]);
+    CHECK(cursor->candidate == boundary);
+
+    const auto next_slot = Date::from_ymd(1703, 6, 1);
+    while (scene.world.today() < next_slot) {
+        scene.world.advance_day();
+    }
+    const auto commands = plan_current_slot(scene, &faith);
+    REQUIRE(commands.size() == 1);
+    CHECK(commands.front() == Command{scene.groom_house, cmd::SendMarriageEnvoy{scene.groom, match, 0}});
+    CHECK(scene.world.marriage_search_cursor(scene.groom_house) == nullptr);
+}
+
+TEST_CASE("marriage matchmaker: a continued search wraps to the oldest member") {
+    Scene scene(Date::from_ymd(1703, 5, 1));
+    const auto older = scene.person(scene.groom_house, Sex::Male, Date::from_ymd(1665, 1, 1));
+    const auto younger = scene.person(scene.groom_house, Sex::Male, Date::from_ymd(1671, 1, 1));
+    const auto youngest_birth = scene.world.characters().birth_date[younger.index()];
+    REQUIRE(
+        scene.world.set_marriage_search_cursor(scene.groom_house, {youngest_birth, younger, scene.bride}));
+
+    const auto commands = plan_current_slot(scene);
+    REQUIRE(commands.size() == 1);
+    CHECK(commands.front() == Command{scene.groom_house, cmd::SendMarriageEnvoy{older, scene.bride, 0}});
+    CHECK(scene.world.marriage_search_cursor(scene.groom_house) == nullptr);
 }
 
 TEST_CASE("marriage matchmaker: queued offers reserve only their own initiator's treasury") {

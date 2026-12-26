@@ -87,30 +87,30 @@ TEST_CASE("demography: default rules pass validation") {
     CHECK(validate(kDefaultDemography).has_value());
 }
 
-TEST_CASE("demography: base mortality buckets match GDD 01 3.2 (average health, commoner)") {
+TEST_CASE("demography: base mortality buckets match the E7-T19 calibration (average health, commoner)") {
     struct Row {
         int age;
         int permille;
     };
     const Row rows[] = {
-        {0, 220},
-        {1, 70},
-        {4, 70},
-        {5, 20},
-        {14, 20},
-        {15, 15},
-        {29, 15},
-        {30, 22},
-        {44, 22},
-        {45, 45},
-        {59, 45},
-        {60, 110},
-        {69, 110},
-        {70, 240},
-        {79, 240},
-        {80, 450},
-        {95, 450},
-        {120, 450},
+        {0, 117},
+        {1, 46},
+        {4, 46},
+        {5, 13},
+        {14, 13},
+        {15, 10},
+        {29, 10},
+        {30, 14},
+        {44, 14},
+        {45, 29},
+        {59, 29},
+        {60, 72},
+        {69, 72},
+        {70, 156},
+        {79, 156},
+        {80, 293},
+        {95, 293},
+        {120, 293},
     };
     for (const Row& row : rows) {
         CAPTURE(row.age);
@@ -119,15 +119,15 @@ TEST_CASE("demography: base mortality buckets match GDD 01 3.2 (average health, 
 }
 
 TEST_CASE("demography: infant year is the deadliest of childhood and negative ages count as zero") {
-    CHECK(mortality(0, 50, false) == fixed(220));
+    CHECK(mortality(0, 50, false) == fixed(117));
     CHECK(mortality(0, 50, false) > mortality(1, 50, false));
     CHECK(mortality(1, 50, false) > mortality(5, 50, false));
     CHECK(mortality(-3, 50, false) == mortality(0, 50, false));
 }
 
 TEST_CASE("demography: adult mortality never falls from one bucket to the next") {
-    Fixed64 previous = mortality(5, 50, false);  // the 5-14 bucket is the safest of life (20)
-    CHECK(mortality(15, 50, false) < previous);  // 15
+    Fixed64 previous = mortality(5, 50, false);  // ages 5-14: 13 per mille
+    CHECK(mortality(15, 50, false) < previous);  // ages 15-29: 10 per mille
     previous = mortality(15, 50, false);
     for (int age = 15; age <= 110; ++age) {
         const Fixed64 now = mortality(age, 50, false);
@@ -138,11 +138,11 @@ TEST_CASE("demography: adult mortality never falls from one bucket to the next")
 }
 
 TEST_CASE("demography: nobles get x0.8 on child buckets only") {
-    CHECK(mortality(0, 50, true) == fixed(176));
-    CHECK(mortality(1, 50, true) == fixed(56));
-    CHECK(mortality(14, 50, true) == fixed(16));
-    CHECK(mortality(15, 50, true) == fixed(15));
-    CHECK(mortality(60, 50, true) == fixed(110));
+    CHECK(mortality(0, 50, true) == Fixed64::from_ratio(936, 10));
+    CHECK(mortality(1, 50, true) == Fixed64::from_ratio(368, 10));
+    CHECK(mortality(14, 50, true) == Fixed64::from_ratio(104, 10));
+    CHECK(mortality(15, 50, true) == fixed(10));
+    CHECK(mortality(60, 50, true) == fixed(72));
     CHECK(has_term(mortality_permille(defaults(), 0, health(50), true), "demography.mortality.noble_child"));
     CHECK_FALSE(
         has_term(mortality_permille(defaults(), 0, health(50), false), "demography.mortality.noble_child"));
@@ -151,14 +151,14 @@ TEST_CASE("demography: nobles get x0.8 on child buckets only") {
 }
 
 TEST_CASE("demography: health below 30 doubles mortality, 80 and above cuts it by a quarter") {
-    CHECK(mortality(45, 29, false) == fixed(90));
-    CHECK(mortality(45, 0, false) == fixed(90));
-    CHECK(mortality(45, 30, false) == fixed(45));  // boundary: 30 is not "below 30"
-    CHECK(mortality(45, 79, false) == fixed(45));
-    CHECK(mortality(60, 80, false) == Fixed64::from_ratio(825, 10));  // 110 * 0.75 = 82.5
-    CHECK(mortality(60, 100, false) == Fixed64::from_ratio(825, 10));
+    CHECK(mortality(45, 29, false) == fixed(58));
+    CHECK(mortality(45, 0, false) == fixed(58));
+    CHECK(mortality(45, 30, false) == fixed(29));  // boundary: 30 is not "below 30"
+    CHECK(mortality(45, 79, false) == fixed(29));
+    CHECK(mortality(60, 80, false) == fixed(54));  // 72 * 0.75 = 54
+    CHECK(mortality(60, 100, false) == fixed(54));
     // A health value just under 30 (Fixed32 has sub-integer resolution) still counts as below.
-    CHECK(mortality_permille(defaults(), 45, Fixed32::from_ratio(2999, 100), false).total == fixed(90));
+    CHECK(mortality_permille(defaults(), 45, Fixed32::from_ratio(2999, 100), false).total == fixed(58));
     CHECK(has_term(mortality_permille(defaults(), 45, health(10), false), "demography.mortality.low_health"));
     CHECK(
         has_term(mortality_permille(defaults(), 45, health(90), false), "demography.mortality.high_health"));
@@ -181,18 +181,18 @@ TEST_CASE("demography: trait multiplier scales mortality and is clamped") {
     const auto with_traits = [](int permille) {
         return mortality_permille(defaults(), 45, health(50), false, permille);
     };
-    CHECK(with_traits(1000).total == fixed(45));
-    CHECK(with_traits(2000).total == fixed(90));
-    CHECK(with_traits(500).total == Fixed64::from_ratio(225, 10));
+    CHECK(with_traits(1000).total == fixed(29));
+    CHECK(with_traits(2000).total == fixed(58));
+    CHECK(with_traits(500).total == Fixed64::from_ratio(29, 2));
     CHECK(with_traits(0).total == fixed(0));
     CHECK(with_traits(-500).total == fixed(0));         // negative multiplier is treated as 0
-    CHECK(with_traits(1'000'000).total == fixed(450));  // clamped to x10
+    CHECK(with_traits(1'000'000).total == fixed(290));  // clamped to x10
     CHECK_FALSE(has_term(with_traits(1000), "demography.mortality.traits"));
     CHECK(has_term(with_traits(2000), "demography.mortality.traits"));
 }
 
 TEST_CASE("demography: mortality stays within 0...1000, the clamp is recorded as a term") {
-    const auto extreme = mortality_permille(defaults(), 85, health(0), false, 10000);  // 450 * 2 * 10
+    const auto extreme = mortality_permille(defaults(), 85, health(0), false, 10000);  // 293 * 2 * 10
     CHECK(extreme.total == fixed(1000));
     CHECK(has_term(extreme, "demography.mortality.clamp"));
     CHECK(extreme.sum_of_terms() == extreme.total);
@@ -222,21 +222,22 @@ TEST_CASE("demography: breakdown starts with the base bucket and orders terms no
     const auto b = mortality_permille(defaults(), 2, health(10), true, 1500);
     REQUIRE(b.terms.size() == 4);
     CHECK(b.terms[0].key == "demography.mortality.base");
-    CHECK(b.terms[0].value == fixed(70));
+    const Fixed64 noble_child = Fixed64::from_ratio(368, 10);
+    CHECK(b.terms[0].value == fixed(46));
     CHECK(b.terms[1].key == "demography.mortality.noble_child");
     CHECK(b.terms[1].factor_permille == 800);
-    CHECK(b.terms[1].value == fixed(-14));  // 70 -> 56
+    CHECK(b.terms[1].value == noble_child - fixed(46));  // 46 -> 36.8
     CHECK(b.terms[2].key == "demography.mortality.low_health");
     CHECK(b.terms[2].factor_permille == 2000);
-    CHECK(b.terms[2].value == fixed(56));  // 56 -> 112
+    CHECK(b.terms[2].value == noble_child);  // 36.8 -> 73.6
     CHECK(b.terms[3].key == "demography.mortality.traits");
-    CHECK(b.terms[3].value == fixed(56));  // 112 -> 168
-    CHECK(b.total == fixed(168));
-    CHECK(b.rounded_permille() == 168);
+    CHECK(b.terms[3].value == noble_child);  // 73.6 -> 110.4
+    CHECK(b.total == noble_child * 3);
+    CHECK(b.rounded_permille() == 110);
 }
 
 TEST_CASE("demography: conception follows the GDD 01 3.3 age factors") {
-    const Fixed64 base = fixed(12);
+    const Fixed64 base = fixed(64);
     CHECK(conception(couple(10)) == fixed(0));
     CHECK(conception(couple(14)) == fixed(0));
     CHECK(conception(couple(15)) == base.mul_permille(800));
@@ -265,10 +266,10 @@ TEST_CASE("demography: fertility falls monotonically after the peak") {
 }
 
 TEST_CASE("demography: conception health, separation and child cap") {
-    CHECK(conception(couple(25, 29)) == fixed(6));  // x0.5
-    CHECK(conception(couple(25, 30)) == fixed(12));
-    CHECK(conception(couple(25, 79)) == fixed(12));
-    CHECK(conception(couple(25, 80)) == Fixed64::from_ratio(132, 10));  // x1.1
+    CHECK(conception(couple(25, 29)) == fixed(32));  // x0.5
+    CHECK(conception(couple(25, 30)) == fixed(64));
+    CHECK(conception(couple(25, 79)) == fixed(64));
+    CHECK(conception(couple(25, 80)) == Fixed64::from_ratio(704, 10));  // x1.1
 
     ConceptionInput apart = couple(25);
     apart.together = false;
@@ -277,7 +278,7 @@ TEST_CASE("demography: conception health, separation and child cap") {
 
     ConceptionInput many = couple(25);
     many.children_born = 13;
-    CHECK(conception(many) == fixed(12));
+    CHECK(conception(many) == fixed(64));
     many.children_born = 14;
     CHECK(conception(many) == fixed(0));
     CHECK(has_term(conception_permille(defaults(), many), "demography.conception.child_cap"));
@@ -286,7 +287,7 @@ TEST_CASE("demography: conception health, separation and child cap") {
 
     ConceptionInput traits = couple(25);
     traits.trait_permille = 1500;
-    CHECK(conception(traits) == fixed(18));
+    CHECK(conception(traits) == fixed(96));
     traits.trait_permille = 0;
     CHECK(conception(traits) == fixed(0));
 }
@@ -327,7 +328,7 @@ TEST_CASE("demography: conception breakdown lists each applied factor") {
     CHECK(b.terms[3].key == "demography.conception.traits");
     CHECK(b.sum_of_terms() == b.total);
     CHECK(b.total > fixed(0));
-    CHECK(b.total < fixed(12));
+    CHECK(b.total < fixed(64));
 }
 
 TEST_CASE("demography: childbirth risk stays between 3% and 6%") {
@@ -375,7 +376,7 @@ TEST_CASE("demography: sex ratio and life stages") {
     CHECK(defaults().marriage_age_female == 15);
     CHECK(defaults().max_children_per_woman == 14);
     CHECK(defaults().pregnancy_months == 9);
-    CHECK(defaults().base_conception_permille == 12);
+    CHECK(defaults().base_conception_permille == 64);
 }
 
 TEST_CASE("demography: results are deterministic") {
@@ -547,5 +548,5 @@ TEST_CASE("demography: AgeTable lookup handles bucket edges") {
     CHECK(table.bucket_index(5) == 2);
     CHECK(table.bucket_index(80) == 8);
     CHECK(table.bucket_index(1000) == 8);
-    CHECK(table.lookup(-10) == 220);
+    CHECK(table.lookup(-10) == 117);
 }

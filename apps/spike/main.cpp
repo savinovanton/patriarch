@@ -1683,7 +1683,16 @@ int main(int argc, char** argv) {
                          : m1 ? pat::content::SessionContent::from_scenario(*m1)
                          : family_world ? pat::content::SessionContent::dynasty_v1()
                                         : pat::content::SessionContent::demo();
-    const auto marriage_rules = session.marriage_rules ? *session.marriage_rules : pat::sim::MarriageRules::defaults();
+    const auto default_marriage_rules = pat::sim::MarriageRules::defaults();
+    const auto legacy_marriage_rules =
+        pat::content::succession_marriage_rules(pat::content::kSuccessionScenarioKey);
+    const auto marriage_rules = [&]() -> const pat::sim::MarriageRules& {
+        if (session.marriage_rules) {
+            return *session.marriage_rules;
+        }
+        return session.succession_scenario_key == pat::content::kSuccessionScenarioKey ? *legacy_marriage_rules
+                                                                                       : default_marriage_rules;
+    };
     pat::sim::RunnerConfig pacing;
     if (succession) {
         // Two game years in about 24 minutes at the first speed, plus time spent at family councils.
@@ -1871,7 +1880,7 @@ int main(int argc, char** argv) {
         pat::game::HudOptions options;
         options.loc = &ui_loc;
         options.influence = rules.influence;
-        options.marriage = rules.marriage ? rules.marriage : &marriage_rules;
+        options.marriage = rules.marriage ? rules.marriage : &marriage_rules();
         return options;
     };
     const auto update_affairs = [&] {
@@ -1883,7 +1892,7 @@ int main(int argc, char** argv) {
         hud->set_nav_available("agenda", available);
         if (available) {
             const auto view = pat::game::negotiation_state_view(
-                ui_loc, *world_snapshot, marriage_rules, pat::game::viewpoint_dynasty(*world_snapshot));
+                ui_loc, *world_snapshot, marriage_rules(), pat::game::viewpoint_dynasty(*world_snapshot));
             agenda->set_snapshot(pat::game::marriage_agenda(view));
             if (agenda->attention_count() > 0) {
                 state.alerts.push_back({"ui.marriage_inbox.attention", pat::ui::AlertTone::Attention});
@@ -1895,7 +1904,7 @@ int main(int argc, char** argv) {
     };
     const auto update_book = [&] {
         auto view = pat::game::house_council_snapshot(
-            ui_loc, *world_snapshot, book_dynasty, session.succession, &marriage_rules);
+            ui_loc, *world_snapshot, book_dynasty, session.succession, &marriage_rules());
         if (council_decision_applied && view.status.empty()) {
             view.status = ui_loc.format("house.council.applied");
         }
@@ -1935,7 +1944,7 @@ int main(int argc, char** argv) {
             return;
         }
         const auto snapshot = pat::game::family_tree_snapshot(
-            ui_loc, *world_snapshot, focus, &marriage_rules, &session.succession);
+            ui_loc, *world_snapshot, focus, &marriage_rules(), &session.succession);
         family_root = pat::sim::CharacterId(snapshot.focus.value());
         if (house_book && house_book->visible()) {
             house_book->hide();
@@ -2570,7 +2579,7 @@ int main(int argc, char** argv) {
                             session = std::move(*exact);
                         }
                         if (marriage) {
-                            marriage->reset();
+                            marriage->reset(&marriage_rules());
                         }
                         speed_before_marriage = pat::sim::Speed::Paused;
                         if (council) {
@@ -2765,7 +2774,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         auto windows = MarriageWindows::create(*ui, PATRIARCH_SPIKE_UI_DIR, PATRIARCH_SPIKE_ICONS_DIR,
-                                               ui_loc, marriage_rules, submit_decision, return_from_marriage);
+                                               ui_loc, marriage_rules(), submit_decision, return_from_marriage);
         if (!windows) {
             PAT_LOG_ERROR("spike", "marriage windows: {}", windows.error().message);
             return 1;
@@ -2878,7 +2887,7 @@ int main(int argc, char** argv) {
                         const auto world = pat::content::make_dynasty_scenario(kSimulationSeed);
                         const auto head = world.dynasties().head[2];  // Dolgorukov in dynasty.v1
                         auto tree = pat::game::family_tree_snapshot(
-                            ui_loc, world, head, &marriage_rules, &session.succession);
+                            ui_loc, world, head, &marriage_rules(), &session.succession);
                         if (opt.lang == "en") {
                             tree.house = "House " + pat::spike::teaser_latin_house(tree.house);
                             for (auto& person : tree.people) {
@@ -3837,7 +3846,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     }
                 } else if (family && family->visible() && family_version != version) {
                     family->set_snapshot(pat::game::family_tree_snapshot(
-                        ui_loc, *world_snapshot, family_root, &marriage_rules, &session.succession));
+                        ui_loc, *world_snapshot, family_root, &marriage_rules(), &session.succession));
                     family_version = version;
                 }
                 if (!world_snapshot->exists(shown_character)) {
@@ -3852,7 +3861,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     const auto claim_content = runner ? runner->installed_rules() : pat::sim::CommandContent{};
                     pat::ui::CharacterSnapshot next = pat::game::character_snapshot(
                         ui_loc, *world_snapshot, shown_character, session.traits.get(), session.demography,
-                        &marriage_rules, &session.succession, &claim_content);
+                        &marriage_rules(), &session.succession, &claim_content);
                     if (succession && !next.archived) {
                         next.can_designate_heir =
                             pat::spike::appointment(*world_snapshot, shown_character).has_value();

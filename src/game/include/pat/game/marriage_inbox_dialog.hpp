@@ -34,7 +34,8 @@ public:
 
     [[nodiscard]] bool open(std::shared_ptr<const sim::World> world, ui::FamilyId member);
     /// Dismiss the interaction and its pending request without invoking the closed handler.
-    void reset();
+    /// When supplied, use the new session's rules for subsequent interactions.
+    void reset(const sim::MarriageRules* rules = nullptr);
     /// Pass an outcome only once the exact queued command has run and its snapshot is published.
     void publish(std::shared_ptr<const sim::World> world, const Outcome* outcome = nullptr);
     [[nodiscard]] bool visible() const;

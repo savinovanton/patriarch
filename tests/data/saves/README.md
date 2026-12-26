@@ -109,3 +109,13 @@ python tools/make_save_fixture --simcli "$schema22_checkout/out/win-msvc-logic/t
 ```
 
 Отдельный тест `marriage envoy: evicted refusals` проверяет отказы, сохранившиеся в последних 64 исходах старой партии, и отсутствие сведений о более ранних отказах.
+
+## Схема 24. Позиции поиска брачных пар
+
+Файл `23/m1_seed7_day365.psv` создан штатным `simcli` схемы 23 с предыдущим писателем мира, до добавления раздела 26. Хеш мира равен `7255b74200c4c61b`. SHA-256 файла равен `e73b58b0c1110b4701937152e4324fb29ced037a32bce9454da14816eda6ba9d`.
+
+```powershell
+python tools/make_save_fixture --simcli "$schema23_checkout/out/win-msvc/tools/Debug/simcli.exe" --scenario m1 --seed 7 --days 365
+```
+
+При загрузке старого мира позиции поиска пусты и не влияют на хеш. Тесты `marriage search save` проверяют сохранение позиции при переходе персонажа в архив, а также обработку повреждённых записей.

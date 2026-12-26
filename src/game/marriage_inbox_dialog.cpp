@@ -153,7 +153,9 @@ void MarriageInboxDialog::finish(Exit reason) {
         notify(reason, member);
 }
 
-void MarriageInboxDialog::reset() {
+void MarriageInboxDialog::reset(const sim::MarriageRules* rules) {
+    if (rules)
+        rules_ = *rules;
     world_.reset();
     member_ = {};
     actor_ = {};

@@ -12,7 +12,7 @@
 
 #include "state_sections.hpp"
 
-// E8: version-1 sections 16..23 and 25, extended hash parts 8..15.
+// E8: version-1 sections 16..23, 25 and 26, extended hash parts 8..15 and 66.
 // Shared emitters define both the little-endian file fields and their FNV byte representation.
 // Loading writes raw rows: public mutators assign new ids and check today's house membership,
 // whereas these houses are historical snapshots. World::load_state validates cross-table links
@@ -24,6 +24,7 @@ namespace {
 constexpr std::size_t kNegotiationRowBytes = 55;
 constexpr std::size_t kOutcomeRowBytes = 75;
 constexpr std::size_t kRefusalRowBytes = 12;
+constexpr std::size_t kMarriageSearchRowBytes = 16;
 constexpr std::size_t kBetrothalRowBytes = 50;
 constexpr std::size_t kMarriageRowBytes = 54;
 constexpr std::size_t kStatusRowBytes = 17;
@@ -67,6 +68,14 @@ void write_row(Sink& out, const family::NegotiationOutcome& row) {
     for (const auto term : row.terms) {
         out.i32(term);
     }
+}
+
+template <class Sink>
+void write_row(Sink& out, const family::MarriageSearchCursorRow& row) {
+    out.u32(row.dynasty.value());
+    out.i32(row.cursor.sender_birth_date.days());
+    out.u32(row.cursor.sender.value());
+    out.u32(row.cursor.candidate.value());
 }
 
 template <class Sink, class Id>
@@ -209,6 +218,9 @@ void write_body(Sink& out, std::uint16_t id, const family::State& state) {
             write_rows(out, state.house_refusals);
             write_rows(out, state.person_refusals);
             break;
+        case detail::kSectionMarriageSearch:
+            write_rows(out, state.marriage_search_cursors);
+            break;
         default:
             break;
     }
@@ -251,6 +263,14 @@ bool read_row(core::ByteReader& in, family::NegotiationOutcome& row) {
     }
     return in.ok() && row.seq > 0 && row.negotiation > 0 &&
            row.result >= family::NegotiationResult::Accepted && row.result <= family::NegotiationResult::Void;
+}
+
+bool read_row(core::ByteReader& in, family::MarriageSearchCursorRow& row) {
+    row.dynasty = DynastyId(in.u32());
+    row.cursor.sender_birth_date = detail::read_date(in);
+    row.cursor.sender = CharacterId(in.u32());
+    row.cursor.candidate = CharacterId(in.u32());
+    return in.ok();
 }
 
 template <class Id>
@@ -386,13 +406,15 @@ bool World::family_section_present(std::uint16_t id) const {
             return !family_.disputes.empty();
         case detail::kSectionMarriageRefusals:
             return !family_.house_refusals.empty() || !family_.person_refusals.empty();
+        case detail::kSectionMarriageSearch:
+            return !family_.marriage_search_cursors.empty();
         default:
             return false;
     }
 }
 
 void World::family_write_sections(std::vector<StateSection>& sections) const {
-    for (std::uint16_t id = detail::kSectionFamilyCounters; id <= detail::kSectionMarriageRefusals; ++id) {
+    for (std::uint16_t id = detail::kSectionFamilyCounters; id <= detail::kSectionMarriageSearch; ++id) {
         if (family_section_present(id)) {
             StateSection section{id, 1, {}};
             write_body(section.body, id, family_);
@@ -510,6 +532,16 @@ const char* World::family_read_section(std::uint16_t id, core::ByteReader& in) {
                 return "invalid family refusal section";
             }
             break;
+        case detail::kSectionMarriageSearch:
+            if (!read_rows(in,
+                           family_.marriage_search_cursors,
+                           dynasties_.size(),
+                           kMarriageSearchRowBytes,
+                           &family::MarriageSearchCursorRow::dynasty) ||
+                !family_section_present(detail::kSectionMarriageSearch)) {
+                return "invalid marriage search cursor section";
+            }
+            break;
         default:
             return "unknown family section";
     }
@@ -540,6 +572,15 @@ std::array<std::uint64_t, 8> World::family_hash_parts() const {
         }
     }
     return parts;
+}
+
+std::uint64_t World::marriage_search_hash_part() const {
+    if (!family_section_present(detail::kSectionMarriageSearch)) {
+        return 0;
+    }
+    core::HashStream hash;
+    write_body(hash, detail::kSectionMarriageSearch, family_);
+    return nonzero(hash.value());
 }
 
 }  // namespace pat::sim

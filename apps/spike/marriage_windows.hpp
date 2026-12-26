@@ -32,7 +32,8 @@ public:
 
     [[nodiscard]] bool open(std::shared_ptr<const sim::World> world, ui::FamilyId member, Page origin);
     /// Discard the current world's windows and completions without navigating to another page.
-    void reset();
+    /// When supplied, use the new session's rules for subsequent interactions.
+    void reset(const sim::MarriageRules* rules = nullptr);
     [[nodiscard]] bool visible() const;
     [[nodiscard]] const ui::Explanation* tooltip(std::string_view key) const;
     void publish(const std::shared_ptr<const sim::World>& world);

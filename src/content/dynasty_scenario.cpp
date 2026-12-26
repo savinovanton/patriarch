@@ -245,7 +245,7 @@ sim::World make_succession_fixture_with_envoy(std::uint64_t seed, DynastyId play
 
     const auto sender = kSuccessionHouses[(player.index() + 1) % kHouses].dynasty;
     const auto& people = world.characters();
-    const auto rules = succession_v2_marriage_rules();
+    const auto rules = succession_marriage_rules(key);
     const auto members = world.members_of(sender);
     const auto groom = std::ranges::find_if(members, [&](CharacterId member) {
         return people.sex[member.index()] == Sex::Male && sim::can_seek_marriage(world, *rules, member);
@@ -293,8 +293,17 @@ sim::World make_succession_scenario(std::uint64_t seed, DynastyId player) {
 }
 
 std::shared_ptr<const sim::MarriageRules> succession_v2_marriage_rules() {
-    static const auto rules = std::make_shared<const sim::MarriageRules>(sim::MarriageRules::defaults());
+    static const auto rules =
+        std::make_shared<const sim::MarriageRules>(sim::MarriageRules::legacy_succession());
     return rules;
+}
+
+std::shared_ptr<const sim::MarriageRules> succession_marriage_rules(std::string_view scenario_key) {
+    if (scenario_key == kSuccessionScenarioKey || scenario_key == kSuccessionV2ScenarioKey) {
+        return succession_v2_marriage_rules();
+    }
+    static const auto current = std::make_shared<const sim::MarriageRules>(sim::MarriageRules::defaults());
+    return current;
 }
 
 sim::World make_succession_v2_scenario(std::uint64_t seed, DynastyId player) {
@@ -319,9 +328,13 @@ sim::World make_succession_v3_scenario(std::uint64_t seed, DynastyId player) {
     return world;
 }
 
-void install_dynasty_scenario_systems(sim::Simulation& simulation, bool legacy_matchmaking) {
-    simulation.add_system(sim::make_health_system(sim::kDefaultDemography));
-    simulation.add_system(sim::make_conception_system(birth_content()));
+void install_dynasty_scenario_systems(sim::Simulation& simulation,
+                                      const sim::DemographyRules& demography,
+                                      bool legacy_matchmaking) {
+    simulation.add_system(sim::make_health_system(demography));
+    auto births = birth_content();
+    births.rules = demography;
+    simulation.add_system(sim::make_conception_system(std::move(births)));
     simulation.add_system(sim::make_education_system({}));
     if (legacy_matchmaking) {
         simulation.add_system(std::make_unique<MatchmakerSystem>());

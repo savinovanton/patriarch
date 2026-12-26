@@ -163,6 +163,9 @@ struct MarriageMatchmakerRules {
     std::int32_t player_pair_cooldown_days = 0;
     std::int32_t matchmaker_candidate_cap = kMaxCandidates;
 
+    /// Compatibility with old short games. New games continue after the last checked pair.
+    bool resume_capped_searches = true;
+
     [[nodiscard]] bool operator==(const MarriageMatchmakerRules&) const = default;
 };
 
@@ -191,6 +194,9 @@ struct MarriageRules {
 
     /// The default rules: the one table of numeric constants (marriage_rules.cpp).
     [[nodiscard]] static MarriageRules defaults();
+
+    /// Preserve the v1/v2 short scenario's scores and search order after loading.
+    [[nodiscard]] static MarriageRules legacy_succession();
 
     [[nodiscard]] bool operator==(const MarriageRules&) const = default;
 };

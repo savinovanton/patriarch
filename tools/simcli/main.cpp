@@ -2,6 +2,7 @@
 //
 // Runs the demo and M1 scenarios without graphics. See --help for the options.
 
+#include "pat/content/demography_content.hpp"
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/load_errors.hpp"
 #include "pat/content/m1_hot_reload.hpp"
@@ -73,6 +74,7 @@ struct Options {
     std::optional<std::string> save_path;
     std::optional<std::string> load_path;
     bool dynasty_stats = false;
+    std::optional<std::string> dynasty_calibration;
     bool verify_determinism = false;
     bool verify_save_resume = false;
     std::vector<int> save_days;
@@ -120,6 +122,7 @@ Checks and output:
   --telemetry-json FILE write the telemetry summary as JSON (implies --telemetry)
   --telemetry-csv FILE  write the same summary as CSV (implies --telemetry)
   --dynasty-stats       report a fresh direct dynasty run over exactly --days days
+  --dynasty-calibration DIR  use E8 and demography_rules from DIR for --dynasty-stats only
   --verify-determinism  run the scenario several ways and require identical hashes
   --verify-save-resume  save, load and run to --days, then compare with a continuous run
   --save-day N          save after this many days (repeatable, defaults to half of --days)
@@ -192,6 +195,8 @@ std::string parse_args(int argc, char** argv, Options& options) {
             } else {
                 return "--scenario must be demo, dynasty, dynasty-legacy or m1";
             }
+        } else if (takes_value("--dynasty-calibration", text)) {
+            options.dynasty_calibration = text;
         } else if (takes_value("--data", text)) {
             options.data_path = text;
         } else if (takes_value("--map", text)) {
@@ -282,6 +287,9 @@ std::string parse_args(int argc, char** argv, Options& options) {
     }
     if (options.record_path && options.load_path) {
         return "--record cannot be combined with --load (a replay must start at the scenario start)";
+    }
+    if (options.dynasty_calibration && (!options.dynasty_stats || options.dynasty_calibration->empty())) {
+        return "--dynasty-calibration needs a non-empty rules directory and --dynasty-stats";
     }
     if (options.dynasty_stats &&
         (options.scenario_kind != ScenarioKind::Dynasty || options.speed || options.load_path ||
@@ -392,7 +400,16 @@ pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::u
     }
     if (options.scenario_kind == ScenarioKind::Dynasty) {
         start.world.emplace(pat::content::make_dynasty_scenario(seed));
-        start.session = pat::content::SessionContent::dynasty_v1();
+        if (options.dynasty_calibration) {
+            const pat::data::DirectorySource source(*options.dynasty_calibration);
+            const auto loaded = pat::content::load_demography_content(source);
+            if (!loaded) {
+                return Result::err({kUsageOrIoError, pat::content::format_errors(loaded.error())});
+            }
+            start.session = pat::content::SessionContent::dynasty_calibration(loaded.value().rules);
+        } else {
+            start.session = pat::content::SessionContent::dynasty_v1();
+        }
         start.save_scenario = pat::content::kDynastyScenarioKey;
         return Result::ok(std::move(start));
     }
@@ -870,7 +887,10 @@ int run_session(const Options& options, const ScenarioStart& start) {
     Simulation sim = std::move(session).value();
 
     if (options.dynasty_stats) {
-        pat::tools::report_dynasty_statistics(sim, options.days, std::cout);
+        if (start.session.marriage_rules) {
+            std::cout << "dynasty_settings matchmaking=monthly succession=enabled\n";
+        }
+        pat::tools::report_dynasty_statistics(sim, options.days, std::cout, start.session.demography);
         return kOk;
     }
     if (const int error = enable_telemetry(options, sim); error != kOk)

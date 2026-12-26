@@ -39,9 +39,9 @@ struct RankedMatch {
                                                     CharacterId member,
                                                     const MatchFilter& filter = {});
 
-/// E8 background houses only. Produces ordinary commands for the next boundary.
+/// E8 background houses only. Saves capped searches in World and emits envoys for the next boundary.
 struct TickContext;
-void plan_marriage_envoys(const World& world,
+void plan_marriage_envoys(World& world,
                           const MarriageRules& rules,
                           const FaithPolicy* faith,
                           TickContext& tick);

@@ -28,11 +28,8 @@ ui::FamilyHeirMatch heir_match(const loc::Localizer& loc,
         return {sent ? ui::FamilyMatchState::Outgoing : ui::FamilyMatchState::Incoming,
                 house_display_name(loc, world, other)};
     }
-    static const auto defaults = sim::MarriageRules::defaults();
-    const auto& fallback = content::has_manual_marriages(world.game().setup.scenario_key)
-                               ? *content::succession_v2_marriage_rules()
-                               : defaults;
-    const auto& rules = marriage ? *marriage : fallback;
+    const auto& rules =
+        marriage ? *marriage : *content::succession_marriage_rules(world.game().setup.scenario_key);
     if (can_search_marriage(world, rules, heir)) {
         return {ui::FamilyMatchState::Available, {}};
     }

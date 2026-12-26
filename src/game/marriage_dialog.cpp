@@ -97,7 +97,9 @@ void MarriageDialog::finish(Exit reason) {
     }
 }
 
-void MarriageDialog::reset() {
+void MarriageDialog::reset(const sim::MarriageRules* rules) {
+    if (rules)
+        rules_ = *rules;
     world_.reset();
     member_ = {};
     match_ = {};
