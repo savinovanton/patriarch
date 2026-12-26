@@ -60,6 +60,8 @@ add_library(patriarch_content STATIC
     demography_content.cpp
     dynasty_scenario.cpp
     influence_content.cpp
+    game_goal_rules.hpp
+    game_goal_rules.cpp
     game_score_content.cpp
     relations_content.cpp
     economy_content.cpp

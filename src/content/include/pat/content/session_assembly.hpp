@@ -30,6 +30,8 @@ struct ScenarioPeopleSetup;
 struct SessionContent {
     /// True for loaded M1 content, which carries an economy rules hash.
     bool has_content = false;
+    /// A named roster can carry a player and goal presets without the M1 economy.
+    bool roster_goals = false;
     bool dynasty_systems = false;
     bool dynasty_scenario_systems = false;
     bool succession_scenario_systems = false;

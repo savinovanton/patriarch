@@ -1,5 +1,6 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/session_assembly.hpp"
+#include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
@@ -94,6 +95,7 @@ TEST_CASE("succession peace: real mediation opens one family decision in the pla
         REQUIRE(pair);
         CHECK(pair->has_truce(world.today()));
         CHECK(world.event_state().queue.empty());
+        CHECK(world.game().decisions.empty());
         return;
     }
 
@@ -109,7 +111,17 @@ TEST_CASE("succession peace: real mediation opens one family decision in the pla
 
     const auto from = world.today() + 1;
     submit_and_tick(game, {kPlayer, sim::cmd::ChooseEventOption{instance.instance, answer}});
+    REQUIRE(world.game().decisions.size() == 1);
+    const auto& choice = world.game().decisions.front();
+    CHECK(choice.event == def->key);
+    CHECK(choice.option == answer);
+    CHECK(choice.date == from);
+    CHECK(choice.arg == subject.value());
+    CHECK(choice.chronicle_second == other);
+    CHECK(choice.chronicle_param == events::chronicle_event_param(events::event_key(chronicle_key)));
+    CHECK(choice.before.treasury_rub == before_answer / sim::economy::kKopecksPerRouble);
     (void)game.tick();
+    REQUIRE(world.game().decisions.size() == 1);
     CHECK(world.event_state().queue.empty());
     CHECK(world.treasury(kAccount) == before_answer - price);
     const auto ledger = world.resolve_account(kAccount);

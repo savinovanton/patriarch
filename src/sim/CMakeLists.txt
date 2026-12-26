@@ -123,6 +123,11 @@ set(sim_sources
     include/pat/sim/crisis/invariants.hpp
     include/pat/sim/crisis/tables.hpp
     include/pat/sim/game/query.hpp
+    include/pat/sim/game/goal_commands.hpp
+    include/pat/sim/game/goal_progress.hpp
+    include/pat/sim/game/goal_rules.hpp
+    include/pat/sim/game/goal_system.hpp
+    include/pat/sim/game/key_decisions.hpp
     include/pat/sim/game/score.hpp
     include/pat/sim/game/score_system.hpp
     include/pat/sim/game/tables.hpp
@@ -291,6 +296,10 @@ set(sim_sources
     game_query.cpp
     game_founding.cpp
     game_found_family.cpp
+    game_goal_commands.cpp
+    game_goal_progress.cpp
+    game_goal_system.cpp
+    game_key_decisions.cpp
     game_score.cpp
     game_score_system.cpp
     crisis_invariants.cpp

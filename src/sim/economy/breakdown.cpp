@@ -1,5 +1,6 @@
 #include "pat/sim/economy/breakdown.hpp"
 
+#include "pat/sim/game/goal_progress.hpp"
 #include "pat/sim/influence_rules.hpp"
 #include "pat/sim/relations_rules.hpp"
 
@@ -178,6 +179,26 @@ constexpr std::array kTermKeys{
     TermKey{game::term::kBonuses, "game.score.bonuses"},
     TermKey{game::term::kChanges, "game.score.changes"},
     TermKey{game::term::kClamp, "game.score.clamp"},
+    TermKey{game::goal_term::kSurvive, "game.goal.survive"},
+    TermKey{game::goal_term::kSurviveTime, "game.goal.survive_time"},
+    TermKey{game::goal_term::kPhase, "game.goal.phase"},
+    TermKey{game::goal_term::kStability, "game.goal.stability"},
+    TermKey{game::goal_term::kLawfulLine, "game.goal.lawful_line"},
+    TermKey{game::goal_term::kSurvive + game::goal_term::kRecordedOffset, "game.goal.recorded_survive"},
+    TermKey{game::goal_term::kOffice, "game.goal.office"},
+    TermKey{game::goal_term::kOfficeMonths, "game.goal.office_months"},
+    TermKey{game::goal_term::kOfficeHolder, "game.goal.office_holder"},
+    TermKey{game::goal_term::kOffice + game::goal_term::kRecordedOffset, "game.goal.recorded_office"},
+    TermKey{game::goal_term::kScore, "game.goal.score"},
+    TermKey{game::goal_term::kScoreRank, "game.goal.score_rank"},
+    TermKey{game::goal_term::kScoreStreak, "game.goal.score_streak"},
+    TermKey{game::goal_term::kScoreComparison, "game.goal.score_comparison"},
+    TermKey{game::goal_term::kScore + game::goal_term::kRecordedOffset, "game.goal.recorded_score"},
+    TermKey{game::goal_term::kThrone, "game.goal.throne"},
+    TermKey{game::goal_term::kThroneMonths, "game.goal.throne_months"},
+    TermKey{game::goal_term::kThrone + game::goal_term::kRecordedOffset, "game.goal.recorded_throne"},
+    TermKey{game::goal_term::kSandbox, "game.goal.sandbox"},
+    TermKey{game::goal_term::kSandbox + game::goal_term::kRecordedOffset, "game.goal.recorded_sandbox"},
 };
 
 static_assert(is_sorted_term_table(kTermKeys));

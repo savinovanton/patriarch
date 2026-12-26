@@ -941,6 +941,11 @@ private:
     bool apply(DynastyId, const cmd::SetAgentTier&) { return false; }
     bool apply(DynastyId, const cmd::FoundDynasty&) { return false; }
     bool apply(DynastyId, const cmd::SetPlayerDynasty&) { return false; }
+    bool apply(DynastyId, const cmd::SetGoal&) { return false; }
+    bool apply(DynastyId, const cmd::ChangeGoal&) { return false; }
+    bool apply(DynastyId, const cmd::EndGame&) { return false; }
+    bool apply(DynastyId, const cmd::RecordKeyDecision&) { return false; }
+    bool apply(DynastyId, const cmd::ResolveGoal&) { return false; }
     bool apply(DynastyId, const cmd::SetAiOptions&) { return false; }
     bool apply(DynastyId, const cmd::SetFaithStance&) { return false; }
     bool apply(DynastyId, const cmd::DonateToChurch&) { return false; }

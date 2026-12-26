@@ -2,6 +2,7 @@
 
 #include "pat/sim/court/tables.hpp"
 #include "pat/sim/feud.hpp"
+#include "pat/sim/game/tables.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +53,12 @@ struct FeudEventChange {
     CharacterId mediator{};
 };
 
+/// For accepted player orders only. The target of a marriage response can vanish on apply.
+struct DecisionChange {
+    std::size_t command_index = 0;
+    game::KeyDecision row;
+};
+
 /// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
 struct CommandChanges {
     std::size_t begin = 0;
@@ -60,6 +67,7 @@ struct CommandChanges {
     std::vector<FavorChange> favor = {};
     std::vector<MixedMarriageChange> mixed_marriages = {};
     std::vector<FeudEventChange> feuds = {};
+    std::vector<DecisionChange> decisions = {};
 };
 
 }  // namespace pat::sim

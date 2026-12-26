@@ -110,6 +110,11 @@ inline constexpr std::uint16_t kStabilityThreshold = 111;
 inline constexpr std::uint16_t kEmperorHealth = 112;
 inline constexpr std::uint16_t kThroneChanged = 113;
 inline constexpr std::uint16_t kClaimChanged = 118;
+inline constexpr std::uint16_t kGoalResolved = 160;
+inline constexpr std::uint16_t kGoalChanged = 161;
+inline constexpr std::uint16_t kGameEnd = 162;
+inline constexpr std::uint16_t kGoalProgress = 164;
+inline constexpr std::uint16_t kGoalCompleted = 165;
 }  // namespace action
 
 /// on_regent_usurpation keeps the risk and foreign flag in the existing signed action parameter.
@@ -320,6 +325,16 @@ struct DispatchConfig {
     }
 };
 
+struct DecisionMarker {
+    InstanceId instance = 0;
+    EventKey event = 0;
+    std::uint8_t option = kNoOption;
+    std::uint8_t weight = 0;
+    CharacterId subject;
+    CharacterId second;
+    std::int32_t chronicle_param = 0;
+};
+
 class Dispatcher {
 public:
     Dispatcher(std::shared_ptr<const EventSet> set, Catalog catalog, DispatchConfig config = {});
@@ -381,6 +396,8 @@ public:
     /// The commands of the `immediate` blocks of this pass, in launch order: the system emits them (they are
     /// validated and applied at the next tick boundary, section 7.6).
     [[nodiscard]] const std::vector<Command>& commands() const noexcept { return commands_; }
+    /// Marked options successfully resolved from the player's queue in this pass.
+    [[nodiscard]] const std::vector<DecisionMarker>& key_decisions() const noexcept { return key_decisions_; }
     [[nodiscard]] const DispatchStats& stats() const noexcept { return stats_; }
 
 private:
@@ -423,6 +440,7 @@ private:
         std::uint8_t depth = 0;
         std::uint8_t tick_depth = 0;
         std::uint8_t option = kNoOption;
+        std::optional<InstanceId> player_choice;         // A new game issues instance 0 first.
         HistoryOutcome outcome = HistoryOutcome::Fired;  // Demoted for a window over the limit
     };
 
@@ -485,6 +503,9 @@ private:
     CharacterId prev_emperor_;
     CharacterId vacancy_predecessor_;
     std::uint8_t prev_crisis_phase_ = 0;
+    std::array<std::optional<game::GoalRow>, game::kGoalSlots> prev_goals_{};
+    DynastyId prev_goal_player_;
+    void remember_goals(const World& world);
     bool baselined_ = false;
     std::vector<std::uint8_t> multi_;  // per event: more than one subscription (can repeat a candidate)
 
@@ -493,6 +514,7 @@ private:
     std::vector<Candidate> survivors_;
     std::vector<Launch> launches_;
     std::vector<Command> commands_;
+    std::vector<DecisionMarker> key_decisions_;
     std::vector<PendingChain> chain_queue_;
     std::vector<Presentation> presentations_;
     std::uint32_t presentation_seq_ = 0;

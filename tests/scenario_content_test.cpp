@@ -432,6 +432,28 @@ TEST_CASE("scenario people: build three generations across houses with stable se
     CHECK(characters.education_level[eldest.index()] == 65);
     CHECK(characters.legitimacy[grandchild.index()] == sim::Legitimacy::Illegitimate);
     CHECK(characters.birth_date[grandchild.index()] == sim::Date::from_ymd(1694, 1, 1));
+
+    // The --roster / --player path binds people and goals, without installing M1 economy systems.
+    CHECK_FALSE(session.has_content);
+    CHECK(session.roster_goals);
+    CHECK_FALSE(session.game_rules.offered_goals[static_cast<std::size_t>(sim::game::Goal::Office)]);
+    auto playable = definition;
+    playable.goal_presets.push_back({"office", "office", "goal.office.name", "goal.office.desc"});
+    REQUIRE(session.bind_score_roster(playable, setup));
+    auto player_world = setup.world;
+    sim::game::Setup game;
+    game.scenario_key = playable.key;
+    game.start_date = player_world.today();
+    game.player = test;
+    REQUIRE(player_world.create_game(game, sim::game::Goal::Survive));
+    auto player_session = content::assemble_session(session, std::move(player_world));
+    REQUIRE(
+        player_session.submit({test, sim::cmd::SetGoal{sim::game::kSecondarySlot, sim::game::Goal::Office}}));
+    (void)player_session.tick();
+    const auto* secondary = player_session.world().find_goal(sim::game::kSecondarySlot);
+    REQUIRE(secondary != nullptr);
+    CHECK(secondary->goal == sim::game::Goal::Office);
+    CHECK_FALSE(player_session.world().economy_present());
 }
 
 TEST_CASE("scenario people: aggregate parent age, parent sex, name and date errors with source positions") {
