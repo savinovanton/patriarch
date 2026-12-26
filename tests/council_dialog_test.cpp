@@ -46,13 +46,23 @@ void press(Book& book, const char* id) {
 
 TEST_CASE("CouncilDialog: a confirmed reform updates the book on the exact paused tick") {
     const auto actor = content::kSuccessionHouses.front().dynasty;
-    const auto session = content::SessionContent::succession_v2();
+    bool treasury = false;
+    SUBCASE("manual marriage session") {}
+    SUBCASE("house treasuries and rivalry") {
+        treasury = true;
+    }
+    const auto session =
+        treasury ? content::SessionContent::succession_v3() : content::SessionContent::succession_v2();
     sim::SimulationRunner runner(
-        content::assemble_session(session, content::make_succession_v2_scenario(7, actor)));
+        content::assemble_session(session,
+                                  treasury ? content::make_succession_v3_scenario(7, actor)
+                                           : content::make_succession_v2_scenario(7, actor)));
     runner.start();
     auto world = runner.latest_snapshot();
     REQUIRE(world != nullptr);
     const auto started = world->today();
+    const auto account = sim::economy::AccountRef::of(actor);
+    const auto opening = world->treasury(account);
     const auto& loc = test::ui_localizer();
     Book book("house_council.rml", kIcons);
     const auto update = [&] {
@@ -71,11 +81,14 @@ TEST_CASE("CouncilDialog: a confirmed reform updates the book on the exact pause
         session.succession,
         [&] { return world; },
         [&] { return pause.get_future(); },
-        [&](const sim::Command& order, spike::DecisionComplete done) {
+        [&](const sim::Command& order,
+            spike::DecisionComplete done,
+            const spike::DecisionReview::Snapshot& before_orders) {
             REQUIRE(std::holds_alternative<sim::cmd::ChangeSuccessionLaw>(order.payload));
             CHECK(order.actor == actor);
             ++submits;
-            pending = runner.submit_decision(order);
+            REQUIRE(before_orders != nullptr);
+            pending = runner.submit_reviewed_decision(order, before_orders);
             complete = std::move(done);
             return pending.valid();
         },
@@ -98,7 +111,7 @@ TEST_CASE("CouncilDialog: a confirmed reform updates the book on the exact pause
     press(book, "council-review-confirm");
     CHECK(submits == 0);
 
-    auto checkpoint = runner.request_checkpoint();
+    auto checkpoint = runner.request_checkpoint(sim::CheckpointKind::OrderReview);
     REQUIRE(checkpoint.valid());
     REQUIRE(checkpoint.wait_for(5s) == std::future_status::ready);
     pause.set_value(checkpoint.get());
@@ -127,6 +140,7 @@ TEST_CASE("CouncilDialog: a confirmed reform updates the book on the exact pause
     CHECK(book.window->visible());
     CHECK(runner.speed() == sim::Speed::Paused);
     CHECK(world->today() == started + 1);
+    CHECK(world->treasury(account) == opening - (treasury ? session.succession.reform_money_kop : 0));
     CHECK(world->dynasties().succession_law[actor.index()] == sim::SuccessionLaw::Majorat);
     CHECK(book.text("house-book").find(loc.format("succession.law.majorat")) != std::string::npos);
     runner.stop();
@@ -151,7 +165,7 @@ TEST_CASE("CouncilDialog: new snapshot, busy queue, rejection and late replies p
             pause = std::promise<sim::RunnerCheckpoint>{};
             return pause.get_future();
         },
-        [&](const sim::Command&, spike::DecisionComplete done) {
+        [&](const sim::Command&, spike::DecisionComplete done, const spike::DecisionReview::Snapshot&) {
             ++submissions;
             complete = std::move(done);
             return !busy;
@@ -239,7 +253,7 @@ TEST_CASE("CouncilDialog: a card appointment preserves the selected heir while t
             ++checkpoint_requests;
             return checkpoint_busy ? std::future<sim::RunnerCheckpoint>{} : pause.get_future();
         },
-        [&](const sim::Command& order, spike::DecisionComplete) {
+        [&](const sim::Command& order, spike::DecisionComplete, const spike::DecisionReview::Snapshot&) {
             CHECK(order == sim::Command{actor, sim::cmd::SetHeir{heir, {}}});
             ++submissions;
             return true;

@@ -481,6 +481,61 @@ TEST_CASE("menu restore: the new succession menu offers old and new games with t
     CHECK(continued.path == old_path);
 }
 
+TEST_CASE("menu restore: the treasury menu loads each short scenario with exactly its own systems") {
+    const auto first = content::SessionContent::succession_v1();
+    const auto second = content::SessionContent::succession_v2();
+    const auto third = content::SessionContent::succession_v3();
+    const auto actor = content::kSuccessionHouses[2].dynasty;
+    auto old = content::assemble_session(first, content::make_succession_scenario(7, actor));
+    auto manual = content::assemble_session(second, content::make_succession_v2_scenario(7, actor));
+    auto funded = content::assemble_session(third, content::make_succession_v3_scenario(7, actor));
+    test::TempDir dir("menu_treasury_versions");
+    const auto path = dir.path() / "funded.psv";
+    write_save(dir.path() / "old.psv", old, 1000, first.succession_scenario_key);
+    write_save(dir.path() / "manual.psv", manual, 2000, second.succession_scenario_key);
+    write_save(path, funded, 3000, third.succession_scenario_key);
+
+    game::MenuRestore menu(dir.path(), third, funded.world().provinces().size());
+    REQUIRE(menu.entries().size() == 3);
+    for (const auto& entry : menu.entries()) {
+        CHECK(entry.cls == game::SaveClass::Compatible);
+    }
+    const auto verify =
+        [&](std::string_view stem, sim::Simulation& original, const content::SessionContent& session) {
+            CAPTURE(stem);
+            menu.request(stem);
+            auto loaded = wait_for_restore(menu);
+            REQUIRE(loaded != nullptr);
+            REQUIRE(loaded->outcome == LoadOutcome::Ok);
+            REQUIRE(loaded->summary);
+            REQUIRE(loaded->simulation);
+            CHECK(loaded->summary->scenario == session.succession_scenario_key);
+            auto& resumed = *loaded->simulation;
+            CHECK(resumed.world().compute_hash() == original.world().compute_hash());
+            CHECK(resumed.world().economy_present() == session.supports_economy_state());
+            CHECK((resumed.installed_rules().relations != nullptr) == session.supports_economy_state());
+            (void)original.tick();
+            (void)resumed.tick();
+            CHECK(resumed.world().compute_hash() == original.world().compute_hash());
+            if (session.supports_economy_state()) {
+                REQUIRE(resumed.world().feud_rows().size() == 1);
+                CHECK(resumed.world().feud_rows().front().effective_level() == sim::FeudLevel::Rivalry);
+            }
+        };
+    verify("old", old, first);
+    verify("manual", manual, second);
+    verify("funded", funded, third);
+
+    game::LoadOptions compatible;
+    compatible.allow_legacy_succession = true;
+    CHECK(game::load_game(path, first, compatible).reason == LoadReason::DifferentContent);
+    CHECK(game::load_game(path, second, compatible).reason == LoadReason::DifferentContent);
+    CHECK(game::load_game(dir.path() / "manual.psv", third).reason == LoadReason::DifferentContent);
+    CHECK(game::load_game(path, demo_session(), compatible).reason == LoadReason::DifferentContent);
+    write_save(path, manual, 3000, third.succession_scenario_key);
+    CHECK(game::load_game(path, third, compatible).reason == LoadReason::DifferentContent);
+}
+
 TEST_CASE("load_game: a succession catalog label cannot override the world or import a pre-GameSetup save") {
     const auto old_session = content::SessionContent::succession_v1();
     const auto new_session = content::SessionContent::succession_v2();

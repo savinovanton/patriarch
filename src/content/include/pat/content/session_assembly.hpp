@@ -28,7 +28,7 @@ struct ScenarioPeopleSetup;
 /// What a session is made of besides the World: the loaded content set. Content, not state: nothing here
 /// is saved or hashed except content_hash, which a save carries and a load compares.
 struct SessionContent {
-    /// False for demo and dynasty sessions: no economy or content compatibility hash.
+    /// True for loaded M1 content, which carries an economy rules hash.
     bool has_content = false;
     bool dynasty_systems = false;
     bool dynasty_scenario_systems = false;
@@ -54,6 +54,8 @@ struct SessionContent {
     [[nodiscard]] static SessionContent succession_v1();
     /// The short succession fixture with player envoys and monthly AI matchmaking.
     [[nodiscard]] static SessionContent succession_v2();
+    /// The short succession fixture with house treasuries and active house relations.
+    [[nodiscard]] static SessionContent succession_v3();
     /// Returns the precise short-scenario version carried by a save.
     [[nodiscard]] static std::optional<SessionContent> for_succession_scenario(std::string_view scenario_key);
     /// The content of a loaded M1 scenario (copies the shared pointers and the rules, not the World).
@@ -66,6 +68,9 @@ struct SessionContent {
 
     /// The succession fixture and other sessions require distinct scenario keys.
     [[nodiscard]] bool matches_succession_scenario(std::string_view scenario_key) const;
+
+    /// M1 runs the full economy. The later succession fixture keeps a house ledger only.
+    [[nodiscard]] bool supports_economy_state() const;
 
     /// Why a loaded world does not belong to this content set, empty if it does.
     /// `ignore_hash` is the `--dev` mode: the content hash is not compared.

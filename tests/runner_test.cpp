@@ -344,6 +344,71 @@ TEST_CASE("runner: a run through the thread equals a direct run (determinism is 
     CHECK(direct.tick_count() == days);
 }
 
+TEST_CASE("runner: reviewed decisions require the same paused boundary and an empty queue") {
+    SimulationRunner runner(demo::make_simulation(small_config(17)));
+    const Command honor{{}, cmd::AdjustHonor{DynastyId(0), 1}};
+    runner.start();
+    CHECK_FALSE(runner.submit_reviewed_decision(honor, runner.latest_snapshot()).valid());
+
+    const auto request_review = [&] {
+        auto request = runner.request_checkpoint(CheckpointKind::OrderReview);
+        REQUIRE(request.valid());
+        REQUIRE(request.wait_for(5000ms) == std::future_status::ready);
+        auto point = request.get();
+        REQUIRE(point.before_orders != nullptr);
+        return point;
+    };
+    const auto point = request_review();
+    REQUIRE(point.world == runner.latest_snapshot());
+    CHECK(point.before_orders->today() == point.world->today() + 1);
+    CHECK(runner.ticks_done() == 0);
+
+    SUBCASE("a second client replaces the first quote on the same day") {
+        const auto second = request_review();
+        REQUIRE(second.world == point.world);
+        CHECK_FALSE(runner.submit_reviewed_decision(honor, point.before_orders).valid());
+        CHECK_FALSE(runner.submit_reviewed_decision(honor, {}).valid());
+        CHECK(runner.ticks_done() == 0);
+
+        auto chosen = runner.submit_reviewed_decision(honor, second.before_orders);
+        REQUIRE(chosen.valid());
+        REQUIRE(chosen.wait_for(5000ms) == std::future_status::ready);
+        const auto result = chosen.get();
+        REQUIRE(result.world != nullptr);
+        CHECK(result.outcome == Rejection::None);
+        CHECK(result.world->today() == second.before_orders->today());
+        CHECK(runner.ticks_done() == 1);
+    }
+    SUBCASE("an invalid order does not advance the day") {
+        const Command unauthorized{DynastyId(0), cmd::AdjustHonor{DynastyId(0), 1}};
+        CHECK_FALSE(runner.submit_reviewed_decision(unauthorized, point.before_orders).valid());
+        CHECK(runner.ticks_done() == 0);
+        CHECK(runner.latest_snapshot() == point.world);
+    }
+    SUBCASE("a pending external order would change the quoted terms") {
+        REQUIRE(runner.submit(honor));
+        CHECK_FALSE(runner.submit_reviewed_decision(honor, point.before_orders).valid());
+        CHECK_FALSE(runner.request_checkpoint(CheckpointKind::OrderReview).valid());
+        CHECK(runner.ticks_done() == 0);
+    }
+    SUBCASE("changing the day invalidates the first review") {
+        runner.step(1);
+        CHECK_FALSE(runner.submit_reviewed_decision(honor, point.before_orders).valid());
+        REQUIRE(runner.wait_for_ticks(1, 5000ms));
+        CHECK_FALSE(runner.submit_reviewed_decision(honor, point.before_orders).valid());
+        const auto refresh = request_review();
+        auto chosen = runner.submit_reviewed_decision(honor, refresh.before_orders);
+        REQUIRE(chosen.valid());
+        REQUIRE(chosen.wait_for(5000ms) == std::future_status::ready);
+        const auto result = chosen.get();
+        REQUIRE(result.world != nullptr);
+        CHECK(result.outcome == Rejection::None);
+        CHECK(result.world->today() == point.world->today() + 2);
+        CHECK_FALSE(runner.submit_reviewed_decision(honor, refresh.before_orders).valid());
+        CHECK(runner.ticks_done() == 2);
+    }
+}
+
 TEST_CASE("runner: a checkpoint preserves queued commands while paused and does not advance time") {
     const auto config = small_config(321);
     SimulationRunner runner(demo::make_simulation(config));
@@ -359,6 +424,7 @@ TEST_CASE("runner: a checkpoint preserves queued commands while paused and does 
     CHECK(point.world->calendar().tick_count() == 90);
     CHECK(runner.ticks_done() == 90);
     REQUIRE_FALSE(point.pending_internal.empty());
+    CHECK(point.before_orders == nullptr);
 
     runner.step(1);
     REQUIRE(runner.wait_for_ticks(91, 5000ms));

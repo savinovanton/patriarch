@@ -77,8 +77,30 @@ bool SimulationRunner::submit(const Command& command) {
     return true;
 }
 
+bool SimulationRunner::can_review_order() const noexcept {
+    return speed_.load() == Speed::Paused && !stop_requested_.load() && pending_steps_.load() == 0 &&
+           !decision_requested_.load() && simulation_.queued_external_commands() == 0;
+}
+
 std::future<RunnerDecision> SimulationRunner::submit_decision(const Command& command) {
     std::lock_guard lock(mutex_);
+    return queue_decision(command);
+}
+
+std::future<RunnerDecision>
+SimulationRunner::submit_reviewed_decision(const Command& command,
+                                           const std::shared_ptr<const World>& before_orders) {
+    std::lock_guard lock(mutex_);
+    if (!before_orders || !quoted_order_ || !can_review_order() ||
+        quoted_order_->generation != generation_.load() || quoted_order_->world.lock() != latest_snapshot() ||
+        quoted_order_->before_orders.lock() != before_orders ||
+        !validate(*before_orders, command, simulation_.installed_rules())) {
+        return {};
+    }
+    return queue_decision(command);
+}
+
+std::future<RunnerDecision> SimulationRunner::queue_decision(const Command& command) {
     if (!running_.load() || stop_requested_.load() || decision_) {
         return {};
     }
@@ -90,6 +112,7 @@ std::future<RunnerDecision> SimulationRunner::submit_decision(const Command& com
     if (!submit(command)) {
         return {};
     }
+    quoted_order_.reset();
     decision_.emplace(std::move(request));
     decision_requested_.store(true);
     if (speed_.load() == Speed::Paused) {
@@ -112,11 +135,18 @@ bool SimulationRunner::request_event_reload(std::shared_ptr<const events::EventS
     return true;
 }
 
-std::future<RunnerCheckpoint> SimulationRunner::request_checkpoint() {
+std::future<RunnerCheckpoint> SimulationRunner::request_checkpoint(CheckpointKind kind) {
     std::lock_guard lock(mutex_);
     if (!running_.load() || stop_requested_.load() || checkpoint_) {
         return {};
     }
+    if (kind == CheckpointKind::OrderReview) {
+        quoted_order_.reset();
+        if (!can_review_order()) {
+            return {};
+        }
+    }
+    checkpoint_kind_ = kind;
     auto future = checkpoint_.emplace().get_future();
     checkpoint_requested_.store(true);
     wake_.notify_all();
@@ -129,9 +159,27 @@ void SimulationRunner::fulfill_checkpoint() {
     }
     // Force publication if a high speed skipped this tick. Reuse an up-to-date snapshot when paused.
     publish(true);
-    const auto pending = simulation_.pending_internal();
-    RunnerCheckpoint point{latest_snapshot(), {pending.begin(), pending.end()}};
+    RunnerCheckpoint point{latest_snapshot(), {}};
+    const bool review = checkpoint_kind_ == CheckpointKind::OrderReview;
+    const auto generation = generation_.load();
+    if (review) {
+        // This runs on the simulation thread. Do not hold the controls lock while copying the world.
+        if (can_review_order()) {
+            point.before_orders = simulation_.order_snapshot();
+        }
+    } else {
+        const auto pending = simulation_.pending_internal();
+        point.pending_internal.assign(pending.begin(), pending.end());
+    }
     std::lock_guard lock(mutex_);
+    if (review) {
+        if (point.before_orders && can_review_order() && generation == generation_.load() &&
+            !pending_event_set_) {
+            quoted_order_ = OrderQuote{point.world, point.before_orders, generation};
+        } else {
+            point = {};
+        }
+    }
     checkpoint_->set_value(std::move(point));
     checkpoint_.reset();
     checkpoint_requested_.store(false);

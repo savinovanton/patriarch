@@ -93,7 +93,7 @@ MarriageWindows::MarriageWindows(std::unique_ptr<ui::MarriageSearch> search,
 }
 
 bool MarriageWindows::open(std::shared_ptr<const sim::World> world, ui::FamilyId member, Page origin) {
-    if (!world || visible() || world->game().setup.scenario_key != content::kSuccessionV2ScenarioKey)
+    if (!world || visible() || !content::has_manual_marriages(world->game().setup.scenario_key))
         return false;
     origin_ = origin;
     published_ = world;

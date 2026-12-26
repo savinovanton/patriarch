@@ -339,7 +339,7 @@ void project_marriage_status(const loc::Localizer& loc,
 
     if (const auto* row = world.family_negotiation_of(character)) {
         out.envoy_sent = true;
-        if (world.game().setup.scenario_key == content::kSuccessionV2ScenarioKey) {
+        if (content::has_manual_marriages(world.game().setup.scenario_key)) {
             const auto responder = sim::family::negotiation_responder(*row);
             out.envoy_incoming = responder == world.game().setup.player &&
                                  world.characters().dynasty[character.index()] == responder;
