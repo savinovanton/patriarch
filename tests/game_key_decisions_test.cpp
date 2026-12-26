@@ -15,7 +15,6 @@
 #include <array>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <utility>
 #include <vector>
 
@@ -287,19 +286,21 @@ TEST_CASE("game key decisions: the succession marriage decision belongs to the p
     constexpr std::uint16_t kStartingFavor = 4'200;
     REQUIRE(initial.set_court_favor({.dynasty = player, .favor_x100 = kStartingFavor}));
 
-    std::optional<Result> answer = Result::Accepted;
+    enum class Answer { Accept, Refuse, Expire };
+    auto answer = Answer::Accept;
     SUBCASE("accept") {}
     SUBCASE("refuse") {
-        answer = Result::Refused;
+        answer = Answer::Refuse;
     }
     SUBCASE("let the answer deadline pass") {
-        answer.reset();
+        answer = Answer::Expire;
     }
+    const auto expected = answer == Answer::Accept ? Result::Accepted : Result::Refused;
 
     auto simulation = assemble_session(content, std::move(initial));
     const auto& world = simulation.world();
-    if (answer) {
-        const cmd::RespondMarriage response{envoy.id, *answer};
+    if (answer != Answer::Expire) {
+        const cmd::RespondMarriage response{envoy.id, expected};
         REQUIRE(simulation.submit({player, response}));
         REQUIRE(simulation.tick().external_commands.applied == 1);
         REQUIRE(world.game().decisions.size() == 1);
@@ -310,7 +311,7 @@ TEST_CASE("game key decisions: the succession marriage decision belongs to the p
         CHECK(row.weight == content.game_rules.key_commands.respond_marriage);
         CHECK(row.before.favor_x100 == kStartingFavor);
 
-        if (*answer == Result::Accepted) {
+        if (answer == Answer::Accept) {
             const auto* betrothal = world.family_betrothal_of(envoy.groom);
             REQUIRE(betrothal != nullptr);
             const auto wedding_id = betrothal->id;
@@ -340,5 +341,5 @@ TEST_CASE("game key decisions: the succession marriage decision belongs to the p
     const auto& outcomes = world.family().outcomes;
     const auto outcome = std::ranges::find(outcomes, envoy.id, &family::NegotiationOutcome::negotiation);
     REQUIRE(outcome != outcomes.end());
-    CHECK(outcome->result == answer.value_or(Result::Refused));
+    CHECK(outcome->result == expected);
 }
