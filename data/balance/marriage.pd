@@ -20,7 +20,7 @@ marriage_rules "main" {
         fertility_weight_permille = 200
         fertility_neutral = 50
         skills_weight_permille = 150
-        skills_neutral = 40
+        skills_neutral = 20
         age_gap_penalty = 8
         age_gap_free_years = 10
         age_gap_years_cap = 30

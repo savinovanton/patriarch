@@ -4,6 +4,7 @@
 #include "pat/data/content_registry.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/court_rules.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/events/realm_effects.hpp"
 
@@ -105,6 +106,13 @@ struct Formatter {
     }
 
     std::string reference(const ev::ArgSpec& spec, ev::Word arg) const {
+        if (spec.ref_kind == "office") {
+            if (const auto* office = ev::office_type_of(env, ev::int_from_word(arg))) {
+                const auto name = loc.resolves(office->name_key) ? loc.format(office->name_key) : office->id;
+                return loc.format("tooltip.trigger.has_office.type", {Arg("name", name)});
+            }
+            return {};
+        }
         const auto id = core::StringId{static_cast<std::uint32_t>(ev::int_from_word(arg))};
         if (names.registry != nullptr && id.index() < names.registry->ids().size()) {
             const auto name = names.registry->ids().view(id);

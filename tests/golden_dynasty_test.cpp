@@ -1,4 +1,4 @@
-// Preliminary dynasty.v1 golden, pinned until E7-T19 calibrates the default rules.
+// E8-T24 pins the negotiated marriages and succession systems with the accepted E7-T19 tables.
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/session_assembly.hpp"
 #include "pat/sim/family_systems.hpp"
@@ -27,7 +27,7 @@ namespace sim = pat::sim;
 
 }  // namespace
 
-TEST_CASE("golden dynasty.v1: seeded history matches the preliminary fixture") {
+TEST_CASE("golden dynasty.v1: seeded history with negotiations and succession matches the accepted hash") {
     const auto path = std::filesystem::path(PATRIARCH_TEST_DATA_DIR) / "dynasty_v1_golden.txt";
     std::ifstream input(path);
     std::uint64_t seed = 0;

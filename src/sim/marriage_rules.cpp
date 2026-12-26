@@ -41,7 +41,7 @@ constexpr MarriageRules kDefaultMarriageRules{
             .fertility_weight_permille = 200,
             .fertility_neutral = 50,
             .skills_weight_permille = 150,
-            .skills_neutral = 40,
+            .skills_neutral = 20,
             // 8 points per year above 10 years. Own: counted for at most 30 such years.
             .age_gap_penalty = 8,
             .age_gap_free_years = 10,
@@ -287,6 +287,13 @@ Check check_matchmaker(const MarriageMatchmakerRules& m) {
 
 MarriageRules MarriageRules::defaults() {
     return kDefaultMarriageRules;
+}
+
+MarriageRules MarriageRules::legacy_succession() {
+    auto rules = defaults();
+    rules.score.skills_neutral = 40;
+    rules.matchmaker.resume_capped_searches = false;
+    return rules;
 }
 
 core::Result<void, MarriageRulesError> validate(const MarriageRules& rules) {

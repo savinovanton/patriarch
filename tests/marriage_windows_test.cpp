@@ -1,6 +1,7 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/session_assembly.hpp"
 #include "pat/game/marriage_flow.hpp"
+#include "pat/game/marriage_search.hpp"
 #include "pat/game/negotiation_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/ui/agenda_panel.hpp"
@@ -202,11 +203,15 @@ TEST_CASE("MarriageWindows: the paused succession session answers and sends real
     CHECK(runner.ticks_done() == 2);
 }
 
-TEST_CASE("MarriageWindows: replacing a session clears an open request and allows a new one") {
+TEST_CASE("MarriageWindows: replacing a session discards its pending request and switches rules") {
     const auto actor = content::kSuccessionHouses.front().dynasty;
-    const auto rules = content::succession_v2_marriage_rules();
-    const auto first = std::make_shared<const sim::World>(content::make_succession_v2_scenario(7, actor));
+    const auto current = content::SessionContent::succession_v3();
+    const auto legacy = content::SessionContent::succession_v2();
+    REQUIRE(current.marriage_rules);
+    REQUIRE(legacy.marriage_rules);
+    const auto first = std::make_shared<const sim::World>(content::make_succession_v3_scenario(7, actor));
     const auto second = std::make_shared<const sim::World>(content::make_succession_v2_scenario(8, actor));
+    const auto& loc = test::ui_localizer();
 
     Page page = Page::Character;
     SUBCASE("outgoing envoy") {
@@ -230,8 +235,8 @@ TEST_CASE("MarriageWindows: replacing a session clears an open request and allow
         *card.ui,
         kUi,
         kIcons,
-        test::ui_localizer(),
-        *rules,
+        loc,
+        *current.marriage_rules,
         [&](const sim::Command&, MarriageWindows::Complete complete) {
             completions.push_back(std::move(complete));
             return true;
@@ -250,13 +255,29 @@ TEST_CASE("MarriageWindows: replacing a session clears an open request and allow
         REQUIRE(windows->open(world, game::family_id(*world, selected), page));
         card.settle();
     };
-    const auto submit = [&] {
+    const auto submit = [&](const sim::World& world, const sim::MarriageRules& rules) {
         if (page == Page::Agenda) {
             click("agree");
         } else {
             click("match-availability");
+            const auto member = game::family_id(world, groom_for_search(world, actor));
+            ui::MarriageFilters filters;
+            filters.availability = ui::MarriageAvailability::Available;
+            const auto candidates = game::marriage_search(loc, world, rules, member, filters);
+            REQUIRE_FALSE(candidates.rows.empty());
+            const auto& match = candidates.rows.front();
+            const auto* tooltip =
+                windows->tooltip("marriage.match." + std::to_string(match.person.id.value()));
+            REQUIRE(tooltip != nullptr);
+            CHECK(*tooltip == match.match);
+
             click("match-row-0");
             click("match-discuss");
+            const auto review = game::marriage_review(loc, world, rules, member, match.person.id, false, 0);
+            REQUIRE(review.has_value());
+            const auto* cost = find("action-cost-total");
+            REQUIRE(cost != nullptr);
+            CHECK(cost->GetInnerRML() == review->cost.value);
             click("action-confirm");
         }
     };
@@ -270,20 +291,22 @@ TEST_CASE("MarriageWindows: replacing a session clears an open request and allow
     };
 
     open(first);
-    submit();
+    submit(*first, *current.marriage_rules);
     REQUIRE(completions.size() == 1);
-    windows->reset();
+    windows->reset(legacy.marriage_rules.get());
     windows->publish(second);
     check_reset();
 
     open(second);
-    submit();
+    submit(*second, *legacy.marriage_rules);
     REQUIRE(completions.size() == 2);
     completions.front()({});  // Cancellation from the replaced session must not close this one.
     CHECK(windows->visible());
     completions.back()({});
     check_reset();
 
-    open(second);
-    CHECK(windows->visible());
+    windows->reset(current.marriage_rules.get());
+    open(first);
+    submit(*first, *current.marriage_rules);
+    CHECK(completions.size() == 3);
 }

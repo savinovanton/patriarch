@@ -178,6 +178,8 @@ std::string ext_part_name(std::size_t number) {
             return "religion";
         case ExtPart::Game:
             return "game";
+        case ExtPart::MarriageSearch:
+            return "marriage_search";
     }
     return std::format("ext[{}]", number);
 }
@@ -1475,6 +1477,7 @@ WorldHash World::compute_hash() const {
     }
     out.ext[static_cast<std::size_t>(ExtPart::Diplomacy)] = dipl_hash_part();  // E15-T03: sections 112..118
     out.ext[static_cast<std::size_t>(ExtPart::Religion)] = religion_hash_part();
+    out.ext[static_cast<std::size_t>(ExtPart::MarriageSearch)] = marriage_search_hash_part();
 
     core::HashStream total;
     total.u64(out.calendar);

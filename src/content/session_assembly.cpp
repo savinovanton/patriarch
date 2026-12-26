@@ -2,6 +2,7 @@
 
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/scenario_content.hpp"
+#include "pat/content/succession_events.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/systems.hpp"
@@ -33,12 +34,22 @@ SessionContent SessionContent::dynasty() {
 SessionContent SessionContent::dynasty_v1() {
     SessionContent content = dynasty();
     content.dynasty_scenario_systems = true;
+    content.marriage_rules = dynasty_marriage_rules();
     content.replay_id = kDynastyScenarioId;
     return content;
 }
 
-SessionContent SessionContent::succession_v1() {
+SessionContent SessionContent::dynasty_calibration(const sim::DemographyRules& rules) {
     SessionContent content = dynasty_v1();
+    content.demography = rules;
+    content.replay_id = 0;
+    return content;
+}
+
+SessionContent SessionContent::succession_v1() {
+    SessionContent content = dynasty();
+    content.dynasty_scenario_systems = true;
+    content.demography = sim::kLegacyDemography;
     content.succession_scenario_systems = true;
     content.succession_scenario_key = kSuccessionScenarioKey;
     content.replay_id = kSuccessionScenarioId;
@@ -46,8 +57,7 @@ SessionContent SessionContent::succession_v1() {
 }
 
 SessionContent SessionContent::succession_v2() {
-    SessionContent content = dynasty_v1();
-    content.succession_scenario_systems = true;
+    SessionContent content = succession_v1();
     content.succession_scenario_key = kSuccessionV2ScenarioKey;
     content.marriage_rules = succession_v2_marriage_rules();
     content.replay_id = kSuccessionV2ScenarioId;
@@ -55,7 +65,8 @@ SessionContent SessionContent::succession_v2() {
 }
 
 SessionContent SessionContent::succession_v3() {
-    SessionContent content = succession_v2();
+    SessionContent content = dynasty_v1();
+    content.succession_scenario_systems = true;
     content.succession_scenario_key = kSuccessionV3ScenarioKey;
     content.replay_id = kSuccessionV3ScenarioId;
     return content;
@@ -164,20 +175,21 @@ sim::Simulation assemble_session(const SessionContent& content,
     } else {
         sim::demo::install_systems(simulation);
     }
-    const bool manual_marriage = has_manual_marriages(content.succession_scenario_key);
+    const bool monthly_matchmaking = content.marriage_rules != nullptr;
     if (content.dynasty_scenario_systems) {
-        install_dynasty_scenario_systems(simulation, !manual_marriage);
+        install_dynasty_scenario_systems(simulation, content.demography, !monthly_matchmaking);
     }
-    if (content.succession_scenario_systems) {
+    if (content.succession_scenario_systems || monthly_matchmaking) {
         auto succession = std::make_shared<const sim::SuccessionRules>(content.succession);
-        if (manual_marriage) {
+        if (monthly_matchmaking) {
             sim::install_family_systems(
                 simulation, content.marriage_rules, {}, std::move(succession), sim::Matchmaking::Monthly);
         } else {
             sim::install_succession_systems(simulation, std::move(succession));
         }
     }
-    if (content.succession_scenario_key == kSuccessionV3ScenarioKey) {
+    const bool succession_v3 = content.succession_scenario_key == kSuccessionV3ScenarioKey;
+    if (succession_v3) {
         sim::install_relations_systems(simulation);
     }
     if (content.has_content) {
@@ -186,6 +198,10 @@ sim::Simulation assemble_session(const SessionContent& content,
     if (content.has_content || content.dynasty_systems)
         simulation.add_system(
             sim::game::make_score_system(content.game_rules, content.scored, content.succession));
+    // E11 consumes the day's facts after the other systems, including on the first day after a load.
+    if (succession_v3) {
+        install_succession_events(simulation, content);
+    }
     simulation.restore_state(std::move(world), std::move(pending_internal));
     return simulation;
 }

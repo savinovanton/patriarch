@@ -267,6 +267,8 @@ pat::sim::World pat::test::family_save_world() {
     auto world = make_family_save_world();
     // Age the fixture's refusal out of the outcome ring so the optional section is present.
     const auto row = proposal(world);
+    REQUIRE(world.set_marriage_search_cursor(
+        row.initiator, {world.characters().birth_date[row.groom.index()], row.groom, row.bride}));
     for (std::size_t i = 0; i < family::kNegotiationOutcomeRingSize; ++i) {
         const auto id = world.create_family_negotiation(row);
         REQUIRE(id.has_value());
@@ -426,6 +428,101 @@ TEST_CASE("family save: defaults are absent while a lone cursor persists in its 
             CHECK(world.compute_hash().ext[part] == 0);
         }
     }
+}
+
+TEST_CASE("marriage search save: cursors survive archive and empty cursors preserve the old hash") {
+    World world(fixture_date(), 298);
+    REQUIRE(world.enable_dynasty_mode());
+    const auto first = world.create_dynasty(StringId(1));
+    const auto second = world.create_dynasty(StringId(2));
+    const auto sender = person(world, first, Sex::Male, 1670);
+    const auto candidate = person(world, second, Sex::Female, 1672);
+    const family::MarriageSearchCursor first_cursor{Date::from_ymd(1670, 1, 1), sender, candidate};
+    const family::MarriageSearchCursor second_cursor{Date::from_ymd(1672, 1, 1), candidate, sender};
+    REQUIRE(world.set_marriage_search_cursor(second, second_cursor));
+    REQUIRE(world.set_marriage_search_cursor(first, first_cursor));
+    REQUIRE(world.die(candidate, CauseOfDeath::Illness));
+    REQUIRE(world.die(sender, CauseOfDeath::Illness));
+    REQUIRE(world.is_archived(candidate));
+    REQUIRE(world.is_archived(sender));
+
+    const auto bytes = state_bytes(world);
+    auto loaded = load_state(bytes);
+    REQUIRE(loaded.has_value());
+    const auto* first_loaded = loaded.value().marriage_search_cursor(first);
+    const auto* second_loaded = loaded.value().marriage_search_cursor(second);
+    REQUIRE(first_loaded != nullptr);
+    REQUIRE(second_loaded != nullptr);
+    CHECK(*first_loaded == first_cursor);
+    CHECK(*second_loaded == second_cursor);
+    CHECK(state_bytes(loaded.value()) == bytes);
+    CHECK(loaded.value().compute_hash() == world.compute_hash());
+
+    const auto hash = world.compute_hash();
+    REQUIRE(world.clear_marriage_search_cursor(first));
+    REQUIRE(world.clear_marriage_search_cursor(second));
+    CHECK(world.marriage_search_cursor(first) == nullptr);
+    CHECK(world.marriage_search_cursor(second) == nullptr);
+    constexpr auto part = static_cast<std::size_t>(ExtPart::MarriageSearch);
+    CHECK(hash.ext[part] != 0);
+    const auto empty_hash = world.compute_hash();
+    CHECK(empty_hash.ext[part] == 0);
+    CHECK(empty_hash.total != hash.total);
+    auto masked = hash;
+    masked.total = empty_hash.total;
+    masked.ext[part] = 0;
+    CHECK(masked == empty_hash);
+
+    auto legacy = state_bytes(world);
+    auto sections = sections_of(legacy);
+    CHECK(std::ranges::none_of(sections.rows, [](const Section& row) { return row.id == 26; }));
+    pat::test::store_le<std::uint32_t>(legacy, 0, 23);
+    auto migrated = load_state(legacy);
+    REQUIRE(migrated.has_value());
+    CHECK(migrated.value().marriage_search_cursor(first) == nullptr);
+    CHECK(migrated.value().compute_hash() == empty_hash);
+}
+
+TEST_CASE("marriage search save: invalid historical keys and malformed rows are rejected") {
+    World world(fixture_date(), 298);
+    REQUIRE(world.enable_dynasty_mode());
+    const auto first = world.create_dynasty(StringId(1));
+    const auto second = world.create_dynasty(StringId(2));
+    const auto a = person(world, first);
+    const auto b = person(world, second, Sex::Female);
+    const auto birth_date = Date::from_ymd(1670, 1, 1);
+    const family::MarriageSearchCursor cursor{birth_date, a, b};
+    REQUIRE(world.set_marriage_search_cursor(first, cursor));
+    REQUIRE(world.set_marriage_search_cursor(second, {birth_date, b, a}));
+    CHECK_FALSE(world.set_marriage_search_cursor(first, {birth_date, a, a}));
+    CHECK_FALSE(world.set_marriage_search_cursor(first, {birth_date - 1, a, b}));
+    CHECK_FALSE(world.set_marriage_search_cursor(first, {world.today() + 1, a, b}));
+    CHECK_FALSE(world.set_marriage_search_cursor(first, {birth_date, a, CharacterId(kMaxCharacterIds)}));
+    CHECK_FALSE(world.set_marriage_search_cursor(DynastyId(2), cursor));
+    const auto* saved = world.marriage_search_cursor(first);
+    REQUIRE(saved != nullptr);
+    CHECK(*saved == cursor);
+
+    const auto bytes = state_bytes(world);
+    constexpr std::uint16_t section_id = 26;
+    const std::array invalid_fields{
+        std::pair{std::size_t{0}, std::uint32_t{3}},  // too many rows
+        std::pair{std::size_t{4}, std::uint32_t{2}},  // unknown dynasty
+        std::pair{std::size_t{8}, static_cast<std::uint32_t>((world.today() + 1).days())},
+        std::pair{std::size_t{8}, static_cast<std::uint32_t>((birth_date - 1).days())},
+        std::pair{std::size_t{16}, kMaxCharacterIds},  // unallocated candidate
+        std::pair{std::size_t{20}, first.value()},     // duplicate dynasty
+    };
+    for (const auto& [offset, value] : invalid_fields) {
+        CAPTURE(offset);
+        expect_rejected(edit_sections(bytes, [&](Sections& sections) {
+            pat::test::store_le<std::uint32_t>(section(sections, section_id).body, offset, value);
+        }));
+    }
+
+    auto earlier_schema = bytes;
+    pat::test::store_le<std::uint32_t>(earlier_schema, 0, 23);
+    expect_rejected(earlier_schema);
 }
 
 TEST_CASE("family hash: each table affects only its assigned part and the total") {

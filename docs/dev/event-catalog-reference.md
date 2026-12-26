@@ -37,7 +37,7 @@
 | 1120 | `is_player_controlled` | character, dynasty, province | — | `tooltip.trigger.is_player_controlled`, `tooltip.trigger.is_player_controlled.not`, `tooltip.trigger.is_player_controlled.fail` | `is_player_controlled = no` | — |
 | 1121 | `has_cooldown` | любая | `name`: имя | `tooltip.trigger.has_cooldown`, `tooltip.trigger.has_cooldown.not`, `tooltip.trigger.has_cooldown.fail` | `has_cooldown = theft_found` | — |
 | 1125 | `has_quota` | dynasty | `kind`: any \| money \| recruits (необяз.) | `tooltip.trigger.has_quota`, `tooltip.trigger.has_quota.not`, `tooltip.trigger.has_quota.fail` | `has_quota = recruits` | — |
-| 1200 | `has_office` | character | `type`: ссылка `office:` (необяз.) | `tooltip.trigger.has_office`, `tooltip.trigger.has_office.not`, `tooltip.trigger.has_office.fail` | `has_office = yes` | заглушка до E10: «нет данных» |
+| 1200 | `has_office` | character | `type`: ссылка `office:` (необяз.) | `tooltip.trigger.has_office`, `tooltip.trigger.has_office.not`, `tooltip.trigger.has_office.fail` | `has_office = governor` | — |
 | 1253 | `in_truce` | character | `target`: область character | `tooltip.trigger.in_truce`, `tooltip.trigger.in_truce.not`, `tooltip.trigger.in_truce.fail` | `in_truce = scope:rival` | — |
 | 1263 | `can_afford_influence` | dynasty | `value`: число | `tooltip.trigger.can_afford_influence`, `tooltip.trigger.can_afford_influence.not`, `tooltip.trigger.can_afford_influence.fail` | `can_afford_influence = 2` | — |
 

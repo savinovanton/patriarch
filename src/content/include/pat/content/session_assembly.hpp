@@ -48,8 +48,10 @@ struct SessionContent {
     [[nodiscard]] static SessionContent demo();
     /// A dynasty-mode session with the default rules and no content set.
     [[nodiscard]] static SessionContent dynasty();
-    /// The versioned family fixture with births, education, health and temporary matchmaking.
+    /// The versioned family scenario with negotiation, weddings, regency and succession.
     [[nodiscard]] static SessionContent dynasty_v1();
+    /// Fresh observer session for E7-T19 with the E8 systems. Never used to record or resume a game.
+    [[nodiscard]] static SessionContent dynasty_calibration(const sim::DemographyRules& rules);
     /// The family fixture with the appointment succession rules.
     [[nodiscard]] static SessionContent succession_v1();
     /// The short succession fixture with player envoys and monthly AI matchmaking.

@@ -1,0 +1,77 @@
+format_version = 1
+
+event "quarrel.peace" {
+    scope = dynasty
+    type = family
+    category = family
+    review = reviewed
+    on = on_reconciled.house
+    cooldown = { months = 6 }
+
+    trigger {
+        acting_head = { is_alive = yes is_adult = yes }
+        scope.mediator = { is_alive = yes }
+        scope.a = {
+            is_alive = yes
+            same_dynasty = root
+            feud_effective_level = { target = scope:b value > 0 }
+            not = { in_truce = scope:b }
+        }
+        scope.b = { is_alive = yes same_dynasty = root }
+    }
+
+    immediate {
+        acting_head = { save_scope_as = head }
+        if = {
+            limit = { scope.a = { is_head_of_dynasty = no is_regent = no } }
+            scope.a = { save_scope_as = recipient }
+        }
+        else = { scope.b = { save_scope_as = recipient } }
+    }
+
+    option "head" {
+        ai_chance = 45
+        trigger {
+            acting_head = { is_alive = yes is_adult = yes }
+            scope.a = {
+                is_alive = yes
+                same_dynasty = root
+                feud_effective_level = { target = scope:b value > 0 }
+                not = { in_truce = scope:b }
+            }
+            scope.b = { is_alive = yes same_dynasty = root }
+        }
+        effect {
+            scope.a = { change_opinion = { target = scope:b value = 4 reason = 55 } }
+            scope.b = { change_opinion = { target = scope:a value = 4 reason = 55 } }
+            record_chronicle = { key = chronicle.quarrel_peace_head a = scope:a b = scope:b }
+        }
+    }
+
+    option "gift" {
+        ai_chance = 25
+        trigger {
+            treasury >= 10
+            acting_head = { is_alive = yes is_adult = yes }
+            scope.recipient = {
+                is_alive = yes
+                is_adult = yes
+                same_dynasty = root
+                is_head_of_dynasty = no
+                is_regent = no
+            }
+        }
+        effect {
+            gift_to_member = { recipient = scope:recipient pay = money amount = 1000 }
+            record_chronicle = { key = chronicle.quarrel_peace_gift a = scope:recipient b = root.acting_head }
+        }
+    }
+
+    option "wait" {
+        ai_chance = 30
+        default = yes
+        effect {
+            record_chronicle = { key = chronicle.quarrel_peace_wait a = scope:a b = scope:b }
+        }
+    }
+}

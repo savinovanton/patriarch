@@ -59,13 +59,12 @@ enum class ValueType : std::uint8_t {
 
 /// How an argument of an entry is written in an event file and what the compiler pushes for it.
 enum class ArgKind : std::uint8_t {
-    Number,  // an expression: a literal, a path to a catalog value, or an accumulator block
-    Bool,    // `yes` / `no`, pushed as 0 / 1
-    Scope,   // a scope: `scope:name`, `root`, or a path of transitions; pushed with PUSH_SCOPE
-    Name,    // a literal name that becomes a 64-bit key (flag, variable, chain); see `ref_kind`
-    Ref,   // an object of a registry kind (`ref_kind`: `trait`, `building`, `office`), pushed as its interned
-           // id
-    Enum,  // an identifier of `enum_values`, pushed as its index
+    Number,    // an expression: a literal, a path to a catalog value, or an accumulator block
+    Bool,      // `yes` / `no`, pushed as 0 / 1
+    Scope,     // a scope: `scope:name`, `root`, or a path of transitions; pushed with PUSH_SCOPE
+    Name,      // a literal name that becomes a 64-bit key (flag, variable, chain); see `ref_kind`
+    Ref,       // an object of a registry kind (`ref_kind`), pushed as its interned id or stable office slot
+    Enum,      // an identifier of `enum_values`, pushed as its index
     Duration,  // `{ days = … months = … years = … }` or a plain number of days; pushed as days
     Date,      // `1703.05.16`; pushed as the day number of pat::sim::Date
 };

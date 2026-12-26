@@ -1,6 +1,7 @@
 #include "event_compiler.hpp"
 
 #include "pat/core/rng.hpp"
+#include "pat/data/court_schemas.hpp"
 #include "pat/data/schema.hpp"
 #include "pat/sim/date.hpp"
 
@@ -10,6 +11,8 @@
 #include <format>
 #include <limits>
 #include <utility>
+
+#include "typed_accessors.hpp"
 
 namespace pat::content::events {
 
@@ -1660,7 +1663,10 @@ private:
             b_.push_int(0);
             return;
         }
-        b_.push_int(static_cast<std::int32_t>(object->id.index()));
+        // Offices are keyed by stable type slots in the court tables. Slot 0 is an omitted filter.
+        const auto id = a.ref_kind == data::kOfficeKind ? detail::i32_of(*object, "slot")
+                                                        : static_cast<std::int32_t>(object->id.index());
+        b_.push_int(id);
     }
 
     // ---- effects ----

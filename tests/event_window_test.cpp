@@ -1,8 +1,7 @@
 // The window of an important event (UI-D07, #262; board "03 / Событие и последствия" of the mockup) on an
 // offscreen WARP target: geometry compared with data/ui/layout/board_03_event.pd (1 px at 1920x1080), texts
 // from the string table, the highlighted option, the keys 1-3, Enter, Esc, the Tab trap, the autopause hook
-// and the consequences tooltips. The snapshot is the placeholder of make_placeholder_event(): the event
-// engine (E11) does not exist yet.
+// and the consequences tooltips. Includes the full localized body of the succession peace event.
 
 #include "pat/ui/event_window.hpp"
 
@@ -40,6 +39,7 @@ TEST_CASE("event window: the placeholder event is the three options of the board
 #include <cmath>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "test_fonts.hpp"
@@ -236,6 +236,33 @@ TEST_CASE("event window: the sheet, the label, the badge and the texts sit where
     CHECK(f.el("event-footer")->GetInnerRML() == "1 января 1703 · Родовые дела");
     CHECK(f.el("event")->GetComputedValues().background_color().red == 0xEE);  // paper
     CHECK(f.has("event-portrait"));
+}
+
+TEST_CASE("event window: the family story fits above the choices in both languages") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f;
+    f.show();
+    const float board_top = f.el("event-text")->GetAbsoluteTop();
+    auto loc = pat::test::load_alpha_localizer();
+    for (const std::string_view language : {"ru", "en"}) {
+        CAPTURE(language);
+        const std::string_view chain[] = {language};
+        (void)loc.set_chain(chain);
+        auto story = pat::ui::make_placeholder_event(loc);
+        story.placeholder = false;
+        story.event.title = loc.format("evt.quarrel.peace.title");
+        story.event.subtitle.clear();
+        story.event.text = loc.format("evt.quarrel.peace.desc");
+        REQUIRE(loc.contains(language, "evt.quarrel.peace.desc"));
+        f.show(story);
+        auto* text = f.el("event-text");
+        CHECK(text->GetOffsetHeight() > 0);
+        CHECK(text->GetAbsoluteTop() + text->GetOffsetHeight() <= f.el("event-choose")->GetAbsoluteTop());
+        f.show();
+        CHECK(f.el("event-text")->GetAbsoluteTop() == doctest::Approx(board_top));
+    }
 }
 
 TEST_CASE("event window: the three options sit where the board puts them, the first one is highlighted") {

@@ -1,3 +1,8 @@
+set(succession_peace_source "${PROJECT_SOURCE_DIR}/data/events/quarrel/peace.pd")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${succession_peace_source}")
+file(READ "${succession_peace_source}" succession_peace_pd)
+configure_file(succession_peace_pd.hpp.in succession_peace_pd.hpp @ONLY)
+
 add_library(patriarch_content STATIC
     city_landmark_content.cpp
     include/pat/content/city_landmark_content.hpp
@@ -35,6 +40,7 @@ add_library(patriarch_content STATIC
     include/pat/content/scenario_content.hpp
     include/pat/content/marriage_content.hpp
     include/pat/content/succession_content.hpp
+    include/pat/content/succession_events.hpp
     include/pat/content/names_content.hpp
     include/pat/content/province_bindings.hpp
     include/pat/content/session_assembly.hpp
@@ -69,6 +75,7 @@ add_library(patriarch_content STATIC
     scenario_people.cpp
     marriage_content.cpp
     succession_content.cpp
+    succession_events.cpp
     names_content.cpp
     province_bindings.cpp
     session_assembly.cpp
@@ -77,7 +84,8 @@ target_sources(patriarch_content PRIVATE typed_accessors.hpp event_compiler.hpp 
 add_library(patriarch::content ALIAS patriarch_content)
 
 target_include_directories(patriarch_content PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 # Glue between loaded definitions, simulation rules and map keys. Keeping it above data/sim/mapdata
 # preserves their boundaries: data and mapdata depend only on core, sim never depends on mapdata or
 # the data loader. Headless tools and tests use this module without the engine.

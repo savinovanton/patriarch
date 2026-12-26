@@ -1,0 +1,57 @@
+format_version = 1
+
+event "quarrel.brothers" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = yearly_pulse
+    once = scope
+
+    trigger {
+        is_adult = yes
+        is_female = no
+        any_sibling = {
+            is_alive = yes
+            is_adult = yes
+            is_female = no
+            age < root.age
+            same_dynasty = root
+            feud_effective_level = { target = root value = 1 }
+            not = { in_truce = root }
+        }
+    }
+
+    immediate {
+        ordered_sibling = {
+            limit = {
+                is_alive = yes
+                is_adult = yes
+                is_female = no
+                age < root.age
+                same_dynasty = root
+                feud_effective_level = { target = root value = 1 }
+                not = { in_truce = root }
+            }
+            order_by = age
+            save_scope_as = brother
+        }
+    }
+
+    option "talk" {
+        ai_chance = 60
+        trigger { scope.brother = { is_alive = yes same_dynasty = root } }
+        effect {
+            scope.brother = { change_opinion = { target = root value = 5 reason = 55 } }
+            dynasty = { record_chronicle = { key = chronicle.quarrel_brothers_talk a = root b = scope:brother } }
+        }
+    }
+
+    option "wait" {
+        ai_chance = 40
+        default = yes
+        effect {
+            dynasty = { record_chronicle = { key = chronicle.quarrel_brothers_wait a = root b = scope:brother } }
+        }
+    }
+}

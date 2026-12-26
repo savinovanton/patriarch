@@ -625,7 +625,8 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     s.character_id = family_id(world, character);
     project_marriage_status(loc, world, character, marriage, s);
     if (content::is_succession_scenario(world.game().setup.scenario_key)) {
-        const auto& rules = marriage ? *marriage : *content::succession_v2_marriage_rules();
+        const auto& rules =
+            marriage ? *marriage : *content::succession_marriage_rules(world.game().setup.scenario_key);
         s.can_search_marriage = can_search_marriage(world, rules, character);
     }
     // The spike has no dynasty attributes. Only its previews retain the generated skills.

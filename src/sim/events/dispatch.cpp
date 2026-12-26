@@ -528,11 +528,13 @@ void Dispatcher::collect_occurrences(World& world,
                                    {holder, target, house},
                                    {holder, target});
                 } else if (const auto* mediation = std::get_if<cmd::MediateFeud>(&entry.command.payload)) {
+                    const auto a = character_scope(mediation->a);
+                    const auto b = character_scope(mediation->b);
                     add_occurrence(occurrences_,
                                    action::kReconciled,
                                    static_cast<int>(mediation->mode),
-                                   {character_scope(mediation->a), character_scope(mediation->b), house},
-                                   {character_scope(change.mediator)});
+                                   {a, b, house},
+                                   {character_scope(change.mediator), a, b});
                 }
                 feud_changes = feud_changes.subspan(1);
             }

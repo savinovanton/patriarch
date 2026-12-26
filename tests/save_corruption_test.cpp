@@ -55,6 +55,7 @@ constexpr Coverage kSections[] = {
     {22, "regency"},
     {23, "dispute"},
     {25, "marriage_refusals"},
+    {26, "marriage_search"},
     {32, "economy"},
     {33, "economy_dynasty"},
     {34, "economy_province"},

@@ -1,6 +1,8 @@
 #include "pat/sim/events/character_triggers.hpp"
 
 #include "pat/core/fixed.hpp"
+#include "pat/sim/court/office_effects.hpp"
+#include "pat/sim/court_rules.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/kinship.hpp"
@@ -127,6 +129,15 @@ std::uint16_t trait_slot_of(const TriggerEnv& env, std::int32_t index) {
                : std::uint16_t{0};
 }
 
+const OfficeDef* office_type_of(const TriggerEnv& env, std::int32_t slot) {
+    if (slot <= 0 || slot > court::kMaxOfficeTypeSlot) {
+        return nullptr;
+    }
+    static const auto defaults = CourtRules::defaults();
+    const auto& rules = env.court == nullptr ? defaults : *env.court;
+    return rules.find_office(static_cast<court::OfficeTypeId>(slot));
+}
+
 DynastyId dynasty_of_scope(const World& world, Scope scope) {
     if (scope.kind == ScopeKind::Dynasty) {
         const DynastyId d{scope.id};
@@ -209,8 +220,20 @@ eval_character_predicate(const TriggerEnv& env, Scope scope, std::uint16_t code,
             const auto* feud = target.valid() ? world.feud_pair(person->id, target) : nullptr;
             return yes(feud != nullptr && feud->has_truce(world.today()));
         }
-        case kTrigHasOffice:
-            return TriggerResult{0, false};  // E10: there are no offices in the World yet
+        case kTrigHasOffice: {
+            if (!alive) {
+                return yes(false);
+            }
+            const auto type = index_arg(args, 0);
+            return yes(std::ranges::any_of(world.court_offices_of(person->id), [&](court::OfficeId id) {
+                const auto* office = world.find_court_office(id);
+                if (office == nullptr || (type != 0 && office->type != type)) {
+                    return false;
+                }
+                const auto* definition = office_type_of(env, office->type);
+                return definition != nullptr && court::active_office(world, *definition, *office);
+            }));
+        }
         default:
             return std::nullopt;
     }

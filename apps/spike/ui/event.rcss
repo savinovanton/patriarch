@@ -171,6 +171,11 @@
     white-space: pre-line;
 }
 
+/* The family story has no subtitle. Give its full text the free line above it. */
+#event-text.no-subtitle {
+    top: 168dp;
+}
+
 #event-choose {
     position: absolute;
     left: 294dp;

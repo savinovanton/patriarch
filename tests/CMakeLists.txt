@@ -136,6 +136,7 @@ add_executable(patriarch_tests
     family_head_illness_test.cpp
     family_birth_education_test.cpp
     family_estate_court_test.cpp
+    family_quarrel_test.cpp
     family_succession_test.cpp
     court_state_test.cpp
     crisis_claim_actions_test.cpp
@@ -176,6 +177,7 @@ add_executable(patriarch_tests
     family_state_test.cpp
     family_save_test.cpp
     golden_test.cpp
+    dynasty_acceptance_test.cpp
     golden_dynasty_test.cpp
     ids_test.cpp
     save_capacity_test.cpp
@@ -252,6 +254,7 @@ add_executable(patriarch_tests
     simulation_test.cpp
     succession_commands_test.cpp
     succession_content_test.cpp
+    succession_peace_test.cpp
     succession_treasury_test.cpp
     succession_test.cpp
     slot_map_test.cpp

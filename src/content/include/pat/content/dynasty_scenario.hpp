@@ -9,6 +9,7 @@
 #include <string_view>
 
 namespace pat::sim {
+struct DemographyRules;
 struct MarriageRules;
 class Simulation;
 }  // namespace pat::sim
@@ -59,8 +60,15 @@ inline constexpr std::array kSuccessionHouses{
 [[nodiscard]] sim::World make_succession_scenario(std::uint64_t seed,
                                                   sim::DynastyId player = kSuccessionHouses.front().dynasty);
 
-/// The short scenario uses the same immutable marriage rules for setup, commands and the UI.
+/// The same negotiation rules are used for dynasty.v1 and new short games.
+[[nodiscard]] std::shared_ptr<const sim::MarriageRules> dynasty_marriage_rules();
+
+/// Legacy v2 sessions retain the pre-calibration proposal policy.
 [[nodiscard]] std::shared_ptr<const sim::MarriageRules> succession_v2_marriage_rules();
+
+/// Setup, simulation and presentation must agree on the rules for the loaded scenario.
+[[nodiscard]] std::shared_ptr<const sim::MarriageRules>
+succession_marriage_rules(std::string_view scenario_key);
 
 /// Starts the same succession story with a marriageable roster and a pending envoy for the player.
 [[nodiscard]] sim::World
@@ -70,8 +78,10 @@ make_succession_v2_scenario(std::uint64_t seed, sim::DynastyId player = kSuccess
 [[nodiscard]] sim::World
 make_succession_v3_scenario(std::uint64_t seed, sim::DynastyId player = kSuccessionHouses.front().dynasty);
 
-/// Adds the fixture's health, birth, education and temporary matchmaking systems after the common
-/// dynasty systems. SessionContent::dynasty_v1() is the normal installation path.
-void install_dynasty_scenario_systems(sim::Simulation& simulation, bool legacy_matchmaking = true);
+/// Installs health, conception and education with the session's population rules. Only historical
+/// sessions add the temporary matchmaker. Newer sessions install E8 separately.
+void install_dynasty_scenario_systems(sim::Simulation& simulation,
+                                      const sim::DemographyRules& demography,
+                                      bool legacy_matchmaking);
 
 }  // namespace pat::content

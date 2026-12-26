@@ -23,6 +23,17 @@ bool past_date(const World& world, Date date) {
     return is_sane_date(date) && date <= world.today();
 }
 
+bool valid_marriage_search_cursor(const World& world,
+                                  DynastyId dynasty,
+                                  const family::MarriageSearchCursor& cursor) {
+    // A departed person remains a valid ordering key. The date must still identify the same
+    // immutable birth-order position used to split the candidate range.
+    return world.dynasty_mode() && world.exists(dynasty) && world.exists(cursor.sender) &&
+           world.exists(cursor.candidate) && cursor.sender != cursor.candidate &&
+           past_date(world, cursor.sender_birth_date) &&
+           world.characters().birth_date[cursor.sender.index()] == cursor.sender_birth_date;
+}
+
 bool optional_past_date(const World& world, Date date) {
     return date == kNoDate || past_date(world, date);
 }
@@ -768,6 +779,26 @@ bool World::set_family_godparent_cursor(std::uint32_t cursor) {
     return true;
 }
 
+const family::MarriageSearchCursor* World::marriage_search_cursor(DynastyId dynasty) const noexcept {
+    const auto* row =
+        find_row(family_.marriage_search_cursors, dynasty, &family::MarriageSearchCursorRow::dynasty);
+    return row == nullptr ? nullptr : &row->cursor;
+}
+
+bool World::set_marriage_search_cursor(DynastyId dynasty, family::MarriageSearchCursor cursor) {
+    if (!valid_marriage_search_cursor(*this, dynasty, cursor)) {
+        return false;
+    }
+    replace_row(family_.marriage_search_cursors,
+                family::MarriageSearchCursorRow{dynasty, cursor},
+                &family::MarriageSearchCursorRow::dynasty);
+    return true;
+}
+
+bool World::clear_marriage_search_cursor(DynastyId dynasty) {
+    return erase_row(family_.marriage_search_cursors, dynasty, &family::MarriageSearchCursorRow::dynasty);
+}
+
 void World::cancel_family_negotiations(CharacterId character, std::uint16_t reason) {
     for (const auto& row : family_.negotiations) {
         if (row.groom == character || row.bride == character) {
@@ -879,6 +910,7 @@ void World::check_family_invariants(std::vector<std::string>& bad) const {
         !ordered_unique(family_.outcomes, &family::NegotiationOutcome::seq) ||
         !ordered_unique(family_.house_refusals, &family::HouseRefusal::key) ||
         !ordered_unique(family_.person_refusals, &family::PersonRefusal::key) ||
+        !ordered_unique(family_.marriage_search_cursors, &family::MarriageSearchCursorRow::dynasty) ||
         !ordered_unique(family_.person_statuses, &family::PersonStatus::character) ||
         !ordered_unique(family_.succession, &family::SuccessionState::dynasty) ||
         !ordered_unique(family_.regencies, &family::Regency::dynasty) ||
@@ -921,6 +953,11 @@ void World::check_family_invariants(std::vector<std::string>& bad) const {
         const auto [a, b] = row.key;
         if (!exists(a) || !exists(b) || a >= b || !past_date(*this, row.answered)) {
             fail("invalid family person refusal");
+        }
+    }
+    for (const auto& row : family_.marriage_search_cursors) {
+        if (!valid_marriage_search_cursor(*this, row.dynasty, row.cursor)) {
+            fail("invalid marriage search cursor");
         }
     }
     for (const auto& row : family_.person_statuses) {

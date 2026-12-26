@@ -96,6 +96,8 @@
 //
 // Schema 21 adds the monthly favour quota. Schema 22 adds opt-in religion (sections 120..123).
 // Existing saves have no religion tables, no transitions and no hash contribution.
+// Schema 23 adds refusal cooldowns. Schema 24 adds marriage search cursors (section 26). An older
+// save resumes each house's marriage search with an empty cursor.
 //
 // Derived data (the list of the living, the child lists, the life-event queue, the running hash of the
 // archive) is never stored; it is rebuilt after loading and checked together with all other invariants.
@@ -163,6 +165,7 @@ constexpr SectionInfo kSections[] = {
     {detail::kSectionRegency, 1, 12},
     {detail::kSectionDispute, 1, 12},
     {detail::kSectionMarriageRefusals, 1, 23},
+    {detail::kSectionMarriageSearch, 1, 24},
     {detail::kSectionEconomy, 1, 5},
     {detail::kSectionEconomyDynasty, 1, 5},
     {detail::kSectionEconomyProvince, 1, 5},
@@ -541,7 +544,7 @@ void World::save_state(core::ByteWriter& out) const {
 
     feud_write_section(sections);       // id 8, after the sections of E7 above
     influence_write_section(sections);  // id 10, after the sections of E7
-    family_write_sections(sections);    // ids 16..23, after E7 and before the economy
+    family_write_sections(sections);    // ids 16..23, 25 and 26, after E7 and before the economy
     economy_write_sections(sections);   // ids 32..40, after the sections above
     events_write_sections(sections);    // ids 48..57, after the economy
     court_write_sections(sections);     // ids 64..71, after the events
@@ -992,7 +995,7 @@ World::load_state(core::ByteReader& in, std::string_view scenario, const religio
                     }
                 }
             } else if ((id >= detail::kSectionFamilyCounters && id <= detail::kSectionDispute) ||
-                       id == detail::kSectionMarriageRefusals) {
+                       id == detail::kSectionMarriageRefusals || id == detail::kSectionMarriageSearch) {
                 if (const char* problem = world.family_read_section(id, sr)) {
                     return fail_section(problem);
                 }

@@ -5,6 +5,7 @@
 #include "pat/core/rng.hpp"
 #include "pat/data/content_source.hpp"
 #include "pat/loc/localizer.hpp"
+#include "pat/sim/court_rules.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/events/catalog.hpp"
 #include "pat/sim/events/character_triggers.hpp"
@@ -292,9 +293,9 @@ TEST_CASE("character triggers: the table of section 8.2 is registered with stabl
     }
     CHECK(registered == predicates.size() + values.size());
 
-    // Only has_office is a stub (E10); the codes 1210..1214 (portfolios), 1250..1319 stay untouched.
+    // The codes 1210..1214 (portfolios), 1250..1319 stay untouched.
     for (const CatalogEntry& e : c.entries()) {
-        CHECK((e.stub.empty() == (e.name != "has_office")));
+        CHECK(e.stub.empty());
         CHECK((e.code < 1210 || e.code > 1319));
     }
     CHECK(Catalog::standard().find(NameSpace::Predicate, "is_adult") != nullptr);
@@ -522,7 +523,7 @@ TEST_CASE("character triggers: inheritance uses configured law and does not requ
     CHECK(pred(env, ch(s.son), kTrigIsHeir));
 }
 
-TEST_CASE("character triggers: has_succession_law and the office stub") {
+TEST_CASE("character triggers: has_succession_law matches the dynasty law") {
     Scenario s;
     const TriggerEnv env = s.env();
     CHECK(pred(env, dy(s.house_a), kTrigHasSuccessionLaw, {whole(static_cast<int>(SuccessionLaw::Majorat))}));
@@ -530,15 +531,6 @@ TEST_CASE("character triggers: has_succession_law and the office stub") {
         pred(env, dy(s.house_a), kTrigHasSuccessionLaw, {whole(static_cast<int>(SuccessionLaw::Minorat))}));
     CHECK(pred(env, dy(s.house_b), kTrigHasSuccessionLaw, {whole(static_cast<int>(SuccessionLaw::Minorat))}));
     CHECK_FALSE(pred(env, ch(s.head), kTrigHasSuccessionLaw, {whole(0)}));  // not a dynasty scope
-
-    // has_office: no offices in the World yet: false, and the evaluator says there is no data.
-    const auto office = eval_character_predicate(env, ch(s.head), kTrigHasOffice, {});
-    REQUIRE(office.has_value());
-    CHECK(office->value == 0);
-    CHECK_FALSE(office->has_data);
-    const auto adult = eval_character_predicate(env, ch(s.head), kTrigIsAdult, {});
-    REQUIRE(adult.has_value());
-    CHECK(adult->has_data);
 }
 
 // ---- values ---------------------------------------------------------------------------------------------
@@ -716,4 +708,60 @@ TEST_CASE("character triggers: a compiled event trigger runs against the World")
     CHECK(holds(s.head));
     s.world.set_dynasty_succession_law(s.house_a, SuccessionLaw::Partition);
     CHECK_FALSE(holds(s.head));
+}
+
+TEST_CASE("character triggers: compiled office conditions use active court assignments") {
+    using pat::event_fixture::character_event;
+    auto source = pat::court_fixture::shipped_source();
+    source.add("events/office.pd",
+               "format_version = 1\n" +
+                   character_event("trigger { has_office = yes }", R"(option "ok" {})", "t.any_office") +
+                   character_event("trigger { has_office = no }", R"(option "ok" {})", "t.no_office") +
+                   character_event("trigger { has_office = orderly }", R"(option "ok" {})", "t.orderly") +
+                   character_event("trigger { has_office = { type = bedchamberman } }",
+                                   R"(option "ok" {})",
+                                   "t.bedchamberman"));
+    const auto loaded = pat::data::load_content(source, pat::data::content_schemas());
+    REQUIRE(loaded.ok());
+    const auto catalog = Catalog::standard();
+    const auto compiled = pat::content::build_event_set(loaded.registry, catalog);
+    REQUIRE(compiled);
+
+    Scenario s;
+    const auto rules = CourtRules::defaults();
+    auto env = s.env();
+    env.court = &rules;
+    const auto orderly = std::ranges::find(rules.offices, std::string_view{"orderly"}, &OfficeDef::id);
+    REQUIRE(orderly != rules.offices.end());
+
+    const auto holds = [&](std::string_view condition, CharacterId person) {
+        const auto* event = compiled.value().find(condition);
+        REQUIRE(event != nullptr);
+        REQUIRE(event->trigger.has_value());
+        WorldHost host(env);
+        Vm vm;
+        RunOptions options;
+        options.kind = Kind::Trigger;
+        options.root = ch(person);
+        const auto result = vm.run(*event->trigger, host, options);
+        CHECK(result.ok);
+        return result.truthy();
+    };
+
+    CHECK(holds("t.no_office", s.head));
+    const auto id = s.world.add_court_office(
+        {.type = orderly->slot, .holder = s.head, .appointer = {}, .since = s.world.today(), .patron = {}});
+    REQUIRE(id);
+    CHECK(holds("t.any_office", s.head));
+    CHECK(holds("t.orderly", s.head));
+    CHECK_FALSE(holds("t.bedchamberman", s.head));
+    CHECK_FALSE(holds("t.no_office", s.head));
+    CHECK_FALSE(holds("t.any_office", s.stranger));
+    CHECK_FALSE(pred(env, ch(s.late), kTrigHasOffice));
+    CHECK_FALSE(pred(env, dy(s.house_a), kTrigHasOffice));
+
+    REQUIRE(s.world.remove_court_office(*id));
+    CHECK_FALSE(holds("t.any_office", s.head));
+    CHECK_FALSE(holds("t.orderly", s.head));
+    CHECK(holds("t.no_office", s.head));
 }
