@@ -1,4 +1,5 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/game/goal_commands.hpp"
 #include "pat/sim/game/goal_progress.hpp"
 #include "pat/sim/game/goal_system.hpp"
 #include "pat/sim/game/query.hpp"
@@ -32,7 +33,23 @@ public:
     }
 };
 
+class GameEndSystem final : public System {
+public:
+    std::string_view name() const override { return "game.end"; }
+    Cadence cadence() const override { return Cadence::Daily; }
+
+    void run(World& world, TickContext& tick) override {
+        if (tick.content && tick.content->goals_enabled && tick.content->game_rules) {
+            tick.game_end = due_game_end(world, tick.content->game_rules->goals.end_date);
+        }
+    }
+};
+
 }  // namespace
+
+std::unique_ptr<System> make_game_end_system() {
+    return std::make_unique<GameEndSystem>();
+}
 
 std::unique_ptr<System> make_goals_system() {
     return std::make_unique<GoalsSystem>();
@@ -48,6 +65,11 @@ void commit_goal_results(World& world, TickContext& tick, CommandLog& log, Apply
         return stats.applied == 1;
     };
 
+    if (tick.game_end) {
+        PAT_VERIFY(commit({{}, *tick.game_end}));
+        tick.game_end.reset();
+        return;
+    }
     bool won = false;
     for (std::uint8_t slot = 0; slot < kGoalSlots; ++slot) {
         const auto state = tick.goal_results[slot];

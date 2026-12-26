@@ -34,7 +34,7 @@ EmitResult CommandSink::emit(CommandPayload payload,
     entry.goal = goal;
     entry.object = object;
     entry.tag = static_cast<std::uint16_t>(type_of(command));
-    const auto verdict = validate(world_, command, content_);
+    const auto verdict = validate(world_, command, content_, CommandSource::Internal);
     const bool allowed = is_ai_managed(world_, actor_) && verdict.has_value() &&
                          issued_ != std::numeric_limits<std::uint8_t>::max();
     if (!allowed) {

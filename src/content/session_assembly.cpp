@@ -223,8 +223,10 @@ sim::Simulation assemble_session(const SessionContent& content,
     if (content.has_content || content.dynasty_systems)
         simulation.add_system(
             sim::game::make_score_system(content.game_rules, content.scored, content.succession));
-    if (goals_enabled)
+    if (goals_enabled) {
         simulation.add_system(sim::game::make_goals_system());
+        simulation.add_system(sim::game::make_game_end_system());
+    }
     // E11 consumes the day's facts after the other systems, including on the first day after a load.
     if (succession_v3) {
         install_succession_events(simulation, content);

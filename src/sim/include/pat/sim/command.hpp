@@ -1347,12 +1347,14 @@ struct CommandContent {
     /// Valid only while applying an internal decision at the end of its originating tick.
     const game::KeyDecision* key_decision = nullptr;
     bool goals_enabled = false;
-    /// True only for decisions emitted and applied by game.goals on the same boundary.
+    /// True only for decisions applied by game.goals or game.end on the same boundary.
     bool goal_boundary = false;
 };
 
-[[nodiscard]] core::Result<void, CommandError>
-validate(const World& world, const Command& command, const CommandContent& content);
+[[nodiscard]] core::Result<void, CommandError> validate(const World& world,
+                                                        const Command& command,
+                                                        const CommandContent& content,
+                                                        CommandSource source = CommandSource::External);
 void apply(World& world, const Command& command, const CommandContent& content);
 
 /// Checks the command against the world without changing it.

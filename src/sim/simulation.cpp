@@ -395,7 +395,7 @@ const TickReport& Simulation::tick() {
             const std::uint64_t before = budget_.used();
             system->run(world_, context);
             if (content.goals_enabled &&
-                (context.goal_results[game::kPrimarySlot] != game::GoalState::Active ||
+                (context.game_end || context.goal_results[game::kPrimarySlot] != game::GoalState::Active ||
                  context.goal_results[game::kSecondarySlot] != game::GoalState::Active)) {
                 game::commit_goal_results(world_, context, log_, report_.internal_commands);
                 // Immediate receipts can reallocate the journal. Subsequent systems see the new entries.

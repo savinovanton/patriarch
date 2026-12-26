@@ -7,6 +7,32 @@
 #include "pat/sim/game/score.hpp"
 
 namespace pat::sim::game {
+
+bool sandbox_after_end(GameStatus status, std::uint8_t slot, Goal goal) {
+    return (status == GameStatus::Won || status == GameStatus::TimeUp) && slot == kPrimarySlot &&
+           goal == Goal::Sandbox;
+}
+
+std::optional<cmd::EndGame> due_game_end(const World& world, Date deadline) {
+    const auto& setup = world.game().setup;
+    if (!has_game(world) || setup.status == GameStatus::Lost) {
+        return std::nullopt;
+    }
+    if (world.dynasty_extinct(setup.player)) {
+        return cmd::EndGame{GameStatus::Lost, EndReason::Extinction};
+    }
+    if (world.today() < deadline) {
+        return std::nullopt;
+    }
+    if (setup.status == GameStatus::Running) {
+        return cmd::EndGame{GameStatus::TimeUp, EndReason::TimeUp};
+    }
+    if (setup.status == GameStatus::Sandbox && (setup.flags & kGameSummaryShown) == 0) {
+        return cmd::EndGame{GameStatus::Sandbox, EndReason::TimeUp};
+    }
+    return std::nullopt;
+}
+
 namespace {
 
 using Verdict = core::Result<void, CommandError>;
@@ -63,11 +89,6 @@ Verdict validate_resolution(const World& world, DynastyId actor, const CommandCo
         return deny(Rejection::InvalidState, GameDenial::GameOver, "the player's dynasty is extinct");
     }
     return Verdict::ok();
-}
-
-bool sandbox_after_end(GameStatus status, std::uint8_t slot, Goal goal) {
-    return (status == GameStatus::Won || status == GameStatus::TimeUp) && slot == kPrimarySlot &&
-           goal == Goal::Sandbox;
 }
 
 bool free_change(const World& world, const cmd::ChangeGoal& command, const GoalRules& rules) {
@@ -148,7 +169,11 @@ Verdict validate_goal(const World& world,
         return deny(Rejection::NotAuthorized, GameDenial::NotPlayer, "only the player may change a goal");
     }
     const auto status = game_status(world);
-    if (status != GameStatus::Running && !sandbox_after_end(status, command.slot, command.goal)) {
+    if (status != GameStatus::Running) {
+        // Continuing is always available, even when sandbox was not offered as a starting goal.
+        if (sandbox_after_end(status, command.slot, command.goal) && !world.dynasty_extinct(actor)) {
+            return Verdict::ok();
+        }
         return deny(Rejection::InvalidState, GameDenial::GameOver, "game is no longer running");
     }
     if (auto result = validate_choice(world, *content.game_rules, command.slot, command.goal); !result) {
@@ -198,10 +223,23 @@ Verdict validate_goal(const World& world,
                       DynastyId actor,
                       const cmd::EndGame& command,
                       const CommandContent& content) {
+    if (command.status != GameStatus::Won) {
+        if (actor.valid() || !content.goal_boundary) {
+            return deny(
+                Rejection::NotAuthorized, GameDenial::InternalOnly, "only the daily boundary may end a game");
+        }
+        if (auto result = validate_game(world, content); !result) {
+            return result;
+        }
+        if (due_game_end(world, content.game_rules->goals.end_date) != command) {
+            return deny(Rejection::InvalidState, GameDenial::None, "game outcome is not due");
+        }
+        return Verdict::ok();
+    }
     if (auto result = validate_resolution(world, actor, content); !result) {
         return result;
     }
-    if (command.status != GameStatus::Won || command.reason != EndReason::GoalReached) {
+    if (command.reason != EndReason::GoalReached) {
         return deny(Rejection::InvalidArgument, GameDenial::None, "unsupported game outcome");
     }
     const auto* row = world.find_goal(kPrimarySlot);
@@ -227,8 +265,15 @@ void apply_goal(World& world, const cmd::ResolveGoal& command, const CommandCont
     record_resolution(world, command.state);
 }
 
-void apply_goal(World& world, const cmd::EndGame& command, const CommandContent&) {
-    PAT_VERIFY(world.end_game(command.status, command.reason, world.today()));
+void apply_goal(World& world, const cmd::EndGame& command, const CommandContent& content) {
+    if (command.status != GameStatus::Sandbox) {
+        PAT_VERIFY(world.end_game(command.status, command.reason, world.today()));
+    }
+    // A sandbox keeps the original result. A game resumed after a timeout must not show it again.
+    if (command.reason == EndReason::TimeUp ||
+        (command.status == GameStatus::Won && world.today() >= content.game_rules->goals.end_date)) {
+        PAT_VERIFY(world.set_game_summary_shown(true));
+    }
 }
 
 }  // namespace pat::sim::game

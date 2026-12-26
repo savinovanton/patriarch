@@ -10,54 +10,12 @@
 #include <utility>
 #include <variant>
 
-#include "world_fixture.hpp"
+#include "game_goal_fixture.hpp"
 
 using namespace pat::sim;
 using namespace pat::sim::game;
 
-namespace {
-
-constexpr DynastyId kRival(0);
-constexpr DynastyId kPlayer(1);
-constexpr Date kDayBefore = Date::from_ymd(1722, 12, 31);
-constexpr Date kDeadline = Date::from_ymd(1723, 1, 1);
-constexpr std::uint64_t kSeed = 7;
-
-World goal_world(Goal primary) {
-    World world(kDayBefore, kSeed);
-    REQUIRE(world.enable_dynasty_mode());
-    for (const auto house : {kRival, kPlayer}) {
-        REQUIRE(world.create_dynasty(pat::core::StringId(house.value() + 1)) == house);
-        CharacterInit init;
-        init.dynasty = house;
-        init.birth_date = Date::from_ymd(1675, 1, 1);
-        const auto head = world.create_character(init);
-        REQUIRE(head.valid());
-        REQUIRE(world.set_dynasty_head(house, head));
-    }
-
-    auto realm = world.crisis().realm;
-    realm.enabled = 1;
-    realm.emperor = world.dynasties().head[kRival.index()];
-    realm.throne_house = kRival;
-    realm.line_house = kRival;
-    realm.reign_start = Date::from_ymd(1703, 1, 1);
-    realm.phase = realm.max_phase = 1;
-    realm.phase_since = realm.reign_start;
-    realm.stability_x100 = 5500;
-    REQUIRE(world.set_crisis_realm(realm));
-    pat::test::start_game(world, kPlayer, primary);
-    return world;
-}
-
-Simulation goal_simulation(World world, const GameRules& rules = {}) {
-    SimulationConfig config;
-    config.game_rules = std::make_shared<const GameRules>(rules);
-    config.goals_enabled = true;
-    return Simulation(std::move(world), std::move(config));
-}
-
-}  // namespace
+using namespace pat::test::campaign;
 
 TEST_CASE("game goal system: THR-A5 resolves survival and records victory on the same tick") {
     auto initial = goal_world(Goal::Survive);
@@ -105,8 +63,8 @@ TEST_CASE("game goal system: the player's extinction takes priority over surviva
     auto initial = goal_world(Goal::Survive);
     const auto head = initial.dynasties().head[kPlayer.index()];
     GameRules rules;
-    auto simulation = goal_simulation(std::move(initial), rules);
-    simulation.add_system(make_goals_system());
+    rules.goals.end_date = kDeadline;
+    auto simulation = campaign_simulation(std::move(initial), rules);
     REQUIRE(simulation.submit({{}, cmd::Die{head, CauseOfDeath::Illness}}));
     (void)simulation.tick();
 
@@ -116,9 +74,13 @@ TEST_CASE("game goal system: the player's extinction takes priority over surviva
     REQUIRE(world.find_goal(kPrimarySlot) != nullptr);
     CHECK(world.find_goal(kPrimarySlot)->state == GoalState::Active);
     CHECK(world.find_goal(kPrimarySlot)->resolved == kNoDate);
-    CHECK(world.game().setup.status == GameStatus::Running);
+    CHECK(world.game().setup.status == GameStatus::Lost);
+    CHECK(world.game().setup.end_reason == EndReason::Extinction);
     const auto entries = simulation.command_log().entries();
-    REQUIRE(entries.size() == 1);
+    REQUIRE(entries.size() == 2);
+    CHECK(entries.back().accepted());
+    CHECK(entries.back().source == CommandSource::Internal);
+    CHECK(std::holds_alternative<cmd::EndGame>(entries.back().command.payload));
     CHECK(entries.front().accepted());
     CHECK(std::holds_alternative<cmd::Die>(entries.front().command.payload));
 

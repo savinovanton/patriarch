@@ -1254,6 +1254,10 @@ public:
     /// ring gives its place to the lightest decision, the oldest among equals; a row lighter than all of
     /// them is dropped (section 12.1). Rows come in the order of time; "after" is filled later.
     [[nodiscard]] game::DecisionAppend append_key_decision(game::KeyDecision row);
+    /// A receipt for an already accepted order can arrive after the day's extinction via E11.
+    /// This does not reopen the journal for a new direct append or a later date.
+    [[nodiscard]] bool accepts_decision_receipt(Date date) const noexcept;
+    [[nodiscard]] game::DecisionAppend commit_decision_receipt(game::KeyDecision row);
     /// Fills the "after" snapshot of a decision once (not before its after_due).
     bool complete_key_decision(std::uint32_t seq, const game::DecisionSnapshot& after);
     [[nodiscard]] const game::KeyDecision* find_key_decision(std::uint32_t seq) const noexcept;
@@ -1749,6 +1753,7 @@ private:
     /// Shape and references of a goal row (world_game.cpp), shared by set_goal and the invariants.
     [[nodiscard]] const char* game_goal_problem(const game::GoalRow& row) const;
     [[nodiscard]] const char* game_decision_problem(const game::KeyDecision& row) const;
+    [[nodiscard]] game::DecisionAppend store_key_decision(game::KeyDecision row);
     [[nodiscard]] const char* game_setup_problem(const game::Setup& row) const;
     /// A character a table row refers to as a living person: alive, or dead not more than a day ago (the
     /// daily systems react to a death on the next day; court D10, crisis section 6.3).

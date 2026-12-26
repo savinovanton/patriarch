@@ -358,8 +358,7 @@ struct Validator {
         if (actor.valid() || row == nullptr || c != game::decision_receipt(*row)) {
             return reject(Rejection::NotAuthorized, "only an accepted player order can record a decision");
         }
-        if (!game::has_game(world) || game::game_status(world) == game::GameStatus::Lost ||
-            row->date != world.today() || world.game().setup.next_decision_seq == game::kMaxDecisionSeq) {
+        if (!world.accepts_decision_receipt(row->date)) {
             return reject(Rejection::InvalidState, "the decision journal is closed");
         }
         return accept();
@@ -1468,7 +1467,7 @@ struct Applier {
     void operator()(const cmd::EndGame& c) const { game::apply_goal(world, c, content); }
     void operator()(const cmd::ResolveGoal& c) const { game::apply_goal(world, c, content); }
     void operator()(const cmd::RecordKeyDecision&) const {
-        (void)world.append_key_decision(*content.key_decision);
+        (void)world.commit_decision_receipt(*content.key_decision);
     }
     void operator()(const cmd::SetProvinceOwner& c) const {
         world.set_province_owner(c.province, c.new_owner);
@@ -2443,8 +2442,29 @@ Result<void, CommandError> validate(const World& world,
     return validate(world, command, CommandContent{traits, economy});
 }
 
+namespace {
+
 Result<void, CommandError>
-validate(const World& world, const Command& command, const CommandContent& content) {
+validate_player_game_status(const World& world, const Command& command, CommandSource source) {
+    if (source != CommandSource::External || !game::is_player(world, command.actor)) {
+        return accept();
+    }
+    const auto status = game::game_status(world);
+    if (status != game::GameStatus::Won && status != game::GameStatus::TimeUp &&
+        status != game::GameStatus::Lost) {
+        return accept();
+    }
+    const auto* change = std::get_if<cmd::ChangeGoal>(&command.payload);
+    if (change != nullptr && game::sandbox_after_end(status, change->slot, change->goal)) {
+        return accept();
+    }
+    return Result<void, CommandError>::err({Rejection::InvalidState,
+                                            "game is no longer running",
+                                            static_cast<std::uint16_t>(game::GameDenial::GameOver)});
+}
+
+Result<void, CommandError>
+validate_command(const World& world, const Command& command, const CommandContent& content) {
     if (command.actor == kDeveloperActor &&
         (!content.developer_mode || (!std::holds_alternative<cmd::FireEvent>(command.payload) &&
                                      !std::holds_alternative<cmd::SetEventFlag>(command.payload) &&
@@ -2476,8 +2496,6 @@ validate(const World& world, const Command& command, const CommandContent& conte
                       command.payload);
 }
 
-namespace {
-
 void apply_command(World& world,
                    const Command& command,
                    const CommandContent& content,
@@ -2498,6 +2516,14 @@ void apply_command(World& world,
 }
 
 }  // namespace
+
+Result<void, CommandError>
+validate(const World& world, const Command& command, const CommandContent& content, CommandSource source) {
+    if (auto verdict = validate_player_game_status(world, command, source); !verdict) {
+        return verdict;
+    }
+    return validate_command(world, command, content);
+}
 
 void apply(World& world,
            const Command& command,
@@ -2570,6 +2596,9 @@ ApplyStats process_commands(World& world,
         entry.source = source;
         entry.command = command;
         auto verdict = [&] {
+            if (auto gate = validate_player_game_status(world, command, source); !gate) {
+                return gate;
+            }
             if (std::holds_alternative<cmd::RespondMarriage>(command.payload) &&
                 command.actor.valid() != (source == CommandSource::External)) {
                 return reject(Rejection::NotAuthorized,
@@ -2607,7 +2636,7 @@ ApplyStats process_commands(World& world,
                  std::holds_alternative<cmd::ChangeGoal>(command.payload) ||
                  std::holds_alternative<cmd::SetPlayerDynasty>(command.payload)))
                 return reject(Rejection::NotAuthorized, "start commands require the external day-zero queue");
-            return validate(world, command, content);
+            return validate_command(world, command, content);
         }();
         if (verdict && source == CommandSource::External &&
             std::holds_alternative<cmd::SetFeudLevel>(command.payload)) {

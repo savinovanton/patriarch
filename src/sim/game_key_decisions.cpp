@@ -143,7 +143,7 @@ void finish_key_decisions(World& world,
                           const events::Dispatcher* dispatcher,
                           CommandLog& log,
                           ApplyStats& internal) {
-    if (!content.game_rules || !has_game(world) || game_status(world) == GameStatus::Lost)
+    if (!content.game_rules || !has_game(world))
         return;
 
     // Appending a receipt can reallocate the command log. Look each index up anew and never
@@ -166,7 +166,11 @@ void finish_key_decisions(World& world,
         internal.applied += stats.applied;
         internal.rejected += stats.rejected;
     }
-    complete_due(world, content);
+    // The final day may finish a command already accepted before extinction, but there is no
+    // further observation period for the extinct house.
+    if (game_status(world) != GameStatus::Lost) {
+        complete_due(world, content);
+    }
 }
 
 }  // namespace pat::sim::game

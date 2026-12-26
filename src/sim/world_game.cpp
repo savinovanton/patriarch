@@ -367,9 +367,23 @@ bool World::note_goal_change(Date when, bool paid) {
 }
 
 game::DecisionAppend World::append_key_decision(game::KeyDecision row) {
+    return open_game(game_) ? store_key_decision(row) : game::DecisionAppend{};
+}
+
+bool World::accepts_decision_receipt(Date date) const noexcept {
+    const auto& setup = game_.setup;
+    return setup.present == 1 && date == today() && setup.next_decision_seq != game::kMaxDecisionSeq &&
+           (setup.status != game::GameStatus::Lost || setup.end_date == date);
+}
+
+game::DecisionAppend World::commit_decision_receipt(game::KeyDecision row) {
+    return accepts_decision_receipt(row.date) ? store_key_decision(row) : game::DecisionAppend{};
+}
+
+game::DecisionAppend World::store_key_decision(game::KeyDecision row) {
     game::Setup& s = game_.setup;
     auto& ring = game_.decisions;
-    if (!open_game(game_) || s.next_decision_seq == game::kMaxDecisionSeq || row.flags != 0 ||
+    if (s.next_decision_seq == game::kMaxDecisionSeq || row.flags != 0 ||
         !(row.after == game::DecisionSnapshot{}) || (!ring.empty() && row.date < ring.back().date)) {
         return {};
     }
