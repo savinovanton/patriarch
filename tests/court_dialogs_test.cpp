@@ -27,7 +27,10 @@ TEST_CASE("court dialogs: every text key of the windows resolves") {
                             "ui.court.petition.rate",
                             "ui.court.petition.value",
                             "ui.court.petition.rest",
-                            "ui.court.petition.note"}) {
+                            "ui.court.petition.note",
+                            "ui.court.petition.shortfall",
+                            "ui.court.petition.out_of_range",
+                            "ui.court.petition.unavailable"}) {
         CHECK_MESSAGE(loc.resolves(key), key);
     }
 }
@@ -57,7 +60,7 @@ using pat::test::Layer;
 using pat::ui::CourtDialogs;
 using pat::ui::GiftSnapshot;
 using pat::ui::GiftStepView;
-using pat::ui::PetitionSnapshot;
+using pat::ui::PetitionReview;
 
 constexpr const char* kFile = "court_gifts_petitions.pd";
 
@@ -86,15 +89,26 @@ GiftSnapshot gift_snapshot(std::size_t selected) {
 
 struct Fixture : pat::test::UiWindowFixture<CourtDialogs> {
     std::vector<std::int64_t> gifts;
-    std::vector<std::int32_t> spent;
+    std::vector<std::int32_t> petition_choices;
     int closed = 0;
 
     Fixture() : UiWindowFixture("court_dialogs.rml") {
         window->set_gift_handler([this](std::int64_t rubles) { gifts.push_back(rubles); });
-        window->set_petition_handler([this](std::int32_t influence) { spent.push_back(influence); });
+        window->set_petition_handler(
+            [this](std::int32_t influence_x100) { petition_choices.push_back(influence_x100); });
         window->set_closed_handler([this] { ++closed; });
     }
 };
+
+PetitionReview petition_review(std::size_t selected = 0) {
+    return {200,
+            3000,
+            {{0, 0, 6400, 0, true, {}},
+             {200, 1, 6200, 0, true, {}},
+             {400, 2, 6000, 0, true, {}},
+             {3000, 15, 3400, 0, true, {}}},
+            selected};
+}
 
 }  // namespace
 
@@ -265,10 +279,7 @@ TEST_CASE("court dialogs: the petition window sits where the boards put it for 0
     std::size_t index = 0;
     for (const Case& c : cases) {
         INFO(c.board);
-        PetitionSnapshot s;
-        s.influence = 64;
-        s.selected = index++;
-        f.window->show_petition(s);
+        f.window->show_petition(petition_review(index++));
         f.settle();
         REQUIRE(f.window->mode() == CourtDialogs::Mode::Petition);
         const char* sheet = "court-petition";
@@ -290,6 +301,7 @@ TEST_CASE("court dialogs: the petition window sits where the boards put it for 0
         CHECK(f.text("court-pet-value") == c.value);
         CHECK(f.text("court-pet-rest") == c.rest);
     }
+    CHECK(f.petition_choices.empty());
 }
 
 TEST_CASE("court dialogs: a click or the arrow keys choose the amount and Esc and the cross close") {
@@ -297,18 +309,23 @@ TEST_CASE("court dialogs: a click or the arrow keys choose the amount and Esc an
         return;
     }
     Fixture f;
-    PetitionSnapshot s;
-    s.influence = 64;
-    f.window->show_petition(s);
+    f.window->show_petition(petition_review());
     f.settle();
-    f.click(f.el("court-step-2"));
-    CHECK(f.window->petition_selected() == 2);
-    REQUIRE(f.spent.size() == 1);
-    CHECK(f.spent[0] == 4);
-    CHECK(f.text("court-pet-rest") == "Остаток после подачи 60");
+    f.key(Rml::Input::KI_RIGHT);
+    CHECK(f.ui->context()->GetFocusElement() == f.el("court-step-1"));
+    CHECK(f.window->petition_selected() == 0);
+    CHECK(f.petition_choices.empty());
+    f.key(Rml::Input::KI_RETURN);
+    CHECK(f.window->petition_selected() == 1);
+    REQUIRE(f.petition_choices.size() == 1);
+    CHECK(f.petition_choices.back() == 200);
+    CHECK(f.text("court-pet-rest") == "Остаток после подачи 62");
+
     CHECK_FALSE(f.window->choose_petition(9));
-    CHECK(f.window->choose_petition(3));
-    CHECK(f.spent.back() == 30);
+    f.click(f.el("court-step-3"));
+    CHECK(f.window->petition_selected() == 3);
+    REQUIRE(f.petition_choices.size() == 2);
+    CHECK(f.petition_choices.back() == 3000);
 
     f.key(Rml::Input::KI_ESCAPE);
     CHECK(f.window->mode() == CourtDialogs::Mode::None);
@@ -321,6 +338,43 @@ TEST_CASE("court dialogs: a click or the arrow keys choose the amount and Esc an
     CHECK(f.closed == 2);
     f.window->close();  // closing a hidden window changes nothing
     CHECK(f.closed == 2);
+}
+
+TEST_CASE("court dialogs: a fractional petition choice reports the exact amount and shows shortfall") {
+    if (!fonts_ok()) {
+        return;
+    }
+    Fixture f;
+    PetitionReview review{
+        125, 375, {{0, 0, 152, 0, true, {}}, {125, 1, 27, 0, true, {}}, {375, 3, 0, 223, false, {}}}, 0};
+    f.window->show_petition(review);
+    f.settle();
+    CHECK(f.text("court-pet-rate") == "1,25 влияния за +1 к весу · Максимум 3,75");
+    CHECK(f.el("court-step-2")->IsClassSet("is-disabled"));
+    f.click(f.el("court-step-2"));
+    CHECK(f.window->petition_selected() == 0);
+    CHECK(f.petition_choices.empty());
+    CHECK(f.text("court-pet-value") == "3,75 влияния    +3 к весу");
+    CHECK(f.text("court-pet-rest") == "Не хватает влияния · 2,23");
+    CHECK(f.el("court-pet-rest")->IsClassSet("is-short"));
+
+    f.click(f.el("court-step-1"));
+    CHECK(f.window->petition_selected() == 1);
+    REQUIRE(f.petition_choices.size() == 1);
+    CHECK(f.petition_choices.back() == 125);
+    CHECK(f.text("court-pet-value") == "1,25 влияния    +1 к весу");
+    CHECK(f.text("court-pet-rest") == "Остаток после подачи 0,27");
+    CHECK_FALSE(f.el("court-pet-rest")->IsClassSet("is-short"));
+
+    review.selected = 1;
+    review.steps[1].available = false;
+    review.steps[1].denial = "Челобитная уже подана";
+    f.window->show_petition(review);
+    f.settle();
+    CHECK(f.window->visible());
+    CHECK(f.text("court-pet-rest") == review.steps[1].denial);
+    CHECK_FALSE(f.window->choose_petition(1));
+    CHECK(f.petition_choices.size() == 1);
 }
 
 #endif  // _WIN32

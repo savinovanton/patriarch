@@ -87,8 +87,16 @@ void RelationDialog::connect(ui::CharacterWindow& card, ui::HouseCouncilWindow& 
         const auto snapshot = review_.latest();
         if (!snapshot || !snapshot->dynasty_mode())
             return ui::MediationPreview{};
-        return game::relation_decision(loc_, *snapshot, snapshot->game().setup.player, a, b, {}, rules_())
-            .review.mediation;
+        const auto actor = snapshot->game().setup.player;
+        const auto content = rules_();
+        auto money = game::relation_decision(loc_, *snapshot, actor, a, b, {}, content);
+        if (!money.review.mediation.allowed) {
+            auto influence = game::relation_decision(
+                loc_, *snapshot, actor, a, b, {ui::RelationAction::Soften, ui::RelationPayment::Influence}, content);
+            if (influence.review.mediation.allowed)
+                return std::move(influence.review.mediation);
+        }
+        return std::move(money.review.mediation);
     });
 }
 
@@ -106,11 +114,14 @@ void RelationDialog::update_card(ui::CharacterWindow& card, const DecisionReview
     card_character_ = character;
     const auto actor = snapshot->game().setup.player;
     const auto rules = rules_();
-    auto rows = game::relation_rows_view(loc_, *snapshot, actor, character, rules, nullptr,
-                                         ui::RelationPayment::Money);
+    auto rows = game::relation_rows_view(loc_, *snapshot, actor, character, rules);
     auto gift = game::relation_decision(loc_, *snapshot, actor, game::family_id(*snapshot, character), {},
                                         {ui::RelationAction::Gift}, rules);
-    card.set_relations(std::move(rows), std::move(gift.review.gift));
+    auto& review = gift.review;
+    auto& entry = !review.gift.allowed && review.alternate_gift && review.alternate_gift->allowed
+                      ? *review.alternate_gift
+                      : review.gift;
+    card.set_relations(std::move(rows), std::move(entry));
 }
 
 void RelationDialog::update_book(ui::HouseCouncilWindow& book, const DecisionReview::Snapshot& snapshot,

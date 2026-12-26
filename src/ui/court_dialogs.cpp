@@ -1,5 +1,7 @@
 #include "pat/ui/court_dialogs.hpp"
 
+#include "pat/ui/text.hpp"
+
 #include <RmlUi/Core.h>
 
 #include <algorithm>
@@ -12,9 +14,7 @@ namespace {
 
 constexpr const char* kModelName = "court_dialogs";
 
-// Layout numbers of the petition boards: the four amount buttons start 24 dp from the left of the sheet and
-// are 146 dp apart.
-constexpr int kStepLeft = 24;
+// The petition boards space the amount buttons 146 dp apart.
 constexpr int kStepPitch = 146;
 
 using loc::Arg;
@@ -40,24 +40,11 @@ struct Texts {
 struct StepRow {
     int index = 0;
     Rml::String label;
-    Rml::String left;  // "24dp"
+    Rml::String left;
+    Rml::String denial;
+    std::int32_t influence_x100 = 0;
+    bool unavailable = false;
 };
-
-/// Hundredths as a decimal with a point and no trailing zeros: 25 -> "0.25", 250 -> "2.5", 300 -> "3".
-[[nodiscard]] std::string format_hundredths(std::int32_t x100) {
-    const bool negative = x100 < 0;
-    const std::int32_t value = negative ? -x100 : x100;
-    std::string text = std::to_string(value / 100);
-    std::int32_t frac = value % 100;
-    if (frac != 0) {
-        text += '.';
-        text += static_cast<char>('0' + frac / 10);
-        if (frac % 10 != 0) {
-            text += static_cast<char>('0' + frac % 10);
-        }
-    }
-    return negative ? "-" + text : text;
-}
 
 }  // namespace
 
@@ -67,7 +54,8 @@ struct CourtDialogs::Impl {
     Rml::DataModelHandle handle;
     std::string source_url;
     GiftSnapshot gift;
-    PetitionSnapshot petition;
+    PetitionReview petition;
+    std::size_t petition_preview = 0;
     Mode mode = Mode::None;
     std::function<void(std::int64_t)> on_gift;
     std::function<void(std::int32_t)> on_petition;
@@ -79,6 +67,7 @@ struct CourtDialogs::Impl {
     int shown = 0;  // 0 none, 1 gift, 2 sent, 3 petition
     int pet_sel = 0;
     bool can_send = false;
+    bool petition_denied = false;
     bool at_min = true;  // the minus / plus button is at the end of the steps (the board paints it sand)
     bool at_max = true;
 
@@ -138,27 +127,58 @@ struct CourtDialogs::Impl {
         handle.DirtyVariable("t");
     }
 
+    [[nodiscard]] std::string petition_denial(const PetitionStepView& step) const {
+        if (step.influence_x100 < 0 || step.influence_x100 > petition.max_spend_x100) {
+            return loc->format("ui.court.petition.out_of_range");
+        }
+        if (!step.denial.empty()) {
+            return step.denial;
+        }
+        if (step.shortfall_x100 > 0) {
+            return loc->format("ui.court.petition.shortfall",
+                               {Arg("n", format_hundredths(*loc, step.shortfall_x100))});
+        }
+        return step.available ? std::string{} : loc->format("ui.court.petition.unavailable");
+    }
+
     void refresh_petition() {
-        const std::int32_t per = std::max<std::int32_t>(1, petition.per_weight);
-        const std::int32_t spent =
-            petition.selected < petition.steps.size() ? petition.steps[petition.selected] : 0;
         t.pet_title = loc->format("ui.court.petition.title");
-        t.pet_rate = loc->format("ui.court.petition.rate", {Arg("per", per), Arg("max", petition.max_spend)});
-        t.pet_value = loc->format("ui.court.petition.value", {Arg("n", spent), Arg("w", spent / per)});
-        t.pet_rest = loc->format("ui.court.petition.rest", {Arg("n", petition.influence - spent)});
+        t.pet_rate = loc->format("ui.court.petition.rate",
+                                 {Arg("per", format_hundredths(*loc, petition.per_weight_x100)),
+                                  Arg("max", format_hundredths(*loc, petition.max_spend_x100))});
         t.pet_note = loc->format("ui.court.petition.note");
         rows.clear();
+        rows.reserve(petition.steps.size());
         for (std::size_t i = 0; i < petition.steps.size(); ++i) {
+            const auto& step = petition.steps[i];
             StepRow row;
             row.index = static_cast<int>(i);
-            row.label = std::to_string(petition.steps[i]);
-            row.left = std::to_string(kStepLeft + static_cast<int>(i) * kStepPitch) + "dp";
+            row.influence_x100 = step.influence_x100;
+            row.label = format_hundredths(*loc, step.influence_x100);
+            row.left = std::to_string(i * kStepPitch) + "dp";
+            row.denial = petition_denial(step);
+            row.unavailable = !row.denial.empty();
             rows.push_back(std::move(row));
+        }
+        t.pet_value.clear();
+        t.pet_rest = loc->format("ui.court.petition.unavailable");
+        petition_denied = true;
+        if (petition_preview < petition.steps.size()) {
+            const auto& step = petition.steps[petition_preview];
+            const auto& row = rows[petition_preview];
+            t.pet_value =
+                loc->format("ui.court.petition.value", {Arg("n", row.label), Arg("w", step.weight_bonus)});
+            petition_denied = row.unavailable;
+            t.pet_rest = petition_denied
+                             ? row.denial
+                             : loc->format("ui.court.petition.rest",
+                                           {Arg("n", format_hundredths(*loc, step.balance_after_x100))});
         }
         pet_sel = static_cast<int>(petition.selected);
         handle.DirtyVariable("t");
         handle.DirtyVariable("rows");
         handle.DirtyVariable("pet_sel");
+        handle.DirtyVariable("petition_denied");
     }
 
     void set_mode(Mode next) {
@@ -212,10 +232,16 @@ struct CourtDialogs::Impl {
         if (mode != Mode::Petition || index >= petition.steps.size()) {
             return false;
         }
+        petition_preview = index;
+        if (rows[index].unavailable) {
+            refresh_petition();
+            return false;
+        }
         petition.selected = index;
+        const auto amount = petition.steps[index].influence_x100;
         refresh_petition();
         if (on_petition) {
-            on_petition(petition.steps[index]);
+            on_petition(amount);
         }
         return true;
     }
@@ -233,15 +259,19 @@ struct CourtDialogs::Impl {
             step_gift(key == Rml::Input::KI_LEFT ? -1 : 1);
             ev.StopPropagation();
         } else if (mode == Mode::Petition && (key == Rml::Input::KI_LEFT || key == Rml::Input::KI_RIGHT)) {
-            const int next = pet_sel + (key == Rml::Input::KI_LEFT ? -1 : 1);
-            if (next >= 0 && next < static_cast<int>(rows.size())) {
-                if (Rml::ElementDocument* doc = find_document()) {
-                    if (Rml::Element* e = doc->GetElementById("court-step-" + std::to_string(next))) {
-                        e->Focus();
+            const auto* focus = ui->context()->GetFocusElement();
+            const auto current = focus ? focus->GetAttribute<int>("data-petition-index", pet_sel) : pet_sel;
+            const int delta = key == Rml::Input::KI_LEFT ? -1 : 1;
+            for (int next = current + delta; next >= 0 && next < static_cast<int>(rows.size());
+                 next += delta) {
+                if (!rows[static_cast<std::size_t>(next)].unavailable) {
+                    if (auto* doc = find_document()) {
+                        if (auto* option = doc->GetElementById("court-step-" + std::to_string(next))) {
+                            option->Focus();
+                        }
                     }
-                }
-                if (Rml::Element* root = ui->context()->GetRootElement()) {
-                    root->SetClass("kbd", true);
+                    ui->context()->GetRootElement()->SetClass("kbd", true);
+                    break;
                 }
             }
             ev.StopPropagation();
@@ -295,6 +325,9 @@ core::Result<std::unique_ptr<CourtDialogs>> CourtDialogs::create(engine::UiConte
         row.RegisterMember("index", &StepRow::index);
         row.RegisterMember("label", &StepRow::label);
         row.RegisterMember("left", &StepRow::left);
+        row.RegisterMember("denial", &StepRow::denial);
+        row.RegisterMember("influence_x100", &StepRow::influence_x100);
+        row.RegisterMember("unavailable", &StepRow::unavailable);
     }
     ctor.RegisterArray<std::vector<StepRow>>();
 
@@ -303,6 +336,7 @@ core::Result<std::unique_ptr<CourtDialogs>> CourtDialogs::create(engine::UiConte
     ctor.Bind("rows", &m->rows);
     ctor.Bind("shown", &m->shown);
     ctor.Bind("pet_sel", &m->pet_sel);
+    ctor.Bind("petition_denied", &m->petition_denied);
     ctor.Bind("can_send", &m->can_send);
     ctor.Bind("at_min", &m->at_min);
     ctor.Bind("at_max", &m->at_max);
@@ -315,9 +349,16 @@ core::Result<std::unique_ptr<CourtDialogs>> CourtDialogs::create(engine::UiConte
     });
     ctor.BindEventCallback(
         "send", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { m->send_gift(); });
-    ctor.BindEventCallback("pick", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-        if (!args.empty()) {
-            m->choose_petition(static_cast<std::size_t>(std::max(0, args[0].Get<int>())));
+    ctor.BindEventCallback("pick", [m](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        const auto* button = event.GetCurrentElement();
+        const auto index = button->GetAttribute<int>("data-petition-index", -1);
+        if (index < 0 || static_cast<std::size_t>(index) >= m->petition.steps.size()) {
+            return;
+        }
+        const auto step = static_cast<std::size_t>(index);
+        // A replaced snapshot can still have an older caption until RmlUi updates the document.
+        if (button->GetAttribute<int>("data-petition-amount", -1) == m->petition.steps[step].influence_x100) {
+            m->choose_petition(step);
         }
     });
     ctor.BindEventCallback(
@@ -353,13 +394,16 @@ void CourtDialogs::show_gift_sent() {
     impl_->set_mode(Mode::GiftSent);
 }
 
-void CourtDialogs::show_petition(const PetitionSnapshot& snapshot) {
-    impl_->petition = snapshot;
+void CourtDialogs::show_petition(const PetitionReview& review) {
+    impl_->petition = review;
     if (impl_->petition.selected >= impl_->petition.steps.size()) {
         impl_->petition.selected = 0;
     }
+    impl_->petition_preview = impl_->petition.selected;
     impl_->refresh_petition();
-    impl_->set_mode(Mode::Petition);
+    if (impl_->mode != Mode::Petition) {
+        impl_->set_mode(Mode::Petition);
+    }
 }
 
 void CourtDialogs::close() {

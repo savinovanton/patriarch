@@ -16,6 +16,7 @@ namespace pat::ui {
 namespace {
 using loc::Arg;
 constexpr const char* kModel = "department_window";
+
 }  // namespace
 
 struct DepartmentWindow::Impl {
@@ -28,6 +29,7 @@ struct DepartmentWindow::Impl {
     std::uint64_t serial = 0;
     std::optional<DepartmentRequest> pending;
     std::array<std::optional<DepartmentAction>, 2> actions{};
+    std::array<std::string, 2> order_details{};
     bool opened = false;
     bool lost = false;
     bool show_tip = false;
@@ -37,7 +39,7 @@ struct DepartmentWindow::Impl {
     bool first_off = true;
     bool second_off = true;
     int percent = 0;
-    std::string tip_x, tip_y;
+    std::string tip_x = "0px", tip_y = "0px";
     std::string brand, date, section, title, category, subject, holder;
     std::string education, score, opinion, control, control_value, unrest, unrest_value;
     std::string corruption, corruption_value, read_only, course, effects, orders, first, second, vacancy;
@@ -98,13 +100,55 @@ struct DepartmentWindow::Impl {
                     {Arg("order", name), Arg("reason", reason.empty() ? text("unavailable") : reason)});
     }
 
+    std::string amounts(const DepartmentOrderAmounts& values) const {
+        std::string result;
+        const auto append = [&](const std::string& part) {
+            if (!result.empty()) {
+                result += " · ";
+            }
+            result += part;
+        };
+        if (values.money_kop > 0) {
+            append(format_hundredths(*loc, values.money_kop, HundredthsStyle::Roubles));
+        }
+        if (values.influence_x100 > 0) {
+            append(text("cost.influence", {Arg("n", format_hundredths(*loc, values.influence_x100))}));
+        }
+        if (values.favor_x100 > 0) {
+            append(text("cost.favor", {Arg("n", format_hundredths(*loc, values.favor_x100))}));
+        }
+        return result;
+    }
+
     std::string
     order(std::size_t index, DepartmentAction action, const std::string& key, const DepartmentOrder& detail) {
         const auto name = text(key);
-        if (!detail.available || !detail.denial.empty()) {
+        const auto missing = detail.shortfall ? amounts(*detail.shortfall) : std::string{};
+        const bool available = detail.available && detail.denial.empty() && missing.empty();
+        if (available) {
+            actions[index] = action;
+        }
+        auto& note = order_details[index];
+        if (!missing.empty()) {
+            note = text("cost.shortfall", {Arg("amounts", missing)});
+        }
+        if (detail.cost) {
+            if (!detail.denial.empty()) {
+                note = note.empty() ? detail.denial : detail.denial + " · " + note;
+            } else if (!available && note.empty()) {
+                note = text("unavailable");
+            }
+            auto price = amounts(*detail.cost);
+            if (price.empty()) {
+                price = text("cost.free");
+            }
+            return detail.days > 0
+                       ? text("terms", {Arg("order", name), Arg("price", price), Arg("n", detail.days)})
+                       : text("priced", {Arg("order", name), Arg("price", price)});
+        }
+        if (!available) {
             return denied(name, detail.denial);
         }
-        actions[index] = action;
         return text("terms",
                     {Arg("order", name),
                      Arg("price", loc->format("ui.fmt.rouble", {Arg("n", detail.rubles)})),
@@ -221,6 +265,8 @@ core::Result<std::unique_ptr<DepartmentWindow>> DepartmentWindow::create(
     ctor.Bind("first", &m->first);
     ctor.Bind("vacancy", &m->vacancy);
     ctor.Bind("second", &m->second);
+    ctor.Bind("first_detail", &m->order_details[0]);
+    ctor.Bind("second_detail", &m->order_details[1]);
     ctor.Bind("loss_title", &m->loss_title);
     ctor.Bind("inertia", &m->inertia);
     ctor.Bind("rollback", &m->rollback);
@@ -287,6 +333,7 @@ void DepartmentWindow::show(const DepartmentSnapshot& snapshot) {
     m.holder = m.text(m.educator ? "tutor" : "holder", {Arg("name", snapshot.holder)});
     m.course = m.text(m.hostile ? "action" : "course", {Arg("name", snapshot.course)});
     m.actions = {};
+    m.order_details = {};
     std::visit([&m](const auto& view) { m.fill(view); }, snapshot.detail);
     m.opened = true;
     m.present();

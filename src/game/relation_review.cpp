@@ -3,9 +3,12 @@
 #include "pat/game/relations_view.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/economy/money.hpp"
 #include "pat/sim/game/query.hpp"
+#include "pat/sim/influence_rules.hpp"
 #include "pat/sim/relations_rules.hpp"
 
+#include <algorithm>
 #include <string_view>
 #include <utility>
 
@@ -29,9 +32,13 @@ bool in_house(const sim::World& world, sim::DynastyId actor, sim::CharacterId ch
     return world.is_alive(character) && world.characters().dynasty[character.index()] == actor;
 }
 
-std::int64_t minimum_gift(const sim::CommandContent& content) {
-    static const auto default_minimum = sim::RelationsRules::defaults().gift.min_kop;
-    return content.relations == nullptr ? default_minimum : content.relations->gift.min_kop;
+std::int64_t minimum_gift(const sim::CommandContent& content, sim::FeudPayment pay) {
+    if (pay == sim::FeudPayment::Money) {
+        static const auto default_minimum = sim::RelationsRules::defaults().gift.min_kop;
+        return content.relations == nullptr ? default_minimum : content.relations->gift.min_kop;
+    }
+    static const auto default_minimum = sim::InfluenceRules::defaults().gift_min_x100;
+    return content.influence == nullptr ? default_minimum : content.influence->gift_min_x100;
 }
 
 }  // namespace
@@ -51,12 +58,14 @@ RelationDecision relation_decision(const loc::Localizer& loc,
     const sim::CharacterId first{a.value()};
     const sim::CharacterId second{b.value()};
     const bool gift = choice.action == RelationAction::Gift;
+    const bool money = choice.pay == ui::RelationPayment::Money;
+    const auto pay = money ? sim::FeudPayment::Money : sim::FeudPayment::Influence;
     review.name_a = character_display_name(world, first, names);
     if (gift) {
         review.gift.pay = choice.pay;
         review.gift.recipient = family_id(world, first);
-        if (choice.pay == ui::RelationPayment::Money) {
-            review.min_gift = minimum_gift(content);
+        if (money || choice.pay == ui::RelationPayment::Influence) {
+            review.min_gift = minimum_gift(content, pay);
             if (choice.amount == 0) {
                 review.choice.amount = review.min_gift;
             }
@@ -75,19 +84,18 @@ RelationDecision relation_decision(const loc::Localizer& loc,
         deny(loc, review, "relations.decision.not_player");
         return result;
     }
-    review.treasury_kop = world.treasury(sim::economy::AccountRef::of(actor));
+    const auto account = sim::economy::AccountRef::of(actor);
+    review.treasury_available = world.resolve_account(account).has_value();
+    review.treasury_kop = world.treasury(account);
     review.influence_x100 = world.influence_x100(actor);
+    review.payment_choice = true;
     if (!gift && in_house(world, actor, first) && in_house(world, actor, second)) {
         if (auto row = relation_pair_view(loc, world, first, second, names)) {
             review.row = std::move(*row);
         }
     }
-    if (!world.economy_present()) {
-        deny(loc, review, "relations.decision.economy_unavailable");
-        return result;
-    }
-    if (choice.pay != ui::RelationPayment::Money) {
-        deny(loc, review, "relations.decision.money_only");
+    if (!money && choice.pay != ui::RelationPayment::Influence) {
+        deny(loc, review, "relations.decision.invalid_choice");
         return result;
     }
     if (gift) {
@@ -95,8 +103,16 @@ RelationDecision relation_decision(const loc::Localizer& loc,
             deny(loc, review, "relations.decision.invalid_choice");
             return result;
         }
-        const sim::cmd::GiftToMember payload{first, sim::FeudPayment::Money, review.choice.amount};
+        const sim::cmd::GiftToMember payload{first, pay, review.choice.amount};
         review.gift = gift_preview(loc, world, actor, payload, content);
+        const auto alternate_pay = money ? sim::FeudPayment::Influence : sim::FeudPayment::Money;
+        const auto alternate_min = minimum_gift(content, alternate_pay);
+        // Keep the selected number of minimum-sized steps when choosing a different currency.
+        const auto steps =
+            std::max<std::int64_t>(1, payload.amount / std::max<std::int64_t>(1, review.min_gift));
+        const auto alternate_amount = sim::economy::saturating_mul(steps, alternate_min);
+        review.alternate_gift =
+            gift_preview(loc, world, actor, {first, alternate_pay, alternate_amount}, content);
         review.head_name = character_display_name(world, sim::CharacterId{review.gift.head.value()}, names);
         review.enemy_name = character_display_name(world, sim::CharacterId{review.gift.enemy.value()}, names);
         if (review.gift.allowed) {
@@ -111,7 +127,7 @@ RelationDecision relation_decision(const loc::Localizer& loc,
 
     const auto mode = choice.action == RelationAction::Soften ? sim::FeudMediationMode::Soften
                                                               : sim::FeudMediationMode::Reconcile;
-    const sim::cmd::MediateFeud payload{first, second, mode, sim::FeudPayment::Money};
+    const sim::cmd::MediateFeud payload{first, second, mode, pay};
     review.mediation = mediation_preview(loc, world, actor, payload, content);
     review.head_name = character_display_name(world, sim::CharacterId{review.mediation.head.value()}, names);
     review.row.can_mediate = review.mediation.allowed;
@@ -126,6 +142,12 @@ std::string relation_receipt(const loc::Localizer& loc, const ui::RelationReview
     switch (accepted.choice.action) {
         case RelationAction::Gift:
             if (accepted.gift.allowed) {
+                if (accepted.gift.pay == ui::RelationPayment::Influence) {
+                    return loc.format(
+                        "relations.decision.influence_gift_receipt",
+                        {Arg("recipient", accepted.name_a),
+                         Arg("amount", format_decimal(loc, accepted.gift.cost_influence_x100, 2))});
+                }
                 return loc.format("relations.decision.gift_receipt",
                                   {Arg("recipient", accepted.name_a),
                                    Arg("amount", format_money(loc, accepted.gift.cost_kop))});

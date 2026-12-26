@@ -1,5 +1,8 @@
 #include "pat/game/tooltip_view.hpp"
+#include "pat/sim/influence_rules.hpp"
 #include "pat/sim/relations_rules.hpp"
+#include "pat/ui/character_window.hpp"
+#include "pat/ui/house_council_window.hpp"
 
 #include <doctest/doctest.h>
 
@@ -51,7 +54,7 @@ struct House {
     sim::CharacterId first;
     sim::CharacterId second;
 
-    House() {
+    explicit House(bool treasury = true) {
         REQUIRE(world.enable_dynasty_mode());
         actor = world.create_dynasty({});
         sim::CharacterInit member;
@@ -61,8 +64,10 @@ struct House {
         first = world.create_character(member);
         second = world.create_character(member);
         REQUIRE(world.set_dynasty_head(actor, head));
-        REQUIRE(world.enable_economy());
-        REQUIRE(world.set_initial_treasury(account(), 100'000));
+        if (treasury) {
+            REQUIRE(world.enable_economy());
+            REQUIRE(world.set_initial_treasury(account(), 100'000));
+        }
         test::start_game(world, actor);
     }
 
@@ -82,14 +87,15 @@ ui::FamilyId family(sim::CharacterId id) {
 
 }  // namespace
 
-TEST_CASE("RelationDialog applies the chosen gift after the paused world is presented") {
-    House house;
+TEST_CASE("RelationDialog sends the switched influence gift only after presenting the new choice") {
+    House house(false);
+    REQUIRE(house.world.add_influence(house.actor, 1000, sim::InfluenceReason::Start) == 1000);
     sim::SimulationRunner runner(sim::Simulation(std::move(house.world)));
     runner.start();
     auto latest = runner.latest_snapshot();
     const auto opened_on = latest->today();
     const auto& loc = test::ui_localizer();
-    const auto chosen_amount = sim::RelationsRules::defaults().gift.min_kop * 2;
+    const auto chosen_amount = sim::InfluenceRules::defaults().gift_min_x100 * 2;
     ReviewUi form;
     std::promise<sim::RunnerCheckpoint> pause;
     std::future<sim::RunnerDecision> pending;
@@ -107,7 +113,7 @@ TEST_CASE("RelationDialog applies the chosen gift after the paused world is pres
             CHECK(order.actor == house.actor);
             const auto* gift = std::get_if<sim::cmd::GiftToMember>(&order.payload);
             REQUIRE(gift != nullptr);
-            CHECK(*gift == sim::cmd::GiftToMember{house.first, sim::FeudPayment::Money, chosen_amount});
+            CHECK(*gift == sim::cmd::GiftToMember{house.first, sim::FeudPayment::Influence, chosen_amount});
             pending = runner.submit_decision(order);
             complete = std::move(done);
             return pending.valid();
@@ -117,7 +123,7 @@ TEST_CASE("RelationDialog applies the chosen gift after the paused world is pres
     REQUIRE(dialog.open(family(house.first)));
     form.settle();
     form.press("relation-review-increase");
-    const auto displayed_amount = game::format_money(loc, chosen_amount);
+    const auto displayed_amount = game::format_money(loc, sim::RelationsRules::defaults().gift.min_kop * 2);
     CHECK(form.review_text("relation-review-amount") == displayed_amount);
     dialog.frame_presented();
     form.press(kConfirm);
@@ -132,7 +138,7 @@ TEST_CASE("RelationDialog applies the chosen gift after the paused world is pres
     REQUIRE(frozen.world != nullptr);
     latest = frozen.world;
     CHECK(latest->today() == opened_on + 1);
-    const auto frozen_treasury = latest->treasury(house.account());
+    const auto frozen_influence = latest->influence_x100(house.actor);
     const auto name = form.review_text("relation-review-subject");
     const auto expected =
         game::relation_decision(loc,
@@ -140,16 +146,24 @@ TEST_CASE("RelationDialog applies the chosen gift after the paused world is pres
                                 house.actor,
                                 family(house.first),
                                 {},
-                                {ui::RelationAction::Gift, ui::RelationPayment::Money, chosen_amount},
+                                {ui::RelationAction::Gift, ui::RelationPayment::Influence, chosen_amount},
                                 runner.installed_rules());
     REQUIRE(expected.command.has_value());
     pause.set_value(std::move(frozen));
     dialog.update();
     form.settle();
     CHECK(form.review_text("relation-review-amount") == displayed_amount);
+    CHECK(form.review_text("relation-review-money-funds") ==
+          loc.format("ui.relation_review.treasury_unavailable"));
     form.press(kConfirm);
     CHECK(submissions == 0);
 
+    dialog.frame_presented();
+    form.settle();
+    form.press("relation-review-influence");
+    CHECK(form.review_text("relation-review-amount") == form.review_text("relation-review-influence-cost"));
+    form.press(kConfirm);
+    CHECK(submissions == 0);
     dialog.frame_presented();
     form.settle();
     form.press(kConfirm);
@@ -167,7 +181,8 @@ TEST_CASE("RelationDialog applies the chosen gift after the paused world is pres
     REQUIRE(applied.outcome == sim::Rejection::None);
     REQUIRE(applied.world != nullptr);
     CHECK(applied.world->today() == opened_on + 2);
-    CHECK(applied.world->treasury(house.account()) == frozen_treasury - chosen_amount);
+    CHECK(applied.world->influence_x100(house.actor) == frozen_influence - chosen_amount);
+    CHECK_FALSE(applied.world->economy_present());
     CHECK(applied.world->get_opinion(house.first, house.head) -
               latest->get_opinion(house.first, house.head) ==
           expected.review.gift.delta_head);
@@ -181,6 +196,65 @@ TEST_CASE("RelationDialog applies the chosen gift after the paused world is pres
     form.press("relation-review-cancel");
     CHECK_FALSE(dialog.visible());
     CHECK(closes == 1);
+}
+
+TEST_CASE("RelationDialog offers gift and mediation entry points when only influence is available") {
+    House house(false);
+    house.establish_conflict();
+    REQUIRE(house.world.add_influence(house.actor, 1000, sim::InfluenceReason::Start) == 1000);
+    const auto world = std::make_shared<const sim::World>(std::move(house.world));
+    const auto& loc = test::ui_localizer();
+    const std::filesystem::path assets(PATRIARCH_SPIKE_UI_DIR);
+    ReviewUi form;
+    auto card = ui::CharacterWindow::create(*form.ui, assets / "character.rml", kIcons, loc);
+    auto book = ui::HouseCouncilWindow::create(*form.ui, assets / "house_council.rml", kIcons, loc);
+    REQUIRE(card.has_value());
+    REQUIRE(book.has_value());
+    spike::RelationDialog dialog(
+        std::move(form.window),
+        loc,
+        [] { return sim::CommandContent{}; },
+        [&] { return world; },
+        [] { return std::future<sim::RunnerCheckpoint>{}; },
+        [](const sim::Command&, spike::DecisionComplete) { return false; },
+        [] {});
+    int entries = 0;
+    dialog.connect(*card.value(), *book.value(), [&](ui::FamilyId a, ui::FamilyId b, bool from_book) {
+        ++entries;
+        CHECK(a == family(house.first));
+        if (entries == 1) {
+            CHECK_FALSE(b.valid());
+        } else {
+            CHECK(b == family(house.second));
+        }
+        CHECK(from_book == (entries == 3));
+    });
+    const auto click = [&](Rml::ElementDocument* document, const char* id) {
+        auto* button = document->GetElementById(id);
+        REQUIRE_MESSAGE(button != nullptr, id);
+        REQUIRE_MESSAGE(button->IsVisible(true), id);
+        form.click(button);
+    };
+
+    ui::CharacterSnapshot character;
+    character.character_id = family(house.first);
+    card.value()->set_snapshot(character);
+    dialog.update_card(*card.value(), world, house.first);
+    card.value()->show(true);
+    card.value()->set_tab("relations");
+    form.settle();
+    click(card.value()->document(), "relation-gift");
+    CHECK(entries == 1);
+    click(card.value()->document(), "relation-row-0");
+    click(card.value()->document(), "relation-mediate");
+    CHECK(entries == 2);
+
+    card.value()->show(false);
+    dialog.update_book(*book.value(), world, house.actor);
+    book.value()->open(ui::HouseCouncilWindow::Page::Conflicts);
+    form.settle();
+    click(book.value()->document(), "house-conflict-mediate-0");
+    CHECK(entries == 3);
 }
 
 TEST_CASE("RelationDialog requires another presented frame after changed terms and rejects stale replies") {

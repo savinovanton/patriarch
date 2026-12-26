@@ -17,6 +17,10 @@ body { pointer-events: none; }
     width: 690dp; height: 458dp;
     margin-left: -345dp; margin-top: -229dp;
 }
+#relation-review-sheet.gift.picking-payment {
+    height: 500dp;
+    margin-top: -250dp;
+}
 .relation-review-frame {
     position: absolute;
     left: 0; top: 0; width: 100%; height: 100%;
@@ -82,7 +86,7 @@ body { pointer-events: none; }
     justify-content: space-between;
 }
 #relation-review-modes { top: 195dp; }
-#relation-review-payment { top: 251dp; }
+#relation-review-payment { top: 251dp; height: 78dp; }
 .gift .relation-review-controls { left: 24dp; right: 24dp; }
 .gift #relation-review-payment { top: 143dp; }
 .relation-review-tab { width: 366dp; height: 44dp; }
@@ -92,8 +96,32 @@ body { pointer-events: none; }
     background-color: $green;
     border-color: $green;
 }
+.relation-review-payment-card {
+    height: 78dp;
+    flex-direction: column;
+    align-items: flex-start;
+    font-weight: normal;
+    background-color: $paper2;
+}
+.relation-review-payment-heading {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: bold;
+}
+.relation-review-payment-cost { font-family: $serif; font-weight: normal; }
+.relation-review-payment-status { font-size: $type_14; }
+.relation-review-payment-card.short { border-color: $red; }
+.relation-review-payment-card.short .relation-review-payment-status { color: $red; }
+.relation-review-payment-card.selected, .relation-review-payment-card.selected:hover {
+    color: $text;
+    background-color: $paper;
+    border-color: $green;
+}
+.relation-review-payment-card.selected.short { border-color: $red; }
 #relation-review-gift-amount { top: 146dp; }
-.gift.picking-payment #relation-review-gift-amount { top: 194dp; }
+.gift.picking-payment #relation-review-gift-amount { top: 232dp; }
 .relation-review-label { color: $green; font-size: $type_14; font-weight: bold; }
 .relation-review-step { width: 44dp; height: 44dp; }
 #relation-review-amount {
@@ -115,9 +143,9 @@ body { pointer-events: none; }
     box-sizing: border-box;
     tab-index: auto;
 }
-.picking-payment #relation-review-scroll { top: 306dp; }
+.picking-payment #relation-review-scroll { top: 342dp; }
 .gift #relation-review-scroll { top: 204dp; bottom: 90dp; left: 24dp; right: 24dp; }
-.gift.picking-payment #relation-review-scroll { top: 250dp; }
+.gift.picking-payment #relation-review-scroll { top: 286dp; }
 .committed #relation-review-scroll { top: 207dp; }
 .gift.committed #relation-review-scroll { top: 148dp; }
 #relation-review-scroll scrollbarvertical { width: 10dp; }

@@ -146,14 +146,18 @@ void influence_view(ui::HudSnapshot& hud,
                     const HudOptions& options) {
     auto& influence = resource_of(hud, "influence");
     const auto* loc = options.loc;
-    const auto& state = world.influence_state();
-    influence.ready = options.influence || !state.rows.empty() || !state.log.empty();
     const auto balance = world.influence_x100(player);
+    const auto& log = world.influence_state().log;
+    influence.ready = options.influence || balance > 0 ||
+                      std::ranges::find(log, player, &sim::InfluenceLogEntry::dynasty) != log.end();
     influence.value = balance / 100;
     influence.delta = 0;
     influence.note = ui::HudNote::Delta;
     if (!influence.ready) {
         return;
+    }
+    if (balance == 0) {
+        hud.influence_notice = ui::InfluenceNotice::Empty;
     }
     auto& tip = influence.tip;
     if (options.influence) {
@@ -161,6 +165,9 @@ void influence_view(ui::HudSnapshot& hud,
         const auto income =
             sim::influence_income(world, *options.influence, marriage, player, loc ? &breakdown : nullptr);
         influence.delta = rounded_points(income.delta_x100);
+        if (balance > 0 && income.lost_x100 > 0) {
+            hud.influence_notice = ui::InfluenceNotice::NearLimit;
+        }
         if (loc) {
             BreakdownTooltip format;
             format.total_label_key = "influence.term.code_15300";
@@ -174,7 +181,8 @@ void influence_view(ui::HudSnapshot& hud,
         }
     }
     if (loc) {
-        tip.label = loc->format("ui.res.influence") + " " + format_decimal(*loc, balance, 2);
+        hud.influence_balance = format_decimal(*loc, balance, 2);
+        tip.label = loc->format("ui.res.influence") + " " + hud.influence_balance;
         tip.note = loc->format("ui.hud.influence.weight");
         if (world.crisis().realm.enabled) {
             tip.lines.push_back(

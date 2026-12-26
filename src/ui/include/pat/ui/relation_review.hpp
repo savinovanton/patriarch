@@ -3,6 +3,7 @@
 #include "pat/ui/relations_snapshot.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace pat::ui {
@@ -26,6 +27,7 @@ struct RelationReview {
     RelationRowView row;
     MediationPreview mediation;
     GiftPreview gift;
+    std::optional<GiftPreview> alternate_gift;  ///< Corresponding amount in the unselected currency.
     std::int64_t treasury_kop = 0;
     std::int64_t min_gift = 0;  ///< In the current payment's units, like RelationChoice::amount.
     std::int32_t influence_x100 = 0;
@@ -33,6 +35,7 @@ struct RelationReview {
     bool busy = false;
     bool committed = false;
     bool payment_choice = false;
+    bool treasury_available = false;
     std::string result;
 };
 

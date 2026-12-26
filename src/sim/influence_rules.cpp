@@ -230,8 +230,7 @@ std::int32_t influence_cap(const World& world,
 }
 
 std::int32_t influence_shortfall(const World& world, DynastyId dynasty, std::int32_t price_x100) noexcept {
-    const auto balance = world.influence_x100(dynasty);
-    return price_x100 <= balance ? 0 : price_x100 - balance;
+    return influence_shortfall(world.influence_x100(dynasty), price_x100);
 }
 
 }  // namespace pat::sim

@@ -35,8 +35,10 @@
     <div id="course-rule"></div>
     <div id="orders">{{ orders }}</div>
     <button id="first" class="btn" data-class-is-disabled="first_off" data-event-click="choose(0)"><span>{{ first }}</span></button>
+    <div id="first-detail" class="order-detail" data-if="first_detail != ''">{{ first_detail }}</div>
     <div id="vacancy" data-if="hostile">{{ vacancy }}</div>
     <button id="second" class="btn" data-class-btn-primary="hostile" data-class-is-disabled="second_off" data-event-click="choose(1)"><span>{{ second }}</span></button>
+    <div id="second-detail" class="order-detail" data-if="second_detail != ''">{{ second_detail }}</div>
 </div>
 
 <div id="loss" data-if="lost">

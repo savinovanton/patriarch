@@ -520,6 +520,12 @@ body {
     width: 100%;
 }
 
+#history-empty {
+    margin: 0 28dp;
+    color: $muted;
+    font-size: $type_16;
+}
+
 .history-row {
     position: relative;
     height: 48dp;

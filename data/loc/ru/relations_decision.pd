@@ -1,9 +1,8 @@
 format_version = 1
 
 relations.decision.not_player = "Действие доступно только для рода игрока."
-relations.decision.economy_unavailable = "Казна в этой партии недоступна."
-relations.decision.money_only = "Доступна только оплата деньгами."
 relations.decision.invalid_choice = "Действие недоступно для этого выбора."
 relations.decision.gift_receipt = "Дар для {recipient} отправлен. Из казны уплачено {amount}."
+relations.decision.influence_gift_receipt = "Дар для {recipient} отправлен. Расход влияния составил {amount}."
 relations.decision.soften_receipt = "Посредничество между {a} и {b} состоялось."
 relations.decision.reconcile_receipt = "{a} и {b} заключили перемирие."

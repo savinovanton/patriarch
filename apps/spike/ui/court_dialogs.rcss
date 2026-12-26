@@ -251,11 +251,30 @@
     font-size: $type_18;
 }
 
-.court-pet-step {
+#court-pet-rest.is-short {
+    color: $red;
+    white-space: normal;
+}
+
+#court-pet-options {
+    position: absolute;
+    left: 24dp;
+    right: 24dp;
     top: 241dp;
+    height: 62dp;
+    overflow: auto;
+}
+
+.court-pet-step {
+    top: 0;
     width: 133dp;
     height: 44dp;
     background-color: $paper;
+}
+
+.court-pet-step.is-disabled,
+.court-pet-step.is-disabled:hover {
+    background-color: $paper2;
 }
 
 .court-pet-step.btn-primary {

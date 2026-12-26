@@ -21,6 +21,20 @@ namespace pat::ui {
 /// the colour in the HUD).
 [[nodiscard]] std::string format_delta(const loc::Localizer& loc, std::int64_t n);
 
+enum class HundredthsStyle {
+    Compact,    ///< "2,5" or "-0,01".
+    TwoDigits,  ///< "2,50" or "−0,01".
+    Roubles,    ///< Roubles and kopecks, such as "1 200 ₽" or "1 200,50 ₽".
+};
+
+/// Format an amount stored in hundredths. Whole amounts omit the decimal part.
+[[nodiscard]] std::string format_hundredths(const loc::Localizer& loc,
+                                            std::int64_t amount,
+                                            HundredthsStyle style = HundredthsStyle::Compact);
+
+/// Compact decimal with a point and no digit grouping, as used on the gift board.
+[[nodiscard]] std::string format_hundredths(std::int64_t amount);
+
 /// Upper case for Latin and Cyrillic letters in UTF-8 ("Голицыных" -> "ГОЛИЦЫНЫХ"): RmlUi's
 /// `text-transform: uppercase` works for Latin only. Used for names that come from the world and sit in
 /// upper-case captions ("РОД ГОЛИЦЫНЫХ"); fixed captions are written upper case in the string table.

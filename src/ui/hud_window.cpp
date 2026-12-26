@@ -74,6 +74,7 @@ struct HudTexts {
     Rml::String hints;
     Rml::String history_title;
     Rml::String balance;
+    Rml::String history_empty;
     Rml::String notice;
     Rml::String notice_note;
 };
@@ -241,11 +242,17 @@ struct HudWindow::Impl {
         history.clear();
         t.history_title.clear();
         t.balance.clear();
+        t.history_empty.clear();
         t.notice.clear();
         t.notice_note.clear();
         if (has_influence && history_open) {
             t.history_title = text("ui.hud.influence.title");
-            t.balance = text("ui.hud.influence.balance", {Arg("n", influence->value)});
+            const auto balance = snapshot.influence_balance.empty() ? format_number(*loc, influence->value)
+                                                                    : snapshot.influence_balance;
+            t.balance = text("ui.hud.influence.balance", {Arg("n", balance)});
+            if (snapshot.influence_history.empty()) {
+                t.history_empty = text("ui.hud.influence.history_empty");
+            }
             for (const InfluenceEntry& entry : snapshot.influence_history) {
                 if (history.size() == InfluenceEntry::kHistoryLimit) {
                     break;
@@ -369,6 +376,7 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
         texts.RegisterMember("hints", &HudTexts::hints);
         texts.RegisterMember("history_title", &HudTexts::history_title);
         texts.RegisterMember("balance", &HudTexts::balance);
+        texts.RegisterMember("history_empty", &HudTexts::history_empty);
         texts.RegisterMember("notice", &HudTexts::notice);
         texts.RegisterMember("notice_note", &HudTexts::notice_note);
     }
