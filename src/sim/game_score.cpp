@@ -1,4 +1,5 @@
 #include "pat/sim/economy/loans.hpp"
+#include "pat/sim/game/key_decisions.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/game/score.hpp"
 #include "pat/sim/succession.hpp"
@@ -10,18 +11,26 @@
 
 namespace pat::sim::game {
 
-economy::Breakdown dynasty_score(const World& world,
-                                 const GameRules& rules,
-                                 DynastyId dynasty,
-                                 const SuccessionRules& succession_rules) {
+namespace {
+economy::Breakdown calculate_score(const World& world,
+                                   const GameRules& rules,
+                                   DynastyId dynasty,
+                                   const SuccessionRules& succession_rules,
+                                   DecisionSnapshot* snapshot) {
     economy::Breakdown out;
     out.begin(term::kScore, economy::Unit::Score, 0);
     std::array<std::int64_t, 6> values{};
     if (world.exists(dynasty)) {
         const auto row = dynasty.index();
         if (world.economy_present()) {
+            const auto treasury = world.treasury(economy::AccountRef::of(dynasty));
+            if (snapshot) {
+                snapshot->treasury_rub = static_cast<std::int32_t>(
+                    std::clamp<std::int64_t>(treasury / economy::kKopecksPerRouble,
+                                             std::numeric_limits<std::int32_t>::min(),
+                                             std::numeric_limits<std::int32_t>::max()));
+            }
             if (rules.wealth_rubles > 0) {
-                const auto treasury = world.treasury(economy::AccountRef::of(dynasty));
                 const auto debt = economy::dynasty_debt(world, dynasty);
                 const auto divisor = std::int64_t{rules.wealth_rubles} * economy::kKopecksPerRouble;
                 if (const auto net = economy::checked_sub(treasury, debt)) {
@@ -44,10 +53,22 @@ economy::Breakdown dynasty_score(const World& world,
         if (rules.prestige_divisor > 0) {
             values[1] += world.dynasties().prestige[row].to_int() / rules.prestige_divisor;
         }
-        for (const auto member : world.members_of(dynasty)) {
-            values[1] += static_cast<std::int64_t>(world.court_offices_of(member).size()) * rules.office;
+        const auto members = world.members_of(dynasty);
+        std::size_t offices = 0;
+        for (const auto member : members) {
+            offices += world.court_offices_of(member).size();
         }
-        values[2] = static_cast<std::int64_t>(world.members_of(dynasty).size()) * rules.living;
+        values[1] += static_cast<std::int64_t>(offices) * rules.office;
+        values[2] = static_cast<std::int64_t>(members.size()) * rules.living;
+        if (snapshot) {
+            snapshot->honor = world.dynasties().honor[row];
+            snapshot->favor_x100 = static_cast<std::uint16_t>(world.court_favor_x100(dynasty));
+            snapshot->prestige = world.dynasties().prestige[row].to_int();
+            snapshot->members = static_cast<std::uint16_t>(
+                std::min<std::size_t>(members.size(), std::numeric_limits<std::uint16_t>::max()));
+            snapshot->offices = static_cast<std::uint8_t>(
+                std::min<std::size_t>(offices, std::numeric_limits<std::uint8_t>::max()));
+        }
         const auto head = world.dynasties().head[row];
         if (world.dynasty_mode() && world.is_alive(head) &&
             resolve_successor(world, succession_rules, dynasty, head).winner.valid()) {
@@ -91,6 +112,25 @@ economy::Breakdown dynasty_score(const World& world,
     return out;
 }
 
+}  // namespace
+
+economy::Breakdown dynasty_score(const World& world,
+                                 const GameRules& rules,
+                                 DynastyId dynasty,
+                                 const SuccessionRules& succession_rules) {
+    return calculate_score(world, rules, dynasty, succession_rules, nullptr);
+}
+
+DecisionSnapshot decision_snapshot(const World& world,
+                                   const GameRules& rules,
+                                   DynastyId house,
+                                   const SuccessionRules& succession) {
+    DecisionSnapshot snapshot;
+    const auto score = calculate_score(world, rules, house, succession, &snapshot);
+    snapshot.score = static_cast<std::int32_t>(score.total());
+    return snapshot;
+}
+
 std::vector<ScoreRow> dynasty_ranking(const World& world,
                                       const GameRules& rules,
                                       std::span<const DynastyId> dynasties,
@@ -109,9 +149,7 @@ std::vector<ScoreRow> dynasty_ranking(const World& world,
                  static_cast<std::int32_t>(dynasty_score(world, rules, dynasty, succession_rules).total())});
         }
     }
-    std::ranges::sort(rows, [](const ScoreRow& a, const ScoreRow& b) {
-        return a.score != b.score ? a.score > b.score : a.dynasty < b.dynasty;
-    });
+    std::ranges::sort(rows, score_precedes);
     return rows;
 }
 

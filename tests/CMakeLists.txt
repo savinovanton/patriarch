@@ -133,6 +133,7 @@ add_executable(patriarch_tests
     event_state_test.cpp
     event_state_logic_test.cpp
     event_player_queue_test.cpp
+    event_key_decision_test.cpp
     family_head_illness_test.cpp
     family_birth_education_test.cpp
     family_estate_court_test.cpp
@@ -147,6 +148,7 @@ add_executable(patriarch_tests
     crisis_save_test.cpp
     game_save_test.cpp
     game_founding_test.cpp
+    game_key_decisions_test.cpp
     game_score_test.cpp
     game_score_content_test.cpp
     game_score_system_test.cpp
@@ -302,6 +304,7 @@ if(PATRIARCH_BUILD_ENGINE)
         department_window_test.cpp
         frame_clock_test.cpp
         game_bridge_test.cpp
+        final_summary_test.cpp
         family_tree_bridge_test.cpp
         family_tree_layout_test.cpp
         family_tree_window_test.cpp

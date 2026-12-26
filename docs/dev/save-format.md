@@ -13,7 +13,7 @@
 | Формат | Магия / слово | Версия сейчас | Что хранит | Где определён | Читается |
 |---|---|---|---|---|---|
 | Контейнер сохранения | `PSV1` + `u16 format_version` | **2** (`kSaveFormatVersion`, с T02; версия 1 — `kSaveFormatVersionLegacy`) | сжатая полезная нагрузка + (v2) сводка | `src/sim/save.cpp` | всеми версиями ≥ 1 навсегда |
-| Состояние мира | слово `u32 schema` в начале полезной нагрузки | **24** (`World::kStateSchema`) | ядро + блок разделов | `src/sim/world_io.cpp`, `world_economy_io.cpp`, `world_family_io.cpp`, `world_events_io.cpp`, `world_court_io.cpp`, `world_feud_io.cpp` | всеми схемами 1…текущая |
+| Состояние мира | слово `u32 schema` в начале полезной нагрузки | **25** (`World::kStateSchema`) | ядро + блок разделов | `src/sim/world_io.cpp`, `world_economy_io.cpp`, `world_family_io.cpp`, `world_events_io.cpp`, `world_court_io.cpp`, `world_feud_io.cpp` | всеми схемами 1…текущая |
 | Раздел блока расширения | `u16 id`, `u16 version` | по таблице §5 | часть состояния мира | читатель каждого раздела | версиями из таблицы §5 |
 | Реплей | `PRP1` + `u16 version` | **1** (`kReplayFormatVersion`) | входные команды и контрольные хеши | `src/sim/replay.cpp` | версия 1 |
 | Журнал команд | `PCL1` + `u16 version` | **1** (`CommandLog::kFormatVersion`) | принятые/отклонённые команды | `src/sim/command_log.cpp` | версия 1 |
@@ -146,7 +146,7 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 
 Отказы переходят в раздел 25 при вытеснении из кольца. Проверка посольства учитывает и кольцо, и сохранённые даты по срокам действующих правил. При записи истории можно удалить даты старше 36 500 дней, верхней границы обоих сроков в правилах. Лимит составляет 8192 ключа для каждого списка. При допуске нового посольства учитываются оставшиеся отказы и возможные отказы по открытым посольствам, чтобы заполнение не отбрасывало действующую запись.
 
-### 3.1 История схем (`kStateSchema` = 24)
+### 3.1 История схем (`kStateSchema` = 25)
 
 | Схема | Задача | Что изменилось в байтах | Миграция в `load_state` | Фикстура |
 |---:|---|---|---|---|
@@ -174,6 +174,7 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 | 22 | E31-T03 | Разделы 120…123 хранят состояние религии. Ключ 27 сводки проверяет набор правил. | В схемах 1…21 религия выключена, таблицы и индекс переходов пусты, вклад в хеш нулевой. |
 | 23 | #1072 | Раздел 25 сохраняет сроки вытесненных из кольца отказов, часть хеша 15. Раскладка раздела 17 и его хеш прежние. | В схемах 1…22 отдельного индекса нет и часть 15 равна нулю. Отказы, оставшиеся в кольце, учитываются. Вытесненные до миграции записи не восстанавливаются. | `tests/marriage_envoy_test.cpp` |
 | 24 | E7-T19 ([#184](https://github.com/savinovanton/patriarch/issues/184)) | Раздел 26 хранит курсоры брачного поиска по родам, часть хеша 66. | Для схем 1…23 курсоров нет. Поиск начинается со старших, часть 66 равна 0 и не входит в `total`. | `tests/family_save_test.cpp` |
+| 25 | E30-T14 ([#438](https://github.com/savinovanton/patriarch/issues/438)) | Версия 2 раздела 86 добавляет снимки придворной милости, старшие 32 бита ключа события E11 и данные связанной заметки летописи. | Раздел версии 1 сохраняет байты и вклад в часть хеша 64. Милость в старых снимках неизвестна, записанные 32 бита ключа сохраняются, связанная заметка отсутствует. | `24/m1_seed7_day365.psv`, `tests/game_save_test.cpp` |
 
 Схема 5 и последующие исторические схемы представлены файлами, записанными соответствующими версиями программы. Исходные коммиты и команды приведены в [описании фикстур](../../tests/data/saves/README.md).
 
@@ -253,7 +254,7 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 | 79…83 | — | **E12** (резерв: E18 блоки и фаза 4, M2) | | | резерв (5 id) |
 | 84 | `game_setup` | E30-T03 ([game-start-model.md](game-start-model.md) §6.1, §16: синглтон `GameSetup` — сценарий, игрок, статус, даты, смены цели, тексты своего рода (строки `u8` длина + UTF-8); пишется только при наличии партии; часть хеша `ExtPart` 64; раскладка — `world_game_io.cpp`) | 17 | 1 | в коде |
 | 85 | `goals` | E30-T03 (≤ 2 строк `GoalRow` по 20 Б; `ExtPart` 64) | 17 | 1 | в коде |
-| 86 | `key_decisions` | E30-T03 (≤ 64 записей по 63 Б, вытеснение по весу; `ExtPart` 64) | 17 | 1 | в коде |
+| 86 | `key_decisions` | E30-T03 и T14 (≤ 64 записей по 63 Б и необязательные 16 Б на запись, вытеснение по весу, `ExtPart` 64) | 17 | 1, 2 со схемы 25 | в коде |
 | 87 | `score_history` | E30-T03 (годовые снимки счёта, 10 Б на строку; `ExtPart` 64) | 17 | 1 | в коде |
 | 88…91 | — | **E30** (резерв M2: достижения, ironman-флаги, второй игрок) | | | резерв (4 id) |
 | 92…95 | — | **E13** (метаданные мира, если понадобятся; иначе свободны) | | | резерв (4 id) |
@@ -286,6 +287,8 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 | 123 | `rel_log` | E31-T03, до 64 последних записей журнала по 21 Б | 22 | 1 | в коде |
 | 124…127 | — | **E31** (резерв M2: созданные веры, течения и иерархи, миссии, церковные земли; id < 128 — в пределах `kMaxSections` 128 из E16-T03) | | | резерв (4 id) |
 | 128… | — | следующие эпики (E14, E33, E34, …) | | | назначает ADR эпика по правилу §5.2 (потребуется подъём `kMaxSections` выше 128 по §5.1) |
+
+Раздел 86 начинается с `u32 count` и `count` строк версии 1 по 63 байта в порядке `seq`. В версии 2 после всех этих строк идут `count` дополнений по 16 байт в том же порядке. Поля дополнения последовательно занимают `u16 before_favor_x100`, `u16 after_favor_x100`, `u32 event_high`, `i32 chronicle_param` и `u32 chronicle_second`. Милость занимает диапазон 0…10000, а `65535` обозначает неизвестное значение. Дополнение пишется, если хотя бы в одной строке известна милость, ненулевые старшие биты ключа либо сохранены данные заметки. Пустое дополнение версии 2 и версия 2 в схемах до 25 отклоняются.
 
 У включённой религии обязателен раздел 120. Разделы 121…123 начинаются с `u32 count`, за которым следуют строки в порядке возрастания ключа. Пустые таблицы пропускаются. Состав и порядок полей определены в [модели религии](religion-model.md) §4 и §19. После чтения загрузчик проверяет метаданные по правилам, восстанавливает индекс по сроку перехода и номеру рода и проверяет инварианты. Для пользовательского набора правил его передают в `deserialize_save` или `World::load_state`. Без параметра используются встроенные правила.
 
@@ -341,7 +344,7 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 | 96…127 | E11 | выпущены спецификацией E11-T01 ([event-engine.md](event-engine.md) §8.4): 96 `ChooseEventOption`, 97 `DeferEvent`, 98 `AcknowledgeJournal`, 99 `SetEventSettings`, 100 `FireEvent`, 101 `SetEventFlag`, 102 `SetEventVariable`, 103 `PostEventMoney`, 104 `AdjustSkill`, 105 `AdjustHealth`, 106 `AdjustStress` (104…106 в коде, E11-T09), 107 `AdjustProvinceUnrest`, 108 `AdjustProvinceControl`, 109 `AdjustGroupMood` (103, 107…109 в коде, E11-T10; 96, 97, 99 в коде, E11-T12; остальные в коде пока нет) | 110…127 |
 | 128…143 | E10 | выпущены спецификацией E10-T01 ([court-model.md](court-model.md) §7.1): 128 `AssignOffice`, 129 `ResignOffice`, 130 `DismissOffice`, 131 `PetitionForOffice`, 132 `WithdrawPetition`, 133 `DecideAppointment`, 134 `HireServant`, 135 `FireServant`, 136 `GiftToEmperor`, 137 `AdjustFavor`, 138 `AdjustServantLoyalty`, 139 `OpenVacancy`, 140 `AssignParty`, 141 `EndDisgrace`, 142 `SetServantMarket`, **143 `SetPortfolioCourse`** (E10-T22; в коде пока нет) | — (блок исчерпан) |
 | 144…167 | E12 | выпущены спецификацией E12-T01 ([throne-crisis-model.md](throne-crisis-model.md) §7.1): 144 `SetRealmState`, 145 `SetCrisisPhase`, 146 `SetEmperorAgenda`, 147 `AdjustSuspicion`, 148 `Denounce`, 149 `PressClaim`, 150 `WithdrawClaim`, 151 `SupportClaim` (вместо `DesignateHeir`: он дублировал E8 `SetHeir`), 152 `StartPlot`, 153 `JoinPlot`, 154 `LeavePlot`, 155 `ContributeToPlot`, 156 `ExecuteCoup`, 157 `ResolveCoup`, 158 `TransferThrone`, 159 `SetGuardControl`, 160 `SetRealmInput`, 161 `AdvancePlot`, 162 `ResolveDenunciation`, 163 `SetStance`; в T05 реализованы 144 (`Monthly`, kind=2) и 160, остальные ещё не реализованы | 164…167 |
-| 168…175 | E30 | выпущены спецификацией E30-T01 ([game-start-model.md](game-start-model.md) §13): 168 `FoundDynasty` (тело со строками UTF-8 ограниченной длины), 169 `SetPlayerDynasty`, 170 `SetGoal`, 171 `ChangeGoal`, 172 `EndGame` (внутр.), 173 `RecordKeyDecision` (внутр.), 174 `ResolveGoal` (внутр.) (в коде пока нет) | 175 |
+| 168…175 | E30 | Теги 168 `FoundDynasty`, 169 `SetPlayerDynasty`, 170 `SetGoal`, 171 `ChangeGoal`, 172 `EndGame` (внутр.), 173 `RecordKeyDecision` (внутр., E30-T14), 174 `ResolveGoal` (внутр.) описаны в [модели старта партии](game-start-model.md) §13 | 175 |
 | 176…191 | E16 | выпущены спецификацией E16-T01 ([army-model.md](army-model.md) §8.1): 176 `RaiseArmy`, 177 `DisbandArmy`, 178 `MergeArmies`, 179 `SplitArmy`, 180 `AssignCommander`, 181 `OrderMove`, 182 `OrderSiege`, 183 `AssignToFront`, 184 `RecallFromFront`, 185 `StepArmy` (внутр.), 186 `ResolveBattle` (внутр.), 187 `AdvanceSiege` (внутр.), 188 `SpawnInsurgents` (внутр.), 189 `SetFrontState` (внутр.), 190 `ApplyArmyAttrition` (внутр.), 191 `SetFortress` (внутр.) (в коде пока нет) | — (блок исчерпан) | — |
 | 192…199 | E17 | выпущены спецификацией E17-T01 ([ai-model.md](ai-model.md) §7.1): 192 `ConfigureAgent`, 193 `AgentDeliberated` (внутр.), 194 `AgentCommandRejected` (внутр.), 195 `SetAgentTier` (внутр./эффект), 196 `SetAiOptions`, 197 `AdjustAgentGoal` (внутр./эффект) (в коде пока нет) | 198…199 |
 | 200…215 | E15 | выпущены спецификацией E15-T01 ([diplomacy-model.md](diplomacy-model.md) §10.1): 200 `GiveGift`, 201 `AskFavor`, 202 `ProposeTreaty`, 203 `RespondOffer`, 204 `WithdrawOffer`, 205 `BreakTreaty`, 206 `SignTreaty` (внутр.), 207 `SettleTreaty` (внутр.), 208 `ApplyTreatyBreach` (внутр.), 209 `AdjustRelation` (внутр./эффект), 210 `RegisterMarriagePact` (внутр.), 211 `SetDiplomacyOptions` (в коде пока нет) | 212…215 |
@@ -351,6 +354,8 @@ section_count × { u16 id | u16 version | u32 byte_length | bytes }   id стр�
 | 264… | следующие эпики и переполнение блоков | — | **доступно после T03** (§6.1) |
 
 E12-T05: тело команды 144 начинается с `u8 kind=2` (другие kind пока отклоняются), далее `i32 stability_x100, delta_x100`, `9*i32 contrib_x100`, `9*i32 target_x100`, `8*u16 reason`, `u8 band`, `i8 crossed`, `i32 authority_x100, war_fatigue_x100, church_conflict_x100, external_pressure_x100, purge_heat_x100, last_calc.days`, `u32 quota_cursor, incident_cursor`. Тело 160: `u8 slot, mode`, `i32 value` (очки в сотых; для слотов флагов — маска). Новые теги не меняют существующие раскладки команд и схему World.
+
+Тег 173 `RecordKeyDecision` добавляет внутреннюю запись в журнал команд после подтверждения действия игрока. Тело последовательно содержит `u16 tag`, `u32 arg`, `u32 event`, `u8 option` и `u8 weight`. В журнал входят младшие 32 бита ключа события, полный ключ хранится в разделе 86. Реплей запускает исходное действие игрока и заново получает внутреннюю запись.
 
 ### 6.1 Ширина тега **[T03]**
 

@@ -7,6 +7,7 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/reconcile.hpp"
+#include "pat/sim/game/key_decisions.hpp"
 #include "pat/sim/religion/faith_policy.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/succession_disputes.hpp"
@@ -212,6 +213,7 @@ CommandContent Simulation::day_rules(const FaithPolicy* faith, std::int64_t tick
     content.event_set = event_set_.get();
     content.developer_mode = developer_mode_;
     content.start_boundary = tick == 1;
+    content.game_rules = config_.game_rules.get();
     return content;
 }
 
@@ -395,6 +397,13 @@ const TickReport& Simulation::tick() {
         }
         report_.systems.push_back(run);
         ++system_index;
+    }
+
+    // Finalize after events.dispatch has rechecked player choices. Only now may an internal
+    // receipt extend the log: no system will use the tick's applied_commands span again.
+    if (content.game_rules && (!command_changes.decisions.empty() || !world_.game().decisions.empty())) {
+        game::finish_key_decisions(
+            world_, content, command_changes, event_dispatcher_.get(), log_, report_.internal_commands);
     }
 
     report_.wu_quota = budget_.quota();

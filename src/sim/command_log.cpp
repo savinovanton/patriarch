@@ -99,6 +99,13 @@ struct Writer {
         out.u8(c.family);
     }
     void operator()(const cmd::SetPlayerDynasty& c) const { out.u32(c.dynasty.value()); }
+    void operator()(const cmd::RecordKeyDecision& c) const {
+        out.u16(c.tag);
+        out.u32(c.arg);
+        out.u32(c.event);
+        out.u8(c.option);
+        out.u8(c.weight);
+    }
     void operator()(const ai::FrameworkCommand auto& c) const { ai::write_command(out, c); }
     void operator()(const cmd::RaiseArmy& c) const {
         out.u8(static_cast<std::uint8_t>(c.owner_kind));
@@ -1313,6 +1320,9 @@ bool read_command(core::ByteReader& in, Command& out) {
         }
         case CommandType::SetPlayerDynasty:
             out.payload = cmd::SetPlayerDynasty{DynastyId(in.u32())};
+            break;
+        case CommandType::RecordKeyDecision:
+            out.payload = cmd::RecordKeyDecision{in.u16(), in.u32(), in.u32(), in.u8(), in.u8()};
             break;
         case CommandType::ConfigureAgent:
         case CommandType::AgentDeliberated:

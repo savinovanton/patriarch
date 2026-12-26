@@ -22,6 +22,7 @@
 #include "pat/sim/events/event_set.hpp"
 #include "pat/sim/events/state_effects.hpp"
 #include "pat/sim/game/founding.hpp"
+#include "pat/sim/game/key_decisions.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_godparents.hpp"
@@ -338,6 +339,17 @@ struct Validator {
 
     Result<void, CommandError> operator()(const cmd::FoundDynasty& c) const {
         return game::validate_start(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::RecordKeyDecision& c) const {
+        const auto* row = content.key_decision;
+        if (actor.valid() || row == nullptr || c != game::decision_receipt(*row)) {
+            return reject(Rejection::NotAuthorized, "only an accepted player order can record a decision");
+        }
+        if (!game::has_game(world) || game::game_status(world) == game::GameStatus::Lost ||
+            row->date != world.today() || world.game().setup.next_decision_seq == game::kMaxDecisionSeq) {
+            return reject(Rejection::InvalidState, "the decision journal is closed");
+        }
+        return accept();
     }
     Result<void, CommandError> operator()(const cmd::SetPlayerDynasty& c) const {
         return game::validate_start(world, actor, c, content);
@@ -1438,6 +1450,9 @@ struct Applier {
 
     void operator()(const cmd::FoundDynasty& c) const { game::apply_start(world, c, *content.founding); }
     void operator()(const cmd::SetPlayerDynasty& c) const { game::apply_start(world, c, *content.founding); }
+    void operator()(const cmd::RecordKeyDecision&) const {
+        (void)world.append_key_decision(*content.key_decision);
+    }
     void operator()(const cmd::SetProvinceOwner& c) const {
         world.set_province_owner(c.province, c.new_owner);
     }
@@ -2088,6 +2103,10 @@ struct CommandTag<cmd::SetPlayerDynasty> {
     static constexpr CommandType value = CommandType::SetPlayerDynasty;
 };
 template <>
+struct CommandTag<cmd::RecordKeyDecision> {
+    static constexpr CommandType value = CommandType::RecordKeyDecision;
+};
+template <>
 struct CommandTag<cmd::SetAiOptions> {
     static constexpr CommandType value = CommandType::SetAiOptions;
 };
@@ -2327,6 +2346,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "FoundDynasty";
         case CommandType::SetPlayerDynasty:
             return "SetPlayerDynasty";
+        case CommandType::RecordKeyDecision:
+            return "RecordKeyDecision";
         case CommandType::SetAiOptions:
             return "SetAiOptions";
 
@@ -2519,6 +2540,8 @@ ApplyStats process_commands(World& world,
                 }
             }
             if (source == CommandSource::External) {
+                if (std::holds_alternative<cmd::RecordKeyDecision>(command.payload))
+                    return reject(Rejection::NotAuthorized, "decision receipts are internal only");
                 if (std::holds_alternative<cmd::AdvanceChurchHead>(command.payload) ||
                     std::holds_alternative<cmd::ApplyFaithStance>(command.payload) ||
                     std::holds_alternative<cmd::AdjustChurchFavor>(command.payload) ||
@@ -2666,6 +2689,9 @@ ApplyStats process_commands(World& world,
             } else if (const auto* donation = std::get_if<cmd::DonateToChurch>(&command.payload)) {
                 if (auto cost = religion::donation_favor_cost(world, *donation, content))
                     followups.push_back({DynastyId{}, *cost});
+            }
+            if (source == CommandSource::External && command_changes && content.game_rules) {
+                game::capture_player_decision(world, *to_apply, content, *command_changes, log.size());
             }
             apply_command(world, *to_apply, content, command_changes, log.size());
             if (transfer) {

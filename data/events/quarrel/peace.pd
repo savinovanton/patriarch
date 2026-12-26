@@ -44,6 +44,7 @@ event "quarrel.peace" {
         effect {
             scope.a = { change_opinion = { target = scope:b value = 4 reason = 55 } }
             scope.b = { change_opinion = { target = scope:a value = 4 reason = 55 } }
+            record_key_decision = { weight = 5 }
             record_chronicle = { key = chronicle.quarrel_peace_head a = scope:a b = scope:b }
         }
     }
@@ -63,6 +64,7 @@ event "quarrel.peace" {
         }
         effect {
             gift_to_member = { recipient = scope:recipient pay = money amount = 1000 }
+            record_key_decision = { weight = 5 }
             record_chronicle = { key = chronicle.quarrel_peace_gift a = scope:recipient b = root.acting_head }
         }
     }
@@ -71,6 +73,7 @@ event "quarrel.peace" {
         ai_chance = 30
         default = yes
         effect {
+            record_key_decision = { weight = 5 }
             record_chronicle = { key = chronicle.quarrel_peace_wait a = scope:a b = scope:b }
         }
     }

@@ -149,6 +149,9 @@ struct GoalRow {
 
 // ---- key decisions (section 6.3) -------------------------------------------------------------------------
 
+/// Section 86 v1 did not store court favor. A measured zero must remain distinguishable.
+inline constexpr std::uint16_t kUnknownDecisionFavor = std::numeric_limits<std::uint16_t>::max();
+
 /// The state of the house at a decision ("before") and a year later ("after").
 struct DecisionSnapshot {
     std::int32_t score = 0;  ///< >= 0
@@ -157,6 +160,7 @@ struct DecisionSnapshot {
     std::int32_t prestige = 0;
     std::uint16_t members = 0;
     std::uint8_t offices = 0;
+    std::uint16_t favor_x100 = kUnknownDecisionFavor;
 
     [[nodiscard]] bool operator==(const DecisionSnapshot&) const = default;
 };
@@ -169,13 +173,16 @@ struct KeyDecision {
     Date date = kNoDate;
     std::uint16_t tag = 0;    ///< the command tag (or the tag of the choice of an event option); not 0
     std::uint32_t arg = 0;    ///< the target of the command: dynasty, character, province
-    std::uint32_t event = 0;  ///< the key of the event of E11, or 0
+    std::uint64_t event = 0;  ///< full key of the event of E11, or 0
     std::uint8_t option = 0;
     std::uint8_t weight = kMinKeyWeight;  ///< 1...9
     DecisionSnapshot before;
     DecisionSnapshot after;  ///< default until kDecisionAfterFilled
     Date after_due = kNoDate;
     std::uint8_t flags = 0;
+    /// The note actually emitted by the chosen E11 option. Its first character is arg.
+    std::int32_t chronicle_param = 0;
+    CharacterId chronicle_second{};
 
     [[nodiscard]] bool operator==(const KeyDecision&) const = default;
 };

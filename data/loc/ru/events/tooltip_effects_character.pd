@@ -26,6 +26,7 @@ tooltip.effect.change_skill = "{skill} {delta}"
 tooltip.effect.change_health = "Здоровье {delta}"
 tooltip.effect.change_stress = "Стресс {delta}"
 tooltip.effect.record_chronicle = "Запись в летописи рода"
+tooltip.effect.record_key_decision = "Решение войдёт в итоги партии"
 
 # ---- Семейные решения (команды E8) ----
 tooltip.effect.betroth = "Помолвка: {groom} и {bride}"

@@ -165,6 +165,9 @@ sim::Simulation assemble_session(const SessionContent& content,
                                  std::vector<sim::Command> pending_internal) {
     sim::SimulationConfig config;
     config.traits = content.traits;
+    if (content.has_content || content.succession_scenario_key == kSuccessionV3ScenarioKey) {
+        config.game_rules = std::make_shared<const sim::game::GameRules>(content.game_rules);
+    }
     // The systems are installed on an empty placeholder world (they read no world state when installed)
     // and the real state is restored last: the same path for a new game and for a load.
     sim::Simulation simulation(sim::World(sim::Date{}, 0), std::move(config));

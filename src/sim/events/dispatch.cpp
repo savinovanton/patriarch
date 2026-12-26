@@ -191,6 +191,7 @@ void Dispatcher::replace_set(std::shared_ptr<const EventSet> set) {
 }
 
 void Dispatcher::rebaseline(const World& world) {
+    key_decisions_.clear();
     prev_owner_ = world.provinces().owner;
     house_conflict_counts(world, prev_house_conflicts_);
     prev_emperor_ = world.crisis().realm.emperor;
@@ -227,6 +228,7 @@ void Dispatcher::begin(World& world) {
     survivors_.clear();
     launches_.clear();
     commands_.clear();
+    key_decisions_.clear();
     chain_queue_.clear();
     presentations_.clear();
     presentation_seq_ = 0;

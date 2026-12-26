@@ -4,6 +4,7 @@
 #include "pat/data/court_schemas.hpp"
 #include "pat/data/schema.hpp"
 #include "pat/sim/date.hpp"
+#include "pat/sim/events/effects.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -1773,6 +1774,24 @@ private:
             err(e.pos,
                 data::ErrorCode::EventBadArgument,
                 std::format("expected '=' after '{}', found '{}'", e.key, data::op_text(e.op)));
+        }
+        if (ce.space == NameSpace::Effect && ce.code == ev::kEffRecordKeyDecision) {
+            if (e.value.kind != data::ValueKind::Block) {
+                err(e.value.pos,
+                    data::ErrorCode::EventBadArgument,
+                    "write record_key_decision = { weight = N }");
+                return;
+            }
+            if (const data::Entry* weight = find_entry(e.value.entries, "weight");
+                weight != nullptr && (weight->value.kind != data::ValueKind::Int ||
+                                      !ev::valid_key_decision_weight(weight->value.integer))) {
+                err(weight->value.pos,
+                    data::ErrorCode::EventBadArgument,
+                    std::format("weight must be an integer from {} to {}",
+                                sim::game::kMinKeyWeight,
+                                sim::game::kMaxKeyWeight));
+                return;
+            }
         }
         compile_args(ce, e.pos, e.value, nullptr);
         const std::size_t argc = ce.args.size() + (ce.suffixes.empty() ? 0 : 1);

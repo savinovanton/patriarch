@@ -8,6 +8,17 @@
 
 namespace pat::sim::events {
 
+std::uint8_t key_decision_weight(std::span<const Word> args) noexcept {
+    if (args.size() != 1) {
+        return 0;
+    }
+    const auto weight = int_from_word(args.front());
+    if (!valid_key_decision_weight(weight) || args.front() != word_from_int(weight)) {
+        return 0;
+    }
+    return static_cast<std::uint8_t>(weight);
+}
+
 const char* effect_status_name(EffectStatus status) noexcept {
     switch (status) {
         case EffectStatus::Issued:
@@ -41,6 +52,10 @@ EffectStatus effect_commands(const EffectEnv& env,
                              Scope target,
                              std::span<const Word> args,
                              std::vector<Command>& out) {
+    if (code == kEffRecordKeyDecision) {
+        // The dispatcher handles this marker when it resolves a player's queued choice.
+        return key_decision_weight(args) != 0 ? EffectStatus::Issued : EffectStatus::BadArgument;
+    }
     if (env.triggers.world == nullptr) {
         return EffectStatus::Unknown;
     }

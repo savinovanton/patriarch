@@ -1614,7 +1614,8 @@ public:
     ///  22  + sections 120..123 (E31 religion), disabled for older saves
     ///  23  + section 25 (E8 refusal cooldowns); older saves start with only the recorded outcome ring
     ///  24  + section 26 (E8 marriage search cursors); older saves start without continuation
-    static constexpr std::uint32_t kStateSchema = 24;
+    ///  25  + version 2 of section 86 (key decision favor and event details)
+    static constexpr std::uint32_t kStateSchema = 25;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1825,7 +1826,8 @@ private:
     /// Appends the game sections 84..87 in ascending order: nothing without a game, no empty table.
     void game_write_sections(std::vector<StateSection>& sections) const;
     /// Reads raw rows of one game section; the caller checks the invariants after the whole load.
-    [[nodiscard]] const char* game_read_section(std::uint16_t id, core::ByteReader& in);
+    [[nodiscard]] const char*
+    game_read_section(std::uint16_t id, std::uint16_t version, core::ByteReader& in);
     /// Part 64: FNV of the sub-hashes of the sections 84..87; 0 without a game (outside the total).
     [[nodiscard]] std::uint64_t game_hash_part() const;
     // Army sections 96..102 (world_army_io.cpp).

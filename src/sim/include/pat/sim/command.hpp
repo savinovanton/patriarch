@@ -31,7 +31,9 @@ struct CommandChanges;
 struct ServantNames;
 namespace game {
 struct FoundingRules;
-}
+struct GameRules;
+struct KeyDecision;
+}  // namespace game
 namespace economy {
 struct EconomyRules;
 }
@@ -146,8 +148,9 @@ enum class CommandType : std::uint16_t {
     AgentDeliberated = 193,
     AgentCommandRejected = 194,
     SetAgentTier = 195,
-    FoundDynasty = 168,      // E30-T09
-    SetPlayerDynasty = 169,  // E30-T09
+    FoundDynasty = 168,       // E30-T09
+    SetPlayerDynasty = 169,   // E30-T09
+    RecordKeyDecision = 173,  // E30-T14
     SetAiOptions = 196,
     AdjustRelation = 209,     // E15-T05
     SetFaithStance = 216,     // E31
@@ -307,6 +310,17 @@ struct FoundDynasty {
 struct SetPlayerDynasty {
     DynastyId dynasty;
     [[nodiscard]] bool operator==(const SetPlayerDynasty&) const = default;
+};
+
+/// Internal receipt for an accepted player action. The pre-action snapshot belongs to that
+/// tick's command journal and is reconstructed on replay, never provided by external input.
+struct RecordKeyDecision {
+    std::uint16_t tag = 0;
+    std::uint32_t arg = 0;
+    std::uint32_t event = 0;
+    std::uint8_t option = 0;
+    std::uint8_t weight = 0;
+    [[nodiscard]] bool operator==(const RecordKeyDecision&) const = default;
 };
 
 struct SetAiOptions {
@@ -1221,6 +1235,7 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SetAgentTier,
                                     cmd::FoundDynasty,
                                     cmd::SetPlayerDynasty,
+                                    cmd::RecordKeyDecision,
                                     cmd::SetAiOptions>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
@@ -1296,6 +1311,9 @@ struct CommandContent {
     const religion::ReligionRules* religion = nullptr;
     /// The simulation advances its calendar before consuming the tick-zero queue.
     bool start_boundary = false;
+    const game::GameRules* game_rules = nullptr;
+    /// Valid only while applying an internal decision at the end of its originating tick.
+    const game::KeyDecision* key_decision = nullptr;
 };
 
 [[nodiscard]] core::Result<void, CommandError>

@@ -58,6 +58,8 @@ struct SimulationConfig {
     std::shared_ptr<const game::FoundingRules> founding_rules = {};
     std::shared_ptr<const religion::ReligionRules> religion_rules = {};
     economy::EconomyHooks economy_hooks{};
+    /// Enables the player decision journal for sessions which support it.
+    std::shared_ptr<const game::GameRules> game_rules = {};
 };
 
 struct SystemRun {

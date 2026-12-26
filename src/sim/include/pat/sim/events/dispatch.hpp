@@ -320,6 +320,16 @@ struct DispatchConfig {
     }
 };
 
+struct DecisionMarker {
+    InstanceId instance = 0;
+    EventKey event = 0;
+    std::uint8_t option = kNoOption;
+    std::uint8_t weight = 0;
+    CharacterId subject;
+    CharacterId second;
+    std::int32_t chronicle_param = 0;
+};
+
 class Dispatcher {
 public:
     Dispatcher(std::shared_ptr<const EventSet> set, Catalog catalog, DispatchConfig config = {});
@@ -381,6 +391,8 @@ public:
     /// The commands of the `immediate` blocks of this pass, in launch order: the system emits them (they are
     /// validated and applied at the next tick boundary, section 7.6).
     [[nodiscard]] const std::vector<Command>& commands() const noexcept { return commands_; }
+    /// Marked options successfully resolved from the player's queue in this pass.
+    [[nodiscard]] const std::vector<DecisionMarker>& key_decisions() const noexcept { return key_decisions_; }
     [[nodiscard]] const DispatchStats& stats() const noexcept { return stats_; }
 
 private:
@@ -423,6 +435,7 @@ private:
         std::uint8_t depth = 0;
         std::uint8_t tick_depth = 0;
         std::uint8_t option = kNoOption;
+        std::optional<InstanceId> player_choice;         // A new game issues instance 0 first.
         HistoryOutcome outcome = HistoryOutcome::Fired;  // Demoted for a window over the limit
     };
 
@@ -493,6 +506,7 @@ private:
     std::vector<Candidate> survivors_;
     std::vector<Launch> launches_;
     std::vector<Command> commands_;
+    std::vector<DecisionMarker> key_decisions_;
     std::vector<PendingChain> chain_queue_;
     std::vector<Presentation> presentations_;
     std::uint32_t presentation_seq_ = 0;

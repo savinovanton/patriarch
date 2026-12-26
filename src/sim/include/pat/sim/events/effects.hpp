@@ -7,6 +7,7 @@
 #include "pat/sim/events/character_triggers.hpp"
 #include "pat/sim/events/program.hpp"
 #include "pat/sim/events/vm.hpp"
+#include "pat/sim/game/tables.hpp"
 #include "pat/sim/names.hpp"
 
 #include <cstddef>
@@ -34,9 +35,18 @@
 
 namespace pat::sim::events {
 
+inline constexpr std::uint16_t kEffRecordKeyDecision = 2520;
+
+[[nodiscard]] constexpr bool valid_key_decision_weight(std::int64_t weight) noexcept {
+    return weight >= game::kMinKeyWeight && weight <= game::kMaxKeyWeight;
+}
+
+/// A marker's single argument as encoded by the VM. Zero means no valid marker.
+[[nodiscard]] std::uint8_t key_decision_weight(std::span<const Word> args) noexcept;
+
 /// What became of one effect.
 enum class EffectStatus : std::uint8_t {
-    Issued = 0,       // command(s) appended (validate() may still refuse them at the tick boundary)
+    Issued = 0,       // command(s) appended or non-command effect recognized
     Stub = 1,         // the system behind the effect does not exist yet (CatalogEntry::stub): nothing issued
     BadScope = 2,     // the effect runs over a scope of the wrong kind or an empty one
     BadArgument = 3,  // an argument is missing or out of range (no target, an unknown trait, a negative age)

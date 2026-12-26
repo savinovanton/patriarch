@@ -15,4 +15,17 @@ game_rules "main" {
     }
     rules = { change_factor_pm = 900 secondary_bonus_pm = 400 }
     bonus = { survive = 500 office = 500 score = 500 throne = 1000 sandbox = 0 }
+    key_commands = {
+        set_heir = 6
+        change_succession_law = 7
+        disown = 6
+        tonsure = 4
+        press_claim = 8
+        set_faith_stance = 7
+        take_loan = 3
+        respond_marriage = 5
+        assign_office = 3
+        loan_min_rubles = 1000
+        consequence_months = 12
+    }
 }
