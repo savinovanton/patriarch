@@ -15,7 +15,18 @@ game_rules "main" {
     }
     rules = { change_factor_pm = 900 secondary_bonus_pm = 400 }
     bonus = { survive = 500 office = 500 score = 500 throne = 1000 sandbox = 0 }
+    goals = {
+        survive = { deadline = 1723.01.01 max_phase = 1 min_stability = 55 lawful_line = yes }
+        # Military and chancery offices plus the favourite (E30-Q4).
+        office = { slots = [ 8, 9, 10, 11, 13 ] hold_months = 12 }
+        score = { rank = 1 snapshots = 2 not_before = 1713 }
+        throne = { hold_months = 6 }
+        change_lock_months = 60
+        failed_free_change = yes
+        end_date = 1780.01.01
+    }
     key_commands = {
+        change_goal = 5
         set_heir = 6
         change_succession_law = 7
         disown = 6

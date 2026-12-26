@@ -18,6 +18,13 @@ bool describe(const World& world, const Command& order, const KeyCommandRules& r
     row.tag = static_cast<std::uint16_t>(tag);
     row.arg = order.actor.value();
     switch (tag) {
+        case CommandType::ChangeGoal: {
+            const auto& change = std::get<cmd::ChangeGoal>(order.payload);
+            row.weight = rules.change_goal;
+            row.arg = change.slot;
+            row.option = static_cast<std::uint8_t>(change.goal);
+            break;
+        }
         case CommandType::SetHeir:
             row.weight = rules.set_heir;
             row.arg = std::get<cmd::SetHeir>(order.payload).heir.value();

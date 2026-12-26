@@ -7,6 +7,7 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/reconcile.hpp"
+#include "pat/sim/game/goal_system.hpp"
 #include "pat/sim/game/key_decisions.hpp"
 #include "pat/sim/religion/faith_policy.hpp"
 #include "pat/sim/succession.hpp"
@@ -214,6 +215,7 @@ CommandContent Simulation::day_rules(const FaithPolicy* faith, std::int64_t tick
     content.developer_mode = developer_mode_;
     content.start_boundary = tick == 1;
     content.game_rules = config_.game_rules.get();
+    content.goals_enabled = config_.goals_enabled;
     return content;
 }
 
@@ -392,6 +394,13 @@ const TickReport& Simulation::tick() {
                              "sim.system");
             const std::uint64_t before = budget_.used();
             system->run(world_, context);
+            if (content.goals_enabled &&
+                (context.goal_results[game::kPrimarySlot] != game::GoalState::Active ||
+                 context.goal_results[game::kSecondarySlot] != game::GoalState::Active)) {
+                game::commit_goal_results(world_, context, log_, report_.internal_commands);
+                // Immediate receipts can reallocate the journal. Subsequent systems see the new entries.
+                context.applied_commands = log_.entries().subspan(log_begin);
+            }
             run.ran = true;
             run.wu_used = budget_.used() - before;
         }

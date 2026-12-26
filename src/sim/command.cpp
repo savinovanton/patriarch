@@ -22,6 +22,7 @@
 #include "pat/sim/events/event_set.hpp"
 #include "pat/sim/events/state_effects.hpp"
 #include "pat/sim/game/founding.hpp"
+#include "pat/sim/game/goal_commands.hpp"
 #include "pat/sim/game/key_decisions.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_envoy.hpp"
@@ -339,6 +340,18 @@ struct Validator {
 
     Result<void, CommandError> operator()(const cmd::FoundDynasty& c) const {
         return game::validate_start(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::SetGoal& c) const {
+        return game::validate_goal(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::ChangeGoal& c) const {
+        return game::validate_goal(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::EndGame& c) const {
+        return game::validate_goal(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::ResolveGoal& c) const {
+        return game::validate_goal(world, actor, c, content);
     }
     Result<void, CommandError> operator()(const cmd::RecordKeyDecision& c) const {
         const auto* row = content.key_decision;
@@ -1450,6 +1463,10 @@ struct Applier {
 
     void operator()(const cmd::FoundDynasty& c) const { game::apply_start(world, c, *content.founding); }
     void operator()(const cmd::SetPlayerDynasty& c) const { game::apply_start(world, c, *content.founding); }
+    void operator()(const cmd::SetGoal& c) const { game::apply_goal(world, c, content); }
+    void operator()(const cmd::ChangeGoal& c) const { game::apply_goal(world, c, content); }
+    void operator()(const cmd::EndGame& c) const { game::apply_goal(world, c, content); }
+    void operator()(const cmd::ResolveGoal& c) const { game::apply_goal(world, c, content); }
     void operator()(const cmd::RecordKeyDecision&) const {
         (void)world.append_key_decision(*content.key_decision);
     }
@@ -2103,6 +2120,22 @@ struct CommandTag<cmd::SetPlayerDynasty> {
     static constexpr CommandType value = CommandType::SetPlayerDynasty;
 };
 template <>
+struct CommandTag<cmd::SetGoal> {
+    static constexpr CommandType value = CommandType::SetGoal;
+};
+template <>
+struct CommandTag<cmd::ChangeGoal> {
+    static constexpr CommandType value = CommandType::ChangeGoal;
+};
+template <>
+struct CommandTag<cmd::EndGame> {
+    static constexpr CommandType value = CommandType::EndGame;
+};
+template <>
+struct CommandTag<cmd::ResolveGoal> {
+    static constexpr CommandType value = CommandType::ResolveGoal;
+};
+template <>
 struct CommandTag<cmd::RecordKeyDecision> {
     static constexpr CommandType value = CommandType::RecordKeyDecision;
 };
@@ -2346,6 +2379,14 @@ std::string_view to_string(CommandType type) noexcept {
             return "FoundDynasty";
         case CommandType::SetPlayerDynasty:
             return "SetPlayerDynasty";
+        case CommandType::SetGoal:
+            return "SetGoal";
+        case CommandType::ChangeGoal:
+            return "ChangeGoal";
+        case CommandType::EndGame:
+            return "EndGame";
+        case CommandType::ResolveGoal:
+            return "ResolveGoal";
         case CommandType::RecordKeyDecision:
             return "RecordKeyDecision";
         case CommandType::SetAiOptions:
@@ -2540,6 +2581,9 @@ ApplyStats process_commands(World& world,
                 }
             }
             if (source == CommandSource::External) {
+                if (std::holds_alternative<cmd::ResolveGoal>(command.payload) ||
+                    std::holds_alternative<cmd::EndGame>(command.payload))
+                    return reject(Rejection::NotAuthorized, "only the goals system can resolve a goal");
                 if (std::holds_alternative<cmd::RecordKeyDecision>(command.payload))
                     return reject(Rejection::NotAuthorized, "decision receipts are internal only");
                 if (std::holds_alternative<cmd::AdvanceChurchHead>(command.payload) ||
@@ -2559,6 +2603,8 @@ ApplyStats process_commands(World& world,
             }
             if (source == CommandSource::Internal &&
                 (std::holds_alternative<cmd::FoundDynasty>(command.payload) ||
+                 std::holds_alternative<cmd::SetGoal>(command.payload) ||
+                 std::holds_alternative<cmd::ChangeGoal>(command.payload) ||
                  std::holds_alternative<cmd::SetPlayerDynasty>(command.payload)))
                 return reject(Rejection::NotAuthorized, "start commands require the external day-zero queue");
             return validate(world, command, content);

@@ -5,6 +5,7 @@
 
 #include <cstdint>
 
+#include "game_goal_rules.hpp"
 #include "typed_accessors.hpp"
 
 namespace pat::content {
@@ -37,6 +38,7 @@ GameScoreRulesResult build_game_score_rules(const data::ContentRegistry& registr
         rules.bonus[i] = detail::i32_of(bonus, sim::game::goal_key(static_cast<sim::game::Goal>(i)));
     if (const auto* commands = detail::block_of(body, "key_commands")) {
         auto& key = rules.key_commands;
+        key.change_goal = static_cast<std::uint8_t>(detail::int_of(*commands, "change_goal"));
         key.set_heir = static_cast<std::uint8_t>(detail::int_of(*commands, "set_heir"));
         key.change_succession_law =
             static_cast<std::uint8_t>(detail::int_of(*commands, "change_succession_law"));
@@ -52,6 +54,7 @@ GameScoreRulesResult build_game_score_rules(const data::ContentRegistry& registr
         if (const auto* months = detail::value_of<std::int64_t>(*commands, "consequence_months"))
             key.consequence_months = static_cast<std::uint8_t>(*months);
     }
+    read_goal_conditions(*object, errors, rules.goals);
     if (!errors.empty())
         return GameScoreRulesResult::err(errors.take());
     return GameScoreRulesResult::ok(rules);

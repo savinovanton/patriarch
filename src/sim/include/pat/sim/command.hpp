@@ -150,6 +150,10 @@ enum class CommandType : std::uint16_t {
     SetAgentTier = 195,
     FoundDynasty = 168,       // E30-T09
     SetPlayerDynasty = 169,   // E30-T09
+    SetGoal = 170,            // E30-T11
+    ChangeGoal = 171,         // E30-T11
+    EndGame = 172,            // E30-T11
+    ResolveGoal = 174,        // E30-T11
     RecordKeyDecision = 173,  // E30-T14
     SetAiOptions = 196,
     AdjustRelation = 209,     // E15-T05
@@ -321,6 +325,30 @@ struct RecordKeyDecision {
     std::uint8_t option = 0;
     std::uint8_t weight = 0;
     [[nodiscard]] bool operator==(const RecordKeyDecision&) const = default;
+};
+
+struct SetGoal {
+    std::uint8_t slot = 0;
+    game::Goal goal = game::Goal::Survive;
+    [[nodiscard]] bool operator==(const SetGoal&) const = default;
+};
+
+struct ChangeGoal {
+    std::uint8_t slot = 0;
+    game::Goal goal = game::Goal::Survive;
+    [[nodiscard]] bool operator==(const ChangeGoal&) const = default;
+};
+
+struct EndGame {
+    game::GameStatus status = game::GameStatus::None;
+    game::EndReason reason = game::EndReason::None;
+    [[nodiscard]] bool operator==(const EndGame&) const = default;
+};
+
+struct ResolveGoal {
+    std::uint8_t slot = 0;
+    game::GoalState state = game::GoalState::Active;
+    [[nodiscard]] bool operator==(const ResolveGoal&) const = default;
 };
 
 struct SetAiOptions {
@@ -1235,6 +1263,10 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SetAgentTier,
                                     cmd::FoundDynasty,
                                     cmd::SetPlayerDynasty,
+                                    cmd::SetGoal,
+                                    cmd::ChangeGoal,
+                                    cmd::EndGame,
+                                    cmd::ResolveGoal,
                                     cmd::RecordKeyDecision,
                                     cmd::SetAiOptions>;
 
@@ -1314,6 +1346,9 @@ struct CommandContent {
     const game::GameRules* game_rules = nullptr;
     /// Valid only while applying an internal decision at the end of its originating tick.
     const game::KeyDecision* key_decision = nullptr;
+    bool goals_enabled = false;
+    /// True only for decisions emitted and applied by game.goals on the same boundary.
+    bool goal_boundary = false;
 };
 
 [[nodiscard]] core::Result<void, CommandError>

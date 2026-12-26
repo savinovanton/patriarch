@@ -148,6 +148,11 @@ add_executable(patriarch_tests
     crisis_save_test.cpp
     game_save_test.cpp
     game_founding_test.cpp
+    game_goal_actions_test.cpp
+    game_goal_commands_test.cpp
+    game_goal_content_test.cpp
+    game_goal_progress_test.cpp
+    game_goal_system_test.cpp
     game_key_decisions_test.cpp
     game_score_test.cpp
     game_score_content_test.cpp

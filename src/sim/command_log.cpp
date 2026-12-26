@@ -99,6 +99,22 @@ struct Writer {
         out.u8(c.family);
     }
     void operator()(const cmd::SetPlayerDynasty& c) const { out.u32(c.dynasty.value()); }
+    void operator()(const cmd::SetGoal& c) const {
+        out.u8(static_cast<std::uint8_t>(c.slot));
+        out.u8(static_cast<std::uint8_t>(c.goal));
+    }
+    void operator()(const cmd::ChangeGoal& c) const {
+        out.u8(static_cast<std::uint8_t>(c.slot));
+        out.u8(static_cast<std::uint8_t>(c.goal));
+    }
+    void operator()(const cmd::EndGame& c) const {
+        out.u8(static_cast<std::uint8_t>(c.status));
+        out.u8(static_cast<std::uint8_t>(c.reason));
+    }
+    void operator()(const cmd::ResolveGoal& c) const {
+        out.u8(static_cast<std::uint8_t>(c.slot));
+        out.u8(static_cast<std::uint8_t>(c.state));
+    }
     void operator()(const cmd::RecordKeyDecision& c) const {
         out.u16(c.tag);
         out.u32(c.arg);
@@ -1320,6 +1336,19 @@ bool read_command(core::ByteReader& in, Command& out) {
         }
         case CommandType::SetPlayerDynasty:
             out.payload = cmd::SetPlayerDynasty{DynastyId(in.u32())};
+            break;
+        case CommandType::SetGoal:
+            out.payload = cmd::SetGoal{in.u8(), static_cast<game::Goal>(in.u8())};
+            break;
+        case CommandType::ChangeGoal:
+            out.payload = cmd::ChangeGoal{in.u8(), static_cast<game::Goal>(in.u8())};
+            break;
+        case CommandType::EndGame:
+            out.payload =
+                cmd::EndGame{static_cast<game::GameStatus>(in.u8()), static_cast<game::EndReason>(in.u8())};
+            break;
+        case CommandType::ResolveGoal:
+            out.payload = cmd::ResolveGoal{in.u8(), static_cast<game::GoalState>(in.u8())};
             break;
         case CommandType::RecordKeyDecision:
             out.payload = cmd::RecordKeyDecision{in.u16(), in.u32(), in.u32(), in.u8(), in.u8()};

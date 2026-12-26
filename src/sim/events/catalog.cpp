@@ -348,6 +348,11 @@ constexpr OnSpec kOnActions[] = {
     {117, "on_denunciation_resolved", "denouncer:d accused:d", "", true},
     {118, "on_claim_changed", "claimant:c house:d", "emperor:c", false},
     {119, "on_suspicion_threshold", "dynasty:d", "", true},
+    {160, "on_goal_resolved", "dynasty:d", "", false},
+    {161, "on_goal_changed", "dynasty:d", "", false},
+    {162, "on_game_end", "realm:r", "", false},
+    {164, "on_goal_progress", "dynasty:d", "", false},
+    {165, "on_goal_completed", "dynasty:d", "", false},
 };
 
 // Reserved for later epics (section 8.1): subscribing is an error until the epic switches them on.

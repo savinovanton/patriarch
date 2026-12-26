@@ -8,6 +8,7 @@
 #include "pat/sim/work_budget.hpp"
 #include "pat/sim/world.hpp"
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -71,6 +72,8 @@ struct TickContext {
     std::span<const MixedMarriageChange> mixed_marriages{};
     /// Successful level transitions and mediation at their original positions in the log.
     std::span<const FeudEventChange> feud_changes{};
+    /// A due goal must resolve before events.dispatch reads this day, not one tick later.
+    std::array<game::GoalState, game::kGoalSlots> goal_results{};
 
     /// Queues a command (for example from AI). It is validated and applied at the start of the next
     /// tick, before any system runs, and recorded in the command log as Internal.

@@ -110,6 +110,11 @@ inline constexpr std::uint16_t kStabilityThreshold = 111;
 inline constexpr std::uint16_t kEmperorHealth = 112;
 inline constexpr std::uint16_t kThroneChanged = 113;
 inline constexpr std::uint16_t kClaimChanged = 118;
+inline constexpr std::uint16_t kGoalResolved = 160;
+inline constexpr std::uint16_t kGoalChanged = 161;
+inline constexpr std::uint16_t kGameEnd = 162;
+inline constexpr std::uint16_t kGoalProgress = 164;
+inline constexpr std::uint16_t kGoalCompleted = 165;
 }  // namespace action
 
 /// on_regent_usurpation keeps the risk and foreign flag in the existing signed action parameter.
@@ -498,6 +503,9 @@ private:
     CharacterId prev_emperor_;
     CharacterId vacancy_predecessor_;
     std::uint8_t prev_crisis_phase_ = 0;
+    std::array<std::optional<game::GoalRow>, game::kGoalSlots> prev_goals_{};
+    DynastyId prev_goal_player_;
+    void remember_goals(const World& world);
     bool baselined_ = false;
     std::vector<std::uint8_t> multi_;  // per event: more than one subscription (can repeat a candidate)
 

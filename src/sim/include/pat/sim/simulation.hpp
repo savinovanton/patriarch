@@ -60,6 +60,7 @@ struct SimulationConfig {
     economy::EconomyHooks economy_hooks{};
     /// Enables the player decision journal for sessions which support it.
     std::shared_ptr<const game::GameRules> game_rules = {};
+    bool goals_enabled = false;
 };
 
 struct SystemRun {

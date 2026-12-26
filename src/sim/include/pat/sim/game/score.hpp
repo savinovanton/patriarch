@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/sim/economy/breakdown.hpp"
+#include "pat/sim/game/goal_rules.hpp"
 #include "pat/sim/game/tables.hpp"
 #include "pat/sim/succession_rules.hpp"
 
@@ -22,6 +23,7 @@ inline constexpr std::size_t kMaxScoredHouses = kMaxScoreRows / (kLastScoreYear 
 
 /// Command weights for the key decision log (0 disables recording).
 struct KeyCommandRules {
+    std::uint8_t change_goal = 5;
     std::uint8_t set_heir = 6;
     std::uint8_t change_succession_law = 7;
     std::uint8_t disown = 6;
@@ -52,7 +54,9 @@ struct GameRules {
     std::int32_t change_factor_pm = 900;
     std::int32_t secondary_bonus_pm = 400;
     std::array<std::int32_t, kLastGoal + 1> bonus{0, 500, 500, 500, 1000, 0};
-    KeyCommandRules key_commands;
+    KeyCommandRules key_commands{};
+    GoalRules goals{};
+    std::array<bool, kLastGoal + 1> offered_goals{false, true, true, true, true, true};
 
     [[nodiscard]] bool operator==(const GameRules&) const = default;
 };

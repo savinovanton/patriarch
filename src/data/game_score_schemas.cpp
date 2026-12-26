@@ -1,5 +1,7 @@
 #include "pat/data/game_score_schemas.hpp"
 
+#include "pat/data/game_goal_schema.hpp"
+
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -22,7 +24,8 @@ void add_game_score_schemas(SchemaSet& set) {
         bonus.required(name, Type::integer(0, 1000000));
     bonus.required("sandbox", Type::integer(0, 0));
     ObjectSchema key_commands;
-    for (const char* name : {"set_heir",
+    for (const char* name : {"change_goal",
+                             "set_heir",
                              "change_succession_law",
                              "disown",
                              "tonsure",
@@ -39,6 +42,7 @@ void add_game_score_schemas(SchemaSet& set) {
     schema.required("rules", Type::block(std::move(rules)));
     schema.required("bonus", Type::block(std::move(bonus)));
     schema.optional("key_commands", Type::block(std::move(key_commands)));
+    add_goal_conditions(schema);
     set.add(std::move(schema));
 }
 
