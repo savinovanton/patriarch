@@ -526,7 +526,8 @@ TEST_CASE("menu restore: the treasury menu loads each short scenario with exactl
     verify("manual", manual, second);
     verify("funded", funded, third);
 
-    const game::LoadOptions compatible{.allow_legacy_succession = true};
+    game::LoadOptions compatible;
+    compatible.allow_legacy_succession = true;
     CHECK(game::load_game(path, first, compatible).reason == LoadReason::DifferentContent);
     CHECK(game::load_game(path, second, compatible).reason == LoadReason::DifferentContent);
     CHECK(game::load_game(dir.path() / "manual.psv", third).reason == LoadReason::DifferentContent);
