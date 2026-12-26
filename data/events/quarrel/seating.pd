@@ -1,0 +1,39 @@
+format_version = 1
+
+event "quarrel.seating" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = on_feud_level_changed.holder
+    cooldown = { years = 1 }
+
+    trigger {
+        is_alive = yes
+        is_head_of_dynasty = no
+        scope.target = {
+            is_alive = yes
+            same_dynasty = root
+            is_head_of_dynasty = no
+        }
+        feud_level = { target = scope:target value = 2 }
+        not = { in_truce = scope:target }
+    }
+
+    option "yield" {
+        ai_chance = 45
+        trigger { scope.target = { is_alive = yes same_dynasty = root } }
+        effect {
+            scope.target = { change_opinion = { target = root value = 5 reason = 55 } }
+            dynasty = { record_chronicle = { key = chronicle.quarrel_seating_yield a = root b = scope:target } }
+        }
+    }
+
+    option "seniority" {
+        ai_chance = 55
+        default = yes
+        effect {
+            dynasty = { record_chronicle = { key = chronicle.quarrel_seating_seniority a = root b = scope:target } }
+        }
+    }
+}

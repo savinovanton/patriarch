@@ -33,6 +33,9 @@ constexpr std::array kReasonKeys{
     economy::TermKey{51, "relations.reason.code_51"},
     economy::TermKey{52, "relations.reason.code_52"},
     economy::TermKey{kCompensated, "relations.reason.code_53"},
+    // Event opinion reasons include the event offset (500). Keep the card and the relations tab in sync.
+    economy::TermKey{554, "relations.reason.code_554"},
+    economy::TermKey{555, "relations.reason.code_555"},
 };
 
 bool can_be_overlooked(const World& world, CharacterId id) {

@@ -1,0 +1,42 @@
+format_version = 1
+
+event "quarrel.grievance" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = on_feud_level_changed.holder
+    cooldown = { years = 1 }
+
+    trigger {
+        is_alive = yes
+        is_head_of_dynasty = no
+        can_inherit_dynasty = yes
+        is_heir = no
+        dynasty = { exists = heir }
+        scope.target = {
+            is_alive = yes
+            same_dynasty = root
+            is_head_of_dynasty = yes
+        }
+        feud_level = { target = scope:target value = 2 }
+        not = { in_truce = scope:target }
+    }
+
+    option "hear" {
+        ai_chance = 60
+        trigger { scope.target = { is_alive = yes same_dynasty = root is_head_of_dynasty = yes } }
+        effect {
+            change_opinion = { target = scope:target value = 6 reason = 55 }
+            dynasty = { record_chronicle = { key = chronicle.quarrel_grievance_hear a = root b = scope:target } }
+        }
+    }
+
+    option "stand" {
+        ai_chance = 40
+        default = yes
+        effect {
+            dynasty = { record_chronicle = { key = chronicle.quarrel_grievance_stand a = root b = scope:target } }
+        }
+    }
+}

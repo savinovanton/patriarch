@@ -1,0 +1,57 @@
+format_version = 1
+
+event "quarrel.rumour" {
+    scope = dynasty
+    type = family
+    category = court
+    review = reviewed
+    on = on_house_conflict_threshold.dynasty
+    cooldown = { years = 1 }
+
+    trigger {
+        house_conflicts >= 3
+        head = { is_alive = yes }
+        any_living_member = { has_office = yes }
+    }
+
+    immediate {
+        head = { save_scope_as = head }
+        ordered_living_member = {
+            limit = { has_office = yes }
+            order_by = age
+            save_scope_as = courtier
+        }
+        ordered_living_member = {
+            limit = { is_adult = yes is_head_of_dynasty = no }
+            order_by = age
+            save_scope_as = relative
+        }
+    }
+
+    option "admit" {
+        ai_chance = 45
+        effect {
+            change_honor = -3
+            record_chronicle = { key = chronicle.quarrel_rumour_admit a = scope:courtier }
+        }
+    }
+
+    option "defend" {
+        ai_chance = 55
+        default = yes
+        effect {
+            scope.relative = {
+                if = {
+                    limit = {
+                        is_alive = yes
+                        same_dynasty = root
+                        is_head_of_dynasty = no
+                        scope.head = { is_head_of_dynasty = yes same_dynasty = root }
+                    }
+                    change_opinion = { target = scope:head value = -5 reason = 54 }
+                }
+            }
+            record_chronicle = { key = chronicle.quarrel_rumour_defend a = scope:courtier }
+        }
+    }
+}

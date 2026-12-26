@@ -1,0 +1,37 @@
+format_version = 1
+
+event "quarrel.appanage" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = on_feud_level_changed.holder
+
+    trigger {
+        is_alive = yes
+        has_flag = life_estate_review_promised
+        father = { is_head_of_dynasty = yes same_dynasty = root }
+        scope.target = { is_head_of_dynasty = yes same_dynasty = root }
+        feud_level = { target = scope:target value = 3 }
+        not = { in_truce = scope:target }
+    }
+
+    immediate { remove_flag = life_estate_review_promised }
+
+    option "hear" {
+        ai_chance = 60
+        trigger { scope.target = { is_alive = yes same_dynasty = root is_head_of_dynasty = yes } }
+        effect {
+            change_opinion = { target = scope:target value = 8 reason = 55 }
+            dynasty = { record_chronicle = { key = chronicle.quarrel_appanage_hear a = root b = scope:target } }
+        }
+    }
+
+    option "delay" {
+        ai_chance = 40
+        default = yes
+        effect {
+            dynasty = { record_chronicle = { key = chronicle.quarrel_appanage_delay a = root b = scope:target } }
+        }
+    }
+}

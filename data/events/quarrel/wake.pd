@@ -1,0 +1,28 @@
+format_version = 1
+
+event "quarrel.wake" {
+    scope = dynasty
+    type = family
+    category = family
+    review = reviewed
+    on = on_death.house
+    cooldown = { months = 6 }
+
+    trigger { house_conflicts >= 1 }
+
+    option "gather" {
+        ai_chance = 60
+        effect {
+            change_unity = 2
+            record_chronicle = { key = chronicle.quarrel_wake_gather }
+        }
+    }
+
+    option "apart" {
+        ai_chance = 40
+        default = yes
+        effect {
+            record_chronicle = { key = chronicle.quarrel_wake_apart }
+        }
+    }
+}

@@ -1,0 +1,40 @@
+format_version = 1
+
+event "quarrel.letter" {
+    scope = character
+    type = family
+    category = family
+    review = reviewed
+    on = on_feud_level_changed.holder
+    cooldown = { years = 1 }
+
+    trigger {
+        is_alive = yes
+        scope.target = { is_alive = yes same_dynasty = root }
+        feud_level = { target = scope:target value = 3 }
+        not = { in_truce = scope:target }
+        # A feud with the father over a pending estate request has its own window.
+        not = {
+            has_flag = life_estate_review_promised
+            father = { is_head_of_dynasty = yes same_dynasty = root }
+            scope.target = { is_head_of_dynasty = yes }
+        }
+    }
+
+    option "reply" {
+        ai_chance = 50
+        trigger { scope.target = { is_alive = yes same_dynasty = root } }
+        effect {
+            change_opinion = { target = scope:target value = 6 reason = 55 }
+            dynasty = { record_chronicle = { key = chronicle.quarrel_letter_reply a = root b = scope:target } }
+        }
+    }
+
+    option "wait" {
+        ai_chance = 50
+        default = yes
+        effect {
+            dynasty = { record_chronicle = { key = chronicle.quarrel_letter_wait a = root b = scope:target } }
+        }
+    }
+}
