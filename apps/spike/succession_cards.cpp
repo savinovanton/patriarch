@@ -1,12 +1,15 @@
 #include "succession_cards.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
-#include "pat/game/hud_view.hpp"
+#include "pat/game/event_view.hpp"
 #include "pat/game/house_succession.hpp"
+#include "pat/game/hud_view.hpp"
 #include "pat/game/succession_view.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/kinship.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -199,7 +202,15 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
             }
             event.title = loc.format("ui.alpha.council.title");
             event.subtitle = loc.format("ui.alpha.council.subtitle", {loc::Arg("house", house_gen)});
-            event.text = loc.format("ui.alpha.council.text", {loc::Arg("house", house_name)});
+            constexpr std::string_view kPeaceHint = "ui.alpha.council.peace.text";
+            const auto* rivalry = world.game().setup.scenario_key == content::kSuccessionV3ScenarioKey
+                                      ? world.feud_pair(head, brother)
+                                      : nullptr;
+            const bool peace_hint = rivalry &&
+                                    rivalry->consequence_level(world.today()) >= sim::FeudLevel::Rivalry &&
+                                    loc.resolves(kPeaceHint);
+            event.text = loc.format(peace_hint ? kPeaceHint : "ui.alpha.council.text",
+                                    {loc::Arg("house", house_name)});
             if (const auto name = game::character_display_name(world, head); !name.empty()) {
                 event.portrait = "portrait_head_of_dynasty.jpg";
                 event.speaker = name.substr(0, name.find(' '));
@@ -271,6 +282,55 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
         case SuccessionBeat::Outcome:
             break;
     }
+    return card;
+}
+
+std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc,
+                                                       const sim::World& world,
+                                                       const sim::events::EventSet* set) {
+    namespace events = sim::events;
+    const auto player = world.game().setup.player;
+    if (set == nullptr || !player.valid()) {
+        return std::nullopt;
+    }
+    const auto pending_for_player = [player](const events::Instance& row) {
+        return row.recipient == player && row.state == events::InstanceState::Pending;
+    };
+    if (!std::ranges::any_of(world.event_state().queue, pending_for_player)) {
+        return std::nullopt;
+    }
+
+    static const auto catalog = events::Catalog::standard();
+    const auto env = events::DispatchConfig{}.trigger_env(world);
+    game::EventOptionNames names;
+    names.scope_name = [&](events::Scope scope) -> std::string {
+        if (scope.kind == events::ScopeKind::Character) {
+            return game::character_display_name(world, sim::CharacterId(scope.id));
+        }
+        if (scope.kind == events::ScopeKind::Dynasty && world.exists(sim::DynastyId(scope.id))) {
+            return game::succession_house_name(loc, sim::DynastyId(scope.id));
+        }
+        return {};
+    };
+    auto queue = game::build_event_queue(loc, env, catalog, *set, player, {}, names);
+    if (queue.modal.empty()) {
+        return std::nullopt;
+    }
+    auto& view = queue.modal.front();
+    SuccessionCard card;
+    card.story = true;
+    card.commands.reserve(view.window.options.size());
+    for (std::size_t i = 0; i < view.window.options.size(); ++i) {
+        card.commands.push_back(game::choose_command(view, i));
+    }
+    if (view.window.portrait.empty()) {
+        view.window.portrait = "chapter_estate.jpg";
+    }
+    if (view.window.speaker.empty()) {
+        const auto house = game::clan_genitive(game::succession_house_name(loc, player));
+        view.window.speaker = loc.format("ui.alpha.house", {loc::Arg("house", house)});
+    }
+    card.snapshot.event = std::move(view.window);
     return card;
 }
 

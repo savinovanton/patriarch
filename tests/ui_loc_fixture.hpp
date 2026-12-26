@@ -20,6 +20,16 @@ inline loc::Localizer load_ui_localizer() {
     return std::move(result.localizer);
 }
 
+/// A private copy of the complete Russian and English tables used by the closed alpha.
+inline loc::Localizer load_alpha_localizer() {
+    const data::DirectorySource base(PATRIARCH_DATA_DIR);
+    const data::DirectorySource teaser(PATRIARCH_SOURCE_DIR "/apps/spike/teaser-data");
+    const data::ContentSource* roots[] = {&base, &teaser};
+    auto loaded = loc::load_localization(roots);
+    REQUIRE(loaded.ok());
+    return std::move(loaded.localizer);
+}
+
 /// The real tables, loaded once. Read-only: format/queries only, never set_chain().
 inline const loc::Localizer& ui_localizer() {
     static const loc::Localizer shared = load_ui_localizer();

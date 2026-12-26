@@ -1,0 +1,7 @@
+#pragma once
+
+namespace pat::content {
+
+inline constexpr char kSuccessionPeacePd[] = R"pd(@succession_peace_pd@)pd";
+
+}  // namespace pat::content

@@ -2,6 +2,7 @@
 
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/scenario_content.hpp"
+#include "pat/content/succession_events.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/systems.hpp"
@@ -188,7 +189,8 @@ sim::Simulation assemble_session(const SessionContent& content,
             sim::install_succession_systems(simulation, std::move(succession));
         }
     }
-    if (content.succession_scenario_key == kSuccessionV3ScenarioKey) {
+    const bool succession_v3 = content.succession_scenario_key == kSuccessionV3ScenarioKey;
+    if (succession_v3) {
         sim::install_relations_systems(simulation);
     }
     if (content.has_content) {
@@ -197,6 +199,10 @@ sim::Simulation assemble_session(const SessionContent& content,
     if (content.has_content || content.dynasty_systems)
         simulation.add_system(
             sim::game::make_score_system(content.game_rules, content.scored, content.succession));
+    // E11 consumes the day's facts after the other systems, including on the first day after a load.
+    if (succession_v3) {
+        install_succession_events(simulation, content);
+    }
     simulation.restore_state(std::move(world), std::move(pending_internal));
     return simulation;
 }

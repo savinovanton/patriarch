@@ -6,11 +6,19 @@
 #include "pat/game/succession_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/command.hpp"
+#include "pat/sim/relations_commands.hpp"
+#include "pat/sim/runner.hpp"
+#include "pat/sim/save.hpp"
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cstddef>
+#include <future>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 #include "succession_cards.hpp"
@@ -27,6 +35,7 @@ spike::SuccessionCard card(const sim::World& world, spike::SuccessionBeat beat, 
     const auto& event = result.snapshot.event;
     CAPTURE(id);
     CHECK(event.id == id);
+    CHECK_FALSE(result.story);
     CHECK(event.autopause);
     CHECK_FALSE(result.snapshot.placeholder);
     REQUIRE_FALSE(event.options.empty());
@@ -180,4 +189,140 @@ TEST_CASE("succession cards: an alternate house trains its heir and enters regen
     const auto heir_name = pat::game::character_display_name(session.world(), son);
     REQUIRE_FALSE(heir_name.empty());
     CHECK(outcome.snapshot.event.text.find(heir_name) != std::string::npos);
+}
+
+TEST_CASE("succession cards: only the v3 council points to opening mediation") {
+    const auto v1 = content::assemble_session(content::SessionContent::succession_v1(),
+                                              content::make_succession_scenario(7));
+    const auto v2 = content::assemble_session(content::SessionContent::succession_v2(),
+                                              content::make_succession_v2_scenario(7));
+    const auto v3 = content::assemble_session(content::SessionContent::succession_v3(),
+                                              content::make_succession_v3_scenario(7));
+    auto loc = pat::test::load_alpha_localizer();
+    constexpr std::string_view kPeaceHint = "ui.alpha.council.peace.text";
+    const auto house = v3.world().game().setup.player;
+    for (const std::string_view language : {"ru", "en"}) {
+        CAPTURE(language);
+        const std::string_view chain[] = {language};
+        (void)loc.set_chain(chain);
+        REQUIRE(loc.contains(language, kPeaceHint));
+        const auto house_name = pat::game::succession_house_name(loc, house);
+        const auto previous_text = loc.format("ui.alpha.council.text", {pat::loc::Arg("house", house_name)});
+        for (const auto* earlier : {&v1, &v2}) {
+            CHECK_FALSE(spike::pending_succession_event(loc, earlier->world(), earlier->event_set().get()));
+            const auto council =
+                spike::succession_card(loc, earlier->world(), spike::SuccessionBeat::Council);
+            CHECK_FALSE(council.story);
+            CHECK(council.snapshot.event.text == previous_text);
+        }
+        CHECK_FALSE(spike::pending_succession_event(loc, v3.world(), v3.event_set().get()));
+        const auto council = spike::succession_card(loc, v3.world(), spike::SuccessionBeat::Council);
+        CHECK_FALSE(council.story);
+        CHECK(council.snapshot.event.text == loc.format(kPeaceHint, {pat::loc::Arg("house", house_name)}));
+        CHECK(council.snapshot.event.text != previous_text);
+    }
+}
+
+TEST_CASE("succession cards: the restored peace event maps localized options to the saved decision") {
+    auto world = content::make_succession_v3_scenario(7);
+    REQUIRE(world.feud_rows().size() == 1);
+    const auto [a, b] = world.feud_rows().front().key();
+    const auto house = world.game().setup.player;
+    const sim::cmd::MediateFeud soften{a, b, sim::FeudMediationMode::Soften, sim::FeudPayment::Money};
+    bool can_give = true;
+    SUBCASE("The house can pay for a gift") {}
+    SUBCASE("The treasury only covers the cost of mediation") {
+        can_give = false;
+        const auto account = sim::economy::AccountRef::of(house);
+        const auto price = sim::preview_mediation(world, house, soften);
+        REQUIRE(price.allowed);
+        const auto posting = price.cost_kop - world.treasury(account);
+        REQUIRE(world.post_money(account, sim::economy::LedgerCode::GiftsBribes, posting) == posting);
+    }
+
+    const auto content_set = content::SessionContent::succession_v3();
+    auto game = content::assemble_session(content_set, std::move(world));
+    REQUIRE(game.submit({house, soften}));
+    REQUIRE(game.tick().external_commands.applied == 1);
+    auto saved = sim::deserialize_save(sim::serialize_save(game.world(), game.pending_internal()));
+    REQUIRE(saved);
+    auto restored = content::assemble_session(
+        content_set, std::move(saved.value().world), std::move(saved.value().pending_internal));
+    REQUIRE(restored.world().event_state().queue.size() == 1);
+    const auto instance = restored.world().event_state().queue.front().instance;
+    const auto events = restored.event_set();
+    REQUIRE(events);
+    sim::RunnerConfig config;
+    config.pause_on_events = true;
+    sim::SimulationRunner runner(std::move(restored), config);
+    runner.start();
+    const auto before = runner.latest_snapshot();
+
+    auto loc = pat::test::load_alpha_localizer();
+    constexpr std::string_view kTitle = "evt.quarrel.peace.title";
+    constexpr std::string_view kText = "evt.quarrel.peace.desc";
+    constexpr std::string_view kOptions[] = {
+        "evt.quarrel.peace.opt.head", "evt.quarrel.peace.opt.gift", "evt.quarrel.peace.opt.wait"};
+    std::optional<sim::Command> answer;
+    for (const std::string_view language : {"ru", "en"}) {
+        CAPTURE(language);
+        const std::string_view chain[] = {language};
+        (void)loc.set_chain(chain);
+        loc.reset_missing_log();
+        REQUIRE(loc.contains(language, kTitle));
+        REQUIRE(loc.contains(language, kText));
+        const auto decision = spike::pending_succession_event(loc, *before, events.get());
+        REQUIRE(decision);
+        CHECK(decision->story);
+        CHECK_FALSE(decision->snapshot.placeholder);
+        const auto& event = decision->snapshot.event;
+        CHECK(event.id == std::to_string(instance));
+        CHECK_FALSE(event.portrait.empty());
+        CHECK_FALSE(event.speaker.empty());
+        CHECK(event.speaker.find("[[") == std::string::npos);
+        CHECK(event.autopause);
+        CHECK(event.title == loc.format(kTitle));
+        CHECK(event.text == loc.format(kText));
+        CHECK(event.default_option == 2);
+        REQUIRE(event.options.size() == 3);
+        REQUIRE(decision->commands.size() == event.options.size());
+        for (std::size_t i = 0; i < event.options.size(); ++i) {
+            CAPTURE(i);
+            REQUIRE(loc.contains(language, kOptions[i]));
+            CHECK(event.options[i].title == loc.format(kOptions[i]));
+            if (i == 1 && !can_give) {
+                CHECK_FALSE(event.options[i].available);
+                CHECK_FALSE(decision->commands[i]);
+            } else {
+                CHECK(event.options[i].available);
+                const auto& command = choice<sim::cmd::ChooseEventOption>(*decision, i);
+                CHECK(decision->commands[i]->actor == house);
+                CHECK(command.instance == instance);
+                CHECK(command.option == i);
+            }
+        }
+        for (const auto& key : loc.requested_missing_keys()) {
+            FAIL_CHECK("Missing text for the peace event: " << key);
+        }
+        answer = decision->commands[can_give ? 1 : 2];
+    }
+
+    REQUIRE(answer);
+    auto pending = runner.submit_decision(*answer);
+    REQUIRE(pending.valid());
+    REQUIRE(pending.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+    const auto result = pending.get();
+    REQUIRE(result.world);
+    REQUIRE(result.outcome == sim::Rejection::None);
+    const auto tick = result.world->calendar().tick_count();
+    CHECK(tick == before->calendar().tick_count() + 1);
+    runner.step(1);
+    REQUIRE(runner.wait_for_ticks(tick + 1, std::chrono::seconds(5)));
+    runner.stop();
+    const auto after = runner.latest_snapshot();
+    CHECK(after->calendar().tick_count() == tick + 1);
+    CHECK(runner.speed() == sim::Speed::Paused);
+    CHECK_FALSE(spike::pending_succession_event(loc, *after, events.get()));
+    const auto treasury = sim::economy::AccountRef::of(house);
+    CHECK(after->treasury(treasury) == before->treasury(treasury) - (can_give ? 1'000 : 0));
 }

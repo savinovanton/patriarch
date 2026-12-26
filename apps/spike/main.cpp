@@ -1697,10 +1697,20 @@ int main(int argc, char** argv) {
     if (succession) {
         // Two game years in about 24 minutes at the first speed, plus time spent at family councils.
         pacing.days_per_second[static_cast<std::size_t>(pat::sim::Speed::X1)] = 0.5;
+        pacing.pause_on_events = true;
     }
     pat::sim::World* scenario_world = m1 ? &m1->world : family_world ? &*family_world : nullptr;
     const auto world_provinces = scenario_world ? scenario_world->provinces().size() : map.province_list.size();
     std::unique_ptr<pat::sim::SimulationRunner> runner;
+    // installed_rules() intentionally excludes event sets, which can be reloaded in M1 developer mode.
+    // Pin the immutable succession definitions before handing each new or restored simulation to its thread.
+    std::shared_ptr<const pat::sim::events::EventSet> family_events;
+    const auto make_scenario_runner = [&](pat::sim::Simulation&& simulation) {
+        if (succession) {
+            family_events = simulation.event_set();
+        }
+        return std::make_unique<pat::sim::SimulationRunner>(std::move(simulation), pacing);
+    };
     std::shared_ptr<const pat::sim::events::EventSet> dev_events;
     const auto install_dev_events = [&](pat::sim::Simulation& simulation) {
         simulation.set_developer_mode(true);
@@ -1742,7 +1752,7 @@ int main(int argc, char** argv) {
                 dev_events = compiled.value();
                 install_dev_events(simulation);
             }
-            runner = std::make_unique<pat::sim::SimulationRunner>(std::move(simulation), pacing);
+            runner = make_scenario_runner(std::move(simulation));
         } else {
             pat::sim::demo::Config sim_config;
             sim_config.seed = kSimulationSeed;
@@ -1804,6 +1814,12 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::CreditsWindow> credits;      // likewise: the "Титры" window, opened from the menu
     std::unique_ptr<pat::ui::ComponentGallery> gallery;   // likewise: the page of the shared components (--gallery)
     std::optional<pat::spike::SuccessionCard> decision;
+    struct StoryPause {
+        pat::sim::Speed resume;
+        bool from_review;
+        std::optional<std::int64_t> choice_tick;
+    };
+    std::optional<StoryPause> story_pause;
     int last_council_day = -1;
     using MarriageWindows = pat::spike::MarriageWindows;
     struct PendingDecision {
@@ -2005,8 +2021,37 @@ int main(int argc, char** argv) {
     const auto review_council = [&](pat::sim::DynastyId house, pat::ui::FamilyId appointee) {
         review_order(appointee, [&] { return council && council->open(house, appointee); });
     };
-    const auto return_from_review = [&](bool applied, bool conflicts) {
-        adopt_world(runner->latest_snapshot());
+    // A real E11 offer and the dated councils share the same modal and input lock.
+    const auto show_card = [&](pat::spike::SuccessionCard card) {
+        if (family->visible()) {
+            family->show(false);
+        }
+        if (house_book && house_book->visible()) {
+            house_book->hide();
+        }
+        if (tooltips) {
+            tooltips->close_all();
+        }
+        character_visible = false;
+        character->show(false);
+        decision = std::move(card);
+        event_window->show_event(decision->snapshot);
+    };
+    const auto show_story = [&](pat::sim::Speed resume, bool from_review) {
+        if (!succession || !runner || !event_window || !world_snapshot ||
+            world_snapshot->event_state().queue.empty()) {
+            return false;
+        }
+        auto card = pat::spike::pending_succession_event(ui_loc, *world_snapshot, family_events.get());
+        if (!card) {
+            return false;
+        }
+        runner->set_speed(pat::sim::Speed::Paused);
+        story_pause = StoryPause{resume, from_review, std::nullopt};
+        show_card(std::move(*card));
+        return true;
+    };
+    const auto finish_review = [&](bool applied, bool conflicts) {
         const auto origin = std::exchange(review_from_character, pat::ui::FamilyId{});
         if (origin.valid()) {
             if (applied && !conflicts) {
@@ -2025,6 +2070,25 @@ int main(int argc, char** argv) {
         }
         resume_after_dialog(speed_before_review);
         speed_before_review = pat::sim::Speed::Paused;
+    };
+    const auto return_from_review = [&](bool applied, bool conflicts) {
+        adopt_world(runner->latest_snapshot());
+        // Dismiss the receipt before the story. Do not restart the clock between the two windows.
+        if (conflicts && show_story(speed_before_review, true)) {
+            return;
+        }
+        finish_review(applied, conflicts);
+    };
+    const auto finish_story = [&] {
+        const auto pause = *story_pause;
+        story_pause.reset();
+        event_window->close();
+        decision.reset();
+        if (pause.from_review) {
+            finish_review(false, true);
+        } else {
+            resume_after_dialog(pause.resume);
+        }
     };
     const auto open_marriage = [&](pat::ui::FamilyId member, MarriageWindows::Page page) {
         if (!manual_marriages() || !marriage || decision_sent || decision || !runner ||
@@ -2396,8 +2460,8 @@ int main(int argc, char** argv) {
             if (bar) {
                 time_bar = std::move(bar).value();
                 pat::ui::TimeBar* tb = time_bar.get();
-                time_bar->set_speed_handler([&runner, &reviewing_order, &marriage, tb](int speed) {
-                    if (reviewing_order() || (marriage && marriage->visible())) {
+                time_bar->set_speed_handler([&runner, &reviewing_order, &marriage, &story_pause, tb](int speed) {
+                    if (story_pause || reviewing_order() || (marriage && marriage->visible())) {
                         return;
                     }
                     runner->set_speed(static_cast<pat::sim::Speed>(speed));
@@ -2503,6 +2567,9 @@ int main(int argc, char** argv) {
                             return;
                         }
                         auto& choice = decision->commands[index];
+                        if (decision->story && (!choice || !story_pause || story_pause->choice_tick)) {
+                            return;  // A disabled or already submitted option cannot dismiss a story.
+                        }
                         const bool inspect = !choice && decision->beat == pat::spike::SuccessionBeat::Council;
                         if (choice) {
                             (void)submit_decision(*choice);
@@ -2608,7 +2675,7 @@ int main(int argc, char** argv) {
                                 dev_session.restore_state(loaded.world(), {pending.begin(), pending.end()});
                                 loaded = std::move(dev_session);
                             }
-                            auto next = std::make_unique<pat::sim::SimulationRunner>(std::move(loaded), pacing);
+                            auto next = make_scenario_runner(std::move(loaded));
                             runner->stop();
                             runner = std::move(next);
                             runner->start();  // paused at the exact saved date
@@ -2638,6 +2705,7 @@ int main(int argc, char** argv) {
                         if (succession) {
                             last_council_day = world_snapshot->today().days() -
                                                world_snapshot->game().setup.start_date.days();
+                            story_pause.reset();
                             decision.reset();
                             quit_after_decision = false;
                             event_window->close();
@@ -3492,7 +3560,16 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             if (done.complete) {
                 done.complete(result);
             } else if (decision && result.world) {
-                if (result.outcome == pat::sim::Rejection::None) {
+                if (story_pause) {
+                    if (result.outcome == pat::sim::Rejection::None) {
+                        // ChooseEventOption records the answer. E11 commits its effects on the next pass.
+                        // Keep the modal locked through publication, even if the player had paused the game.
+                        story_pause->choice_tick = result.world->calendar().tick_count();
+                        runner->step(1);
+                    } else if (!show_story(story_pause->resume, story_pause->from_review)) {
+                        finish_story();
+                    }
+                } else if (result.outcome == pat::sim::Rejection::None) {
                     event_window->close();
                     decision.reset();
                     time_bar->press_speed(speed_before_event == 0 ? 1 : speed_before_event);
@@ -3504,6 +3581,10 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 }
             }
         }
+        if (story_pause && story_pause->choice_tick &&
+            world_snapshot->calendar().tick_count() > *story_pause->choice_tick) {
+            finish_story();
+        }
         if (marriage && !decision_sent) {
             marriage->publish(world_snapshot);
         }
@@ -3513,22 +3594,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         if (succession && world_snapshot && !menu->visible() && !pause_session->active() &&
             !event_window->visible() && !decision_sent && !(marriage && marriage->visible()) &&
-            !reviewing_order()) {
+            !reviewing_order() && !show_story(runner ? runner->speed() : pat::sim::Speed::Paused, false)) {
+            // A pending story takes precedence, but must not consume a council scheduled for the same day.
             const int day = world_snapshot->today().days() - world_snapshot->game().setup.start_date.days();
             if (const auto beat = pat::spike::council_due(last_council_day, day)) {
-                if (family->visible()) {
-                    family->show(false);
-                }
-                if (house_book && house_book->visible()) {
-                    house_book->hide();
-                    if (tooltips) {
-                        tooltips->close_all();
-                    }
-                }
-                character_visible = false;
-                character->show(false);
-                decision = pat::spike::succession_card(ui_loc, *world_snapshot, *beat);
-                event_window->show_event(decision->snapshot);
+                show_card(pat::spike::succession_card(ui_loc, *world_snapshot, *beat));
             }
             last_council_day = day;
         }

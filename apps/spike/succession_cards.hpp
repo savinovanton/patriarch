@@ -7,6 +7,10 @@
 #include <optional>
 #include <vector>
 
+namespace pat::sim::events {
+class EventSet;
+}
+
 namespace pat::spike {
 
 enum class SuccessionBeat { Council, Education, Review, Outcome };
@@ -17,7 +21,8 @@ enum class SuccessionBeat { Council, Education, Review, Outcome };
 struct SuccessionCard {
     SuccessionBeat beat = SuccessionBeat::Council;
     ui::EventSnapshot snapshot;
-    // Indexed by the displayed option. An empty entry dismisses the card without a command.
+    bool story = false;  ///< A pending event from the simulation's event queue.
+    // Indexed by the displayed option. Disabled story options and scripted dismissals have no command.
     std::vector<std::optional<sim::Command>> commands;
 };
 
@@ -25,5 +30,9 @@ struct SuccessionCard {
 
 [[nodiscard]] SuccessionCard
 succession_card(const loc::Localizer& loc, const sim::World& world, SuccessionBeat beat);
+
+[[nodiscard]] std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc,
+                                                                     const sim::World& world,
+                                                                     const sim::events::EventSet* set);
 
 }  // namespace pat::spike
