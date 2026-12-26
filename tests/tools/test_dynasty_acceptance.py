@@ -153,7 +153,7 @@ class DynastyAcceptanceTests(unittest.TestCase):
             with patch.object(acceptance.subprocess, "run", **options), self.assertRaisesRegex(ValueError, "seed 7"):
                 acceptance.run_seed(Path("simcli.exe"), 7, 1)
 
-    def test_run_uses_the_repository_calibration_directory(self):
+    def test_run_uses_the_production_scenario_without_calibration_overrides(self):
         settings = "dynasty_settings matchmaking=monthly succession=enabled\r\n"
         result = subprocess.CompletedProcess([], 0, settings + sample_text(), "")
         executable = Path("simcli.exe")
@@ -161,7 +161,6 @@ class DynastyAcceptanceTests(unittest.TestCase):
             record = acceptance.run_seed(executable, 7, 42)
         run.assert_called_once_with(
             [str(executable), "--scenario", "dynasty", "--dynasty-stats",
-             "--dynasty-calibration", str(ROOT / "data" / "balance"),
              "--seed", "7", "--days", "36525"],
             capture_output=True, encoding="utf-8", errors="replace", timeout=42, check=False,
         )

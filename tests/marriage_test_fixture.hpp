@@ -51,4 +51,14 @@ struct Scene {
     }
 };
 
+/// DYN-A4: members of two different houses with the same father.
+inline Scene half_siblings() {
+    Scene scene(Date::from_ymd(1703, 1, 1), Date::from_ymd(1650, 1, 1));
+    const auto father = scene.groom;
+    scene.groom = scene.person(scene.groom_house, Sex::Male, Date::from_ymd(1678, 1, 1), father);
+    scene.bride = scene.person(scene.bride_house, Sex::Female, Date::from_ymd(1681, 1, 1), father);
+    REQUIRE(scene.world.set_dynasty_head(scene.groom_house, father));
+    return scene;
+}
+
 }  // namespace pat::test::marriage

@@ -279,10 +279,10 @@ TEST_CASE(
     CHECK(count("succession.dispute") == 1);
     CHECK(count("dynasty.v1.matchmaker") == 0);
 
-    const auto legacy = content::SessionContent::dynasty_v1();
-    CHECK(legacy.replay_id == content::kDynastyScenarioId);
-    CHECK(legacy.marriage_rules == nullptr);
-    check_same(legacy.demography, sim::kLegacyDemography);
+    const auto production = content::SessionContent::dynasty_v1();
+    CHECK(production.replay_id == content::kDynastyScenarioId);
+    CHECK(production.marriage_rules == session.marriage_rules);
+    check_same(production.demography, rules);
     check_same(content::SessionContent::succession_v1().demography, sim::kLegacyDemography);
     const auto v2 = content::SessionContent::succession_v2();
     check_same(v2.demography, sim::kLegacyDemography);

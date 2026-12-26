@@ -34,7 +34,7 @@ SessionContent SessionContent::dynasty() {
 SessionContent SessionContent::dynasty_v1() {
     SessionContent content = dynasty();
     content.dynasty_scenario_systems = true;
-    content.demography = sim::kLegacyDemography;
+    content.marriage_rules = dynasty_marriage_rules();
     content.replay_id = kDynastyScenarioId;
     return content;
 }
@@ -42,13 +42,14 @@ SessionContent SessionContent::dynasty_v1() {
 SessionContent SessionContent::dynasty_calibration(const sim::DemographyRules& rules) {
     SessionContent content = dynasty_v1();
     content.demography = rules;
-    content.marriage_rules = succession_marriage_rules(kSuccessionV3ScenarioKey);
     content.replay_id = 0;
     return content;
 }
 
 SessionContent SessionContent::succession_v1() {
-    SessionContent content = dynasty_v1();
+    SessionContent content = dynasty();
+    content.dynasty_scenario_systems = true;
+    content.demography = sim::kLegacyDemography;
     content.succession_scenario_systems = true;
     content.succession_scenario_key = kSuccessionScenarioKey;
     content.replay_id = kSuccessionScenarioId;
@@ -56,8 +57,7 @@ SessionContent SessionContent::succession_v1() {
 }
 
 SessionContent SessionContent::succession_v2() {
-    SessionContent content = dynasty_v1();
-    content.succession_scenario_systems = true;
+    SessionContent content = succession_v1();
     content.succession_scenario_key = kSuccessionV2ScenarioKey;
     content.marriage_rules = succession_v2_marriage_rules();
     content.replay_id = kSuccessionV2ScenarioId;
@@ -65,10 +65,9 @@ SessionContent SessionContent::succession_v2() {
 }
 
 SessionContent SessionContent::succession_v3() {
-    SessionContent content = succession_v2();
+    SessionContent content = dynasty_v1();
+    content.succession_scenario_systems = true;
     content.succession_scenario_key = kSuccessionV3ScenarioKey;
-    content.demography = sim::kDefaultDemography;
-    content.marriage_rules = succession_marriage_rules(content.succession_scenario_key);
     content.replay_id = kSuccessionV3ScenarioId;
     return content;
 }

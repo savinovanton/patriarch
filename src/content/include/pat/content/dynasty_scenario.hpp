@@ -60,6 +60,9 @@ inline constexpr std::array kSuccessionHouses{
 [[nodiscard]] sim::World make_succession_scenario(std::uint64_t seed,
                                                   sim::DynastyId player = kSuccessionHouses.front().dynasty);
 
+/// The same negotiation rules are used for dynasty.v1 and new short games.
+[[nodiscard]] std::shared_ptr<const sim::MarriageRules> dynasty_marriage_rules();
+
 /// Legacy v2 sessions retain the pre-calibration proposal policy.
 [[nodiscard]] std::shared_ptr<const sim::MarriageRules> succession_v2_marriage_rules();
 

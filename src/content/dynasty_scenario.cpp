@@ -298,12 +298,15 @@ std::shared_ptr<const sim::MarriageRules> succession_v2_marriage_rules() {
     return rules;
 }
 
-std::shared_ptr<const sim::MarriageRules> succession_marriage_rules(std::string_view scenario_key) {
-    if (scenario_key == kSuccessionScenarioKey || scenario_key == kSuccessionV2ScenarioKey) {
-        return succession_v2_marriage_rules();
-    }
+std::shared_ptr<const sim::MarriageRules> dynasty_marriage_rules() {
     static const auto current = std::make_shared<const sim::MarriageRules>(sim::MarriageRules::defaults());
     return current;
+}
+
+std::shared_ptr<const sim::MarriageRules> succession_marriage_rules(std::string_view scenario_key) {
+    return scenario_key == kSuccessionScenarioKey || scenario_key == kSuccessionV2ScenarioKey
+               ? succession_v2_marriage_rules()
+               : dynasty_marriage_rules();
 }
 
 sim::World make_succession_v2_scenario(std::uint64_t seed, DynastyId player) {

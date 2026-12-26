@@ -1,3 +1,4 @@
+#include "pat/content/session_assembly.hpp"
 #include "pat/game/action_view.hpp"
 #include "pat/game/marriage_flow.hpp"
 #include "pat/game/marriage_search.hpp"
@@ -5,6 +6,7 @@
 #include "pat/game/negotiation_view.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/marriage_check.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 
 #include <array>
@@ -35,6 +37,27 @@ ui::ActionRequest request_for(const ui::ActionReview& review) {
 }
 
 }  // namespace
+
+TEST_CASE("dynasty.v1 DYN-A4: the marriage review explains a rejected close-kin envoy") {
+    auto scene = test::marriage::half_siblings();
+    test::start_game(scene.world, scene.groom_house);
+    const auto session = content::SessionContent::dynasty_v1();
+    REQUIRE(session.marriage_rules);
+    const auto& rules = *session.marriage_rules;
+    const auto& loc = test::ui_localizer();
+    const auto member = family_id(scene.world, scene.groom);
+    const auto match = family_id(scene.world, scene.bride);
+    const auto original = scene.world.compute_hash();
+    const auto review = marriage_review(loc, scene.world, rules, member, match, false, 1);
+    REQUIRE(review.has_value());
+    REQUIRE(review->unavailable.has_value());
+    const auto reason = marriage_denial_key(MarriageDenial::BloodKinship);
+    CHECK_FALSE(review->check_second);
+    CHECK(loc.resolves(reason));
+    CHECK(review->unavailable->label == loc.format(reason));
+    CHECK_FALSE(confirm_marriage_review(scene.world, rules, member, match, false, 1, request_for(*review)));
+    CHECK(scene.world.compute_hash() == original);
+}
 
 TEST_CASE("marriage flow: a free envoy has a reply period and no invented treasury balance") {
     const auto& loc = test::ui_localizer();

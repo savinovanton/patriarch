@@ -1,4 +1,4 @@
-"""Run the E7-T19 century acceptance sample and pool integer observations.
+"""Run the production dynasty.v1 century sample and pool integer observations.
 
 No seed is discarded after a failed subprocess or malformed measurement. Range gates
 apply to pooled numerators/denominators; per-seed ratios describe sampling variation.
@@ -20,7 +20,6 @@ import sys
 
 
 DEFAULT_SEEDS = tuple(range(1, 11))
-CALIBRATION_DIR = Path(__file__).resolve().parents[1] / "data" / "balance"
 CENTURY_DAYS = 36525
 HORIZON_DAYS = 29220
 YEAR_DAYS = Fraction(36525, 100)
@@ -221,7 +220,6 @@ def aggregate(records):
 
 def run_seed(executable, seed, timeout):
     command = [str(executable), "--scenario", "dynasty", "--dynasty-stats",
-               "--dynasty-calibration", str(CALIBRATION_DIR),
                "--seed", str(seed), "--days", str(CENTURY_DAYS)]
     try:
         result = subprocess.run(command, capture_output=True, encoding="utf-8",
