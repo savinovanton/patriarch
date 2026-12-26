@@ -79,6 +79,27 @@ ev::EventSet compile(const ev::Catalog& catalog, std::string_view options, std::
 
 }  // namespace
 
+TEST_CASE("event option tooltip: a required court office is named only for a specific type") {
+    Scenario fixture;
+    const auto body = pat::event_fixture::character_event({}, R"(
+        option "any" { trigger { has_office = yes } }
+        option "named" { trigger { has_office = orderly } }
+    )");
+    const auto compiled =
+        pat::event_fixture::compile_event_files({{"events/office.pd", body}}, {}, fixture.catalog, true);
+    INFO(compiled.all_errors());
+    REQUIRE(compiled.ok());
+    const auto& loc = pat::test::ui_localizer();
+    const auto row = fixture.instance("t.ev");
+    const auto env = ev::DispatchConfig{}.trigger_env(fixture.world);
+    const auto any = pat::game::explain_option(loc, env, fixture.catalog, *compiled.set, row, 0);
+    const auto named = pat::game::explain_option(loc, env, fixture.catalog, *compiled.set, row, 1);
+    REQUIRE(any);
+    REQUIRE(named);
+    CHECK(any->unavailable_reason == "Требуется: занимать должность");
+    CHECK(named->unavailable_reason == "Требуется: занимать должность «Денщик»");
+}
+
 TEST_CASE("event option tooltip: gifts render kopecks and influence hundredths in the selected unit") {
     Scenario fixture;
     const auto set = compile(fixture.catalog, R"(

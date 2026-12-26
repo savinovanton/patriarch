@@ -39,8 +39,9 @@ struct Compiled {
 
 inline Compiled compile_event_files(const std::vector<std::pair<std::string, std::string>>& files,
                                     const pat::content::EventBuildOptions& options,
-                                    const pat::sim::events::Catalog& cat) {
-    auto source = pat::court_fixture::shipped_source(false);
+                                    const pat::sim::events::Catalog& cat,
+                                    bool with_court = false) {
+    auto source = pat::court_fixture::shipped_source(with_court);
     Compiled out;
     for (const auto& [path, body] : files) {
         out.text = "format_version = 1\n" + body;

@@ -30,6 +30,7 @@ static_assert(action::kHouseConflictThreshold == 28);
 
 constexpr std::string_view kLevelEvent = "test.feud_level";
 constexpr std::string_view kMediationEvent = "test.feud_mediation";
+constexpr std::string_view kPeaceEvent = "test.feud_peace";
 constexpr std::string_view kThresholdEvent = "test.feud_threshold";
 
 Scope character(CharacterId id) {
@@ -68,6 +69,7 @@ std::shared_ptr<const EventSet> observers() {
     set->events = {
         subscriber(kLevelEvent, ScopeKind::Character, action::kFeudLevelChanged, 0, {"holder", "target"}),
         subscriber(kMediationEvent, ScopeKind::Character, action::kReconciled, 1, {"mediator"}),
+        subscriber(kPeaceEvent, ScopeKind::Dynasty, action::kReconciled, 2, {"b", "mediator", "a"}),
         subscriber(kThresholdEvent, ScopeKind::Dynasty, action::kHouseConflictThreshold, 0),
     };
     std::ranges::sort(set->events, {}, &EventDef::key);
@@ -175,9 +177,13 @@ TEST_CASE("feud dispatch: only accepted mediation provides the head and the requ
           Occurrence{.action = action::kReconciled,
                      .root_count = 3,
                      .roots = {character(house.b), character(house.a), dynasty(house.groom_house)},
-                     .provided = {character(house.groom)},
+                     .provided = {character(house.groom), character(house.b), character(house.a)},
                      .param = param});
     CHECK(run.launched(kMediationEvent, character(house.a), param, {character(house.groom)}));
+    CHECK(run.launched(kPeaceEvent,
+                       dynasty(house.groom_house),
+                       param,
+                       {character(house.a), character(house.groom), character(house.b)}));
     CHECK(run.occurrences(action::kFeudLevelChanged).empty());
 }
 

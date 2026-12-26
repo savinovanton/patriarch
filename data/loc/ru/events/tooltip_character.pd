@@ -86,9 +86,10 @@ tooltip.trigger.can_inherit_dynasty = "Может наследовать по з
 tooltip.trigger.can_inherit_dynasty.not = "Не может наследовать по закону рода"
 tooltip.trigger.can_inherit_dynasty.fail = "Требуется: право наследовать по закону рода"
 
-tooltip.trigger.has_office = "Занимает должность"
-tooltip.trigger.has_office.not = "Не занимает должности"
-tooltip.trigger.has_office.fail = "Требуется: занимать должность"
+tooltip.trigger.has_office = "Занимает должность{type}"
+tooltip.trigger.has_office.not = "Не занимает должность{type}"
+tooltip.trigger.has_office.fail = "Требуется: занимать должность{type}"
+tooltip.trigger.has_office.type = " «{name}»"
 
 tooltip.trigger.has_succession_law = "Закон о наследовании: {law}"
 tooltip.trigger.has_succession_law.not = "Закон о наследовании не «{law}»"

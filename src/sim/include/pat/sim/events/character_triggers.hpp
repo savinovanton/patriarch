@@ -16,13 +16,11 @@
 // eval_character_predicate / eval_character_value; a code that does not belong to this block gives
 // std::nullopt so that the next block (T08, E10 ...) can be asked.
 //
-// An entry whose system does not exist yet (CatalogEntry::stub, today `has_office`) is registered, so
-// that event files may already name it, and evaluates to "no data": value 0 and has_data == false. The
-// machine sees 0 / false; Trace and the reference can tell the difference.
-//
 // Nothing here changes the World, uses floating point or keeps state.
 
 namespace pat::sim {
+struct CourtRules;
+struct OfficeDef;
 struct SuccessionRules;
 struct InfluenceRules;
 struct MarriageRules;
@@ -49,7 +47,7 @@ inline constexpr std::uint16_t kTrigIsBetrothed = 1015;
 inline constexpr std::uint16_t kTrigIsDisowned = 1016;
 inline constexpr std::uint16_t kTrigCanInheritDynasty = 1017;
 inline constexpr std::uint16_t kTrigHasSuccessionLaw = 1035;
-inline constexpr std::uint16_t kTrigHasOffice = 1200;  // E10 owns the block 1200..1249; a stub until E10-T06
+inline constexpr std::uint16_t kTrigHasOffice = 1200;  // E10 owns the block 1200..1249
 
 inline constexpr std::uint16_t kTrigInTruce = 1253;
 
@@ -98,6 +96,8 @@ struct TriggerEnv {
     /// Both rules are required for influence cap and monthly income; balances need neither.
     const InfluenceRules* influence = nullptr;
     const MarriageRules* marriage = nullptr;
+    /// The installed office definitions. Null uses the built-in court rules.
+    const CourtRules* court = nullptr;
 };
 
 struct TriggerResult {
@@ -127,6 +127,9 @@ eval_character_value(const TriggerEnv& env, Scope scope, std::uint16_t code, std
 /// The trait slot (TraitDef::id) of a `trait` argument: the index of the content registry translated by
 /// TriggerEnv::trait_slots, or the slot itself when the table is empty; 0 for an unknown index.
 [[nodiscard]] std::uint16_t trait_slot_of(const TriggerEnv& env, std::int32_t index);
+
+/// The office definition for a stable type slot. Slot zero is the unfiltered `has_office` argument.
+[[nodiscard]] const OfficeDef* office_type_of(const TriggerEnv& env, std::int32_t slot);
 
 /// The house of a person (living or archived) or the dynasty itself; invalid for other scopes.
 [[nodiscard]] DynastyId dynasty_of_scope(const World& world, Scope scope);

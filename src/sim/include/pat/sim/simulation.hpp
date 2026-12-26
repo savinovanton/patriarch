@@ -176,6 +176,10 @@ public:
         return config_.succession_rules;
     }
 
+    [[nodiscard]] const std::shared_ptr<const CourtRules>& court_rules() const noexcept {
+        return config_.court_rules;
+    }
+
     /// Borrowed session balances, fixed before the first tick. No world reference, per-tick faith
     /// adapter or hot-reloadable event set. The caller must not outlive this simulation's content.
     [[nodiscard]] CommandContent installed_rules() const noexcept;

@@ -313,7 +313,7 @@ constexpr OnSpec kOnActions[] = {
     {24, "on_quota_short", "dynasty:d", "", false},
     {25, "on_building_completed", "province:p owner:d", "", false},
     {26, "on_feud_level_changed", "holder:c target:c house:d", "holder:c target:c", false},
-    {27, "on_reconciled", "a:c b:c house:d", "mediator:c", false},
+    {27, "on_reconciled", "a:c b:c house:d", "mediator:c a:c b:c", false},
     {28, "on_house_conflict_threshold", "dynasty:d", "", false},
     {50, "on_marriage_answered", "initiator:d responder:d", "groom:c bride:c", true},
     {51, "on_betrothal", "groom_house:d bride_house:d", "groom:c bride:c", true},

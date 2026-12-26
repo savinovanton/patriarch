@@ -394,7 +394,7 @@ E8 `Wed` (хук E7-T29): если женится член M с направле
 | Код | Имя | Корни | `scope:` | `param` | Производитель | В M1 |
 |---:|---|---|---|---|---|---|
 | 26 | `on_feud_level_changed` | `holder`, `target → character`; `house → dynasty` | `holder`, `target` | `новый + 256 × прежний` | применение `SetFeudLevel` | да |
-| 27 | `on_reconciled` | `a`, `b → character`; `house → dynasty` | `mediator` | режим `MediateFeud` (1, 2) | применение `MediateFeud` | да |
+| 27 | `on_reconciled` | `a`, `b → character`; `house → dynasty` | `mediator`, `a`, `b` | режим `MediateFeud` (1, 2) | применение `MediateFeud` | да |
 | 28 | `on_house_conflict_threshold` | `dynasty` | — | число пар `Rivalry` и выше, пересечение порогов 1, 3 | сравнение числа пар в конце соседних дней | да |
 | 29 | резерв | | | | | |
 

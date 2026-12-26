@@ -133,6 +133,18 @@ TEST_CASE("contentlint: events compile against the standard catalog with positio
     }
 }
 
+TEST_CASE("contentlint: office conditions accept registered types and boolean forms") {
+    auto source = pat::court_fixture::shipped_source();
+    source.add("events/test.pd",
+               "format_version = 1\n" +
+                   hidden_event("test.office", "on = monthly_pulse trigger { has_office = governor }") +
+                   hidden_event("test.no_office", "on = monthly_pulse trigger { has_office = no }") +
+                   hidden_event("test.any_office", "on = monthly_pulse trigger { has_office = yes }"));
+    const auto report = lint_memory(source, plain_options());
+    CHECK_FALSE(has_code(report, "EV104"));
+    CHECK_FALSE(has_code(report, "EV103"));
+}
+
 TEST_CASE("contentlint: events require localization and an M1 image category") {
     auto source = event_source(modal_event("image = missing_pool", "option \"a\" { neutral = yes }"));
     const auto report = lint_memory(source, plain_options());
@@ -146,7 +158,16 @@ TEST_CASE("contentlint: house conflict producers supply their typed scopes") {
                      "on = on_feud_level_changed.holder "
                      "trigger { feud_level = { target = scope:target value = 2 } }") +
         hidden_event("test.settled", "on = on_reconciled.b trigger { in_truce = scope:mediator }") +
-        R"(event "test.crossed" {
+        R"(event "test.peace" {
+            scope = dynasty type = hidden category = general review = reviewed
+            on = on_reconciled.house
+            trigger {
+                scope.a = { in_truce = scope:b }
+                scope.b = { same_dynasty = root }
+                scope.mediator = { is_alive = yes }
+            }
+        }
+        event "test.crossed" {
             scope = dynasty type = hidden category = general review = reviewed
             on = on_house_conflict_threshold.dynasty
             trigger { house_conflicts >= 1 }
