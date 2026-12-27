@@ -12,6 +12,16 @@
 
 namespace pat::sim::crisis {
 
+void explain_coup_power(const CoupEstimate& odds, economy::Breakdown& difference) {
+    difference.begin(16400, economy::Unit::Hundredths, odds.diff_x100);
+    for (std::size_t i = 0; i < odds.terms.size(); ++i) {
+        const bool defense = i >= static_cast<std::size_t>(CoupTerm::LoyalGarrison);
+        difference.add_term(economy::kRootNode,
+                            static_cast<std::uint16_t>(16401 + i),
+                            defense ? -odds.terms[i] : odds.terms[i]);
+    }
+}
+
 CoupEstimate preview_coup(const World& world,
                           const Plot& plot,
                           const CommandContent& content,
@@ -25,15 +35,8 @@ CoupEstimate preview_coup(const World& world,
         return {};
     }
     const auto odds = estimate_coup(coup_inputs(world, plot, content), *content.crisis);
-    if (difference) {
-        difference->begin(16400, economy::Unit::Hundredths, odds.diff_x100);
-        for (std::size_t i = 0; i < odds.terms.size(); ++i) {
-            const bool defense = i >= static_cast<std::size_t>(CoupTerm::LoyalGarrison);
-            difference->add_term(economy::kRootNode,
-                                 static_cast<std::uint16_t>(16401 + i),
-                                 defense ? -odds.terms[i] : odds.terms[i]);
-        }
-    }
+    if (difference)
+        explain_coup_power(odds, *difference);
     if (chance) {
         chance->begin(16420, economy::Unit::Permille, odds.p_success);
         chance->add_term(economy::kRootNode, 16421, odds.sigmoid_pm);

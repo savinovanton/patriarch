@@ -20,6 +20,7 @@ struct PlotWindowView {
 struct PlotCreationOption {
     CrisisPerson candidate;
     CrisisControl create;
+    std::optional<std::int32_t> strength_x100{};
 };
 
 struct JoinPlotPreview {
@@ -96,6 +97,9 @@ struct CoupRecordedRoll {
     std::uint16_t success_pm = 0;
     std::uint16_t partial_pm = 0;
     std::array<std::int32_t, 9> terms_x100{};
+    Explanation power{};
+    std::int32_t coup_power_x100 = 0;
+    std::int32_t resist_power_x100 = 0;
 };
 
 struct CoupResultView {
@@ -109,6 +113,15 @@ struct CoupResultView {
     std::optional<CoupRecordedRoll> recorded_roll;
 };
 
+/// Historical verdict for the reporting player. The chronicle retains the accused
+/// head as of the verdict, not a pointer to a later head of the same house.
+struct PlotReportResult {
+    std::string date;
+    std::string accused;
+    std::string title;
+    std::string description;
+};
+
 struct PlotListView {
     bool available = false;
     std::vector<PlotView> plots;
@@ -119,6 +132,9 @@ struct PlotListView {
     std::string empty_note;
     std::vector<DenounceView> pending_reports;
     std::vector<CoupResultView> outcomes;
+    std::string creation_warning{};
+    std::string coup_warning{};  ///< consequences of a failed coup, shown before founding the plot
+    std::vector<PlotReportResult> verdicts{};
 };
 
 struct CoupOutcomePreview {

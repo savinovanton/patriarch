@@ -350,6 +350,8 @@ if(PATRIARCH_BUILD_ENGINE)
         goal_window_test.cpp
         realm_window_test.cpp
         throne_window_test.cpp
+        plots_window_test.cpp
+        coup_window_test.cpp
         diplomacy_window_test.cpp
         economy_palette_test.cpp
         economy_snapshot_test.cpp

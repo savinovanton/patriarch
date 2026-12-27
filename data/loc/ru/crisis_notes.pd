@@ -1,0 +1,22 @@
+format_version = 1
+
+chronicle.claim.pressed = "Заявлена претензия на престол. Претендент — {a}."
+chronicle.claim.withdrawn = "Претензия на престол отозвана. Претендент — {a}."
+chronicle.claim.supported = "Наш род объявил о поддержке претендента. Наш выбор — {a}."
+chronicle.plot.closed = "Заговор распался. Его участники намеревались возвести на престол своего кандидата — {b}."
+chronicle.plot.exposed = "Заговор раскрыли до переворота. Организатор — {a}."
+chronicle.coup.success = "Заговорщики добились своего. Престол занял их кандидат — {b}."
+chronicle.coup.partial = "Государь сохранил престол и уступил в назначениях."
+chronicle.coup.failed = "Переворот не удался. Во главе заговора стоял {a}."
+chronicle.report.confirmed = "Донос подтвердился. Обвинённый глава рода — {b}."
+chronicle.report.false = "Донос признан ложным. Обвинённый глава рода — {b}."
+chronicle.report.inconclusive = "Расследование не дало ответа. Обвинённый глава рода — {b}."
+
+ui.crisis.plots.creation_warning = "Заговор могут раскрыть. Тогда государь заподозрит ваш род и его союзников."
+
+ui.crisis.verdict.confirmed = "Донос подтвердился"
+ui.crisis.verdict.confirmed.description = "Заговор раскрыли. Наш род заслужил милость государя."
+ui.crisis.verdict.false = "Донос признан ложным"
+ui.crisis.verdict.false.description = "Честь нашего рода пострадала. Государь с большим подозрением относится к нам."
+ui.crisis.verdict.inconclusive = "Расследование завершилось без решения"
+ui.crisis.verdict.inconclusive.description = "Доказательств для обвинения не хватило."

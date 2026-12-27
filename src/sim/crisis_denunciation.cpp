@@ -164,8 +164,10 @@ void close_report(World& world, const Resolve& command) {
     const auto& heads = world.dynasties().head;
     PAT_VERIFY(world.remove_crisis_denunciation(row.id));
     if (!closed_house(world, row.denouncer))
-        PAT_VERIFY(world.record_chronicle_note(
-            row.denouncer, heads[row.denouncer.index()], heads[row.accused.index()], 4400 + command.verdict));
+        PAT_VERIFY(world.record_chronicle_note(row.denouncer,
+                                               heads[row.denouncer.index()],
+                                               heads[row.accused.index()],
+                                               kReportNoteBase + command.verdict));
 }
 
 Disclosure investigation_effects(const World& world,

@@ -1,3 +1,4 @@
+#include "pat/sim/crisis/coup.hpp"
 #include "pat/sim/crisis/phase.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/event_set.hpp"
@@ -41,10 +42,12 @@ struct Fixture {
     std::optional<sim::Command> posted;
     spike::DecisionComplete completion;
     std::size_t submissions = 0;
+    int days = 0;
+    int journals = 0;
     std::unique_ptr<CrisisWindows> windows;
 
-    Fixture() {
-        test::start_game(campaign.world, plot::kPlayer);
+    explicit Fixture(sim::DynastyId player = plot::kPlayer) : viewer(player) {
+        test::start_game(campaign.world, player);
         publish_snapshot();
         surface.window->show(false);
         const auto& loc = test::ui_localizer();
@@ -72,7 +75,13 @@ struct Fixture {
                                            completion = std::move(receive);
                                            return true;
                                        },
-                                   .leave = [this](Exit exit) { exits.push_back(exit); }});
+                                   .leave = [this](Exit exit) { exits.push_back(exit); },
+                                   .journal = [this] { ++journals; },
+                                   .advance =
+                                       [this] {
+                                           ++days;
+                                           return true;
+                                       }});
         REQUIRE(created.has_value());
         windows = std::move(created).value();
     }
@@ -137,6 +146,8 @@ struct Fixture {
 constexpr auto kThrone = "throne_window";
 constexpr auto kRealm = "realm_window";
 constexpr auto kBulletin = "crisis_notice_window";
+constexpr auto kPlots = "plots_window";
+constexpr auto kCoup = "coup_window";
 
 }  // namespace
 
@@ -147,6 +158,7 @@ TEST_CASE("CrisisWindows routes Throne and Realm for the current player without 
         CHECK_FALSE(f.windows->open(Page::Throne, f.latest));
         CHECK_FALSE(f.windows->open(Page::Realm, f.latest));
         CHECK_FALSE(f.windows->open(Page::Bulletin, f.latest));
+        CHECK_FALSE(f.windows->open(Page::Plots, f.latest));
     }
     CHECK_FALSE(f.windows->visible());
     CHECK(f.exits.empty());
@@ -160,6 +172,13 @@ TEST_CASE("CrisisWindows routes Throne and Realm for the current player without 
     CHECK(f.windows->page() == Page::Realm);
     CHECK(f.visible(kRealm));
     CHECK_FALSE(f.visible(kThrone));
+    f.click(kRealm, "realm-plots");
+    CHECK_FALSE(f.visible(kRealm));
+    REQUIRE(f.visible(kPlots));
+    CHECK(f.windows->active_nav() == "intrigue");
+    f.click(kPlots, "plots-realm");
+    REQUIRE(f.visible(kRealm));
+    CHECK(f.windows->active_nav() == "court");
     f.click(kRealm, "realm-throne");
     CHECK(f.windows->page() == Page::Throne);
     CHECK(f.visible(kThrone));
@@ -172,6 +191,73 @@ TEST_CASE("CrisisWindows routes Throne and Realm for the current player without 
     REQUIRE(f.exits.size() == 1);
     CHECK(f.exits.back() == Exit::RestoreSpeed);
     CHECK(f.submissions == 0);
+}
+
+TEST_CASE("CrisisWindows reviews one plot before execution and opens the chronicle after resolution") {
+    Fixture f{plot::kOrganizer};
+    auto& world = f.campaign.world;
+    const auto id = f.campaign.start();
+    auto ready = *world.find_crisis_plot(id);
+    ready.state = sim::crisis::PlotState::Ready;
+    ready.readiness_x100 = sim::crisis::kMaxPointsX100;
+    REQUIRE(world.update_crisis_plot(ready));
+    auto realm = world.crisis().realm;
+    realm.phase = realm.max_phase = sim::crisis::kCoupWindowPhase;
+    realm.phase_since = plot::kStart;
+    REQUIRE(world.set_crisis_realm(realm));
+    f.publish_snapshot();
+    CHECK_FALSE(f.windows->open(Page::Coup, f.latest));
+    f.open(Page::Throne);
+    f.click(kThrone, "throne-plots");
+    REQUIRE(f.visible(kPlots));
+    f.click(kPlots, "plots-review");
+    REQUIRE(f.visible(kCoup));
+    CHECK_FALSE(f.visible(kPlots));
+    CHECK(f.windows->active_nav() == "intrigue");
+    CHECK(f.submissions == 0);
+    f.click(kCoup, "coup-return");
+    REQUIRE(f.visible(kPlots));
+    f.click(kPlots, "plots-review");
+    f.click(kCoup, "coup-execute");
+    REQUIRE(f.posted.has_value());
+    CHECK(f.posted->actor == plot::kOrganizer);
+    const auto* coup = std::get_if<sim::cmd::ExecuteCoup>(&f.posted->payload);
+    REQUIRE(coup != nullptr);
+    CHECK(coup->plot == id);
+    f.click(kCoup, "coup-execute");
+    CHECK(f.submissions == 1);
+    f.apply_order();
+    f.deliver();
+    CHECK(f.days == 0);
+    f.click(kCoup, "coup-advance");
+    f.click(kCoup, "coup-advance");
+    CHECK(f.days == 1);
+    CHECK(f.exits.empty());
+
+    const auto odds = sim::crisis::preview_coup(world, *world.find_crisis_plot(id), f.campaign.content());
+    REQUIRE(world
+                .append_crisis_coup_log({.plot = id,
+                                         .date = plot::kStart,
+                                         .organizer = plot::kOrganizer,
+                                         .candidate = f.campaign.candidate,
+                                         .target = f.campaign.head(plot::kCrown),
+                                         .outcome = sim::crisis::CoupOutcome::Success,
+                                         .roll = 0,
+                                         .p_success = odds.p_success,
+                                         .p_partial = odds.p_partial,
+                                         .terms = odds.terms})
+                .has_value());
+    REQUIRE(world.remove_crisis_plot(id));
+    f.publish_snapshot();
+    f.windows->publish(f.latest);
+    f.surface.settle();
+    f.click(kCoup, "coup-journal");
+    CHECK_FALSE(f.windows->visible());
+    CHECK(f.journals == 1);
+    CHECK(f.windows->active_nav().empty());
+    REQUIRE(f.exits.size() == 1);
+    CHECK(f.exits.front() == Exit::StayPaused);
+    CHECK(f.submissions == 1);
 }
 
 TEST_CASE("CrisisWindows ignores a critical rumor and dismisses a real bulletin without acknowledging it") {

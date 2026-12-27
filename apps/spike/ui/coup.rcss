@@ -1,0 +1,93 @@
+/* Penpot 41–44. The decision, resolution and dated receipt share one modal. */
+#coup-shield {
+    position: absolute;
+    top: 96dp;
+    left: 96dp;
+    right: 0;
+    bottom: 44dp;
+    pointer-events: auto;
+}
+#coup-sheet {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    margin-left: -836dp;
+    margin-top: -404dp;
+    width: 1764dp;
+    height: 864dp;
+    background-color: $paper;
+    color: $text;
+    font-family: $sans;
+    font-size: $type_18;
+    line-height: $line_height;
+    box-sizing: border-box;
+    pointer-events: auto;
+}
+#coup-edge, #coup-section, #coup-heading, #coup-subtitle, #coup-date, #coup-close,
+#coup-header, #coup-footer, #coup-empty, #coup-portrait, .coup-left, #coup-outcomes,
+#coup-warning, #coup-reason, #coup-window, #coup-hidden, #coup-return, #coup-back, #coup-throne,
+.coup-right, #coup-banner, #coup-message, #coup-annotation, #coup-history, #coup-calculation,
+#coup-total, #coup-terms, #coup-alert, #coup-progress {
+    position: absolute;
+    box-sizing: border-box;
+}
+#coup-edge { left: 0; top: 0; right: 0; height: 4dp; background-color: $gold; }
+#coup-section { left: 30dp; top: 24dp; width: 980dp; }
+#coup-heading { left: 28dp; top: 52dp; width: 1380dp; font-family: $serif; font-size: $type_36; }
+#coup-subtitle { left: 30dp; top: 106dp; width: 1390dp; color: $muted; font-size: $type_17; }
+#coup-date { right: 116dp; top: 64dp; color: $green; }
+#coup-close { left: 1686dp; top: 26dp; width: 48dp; height: 40dp; padding: 0; font-size: $type_24; }
+#coup-header { left: 30dp; right: 30dp; top: 148dp; }
+#coup-footer { left: 30dp; right: 30dp; top: 780dp; }
+#coup-portrait { left: 30dp; top: 182dp; width: 600dp; height: 154dp; }
+.coup-left { left: 30dp; top: 350dp; width: 600dp; }
+.btn.coup-major, .btn.coup-line {
+    width: 600dp;
+    justify-content: space-between;
+    color: $text;
+    font-weight: normal;
+    font-size: $type_18;
+    margin-bottom: 6dp;
+}
+.btn.coup-major { height: 82dp; color: $green; background-color: $paper2; font-weight: bold; }
+.coup-pct { font-family: $serif; font-size: $type_36; }
+.btn.coup-line { height: 48dp; }
+.btn.coup-major:hover, .btn.coup-line:hover { border-color: $green; }
+#coup-actor { margin-top: 22dp; font-family: $serif; font-size: $type_24; }
+#coup-place { margin-top: 6dp; color: $muted; }
+#coup-outcomes, #coup-warning, #coup-window, #coup-hidden, #coup-reason { left: 688dp; width: 1016dp; }
+#coup-outcomes { top: 204dp; }
+.coup-row {
+    height: 120dp;
+    box-sizing: border-box;
+    margin-bottom: 30dp;
+    padding: 14dp 22dp;
+    border-left: 3dp $gold;
+    background-color: $paper2;
+}
+.coup-value { float: right; width: 225dp; text-align: right; font-weight: bold; color: $green; }
+.coup-name { font-family: $serif; font-size: $type_22; }
+.coup-effects { margin-top: 10dp; font-size: $type_17; }
+#coup-window { top: 640dp; color: $muted; font-size: $type_17; }
+#coup-warning { top: 675dp; color: $red; font-size: $type_17; }
+#coup-reason { top: 730dp; color: $red; font-size: $type_17; }
+#coup-hidden, #coup-empty { top: 220dp; font-family: $serif; font-size: $type_28; }
+#coup-empty { left: 44dp; width: 1610dp; }
+#coup-banner { left: 44dp; top: 182dp; width: 1650dp; height: 202dp; }
+#coup-message { left: 46dp; top: 410dp; width: 1650dp; font-family: $serif; font-size: $type_28; }
+#coup-annotation { left: 46dp; top: 504dp; width: 1650dp; padding: 21dp; background-color: $paper2; }
+#coup-record { margin-bottom: 12dp; color: $green; font-weight: bold; }
+#coup-history { left: 46dp; top: 652dp; width: 980dp; height: 58dp; justify-content: space-between; }
+#coup-calculation, #coup-total { top: 178dp; font-family: $serif; font-size: $type_28; }
+#coup-calculation { left: 44dp; width: 1250dp; }
+#coup-total { right: 66dp; color: $green; }
+#coup-terms { left: 44dp; top: 240dp; width: 1650dp; height: 506dp; overflow-y: auto; }
+.coup-term { padding: 9dp 20dp; border-bottom: $stroke_hairline $line; }
+.coup-detail-note { color: $muted; font-size: $type_14; }
+#coup-return, #coup-back, #coup-throne, .coup-right { top: 800dp; height: 48dp; }
+#coup-return, #coup-back { left: 30dp; width: 280dp; }
+#coup-throne { left: 334dp; width: 260dp; }
+.coup-right { left: 1284dp; width: 420dp; }
+#coup-alert, #coup-progress { top: 808dp; left: 332dp; width: 916dp; text-align: center; font-size: $type_17; }
+#coup-progress { color: $muted; }
+#coup-alert { color: $red; }

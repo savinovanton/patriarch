@@ -1,12 +1,19 @@
 #include "pat/data/content_source.hpp"
 #include "pat/game/crisis_plots.hpp"
+#include "pat/game/event_log_view.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/command.hpp"
+#include "pat/sim/crisis/claims.hpp"
 #include "pat/sim/crisis/coup.hpp"
+#include "pat/sim/crisis/denunciation.hpp"
 #include "pat/sim/crisis/plot_math.hpp"
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/visibility.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
+#include <string>
 
 #include "crisis_plot_fixture.hpp"
 #include "world_fixture.hpp"
@@ -118,10 +125,40 @@ TEST_CASE("crisis plot views hide secret plots and restrict contributions and de
 TEST_CASE("crisis plot views use the player and reject stale organizers, invite choices and quotes") {
     Fixture f;
     pat::test::start_game(f.world, kOrganizer);
+    const auto inactive_claimant = f.person(kOrganizer);
+    REQUIRE(f.world.set_crisis_claim({inactive_claimant, kOrganizer, ClaimBasis::Force, kStart}));
+    REQUIRE(f.world.set_family_status(
+        {.character = inactive_claimant, .flags = family::kPersonDisowned, .disowned_on = kStart}));
     pat::game::CrisisContext context{strings(), f.world, kOrganizer, f.content()};
     const auto creation = pat::game::build_plot_list_view(context);
     REQUIRE(creation.can_create);
+    CHECK(creation.creation_warning ==
+          "Заговор могут раскрыть. Тогда государь заподозрит ваш род и его союзников.");
+    CHECK(creation.coup_warning == context.loc.format("ui.crisis.coup.warning.execution"));
+    f.rules->balance.consequences_execution_enabled = 0;
+    CHECK(pat::game::build_plot_list_view(context).coup_warning ==
+          context.loc.format("ui.crisis.coup.warning"));
+    f.rules->balance.consequences_execution_enabled = 1;
     REQUIRE_FALSE(creation.create.empty());
+    const auto active = std::ranges::find(creation.create,
+                                          pat::game::family_id(f.world, f.candidate),
+                                          [](const auto& row) { return row.candidate.id; });
+    REQUIRE(active != creation.create.end());
+    REQUIRE(active->strength_x100.has_value());
+    CHECK(*active->strength_x100 ==
+          claim_strength(f.world, f.candidate, throne_predecessor(f.world), f.content()).strength_x100);
+    const auto unclaimed = std::ranges::find(creation.create,
+                                             pat::game::family_id(f.world, f.head(kOrganizer)),
+                                             [](const auto& row) { return row.candidate.id; });
+    REQUIRE(unclaimed != creation.create.end());
+    CHECK_FALSE(unclaimed->strength_x100.has_value());
+    const auto inactive = std::ranges::find(creation.create,
+                                            pat::game::family_id(f.world, inactive_claimant),
+                                            [](const auto& row) { return row.candidate.id; });
+    REQUIRE(inactive != creation.create.end());
+    CHECK_FALSE(inactive->strength_x100.has_value());
+    CHECK_FALSE(inactive->create.enabled);
+
     const auto request = creation.create.front().create.request;
     CHECK(request.organizer == pat::game::family_id(f.world, f.head(kOrganizer)));
     CHECK(request.expected_sovereign == pat::game::family_id(f.world, f.head(kCrown)));
@@ -203,6 +240,73 @@ TEST_CASE("crisis plot views keep pending reports with the reporting house") {
     CHECK(pat::game::build_plot_list_view(context).pending_reports.empty());
 }
 
+TEST_CASE("crisis plot verdicts are the reporting player's chronicle notes in newest-first order") {
+    Fixture f;
+    pat::test::start_game(f.world, kPlayer);
+    const auto reporter = f.head(kPlayer);
+    const auto accused = f.head(kOrganizer);
+    const auto other_accused = f.head(kCrown);
+    const auto first_date = f.world.today();
+    using Report = cmd::ResolveDenunciation;
+    constexpr auto confirmed = kReportNoteBase + Report::kConfirmed;
+    constexpr auto false_report = kReportNoteBase + Report::kFalse;
+    constexpr auto inconclusive = kReportNoteBase + Report::kInconclusive;
+    constexpr auto founded = static_cast<std::int32_t>(sim::CommandType::FoundDynasty);
+    REQUIRE(f.world.record_chronicle_note(kPlayer, reporter, {}, founded));
+    REQUIRE(f.world.record_chronicle_note(kPlayer, reporter, {}, kNoteClaimPressed));
+    REQUIRE(f.world.record_chronicle_note(kPlayer, reporter, accused, confirmed));
+    REQUIRE(f.world.record_chronicle_note(kAlly, f.head(kAlly), accused, confirmed));
+    (void)f.world.advance_day();
+    const auto later_date = f.world.today();
+    REQUIRE(f.world.record_chronicle_note(kPlayer, reporter, {}, inconclusive));
+    REQUIRE(f.world.record_chronicle_note(kPlayer, reporter, accused, kNotePlotClosed));
+    REQUIRE(f.world.record_chronicle_note(kPlayer, reporter, accused, kNoteCoupSucceeded));
+    REQUIRE(f.world.record_chronicle_note(kPlayer, reporter, other_accused, false_report));
+    REQUIRE(f.world.set_dynasty_head(kOrganizer, f.person(kOrganizer)));
+
+    pat::game::CrisisContext context{strings(), f.world, kPlayer, f.content()};
+    const auto view = pat::game::build_plot_list_view(context);
+    REQUIRE(view.verdicts.size() == 3);
+    const auto accused_name = pat::game::character_display_name(f.world, accused);
+    const auto other_name = pat::game::character_display_name(f.world, other_accused);
+    const auto unknown = context.loc.format("chronicle.unknown_person");
+    CHECK(view.verdicts[0].title == context.loc.format("ui.crisis.verdict.false"));
+    CHECK(view.verdicts[0].description == context.loc.format("ui.crisis.verdict.false.description"));
+    CHECK(view.verdicts[0].date == pat::game::format_date(context.loc, later_date));
+    CHECK(view.verdicts[0].accused == other_name);
+    CHECK(view.verdicts[1].title == context.loc.format("ui.crisis.verdict.inconclusive"));
+    CHECK(view.verdicts[1].description == context.loc.format("ui.crisis.verdict.inconclusive.description"));
+    CHECK(view.verdicts[1].accused == unknown);
+    CHECK(view.verdicts[2].title == context.loc.format("ui.crisis.verdict.confirmed"));
+    CHECK(view.verdicts[2].description == context.loc.format("ui.crisis.verdict.confirmed.description"));
+    CHECK(view.verdicts[2].date == pat::game::format_date(context.loc, first_date));
+    CHECK(view.verdicts[2].accused == accused_name);
+    CHECK(view.pending_reports.empty());
+
+    const auto chronicle = pat::game::build_chronicle(context.loc, f.world, kPlayer);
+    const auto reporter_name = pat::game::character_display_name(f.world, reporter);
+    const auto check_note = [&](std::int32_t param, const char* key, const std::string& who) {
+        const auto row =
+            std::ranges::find_if(chronicle, [&](const auto& item) { return item.entry.param == param; });
+        REQUIRE(row != chronicle.end());
+        CHECK(row->text == context.loc.format(key, {loc::Arg("a", reporter_name), loc::Arg("b", who)}));
+    };
+    check_note(founded, "chronicle.game.founded", unknown);
+    check_note(kNoteClaimPressed, "chronicle.claim.pressed", unknown);
+    check_note(kNotePlotClosed, "chronicle.plot.closed", accused_name);
+    check_note(kNoteCoupSucceeded, "chronicle.coup.success", accused_name);
+    check_note(confirmed, "chronicle.report.confirmed", accused_name);
+    check_note(false_report, "chronicle.report.false", other_name);
+    check_note(inconclusive, "chronicle.report.inconclusive", unknown);
+
+    context.viewer = kAlly;
+    CHECK(pat::game::build_plot_list_view(context).verdicts.empty());
+    context.viewer = {};
+    const auto public_view = pat::game::build_plot_list_view(context);
+    CHECK(public_view.available);
+    CHECK(public_view.verdicts.empty());
+}
+
 TEST_CASE("crisis coup views use exact snapshot odds, order status and visible recorded outcomes") {
     Fixture f;
     const auto id = f.start();
@@ -238,6 +342,8 @@ TEST_CASE("crisis coup views use exact snapshot odds, order status and visible r
     CHECK(view.odds->guard_control_x100 == realm.guard_control_x100);
     CHECK_FALSE(view.odds->chance.terms.empty());
     CHECK_FALSE(view.odds->power.terms.empty());
+    CHECK(view.warning == pat::game::build_plot_list_view(context).coup_warning);
+    const auto original_power = view.odds->power;
     CHECK(f.world.compute_hash() == hash);
     REQUIRE(view.execute.has_value());
     REQUIRE(view.execute->enabled);
@@ -258,19 +364,63 @@ TEST_CASE("crisis coup views use exact snapshot odds, order status and visible r
                                                      .candidate = f.candidate,
                                                      .target = f.head(kCrown),
                                                      .outcome = CoupOutcome::Success,
+                                                     .roll = 17,
                                                      .p_success = odds.p_success,
                                                      .p_partial = odds.p_partial,
                                                      .terms = odds.terms});
     REQUIRE(seq.has_value());
     REQUIRE(f.world.remove_crisis_plot(id));
+    auto later = f.world.crisis().realm;
+    later.guard_control_x100 = 9500;
+    later.authority_x100 = 9200;
+    REQUIRE(f.world.set_crisis_realm(later));
+
+    const auto failed_id = f.start();
+    const auto new_odds = preview_coup(f.world, *f.world.find_crisis_plot(failed_id), f.content());
+    CHECK(new_odds.terms != odds.terms);
+    REQUIRE(f.world.remove_crisis_plot(failed_id));
+    REQUIRE(f.world.append_crisis_coup_log({.plot = failed_id,
+                                            .date = f.world.today(),
+                                            .organizer = kOrganizer,
+                                            .candidate = f.candidate,
+                                            .target = f.head(kCrown),
+                                            .outcome = CoupOutcome::Failed,
+                                            .severity = 1,
+                                            .roll = 999,
+                                            .p_success = new_odds.p_success,
+                                            .p_partial = new_odds.p_partial,
+                                            .terms = new_odds.terms}));
+
     const auto result = pat::game::build_coup_view(context, id);
     REQUIRE(result.result.has_value());
     CHECK(result.result->sequence == *seq);
     REQUIRE(result.result->recorded_roll.has_value());
-    CHECK(result.result->recorded_roll->terms_x100 == odds.terms);
+    const auto& roll = *result.result->recorded_roll;
+    CHECK(roll.roll == 17);
+    CHECK(roll.success_pm == odds.p_success);
+    CHECK(roll.partial_pm == odds.p_partial);
+    CHECK(roll.terms_x100 == odds.terms);
+    CHECK(roll.coup_power_x100 == odds.coup_power_x100);
+    CHECK(roll.resist_power_x100 == odds.resist_power_x100);
+    CHECK(roll.power == original_power);
+    const auto private_list = pat::game::build_plot_list_view(context);
+    REQUIRE(private_list.outcomes.size() == 2);
+    CHECK(private_list.outcomes[0].plot == id);
+    REQUIRE(private_list.outcomes[0].recorded_roll.has_value());
+    CHECK(private_list.outcomes[0].recorded_roll->power == original_power);
+    CHECK(private_list.outcomes[1].plot == failed_id);
+    REQUIRE(private_list.outcomes[1].recorded_roll.has_value());
+    CHECK(private_list.outcomes[1].recorded_roll->severity == 1);
+
     context.viewer = kPlayer;
     const auto public_result = pat::game::build_coup_view(context, id);
     REQUIRE(public_result.result.has_value());
     CHECK_FALSE(public_result.result->recorded_roll.has_value());
     CHECK_FALSE(public_result.result->organizer.valid());
+    CHECK_FALSE(pat::game::build_coup_view(context, failed_id).available);
+    const auto public_list = pat::game::build_plot_list_view(context);
+    REQUIRE(public_list.outcomes.size() == 1);
+    CHECK(public_list.outcomes.front().plot == id);
+    CHECK_FALSE(public_list.outcomes.front().recorded_roll.has_value());
+    CHECK_FALSE(public_list.outcomes.front().organizer.valid());
 }

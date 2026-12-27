@@ -1,7 +1,9 @@
 #pragma once
 
 #include "pat/game/crisis_view.hpp"
+#include "pat/ui/coup_window.hpp"
 #include "pat/ui/crisis_notice_window.hpp"
+#include "pat/ui/plots_window.hpp"
 #include "pat/ui/realm_window.hpp"
 #include "pat/ui/throne_window.hpp"
 
@@ -10,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string_view>
 
 #include "decision_submit.hpp"
 
@@ -20,13 +23,15 @@ namespace pat::spike {
 class CrisisWindows {
 public:
     using Snapshot = std::shared_ptr<const sim::World>;
-    enum class Page { Closed, Throne, Realm, Bulletin };
+    enum class Page { Closed, Throne, Realm, Plots, Coup, Bulletin };
     enum class Exit { RestoreSpeed, StayPaused, Continue };
     struct Hooks {
         std::function<game::CrisisContext(const sim::World&)> context;
         std::function<Snapshot()> latest;
         SubmitDecision submit;
         std::function<void(Exit)> leave;
+        std::function<void()> journal{};
+        std::function<bool()> advance{};
     };
 
     [[nodiscard]] static core::Result<std::unique_ptr<CrisisWindows>>
@@ -43,6 +48,11 @@ public:
     void reset();
     [[nodiscard]] bool visible() const { return page_ != Page::Closed; }
     [[nodiscard]] Page page() const { return page_; }
+    [[nodiscard]] std::string_view active_nav() const {
+        if (!visible())
+            return {};
+        return page_ == Page::Plots || page_ == Page::Coup ? "intrigue" : "court";
+    }
 
 private:
     explicit CrisisWindows(Hooks hooks);
@@ -57,6 +67,9 @@ private:
     std::unique_ptr<ui::ThroneWindow> throne_;
     std::unique_ptr<ui::RealmWindow> realm_;
     std::unique_ptr<ui::CrisisNoticeWindow> bulletin_;
+    std::unique_ptr<ui::PlotsWindow> plots_;
+    std::unique_ptr<ui::CoupWindow> coup_;
+    std::uint32_t plot_ = 0;
     Page page_ = Page::Closed;
     Snapshot shown_;
     std::weak_ptr<const sim::World> checked_;

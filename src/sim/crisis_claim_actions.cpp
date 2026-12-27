@@ -33,8 +33,6 @@ enum class ClaimDenial : std::uint16_t {
 constexpr std::uint8_t kVoluntary = 1;
 constexpr std::uint8_t kDied = 2;
 constexpr std::uint8_t kThroneTaken = 4;
-constexpr std::int32_t kNoteClaimWithdrawn = 4502;
-constexpr std::int32_t kNoteClaimSupported = 4503;
 
 Verdict reject(Rejection reason, const char* detail, ClaimDenial code = {}) {
     return Verdict::err({reason, detail, static_cast<std::uint16_t>(code)});

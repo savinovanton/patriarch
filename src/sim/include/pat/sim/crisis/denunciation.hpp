@@ -3,9 +3,13 @@
 #include "pat/sim/command.hpp"
 #include "pat/sim/crisis/denunciation_math.hpp"
 
+#include <cstdint>
 #include <vector>
 
 namespace pat::sim::crisis {
+
+/// Persisted in the reporting house's chronicle. The low digit is the resolution code.
+inline constexpr std::int32_t kReportNoteBase = 4400;
 
 [[nodiscard]] core::Result<void, CommandError>
 validate_report(const World&, DynastyId, const cmd::Denounce&, const CommandContent&);

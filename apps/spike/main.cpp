@@ -2153,6 +2153,14 @@ int main(int argc, char** argv) {
         };
         return names;
     };
+    const auto open_player_journal = [&] {
+        if (!decision_sent && !decision && !story_pause && !summary_due() && !(summary && summary->visible())) {
+            agenda_open = false;
+            refresh_agenda();
+            show_family({});
+            open_book(true);
+        }
+    };
     const auto court_context = [&](const pat::sim::World& world) {
         return pat::game::CrisisContext{ui_loc, world, pat::sim::game::player_dynasty(world),
                                         runner->installed_rules(), session.campaign_portfolios(),
@@ -2183,7 +2191,7 @@ int main(int argc, char** argv) {
         if (court_windows)
             court_windows->reset();
         goals_world.reset();
-        if (hud && hud->active_nav() == "court")
+        if (hud && (hud->active_nav() == "court" || hud->active_nav() == "intrigue"))
             hud->set_active_nav({});
         return std::exchange(before_campaign_sheet, std::nullopt);
     };
@@ -2208,7 +2216,7 @@ int main(int argc, char** argv) {
     const auto open_court = [&](CourtWindows::Page page) {
         if (court_windows && begin_campaign_sheet()) {
             if (court_windows->open(page, world_snapshot)) {
-                hud->set_active_nav("court");
+                hud->set_active_nav(court_windows->active_nav());
             } else {
                 leave_campaign_sheet(CourtWindows::Exit::RestoreSpeed);
             }
@@ -2495,6 +2503,8 @@ int main(int argc, char** argv) {
                         }
                     } else if (key == "court") {
                         open_court(CourtWindows::Page::Throne);
+                    } else if (key == "intrigue") {
+                        open_court(CourtWindows::Page::Plots);
                     } else if (key == "dynasty") {
                         show_family({});
                     }
@@ -2534,14 +2544,7 @@ int main(int argc, char** argv) {
                             show_character(member);
                         }
                     });
-                    agenda->set_journal_handler([&] {
-                        if (!decision_sent && !decision) {
-                            agenda_open = false;
-                            refresh_agenda();
-                            show_family({});
-                            open_book(true);
-                        }
-                    });
+                    agenda->set_journal_handler(open_player_journal);
                 } else {
                     h->set_nav_available("agenda", true);
                     agenda->set_snapshot(pat::ui::make_placeholder_agenda());
@@ -3065,7 +3068,17 @@ int main(int argc, char** argv) {
             goals = std::move(goal_result).value();
             auto court_result = CourtWindows::create(
                 *ui, PATRIARCH_SPIKE_UI_DIR, PATRIARCH_SPIKE_ICONS_DIR, ui_loc,
-                {court_context, [&] { return runner->latest_snapshot(); }, submit_decision, leave_campaign_sheet});
+                {court_context, [&] { return runner->latest_snapshot(); }, submit_decision, leave_campaign_sheet,
+                 open_player_journal,
+                 [&] {
+                     if (!runner || !before_campaign_sheet || runner->speed() != pat::sim::Speed::Paused ||
+                         decision_sent || decision || story_pause || summary_due() || !world_snapshot ||
+                         !world_snapshot->event_state().queue.empty() ||
+                         pat::sim::events::autopause_pending(*world_snapshot))
+                         return false;
+                     runner->step(1);
+                     return true;
+                 }});
             if (!court_result) {
                 PAT_LOG_ERROR("spike", "court: {}", court_result.error().message);
                 return 1;
@@ -3928,8 +3941,10 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         if (goals && goals->visible() && !decision_sent) {
             refresh_goals();
         }
-        if (court_windows && court_windows->visible() && !decision_sent)
+        if (court_windows && court_windows->visible() && !decision_sent) {
             court_windows->publish(world_snapshot);
+            hud->set_active_nav(court_windows->active_nav());
+        }
         if (family_play && !before_campaign_sheet && world_snapshot && !menu->visible() && !pause_session->active() &&
             !event_window->visible() && !decision_sent && !(marriage && marriage->visible()) &&
             !(summary && summary->visible()) && !reviewing_order() &&
@@ -4211,6 +4226,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                     const auto context = court_context(*world_snapshot);
                     const bool active = pat::game::crisis_player_active(context);
                     hud->set_nav_available("court", active);
+                    hud->set_nav_available("intrigue", active);
                     if (active)
                         stability_map = pat::game::build_stability_map_view(context, provinces, map_to_world);
                     if (!stability_map.available && hud->map_mode() == "stability") {

@@ -1,10 +1,13 @@
 #include "pat/game/crisis_plots.hpp"
 
+#include "pat/game/campaign_labels.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/crisis/claims.hpp"
 #include "pat/sim/crisis/coup.hpp"
 #include "pat/sim/crisis/guard.hpp"
 #include "pat/sim/crisis/plot_math.hpp"
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/visibility.hpp"
 
@@ -12,6 +15,8 @@
 #include <numeric>
 #include <string_view>
 #include <utility>
+
+#include "crisis_report_text.hpp"
 
 namespace pat::game {
 namespace {
@@ -86,8 +91,19 @@ std::optional<ui::CoupResultView> outcome_view(const CrisisContext& context, con
         .recorded_roll = {},
     };
     if (own && entry.outcome != CoupOutcome::PlotExposed) {
-        result.recorded_roll =
-            ui::CoupRecordedRoll{entry.severity, entry.roll, entry.p_success, entry.p_partial, entry.terms};
+        auto& roll = result.recorded_roll.emplace();
+        roll.severity = entry.severity;
+        roll.roll = entry.roll;
+        roll.success_pm = entry.p_success;
+        roll.partial_pm = entry.p_partial;
+        roll.terms_x100 = entry.terms;
+        // Never re-estimate a resolved coup using today's guard or the new sovereign.
+        const auto historical = sim::crisis::coup_from_terms(entry.terms, *context.rules.crisis);
+        sim::economy::Breakdown power;
+        sim::crisis::explain_coup_power(historical, power);
+        roll.power = crisis_explanation(context.loc, power);
+        roll.coup_power_x100 = historical.coup_power_x100;
+        roll.resist_power_x100 = historical.resist_power_x100;
     }
     return result;
 }
@@ -226,10 +242,20 @@ ui::PlotView plot_view(const CrisisContext& context, const Plot& plot, bool can_
     return view;
 }
 
+std::string coup_warning(const CrisisContext& context) {
+    const auto& balance = context.rules.crisis->balance;
+    const bool execution_risk =
+        balance.consequences_execution_enabled && balance.consequences_hard_execution_pm > 0;
+    return context.loc.format(execution_risk ? "ui.crisis.coup.warning.execution" : "ui.crisis.coup.warning");
+}
+
 void add_creation_options(const CrisisContext& context, ui::PlotListView& view) {
+    view.creation_warning = context.loc.format("ui.crisis.plots.creation_warning");
+    view.coup_warning = coup_warning(context);
     const auto& world = context.world;
     const auto organizer = family_id(world, sim::family_acting_head(world, context.viewer));
     const auto sovereign = family_id(world, world.crisis().realm.emperor);
+    const auto predecessor = sim::crisis::throne_predecessor(world);
     const auto add_candidate = [&](sim::CharacterId id) {
         auto candidate = crisis_person(context, id);
         auto create = crisis_control(context,
@@ -238,7 +264,11 @@ void add_creation_options(const CrisisContext& context, ui::PlotListView& view) 
                                       .expected_sovereign = sovereign,
                                       .organizer = organizer});
         view.can_create |= create.enabled;
-        view.create.push_back({std::move(candidate), std::move(create)});
+        std::optional<std::int32_t> strength;
+        if (const auto* claim = world.find_crisis_claim(id);
+            claim && sim::crisis::active_claim(world, *claim))
+            strength = sim::crisis::claim_strength(world, id, predecessor, context.rules).strength_x100;
+        view.create.push_back({std::move(candidate), std::move(create), strength});
     };
     for (const auto& claim : world.crisis().claims) {
         add_candidate(claim.claimant);
@@ -251,6 +281,25 @@ void add_creation_options(const CrisisContext& context, ui::PlotListView& view) 
     if (view.create.empty()) {
         view.create_reason = context.loc.format("ui.crisis.plots.create.no_candidates");
     }
+}
+
+void add_verdicts(const CrisisContext& context, ui::PlotListView& view) {
+    for (const auto& entry : context.world.chronicle(context.viewer)) {
+        if (entry.kind != sim::ChronicleKind::Note)
+            continue;
+        const auto* text = detail::report_text(entry.param);
+        if (!text)
+            continue;
+        auto name = character_display_name(
+            context.loc, context.world, entry.b, context.names.names, context.names.campaign);
+        if (name.empty())
+            name = context.loc.format("chronicle.unknown_person");
+        view.verdicts.push_back({format_date(context.loc, entry.date),
+                                 std::move(name),
+                                 context.loc.format(text->title),
+                                 context.loc.format(text->description)});
+    }
+    std::ranges::reverse(view.verdicts);
 }
 
 ui::CoupOddsView odds_view(const CrisisContext& context, const Plot& plot) {
@@ -328,6 +377,7 @@ ui::PlotListView build_plot_list_view(const CrisisContext& context) {
     }
     if (can_issue_orders) {
         add_creation_options(context, view);
+        add_verdicts(context, view);
     }
     for (const auto& report : world.crisis().denunciations) {
         if (report.denouncer == context.viewer) {
@@ -379,11 +429,7 @@ ui::CoupView build_coup_view(const CrisisContext& context, std::uint32_t id) {
     if (plot.organizer == context.viewer) {
         view.odds = odds_view(context, plot);
         view.odds_note = context.loc.format("ui.crisis.coup.odds_note");
-        const auto& balance = context.rules.crisis->balance;
-        const bool execution_risk =
-            balance.consequences_execution_enabled && balance.consequences_hard_execution_pm > 0;
-        view.warning = context.loc.format(execution_risk ? "ui.crisis.coup.warning.execution"
-                                                         : "ui.crisis.coup.warning");
+        view.warning = coup_warning(context);
         if (crisis_player_active(context)) {
             view.execute = execute_control(context, id);
         }
