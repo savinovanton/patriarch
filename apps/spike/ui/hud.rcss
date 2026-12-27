@@ -629,3 +629,35 @@ body {
 .history-delta.negative {
     color: $red;
 }
+
+/* The manual founder prompt has its own row below all three critical alerts. */
+#hud-founder-risk {
+    position: absolute;
+    top: 154dp;
+    left: 288dp;
+    width: 520dp;
+    height: 72dp;
+    background-color: $ink;
+    color: $gold;
+    pointer-events: auto;
+    z-index: 1;
+}
+#hud-founder-risk-text {
+    position: absolute;
+    left: 14dp;
+    top: 10dp;
+    width: 330dp;
+    font-size: $type_16;
+    line-height: 1.4;
+}
+#hud-founder-search {
+    position: absolute;
+    left: 360dp;
+    top: 16dp;
+    width: 144dp;
+    height: 40dp;
+    font-size: $type_16;
+}
+#hud-founder-search:disabled {
+    opacity: 0.5;
+}

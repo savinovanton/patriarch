@@ -236,6 +236,7 @@
                 <div class="cselect-text">{{ cf.family }}</div>
                 <svg class="cselect-chevron" data-attr-src="icons + '/chevron@muted.svg'"/>
             </button>
+            <div id="cust-solo" data-if="cf.solo">{{ rev | tr('ui.menu.campaign.founder.solo_risk') }}</div>
             <div id="cust-reason" class="reason" data-if="!cust_ok">{{ cust_error }}</div>
 
             <div id="custom-summary">

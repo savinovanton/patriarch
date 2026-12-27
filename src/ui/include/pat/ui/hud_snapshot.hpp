@@ -82,6 +82,13 @@ struct InfluenceEntry {
 /// The host controls the lifetime and thresholds of notifications, including dismissal.
 enum class InfluenceNotice : std::uint8_t { None, Empty, NearLimit };
 
+/// Separate from the bounded alert list so the founder prompt never displaces a critical alert.
+struct HudFounderRisk {
+    bool visible = false;
+    std::uint32_t member = 0;
+    bool can_search = false;
+};
+
 /// Everything the heads-up display shows: plain data, no pointers into the simulation.
 struct HudSnapshot {
     std::string
@@ -90,6 +97,7 @@ struct HudSnapshot {
     HudGrain grain;
     std::vector<HudHolding> holdings;
     std::vector<HudAlert> alerts;
+    HudFounderRisk founder_risk{};
     std::vector<InfluenceEntry> influence_history;  // newest first
     InfluenceNotice influence_notice = InfluenceNotice::None;
     std::string influence_balance;  // localized exact balance; empty uses the whole resource value

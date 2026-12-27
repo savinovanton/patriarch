@@ -30,3 +30,7 @@ ui.hud.influence.suspicion = "Подозрение государя {n}"
 
 ui.hud.prestige.honor = "Честь {honor} · {rank}"
 ui.hud.prestige.changes = "Последние изменения за 30 дней"
+
+ui.hud.founder_risk.text = "В роду один человек. Без наследников род может пресечься."
+ui.hud.founder_risk.search = "Найти пару"
+ui.hud.founder_risk.unavailable = "Поиск сейчас недоступен. Проверьте брачные переговоры и положение основателя."

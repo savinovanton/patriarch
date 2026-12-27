@@ -86,6 +86,9 @@ public:
     /// Shows the campaign goal button while a handler is installed.
     void set_goals_handler(std::function<void()> handler);
 
+    /// Optional manual search shortcut. The host revalidates the member against its current world.
+    void set_founder_search_handler(std::function<void(std::uint32_t)> handler);
+
     [[nodiscard]] Rml::ElementDocument* document() const;
     void show(bool visible);
 

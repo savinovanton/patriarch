@@ -2,11 +2,13 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/game/house_standing.hpp"
+#include "pat/game/marriage_search.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/production.hpp"
 #include "pat/sim/economy/tables.hpp"
+#include "pat/sim/game/query.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -199,6 +201,11 @@ void dynasty_view(ui::HudSnapshot& hud,
                   const HudOptions& options) {
     static const auto defaults = sim::MarriageRules::defaults();
     const auto& marriage = options.marriage ? *options.marriage : defaults;
+    if (sim::game::player_dynasty(world) == player) {
+        if (const auto founder = solitary_founder(world); founder.valid()) {
+            hud.founder_risk = {true, founder.value(), can_search_marriage(world, marriage, founder)};
+        }
+    }
     prestige_view(resource_of(hud, "prestige"), world, player, marriage, options.loc);
     influence_view(hud, world, player, marriage, options);
     auto& piety = resource_of(hud, "piety");

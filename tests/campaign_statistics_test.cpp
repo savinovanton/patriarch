@@ -1,7 +1,9 @@
 #include <doctest/doctest.h>
 
 #include "../tools/simcli/campaign_statistics.hpp"
+#include "../tools/simcli/house_statistics.hpp"
 #include "crisis_plot_fixture.hpp"
+#include "world_fixture.hpp"
 
 namespace {
 using namespace pat;
@@ -97,4 +99,67 @@ TEST_CASE("campaign statistics: count each coup and each exposure once across a 
     CHECK_FALSE(missed.observe(state, 0));
     ++state.realm.next_log_seq;
     CHECK_FALSE(sample.observe(state, 4));
+}
+
+TEST_CASE("campaign statistics: only a new wedding of the observed house ends the wait") {
+    using namespace test::crisis_plot;
+    Fixture f;
+    auto& world = f.world;
+    pat::test::start_game(world, kPlayer);
+    const auto wedding = [&](sim::DynastyId groom_house, sim::DynastyId bride_house) {
+        sim::CharacterInit bride{};
+        bride.dynasty = bride_house;
+        bride.sex = sim::Sex::Female;
+        bride.birth_date = kAdultBirth;
+        sim::family::Marriage receipt{};
+        receipt.groom = f.person(groom_house);
+        receipt.bride = world.create_character(bride);
+        receipt.groom_house = groom_house;
+        receipt.bride_house = bride_house;
+        receipt.wedding = world.today();
+        REQUIRE(world.marry(receipt.groom, receipt.bride));
+        REQUIRE(world.create_family_marriage(receipt).has_value());
+    };
+    wedding(kPlayer, kAlly);
+    tools::HouseSample sample(world);
+    REQUIRE(sample.observe(world));
+    REQUIRE(sample.annual.size() == 1);
+    CHECK(sample.annual.front().members == world.members_of(kPlayer).size());
+    CHECK(sample.annual.front().honor == world.dynasties().honor[kPlayer.index()]);
+    CHECK(sample.annual.front().treasury == world.treasury(sim::economy::AccountRef::of(kPlayer)));
+    CHECK(sample.first_wedding == -1);
+    (void)world.advance_day();
+    wedding(kOrganizer, kAlly);
+    REQUIRE(sample.observe(world));
+    CHECK(sample.first_wedding == -1);
+    (void)world.advance_day();
+    wedding(kCrown, kPlayer);
+    REQUIRE(sample.observe(world));
+    CHECK(sample.first_wedding == 2);
+    (void)world.advance_day();
+    wedding(kPlayer, kAlly);
+    REQUIRE(sample.observe(world));
+    CHECK(sample.first_wedding == 2);
+    CHECK(sample.annual.size() == 1);
+}
+
+TEST_CASE("campaign statistics: first extinction belongs to the selected house even between anniversaries") {
+    using namespace test::crisis_plot;
+    Fixture f;
+    pat::test::start_game(f.world, kPlayer);
+    tools::HouseSample sample(f.world);
+    REQUIRE(sample.observe(f.world));
+    CHECK(sample.extinct == -1);
+    (void)f.world.advance_day();
+    REQUIRE(f.world.die(f.head(kPlayer), sim::CauseOfDeath::Illness));
+    REQUIRE(sample.observe(f.world));
+    CHECK(sample.extinct == 1);
+    const auto anniversary = sim::anniversary_in_year(kStart, kStart.year() + 1);
+    while (f.world.today() < anniversary)
+        (void)f.world.advance_day();
+    REQUIRE(sample.observe(f.world));
+    REQUIRE(sample.annual.size() == 2);
+    CHECK(sample.annual.back().members == 0);
+    CHECK(sample.annual.back().day == anniversary - kStart);
+    CHECK(sample.extinct == 1);
 }

@@ -5,6 +5,10 @@
 
 namespace pat::game {
 
+/// The current one-person unmarried M1 founded house, including restored games.
+/// Historical saves without an identified founder do not guess from the current head.
+[[nodiscard]] sim::CharacterId solitary_founder(const sim::World& world);
+
 [[nodiscard]] bool
 can_search_marriage(const sim::World& world, const sim::MarriageRules& rules, sim::CharacterId person);
 

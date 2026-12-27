@@ -1376,6 +1376,14 @@ TEST_CASE("menu: campaign founder choices and a legal optional goal use stable k
     f.click("sel-name");
     f.click("sel-patronymic");
     f.click("sel-province");
+    CHECK_FALSE(f.has("cust-solo"));
+    f.click("sel-family");
+    REQUIRE(f.has("cust-solo"));
+    CHECK(text_of(f.el("cust-solo")) == loc.format("ui.menu.campaign.founder.solo_risk"));
+    CHECK(f.el("cust-solo")->GetAbsoluteTop() >=
+          f.el("sel-family")->GetAbsoluteTop() + f.el("sel-family")->GetOffsetHeight());
+    f.click("sel-family");
+    CHECK_FALSE(f.has("cust-solo"));
     f.click("sel-family");
     f.click("sel-faith");
     CHECK(text_of(f.el("csum-name")).find("Пётр Иванович") != std::string::npos);
@@ -1387,6 +1395,8 @@ TEST_CASE("menu: campaign founder choices and a legal optional goal use stable k
     CHECK_FALSE(f.menu->next_enabled());
     CHECK(f.has("cust-reason"));
     CHECK(text_of(f.el("cust-reason")) == reason);
+    CHECK(f.el("cust-solo")->GetAbsoluteTop() + f.el("cust-solo")->GetOffsetHeight() <=
+          f.el("cust-reason")->GetAbsoluteTop());
     f.click("btn-next");
     CHECK(f.menu->screen() == MenuScreen::Custom);
     f.menu->set_field("surname", "Соколин");

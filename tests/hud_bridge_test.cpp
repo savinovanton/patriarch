@@ -3,6 +3,7 @@
 
 #include "pat/game/court_spending_view.hpp"
 #include "pat/game/hud_view.hpp"
+#include "pat/game/marriage_search.hpp"
 #include "pat/game/succession_view.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
@@ -23,7 +24,9 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <utility>
 
+#include "state_sections_fixture.hpp"
 #include "ui_loc_fixture.hpp"
 
 namespace {
@@ -502,4 +505,72 @@ TEST_CASE("hud bridge: suspicion, discord and debt alerts follow their threshold
     CHECK(hud.alerts[1].key == ui::HudAlert::kDiscord);
     CHECK(hud.alerts[2].key == ui::HudAlert::kDebt);
     CHECK(world.compute_hash() == hash);
+}
+
+TEST_CASE("hud bridge: the solitary M1 founder shortcut survives a restore and respects search guards") {
+    const DynastyId player(0);
+    const auto make_founder = [&](std::string scenario = "m1", bool identified = true, bool founded = true) {
+        auto world = make_dynasty_world(player);
+        sim::game::Setup setup;
+        setup.scenario_key = std::move(scenario);
+        setup.start_date = world.today();
+        setup.player = player;
+        if (founded) {
+            setup.flags = sim::game::kGameFounded;
+            setup.custom.surname = "Соколин";
+            setup.custom.house_genitive = "Соколиных";
+            if (identified) {
+                setup.founder = world.dynasties().head[player.index()];
+                setup.founder_father_name = core::StringId(9);
+            }
+        }
+        REQUIRE(world.create_game(setup, sim::game::Goal::Survive));
+        return world;
+    };
+    auto world = make_founder();
+    const auto founder = world.game().setup.founder;
+    const auto hash = world.compute_hash();
+    const auto marriage = sim::MarriageRules::defaults();
+    const auto hud = game::make_hud(world, player, {.marriage = &marriage});
+    REQUIRE(hud.founder_risk.visible);
+    CHECK(hud.founder_risk.member == founder.value());
+    CHECK(hud.founder_risk.can_search);
+    CHECK(game::solitary_founder(world) == founder);
+    CHECK(world.compute_hash() == hash);
+
+    auto restored = test::load_state(test::state_bytes(world));
+    REQUIRE(restored.has_value());
+    CHECK(game::solitary_founder(restored.value()) == founder);
+    CHECK(game::make_hud(restored.value(), player, {.marriage = &marriage}).founder_risk.can_search);
+    auto busy = marriage;
+    busy.negotiation.max_parallel_negotiations = 0;
+    const auto blocked = game::make_hud(world, player, {.marriage = &busy});
+    CHECK(blocked.founder_risk.visible);
+    CHECK_FALSE(blocked.founder_risk.can_search);
+    CHECK_FALSE(game::make_hud(world, DynastyId(1)).founder_risk.visible);
+    CHECK_FALSE(game::solitary_founder(make_dynasty_world(player)).valid());
+    CHECK_FALSE(game::solitary_founder(make_founder("other")).valid());
+    CHECK_FALSE(game::solitary_founder(make_founder("m1", false)).valid());
+    CHECK_FALSE(game::solitary_founder(make_founder("m1", false, false)).valid());
+
+    SUBCASE("a second living member ends the solitary warning") {
+        sim::CharacterInit child;
+        child.dynasty = player;
+        child.birth_date = world.today() - 365;
+        REQUIRE(world.create_character(child).valid());
+        CHECK_FALSE(game::make_hud(world, player).founder_risk.visible);
+    }
+    SUBCASE("a spouse in another house also ends the unmarried warning") {
+        sim::CharacterInit spouse;
+        spouse.dynasty = DynastyId(1);
+        spouse.sex = sim::Sex::Female;
+        spouse.birth_date = Date::from_ymd(1672, 1, 1);
+        const auto wife = world.create_character(spouse);
+        REQUIRE(world.marry(founder, wife));
+        CHECK_FALSE(game::make_hud(world, player).founder_risk.visible);
+    }
+    SUBCASE("a dead founder is never a search target") {
+        REQUIRE(world.die(founder, sim::CauseOfDeath::Illness));
+        CHECK_FALSE(game::make_hud(world, player).founder_risk.visible);
+    }
 }

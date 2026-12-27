@@ -1433,6 +1433,17 @@ input.cfield:focus {
     transform: rotate(90deg);
 }
 
+#cust-solo {
+    position: absolute;
+    left: 128dp;
+    top: 877dp;
+    width: 1044dp;
+    font-size: $type_17;
+    line-height: 21dp;
+    color: $red;
+    white-space: normal;
+}
+
 #cust-reason {
     position: absolute;
     left: 420dp;

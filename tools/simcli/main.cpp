@@ -135,7 +135,7 @@ Checks and output:
   --telemetry-window N  retain the last N ticks (1..16384, default 1024)
   --telemetry-json FILE write the telemetry summary as JSON (implies --telemetry)
   --telemetry-csv FILE  write the same summary as CSV (implies --telemetry)
-  --campaign-years N    observe the M1 campaign through its Nth anniversary, without a player
+  --campaign-years N    report through the Nth anniversary (M1 observer or passive --player/--found)
   --dynasty-stats       report a fresh direct dynasty run over exactly --days days
   --dynasty-calibration DIR  use E8 and demography_rules from DIR for --dynasty-stats only
   --verify-determinism  run the scenario several ways and require identical hashes
@@ -349,11 +349,9 @@ std::string parse_args(int argc, char** argv, Options& options) {
                                 options.verify_save_resume || options.telemetry || options.telemetry_json ||
                                 options.telemetry_csv || options.telemetry_window_set || options.hash_only ||
                                 options.quiet;
-    if (options.campaign_years &&
-        (options.scenario_kind != ScenarioKind::M1 || start_campaign || explicit_days || other_run_mode ||
-         options.dynasty_stats || options.print_state_schema)) {
-        return "--campaign-years requires a fresh direct --scenario m1 observer run without --days or other "
-               "modes";
+    if (options.campaign_years && (options.scenario_kind != ScenarioKind::M1 || explicit_days ||
+                                   other_run_mode || options.dynasty_stats || options.print_state_schema)) {
+        return "--campaign-years requires a fresh direct --scenario m1 run without --days or other modes";
     }
     if (options.dynasty_stats && (options.scenario_kind != ScenarioKind::Dynasty || other_run_mode)) {
         return "--dynasty-stats requires a fresh direct --scenario dynasty run without other run modes or "

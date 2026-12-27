@@ -136,6 +136,7 @@ struct CustomFields {
     Rml::String faith;
     Rml::String province;
     Rml::String family;
+    bool solo = false;
 };
 
 struct CustomSummary {
@@ -1199,6 +1200,7 @@ struct MenuWindow::Impl {
         cf.faith = option(ng.faiths, cust.faith);
         cf.province = choice_label(ng.provinces, cust.province);
         cf.family = option(ng.families, cust.family);
+        cf.solo = campaign && !ng.families.empty() && cust.family == 0;
         build_custom_summary();
     }
 
@@ -2422,6 +2424,7 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
         fields.RegisterMember("faith", &CustomFields::faith);
         fields.RegisterMember("province", &CustomFields::province);
         fields.RegisterMember("family", &CustomFields::family);
+        fields.RegisterMember("solo", &CustomFields::solo);
     }
     if (auto custom_sum = ctor.RegisterStruct<CustomSummary>()) {
         custom_sum.RegisterMember("line1", &CustomSummary::line1);

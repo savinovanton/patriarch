@@ -57,6 +57,7 @@
 #include "pat/mapdata/vegetation.hpp"
 #include "pat/game/campaign_menu.hpp"
 #include "pat/game/campaign_views.hpp"
+#include "pat/game/marriage_search.hpp"
 #include "pat/game/marriage_view.hpp"
 #include "pat/game/menu_campaign.hpp"
 #include "pat/game/capture_path.hpp"
@@ -3084,6 +3085,22 @@ int main(int argc, char** argv) {
                 return 1;
             }
             court_windows = std::move(court_result).value();
+            hud->set_founder_search_handler([&](std::uint32_t member) {
+                if (!runner || before_campaign_sheet || decision_sent || decision || story_pause ||
+                    reviewing_order() || (marriage && marriage->visible()) || menu->visible() ||
+                    pause_session->active() || (summary && summary->visible())) {
+                    return;
+                }
+                // A death or a reply can arrive between painting the HUD and clicking it.
+                adopt_world(runner->latest_snapshot());
+                if (!world_snapshot || summary_due())
+                    return;
+                const auto founder = pat::game::solitary_founder(*world_snapshot);
+                if (founder.valid() && founder.value() == member &&
+                    pat::game::can_search_marriage(*world_snapshot, marriage_rules(), founder)) {
+                    (void)open_marriage(pat::ui::FamilyId(member), MarriageWindows::Page::Character);
+                }
+            });
             hud->set_goals_handler([&] {
                 if (begin_campaign_sheet()) {
                     refresh_goals();

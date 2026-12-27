@@ -80,5 +80,63 @@ class CrisisReport(unittest.TestCase):
             run.assert_called_once()
 
 
+def house_sample(name, seed, died=None):
+    row = sample(seed)
+    annual = []
+    for year in range(26):
+        count = 1 if name == "alone" else 4
+        if died is not None and year >= died:
+            count = 0
+        annual.append([year * 365 + (year + 2) // 4, count, 10 - year, 42000 - 2400 * year])
+    final_day = annual[-1][0]
+    row.update(years=25, days=final_day, phase_days=[1, final_day, 0, 0],
+               house=dict(annual=annual, extinct=-1 if died is None else annual[died][0], first_wedding=-1))
+    return row
+
+
+class HouseReport(unittest.TestCase):
+    def test_paired_matrix_checks_ten_year_and_twenty_year_survival_separately(self):
+        variants = runner.start_variants(Path("."), False)
+        records = {(name, seed): house_sample(name, seed)
+                   for name in variants for seed in runner.SEEDS}
+        for seed in range(1, 11):
+            records["family", seed] = house_sample("family", seed, 10)
+            records["alone", seed] = house_sample("alone", seed, 5)
+        records["alone", 11] = house_sample("alone", 11, 20)
+        records["family", 12]["house"]["first_wedding"] = 732
+        result = runner.summarize(records, variants, 25)
+        self.assertEqual(result["runs"], 500)
+        self.assertEqual(result["ready_pct_1723"], 100)
+        family = result["starts"]["family"]
+        alone = result["starts"]["alone"]
+        self.assertTrue(family["ten_year_target"])
+        self.assertTrue(alone["ten_year_target"])
+        self.assertTrue(family["within_tolerance"])
+        self.assertEqual(family["gap_pp"], 10)
+        self.assertFalse(alone["within_tolerance"])
+        self.assertEqual(alone["gap_pp"], 11)
+        self.assertEqual(alone["annual"][20]["survived"], 89)
+        self.assertEqual(alone["annual"][25]["treasury_kop"]["n"], 89)
+        self.assertLess(alone["annual"][25]["honor"]["mean"], 0)
+        self.assertEqual(family["first_wedding_days"]["mean"], 732)
+        self.assertEqual(family["no_wedding"], 99)
+        self.assertEqual(alone["first_wedding_days"], {"n": 0})
+
+    def test_missing_or_mislabeled_family_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "family"):
+            runner.validate_house(house_sample("family", 1), "alone", 25)
+        row = house_sample("alone", 1, 10)
+        row["house"]["extinct"] = -1
+        with self.assertRaisesRegex(ValueError, "extinction"):
+            runner.validate_house(row, "alone", 25)
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            variants = runner.start_variants(directory, True)
+            family = Path(variants["family"][1]).read_text(encoding="utf-8")
+            alone = Path(variants["alone"][1]).read_text(encoding="utf-8")
+            self.assertIn("family = yes", family)
+            self.assertEqual(family.replace("family = yes", "family = no"), alone)
+
+
 if __name__ == "__main__":
     unittest.main()

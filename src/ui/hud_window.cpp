@@ -89,6 +89,14 @@ struct AlertRow {
     bool danger = false;
 };
 
+struct FounderRiskRow {
+    bool visible = false;
+    bool enabled = false;
+    Rml::String caption;
+    Rml::String action;
+    Rml::String hint;
+};
+
 struct HistoryRow {
     Rml::String date;
     Rml::String reason;
@@ -160,6 +168,7 @@ struct HudWindow::Impl {
     std::function<void(const std::string&)> on_nav;
     std::function<void(const std::string&)> on_mode;
     std::function<void()> on_goals;
+    std::function<void(std::uint32_t)> on_founder_search;
 
     HudTexts t;
     Rml::String icons;
@@ -168,6 +177,7 @@ struct HudWindow::Impl {
     Rml::String mode = "political";
     std::vector<ResourceRow> resources;
     std::vector<AlertRow> alerts;
+    FounderRiskRow founder_risk;
     std::vector<HistoryRow> history;
     bool history_open = false;
     bool has_influence = false;
@@ -290,6 +300,12 @@ struct HudWindow::Impl {
                 {text(alert.key, {Arg("a", alert.a), Arg("b", alert.b)}), alert.tone == AlertTone::Danger});
         }
         handle.DirtyVariable("alerts");
+        founder_risk.visible = snapshot.founder_risk.visible;
+        founder_risk.enabled = snapshot.founder_risk.can_search && bool(on_founder_search);
+        founder_risk.caption = text("ui.hud.founder_risk.text");
+        founder_risk.action = text("ui.hud.founder_risk.search");
+        founder_risk.hint = founder_risk.enabled ? std::string{} : text("ui.hud.founder_risk.unavailable");
+        handle.DirtyVariable("founder_risk");
 
         const auto influence = std::ranges::find(snapshot.resources, "influence", &HudResource::key);
         has_influence = influence != snapshot.resources.end() && influence->ready;
@@ -447,6 +463,13 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
         alert.RegisterMember("danger", &AlertRow::danger);
     }
     ctor.RegisterArray<std::vector<AlertRow>>();
+    if (auto risk = ctor.RegisterStruct<FounderRiskRow>()) {
+        risk.RegisterMember("visible", &FounderRiskRow::visible);
+        risk.RegisterMember("enabled", &FounderRiskRow::enabled);
+        risk.RegisterMember("caption", &FounderRiskRow::caption);
+        risk.RegisterMember("action", &FounderRiskRow::action);
+        risk.RegisterMember("hint", &FounderRiskRow::hint);
+    }
     if (auto entry = ctor.RegisterStruct<HistoryRow>()) {
         entry.RegisterMember("date", &HistoryRow::date);
         entry.RegisterMember("reason", &HistoryRow::reason);
@@ -490,6 +513,11 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
     ctor.Bind("logo_icon", &m->logo_icon);
     ctor.Bind("resources", &m->resources);
     ctor.Bind("alerts", &m->alerts);
+    ctor.Bind("founder_risk", &m->founder_risk);
+    ctor.BindEventCallback("founder_search", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        if (m->snapshot.founder_risk.visible && m->snapshot.founder_risk.can_search && m->on_founder_search)
+            m->on_founder_search(m->snapshot.founder_risk.member);
+    });
     ctor.Bind("history", &m->history);
     ctor.Bind("history_open", &m->history_open);
     ctor.Bind("has_goals", &m->has_goals);
@@ -702,6 +730,11 @@ void HudWindow::set_goals_handler(std::function<void()> handler) {
         impl_->has_goals = available;
         impl_->handle.DirtyVariable("has_goals");
     }
+}
+
+void HudWindow::set_founder_search_handler(std::function<void(std::uint32_t)> handler) {
+    impl_->on_founder_search = std::move(handler);
+    impl_->refresh_overlays();
 }
 
 Rml::ElementDocument* HudWindow::document() const {

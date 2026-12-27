@@ -5,6 +5,8 @@
 #include <format>
 #include <ostream>
 
+#include "house_statistics.hpp"
+
 namespace pat::tools {
 
 bool report_campaign_statistics(sim::Simulation& simulation,
@@ -21,6 +23,7 @@ bool report_campaign_statistics(sim::Simulation& simulation,
         return false;
     const auto finish = sim::anniversary_in_year(start, start.year() + years);
     CrisisSample sample;
+    HouseSample house(simulation.world());
     std::size_t cursor = 0;
     for (int day = 0; day <= finish - start; ++day) {
         if (day > 0 && simulation.tick().date != start + day)
@@ -30,7 +33,8 @@ bool report_campaign_statistics(sim::Simulation& simulation,
             return false;
         sample.observe_commands(entries.subspan(cursor));
         cursor = entries.size();
-        if (!sample.observe(simulation.world().crisis(), day))
+        if (!sample.observe(simulation.world().crisis(), day) ||
+            (house.house.valid() && !house.observe(simulation.world())))
             return false;
     }
     const auto& realm = simulation.world().crisis().realm;
@@ -69,6 +73,19 @@ bool report_campaign_statistics(sim::Simulation& simulation,
                        sample.full.longest,
                        sample.full.tail)
         << '\n';
+    if (house.house.valid()) {
+        if (house.annual.size() != static_cast<std::size_t>(years) + 1)
+            return false;
+        out << R"(campaign_house {"first_wedding":)" << house.first_wedding << R"(,"extinct":)"
+            << house.extinct << R"(,"annual":[)";
+        const char* separator = "";
+        for (const auto& year : house.annual) {
+            out << separator
+                << std::format("[{},{},{},{}]", year.day, year.members, year.honor, year.treasury);
+            separator = ",";
+        }
+        out << "]}\n";
+    }
     return static_cast<bool>(out);
 }
 

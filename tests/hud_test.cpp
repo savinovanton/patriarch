@@ -947,6 +947,52 @@ TEST_CASE("HUD: influence history shows the latest eight rows and drops stale da
     CHECK_FALSE(sheet->IsVisible());
 }
 
+TEST_CASE("HUD: the solitary founder search is manual, guarded and keeps all critical alerts") {
+    if (!fonts_ok())
+        return;
+    const auto& loc = pat::test::ui_localizer();
+    auto snapshot = pat::ui::make_test_hud();
+    snapshot.alerts = {{pat::ui::HudAlert::kSuspicion, pat::ui::AlertTone::Attention},
+                       {pat::ui::HudAlert::kDiscord, pat::ui::AlertTone::Danger},
+                       {pat::ui::HudAlert::kDebt, pat::ui::AlertTone::Danger}};
+    snapshot.founder_risk = {true, 17, true};
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}}) {
+        HudFixture fx(loc, snapshot, size);
+        auto* button = fx.by_id("hud-founder-search");
+        REQUIRE(button->IsVisible());
+        CHECK(button->HasAttribute("disabled"));
+        int opened = 0;
+        fx.hud->set_founder_search_handler([&](std::uint32_t member) {
+            CHECK(member == 17);
+            ++opened;
+        });
+        fx.ui->update();
+        CHECK_FALSE(button->HasAttribute("disabled"));
+        CHECK(fx.first_tag(button, "span")->GetInnerRML() == loc.format("ui.hud.founder_risk.search"));
+        Rml::ElementList alerts;
+        fx.by_id("hud-alerts")->GetElementsByClassName(alerts, "hud-alert");
+        REQUIRE(alerts.size() == 3);
+        CHECK(fx.by_id("hud-founder-risk")->GetAbsoluteTop() >
+              alerts.front()->GetAbsoluteTop() + alerts.front()->GetOffsetHeight());
+        button->Focus();
+        fx.ui->context()->ProcessKeyDown(Rml::Input::KI_RETURN, 0);
+        fx.ui->context()->ProcessKeyUp(Rml::Input::KI_RETURN, 0);
+        fx.ui->update();
+        CHECK(opened == 1);
+        snapshot.founder_risk.can_search = false;
+        fx.hud->set_snapshot(snapshot);
+        fx.ui->update();
+        CHECK(button->HasAttribute("disabled"));
+        fx.click("hud-founder-search");
+        CHECK(opened == 1);
+        snapshot.founder_risk.visible = false;
+        fx.hud->set_snapshot(snapshot);
+        fx.ui->update();
+        CHECK_FALSE(fx.by_id("hud-founder-risk")->IsVisible());
+        snapshot.founder_risk = {true, 17, true};
+    }
+}
+
 }  // namespace
 
 #endif  // _WIN32

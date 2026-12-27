@@ -57,6 +57,13 @@
             data-attr-aria-label="t.goals"><span>{{ t.goals }}</span></button>
 </div>
 
+<div id="hud-founder-risk" data-if="founder_risk.visible">
+    <div id="hud-founder-risk-text">{{ founder_risk.caption }}</div>
+    <button id="hud-founder-search" class="btn" data-event-click="founder_search()"
+            data-attrif-disabled="!founder_risk.enabled" data-attr-title="founder_risk.hint"
+            data-attr-aria-label="founder_risk.action"><span>{{ founder_risk.action }}</span></button>
+</div>
+
 <div id="hud-alerts">
     <div data-for="a : alerts">
         <div class="hud-alert" data-class-danger="a.danger"><div>{{ a.caption }}</div></div>

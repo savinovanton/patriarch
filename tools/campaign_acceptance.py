@@ -19,6 +19,36 @@ import sys
 SEEDS = range(1, 101)
 CRISIS_YEARS = 50
 CRISIS = {"observer": ()}
+START_YEARS = 25
+READY = ("golitsyn", "sheremetev", "menshikov")
+CUSTOM = ("family", "alone")
+TOLERANCE_PP = 10
+MIN_TEN_YEAR_PERCENT = 90
+
+
+def start_variants(directory, create):
+    """The two founder orders differ only in the family flag."""
+    variants = {name: ("--player", name) for name in READY}
+    for name in CUSTOM:
+        order = directory / f"{name}.pd"
+        text = f"""format_version = 1
+founder "main" {{
+    surname = "Соколин"
+    house_genitive = "Соколиных"
+    name = given_name:ivan
+    father = petr
+    province = province:ru_tver
+    family = {"yes" if name == "family" else "no"}
+    faith = orthodox
+}}
+"""
+        if create:
+            if order.exists():
+                require(order.read_text(encoding="utf-8") == text, f"changed founder order {name}")
+            else:
+                order.write_text(text, encoding="utf-8")
+        variants[name] = ("--found", str(order))
+    return variants
 
 
 def require(condition, reason):
@@ -106,13 +136,70 @@ def crisis_summary(rows):
     return result
 
 
+def validate_house(row, name, years):
+    result = row.get("house")
+    require(isinstance(result, dict), f"{name}: missing house measurements")
+    for key in ("first_wedding", "extinct"):
+        require(number(result.get(key), -1, row["days"]), f"{name}: invalid {key}")
+    annual = result.get("annual")
+    require(isinstance(annual, list) and len(annual) == years + 1, f"{name}: incomplete years")
+    for i, point in enumerate(annual):
+        require(isinstance(point, list) and len(point) == 4 and number(point[0]) and number(point[1])
+                and type(point[2]) is int and type(point[3]) is int, f"{name}: invalid house counters")
+        require((point[0] == 0 if i == 0 else point[0] - annual[i-1][0] in (365, 366)),
+                f"{name}: wrong anniversary")
+        if point[1] == 0:
+            require(0 <= result["extinct"] <= point[0], f"{name}: missing extinction")
+    require(annual[-1][0] == row["days"], f"{name}: missing final anniversary")
+    if name in CUSTOM:
+        require((annual[0][1] > 1 if name == "family" else annual[0][1] == 1),
+                f"{name}: wrong founder family")
+
+
+def alive(row, year):
+    return row["extinct"] < 0 or row["extinct"] > row["annual"][year][0]
+
+
+def start_summary(records):
+    """All runs count toward survival. Finances describe surviving houses only."""
+    result = {}
+    ready_survived = 0
+    for name in READY + CUSTOM:
+        houses = [records[(name, seed)]["house"] for seed in SEEDS]
+        timeline = []
+        for year in range(START_YEARS + 1):
+            survivors = [h["annual"][year] for h in houses if alive(h, year)]
+            timeline.append({"year": 1703 + year, "survived": len(survivors),
+                             "population_all": sum(s[1] for s in survivors),
+                             "honor": distribution([s[2] for s in survivors]),
+                             "treasury_kop": distribution([s[3] for s in survivors])})
+        first = [h["first_wedding"] for h in houses if h["first_wedding"] >= 0]
+        result[name] = {"annual": timeline, "first_wedding_days": distribution(first),
+                        "no_wedding": len(houses) - len(first),
+                        "ten_year_target": 100 * timeline[10]["survived"] >= MIN_TEN_YEAR_PERCENT * len(houses)}
+        if name in READY:
+            ready_survived += timeline[20]["survived"]
+    denominator = len(READY) * len(SEEDS)
+    for name in CUSTOM:
+        difference = ready_survived - len(READY) * result[name]["annual"][20]["survived"]
+        result[name]["gap_pp"] = 100 * difference / denominator
+        result[name]["within_tolerance"] = 100 * difference <= TOLERANCE_PP * denominator
+    return {"runs": len(records), "ready_pct_1723": 100 * ready_survived / denominator,
+            "tolerance_pp": TOLERANCE_PP, "starts": result}
+
+
 def summarize(records, variants, years):
     expected = {(name, seed) for name in variants for seed in SEEDS}
     require(set(records) == expected, "campaign matrix is incomplete")
-    for (_, seed), row in records.items():
+    for (name, seed), row in records.items():
         validate(row, seed, years)
+        if name != "observer":
+            validate_house(row, name, years)
     require(len({(r["content"], r["days"]) for r in records.values()}) == 1,
             "inconsistent calendar or content across runs")
+    if set(variants) == set(READY + CUSTOM):
+        return start_summary(records)
+    require(variants == CRISIS, "unknown campaign suite")
     return crisis_summary(records.values())
 
 
@@ -138,6 +225,9 @@ def observe(executable, directory, name, extra, seed, years):
             raise ValueError(f"{target.name}: simcli exit {run.returncode}: {(run.stderr or run.stdout)[-1200:]}")
         row = record(run.stdout, "campaign_stats")
         validate(row, seed, years)
+        if name != "observer":
+            row["house"] = record(run.stdout, "campaign_house")
+            validate_house(row, name, years)
         write_json(target, row)
         marker.unlink()
     return row
@@ -148,11 +238,13 @@ def main(argv=None):
     parser.add_argument("--simcli", type=Path, help="Omit to summarize previously recorded campaigns only")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--jobs", default=1, type=int)
+    parser.add_argument("--suite", choices=["crisis", "starts"], default="crisis")
     args = parser.parse_args(argv)
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    variants, years = CRISIS, CRISIS_YEARS
     path = args.output
+    variants, years = ((CRISIS, CRISIS_YEARS) if args.suite == "crisis"
+                       else (start_variants(path, False), START_YEARS))
     try:
         if args.simcli is not None:
             args.simcli = args.simcli.resolve(strict=True)
@@ -167,6 +259,9 @@ def main(argv=None):
                 require(not any(path.iterdir()), "use an empty directory for a new sample")
                 write_json(manifest, identity)
 
+        if args.suite == "starts" and args.simcli is not None:
+            variants = start_variants(path, True)
+
         def collect(key):
             name, seed = key
             return key, observe(args.simcli, path, name, variants[name], seed, years)
@@ -180,7 +275,7 @@ def main(argv=None):
         result = summarize(records, variants, years)
         result["content"] = next(iter(records.values()))["content"]
         write_json(path / "summary.json", result)
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        print(json.dumps({k: v for k, v in result.items() if k != "starts"}, ensure_ascii=False, indent=2))
     except (OSError, ValueError, TypeError) as error:
         print(f"campaign_acceptance: {error}", file=sys.stderr)
         return 1
