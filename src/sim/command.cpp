@@ -7,6 +7,7 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court_text.hpp"
+#include "pat/sim/crisis/agenda.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/guard.hpp"
 #include "pat/sim/crisis/plot.hpp"
@@ -202,6 +203,9 @@ struct Validator {
     }
     Result<void, CommandError> operator()(const cmd::AdvanceChurchHead& c) const {
         return religion::validate_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::SetEmperorAgenda& c) const {
+        return crisis::validate_realm_command(world, actor, c, content.crisis);
     }
     Result<void, CommandError> operator()(const cmd::SetGuardControl& c) const {
         return crisis::validate_realm_command(world, actor, c);
@@ -1223,6 +1227,9 @@ struct Applier {
     void operator()(const cmd::SetChurchPolicy& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::AdjustChurchState& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::AdvanceChurchHead& c) const { religion::apply_command(world, c, content); }
+    void operator()(const cmd::SetEmperorAgenda& c) const {
+        crisis::apply_realm_command(world, c, *content.crisis);
+    }
     void operator()(const cmd::SetGuardControl& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const cmd::SetRealmInput& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const cmd::SetStance& c) const { crisis::apply_realm_command(world, c); }
@@ -1985,6 +1992,10 @@ struct CommandTag<cmd::AdvanceChurchHead> {
     static constexpr CommandType value = CommandType::AdvanceChurchHead;
 };
 template <>
+struct CommandTag<cmd::SetEmperorAgenda> {
+    static constexpr CommandType value = CommandType::SetEmperorAgenda;
+};
+template <>
 struct CommandTag<cmd::SetGuardControl> {
     static constexpr CommandType value = CommandType::SetGuardControl;
 };
@@ -2284,6 +2295,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "AdjustChurchState";
         case CommandType::AdvanceChurchHead:
             return "AdvanceChurchHead";
+        case CommandType::SetEmperorAgenda:
+            return "SetEmperorAgenda";
         case CommandType::SetGuardControl:
             return "SetGuardControl";
         case CommandType::SetRealmInput:
@@ -2361,6 +2374,10 @@ validate_command_source(const World& world, const Command& command, CommandSourc
     if (const auto* realm = std::get_if<cmd::SetRealmState>(&command.payload);
         realm && realm->kind == cmd::SetRealmState::kInit && source == CommandSource::External) {
         return reject(Rejection::NotAuthorized, "only the scenario may initialize the realm");
+    }
+    if ((source != CommandSource::Internal || command.actor.valid()) &&
+        std::holds_alternative<cmd::SetEmperorAgenda>(command.payload)) {
+        return reject(Rejection::NotAuthorized, "imperial projects are system only");
     }
     if (source == CommandSource::External && std::holds_alternative<cmd::SetGuardControl>(command.payload)) {
         return reject(Rejection::NotAuthorized, "guard control is system only");

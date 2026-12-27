@@ -1,5 +1,6 @@
 #include "pat/sim/crisis_rules.hpp"
 
+#include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/rules_check.hpp"
 
 #include <algorithm>
@@ -178,8 +179,9 @@ Check check_project(const ProjectDef& p) {
         return fail_at("a project needs an id", std::format("emperor_project {}", p.slot));
     }
     PAT_RULES_CHECK(in_range(project_path(p, "slot"), p.slot, 1, kProjectCount));
-    PAT_RULES_CHECK(in_range(project_path(p, "level_min"), p.level_min, -4, 0));
-    PAT_RULES_CHECK(in_range(project_path(p, "level_max"), p.level_max, 1, 7));
+    const auto minimum = p.slot == static_cast<std::uint8_t>(ProjectKind::Taxes) ? kMinAgendaLevel : 0;
+    PAT_RULES_CHECK(in_range(project_path(p, "level_min"), p.level_min, minimum, 0));
+    PAT_RULES_CHECK(in_range(project_path(p, "level_max"), p.level_max, 1, kMaxAgendaLevel));
     const auto levels = static_cast<std::size_t>(p.level_max - p.level_min + 1);
     if (levels > kMaxProjectLevels) {
         return fail_at(std::format("a project has at most {} levels", kMaxProjectLevels),

@@ -541,6 +541,15 @@ struct Writer {
         out.u32(c.quota_cursor);
         out.u32(c.incident_cursor);
     }
+    void operator()(const cmd::SetEmperorAgenda& c) const {
+        for (const auto& slot : c.slots) {
+            out.u8(static_cast<std::uint8_t>(slot.project));
+            out.u8(static_cast<std::uint8_t>(slot.level));
+            out.i32(slot.progress_x100);
+        }
+        out.u16(static_cast<std::uint16_t>(c.noise_pm));
+        out.u32(c.purge_target.value());
+    }
     void operator()(const cmd::SetFaithStance& c) const {
         out.u32(c.house.value());
         out.u8(c.target);
@@ -1491,6 +1500,19 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.last_calc = Date::from_days(in.i32());
             c.quota_cursor = in.u32();
             c.incident_cursor = in.u32();
+            out.payload = c;
+            break;
+        }
+        case CommandType::SetEmperorAgenda: {
+            cmd::SetEmperorAgenda c;
+            for (auto& slot : c.slots) {
+                slot.project = static_cast<crisis::ProjectKind>(in.u8());
+                slot.level = static_cast<std::int8_t>(in.u8());
+                slot.progress_x100 = in.i32();
+            }
+            c.noise_pm = static_cast<std::int16_t>(in.u16());
+            c.purge_target = DynastyId(in.u32());
+            // Keep the exact arguments of rejected commands as well as accepted ones.
             out.payload = c;
             break;
         }

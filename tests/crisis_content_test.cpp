@@ -100,6 +100,14 @@ TEST_CASE("crisis rules: validate rejects each class of inconsistency with a fie
         rules.projects.pop_back();
         field = "emperor_project";
     }
+    SUBCASE("a negative war level would create an invalid agenda") {
+        rules.projects[0].level_min = -1;
+        field = "emperor_project war.level_min";
+    }
+    SUBCASE("a fourth project level exceeds the save range") {
+        rules.projects[1].level_max = 4;
+        field = "emperor_project taxes.level_max";
+    }
     SUBCASE("thresholds that do not ascend") {
         rules.projects[0].thresholds = {20, 20, 70};
         field = "emperor_project war.thresholds[1]";

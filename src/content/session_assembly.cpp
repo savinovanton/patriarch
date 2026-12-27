@@ -4,6 +4,8 @@
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/succession_events.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/crisis/agenda.hpp"
+#include "pat/sim/crisis/agenda_economy.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/demo_scenario.hpp"
@@ -249,7 +251,12 @@ sim::Simulation assemble_session(const SessionContent& content,
         sim::crisis::install_throne_system(simulation, content.campaign->crisis);
     }
     if (content.has_content) {
-        sim::economy::install_economy_systems(simulation, *content.economy_rules);
+        sim::economy::ExpenseSources expenses;
+        if (content.campaign && content.campaign->crisis) {
+            expenses.push_back(sim::crisis::make_agenda_expense_source(content.campaign->crisis));
+        }
+        sim::economy::install_economy_systems(
+            simulation, *content.economy_rules, nullptr, std::move(expenses));
     }
     if (content.court_rules) {
         sim::install_court_systems(simulation, content.court_rules, content.emperor_source);
@@ -260,6 +267,7 @@ sim::Simulation assemble_session(const SessionContent& content,
                                                 content.campaign->crisis,
                                                 content.economy_rules,
                                                 content.campaign->events.succession);
+            simulation.add_system(sim::crisis::make_agenda_system(content.campaign->crisis));
         }
         detail::install_campaign_house_systems(simulation, *content.campaign);
     }

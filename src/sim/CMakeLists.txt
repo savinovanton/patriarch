@@ -214,6 +214,9 @@ set(sim_sources
     include/pat/sim/crisis/emperor.hpp
     crisis_emperor.cpp
     include/pat/sim/crisis/stability.hpp
+    crisis_agenda.cpp
+    crisis_agenda_economy.cpp
+    crisis_agenda_math.cpp
     crisis_claim_actions.cpp
     crisis_claims.cpp
     crisis_throne.cpp

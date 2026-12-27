@@ -1,8 +1,10 @@
 #include "pat/sim/economy/policy.hpp"
 
+#include "pat/sim/crisis/agenda_economy.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/world.hpp"
 
+#include <algorithm>
 #include <span>
 
 namespace pat::sim::economy {
@@ -40,7 +42,17 @@ void bind_policy_levels(World& world, const EconomyRules& rules) noexcept {
 std::uint8_t
 effective_tax_level(const World& world, const EconomyRules& rules, ProvinceId province) noexcept {
     const EconomyState& e = world.economy();
-    return resolve(world, province, rules.tax.default_level, e.provinces.tax_policy, e.dynasties.tax_policy);
+    const auto base =
+        resolve(world, province, rules.tax.default_level, e.provinces.tax_policy, e.dynasties.tax_policy);
+    if (!world.economy_present() || !world.exists(province) ||
+        e.provinces.owner_kind[province.index()] != static_cast<std::uint8_t>(OwnerKind::Crown)) {
+        return base;
+    }
+    const auto shift = crisis::agenda_crown_tax_shift(world);
+    if (shift == 0 || rules.tax.level_count <= 0) {
+        return base;
+    }
+    return static_cast<std::uint8_t>(std::clamp(base + shift, 0, rules.tax.level_count - 1));
 }
 
 std::uint8_t

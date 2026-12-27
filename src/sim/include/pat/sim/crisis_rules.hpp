@@ -372,7 +372,7 @@ struct ProjectEffect {
 };
 
 /// One project of the emperor. The level is chosen from a score `s`: it is `level_min + k` where `k`
-/// counts the thresholds with `s >= threshold` (ascending); a tie goes to the lower level.
+/// counts the thresholds with `s > threshold` (ascending); a tie goes to the lower level.
 struct ProjectDef {
     std::uint8_t slot = 0;  ///< stable ProjectKind 1...3
     std::string id;         ///< content id, e.g. "war"

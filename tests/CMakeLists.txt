@@ -140,6 +140,9 @@ add_executable(patriarch_tests
     family_quarrel_test.cpp
     family_succession_test.cpp
     court_state_test.cpp
+    crisis_agenda_economy_test.cpp
+    crisis_agenda_log_test.cpp
+    crisis_agenda_math_test.cpp
     crisis_claim_actions_test.cpp
     crisis_claims_test.cpp
     crisis_guard_test.cpp

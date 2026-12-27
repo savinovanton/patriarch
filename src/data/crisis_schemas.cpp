@@ -385,13 +385,13 @@ ObjectSchema emperor_project_schema() {
         .describe("Ключ строки локализации с названием проекта.")
         .required("desc_key", Type::string())
         .describe("Ключ строки локализации с описанием проекта.")
-        .required("level_min", Type::integer(-4, 0))
+        .required("level_min", Type::integer(-2, 0))
         .describe("Наименьший уровень проекта (налоги: -2, остальные 0).")
-        .required("level_max", Type::integer(1, 7))
+        .required("level_max", Type::integer(1, 3))
         .describe("Наибольший уровень проекта.")
         .required("thresholds", Type::list(i32()))
-        .describe("Пороги счёта между соседними уровнями: level_max - level_min возрастающих чисел; "
-                  "уровень = level_min + число порогов, которые счёт достиг.")
+        .describe("Пороги между уровнями идут по возрастанию. К минимальному уровню прибавляется число "
+                  "порогов, которые счёт строго превысил.")
         .required("response_pivot", Type::integer(0, 100))
         .describe("Стабильность, ниже которой растёт реакция императора на давление.")
         .required("response_k_pm", i32())

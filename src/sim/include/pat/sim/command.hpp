@@ -133,6 +133,7 @@ enum class CommandType : std::uint16_t {
     AssignParty = 140,                 // E10-T15
     EndDisgrace = 141,                 // E10-T11
     SetRealmState = 144,               // E12-T05 Monthly, T07 Illness, T16 scenario opening
+    SetEmperorAgenda = 146,            // E12-T09
     PressClaim = 149,                  // E12-T08
     WithdrawClaim = 150,
     SupportClaim = 151,
@@ -494,6 +495,24 @@ struct SetRealmState {
     std::array<std::uint8_t, crisis::kProjectCount> projects{};
     std::array<std::int8_t, crisis::kProjectCount> levels{};
     [[nodiscard]] bool operator==(const SetRealmState&) const = default;
+};
+
+struct AgendaSlot {
+    crisis::ProjectKind project = crisis::ProjectKind::War;
+    std::int8_t level = 0;
+    std::int32_t progress_x100 = 0;
+    [[nodiscard]] bool operator==(const AgendaSlot&) const = default;
+};
+
+struct SetEmperorAgenda {
+    std::array<AgendaSlot, crisis::kProjectCount> slots{{
+        {crisis::ProjectKind::War, 0, 0},
+        {crisis::ProjectKind::Taxes, 0, 0},
+        {crisis::ProjectKind::Purges, 0, 0},
+    }};
+    std::int16_t noise_pm = 0;
+    DynastyId purge_target{};
+    [[nodiscard]] bool operator==(const SetEmperorAgenda&) const = default;
 };
 
 /// The monthly pass and an explicit event both record the resulting snapshot.
@@ -1382,7 +1401,8 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::ContributeToPlot,
                                     cmd::AdvancePlot,
                                     cmd::ExecuteCoup,
-                                    cmd::ResolveCoup>;
+                                    cmd::ResolveCoup,
+                                    cmd::SetEmperorAgenda>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};

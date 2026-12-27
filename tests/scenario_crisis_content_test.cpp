@@ -136,6 +136,9 @@ TEST_CASE("scenario crisis: the 1703 court gets its four alignments, opening pro
         return std::ranges::count(current.event_state().history, key, &sim::events::HistoryEntry::event_key);
     };
     REQUIRE(count_fuses(live.world()) == 1);
+    REQUIRE(std::ranges::count_if(live.pending_internal(), [](const sim::Command& order) {
+                return std::holds_alternative<sim::cmd::SetEmperorAgenda>(order.payload);
+            }) == 1);
     auto saved = sim::deserialize_save(sim::serialize_save(live.world(), live.pending_internal()));
     REQUIRE(saved.has_value());
     auto restored = content::assemble_session(
@@ -145,6 +148,8 @@ TEST_CASE("scenario crisis: the 1703 court gets its four alignments, opening pro
     CHECK(active(live.world(), "boyar_plot_loyalist"));
     CHECK(active(live.world(), "boyar_plot_usurper"));
     CHECK(count_fuses(restored.world()) == 1);
+    CHECK(restored.world().crisis().realm.agenda_date == sim::Date::from_ymd(1703, 1, 1));
+    CHECK(restored.world().crisis().realm.war_fatigue_x100 == 140);
     CHECK(live.world().compute_hash() == restored.world().compute_hash());
     CHECK(std::ranges::equal(live.pending_internal(), restored.pending_internal()));
 }
