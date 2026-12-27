@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "game_goal_fixture.hpp"
+
 using namespace pat::sim;
 using namespace std::chrono_literals;
 
@@ -87,6 +89,96 @@ TEST_CASE("runner: unlimited speed runs freely and pausing stops it with a final
     const auto snapshot = runner.latest_snapshot();
     CHECK(snapshot->calendar().tick_count() == stopped_at);
     runner.stop();
+}
+
+TEST_CASE("runner: campaign endings interrupt unlimited playback and queued steps") {
+    namespace campaign = pat::test::campaign;
+    game::GameRules rules;
+    auto date = rules.goals.survive_deadline;
+    auto goal = game::Goal::Survive;
+    auto expected = game::GameStatus::Won;
+    bool bulk_step = false;
+    SUBCASE("victory during unlimited playback") {}
+    SUBCASE("time up during a bulk step") {
+        date = rules.goals.end_date;
+        goal = game::Goal::Office;
+        expected = game::GameStatus::TimeUp;
+        bulk_step = true;
+    }
+
+    auto world = campaign::goal_world(goal, date - 1);
+    const auto head = world.dynasties().head[campaign::kPlayer.index()];
+    RunnerConfig config;
+    config.max_snapshots_per_second = 1.0;
+    config.pause_on_game_end = true;
+    SimulationRunner runner(campaign::campaign_simulation(std::move(world), rules), config);
+    runner.start();
+    if (bulk_step) {
+        runner.step(10);
+    } else {
+        runner.set_speed(Speed::Unlimited);
+    }
+    REQUIRE(runner.wait_for_ticks(1, 5000ms));
+    const auto ending = runner.latest_snapshot();
+    CHECK(runner.speed() == Speed::Paused);
+    CHECK(ending->today() == date);
+    CHECK(ending->game().setup.status == expected);
+    CHECK_FALSE(runner.wait_for_ticks(2, 30ms));
+
+    const Command continue_game{campaign::kPlayer, cmd::ChangeGoal{game::kPrimarySlot, game::Goal::Sandbox}};
+    auto continued = runner.submit_decision(continue_game);
+    REQUIRE(continued.valid());
+    REQUIRE(continued.wait_for(5000ms) == std::future_status::ready);
+    const auto result = continued.get();
+    REQUIRE(result.world != nullptr);
+    CHECK(result.outcome == Rejection::None);
+    CHECK(result.world->today() == date + 1);
+    CHECK(result.world->game().setup.status == game::GameStatus::Sandbox);
+    runner.step(1);
+    REQUIRE(runner.wait_for_ticks(3, 5000ms));
+
+    REQUIRE(runner.submit({{}, cmd::Die{head, CauseOfDeath::Illness}}));
+    runner.set_speed(Speed::Unlimited);
+    REQUIRE(runner.wait_for_ticks(4, 5000ms));
+    const auto loss = runner.latest_snapshot();
+    CHECK(runner.speed() == Speed::Paused);
+    CHECK(loss->today() == date + 3);
+    CHECK(loss->game().setup.status == game::GameStatus::Lost);
+}
+
+TEST_CASE("runner: the sandbox deadline pauses only when its summary is first flagged") {
+    namespace campaign = pat::test::campaign;
+    game::GameRules rules;
+    rules.goals.change_lock_months = 0;
+    const auto date = rules.goals.end_date;
+    auto goal = game::Goal::Sandbox;
+    SUBCASE("already in sandbox") {}
+    SUBCASE("change goal on the deadline") {
+        goal = game::Goal::Office;
+    }
+    auto world = campaign::goal_world(goal, date - 1);
+    if (goal == game::Goal::Sandbox) {
+        REQUIRE(world.enter_sandbox());
+    }
+    RunnerConfig config;
+    config.max_snapshots_per_second = 1.0;
+    config.pause_on_game_end = true;
+    SimulationRunner runner(campaign::campaign_simulation(std::move(world), rules), config);
+    runner.start();
+    if (goal != game::Goal::Sandbox) {
+        REQUIRE(runner.submit({campaign::kPlayer, cmd::ChangeGoal{game::kPrimarySlot, game::Goal::Sandbox}}));
+    }
+    runner.set_speed(Speed::Unlimited);
+    REQUIRE(runner.wait_for_ticks(1, 5000ms));
+    const auto ending = runner.latest_snapshot();
+    CHECK(runner.speed() == Speed::Paused);
+    CHECK(ending->today() == date);
+    CHECK(ending->game().setup.status == game::GameStatus::Sandbox);
+    CHECK((ending->game().setup.flags & game::kGameSummaryShown) != 0);
+
+    runner.set_speed(Speed::Unlimited);
+    REQUIRE(runner.wait_for_ticks(3, 5000ms));
+    CHECK(runner.speed() == Speed::Unlimited);
 }
 
 TEST_CASE("runner: paced speeds follow the configured rate and never skip days") {

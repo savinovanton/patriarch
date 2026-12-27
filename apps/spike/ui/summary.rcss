@@ -1,0 +1,138 @@
+/* Campaign outcome boards 24–27, 73 and 74. Positions are design pixels on the shared canvas. */
+#game_summary { color: $text; font-family: $sans; font-size: $type_14; }
+#summary-shade { left: 0; top: 0; width: 100%; height: 100%; background-color: $ink_a47; }
+#summary-frame, #summary-grain, #summary-rule { left: 124dp; top: 136dp; width: 1764dp; height: 864dp; }
+#summary-frame { background-color: $paper; border: $stroke_hairline $line; }
+#summary-grain { opacity: 0.11; }
+#summary-rule { height: 4dp; background-color: $gold; }
+#summary-corner-upper, #summary-corner-lower { position: absolute; width: 24dp; height: 24dp; }
+#summary-corner-upper { left: 124dp; top: 136dp; }
+#summary-corner-lower { left: 1864dp; top: 976dp; }
+#summary-chapter {
+    left: 1274dp; top: 148dp; width: 480dp; height: 124dp;
+    background-color: $paper2; border: $stroke_hairline $gold; border-radius: $radius;
+}
+#summary-wreath { position: absolute; left: 1173.6dp; top: 136.8dp; width: 84dp; height: 112dp; }
+#summary-initial {
+    left: 1182dp; top: 181.6dp; width: 67.2dp; height: 30dp; text-align: center;
+    font-family: $serif; font-size: $type_22; font-weight: bold; color: $green;
+}
+#summary-caption { left: 154dp; top: 160dp; width: 1000dp; height: 17dp; letter-spacing: 1.5dp; }
+#summary-title {
+    left: 152dp; top: 188dp; width: 980dp; height: 49dp;
+    font-family: $serif; font-size: $type_36; white-space: nowrap;
+}
+#summary-reason { left: 154dp; top: 242dp; width: 1000dp; height: 24dp; color: $muted; }
+.summary-divider { left: 154dp; width: 1704dp; height: 1dp; background-color: $line; }
+#summary-header-rule { top: 284dp; }
+#summary-footer-rule { top: 916dp; }
+button.btn { padding: 0 11dp; }
+.kbd button.btn:focus { padding: 0 10dp; }
+button.summary-tab { top: 306dp; width: 284dp; height: 42dp; }
+#tab-score { left: 154dp; }
+#tab-chronicle { left: 454dp; }
+#tab-decisions { left: 754dp; }
+
+#summary-panorama {
+    left: 154dp; top: 374dp; width: 570dp; height: 210dp;
+    overflow: hidden; background-color: $panel; border-radius: $radius;
+}
+#summary-portraits { left: 21dp; bottom: 28dp; height: 98dp; display: flex; flex-direction: row; }
+.summary-portrait {
+    position: relative; width: 76dp; height: 98dp; margin-right: 18dp; background-color: $paper;
+    border: $stroke_hairline $gold;
+}
+.summary-portrait .initial {
+    top: 15dp; width: 100%; font-family: $serif; font-size: $type_24;
+    text-align: center; color: $green;
+}
+.summary-portrait .generation {
+    bottom: 8dp; left: 4dp; right: 4dp; font-size: $type_12; text-align: center; color: $muted;
+}
+#summary-generations {
+    bottom: 0; width: 100%; height: 28dp; padding: 5dp 18dp; text-align: right;
+    background-color: $ink; color: $gold; letter-spacing: 1dp;
+}
+#summary-total {
+    left: 154dp; top: 606dp; width: 590dp; height: 98dp;
+    font-family: $serif; font-size: 72dp; color: $green;
+}
+#summary-score-caption { left: 158dp; top: 718dp; width: 610dp; height: 17dp; letter-spacing: 1dp; }
+#summary-rank {
+    left: 158dp; top: 756dp; width: 380dp; height: 28dp; padding: 5dp 10dp;
+    color: $light; background-color: $green; font-size: $type_12; font-weight: bold;
+}
+#summary-rank.defeat { background-color: $red; }
+#summary-house, #summary-duration { left: 158dp; width: 590dp; height: 28dp; font-family: $serif; font-size: $type_20; }
+#summary-house { top: 798dp; }
+#summary-duration { top: 824dp; }
+#summary-goal-status { left: 158dp; top: 862dp; width: 590dp; height: 42dp; white-space: pre-wrap; color: $muted; }
+
+#summary-content { left: 774dp; top: 374dp; width: 1054dp; height: 500dp; background-color: $paper2; }
+#summary-breakdown { left: 22dp; top: 18dp; right: 24dp; height: 304dp; overflow-y: auto; }
+.breakdown-row { position: relative; width: 100%; height: 37dp; font-size: $type_16; }
+.breakdown-label { left: 0; width: 55%; color: $muted; }
+.breakdown-value { left: 55%; width: 45%; font-weight: bold; }
+.breakdown-value span { margin-left: 16dp; color: $muted; }
+#summary-graph { left: 22dp; top: 328dp; width: 1008dp; height: 164dp; }
+#summary-graph-caption { left: 0; top: 0; width: 470dp; height: 17dp; }
+#summary-plot-detail { right: 0; top: 0; text-align: right; height: 17dp; font-size: $type_12; font-weight: bold; color: $muted; }
+#summary-legend { left: 0; right: 0; top: 19dp; height: 24dp; display: flex; flex-direction: row; }
+button.summary-legend {
+    position: relative; height: 23dp; flex: 1 1 0; padding: 0 6dp; margin-right: 4dp;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left;
+    background-color: $paper; color: $text; font-size: $type_12; border: 1dp $line; tab-index: auto;
+}
+.summary-legend.highlighted { border-color: $green; font-weight: bold; }
+.summary-legend:focus, .summary-legend:hover { border-color: $gold; }
+.summary-swatch { display: inline-block; width: 8dp; height: 8dp; margin-right: 5dp; }
+#summary-plot { left: 0; top: 32dp; width: 1008dp; height: 108dp; }
+.summary-bar { bottom: 0; border-radius: $radius; pointer-events: none; }
+.summary-swatch, .summary-bar { background-color: $muted; }
+.summary-swatch.player, .summary-bar.player { background-color: $green; }
+.series-ink { display: block; width: 100%; height: 100%; pointer-events: none; }
+.summary-bar .series-ink { border-radius: $radius; }
+.summary-bar.dim { opacity: 0.34; }
+button.summary-year {
+    top: 0; height: 108dp; border: 1dp transparent; padding: 0; background-color: transparent; tab-index: auto;
+}
+#summary-plot.has-legend .summary-year { top: 21dp; height: 87dp; }
+.summary-year.active { border-left-color: $line; border-right-color: $line; }
+.summary-year:focus { border-color: $gold; }
+#summary-axis { left: 0; top: 142dp; width: 1008dp; height: 1dp; background-color: $line; }
+#summary-year-first, #summary-year-last { top: 146dp; width: 200dp; font-size: $type_12; color: $muted; }
+#summary-year-first { left: 0; }
+#summary-year-last { right: 0; text-align: right; }
+#summary-graph-empty { left: 0; top: 54dp; width: 100%; color: $muted; }
+
+.summary-list { left: 24dp; right: 24dp; top: 24dp; bottom: 16dp; overflow-y: auto; }
+button.summary-entry {
+    position: relative; display: block; width: 100%; text-align: left; background-color: transparent;
+    border: 0dp transparent; border-bottom: 1dp $line; cursor: pointer; tab-index: auto;
+}
+.summary-entry:hover, .summary-entry:focus { background-color: $paper; }
+.summary-entry.chronicle { height: 114dp; }
+.summary-entry.decision { height: 152dp; }
+.entry-date { left: 0; top: 0; width: 112dp; font-family: $serif; font-size: $type_20; color: $green; }
+.entry-text { left: 126dp; right: 10dp; top: 0; max-height: 89dp; overflow: hidden; font-family: $serif; font-size: $type_24; }
+.entry-title, .entry-value, .entry-note { left: 0; right: 8dp; }
+.entry-title { top: 2dp; font-family: $serif; font-size: $type_24; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.entry-value { top: 50dp; font-size: $type_18; }
+.entry-note { top: 86dp; color: $muted; }
+.summary-empty { left: 0; top: 0; color: $muted; }
+#summary-record { left: 24dp; right: 24dp; top: 24dp; bottom: 20dp; }
+#record-heading { left: 0; right: 0; top: 0; font-family: $serif; font-size: $type_28; }
+#record-copy { left: 0; right: 0; top: 76dp; bottom: 62dp; overflow-y: auto; }
+.record-paragraph, .record-metric { position: relative; margin-bottom: 16dp; font-size: $type_18; }
+.record-paragraph { white-space: pre-wrap; }
+.record-metric { border-bottom: 1dp $line; padding-bottom: 9dp; }
+.record-metric strong { margin-left: 18dp; color: $green; }
+.record-note { color: $muted; }
+#record-back { left: 0; bottom: 0; width: 230dp; }
+
+#summary-main, #summary-new, #summary-sandbox { top: 936dp; height: 48dp; }
+#summary-main { left: 154dp; width: 310dp; }
+#summary-new { left: 484dp; width: 260dp; }
+#summary-sandbox { left: 1388dp; width: 440dp; }
+#summary-frozen { left: 824dp; top: 946dp; width: 530dp; height: 19dp; color: $muted; }
+#summary-unavailable { left: 1388dp; top: 888dp; width: 440dp; height: 19dp; color: $red; }

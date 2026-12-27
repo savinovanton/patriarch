@@ -42,6 +42,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/succession_snapshot.hpp
     include/pat/ui/settings_file.hpp
     include/pat/ui/text.hpp
+    include/pat/ui/summary_window.hpp
     include/pat/ui/theme.hpp
     include/pat/ui/tooltip_manager.hpp
     include/pat/ui/time_bar.hpp
@@ -76,6 +77,7 @@ add_library(patriarch_ui STATIC
     settings_file.cpp
     text.cpp
     theme.cpp
+    summary_window.cpp
     time_bar.cpp
     tooltip_manager.cpp
     tooltip_state.cpp)

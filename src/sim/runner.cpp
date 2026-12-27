@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/events/dispatch.hpp"
+#include "pat/sim/game/query.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -260,14 +261,26 @@ void SimulationRunner::publish(bool force, bool world_changed) {
 
 void SimulationRunner::tick_once() {
     const auto log_begin = simulation_.command_log().size();
+    const auto status_before = simulation_.world().game().setup.status;
+    const auto flags_before = simulation_.world().game().setup.flags;
     const auto& report = simulation_.tick();
     const auto count = report.external_commands.applied + report.external_commands.rejected;
+    const auto& game_after = simulation_.world().game().setup;
+    const bool pause_for_game_end =
+        config_.pause_on_game_end && game::reached_game_end(status_before, flags_before, game_after);
     if (config_.pause_on_events && events::autopause_pending(simulation_.world())) {
         speed_.store(Speed::Paused);
     }
     {
         // Updating the counter under the mutex pairs with the waiters in wait_for_ticks().
         std::lock_guard lock(mutex_);
+        if (pause_for_game_end) {
+            // End an existing step burst before publishing the boundary to waiting readers.
+            speed_.store(Speed::Paused);
+            pending_steps_.store(0);
+            generation_.fetch_add(1);
+            publish(true);
+        }
         ticks_done_.store(simulation_.tick_count());
         if (decision_) {
             auto offset = decision_->position - external_processed_;

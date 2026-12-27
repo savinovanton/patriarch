@@ -384,6 +384,7 @@ if(PATRIARCH_BUILD_ENGINE)
         season_test.cpp
         succession_cards_test.cpp
         ../apps/spike/succession_cards.cpp
+        summary_window_test.cpp
         time_bar_test.cpp
         ui_components_test.cpp
         hud_bridge_test.cpp

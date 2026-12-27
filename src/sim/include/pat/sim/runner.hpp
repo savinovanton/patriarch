@@ -35,6 +35,8 @@ struct RunnerConfig {
     /// tick boundary so the player can see it in the latest snapshot. A setting of
     /// the runner, not of the world: it never enters saves, hashes or replays.
     bool pause_on_events = false;
+    /// Pause and publish the tick that ends the game or sets the sandbox summary flag.
+    bool pause_on_game_end = false;
 };
 
 enum class CheckpointKind { Save, OrderReview };

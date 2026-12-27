@@ -1,5 +1,6 @@
 #include "pat/game/campaign_views.hpp"
 
+#include "pat/game/campaign_labels.hpp"
 #include "pat/game/event_log_view.hpp"
 #include "pat/game/final_summary.hpp"
 #include "pat/game/tooltip_view.hpp"
@@ -170,7 +171,7 @@ std::string character_label(const loc::Localizer& loc,
                             const sim::World& world,
                             sim::CharacterId person,
                             const CampaignViewNames& names) {
-    auto text = character_display_name(world, person, names.names);
+    auto text = character_display_name(loc, world, person, names.names, names.campaign);
     return text.empty() ? loc.format("chronicle.unknown_person") : text;
 }
 
@@ -321,9 +322,8 @@ ui::FinalScreenView build_final_screen_view(const loc::Localizer& loc,
     ui::FinalScreenView view;
     const auto& setup = world.game().setup;
     const auto outcome = outcome_label(setup.status);
-    const bool sandbox_deadline = setup.status == gm::GameStatus::Sandbox &&
-                                  (setup.flags & gm::kGameSummaryShown) != 0 &&
-                                  setup.end_date == sim::kNoDate;
+    const bool sandbox_deadline =
+        setup.status == gm::GameStatus::Sandbox && (setup.flags & gm::kGameSummaryShown) != 0;
     if (outcome.outcome == ui::FinalOutcome::None || (setup.end_date == sim::kNoDate && !sandbox_deadline)) {
         return view;
     }
@@ -377,17 +377,24 @@ ui::FinalScreenView build_final_screen_view(const loc::Localizer& loc,
                                   : std::string{}});
     }
 
-    const auto chronicle = build_chronicle(
-        loc, world, summary.player, {.from = summary.start_date, .through = end_date}, names.names);
+    const auto chronicle = build_chronicle(loc,
+                                           world,
+                                           summary.player,
+                                           {.from = summary.start_date, .through = end_date},
+                                           names.names,
+                                           names.campaign);
     for (const auto& fact : summary.chronicle) {
         if (fact.kind == FinalFactKind::GameEnd) {
-            view.chronicle.push_back({date_label(loc, fact.entry.date), view.reason});
+            // A prior victory remains a distinct milestone on a later sandbox timeline.
+            const auto key = final_reason_key(summary.reason);
+            view.chronicle.push_back(
+                {date_label(loc, fact.entry.date), key.empty() ? view.reason : loc.format(key)});
         } else if (const auto row = std::ranges::find(chronicle, fact.entry, &ChronicleViewRow::entry);
                    row != chronicle.end()) {
             view.chronicle.push_back({row->date, row->text});
         }
     }
-    if (sandbox_deadline) {
+    if (sandbox_deadline && summary.end_date != end_date) {
         view.chronicle.push_back({view.end_date, view.reason});
     }
     for (const auto& decision : summary.decisions) {

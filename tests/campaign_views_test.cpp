@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <string>
 
@@ -124,6 +125,41 @@ TEST_CASE("Campaign final view projects the ending, score history, chronicle and
     CHECK(view.decisions[1].metrics.front().after.empty());
     CHECK(view.decisions[1].metrics.front().delta.empty());
     CHECK(world.compute_hash() == before);
+}
+
+TEST_CASE("Campaign sandbox deadline includes the years played after victory and retains the original win") {
+    const auto& loc = strings();
+    const GameRules rules;
+    const auto deadline = rules.goals.end_date;
+    const auto victory = deadline - 1;
+    auto world = test::campaign::goal_world(Goal::Survive, victory);
+    REQUIRE(world.end_game(GameStatus::Won, EndReason::GoalReached, victory));
+    GoalRow sandbox;
+    sandbox.slot = kPrimarySlot;
+    sandbox.goal = Goal::Sandbox;
+    sandbox.chosen = victory;
+    REQUIRE(world.set_goal(sandbox));
+    REQUIRE(world.enter_sandbox());
+    (void)world.advance_day();
+    REQUIRE(world.set_score_snapshot({static_cast<std::int16_t>(deadline.year()), kPlayer, 410}));
+    REQUIRE(world.set_game_summary_shown(true));
+    const std::array scored{kRival, kPlayer};
+    const auto report =
+        pat::game::build_final_screen_view(loc, world, rules, scored, SuccessionRules::defaults());
+    CHECK(report.outcome == ui::FinalOutcome::Sandbox);
+    CHECK(report.end_date == pat::game::format_date(loc, deadline));
+    CHECK(report.reason == loc.format("ui.campaign.final.reason.time"));
+    REQUIRE_FALSE(report.graph.empty());
+    REQUIRE_FALSE(report.graph.front().points.empty());
+    CHECK(report.graph.front().points.back().score == 410);
+    REQUIRE(report.chronicle.size() >= 2);
+    CHECK(report.chronicle.back().text == report.reason);
+    CHECK(std::ranges::any_of(report.chronicle, [&](const auto& entry) {
+        return entry.date == pat::game::format_date(loc, victory) &&
+               entry.text == loc.format("ui.campaign.final.reason.goal");
+    }));
+    CHECK(world.game().setup.won_date == victory);
+    CHECK(world.game().setup.end_date == victory);
 }
 
 TEST_CASE("Campaign sandbox summary appears at the deadline without a recorded campaign end date") {

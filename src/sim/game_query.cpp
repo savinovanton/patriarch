@@ -20,6 +20,19 @@ GameStatus game_status(const World& world) noexcept {
     return world.game().setup.status;
 }
 
+bool reached_game_end(GameStatus before, std::uint8_t flags, const Setup& after) noexcept {
+    switch (after.status) {
+        case GameStatus::Won:
+        case GameStatus::Lost:
+        case GameStatus::TimeUp:
+            return before != after.status;
+        case GameStatus::Sandbox:
+            return (flags & kGameSummaryShown) == 0 && (after.flags & kGameSummaryShown) != 0;
+        default:
+            return false;
+    }
+}
+
 const GoalRow* goal(const World& world, std::uint8_t slot) noexcept {
     return world.find_goal(slot);
 }

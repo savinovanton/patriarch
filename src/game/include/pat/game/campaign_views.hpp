@@ -7,6 +7,10 @@
 #include <span>
 #include <string>
 
+namespace pat::content {
+struct ScenarioDefinition;
+}
+
 namespace pat::core {
 class StringInterner;
 }
@@ -34,6 +38,7 @@ struct CampaignViewNames {
     const core::StringInterner* names = nullptr;
     const sim::events::EventSet* events = nullptr;
     std::function<std::string(sim::DynastyId)> house;
+    const content::ScenarioDefinition* campaign = nullptr;
 };
 
 /// The current goals and the available selections for each slot.
