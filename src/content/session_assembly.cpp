@@ -4,6 +4,8 @@
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/succession_events.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/crisis/stability.hpp"
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/systems.hpp"
@@ -243,6 +245,9 @@ sim::Simulation assemble_session(const SessionContent& content,
     if (succession_v3) {
         sim::install_relations_systems(simulation);
     }
+    if (content.campaign && content.campaign->crisis) {
+        sim::crisis::install_throne_system(simulation, content.campaign->crisis);
+    }
     if (content.has_content) {
         sim::economy::install_economy_systems(simulation, *content.economy_rules);
     }
@@ -250,6 +255,12 @@ sim::Simulation assemble_session(const SessionContent& content,
         sim::install_court_systems(simulation, content.court_rules, content.emperor_source);
     }
     if (content.campaign) {
+        if (content.campaign->crisis) {
+            sim::crisis::install_monthly_system(simulation,
+                                                content.campaign->crisis,
+                                                content.economy_rules,
+                                                content.campaign->events.succession);
+        }
         detail::install_campaign_house_systems(simulation, *content.campaign);
     }
     if (content.religion_rules) {

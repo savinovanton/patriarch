@@ -497,13 +497,35 @@ struct Writer {
             out.u8(static_cast<std::uint8_t>(c.illness));
             return;
         }
+        if (c.kind == cmd::SetRealmState::kInit) {
+            out.u32(c.throne_house.value());
+            out.u32(c.line_house.value());
+            out.u32(c.emperor.value());
+            out.i32(c.reign_start.days());
+            out.i32(c.protect_until.days());
+        }
         out.i32(c.stability_x100);
-        out.i32(c.delta_x100);
+        if (c.kind != cmd::SetRealmState::kInit)
+            out.i32(c.delta_x100);
         for (const auto value : c.contrib_x100) {
             out.i32(value);
         }
         for (const auto value : c.target_x100) {
             out.i32(value);
+        }
+        if (c.kind == cmd::SetRealmState::kInit) {
+            out.i32(c.authority_x100);
+            out.u8(c.band);
+            out.u8(c.phase);
+            out.u8(c.flags);
+            out.i32(c.war_fatigue_x100);
+            out.i32(c.church_conflict_x100);
+            out.i32(c.external_pressure_x100);
+            for (std::size_t i = 0; i < c.projects.size(); ++i) {
+                out.u8(c.projects[i]);
+                out.u8(static_cast<std::uint8_t>(c.levels[i]));
+            }
+            return;
         }
         for (const auto value : c.reason) {
             out.u16(value);
@@ -1411,16 +1433,38 @@ bool read_command(core::ByteReader& in, Command& out) {
                 out.payload = c;
                 break;
             }
-            if (c.kind != 2) {
+            if (c.kind == cmd::SetRealmState::kInit) {
+                c.throne_house = DynastyId(in.u32());
+                c.line_house = DynastyId(in.u32());
+                c.emperor = CharacterId(in.u32());
+                c.reign_start = Date::from_days(in.i32());
+                c.protect_until = Date::from_days(in.i32());
+            } else if (c.kind != cmd::SetRealmState::kMonthly) {
                 return false;
             }
             c.stability_x100 = in.i32();
-            c.delta_x100 = in.i32();
+            if (c.kind == cmd::SetRealmState::kMonthly)
+                c.delta_x100 = in.i32();
             for (auto& value : c.contrib_x100) {
                 value = in.i32();
             }
             for (auto& value : c.target_x100) {
                 value = in.i32();
+            }
+            if (c.kind == cmd::SetRealmState::kInit) {
+                c.authority_x100 = in.i32();
+                c.band = in.u8();
+                c.phase = in.u8();
+                c.flags = in.u8();
+                c.war_fatigue_x100 = in.i32();
+                c.church_conflict_x100 = in.i32();
+                c.external_pressure_x100 = in.i32();
+                for (std::size_t i = 0; i < c.projects.size(); ++i) {
+                    c.projects[i] = in.u8();
+                    c.levels[i] = static_cast<std::int8_t>(in.u8());
+                }
+                out.payload = c;
+                break;
             }
             for (auto& value : c.reason) {
                 value = in.u16();

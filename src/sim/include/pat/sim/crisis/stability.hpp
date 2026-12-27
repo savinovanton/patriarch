@@ -10,6 +10,13 @@ namespace pat::sim {
 class Simulation;
 namespace crisis {
 
+/// The same clamped sum is used for authored contributions, the monthly projection and its receipt.
+[[nodiscard]] std::int32_t stability_total(const CrisisBalance& balance,
+                                           const std::array<std::int32_t, kStabilitySlots>& contributions);
+
+/// Packs the scenario's opening snapshot, excluding monthly cursors and simulation-owned counters.
+[[nodiscard]] cmd::SetRealmState opening_realm_command(const Realm& opening);
+
 /// Pure inputs supplied by E10-T15 (party_standing) and E12-T08 (claim_strength).
 /// A producer must derive these from World, never retain evolving simulation state outside it.
 struct PoliticalInputs {

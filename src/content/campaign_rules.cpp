@@ -1,14 +1,18 @@
 #include "campaign_rules.hpp"
 
+#include "pat/content/crisis_content.hpp"
 #include "pat/content/event_content.hpp"
 #include "pat/content/game_score_content.hpp"
 #include "pat/content/influence_content.hpp"
 #include "pat/content/load_errors.hpp"
+#include "pat/content/opening_crisis.hpp"
 #include "pat/content/relations_content.hpp"
 #include "pat/core/hash_stream.hpp"
 #include "pat/core/rng.hpp"
 #include "pat/data/economy_schemas.hpp"
 #include "pat/data/scenario_schemas.hpp"
+#include "pat/sim/crisis/emperor.hpp"
+#include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/events/event_systems.hpp"
 #include "pat/sim/influence_systems.hpp"
 #include "pat/sim/relations_systems.hpp"
@@ -19,6 +23,7 @@
 
 #include "campaign_events.hpp"
 #include "campaign_identity.hpp"
+#include "scenario_command.hpp"
 #include "typed_accessors.hpp"
 
 namespace pat::content::detail {
@@ -89,6 +94,38 @@ core::Result<SessionContent> campaign_session(const ScenarioDefinition& definiti
     }
     auto campaign = std::make_shared<CampaignRules>();
     campaign->registry = definition.registry;
+    if (registry.table(data::kScenarioCrisisKind)) {
+        auto rules = build_crisis_rules(registry);
+        if (!rules)
+            return invalid(format_errors(rules.error()));
+        auto opening = read_opening_crisis(definition, setup, rules.value());
+        if (!opening)
+            return Result::err(opening.error());
+        if (opening.value()) {
+            campaign->crisis = std::make_shared<const sim::crisis::CrisisRules>(std::move(rules).value());
+            const auto& snapshot = *opening.value();
+            const auto issue = [&](sim::Command order) {
+                sim::CommandContent context{};
+                context.crisis = campaign->crisis.get();
+                return issue_scenario_command(setup, std::move(order), context, sim::CommandSource::Internal);
+            };
+            if (const auto verdict = issue({{}, sim::crisis::opening_realm_command(snapshot.realm)});
+                !verdict)
+                return invalid(verdict.error().detail);
+            for (const auto& stance : snapshot.stances) {
+                if (const auto verdict =
+                        issue({{}, sim::cmd::SetStance{stance.dynasty, stance.stance, stance.loyalty_x100}});
+                    !verdict)
+                    return invalid(verdict.error().detail);
+            }
+            for (const auto& suspicion : snapshot.suspicions) {
+                if (!setup.world.set_crisis_suspicion(suspicion))
+                    return invalid("cannot assign the opening suspicion");
+            }
+            // The court must follow the actual sovereign across succession and save/load.
+            content.emperor_source = std::make_shared<const sim::crisis::RealmEmperorSource>();
+        }
+    }
     auto& founding = campaign->founding;
     founding.scenario_key = definition.key;
     founding.default_goal = *default_goal;

@@ -1,0 +1,39 @@
+format_version = 1
+
+# The four major houses start at the same court but may take different sides.
+# The opening stability is the rules base (50) plus all nine contributions, in hundredths.
+scenario_crisis "opening" {
+    stability_x100 = 5800
+    authority_x100 = 6000
+    protect_years = 5
+    band = 1
+    phase = 1
+    at_war = yes
+
+    components_x100 = {
+        fiscal = 0 war = 0 recruit = 0 mood = 100 court = 390
+        church = 0 clarity = 210 authority = 100 legacy = 0
+    }
+    projects = { war = 2 taxes = 1 purges = 0 }
+    stances = [
+        { house = dynasty:golitsyn loyalty_x100 = -1500 suspicion_x100 = 0 }
+        { house = dynasty:sheremetev loyalty_x100 = 1000 suspicion_x100 = 0 }
+        { house = dynasty:menshikov loyalty_x100 = 3500 suspicion_x100 = 0 }
+        { house = dynasty:naryshkin loyalty_x100 = 2500 suspicion_x100 = 0 }
+    ]
+}
+
+# C07 and C08 consume the route flags. Neither path commits a choice on behalf of the player.
+event "plot.fuse_start" {
+    scope = realm
+    type = hidden
+    category = crisis
+    review = reviewed
+    on = on_game_start
+    once = global
+    trigger { has_flag = fuse_boyar_plot }
+    immediate {
+        set_flag = { name = boyar_plot_loyalist }
+        set_flag = { name = boyar_plot_usurper }
+    }
+}

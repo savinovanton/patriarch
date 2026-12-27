@@ -2,6 +2,7 @@
 
 #include "pat/data/court_schemas.hpp"
 
+#include <cstdint>
 #include <limits>
 #include <string>
 #include <utility>
@@ -78,6 +79,36 @@ void add_scenario_schemas(SchemaSet& schemas) {
     goal.required("name_key", Type::string());
     goal.required("desc_key", Type::string());
     schemas.add(std::move(goal));
+
+    ObjectSchema crisis{std::string(kScenarioCrisisKind)};
+    crisis.intern_last().describe_kind("Начальное состояние престола и позиции родов в сценарии.");
+    crisis.required("stability_x100", Type::integer(0, 10000));
+    crisis.required("authority_x100", Type::integer(0, 10000));
+    crisis.required("protect_years", Type::integer(0));
+    crisis.required("band", Type::integer(0, 3));
+    crisis.required("phase", Type::integer(0, 3));
+    crisis.required("at_war", Type::boolean());
+
+    ObjectSchema components("components_x100");
+    for (const auto key : kOpeningCrisisComponentKeys) {
+        components.required(std::string(key), Type::integer(-10000, key == "legacy" ? 0 : 10000));
+    }
+    crisis.required("components_x100", Type::block(std::move(components)));
+
+    ObjectSchema projects("projects");
+    for (const auto key : kOpeningCrisisProjectKeys) {
+        projects.required(
+            std::string(key),
+            Type::integer(std::numeric_limits<std::int8_t>::min(), std::numeric_limits<std::int8_t>::max()));
+    }
+    crisis.required("projects", Type::block(std::move(projects)));
+
+    ObjectSchema stance("stance");
+    stance.required("house", Type::reference("dynasty"));
+    stance.required("loyalty_x100", Type::integer(-10000, 10000));
+    stance.optional("suspicion_x100", Type::integer(0, 10000));
+    crisis.optional("stances", Type::list(Type::block(std::move(stance))));
+    schemas.add(std::move(crisis));
 }
 
 }  // namespace pat::data

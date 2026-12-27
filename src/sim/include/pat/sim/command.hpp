@@ -132,7 +132,7 @@ enum class CommandType : std::uint16_t {
     OpenVacancy = 139,                 // E10-T07
     AssignParty = 140,                 // E10-T15
     EndDisgrace = 141,                 // E10-T11
-    SetRealmState = 144,               // E12-T05 Monthly, T07 Illness (Init reserved)
+    SetRealmState = 144,               // E12-T05 Monthly, T07 Illness, T16 scenario opening
     PressClaim = 149,                  // E12-T08
     WithdrawClaim = 150,
     SupportClaim = 151,
@@ -443,10 +443,12 @@ struct TransferThrone {
     [[nodiscard]] bool operator==(const TransferThrone&) const = default;
 };
 
-/// Tag 144: Monthly (2) is unchanged. Illness (3) carries only its subject and stage. Init (1) is reserved.
+/// Tag 144. Each kind has a distinct wire body. Only the scenario may issue Init at tick zero.
 struct SetRealmState {
+    static constexpr std::uint8_t kInit = 1;
+    static constexpr std::uint8_t kMonthly = 2;
     static constexpr std::uint8_t kIllness = 3;
-    std::uint8_t kind = 2;
+    std::uint8_t kind = kMonthly;
     std::int32_t stability_x100 = 0;
     std::int32_t delta_x100 = 0;
     std::array<std::int32_t, crisis::kStabilitySlots> contrib_x100{};
@@ -464,6 +466,15 @@ struct SetRealmState {
     std::uint32_t incident_cursor = 0;
     CharacterId emperor{};
     crisis::Illness illness = crisis::Illness::Healthy;
+    // Opening-only fields. Agenda entries start together at the scenario date, with zero progress.
+    DynastyId throne_house{};
+    DynastyId line_house{};
+    Date reign_start = kNoDate;
+    Date protect_until = kNoDate;
+    std::uint8_t phase = 0;
+    std::uint8_t flags = 0;
+    std::array<std::uint8_t, crisis::kProjectCount> projects{};
+    std::array<std::int8_t, crisis::kProjectCount> levels{};
     [[nodiscard]] bool operator==(const SetRealmState&) const = default;
 };
 

@@ -125,9 +125,7 @@ std::array<std::int32_t, kStabilitySlots> glide(const std::array<std::int32_t, k
 
 void advance_stability(const Realm& realm, const CrisisBalance& b, auto& result) {
     result.contrib_x100 = glide(realm.contrib_x100, result.target_x100, b.stability_step_cap_x100);
-    const auto sum =
-        b.stability_base * 100 + std::accumulate(result.contrib_x100.begin(), result.contrib_x100.end(), 0);
-    result.stability_x100 = std::clamp(sum, 0, kMaxPointsX100);
+    result.stability_x100 = stability_total(b, result.contrib_x100);
     result.delta_x100 = result.stability_x100 - realm.stability_x100;
     result.band = stability_band(result.stability_x100, realm.band, b);
     result.crossed = result.band == realm.band ? 0 : result.band > realm.band ? -1 : 1;
@@ -221,6 +219,84 @@ private:
 
 core::Result<void, CommandError> deny(Rejection reason, const char* text) {
     return core::Result<void, CommandError>::err({reason, text});
+}
+
+}  // namespace
+
+std::int32_t stability_total(const CrisisBalance& balance,
+                             const std::array<std::int32_t, kStabilitySlots>& contributions) {
+    const auto sum = std::accumulate(
+        contributions.begin(), contributions.end(), std::int64_t{balance.stability_base} * 100);
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(sum, 0, kMaxPointsX100));
+}
+
+cmd::SetRealmState opening_realm_command(const Realm& realm) {
+    cmd::SetRealmState c;
+    c.kind = cmd::SetRealmState::kInit;
+    c.throne_house = realm.throne_house;
+    c.line_house = realm.line_house;
+    c.emperor = realm.emperor;
+    c.reign_start = realm.reign_start;
+    c.protect_until = realm.protect_until;
+    c.stability_x100 = realm.stability_x100;
+    c.contrib_x100 = realm.contrib_x100;
+    c.target_x100 = realm.target_x100;
+    c.authority_x100 = realm.authority_x100;
+    c.band = realm.band;
+    c.phase = realm.phase;
+    c.flags = realm.flags;
+    c.war_fatigue_x100 = realm.war_fatigue_x100;
+    c.church_conflict_x100 = realm.church_conflict_x100;
+    c.external_pressure_x100 = realm.external_pressure_x100;
+    for (std::size_t i = 0; i < realm.agenda.size(); ++i) {
+        c.projects[i] = realm.agenda[i].project;
+        c.levels[i] = realm.agenda[i].level;
+    }
+    return c;
+}
+
+namespace {
+
+Realm initial_realm(const cmd::SetRealmState& c) {
+    Realm realm;
+    realm.enabled = 1;
+    realm.throne_house = c.throne_house;
+    realm.line_house = c.line_house;
+    realm.emperor = c.emperor;
+    realm.reign_start = realm.phase_since = c.reign_start;
+    realm.protect_until = c.protect_until;
+    realm.stability_x100 = c.stability_x100;
+    realm.contrib_x100 = c.contrib_x100;
+    realm.target_x100 = c.target_x100;
+    realm.authority_x100 = c.authority_x100;
+    realm.band = c.band;
+    realm.phase = realm.max_phase = c.phase;
+    realm.flags = c.flags;
+    realm.war_fatigue_x100 = c.war_fatigue_x100;
+    realm.church_conflict_x100 = c.church_conflict_x100;
+    realm.external_pressure_x100 = c.external_pressure_x100;
+    for (std::size_t i = 0; i < realm.agenda.size(); ++i)
+        realm.agenda[i] = {c.projects[i], c.levels[i], c.reign_start, 0};
+    return realm;
+}
+
+core::Result<void, CommandError>
+validate_opening(const World& world, const cmd::SetRealmState& c, const CrisisRules* rules) {
+    if (!rules || world.crisis().realm.enabled || world.calendar().tick_count() != 0)
+        return deny(Rejection::InvalidState, "the realm may only be initialized once at scenario start");
+    if (c.reign_start != world.today() || !world.is_alive(c.emperor) ||
+        (c.protect_until != kNoDate && c.protect_until < c.reign_start) ||
+        !world.can_set_crisis_realm(initial_realm(c)) || c.target_x100[kLegacySlot] > 0 ||
+        c.stability_x100 != stability_total(rules->balance, c.contrib_x100) ||
+        c.band != stability_band(c.stability_x100, 0, rules->balance))
+        return deny(Rejection::InvalidArgument, "inconsistent opening realm");
+    for (std::size_t i = 0; i < c.projects.size(); ++i) {
+        const auto* project = rules->find_project(static_cast<ProjectKind>(c.projects[i]));
+        if (!project || c.projects[i] != i + 1 || c.levels[i] < project->level_min ||
+            c.levels[i] > project->level_max)
+            return deny(Rejection::InvalidArgument, "invalid opening agenda");
+    }
+    return core::Result<void, CommandError>::ok();
 }
 
 }  // namespace
@@ -474,11 +550,14 @@ core::Result<void, CommandError> validate_realm_command(const World& world,
     if (actor.valid()) {
         return deny(Rejection::NotAuthorized, "realm recalculation is system only");
     }
+    if (c.kind == cmd::SetRealmState::kInit)
+        return validate_opening(world, c, rules);
     const auto& realm = world.crisis().realm;
     if (rules == nullptr || !realm.enabled) {
         return deny(Rejection::InvalidState, "crisis rules or realm disabled");
     }
-    if (c.kind != 2 || !is_sane_date(c.last_calc) || c.last_calc.day() != 1 || c.last_calc > world.today() ||
+    if (c.kind != cmd::SetRealmState::kMonthly || !is_sane_date(c.last_calc) || c.last_calc.day() != 1 ||
+        c.last_calc > world.today() ||
         (realm.last_calc != kNoDate &&
          (c.last_calc <= realm.last_calc || (c.last_calc.year() == realm.last_calc.year() &&
                                              c.last_calc.month() == realm.last_calc.month())))) {
@@ -486,13 +565,11 @@ core::Result<void, CommandError> validate_realm_command(const World& world,
     }
     const auto signed_points = [](auto x) { return x >= -kMaxPointsX100 && x <= kMaxPointsX100; };
     const auto points = [](auto x) { return x >= 0 && x <= kMaxPointsX100; };
-    const auto sum = rules->balance.stability_base * 100 +
-                     std::accumulate(c.contrib_x100.begin(), c.contrib_x100.end(), std::int64_t{0});
     const auto expected_band = stability_band(c.stability_x100, realm.band, rules->balance);
     const auto crossed = expected_band == realm.band ? 0 : expected_band > realm.band ? -1 : 1;
     if (!std::ranges::all_of(c.contrib_x100, signed_points) ||
         !std::ranges::all_of(c.target_x100, signed_points) || c.target_x100[kLegacySlot] > 0 ||
-        c.stability_x100 != std::clamp<std::int64_t>(sum, 0, kMaxPointsX100) ||
+        c.stability_x100 != stability_total(rules->balance, c.contrib_x100) ||
         c.delta_x100 != c.stability_x100 - realm.stability_x100 ||
         std::abs(static_cast<std::int64_t>(c.delta_x100)) > rules->balance.stability_step_cap_x100 ||
         c.band != expected_band || c.crossed != crossed || !points(c.authority_x100) ||
@@ -566,6 +643,10 @@ void settle_monthly(const World& world,
 }
 
 void apply_realm_command(World& world, const cmd::SetRealmState& c) {
+    if (c.kind == cmd::SetRealmState::kInit) {
+        PAT_VERIFY(world.set_crisis_realm(initial_realm(c)));
+        return;
+    }
     auto realm = world.crisis().realm;
     realm.stability_x100 = c.stability_x100;
     realm.stability_delta_x100 = c.delta_x100;

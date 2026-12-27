@@ -205,14 +205,16 @@ bool World::mortality_shielded(CharacterId id, Date date) const noexcept {
            date < realm.protect_until && is_alive(id);
 }
 
+bool World::can_set_crisis_realm(const crisis::Realm& row) const {
+    return dynasty_mode() && is_sane_date(today()) && crisis_realm_problem(row) == nullptr &&
+           (row.enabled != 0 || tables_empty(crisis_));
+}
+
 bool World::set_crisis_realm(const crisis::Realm& row) {
-    if (!dynasty_mode() || !is_sane_date(today()) || crisis_realm_problem(row) != nullptr) {
+    if (!can_set_crisis_realm(row)) {
         return false;
     }
     if (row.enabled == 0) {
-        if (!tables_empty(crisis_)) {
-            return false;
-        }
         crisis_ = crisis::State{};
         crisis_index_ = crisis::Indexes{};
         return true;

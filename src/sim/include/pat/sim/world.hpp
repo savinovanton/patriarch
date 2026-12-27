@@ -1171,6 +1171,7 @@ public:
     /// and line house and either a living emperor of the throne house or an interregnum in phase 3.
     /// Disabling (enabled = 0) needs every other field default and every table empty, and resets the
     /// counters: the world is then the world without a crisis.
+    [[nodiscard]] bool can_set_crisis_realm(const crisis::Realm& row) const;
     bool set_crisis_realm(const crisis::Realm& row);
     /// Whether the living emperor is protected from annual mortality rolls on this date.
     [[nodiscard]] bool mortality_shielded(CharacterId id, Date date) const noexcept;

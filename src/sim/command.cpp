@@ -2345,6 +2345,10 @@ namespace {
 
 Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
+    if (const auto* realm = std::get_if<cmd::SetRealmState>(&command.payload);
+        realm && realm->kind == cmd::SetRealmState::kInit && source == CommandSource::External) {
+        return reject(Rejection::NotAuthorized, "only the scenario may initialize the realm");
+    }
     if (source == CommandSource::External && std::holds_alternative<cmd::SetGuardControl>(command.payload)) {
         return reject(Rejection::NotAuthorized, "guard control is system only");
     }
@@ -2654,7 +2658,7 @@ ApplyStats process_commands(World& world,
             if (const auto* input = std::get_if<cmd::SetRealmInput>(&command.payload)) {
                 authority.record(*input);
             } else if (auto* state = std::get_if<cmd::SetRealmState>(&entry.command.payload);
-                       state && state->kind != cmd::SetRealmState::kIllness) {
+                       state && state->kind == cmd::SetRealmState::kMonthly) {
                 crisis::settle_monthly(world, *content.crisis, authority, *state);
                 to_apply = &entry.command;
             }

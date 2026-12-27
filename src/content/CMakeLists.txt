@@ -58,6 +58,7 @@ add_library(patriarch_content STATIC
     m1_hot_reload.cpp
     m1_scenario.cpp
     opening_court.cpp
+    opening_crisis.cpp
     opening_economy.cpp
     scenario_command.hpp
     scenario_world.cpp

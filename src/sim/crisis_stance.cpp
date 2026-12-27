@@ -39,19 +39,7 @@ Stance choose_stance(const World& world,
     if (row.stance == Stance::Plotter && loyalty_x100 < balance.stance_plotter_exit * 100) {
         return Stance::Plotter;
     }
-    if (loyalty_x100 >= balance.stance_loyalist_enter * 100) {
-        return Stance::Loyalist;
-    }
-    if (loyalty_x100 <= balance.stance_plotter_enter * 100) {
-        const auto head = family_acting_head(world, row.dynasty);
-        const bool ambitious =
-            world.is_alive(head) && world.characters().ambition[head.index()] >=
-                                        core::Fixed32::from_int(balance.stance_plotter_ambition);
-        if (ambitious || !world.crisis_claims_of(row.dynasty).empty()) {
-            return Stance::Plotter;
-        }
-    }
-    return Stance::Opportunist;
+    return starting_stance(world, balance, row.dynasty, loyalty_x100);
 }
 
 std::int32_t party_term(const World& world,
@@ -144,6 +132,25 @@ std::optional<cmd::SetStance> calculate_stance(const World& world,
         explanation->add_remainder(economy::kRootNode, 16519);
     }
     return cmd::SetStance{dynasty, choose_stance(world, b, *row, total), total};
+}
+
+Stance starting_stance(const World& world,
+                       const CrisisBalance& balance,
+                       DynastyId dynasty,
+                       std::int32_t loyalty_x100) {
+    if (loyalty_x100 >= balance.stance_loyalist_enter * 100) {
+        return Stance::Loyalist;
+    }
+    if (loyalty_x100 <= balance.stance_plotter_enter * 100) {
+        const auto head = family_acting_head(world, dynasty);
+        const bool ambitious =
+            world.is_alive(head) && world.characters().ambition[head.index()] >=
+                                        core::Fixed32::from_int(balance.stance_plotter_ambition);
+        if (ambitious || !world.crisis_claims_of(dynasty).empty()) {
+            return Stance::Plotter;
+        }
+    }
+    return Stance::Opportunist;
 }
 
 std::unique_ptr<System> make_stance_system(std::shared_ptr<const CrisisRules> rules) {
