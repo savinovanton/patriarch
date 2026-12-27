@@ -39,6 +39,8 @@ struct SessionContent {
     sim::DemographyRules demography = sim::kDefaultDemography;
     std::shared_ptr<const sim::TraitCatalog> traits;
     std::shared_ptr<const sim::economy::EconomyRules> economy_rules;
+    std::shared_ptr<const sim::CourtRules> court_rules = {};
+    std::shared_ptr<const sim::EmperorSource> emperor_source = {};
     std::shared_ptr<const sim::MarriageRules> marriage_rules;
     sim::game::GameRules game_rules = {};
     std::vector<sim::DynastyId> scored = {};
@@ -64,6 +66,11 @@ struct SessionContent {
     [[nodiscard]] static std::optional<SessionContent> for_succession_scenario(std::string_view scenario_key);
     /// The content of a loaded M1 scenario (copies the shared pointers and the rules, not the World).
     [[nodiscard]] static SessionContent from_scenario(const M1Scenario& scenario);
+
+    /// Session rules for a populated manifest, with or without a player. The caller binds the score roster on
+    /// player selection.
+    [[nodiscard]] static SessionContent from_roster(const ScenarioDefinition& definition,
+                                                    const ScenarioPeopleSetup& setup);
 
     /// Resolve manifest references against the same house IDs used to build the world.
     /// A player outside the list is included by game.score at the time of the snapshot.

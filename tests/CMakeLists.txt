@@ -220,6 +220,8 @@ add_executable(patriarch_tests
     m1_definitions_test.cpp
     m1_economy_content_test.cpp
     scenario_content_test.cpp
+    scenario_opening_court_test.cpp
+    scenario_opening_economy_test.cpp
     m1_hot_reload_test.cpp
     conception_test.cpp
     education_test.cpp

@@ -9,6 +9,8 @@ namespace pat::data {
 inline constexpr std::string_view kScenarioKind = "scenario";
 inline constexpr std::string_view kScenarioHouseKind = "house";
 inline constexpr std::string_view kScenarioGoalPresetKind = "goal";
+inline constexpr std::string_view kOfficeAssignKind = "office_assign";
+inline constexpr std::string_view kOfficeSeatKind = "office_seat";
 inline constexpr std::string_view kScenarioDirectory = "scenarios/";
 inline constexpr std::string_view kLegacyDemoScenario = "m1_demo";
 inline constexpr std::string_view kScenarioManifest = "scenario.pd";

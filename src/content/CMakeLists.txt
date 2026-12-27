@@ -90,6 +90,9 @@ add_library(patriarch_content_rules STATIC
     succession_content.cpp
     traits_content.cpp)
 add_library(patriarch::content_rules ALIAS patriarch_content_rules)
+target_sources(patriarch_content PRIVATE
+    opening_court.cpp opening_economy.cpp scenario_opening.cpp
+    opening_court.hpp opening_economy.hpp scenario_opening.hpp scenario_command.hpp)
 
 foreach(target IN ITEMS patriarch_content_rules patriarch_content)
     target_include_directories(${target} PUBLIC

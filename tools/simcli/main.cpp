@@ -1063,10 +1063,12 @@ int events_main(int argc, char** argv) {
             auto content = pat::content::SessionContent::dynasty();
             DynastyId player;
             if (roster) {
-                auto people = pat::content::build_people(*roster, seed);
+                auto people = pat::content::build_scenario_world(*roster, seed);
                 if (!people) {
                     return fail(kUsageOrIoError, pat::content::format_errors(people.error()));
                 }
+                content = pat::content::SessionContent::from_roster(*roster, people.value());
+                content.game_rules = definitions.value().game_rules;
                 auto& world = people.value().world;
                 if (!player_house.empty()) {
                     const auto found = people.value().dynasties.find(player_house);
@@ -1082,7 +1084,6 @@ int events_main(int argc, char** argv) {
                         return fail(kUsageOrIoError,
                                     std::format("no living playable house '{}'", player_house));
                     }
-                    content.game_rules = definitions.value().game_rules;
                     if (!content.bind_score_roster(*roster, people.value())) {
                         return fail(kUsageOrIoError, "cannot resolve the scenario score roster");
                     }
@@ -1094,8 +1095,6 @@ int events_main(int argc, char** argv) {
                         return fail(kUsageOrIoError, "cannot initialize the scenario score history");
                     }
                 }
-                content.demography = roster->people_rules->demography;
-                content.traits = std::make_shared<const TraitCatalog>(roster->people_rules->traits);
                 simulation.emplace(pat::content::assemble_session(content, std::move(world)));
             } else {
                 auto scenario = pat::content::load_m1_scenario(root, map, seed);

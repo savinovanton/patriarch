@@ -16,6 +16,7 @@
 #include <tuple>
 #include <utility>
 
+#include "scenario_opening.hpp"
 #include "scenario_people.hpp"
 #include "typed_accessors.hpp"
 
@@ -225,8 +226,19 @@ public:
         read_includes();
         if (run_rules) {
             check_selection();
-            check_provinces();
+            const auto owners = check_provinces();
             detail::read_scenario_people(registry_, manifest_, houses_, out_, errors_);
+            if (errors_.empty()) {
+                detail::read_scenario_opening(registry_, domains_, owners, out_, errors_);
+            }
+            if (out_.people_rules && errors_.empty()) {
+                auto built = build_scenario_world(out_, 0);
+                if (!built) {
+                    for (auto& error : built.error()) {
+                        errors_.add(std::move(error));
+                    }
+                }
+            }
         }
         if (!errors_.empty()) {
             return ScenarioResult::err(errors_.take());
@@ -442,9 +454,8 @@ private:
         }
     }
 
-    void check_provinces() {
-        std::set<std::string_view> holdings;
-        std::set<std::string_view> crown_provinces;
+    detail::OpeningOwners check_provinces() {
+        detail::OpeningOwners holdings;
         for (const ContentObject* holding : domains_) {
             const auto& object = *holding;
             if (object.object.kind != data::kHoldingKind) {
@@ -452,16 +463,18 @@ private:
             }
             const auto& body = object.object.body;
             const auto province = ref_id(body, "province");
-            if (!holdings.insert(province).second) {
+            const auto owner = ref_id(body, "owner");
+            if (!holdings.emplace(province, owner).second) {
                 errors_.fail(object,
                              field_pos(object, "province"),
                              ErrorCode::ScenarioOwnership,
                              std::format("more than one holding owns province '{}'", province));
             }
             const auto kind = value_of<data::EnumValue>(body, "owner_kind")->name;
-            if (kind == "crown" && ref_id(body, "owner").empty()) {
-                crown_provinces.insert(province);
-            } else if (kind != "dynasty" || !house_dynasties_.contains(ref_id(body, "owner"))) {
+            if (kind == "crown" && owner.empty()) {
+                continue;
+            }
+            if (kind != "dynasty" || !house_dynasties_.contains(owner)) {
                 errors_.fail(
                     object,
                     field_pos(object, "owner"),
@@ -483,13 +496,15 @@ private:
         }
         for (const auto& value : *list_of(manifest_.object.body, "foundable_provinces")) {
             const auto& key = value.get_if<RefValue>()->id;
-            if (!crown_provinces.contains(key)) {
+            const auto held = holdings.find(key);
+            if (held == holdings.end() || !held->second.empty()) {
                 errors_.fail(manifest_,
                              value.pos,
                              ErrorCode::ScenarioSelection,
                              std::format("foundable province '{}' must be held by the crown", key));
             }
         }
+        return holdings;
     }
 
     const data::ContentRegistry& registry_;

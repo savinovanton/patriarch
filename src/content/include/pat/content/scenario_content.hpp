@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -87,6 +88,8 @@ struct ScenarioDomainObject {
     data::TypedObject object;
 };
 
+struct ScenarioOpening;
+
 struct ScenarioDefinition {
     std::string key;
     std::string file;
@@ -109,6 +112,7 @@ struct ScenarioDefinition {
     std::vector<std::pair<std::string, std::int64_t>> flags;
     std::vector<std::string> start_events;
     std::optional<ScenarioPeopleRules> people_rules;
+    std::shared_ptr<const ScenarioOpening> opening = {};  // Resolved definitions, independent of the seed.
 };
 
 using ScenarioResult = core::Result<ScenarioDefinition, std::vector<data::LoadError>>;
@@ -124,6 +128,7 @@ struct ScenarioPeopleSetup {
     std::map<std::string, sim::DynastyId, std::less<>> dynasties;  // By referenced dynasty definition.
     std::map<std::string, sim::CharacterId, std::less<>> people;   // By fully qualified person key.
     ScenarioBuildLog log;
+    std::map<std::string, sim::ProvinceId, std::less<>> provinces = {};
 };
 
 using ScenarioPeopleResult = core::Result<ScenarioPeopleSetup, std::vector<data::LoadError>>;
@@ -131,6 +136,11 @@ using ScenarioPeopleResult = core::Result<ScenarioPeopleSetup, std::vector<data:
 /// Builds the houses and their living people in a new dynasty-mode world. Requires a loaded
 /// non-legacy definition. A rejection discards the local world and its setup journal.
 [[nodiscard]] ScenarioPeopleResult build_people(const ScenarioDefinition& definition, std::uint64_t seed);
+
+/// Builds the seed-specific world before a player is selected. Includes starting wealth, offices
+/// and parties. No changes survive an invalid order. The legacy M1 observer uses load_m1_scenario.
+[[nodiscard]] ScenarioPeopleResult build_scenario_world(const ScenarioDefinition& definition,
+                                                        std::uint64_t seed);
 
 /// Applies scenario loading to every manifest in the ordered roots for contentlint.
 [[nodiscard]] std::vector<data::LoadError> lint_scenarios(std::span<const data::ContentSource* const> roots,

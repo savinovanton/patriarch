@@ -3,6 +3,7 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/succession_events.hpp"
+#include "pat/sim/court/commands.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/systems.hpp"
@@ -219,6 +220,9 @@ sim::Simulation assemble_session(const SessionContent& content,
     }
     if (content.has_content) {
         sim::economy::install_economy_systems(simulation, *content.economy_rules);
+    }
+    if (content.court_rules) {
+        sim::install_court_systems(simulation, content.court_rules, content.emperor_source);
     }
     if (content.has_content || content.dynasty_systems)
         simulation.add_system(

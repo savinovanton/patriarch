@@ -28,15 +28,15 @@
 #include "pat/data/religion_schemas.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_validate.hpp"
-#include "pat/sim/economy/invariants.hpp"
 
 #include <algorithm>
 #include <array>
 #include <format>
-#include <map>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "opening_economy.hpp"
 
 namespace pat::content {
 
@@ -276,127 +276,28 @@ core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
     const std::uint64_t content_hash = definitions.registry.content_hash_excluding(excluded_kinds);
     world.set_economy_rules_hash(content_hash);
 
-    std::map<std::string_view, sim::DynastyId, std::less<>> dynasties;
+    detail::OpeningDynasties dynasties;
     for (const auto& definition : definitions.registry.table("dynasty")->objects()) {
         dynasties.emplace(definition.object.id, world.create_dynasty(definition.id));
     }
-    const auto* provinces = definitions.registry.table("province");
-    std::map<std::string_view, sim::ProvinceId, std::less<>> province_ids;
-    // World rows in definition (id) order, independent of the map (#824).
-    for (const auto& definition : provinces->objects()) {
-        const auto& fields = definition.object.body;
-        sim::DynastyId owner;
-        if (const auto* value = fields.find("owner")) {
-            const auto found = dynasties.find(value->get_if<data::RefValue>()->id);
-            if (found == dynasties.end()) {
-                return fail(std::format("unknown owner for province '{}'", definition.object.id));
-            }
-            owner = found->second;
-        }
-        const auto& kind = fields.find("kind")->get_if<data::RefValue>()->id;
-        const auto province_kind = province_kind_from_key(kind);
-        if (!province_kind) {
-            return fail(std::format("unknown province kind '{}'", kind));
-        }
-        const sim::ProvinceId id = world.create_province(definition.id, owner, core::Fixed32::zero());
-        world.economy_columns_mut().kind[id.index()] = static_cast<std::uint8_t>(*province_kind);
-        province_ids.emplace(definition.object.id, id);
+    const auto seeds = detail::opening_provinces(definitions.registry);
+    if (!seeds) {
+        return ScenarioResult::err(seeds.error());
     }
+    const auto province_ids = detail::install_opening_economy(
+        world, dynasties, seeds.value(), *definitions.economy_rules, *definitions.economy);
+    if (!province_ids) {
+        return ScenarioResult::err(province_ids.error());
+    }
+
+    const auto* provinces = definitions.registry.table("province");
     // Map provinces without a definition (background beyond the game) keep an invalid id.
     std::vector<sim::ProvinceId> map_to_world(map.province_list.size() + 1);
     for (const ProvinceBinding& binding : definitions.bindings) {
         const auto& definition = *provinces->find(binding.definition_id, definitions.registry.ids());
-        map_to_world[binding.map_id] = province_ids.find(definition.object.id)->second;
+        map_to_world[binding.map_id] = province_ids.value().find(definition.object.id)->second;
     }
 
-    const sim::economy::EconomyRules& rules = *definitions.economy_rules;
-    if (!world.set_economy_policy_levels(static_cast<std::uint8_t>(rules.tax.level_count),
-                                         static_cast<std::uint8_t>(rules.recruit.level_count))) {
-        return fail("cannot initialize M1 policy levels");
-    }
-    for (const auto& [key, dynasty] : dynasties) {
-        (void)key;
-        if (!world.set_dynasty_tax_policy(dynasty, static_cast<std::uint8_t>(rules.tax.default_level)) ||
-            !world.set_dynasty_recruit_policy(dynasty,
-                                              static_cast<std::uint8_t>(rules.recruit.default_level))) {
-            return fail("cannot initialize M1 dynasty policies");
-        }
-    }
-
-    for (const HoldingDef& holding : definitions.economy->holdings) {
-        const auto found = province_ids.find(holding.province);
-        if (found == province_ids.end()) {
-            return fail(std::format("unknown holding province '{}'", holding.province));
-        }
-        const sim::ProvinceId id = found->second;
-        const std::size_t p = id.index();
-        if (holding.owner_kind == sim::economy::OwnerKind::Dynasty) {
-            const auto owner = dynasties.find(holding.owner);
-            if (owner == dynasties.end()) {
-                return fail(std::format("unknown holding owner '{}'", holding.owner));
-            }
-            world.set_province_owner(id, owner->second);
-        } else if (!world.set_province_owner_kind(id, holding.owner_kind)) {
-            return fail(std::format("cannot initialize owner of holding '{}'", holding.province));
-        }
-        world.set_province_development(id, holding.development);
-        auto columns = world.economy_columns_mut();
-        columns.kind[p] = static_cast<std::uint8_t>(holding.kind);
-        columns.slots_total[p] = holding.slots_total;
-        columns.trade_node[p] = holding.trade_node;
-        columns.control[p] = holding.control;
-        columns.corruption[p] = holding.corruption;
-        columns.unrest[p] = holding.unrest;
-        columns.grain_stock[p] = holding.grain_stock;
-        columns.labour_base[p] = holding.population[sim::economy::index_of(sim::economy::Group::Peasants)] +
-                                 holding.population[sim::economy::index_of(sim::economy::Group::Townsfolk)];
-        for (std::size_t g = 0; g < sim::economy::kGroupCount; ++g) {
-            world.set_group_size(id, static_cast<sim::economy::Group>(g), holding.population[g]);
-            columns.mood[p * sim::economy::kGroupCount + g] = holding.mood[g];
-            columns.wealth[p * sim::economy::kGroupCount + g] = holding.wealth[g];
-        }
-        for (std::size_t good = 0; good < sim::economy::kMaxGoods; ++good) {
-            columns.capacity[p * sim::economy::kMaxGoods + good] = holding.capacity[good];
-        }
-        for (std::size_t slot = 0; slot < holding.buildings.size(); ++slot) {
-            if (!world.set_slot_building(id, slot, holding.buildings[slot])) {
-                return fail(std::format("cannot initialize building slot of holding '{}'", holding.province));
-            }
-        }
-        world.invalidate_province_modifiers(id);
-    }
-
-    // Every owner kind starts at the loaded policy defaults. Dynasty setters above also establish
-    // what newly acquired provinces will inherit, but crown, Church and free holdings have no house.
-    auto policy_columns = world.economy_columns_mut();
-    for (std::size_t p = 0; p < world.provinces().size(); ++p) {
-        policy_columns.tax_policy[p] = static_cast<std::uint8_t>(rules.tax.default_level);
-        policy_columns.recruit_policy[p] = static_cast<std::uint8_t>(rules.recruit.default_level);
-    }
-    world.invalidate_all_province_modifiers();
-
-    if (!world.set_initial_treasury(sim::economy::AccountRef::crown(),
-                                    definitions.economy->crown_treasury_kop)) {
-        return fail("cannot initialize M1 crown treasury");
-    }
-    for (const auto& [key, amount] : definitions.economy->dynasty_treasuries) {
-        const auto dynasty = dynasties.find(key);
-        if (dynasty == dynasties.end() ||
-            !world.set_initial_treasury(sim::economy::AccountRef::of(dynasty->second), amount)) {
-            return fail(std::format("cannot initialize treasury of dynasty '{}'", key));
-        }
-    }
-
-    auto problems = world.check_invariants();
-    const auto rules_problems = sim::economy::check_rules_invariants(world, rules);
-    problems.insert(problems.end(), rules_problems.begin(), rules_problems.end());
-    if (!problems.empty()) {
-        std::string message = "invalid M1 initial economy:";
-        for (const auto& problem : problems) {
-            message += '\n' + problem;
-        }
-        return fail(std::move(message));
-    }
     return ScenarioResult::ok({std::move(world),
                                replay_id(content_hash),
                                content_hash,

@@ -1,0 +1,40 @@
+#pragma once
+
+#include "pat/content/m1_economy_content.hpp"
+#include "pat/sim/world.hpp"
+
+#include <functional>
+#include <map>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace pat::content::detail {
+
+struct ProvinceSeed {
+    std::string key;
+    core::StringId name;
+    sim::economy::ProvinceKind kind;
+    std::string owner;
+};
+
+using OpeningDynasties = std::map<std::string, sim::DynastyId, std::less<>>;
+using OpeningProvinces = std::map<std::string, sim::ProvinceId, std::less<>>;
+
+/// Province definitions in id order, independent of the map.
+core::Result<std::vector<ProvinceSeed>> opening_provinces(const data::ContentRegistry& registry);
+
+/// Allocate the same stable province ids for full scenarios and rosters without production or trade.
+core::Result<OpeningProvinces> install_opening_provinces(sim::World& world,
+                                                         const OpeningDynasties& dynasties,
+                                                         std::span<const ProvinceSeed> provinces,
+                                                         std::span<const HoldingDef> overrides = {});
+
+/// The caller configures economy mode and hash and creates dynasties before adding province rows.
+core::Result<OpeningProvinces> install_opening_economy(sim::World& world,
+                                                       const OpeningDynasties& dynasties,
+                                                       std::span<const ProvinceSeed> provinces,
+                                                       const sim::economy::EconomyRules& rules,
+                                                       const M1EconomyContent& economy);
+
+}  // namespace pat::content::detail
