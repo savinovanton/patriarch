@@ -8,6 +8,7 @@
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/invariants.hpp"
+#include "pat/sim/crisis/phase.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/crisis_rules.hpp"
@@ -1260,7 +1261,8 @@ TEST_CASE(
     CHECK(process_commands(world, {&command, 1}, CommandSource::Internal, log, content).rejected == 1);
     command.payload = original;
     CHECK(process_commands(world, {&command, 1}, CommandSource::External, log, content).rejected == 1);
-    CHECK(process_commands(world, {&command, 1}, CommandSource::Internal, log, content).applied == 1);
+    CHECK(process_commands(world, {&command, 1}, CommandSource::Internal, log, content).applied == 2);
+    CHECK(world.crisis().realm.phase == 1);
     CHECK(process_commands(world, {&command, 1}, CommandSource::Internal, log, content).rejected == 1);
     events::Dispatcher dispatcher(std::make_shared<events::EventSet>(), events::Catalog::engine());
     dispatcher.run(world, log.entries());
@@ -1298,7 +1300,8 @@ TEST_CASE("crisis stability: earlier inputs survive the monthly boundary with ar
         }
         CommandLog log;
         REQUIRE(process_commands(world, commands, CommandSource::Internal, log, content).applied ==
-                commands.size());
+                commands.size() + 1);
+        CHECK(std::holds_alternative<cmd::SetCrisisPhase>(log.entries().back().command.payload));
         const auto& updated = world.crisis().realm;
         CHECK(updated.war_fatigue_x100 == 5500);
         CHECK(updated.church_conflict_x100 == 2400);
@@ -1321,7 +1324,8 @@ TEST_CASE("crisis authority: a queued delta is clamped after monthly pull and il
     const auto monthly = simulation.pending_internal()[0];
     simulation.restore_state(simulation.world(), {Command{{}, cmd::SetRealmInput{4, 2, 1000}}, monthly});
 
-    REQUIRE(simulation.tick().internal_commands.applied == 2);
+    REQUIRE(simulation.tick().internal_commands.applied == 3);
+    CHECK(simulation.world().crisis().realm.phase == kCoupWindowPhase);
     const auto& updated = simulation.world().crisis().realm;
     CHECK(updated.authority_x100 == 10000);  // Clamp 9900 - 312 - 400 + 1000.
     CHECK(updated.target_x100[static_cast<std::size_t>(Component::Authority)] == 500);
@@ -1396,7 +1400,8 @@ TEST_CASE("crisis emperor: effective health drives both illness thresholds and r
         } else {
             require_pending_illness(simulation, f.emperor, step.illness);
             const auto& tick = simulation.tick();
-            CHECK(tick.internal_commands.applied == 1);
+            const bool opens_window = step.illness == Illness::Grave && previous.phase < kCoupWindowPhase;
+            CHECK(tick.internal_commands.applied == (opens_window ? 2U : 1U));
             CHECK(simulation.world().crisis().realm.illness == step.illness);
             CHECK(simulation.world().crisis().realm.illness_since ==
                   (step.illness == Illness::Healthy ? kNoDate : tick.date));
@@ -1428,7 +1433,8 @@ TEST_CASE("crisis emperor: the monthly contribution includes the illness queued 
     CHECK(monthly->target_x100[authority_slot] == 60);
 
     SUBCASE("the queued Grave stage still matches the emperor's health") {
-        REQUIRE(simulation.tick().internal_commands.applied == 2);
+        REQUIRE(simulation.tick().internal_commands.applied == 3);
+        CHECK(simulation.world().crisis().realm.phase == kCoupWindowPhase);
         CHECK(simulation.world().crisis().realm.illness == Illness::Grave);
         CHECK(simulation.world().crisis().realm.authority_x100 == 5600);
     }
@@ -1438,12 +1444,16 @@ TEST_CASE("crisis emperor: the monthly contribution includes the illness queued 
             simulation.world(),
             {Command{{}, cmd::AdjustHealth{f.emperor, Fixed32::from_int(40)}}, pending[0], pending[1]});
 
-        REQUIRE(simulation.tick().internal_commands.applied == 2);
+        REQUIRE(simulation.tick().internal_commands.applied == 3);
+        CHECK(simulation.world().crisis().realm.phase == 1);
         const auto& updated = simulation.world().crisis().realm;
         CHECK(updated.illness == Illness::Healthy);
         CHECK(updated.authority_x100 == 6000);
         CHECK(updated.target_x100[authority_slot] == 100);
-        const auto& entry = simulation.command_log().entries().back();
+        const auto log = simulation.command_log().entries();
+        REQUIRE(log.size() >= 2);
+        CHECK(std::holds_alternative<cmd::SetCrisisPhase>(log.back().command.payload));
+        const auto& entry = log[log.size() - 2];
         REQUIRE(entry.accepted());
         const auto* applied = std::get_if<cmd::SetRealmState>(&entry.command.payload);
         REQUIRE(applied != nullptr);
@@ -1483,7 +1493,8 @@ TEST_CASE("crisis emperor: protection prevents grave illness and restores health
     REQUIRE(simulation.submit({{}, cmd::AdjustHealth{f.emperor, low - floor}}));
     CHECK(simulation.tick().date == realm.protect_until);
     require_pending_illness(simulation, f.emperor, Illness::Grave);
-    CHECK(simulation.tick().internal_commands.applied == 1);
+    CHECK(simulation.tick().internal_commands.applied == 2);
+    CHECK(simulation.world().crisis().realm.phase == kCoupWindowPhase);
     CHECK(simulation.world().crisis().realm.illness == Illness::Grave);
     CHECK(simulation.world().characters().health[f.emperor.index()] == low);
 }
@@ -1526,9 +1537,11 @@ TEST_CASE("crisis emperor: warnings precede scripted death across save and repla
         CHECK(simulation->world().is_alive(f.emperor));
         const auto warnings =
             events::player_journal(simulation->world(), player, {.urgency = events::Urgency::Critical});
-        REQUIRE(warnings.size() == 2);
+        REQUIRE(warnings.size() == 3);
         CHECK(warnings[0].key == events::event_key("journal.emperor_unwell"));
         CHECK(warnings[1].key == events::event_key("journal.emperor_grave"));
+        CHECK(warnings[2].key == events::event_key(phase_text_key(kCoupWindowPhase)));
+        CHECK(warnings[1].date == warnings[2].date);
         CHECK(warnings[0].date < warnings[1].date);
         CHECK(warnings[1].date < death);
         CHECK(events::autopause_pending(simulation->world()));
@@ -1592,23 +1605,27 @@ TEST_CASE("crisis emperor: a newly queued warning precedes death when mortality 
     const auto log_start = simulation.command_log().size();
     REQUIRE(simulation.tick().date == death);
     const auto entries = simulation.command_log().entries().subspan(log_start);
-    REQUIRE(entries.size() >= 2);
+    REQUIRE(entries.size() >= 3);
     REQUIRE(entries[0].accepted());
     const auto* illness = std::get_if<cmd::SetRealmState>(&entries[0].command.payload);
     REQUIRE(illness != nullptr);
     CHECK(illness->kind == cmd::SetRealmState::kIllness);
     CHECK(illness->illness == Illness::Grave);
     REQUIRE(entries[1].accepted());
-    const auto* died = std::get_if<cmd::Die>(&entries[1].command.payload);
+    CHECK(std::holds_alternative<cmd::SetCrisisPhase>(entries[1].command.payload));
+    REQUIRE(entries[2].accepted());
+    const auto* died = std::get_if<cmd::Die>(&entries[2].command.payload);
     REQUIRE(died != nullptr);
     CHECK(died->character == f.emperor);
     CHECK_FALSE(simulation.world().is_alive(f.emperor));
     CHECK(simulation.world().characters().death_date[f.emperor.index()] == death);
     const auto warnings =
         events::player_journal(simulation.world(), player, {.urgency = events::Urgency::Critical});
-    REQUIRE(warnings.size() == 1);
+    REQUIRE(warnings.size() == 2);
     CHECK(warnings[0].key == events::event_key("journal.emperor_grave"));
     CHECK(warnings[0].date == death);
+    CHECK(warnings[1].key == events::event_key(phase_text_key(kCoupWindowPhase)));
+    CHECK(warnings[1].date == death);
 }
 
 TEST_CASE("crisis emperor: a disabled realm emits no daily or monthly commands") {

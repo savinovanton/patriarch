@@ -910,6 +910,7 @@ private:
     bool apply(DynastyId, const cmd::AdvancePlot&) { return false; }
     bool apply(DynastyId, const cmd::TransferThrone&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetRealmState& /*c*/) { return false; }
+    bool apply(DynastyId, const cmd::SetCrisisPhase&) { return false; }
     bool apply(DynastyId, const cmd::SetEmperorAgenda&) { return false; }
     bool apply(DynastyId, const cmd::AdjustSuspicion&) { return false; }
     bool apply(DynastyId, const cmd::Denounce&) { return false; }

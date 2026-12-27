@@ -59,13 +59,17 @@ TEST_CASE("crisis plot events: accepted membership changes preserve their scopes
 
     const auto& occurrences = dispatcher->occurrences();
     REQUIRE(std::ranges::count(occurrences, action::kPlotChanged, &Occurrence::action) == 4);
-    const auto first = std::ranges::find(occurrences, action::kPlotChanged, &Occurrence::action);
-    REQUIRE(occurrences.end() - first >= 4);
+    REQUIRE(std::ranges::count(occurrences, action::kCrisisPhaseChanged, &Occurrence::action) == 1);
+    const auto phase = std::ranges::find(occurrences, action::kCrisisPhaseChanged, &Occurrence::action);
+    CHECK(phase->param == 2);  // the second member takes the crisis from calm to plots
     const std::array members{organizer, associate, associate, organizer};
     constexpr std::array operations{1, 2, 3, 3};
-    for (std::size_t i = 0; i < members.size(); ++i) {
-        const auto& occurrence = first[static_cast<std::ptrdiff_t>(i)];
-        CHECK(occurrence.action == action::kPlotChanged);
+    std::size_t i = 0;
+    for (const auto& occurrence : occurrences) {
+        if (occurrence.action == action::kCrisisPhaseChanged)
+            CHECK(i == 2);
+        if (occurrence.action != action::kPlotChanged)
+            continue;
         CHECK(occurrence.param == operations[i]);
         CHECK(occurrence.param2 == plot);
         CHECK(occurrence.provided[1] == character(emperor));
@@ -73,6 +77,7 @@ TEST_CASE("crisis plot events: accepted membership changes preserve their scopes
         CHECK(occurrence.roots[0] == dynasty(kOrganizer));
         CHECK(occurrence.roots[1] == character(members[i]));
         CHECK(occurrence.provided[0] == character(f.candidate));
+        ++i;
     }
 }
 

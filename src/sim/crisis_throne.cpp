@@ -1,5 +1,6 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/crisis/denunciation.hpp"
+#include "pat/sim/crisis/phase.hpp"
 #include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/simulation.hpp"
@@ -279,12 +280,10 @@ void apply_transfer(World& world, const cmd::TransferThrone& command, const Comm
     }
     const auto phase =
         command.to.valid() ? static_cast<std::uint8_t>(balance.phases_after_throne) : kCoupWindowPhase;
-    if (realm.phase != phase) {
-        realm.phase_since = world.today();
-        realm.phase = phase;
-        realm.max_phase = std::max(realm.max_phase, phase);
-    }
+    const auto previous_phase = realm.phase;
+    set_phase(realm, phase, world.today());
     PAT_VERIFY(world.set_crisis_realm(realm));
+    record_phase_change(world, previous_phase);
     PAT_VERIFY(world.record_chronicle_note(
         realm.throne_house, predecessor, command.to, throne_note(command.reason)));
 

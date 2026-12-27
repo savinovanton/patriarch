@@ -364,8 +364,11 @@ TEST_CASE("throne runtime: equal unranked claims resolve by ID and replay exactl
     Fixture f;
     const auto winner = f.person(kRival, 23, f.emperor);
     const auto loser = f.person(kRival, 29, f.emperor);
+    // THR-A1: losing the sovereign without an heir opens the window even above 35 points.
     // The deceased held the crown for a different house than the legitimate line.
     auto realm = f.world.crisis().realm;
+    realm.stability_x100 = 4500;
+    realm.band = 1;
     realm.line_house = kRival;
     REQUIRE(f.world.set_crisis_realm(realm));
     Simulation sim = f.simulation();

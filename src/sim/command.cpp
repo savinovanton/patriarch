@@ -12,6 +12,7 @@
 #include "pat/sim/crisis/denunciation.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/guard.hpp"
+#include "pat/sim/crisis/phase.hpp"
 #include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/stance.hpp"
@@ -216,6 +217,9 @@ struct Validator {
     }
     Result<void, CommandError> operator()(const cmd::ResolveDenunciation& c) const {
         return crisis::validate_report(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::SetCrisisPhase& c) const {
+        return crisis::validate_phase(world, actor, c, content);
     }
     Result<void, CommandError> operator()(const cmd::SetEmperorAgenda& c) const {
         return crisis::validate_realm_command(world, actor, c, content.crisis);
@@ -1251,6 +1255,7 @@ struct Applier {
         crisis::file_report(world, actor, c, content.crisis->balance);
     }
     void operator()(const cmd::ResolveDenunciation& c) const { crisis::close_report(world, c); }
+    void operator()(const cmd::SetCrisisPhase& c) const { crisis::apply_phase(world, c); }
     void operator()(const cmd::SetEmperorAgenda& c) const {
         crisis::apply_realm_command(world, c, *content.crisis);
     }
@@ -2028,6 +2033,10 @@ struct CommandTag<cmd::ResolveDenunciation> {
     static constexpr CommandType value = CommandType::ResolveDenunciation;
 };
 template <>
+struct CommandTag<cmd::SetCrisisPhase> {
+    static constexpr CommandType value = CommandType::SetCrisisPhase;
+};
+template <>
 struct CommandTag<cmd::SetEmperorAgenda> {
     static constexpr CommandType value = CommandType::SetEmperorAgenda;
 };
@@ -2337,6 +2346,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "Denounce";
         case CommandType::ResolveDenunciation:
             return "ResolveDenunciation";
+        case CommandType::SetCrisisPhase:
+            return "SetCrisisPhase";
         case CommandType::SetEmperorAgenda:
             return "SetEmperorAgenda";
         case CommandType::SetGuardControl:
@@ -2422,6 +2433,10 @@ validate_command_source(const World& world, const Command& command, CommandSourc
          std::holds_alternative<cmd::ResolveDenunciation>(command.payload))) {
         return Result<void, CommandError>::err(
             {Rejection::NotAuthorized, "investigations are system only", 33});
+    }
+    if ((source != CommandSource::Internal || command.actor.valid()) &&
+        std::holds_alternative<cmd::SetCrisisPhase>(command.payload)) {
+        return reject(Rejection::NotAuthorized, "crisis phase is system only");
     }
     if ((source != CommandSource::Internal || command.actor.valid()) &&
         std::holds_alternative<cmd::SetEmperorAgenda>(command.payload)) {
@@ -2542,6 +2557,10 @@ void apply(World& world, const Command& command, const CommandContent& content) 
         return;
     }
     apply_command(world, command, content, nullptr, 0);
+    if (content.crisis) {
+        if (const auto change = crisis::phase_response(world, command, content))
+            crisis::apply_phase(world, *change);
+    }
 }
 
 ApplyStats process_commands(World& world,
@@ -2828,6 +2847,10 @@ ApplyStats process_batch(World& world,
             ++stats.rejected;
         }
         log.append(entry);
+        if (entry.accepted() && content.crisis) {
+            if (const auto change = crisis::phase_response(world, entry.command, content))
+                internal({{}, *change});
+        }
         for (const auto& effect : followups)
             internal(effect, disclosure);
         followups.clear();

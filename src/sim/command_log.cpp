@@ -558,6 +558,11 @@ struct Writer {
         out.u16(c.p_confirm);
         out.u8(c.truth);
     }
+    void operator()(const cmd::SetCrisisPhase& c) const {
+        out.u8(c.phase);
+        out.u8(c.previous);
+        out.u16(c.reason);
+    }
     void operator()(const cmd::SetEmperorAgenda& c) const {
         for (const auto& slot : c.slots) {
             out.u8(static_cast<std::uint8_t>(slot.project));
@@ -1533,6 +1538,9 @@ bool read_command(core::ByteReader& in, Command& out) {
             out.payload = cmd::ResolveDenunciation{in.u32(), in.u8(), in.u16(), in.u16(), in.u8()};
             break;
         }
+        case CommandType::SetCrisisPhase:
+            out.payload = cmd::SetCrisisPhase{in.u8(), in.u8(), in.u16()};
+            break;
         case CommandType::SetEmperorAgenda: {
             cmd::SetEmperorAgenda c;
             for (auto& slot : c.slots) {

@@ -3,6 +3,7 @@
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/crisis/consequences.hpp"
+#include "pat/sim/crisis/phase.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/suspicion.hpp"
 #include "pat/sim/crisis/throne.hpp"
@@ -171,12 +172,10 @@ struct Consequences {
         auto realm = world.crisis().realm;
         realm.target_x100[kLegacySlot] =
             std::clamp(realm.target_x100[kLegacySlot] + legacy, -kMaxPointsX100, 0);
-        if (realm.phase < 2) {
-            realm.phase = 2;
-            realm.max_phase = std::max(realm.max_phase, realm.phase);
-            realm.phase_since = world.today();
-        }
         PAT_VERIFY(world.set_crisis_realm(realm));
+        if (realm.phase < 2)
+            PAT_VERIFY(issue(
+                {{}, cmd::SetCrisisPhase{2, realm.phase, static_cast<std::uint16_t>(PhaseReason::Plot)}}));
         batch.legacy_changed = true;
         if (authority) {
             const cmd::SetRealmInput change{4, 2, authority * 100};

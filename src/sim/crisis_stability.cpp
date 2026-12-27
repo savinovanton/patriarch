@@ -197,11 +197,12 @@ public:
                                realm.last_calc.month() == context.date.month())) {
             return;
         }
-        auto aggregates = collect_realm_aggregates(world, *rules_, *economy_, *succession_, politics_.get());
-        if (!politics_ && context.content && context.content->court && !world.court().favor.empty()) {
-            const auto parties = court::party_standing(world, *context.content->court, realm.emperor);
-            aggregates.politics.opposition_share_pm = parties.opposition_share_pm(rules_->balance);
-        }
+        auto aggregates = collect_realm_aggregates(world,
+                                                   *rules_,
+                                                   *economy_,
+                                                   *succession_,
+                                                   politics_.get(),
+                                                   context.content ? context.content->court : nullptr);
         context.emit(Command{{}, monthly_command(world, *rules_, aggregates, context)});
         if (context.content && context.content->court) {
             if (const auto guard =
@@ -312,11 +313,25 @@ AuthorityCalculation calculate_authority(const World& world,
             cursor};
 }
 
+void collect_court_inputs(const World& world,
+                          const CrisisRules& rules,
+                          const CourtRules* court,
+                          RealmAggregates& result) {
+    result.known_plots = static_cast<std::int32_t>(
+        std::ranges::count_if(world.crisis().plots, [](const Plot& plot) { return plot.known != 0; }));
+    result.politics.opposition_share_pm = 0;
+    if (court && !world.court().favor.empty()) {
+        const auto parties = court::party_standing(world, *court, world.crisis().realm.emperor);
+        result.politics.opposition_share_pm = parties.opposition_share_pm(rules.balance);
+    }
+}
+
 RealmAggregates collect_realm_aggregates(const World& world,
                                          const CrisisRules& rules,
                                          const economy::EconomyRules& economy_rules,
                                          const SuccessionRules& succession,
-                                         const PoliticalSource* politics) {
+                                         const PoliticalSource* politics,
+                                         const CourtRules* court) {
     RealmAggregates result;
     const auto& realm = world.crisis().realm;
     const auto& b = rules.balance;
@@ -379,9 +394,7 @@ RealmAggregates collect_realm_aggregates(const World& world,
         }
         result.crown_deficit = world.treasury(economy::AccountRef::crown()) < 0;
     }
-    for (const auto& plot : world.crisis().plots) {
-        result.known_plots += plot.known != 0;
-    }
+    collect_court_inputs(world, rules, politics ? nullptr : court, result);
     CharacterId heir;
     if (!realm.emperor.valid()) {
         result.clarity_x100 = b.components_clarity_vacant * 100;

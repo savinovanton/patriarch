@@ -133,6 +133,7 @@ enum class CommandType : std::uint16_t {
     AssignParty = 140,                 // E10-T15
     EndDisgrace = 141,                 // E10-T11
     SetRealmState = 144,               // E12-T05 Monthly, T07 Illness, T16 scenario opening
+    SetCrisisPhase = 145,              // E12-T06
     SetEmperorAgenda = 146,            // E12-T09
     AdjustSuspicion = 147,             // E12-T10
     Denounce = 148,
@@ -498,6 +499,14 @@ struct SetRealmState {
     std::array<std::uint8_t, crisis::kProjectCount> projects{};
     std::array<std::int8_t, crisis::kProjectCount> levels{};
     [[nodiscard]] bool operator==(const SetRealmState&) const = default;
+};
+
+/// E12-T06. A receipt can only be applied against its original phase.
+struct SetCrisisPhase {
+    std::uint8_t phase = 0;
+    std::uint8_t previous = 0;
+    std::uint16_t reason = 0;
+    [[nodiscard]] bool operator==(const SetCrisisPhase&) const = default;
 };
 
 struct AdjustSuspicion {
@@ -1434,7 +1443,8 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SetEmperorAgenda,
                                     cmd::AdjustSuspicion,
                                     cmd::Denounce,
-                                    cmd::ResolveDenunciation>;
+                                    cmd::ResolveDenunciation,
+                                    cmd::SetCrisisPhase>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};

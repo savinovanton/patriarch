@@ -47,11 +47,18 @@ struct RealmAggregates {
     std::uint32_t quota_cursor = 0;
 };
 
+/// Reuses one definition of known plots and opposition for stability and the unweighted phase check.
+void collect_court_inputs(const World& world,
+                          const CrisisRules& rules,
+                          const CourtRules* court,
+                          RealmAggregates& result);
+
 [[nodiscard]] RealmAggregates collect_realm_aggregates(const World& world,
                                                        const CrisisRules& rules,
                                                        const economy::EconomyRules& economy,
                                                        const SuccessionRules& succession,
-                                                       const PoliticalSource* politics = nullptr);
+                                                       const PoliticalSource* politics = nullptr,
+                                                       const CourtRules* court = nullptr);
 
 struct AuthorityCalculation {
     std::int32_t authority_x100 = 0;

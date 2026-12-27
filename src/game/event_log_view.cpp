@@ -4,6 +4,7 @@
 #include "pat/game/world_view.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/court_text.hpp"
+#include "pat/sim/crisis/phase.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/health.hpp"
 #include "pat/sim/marriage_text.hpp"
@@ -75,6 +76,8 @@ std::string_view chronicle_note_key(const sim::ChronicleEntry& entry) {
         case sim::kNoteComeOfAge:
             return "chronicle.come_of_age";
     }
+    if (param >= sim::crisis::kPhaseNoteBase && param <= sim::crisis::kPhaseNoteBase + sim::crisis::kMaxPhase)
+        return sim::crisis::phase_text_key(static_cast<std::uint8_t>(param - sim::crisis::kPhaseNoteBase));
     if (param >= sim::kDisgracedNote && param <= sim::kDisgraceEndedNote)
         return sim::court_chronicle_key(static_cast<std::uint16_t>(param));
     if (param >= 0 && param <= std::numeric_limits<std::uint16_t>::max()) {

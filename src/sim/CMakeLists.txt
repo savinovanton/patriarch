@@ -233,6 +233,7 @@ set(sim_sources
     crisis_guard.cpp
     crisis_coup.cpp
     crisis_coup_math.cpp
+    crisis_phase.cpp
     crisis_plot.cpp
     crisis_plot_ai.cpp
     crisis_plot_math.cpp

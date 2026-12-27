@@ -283,10 +283,13 @@ TEST_CASE("crisis guard: monthly control sees replacement appointments and is re
     REQUIRE(second.internal_commands.rejected == 0);
     const auto accepted = sim.command_log().entries().subspan(offset);
     REQUIRE(accepted.size() == second.internal_commands.applied);
-    REQUIRE(accepted.size() >= 2);
+    REQUIRE(accepted.size() >= 3);
     CHECK(std::holds_alternative<cmd::SetRealmState>(accepted[0].command.payload));
-    CHECK(std::holds_alternative<Control>(accepted[1].command.payload));
-    for (const auto& extra : accepted.subspan(2)) {
+    const auto* change = std::get_if<cmd::SetCrisisPhase>(&accepted[1].command.payload);
+    REQUIRE(change != nullptr);
+    CHECK(*change == cmd::SetCrisisPhase{1, 0, 1});
+    CHECK(std::holds_alternative<Control>(accepted[2].command.payload));
+    for (const auto& extra : accepted.subspan(3)) {
         CHECK(std::holds_alternative<cmd::OpenVacancy>(extra.command.payload));
     }
     recorder.after_tick(sim);

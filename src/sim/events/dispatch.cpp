@@ -323,6 +323,18 @@ void Dispatcher::collect_occurrences(World& world,
     std::size_t wedding_next = 0;
     CharacterId emperor = prev_emperor_;
     std::uint8_t crisis_phase = prev_crisis_phase_;
+    std::size_t index = 0;
+    // A throne transfer changes the holder and phase atomically (C-2). A separate
+    // escalation later on the same day must not be attributed to the coronation.
+    const auto accession_phase = [&] {
+        for (const auto& later : applied.subspan(index + 1)) {
+            if (!later.accepted())
+                continue;
+            if (const auto* next = std::get_if<cmd::SetCrisisPhase>(&later.command.payload))
+                return next->previous;
+        }
+        return realm.phase;
+    };
     const auto emit_claim = [&](CharacterId claimant, std::int32_t param) {
         add_occurrence(occurrences_,
                        action::kClaimChanged,
@@ -438,12 +450,16 @@ void Dispatcher::collect_occurrences(World& world,
                            (c.to.valid() ? 2 : 1) + 256 * c.reason,
                            {character_scope(c.to), dynasty_scope(house)},
                            {character_scope(predecessor), character_scope(candidate)});
-            const std::uint8_t next_phase = c.to.valid() ? realm.phase : crisis::kCoupWindowPhase;
+            const std::uint8_t next_phase = c.to.valid() ? accession_phase() : crisis::kCoupWindowPhase;
             if (next_phase != crisis_phase) {
                 add_occurrence(
                     occurrences_, action::kCrisisPhaseChanged, next_phase + 256 * crisis_phase, {kRealm});
                 crisis_phase = next_phase;
             }
+        },
+        [&](const cmd::SetCrisisPhase& c) {
+            add_occurrence(occurrences_, action::kCrisisPhaseChanged, c.phase + 256 * c.previous, {kRealm});
+            crisis_phase = c.phase;
         },
         [&](const cmd::SetRealmState& c) {
             if (c.kind == 2 && c.crossed != 0) {
@@ -616,7 +632,7 @@ void Dispatcher::collect_occurrences(World& world,
                            {dynasty_scope(old), dynasty_scope(c.new_owner)});
         },
         [](const auto&) {}};
-    for (std::size_t index = 0; index < applied.size(); ++index) {
+    for (; index < applied.size(); ++index) {
         const LoggedCommand& entry = applied[index];
         if (entry.accepted()) {
             std::visit(visitor, entry.command.payload);
