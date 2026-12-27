@@ -250,6 +250,7 @@ jobs:
             --preset linux-${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
             ${{ matrix.compiler == 'gcc' && env.GCC_LINK_CMAKE_OPTIONS || '' }}
             ${{ matrix.compiler == 'gcc' && matrix.build_type == 'Debug' && env.GCC_DEBUG_CMAKE_OPTIONS || '' }}
+            ${{ matrix.compiler == 'gcc' && matrix.build_type == 'RelWithDebInfo' && format('-DCMAKE_PROJECT_patriarch_INCLUDE={0}/.github/actions/cmake-configure/gcc-relwithdebinfo.cmake', github.workspace) || '' }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
         # -k 0: report every compile error of a run, not just the first batch.
