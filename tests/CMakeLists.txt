@@ -214,6 +214,7 @@ add_executable(patriarch_tests
     golden_dynasty_test.cpp
     golden_crisis_test.cpp
     ids_test.cpp
+    save_acceptance_test.cpp
     save_capacity_test.cpp
     save_container_test.cpp
     save_corruption_test.cpp
@@ -402,6 +403,7 @@ if(PATRIARCH_BUILD_ENGINE)
         autosave_test.cpp
         save_catalog_test.cpp
         save_loader_test.cpp
+        save_recovery_test.cpp
         campaign_start_test.cpp
         campaign_menu_test.cpp
         campaign_views_test.cpp

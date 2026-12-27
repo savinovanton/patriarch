@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "marriage_test_fixture.hpp"
+#include "save_replay.hpp"
 #include "world_fixture.hpp"
 
 namespace {
@@ -169,14 +170,14 @@ TEST_CASE("dynasty.v1 DYN-A2 A3 A5 A7: succession and a negotiated wedding survi
         CHECK(resumed.world().compute_hash() == world.compute_hash());
         CHECK(std::ranges::equal(resumed.pending_internal(), history.pending_internal()));
     };
+    std::size_t replayed = 0;
     const auto step = [&] {
         recorded_tick();
-        (void)resumed.tick();
+        replayed += test::replay_saved_day(resumed, history.command_log());
         compare_resume();
     };
     const auto submit = [&](const Command& command) {
         REQUIRE(history.submit(command));
-        REQUIRE(resumed.submit(command));
         step();
         REQUIRE(history.last_report().external_commands.applied == 1);
     };
@@ -242,6 +243,7 @@ TEST_CASE("dynasty.v1 DYN-A2 A3 A5 A7: succession and a negotiated wedding survi
     CHECK(houses.unity[story.council_house.index()] <
           story.world.dynasties().unity[story.council_house.index()]);
     test::require_valid(world);
+    CHECK(replayed == 2);  // Only the answer and tonsure fall after the saved negotiation.
 
     const auto replay = deserialize_replay(serialize_replay(recorder.finish(history)));
     REQUIRE(replay.has_value());
