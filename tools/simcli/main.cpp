@@ -43,6 +43,7 @@
 #include <variant>
 #include <vector>
 
+#include "campaign_statistics.hpp"
 #include "cli_args.hpp"
 #include "dynasty_statistics.hpp"
 #include "event_statistics.hpp"
@@ -74,6 +75,7 @@ struct Options {
     std::optional<std::string> secondary_goal;
     std::optional<std::uint8_t> ai_difficulty;
     int days = 365;
+    int campaign_years = 0;
     std::optional<std::string> speed;  // "1".."5" or "unlimited": run through the threaded runner
     int checkpoint_interval = 30;
     std::optional<std::string> record_path;
@@ -133,6 +135,7 @@ Checks and output:
   --telemetry-window N  retain the last N ticks (1..16384, default 1024)
   --telemetry-json FILE write the telemetry summary as JSON (implies --telemetry)
   --telemetry-csv FILE  write the same summary as CSV (implies --telemetry)
+  --campaign-years N    observe the M1 campaign through its Nth anniversary, without a player
   --dynasty-stats       report a fresh direct dynasty run over exactly --days days
   --dynasty-calibration DIR  use E8 and demography_rules from DIR for --dynasty-stats only
   --verify-determinism  run the scenario several ways and require identical hashes
@@ -148,6 +151,7 @@ Exit codes: 0 ok, 1 usage or I/O error, 2 replay diverged, 3 determinism check f
 
 /// Returns an error message, or an empty string on success.
 std::string parse_args(int argc, char** argv, Options& options) {
+    bool explicit_days = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
 
@@ -231,7 +235,12 @@ std::string parse_args(int argc, char** argv, Options& options) {
             if (r < 0)
                 return "--seed needs a non-negative integer";
             options.scenario.seed = n;
+        } else if (const int years = number("--campaign-years"); years != 0) {
+            if (years < 0 || !n || n > 1'000'000 / 366)
+                return "--campaign-years needs a positive duration within the simcli day limit";
+            options.campaign_years = static_cast<int>(n);
         } else if (const int r2 = number("--days"); r2 != 0) {
+            explicit_days = true;
             if (r2 < 0)
                 return "--days needs a non-negative integer";
             options.days = static_cast<int>(std::min<std::uint64_t>(n, 1'000'000));
@@ -335,11 +344,18 @@ std::string parse_args(int argc, char** argv, Options& options) {
     if (options.dynasty_calibration && (!options.dynasty_stats || options.dynasty_calibration->empty())) {
         return "--dynasty-calibration needs a non-empty rules directory and --dynasty-stats";
     }
-    if (options.dynasty_stats &&
-        (options.scenario_kind != ScenarioKind::Dynasty || options.speed || options.load_path ||
-         options.record_path || options.replay_path || options.save_path || options.verify_determinism ||
-         options.verify_save_resume || options.telemetry || options.telemetry_json || options.telemetry_csv ||
-         options.telemetry_window_set || options.hash_only || options.quiet)) {
+    const bool other_run_mode = options.speed || options.load_path || options.record_path ||
+                                options.replay_path || options.save_path || options.verify_determinism ||
+                                options.verify_save_resume || options.telemetry || options.telemetry_json ||
+                                options.telemetry_csv || options.telemetry_window_set || options.hash_only ||
+                                options.quiet;
+    if (options.campaign_years &&
+        (options.scenario_kind != ScenarioKind::M1 || start_campaign || explicit_days || other_run_mode ||
+         options.dynasty_stats || options.print_state_schema)) {
+        return "--campaign-years requires a fresh direct --scenario m1 observer run without --days or other "
+               "modes";
+    }
+    if (options.dynasty_stats && (options.scenario_kind != ScenarioKind::Dynasty || other_run_mode)) {
         return "--dynasty-stats requires a fresh direct --scenario dynasty run without other run modes or "
                "outputs";
     }
@@ -485,7 +501,7 @@ prepare_scenario(const Options& options, std::uint64_t seed, bool rebuild_campai
 
     const std::filesystem::path root = options.data_path.value_or(PATRIARCH_M1_DATA_DIR);
     const bool start_campaign = options.player_house || options.founder_path;
-    if (start_campaign || rebuild_campaign) {
+    if (start_campaign || rebuild_campaign || options.campaign_years) {
         pat::content::CampaignChoice choice;
         choice.house = options.player_house.value_or("");
         choice.goal = options.goal.value_or("");
@@ -954,6 +970,17 @@ int run_session(const Options& options,
                 const ScenarioStart& start,
                 Simulation sim,
                 const std::string& save_scenario) {
+    if (options.campaign_years) {
+        if (!start.session.campaign || !start.world ||
+            !pat::tools::report_campaign_statistics(sim,
+                                                    start.world->today(),
+                                                    options.campaign_years,
+                                                    options.scenario.seed,
+                                                    start.session.content_hash,
+                                                    std::cout))
+            return fail(kUsageOrIoError, "incomplete campaign, calendar or crisis records");
+        return kOk;
+    }
     if (options.dynasty_stats) {
         if (start.session.marriage_rules) {
             std::cout << "dynasty_settings matchmaking=monthly succession=enabled\n";
@@ -1270,7 +1297,8 @@ int main(int argc, char** argv) {
         std::printf("%u\n", World::kStateSchema);
         return kOk;
     }
-    if (options.scenario_kind == ScenarioKind::M1 && (options.quiet || options.hash_only)) {
+    if (options.scenario_kind == ScenarioKind::M1 &&
+        (options.quiet || options.hash_only || options.campaign_years)) {
         pat::core::Logger::instance().set_min_level(pat::core::LogLevel::Error);
     }
     if (options.replay_path) {

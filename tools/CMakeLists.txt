@@ -1,4 +1,5 @@
-add_executable(simcli simcli/main.cpp simcli/dynasty_statistics.cpp simcli/event_statistics.cpp)
+add_executable(simcli simcli/main.cpp simcli/dynasty_statistics.cpp simcli/event_statistics.cpp
+    simcli/campaign_statistics.cpp)
 target_link_libraries(simcli PRIVATE patriarch::sim patriarch::content patriarch_stress)
 target_compile_definitions(simcli PRIVATE PATRIARCH_M1_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
 target_include_directories(simcli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/common)

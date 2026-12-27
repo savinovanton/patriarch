@@ -155,6 +155,7 @@ add_executable(patriarch_tests
     crisis_coup_math_test.cpp
     crisis_coup_system_test.cpp
     crisis_phase_test.cpp
+    campaign_statistics_test.cpp
     crisis_plot_ai_test.cpp
     crisis_plot_events_test.cpp
     crisis_plot_log_test.cpp
