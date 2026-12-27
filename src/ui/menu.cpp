@@ -784,10 +784,7 @@ struct MenuWindow::Impl {
     }
 
     [[nodiscard]] std::string unavailable_reason(const MenuSave& save) const {
-        if (save.corrupt) {
-            return text("ui.menu.load.corrupt");
-        }
-        return text(save.foreign_content ? "ui.menu.load.foreign" : "ui.menu.load.newer");
+        return text(save.unavailable_key());
     }
 
     void show_unavailable(std::string message) {

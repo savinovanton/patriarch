@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 // Loading a game (E13-T07, #372, docs/dev/save-format.md 2.4 and 8): reads a save file, decides its
 // compatibility, builds the Simulation with the same assembly as a new game (content::assemble_session)
@@ -39,6 +40,7 @@ enum class LoadReason : std::uint8_t {
     Damaged,           ///< hashes, zstd, invariants, truncation
     UnreadableDisk,    ///< the file could not be opened or read
     Unknown,
+    DifferentCrisisRules,  ///< header field 23 does not match the compiled rules
 };
 
 /// The stages of the restore screen: texts come from the localization tables by these ids.
@@ -84,6 +86,11 @@ struct LoadResult {
 [[nodiscard]] bool matches_save_scenario(const content::SessionContent& content,
                                          const std::optional<sim::SaveSummary>& summary,
                                          bool allow_legacy_succession = false);
+
+/// Classify content mismatches for the menu and Continue before selecting a save.
+[[nodiscard]] std::vector<SaveEntry> scan_session_saves(const std::filesystem::path& dir,
+                                                        const content::SessionContent& content,
+                                                        bool ignore_content_hash);
 
 /// "Continue": the newest save of the list that the catalog calls Compatible (any kind), or nullopt.
 /// `entries` come from scan_saves() (newest first).

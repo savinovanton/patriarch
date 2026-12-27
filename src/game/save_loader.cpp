@@ -135,6 +135,13 @@ LoadResult load_game(const std::filesystem::path& path,
         return fail_from_error(std::move(result), info.error());
     }
     result.summary = info.value().summary;
+    if (result.summary && !options.ignore_content_hash &&
+        !content.matches_crisis_hash(result.summary->crisis_hash)) {
+        return fail(std::move(result),
+                    LoadOutcome::Incompatible,
+                    LoadReason::DifferentCrisisRules,
+                    "the save was made with different throne crisis rules");
+    }
     if (const auto& summary = info.value().summary; summary && !options.ignore_content_hash &&
                                                     content.content_hash != 0 && summary->content_hash != 0 &&
                                                     summary->content_hash != content.content_hash) {
@@ -217,6 +224,21 @@ LoadResult load_game(const std::filesystem::path& path,
     return result;
 }
 
+std::vector<SaveEntry> scan_session_saves(const std::filesystem::path& dir,
+                                          const content::SessionContent& content,
+                                          bool ignore_content_hash) {
+    auto entries = scan_saves(dir, ScanOptions{ignore_content_hash ? 0 : content.content_hash});
+    if (!ignore_content_hash) {
+        for (auto& entry : entries) {
+            if ((entry.cls == SaveClass::Compatible || entry.cls == SaveClass::ForeignContent) &&
+                entry.summary && !content.matches_crisis_hash(entry.summary->crisis_hash)) {
+                entry.cls = SaveClass::ForeignCrisisRules;
+            }
+        }
+    }
+    return entries;
+}
+
 std::optional<std::filesystem::path> pick_continue_save(std::span<const SaveEntry> entries) {
     // The list is sorted newest first, so the first compatible entry is the newest one.
     for (const SaveEntry& entry : entries) {
@@ -230,9 +252,7 @@ std::optional<std::filesystem::path> pick_continue_save(std::span<const SaveEntr
 LoadResult continue_game(const std::filesystem::path& dir,
                          const content::SessionContent& content,
                          const LoadOptions& options) {
-    ScanOptions scan;
-    scan.expected_content_hash = options.ignore_content_hash ? 0 : content.content_hash;
-    auto entries = scan_saves(dir, scan);
+    auto entries = scan_session_saves(dir, content, options.ignore_content_hash);
     for (auto& entry : entries) {
         if (entry.cls == SaveClass::Compatible &&
             !matches_save_scenario(content, entry.summary, options.allow_legacy_succession)) {

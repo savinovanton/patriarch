@@ -1167,6 +1167,11 @@ public:
     // of E12-T05 and later and by check_crisis_invariants. A death or an extinction changes nothing here:
     // the system crisis.holders reacts to the state (section 6.3); a dead reference is allowed for a day.
     [[nodiscard]] const crisis::State& crisis() const noexcept { return crisis_; }
+    /// Session metadata for save headers, like the economy hooks. Never a state or replay hash part.
+    void set_crisis_rules_hash(std::uint64_t value) noexcept { crisis_rules_hash_ = value; }
+    [[nodiscard]] std::uint64_t crisis_rules_hash() const noexcept {
+        return crisis_.realm.enabled ? crisis_rules_hash_ : 0;
+    }
     /// Writes the Realm row except its id counters, which World keeps. Enabling needs an existing throne
     /// and line house and either a living emperor of the throne house or an interregnum in phase 3.
     /// Disabling (enabled = 0) needs every other field default and every table empty, and resets the
@@ -1928,12 +1933,13 @@ private:
     court::State court_;                             // E10-T02: sparse court tables, empty without a court
     court::Indexes court_index_;                     // E10-T02: derived, never saved, hashed or compared
     InfluenceState influence_;                       // E10-T02: influence balances and log (influence-model)
-    crisis::State crisis_;                           // E12-T02: Realm and sparse crisis tables
-    crisis::Indexes crisis_index_;                   // E12-T02: derived, never saved, hashed or compared
-    game::State game_;          // E30-T02: GameSetup, goals, key decisions, score snapshots
-    army::State army_;          // E16-T02: ArmyMeta and the sparse army tables
-    army::Indexes army_index_;  // E16-T02: derived, never saved, hashed or compared
-    ai::State ai_;              // E17-T02: AiMeta and the sparse tables of the agents
+    std::uint64_t crisis_rules_hash_ = 0;
+    crisis::State crisis_;          // E12-T02: Realm and sparse crisis tables
+    crisis::Indexes crisis_index_;  // E12-T02: derived, never saved, hashed or compared
+    game::State game_;              // E30-T02: GameSetup, goals, key decisions, score snapshots
+    army::State army_;              // E16-T02: ArmyMeta and the sparse army tables
+    army::Indexes army_index_;      // E16-T02: derived, never saved, hashed or compared
+    ai::State ai_;                  // E17-T02: AiMeta and the sparse tables of the agents
     religion::State religion_;
     religion::ValidationContext religion_context_;
     std::vector<std::pair<Date, DynastyId>> religion_transitions_;  // Derived from pending rows.

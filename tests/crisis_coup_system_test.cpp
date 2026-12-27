@@ -2,7 +2,6 @@
 #include "pat/sim/economy/breakdown.hpp"
 #include "pat/sim/events/event_systems.hpp"
 #include "pat/sim/replay.hpp"
-#include "pat/sim/save.hpp"
 
 #include <doctest/doctest.h>
 
@@ -11,6 +10,7 @@
 #include <variant>
 
 #include "../src/sim/permille_bucket.hpp"
+#include "crisis_checkpoint.hpp"
 #include "crisis_plot_fixture.hpp"
 #include "world_fixture.hpp"
 
@@ -136,12 +136,8 @@ TEST_CASE("crisis coup: one draw is saved between external execution and interna
     std::get<cmd::ResolveCoup>(altered.payload).terms.front() = -1;
     CHECK_FALSE(validate(due, altered, f.content(), CommandSource::Internal).has_value());
 
-    auto saved = deserialize_save(serialize_save(live.world(), pending));
-    REQUIRE(saved.has_value());
     auto restored = with_coup(f);
-    restored.restore_state(std::move(saved.value().world), std::move(saved.value().pending_internal));
-    CHECK(std::ranges::equal(restored.pending_internal(), pending));
-    CHECK(restored.world().compute_hash() == live.world().compute_hash());
+    pat::test::restore_crisis_checkpoint(live, restored);
 
     (void)live.tick();
     (void)restored.tick();

@@ -79,8 +79,18 @@ struct MenuSave {
     std::string treasury;    ///< "1 248 ₽"
     bool corrupt = false;
     bool foreign_content = false;
+    bool foreign_crisis_rules = false;
 
-    [[nodiscard]] bool can_load() const { return compatible && !corrupt && !foreign_content; }
+    [[nodiscard]] bool can_load() const {
+        return compatible && !corrupt && !foreign_content && !foreign_crisis_rules;
+    }
+    [[nodiscard]] std::string_view unavailable_key() const {
+        if (corrupt)
+            return "ui.menu.load.corrupt";
+        if (foreign_crisis_rules)
+            return "ui.menu.load.crisis_rules";
+        return foreign_content ? "ui.menu.load.foreign" : "ui.menu.load.newer";
+    }
 };
 
 /// What the menu shows. `placeholder` is true while the data does not come from the save catalogue.

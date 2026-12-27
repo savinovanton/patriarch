@@ -6,6 +6,7 @@
 #include <array>
 #include <string_view>
 
+#include "crisis_checkpoint.hpp"
 #include "crisis_plot_fixture.hpp"
 #include "world_fixture.hpp"
 
@@ -191,7 +192,12 @@ TEST_CASE("crisis plots: weekly progress and discovery replay from the same exte
     CHECK(prepared->exposure_x100 > 0);
     CHECK(live.world().crisis().coup_log.empty());
 
+    auto restored = f.simulation();
+    pat::test::restore_crisis_checkpoint(live, restored);
     record_through(weekly + 9);
+    restored.run_days(live.world().today() - restored.world().today());
+    CHECK(restored.world().compute_hash() == live.world().compute_hash());
+    CHECK(std::ranges::equal(restored.pending_internal(), live.pending_internal()));
     CHECK(live.world().find_crisis_plot(plot) == nullptr);
     CHECK(live.world().crisis_plot_members(plot).empty());
     const auto& outcomes = live.world().crisis().coup_log;

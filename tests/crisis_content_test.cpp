@@ -65,6 +65,29 @@ TEST_CASE("crisis rules: defaults are valid and the weights add up to 1000") {
     CHECK(rules.balance.protect_years == 5);
 }
 
+TEST_CASE("crisis rules: the save identifier tracks compiled gameplay, not labels or effect order") {
+    const auto rules = sim::crisis::CrisisRules::defaults();
+    const auto expected = rules.hash();
+    REQUIRE(expected != 0);
+
+    auto changed = rules;
+    ++changed.balance.stability_base;
+    CHECK(changed.hash() != expected);
+    changed = rules;
+    ++changed.claims.blood.front();
+    CHECK(changed.hash() != expected);
+    changed = rules;
+    auto& project = changed.projects.front();
+    project.name_key = "renamed";
+    project.desc_key = "different_description";
+    REQUIRE(project.effects.size() > 1);
+    std::ranges::reverse(project.effects);
+    CHECK(changed.hash() == expected);
+    REQUIRE_FALSE(project.effects.front().per_level.empty());
+    ++project.effects.front().per_level.back();
+    CHECK(changed.hash() != expected);
+}
+
 TEST_CASE("crisis rules: validate rejects each class of inconsistency with a field path") {
     auto rules = sim::crisis::CrisisRules::defaults();
     std::string field;

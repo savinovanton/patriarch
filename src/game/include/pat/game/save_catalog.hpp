@@ -29,6 +29,7 @@ enum class SaveClass : std::uint8_t {
     Newer,           ///< written by a newer build (container version or state schema): cannot be loaded
     Corrupt,         ///< header or summary is damaged, or the file is not a save at all
     ForeignContent,  ///< readable, but made with another content set than ScanOptions::expected_content_hash
+    ForeignCrisisRules,  ///< different compiled throne rules (summary key 23)
 };
 
 struct SaveEntry {

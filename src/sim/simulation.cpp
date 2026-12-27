@@ -7,6 +7,7 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/crisis/denunciation.hpp"
 #include "pat/sim/crisis/plot.hpp"
+#include "pat/sim/crisis_rules.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/reconcile.hpp"
 #include "pat/sim/game/goal_system.hpp"
@@ -28,6 +29,7 @@ namespace pat::sim {
 namespace {
 void bind_session_rules(World& world, const SimulationConfig& config) {
     world.set_economy_hooks(config.economy_hooks);
+    world.set_crisis_rules_hash(config.crisis_rules ? config.crisis_rules->hash() : 0);
     if (config.relations_rules)
         world.set_cooperation_rules(*config.relations_rules);
     else
@@ -97,6 +99,11 @@ Simulation::Simulation(World world, SimulationConfig config)
     : world_(std::move(world)), config_(config), executor_(std::make_unique<SerialExecutor>()),
       external_(std::make_unique<core::SpscQueue<Command>>(config.external_queue_capacity)),
       scratch_(config.scratch_block_bytes) {
+    bind_session_rules(world_, config_);
+}
+
+void Simulation::set_crisis_content(std::shared_ptr<const crisis::CrisisRules> rules) {
+    config_.crisis_rules = std::move(rules);
     bind_session_rules(world_, config_);
 }
 

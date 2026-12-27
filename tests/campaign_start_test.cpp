@@ -1,11 +1,14 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/game/autosave.hpp"
 #include "pat/game/menu_campaign.hpp"
+#include "pat/game/menu_restore.hpp"
+#include "pat/game/menu_save_view.hpp"
 #include "pat/game/save_loader.hpp"
 #include "pat/game/start_game.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/game/founding.hpp"
 #include "pat/sim/game/query.hpp"
+#include "pat/sim/save.hpp"
 #include "pat/ui/menu.hpp"
 
 #include <doctest/doctest.h>
@@ -105,6 +108,35 @@ TEST_CASE("Campaign start selects a named house and resumes its opening autosave
     REQUIRE_MESSAGE(restored.outcome == game::LoadOutcome::Ok, restored.message);
     REQUIRE(restored.summary.has_value());
     CHECK(restored.summary->kind == sim::SaveKind::Auto);
+    REQUIRE(restored.summary->crisis_hash != 0);
+    CHECK(campaign.session.matches_crisis_hash(restored.summary->crisis_hash));
+    const auto variant = dir.path() / "different_rules.psv";
+    const auto load_variant = [&](std::uint64_t crisis_hash) {
+        auto summary = *restored.summary;
+        summary.crisis_hash = crisis_hash;
+        const auto bytes = sim::serialize_save(world, running.pending_internal(), summary);
+        REQUIRE(sim::write_file_atomic(variant, bytes).has_value());
+        return game::load_game(variant, campaign.session);
+    };
+    const auto mismatch = load_variant(restored.summary->crisis_hash == 1 ? 2 : 1);
+    CHECK(mismatch.outcome == game::LoadOutcome::Incompatible);
+    CHECK(mismatch.reason == game::LoadReason::DifferentCrisisRules);
+    CHECK_FALSE(mismatch.simulation.has_value());
+    game::MenuRestore catalog(dir.path(), campaign.session, world.provinces().size());
+    REQUIRE(catalog.entries().size() == 1);
+    CHECK(catalog.entries().front().cls == game::SaveClass::ForeignCrisisRules);
+    CHECK_FALSE(game::pick_continue_save(catalog.entries()).has_value());
+    const auto menu = game::menu_snapshot_from_catalog(catalog.entries(), test::ui_localizer());
+    REQUIRE(menu.saves.size() == 1);
+    CHECK_FALSE(menu.saves.front().can_load());
+    CHECK(menu.saves.front().unavailable_key() == "ui.menu.load.crisis_rules");
+    auto legacy = load_variant(0);
+    catalog.refresh(dir.path());
+    CHECK(game::pick_continue_save(catalog.entries()) == variant);
+    REQUIRE_MESSAGE(legacy.outcome == game::LoadOutcome::Ok, legacy.message);
+    REQUIRE(legacy.simulation.has_value());
+    CHECK(legacy.simulation->world().compute_hash() == initial_hash);
+    CHECK(sim::summary_from_world(legacy.simulation->world()).crisis_hash == restored.summary->crisis_hash);
     CHECK(restored.summary->dynasty_key == start.house_id);
     CHECK(restored.summary->head_name == "Матвей Иванович Голицын");
     CHECK(restored.summary->head_age == 55);

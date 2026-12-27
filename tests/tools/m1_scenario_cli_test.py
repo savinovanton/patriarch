@@ -10,22 +10,31 @@ import tempfile
 from provenance_cli_test import H, W, write_stage1
 
 
-exe, mapgen, data, start_hash, run_hash = sys.argv[1:]
+exe, mapgen, data, golden = sys.argv[1:5]
+start_hash, run_hash = Path(golden).read_text(encoding="utf-8").split()[:2]
 seed = 7
 run_days = 45
 save_days = 17
 
 
-def run(*args, data_dir=data, exit_code=0):
-    command = [exe, "--scenario", "m1", "--data", str(data_dir), "--hash-only", *map(str, args)]
+def run(*args, data_dir=data, exit_code=0, scenario="m1"):
+    command = [exe, "--scenario", scenario, "--data", str(data_dir), "--hash-only", *map(str, args)]
     result = subprocess.run(command, encoding="utf-8", errors="replace", capture_output=True, timeout=120)
     assert result.returncode == exit_code, (args, result.returncode, result.stdout, result.stderr)
     return result
 
 
-def expect_hash(expected, *args):
-    actual = run(*args).stdout.strip()
+def expect_hash(expected, *args, **kwargs):
+    actual = run(*args, **kwargs).stdout.strip()
     assert actual == expected, (args, expected, actual)
+
+
+def write_unkeyed_map(map_file, count):
+    subprocess.run(
+        [mapgen, "--out", str(map_file), "--width", "512", "--height", "256",
+         "--seed", "7", "--provinces", str(count), "--threads", "1"],
+        check=True, capture_output=True, timeout=120,
+    )
 
 
 def write_keyed_map(directory):
@@ -61,14 +70,44 @@ def expect_stale_content(data_dir, save, replay):
     assert "different scenario or M1 content" in stale_replay.stderr, stale_replay.stderr
 
 
-with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
-    root = Path(directory)
-    replay = root / "m1.prp"
-    save = root / "m1.psv"
-    map_file = root / "m1.pmd"
+def change_inactive_ai(changed_data):
+    ai_rules = changed_data / "balance" / "ai.pd"
+    original_ai = ai_rules.read_text(encoding="utf-8")
+    inactive_ai, changed = re.subn(r"\bmatch_norm\s*=\s*\d+", "match_norm = 19", original_ai)
+    assert changed == 1 and inactive_ai != original_ai
+    ai_rules.write_text(inactive_ai, encoding="utf-8")
 
-    expect_hash(start_hash, "--seed", seed, "--days", 0)
 
+def change_relations(changed_data):
+    relations = changed_data / "balance" / "relations.pd"
+    original_relations = relations.read_text(encoding="utf-8")
+    original_hysteresis = "hysteresis = 8"
+    assert original_relations.count(original_hysteresis) == 1
+    relations.write_text(original_relations.replace(original_hysteresis, "hysteresis = 9"),
+                         encoding="utf-8")
+
+
+def record_current(root):
+    # Give this check a private pair so CTest can schedule the groups in any order.
+    save = root / "current.psv"
+    replay = root / "current.prp"
+    run("--seed", seed, "--days", save_days, "--save", save, "--record", replay, "--checkpoint", 1)
+    return save, replay
+
+
+def check_archives(root):
+    # Existing saves and replays identify the economy-only observer without a new CLI switch.
+    old_save = root / "old_m1.psv"
+    old_replay = root / "old_m1.prp"
+    old_run_hash = "51b57506af92bfd9"
+    expect_hash("62b2e8a99b0da8ab", "--seed", seed, "--days", 0, scenario="m1_demo")
+    run("--seed", seed, "--days", save_days, "--save", old_save, scenario="m1_demo")
+    expect_hash(old_run_hash, "--seed", seed, "--days", run_days, "--record", old_replay, scenario="m1_demo")
+    expect_hash(old_run_hash, "--load", old_save, "--days", run_days - save_days)
+    expect_hash(old_run_hash, "--replay", old_replay)
+
+
+def check_campaign(root):
     campaign_save = root / "campaign.psv"
     campaign_replay = root / "campaign.prp"
     goals = ("--goal", "survive", "--secondary", "office")
@@ -83,16 +122,28 @@ with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
     expect_hash(continued_hash, "--replay", campaign_replay)
     unplayable = run("--player", "romanov", "--days", 0, exit_code=1)
     assert "playable" in unplayable.stderr, unplayable.stderr
-
-    subprocess.run(
-        [mapgen, "--out", str(map_file), "--width", "512", "--height", "256",
-         "--seed", "7", "--provinces", "324", "--threads", "1"],
-        check=True, capture_output=True, timeout=120,
-    )
-    expect_hash(start_hash, "--map", map_file, "--seed", seed, "--days", 0)
     keyed = write_keyed_map(root)
     expect_hash(opening_hash, "--map", keyed / "physical.pmd", "--seed", seed,
                 "--player", "golitsyn", *goals, "--days", 0)
+
+    changed_data = root / "data"
+    shutil.copytree(data, changed_data)
+    # Changing a dormant planner must not invalidate an ordinary M1 save or replay.
+    change_inactive_ai(changed_data)
+    for args in (("--load", campaign_save, "--days", 1), ("--replay", campaign_replay)):
+        result = run(*args, data_dir=changed_data)
+        assert result.stdout.strip() == continued_hash, result.stdout
+
+
+def check_maps(root):
+    replay = root / "m1.prp"
+    save = root / "m1.psv"
+    map_file = root / "m1.pmd"
+
+    expect_hash(start_hash, "--seed", seed, "--days", 0)
+    write_unkeyed_map(map_file, 324)
+    expect_hash(start_hash, "--map", map_file, "--seed", seed, "--days", 0)
+    keyed = write_keyed_map(root)
     expect_hash(start_hash, "--map", keyed / "physical.pmd", "--seed", seed, "--days", 0)
     unkeyed = root / "procedural-pmd2"
     subprocess.run([mapgen, "--migrate", str(map_file), str(unkeyed)], check=True,
@@ -120,29 +171,28 @@ with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
     assert wrong_scenario.returncode == 4, wrong_scenario
     assert "--scenario m1" in wrong_scenario.stderr, wrong_scenario.stderr
 
+
+def check_content(root):
+    save, replay = record_current(root)
     changed_data = root / "data"
     shutil.copytree(data, changed_data)
-    # Changing a dormant planner must not invalidate an ordinary M1 save or replay.
-    ai_rules = changed_data / "balance" / "ai.pd"
-    original_ai = ai_rules.read_text(encoding="utf-8")
-    inactive_ai, changed = re.subn(r"\bmatch_norm\s*=\s*\d+", "match_norm = 19", original_ai)
-    assert changed == 1 and inactive_ai != original_ai
-    ai_rules.write_text(inactive_ai, encoding="utf-8")
-    for args in (("--load", campaign_save, "--days", 1), ("--replay", campaign_replay)):
-        result = run(*args, data_dir=changed_data)
-        assert result.stdout.strip() == continued_hash, result.stdout
-    ai_rules.write_text(original_ai, encoding="utf-8")
-
     provinces = changed_data / "provinces" / "m1.pd"
     original = provinces.read_text(encoding="utf-8")
 
-    # One definition more than the generated map has provinces: map id i is the i-th definition (#824).
+    # Full M1 validates its holdings before binding the map.
     extra = 'province "ru_zzz" { name_key = "province.ru_achinsk.name" kind = province_kind:rural }\n'
     provinces.write_text(original + extra, encoding="utf-8")
     holdings = changed_data / "scenarios" / "m1" / "holdings.pd"
     original_holdings = holdings.read_text(encoding="utf-8")
-    invalid_map = run("--seed", seed, "--days", 0, data_dir=changed_data, exit_code=1)
-    assert "324 provinces, 325 definitions" in invalid_map.stderr, invalid_map.stderr
+    missing_holding = run("--seed", seed, "--days", 0, data_dir=changed_data, exit_code=1)
+    assert "province 'ru_zzz' has no holding in 'm1'" in missing_holding.stderr, missing_holding.stderr
+
+    # Keep the scenario valid while testing the independent map bound (#824).
+    # Unkeyed PMD maps must have one province per registered definition.
+    wrong_size = root / "wrong-size.pmd"
+    write_unkeyed_map(wrong_size, 323)
+    invalid_map = run("--map", wrong_size, "--seed", seed, "--days", 0, exit_code=1)
+    assert "323 provinces, 324 definitions" in invalid_map.stderr, invalid_map.stderr
 
     # Start with a valid change, then require loading the old save to fail on the content hash.
     provinces.write_text(original, encoding="utf-8")
@@ -153,14 +203,25 @@ with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
     assert changed.stdout.strip() != start_hash, changed.stdout
     expect_stale_content(changed_data, save, replay)
 
-    # Relations participate in compatibility before their simulation systems are installed.
+    # A specific explanation takes precedence over a generic content mismatch.
     holdings.write_text(original_holdings, encoding="utf-8")
-    relations = changed_data / "balance" / "relations.pd"
-    original_relations = relations.read_text(encoding="utf-8")
-    original_hysteresis = "hysteresis = 8"
-    assert original_relations.count(original_hysteresis) == 1
-    relations.write_text(original_relations.replace(original_hysteresis, "hysteresis = 9"),
-                         encoding="utf-8")
+    crisis = changed_data / "balance" / "crisis.pd"
+    original_crisis = crisis.read_text(encoding="utf-8")
+    assert "step_cap_x100 = 500" in original_crisis
+    crisis.write_text(original_crisis.replace("step_cap_x100 = 500", "step_cap_x100 = 499", 1),
+                      encoding="utf-8")
+    incompatible = run("--load", save, "--days", 0, data_dir=changed_data, exit_code=4)
+    assert "crisis rules hash mismatch" in incompatible.stderr, incompatible.stderr
+    crisis.write_text(original_crisis, encoding="utf-8")
+
+    # A change in relations also invalidates a recorded campaign, even before its first tick.
+    change_relations(changed_data)
     changed = run("--seed", seed, "--days", 0, data_dir=changed_data)
     assert changed.stdout.strip() == start_hash, changed.stdout
     expect_stale_content(changed_data, save, replay)
+
+
+checks = {"maps": check_maps, "campaign": check_campaign, "archives": check_archives, "content": check_content}
+for name in sys.argv[5:] or checks:
+    with tempfile.TemporaryDirectory(prefix=f"patriarch-m1-{name}-") as directory:
+        checks[name](Path(directory))

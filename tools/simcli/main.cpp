@@ -61,7 +61,11 @@ enum ExitCode : int {
     kBadSave = 4,
 };
 
-enum class ScenarioKind { Demo, Dynasty, DynastyLegacy, M1 };
+enum class ScenarioKind { Demo, Dynasty, DynastyLegacy, M1, M1Demo };
+
+bool uses_m1_data(ScenarioKind kind) {
+    return kind == ScenarioKind::M1 || kind == ScenarioKind::M1Demo;
+}
 
 struct Options {
     demo::Config scenario;
@@ -106,7 +110,8 @@ Usage: simcli [options]
 
 Scenario:
   --scenario NAME       demo (default), dynasty (1703 dynasty scenario),
-                        dynasty-legacy (synthetic stress world), or m1 (alias: boyar_plot)
+                        dynasty-legacy (synthetic stress world), m1 (alias: boyar_plot)
+                        or m1_demo (legacy economy observer without a court)
   --seed N              random seed (default 1)
   --dynasties N         demo: number of dynasties (default 8)
   --provinces N         demo: number of provinces (default 80)
@@ -208,8 +213,10 @@ std::string parse_args(int argc, char** argv, Options& options) {
                 options.scenario_kind = ScenarioKind::DynastyLegacy;
             } else if (text == "m1" || text == "boyar_plot") {
                 options.scenario_kind = ScenarioKind::M1;
+            } else if (text == "m1_demo") {
+                options.scenario_kind = ScenarioKind::M1Demo;
             } else {
-                return "--scenario must be demo, dynasty, dynasty-legacy or m1";
+                return "--scenario must be demo, dynasty, dynasty-legacy, m1, boyar_plot or m1_demo";
             }
         } else if (takes_value("--dynasty-calibration", text)) {
             options.dynasty_calibration = text;
@@ -307,8 +314,8 @@ std::string parse_args(int argc, char** argv, Options& options) {
     if (options.scenario_kind != ScenarioKind::Demo && options.demo_sizes_set) {
         return "--dynasties, --provinces and --characters are only available for the demo scenario";
     }
-    if (options.scenario_kind != ScenarioKind::M1 && (options.data_path || options.map_path)) {
-        return "--data and --map require --scenario m1";
+    if (!uses_m1_data(options.scenario_kind) && (options.data_path || options.map_path)) {
+        return "--data and --map require --scenario m1 or m1_demo";
     }
     if ((options.data_path && options.data_path->empty()) ||
         (options.map_path && options.map_path->empty())) {
@@ -448,6 +455,9 @@ struct ScenarioStart {
         } else if (advance && !dynasty_v1 && save.summary.scenario == pat::content::kDynastyScenarioKey) {
             return Result::err({kBadSave, "this save requires --scenario dynasty"});
         }
+        if (content.has_content && !content.matches_crisis_hash(save.summary.crisis_hash)) {
+            return Result::err({kBadSave, "M1 crisis rules hash mismatch"});
+        }
         if (std::string error = content.save_error(save.world); !error.empty()) {
             return Result::err({kBadSave, std::move(error)});
         }
@@ -456,8 +466,7 @@ struct ScenarioStart {
     }
 };
 
-pat::core::Result<ScenarioStart>
-prepare_scenario(const Options& options, std::uint64_t seed, bool rebuild_campaign = false) {
+pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::uint64_t seed) {
     using Result = pat::core::Result<ScenarioStart>;
     ScenarioStart start;
     start.demo_config = options.scenario;
@@ -499,7 +508,7 @@ prepare_scenario(const Options& options, std::uint64_t seed, bool rebuild_campai
 
     const std::filesystem::path root = options.data_path.value_or(PATRIARCH_M1_DATA_DIR);
     const bool start_campaign = options.player_house || options.founder_path;
-    if (start_campaign || rebuild_campaign || options.campaign_years) {
+    if (options.scenario_kind == ScenarioKind::M1) {
         pat::content::CampaignChoice choice;
         choice.house = options.player_house.value_or("");
         choice.goal = options.goal.value_or("");
@@ -557,7 +566,29 @@ prepare_scenario(const Options& options, std::uint64_t seed, bool rebuild_campai
     }
     start.world.emplace(std::move(loaded.value().world));
     start.session = pat::content::SessionContent::from_scenario(loaded.value());
+    start.save_scenario = "m1_demo";
     return Result::ok(std::move(start));
+}
+
+// Both M1 observers can have no external orders or bound house. Only the recorded
+// content (save) or scenario (replay) identity can safely select the old economics-only world.
+pat::core::Result<ScenarioStart>
+prepare_recorded_scenario(const Options& options,
+                          std::uint64_t seed,
+                          std::uint64_t recorded,
+                          std::uint64_t pat::content::SessionContent::* identity) {
+    auto current = prepare_scenario(options, seed);
+    if (options.scenario_kind != ScenarioKind::M1 ||
+        (current && current.value().session.*identity == recorded)) {
+        return current;
+    }
+    Options legacy = options;
+    legacy.scenario_kind = ScenarioKind::M1Demo;
+    auto previous = prepare_scenario(legacy, seed);
+    if (previous && previous.value().session.*identity == recorded)
+        return previous;
+    // Keep the original error or let the caller report the mismatching identity.
+    return current;
 }
 
 // ---- measurements ----------------------------------------------------------------------------------
@@ -775,19 +806,16 @@ int play_replay_file(const Options& options) {
         replay.value().scenario_id == pat::content::SessionContent::dynasty().replay_id) {
         replay_options.scenario_kind = ScenarioKind::DynastyLegacy;
     }
-    const bool campaign = options.scenario_kind == ScenarioKind::M1 &&
-                          std::ranges::any_of(replay.value().commands, [&](const ReplayCommand& entry) {
-                              return entry.date == replay.value().start &&
-                                     (std::holds_alternative<cmd::SetPlayerDynasty>(entry.command.payload) ||
-                                      std::holds_alternative<cmd::FoundDynasty>(entry.command.payload));
-                          });
-    const auto start = prepare_scenario(replay_options, replay.value().seed, campaign);
+    const auto start = prepare_recorded_scenario(replay_options,
+                                                 replay.value().seed,
+                                                 replay.value().scenario_id,
+                                                 &pat::content::SessionContent::replay_id);
     if (!start) {
         return fail(kUsageOrIoError, start.error().message);
     }
     if (replay.value().scenario_id != start.value().session.replay_id) {
         return fail(kUsageOrIoError,
-                    options.scenario_kind == ScenarioKind::M1
+                    uses_m1_data(options.scenario_kind)
                         ? "the replay was recorded with a different scenario or M1 content"
                         : "the replay was recorded with a different scenario");
     }
@@ -1023,16 +1051,22 @@ int run_saved_session(const Options& options) {
         return fail(kUsageOrIoError,
                     std::format("cannot read {}: {}", *options.load_path, bytes.error().message));
     }
-    bool campaign = false;
+    std::uint64_t recorded = 0;
+    Options load_options = options;
     if (options.scenario_kind == ScenarioKind::M1) {
         const auto info = read_save_summary(bytes.value());
         if (!info) {
             return fail(kBadSave, std::format("invalid save: {}", info.error().message));
         }
-        const auto& summary = info.value().summary;
-        campaign = summary && summary->scenario == "m1" && summary->player_dynasty != kNoPlayerDynasty;
+        if (const auto& summary = info.value().summary) {
+            recorded = summary->content_hash;
+        } else {
+            // Headerless economy saves predate the populated campaign.
+            load_options.scenario_kind = ScenarioKind::M1Demo;
+        }
     }
-    const auto start = prepare_scenario(options, options.scenario.seed, campaign);
+    const auto start = prepare_recorded_scenario(
+        load_options, options.scenario.seed, recorded, &pat::content::SessionContent::content_hash);
     if (!start) {
         return fail(kUsageOrIoError, start.error().message);
     }
@@ -1073,7 +1107,8 @@ int events_main(int argc, char** argv) {
     }
     const std::string_view action = argv[2];
     Options options;
-    options.scenario_kind = ScenarioKind::M1;
+    // This tool installs the requested event set itself. Do not register campaign events twice.
+    options.scenario_kind = ScenarioKind::M1Demo;
     bool developer = false;
     bool ai_only = false;
     int years = 1;
@@ -1295,7 +1330,7 @@ int main(int argc, char** argv) {
         std::printf("%u\n", World::kStateSchema);
         return kOk;
     }
-    if (options.scenario_kind == ScenarioKind::M1 &&
+    if (uses_m1_data(options.scenario_kind) &&
         (options.quiet || options.hash_only || options.campaign_years)) {
         pat::core::Logger::instance().set_min_level(pat::core::LogLevel::Error);
     }

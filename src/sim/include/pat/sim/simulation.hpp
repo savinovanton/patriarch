@@ -140,9 +140,7 @@ public:
         world_.set_economy_hooks(config_.economy_hooks);
     }
 
-    void set_crisis_content(std::shared_ptr<const crisis::CrisisRules> rules) {
-        config_.crisis_rules = std::move(rules);
-    }
+    void set_crisis_content(std::shared_ptr<const crisis::CrisisRules> rules);
 
     /// Shares the relations balance with commands. Set when installing the relations systems.
     void set_relations_content(std::shared_ptr<const RelationsRules> rules);

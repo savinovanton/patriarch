@@ -101,6 +101,9 @@ struct SessionContent {
     /// M1 runs the full economy. The later succession fixture keeps a house ledger only.
     [[nodiscard]] bool supports_economy_state() const;
 
+    /// A missing tag predates the separate check. All other content checks still apply.
+    [[nodiscard]] bool matches_crisis_hash(std::uint64_t saved) const noexcept;
+
     /// Why a loaded world does not belong to this content set, empty if it does.
     /// `ignore_hash` is the `--dev` mode: the content hash is not compared.
     [[nodiscard]] std::string save_error(const sim::World& world, bool ignore_hash = false) const;

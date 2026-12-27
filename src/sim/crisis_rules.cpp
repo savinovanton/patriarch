@@ -1,5 +1,7 @@
 #include "pat/sim/crisis_rules.hpp"
 
+#include "pat/core/hash_stream.hpp"
+#include "pat/core/rng.hpp"
 #include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/rules_check.hpp"
 
@@ -7,6 +9,8 @@
 #include <format>
 #include <string_view>
 #include <utility>
+
+#include "state_sections.hpp"
 
 namespace pat::sim::crisis {
 
@@ -279,6 +283,45 @@ CrisisRules CrisisRules::defaults() {
     CrisisRules rules;
     rules.projects = default_projects();
     return rules;
+}
+
+std::uint64_t CrisisRules::hash() const noexcept {
+    core::HashStream h;
+    h.u32(1);  // Layout of compiled crisis rules, independent of the state schema.
+#define PAT_HASH_BALANCE(group, type, name, def, lo, hi) h.i64(balance.group##_##name);
+    PAT_CRISIS_BALANCE_FIELDS(PAT_HASH_BALANCE)
+#undef PAT_HASH_BALANCE
+    for (const auto value : balance.sigmoid)
+        h.i32(value);
+#define PAT_HASH_CLAIM(group, type, name, def, lo, hi) h.i32(claims.group##_##name);
+    PAT_CLAIM_RULE_FIELDS(PAT_HASH_CLAIM)
+#undef PAT_HASH_CLAIM
+    for (const auto value : claims.blood)
+        h.i32(value);
+    for (const auto value : claims.legal)
+        h.i32(value);
+    h.u32(static_cast<std::uint32_t>(projects.size()));
+    for (const auto& project : projects) {
+        h.u8(project.slot);
+        h.u64(core::fnv1a64(project.id));
+        h.i32(project.level_min);
+        h.i32(project.level_max);
+        h.u32(static_cast<std::uint32_t>(project.thresholds.size()));
+        for (const auto threshold : project.thresholds)
+            h.i32(threshold);
+        h.i32(project.response_pivot);
+        h.i32(project.response_k_pm);
+        // Effects form a named map. Do not bind a save to the file's order or translated captions.
+        for (const auto name : required_project_effects(static_cast<ProjectKind>(project.slot))) {
+            const auto* effect = project.find_effect(name);
+            h.u64(core::fnv1a64(name));
+            h.u32(effect ? static_cast<std::uint32_t>(effect->per_level.size()) : 0U);
+            if (effect)
+                for (const auto value : effect->per_level)
+                    h.i64(value);
+        }
+    }
+    return pat::sim::detail::nonzero(h.value());
 }
 
 const ProjectDef* CrisisRules::find_project(ProjectKind kind) const noexcept {

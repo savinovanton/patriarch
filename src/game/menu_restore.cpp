@@ -34,7 +34,7 @@ void MenuRestore::refresh(const std::filesystem::path& directory) {
         entries_.clear();
         return;
     }
-    entries_ = scan_saves(directory, ScanOptions{ignore_content_hash_ ? 0 : content_.content_hash});
+    entries_ = scan_session_saves(directory, content_, ignore_content_hash_);
     // A zero content hash is a wildcard for the generic catalog. The spike already has a
     // specific map and cannot interchange demo, dynasty-only and economy sessions.
     for (SaveEntry& entry : entries_) {

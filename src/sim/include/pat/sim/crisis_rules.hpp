@@ -407,6 +407,9 @@ struct CrisisRules {
     /// The default rules: the one table of numeric constants (crisis_rules.cpp and the lists above).
     [[nodiscard]] static CrisisRules defaults();
 
+    /// Stable identity of the compiled balance, claims and imperial projects (save summary key 23).
+    [[nodiscard]] std::uint64_t hash() const noexcept;
+
     [[nodiscard]] const ProjectDef* find_project(ProjectKind kind) const noexcept;
 
     /// Stability component weights in per-mille, in the order of `Component`.

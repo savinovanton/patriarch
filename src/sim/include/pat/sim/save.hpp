@@ -89,8 +89,9 @@ struct SaveSummary {
     std::uint8_t ironman = 0;           ///< 19: reserved (M2); written only when non-zero
     std::vector<std::uint8_t> preview;  ///< 20: reserved (M2 screenshot); empty = absent
     std::uint64_t events_hash = 0;      ///< 21: hash of the event set of the game; 0 = none, not written
-    std::uint64_t religion_hash = 0;    ///< 27: installed religion rules, absent when disabled
-    std::uint8_t game_status = 0;       ///< 29: GameSetup::status (1...5); 0 = no game, not written
+    std::uint64_t crisis_hash = 0;  ///< 23: compiled rules for an active throne crisis, absent in older saves
+    std::uint64_t religion_hash = 0;  ///< 27: installed religion rules, absent when disabled
+    std::uint8_t game_status = 0;     ///< 29: GameSetup::status (1...5); 0 = no game, not written
 
     std::string custom_house;           ///< 30: founded surname, never a localization key
     std::string custom_house_genitive;  ///< 31: the player's chosen genitive, not inferred from the name
