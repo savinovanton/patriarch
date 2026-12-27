@@ -19,6 +19,7 @@ claim_slot_available(const World& world, DynastyId house, const CrisisRules& rul
 [[nodiscard]] core::Result<void, CommandError>
 validate_claim(const World&, DynastyId, const cmd::PressClaim&, const CommandContent&);
 void apply_claim(World&, DynastyId, const cmd::PressClaim&, const CommandContent&);
+[[nodiscard]] bool open_claim(const World& world);
 [[nodiscard]] core::Result<void, CommandError>
 validate_claim(const World&, DynastyId, const cmd::WithdrawClaim&, const CommandContent&);
 void apply_claim(World&, DynastyId, const cmd::WithdrawClaim&, const CommandContent&);

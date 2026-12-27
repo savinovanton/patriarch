@@ -45,6 +45,9 @@ GameScoreRulesResult build_game_score_rules(const data::ContentRegistry& registr
         key.disown = static_cast<std::uint8_t>(detail::int_of(*commands, "disown"));
         key.tonsure = static_cast<std::uint8_t>(detail::int_of(*commands, "tonsure"));
         key.press_claim = static_cast<std::uint8_t>(detail::int_of(*commands, "press_claim"));
+        key.start_plot = static_cast<std::uint8_t>(detail::int_of(*commands, "start_plot"));
+        key.execute_coup = static_cast<std::uint8_t>(detail::int_of(*commands, "execute_coup"));
+        key.denounce = static_cast<std::uint8_t>(detail::int_of(*commands, "denounce"));
         key.set_faith_stance = static_cast<std::uint8_t>(detail::int_of(*commands, "set_faith_stance"));
         key.take_loan = static_cast<std::uint8_t>(detail::int_of(*commands, "take_loan"));
         key.respond_marriage = static_cast<std::uint8_t>(detail::int_of(*commands, "respond_marriage"));

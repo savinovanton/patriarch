@@ -214,6 +214,17 @@ std::string decision_title(const loc::Localizer& loc,
             return with_person("ui.campaign.decision.disown");
         case CommandType::Tonsure:
             return with_person("ui.campaign.decision.tonsure");
+        case CommandType::StartPlot:
+            return loc.format("ui.campaign.decision.start_plot");
+        case CommandType::ExecuteCoup:
+            return loc.format("ui.campaign.decision.execute_coup");
+        case CommandType::Denounce: {
+            const auto id = sim::DynastyId(decision.arg);
+            auto house = names.house ? names.house(id) : std::string{};
+            if (house.empty())
+                house = house_display_name(loc, world, id);
+            return loc.format("ui.campaign.decision.denounce", {Arg("name", house)});
+        }
         case CommandType::PressClaim:
             return with_person("ui.campaign.decision.claim");
         case CommandType::SetFaithStance:

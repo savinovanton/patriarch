@@ -541,6 +541,23 @@ struct Writer {
         out.u32(c.quota_cursor);
         out.u32(c.incident_cursor);
     }
+    void operator()(const cmd::AdjustSuspicion& c) const {
+        out.u32(c.dynasty.value());
+        out.i32(c.delta_x100);
+        out.u16(c.reason);
+        out.u8(static_cast<std::uint8_t>(c.crossed));
+    }
+    void operator()(const cmd::Denounce& c) const {
+        out.u32(c.plot);
+        out.u32(c.accused.value());
+    }
+    void operator()(const cmd::ResolveDenunciation& c) const {
+        out.u32(c.id);
+        out.u8(c.verdict);
+        out.u16(c.roll);
+        out.u16(c.p_confirm);
+        out.u8(c.truth);
+    }
     void operator()(const cmd::SetEmperorAgenda& c) const {
         for (const auto& slot : c.slots) {
             out.u8(static_cast<std::uint8_t>(slot.project));
@@ -1501,6 +1518,19 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.quota_cursor = in.u32();
             c.incident_cursor = in.u32();
             out.payload = c;
+            break;
+        }
+        case CommandType::AdjustSuspicion: {
+            out.payload = cmd::AdjustSuspicion{
+                DynastyId(in.u32()), in.i32(), in.u16(), static_cast<std::int8_t>(in.u8())};
+            break;
+        }
+        case CommandType::Denounce: {
+            out.payload = cmd::Denounce{in.u32(), DynastyId(in.u32())};
+            break;
+        }
+        case CommandType::ResolveDenunciation: {
+            out.payload = cmd::ResolveDenunciation{in.u32(), in.u8(), in.u16(), in.u16(), in.u8()};
             break;
         }
         case CommandType::SetEmperorAgenda: {

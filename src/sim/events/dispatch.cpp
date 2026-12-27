@@ -216,12 +216,19 @@ void Dispatcher::run(World& world,
                      std::span<const ServantChange> servant_changes,
                      std::span<const FavorChange> favor_changes,
                      std::span<const FeudEventChange> feud_changes,
-                     std::span<const PlotChange> plot_changes) {
+                     std::span<const PlotChange> plot_changes,
+                     std::span<const InvestigationChange> investigation_changes) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
-    collect_occurrences(
-        world, applied, office_changes, servant_changes, favor_changes, feud_changes, plot_changes);
+    collect_occurrences(world,
+                        applied,
+                        office_changes,
+                        servant_changes,
+                        favor_changes,
+                        feud_changes,
+                        plot_changes,
+                        investigation_changes);
     fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
@@ -283,7 +290,9 @@ void Dispatcher::collect_occurrences(World& world,
                                      std::span<const ServantChange> servant_changes,
                                      std::span<const FavorChange> favor_changes,
                                      std::span<const FeudEventChange> feud_changes,
-                                     std::span<const PlotChange> plot_changes) {
+                                     std::span<const PlotChange> plot_changes,
+                                     std::span<const InvestigationChange> investigation_changes) {
+    const auto investigations = investigation_changes;
     const Date today = world.today();
     const State& state = world.event_state();
     const CharacterTable& chars = world.characters();
@@ -402,11 +411,15 @@ void Dispatcher::collect_occurrences(World& world,
                        row.outcome == crisis::CoupOutcome::PlotExposed;
             });
             if (found != outcomes.end()) {
+                const auto report = std::ranges::find(investigations, c.plot, &InvestigationChange::plot);
+                const auto informer = report != investigations.end() ? report->informer : CharacterId{};
                 add_occurrence(occurrences_,
                                action::kPlotDiscovered,
                                static_cast<std::int32_t>(c.plot),
                                {dynasty_scope(found->organizer)},
-                               {character_scope(found->candidate), character_scope(found->target)});
+                               {character_scope(found->candidate),
+                                character_scope(found->target),
+                                character_scope(informer)});
             }
         },
         [&](const cmd::TransferThrone& c) {
@@ -607,6 +620,21 @@ void Dispatcher::collect_occurrences(World& world,
         const LoggedCommand& entry = applied[index];
         if (entry.accepted()) {
             std::visit(visitor, entry.command.payload);
+            if (!investigation_changes.empty() && investigation_changes.front().command_index == index) {
+                const auto& change = investigation_changes.front();
+                if (const auto* report = std::get_if<cmd::ResolveDenunciation>(&entry.command.payload)) {
+                    add_occurrence(occurrences_,
+                                   action::kDenunciationResolved,
+                                   report->verdict,
+                                   {dynasty_scope(change.house), dynasty_scope(change.accused)});
+                } else if (change.threshold != 0) {
+                    add_occurrence(occurrences_,
+                                   action::kSuspicionThreshold,
+                                   change.threshold,
+                                   {dynasty_scope(change.house)});
+                }
+                investigation_changes = investigation_changes.subspan(1);
+            }
             if (!plot_changes.empty() && plot_changes.front().command_index == index) {
                 const auto& change = plot_changes.front();
                 const auto& order = entry.command.payload;

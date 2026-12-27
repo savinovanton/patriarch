@@ -30,9 +30,10 @@ inline constexpr std::uint8_t kSecondarySlot = 1;
 inline constexpr std::size_t kGoalSlots = 2;
 /// The ring of key decisions (section 12.1).
 inline constexpr std::size_t kMaxKeyDecisions = 64;
-/// Weight of a key decision: 1 (minor) ... 9 (decisive).
+/// Ordinary decisions and event options use weights 1 through 9. A coup attempt can reach 10.
 inline constexpr std::uint8_t kMinKeyWeight = 1;
 inline constexpr std::uint8_t kMaxKeyWeight = 9;
+inline constexpr std::uint8_t kMaxCoupWeight = 10;
 /// 78 years (1703...1780) times at most 12 scored houses.
 inline constexpr std::size_t kMaxScoreRows = 936;
 /// Progress of a goal in millionths (0...1,000,000).
@@ -179,7 +180,7 @@ struct KeyDecision {
     std::uint32_t arg = 0;    ///< the target of the command: dynasty, character, province
     std::uint64_t event = 0;  ///< full key of the event of E11, or 0
     std::uint8_t option = 0;
-    std::uint8_t weight = kMinKeyWeight;  ///< 1...9
+    std::uint8_t weight = kMinKeyWeight;  ///< 1...10
     DecisionSnapshot before;
     DecisionSnapshot after;  ///< default until kDecisionAfterFilled
     Date after_due = kNoDate;

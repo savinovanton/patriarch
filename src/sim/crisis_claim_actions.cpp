@@ -3,11 +3,15 @@
 #include "pat/sim/crisis/throne.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 
 namespace pat::sim::crisis {
+bool open_claim(const World& world) {
+    const auto& realm = world.crisis().realm;
+    return realm.illness == Illness::Healthy && world.is_alive(realm.emperor);
+}
+
 namespace {
 
 using Verdict = core::Result<void, CommandError>;
@@ -38,32 +42,6 @@ Verdict reject(Rejection reason, const char* detail, ClaimDenial code = {}) {
 
 bool claims_enabled(const World& world, const CommandContent& content) {
     return world.crisis().realm.enabled && content.crisis != nullptr;
-}
-
-bool open_claim(const World& world) {
-    const auto& realm = world.crisis().realm;
-    return realm.illness == Illness::Healthy && world.is_alive(realm.emperor);
-}
-
-void add_open_claim_suspicion(World& world, DynastyId house, const CrisisBalance& balance) {
-    if (!open_claim(world) || balance.suspicion_open_claim == 0) {
-        return;
-    }
-    const auto* previous = world.crisis_suspicion_row(house);
-    Suspicion row = previous == nullptr ? Suspicion{house, 0, 0, world.today()} : *previous;
-    row.value_x100 = std::min(kMaxPointsX100, row.value_x100 + balance.suspicion_open_claim * 100);
-    const auto old_band = row.band;
-    const std::array thresholds{
-        balance.suspicion_band_low, balance.suspicion_band_mid, balance.suspicion_band_high};
-    while (row.band < thresholds.size() &&
-           row.value_x100 >=
-               std::min(kMaxPointsX100, (thresholds[row.band] + balance.suspicion_band_hysteresis) * 100)) {
-        ++row.band;
-    }
-    if (row.band != old_band) {
-        row.since = world.today();
-    }
-    PAT_VERIFY(world.set_crisis_suspicion(row));
 }
 
 void record_claim_note(World& world, DynastyId house, CharacterId claimant, std::int32_t note) {
@@ -229,11 +207,10 @@ core::Result<void, CommandError> validate_claim(const World& world,
     return Verdict::ok();
 }
 
-void apply_claim(World& world, DynastyId, const cmd::PressClaim& command, const CommandContent& content) {
+void apply_claim(World& world, DynastyId, const cmd::PressClaim& command, const CommandContent&) {
     const auto house = world.characters().dynasty[command.claimant.index()];
     PAT_VERIFY(
         world.set_crisis_claim({command.claimant, house, command.basis, world.today(), command.flags}));
-    add_open_claim_suspicion(world, house, content.crisis->balance);
     record_claim_note(world, house, command.claimant, kNoteClaimPressed);
 }
 

@@ -1214,6 +1214,7 @@ public:
     [[nodiscard]] crisis::PlotId crisis_plot_of(CharacterId character) const;
     /// Files a denunciation; `row.id` is ignored. Two distinct existing houses, no unresolved one of the
     /// same pair, `resolve_on >= filed`, the plot 0 or an id handed out before.
+    [[nodiscard]] bool can_add_crisis_denunciation(const crisis::Denunciation& row) const;
     [[nodiscard]] std::optional<crisis::DenunciationId> add_crisis_denunciation(crisis::Denunciation row);
     bool remove_crisis_denunciation(crisis::DenunciationId id);
     [[nodiscard]] const crisis::Denunciation* find_crisis_denunciation(crisis::DenunciationId id) const;

@@ -6,6 +6,7 @@
 #include "pat/core/utf8.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/events/character_effects.hpp"
+#include "pat/sim/game/key_decisions.hpp"
 #include "pat/sim/game/tables.hpp"
 #include "pat/sim/world.hpp"
 
@@ -215,8 +216,7 @@ const char* World::game_goal_problem(const game::GoalRow& r) const {
 
 const char* World::game_decision_problem(const game::KeyDecision& r) const {
     const Date start = game_.setup.start_date;
-    if (r.tag == 0 || r.weight < game::kMinKeyWeight || r.weight > game::kMaxKeyWeight ||
-        (r.flags & ~game::kDecisionAfterFilled) != 0) {
+    if (r.tag == 0 || !game::valid_decision_priority(r) || (r.flags & ~game::kDecisionAfterFilled) != 0) {
         return "GS-6: a decision without a tag, with a bad weight or an unknown flag";
     }
     if (!is_sane_date(r.date) || r.date < start || r.date > today() || !is_sane_date(r.after_due) ||

@@ -6,6 +6,7 @@
 #include "pat/content/influence_content.hpp"
 #include "pat/content/load_errors.hpp"
 #include "pat/content/opening_crisis.hpp"
+#include "pat/content/portfolio_content.hpp"
 #include "pat/content/relations_content.hpp"
 #include "pat/core/hash_stream.hpp"
 #include "pat/core/rng.hpp"
@@ -102,6 +103,10 @@ core::Result<SessionContent> campaign_session(const ScenarioDefinition& definiti
         if (!opening)
             return Result::err(opening.error());
         if (opening.value()) {
+            auto portfolios = build_portfolio_rules(registry);
+            if (!portfolios)
+                return invalid(format_errors(portfolios.error()));
+            campaign->portfolios = std::make_shared<const sim::PortfolioRules>(std::move(portfolios).value());
             campaign->crisis = std::make_shared<const sim::crisis::CrisisRules>(std::move(rules).value());
             const auto& snapshot = *opening.value();
             const auto issue = [&](sim::Command order) {

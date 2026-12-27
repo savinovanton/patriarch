@@ -204,6 +204,8 @@ set(sim_sources
     events/vm.cpp
     events/world_host.cpp
     health.cpp
+    court_portfolio_pressure.cpp
+    include/pat/sim/court/portfolio_pressure.hpp
     include/pat/sim/court/portfolio_rules.hpp
     influence_systems.cpp
     relations_causes.cpp
@@ -217,6 +219,12 @@ set(sim_sources
     crisis_agenda.cpp
     crisis_agenda_economy.cpp
     crisis_agenda_math.cpp
+    crisis_denunciation.cpp
+    crisis_denunciation_math.cpp
+    crisis_suspicion.cpp
+    include/pat/sim/crisis/denunciation.hpp
+    include/pat/sim/crisis/denunciation_math.hpp
+    include/pat/sim/crisis/suspicion.hpp
     crisis_claim_actions.cpp
     crisis_claims.cpp
     crisis_throne.cpp

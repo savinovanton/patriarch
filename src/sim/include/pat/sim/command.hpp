@@ -134,7 +134,9 @@ enum class CommandType : std::uint16_t {
     EndDisgrace = 141,                 // E10-T11
     SetRealmState = 144,               // E12-T05 Monthly, T07 Illness, T16 scenario opening
     SetEmperorAgenda = 146,            // E12-T09
-    PressClaim = 149,                  // E12-T08
+    AdjustSuspicion = 147,             // E12-T10
+    Denounce = 148,
+    PressClaim = 149,  // E12-T08
     WithdrawClaim = 150,
     SupportClaim = 151,
     StartPlot = 152,
@@ -144,11 +146,12 @@ enum class CommandType : std::uint16_t {
     ExecuteCoup = 156,  // E12-T14
     ResolveCoup = 157,  // E12-T14
     TransferThrone = 158,
-    SetGuardControl = 159,   // E12-T11
-    SetRealmInput = 160,     // E12-T05
-    AdvancePlot = 161,       // E12-T12
-    SetStance = 163,         // E12-T13
-    SetServantMarket = 142,  // E10-T12
+    SetGuardControl = 159,      // E12-T11
+    SetRealmInput = 160,        // E12-T05
+    AdvancePlot = 161,          // E12-T12
+    ResolveDenunciation = 162,  // E12-T10
+    SetStance = 163,            // E12-T13
+    SetServantMarket = 142,     // E10-T12
     RaiseArmy = 176,
     DisbandArmy = 177,
     MergeArmies = 178,
@@ -495,6 +498,32 @@ struct SetRealmState {
     std::array<std::uint8_t, crisis::kProjectCount> projects{};
     std::array<std::int8_t, crisis::kProjectCount> levels{};
     [[nodiscard]] bool operator==(const SetRealmState&) const = default;
+};
+
+struct AdjustSuspicion {
+    DynastyId dynasty;
+    std::int32_t delta_x100 = 0;
+    std::uint16_t reason = 0;
+    std::int8_t crossed = 0;  ///< Set by the command processor, never by the sender.
+    [[nodiscard]] bool operator==(const AdjustSuspicion&) const = default;
+};
+
+struct Denounce {
+    crisis::PlotId plot = 0;
+    DynastyId accused;
+    [[nodiscard]] bool operator==(const Denounce&) const = default;
+};
+
+struct ResolveDenunciation {
+    static constexpr std::uint8_t kConfirmed = 1;
+    static constexpr std::uint8_t kFalse = 2;
+    static constexpr std::uint8_t kInconclusive = 3;
+    crisis::DenunciationId id = 0;
+    std::uint8_t verdict = 0;
+    std::uint16_t roll = 0;
+    std::uint16_t p_confirm = 0;
+    std::uint8_t truth = 0;
+    [[nodiscard]] bool operator==(const ResolveDenunciation&) const = default;
 };
 
 struct AgendaSlot {
@@ -1402,7 +1431,10 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::AdvancePlot,
                                     cmd::ExecuteCoup,
                                     cmd::ResolveCoup,
-                                    cmd::SetEmperorAgenda>;
+                                    cmd::SetEmperorAgenda,
+                                    cmd::AdjustSuspicion,
+                                    cmd::Denounce,
+                                    cmd::ResolveDenunciation>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};

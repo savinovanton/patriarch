@@ -447,11 +447,11 @@ crisis::PlotId World::crisis_plot_of(CharacterId character) const {
 // ---- denunciations
 // -----------------------------------------------------------------------------------------
 
-std::optional<crisis::DenunciationId> World::add_crisis_denunciation(crisis::Denunciation row) {
-    crisis::Realm& realm = crisis_.realm;
+bool World::can_add_crisis_denunciation(const crisis::Denunciation& row) const {
+    const crisis::Realm& realm = crisis_.realm;
     if (!crisis_tables_writable() || crisis_.denunciations.size() >= crisis::kMaxDenunciations ||
         realm.next_denunciation_id == kMaxCounter) {
-        return std::nullopt;
+        return false;
     }
     if (!exists(row.denouncer) || !exists(row.accused) || row.denouncer == row.accused ||
         row.plot >= realm.next_plot_id || !is_sane_date(row.filed) || row.filed > today() ||
@@ -461,9 +461,15 @@ std::optional<crisis::DenunciationId> World::add_crisis_denunciation(crisis::Den
             [&](const crisis::Denunciation& other) {
                 return denunciation_pair(other) == denunciation_pair(row);
             })) {
-        return std::nullopt;
+        return false;
     }
-    row.id = realm.next_denunciation_id++;
+    return true;
+}
+
+std::optional<crisis::DenunciationId> World::add_crisis_denunciation(crisis::Denunciation row) {
+    if (!can_add_crisis_denunciation(row))
+        return std::nullopt;
+    row.id = crisis_.realm.next_denunciation_id++;
     crisis_.denunciations.push_back(row);  // ids ascend
     return row.id;
 }

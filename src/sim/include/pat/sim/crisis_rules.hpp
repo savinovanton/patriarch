@@ -173,6 +173,7 @@ inline constexpr std::size_t kMaxProjectLevels = 8;
     X(suspicion, std::int32_t, false_expose_max, 900, 0, 1'000)                                              \
     X(suspicion, std::int32_t, informer_leniency_pm, 500, 0, 1'000)                                          \
     X(suspicion, std::int32_t, informer_honor, 10, 0, 1'000)                                                 \
+    X(suspicion, std::int32_t, informer_favor_x100, 500, 0, 10'000)                                          \
     X(suspicion, std::int32_t, false_honor, -20, -1'000, 0)                                                  \
     X(suspicion, std::int32_t, false_opinion, -20, -100, 0)                                                  \
     X(guard, std::int32_t, base, 60, 0, 100)                                                                 \

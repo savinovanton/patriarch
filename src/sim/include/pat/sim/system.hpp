@@ -28,6 +28,7 @@ struct FavorChange;
 struct MixedMarriageChange;
 struct FeudEventChange;
 struct PlotChange;
+struct InvestigationChange;
 
 /// How often a system runs (ADR-0002 P2). Heavy per-entity work inside a periodic system should
 /// still be spread with the stagger helpers of calendar.hpp.
@@ -75,6 +76,7 @@ struct TickContext {
     /// Successful level transitions and mediation at their original positions in the log.
     std::span<const FeudEventChange> feud_changes{};
     std::span<const PlotChange> plot_changes{};
+    std::span<const InvestigationChange> investigation_changes{};
     /// A due goal must resolve before events.dispatch reads this day, not one tick later.
     std::array<game::GoalState, game::kGoalSlots> goal_results{};
     std::optional<cmd::EndGame> game_end = {};  ///< Daily result, published before event dispatch.

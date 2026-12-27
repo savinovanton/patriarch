@@ -161,6 +161,7 @@ crisis_balance "main" {
         false_expose_max = 900
         informer_leniency_pm = 500
         informer_honor = 10
+        informer_favor_x100 = 500
         false_honor = -20
         false_opinion = -20
     }

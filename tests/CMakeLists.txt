@@ -143,6 +143,10 @@ add_executable(patriarch_tests
     crisis_agenda_economy_test.cpp
     crisis_agenda_log_test.cpp
     crisis_agenda_math_test.cpp
+    crisis_denunciation_log_test.cpp
+    crisis_denunciation_math_test.cpp
+    crisis_denunciation_test.cpp
+    crisis_suspicion_test.cpp
     crisis_claim_actions_test.cpp
     crisis_claims_test.cpp
     crisis_guard_test.cpp

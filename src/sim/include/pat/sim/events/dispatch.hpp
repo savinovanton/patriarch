@@ -63,6 +63,7 @@ struct ServantChange;
 struct FavorChange;
 struct FeudEventChange;
 struct PlotChange;
+struct InvestigationChange;
 }  // namespace pat::sim
 
 namespace pat::sim::events {
@@ -113,7 +114,9 @@ inline constexpr std::uint16_t kThroneChanged = 113;
 inline constexpr std::uint16_t kPlotChanged = 114;
 inline constexpr std::uint16_t kPlotDiscovered = 115;
 inline constexpr std::uint16_t kCoupResolved = 116;
+inline constexpr std::uint16_t kDenunciationResolved = 117;
 inline constexpr std::uint16_t kClaimChanged = 118;
+inline constexpr std::uint16_t kSuspicionThreshold = 119;
 inline constexpr std::uint16_t kGoalResolved = 160;
 inline constexpr std::uint16_t kGoalChanged = 161;
 inline constexpr std::uint16_t kGameEnd = 162;
@@ -374,7 +377,8 @@ public:
              std::span<const ServantChange> servant_changes = {},
              std::span<const FavorChange> favor_changes = {},
              std::span<const FeudEventChange> feud_changes = {},
-             std::span<const PlotChange> plot_changes = {});
+             std::span<const PlotChange> plot_changes = {},
+             std::span<const InvestigationChange> investigation_changes = {});
 
     // The stages of run(), public for the benchmark and the tests (call in this order).
     void begin(World& world);        // resets the pass
@@ -385,11 +389,12 @@ public:
                              std::span<const ServantChange> servant_changes = {},
                              std::span<const FavorChange> favor_changes = {},
                              std::span<const FeudEventChange> feud_changes = {},
-                             std::span<const PlotChange> plot_changes = {});  // stage 1
-    void collect_candidates(World& world);                                    // stage 2 (rolls)
-    void gate(World& world);                                                  // stage 3
-    void fire(World& world);                                                  // stages 4 and 5
-    void finish(World& world);                                                // cursors, owners
+                             std::span<const PlotChange> plot_changes = {},
+                             std::span<const InvestigationChange> investigation_changes = {});  // stage 1
+    void collect_candidates(World& world);  // stage 2 (rolls)
+    void gate(World& world);                // stage 3
+    void fire(World& world);                // stages 4 and 5
+    void finish(World& world);              // cursors, owners
     /// Stage -1 (`events.resolve`, before stage 0): the Chosen instances are resolved, in instance order,
     /// after their option is checked again (a refused one waits again with a new mask); the deferred ones
     /// whose day came are back in the queue (under the monthly limit when they were deferred by it).

@@ -1,4 +1,5 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/crisis/denunciation.hpp"
 #include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/simulation.hpp"
@@ -271,6 +272,7 @@ void apply_transfer(World& world, const cmd::TransferThrone& command, const Comm
         if (plot.target == old) {
             PAT_VERIFY(world.record_chronicle_note(
                 plot.organizer, plot.organizer_char, plot.candidate, kNotePlotClosed));
+            clear_rumour(world, plot.id);
             PAT_VERIFY(world.remove_crisis_plot(plot.id));
         }
     }

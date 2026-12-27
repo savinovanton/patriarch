@@ -29,6 +29,9 @@ struct KeyCommandRules {
     std::uint8_t disown = 6;
     std::uint8_t tonsure = 4;
     std::uint8_t press_claim = 8;
+    std::uint8_t start_plot = 8;
+    std::uint8_t execute_coup = 10;
+    std::uint8_t denounce = 6;
     std::uint8_t set_faith_stance = 7;
     std::uint8_t take_loan = 3;
     std::uint8_t respond_marriage = 5;

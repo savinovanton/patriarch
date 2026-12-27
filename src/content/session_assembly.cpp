@@ -7,6 +7,7 @@
 #include "pat/sim/crisis/agenda.hpp"
 #include "pat/sim/crisis/agenda_economy.hpp"
 #include "pat/sim/crisis/stability.hpp"
+#include "pat/sim/crisis/suspicion.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/dynasty_standing.hpp"
@@ -267,6 +268,7 @@ sim::Simulation assemble_session(const SessionContent& content,
                                                 content.campaign->crisis,
                                                 content.economy_rules,
                                                 content.campaign->events.succession);
+            simulation.add_system(sim::crisis::make_suspicion_system(content.campaign->portfolios));
             simulation.add_system(sim::crisis::make_agenda_system(content.campaign->crisis));
         }
         detail::install_campaign_house_systems(simulation, *content.campaign);

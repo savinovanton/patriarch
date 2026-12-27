@@ -911,6 +911,9 @@ private:
     bool apply(DynastyId, const cmd::TransferThrone&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetRealmState& /*c*/) { return false; }
     bool apply(DynastyId, const cmd::SetEmperorAgenda&) { return false; }
+    bool apply(DynastyId, const cmd::AdjustSuspicion&) { return false; }
+    bool apply(DynastyId, const cmd::Denounce&) { return false; }
+    bool apply(DynastyId, const cmd::ResolveDenunciation&) { return false; }
     bool apply(DynastyId, const cmd::SetGuardControl&) { return false; }
     bool apply(DynastyId, const cmd::SetStance&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetRealmInput& /*c*/) { return false; }

@@ -140,6 +140,7 @@ const std::vector<CrisisBalanceField> kBalanceFields{
     {"suspicion", "false_expose_max", false, "Наибольший шанс разоблачения ложного доноса, промилле."},
     {"suspicion", "informer_leniency_pm", false, "Доля наказания доносчика-участника заговора, промилле."},
     {"suspicion", "informer_honor", false, "Честь доносчику за подтверждённый донос."},
+    {"suspicion", "informer_favor_x100", false, "Милость доносчику за подтверждённый донос, сотые пункта."},
     {"suspicion", "false_honor", false, "Сдвиг чести доносчика за ложный донос."},
     {"suspicion", "false_opinion", false, "Сдвиг мнения обвиняемого к доносчику при ложном доносе."},
     {"guard", "base", false, "Основа контроля столицы, пунктов."},

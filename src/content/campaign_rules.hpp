@@ -4,6 +4,7 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/loc/localizer.hpp"
+#include "pat/sim/court/portfolio_rules.hpp"
 #include "pat/sim/crisis_rules.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/game/founding.hpp"
@@ -19,6 +20,7 @@ struct CampaignRules {
     sim::game::FoundingRules founding;
     std::shared_ptr<const sim::RelationsRules> relations;
     std::shared_ptr<const sim::crisis::CrisisRules> crisis;
+    std::shared_ptr<const sim::PortfolioRules> portfolios;
     std::shared_ptr<const sim::events::EventSet> event_set;
     sim::events::DispatchConfig events;
     std::vector<sim::Command> start_events;

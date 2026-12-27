@@ -5,6 +5,7 @@
 #include "pat/sim/command_changes.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/crisis/denunciation.hpp"
 #include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/reconcile.hpp"
@@ -19,6 +20,8 @@
 #include <array>
 #include <string>
 #include <utility>
+
+#include "permille_bucket.hpp"
 
 namespace pat::sim {
 
@@ -68,6 +71,24 @@ struct InternalCommands {
         // A ward comes of age on this date, before the queued commands can use a regent's authority.
         end_due_regencies();
         apply(pending, departures);
+        if (!content.crisis || !world.crisis().realm.enabled || world.crisis().denunciations.empty())
+            return;
+        // Resolution erases the row and can expose a plot. Resolve in filing order against the
+        // live state, including preceding verdicts. The order preview runs this same code on a copy.
+        std::array<crisis::DenunciationId, crisis::kMaxDenunciations> due{};
+        std::size_t count = 0;
+        for (const auto& row : world.crisis().denunciations)
+            if (crisis::investigation_due(world, row))
+                due[count++] = row.id;
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto* row = world.find_crisis_denunciation(due[i]);
+            if (!row)
+                continue;
+            const auto roll =
+                static_cast<std::uint16_t>(permille_bucket(world.rng().stream("crisis.plot", 0).next_u32()));
+            const Command order{{}, crisis::resolve_report(world, *row, content, roll)};
+            apply({&order, 1}, departures);
+        }
     }
 };
 }  // namespace
@@ -392,7 +413,8 @@ const TickReport& Simulation::tick() {
                         &content,
                         command_changes.mixed_marriages,
                         command_changes.feuds,
-                        command_changes.plots};
+                        command_changes.plots,
+                        command_changes.investigations};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

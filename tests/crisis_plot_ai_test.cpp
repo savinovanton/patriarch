@@ -33,6 +33,46 @@ std::vector<Command> choose(Fixture& f, const cmd::SetStance& projected) {
 
 }  // namespace
 
+TEST_CASE("crisis plot AI: a loyalist waits two months from the first public rumour and never acts for the "
+          "player") {
+    Fixture f;
+    const auto id = f.start();
+    const cmd::SetStance loyal{kAlly, Stance::Loyalist, 3000};
+    CHECK(choose(f, loyal).empty());
+    // The creation date is not a public rumour.
+    while (f.world.today() < date_plus_months(kStart, 3))
+        (void)f.world.advance_day();
+    const auto seen = f.world.today();
+    const auto update = [&](std::int32_t exposure) {
+        const auto& plot = *f.world.find_crisis_plot(id);
+        const Command order{
+            {},
+            cmd::AdvancePlot{
+                id, cmd::AdvancePlot::kWeekly, plot.readiness_x100, plot.secrecy_x100, exposure, plot.known}};
+        const auto result =
+            process_commands(f.world, {&order, 1}, CommandSource::Internal, f.log, f.content());
+        REQUIRE(result.rejected == 0);
+    };
+    update(2999);
+    CHECK(choose(f, loyal).empty());
+    update(3000);
+    CHECK(choose(f, loyal).empty());
+    while (f.world.today() < date_plus_months(seen, 2) - 1)
+        (void)f.world.advance_day();
+    update(3100);
+    CHECK(choose(f, loyal).empty());
+    (void)f.world.advance_day();
+    const auto orders = choose(f, loyal);
+    REQUIRE(orders.size() == 1);
+    CHECK(orders.front().actor == kAlly);
+    const auto* report = std::get_if<cmd::Denounce>(&orders.front().payload);
+    REQUIRE(report);
+    CHECK(report->accused == kOrganizer);
+    CHECK(report->plot == id);
+    pat::test::start_game(f.world, kAlly);
+    CHECK(choose(f, loyal).empty());
+}
+
 TEST_CASE("crisis plot AI: only a visible plot can recruit a newly willing house") {
     Fixture f;
     const auto id = f.start();

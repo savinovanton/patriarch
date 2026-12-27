@@ -12,6 +12,13 @@ class Dispatcher;
 
 namespace game {
 
+/// The exceptional priority belongs to ExecuteCoup only, including after a save round-trip.
+[[nodiscard]] constexpr bool valid_decision_priority(const KeyDecision& row) noexcept {
+    const auto upper =
+        row.tag == static_cast<std::uint16_t>(CommandType::ExecuteCoup) ? kMaxCoupWeight : kMaxKeyWeight;
+    return row.weight >= kMinKeyWeight && row.weight <= upper;
+}
+
 /// Compute the player's score and the supporting figures from one read of the house.
 [[nodiscard]] DecisionSnapshot decision_snapshot(const World& world,
                                                  const GameRules& rules,

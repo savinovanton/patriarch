@@ -1,4 +1,5 @@
 #include "pat/sim/crisis/claims.hpp"
+#include "pat/sim/crisis/denunciation.hpp"
 #include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/plot_ai.hpp"
 #include "pat/sim/crisis/plot_math.hpp"
@@ -54,13 +55,27 @@ void consider_plot(World& world, TickContext& context, const cmd::SetStance& sna
     const auto& state = world.crisis();
     const auto& realm = state.realm;
     const auto* installed = context.content;
-    if (snapshot.stance != Stance::Plotter || !realm.enabled ||
-        (realm.emperor.valid() && !world.is_alive(realm.emperor)) || game::is_player(world, house) ||
-        !installed || !installed->crisis || !installed->court) {
+    if (!realm.enabled || (realm.emperor.valid() && !world.is_alive(realm.emperor)) ||
+        game::is_player(world, house) || !installed || !installed->crisis || !installed->court) {
         return;
     }
     const auto& content = *installed;
     const auto& rules = *content.crisis;
+    if (snapshot.stance == Stance::Loyalist) {
+        for (const auto& plot : state.plots) {
+            if ((plot.state != PlotState::Forming && plot.state != PlotState::Ready) ||
+                !rumour_due(world, plot) || !plot_visible(world, house, plot.id))
+                continue;
+            const cmd::Denounce report{plot.id, plot.organizer};
+            if (validate_report(world, house, report, content)) {
+                context.emit({house, report});
+                break;
+            }
+        }
+        return;
+    }
+    if (snapshot.stance != Stance::Plotter)
+        return;
     // House capacity is shared. Spend the month's allocation on the first eligible forming plot.
     bool has_commitment = false;
     for (const auto& member : state.members) {

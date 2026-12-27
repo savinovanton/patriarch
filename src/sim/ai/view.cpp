@@ -20,7 +20,8 @@ bool plot_visible(const World& world, DynastyId viewer, std::uint32_t id) noexce
     if (!viewer.valid() || !world.exists(viewer) || !plot) {
         return false;
     }
-    if (plot->organizer == viewer || plot->exposure_x100 >= 3000 || (plot->known & crisis::kPlotKnown) != 0) {
+    if (plot->organizer == viewer || plot->exposure_x100 >= kRumourVisibleX100 ||
+        (plot->known & crisis::kPlotKnown) != 0) {
         return true;
     }
     const auto members = world.crisis_plot_members(id);

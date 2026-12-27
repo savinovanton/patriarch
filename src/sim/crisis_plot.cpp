@@ -1,6 +1,7 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/crisis/claims.hpp"
 #include "pat/sim/crisis/coup_math.hpp"
+#include "pat/sim/crisis/denunciation.hpp"
 #include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/plot_math.hpp"
 #include "pat/sim/economy/money.hpp"
@@ -113,6 +114,7 @@ bool viable(const World& world, const Plot& plot, const CommandContent& content)
 
 void retire(World& world, const Plot& plot, std::int32_t note) {
     PAT_VERIFY(world.record_chronicle_note(plot.organizer, plot.organizer_char, plot.candidate, note));
+    clear_rumour(world, plot.id);
     PAT_VERIFY(world.remove_crisis_plot(plot.id));
 }
 
@@ -371,12 +373,15 @@ Verdict validate_plot_command(const World& world,
                (command.step == Advance::kReady && command.readiness_x100 != kMaxPointsX100) ||
                (command.known & plot->known) != plot->known) {
         return reject(Rejection::InvalidState, "inconsistent weekly plot update");
+    } else if (!can_publish_rumour(world, *plot, command.exposure_x100, content.crisis->balance)) {
+        return reject(Rejection::InvalidState, "cannot track the first public rumour");
     }
     return Verdict::ok();
 }
 
-void apply_plot_command(World& world, DynastyId, const Advance& command, const CommandContent&) {
-    auto plot = *world.find_crisis_plot(command.plot);
+void apply_plot_command(World& world, DynastyId, const Advance& command, const CommandContent& content) {
+    const auto& previous = *world.find_crisis_plot(command.plot);
+    auto plot = previous;
     if (command.step == Advance::kVoid) {
         retire(world, plot, kNotePlotClosed);
         return;
@@ -406,6 +411,7 @@ void apply_plot_command(World& world, DynastyId, const Advance& command, const C
     plot.known = command.known;
     if (plot.readiness_x100 == kMaxPointsX100)
         plot.state = PlotState::Ready;
+    update_rumour(world, previous, plot, content.crisis->balance);
     PAT_VERIFY(world.update_crisis_plot(plot));
 }
 

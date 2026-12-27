@@ -237,6 +237,26 @@ pat::core::Result<World, pat::core::Error> load_with_scenario(std::span<const st
 
 }  // namespace
 
+TEST_CASE("game save: only an attempted coup can occupy a priority-ten decision slot") {
+    auto f = make_game_world();
+    auto& world = f.world;
+    constexpr auto coup = static_cast<std::uint16_t>(CommandType::ExecuteCoup);
+    constexpr auto plot = static_cast<std::uint16_t>(CommandType::StartPlot);
+    CHECK(world.append_key_decision(decision(world.today(), 10, plot, kPlayer)).outcome ==
+          DecisionOutcome::Refused);
+    CHECK(world.append_key_decision(decision(world.today(), 11, coup, kPlayer)).outcome ==
+          DecisionOutcome::Refused);
+    const auto stored = world.append_key_decision(decision(world.today(), 10, coup, kPlayer));
+    REQUIRE(stored.outcome == DecisionOutcome::Stored);
+    const auto restored = load_state(state_bytes(world));
+    REQUIRE(restored.has_value());
+    const auto* row = restored.value().find_key_decision(stored.seq);
+    REQUIRE(row != nullptr);
+    CHECK(row->tag == coup);
+    CHECK(row->weight == 10);
+    CHECK(restored.value().compute_hash() == world.compute_hash());
+}
+
 TEST_CASE("game save: the observer world writes nothing and hashes as before") {
     const Fixture f;
     const auto bytes = state_bytes(f.world);
