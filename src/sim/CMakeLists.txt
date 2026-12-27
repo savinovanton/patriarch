@@ -218,6 +218,10 @@ set(sim_sources
     crisis_claims.cpp
     crisis_throne.cpp
     crisis_guard.cpp
+    crisis_plot.cpp
+    crisis_plot_ai.cpp
+    crisis_plot_math.cpp
+    crisis_plot_system.cpp
     crisis_stance.cpp
     crisis_stability.cpp
     crisis_text.cpp

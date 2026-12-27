@@ -9,7 +9,7 @@ namespace pat::sim::crisis {
 
 namespace {
 
-constexpr std::array<economy::TermKey, 87> kTerms{{
+constexpr std::array<economy::TermKey, 101> kTerms{{
     {16000, "crisis.term.id16000"}, {16001, "crisis.term.id16001"}, {16002, "crisis.term.id16002"},
     {16003, "crisis.term.id16003"}, {16004, "crisis.term.id16004"}, {16005, "crisis.term.id16005"},
     {16006, "crisis.term.id16006"}, {16007, "crisis.term.id16007"}, {16008, "crisis.term.id16008"},
@@ -23,22 +23,27 @@ constexpr std::array<economy::TermKey, 87> kTerms{{
     {16108, "crisis.term.id16108"}, {16109, "crisis.term.id16109"}, {16110, "crisis.term.id16110"},
     {16111, "crisis.term.id16111"}, {16120, "crisis.term.id16120"}, {16121, "crisis.term.id16121"},
     {16122, "crisis.term.id16122"}, {16123, "crisis.term.id16123"}, {16124, "crisis.term.id16124"},
-    {16125, "crisis.term.id16125"}, {16410, "crisis.term.id16410"}, {16411, "crisis.term.id16411"},
-    {16412, "crisis.term.id16412"}, {16413, "crisis.term.id16413"}, {16414, "crisis.term.id16414"},
-    {16415, "crisis.term.id16415"}, {16510, "crisis.term.id16510"}, {16511, "crisis.term.id16511"},
-    {16512, "crisis.term.id16512"}, {16513, "crisis.term.id16513"}, {16514, "crisis.term.id16514"},
-    {16515, "crisis.term.id16515"}, {16516, "crisis.term.id16516"}, {16517, "crisis.term.id16517"},
-    {16518, "crisis.term.id16518"}, {16519, "crisis.term.id16519"}, {17000, "crisis.term.id17000"},
-    {17001, "crisis.term.id17001"}, {17002, "crisis.term.id17002"}, {17003, "crisis.term.id17003"},
-    {17009, "crisis.term.id17009"}, {17010, "crisis.term.id17010"}, {17011, "crisis.term.id17011"},
-    {17019, "crisis.term.id17019"}, {17020, "crisis.term.id17020"}, {17021, "crisis.term.id17021"},
-    {17022, "crisis.term.id17022"}, {17029, "crisis.term.id17029"}, {17030, "crisis.term.id17030"},
-    {17031, "crisis.term.id17031"}, {17039, "crisis.term.id17039"}, {17040, "crisis.term.id17040"},
-    {17041, "crisis.term.id17041"}, {17042, "crisis.term.id17042"}, {17043, "crisis.term.id17043"},
-    {17044, "crisis.term.id17044"}, {17049, "crisis.term.id17049"}, {17050, "crisis.term.id17050"},
-    {17051, "crisis.term.id17051"}, {17059, "crisis.term.id17059"}, {17060, "crisis.term.id17060"},
-    {17061, "crisis.term.id17061"}, {17062, "crisis.term.id17062"}, {17069, "crisis.term.id17069"},
-    {17070, "crisis.term.id17070"}, {17071, "crisis.term.id17071"}, {17079, "crisis.term.id17079"},
+    {16125, "crisis.term.id16125"}, {16300, "crisis.term.id16300"}, {16301, "crisis.term.id16301"},
+    {16302, "crisis.term.id16302"}, {16303, "crisis.term.id16303"}, {16304, "crisis.term.id16304"},
+    {16305, "crisis.term.id16305"}, {16310, "crisis.term.id16310"}, {16311, "crisis.term.id16311"},
+    {16312, "crisis.term.id16312"}, {16313, "crisis.term.id16313"}, {16314, "crisis.term.id16314"},
+    {16315, "crisis.term.id16315"}, {16316, "crisis.term.id16316"}, {16317, "crisis.term.id16317"},
+    {16410, "crisis.term.id16410"}, {16411, "crisis.term.id16411"}, {16412, "crisis.term.id16412"},
+    {16413, "crisis.term.id16413"}, {16414, "crisis.term.id16414"}, {16415, "crisis.term.id16415"},
+    {16510, "crisis.term.id16510"}, {16511, "crisis.term.id16511"}, {16512, "crisis.term.id16512"},
+    {16513, "crisis.term.id16513"}, {16514, "crisis.term.id16514"}, {16515, "crisis.term.id16515"},
+    {16516, "crisis.term.id16516"}, {16517, "crisis.term.id16517"}, {16518, "crisis.term.id16518"},
+    {16519, "crisis.term.id16519"}, {17000, "crisis.term.id17000"}, {17001, "crisis.term.id17001"},
+    {17002, "crisis.term.id17002"}, {17003, "crisis.term.id17003"}, {17009, "crisis.term.id17009"},
+    {17010, "crisis.term.id17010"}, {17011, "crisis.term.id17011"}, {17019, "crisis.term.id17019"},
+    {17020, "crisis.term.id17020"}, {17021, "crisis.term.id17021"}, {17022, "crisis.term.id17022"},
+    {17029, "crisis.term.id17029"}, {17030, "crisis.term.id17030"}, {17031, "crisis.term.id17031"},
+    {17039, "crisis.term.id17039"}, {17040, "crisis.term.id17040"}, {17041, "crisis.term.id17041"},
+    {17042, "crisis.term.id17042"}, {17043, "crisis.term.id17043"}, {17044, "crisis.term.id17044"},
+    {17049, "crisis.term.id17049"}, {17050, "crisis.term.id17050"}, {17051, "crisis.term.id17051"},
+    {17059, "crisis.term.id17059"}, {17060, "crisis.term.id17060"}, {17061, "crisis.term.id17061"},
+    {17062, "crisis.term.id17062"}, {17069, "crisis.term.id17069"}, {17070, "crisis.term.id17070"},
+    {17071, "crisis.term.id17071"}, {17079, "crisis.term.id17079"},
 }};
 static_assert(economy::is_sorted_term_table(kTerms));
 

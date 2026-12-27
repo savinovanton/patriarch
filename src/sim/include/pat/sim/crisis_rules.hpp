@@ -185,6 +185,7 @@ inline constexpr std::size_t kMaxProjectLevels = 8;
     X(plot, std::int32_t, prep_per_week_x100, 250, 0, 10'000)                                                \
     X(plot, std::int32_t, strength_lo_pm, 400, 0, 5'000)                                                     \
     X(plot, std::int32_t, strength_hi_pm, 1'600, 0, 5'000)                                                   \
+    X(plot, std::int32_t, initial_secrecy_x100, 6'700, 0, 10'000)                                            \
     X(plot, std::int32_t, secrecy_loss_x100, 50, 0, 10'000)                                                  \
     X(plot, std::int32_t, secrecy_member_loss_x100, 40, 0, 10'000)                                           \
     X(plot, std::int32_t, secrecy_info_gain_x100, 10, 0, 10'000)                                             \

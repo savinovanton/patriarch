@@ -9,6 +9,7 @@
 #include "pat/sim/court_text.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/guard.hpp"
+#include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/stance.hpp"
 #include "pat/sim/crisis/throne.hpp"
@@ -64,6 +65,11 @@ concept ServantChangeCommand = std::same_as<C, cmd::HireServant> || std::same_as
 
 template <class C>
 concept FavorCommand = std::same_as<C, cmd::GiftToEmperor> || std::same_as<C, cmd::AdjustFavor>;
+
+template <class C>
+concept PlotCommand =
+    std::same_as<C, cmd::StartPlot> || std::same_as<C, cmd::JoinPlot> || std::same_as<C, cmd::LeavePlot> ||
+    std::same_as<C, cmd::ContributeToPlot> || std::same_as<C, cmd::AdvancePlot>;
 
 constexpr core::Fixed32 kZeroFixed = core::Fixed32::zero();
 
@@ -151,6 +157,9 @@ struct Validator {
 
     Result<void, CommandError> operator()(const ai::FrameworkCommand auto& c) const {
         return ai::validate_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const PlotCommand auto& c) const {
+        return crisis::validate_plot_command(world, actor, c, content);
     }
     Result<void, CommandError> operator()(const cmd::PressClaim& c) const {
         return crisis::validate_claim(world, actor, c, content);
@@ -1179,6 +1188,22 @@ struct Applier {
         }
     }
     void operator()(const ai::FrameworkCommand auto& c) const { ai::apply_command(world, c, content); }
+    template <PlotCommand T>
+    void operator()(const T& c) const {
+        if constexpr (std::same_as<T, cmd::StartPlot>) {
+            record(
+                PlotChange{
+                    0, actor, c.organizer_char, c.candidate, c.target, world.crisis().realm.next_plot_id},
+                &CommandChanges::plots);
+        } else if constexpr (std::same_as<T, cmd::JoinPlot> || std::same_as<T, cmd::LeavePlot>) {
+            if (command_changes) {
+                const auto& plot = *world.find_crisis_plot(c.plot);
+                record(PlotChange{0, plot.organizer, c.character, plot.candidate, plot.target, plot.id},
+                       &CommandChanges::plots);
+            }
+        }
+        crisis::apply_plot_command(world, actor, c, content);
+    }
     void operator()(const cmd::PressClaim& c) const { crisis::apply_claim(world, actor, c, content); }
     void operator()(const cmd::WithdrawClaim& c) const { crisis::apply_claim(world, actor, c, content); }
     void operator()(const cmd::SupportClaim& c) const { crisis::apply_claim(world, actor, c, content); }
@@ -1891,6 +1916,26 @@ struct CommandTag<cmd::SupportClaim> {
     static constexpr CommandType value = CommandType::SupportClaim;
 };
 template <>
+struct CommandTag<cmd::StartPlot> {
+    static constexpr CommandType value = CommandType::StartPlot;
+};
+template <>
+struct CommandTag<cmd::JoinPlot> {
+    static constexpr CommandType value = CommandType::JoinPlot;
+};
+template <>
+struct CommandTag<cmd::LeavePlot> {
+    static constexpr CommandType value = CommandType::LeavePlot;
+};
+template <>
+struct CommandTag<cmd::ContributeToPlot> {
+    static constexpr CommandType value = CommandType::ContributeToPlot;
+};
+template <>
+struct CommandTag<cmd::AdvancePlot> {
+    static constexpr CommandType value = CommandType::AdvancePlot;
+};
+template <>
 struct CommandTag<cmd::TransferThrone> {
     static constexpr CommandType value = CommandType::TransferThrone;
 };
@@ -2196,6 +2241,16 @@ std::string_view to_string(CommandType type) noexcept {
             return "WithdrawClaim";
         case CommandType::SupportClaim:
             return "SupportClaim";
+        case CommandType::StartPlot:
+            return "StartPlot";
+        case CommandType::JoinPlot:
+            return "JoinPlot";
+        case CommandType::LeavePlot:
+            return "LeavePlot";
+        case CommandType::ContributeToPlot:
+            return "ContributeToPlot";
+        case CommandType::AdvancePlot:
+            return "AdvancePlot";
         case CommandType::TransferThrone:
             return "TransferThrone";
         case CommandType::SetRealmState:
@@ -2296,6 +2351,13 @@ validate_command_source(const World& world, const Command& command, CommandSourc
     if ((source == CommandSource::External || command.actor.valid()) &&
         std::holds_alternative<cmd::SetStance>(command.payload)) {
         return reject(Rejection::NotAuthorized, "stance assignment is system only");
+    }
+    if (std::holds_alternative<cmd::AdvancePlot>(command.payload) ||
+        std::holds_alternative<cmd::LeavePlot>(command.payload) ||
+        std::holds_alternative<cmd::JoinPlot>(command.payload) ||
+        std::holds_alternative<cmd::ContributeToPlot>(command.payload)) {
+        if (auto verdict = crisis::validate_plot_source(world, command, source); !verdict)
+            return verdict;
     }
     if (source != CommandSource::External || !game::is_player(world, command.actor)) {
         return accept();

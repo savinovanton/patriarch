@@ -1,6 +1,7 @@
 #include "pat/sim/ai/view.hpp"
 
 #include "pat/sim/army/province_graph.hpp"
+#include "pat/sim/crisis/plot_math.hpp"
 #include "pat/sim/marriage_score.hpp"
 #include "pat/sim/world.hpp"
 
@@ -171,14 +172,11 @@ std::optional<PlotView> AiView::plot(std::uint32_t id) const {
     }
     for (const auto& m : members) {
         out.members.push_back(m.character);
-        for (auto value : m.contrib) {
-            out.strength += value;
-        }
         if (own) {
             out.contributions->push_back(m.contrib);
         }
     }
-    out.strength = std::min(out.strength, 100);
+    out.strength = crisis::plot_strength(world_, id);
     return out;
 }
 std::optional<core::Fixed32> AiView::opinion(CharacterId from, CharacterId to) const {

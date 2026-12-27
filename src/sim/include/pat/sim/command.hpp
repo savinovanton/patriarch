@@ -136,9 +136,14 @@ enum class CommandType : std::uint16_t {
     PressClaim = 149,                  // E12-T08
     WithdrawClaim = 150,
     SupportClaim = 151,
+    StartPlot = 152,
+    JoinPlot = 153,
+    LeavePlot = 154,
+    ContributeToPlot = 155,
     TransferThrone = 158,
     SetGuardControl = 159,   // E12-T11
     SetRealmInput = 160,     // E12-T05
+    AdvancePlot = 161,       // E12-T12
     SetStance = 163,         // E12-T13
     SetServantMarket = 142,  // E10-T12
     RaiseArmy = 176,
@@ -377,6 +382,57 @@ struct SupportClaim {
     CharacterId claimant;
     std::uint8_t support = 1;
     [[nodiscard]] bool operator==(const SupportClaim&) const = default;
+};
+
+struct StartPlot {
+    crisis::PlotKind kind = crisis::PlotKind::ChangeSovereign;
+    CharacterId candidate{};
+    CharacterId target{};
+    CharacterId organizer_char{};
+    [[nodiscard]] bool operator==(const StartPlot&) const = default;
+};
+
+struct JoinPlot {
+    static constexpr std::uint8_t kInvite = 1U << 0;
+    crisis::PlotId plot = 0;
+    DynastyId house{};
+    CharacterId character{};
+    std::uint8_t flags = 0;
+    [[nodiscard]] bool operator==(const JoinPlot&) const = default;
+};
+
+struct LeavePlot {
+    static constexpr std::uint8_t kVoluntary = 1;
+    static constexpr std::uint8_t kDied = 2;
+    static constexpr std::uint8_t kIneligible = 3;
+    static constexpr std::uint8_t kClosed = 4;
+    crisis::PlotId plot = 0;
+    CharacterId character{};
+    std::uint8_t reason = kVoluntary;
+    [[nodiscard]] bool operator==(const LeavePlot&) const = default;
+};
+
+struct ContributeToPlot {
+    crisis::PlotId plot = 0;
+    CharacterId character{};
+    crisis::Contribution kind = crisis::Contribution::Money;
+    std::int16_t points = 0;
+    std::int64_t money_kop = 0;
+    [[nodiscard]] bool operator==(const ContributeToPlot&) const = default;
+};
+
+struct AdvancePlot {
+    static constexpr std::uint8_t kWeekly = 1;
+    static constexpr std::uint8_t kDiscovered = 2;
+    static constexpr std::uint8_t kVoid = 3;
+    static constexpr std::uint8_t kReady = 4;
+    crisis::PlotId plot = 0;
+    std::uint8_t step = kWeekly;
+    std::int32_t readiness_x100 = 0;
+    std::int32_t secrecy_x100 = 0;
+    std::int32_t exposure_x100 = 0;
+    std::uint8_t known = 0;
+    [[nodiscard]] bool operator==(const AdvancePlot&) const = default;
 };
 
 struct TransferThrone {
@@ -1290,7 +1346,12 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::ResolveGoal,
                                     cmd::RecordKeyDecision,
                                     cmd::SetAiOptions,
-                                    cmd::SetStance>;
+                                    cmd::SetStance,
+                                    cmd::StartPlot,
+                                    cmd::JoinPlot,
+                                    cmd::LeavePlot,
+                                    cmd::ContributeToPlot,
+                                    cmd::AdvancePlot>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};

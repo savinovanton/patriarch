@@ -1,4 +1,5 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/succession.hpp"
@@ -268,8 +269,8 @@ void apply_transfer(World& world, const cmd::TransferThrone& command, const Comm
     for (std::size_t i = state.plots.size(); i > 0; --i) {
         const auto& plot = state.plots[i - 1];
         if (plot.target == old) {
-            PAT_VERIFY(
-                world.record_chronicle_note(plot.organizer, plot.organizer_char, plot.candidate, 4203));
+            PAT_VERIFY(world.record_chronicle_note(
+                plot.organizer, plot.organizer_char, plot.candidate, kNotePlotClosed));
             PAT_VERIFY(world.remove_crisis_plot(plot.id));
         }
     }

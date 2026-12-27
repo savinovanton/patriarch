@@ -181,6 +181,7 @@ crisis_balance "main" {
         prep_per_week_x100 = 250
         strength_lo_pm = 400
         strength_hi_pm = 1600
+        initial_secrecy_x100 = 6700
         secrecy_loss_x100 = 50
         secrecy_member_loss_x100 = 40
         secrecy_info_gain_x100 = 10

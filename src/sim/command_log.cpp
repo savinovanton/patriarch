@@ -601,6 +601,38 @@ struct Writer {
         out.u32(c.claimant.value());
         out.u8(c.support);
     }
+    void operator()(const cmd::StartPlot& c) const {
+        out.u8(static_cast<std::uint8_t>(c.kind));
+        out.u32(c.candidate.value());
+        out.u32(c.target.value());
+        out.u32(c.organizer_char.value());
+    }
+    void operator()(const cmd::JoinPlot& c) const {
+        out.u32(c.plot);
+        out.u32(c.house.value());
+        out.u32(c.character.value());
+        out.u8(c.flags);
+    }
+    void operator()(const cmd::LeavePlot& c) const {
+        out.u32(c.plot);
+        out.u32(c.character.value());
+        out.u8(c.reason);
+    }
+    void operator()(const cmd::ContributeToPlot& c) const {
+        out.u32(c.plot);
+        out.u32(c.character.value());
+        out.u8(static_cast<std::uint8_t>(c.kind));
+        out.u16(static_cast<std::uint16_t>(c.points));
+        out.i64(c.money_kop);
+    }
+    void operator()(const cmd::AdvancePlot& c) const {
+        out.u32(c.plot);
+        out.u8(c.step);
+        out.i32(c.readiness_x100);
+        out.i32(c.secrecy_x100);
+        out.i32(c.exposure_x100);
+        out.u8(c.known);
+    }
     void operator()(const cmd::TransferThrone& c) const {
         out.u32(c.to.value());
         out.u8(c.reason);
@@ -1473,6 +1505,28 @@ bool read_command(core::ByteReader& in, Command& out) {
             break;
         case CommandType::SupportClaim:
             out.payload = cmd::SupportClaim{CharacterId(in.u32()), in.u8()};
+            break;
+        case CommandType::StartPlot:
+            out.payload = cmd::StartPlot{static_cast<crisis::PlotKind>(in.u8()),
+                                         CharacterId(in.u32()),
+                                         CharacterId(in.u32()),
+                                         CharacterId(in.u32())};
+            break;
+        case CommandType::JoinPlot:
+            out.payload = cmd::JoinPlot{in.u32(), DynastyId(in.u32()), CharacterId(in.u32()), in.u8()};
+            break;
+        case CommandType::LeavePlot:
+            out.payload = cmd::LeavePlot{in.u32(), CharacterId(in.u32()), in.u8()};
+            break;
+        case CommandType::ContributeToPlot:
+            out.payload = cmd::ContributeToPlot{in.u32(),
+                                                CharacterId(in.u32()),
+                                                static_cast<crisis::Contribution>(in.u8()),
+                                                static_cast<std::int16_t>(in.u16()),
+                                                in.i64()};
+            break;
+        case CommandType::AdvancePlot:
+            out.payload = cmd::AdvancePlot{in.u32(), in.u8(), in.i32(), in.i32(), in.i32(), in.u8()};
             break;
         case CommandType::TransferThrone:
             out.payload = cmd::TransferThrone{

@@ -152,6 +152,7 @@ const std::vector<CrisisBalanceField> kBalanceFields{
     {"plot", "prep_per_week_x100", false, "Прирост готовности в неделю, сотые доли пункта."},
     {"plot", "strength_lo_pm", false, "Нижний множитель силы заговора для готовности, промилле."},
     {"plot", "strength_hi_pm", false, "Верхний множитель силы заговора для готовности, промилле."},
+    {"plot", "initial_secrecy_x100", false, "Начальная скрытность заговора, сотые доли."},
     {"plot", "secrecy_loss_x100", false, "Потеря скрытности в неделю, сотые доли."},
     {"plot", "secrecy_member_loss_x100", false, "Потеря скрытности в неделю за участника сверх второго, сотые доли."},
     {"plot", "secrecy_info_gain_x100", false, "Прибавка скрытности за очко взносов «сведения», сотые доли."},

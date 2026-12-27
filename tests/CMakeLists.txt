@@ -143,6 +143,11 @@ add_executable(patriarch_tests
     crisis_claim_actions_test.cpp
     crisis_claims_test.cpp
     crisis_guard_test.cpp
+    crisis_plot_ai_test.cpp
+    crisis_plot_events_test.cpp
+    crisis_plot_log_test.cpp
+    crisis_plot_math_test.cpp
+    crisis_plot_test.cpp
     crisis_stance_test.cpp
     crisis_throne_test.cpp
     throne_command_log_test.cpp

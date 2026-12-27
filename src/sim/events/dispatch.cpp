@@ -215,11 +215,13 @@ void Dispatcher::run(World& world,
                      std::span<const OfficeChange> office_changes,
                      std::span<const ServantChange> servant_changes,
                      std::span<const FavorChange> favor_changes,
-                     std::span<const FeudEventChange> feud_changes) {
+                     std::span<const FeudEventChange> feud_changes,
+                     std::span<const PlotChange> plot_changes) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
-    collect_occurrences(world, applied, office_changes, servant_changes, favor_changes, feud_changes);
+    collect_occurrences(
+        world, applied, office_changes, servant_changes, favor_changes, feud_changes, plot_changes);
     fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
@@ -257,10 +259,12 @@ void add_occurrence(std::vector<Occurrence>& out,
                     std::uint16_t action,
                     std::int32_t param,
                     std::initializer_list<Scope> roots,
-                    std::initializer_list<Scope> provided = {}) {
+                    std::initializer_list<Scope> provided = {},
+                    std::uint32_t param2 = 0) {
     Occurrence occ;
     occ.action = action;
     occ.param = param;
+    occ.param2 = param2;
     for (const Scope& s : roots) {
         occ.roots[occ.root_count++] = s;
     }
@@ -278,7 +282,8 @@ void Dispatcher::collect_occurrences(World& world,
                                      std::span<const OfficeChange> office_changes,
                                      std::span<const ServantChange> servant_changes,
                                      std::span<const FavorChange> favor_changes,
-                                     std::span<const FeudEventChange> feud_changes) {
+                                     std::span<const FeudEventChange> feud_changes,
+                                     std::span<const PlotChange> plot_changes) {
     const Date today = world.today();
     const State& state = world.event_state();
     const CharacterTable& chars = world.characters();
@@ -372,6 +377,24 @@ void Dispatcher::collect_occurrences(World& world,
         [&](const cmd::PressClaim& c) { emit_claim(c.claimant, 1); },
         [&](const cmd::WithdrawClaim& c) { emit_claim(c.claimant, 2); },
         [&](const cmd::SupportClaim& c) { emit_claim(c.claimant, c.support != 0 ? 3 : 4); },
+        [&](const cmd::AdvancePlot& c) {
+            if (c.step != cmd::AdvancePlot::kDiscovered) {
+                return;
+            }
+            // Discovery removes the plot. The accepted update and today's outcome identify its scopes.
+            const auto& outcomes = world.crisis().coup_log;
+            const auto found = std::ranges::find_if(outcomes, [&](const crisis::CoupLogEntry& row) {
+                return row.plot == c.plot && row.date == today &&
+                       row.outcome == crisis::CoupOutcome::PlotExposed;
+            });
+            if (found != outcomes.end()) {
+                add_occurrence(occurrences_,
+                               action::kPlotDiscovered,
+                               static_cast<std::int32_t>(c.plot),
+                               {dynasty_scope(found->organizer)},
+                               {character_scope(found->candidate), character_scope(found->target)});
+            }
+        },
         [&](const cmd::TransferThrone& c) {
             DynastyId house = house_of(world, c.to.valid() ? c.to : emperor);
             if (!house.valid() && !c.to.valid()) {
@@ -570,6 +593,20 @@ void Dispatcher::collect_occurrences(World& world,
         const LoggedCommand& entry = applied[index];
         if (entry.accepted()) {
             std::visit(visitor, entry.command.payload);
+            if (!plot_changes.empty() && plot_changes.front().command_index == index) {
+                const auto& change = plot_changes.front();
+                const auto& order = entry.command.payload;
+                const auto operation = std::holds_alternative<cmd::StartPlot>(order)  ? 1
+                                       : std::holds_alternative<cmd::JoinPlot>(order) ? 2
+                                                                                      : 3;
+                add_occurrence(occurrences_,
+                               action::kPlotChanged,
+                               operation,
+                               {dynasty_scope(change.organizer), character_scope(change.member)},
+                               {character_scope(change.candidate), character_scope(change.emperor)},
+                               change.plot);
+                plot_changes = plot_changes.subspan(1);
+            }
             if (!feud_changes.empty() && feud_changes.front().command_index == index) {
                 const auto& change = feud_changes.front();
                 const auto house = dynasty_scope(change.house);
@@ -1386,6 +1423,7 @@ void Dispatcher::fire(World& world) {
         launch.scope = c.scope;
         launch.saved = saved_of(def, occ, occ != nullptr ? actions_[occ->action] : nullptr);
         launch.param = occ != nullptr ? occ->param : 0;
+        launch.param2 = occ != nullptr ? occ->param2 : 0;
         launch_with_chains(world, def, launch);
     }
     present(world);  // the windows of the players, in the order of the queue (E11-T12)

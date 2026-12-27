@@ -5,6 +5,7 @@
 #include "pat/sim/command_changes.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/reconcile.hpp"
 #include "pat/sim/game/goal_system.hpp"
@@ -370,6 +371,10 @@ const TickReport& Simulation::tick() {
         }
     }
 
+    if (content.crisis && !world_.crisis().plots.empty()) {
+        orders.apply(crisis::due_plot_departures(world_, content));
+    }
+
     // 4. systems
     report_.systems.clear();
     TickContext context{world_.today(),
@@ -386,7 +391,8 @@ const TickReport& Simulation::tick() {
                         command_changes.favor,
                         &content,
                         command_changes.mixed_marriages,
-                        command_changes.feuds};
+                        command_changes.feuds,
+                        command_changes.plots};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

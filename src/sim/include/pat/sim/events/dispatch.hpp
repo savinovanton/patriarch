@@ -62,6 +62,7 @@ struct OfficeChange;
 struct ServantChange;
 struct FavorChange;
 struct FeudEventChange;
+struct PlotChange;
 }  // namespace pat::sim
 
 namespace pat::sim::events {
@@ -109,6 +110,8 @@ inline constexpr std::uint16_t kCrisisPhaseChanged = 110;
 inline constexpr std::uint16_t kStabilityThreshold = 111;
 inline constexpr std::uint16_t kEmperorHealth = 112;
 inline constexpr std::uint16_t kThroneChanged = 113;
+inline constexpr std::uint16_t kPlotChanged = 114;
+inline constexpr std::uint16_t kPlotDiscovered = 115;
 inline constexpr std::uint16_t kClaimChanged = 118;
 inline constexpr std::uint16_t kGoalResolved = 160;
 inline constexpr std::uint16_t kGoalChanged = 161;
@@ -178,6 +181,7 @@ struct Occurrence {
     std::array<Scope, kMaxRoots> roots{};
     std::array<Scope, kMaxProvided> provided{};
     std::int32_t param = 0;
+    std::uint32_t param2 = 0;  ///< Optional source ID on this tick, e.g. the plot of on_plot_changed.
 
     [[nodiscard]] friend constexpr bool operator==(const Occurrence&, const Occurrence&) noexcept = default;
 };
@@ -204,6 +208,7 @@ struct Launch {
     bool from_timer = false;
     bool chained = false;  // started by an immediate `trigger_event`
     std::int32_t param = 0;
+    std::uint32_t param2 = 0;  ///< Optional source ID on this tick, e.g. the plot of on_plot_changed.
 
     [[nodiscard]] friend constexpr bool operator==(const Launch&, const Launch&) noexcept = default;
 };
@@ -367,7 +372,8 @@ public:
              std::span<const OfficeChange> office_changes = {},
              std::span<const ServantChange> servant_changes = {},
              std::span<const FavorChange> favor_changes = {},
-             std::span<const FeudEventChange> feud_changes = {});
+             std::span<const FeudEventChange> feud_changes = {},
+             std::span<const PlotChange> plot_changes = {});
 
     // The stages of run(), public for the benchmark and the tests (call in this order).
     void begin(World& world);        // resets the pass
@@ -377,11 +383,12 @@ public:
                              std::span<const OfficeChange> office_changes = {},
                              std::span<const ServantChange> servant_changes = {},
                              std::span<const FavorChange> favor_changes = {},
-                             std::span<const FeudEventChange> feud_changes = {});  // stage 1
-    void collect_candidates(World& world);                                         // stage 2 (rolls)
-    void gate(World& world);                                                       // stage 3
-    void fire(World& world);                                                       // stages 4 and 5
-    void finish(World& world);                                                     // cursors, owners
+                             std::span<const FeudEventChange> feud_changes = {},
+                             std::span<const PlotChange> plot_changes = {});  // stage 1
+    void collect_candidates(World& world);                                    // stage 2 (rolls)
+    void gate(World& world);                                                  // stage 3
+    void fire(World& world);                                                  // stages 4 and 5
+    void finish(World& world);                                                // cursors, owners
     /// Stage -1 (`events.resolve`, before stage 0): the Chosen instances are resolved, in instance order,
     /// after their option is checked again (a refused one waits again with a new mask); the deferred ones
     /// whose day came are back in the queue (under the monthly limit when they were deferred by it).

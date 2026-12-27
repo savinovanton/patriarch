@@ -53,6 +53,16 @@ struct FeudEventChange {
     CharacterId mediator{};
 };
 
+/// Captured on acceptance while the plot and both participants still exist.
+struct PlotChange {
+    std::size_t command_index = 0;
+    DynastyId organizer;
+    CharacterId member;
+    CharacterId candidate;
+    CharacterId emperor;
+    std::uint32_t plot = 0;
+};
+
 /// For accepted player orders only. The target of a marriage response can vanish on apply.
 struct DecisionChange {
     std::size_t command_index = 0;
@@ -68,6 +78,7 @@ struct CommandChanges {
     std::vector<MixedMarriageChange> mixed_marriages = {};
     std::vector<FeudEventChange> feuds = {};
     std::vector<DecisionChange> decisions = {};
+    std::vector<PlotChange> plots = {};
 };
 
 }  // namespace pat::sim

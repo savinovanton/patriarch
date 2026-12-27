@@ -3,6 +3,7 @@
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court/parties.hpp"
 #include "pat/sim/court/servant_market.hpp"
+#include "pat/sim/crisis/plot_ai.hpp"
 #include "pat/sim/crisis/stance.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/money.hpp"
@@ -82,6 +83,7 @@ public:
             const auto* court_rules = context.content ? context.content->court : nullptr;
             if (const auto snapshot = calculate_stance(world, *rules_, row.dynasty, court_rules)) {
                 context.emit(Command{{}, *snapshot});
+                consider_plot(world, context, *snapshot);
                 // A vote arriving on the handoff date cannot change yesterday's winning order.
                 if (snapshot->stance != Stance::Opportunist || realm.emperor.valid() ||
                     context.date + 1 >= realm.interregnum_until || !context.content ||

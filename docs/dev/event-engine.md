@@ -575,8 +575,8 @@ struct VmHost {
 | 111 | `on_stability_threshold` | `realm` | — | `band·(+1/−1)` | журнал: `SetRealmState{Monthly}` с `crossed ≠ 0` | E12-T05 | после T05 |
 | 112 | `on_emperor_health` | `emperor → character`, `house → dynasty` | — | стадия 0…2 | журнал: `SetRealmState{Illness}` | E12-T07 | после T07 |
 | 113 | `on_throne_changed` | `emperor → character`, `house → dynasty` | `predecessor`, `candidate` | `1 вакантен / 2 занят + 256·reason` | журнал: `TransferThrone` | E12-T08 | после T08 |
-| 114 | `on_plot_changed` | `organizer → dynasty`, `member → character` | `candidate`, `emperor` | `1 создан / 2 вступил / 3 вышел` | журнал: `StartPlot`, `JoinPlot`, `LeavePlot` | E12-T12 | после T12 |
-| 115 | `on_plot_discovered` | `organizer → dynasty` | `candidate`, `emperor`, `informer` | номер заговора | журнал: `AdvancePlot{Discovered}`, `ResolveDenunciation{Confirmed}` | E12-T12 | после T12 |
+| 114 | `on_plot_changed` | `organizer → dynasty`, `member → character` | `candidate`, `emperor` | `1 создан / 2 вступил / 3 вышел`, `param2` — номер заговора | журнал: `StartPlot`, `JoinPlot`, `LeavePlot` | E12-T12 | реализовано для событий текущего тика |
+| 115 | `on_plot_discovered` | `organizer → dynasty` | `candidate`, `emperor`, `informer` | номер заговора | журнал: `AdvancePlot{Discovered}`, `ResolveDenunciation{Confirmed}` | E12-T12 | еженедельное раскрытие без доносчика в T12, подтверждённый донос в T15 |
 | 116 | `on_coup_resolved` | `organizer → dynasty`, `candidate → character` | `emperor` | исход 1…3 `+ 256·severity` | журнал: `ResolveCoup` | E12-T14 | после T14 |
 | 117 | `on_denunciation_resolved` | `denouncer`, `accused → dynasty` | — | вердикт 1…3 | журнал: `ResolveDenunciation` | E12-T10 | после T10 |
 | 118 | `on_claim_changed` | `claimant → character`, `house → dynasty` | `emperor` | `1 заявлена / 2 отозвана / 3 поддержка / 4 снята` | журнал: `PressClaim`, `WithdrawClaim`, `SupportClaim` | E12-T08 | после T08 |
