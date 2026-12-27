@@ -16,9 +16,10 @@ PauseSession::PauseSession(std::unique_ptr<ui::PauseMenu> window,
                            std::filesystem::path directory,
                            const loc::Localizer& loc,
                            const data::ContentRegistry* registry,
-                           std::function<void()> quit)
+                           std::function<void()> quit,
+                           const content::ScenarioDefinition* campaign)
     : window_(std::move(window)), menu_(menu), restore_(restore), runner_(runner),
-      directory_(std::move(directory)), loc_(loc), registry_(registry) {
+      directory_(std::move(directory)), loc_(loc), registry_(registry), campaign_(campaign) {
     ui::PauseActions actions;
     actions.resume = [this] {
         if (previous_) {
@@ -49,7 +50,7 @@ void PauseSession::snapshot() {
     const auto world = runner_->latest_snapshot();
     ui::PauseSnapshot view;
     view.catalog = menu_.snapshot();
-    view.current = game::current_menu_save(*world, loc_, registry_);
+    view.current = game::current_menu_save(*world, loc_, registry_, campaign_);
     view.same_save_scenario.reserve(view.catalog.saves.size());
     for (const auto& entry : restore_.entries()) {
         view.same_save_scenario.push_back(game::matches_manual_save_scenario(entry, *world));
@@ -129,7 +130,8 @@ void PauseSession::save(const std::string& name, const std::string& overwrite_id
         return;
     }
     const auto result = save_.begin_menu_save(
-        runner_.get(), directory_, name, overwrite_id, registry_, overwrite_id.empty() ? nullptr : &*row);
+        runner_.get(), directory_, name, overwrite_id, registry_, overwrite_id.empty() ? nullptr : &*row,
+        campaign_, &loc_);
     // A synchronous error carries the same disk classification as an asynchronous one.
     if (result == game::MenuSaveResult::Started || result == game::MenuSaveResult::Failed) {
         writing_ = true;

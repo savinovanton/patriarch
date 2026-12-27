@@ -1,5 +1,6 @@
 #include "pat/game/marriage_inbox_dialog.hpp"
 
+#include "pat/game/marriage_view.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/world.hpp"
 
@@ -12,8 +13,10 @@ MarriageInboxDialog::MarriageInboxDialog(ui::DiplomacyWindow& window,
                                          const loc::Localizer& loc,
                                          const sim::MarriageRules& rules,
                                          Submit submit,
-                                         const sim::FaithPolicy* faith)
-    : window_(window), loc_(loc), rules_(rules), submit_(std::move(submit)), faith_(faith) {
+                                         const sim::FaithPolicy* faith,
+                                         const content::ScenarioDefinition* campaign)
+    : window_(window), loc_(loc), rules_(rules), submit_(std::move(submit)), faith_(faith),
+      campaign_(campaign) {
     window_.set_handler([this](ui::DiplomacyRequest request) { respond(std::move(request)); });
     window_.set_closed_handler([this](bool completed) { finish(completed ? Exit::Answered : Exit::Back); });
 }
@@ -58,7 +61,8 @@ bool MarriageInboxDialog::open(std::shared_ptr<const sim::World> world, ui::Fami
 
 bool MarriageInboxDialog::refresh(const std::string& message) {
     ui::DiplomacySnapshot next;
-    refresh_marriage_inbox(next, loc_, *world_, rules_, actor_, faith_, negotiation_);
+    const MarriageDisplayNames names(loc_, *world_, nullptr, campaign_);
+    refresh_marriage_inbox(next, loc_, *world_, rules_, actor_, faith_, negotiation_, &names);
     if (next.inbox.empty()) {
         if (shown_.inbox.empty())
             return false;

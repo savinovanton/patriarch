@@ -29,6 +29,7 @@
 //   84 game_setup     u8 present | text scenario_key | i32 start_date | u32 player | u8 status, end_reason |
 //                     i32 end_date, won_date | u8 flags, goal_changes | i32 last_goal_change |
 //                     u32 next_decision_seq | text surname, house_genitive, motto | u8 coat, look
+//      version 2      adds u32 founder, founder_father_name for a known founding patronymic
 //   85 goals          {u8 slot, goal, state | i32 chosen, hold_since | u8 streak | u32 progress_ppm |
 //                     i32 resolved}                                                    by slot, 20 bytes
 //   86 key_decisions  {u32 seq | i32 date | u16 tag | u32 arg, event | u8 option, weight | before | after |
@@ -163,6 +164,11 @@ std::uint16_t write_body(Sink& out, std::uint16_t id, const game::State& state) 
     switch (id) {
         case detail::kSectionGameSetup:
             write_setup(out, state.setup);
+            if (state.setup.founder.valid()) {
+                out.u32(state.setup.founder.value());
+                out.u32(state.setup.founder_father_name.value());
+                return 2;
+            }
             break;
         case detail::kSectionGoals:
             write_rows(out, state.goals);
@@ -339,6 +345,13 @@ const char* World::game_read_section(std::uint16_t id, std::uint16_t version, co
             game::Setup setup;
             if (!in.can_hold(1, kSetupMinBytes) || !read_setup(in, setup)) {
                 return "invalid game setup section";
+            }
+            if (version == 2) {
+                setup.founder = CharacterId(in.u32());
+                setup.founder_father_name = core::StringId(in.u32());
+                if (!in.ok() || !setup.founder.valid() || !setup.founder_father_name.valid() ||
+                    (setup.flags & game::kGameFounded) == 0)
+                    return "invalid founder reference in game setup";
             }
             g.setup = std::move(setup);
             break;

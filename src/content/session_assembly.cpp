@@ -24,6 +24,10 @@
 
 namespace pat::content {
 
+const sim::game::FoundingRules* SessionContent::founding_rules() const {
+    return campaign ? &campaign->founding : nullptr;
+}
+
 SessionContent SessionContent::demo() {
     SessionContent content;
     content.replay_id = sim::demo::kScenarioId;

@@ -117,9 +117,38 @@ void check_rejected(const data::MemorySource& source,
     REQUIRE_FALSE(loaded.has_value());
     INFO(content::format_errors(loaded.error()));
     CHECK(scenario_fixture::has_error(loaded.error(), code, path, message));
+    const data::ContentSource* roots[]{&source};
+    const auto errors = content::lint_scenarios(roots, true);
+    INFO(content::format_errors(errors));
+    CHECK(scenario_fixture::has_error(errors, code, path, message));
 }
 
 }  // namespace
+
+TEST_CASE("scenario opening economy: rules lint validates static treasury fields and holdings") {
+    auto source = economy_source(kCrownOpening, "crown = 21");
+    bool malformed = false;
+    SUBCASE("valid opening balances and estate definitions") {}
+    SUBCASE("treasury must be an integer") {
+        malformed = true;
+        auto opening = source.read_file(kStartPath);
+        REQUIRE(opening.has_value());
+        court_fixture::replace_once(
+            opening.value(), "crown_treasury_kop = 12345", "crown_treasury_kop = \"invalid\"");
+        source.add(std::string(kStartPath), std::move(opening).value());
+    }
+    const data::ContentSource* roots[]{&source};
+    const auto errors = content::lint_scenarios(roots, true);
+    INFO(content::format_errors(errors));
+    if (malformed) {
+        CHECK(std::ranges::any_of(errors, [](const data::LoadError& error) {
+            return error.file == kStartPath && error.diagnostic.pos.line > 0 &&
+                   error.diagnostic.pos.column > 0;
+        }));
+    } else {
+        CHECK(errors.empty());
+    }
+}
 
 TEST_CASE("scenario opening economy: holdings and separate accounts survive restoration") {
     auto source = economy_source(kCrownOpening, "crown = 21");

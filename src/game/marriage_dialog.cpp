@@ -1,6 +1,7 @@
 #include "pat/game/marriage_dialog.hpp"
 
 #include "pat/game/action_view.hpp"
+#include "pat/game/marriage_view.hpp"
 #include "pat/sim/world.hpp"
 
 #include <utility>
@@ -12,12 +13,16 @@ MarriageDialog::MarriageDialog(ui::MarriageSearch& search,
                                const loc::Localizer& loc,
                                const sim::MarriageRules& rules,
                                Submit submit,
-                               const sim::FaithPolicy* faith)
+                               const sim::FaithPolicy* faith,
+                               const content::ScenarioDefinition* campaign)
     : search_(search), feedback_(feedback), loc_(loc), rules_(rules), submit_(std::move(submit)),
-      faith_(faith) {
+      faith_(faith), campaign_(campaign) {
     search_.set_query([this](ui::FamilyId member, const ui::MarriageFilters& filters) {
-        return world_ ? marriage_search(loc_, *world_, rules_, member, filters, faith_)
-                      : ui::CandidateListView{};
+        if (!world_) {
+            return ui::CandidateListView{};
+        }
+        const MarriageDisplayNames names(loc_, *world_, nullptr, campaign_);
+        return marriage_search(loc_, *world_, rules_, member, filters, faith_, &names);
     });
     search_.set_handler([this](ui::MarriageSearchAction action, ui::FamilyId member, ui::FamilyId match) {
         if (world_ && member == member_) {
@@ -76,7 +81,8 @@ void MarriageDialog::search_action(ui::MarriageSearchAction action, ui::FamilyId
         return;
     }
     match_ = match;
-    auto review = marriage_review(loc_, *world_, rules_, member_, match_, false, revision_, faith_);
+    const MarriageDisplayNames names(loc_, *world_, nullptr, campaign_);
+    auto review = marriage_review(loc_, *world_, rules_, member_, match_, false, revision_, faith_, &names);
     if (!review || !feedback_.show(std::move(*review))) {
         return_to_search();
     }
@@ -150,7 +156,9 @@ void MarriageDialog::publish(std::shared_ptr<const sim::World> world, const Outc
             return;
         }
         if (!pending_ && feedback_.mode() == ui::ActionFeedback::Mode::Review) {
-            auto review = marriage_review(loc_, *world_, rules_, member_, match_, false, revision_, faith_);
+            const MarriageDisplayNames names(loc_, *world_, nullptr, campaign_);
+            auto review =
+                marriage_review(loc_, *world_, rules_, member_, match_, false, revision_, faith_, &names);
             if (!review || !feedback_.show(std::move(*review))) {
                 feedback_.close();
             }
@@ -167,7 +175,8 @@ void MarriageDialog::publish(std::shared_ptr<const sim::World> world, const Outc
     // the active row before matching the people, payer and terms in marriage_envoy_receipt.
     const auto* row = outcome->applied ? world_->find_family_negotiation(*outcome->applied) : nullptr;
     if (row && row->id >= sent.first_id && row->sent > sent.submitted && world_->today() < row->answer_due) {
-        if (const auto receipt = marriage_envoy_receipt(loc_, *world_, sent.command, row->id)) {
+        const MarriageDisplayNames names(loc_, *world_, nullptr, campaign_);
+        if (const auto receipt = marriage_envoy_receipt(loc_, *world_, sent.command, row->id, &names)) {
             feedback_.accept(sent.request, *receipt);
             return;
         }

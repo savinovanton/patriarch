@@ -41,12 +41,13 @@ std::string command_terms(const Negotiation& row) {
                        row.dispensation);
 }
 
-ui::NegotiationHouse house(const loc::Localizer& loc, const sim::World& world, sim::DynastyId id) {
-    return {std::to_string(id.value()), house_display_name(loc, world, id)};
+ui::NegotiationHouse house(const sim::CandidateDisplayNames& names, sim::DynastyId id) {
+    return {std::to_string(id.value()), names.house_name(id)};
 }
 
-ui::NegotiationPerson person(const sim::World& world, sim::CharacterId id) {
-    return {family_id(world, id), character_display_name(world, id)};
+ui::NegotiationPerson
+person(const sim::World& world, const sim::CandidateDisplayNames& names, sim::CharacterId id) {
+    return {family_id(world, id), names.person_name(id)};
 }
 
 bool player_receives(const sim::World& world, const Negotiation& row, sim::DynastyId actor) {
@@ -112,14 +113,17 @@ bool scored(const sim::World& world, const sim::family::NegotiationOutcome& row)
            row.reason <= sim::marriage_term::kExternal;
 }
 
-std::string focused_terms(const loc::Localizer& loc, const sim::World& world, const Negotiation& row) {
+std::string focused_terms(const loc::Localizer& loc,
+                          const sim::World& world,
+                          const Negotiation& row,
+                          const sim::CandidateDisplayNames& names) {
     auto terms = loc.format("ui.marriage_inbox.betrothal");
     if (world.economy_present()) {
         terms += '\n';
         if (row.dowry_kop > 0) {
             terms += loc.format("ui.marriage_inbox.dowry",
                                 {Arg("amount", format_money(loc, row.dowry_kop)),
-                                 Arg("house", house_display_name(loc, world, row.dowry_source))});
+                                 Arg("house", names.house_name(row.dowry_source))});
         } else {
             terms += loc.format("ui.marriage_inbox.no_dowry");
         }
@@ -137,20 +141,21 @@ ui::IncomingOffer incoming_offer(const loc::Localizer& loc,
                                  const Negotiation& row,
                                  sim::DynastyId actor,
                                  const sim::FaithPolicy* faith,
-                                 bool focused) {
-    auto sender = house(loc, world, row.initiator);
+                                 bool focused,
+                                 const sim::CandidateDisplayNames& names) {
+    auto sender = house(names, row.initiator);
     ui::IncomingOffer offer;
     offer.id = offer_id(row);
     offer.house = std::move(sender.id);
     offer.name = std::move(sender.name);
     offer.kind = ui::OfferKind::Marriage;
     offer.title = loc.format("marriage.inbox.title");
-    offer.summary = loc.format("marriage.inbox.pair",
-                               {Arg("groom", character_display_name(world, row.groom)),
-                                Arg("bride", character_display_name(world, row.bride))});
+    offer.summary =
+        loc.format("marriage.inbox.pair",
+                   {Arg("groom", names.person_name(row.groom)), Arg("bride", names.person_name(row.bride))});
     if (focused) {
         offer.title = offer.summary;
-        offer.terms = focused_terms(loc, world, row);
+        offer.terms = focused_terms(loc, world, row, names);
         offer.deadline = loc.format(
             "ui.marriage_inbox.deadline",
             {Arg("date", format_date(loc, row.answer_due)),
@@ -179,7 +184,10 @@ ui::NegotiationStateView negotiation_state_view(const loc::Localizer& loc,
                                                 const sim::World& world,
                                                 const sim::MarriageRules& rules,
                                                 sim::DynastyId dynasty,
-                                                const sim::FaithPolicy* faith) {
+                                                const sim::FaithPolicy* faith,
+                                                const sim::CandidateDisplayNames* display_names) {
+    const MarriageDisplayNames defaults(loc, world);
+    const auto& names = display_names ? *display_names : defaults;
     ui::NegotiationStateView view;
     view.denials = marriage_denials(loc, sim::can_start_marriage_envoy(world, rules, dynasty));
     view.can_start_new = view.denials.empty();
@@ -190,10 +198,10 @@ ui::NegotiationStateView negotiation_state_view(const loc::Localizer& loc,
         }
         auto& pending = view.pending.emplace_back();
         pending.negotiation = row.id;
-        pending.groom = person(world, row.groom);
-        pending.bride = person(world, row.bride);
-        pending.groom_house = house(loc, world, row.groom_house);
-        pending.bride_house = house(loc, world, row.bride_house);
+        pending.groom = person(world, names, row.groom);
+        pending.bride = person(world, names, row.bride);
+        pending.groom_house = house(names, row.groom_house);
+        pending.bride_house = house(names, row.bride_house);
         pending.initiator = row.initiator == row.groom_house ? pending.groom_house : pending.bride_house;
         pending.responder = responder == row.groom_house ? pending.groom_house : pending.bride_house;
         pending.state = loc.format(sim::kMarriageNegotiationPendingKey);
@@ -213,10 +221,10 @@ ui::NegotiationStateView negotiation_state_view(const loc::Localizer& loc,
         auto& outcome = view.last_outcomes.emplace_back();
         outcome.sequence = row.seq;
         outcome.negotiation = row.negotiation;
-        outcome.groom = person(world, row.groom);
-        outcome.bride = person(world, row.bride);
-        outcome.initiator = house(loc, world, row.initiator);
-        outcome.responder = house(loc, world, row.responder);
+        outcome.groom = person(world, names, row.groom);
+        outcome.bride = person(world, names, row.bride);
+        outcome.initiator = house(names, row.initiator);
+        outcome.responder = house(names, row.responder);
         outcome.sent = format_date(loc, row.sent);
         outcome.answered = format_date(loc, row.answered);
         outcome.result = result_view(row.result);
@@ -241,13 +249,16 @@ bool refresh_marriage_inbox(ui::DiplomacySnapshot& snapshot,
                             const sim::MarriageRules& rules,
                             sim::DynastyId active_house,
                             const sim::FaithPolicy* faith,
-                            std::optional<sim::family::NegotiationId> selected) {
+                            std::optional<sim::family::NegotiationId> selected,
+                            const sim::CandidateDisplayNames* display_names) {
+    const MarriageDisplayNames defaults(loc, world);
+    const auto& names = display_names ? *display_names : defaults;
     auto inbox = snapshot.inbox;
     std::erase_if(inbox, [](const auto& offer) { return offer.kind == ui::OfferKind::Marriage; });
     for (const auto& row : world.family().negotiations) {
         if ((!selected || row.id == *selected) && player_receives(world, row, active_house)) {
             inbox.push_back(
-                incoming_offer(loc, world, rules, row, active_house, faith, selected.has_value()));
+                incoming_offer(loc, world, rules, row, active_house, faith, selected.has_value(), names));
         }
     }
     if (snapshot.inbox == inbox) {

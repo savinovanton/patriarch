@@ -33,7 +33,10 @@ ui::MenuSaveKind menu_kind(sim::SaveKind kind) {
 void fill_summary(ui::MenuSave& save, const sim::SaveSummary& summary, const loc::Localizer& loc) {
     save.kind = menu_kind(summary.kind);
     save.name = summary.name.empty() && save.kind == ui::MenuSaveKind::Manual ? save.id : summary.name;
-    if (!summary.dynasty_key.empty()) {
+    if (!summary.custom_house.empty()) {
+        save.house = summary.custom_house;
+        save.house_gen = summary.custom_house_genitive.empty() ? save.house : summary.custom_house_genitive;
+    } else if (!summary.dynasty_key.empty()) {
         const std::string key = "dynasty." + summary.dynasty_key + ".name";
         if (loc.resolves(key)) {
             save.house = loc.format(key);

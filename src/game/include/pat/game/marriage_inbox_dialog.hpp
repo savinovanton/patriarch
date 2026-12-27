@@ -9,6 +9,10 @@
 #include <optional>
 #include <string>
 
+namespace pat::content {
+struct ScenarioDefinition;
+}
+
 namespace pat::game {
 
 /// Review and answer the incoming offer for the selected member of the player's house.
@@ -27,7 +31,8 @@ public:
                         const loc::Localizer& loc,
                         const sim::MarriageRules& rules,
                         Submit submit,
-                        const sim::FaithPolicy* faith = nullptr);
+                        const sim::FaithPolicy* faith = nullptr,
+                        const content::ScenarioDefinition* campaign = nullptr);
     ~MarriageInboxDialog();
     MarriageInboxDialog(const MarriageInboxDialog&) = delete;
     MarriageInboxDialog& operator=(const MarriageInboxDialog&) = delete;
@@ -56,6 +61,7 @@ private:
     sim::MarriageRules rules_;
     Submit submit_;
     const sim::FaithPolicy* faith_;
+    const content::ScenarioDefinition* campaign_;
     Closed closed_;
     std::shared_ptr<const sim::World> world_;
     ui::FamilyId member_;

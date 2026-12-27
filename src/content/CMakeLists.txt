@@ -57,6 +57,10 @@ add_library(patriarch_content STATIC
     game_goal_rules.hpp
     m1_hot_reload.cpp
     m1_scenario.cpp
+    opening_court.cpp
+    opening_economy.cpp
+    scenario_command.hpp
+    scenario_world.cpp
     succession_events.cpp
     province_bindings.cpp
     session_assembly.cpp)
@@ -87,19 +91,18 @@ add_library(patriarch_content_rules STATIC
     m1_economy_content.cpp
     marriage_content.cpp
     names_content.cpp
+    opening_court.hpp opening_data.hpp opening_economy.hpp opening_records.cpp
     portfolio_content.cpp
     relations_content.cpp
     religion_content.cpp
     religion_setup.cpp
     scenario_content.cpp
+    scenario_opening.hpp scenario_opening.cpp
     scenario_people.cpp
     seat_points.cpp
     succession_content.cpp
     traits_content.cpp)
 add_library(patriarch::content_rules ALIAS patriarch_content_rules)
-target_sources(patriarch_content PRIVATE
-    opening_court.cpp opening_economy.cpp scenario_opening.cpp
-    opening_court.hpp opening_economy.hpp scenario_opening.hpp scenario_command.hpp)
 
 foreach(target IN ITEMS patriarch_content_rules patriarch_content)
     target_include_directories(${target} PUBLIC

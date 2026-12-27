@@ -1,12 +1,12 @@
 #include "pat/game/start_game.hpp"
 
 #include "pat/game/autosave.hpp"
+#include "pat/game/menu_save.hpp"
 #include "pat/game/save_service.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/ui/menu.hpp"
 
 #include <limits>
-#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -22,7 +22,8 @@ StartResult cancelled(StartStage stage) {
 
 std::string initial_autosave(const sim::Simulation& simulation,
                              const std::filesystem::path& directory,
-                             std::string_view dynasty_key) {
+                             const content::ScenarioDefinition& definition,
+                             const loc::Localizer* loc) {
     std::error_code ec;
     std::filesystem::create_directories(directory, ec);
     if (ec) {
@@ -31,8 +32,7 @@ std::string initial_autosave(const sim::Simulation& simulation,
 
     SaveRequest request;
     request.path = autosave_slot_path(directory, next_autosave_slot(directory));
-    request.summary.scenario = simulation.world().game().setup.scenario_key;
-    request.summary.dynasty_key = dynasty_key;
+    request.summary = menu_save_summary(simulation.world(), nullptr, &definition, loc);
     request.summary.kind = sim::SaveKind::Auto;
 
     SaveService service;
@@ -95,7 +95,8 @@ StartResult start_new_game(const ui::MenuStart& start, std::uint64_t seed, const
 
     std::string autosave_error;
     if (options.save_dir) {
-        autosave_error = initial_autosave(simulation, *options.save_dir, choice.house);
+        autosave_error =
+            initial_autosave(simulation, *options.save_dir, *candidate.definition, options.localizer);
     }
     if (options.callbacks.on_progress) {
         options.callbacks.on_progress({StartStage::Autosave, 100});

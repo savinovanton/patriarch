@@ -28,7 +28,9 @@ bool allows_legacy_succession(const content::SessionContent& session,
         return false;
     }
     const auto menu = session.succession_scenario_key;
-    return (saved == content::kSuccessionScenarioKey && content::has_manual_marriages(menu)) ||
+    const bool later_succession =
+        menu == content::kSuccessionV2ScenarioKey || menu == content::kSuccessionV3ScenarioKey;
+    return (saved == content::kSuccessionScenarioKey && later_succession) ||
            (saved == content::kSuccessionV2ScenarioKey && menu == content::kSuccessionV3ScenarioKey);
 }
 

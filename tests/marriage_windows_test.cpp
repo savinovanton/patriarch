@@ -1,4 +1,5 @@
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/content/scenario_content.hpp"
 #include "pat/content/session_assembly.hpp"
 #include "pat/game/marriage_flow.hpp"
 #include "pat/game/marriage_search.hpp"
@@ -21,6 +22,7 @@
 
 #include "marriage_windows.hpp"
 #include "ui_window_fixture.hpp"
+#include "world_fixture.hpp"
 
 namespace {
 
@@ -309,4 +311,61 @@ TEST_CASE("MarriageWindows: replacing a session discards its pending request and
     open(first);
     submit(*first, *current.marriage_rules);
     CHECK(completions.size() == 3);
+}
+
+TEST_CASE("MarriageWindows: campaign names reach the window, search and proposal") {
+    const auto loaded = content::load_scenario(std::filesystem::path(PATRIARCH_DATA_DIR), "m1");
+    REQUIRE(loaded.has_value());
+    const auto& campaign = loaded.value();
+    REQUIRE(campaign.registry != nullptr);
+    REQUIRE(campaign.people_rules.has_value());
+    auto built = content::build_scenario_world(campaign, 7);
+    REQUIRE(built.has_value());
+    auto& setup = built.value();
+    const auto player = setup.dynasties.at("golitsyn");
+    test::start_game(setup.world, player);
+
+    const auto* ivan = campaign.registry->find("given_name", "ivan");
+    REQUIRE(ivan != nullptr);
+    sim::CharacterInit member;
+    member.dynasty = player;
+    member.name = ivan->id;
+    member.birth_date = sim::Date::from_ymd(1680, 1, 1);
+    const auto person = setup.world.create_character(member);
+    REQUIRE(person.valid());
+    const auto id = ui::FamilyId(person.value());
+    const auto& rules = campaign.people_rules->marriage;
+    const auto& loc = test::ui_localizer();
+    const game::MarriageDisplayNames names(loc, setup.world, nullptr, &campaign);
+    ui::MarriageFilters filters;
+    filters.search = "меншиковы";
+    filters.order = ui::MarriageOrder::Age;
+    const auto list = game::marriage_search(loc, setup.world, rules, id, filters, nullptr, &names);
+    CHECK(list.member.name == "Иван Голицын");
+    REQUIRE_FALSE(list.rows.empty());
+    CHECK(std::ranges::is_sorted(list.rows, {}, [](const auto& row) { return row.person.age; }));
+    CHECK(std::ranges::all_of(list.rows, [](const auto& row) { return row.person.house == "Меншиковы"; }));
+    const auto review = game::marriage_review(
+        loc, setup.world, rules, id, list.rows.front().person.id, false, 1, nullptr, &names);
+    REQUIRE(review.has_value());
+    CHECK(review->subtitle.find(list.member.name) != std::string::npos);
+    CHECK(review->subject == list.rows.front().person.name);
+    CHECK(review->subject_house == "Меншиковы");
+
+    test::UiWindowFixture<ui::CharacterWindow> card("character.rml", kIcons);
+    auto created = MarriageWindows::create(
+        *card.ui,
+        kUi,
+        kIcons,
+        loc,
+        rules,
+        [](const auto&, auto) { return false; },
+        [](Page, ui::FamilyId) {},
+        &campaign);
+    REQUIRE(created.has_value());
+    REQUIRE(created.value()->open(setup.world.snapshot(), id, Page::Character));
+    card.settle();
+    const auto* sheet = visible_element(*card.ui->context(), "match-sheet");
+    REQUIRE(sheet != nullptr);
+    CHECK(sheet->GetInnerRML().find("Иван Голицын") != std::string::npos);
 }

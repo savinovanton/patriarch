@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/content/campaign.hpp"
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/sim/events/dispatch.hpp"
@@ -11,8 +12,6 @@
 #include <string_view>
 
 namespace pat::content {
-
-inline constexpr std::string_view kCampaignKey = "m1";
 
 /// A named campaign is the only mode that binds E30's player and goals to this full roster.
 struct CampaignRules {

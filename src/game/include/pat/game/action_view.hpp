@@ -6,6 +6,10 @@
 
 #include <optional>
 
+namespace pat::sim {
+class CandidateDisplayNames;
+}
+
 namespace pat::game {
 
 /// Localized command refusal. An optional treasury explanation supplies the cost breakdown for an
@@ -17,9 +21,11 @@ namespace pat::game {
 
 /// Build a receipt after successful application. Capture expected_id from the family's next
 /// negotiation ID immediately before applying the validated command.
-[[nodiscard]] std::optional<ui::ActionReceipt> marriage_envoy_receipt(const loc::Localizer& loc,
-                                                                      const sim::World& world,
-                                                                      const sim::Command& command,
-                                                                      sim::family::NegotiationId expected_id);
+[[nodiscard]] std::optional<ui::ActionReceipt>
+marriage_envoy_receipt(const loc::Localizer& loc,
+                       const sim::World& world,
+                       const sim::Command& command,
+                       sim::family::NegotiationId expected_id,
+                       const sim::CandidateDisplayNames* display_names = nullptr);
 
 }  // namespace pat::game

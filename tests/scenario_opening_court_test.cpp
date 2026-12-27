@@ -66,6 +66,37 @@ void check_error(std::string_view assignments,
 
 }  // namespace
 
+TEST_CASE("scenario opening court: rules lint validates family and appointee references statically") {
+    auto source = court_source(assignment("first", "test.head", false), 200);
+    SUBCASE("valid court and estate definitions") {
+        const data::ContentSource* roots[]{&source};
+        const auto errors = content::lint_scenarios(roots, true);
+        INFO(content::format_errors(errors));
+        CHECK(errors.empty());
+    }
+    SUBCASE("a parent must be old enough") {
+        auto houses = source.read_file("scenarios/fixture/houses.pd");
+        REQUIRE(houses.has_value());
+        court_fixture::replace_once(houses.value(), "born = 1695", "born = 1665");
+        source.add("scenarios/fixture/houses.pd", std::move(houses).value());
+        const data::ContentSource* roots[]{&source};
+        const auto errors = content::lint_scenarios(roots, true);
+        INFO(content::format_errors(errors));
+        CHECK(scenario_fixture::has_error(
+            errors, data::ErrorCode::ScenarioParent, "scenarios/fixture/houses.pd", "at least 15"));
+    }
+    SUBCASE("an appointee must name a scenario person") {
+        source = court_source(assignment("first", "test.missing", false), 200);
+        const data::ContentSource* roots[]{&source};
+        const auto errors = content::lint_scenarios(roots, true);
+        INFO(content::format_errors(errors));
+        CHECK(scenario_fixture::has_error(errors,
+                                          data::ErrorCode::ScenarioReference,
+                                          "scenarios/fixture/offices.pd",
+                                          "unknown scenario person"));
+    }
+}
+
 TEST_CASE("scenario opening court: system appointments and exceptional rank are deterministic") {
     const auto check = [](int honor, bool exceptional) {
         auto source = court_source(assignment("first", "test.head", exceptional), honor);
@@ -122,6 +153,12 @@ TEST_CASE("scenario opening court: a listed seat uses its province and opening d
 }
 
 TEST_CASE("scenario opening court: reject rank without exception and hard age even with exception") {
+    // Rules lint resolves the appointee; rank eligibility still belongs to the full opening replay.
+    const auto source = court_source(assignment("first", "test.head", false), 0);
+    const data::ContentSource* roots[]{&source};
+    const auto errors = content::lint_scenarios(roots, true);
+    INFO(content::format_errors(errors));
+    CHECK(errors.empty());
     check_error(assignment("first", "test.head", false),
                 data::ErrorCode::ScenarioOffice,
                 "rank_too_low",

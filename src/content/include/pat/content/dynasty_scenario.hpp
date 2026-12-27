@@ -28,12 +28,15 @@ inline constexpr std::string_view kSuccessionV3ScenarioKey = "succession.v3";
 inline constexpr std::uint64_t kSuccessionV3ScenarioId = core::fnv1a64(kSuccessionV3ScenarioKey);
 inline constexpr std::int32_t kSuccessionDays = 730;
 
-[[nodiscard]] constexpr bool has_manual_marriages(std::string_view key) noexcept {
-    return key == kSuccessionV2ScenarioKey || key == kSuccessionV3ScenarioKey;
-}
+inline constexpr std::string_view kCampaignKey = "m1";
 
 [[nodiscard]] constexpr bool is_succession_scenario(std::string_view key) noexcept {
-    return key == kSuccessionScenarioKey || has_manual_marriages(key);
+    return key == kSuccessionScenarioKey || key == kSuccessionV2ScenarioKey ||
+           key == kSuccessionV3ScenarioKey;
+}
+
+[[nodiscard]] constexpr bool has_manual_marriages(std::string_view key) noexcept {
+    return key == kCampaignKey || (is_succession_scenario(key) && key != kSuccessionScenarioKey);
 }
 
 struct SuccessionHouse {

@@ -358,6 +358,15 @@ TEST_CASE("container v2: a damaged summary is an error and never a crash") {
             CHECK_FALSE(deserialize_save(bad).has_value());
         }
     }
+    SUBCASE("custom house labels honor their own byte limits and UTF-8 rules") {
+        for (const auto& field : {text_field(30, std::string(49, 'x')),
+                                  text_field(31, std::string(65, 'y')),
+                                  text_field(30, std::string(1, static_cast<char>(0xff)))}) {
+            auto fields = required_fields();
+            fields.push_back(field);
+            CHECK(error_code(read_save_summary(with_summary(good, encode_fields(fields)))) == 25);
+        }
+    }
     SUBCASE("a wrong summary hash (code 25)") {
         auto bad = good;
         bad[kOffSummaryHash] ^= 1;
@@ -413,7 +422,7 @@ TEST_CASE("container v2: a damaged summary is an error and never a crash") {
     }
     SUBCASE("too many fields (code 25)") {
         auto fields = required_fields();
-        for (std::uint16_t key = 30; fields.size() <= kMaxSummaryFields; ++key) {  // 21..29: known keys
+        for (std::uint16_t key = 32; fields.size() <= kMaxSummaryFields; ++key) {  // 21..31: assigned keys
             fields.push_back({key, {0}});
         }
         CHECK(fields.size() == kMaxSummaryFields + 1);

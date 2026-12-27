@@ -20,7 +20,8 @@ ui::CandidateListView marriage_search(const loc::Localizer& loc,
                                       const sim::MarriageRules& rules,
                                       ui::FamilyId member,
                                       const ui::MarriageFilters& filters,
-                                      const sim::FaithPolicy* faith) {
+                                      const sim::FaithPolicy* faith,
+                                      const sim::CandidateDisplayNames* display_names) {
     const sim::CharacterId person(member.value());
     if (!can_search_marriage(world, rules, person)) {
         return {};
@@ -31,6 +32,7 @@ ui::CandidateListView marriage_search(const loc::Localizer& loc,
     query.text = filters.search;
     query.faith = filters.faith;
     query.faith_policy = faith;
+    query.display_names = display_names;
     switch (filters.availability) {
         case ui::MarriageAvailability::All:
             query.availability = sim::CandidateAvailability::All;

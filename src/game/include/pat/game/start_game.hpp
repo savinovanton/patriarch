@@ -9,6 +9,10 @@
 #include <string>
 #include <vector>
 
+namespace pat::loc {
+class Localizer;
+}
+
 namespace pat::ui {
 struct MenuStart;
 }
@@ -22,6 +26,9 @@ struct StartOptions {
     content::StartCallbacks callbacks = {};
     content::CampaignMapView loaded_map = {};
     std::optional<std::uint64_t> expected_replay_id = std::nullopt;
+    // Borrowed for formatting the autosave preview. Keep the locale and its fallback chain stable
+    // until start_new_game returns, or until its MenuCampaign worker has joined after cancellation.
+    const loc::Localizer* localizer = nullptr;
 };
 
 struct StartedGame {

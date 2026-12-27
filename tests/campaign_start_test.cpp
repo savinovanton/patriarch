@@ -1,7 +1,10 @@
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/game/autosave.hpp"
 #include "pat/game/menu_campaign.hpp"
 #include "pat/game/save_loader.hpp"
 #include "pat/game/start_game.hpp"
+#include "pat/game/world_view.hpp"
+#include "pat/sim/game/founding.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/ui/menu.hpp"
 
@@ -16,6 +19,7 @@
 #include <thread>
 
 #include "test_files.hpp"
+#include "ui_loc_fixture.hpp"
 
 namespace {
 
@@ -39,7 +43,9 @@ ui::MenuStart named_start() {
 TEST_CASE("Campaign start selects a named house and resumes its opening autosave") {
     const test::TempDir dir("campaign_opening");
     const auto start = named_start();
-    game::StartOptions options{.data_root = PATRIARCH_DATA_DIR, .save_dir = dir.path() / "saves"};
+    game::StartOptions options{.data_root = PATRIARCH_DATA_DIR,
+                               .save_dir = dir.path() / "saves",
+                               .localizer = &test::ui_localizer()};
     int progress = 0;
     options.callbacks.on_progress = [&](const content::StartProgress& update) {
         CHECK(update.percent >= progress);
@@ -55,9 +61,34 @@ TEST_CASE("Campaign start selects a named house and resumes its opening autosave
     CHECK(world.today() == opening_day);
     CHECK(running.tick_count() == 1);
     CHECK(world.event_state().meta.started == 1);
-    CHECK(world.game().setup.scenario_key == "m1");
-    CHECK(world.exists(sim::game::player_dynasty(world)));
+    CHECK(world.game().setup.scenario_key == content::kCampaignKey);
+    CHECK(content::has_manual_marriages(world.game().setup.scenario_key));
+    CHECK_FALSE(content::is_succession_scenario(world.game().setup.scenario_key));
+    const auto player = sim::game::player_dynasty(world);
+    REQUIRE(world.exists(player));
     CHECK_FALSE(sim::game::founded_house(world));
+
+    const auto members = world.living();
+    const auto& people = world.characters();
+    const auto ivan = std::ranges::find_if(members, [&](sim::CharacterId person) {
+        return people.dynasty[person.index()] == player &&
+               people.birth_date[person.index()] == sim::Date::from_ymd(1679, 1, 1);
+    });
+    REQUIRE(ivan != members.end());
+    const auto head = world.dynasties().head[player.index()];
+    REQUIRE(world.is_alive(head));
+    REQUIRE(campaign.session.marriage_rules != nullptr);
+    const auto card = [&](sim::CharacterId person) {
+        return game::character_snapshot(test::ui_localizer(),
+                                        world,
+                                        person,
+                                        campaign.session.traits.get(),
+                                        campaign.session.demography,
+                                        campaign.session.marriage_rules.get(),
+                                        &campaign.session.succession);
+    };
+    CHECK(card(*ivan).can_search_marriage);
+    CHECK_FALSE(card(head).can_search_marriage);
     const auto* primary = sim::game::goal(world, sim::game::kPrimarySlot);
     const auto* secondary = sim::game::goal(world, sim::game::kSecondarySlot);
     REQUIRE(primary != nullptr);
@@ -75,6 +106,9 @@ TEST_CASE("Campaign start selects a named house and resumes its opening autosave
     REQUIRE(restored.summary.has_value());
     CHECK(restored.summary->kind == sim::SaveKind::Auto);
     CHECK(restored.summary->dynasty_key == start.house_id);
+    CHECK(restored.summary->head_name == "Матвей Иванович Голицын");
+    CHECK(restored.summary->head_age == 55);
+    CHECK(restored.summary->treasury == world.treasury(sim::economy::AccountRef::of(player)));
     REQUIRE(restored.simulation.has_value());
     CHECK(restored.simulation->world().compute_hash() == initial_hash);
     CHECK(std::ranges::equal(restored.simulation->pending_internal(), running.pending_internal()));
@@ -144,7 +178,9 @@ TEST_CASE("Campaign start reports where malformed content was found") {
 }
 
 TEST_CASE("Campaign menu starts a founded house and publishes the queued game once") {
-    game::MenuCampaign menu({.data_root = PATRIARCH_DATA_DIR}, kSeed);
+    const test::TempDir dir("campaign_founder_autosave");
+    game::MenuCampaign menu(
+        {.data_root = PATRIARCH_DATA_DIR, .save_dir = dir.path(), .localizer = &test::ui_localizer()}, kSeed);
     const auto named = named_start();
     menu.request(named);
     REQUIRE(menu.progress().has_value());
@@ -187,9 +223,31 @@ TEST_CASE("Campaign menu starts a founded house and publishes the queued game on
 
     const auto player = sim::game::player_dynasty(world);
     REQUIRE(world.exists(player));
+    const auto& setup = world.game().setup;
+    REQUIRE(setup.founder.valid());
+    CHECK(setup.founder == world.dynasties().head[player.index()]);
+    const auto* rules = completed->value().session.founding_rules();
+    REQUIRE(rules != nullptr);
+    REQUIRE(rules->birth.names != nullptr);
+    const auto& names = rules->birth.names->given_names;
+    const auto father = std::ranges::find(names, "petr", &sim::GivenName::id);
+    REQUIRE(father != names.end());
+    CHECK(setup.founder_father_name ==
+          rules->birth.given_name_ids[static_cast<std::size_t>(father - names.begin())]);
     CHECK(world.members_of(player).size() == 4);
     CHECK(world.provinces_of(player).size() == 1);
     CHECK(world.dynasty_faith(player).faith == 1);
+
+    const auto restored =
+        game::load_game(game::autosave_slot_path(dir.path(), 1), completed->value().session);
+    REQUIRE_MESSAGE(restored.outcome == game::LoadOutcome::Ok, restored.message);
+    REQUIRE(restored.summary.has_value());
+    CHECK(restored.summary->dynasty_key == "custom_house");
+    CHECK(restored.summary->custom_house == "Соколин");
+    CHECK(restored.summary->custom_house_genitive == "Соколиных");
+    CHECK(restored.summary->head_name == "Иван Петрович Соколин");
+    CHECK(restored.summary->head_age == 30);
+    CHECK(restored.summary->treasury == world.treasury(sim::economy::AccountRef::of(player)));
     CHECK_FALSE(menu.progress().has_value());
     CHECK_FALSE(menu.poll().has_value());
 }

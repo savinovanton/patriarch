@@ -1,5 +1,6 @@
 #include "pat/game/action_view.hpp"
 
+#include "pat/game/marriage_view.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/court_text.hpp"
@@ -87,7 +88,8 @@ ui::Explanation command_rejection_explanation(const loc::Localizer& loc,
 std::optional<ui::ActionReceipt> marriage_envoy_receipt(const loc::Localizer& loc,
                                                         const sim::World& world,
                                                         const sim::Command& command,
-                                                        sim::family::NegotiationId expected_id) {
+                                                        sim::family::NegotiationId expected_id,
+                                                        const sim::CandidateDisplayNames* display_names) {
     const auto* envoy = std::get_if<sim::cmd::SendMarriageEnvoy>(&command.payload);
     const auto* row = world.find_family_negotiation(expected_id);
     if (!envoy || !row || row->state != sim::family::NegotiationState::Pending || !command.actor.valid() ||
@@ -98,11 +100,13 @@ std::optional<ui::ActionReceipt> marriage_envoy_receipt(const loc::Localizer& lo
     }
 
     const auto account = sim::economy::AccountRef::of(row->initiator);
+    const MarriageDisplayNames defaults(loc, world);
+    const auto& names = display_names ? *display_names : defaults;
     return ui::ActionReceipt{
         loc.format("ui.action.envoy.sent"),
         loc.format("ui.action.envoy.couple",
-                   {loc::Arg("groom", character_display_name(world, row->groom)),
-                    loc::Arg("bride", character_display_name(world, row->bride))}),
+                   {loc::Arg("groom", names.person_name(row->groom)),
+                    loc::Arg("bride", names.person_name(row->bride))}),
         world.economy_present()
             ? loc.format("ui.action.envoy.payment",
                          {loc::Arg("paid", format_money(loc, row->cost_kop)),

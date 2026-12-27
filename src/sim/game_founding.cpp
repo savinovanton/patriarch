@@ -29,14 +29,20 @@ Verdict validate_day_zero(const World& world, DynastyId actor, const CommandCont
     return Verdict::ok();
 }
 
-bool start(World& world, DynastyId player, const FoundingRules& rules, const CustomTexts* custom = nullptr) {
+bool start(World& world,
+           DynastyId player,
+           const FoundingRules& rules,
+           const cmd::FoundDynasty* founding = nullptr,
+           CharacterId founder = {}) {
     Setup setup;
     setup.scenario_key = rules.scenario_key;
     setup.start_date = world.today();
     setup.player = player;
-    if (custom) {
+    if (founding) {
         setup.flags = kGameFounded;
-        setup.custom = *custom;
+        setup.custom = founding->custom;
+        setup.founder = founder;
+        setup.founder_father_name = rules.birth.given_name_ids[founding->father_name];
     }
     return world.create_game(setup, rules.default_goal);
 }
@@ -55,12 +61,12 @@ bool available(const World& world, const FoundingRules& rules, ProvinceId provin
 bool found(World& world, const cmd::FoundDynasty& command, const FoundingRules& rules) {
     const auto dynasty = world.create_dynasty(rules.custom_name);
     const auto founder = create_founding_family(world, dynasty, command, rules);
-    if (!founder.valid() || !start(world, dynasty, rules, &command.custom))
+    if (!founder.valid() || !start(world, dynasty, rules, &command, founder))
         return false;
 
     // Use the ordinary owner transition: the economy and court maintain their derived rows there.
     world.set_province_owner(command.province, dynasty);
-    if (!world.set_initial_treasury(economy::AccountRef::of(dynasty), 42000))
+    if (!world.set_initial_treasury(economy::AccountRef::of(dynasty), kFoundingTreasuryKop))
         return false;
     world.add_honor(dynasty, 50);
     world.set_dynasty_unity(dynasty, Fixed32::from_int(70));

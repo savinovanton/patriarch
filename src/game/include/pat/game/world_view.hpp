@@ -22,6 +22,10 @@
 // Demo names are derived from ids. Dynasty skills and traits use the configured simulation catalogue;
 // the spike keeps its generated values when no catalogue is supplied.
 
+namespace pat::content {
+struct ScenarioDefinition;
+}
+
 namespace pat::sim {
 struct CommandContent;
 struct MarriageRules;
@@ -92,7 +96,7 @@ development_palette(const sim::World& world,
 /// Window data for an existing character. Live dynasty attributes use the supplied traits, or their
 /// base values without a catalogue. Family cards contain opinions directed at this character only
 /// when both endpoints are alive. Ready text retains the language of `loc`. The mourning end date
-/// requires the rules configured for this world.
+/// requires the rules configured for this world. Pass the campaign definition for its authored names.
 [[nodiscard]] ui::CharacterSnapshot
 character_snapshot(const loc::Localizer& loc,
                    const sim::World& world,
@@ -101,7 +105,8 @@ character_snapshot(const loc::Localizer& loc,
                    const sim::DemographyRules& demography = sim::kDefaultDemography,
                    const sim::MarriageRules* marriage = nullptr,
                    const sim::SuccessionRules* succession_rules = nullptr,
-                   const sim::CommandContent* claim_content = nullptr);
+                   const sim::CommandContent* claim_content = nullptr,
+                   const content::ScenarioDefinition* campaign = nullptr);
 
 /// Localized explanation of a pure simulation query; decimal terms retain the exact Fixed32 value.
 [[nodiscard]] ui::Explanation character_explanation(const loc::Localizer& loc,

@@ -25,7 +25,6 @@
 #include <tuple>
 #include <utility>
 
-#include "scenario_command.hpp"
 #include "typed_accessors.hpp"
 
 namespace pat::content {

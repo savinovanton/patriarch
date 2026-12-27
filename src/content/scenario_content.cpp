@@ -167,7 +167,7 @@ public:
         : registry_(registry), manifest_(manifest), index_(index), prefix_(std::move(prefix)),
           errors_(registry) {}
 
-    ScenarioResult build(bool run_rules) {
+    ScenarioResult build(detail::ScenarioPreflight preflight) {
         const auto& body = manifest_.object.body;
         out_.key = manifest_.object.id;
         out_.file = manifest_.file;
@@ -216,7 +216,7 @@ public:
         read_references("start_events", out_.start_events);
 
         read_includes();
-        if (run_rules) {
+        if (preflight != nullptr) {
             check_selection();
             const auto owners = check_provinces();
             detail::read_scenario_people(registry_, manifest_, houses_, out_, errors_);
@@ -224,8 +224,10 @@ public:
                 detail::read_scenario_opening(registry_, domains_, owners, out_, errors_);
             }
             if (out_.people_rules && errors_.empty()) {
-                auto built = build_scenario_world(out_, 0);
-                if (!built) {
+                auto built = preflight(out_, 0);
+                if (built) {
+                    detail::check_opening_links(out_, built.value(), errors_);
+                } else {
                     for (auto& error : built.error()) {
                         errors_.add(std::move(error));
                     }
@@ -511,7 +513,8 @@ private:
     std::set<std::string_view> goals_;
 };
 
-ScenarioResult load_scenario(const FileIndex& index, std::string_view id, bool run_rules) {
+ScenarioResult
+load_scenario(const FileIndex& index, std::string_view id, detail::ScenarioPreflight preflight) {
     if (!index.errors.empty()) {
         return ScenarioResult::err(index.errors);
     }
@@ -579,7 +582,7 @@ ScenarioResult load_scenario(const FileIndex& index, std::string_view id, bool r
                                                ErrorCode::ScenarioReference,
                                                std::format("manifest must declare scenario \"{}\"", id))});
     }
-    auto result = ScenarioBuilder(loaded.registry, *manifest, index, prefix).build(run_rules);
+    auto result = ScenarioBuilder(loaded.registry, *manifest, index, prefix).build(preflight);
     if (result) {
         result.value().registry = std::make_shared<const data::ContentRegistry>(std::move(loaded.registry));
     }
@@ -588,13 +591,10 @@ ScenarioResult load_scenario(const FileIndex& index, std::string_view id, bool r
 
 }  // namespace
 
-ScenarioResult load_scenario(const ContentSource& source, std::string_view id) {
+ScenarioResult
+detail::read_scenario(const ContentSource& source, std::string_view id, ScenarioPreflight preflight) {
     const ContentSource* roots[]{&source};
-    return load_scenario(list_files(roots), id, true);
-}
-
-ScenarioResult load_scenario(const std::filesystem::path& root, std::string_view id) {
-    return load_scenario(data::DirectorySource(root), id);
+    return load_scenario(list_files(roots), id, preflight);
 }
 
 std::vector<LoadError> lint_scenarios(std::span<const ContentSource* const> roots, bool run_rules) {
@@ -621,7 +621,7 @@ std::vector<LoadError> lint_scenarios(std::span<const ContentSource* const> root
         }
     }
     for (const auto& id : ids) {
-        auto loaded = load_scenario(index, id, run_rules);
+        auto loaded = load_scenario(index, id, run_rules ? detail::build_population : nullptr);
         if (!loaded) {
             const auto& found = loaded.error();
             errors.insert(errors.end(), found.begin(), found.end());

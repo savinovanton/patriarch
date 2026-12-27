@@ -114,14 +114,10 @@ KeyDecision decision(Date date, std::uint8_t weight, std::uint16_t tag, std::uin
     return row;
 }
 
-/// A game of a founded house a year and a half in: both goal slots, a paid change of the goal, three key
-/// decisions (one with its "after"), and two years of score snapshots of two houses.
-Fixture make_game_world() {
-    Fixture f;
-    World& w = f.world;
+Setup founded_setup(const World& world) {
     Setup setup;
     setup.scenario_key = "m1";
-    setup.start_date = w.today();
+    setup.start_date = world.today();
     setup.player = DynastyId(kPlayer);
     setup.flags = kGameFounded;
     setup.custom.surname = "Орловский";
@@ -129,7 +125,15 @@ Fixture make_game_world() {
     setup.custom.motto = "Честь превыше всего";
     setup.custom.coat = 7;
     setup.custom.look = 3;
-    REQUIRE(w.create_game(setup, Goal::Office));
+    return setup;
+}
+
+/// A game of a founded house a year and a half in: both goal slots, a paid change of the goal, three key
+/// decisions (one with its "after"), and two years of score snapshots of two houses.
+Fixture make_game_world() {
+    Fixture f;
+    World& w = f.world;
+    REQUIRE(w.create_game(founded_setup(w), Goal::Office));
     REQUIRE(w.append_key_decision(decision(w.today(), 4, 78, 0)).outcome == DecisionOutcome::Stored);
     f.advance(40);
     REQUIRE(w.append_key_decision(decision(w.today(), 9, kEventChoiceTag, 2)).outcome ==
@@ -301,6 +305,129 @@ TEST_CASE(
     CHECK(from_file.value().world.game() == f.world.game());
     CHECK(from_file.value().world.compute_hash() == f.world.compute_hash());
     CHECK(serialize_save(from_file.value().world) == file);
+}
+
+TEST_CASE("game save: a founder and father's name extend the setup and round-trip with its hash") {
+    const Fixture f;
+    auto setup = founded_setup(f.world);
+    const auto start = [&](const Setup& details) {
+        World world = f.world;
+        REQUIRE(world.create_game(details, Goal::Office));
+        return world;
+    };
+    const auto legacy = start(setup);
+    const auto legacy_bytes = state_bytes(legacy);
+    auto legacy_sections = sections_of(legacy_bytes);
+    const auto& v1 = section(legacy_sections, kSetupSection);
+    REQUIRE(v1.version == 1);
+
+    auto schema25 = legacy_bytes;
+    pat::test::store_le<std::uint32_t>(schema25, 0, 25);
+    const auto old_save = load_state(schema25);
+    REQUIRE(old_save.has_value());
+    CHECK_FALSE(old_save.value().game().setup.founder.valid());
+    CHECK_FALSE(old_save.value().game().setup.founder_father_name.valid());
+    CHECK(old_save.value().compute_hash() == legacy.compute_hash());
+    CHECK(state_bytes(old_save.value()) == legacy_bytes);
+
+    setup.founder = CharacterId(2);
+    setup.founder_father_name = StringId(501);
+    auto founded = start(setup);
+    const auto info = read_save_summary(serialize_save(founded));
+    REQUIRE(info.has_value());
+    REQUIRE(info.value().summary.has_value());
+    CHECK(info.value().summary->custom_house == setup.custom.surname);
+    CHECK(info.value().summary->custom_house_genitive == setup.custom.house_genitive);
+    auto previous = summary_from_world(founded);
+    previous.custom_house.clear();
+    previous.custom_house_genitive.clear();
+    const auto older_catalog = deserialize_save(serialize_save(founded, {}, previous));
+    REQUIRE(older_catalog.has_value());
+    CHECK(older_catalog.value().summary.custom_house.empty());
+    CHECK(older_catalog.value().world.game().setup.custom == setup.custom);
+    const auto encoded = state_bytes(founded);
+    auto sections = sections_of(encoded);
+    const auto& v2 = section(sections, kSetupSection);
+    REQUIRE(v2.version == 2);
+    REQUIRE(v2.body.size() == v1.body.size() + 8);
+    CHECK(std::ranges::equal(std::span<const std::uint8_t>(v2.body).first(v1.body.size()), v1.body));
+    CHECK(pat::test::load_le<std::uint32_t>(v2.body, v1.body.size()) == setup.founder.value());
+    CHECK(pat::test::load_le<std::uint32_t>(v2.body, v1.body.size() + 4) ==
+          setup.founder_father_name.value());
+
+    const auto hash = founded.compute_hash();
+    const auto restored = load_state(encoded);
+    REQUIRE(restored.has_value());
+    CHECK(restored.value().game() == founded.game());
+    CHECK(restored.value().compute_hash() == hash);
+    CHECK(state_bytes(restored.value()) == encoded);
+
+    const auto check_hash_change = [&](const World& different) {
+        const auto other = different.compute_hash();
+        CHECK(other.total != hash.total);
+        CHECK(changed_parts(hash, other) == std::set<std::size_t>{kGamePart});
+    };
+    check_hash_change(legacy);
+    auto changed = setup;
+    changed.founder = CharacterId(3);
+    check_hash_change(start(changed));
+    changed = setup;
+    changed.founder_father_name = StringId(502);
+    check_hash_change(start(changed));
+
+    REQUIRE(founded.die(setup.founder, CauseOfDeath::Illness));
+    const auto archived = load_state(state_bytes(founded));
+    REQUIRE(archived.has_value());
+    CHECK(archived.value().is_archived(setup.founder));
+    CHECK(archived.value().game().setup.founder == setup.founder);
+    CHECK(archived.value().game().setup.founder_father_name == setup.founder_father_name);
+}
+
+TEST_CASE("game sections: malformed founder details and version 2 before schema 26 are refused") {
+    Fixture f;
+    auto setup = founded_setup(f.world);
+    setup.founder = CharacterId(2);
+    setup.founder_father_name = StringId(501);
+    REQUIRE(f.world.create_game(setup, Goal::Office));
+    const auto bytes = state_bytes(f.world);
+    auto older = bytes;
+    pat::test::store_le<std::uint32_t>(older, 0, 25);
+    expect_rejected(older);
+
+    auto original = sections_of(bytes);
+    const auto& setup_section = section(original, kSetupSection);
+    REQUIRE(setup_section.version == 2);
+    REQUIRE(setup_section.body.size() >= 8);
+    const auto founder_at = setup_section.body.size() - 8;
+    const auto reject_body_edit = [&](const auto& damage) {
+        expect_rejected(edit_sections(bytes, [&](Sections& s) { damage(section(s, kSetupSection).body); }));
+    };
+    reject_body_edit([](auto& body) { body.pop_back(); });
+    reject_body_edit([&](auto& body) { body.resize(founder_at); });
+    reject_body_edit(
+        [&](auto& body) { pat::test::store_le<std::uint32_t>(body, founder_at, CharacterId::kInvalid); });
+    reject_body_edit(
+        [&](auto& body) { pat::test::store_le<std::uint32_t>(body, founder_at + 4, StringId::kInvalid); });
+    reject_body_edit([&](auto& body) {
+        pat::test::store_le<std::uint32_t>(body, founder_at, CharacterId::kInvalid);
+        pat::test::store_le<std::uint32_t>(body, founder_at + 4, StringId::kInvalid);
+    });
+    reject_body_edit([&](auto& body) { pat::test::store_le<std::uint32_t>(body, founder_at, 1000); });
+    reject_body_edit(
+        [&](auto& body) { pat::test::store_le<std::uint32_t>(body, founder_at, kSecondCharacter.value()); });
+
+    Fixture named;
+    Setup named_setup;
+    named_setup.scenario_key = setup.scenario_key;
+    named_setup.start_date = named.world.today();
+    named_setup.player = setup.player;
+    REQUIRE(named.world.create_game(named_setup, Goal::Office));
+    expect_rejected(edit_sections(state_bytes(named.world), [&](Sections& s) {
+        auto& row = section(s, kSetupSection);
+        REQUIRE(row.version == 1);
+        row.version = 2;
+        row.body.insert(row.body.end(), setup_section.body.end() - 8, setup_section.body.end());
+    }));
 }
 
 TEST_CASE("game save: decision details round-trip with legacy rows in sequence order") {
@@ -566,6 +693,8 @@ TEST_CASE("game save: the summary takes the player, the goal and the status from
     CHECK(none.goal_key.empty());
     CHECK_FALSE(none.goal_progress_ppm.has_value());
     CHECK(none.game_status == 0);
+    CHECK(none.custom_house.empty());
+    CHECK(none.custom_house_genitive.empty());
     auto observer_file = deserialize_save(serialize_save(observer.world));
     REQUIRE(observer_file.has_value());
     CHECK(observer_file.value().summary.game_status == 0);
@@ -637,7 +766,7 @@ TEST_CASE("game sections: version, length, counts, order and repeats are checked
     const auto bytes = state_bytes(make_game_world().world);
     for (const std::uint16_t id : kGameSections) {
         CAPTURE(id);
-        expect_rejected(edit_sections(bytes, [id](Sections& s) { section(s, id).version = 2; }));
+        expect_rejected(edit_sections(bytes, [id](Sections& s) { section(s, id).version = 3; }));
         expect_rejected(edit_sections(bytes, [id](Sections& s) { section(s, id).body.push_back(0); }));
         expect_rejected(edit_sections(bytes, [id](Sections& s) { section(s, id).body.pop_back(); }));
         expect_rejected(edit_sections(bytes, [id](Sections& s) { section(s, id).body.clear(); }));

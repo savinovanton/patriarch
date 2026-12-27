@@ -1278,6 +1278,217 @@ TEST_CASE("menu: the own house needs a surname, a name of the house and a name b
     CHECK(f.menu->current_start().custom);
 }
 
+TEST_CASE("menu: prepared campaign houses leave room for three description lines and the county") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const auto& loc = pat::test::ui_localizer();
+    auto campaign = pat::ui::make_placeholder_new_game(loc);
+    campaign.placeholder = false;
+    constexpr const char* prepared[] = {"golitsyn", "sheremetev", "menshikov"};
+    REQUIRE(campaign.houses.size() == 3);
+    for (std::size_t i = 0; i < campaign.houses.size(); ++i) {
+        const auto key = std::string("scen.m1.house.") + prepared[i];
+        campaign.houses[i].id = prepared[i];
+        campaign.houses[i].name = loc.format(std::string("dynasty.") + prepared[i] + ".name");
+        campaign.houses[i].badge = loc.format(key + ".badge");
+        campaign.houses[i].line = loc.format(key + ".blurb");
+        campaign.houses[i].region = loc.format(key + ".region");
+    }
+
+    Fixture f;
+    f.menu->set_new_game(campaign);
+    f.open();
+    CHECK(f.has("menu-social-links"));
+    CHECK_FALSE(f.has("menu-region"));
+    f.click("mi-new");
+    REQUIRE(f.menu->screen() == MenuScreen::NewGame);
+    CHECK_FALSE(f.el("menu-social-links")->IsVisible(true));
+    CHECK_FALSE(f.has("menu-region"));
+
+    const auto bottom = [](Rml::Element* element) {
+        return element->GetAbsoluteTop() + element->GetOffsetHeight();
+    };
+    for (std::size_t i = 0; i < campaign.houses.size(); ++i) {
+        CAPTURE(prepared[i]);
+        auto* card = f.el(("house-" + std::to_string(i)).c_str());
+        auto* name = child_of_class(card, "house-name");
+        auto* description = child_of_class(card, "house-line");
+        auto* county = child_of_class(card, "house-note");
+        CHECK(text_of(description) == campaign.houses[i].line);
+        CHECK(text_of(county) == campaign.houses[i].region);
+        CHECK(description->GetOffsetHeight() >= 60.0f);
+        CHECK(bottom(name) < description->GetAbsoluteTop());
+        CHECK(bottom(description) + 6.0f <= county->GetAbsoluteTop());
+        CHECK(bottom(county) + 4.0f <= bottom(card));
+    }
+
+    f.click("btn-next");
+    REQUIRE(f.menu->screen() == MenuScreen::Goal);
+    CHECK_FALSE(f.has("menu-region"));
+}
+
+TEST_CASE("menu: campaign founder choices and a legal optional goal use stable keys") {
+    if (!fonts_ok()) {
+        return;
+    }
+    using namespace pat;
+    Fixture f;
+    const auto& loc = test::ui_localizer();
+    auto campaign = ui::make_placeholder_new_game(loc);
+    campaign.placeholder = false;
+    campaign.houses.push_back(campaign.houses.front());
+    campaign.houses.back().id = "naryshkin";
+    campaign.houses.back().name = "Нарышкины";
+    campaign.default_goal = 0;
+    campaign.goals[1].type = "office";
+    campaign.goals[2].id = "another_office";
+    campaign.goals[2].type = "office";
+    campaign.founder_names = {{"ivan", "Иван"}, {"petr", "Пётр"}};
+    campaign.patronymics = {{"petr", "Петрович"}, {"ivan", "Иванович"}};
+    campaign.provinces = {{"ru_tver", "Тверь"}, {"ru_vladimir", "Владимир"}};
+    campaign.families = {"Один основатель", "Супруга и дети"};
+    campaign.looks = {"Мужчина · 30 лет"};
+    campaign.difficulties = {"Дружелюбные", "Реалистичные", "Беспощадные"};
+    campaign.custom_defaults.name = "ivan";
+    campaign.custom_defaults.patronymic = "petr";
+    campaign.custom_defaults.province = "ru_tver";
+    f.menu->set_new_game(campaign);
+    const auto reason = loc.format("ui.menu.campaign.founder.error.texts");
+    ui::MenuActions actions;
+    actions.validate_custom = [&](const ui::MenuCustomHouse& founder) {
+        return founder.surname == "!" ? reason : std::string();
+    };
+    actions.start_game = [&](const ui::MenuStart& start) { f.starts.push_back(start); };
+    f.menu->set_actions(std::move(actions));
+
+    f.open(MenuScreen::NewGame);
+    CHECK(f.has("house-3"));
+    CHECK(f.has("house-4"));
+    f.key(Rml::Input::KI_DOWN);
+    f.key(Rml::Input::KI_DOWN);
+    CHECK(f.focused() == "house-4");
+    f.click("house-4");
+    REQUIRE(f.menu->screen() == MenuScreen::Custom);
+    CHECK_FALSE(f.has("in-name"));
+    CHECK_FALSE(f.has("in-patronymic"));
+    CHECK(text_of(child_of_class(f.el("fixed-look"), "cselect-text")) == "Мужчина · 30 лет");
+    f.click("sel-name");
+    f.click("sel-patronymic");
+    f.click("sel-province");
+    f.click("sel-family");
+    f.click("sel-faith");
+    CHECK(text_of(f.el("csum-name")).find("Пётр Иванович") != std::string::npos);
+    CHECK(text_of(child_of_class(f.el("sel-province"), "cselect-text")) == "Владимир");
+    CHECK(text_of(child_of_class(f.el("sel-family"), "cselect-text")) == "Один основатель");
+
+    f.menu->set_field("surname", "!");
+    f.settle();
+    CHECK_FALSE(f.menu->next_enabled());
+    CHECK(f.has("cust-reason"));
+    CHECK(text_of(f.el("cust-reason")) == reason);
+    f.click("btn-next");
+    CHECK(f.menu->screen() == MenuScreen::Custom);
+    f.menu->set_field("surname", "Соколин");
+    f.settle();
+    CHECK(f.menu->next_enabled());
+    f.click("btn-next");
+    REQUIRE(f.menu->screen() == MenuScreen::Goal);
+    CHECK(text_of(f.el("gsum-head")).find("Пётр Иванович Соколин") != std::string::npos);
+    CHECK(text_of(f.el("gsum-ai")).find("Реалистичные") != std::string::npos);
+    CHECK(f.menu->current_start().goal_id == "survive");
+    f.click("sel-secondary");
+    CHECK(f.menu->current_start().secondary_goal_id == "office");
+    f.click("goal-1");
+    CHECK(f.menu->current_start().secondary_goal_id.empty());
+    f.click("sel-secondary");
+    CHECK(f.menu->current_start().secondary_goal_id == "survive");
+    f.click("sel-secondary");
+    CHECK(f.menu->current_start().secondary_goal_id == "throne");
+    f.click("sel-secondary");
+    CHECK(f.menu->current_start().secondary_goal_id.empty());
+    f.click("sel-secondary");
+    f.click("goal-4");
+    CHECK_FALSE(f.has("sel-secondary"));
+    CHECK(f.menu->current_start().secondary_goal_id.empty());
+    f.click("goal-0");
+    f.click("sel-secondary");
+    f.click("btn-next");
+
+    REQUIRE(f.starts.size() == 1);
+    const auto& start = f.starts.front();
+    CHECK(start.custom);
+    CHECK(start.house_id.empty());
+    CHECK(start.goal_id == "survive");
+    CHECK(start.secondary_goal_id == "office");
+    CHECK(start.ai_difficulty == 2);
+    CHECK(start.custom_house.name == "petr");
+    CHECK(start.custom_house.patronymic == "ivan");
+    CHECK(start.custom_house.province == "ru_vladimir");
+    CHECK(start.custom_house.family == 0);
+    CHECK(start.custom_house.faith == 1);
+    CHECK(start.custom_house.look == 0);
+    CHECK(start.custom_house.coat == 0);
+}
+
+TEST_CASE("menu: a rejected campaign start preserves choices for retry") {
+    if (!fonts_ok()) {
+        return;
+    }
+    using namespace pat;
+    Fixture f;
+    const auto& loc = test::ui_localizer();
+    const auto reason = loc.format("ui.menu.campaign.founder.error.province");
+    auto campaign = ui::make_placeholder_new_game(loc);
+    campaign.placeholder = false;
+    campaign.default_goal = 0;
+    campaign.custom_defaults.name = "ivan";
+    campaign.custom_defaults.patronymic = "petr";
+    campaign.custom_defaults.province = "ru_tver";
+    f.menu->set_new_game(campaign);
+    ui::MenuActions actions;
+    actions.cancel_prepare = [&] { f.log.push_back("cancel"); };
+    actions.start_game = [&](const ui::MenuStart& start) {
+        CHECK(f.menu->screen() == MenuScreen::World);
+        f.starts.push_back(start);
+        if (f.starts.size() == 1) {
+            f.menu->fail_start(reason);
+        }
+    };
+    f.menu->set_actions(std::move(actions));
+
+    f.open(MenuScreen::Custom);
+    f.menu->set_field("surname", "Рюмин");
+    f.menu->press_cycle("faith");
+    f.settle();
+    f.click("btn-next");
+    f.click("sel-secondary");
+    f.click("btn-next");
+    REQUIRE(f.menu->screen() == MenuScreen::Goal);
+    CHECK(f.menu->dialog() == MenuDialog::None);
+    CHECK(f.has("start-reason"));
+    CHECK(text_of(f.el("start-reason")) == reason);
+    CHECK(f.menu->next_enabled());
+    CHECK(f.menu->current_start().goal_id == "survive");
+    CHECK(f.menu->current_start().secondary_goal_id == "office");
+    CHECK(f.menu->current_start().custom_house.surname == "Рюмин");
+    CHECK(f.menu->current_start().custom_house.faith == 1);
+    CHECK(f.log.empty());
+
+    f.click("btn-next");
+    REQUIRE(f.menu->screen() == MenuScreen::World);
+    REQUIRE(f.starts.size() == 2);
+    CHECK(f.starts[1].custom);
+    CHECK(f.starts[1].goal_id == f.starts[0].goal_id);
+    CHECK(f.starts[1].secondary_goal_id == f.starts[0].secondary_goal_id);
+    CHECK(f.starts[1].custom_house.surname == f.starts[0].custom_house.surname);
+    CHECK(f.starts[1].custom_house.province == f.starts[0].custom_house.province);
+    f.click("btn-cancel");
+    CHECK(f.menu->screen() == MenuScreen::Goal);
+    CHECK_FALSE(f.has("start-reason"));
+    CHECK(f.log == std::vector<std::string>{"cancel"});
+}
+
 TEST_CASE("menu: 'Campaign Goal' sits where board 05 puts it") {
     if (!fonts_ok()) {
         return;

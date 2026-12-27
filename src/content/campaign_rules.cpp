@@ -152,7 +152,9 @@ core::Result<SessionContent> campaign_session(const ScenarioDefinition& definiti
     // Event content has its own ABI (ADR-0008). Replays bind both the roster and event set.
     content.content_hash = registry.content_hash_excluding(campaign_exclusions());
     core::HashStream replay;
-    replay.u64(core::fnv1a64("m1.campaign.v1"));
+    // A founding command now retains the father's name in GameSetup. Old saves still load,
+    // but v1 replays would compute a different setup hash after founding a dynasty.
+    replay.u64(core::fnv1a64("m1.campaign.v2"));
     replay.u64(content.content_hash);
     replay.u64(campaign->event_set->hash());
     content.replay_id = replay.value();

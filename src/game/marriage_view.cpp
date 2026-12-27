@@ -1,7 +1,10 @@
 #include "pat/game/marriage_view.hpp"
 
+#include "pat/content/scenario_content.hpp"
+#include "pat/game/campaign_menu.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/ui/text.hpp"
 
@@ -15,31 +18,6 @@ namespace {
 using Denial = sim::MarriageDenial;
 using Availability = ui::MatchAvailability;
 using loc::Arg;
-
-class DisplayNames final : public sim::CandidateDisplayNames {
-public:
-    DisplayNames(const loc::Localizer& loc, const sim::World& world, const core::StringInterner* names)
-        : loc_(loc), world_(world), names_(names) {}
-
-    std::string person_name(sim::CharacterId person) const override {
-        return character_display_name(world_, person, names_);
-    }
-
-    std::string house_name(sim::DynastyId house) const override {
-        if (names_ != nullptr) {
-            const auto name = sim::candidate_name(*names_, world_.dynasties().name[house.index()]);
-            if (!name.empty()) {
-                return std::string(name);
-            }
-        }
-        return house_display_name(loc_, world_, house);
-    }
-
-private:
-    const loc::Localizer& loc_;
-    const sim::World& world_;
-    const core::StringInterner* names_;
-};
 
 ui::MarriageMemberView
 member_view(const sim::World& world, const sim::CandidateDisplayNames& names, sim::CharacterId person) {
@@ -134,6 +112,33 @@ void fill_cost(ui::MarriageProposalView& out,
 
 }  // namespace
 
+MarriageDisplayNames::MarriageDisplayNames(const loc::Localizer& loc,
+                                           const sim::World& world,
+                                           const core::StringInterner* names,
+                                           const content::ScenarioDefinition* campaign)
+    : loc_(loc), world_(world), names_(names),
+      campaign_(campaign && (!sim::game::has_game(world) || world.game().setup.scenario_key == campaign->key)
+                    ? campaign
+                    : nullptr) {}
+
+std::string MarriageDisplayNames::person_name(sim::CharacterId person) const {
+    return campaign_ ? campaign_person_name(*campaign_, world_, person, loc_)
+                     : character_display_name(world_, person, names_);
+}
+
+std::string MarriageDisplayNames::house_name(sim::DynastyId house) const {
+    if (campaign_) {
+        return campaign_house_name(*campaign_, world_, house, loc_);
+    }
+    if (names_ && world_.exists(house)) {
+        const auto name = sim::candidate_name(*names_, world_.dynasties().name[house.index()]);
+        if (!name.empty()) {
+            return std::string(name);
+        }
+    }
+    return house_display_name(loc_, world_, house);
+}
+
 std::vector<ui::MarriageReason> marriage_denials(const loc::Localizer& loc,
                                                  const sim::MarriageDenials& denials) {
     std::vector<ui::MarriageReason> out;
@@ -155,7 +160,7 @@ ui::CandidateListView candidate_list_view(const loc::Localizer& loc,
     constexpr std::array forecast_keys{
         "ui.marriage.forecast.likely", "ui.marriage.forecast.unclear", "ui.marriage.forecast.unlikely"};
 
-    DisplayNames defaults(loc, world, query.names);
+    const MarriageDisplayNames defaults(loc, world, query.names);
     auto search = query;
     if (search.display_names == nullptr) {
         search.display_names = &defaults;
@@ -208,10 +213,12 @@ ui::MarriageProposalView marriage_proposal_view(const loc::Localizer& loc,
                                                 sim::CharacterId second,
                                                 bool dispensation,
                                                 const sim::FaithPolicy* faith,
-                                                const core::StringInterner* names) {
+                                                const core::StringInterner* names,
+                                                const sim::CandidateDisplayNames* display_names) {
     std::optional<sim::family::Negotiation> terms;
     const auto denials = sim::can_send_envoy(world, rules, actor, first, second, dispensation, faith, &terms);
-    const DisplayNames display(loc, world, names);
+    const MarriageDisplayNames defaults(loc, world, names);
+    const auto& display = display_names ? *display_names : defaults;
     ui::MarriageProposalView out;
     out.groom = member_view(world, display, terms ? terms->groom : first);
     out.bride = member_view(world, display, terms ? terms->bride : second);

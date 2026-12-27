@@ -1,3 +1,4 @@
+#include "pat/content/campaign.hpp"
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/m1_scenario.hpp"
 #include "pat/core/path_utf8.hpp"
@@ -15,6 +16,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -165,6 +167,48 @@ TEST_CASE("menu save: succession keeps a named house and cannot overwrite a demo
     REQUIRE(owned.size() == 1);
     CHECK(game::succession_holding_name(loc, owned.front()) == loc.format("province.ru_tver.name"));
     CHECK(restored.compute_hash() == runner.latest_snapshot()->compute_hash());
+}
+
+TEST_CASE(
+    "menu save: a founded campaign keeps the real head and house on the pause card and in the catalog") {
+    test::TempDir dir("menu_founded_campaign");
+    content::CampaignChoice choice;
+    auto& founder = choice.founder.emplace();
+    founder.custom = {"Соколин", "Соколиных", {}};
+    founder.name = "ivan";
+    founder.father = "petr";
+    founder.province = "ru_tver";
+    auto prepared = content::prepare_campaign(PATRIARCH_DATA_DIR, 7, std::nullopt, &choice);
+    REQUIRE(prepared.has_value());
+    auto& campaign = prepared.value();
+    const auto* definition = campaign.definition.get();
+    REQUIRE(definition != nullptr);
+    sim::SimulationRunner runner(
+        content::launch_campaign(campaign.session, std::move(campaign.world), campaign.commands));
+    runner.start();
+
+    const auto& loc = test::ui_localizer();
+    const auto card = game::current_menu_save(*runner.latest_snapshot(), loc, nullptr, definition);
+    CHECK(card.house == "Соколин");
+    CHECK(card.house_gen == "Соколиных");
+    CHECK(card.head == "Иван Петрович Соколин");
+    CHECK(card.treasury != loc.format("ui.menu.load.unknown"));
+
+    game::MenuSave save;
+    REQUIRE(save.begin_menu_save(&runner, dir.path(), card.name, {}, nullptr, nullptr, definition, &loc) ==
+            MenuSaveResult::Started);
+    REQUIRE(finish_save(save).state == SaveState::Done);
+    const auto entries = game::scan_saves(dir.path(), game::ScanOptions{campaign.session.content_hash});
+    REQUIRE(entries.size() == 1);
+    REQUIRE(entries[0].summary.has_value());
+    CHECK(entries[0].summary->dynasty_key == "custom_house");
+    CHECK(entries[0].summary->head_age == 30);
+    const auto menu = game::menu_snapshot_from_catalog(entries, loc);
+    REQUIRE(menu.saves.size() == 1);
+    CHECK(menu.saves[0].house == card.house);
+    CHECK(menu.saves[0].house_gen == card.house_gen);
+    CHECK(menu.saves[0].head == card.head);
+    CHECK(menu.saves[0].treasury == card.treasury);
 }
 
 TEST_CASE("menu save: M1 keeps its house and balance after the scenario world moves into the runner") {

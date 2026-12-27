@@ -58,14 +58,23 @@ std::optional<ui::ActionReview> marriage_review(const loc::Localizer& loc,
                                                 ui::FamilyId match,
                                                 bool dispensation,
                                                 std::uint64_t revision,
-                                                const sim::FaithPolicy* faith) {
+                                                const sim::FaithPolicy* faith,
+                                                const sim::CandidateDisplayNames* display_names) {
     const auto command = envoy_command(world, member, match, dispensation);
     if (!command) {
         return std::nullopt;
     }
     const auto& envoy = std::get<sim::cmd::SendMarriageEnvoy>(command->payload);
-    auto proposal = marriage_proposal_view(
-        loc, world, rules, command->actor, envoy.groom, envoy.bride, dispensation, faith);
+    auto proposal = marriage_proposal_view(loc,
+                                           world,
+                                           rules,
+                                           command->actor,
+                                           envoy.groom,
+                                           envoy.bride,
+                                           dispensation,
+                                           faith,
+                                           nullptr,
+                                           display_names);
     const auto& selected = proposal.groom.id == match ? proposal.groom : proposal.bride;
     const auto& proposer = proposal.groom.id == member ? proposal.groom : proposal.bride;
 

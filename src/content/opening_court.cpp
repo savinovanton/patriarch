@@ -1,22 +1,16 @@
 #include "opening_court.hpp"
 
-#include "pat/content/court_content.hpp"
-#include "pat/data/court_schemas.hpp"
-#include "pat/data/scenario_schemas.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/invariants.hpp"
 #include "pat/sim/court_text.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 
-#include <algorithm>
 #include <format>
-#include <limits>
 #include <optional>
 #include <utility>
 
 #include "opening_economy.hpp"
 #include "scenario_command.hpp"
-#include "typed_accessors.hpp"
 
 namespace pat::content::detail {
 namespace {
@@ -33,50 +27,6 @@ private:
     sim::CharacterId emperor_;
     sim::DynastyId crown_;
 };
-
-bool court_record(const data::ContentObject* object) {
-    return object->object.kind == data::kOfficeAssignKind || object->object.kind == data::kOfficeSeatKind;
-}
-
-const sim::OfficeDef& office_type(const data::ContentRegistry& registry,
-                                  const sim::CourtRules& rules,
-                                  const data::ContentObject& object) {
-    const auto& id = value_of<data::RefValue>(object.object.body, "type")->id;
-    const auto& office = *registry.find(data::kOfficeKind, id);
-    return *rules.find_office(static_cast<sim::court::OfficeTypeId>(i32_of(office, "slot")));
-}
-
-std::optional<OpeningCourt::Seat> read_assignment_seat(OpeningCourt::Seat seat,
-                                                       const sim::OfficeDef& office,
-                                                       const data::ContentObject& object,
-                                                       ErrorSink& errors) {
-    const auto* field = value_of<data::RulesValue>(object.object.body, "locus");
-    const auto* locus = field != nullptr ? &field->value : nullptr;
-    if (office.seats.rule == sim::SeatRule::Fixed) {
-        if (locus == nullptr) {
-            return seat;
-        }
-        if (locus->kind == data::ValueKind::Int && locus->integer >= 0 &&
-            locus->integer <= std::numeric_limits<std::uint32_t>::max()) {
-            seat.locus = static_cast<std::uint32_t>(locus->integer);
-            return seat;
-        }
-        errors.fail(object,
-                    locus->pos,
-                    data::ErrorCode::ScenarioOffice,
-                    "a fixed office needs a nonnegative integer locus");
-    } else if (locus != nullptr && locus->kind == data::ValueKind::Ref &&
-               data::ref_prefix(*locus) == "province") {
-        seat.locus = std::string(data::ref_name(*locus));
-        return seat;
-    } else {
-        errors.fail(object,
-                    seat.location.diagnostic.pos,
-                    data::ErrorCode::ScenarioOffice,
-                    "a regional office needs a province:key locus");
-    }
-    return std::nullopt;
-}
 
 void add_error(std::vector<data::LoadError>& errors,
                const OpeningCourt::Seat& seat,
@@ -141,81 +91,6 @@ std::shared_ptr<const sim::EmperorSource> opening_emperor(const ScenarioDefiniti
         return {};
     }
     return std::make_shared<const ScenarioEmperor>(emperor->second, crown->second);
-}
-
-void read_opening_court(const data::ContentRegistry& registry,
-                        std::span<const data::ContentObject* const> domains,
-                        const ScenarioDefinition& definition,
-                        OpeningCourt& court,
-                        ErrorSink& errors) {
-    if (std::ranges::none_of(domains, court_record)) {
-        return;
-    }
-    if (definition.legacy_demo) {
-        for (const auto* object : domains) {
-            if (court_record(object)) {
-                errors.fail(*object,
-                            object->object.pos,
-                            data::ErrorCode::ScenarioOffice,
-                            "opening court records require a dynasty scenario");
-            }
-        }
-        return;
-    }
-    auto rules = build_court_rules(registry);
-    if (!rules) {
-        for (auto& error : rules.error()) {
-            errors.add(std::move(error));
-        }
-        return;
-    }
-    court.rules = std::move(rules).value();
-
-    for (const auto* object : domains) {
-        if (!court_record(object)) {
-            continue;
-        }
-        const bool vacant = object->object.kind == data::kOfficeSeatKind;
-        const auto& body = object->object.body;
-        const auto& office = office_type(registry, court.rules, *object);
-        const auto locus_pos = field_pos(*object, vacant ? "province" : "locus");
-        OpeningCourt::Seat seat{office.slot,
-                                std::uint32_t{0},
-                                {object->root,
-                                 registry.root_name(object->root),
-                                 object->file,
-                                 {locus_pos, data::ErrorCode::ScenarioOffice, {}}}};
-        if (vacant) {
-            if (office.seats.rule != sim::SeatRule::Listed ||
-                office.appointer != sim::OfficeAppointer::Emperor) {
-                errors.fail(*object,
-                            field_pos(*object, "type"),
-                            data::ErrorCode::ScenarioOffice,
-                            "office_seat requires a listed office filled by the emperor");
-                continue;
-            }
-            seat.locus = value_of<data::RefValue>(body, "province")->id;
-            court.vacancies.push_back(std::move(seat));
-            continue;
-        }
-
-        const auto& holder = value_of<data::RulesValue>(body, "holder")->value;
-        if (holder.kind != data::ValueKind::Ref || data::ref_prefix(holder) != "person") {
-            errors.fail(*object,
-                        holder.pos,
-                        data::ErrorCode::ScenarioReference,
-                        "holder must be a person:house.key reference");
-            continue;
-        }
-        auto assignment_seat = read_assignment_seat(std::move(seat), office, *object, errors);
-        if (!assignment_seat) {
-            continue;
-        }
-        const auto* exceptional = value_of<bool>(body, "exceptional");
-        court.assignments.push_back({std::move(*assignment_seat),
-                                     {std::string(data::ref_name(holder)), holder.pos},
-                                     exceptional != nullptr && *exceptional});
-    }
 }
 
 std::vector<data::LoadError> install_opening_court(const OpeningCourt& court,

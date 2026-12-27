@@ -10,6 +10,9 @@
 
 namespace pat::sim::game {
 
+inline constexpr int kFoundingAge = 30;
+inline constexpr std::int64_t kFoundingTreasuryKop = 42000;
+
 /// Day-zero data resolved by the scenario. Keep it with SimulationConfig for replay as well.
 /// Indices in the founding command refer to the scenario's pools, never process-local handles.
 struct FoundingRules {

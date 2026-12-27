@@ -118,6 +118,7 @@ struct MenuGoal {
     std::string title;
     std::string line;
     std::string icon;
+    std::string type = {};  ///< scenario goal type, shared by presets with distinct keys
 };
 
 /// The fields of the own house (board 04). `look` and `faith` are indices into the option lists of
@@ -135,6 +136,11 @@ struct MenuCustomHouse {
     std::uint8_t coat = 0;
 };
 
+struct MenuChoice {
+    std::string id;
+    std::string label;
+};
+
 /// What "Новая игра" offers: the houses, the goals and the defaults of the own house. `placeholder` is true
 /// while the data does not come from a scenario.
 struct MenuNewGame {
@@ -149,6 +155,12 @@ struct MenuNewGame {
     std::string custom_portrait;      ///< file name in the art directory
     bool placeholder = false;
     bool scenario_only = false;  ///< start the chosen house in the available scenario from board 03
+    std::vector<MenuChoice> founder_names = {};
+    std::vector<MenuChoice> patronymics = {};
+    std::vector<MenuChoice> provinces = {};
+    std::vector<std::string> families = {};
+    std::vector<std::string> difficulties = {};
+    std::uint8_t ai_difficulty = 2;
 };
 
 /// The choice that starts a game ("Начать историю").
@@ -169,7 +181,7 @@ enum class MenuWorldKind { NewGame, Restore };
 
 /// PLACEHOLDER data of boards 03 to 06 (Golitsyns, Sheremetevs, Dolgorukovs, the five goals, the founder
 /// "Иван Михайлович Соколин"); the texts are the `ui.menu.placeholder.house.*`, `.custom.*` and
-/// `ui.menu.goal.*` keys. Replace with the scenario data of E12.
+/// `ui.menu.goal.*` keys. The playable campaign uses the scenario data of E30.
 [[nodiscard]] MenuNewGame make_placeholder_new_game(const loc::Localizer& loc);
 
 /// The tabs of "Настройки".
@@ -230,6 +242,8 @@ void rebind_key(SettingsModel& model, KeyAction action, const std::string& key);
 /// `continue_game` and `load_save` the world screen shows the preparation: the host reports it with
 /// `MenuWindow::set_progress()` and `finish_preparation()`. Every callback may be empty.
 struct MenuActions {
+    /// An empty result accepts the form. Otherwise show the localized reason next to the button.
+    std::function<std::string(const MenuCustomHouse&)> validate_custom = {};
     std::function<void(const MenuStart&)> start_game;   ///< "Начать историю"
     std::function<void()> continue_game;                ///< "Продолжить": the newest compatible save
     std::function<void(const std::string&)> load_save;  ///< "Загрузить историю": the id of a compatible save
@@ -289,6 +303,8 @@ public:
     void finish_preparation() { set_progress(100, 2); }
     /// Return to the save list with the host's localized error. Ignored outside an active restore.
     void fail_restore(std::string message);
+    /// Return to the campaign choices with a localized reason and retain the selection for retry.
+    void fail_start(std::string message);
     /// Chooses what the goal screen is about: the own house (true) or the chosen one.
     void set_custom_flow(bool custom);
 

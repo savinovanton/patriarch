@@ -4,7 +4,6 @@
 #include "pat/content/army_content.hpp"
 #include "pat/content/economy_content.hpp"
 #include "pat/content/religion_content.hpp"
-#include "pat/content/session_assembly.hpp"
 #include "pat/data/army_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/religion_schemas.hpp"
@@ -15,42 +14,17 @@
 #include <format>
 #include <utility>
 
-#include "opening_court.hpp"
-#include "opening_economy.hpp"
-#include "scenario_command.hpp"
-#include "scenario_people.hpp"
+#include "opening_data.hpp"
 #include "typed_accessors.hpp"
 
 namespace pat::content {
 
-struct ScenarioOpening {
-    detail::OpeningCourt court;
-    std::shared_ptr<const sim::economy::EconomyRules> rules;
-    M1EconomyContent economy;
-    std::vector<detail::ProvinceSeed> provinces;
-    data::LoadError economy_location;
-    std::vector<AiAgentDefinition> agents;
-    std::optional<ArmyContent> army;
-    std::optional<ReligionContent> religion;
-    data::LoadError religion_location;
-    std::uint64_t content_hash = 0;
-
-    [[nodiscard]] bool has_court() const { return !court.assignments.empty() || !court.vacancies.empty(); }
-};
-
 namespace {
 
 using data::ErrorCode;
+using detail::house_error;
 using detail::value_of;
 using sim::economy::kKopecksPerRouble;
-
-data::LoadError house_error(const ScenarioHouse& house, std::string_view field, std::string message) {
-    const auto* value = house.fields.find(field);
-    return {house.root,
-            house.source,
-            house.file,
-            {value ? value->pos : house.pos, ErrorCode::ScenarioReference, std::move(message)}};
-}
 
 void read_house_domains(const data::ContentRegistry& registry,
                         std::span<const data::ContentObject* const> domains,
@@ -106,10 +80,35 @@ void read_house_domains(const data::ContentRegistry& registry,
     }
     if (const auto* start = selected(data::kReligionSetupKind)) {
         bind(build_religion_content(registry), opening.religion);
+        if (opening.religion && opening.religion->setup) {
+            for (const auto& row : opening.religion->setup->dynasties) {
+                if (!known_house(row.dynasty)) {
+                    errors.fail(*start,
+                                detail::field_pos(*start, "dynasties"),
+                                ErrorCode::ScenarioReference,
+                                std::format("invalid initial faith for dynasty '{}'", row.dynasty));
+                }
+            }
+        }
         opening.religion_location = {start->root,
                                      registry.root_name(start->root),
                                      start->file,
                                      {start->object.pos, ErrorCode::ScenarioReference, {}}};
+    }
+}
+
+void check_standing(const ScenarioDefinition& definition, ErrorSink& errors) {
+    for (const auto& house : definition.houses) {
+        for (std::string_view field : {"prestige", "unity"}) {
+            const auto* target = value_of<std::int64_t>(house.fields, field);
+            if (target && (*target < 0 || *target > sim::kScaleMax.to_int())) {
+                errors.add(house_error(house, field, std::format("{} must be in 0..100", field)));
+            }
+        }
+        const auto* influence = value_of<std::int64_t>(house.fields, "influence");
+        if (influence && (*influence < 0 || *influence > sim::kMaxInfluenceX100 / 100)) {
+            errors.add(house_error(house, "influence", "influence exceeds the starting balance range"));
+        }
     }
 }
 
@@ -160,115 +159,12 @@ void read_economy(const data::ContentRegistry& registry,
     opening.provinces = std::move(provinces).value();
     opening.rules = std::make_shared<const sim::economy::EconomyRules>(std::move(rules).value());
     opening.economy = std::move(content).value();
-    opening.economy_location = {start.root,
-                                registry.root_name(start.root),
-                                start.file,
-                                {start.object.pos, ErrorCode::ScenarioOwnership, {}}};
+    opening.economy_location = {
+        start.root,
+        registry.root_name(start.root),
+        start.file,
+        {detail::field_pos(start, "dynasty_treasuries"), ErrorCode::ScenarioOwnership, {}}};
     opening.content_hash = registry.content_hash();
-}
-
-using Errors = std::vector<data::LoadError>;
-
-void install_standing(const ScenarioDefinition& definition, ScenarioPeopleSetup& setup, Errors& errors) {
-    for (const auto& house : definition.houses) {
-        const auto dynasty = setup.dynasties.at(house.dynasty);
-        const auto& houses = setup.world.dynasties();
-        const auto issue = [&](std::string_view field, sim::Command order) {
-            auto result = detail::issue_scenario_command(setup, std::move(order), {});
-            if (!result) {
-                errors.push_back(house_error(house, field, result.error().detail));
-            }
-        };
-        if (const auto* honor = value_of<std::int64_t>(house.fields, "honor")) {
-            const auto delta = static_cast<std::int32_t>(*honor) - houses.honor[dynasty.index()];
-            if (delta != 0) {
-                issue("honor", {{}, sim::cmd::AdjustHonor{dynasty, delta}});
-            }
-        }
-        const auto scale = [&](std::string_view field, core::Fixed32 current, auto change) {
-            if (const auto* target = value_of<std::int64_t>(house.fields, field)) {
-                if (*target < 0 || *target > sim::kScaleMax.to_int()) {
-                    errors.push_back(house_error(house, field, std::format("{} must be in 0..100", field)));
-                    return;
-                }
-                change.dynasty = dynasty;
-                change.delta = core::Fixed32::from_int(static_cast<std::int32_t>(*target)) - current;
-                if (change.delta != core::Fixed32::zero()) {
-                    issue(field, {{}, change});
-                }
-            }
-        };
-        scale("prestige", houses.prestige[dynasty.index()], sim::cmd::AdjustPrestige{});
-        scale("unity", houses.unity[dynasty.index()], sim::cmd::AdjustUnity{});
-        if (const auto* influence = value_of<std::int64_t>(house.fields, "influence")) {
-            if (*influence < 0 || *influence > sim::kMaxInfluenceX100 / 100) {
-                errors.push_back(
-                    house_error(house, "influence", "influence exceeds the starting balance range"));
-                continue;
-            }
-            const auto delta =
-                static_cast<std::int32_t>(*influence * 100) - setup.world.influence_x100(dynasty);
-            if (delta != 0) {
-                issue("influence", {{}, sim::cmd::AdjustInfluence{dynasty, delta}});
-            }
-        }
-    }
-}
-
-void install_parties(const ScenarioDefinition& definition, ScenarioPeopleSetup& setup, Errors& errors) {
-    for (const auto& house : definition.houses) {
-        if (house.party == sim::court::Party::None) {
-            continue;
-        }
-        static const auto defaults = sim::CourtRules::defaults();
-        sim::CommandContent content;
-        content.court = definition.opening && definition.opening->has_court()
-                            ? &definition.opening->court.rules
-                            : &defaults;
-        const auto dynasty = setup.dynasties.at(house.dynasty);
-        auto result =
-            detail::issue_scenario_command(setup, {{}, sim::cmd::AssignParty{dynasty, house.party}}, content);
-        if (!result) {
-            errors.push_back(house_error(house, "party", result.error().detail));
-        }
-    }
-}
-
-std::optional<data::LoadError> install_finances(const ScenarioDefinition& definition,
-                                                ScenarioPeopleSetup& setup) {
-    const auto& opening = *definition.opening;
-    auto fail = [&](std::string message) {
-        auto error = opening.economy_location;
-        error.diagnostic.message = std::move(message);
-        return error;
-    };
-    if (!opening.rules) {
-        auto provinces = detail::install_opening_provinces(setup.world, setup.dynasties, opening.provinces);
-        if (!provinces) {
-            return fail(provinces.error().message);
-        }
-        setup.provinces = std::move(provinces).value();
-        return std::nullopt;
-    }
-    sim::DynastyId throne;
-    if (opening.rules->crown_account_mode == sim::economy::CrownAccountMode::EmperorDynasty) {
-        const auto crown = setup.dynasties.find(definition.crown);
-        if (crown == setup.dynasties.end()) {
-            return fail("the shared crown account requires a crown house");
-        }
-        throne = crown->second;
-    }
-    if (!setup.world.enable_economy(throne)) {
-        return fail("cannot initialize the scenario economy");
-    }
-    setup.world.set_economy_rules_hash(opening.content_hash);
-    auto provinces = detail::install_opening_economy(
-        setup.world, setup.dynasties, opening.provinces, *opening.rules, opening.economy);
-    if (!provinces) {
-        return fail(provinces.error().message);
-    }
-    setup.provinces = std::move(provinces).value();
-    return std::nullopt;
 }
 
 }  // namespace
@@ -309,6 +205,7 @@ void detail::read_scenario_opening(const data::ContentRegistry& registry,
                                      first.file,
                                      {first.object.pos, ErrorCode::ScenarioOwnership, {}}};
     }
+    check_standing(definition, errors);
     read_treasuries(definition, *opening, errors);
     read_house_domains(registry, domains, definition, *opening, errors);
     if (opening->rules || !opening->provinces.empty() || opening->has_court() || !opening->agents.empty() ||
@@ -327,79 +224,6 @@ std::span<const AiAgentDefinition> scenario_agents(const ScenarioDefinition& def
 const ArmyContent* scenario_army(const ScenarioDefinition& definition) noexcept {
     const auto& opening = definition.opening;
     return opening && opening->army ? &*opening->army : nullptr;
-}
-
-SessionContent SessionContent::from_roster(const ScenarioDefinition& definition,
-                                           const ScenarioPeopleSetup& setup) {
-    auto content = dynasty();
-    if (definition.people_rules) {
-        const auto& people = *definition.people_rules;
-        content.demography = people.demography;
-        content.traits = std::make_shared<const sim::TraitCatalog>(people.traits);
-        content.succession = people.succession;
-    }
-    if (const auto& opening = definition.opening) {
-        if (opening->rules) {
-            content.has_content = true;
-            content.economy_rules = opening->rules;
-            content.content_hash = opening->content_hash;
-        }
-        if (opening->religion) {
-            content.religion_rules =
-                std::shared_ptr<const sim::religion::ReligionRules>(opening, &opening->religion->rules);
-        }
-        if (opening->has_court()) {
-            content.court_rules = std::shared_ptr<const sim::CourtRules>(opening, &opening->court.rules);
-            content.emperor_source = detail::opening_emperor(definition, setup);
-        }
-    }
-    return content;
-}
-
-ScenarioPeopleResult build_people(const ScenarioDefinition& definition, std::uint64_t seed) {
-    auto result = detail::build_population(definition, seed);
-    if (!result) {
-        return result;
-    }
-    Errors errors;
-    install_parties(definition, result.value(), errors);
-    if (!errors.empty()) {
-        return ScenarioPeopleResult::err(std::move(errors));
-    }
-    return result;
-}
-
-ScenarioPeopleResult build_scenario_world(const ScenarioDefinition& definition, std::uint64_t seed) {
-    auto result = detail::build_population(definition, seed);
-    if (!result) {
-        return result;
-    }
-    auto& setup = result.value();
-    Errors errors;
-    install_standing(definition, setup, errors);
-    if (!errors.empty()) {
-        return ScenarioPeopleResult::err(std::move(errors));
-    }
-    if (definition.opening) {
-        if (definition.opening->rules || !definition.opening->provinces.empty()) {
-            if (auto error = install_finances(definition, setup)) {
-                return ScenarioPeopleResult::err({std::move(*error)});
-            }
-        }
-        if (const auto& religion = definition.opening->religion) {
-            if (const auto seeded = seed_m1_religion(setup, *religion); !seeded) {
-                auto failure = definition.opening->religion_location;
-                failure.diagnostic.message = seeded.error().message;
-                return ScenarioPeopleResult::err({std::move(failure)});
-            }
-        }
-        errors = detail::install_opening_court(definition.opening->court, setup, setup.provinces, definition);
-    }
-    install_parties(definition, setup, errors);
-    if (!errors.empty()) {
-        return ScenarioPeopleResult::err(std::move(errors));
-    }
-    return result;
 }
 
 }  // namespace pat::content

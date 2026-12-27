@@ -1,5 +1,6 @@
 #include "pat/game/regency_view.hpp"
 
+#include "pat/game/campaign_labels.hpp"
 #include "pat/game/house_succession.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/succession_commands.hpp"
@@ -28,8 +29,11 @@ std::string_view kind_key(ui::RegencyKind kind) {
     return {};
 }
 
-ui::RegencyMemberView
-member_view(const sim::World& world, sim::CharacterId id, const core::StringInterner* names) {
+ui::RegencyMemberView member_view(const loc::Localizer& loc,
+                                  const sim::World& world,
+                                  sim::CharacterId id,
+                                  const core::StringInterner* names,
+                                  const content::ScenarioDefinition* campaign) {
     const auto member = family_id(world, id);
     if (!member.valid()) {
         return {};
@@ -37,7 +41,7 @@ member_view(const sim::World& world, sim::CharacterId id, const core::StringInte
     const auto& people = world.characters();
     const auto as_of = world.is_archived(id) ? people.death_date[id.index()] : world.today();
     return {member,
-            character_display_name(world, id, names),
+            character_display_name(loc, world, id, names, campaign),
             sim::age_years(people.birth_date[id.index()], as_of)};
 }
 
@@ -48,7 +52,8 @@ ui::RegencyView regency_view(const loc::Localizer& loc,
                              const sim::SuccessionRules& rules,
                              sim::DynastyId dynasty,
                              const sim::TraitCatalog* traits,
-                             const core::StringInterner* names) {
+                             const core::StringInterner* names,
+                             const content::ScenarioDefinition* campaign) {
     ui::RegencyView view;
     const auto verdict =
         sim::validate_regency_command(world, rules, dynasty, sim::cmd::DismissRegent{dynasty});
@@ -66,8 +71,8 @@ ui::RegencyView regency_view(const loc::Localizer& loc,
     view.active = true;
     view.kind = static_cast<ui::RegencyKind>(row->kind);
     view.kind_label = loc.format(kind_key(view.kind));
-    view.ward = member_view(world, row->ward, names);
-    view.regent = member_view(world, row->regent, names);
+    view.ward = member_view(loc, world, row->ward, names, campaign);
+    view.regent = member_view(loc, world, row->regent, names, campaign);
     view.started = format_date(loc, row->started);
     const auto ends = sim::adulthood_date(world.characters().birth_date[row->ward.index()]);
     view.ends = format_date(loc, ends);

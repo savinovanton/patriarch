@@ -9,6 +9,7 @@
 #include <map>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace pat::content::detail {
@@ -38,6 +39,15 @@ opening_province_names(const data::ContentRegistry& registry,
 
 /// Province definitions in id order, independent of the map.
 core::Result<std::vector<ProvinceSeed>> opening_provinces(const data::ContentRegistry& registry);
+
+/// Lint and live opening use identical resolution for separate and shared Crown accounts.
+[[nodiscard]] core::Result<sim::DynastyId> opening_crown_account(const OpeningDynasties& dynasties,
+                                                                 const sim::economy::EconomyRules& rules,
+                                                                 std::string_view crown);
+[[nodiscard]] core::Result<sim::DynastyId> opening_treasury_owner(const OpeningDynasties& dynasties,
+                                                                  const M1EconomyContent& economy,
+                                                                  sim::DynastyId crown_dynasty,
+                                                                  std::string_view key);
 
 /// Allocate the same stable province ids for full scenarios and rosters without production or trade.
 core::Result<OpeningProvinces> install_opening_provinces(sim::World& world,

@@ -9,8 +9,6 @@
 #include <format>
 #include <utility>
 
-#include "typed_accessors.hpp"
-
 namespace pat::content::detail {
 
 namespace {
@@ -22,31 +20,6 @@ InstallationResult fail(std::string message) {
 }
 
 }  // namespace
-
-core::Result<std::vector<ProvinceSeed>> opening_provinces(const data::ContentRegistry& registry) {
-    using Result = core::Result<std::vector<ProvinceSeed>>;
-    const auto* provinces = registry.table("province");
-    if (provinces == nullptr) {
-        return Result::err({1, "opening economy requires a province table"});
-    }
-
-    std::vector<ProvinceSeed> seeds;
-    seeds.reserve(provinces->size());
-    for (const auto& definition : provinces->objects()) {
-        const auto& fields = definition.object.body;
-        const auto* kind = value_of<data::RefValue>(fields, "kind");
-        if (kind == nullptr) {
-            return Result::err({1, std::format("province '{}' is missing its kind", definition.object.id)});
-        }
-        const auto province_kind = province_kind_from_key(kind->id);
-        if (!province_kind) {
-            return Result::err({1, std::format("unknown province kind '{}'", kind->id)});
-        }
-        const auto* owner = value_of<data::RefValue>(fields, "owner");
-        seeds.push_back({definition.object.id, definition.id, *province_kind, owner ? owner->id : ""});
-    }
-    return Result::ok(std::move(seeds));
-}
 
 core::Result<OpeningProvinces> install_opening_provinces(sim::World& world,
                                                          const OpeningDynasties& dynasties,
@@ -155,14 +128,11 @@ core::Result<OpeningProvinces> install_opening_economy(sim::World& world,
         return fail("cannot initialize M1 crown treasury");
     }
     for (const auto& [key, amount] : economy.dynasty_treasuries) {
-        const auto dynasty = dynasties.find(key);
-        if (dynasty == dynasties.end()) {
-            return fail(std::format("cannot initialize treasury of dynasty '{}'", key));
+        const auto dynasty = opening_treasury_owner(dynasties, economy, crown_dynasty, key);
+        if (!dynasty) {
+            return fail(dynasty.error().message);
         }
-        if (dynasty->second == crown_dynasty && economy.crown_treasury_kop != 0) {
-            return fail(std::format("crown treasury and dynasty '{}' seed the same account", key));
-        }
-        if (!world.set_initial_treasury(sim::economy::AccountRef::of(dynasty->second), amount)) {
+        if (!world.set_initial_treasury(sim::economy::AccountRef::of(dynasty.value()), amount)) {
             return fail(std::format("cannot initialize treasury of dynasty '{}'", key));
         }
     }

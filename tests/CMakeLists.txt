@@ -373,6 +373,8 @@ if(PATRIARCH_BUILD_ENGINE)
         save_catalog_test.cpp
         save_loader_test.cpp
         campaign_start_test.cpp
+        campaign_menu_test.cpp
+        campaign_views_test.cpp
         save_service_test.cpp
         season_test.cpp
         succession_cards_test.cpp

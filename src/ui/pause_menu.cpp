@@ -221,9 +221,14 @@ struct PauseMenu::Impl : detail::ReviewSheet {
         const auto* preview = page == "load" ? chosen : &current;
         const auto unknown = loc->format("ui.menu.load.unknown");
         fields["context_line"] = snapshot.context.empty() ? current.date : snapshot.context;
-        fields["last_save"] =
-            last ? loc->format("ui.pause.latest", {Arg("name", title(*last)), Arg("date", last->date)})
-                 : loc->format("ui.pause.no_save");
+        fields["last_save"] = loc->format("ui.pause.no_save");
+        if (last) {
+            const auto label = title(*last);
+            fields["last_save"] =
+                last->date.empty() || label.ends_with(last->date)
+                    ? label
+                    : loc->format("ui.pause.latest", {Arg("name", label), Arg("date", last->date)});
+        }
         fields["last_date"] = last ? last->date : loc->format("ui.pause.no_save");
         fields["house"] = preview && !preview->house_gen.empty() && preview->house_gen != unknown
                               ? loc->format("ui.menu.load.summary.house", {Arg("house", preview->house_gen)})

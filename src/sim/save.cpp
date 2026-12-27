@@ -66,6 +66,8 @@ enum SummaryKey : std::uint16_t {
     kKeyEventsHash = 21,
     kKeyReligionHash = 27,
     kKeyGameStatus = 29,
+    kKeyCustomHouse = 30,
+    kKeyCustomHouseGenitive = 31,
 };
 
 constexpr std::size_t kMaxShortText = 64;
@@ -199,22 +201,32 @@ std::vector<std::uint8_t> encode_summary(const SaveSummary& in) {
     if (in.ironman != 0) {
         put_with(out, kKeyIronman, [&](core::ByteWriter& w) { w.u8(in.ironman); });
     }
-    // The preview is dropped if it does not fit (room is kept for the fields that follow it): it must
-    // never make the file unreadable. Keys 21, 27 and 29 come after the preview.
-    const std::size_t trailing_fields = (4 + 8) + (in.religion_hash != 0 ? 4 + 8 : 0) + (4 + 1);
-    if (!in.preview.empty() && in.preview.size() <= 0xFFFFU &&
-        out.size() + 4 + in.preview.size() + trailing_fields <= kMaxSaveSummary) {
-        put_field(out, kKeyPreview, in.preview);
-    }
+    // Encode the fields after the optional image first. Its budget must never displace a name
+    // or a compatibility field, even when both custom texts use the entire byte allowance.
+    core::ByteWriter tail;
     if (in.events_hash != 0) {
-        put_with(out, kKeyEventsHash, [&](core::ByteWriter& w) { w.u64(in.events_hash); });
+        put_with(tail, kKeyEventsHash, [&](core::ByteWriter& w) { w.u64(in.events_hash); });
     }
     if (in.religion_hash != 0) {
-        put_with(out, kKeyReligionHash, [&](core::ByteWriter& w) { w.u64(in.religion_hash); });
+        put_with(tail, kKeyReligionHash, [&](core::ByteWriter& w) { w.u64(in.religion_hash); });
     }
     if (in.game_status != 0 && in.game_status <= game::kLastGameStatus) {
-        put_with(out, kKeyGameStatus, [&](core::ByteWriter& w) { w.u8(in.game_status); });
+        put_with(tail, kKeyGameStatus, [&](core::ByteWriter& w) { w.u8(in.game_status); });
     }
+    const auto custom = sanitize_text(in.custom_house, game::kMaxSurnameBytes, game::kMaxSurnameBytes);
+    const auto genitive =
+        sanitize_text(in.custom_house_genitive, game::kMaxHouseGenitiveBytes, game::kMaxHouseGenitiveBytes);
+    if (!custom.empty()) {
+        put_text(tail, kKeyCustomHouse, custom);
+    }
+    if (!genitive.empty()) {
+        put_text(tail, kKeyCustomHouseGenitive, genitive);
+    }
+    if (!in.preview.empty() && in.preview.size() <= 0xFFFFU &&
+        out.size() + 4 + in.preview.size() + tail.size() <= kMaxSaveSummary) {
+        put_field(out, kKeyPreview, in.preview);
+    }
+    out.bytes(tail.data());
     return out.take();
 }
 
@@ -350,6 +362,12 @@ core::Result<SaveSummary, Error> decode_summary(std::span<const std::uint8_t> by
                 out.game_status = v.u8();
                 ok = ok && out.game_status >= 1 && out.game_status <= game::kLastGameStatus;
                 break;
+            case kKeyCustomHouse:
+                ok = text(value, game::kMaxSurnameBytes, out.custom_house);
+                break;
+            case kKeyCustomHouseGenitive:
+                ok = text(value, game::kMaxHouseGenitiveBytes, out.custom_house_genitive);
+                break;
             case kKeyPreview:
                 out.preview.assign(value.begin(), value.end());
                 break;
@@ -478,6 +496,12 @@ core::Result<Container, Error> parse_container(std::span<const std::uint8_t> byt
 
 }  // namespace
 
+void set_custom_house_summary(SaveSummary& summary, const World& world) {
+    const auto* custom = game::custom_texts(world);
+    summary.custom_house = custom ? custom->surname : std::string{};
+    summary.custom_house_genitive = custom ? custom->house_genitive : std::string{};
+}
+
 SaveSummary summary_from_world(const World& world) {
     SaveSummary s;
     s.game_version = std::string(core::version());
@@ -490,6 +514,7 @@ SaveSummary summary_from_world(const World& world) {
     s.religion_hash = world.religion_rules_hash();
     if (game::has_game(world)) {  // E30-T03: who plays and what for (game-start-model.md section 16.3)
         s.player_dynasty = game::player_dynasty(world).value();
+        set_custom_house_summary(s, world);
         s.game_status = static_cast<std::uint8_t>(game::game_status(world));
         if (const game::GoalRow* goal = game::goal(world, game::kPrimarySlot); goal != nullptr) {
             s.goal_key = std::string(game::goal_key(goal->goal));

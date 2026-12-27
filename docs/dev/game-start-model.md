@@ -269,6 +269,7 @@ office_assign "bedchamber" {
 | `last_goal_change` | `Date` | замок смены (§8.3) |
 | `next_decision_seq` | `u32` ≥ 1 | счётчик `KeyDecisionLog` |
 | `custom` | `{surname ≤ 48 Б, house_genitive ≤ 64 Б, motto ≤ 160 Б, coat u8, look u8}` | тексты своего рода (только при бите 0) |
+| `founder`, `founder_father_name` | `CharacterId`, `StringId` | В версии 2 раздела 84 определяют основателя и имя отца для отчества. У старых партий оба поля пусты. |
 
 Строка создаётся только `SetPlayerDynasty` или `FoundDynasty` (§13). Сложность ИИ здесь **не** хранится (она в `AiMeta`, E17).
 

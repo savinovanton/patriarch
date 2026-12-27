@@ -148,7 +148,16 @@ void RelativeCard::set_opinion(int value) {
 }
 
 std::string CharacterSnapshot::full_name() const {
-    return given_name + " " + patronymic + " " + surname;
+    std::string name;
+    for (const auto* part : {&given_name, &patronymic, &surname}) {
+        if (!part->empty()) {
+            if (!name.empty()) {
+                name += ' ';
+            }
+            name += *part;
+        }
+    }
+    return name;
 }
 
 CharacterSnapshot

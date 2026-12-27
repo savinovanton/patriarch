@@ -1,6 +1,8 @@
 #include "pat/game/event_log_view.hpp"
 
+#include "pat/game/campaign_labels.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/command.hpp"
 #include "pat/sim/court_text.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/health.hpp"
@@ -64,6 +66,8 @@ event_root(const loc::Localizer& loc, const sim::World& world, const ev::EventDe
 std::string_view chronicle_note_key(const sim::ChronicleEntry& entry) {
     const auto param = entry.param;
     switch (param) {
+        case static_cast<std::int32_t>(sim::CommandType::FoundDynasty):
+            return "chronicle.game.founded";
         case sim::kNoteStressStrained:
             return "chronicle.stress.strained";
         case sim::kNoteStressBreaking:
@@ -143,7 +147,8 @@ std::vector<ChronicleViewRow> build_chronicle(const loc::Localizer& loc,
                                               const sim::World& world,
                                               sim::DynastyId dynasty,
                                               const ChronicleFilter& filter,
-                                              const core::StringInterner* names) {
+                                              const core::StringInterner* names,
+                                              const content::ScenarioDefinition* campaign) {
     const auto entries = world.query_chronicle(
         dynasty, filter.from.value_or(sim::kNoDate), filter.through.value_or(world.today()), filter.kind);
     std::vector<ChronicleViewRow> out;
@@ -153,7 +158,7 @@ std::vector<ChronicleViewRow> build_chronicle(const loc::Localizer& loc,
     const auto editorial = template_keys<std::int32_t>(loc, "chronicle.", ev::chronicle_event_param);
     out.reserve(entries.size());
     const auto name = [&](sim::CharacterId person) {
-        const auto visible = character_display_name(world, person, names);
+        const auto visible = character_display_name(loc, world, person, names, campaign);
         return visible.empty() ? loc.format("chronicle.unknown_person") : visible;
     };
     for (const auto& entry : entries) {

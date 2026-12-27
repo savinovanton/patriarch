@@ -116,6 +116,13 @@ TEST_CASE("pause menu: the modal opens on resume, the keyboard reaches Save and 
     f.board("save", "14 / Партия приостановлена", "Button / Сохранить игру");
     f.board("last-save", "14 / Партия приостановлена", "Notice / Последнее сохранение");
     CHECK(f.text("pause-house") == "Род Голицыных");
+    CHECK(f.text("last-save").find("Перед челобитной · 28 декабря 1707") != std::string::npos);
+    f.state.catalog.saves.front().name = "Соколин · 28 декабря 1707";
+    f.window->set_snapshot(f.state);
+    f.sync();
+    const auto latest = f.text("last-save");
+    CHECK(latest.find("Соколин · 28 декабря 1707") != std::string::npos);
+    CHECK(latest.find("28 декабря 1707") == latest.rfind("28 декабря 1707"));
     CHECK(f.text("monogram") == "Г");
     f.key(Rml::Input::KI_DOWN);
     f.sync();

@@ -20,7 +20,8 @@
 
     <div id="stage" data-class-blocked="dialog != ''">
 
-        <div id="menu-region" data-if="screen != 'main'" data-class-overview="screen == 'overview'">{{ rev | tr('ui.menu.region') }}</div>
+        <div id="menu-region" data-if="screen != 'main' &amp;&amp; !(campaign &amp;&amp; (screen == 'newgame' || screen == 'custom' || screen == 'goal' || screen == 'world'))"
+             data-class-overview="screen == 'overview'">{{ rev | tr('ui.menu.region') }}</div>
 
         <!-- ================= main menu (boards 01 and 02) ================= -->
         <div id="screen-main" class="screen" data-if="screen == 'main'">
@@ -159,10 +160,12 @@
             <button class="house" data-for="h : houses" data-attr-id="'house-' + h.index"
                     data-style-left="h.left" data-style-top="h.top"
                     data-class-selected="sel_house == h.index" data-class-custom="h.custom"
+                    data-class-compact="h.compact" data-class-campaign="campaign"
+                    data-class-prepared="campaign &amp;&amp; !h.custom &amp;&amp; !h.compact"
                     data-event-click="house(h.index)" data-event-focus="house_focus(h.index)">
                 <div class="house-frame"></div>
                 <svg class="house-icon" data-attr-src="h.icon"/>
-                <div class="house-badge" data-if="sel_house == h.index || h.badge != ''">{{ sel_house == h.index ? chosen : h.badge }}</div>
+                <div class="house-badge" data-if="sel_house == h.index || h.badge != ''">{{ campaign ? h.badge : (sel_house == h.index ? chosen : h.badge) }}</div>
                 <div class="house-name">{{ h.name }}</div>
                 <div class="house-line">{{ h.line }}</div>
                 <div class="house-note" data-class-custom="h.custom">{{ h.note }}</div>
@@ -186,33 +189,54 @@
         </div>
 
         <!-- ================= own house (board 04) ================= -->
-        <div id="screen-custom" class="screen" data-if="screen == 'custom'">
+        <div id="screen-custom" class="screen" data-if="screen == 'custom'" data-class-campaign="campaign">
             <div class="cl" style="left: 128dp; top: 344dp; width: 508dp;" id="cl-surname">{{ rev | tr('ui.menu.custom.field.surname') }}</div>
             <input type="text" id="in-surname" class="cfield" style="left: 128dp; top: 374dp; width: 508dp;" maxlength="24"
-                   data-attr-value="cf.surname" data-event-change="edit('surname')"/>
+                   data-attr-maxlength="campaign ? -1 : 24" data-attr-value="cf.surname" data-event-change="edit('surname')"/>
             <div class="cl" style="left: 664dp; top: 344dp; width: 508dp;" id="cl-house">{{ rev | tr('ui.menu.custom.field.house') }}</div>
             <input type="text" id="in-house" class="cfield" style="left: 664dp; top: 374dp; width: 508dp;" maxlength="24"
-                   data-attr-value="cf.house" data-event-change="edit('house')"/>
+                   data-attr-maxlength="campaign ? -1 : 24" data-attr-value="cf.house" data-event-change="edit('house')"/>
             <div class="cl" style="left: 128dp; top: 454dp; width: 508dp;" id="cl-name">{{ rev | tr('ui.menu.custom.field.name') }}</div>
             <input type="text" id="in-name" class="cfield" style="left: 128dp; top: 484dp; width: 508dp;" maxlength="24"
-                   data-attr-value="cf.name" data-event-change="edit('name')"/>
+                   data-if="!campaign" data-attr-value="cf.name" data-event-change="edit('name')"/>
+            <button id="sel-name" class="cselect" style="left: 128dp; top: 484dp;" data-if="campaign" data-event-click="cycle('name')">
+                <div class="cselect-text">{{ cf.name }}</div>
+                <svg class="cselect-chevron" data-attr-src="icons + '/chevron@muted.svg'"/>
+            </button>
             <div class="cl" style="left: 664dp; top: 454dp; width: 508dp;" id="cl-patronymic">{{ rev | tr('ui.menu.custom.field.patronymic') }}</div>
             <input type="text" id="in-patronymic" class="cfield" style="left: 664dp; top: 484dp; width: 508dp;" maxlength="24"
-                   data-attr-value="cf.patronymic" data-event-change="edit('patronymic')"/>
+                   data-if="!campaign" data-attr-value="cf.patronymic" data-event-change="edit('patronymic')"/>
+            <button id="sel-patronymic" class="cselect" style="left: 664dp; top: 484dp;" data-if="campaign" data-event-click="cycle('patronymic')">
+                <div class="cselect-text">{{ cf.patronymic }}</div>
+                <svg class="cselect-chevron" data-attr-src="icons + '/chevron@muted.svg'"/>
+            </button>
             <div class="cl" style="left: 128dp; top: 564dp; width: 1044dp;" id="cl-motto">{{ rev | tr('ui.menu.custom.field.motto') }}</div>
             <input type="text" id="in-motto" class="cfield" style="left: 128dp; top: 594dp; width: 1044dp;" maxlength="48"
-                   data-attr-value="cf.motto" data-event-change="edit('motto')"/>
+                   data-attr-maxlength="campaign ? -1 : 48" data-attr-value="cf.motto" data-event-change="edit('motto')"/>
             <div class="cl" style="left: 128dp; top: 691dp; width: 508dp;" id="cl-look">{{ rev | tr('ui.menu.custom.field.look') }}</div>
-            <button id="sel-look" class="cselect" style="left: 128dp; top: 722dp;" data-event-click="cycle('look')">
+            <button id="sel-look" class="cselect" style="left: 128dp; top: 722dp;" data-if="!campaign" data-event-click="cycle('look')">
                 <div class="cselect-text">{{ cf.look }}</div>
                 <svg class="cselect-chevron" data-attr-src="icons + '/chevron@muted.svg'"/>
             </button>
+            <div id="fixed-look" class="cselect fixed" style="left: 128dp; top: 722dp;" data-if="campaign">
+                <div class="cselect-text">{{ cf.look }}</div>
+            </div>
             <div class="cl" style="left: 664dp; top: 691dp; width: 508dp;" id="cl-faith">{{ rev | tr('ui.menu.custom.field.faith') }}</div>
             <button id="sel-faith" class="cselect" style="left: 664dp; top: 722dp;" data-event-click="cycle('faith')">
                 <div class="cselect-text">{{ cf.faith }}</div>
                 <svg class="cselect-chevron" data-attr-src="icons + '/chevron@muted.svg'"/>
             </button>
-            <div id="cust-reason" class="reason" data-if="!cust_ok">{{ rev | tr('ui.menu.custom.reason') }}</div>
+            <div class="cl" style="left: 128dp; top: 788dp; width: 508dp;" data-if="campaign">{{ rev | tr('ui.menu.campaign.founder.field.province') }}</div>
+            <button id="sel-province" class="cselect" style="left: 128dp; top: 819dp;" data-if="campaign" data-event-click="cycle('province')">
+                <div class="cselect-text">{{ cf.province }}</div>
+                <svg class="cselect-chevron" data-attr-src="icons + '/chevron@muted.svg'"/>
+            </button>
+            <div class="cl" style="left: 664dp; top: 788dp; width: 508dp;" data-if="campaign">{{ rev | tr('ui.menu.campaign.founder.field.family') }}</div>
+            <button id="sel-family" class="cselect" style="left: 664dp; top: 819dp;" data-if="campaign" data-event-click="cycle('family')">
+                <div class="cselect-text">{{ cf.family }}</div>
+                <svg class="cselect-chevron" data-attr-src="icons + '/chevron@muted.svg'"/>
+            </button>
+            <div id="cust-reason" class="reason" data-if="!cust_ok">{{ cust_error }}</div>
 
             <div id="custom-summary">
                 <div id="csum-portrait" data-style-decorator="cs.portrait"></div>
@@ -260,7 +284,15 @@
                     <div>{{ gs.treasury }}</div>
                 </div>
                 <div class="page-divider" id="gsum-divider-bottom"></div>
-                <div id="gsum-blurb">{{ rev | tr('ui.menu.goal.blurb.line1') }}<br/>{{ rev | tr('ui.menu.goal.blurb.line2') }}<br/>{{ rev | tr('ui.menu.goal.blurb.line3') }}</div>
+                <div id="gsum-blurb" data-if="!campaign">{{ rev | tr('ui.menu.goal.blurb.line1') }}<br/>{{ rev | tr('ui.menu.goal.blurb.line2') }}<br/>{{ rev | tr('ui.menu.goal.blurb.line3') }}</div>
+                <div id="cl-secondary" class="cl" data-if="gs.can_choose_secondary">{{ rev | tr('ui.menu.campaign.goal.secondary') }}</div>
+                <button id="sel-secondary" class="cselect" data-if="gs.can_choose_secondary" data-event-click="secondary()">
+                    <div class="cselect-text">{{ gs.secondary }}</div>
+                    <svg class="cselect-chevron" data-attr-src="icons + '/chevron@muted.svg'"/>
+                </button>
+                <div id="gsum-ai" data-if="campaign &amp;&amp; gs.difficulty != ''">
+                    <span>{{ rev | tr('ui.ai.difficulty') }}</span><strong>{{ gs.difficulty }}</strong>
+                </div>
                 <div id="gsum-paused">{{ rev | tr('ui.menu.goal.paused') }}</div>
             </div>
         </div>
@@ -305,6 +337,8 @@
 
         <!-- ================= next step of the start flow (boards 03 to 05) ================= -->
         <div id="screen-next" class="screen" data-if="screen == 'newgame' || screen == 'custom' || screen == 'goal'">
+            <div id="start-reason" class="reason" data-if="start_error != ''"
+                 style="position: absolute; left: 420dp; top: 924dp; width: 940dp; white-space: normal;">{{ start_error }}</div>
             <button id="btn-next" class="btn btn-primary" data-class-is-disabled="!next_ok" data-event-click="next()">
                 <svg data-attr-src="next_icon"/><span class="btn-text">{{ next_label }}</span></button>
         </div>
