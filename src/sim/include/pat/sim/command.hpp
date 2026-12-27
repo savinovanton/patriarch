@@ -140,6 +140,8 @@ enum class CommandType : std::uint16_t {
     JoinPlot = 153,
     LeavePlot = 154,
     ContributeToPlot = 155,
+    ExecuteCoup = 156,  // E12-T14
+    ResolveCoup = 157,  // E12-T14
     TransferThrone = 158,
     SetGuardControl = 159,   // E12-T11
     SetRealmInput = 160,     // E12-T05
@@ -419,6 +421,22 @@ struct ContributeToPlot {
     std::int16_t points = 0;
     std::int64_t money_kop = 0;
     [[nodiscard]] bool operator==(const ContributeToPlot&) const = default;
+};
+
+struct ExecuteCoup {
+    crisis::PlotId plot = 0;
+    [[nodiscard]] bool operator==(const ExecuteCoup&) const = default;
+};
+
+struct ResolveCoup {
+    crisis::PlotId plot = 0;
+    crisis::CoupOutcome outcome = crisis::CoupOutcome::Success;
+    std::uint8_t severity = 0;
+    std::uint16_t roll = 0;
+    std::uint16_t p_success = 0;
+    std::uint16_t p_partial = 0;
+    std::array<std::int32_t, crisis::kCoupTerms> terms{};
+    [[nodiscard]] bool operator==(const ResolveCoup&) const = default;
 };
 
 struct AdvancePlot {
@@ -1362,7 +1380,9 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::JoinPlot,
                                     cmd::LeavePlot,
                                     cmd::ContributeToPlot,
-                                    cmd::AdvancePlot>;
+                                    cmd::AdvancePlot,
+                                    cmd::ExecuteCoup,
+                                    cmd::ResolveCoup>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};

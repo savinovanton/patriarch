@@ -120,6 +120,9 @@ Check check_balance(const CrisisBalance& b) {
     if (b.plot_strength_lo_pm > b.plot_strength_hi_pm) {
         return fail_at("plot.strength_lo_pm must not exceed plot.strength_hi_pm", "plot.strength_lo_pm");
     }
+    if (b.coup_alert_known + b.coup_alert_susp > 100) {
+        return fail_at("the combined coup alert must fit a 100-point log term", "coup.alert_susp");
+    }
     if (b.coup_success_min > b.coup_success_max) {
         return fail_at("coup.success_min must not exceed coup.success_max", "coup.success_min");
     }

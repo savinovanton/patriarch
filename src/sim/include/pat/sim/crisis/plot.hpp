@@ -14,6 +14,9 @@ namespace pat::sim::crisis {
 
 inline constexpr std::int32_t kNotePlotExposed = 4202;
 inline constexpr std::int32_t kNotePlotClosed = 4203;
+inline constexpr std::int32_t kNoteCoupSucceeded = 4204;
+inline constexpr std::int32_t kNoteCoupPartial = 4205;
+inline constexpr std::int32_t kNoteCoupFailed = 4206;
 
 [[nodiscard]] core::Result<void, CommandError>
 validate_plot_source(const World& world, const Command& command, CommandSource source);
@@ -61,6 +64,24 @@ void apply_plot_command(World& world,
 void apply_plot_command(World& world,
                         DynastyId actor,
                         const cmd::AdvancePlot& command,
+                        const CommandContent& content);
+
+[[nodiscard]] core::Result<void, CommandError> validate_plot_command(const World& world,
+                                                                     DynastyId actor,
+                                                                     const cmd::ExecuteCoup& command,
+                                                                     const CommandContent& content);
+void apply_plot_command(World& world,
+                        DynastyId actor,
+                        const cmd::ExecuteCoup& command,
+                        const CommandContent& content);
+
+[[nodiscard]] core::Result<void, CommandError> validate_plot_command(const World& world,
+                                                                     DynastyId actor,
+                                                                     const cmd::ResolveCoup& command,
+                                                                     const CommandContent& content);
+void apply_plot_command(World& world,
+                        DynastyId actor,
+                        const cmd::ResolveCoup& command,
                         const CommandContent& content);
 
 /// Close invalid plots and remove ineligible members in the tick of the change, before weekly systems.

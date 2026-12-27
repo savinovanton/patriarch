@@ -377,6 +377,20 @@ void Dispatcher::collect_occurrences(World& world,
         [&](const cmd::PressClaim& c) { emit_claim(c.claimant, 1); },
         [&](const cmd::WithdrawClaim& c) { emit_claim(c.claimant, 2); },
         [&](const cmd::SupportClaim& c) { emit_claim(c.claimant, c.support != 0 ? 3 : 4); },
+        [&](const cmd::ResolveCoup& c) {
+            const auto& outcomes = world.crisis().coup_log;
+            const auto found = std::ranges::find_if(outcomes, [&](const crisis::CoupLogEntry& row) {
+                return row.plot == c.plot && row.date == today && row.outcome == c.outcome;
+            });
+            if (found != outcomes.end()) {
+                const auto param = static_cast<std::int32_t>(c.outcome) + 256 * c.severity;
+                add_occurrence(occurrences_,
+                               action::kCoupResolved,
+                               param,
+                               {dynasty_scope(found->organizer), character_scope(found->candidate)},
+                               {character_scope(found->target)});
+            }
+        },
         [&](const cmd::AdvancePlot& c) {
             if (c.step != cmd::AdvancePlot::kDiscovered) {
                 return;

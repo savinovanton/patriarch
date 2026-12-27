@@ -54,8 +54,9 @@ void consider_plot(World& world, TickContext& context, const cmd::SetStance& sna
     const auto& state = world.crisis();
     const auto& realm = state.realm;
     const auto* installed = context.content;
-    if (snapshot.stance != Stance::Plotter || !realm.enabled || !world.is_alive(realm.emperor) ||
-        game::is_player(world, house) || !installed || !installed->crisis || !installed->court) {
+    if (snapshot.stance != Stance::Plotter || !realm.enabled ||
+        (realm.emperor.valid() && !world.is_alive(realm.emperor)) || game::is_player(world, house) ||
+        !installed || !installed->crisis || !installed->court) {
         return;
     }
     const auto& content = *installed;

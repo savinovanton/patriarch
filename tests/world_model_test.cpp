@@ -905,6 +905,8 @@ private:
     bool apply(DynastyId, const cmd::JoinPlot&) { return false; }
     bool apply(DynastyId, const cmd::LeavePlot&) { return false; }
     bool apply(DynastyId, const cmd::ContributeToPlot&) { return false; }
+    bool apply(DynastyId, const cmd::ExecuteCoup&) { return false; }
+    bool apply(DynastyId, const cmd::ResolveCoup&) { return false; }
     bool apply(DynastyId, const cmd::AdvancePlot&) { return false; }
     bool apply(DynastyId, const cmd::TransferThrone&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetRealmState& /*c*/) { return false; }

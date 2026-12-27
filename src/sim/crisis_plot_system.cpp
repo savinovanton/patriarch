@@ -1,6 +1,8 @@
 #include "pat/sim/calendar.hpp"
+#include "pat/sim/crisis/coup.hpp"
 #include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/plot_math.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/system.hpp"
 #include "pat/sim/world.hpp"
 
@@ -42,6 +44,16 @@ public:
                 next.step = Advance::kReady;
             }
             context.emit(Command{{}, next});
+            // Discovery and closure take priority. Never commit on behalf of the player.
+            if (next.step != Advance::kWeekly || plot.state != PlotState::Ready ||
+                game::is_player(world, plot.organizer) || !context.content)
+                continue;
+            const cmd::ExecuteCoup order{plot.id};
+            if (validate_plot_command(world, plot.organizer, order, *context.content) &&
+                preview_coup(world, plot, *context.content).p_success >=
+                    rules_->balance.coup_ai_coup_min_pm) {
+                context.emit({plot.organizer, order});
+            }
         }
     }
 

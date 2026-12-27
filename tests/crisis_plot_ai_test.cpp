@@ -85,7 +85,12 @@ TEST_CASE("crisis plot AI: a new plot requires unrest and a strong eligible clai
     realm.phase = realm.max_phase = kCoupWindowPhase;
     REQUIRE(f.world.set_crisis_realm(realm));
     f.rules->balance.stance_ai_candidate_min = 0;
-    CHECK(choose(f, plotter).empty());
+    const auto vacant = choose(f, plotter);
+    REQUIRE(vacant.size() == 1);
+    auto expected = f.start_order();
+    std::get<cmd::StartPlot>(expected.payload).target = {};
+    CHECK(vacant.front() == expected);
+    CHECK(validate(f.world, vacant.front(), f.content()).has_value());
 }
 
 TEST_CASE("crisis plot AI: a ready commitment does not block a later forming pledge") {

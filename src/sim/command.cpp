@@ -69,7 +69,8 @@ concept FavorCommand = std::same_as<C, cmd::GiftToEmperor> || std::same_as<C, cm
 template <class C>
 concept PlotCommand =
     std::same_as<C, cmd::StartPlot> || std::same_as<C, cmd::JoinPlot> || std::same_as<C, cmd::LeavePlot> ||
-    std::same_as<C, cmd::ContributeToPlot> || std::same_as<C, cmd::AdvancePlot>;
+    std::same_as<C, cmd::ContributeToPlot> || std::same_as<C, cmd::AdvancePlot> ||
+    std::same_as<C, cmd::ExecuteCoup> || std::same_as<C, cmd::ResolveCoup>;
 
 constexpr core::Fixed32 kZeroFixed = core::Fixed32::zero();
 
@@ -1932,6 +1933,14 @@ struct CommandTag<cmd::ContributeToPlot> {
     static constexpr CommandType value = CommandType::ContributeToPlot;
 };
 template <>
+struct CommandTag<cmd::ExecuteCoup> {
+    static constexpr CommandType value = CommandType::ExecuteCoup;
+};
+template <>
+struct CommandTag<cmd::ResolveCoup> {
+    static constexpr CommandType value = CommandType::ResolveCoup;
+};
+template <>
 struct CommandTag<cmd::AdvancePlot> {
     static constexpr CommandType value = CommandType::AdvancePlot;
 };
@@ -2249,6 +2258,10 @@ std::string_view to_string(CommandType type) noexcept {
             return "LeavePlot";
         case CommandType::ContributeToPlot:
             return "ContributeToPlot";
+        case CommandType::ExecuteCoup:
+            return "ExecuteCoup";
+        case CommandType::ResolveCoup:
+            return "ResolveCoup";
         case CommandType::AdvancePlot:
             return "AdvancePlot";
         case CommandType::TransferThrone:
@@ -2357,6 +2370,8 @@ validate_command_source(const World& world, const Command& command, CommandSourc
         return reject(Rejection::NotAuthorized, "stance assignment is system only");
     }
     if (std::holds_alternative<cmd::AdvancePlot>(command.payload) ||
+        std::holds_alternative<cmd::ExecuteCoup>(command.payload) ||
+        std::holds_alternative<cmd::ResolveCoup>(command.payload) ||
         std::holds_alternative<cmd::LeavePlot>(command.payload) ||
         std::holds_alternative<cmd::JoinPlot>(command.payload) ||
         std::holds_alternative<cmd::ContributeToPlot>(command.payload)) {

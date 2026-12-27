@@ -1,5 +1,6 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/court/parties.hpp"
+#include "pat/sim/crisis/coup.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/guard.hpp"
 #include "pat/sim/crisis/plot.hpp"
@@ -540,6 +541,7 @@ void install_monthly_system(Simulation& simulation,
     simulation.add_system(std::make_unique<MonthlySystem>(
         rules, std::move(economy), std::move(succession), std::move(politics)));
     simulation.add_system(make_plot_system(rules));
+    simulation.add_system(make_coup_system(rules));
     simulation.add_system(make_stance_system(std::move(rules)));
 }
 

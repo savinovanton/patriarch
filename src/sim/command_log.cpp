@@ -647,6 +647,18 @@ struct Writer {
         out.u16(static_cast<std::uint16_t>(c.points));
         out.i64(c.money_kop);
     }
+    void operator()(const cmd::ExecuteCoup& c) const { out.u32(c.plot); }
+    void operator()(const cmd::ResolveCoup& c) const {
+        out.u32(c.plot);
+        out.u8(static_cast<std::uint8_t>(c.outcome));
+        out.u8(c.severity);
+        out.u16(c.roll);
+        out.u16(c.p_success);
+        out.u16(c.p_partial);
+        for (const auto term : c.terms) {
+            out.i32(term);
+        }
+    }
     void operator()(const cmd::AdvancePlot& c) const {
         out.u32(c.plot);
         out.u8(c.step);
@@ -1569,6 +1581,23 @@ bool read_command(core::ByteReader& in, Command& out) {
                                                 static_cast<std::int16_t>(in.u16()),
                                                 in.i64()};
             break;
+        case CommandType::ExecuteCoup:
+            out.payload = cmd::ExecuteCoup{in.u32()};
+            break;
+        case CommandType::ResolveCoup: {
+            cmd::ResolveCoup c;
+            c.plot = in.u32();
+            c.outcome = static_cast<crisis::CoupOutcome>(in.u8());
+            c.severity = in.u8();
+            c.roll = in.u16();
+            c.p_success = in.u16();
+            c.p_partial = in.u16();
+            for (auto& term : c.terms) {
+                term = in.i32();
+            }
+            out.payload = c;
+            break;
+        }
         case CommandType::AdvancePlot:
             out.payload = cmd::AdvancePlot{in.u32(), in.u8(), in.i32(), in.i32(), in.i32(), in.u8()};
             break;

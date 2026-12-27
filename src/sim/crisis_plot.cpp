@@ -1,5 +1,6 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/crisis/claims.hpp"
+#include "pat/sim/crisis/coup_math.hpp"
 #include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/plot_math.hpp"
 #include "pat/sim/economy/money.hpp"
@@ -40,6 +41,10 @@ enum class PlotDenial : std::uint16_t {
     InviteeIsPlayer = 16,
     PointsInvalid = 17,
     PlotNotForming = 18,
+    PlotNotReady = 19,
+    WindowClosed = 20,
+    DecisionAlreadyTaken = 21,
+    CoupPending = 22,
     NotSystem = 33,
     CannotAfford = 43,
 };
@@ -88,8 +93,20 @@ bool candidate_eligible(const World& world, CharacterId id, const CommandContent
            adult(world, id, content);
 }
 
+bool current_target(const World& world, CharacterId target) {
+    const auto& realm = world.crisis().realm;
+    return target == realm.emperor &&
+           (target.valid() ? world.is_alive(target) : realm.interregnum_since != kNoDate);
+}
+
+bool outcome_available(const World& world, PlotId plot) {
+    const auto& state = world.crisis();
+    return state.realm.next_log_seq != detail::kMaxCounter &&
+           std::ranges::find(state.coup_log, plot, &CoupLogEntry::plot) == state.coup_log.end();
+}
+
 bool viable(const World& world, const Plot& plot, const CommandContent& content) {
-    return plot.target == world.crisis().realm.emperor && world.is_alive(plot.target) &&
+    return current_target(world, plot.target) &&
            member_eligible(world, plot.organizer_char, plot.organizer, content) &&
            candidate_eligible(world, plot.candidate, content);
 }
@@ -105,6 +122,7 @@ Verdict validate_plot_source(const World& world, const Command& command, Command
     const auto* leave = std::get_if<Leave>(&command.payload);
     if (source == CommandSource::External || command.actor.valid()) {
         if (std::holds_alternative<Advance>(command.payload) ||
+            std::holds_alternative<cmd::ResolveCoup>(command.payload) ||
             (leave && leave->reason >= Leave::kDied && leave->reason <= Leave::kClosed))
             return reject(Rejection::NotAuthorized, "this plot update is system only", PlotDenial::NotSystem);
     }
@@ -118,6 +136,8 @@ Verdict validate_plot_source(const World& world, const Command& command, Command
             plot = &leave->plot;
         } else if (const auto* pledge = std::get_if<cmd::ContributeToPlot>(&command.payload)) {
             plot = &pledge->plot;
+        } else if (const auto* coup = std::get_if<cmd::ExecuteCoup>(&command.payload)) {
+            plot = &coup->plot;
         }
         if (plot && !plot_visible(world, command.actor, *plot))
             return missing_plot();
@@ -134,9 +154,9 @@ Verdict validate_plot_command(const World& world,
     if (command.kind != PlotKind::ChangeSovereign)
         return reject(Rejection::InvalidState, "this kind of plot is disabled", PlotDenial::PlotKindDisabled);
     const auto& state = world.crisis();
-    if (!world.is_alive(command.target) || command.target != state.realm.emperor)
+    if (!current_target(world, command.target))
         return reject(Rejection::InvalidArgument,
-                      "the target must be the reigning sovereign",
+                      "the target must be the reigning sovereign or empty during an interregnum",
                       PlotDenial::TargetInvalid);
     if (command.candidate == command.target)
         return reject(
@@ -235,7 +255,7 @@ Verdict validate_plot_command(const World& world,
         if (actor != member->dynasty)
             return not_member();
         if (plot->state == PlotState::Executing)
-            return not_forming();
+            return reject(Rejection::InvalidState, "the coup is being resolved", PlotDenial::CoupPending);
         return Verdict::ok();
     }
     if (actor.valid())
@@ -345,9 +365,7 @@ Verdict validate_plot_command(const World& world,
     if (plot->state == PlotState::Executing || !viable(world, *plot, content))
         return not_forming();
     if (command.step == Advance::kDiscovered) {
-        if (command.known != kPlotKnown || world.crisis().realm.next_log_seq == detail::kMaxCounter ||
-            std::ranges::find(world.crisis().coup_log, plot->id, &CoupLogEntry::plot) !=
-                world.crisis().coup_log.end())
+        if (command.known != kPlotKnown || !outcome_available(world, plot->id))
             return reject(Rejection::InvalidState, "the exposure cannot be recorded");
     } else if (command.readiness_x100 < plot->readiness_x100 ||
                (command.step == Advance::kReady && command.readiness_x100 != kMaxPointsX100) ||
@@ -389,6 +407,93 @@ void apply_plot_command(World& world, DynastyId, const Advance& command, const C
     if (plot.readiness_x100 == kMaxPointsX100)
         plot.state = PlotState::Ready;
     PAT_VERIFY(world.update_crisis_plot(plot));
+}
+
+Verdict validate_plot_command(const World& world,
+                              DynastyId actor,
+                              const cmd::ExecuteCoup& command,
+                              const CommandContent& content) {
+    if (!enabled(world, content))
+        return disabled();
+    const auto* plot = world.find_crisis_plot(command.plot);
+    if (!plot)
+        return missing_plot();
+    if (actor != plot->organizer)
+        return reject(
+            Rejection::NotAuthorized, "only the organizer may launch a coup", PlotDenial::NotOrganizer);
+    if (plot->state == PlotState::Executing)
+        return reject(
+            Rejection::InvalidState, "the coup was already ordered", PlotDenial::DecisionAlreadyTaken);
+    if (plot->state != PlotState::Ready)
+        return reject(Rejection::InvalidState, "the plot is not yet ready", PlotDenial::PlotNotReady);
+    const auto& realm = world.crisis().realm;
+    if (realm.emperor.valid() && realm.phase != kCoupWindowPhase)
+        return reject(Rejection::InvalidState, "the coup window is closed", PlotDenial::WindowClosed);
+    if (plot->kind != PlotKind::ChangeSovereign)
+        return reject(Rejection::InvalidState, "this kind of plot is disabled", PlotDenial::PlotKindDisabled);
+    if (!viable(world, *plot, content))
+        return reject(Rejection::InvalidState,
+                      "the plot no longer has a valid target and participants",
+                      PlotDenial::CandidateIneligible);
+    if (!outcome_available(world, plot->id))
+        return reject(Rejection::InvalidState, "the outcome cannot be recorded");
+    return Verdict::ok();
+}
+
+void apply_plot_command(World& world, DynastyId, const cmd::ExecuteCoup& command, const CommandContent&) {
+    auto plot = *world.find_crisis_plot(command.plot);
+    plot.state = PlotState::Executing;
+    plot.decision = world.today();
+    PAT_VERIFY(world.update_crisis_plot(plot));
+}
+
+Verdict validate_plot_command(const World& world,
+                              DynastyId actor,
+                              const cmd::ResolveCoup& command,
+                              const CommandContent& content) {
+    if (!enabled(world, content))
+        return disabled();
+    if (actor.valid())
+        return reject(Rejection::NotAuthorized, "the resolution is system only", PlotDenial::NotSystem);
+    const auto* plot = world.find_crisis_plot(command.plot);
+    if (!plot)
+        return missing_plot();
+    if (plot->state != PlotState::Executing || plot->decision >= world.today() ||
+        !outcome_available(world, plot->id) || !viable(world, *plot, content))
+        return reject(Rejection::InvalidState, "this coup cannot be resolved");
+    if (command.roll >= kPermille || !std::ranges::all_of(command.terms, [](std::int32_t term) {
+            return term >= 0 && term <= kMaxPointsX100;
+        }))
+        return reject(Rejection::InvalidArgument, "invalid coup draw or contribution");
+    // Other orders can change the realm at this boundary. Use the terms captured at the decision,
+    // just as when a pending resolution is restored from a save.
+    const auto odds = coup_from_terms(command.terms, *content.crisis);
+    const auto draw = roll_coup(odds, *content.crisis, command.roll);
+    if (command.p_success != odds.p_success || command.p_partial != odds.p_partial ||
+        command.outcome != draw.outcome || command.severity != draw.severity)
+        return reject(Rejection::InvalidArgument, "the coup result does not match the recorded draw");
+    return Verdict::ok();
+}
+
+void apply_plot_command(World& world, DynastyId, const cmd::ResolveCoup& command, const CommandContent&) {
+    const auto plot = *world.find_crisis_plot(command.plot);
+    CoupLogEntry result;
+    result.plot = plot.id;
+    result.date = world.today();
+    result.organizer = plot.organizer;
+    result.candidate = plot.candidate;
+    result.target = plot.target;
+    result.outcome = command.outcome;
+    result.severity = command.severity;
+    result.roll = command.roll;
+    result.p_success = command.p_success;
+    result.p_partial = command.p_partial;
+    result.terms = command.terms;
+    PAT_VERIFY(world.append_crisis_coup_log(result).has_value());
+    const auto note = command.outcome == CoupOutcome::Success   ? kNoteCoupSucceeded
+                      : command.outcome == CoupOutcome::Partial ? kNoteCoupPartial
+                                                                : kNoteCoupFailed;
+    retire(world, plot, note);
 }
 
 std::vector<Command> due_plot_departures(const World& world, const CommandContent& content) {

@@ -344,7 +344,7 @@ constexpr OnSpec kOnActions[] = {
     {113, "on_throne_changed", "emperor:c house:d", "predecessor:c candidate:c", false},
     {114, "on_plot_changed", "organizer:d member:c", "candidate:c emperor:c", false},
     {115, "on_plot_discovered", "organizer:d", "candidate:c emperor:c informer:c", false},
-    {116, "on_coup_resolved", "organizer:d candidate:c", "", true},
+    {116, "on_coup_resolved", "organizer:d candidate:c", "emperor:c", false},
     {117, "on_denunciation_resolved", "denouncer:d accused:d", "", true},
     {118, "on_claim_changed", "claimant:c house:d", "emperor:c", false},
     {119, "on_suspicion_threshold", "dynasty:d", "", true},

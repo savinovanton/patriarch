@@ -112,6 +112,7 @@ inline constexpr std::uint16_t kEmperorHealth = 112;
 inline constexpr std::uint16_t kThroneChanged = 113;
 inline constexpr std::uint16_t kPlotChanged = 114;
 inline constexpr std::uint16_t kPlotDiscovered = 115;
+inline constexpr std::uint16_t kCoupResolved = 116;
 inline constexpr std::uint16_t kClaimChanged = 118;
 inline constexpr std::uint16_t kGoalResolved = 160;
 inline constexpr std::uint16_t kGoalChanged = 161;
