@@ -6,6 +6,10 @@
 namespace pat::sim::crisis {
 
 inline constexpr std::uint8_t kCoupTransfer = 3;
+inline constexpr std::uint8_t kAnchorTransfer = 4;
+
+/// Shared by succession, the event iterator and the throne window.
+[[nodiscard]] bool active_claim(const World& world, const Claim& claim);
 
 [[nodiscard]] CharacterId throne_predecessor(const World& world);
 /// Number of active rivals at or above the heir's score plus the signed margin in points.

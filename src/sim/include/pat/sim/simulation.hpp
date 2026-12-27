@@ -184,6 +184,12 @@ public:
     [[nodiscard]] const std::shared_ptr<const CourtRules>& court_rules() const noexcept {
         return config_.court_rules;
     }
+    [[nodiscard]] const std::shared_ptr<const crisis::CrisisRules>& crisis_rules() const noexcept {
+        return config_.crisis_rules;
+    }
+    [[nodiscard]] const std::shared_ptr<const religion::ReligionRules>& religion_rules() const noexcept {
+        return config_.religion_rules;
+    }
 
     /// Borrowed session balances, fixed before the first tick. No world reference, per-tick faith
     /// adapter or hot-reloadable event set. The caller must not outlive this simulation's content.

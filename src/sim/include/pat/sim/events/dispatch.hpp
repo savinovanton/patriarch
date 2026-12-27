@@ -317,6 +317,8 @@ struct DispatchConfig {
     std::shared_ptr<const InfluenceRules> influence;
     std::shared_ptr<const MarriageRules> marriage;
     std::shared_ptr<const CourtRules> court;
+    std::shared_ptr<const crisis::CrisisRules> crisis;
+    std::shared_ptr<const religion::ReligionRules> religion;
 
     /// What the evaluators of the catalog read (character_triggers.hpp).
     [[nodiscard]] TriggerEnv trigger_env(const World& world) const {
@@ -330,6 +332,8 @@ struct DispatchConfig {
         env.influence = influence.get();
         env.marriage = marriage.get();
         env.court = court.get();
+        env.crisis = crisis.get();
+        env.religion = religion.get();
         return env;
     }
 };
@@ -470,8 +474,12 @@ private:
     [[nodiscard]] RunResult run_effect(
         World& world, const EventDef& def, const Program& program, Scope scope, const SavedSlots& saved);
     /// Commits a successful effect run: its state operations, its commands, its immediate starts.
-    void commit(
-        World& world, const EventDef& def, const RunResult& r, std::uint8_t depth, std::uint8_t tick_depth);
+    void commit(World& world,
+                const EventDef& def,
+                const RunResult& r,
+                std::uint8_t depth,
+                std::uint8_t tick_depth,
+                bool player_choice = false);
     /// A rolled-back run: the history row and the rest of the event on the scope (section 11.2).
     void
     record_abort(World& world, const EventDef& def, Scope scope, std::uint16_t reason, std::uint8_t option);

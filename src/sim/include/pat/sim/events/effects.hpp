@@ -70,6 +70,10 @@ struct EffectEnv {
     /// The random stream of the run (events.run): two draws per `create_person` when names are given.
     /// Null in Preview.
     core::Pcg32* rng = nullptr;
+    /// Only a committed historical window can change the sovereign. Neither preview nor
+    /// the AI's handling of an unattended notification is a player choice.
+    bool historical_anchor = false;
+    bool player_choice = false;
 };
 
 // ---- the arguments of an effect, as the blocks read them -------------------------------------------

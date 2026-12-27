@@ -6,7 +6,7 @@
 
 Столбцы: **Код** — стабильный числовой код записи (не меняется и не переиспользуется); **Области** — где запись допустима без перехода; **Аргументы** — подписи аргументов в блоке `имя = { аргумент = … }` (главный аргумент можно писать как `имя = значение`); **Ключи тултипа** — шаблоны на русском в `data/loc/ru/events/` (`.not` — предикат с `= no`, `.fail` — причина недоступности варианта); **Пример** — запись в файле события. Запись с пометкой «заглушка» уже допустима в файлах событий, но система за ней ещё не создана: вычислитель отвечает «нет данных» (значение 0).
 
-## Предикаты (триггеры) (30)
+## Предикаты (триггеры) (36)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -40,8 +40,14 @@
 | 1200 | `has_office` | character | `type`: ссылка `office:` (необяз.) | `tooltip.trigger.has_office`, `tooltip.trigger.has_office.not`, `tooltip.trigger.has_office.fail` | `has_office = governor` | — |
 | 1253 | `in_truce` | character | `target`: область character | `tooltip.trigger.in_truce`, `tooltip.trigger.in_truce.not`, `tooltip.trigger.in_truce.fail` | `in_truce = scope:rival` | — |
 | 1263 | `can_afford_influence` | dynasty | `value`: число | `tooltip.trigger.can_afford_influence`, `tooltip.trigger.can_afford_influence.not`, `tooltip.trigger.can_afford_influence.fail` | `can_afford_influence = 2` | — |
+| 1274 | `throne_vacant` | realm | — | `tooltip.trigger.throne_vacant`, `tooltip.trigger.throne_vacant.not`, `tooltip.trigger.throne_vacant.fail` | `throne_vacant = yes` | — |
+| 1275 | `is_emperor` | character | — | `tooltip.trigger.is_emperor`, `tooltip.trigger.is_emperor.not`, `tooltip.trigger.is_emperor.fail` | `is_emperor = yes` | — |
+| 1276 | `holds_throne` | dynasty | — | `tooltip.trigger.holds_throne`, `tooltip.trigger.holds_throne.not`, `tooltip.trigger.holds_throne.fail` | `holds_throne = yes` | — |
+| 1278 | `has_claim` | character | — | `tooltip.trigger.has_claim`, `tooltip.trigger.has_claim.not`, `tooltip.trigger.has_claim.fail` | `has_claim = yes` | — |
+| 1280 | `in_plot` | character, dynasty | — | `tooltip.trigger.in_plot`, `tooltip.trigger.in_plot.not`, `tooltip.trigger.in_plot.fail` | `in_plot = yes` | — |
+| 1282 | `plot_known` | dynasty | — | `tooltip.trigger.plot_known`, `tooltip.trigger.plot_known.not`, `tooltip.trigger.plot_known.fail` | `plot_known = yes` | — |
 
-## Значения (38)
+## Значения (49)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -83,8 +89,19 @@
 | 1260 | `influence` | dynasty | — | `tooltip.trigger.influence`, `tooltip.trigger.influence.fail` | `influence >= 2` | — |
 | 1261 | `influence_cap` | dynasty | — | `tooltip.trigger.influence_cap`, `tooltip.trigger.influence_cap.fail` | `influence_cap >= 60` | — |
 | 1262 | `influence_income` | dynasty | — | `tooltip.trigger.influence_income`, `tooltip.trigger.influence_income.fail` | `influence_income >= 1` | — |
+| 1270 | `stability` | realm | — | `tooltip.trigger.stability`, `tooltip.trigger.stability.fail` | `stability < 55` | — |
+| 1271 | `stability_component` | realm | вид: fiscal \| war \| recruit \| mood \| court \| church \| clarity \| authority | `tooltip.trigger.stability_component`, `tooltip.trigger.stability_component.fail` | `stability_component.court <= -2` | — |
+| 1272 | `crisis_phase` | realm | — | `tooltip.trigger.crisis_phase`, `tooltip.trigger.crisis_phase.fail` | `crisis_phase >= 2` | — |
+| 1273 | `emperor_health_stage` | realm | — | `tooltip.trigger.emperor_health_stage`, `tooltip.trigger.emperor_health_stage.fail` | `emperor_health_stage = 2` | — |
+| 1277 | `claim_strength` | character | — | `tooltip.trigger.claim_strength`, `tooltip.trigger.claim_strength.fail` | `claim_strength >= 35` | — |
+| 1279 | `suspicion` | dynasty | — | `tooltip.trigger.suspicion`, `tooltip.trigger.suspicion.fail` | `suspicion >= 60` | — |
+| 1281 | `plot_strength` | dynasty | — | `tooltip.trigger.plot_strength`, `tooltip.trigger.plot_strength.fail` | `plot_strength >= 50` | — |
+| 1283 | `guard_control` | realm | — | `tooltip.trigger.guard_control`, `tooltip.trigger.guard_control.fail` | `guard_control >= 50` | — |
+| 1284 | `emperor_authority` | realm | — | `tooltip.trigger.emperor_authority`, `tooltip.trigger.emperor_authority.fail` | `emperor_authority < 40` | — |
+| 1285 | `stance` | dynasty | — | `tooltip.trigger.stance`, `tooltip.trigger.stance.fail` | `stance = 3` | — |
+| 1286 | `interregnum_days_left` | realm | — | `tooltip.trigger.interregnum_days_left`, `tooltip.trigger.interregnum_days_left.fail` | `interregnum_days_left <= 10` | — |
 
-## Эффекты (38)
+## Эффекты (47)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -125,6 +142,15 @@
 | 2350 | `mediate_feud` | dynasty | `a`: область character; `b`: область character; `mode`: soften \| reconcile; `pay`: money \| influence | `tooltip.effect.mediate_feud` | `mediate_feud = { a = scope:a  b = scope:b  mode = soften  pay = money }` | — |
 | 2351 | `gift_to_member` | dynasty | `recipient`: область character; `pay`: money \| influence; `amount`: число | `tooltip.effect.gift_to_member` | `gift_to_member = { recipient = scope:member  pay = money  amount = 1000 }` | — |
 | 2352 | `adjust_influence` | dynasty | `value`: число | `tooltip.effect.adjust_influence` | `adjust_influence = -2` | — |
+| 2360 | `adjust_suspicion` | dynasty | `delta`: число; `reason`: число (необяз.) | `tooltip.effect.adjust_suspicion` | `adjust_suspicion = { delta = -5 }` | — |
+| 2361 | `adjust_realm` | realm | `input`: war_fatigue \| church_conflict \| external_pressure \| authority; `delta`: число | `tooltip.effect.adjust_realm` | `adjust_realm = { input = war_fatigue  delta = 2 }` | — |
+| 2362 | `set_realm_flag` | realm | `flag`: emperor_away \| war_active; `value`: yes/no | `tooltip.effect.set_realm_flag` | `set_realm_flag = { flag = emperor_away  value = yes }` | — |
+| 2363 | `adjust_guard_control` | realm | `shift`: число | `tooltip.effect.adjust_guard_control` | `adjust_guard_control = 5` | — |
+| 2364 | `start_plot` | dynasty | `candidate`: область character; `organizer_char`: область character (необяз.) | `tooltip.effect.start_plot` | `start_plot = { candidate = scope:candidate }` | — |
+| 2365 | `join_plot` | dynasty | `plot`: число; `character`: область character | `tooltip.effect.join_plot` | `join_plot = { plot = 1  character = scope:member }` | — |
+| 2366 | `press_claim` | character | `basis`: blood \| appointed \| marriage \| force | `tooltip.effect.press_claim` | `press_claim = blood` | — |
+| 2367 | `transfer_throne` | character | `to`: область character | `tooltip.effect.transfer_throne` | `transfer_throne = scope:candidate` | — |
+| 2368 | `designate_heir` | dynasty | `heir`: область character | `tooltip.effect.designate_heir` | `designate_heir = scope:son` | — |
 | 2520 | `record_key_decision` | любая | `weight`: число | `tooltip.effect.record_key_decision` | `record_key_decision = { weight = 5 }` | — |
 
 ## Операции состояния (13)

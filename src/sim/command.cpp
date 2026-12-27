@@ -2442,6 +2442,9 @@ validate_command_source(const World& world, const Command& command, CommandSourc
         std::holds_alternative<cmd::SetEmperorAgenda>(command.payload)) {
         return reject(Rejection::NotAuthorized, "imperial projects are system only");
     }
+    if (source == CommandSource::External && std::holds_alternative<cmd::TransferThrone>(command.payload)) {
+        return reject(Rejection::NotAuthorized, "realm commands are system only");
+    }
     if (source == CommandSource::External && std::holds_alternative<cmd::SetGuardControl>(command.payload)) {
         return reject(Rejection::NotAuthorized, "guard control is system only");
     }
@@ -2687,8 +2690,7 @@ ApplyStats process_batch(World& world,
             verdict = reject(Rejection::NotAuthorized, "external event commands require the developer actor");
         }
         if (verdict && source == CommandSource::External &&
-            (std::holds_alternative<cmd::TransferThrone>(command.payload) ||
-             (!command.actor.valid() && (std::holds_alternative<cmd::PressClaim>(command.payload) ||
+            ((!command.actor.valid() && (std::holds_alternative<cmd::PressClaim>(command.payload) ||
                                          std::holds_alternative<cmd::WithdrawClaim>(command.payload))) ||
              std::holds_alternative<cmd::SetRealmState>(command.payload) ||
              std::holds_alternative<cmd::SetRealmInput>(command.payload))) {

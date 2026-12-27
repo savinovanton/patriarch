@@ -24,11 +24,6 @@ bool adult(const World& world, CharacterId id, const CommandContent& content) {
            succession_or_default(content.succession).adult_age;
 }
 
-bool active(const World& world, const Claim& claim) {
-    return eligible_claimant(world, claim.claimant) &&
-           world.characters().dynasty[claim.claimant.index()] == claim.house;
-}
-
 cmd::TransferThrone after_death(const World& world, const CommandContent& content) {
     const auto& realm = world.crisis().realm;
     const auto& balance = content.crisis->balance;
@@ -115,12 +110,17 @@ public:
 
 }  // namespace
 
+bool active_claim(const World& world, const Claim& claim) {
+    return eligible_claimant(world, claim.claimant) &&
+           world.characters().dynasty[claim.claimant.index()] == claim.house;
+}
+
 CharacterId leading_claimant(const World& world, const CommandContent& content) {
     const auto predecessor = throne_predecessor(world);
     CharacterId best;
     std::tuple<std::int32_t, std::uint32_t, CharacterId> key{};
     for (const auto& claim : world.crisis().claims) {
-        if (!active(world, claim))
+        if (!active_claim(world, claim))
             continue;
         const auto value = claim_strength(world, claim.claimant, predecessor, content);
         const auto rank = value.rank == 0 ? (std::numeric_limits<std::uint32_t>::max)() : value.rank;
@@ -150,7 +150,7 @@ rival_count(const World& world, CharacterId heir, const CommandContent& content,
     const auto minimum = claim_strength(world, heir, predecessor, content).strength_x100 + margin * 100;
     std::int32_t count = 0;
     for (const auto& claim : world.crisis().claims) {
-        if (claim.claimant == heir || !active(world, claim))
+        if (claim.claimant == heir || !active_claim(world, claim))
             continue;
         if (claim_strength(world, claim.claimant, predecessor, content).strength_x100 >= minimum)
             ++count;
@@ -174,6 +174,15 @@ core::Result<void, CommandError> validate_transfer(const World& world,
     const auto& realm = world.crisis().realm;
     if (!realm.enabled || !content.crisis)
         return Result::err({Rejection::InvalidState, "no pending succession", 34});
+    if (command.reason == kAnchorTransfer) {
+        if (!world.event_state().meta.anchors_enabled || command.interregnum_days != 0 ||
+            command.interregnum_reason != InterregnumReason::None || command.to == realm.emperor ||
+            !eligible_claimant(world, command.to))
+            return Result::err({Rejection::InvalidArgument, "invalid historical succession"});
+        if (settled)
+            *settled = command;
+        return Result::ok();
+    }
     if (command.reason == kCoupTransfer) {
         const auto& log = world.crisis().coup_log;
         if (actor.valid() || command.interregnum_days != 0 ||
@@ -224,7 +233,7 @@ throne_followups(const World& world, const cmd::TransferThrone& command, const C
         return effects;
     for (const auto& support : world.crisis().support) {
         const auto* claim = world.find_crisis_claim(support.claimant);
-        if (!claim || !active(world, *claim) || world.dynasty_extinct(support.house))
+        if (!claim || !active_claim(world, *claim) || world.dynasty_extinct(support.house))
             continue;
         const auto head = world.dynasties().head[support.house.index()];
         if (support.claimant == command.to) {

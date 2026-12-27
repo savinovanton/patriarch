@@ -191,6 +191,7 @@ set(sim_sources
     events/character_effects.cpp
     events/character_triggers.cpp
     events/disasm.cpp
+    events/crisis.cpp
     events/dispatch.cpp
     events/dev_console.cpp
     events/option_preview.cpp
@@ -328,6 +329,7 @@ add_library(patriarch_sim_model STATIC
     events/catalog.cpp
     events/catalog_character.cpp
     events/catalog_character_effects.cpp
+    events/catalog_crisis.cpp
     events/catalog_realm.cpp
     events/catalog_realm_effects.cpp
     events/catalog_standard.cpp

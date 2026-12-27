@@ -1,7 +1,9 @@
 #include "pat/sim/events/world_host.hpp"
 
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/events/court.hpp"
+#include "pat/sim/events/crisis.hpp"
 #include "pat/sim/family/tables.hpp"
 #include "pat/sim/kinship.hpp"
 
@@ -25,12 +27,15 @@ constexpr std::uint16_t kToHeir = 7;
 constexpr std::uint16_t kToRegent = 8;
 constexpr std::uint16_t kToOwner = 9;
 constexpr std::uint16_t kToAdministrator = 10;
+constexpr std::uint16_t kToEmperor = 11;
+constexpr std::uint16_t kToEmperorDynasty = 12;
 
 constexpr std::uint16_t kListLivingMember = 1;
 constexpr std::uint16_t kListChild = 2;
 constexpr std::uint16_t kListSibling = 3;
 constexpr std::uint16_t kListOwnedProvince = 4;
 constexpr std::uint16_t kListRealmDynasty = 5;
+constexpr std::uint16_t kListClaimant = 6;
 
 [[nodiscard]] Scope character_scope(CharacterId id) noexcept {
     return id.valid() ? Scope::make(ScopeKind::Character, id.value()) : Scope{};
@@ -137,7 +142,16 @@ Scope WorldVmHost::transition(Scope from, std::uint16_t code) {
                 return Scope{};
         }
     }
-    return Scope{};  // emperor, emperor_dynasty (E12) and the scopes of later epics: nothing yet
+    if (from.kind == ScopeKind::Realm) {
+        const auto& realm = world_.crisis().realm;
+        if (realm.enabled && world_.is_alive(realm.emperor)) {
+            if (code == kToEmperor)
+                return character_scope(realm.emperor);
+            if (code == kToEmperorDynasty)
+                return dynasty_scope(realm.throne_house);
+        }
+    }
+    return Scope{};
 }
 
 Word WorldVmHost::load(Scope scope, std::uint16_t code, std::span<const Word> args) {
@@ -147,6 +161,8 @@ Word WorldVmHost::load(Scope scope, std::uint16_t code, std::span<const Word> ar
     if (const std::optional<TriggerResult> r = eval_realm_value(env_, scope, code, args)) {
         return r->value;
     }
+    if (const auto result = eval_crisis(env_, scope, code, args))
+        return result->value;
     if (code == kValFavor) {
         return eval_favor(world_, scope).value;
     }
@@ -165,6 +181,8 @@ bool WorldVmHost::predicate(Scope scope, std::uint16_t code, std::span<const Wor
     if (const std::optional<TriggerResult> r = eval_realm_predicate(env_, scope, code, args)) {
         return r->value != 0;
     }
+    if (const auto result = eval_crisis(env_, scope, code, args))
+        return result->value != 0;
     return false;
 }
 
@@ -224,7 +242,23 @@ bool WorldVmHost::list(Scope scope, std::uint16_t code, std::uint32_t limit, std
                 }
             }
             break;
-        default:  // claimant (E12) and the lists of later blocks: empty
+        case kListClaimant:
+            if (scope.kind == ScopeKind::Dynasty && world_.exists(DynastyId{scope.id}) &&
+                world_.crisis().realm.enabled) {
+                std::size_t taken = 0;
+                for (const auto& claim : world_.crisis().claims) {
+                    if (claim.house != DynastyId{scope.id} || !crisis::active_claim(world_, claim))
+                        continue;
+                    if (taken == cap) {
+                        cut = true;
+                        break;
+                    }
+                    out.push_back(character_scope(claim.claimant));
+                    ++taken;
+                }
+            }
+            break;
+        default:
             break;
     }
     return cut;

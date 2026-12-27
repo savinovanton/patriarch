@@ -24,6 +24,12 @@ struct OfficeDef;
 struct SuccessionRules;
 struct InfluenceRules;
 struct MarriageRules;
+namespace crisis {
+struct CrisisRules;
+}
+namespace religion {
+struct ReligionRules;
+}
 }  // namespace pat::sim
 
 namespace pat::sim::events {
@@ -98,6 +104,8 @@ struct TriggerEnv {
     const MarriageRules* marriage = nullptr;
     /// The installed office definitions. Null uses the built-in court rules.
     const CourtRules* court = nullptr;
+    const crisis::CrisisRules* crisis = nullptr;
+    const religion::ReligionRules* religion = nullptr;
 };
 
 struct TriggerResult {

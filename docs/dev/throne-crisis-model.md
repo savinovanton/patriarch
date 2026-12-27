@@ -689,23 +689,23 @@ E11 строит on-action из **журнала применённых кома
 
 | Код | Имя | Вид | Область | Аргументы / смысл | Команда (для эффекта) |
 |---:|---|---|---|---|---|
-| 1260 | `stability` | V | realm | `stability_x100/100` | — |
-| 1261 | `stability_component` | V | realm | `name` (`fiscal`…`authority`): вклад в пунктах | — |
-| 1262 | `crisis_phase` | V | realm | 0…3 | — |
-| 1263 | `emperor_health_stage` | V | realm | 0…2 | — |
-| 1264 | `throne_vacant` | P | realm | престол вакантен | — |
-| 1265 | `is_emperor` | P | character | держит престол | — |
-| 1266 | `holds_throne` | P | dynasty | дом — `throne_house` | — |
-| 1267 | `claim_strength` | V | character | `claim_strength`, пункты; 0 — нет претензии | — |
-| 1268 | `has_claim` | P | character | заявлена претензия | — |
-| 1269 | `suspicion` | V | dynasty | `value_x100/100` | — |
-| 1270 | `in_plot` | P | character, dynasty | состоит в заговоре | — |
-| 1271 | `plot_strength` | V | dynasty | сила заговора, организованного домом | — |
-| 1272 | `plot_known` | P | dynasty | государь знает о заговоре дома | — |
-| 1273 | `guard_control` | V | realm | `guard_control_x100/100` | — |
-| 1274 | `emperor_authority` | V | realm | пункты | — |
-| 1275 | `stance` | V | dynasty | 1…4, 0 — нет | — |
-| 1276 | `interregnum_days_left` | V | realm | дней, 0 — нет | — |
+| 1270 | `stability` | V | realm | `stability_x100/100` | — |
+| 1271 | `stability_component` | V | realm | `name` (`fiscal`…`authority`): вклад в пунктах | — |
+| 1272 | `crisis_phase` | V | realm | 0…3 | — |
+| 1273 | `emperor_health_stage` | V | realm | 0…2 | — |
+| 1274 | `throne_vacant` | P | realm | престол вакантен | — |
+| 1275 | `is_emperor` | P | character | держит престол | — |
+| 1276 | `holds_throne` | P | dynasty | дом — `throne_house` | — |
+| 1277 | `claim_strength` | V | character | `claim_strength`, пункты; 0 — нет претензии | — |
+| 1278 | `has_claim` | P | character | заявлена претензия | — |
+| 1279 | `suspicion` | V | dynasty | `value_x100/100` | — |
+| 1280 | `in_plot` | P | character, dynasty | состоит в заговоре | — |
+| 1281 | `plot_strength` | V | dynasty | сила заговора, организованного домом | — |
+| 1282 | `plot_known` | P | dynasty | государь знает о заговоре дома | — |
+| 1283 | `guard_control` | V | realm | `guard_control_x100/100` | — |
+| 1284 | `emperor_authority` | V | realm | пункты | — |
+| 1285 | `stance` | V | dynasty | 1…4, 0 — нет | — |
+| 1286 | `interregnum_days_left` | V | realm | дней, 0 — нет | — |
 | 2360 | `adjust_suspicion` | эффект | dynasty | `delta`, `reason?` | `AdjustSuspicion` (147) |
 | 2361 | `adjust_realm` | эффект | realm | `input` (`war_fatigue`/`church_conflict`/`external_pressure`/`authority`), `delta` | `SetRealmInput` (160) |
 | 2362 | `set_realm_flag` | эффект | realm | `flag` (`emperor_away`/`war_active`), `value` | `SetRealmInput` (160) |
@@ -713,7 +713,7 @@ E11 строит on-action из **журнала применённых кома
 | 2364 | `start_plot` | эффект | dynasty | `candidate`, `organizer_char?` | `StartPlot` (152, системный актор) |
 | 2365 | `join_plot` | эффект | dynasty | `plot`, `character` (игроку — после выбора в событии) | `JoinPlot` (153) |
 | 2366 | `press_claim` | эффект | character | `basis` | `PressClaim` (149) |
-| 2367 | `transfer_throne` | эффект | character | `to`; **только исторические якоря** (линт `EL2xx`: предупреждение вне якорей) | `TransferThrone` (158) |
+| 2367 | `transfer_throne` | эффект | character | `to`; **только исторические якоря** (предупреждение `EL223` вне якорей) | `TransferThrone` (158) |
 | 2368 | `designate_heir` | эффект | dynasty | `heir` — обёртка над E8 `SetHeir` (70) с актором дома-держателя | `SetHeir` (E8) |
 
 Эффекты, меняющие подозрение/гвардию/входы, допустимы и вне исторических якорей; `transfer_throne` и прямое `Die` государя — сценарные. Ссылки на проекты/позиции — именами из данных (`stance:plotter`).
