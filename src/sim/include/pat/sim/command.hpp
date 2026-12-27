@@ -137,6 +137,7 @@ enum class CommandType : std::uint16_t {
     WithdrawClaim = 150,
     SupportClaim = 151,
     TransferThrone = 158,
+    SetGuardControl = 159,   // E12-T11
     SetRealmInput = 160,     // E12-T05
     SetServantMarket = 142,  // E10-T12
     RaiseArmy = 176,
@@ -407,6 +408,16 @@ struct SetRealmState {
     CharacterId emperor{};
     crisis::Illness illness = crisis::Illness::Healthy;
     [[nodiscard]] bool operator==(const SetRealmState&) const = default;
+};
+
+/// The monthly pass and an explicit event both record the resulting snapshot.
+struct SetGuardControl {
+    static constexpr std::uint16_t kMonthly = 0;
+    static constexpr std::uint16_t kShift = 1;
+    std::int32_t value_x100 = 0;
+    std::int32_t shift_x100 = 0;
+    std::uint16_t reason = kMonthly;
+    [[nodiscard]] bool operator==(const SetGuardControl&) const = default;
 };
 
 /// Tag 160: point values use hundredths; flag slots use kRealmFlagMask bits.
@@ -1238,6 +1249,7 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SupportClaim,
                                     cmd::TransferThrone,
                                     cmd::SetRealmState,
+                                    cmd::SetGuardControl,
                                     cmd::SetRealmInput,
                                     cmd::FireEvent,
                                     cmd::SetEventFlag,

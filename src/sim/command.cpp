@@ -8,6 +8,7 @@
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court_text.hpp"
 #include "pat/sim/crisis/emperor.hpp"
+#include "pat/sim/crisis/guard.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/diplomacy/relations.hpp"
@@ -190,6 +191,9 @@ struct Validator {
     }
     Result<void, CommandError> operator()(const cmd::AdvanceChurchHead& c) const {
         return religion::validate_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::SetGuardControl& c) const {
+        return crisis::validate_realm_command(world, actor, c);
     }
     Result<void, CommandError> operator()(const cmd::SetRealmInput& c) const {
         return crisis::validate_realm_command(world, actor, c);
@@ -1189,6 +1193,7 @@ struct Applier {
     void operator()(const cmd::SetChurchPolicy& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::AdjustChurchState& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::AdvanceChurchHead& c) const { religion::apply_command(world, c, content); }
+    void operator()(const cmd::SetGuardControl& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const cmd::SetRealmInput& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const OfficeCommand auto& c) const {
         record(apply_office_command(world, actor, c, content), &CommandChanges::offices);
@@ -1921,6 +1926,10 @@ struct CommandTag<cmd::AdvanceChurchHead> {
     static constexpr CommandType value = CommandType::AdvanceChurchHead;
 };
 template <>
+struct CommandTag<cmd::SetGuardControl> {
+    static constexpr CommandType value = CommandType::SetGuardControl;
+};
+template <>
 struct CommandTag<cmd::SetRealmInput> {
     static constexpr CommandType value = CommandType::SetRealmInput;
 };
@@ -2198,6 +2207,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "AdjustChurchState";
         case CommandType::AdvanceChurchHead:
             return "AdvanceChurchHead";
+        case CommandType::SetGuardControl:
+            return "SetGuardControl";
         case CommandType::SetRealmInput:
             return "SetRealmInput";
         case CommandType::AdjustRelation:
@@ -2267,7 +2278,10 @@ Result<void, CommandError> validate(const World& world,
 namespace {
 
 Result<void, CommandError>
-validate_player_game_status(const World& world, const Command& command, CommandSource source) {
+validate_command_source(const World& world, const Command& command, CommandSource source) {
+    if (source == CommandSource::External && std::holds_alternative<cmd::SetGuardControl>(command.payload)) {
+        return reject(Rejection::NotAuthorized, "guard control is system only");
+    }
     if (source != CommandSource::External || !game::is_player(world, command.actor)) {
         return accept();
     }
@@ -2341,7 +2355,7 @@ void apply_command(World& world,
 
 Result<void, CommandError>
 validate(const World& world, const Command& command, const CommandContent& content, CommandSource source) {
-    if (auto verdict = validate_player_game_status(world, command, source); !verdict) {
+    if (auto verdict = validate_command_source(world, command, source); !verdict) {
         return verdict;
     }
     return validate_command(world, command, content);
@@ -2418,7 +2432,7 @@ ApplyStats process_commands(World& world,
         entry.source = source;
         entry.command = command;
         auto verdict = [&] {
-            if (auto gate = validate_player_game_status(world, command, source); !gate) {
+            if (auto gate = validate_command_source(world, command, source); !gate) {
                 return gate;
             }
             if (std::holds_alternative<cmd::RespondMarriage>(command.payload) &&

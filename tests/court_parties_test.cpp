@@ -154,7 +154,7 @@ TEST_CASE("court parties: monthly crisis reads opposition at both configured thr
                                    std::make_shared<economy::EconomyRules>(economy::EconomyRules::defaults()),
                                    std::make_shared<SuccessionRules>(SuccessionRules::defaults()));
     REQUIRE(sim.tick().events.new_month);
-    REQUIRE(sim.pending_internal().size() == 1);
+    REQUIRE(sim.pending_internal().size() == 2);
     const auto* monthly = std::get_if<cmd::SetRealmState>(&sim.pending_internal().front().payload);
     REQUIRE(monthly != nullptr);
     // 30 points base minus 80 * 25%, weighted by 130 per mille.

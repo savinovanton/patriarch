@@ -1,6 +1,7 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/court/parties.hpp"
 #include "pat/sim/crisis/emperor.hpp"
+#include "pat/sim/crisis/guard.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/policy.hpp"
@@ -12,14 +13,12 @@
 #include <cstdlib>
 #include <numeric>
 
+#include "crisis_points.hpp"
+
 namespace pat::sim::crisis {
 namespace {
 
 constexpr std::int64_t kFixedScale = core::Fixed32::one_raw;
-
-std::int64_t points_raw(std::int32_t hundredths) {
-    return core::Fixed32::from_ratio(hundredths, 100).raw();
-}
 
 std::int32_t bounded(std::int64_t value) {
     return static_cast<std::int32_t>(std::clamp<std::int64_t>(value, -kMaxPointsX100, kMaxPointsX100));
@@ -203,6 +202,12 @@ public:
             aggregates.politics.opposition_share_pm = parties.opposition_share_pm(rules_->balance);
         }
         context.emit(Command{{}, monthly_command(world, *rules_, aggregates, context)});
+        if (context.content && context.content->court) {
+            if (const auto guard =
+                    monthly_guard_control(world, *context.content->court, *rules_, context.emitted)) {
+                context.emit(Command{{}, *guard});
+            }
+        }
     }
 
 private:

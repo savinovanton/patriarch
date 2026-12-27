@@ -217,6 +217,7 @@ set(sim_sources
     crisis_claim_actions.cpp
     crisis_claims.cpp
     crisis_throne.cpp
+    crisis_guard.cpp
     crisis_stability.cpp
     crisis_text.cpp
     marriage_envoy.cpp
