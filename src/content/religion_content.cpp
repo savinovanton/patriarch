@@ -171,20 +171,23 @@ ReligionRulesResult build_religion_rules(const data::ContentRegistry& registry) 
     return ReligionRulesResult::ok(std::move(rules));
 }
 
-ReligionContentResult load_religion_content(std::span<const data::ContentSource* const> roots) {
-    auto loaded = data::load_content(roots, data::content_schemas());
-    if (!loaded.ok())
-        return ReligionContentResult::err(std::move(loaded.errors));
-
-    auto rules = build_religion_rules(loaded.registry);
+ReligionContentResult build_religion_content(const data::ContentRegistry& registry) {
+    auto rules = build_religion_rules(registry);
     if (!rules)
         return ReligionContentResult::err(std::move(rules).error());
 
-    auto setup = build_religion_setup(loaded.registry, rules.value());
+    auto setup = build_religion_setup(registry, rules.value());
     if (!setup)
         return ReligionContentResult::err(std::move(setup).error());
     const auto hash = rules.value().hash();
     return ReligionContentResult::ok({std::move(rules).value(), hash, std::move(setup).value()});
+}
+
+ReligionContentResult load_religion_content(std::span<const data::ContentSource* const> roots) {
+    auto loaded = data::load_content(roots, data::content_schemas());
+    if (!loaded.ok())
+        return ReligionContentResult::err(std::move(loaded.errors));
+    return build_religion_content(loaded.registry);
 }
 
 ReligionContentResult load_religion_content(const data::ContentSource& root) {

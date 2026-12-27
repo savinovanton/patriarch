@@ -61,6 +61,8 @@ struct SimulationConfig {
     /// Enables the player decision journal for sessions which support it.
     std::shared_ptr<const game::GameRules> game_rules = {};
     bool goals_enabled = false;
+    /// Process the initial world date on tick one when starting or replaying a campaign.
+    bool process_start_date = false;
 };
 
 struct SystemRun {
@@ -83,10 +85,10 @@ struct TickReport {
     std::vector<SystemRun> systems;  // one entry per registered system, in execution order
 };
 
-/// The simulation loop: owns the world and advances it one day per tick.
+/// The simulation loop: owns the world and processes one day per tick.
 ///
 /// One tick:
-///   1. the calendar moves to the next day;
+///   1. the calendar begins the tick on its scheduled date;
 ///   2. commands emitted by systems during the previous tick are validated and applied (Internal);
 ///   3. commands submitted from outside are validated and applied (External);
 ///      state-based succession and office releases become Internal commands at the same boundary;
@@ -202,8 +204,9 @@ public:
     /// Exact count while stopped, for handing an existing queue over to a runner.
     [[nodiscard]] std::size_t queued_external_commands() const noexcept { return external_->size_approx(); }
 
-    /// Advances the world by one day.
+    /// Processes the next scheduled date.
     const TickReport& tick();
+    [[nodiscard]] Date next_tick_date() const noexcept;
     /// Convenience for tests and tools: runs `days` ticks.
     void run_days(int days);
 
@@ -215,7 +218,7 @@ public:
 
     [[nodiscard]] const World& world() const noexcept { return world_; }
     [[nodiscard]] std::shared_ptr<const World> snapshot() const { return world_.snapshot(); }
-    /// Projects the next day through its due and pending internal commands. Simulation thread only.
+    /// Projects the next tick through its due and pending internal commands. Simulation thread only.
     /// The returned copy is the world before the external queue and the systems run.
     [[nodiscard]] std::shared_ptr<const World> order_snapshot() const;
     [[nodiscard]] const CommandLog& command_log() const noexcept { return log_; }

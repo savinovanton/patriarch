@@ -1,4 +1,4 @@
-"""Check M1 golden hashes, replay, save continuation and content validation through simcli."""
+"""Check M1 observer goldens, campaign startup, replay, saves and content validation through simcli."""
 import json
 from pathlib import Path
 import re
@@ -68,6 +68,22 @@ with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
     map_file = root / "m1.pmd"
 
     expect_hash(start_hash, "--seed", seed, "--days", 0)
+
+    campaign_save = root / "campaign.psv"
+    campaign_replay = root / "campaign.prp"
+    goals = ("--goal", "survive", "--secondary", "office")
+    opening_hash = run("--seed", seed, "--player", "golitsyn", *goals, "--days", 0,
+                       "--save", campaign_save).stdout.strip()
+    assert opening_hash != start_hash, opening_hash
+    primary_only = run("--seed", seed, "--player", "golitsyn", "--goal", "survive", "--days", 0)
+    assert primary_only.stdout.strip() != opening_hash, primary_only.stdout
+    continued_hash = run("--seed", seed, "--load", campaign_save, "--days", 1).stdout.strip()
+    expect_hash(continued_hash, "--seed", seed, "--house", "golitsyn", *goals, "--days", 1,
+                "--record", campaign_replay, "--checkpoint", 1)
+    expect_hash(continued_hash, "--replay", campaign_replay)
+    unplayable = run("--player", "romanov", "--days", 0, exit_code=1)
+    assert "playable" in unplayable.stderr, unplayable.stderr
+
     subprocess.run(
         [mapgen, "--out", str(map_file), "--width", "512", "--height", "256",
          "--seed", "7", "--provinces", "324", "--threads", "1"],
@@ -75,6 +91,8 @@ with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
     )
     expect_hash(start_hash, "--map", map_file, "--seed", seed, "--days", 0)
     keyed = write_keyed_map(root)
+    expect_hash(opening_hash, "--map", keyed / "physical.pmd", "--seed", seed,
+                "--player", "golitsyn", *goals, "--days", 0)
     expect_hash(start_hash, "--map", keyed / "physical.pmd", "--seed", seed, "--days", 0)
     unkeyed = root / "procedural-pmd2"
     subprocess.run([mapgen, "--migrate", str(map_file), str(unkeyed)], check=True,
@@ -104,6 +122,17 @@ with tempfile.TemporaryDirectory(prefix="patriarch-m1-") as directory:
 
     changed_data = root / "data"
     shutil.copytree(data, changed_data)
+    # Changing a dormant planner must not invalidate an ordinary M1 save or replay.
+    ai_rules = changed_data / "balance" / "ai.pd"
+    original_ai = ai_rules.read_text(encoding="utf-8")
+    inactive_ai, changed = re.subn(r"\bmatch_norm\s*=\s*\d+", "match_norm = 19", original_ai)
+    assert changed == 1 and inactive_ai != original_ai
+    ai_rules.write_text(inactive_ai, encoding="utf-8")
+    for args in (("--load", campaign_save, "--days", 1), ("--replay", campaign_replay)):
+        result = run(*args, data_dir=changed_data)
+        assert result.stdout.strip() == continued_hash, result.stdout
+    ai_rules.write_text(original_ai, encoding="utf-8")
+
     provinces = changed_data / "provinces" / "m1.pd"
     original = provinces.read_text(encoding="utf-8")
 

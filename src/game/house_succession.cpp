@@ -1,5 +1,6 @@
 #include "pat/game/house_succession.hpp"
 
+#include "pat/game/campaign_labels.hpp"
 #include "pat/game/house_standing.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
@@ -113,9 +114,10 @@ ui::ReformPreviewView reform_option(const loc::Localizer& loc,
     option.points = succession_explanation(loc, points, true);
     option.money = succession_explanation(loc, money, true);
     for (const auto& loser : preview.losers) {
-        option.losers.push_back({family_id(world, loser.character),
-                                 character_display_name(world, loser.character, selection.names),
-                                 loser.opinion_delta});
+        option.losers.push_back(
+            {family_id(world, loser.character),
+             character_display_name(loc, world, loser.character, selection.names, selection.campaign),
+             loser.opinion_delta});
     }
     return option;
 }
@@ -175,7 +177,7 @@ ui::DisputeView dispute_view(const loc::Localizer& loc,
                              const sim::SuccessionRules& rules,
                              const sim::family::Dispute* active,
                              const sim::SuccessionResult& result,
-                             const core::StringInterner* names) {
+                             const SuccessionSelection& selection) {
     ui::DisputeView view;
     if (active == nullptr && !result.dispute) {
         return view;
@@ -195,7 +197,7 @@ ui::DisputeView dispute_view(const loc::Localizer& loc,
         [&](sim::CharacterId character, std::int32_t score, const sim::SuccessionClaimant* calculation) {
             auto& row = view.claimants.emplace_back();
             row.character = family_id(world, character);
-            row.name = character_display_name(world, character, names);
+            row.name = character_display_name(loc, world, character, selection.names, selection.campaign);
             row.score = score;
             row.alive = world.is_alive(character);
             if (calculation != nullptr) {
@@ -292,7 +294,8 @@ ui::SuccessionView succession_view(const loc::Localizer& loc,
         auto& heir = view.order.emplace_back();
         heir.rank = view.order.size();
         heir.character = family_id(world, candidate.character);
-        heir.name = character_display_name(world, candidate.character, selection.names);
+        heir.name =
+            character_display_name(loc, world, candidate.character, selection.names, selection.campaign);
         heir.minor = candidate.minor;
         heir.reason_code = static_cast<std::uint8_t>(candidate.reason);
         heir.reason = loc.format(succession_reason_key(candidate.reason));
@@ -307,7 +310,7 @@ ui::SuccessionView succession_view(const loc::Localizer& loc,
                     world, rules, dynasty, sim::cmd::SetHeir{selection.heir, selection.guardian}));
     appoint.available = appoint.denials.empty();
     view.reform = reforms(loc, world, rules, dynasty, selection);
-    view.dispute = dispute_view(loc, world, rules, active, result, selection.names);
+    view.dispute = dispute_view(loc, world, rules, active, result, selection);
     return view;
 }
 

@@ -3,6 +3,10 @@
 #include "pat/sim/entity_ids.hpp"
 #include "pat/ui/regency_snapshot.hpp"
 
+namespace pat::content {
+struct ScenarioDefinition;
+}
+
 namespace pat::core {
 class StringInterner;
 }
@@ -25,6 +29,7 @@ namespace pat::game {
                                            const sim::SuccessionRules& rules,
                                            sim::DynastyId dynasty,
                                            const sim::TraitCatalog* traits = nullptr,
-                                           const core::StringInterner* names = nullptr);
+                                           const core::StringInterner* names = nullptr,
+                                           const content::ScenarioDefinition* campaign = nullptr);
 
 }  // namespace pat::game

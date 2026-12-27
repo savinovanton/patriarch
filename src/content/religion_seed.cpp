@@ -1,10 +1,12 @@
 #include "pat/content/religion_content.hpp"
+#include "pat/content/scenario_content.hpp"
 #include "pat/sim/conception.hpp"
 #include "pat/sim/religion/church.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
 #include <format>
+#include <string_view>
 #include <utility>
 
 namespace pat::content {
@@ -26,10 +28,17 @@ Id world_id(const data::ContentRegistry& registry,
     return Id(static_cast<std::uint32_t>(found - names.begin()));
 }
 
-}  // namespace
+template <class KeyMap>
+typename KeyMap::mapped_type scenario_id(const KeyMap& ids, std::string_view key) {
+    const auto found = ids.find(key);
+    return found == ids.end() ? typename KeyMap::mapped_type{} : found->second;
+}
 
-core::Result<void>
-seed_m1_religion(sim::World& world, const data::ContentRegistry& registry, const ReligionContent& content) {
+template <class ResolveDynasty, class ResolveProvince>
+core::Result<void> seed_religion(sim::World& world,
+                                 const ReligionContent& content,
+                                 ResolveDynasty resolve_dynasty,
+                                 ResolveProvince resolve_province) {
     using Result = core::Result<void>;
     if (world.religion_enabled())
         return Result::err({1, "religion already initialized"});
@@ -57,17 +66,17 @@ seed_m1_religion(sim::World& world, const data::ContentRegistry& registry, const
     // official-faith defaults, including houses created by the player.
     for (const auto& entry : setup.dynasties) {
         auto row = entry.row;
-        row.dynasty = world_id<sim::DynastyId>(registry, "dynasty", entry.dynasty, next.dynasties().name);
+        row.dynasty = resolve_dynasty(entry.dynasty);
         row.since = next.today();
-        if (!row.dynasty.valid() || next.find_dynasty_faith(row.dynasty) != nullptr ||
+        if (!next.exists(row.dynasty) || next.find_dynasty_faith(row.dynasty) != nullptr ||
             !next.set_dynasty_faith(row))
             return Result::err({1, std::format("invalid initial faith for dynasty '{}'", entry.dynasty)});
     }
     std::vector<bool> assigned(next.provinces().size());
     for (const auto& entry : setup.provinces) {
         auto row = entry.row;
-        row.province = world_id<sim::ProvinceId>(registry, "province", entry.province, next.provinces().name);
-        if (!row.province.valid() || assigned[row.province.index()] || !next.set_province_faith(row))
+        row.province = resolve_province(entry.province);
+        if (!next.exists(row.province) || assigned[row.province.index()] || !next.set_province_faith(row))
             return Result::err(
                 {1, std::format("unknown province or invalid shares for '{}'", entry.province)});
         assigned[row.province.index()] = true;
@@ -78,6 +87,29 @@ seed_m1_religion(sim::World& world, const data::ContentRegistry& registry, const
         return Result::err({1, "invalid initial religion metadata"});
     world = std::move(next);
     return Result::ok();
+}
+
+}  // namespace
+
+core::Result<void>
+seed_m1_religion(sim::World& world, const data::ContentRegistry& registry, const ReligionContent& content) {
+    return seed_religion(
+        world,
+        content,
+        [&](std::string_view key) {
+            return world_id<sim::DynastyId>(registry, "dynasty", key, world.dynasties().name);
+        },
+        [&](std::string_view key) {
+            return world_id<sim::ProvinceId>(registry, "province", key, world.provinces().name);
+        });
+}
+
+core::Result<void> seed_m1_religion(ScenarioPeopleSetup& setup, const ReligionContent& content) {
+    return seed_religion(
+        setup.world,
+        content,
+        [&](std::string_view key) { return scenario_id(setup.dynasties, key); },
+        [&](std::string_view key) { return scenario_id(setup.provinces, key); });
 }
 
 }  // namespace pat::content

@@ -1,4 +1,5 @@
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/content/scenario_content.hpp"
 #include "pat/game/family_tree.hpp"
 #include "pat/game/marriage_search.hpp"
 #include "pat/sim/command.hpp"
@@ -9,6 +10,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <filesystem>
 
 #include "marriage_test_fixture.hpp"
 #include "ui_loc_fixture.hpp"
@@ -175,6 +177,82 @@ TEST_CASE("family bridge preserves actual family links, external relatives and a
     CHECK(partner.family.front().kinship.starts_with(loc.format("ui.character.kin.husband")));
     const auto son_card = game::character_snapshot(loc, f.world, f.son);
     CHECK(son_card.heir == (tree.heir.value() == f.son.value()));
+}
+
+TEST_CASE("family bridge and character cards resolve campaign names in the live world and archive") {
+    const auto& loc = test::ui_localizer();
+    auto loaded = content::load_scenario(std::filesystem::path(PATRIARCH_DATA_DIR), content::kCampaignKey);
+    REQUIRE(loaded.has_value());
+    auto& definition = loaded.value();
+    auto built = content::build_people(definition, 7);
+    REQUIRE(built.has_value());
+    auto& roster = built.value();
+    auto& world = roster.world;
+    REQUIRE(definition.people_rules.has_value());
+    const auto& rules = *definition.people_rules;
+    const auto card = [&](sim::CharacterId id) {
+        return game::character_snapshot(loc,
+                                        world,
+                                        id,
+                                        &rules.traits,
+                                        rules.demography,
+                                        &rules.marriage,
+                                        &rules.succession,
+                                        nullptr,
+                                        &definition);
+    };
+    const auto tree = [&](sim::CharacterId id) {
+        return game::family_tree_snapshot(loc, world, id, &rules.marriage, &rules.succession, &definition);
+    };
+
+    const auto father = roster.people.at("golitsyn.head");
+    const auto son = roster.people.at("golitsyn.andrei");
+    const auto living = tree(son);
+    CHECK(living.house == "Голицыны");
+    CHECK(person(living, father).name == "Матвей");
+    CHECK(person(living, father).full_name == "Матвей Иванович Голицын");
+    CHECK(card(son).full_name() == "Андрей Матвеевич Голицын");
+    CHECK(card(son).dynasty_name == "Род Голицыных");
+    REQUIRE(world.die(father, sim::CauseOfDeath::Illness));
+    const auto archived = tree(son);
+    CHECK(person(archived, father).archived);
+    CHECK(person(archived, father).full_name == "Матвей Иванович Голицын");
+    CHECK(card(father).archived);
+    CHECK(card(father).full_name() == "Матвей Иванович Голицын");
+    const auto child = card(son);
+    REQUIRE_FALSE(child.family.empty());
+    CHECK(child.family.front().name == "Матвей Иванович Голицын");
+
+    sim::CharacterInit member;
+    member.name = world.characters().name[son.index()];
+    member.dynasty = roster.dynasties.at("golitsyn");
+    member.birth_date = sim::Date::from_ymd(1680, 2, 2);
+    const auto newcomer = world.create_character(member);
+    REQUIRE(newcomer.valid());
+    CHECK(card(newcomer).full_name() == "Андрей Голицын");
+    std::erase_if(definition.people_rules->names.surnames,
+                  [](const auto& surname) { return surname.dynasty_id == "golitsyn"; });
+    CHECK(card(newcomer).full_name() == "Андрей");
+
+    REQUIRE(definition.registry != nullptr);
+    const auto* founded = definition.registry->find("dynasty", "custom_house");
+    REQUIRE(founded != nullptr);
+    const auto custom_house = world.create_dynasty(founded->id);
+    member.dynasty = custom_house;
+    const auto founder = world.create_character(member);
+    REQUIRE(world.set_dynasty_head(custom_house, founder));
+    sim::game::Setup setup;
+    setup.scenario_key = content::kCampaignKey;
+    setup.start_date = world.today();
+    setup.player = custom_house;
+    setup.flags = sim::game::kGameFounded;
+    setup.custom = {"Белов Старицкий", "Беловых Старицких", {}};
+    REQUIRE(world.create_game(setup, sim::game::Goal::Survive));
+    const auto founder_card = card(founder);
+    CHECK(founder_card.patronymic.empty());
+    CHECK(founder_card.surname == "Белов Старицкий");
+    CHECK(founder_card.full_name() == "Андрей Белов Старицкий");
+    CHECK(founder_card.dynasty_name == "Род Беловых Старицких");
 }
 
 TEST_CASE("family bridge shows each living relative's opinion of the selected character") {

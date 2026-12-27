@@ -1,0 +1,85 @@
+format_version = 1
+
+# Fictional household on 1 January 1703.
+
+dynasty "tikhorechensky" {
+    name_key = "dynasty.tikhorechensky.name"
+    desc_key = "dynasty.tikhorechensky.desc"
+}
+
+surname "tikhorechensky" {
+    dynasty = dynasty:tikhorechensky
+    male_key = "scen.m1.surname.tikhorechensky.male"
+    female_key = "scen.m1.surname.tikhorechensky.female"
+}
+
+house "tikhorechensky" {
+    dynasty = dynasty:tikhorechensky
+    honor = 80 prestige = 24 unity = 73 influence = 12
+    succession_law = majorat
+    party = court_party:new_service
+    treasury_rub = 1000
+    card = {
+        blurb_key = "scen.m1.house.tikhorechensky.blurb"
+        badge_key = "scen.m1.house.tikhorechensky.badge"
+        region_key = "scen.m1.house.tikhorechensky.region"
+    }
+
+    people {
+        p "head" {
+            name = name:yury sex = male born = 1657.01.01
+            head = yes
+            father_name = name:nikolai
+            spouse = person:sheremetev.anastasia married = 1679.02.01
+            skills = { stewardship = 7 diplomacy = 9 martial = 8 intrigue = 7 learning = 6 }
+            traits = [ trait:cautious trait:courtier ]
+        }
+
+        p "leonty" {
+            name = name:leonty sex = male born = 1680.01.01
+            father = head mother = person:sheremetev.anastasia
+            skills = { stewardship = 8 diplomacy = 9 martial = 11 intrigue = 7 learning = 7 }
+            traits = [ trait:ambitious trait:warrior ]
+        }
+
+        p "pelageya" {
+            name = name:pelageya sex = female born = 1683.01.01
+            father = head mother = person:sheremetev.anastasia
+            skills = { stewardship = 9 diplomacy = 10 martial = 3 intrigue = 6 learning = 8 }
+            traits = [ trait:generous ]
+        }
+
+        p "aksinya" {
+            name = name:aksinya sex = female born = 1686.01.01
+            father = head mother = person:sheremetev.anastasia
+            skills = { stewardship = 7 diplomacy = 9 martial = 3 intrigue = 6 learning = 8 }
+            traits = [ trait:cautious ]
+        }
+
+        p "vladimir" {
+            name = name:vladimir sex = male born = 1688.01.01
+            father = head mother = person:sheremetev.anastasia
+            education = { focus = skill:martial level = 38 }
+        }
+
+        p "vera" {
+            name = name:vera sex = female born = 1693.01.01
+            father = head mother = person:sheremetev.anastasia
+            education = { focus = skill:learning level = 20 }
+        }
+
+        p "kozma" {
+            name = name:kozma sex = male born = 1697.01.01
+            father = head mother = person:sheremetev.anastasia
+        }
+
+        # Married members keep their dynasty of birth.
+        p "sofya" {
+            name = name:sofya sex = female born = 1678.01.01
+            father_name = name:nikolai
+            spouse = person:golitsyn.andrei married = 1696.02.01
+            skills = { stewardship = 10 diplomacy = 11 martial = 3 intrigue = 9 learning = 10 }
+            traits = [ trait:merciful ]
+        }
+    }
+}

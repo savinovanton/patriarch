@@ -1,0 +1,23 @@
+format_version = 1
+
+name_form "ru.scen.m1.surname.romanov.male" {
+    gen = "Романова"
+    dat = "Романову"
+    acc = "Романова"
+    ins = "Романовым"
+    prep = "Романове"
+}
+name_form "ru.scen.m1.surname.romanov.female" {
+    gen = "Романовой"
+    dat = "Романовой"
+    acc = "Романову"
+    ins = "Романовой"
+    prep = "Романовой"
+}
+name_form "ru.dynasty.romanov.name" {
+    gen = "Романовых"
+    dat = "Романовым"
+    acc = "Романовых"
+    ins = "Романовыми"
+    prep = "Романовых"
+}

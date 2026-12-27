@@ -28,7 +28,9 @@ bool allows_legacy_succession(const content::SessionContent& session,
         return false;
     }
     const auto menu = session.succession_scenario_key;
-    return (saved == content::kSuccessionScenarioKey && content::has_manual_marriages(menu)) ||
+    const bool later_succession =
+        menu == content::kSuccessionV2ScenarioKey || menu == content::kSuccessionV3ScenarioKey;
+    return (saved == content::kSuccessionScenarioKey && later_succession) ||
            (saved == content::kSuccessionV2ScenarioKey && menu == content::kSuccessionV3ScenarioKey);
 }
 
@@ -142,7 +144,7 @@ LoadResult load_game(const std::filesystem::path& path,
                     "the save was made with another content set");
     }
 
-    auto data = sim::deserialize_save(bytes.value());
+    auto data = sim::deserialize_save(bytes.value(), content.religion_rules.get());
     if (!data.has_value()) {
         return fail_from_error(std::move(result), data.error());
     }

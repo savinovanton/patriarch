@@ -146,6 +146,11 @@ const char* World::game_setup_problem(const game::Setup& s) const {
     if (founded ? !custom_ok(s.custom) : !(s.custom == game::CustomTexts{})) {
         return "GS-8: the texts of the house and the founded flag disagree";
     }
+    if (s.founder.valid() != s.founder_father_name.valid() ||
+        (s.founder.valid() &&
+         (!founded || !exists(s.founder) || characters().dynasty[s.founder.index()] != s.player))) {
+        return "GS-8: invalid founder or father's given name";
+    }
     // GS-3: the end of the game.
     const auto in_game_time = [&](Date d) { return is_sane_date(d) && d >= s.start_date && d <= today(); };
     const bool ended = s.end_date != kNoDate;
@@ -259,6 +264,8 @@ bool World::create_game(const game::Setup& row, game::Goal primary) {
     expected.player = row.player;
     expected.flags = row.flags;
     expected.custom = row.custom;
+    expected.founder = row.founder;
+    expected.founder_father_name = row.founder_father_name;
     expected.present = row.present;  // ignored: World sets it
     if (!(expected == row) || (row.flags & ~game::kGameFounded) != 0) {
         return false;

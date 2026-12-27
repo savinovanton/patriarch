@@ -11,7 +11,6 @@
 #include "pat/data/names_schemas.hpp"
 #include "pat/data/succession_schemas.hpp"
 #include "pat/sim/conception.hpp"
-#include "pat/sim/court/commands.hpp"
 #include "pat/sim/marriage_check.hpp"
 #include "pat/sim/marriage_negotiations.hpp"
 #include "pat/sim/marriage_weddings.hpp"
@@ -222,6 +221,15 @@ public:
 
 private:
     void read_house(const ContentObject& object, ScenarioHouse& house) {
+        if (const auto* card = detail::block_of(house.fields, "card")) {
+            const auto* badge = detail::value_of<std::string>(*card, "badge_key");
+            const auto* region = detail::value_of<std::string>(*card, "region_key");
+            house.card = ScenarioHouseCard{
+                .blurb_key = *detail::value_of<std::string>(*card, "blurb_key"),
+                .badge_key = badge != nullptr ? std::optional(*badge) : std::nullopt,
+                .region_key = region != nullptr ? std::optional(*region) : std::nullopt,
+            };
+        }
         const auto* people = raw_of(house.fields, "people");
         if (definition_.legacy_demo) {
             if (people != nullptr) {
@@ -617,9 +625,6 @@ public:
             const auto dynasty = setup_.world.create_dynasty(house.dynasty_name);
             setup_.dynasties.emplace(house.dynasty, dynasty);
             setup_.world.set_dynasty_succession_law(dynasty, house.succession_law);
-            if (house.party != sim::court::Party::None) {
-                sim::apply_party_command(setup_.world, {dynasty, house.party});
-            }
             for (const auto& person : house.people) {
                 people_.push_back({i, &person, {}, 0, {}});
             }
@@ -952,17 +957,9 @@ void detail::read_scenario_people(const data::ContentRegistry& registry,
     if (!definition.legacy_demo && errors.empty()) {
         parser.read_rules();
     }
-    if (definition.people_rules && errors.empty()) {
-        auto built = build_people(definition, 0);
-        if (!built) {
-            for (const auto& error : built.error()) {
-                errors.add(error);
-            }
-        }
-    }
 }
 
-ScenarioPeopleResult build_people(const ScenarioDefinition& definition, std::uint64_t seed) {
+ScenarioPeopleResult detail::build_population(const ScenarioDefinition& definition, std::uint64_t seed) {
     if (!definition.people_rules || definition.legacy_demo) {
         return ScenarioPeopleResult::err(
             {{0, {}, definition.file, {{1, 1}, ErrorCode::ScenarioHead, "no scenario people to build"}}});

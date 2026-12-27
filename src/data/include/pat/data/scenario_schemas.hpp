@@ -2,6 +2,8 @@
 
 #include "pat/data/schema.hpp"
 
+#include <algorithm>
+#include <array>
 #include <string_view>
 
 namespace pat::data {
@@ -9,9 +11,26 @@ namespace pat::data {
 inline constexpr std::string_view kScenarioKind = "scenario";
 inline constexpr std::string_view kScenarioHouseKind = "house";
 inline constexpr std::string_view kScenarioGoalPresetKind = "goal";
+inline constexpr std::string_view kOfficeAssignKind = "office_assign";
+inline constexpr std::string_view kOfficeSeatKind = "office_seat";
 inline constexpr std::string_view kScenarioDirectory = "scenarios/";
 inline constexpr std::string_view kLegacyDemoScenario = "m1_demo";
 inline constexpr std::string_view kScenarioManifest = "scenario.pd";
+
+// These four paths are also explicit imports of m1_demo. The other three domains
+// remain available to their standalone loaders, never to an unrelated scenario.
+inline constexpr std::array<std::string_view, 4> kLegacyDemoDomains{
+    "scenarios/m1/holdings.pd",
+    "scenarios/m1/economy_start.pd",
+    "scenarios/m1/trade_nodes.pd",
+    "scenarios/m1/ai_agents.pd",
+};
+
+[[nodiscard]] inline bool is_shared_m1_domain(std::string_view path) noexcept {
+    return std::ranges::find(kLegacyDemoDomains, path) != kLegacyDemoDomains.end() ||
+           path == "scenarios/m1/graph.pd" || path == "scenarios/m1/faiths.pd" ||
+           path == "scenarios/m1/military.pd";
+}
 
 /// Directory id of a file under scenarios/<id>/, or empty for other paths.
 [[nodiscard]] inline std::string_view scenario_id_from_path(std::string_view path) noexcept {

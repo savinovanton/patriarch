@@ -124,7 +124,8 @@ private:
                    const std::set<std::string, std::less<>>& scenarios) {
         const ContentSource& source = *roots_[root];
         std::erase_if(files, [&](const std::string& path) {
-            return !is_pd_file(path) || scenarios.contains(scenario_id_from_path(path));
+            return !is_pd_file(path) ||
+                   (scenarios.contains(scenario_id_from_path(path)) && !is_shared_m1_domain(path));
         });
         // Bytewise (unsigned) order of the full relative path; independent of how the source lists.
         std::sort(files.begin(), files.end());

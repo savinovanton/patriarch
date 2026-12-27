@@ -1178,6 +1178,42 @@ scrollbarvertical sliderarrowinc {
     color: $green;
 }
 
+.house.campaign .house-line {
+    white-space: normal;
+}
+
+/* Three lines of the campaign description fit between the name and the county. */
+.house.prepared .house-line {
+    top: 134dp;
+    line-height: 22dp;
+}
+
+.house.prepared .house-note {
+    top: 210dp;
+}
+
+.house.compact {
+    height: 160dp;
+}
+
+.house.compact .house-icon,
+.house.compact .house-badge {
+    top: 10dp;
+}
+
+.house.compact .house-name {
+    top: 40dp;
+}
+
+.house.compact .house-line {
+    top: 79dp;
+    font-size: $type_16;
+}
+
+.house.compact .house-note {
+    top: 138dp;
+}
+
 #scenario-availability {
     position: absolute;
     left: 124dp;
@@ -1363,6 +1399,13 @@ input.cfield:focus {
     pointer-events: auto;
 }
 
+.cselect.fixed {
+    tab-index: none;
+    pointer-events: none;
+    background-color: $paper;
+    cursor: auto;
+}
+
 .cselect:hover {
     background-color: $line;
 }
@@ -1396,6 +1439,17 @@ input.cfield:focus {
     top: 935dp;
     width: 940dp;
     white-space: nowrap;
+}
+
+#screen-custom.campaign #cust-reason {
+    top: 924dp;
+    white-space: normal;
+}
+
+#screen-custom.campaign #csum-motto {
+    white-space: normal;
+    height: 56dp;
+    overflow: hidden;
 }
 
 #csum-name {
@@ -1634,6 +1688,36 @@ input.cfield:focus {
     font-size: $type_24;
     color: $text;
     white-space: nowrap;
+}
+
+#cl-secondary {
+    left: 24dp;
+    top: 340dp;
+    width: 508dp;
+}
+
+#sel-secondary {
+    left: 24dp;
+    top: 365dp;
+    background-color: $paper;
+}
+
+#sel-secondary:hover {
+    background-color: $line;
+}
+
+#gsum-ai {
+    position: absolute;
+    left: 24dp;
+    top: 431dp;
+    width: 508dp;
+    font-size: $type_18;
+    color: $muted;
+}
+
+#gsum-ai strong {
+    margin-left: 20dp;
+    color: $text;
 }
 
 #gsum-paused {

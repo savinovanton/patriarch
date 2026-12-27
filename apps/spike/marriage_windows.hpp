@@ -3,12 +3,13 @@
 #include "pat/core/result.hpp"
 #include "pat/game/marriage_dialog.hpp"
 #include "pat/game/marriage_inbox_dialog.hpp"
-#include "decision_submit.hpp"
 
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
+
+#include "decision_submit.hpp"
 
 namespace pat::spike {
 
@@ -28,7 +29,8 @@ public:
            const loc::Localizer& loc,
            const sim::MarriageRules& rules,
            Submit submit,
-           Closed closed);
+           Closed closed,
+           const content::ScenarioDefinition* campaign = nullptr);
 
     [[nodiscard]] bool open(std::shared_ptr<const sim::World> world, ui::FamilyId member, Page origin);
     /// Discard the current world's windows and completions without navigating to another page.
@@ -45,7 +47,8 @@ private:
                     const loc::Localizer& loc,
                     const sim::MarriageRules& rules,
                     Submit submit,
-                    Closed closed);
+                    Closed closed,
+                    const content::ScenarioDefinition* campaign);
 
     std::unique_ptr<ui::MarriageSearch> search_;
     std::unique_ptr<ui::ActionFeedback> feedback_;

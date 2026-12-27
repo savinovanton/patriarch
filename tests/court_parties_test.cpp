@@ -124,6 +124,53 @@ TEST_CASE(
     CHECK(party_support_denial(s.world, s.rules, kA) == CourtDenial::None);
 }
 
+TEST_CASE("court parties: loyalty uses exact opinion and weight thresholds") {
+    const auto balance = crisis::CrisisRules::defaults().balance;
+    PartyStanding row;
+    row.heads = 2;
+    row.share_pm = 250;
+    row.opinion_sum_raw = Fixed32::from_int(-40).raw();
+    CHECK(row.loyalty_term_x100(balance) == -300);
+    ++row.opinion_sum_raw;
+    CHECK(row.loyalty_term_x100(balance) == 0);
+    row.opinion_sum_raw = Fixed32::from_int(40).raw();
+    CHECK(row.loyalty_term_x100(balance) == 300);
+    --row.opinion_sum_raw;
+    CHECK(row.loyalty_term_x100(balance) == 0);
+
+    row.opinion_sum_raw = 0;
+    CHECK(row.loyalty_term_x100(balance) == 0);
+    row.opinion_sum_raw = Fixed32::from_int(40).raw();
+    row.share_pm = 249;
+    row.share_percent = 25;
+    CHECK(row.loyalty_term_x100(balance) == 0);
+    row.share_pm = 250;
+    row.heads = 0;
+    row.opinion_sum_raw = 0;
+    CHECK(row.loyalty_term_x100(balance) == 0);
+}
+
+TEST_CASE("court parties: loyalty and opposition honor configured thresholds") {
+    auto balance = crisis::CrisisRules::defaults().balance;
+    balance.phases_p1_opposition_share = 30;
+    balance.phases_p1_opposition_opinion = 10;
+    balance.stance_party_cap = 5;
+
+    PartyStandings table;
+    auto& row = table.rows[0];
+    row.heads = 2;
+    row.share_pm = 300;
+    row.opinion_sum_raw = Fixed32::from_int(-20).raw();
+    CHECK(row.loyalty_term_x100(balance) == -500);
+    row.opinion_sum_raw = Fixed32::from_int(20).raw();
+    CHECK(row.loyalty_term_x100(balance) == 500);
+    CHECK(table.opposition_share_pm(balance) == 300);
+    ++row.opinion_sum_raw;
+    CHECK(table.opposition_share_pm(balance) == 0);
+    row.share_pm = 299;
+    CHECK(row.loyalty_term_x100(balance) == 0);
+}
+
 TEST_CASE("court parties: monthly crisis reads opposition at both configured thresholds") {
     CourtScene s;
     s.assign(kA, Party::OldNobility);
@@ -154,7 +201,7 @@ TEST_CASE("court parties: monthly crisis reads opposition at both configured thr
                                    std::make_shared<economy::EconomyRules>(economy::EconomyRules::defaults()),
                                    std::make_shared<SuccessionRules>(SuccessionRules::defaults()));
     REQUIRE(sim.tick().events.new_month);
-    REQUIRE(sim.pending_internal().size() == 1);
+    REQUIRE(sim.pending_internal().size() == 2);
     const auto* monthly = std::get_if<cmd::SetRealmState>(&sim.pending_internal().front().payload);
     REQUIRE(monthly != nullptr);
     // 30 points base minus 80 * 25%, weighted by 130 per mille.

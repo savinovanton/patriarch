@@ -1,0 +1,72 @@
+format_version = 1
+
+# Fictional household on 1 January 1703.
+
+house "menshikov" {
+    dynasty = dynasty:menshikov
+    honor = 320 prestige = 67 unity = 72 influence = 44
+    succession_law = appointment
+    party = court_party:new_service
+    card = {
+        blurb_key = "scen.m1.house.menshikov.blurb"
+        badge_key = "scen.m1.house.menshikov.badge"
+        region_key = "scen.m1.house.menshikov.region"
+    }
+
+    people {
+        p "head" {
+            name = name:nikita sex = male born = 1664.01.01
+            head = yes
+            father_name = name:petr
+            spouse = person:golitsyn.evdokia married = 1683.02.01
+            skills = { stewardship = 16 diplomacy = 9 martial = 7 intrigue = 12 learning = 9 }
+            traits = [ trait:ambitious trait:steward ]
+        }
+
+        p "semyon" {
+            name = name:semyon sex = male born = 1684.01.01
+            heir = yes
+            father = head mother = person:golitsyn.evdokia
+            skills = { stewardship = 12 diplomacy = 11 martial = 8 intrigue = 8 learning = 9 }
+            traits = [ trait:ambitious trait:diplomat ]
+        }
+
+        p "agrafena" {
+            name = name:agrafena sex = female born = 1686.01.01
+            father = head mother = person:golitsyn.evdokia
+            skills = { stewardship = 8 diplomacy = 11 martial = 3 intrigue = 7 learning = 8 }
+            traits = [ trait:courtier ]
+        }
+
+        p "timofei" {
+            name = name:timofei sex = male born = 1689.01.01
+            father = head mother = person:golitsyn.evdokia
+            education = { focus = skill:stewardship level = 36 }
+        }
+
+        p "varvara" {
+            name = name:varvara sex = female born = 1691.01.01
+            father = head mother = person:golitsyn.evdokia
+            education = { focus = skill:diplomacy level = 25 }
+        }
+
+        p "larion" {
+            name = name:larion sex = male born = 1696.01.01
+            father = head mother = person:golitsyn.evdokia
+        }
+
+        p "agafya" {
+            name = name:agafya sex = female born = 1699.01.01
+            father = head mother = person:golitsyn.evdokia
+        }
+
+        # Married members keep their dynasty of birth.
+        p "natalya" {
+            name = name:natalya sex = female born = 1677.01.01
+            father_name = name:boris
+            spouse = person:naryshkin.dmitry married = 1695.02.01
+            skills = { stewardship = 10 diplomacy = 11 martial = 4 intrigue = 9 learning = 9 }
+            traits = [ trait:generous ]
+        }
+    }
+}

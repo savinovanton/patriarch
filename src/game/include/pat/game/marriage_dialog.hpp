@@ -28,7 +28,8 @@ public:
                    const loc::Localizer& loc,
                    const sim::MarriageRules& rules,
                    Submit submit,
-                   const sim::FaithPolicy* faith = nullptr);
+                   const sim::FaithPolicy* faith = nullptr,
+                   const content::ScenarioDefinition* campaign = nullptr);
     ~MarriageDialog();
     MarriageDialog(const MarriageDialog&) = delete;
     MarriageDialog& operator=(const MarriageDialog&) = delete;
@@ -64,6 +65,7 @@ private:
     sim::MarriageRules rules_;
     Submit submit_;
     const sim::FaithPolicy* faith_;
+    const content::ScenarioDefinition* campaign_;
     Closed closed_;
     std::shared_ptr<const sim::World> world_;
     ui::FamilyId member_, match_;

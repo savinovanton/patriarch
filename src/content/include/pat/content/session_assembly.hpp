@@ -20,10 +20,19 @@
 // a tool. simcli and game::load_game both go through here, so "Load" and "New game" cannot drift apart
 // (docs/dev/save-format.md 2.4 step 9). Pure data plus functions: no platform, no graphics.
 
+namespace pat::sim::game {
+struct FoundingRules;
+}
+
 namespace pat::content {
 
 struct ScenarioDefinition;
 struct ScenarioPeopleSetup;
+struct CampaignRules;
+struct ScenarioGoalPreset;
+
+/// A preset key can differ from its type. Both the offer list and the selected goals use the same mapping.
+[[nodiscard]] std::optional<sim::game::Goal> resolve_goal_preset(const ScenarioGoalPreset& preset);
 
 /// What a session is made of besides the World: the loaded content set. Content, not state: nothing here
 /// is saved or hashed except content_hash, which a save carries and a load compares.
@@ -39,12 +48,18 @@ struct SessionContent {
     sim::DemographyRules demography = sim::kDefaultDemography;
     std::shared_ptr<const sim::TraitCatalog> traits;
     std::shared_ptr<const sim::economy::EconomyRules> economy_rules;
+    std::shared_ptr<const sim::CourtRules> court_rules = {};
+    std::shared_ptr<const sim::religion::ReligionRules> religion_rules = {};
+    std::shared_ptr<const sim::EmperorSource> emperor_source = {};
     std::shared_ptr<const sim::MarriageRules> marriage_rules;
+    std::shared_ptr<const CampaignRules> campaign = {};
     sim::game::GameRules game_rules = {};
     std::vector<sim::DynastyId> scored = {};
     sim::SuccessionRules succession = sim::SuccessionRules::defaults();
     std::uint64_t replay_id = 0;     ///< the scenario id of replays
     std::uint64_t content_hash = 0;  ///< simulation compatibility hash of the set; 0 = none (demo)
+
+    [[nodiscard]] const sim::game::FoundingRules* founding_rules() const;
 
     /// The demo scenario: replay id sim::demo::kScenarioId, no content.
     [[nodiscard]] static SessionContent demo();
@@ -64,6 +79,11 @@ struct SessionContent {
     [[nodiscard]] static std::optional<SessionContent> for_succession_scenario(std::string_view scenario_key);
     /// The content of a loaded M1 scenario (copies the shared pointers and the rules, not the World).
     [[nodiscard]] static SessionContent from_scenario(const M1Scenario& scenario);
+
+    /// Session rules for a populated manifest, with or without a player. The caller binds the score roster on
+    /// player selection.
+    [[nodiscard]] static SessionContent from_roster(const ScenarioDefinition& definition,
+                                                    const ScenarioPeopleSetup& setup);
 
     /// Resolve manifest references against the same house IDs used to build the world.
     /// A player outside the list is included by game.score at the time of the snapshot.

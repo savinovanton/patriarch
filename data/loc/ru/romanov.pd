@@ -1,0 +1,6 @@
+format_version = 1
+
+dynasty.romanov.name = "Романовы"
+dynasty.romanov.desc = "На престоле царь Пётр I. Его сыну, царевичу Алексею, двенадцать лет."
+scen.m1.surname.romanov.male = "Романов"
+scen.m1.surname.romanov.female = "Романова"

@@ -16,6 +16,16 @@ struct CourtRules;
 
 namespace court {
 
+struct Household {
+    std::int32_t offices = 0;
+    std::int32_t disgraced = 0;
+    bool active = false;
+    bool arrears = false;
+};
+
+/// Current office, disgrace and service totals shared by favor and loyalty.
+[[nodiscard]] Household household(const World& world, DynastyId dynasty);
+
 inline constexpr std::string_view kFavorSystemName = "court.favor";
 
 /// The real favor change from a gift, including the remaining monthly allowance.

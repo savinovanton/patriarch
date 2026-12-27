@@ -1,6 +1,7 @@
 #include "pat/game/family_tree.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/campaign_menu.hpp"
 #include "pat/game/marriage_search.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/kinship.hpp"
@@ -17,7 +18,8 @@ ui::FamilyHeirMatch heir_match(const loc::Localizer& loc,
                                const sim::World& world,
                                sim::DynastyId house,
                                sim::CharacterId heir,
-                               const sim::MarriageRules* marriage) {
+                               const sim::MarriageRules* marriage,
+                               const content::ScenarioDefinition* campaign) {
     if (!sim::game::is_player(world, house) || !world.is_alive(heir) ||
         world.characters().dynasty[heir.index()] != house) {
         return {};
@@ -26,7 +28,8 @@ ui::FamilyHeirMatch heir_match(const loc::Localizer& loc,
         const bool sent = row->initiator == house;
         const auto other = sent ? sim::family::negotiation_responder(*row) : row->initiator;
         return {sent ? ui::FamilyMatchState::Outgoing : ui::FamilyMatchState::Incoming,
-                house_display_name(loc, world, other)};
+                campaign ? campaign_house_name(*campaign, world, other, loc)
+                         : house_display_name(loc, world, other)};
     }
     const auto& rules =
         marriage ? *marriage : *content::succession_marriage_rules(world.game().setup.scenario_key);
@@ -90,7 +93,8 @@ ui::FamilyTreeSnapshot family_tree_snapshot(const loc::Localizer& loc,
                                             const sim::World& world,
                                             sim::CharacterId focus,
                                             const sim::MarriageRules* marriage,
-                                            const sim::SuccessionRules* succession_rules) {
+                                            const sim::SuccessionRules* succession_rules,
+                                            const content::ScenarioDefinition* campaign) {
     ui::FamilyTreeSnapshot out;
     if (!world.exists(focus)) {
         focus = default_focus(world);
@@ -100,13 +104,14 @@ ui::FamilyTreeSnapshot family_tree_snapshot(const loc::Localizer& loc,
     }
     const auto& t = world.characters();
     const sim::DynastyId house = t.dynasty[focus.index()];
-    out.house = house_display_name(loc, world, house);
+    out.house =
+        campaign ? campaign_house_name(*campaign, world, house, loc) : house_display_name(loc, world, house);
     out.focus = family_id(world, focus);
     if (world.exists(house)) {
         out.head = family_id(world, world.dynasties().head[house.index()]);
         const auto heir = dynasty_heir(world, house, succession_rules);
         out.heir = family_id(world, heir);
-        out.heir_match = heir_match(loc, world, house, heir, marriage);
+        out.heir_match = heir_match(loc, world, house, heir, marriage, campaign);
     }
 
     std::vector<std::uint8_t> included(t.ids.capacity(), 0);
@@ -154,7 +159,8 @@ ui::FamilyTreeSnapshot family_tree_snapshot(const loc::Localizer& loc,
                 person.former_spouses.push_back(spouse);
             }
         }
-        person.full_name = character_display_name(world, id);
+        person.full_name =
+            campaign ? campaign_person_name(*campaign, world, id, loc) : character_display_name(world, id);
         person.name = person.full_name.substr(0, person.full_name.find(' '));
         person.birth_year = t.birth_date[i].ymd().year;
         person.archived = world.is_archived(id);

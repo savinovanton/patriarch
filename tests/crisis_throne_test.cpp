@@ -1,3 +1,4 @@
+#include "pat/sim/calendar.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/crisis/invariants.hpp"
 #include "pat/sim/crisis/stability.hpp"
@@ -5,6 +6,7 @@
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/simulation.hpp"
+#include "pat/sim/succession_rules.hpp"
 
 #include <doctest/doctest.h>
 
@@ -30,11 +32,11 @@ constexpr DynastyId kOther{2};
 constexpr DynastyId kThird{3};
 
 struct Fixture {
-    World world{kStart, kSeed};
+    World world;
     CrisisRules rules = CrisisRules::defaults();
     CharacterId emperor;
 
-    Fixture() {
+    explicit Fixture(Date start = kStart) : world(start, kSeed) {
         REQUIRE(world.enable_dynasty_mode());
         for (const auto house : {kCrown, kRival, kOther, kThird}) {
             REQUIRE(world.create_dynasty(pat::core::StringId(house.value() + 1U)) == house);
@@ -45,7 +47,7 @@ struct Fixture {
         realm.throne_house = kCrown;
         realm.line_house = kCrown;
         realm.emperor = emperor;
-        realm.reign_start = kStart - 100;
+        realm.reign_start = start - 100;
         realm.stability_x100 = 6000;
         realm.authority_x100 = 6000;
         realm.guard_control_x100 = 6000;
@@ -55,7 +57,7 @@ struct Fixture {
     CharacterId person(DynastyId house, int age, CharacterId father = {}) {
         CharacterInit init;
         init.dynasty = house;
-        init.birth_date = Date::from_ymd(kStart.year() - age, 1, 1);
+        init.birth_date = Date::from_ymd(world.today().year() - age, 1, 1);
         init.father = father;
         const auto id = world.create_character(init);
         REQUIRE(id.valid());
@@ -284,6 +286,77 @@ TEST_CASE("throne runtime: a close challenge opens an interregnum and support ca
     finish_vacancy(sim, deadline, challenger);
     CHECK(sim.world().court_favor_x100(kOther) == before + 1'000);
     CHECK(sim.world().get_opinion(opponent, challenger) == pat::core::Fixed32::from_int(-10));
+    f.require_valid(sim.world());
+}
+
+TEST_CASE("throne runtime: an opportunist AI house backs the leading claimant on its monthly review") {
+    const auto start = Date::from_ymd(1703, 5, 28);
+    Fixture f(start);
+    // Give the weaker claimant the lower ID so iteration order alone cannot select the leader.
+    const auto challenger = f.person(kCrown, 24, f.emperor);
+    const auto heir = f.person(kCrown, 28, f.emperor);
+    for (const auto house : {kOther, kThird}) {
+        REQUIRE(f.world.set_dynasty_head(house, f.person(house, 40)));
+        REQUIRE(f.world.set_crisis_stance({house, Stance::Opportunist, 0, start}));
+    }
+    game::Setup setup;
+    setup.scenario_key = "m1";
+    setup.start_date = start;
+    setup.player = kThird;
+    REQUIRE(f.world.create_game(setup, game::Goal::Survive));
+    REQUIRE(f.world.enable_economy(kCrown));
+    auto realm = f.world.crisis().realm;
+    realm.stability_x100 = 2900;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    Simulation sim = f.simulation();
+    install_monthly_system(sim,
+                           std::make_shared<const CrisisRules>(f.rules),
+                           std::make_shared<const economy::EconomyRules>(economy::EconomyRules::defaults()),
+                           std::make_shared<const SuccessionRules>(SuccessionRules::defaults()));
+
+    REQUIRE(sim.submit(f.death()));
+    tick(sim);
+    tick(sim);
+    (void)require_vacancy(sim, InterregnumReason::LowStability);
+    for (const auto house : {kOther, kThird}) {
+        REQUIRE(sim.submit({house, cmd::SupportClaim{challenger, 1}}));
+    }
+    REQUIRE(sim.tick().external_commands.applied == 2);
+    REQUIRE(sim.world().find_crisis_claim(challenger) != nullptr);
+    REQUIRE(sim.world().find_crisis_claim(heir) != nullptr);
+
+    const auto review = Date::from_ymd(1703, 6, 3);
+    REQUIRE(is_monthly_slot(kOther.value(), review));
+    REQUIRE(is_monthly_slot(kThird.value(), review + 1));
+    while (sim.world().today() < review) {
+        tick(sim);
+    }
+    const auto predecessor = throne_predecessor(sim.world());
+    const auto content = sim.installed_rules();
+    REQUIRE(claim_strength(sim.world(), heir, predecessor, content).strength_x100 >
+            claim_strength(sim.world(), challenger, predecessor, content).strength_x100);
+    const auto* support = sim.world().find_crisis_claim_support(kOther);
+    REQUIRE(support != nullptr);
+    CHECK(support->claimant == challenger);
+
+    tick(sim);
+    support = sim.world().find_crisis_claim_support(kOther);
+    REQUIRE(support != nullptr);
+    CHECK(*support == ClaimSupport{kOther, heir, review + 1});
+    const auto entries = sim.command_log().entries();
+    const auto switched = std::ranges::find_if(entries, [heir](const LoggedCommand& entry) {
+        const auto* command = std::get_if<cmd::SupportClaim>(&entry.command.payload);
+        return command != nullptr && command->claimant == heir && command->support == 1 &&
+               entry.command.actor == kOther && entry.source == CommandSource::Internal && entry.accepted();
+    });
+    REQUIRE(switched != entries.end());
+    CHECK(switched->date == review + 1);
+
+    tick(sim);
+    const auto* player_support = sim.world().find_crisis_claim_support(kThird);
+    REQUIRE(player_support != nullptr);
+    CHECK(player_support->claimant == challenger);
+    CHECK_FALSE(sim.world().crisis().realm.emperor.valid());
     f.require_valid(sim.world());
 }
 

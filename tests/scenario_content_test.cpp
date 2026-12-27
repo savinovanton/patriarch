@@ -16,39 +16,13 @@
 #include <utility>
 
 #include "court_fixture.hpp"
+#include "scenario_source.hpp"
 
 namespace {
 
 using namespace pat;
 
-constexpr auto kManifest = R"PD(format_version = 1
-scenario "fixture" {
-    name_key = "scen.fixture.name"
-    desc_key = "scen.fixture.desc"
-    start_date = 1703.01.01
-    crown = dynasty:crown
-    emperor = person:crown.peter
-    playable = [ dynasty:house ]
-    custom_house = yes
-    foundable_provinces = [ province:estate ]
-    goal_presets = [ goal:survive ]
-    default_goal = goal:survive
-    scored = [ dynasty:house ]
-    includes = [ "goals.pd" "houses.pd" "holdings.pd" ]
-}
-)PD";
-
-constexpr auto kHouses = R"PD(format_version = 1
-house "crown" {
-    dynasty = dynasty:crown
-    people { p "peter" { born = 1672.05.30 head = yes father_name = name:male } }
-}
-house "test" {
-    dynasty = dynasty:house
-    people { p "head" { born = 1655 head = yes father_name = name:male }
-             p "heir" { born = 1695 father = head } }
-}
-)PD";
+using namespace pat::scenario_fixture;
 
 constexpr auto kGenerations = R"PD(format_version = 1
 house "crown" {
@@ -72,80 +46,6 @@ house "test" {
     }
 }
 )PD";
-
-std::string names_fixture() {
-    std::string out = R"PD(format_version = 1
-naming_rules "main" { parent_bonus = 10 grandparent_bonus = 5 }
-given_name "male" {
-    sex = male weight = 10 name_key = "name.male"
-    patronymic_son_key = "name.son" patronymic_daughter_key = "name.daughter"
-}
-given_name "female" { sex = female weight = 10 name_key = "name.female" }
-)PD";
-    for (const auto* house : {"crown", "house", "outsider"}) {
-        out += std::format("surname \"{}\" {{ dynasty = dynasty:{} male_key = \"surname.m\" "
-                           "female_key = \"surname.f\" }}\n",
-                           house,
-                           house);
-    }
-    unsigned id = 0;
-    for (const auto* sex : {"male", "female"}) {
-        for (const auto* stage : {"child", "adolescent", "prime", "mature", "elder"}) {
-            ++id;
-            out += std::format("portrait \"{}-{}\" {{ sex = {} stage = {} portrait_id = {} }}\n",
-                               sex,
-                               stage,
-                               sex,
-                               stage,
-                               id);
-        }
-    }
-    return out;
-}
-
-data::MemorySource scenario_source() {
-    data::MemorySource source("scenario fixture");
-    source.add("dynasties/test.pd", R"PD(format_version = 1
-dynasty "crown" { name_key = "dynasty.crown.name" }
-dynasty "house" { name_key = "dynasty.house.name" }
-dynasty "outsider" { name_key = "dynasty.outsider.name" }
-)PD");
-    source.add("provinces/test.pd", R"PD(format_version = 1
-province "estate" { name_key = "province.estate.name" kind = province_kind:rural }
-province_kind "rural" { owner_share_permille = 200 }
-)PD");
-    source.add("names/fixture.pd", names_fixture());
-    source.add("scenarios/fixture/scenario.pd", kManifest);
-    source.add("scenarios/fixture/houses.pd", kHouses);
-    source.add("scenarios/fixture/goals.pd", R"PD(format_version = 1
-goal "survive" { type = survive name_key = "goal.survive.name" desc_key = "goal.survive.desc" }
-goal "sandbox" { type = sandbox name_key = "goal.sandbox.name" desc_key = "goal.sandbox.desc" }
-)PD");
-    source.add("scenarios/fixture/holdings.pd", R"PD(format_version = 1
-trade_node "node" { slot = 1 name_key = "node.name" }
-holding "estate" {
-    province = province:estate
-    kind = province_kind:rural
-    owner_kind = crown
-    trade_node = trade_node:node
-    development = 1
-    slots_total = 1
-    population = {}
-    capacity = {}
-}
-)PD");
-    return source;
-}
-
-bool has_error(const std::vector<data::LoadError>& errors,
-               data::ErrorCode code,
-               std::string_view file,
-               std::string_view text) {
-    return std::ranges::any_of(errors, [&](const data::LoadError& error) {
-        return error.diagnostic.code == code && error.file == file && error.diagnostic.pos.line > 0 &&
-               error.diagnostic.pos.column > 0 && error.diagnostic.message.find(text) != std::string::npos;
-    });
-}
 
 }  // namespace
 

@@ -1,6 +1,7 @@
 #include "pat/game/world_view.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/campaign_labels.hpp"
 #include "pat/game/character_education.hpp"
 #include "pat/game/house_succession.hpp"
 #include "pat/game/marriage_search.hpp"
@@ -11,6 +12,7 @@
 #include "pat/sim/crisis/claims.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/crisis_text.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/marriage_candidates.hpp"
 #include "pat/sim/marriage_check.hpp"
@@ -150,16 +152,7 @@ std::string person_name(const sim::World& world, sim::CharacterId id) {
     const sim::DynastyId dynasty = world.characters().dynasty[i];
     std::string surname = dynasty.valid() ? dynasty_surname(dynasty) : "Безродный";
     if (female && dynasty.valid()) {
-        // Feminine form: -ов/-ев/-ин -> -ова/-ева/-ина; adjectival -ский/-цкий/-ой -> -ская/-цкая/-ая.
-        if (surname.size() > 4 && surname.compare(surname.size() - 4, 4, "ский") == 0) {
-            surname.replace(surname.size() - 4, 4, "ская");
-        } else if (surname.size() > 4 && surname.compare(surname.size() - 4, 4, "цкий") == 0) {
-            surname.replace(surname.size() - 4, 4, "цкая");
-        } else if (surname.size() > 4 && surname.compare(surname.size() - 4, 4, "ской") == 0) {
-            surname.replace(surname.size() - 4, 4, "ская");
-        } else {
-            surname += "а";
-        }
+        surname = detail::feminine_surname(surname);
     }
     const auto& given = female ? kGivenFemale : kGivenMale;
     const auto& patronymic = female ? kPatronymicFemale : kPatronymicMale;
@@ -170,6 +163,34 @@ std::string person_name(const sim::World& world, sim::CharacterId id) {
     const auto parent_key = world.exists(father) ? name_key(father) : (h >> 8U);
     return std::string(given[h % given.size()]) + " " + patronymic[parent_key % patronymic.size()] + " " +
            surname;
+}
+
+void set_name(ui::CharacterSnapshot& card, std::string_view name, std::string_view founded_surname) {
+    if (!founded_surname.empty() && name.ends_with(founded_surname)) {
+        const auto start = name.size() - founded_surname.size();
+        if (start == 0 || name[start - 1] == ' ') {
+            card.surname = founded_surname;
+            name = name.substr(0, start == 0 ? 0 : start - 1);
+        }
+    }
+
+    const auto first_space = name.find(' ');
+    card.given_name = name.substr(0, first_space);
+    if (first_space == std::string_view::npos) {
+        return;
+    }
+    const auto rest = name.substr(first_space + 1);
+    if (!card.surname.empty()) {
+        card.patronymic = rest;
+        return;
+    }
+    const auto second_space = rest.find(' ');
+    if (second_space == std::string_view::npos) {
+        card.surname = rest;
+        return;
+    }
+    card.patronymic = rest.substr(0, second_space);
+    card.surname = rest.substr(second_space + 1);
 }
 
 // String-table key of the health word for a health value.
@@ -615,7 +636,8 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
                                          const sim::DemographyRules& demography,
                                          const sim::MarriageRules* marriage,
                                          const sim::SuccessionRules* succession_rules,
-                                         const sim::CommandContent* claim_content) {
+                                         const sim::CommandContent* claim_content,
+                                         const content::ScenarioDefinition* campaign) {
     const sim::CharacterTable& t = world.characters();
     const std::size_t i = character.index();
     const sim::Date today = world.today();
@@ -624,10 +646,15 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     ui::CharacterSnapshot s;
     s.character_id = family_id(world, character);
     project_marriage_status(loc, world, character, marriage, s);
-    if (content::is_succession_scenario(world.game().setup.scenario_key)) {
-        const auto& rules =
-            marriage ? *marriage : *content::succession_marriage_rules(world.game().setup.scenario_key);
-        s.can_search_marriage = can_search_marriage(world, rules, character);
+    const auto& scenario_key = world.game().setup.scenario_key;
+    if (content::is_succession_scenario(scenario_key) || content::has_manual_marriages(scenario_key)) {
+        s.can_search_marriage = false;
+        if (marriage) {
+            s.can_search_marriage = can_search_marriage(world, *marriage, character);
+        } else if (content::is_succession_scenario(scenario_key)) {
+            const auto rules = content::succession_marriage_rules(scenario_key);
+            s.can_search_marriage = can_search_marriage(world, *rules, character);
+        }
     }
     // The spike has no dynasty attributes. Only its previews retain the generated skills.
     if (!world.dynasty_mode()) {
@@ -638,13 +665,16 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     }
     s.faith = "ui.faith.orthodox";
 
-    const std::string full = character_display_name(world, character);
-    // person_name() is "Given Patronymic Surname"; split it for the window.
-    const std::size_t first_space = full.find(' ');
-    const std::size_t second_space = full.find(' ', first_space + 1);
-    s.given_name = full.substr(0, first_space);
-    s.patronymic = full.substr(first_space + 1, second_space - first_space - 1);
-    s.surname = full.substr(second_space + 1);
+    const auto display_name = [&](sim::CharacterId person) {
+        return campaign ? campaign_person_name(*campaign, world, person, loc)
+                        : character_display_name(world, person);
+    };
+    const sim::DynastyId dynasty = t.dynasty[i];
+    const auto* founded =
+        campaign && sim::game::is_player(world, dynasty) ? sim::game::custom_texts(world) : nullptr;
+    set_name(s,
+             display_name(character),
+             founded ? detail::founded_surname(*founded, t.sex[i] == sim::Sex::Female) : std::string{});
 
     s.archived = world.is_archived(character);
     const auto born = t.birth_date[i];
@@ -766,7 +796,6 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
                 break;
         }
     }
-    const sim::DynastyId dynasty = t.dynasty[i];
     const bool is_head = dynasty.valid() && world.dynasties().head[dynasty.index()] == character;
     if (is_head) {
         s.role = "ui.character.role.head";
@@ -779,7 +808,7 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
     // Family cards share the recorded links and names of the tree, including archived parents.
     const auto card = [&](const char* kin_key, sim::CharacterId other) {
         ui::RelativeCard c;
-        c.name = character_display_name(world, other);
+        c.name = display_name(other);
         if (live_dynasty && world.is_alive(other)) {
             const auto opinion = world.get_opinion(other, character);
             c.set_opinion(opinion.round_int());
@@ -831,7 +860,11 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
         }
     }
     s.female = t.sex[i] == sim::Sex::Female;
-    s.dynasty_name = loc.format("ui.character.dynasty_name", {loc::Arg("name", dynasty_name(dynasty))});
+    const auto house =
+        campaign ? campaign_house_name(*campaign, world, dynasty, loc, true) : dynasty_name(dynasty);
+    if (!house.empty()) {
+        s.dynasty_name = loc.format("ui.character.dynasty_name", {loc::Arg("name", house)});
+    }
     if (live_dynasty) {
         s.office = court_office_names(loc, world, character);
         if (world.find_crisis_claim(character) != nullptr) {
@@ -885,7 +918,7 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
         const std::string kind = loc.format(kind_key);
         s.relations.push_back(loc.format(
             "ui.character.relation.row",
-            {loc::Arg("n", ++number), loc::Arg("name", person_name(world, other)), loc::Arg("kind", kind)}));
+            {loc::Arg("n", ++number), loc::Arg("name", display_name(other)), loc::Arg("kind", kind)}));
     };
     if (dynasty.valid()) {
         for (const sim::CharacterId member : world.members_of(dynasty)) {

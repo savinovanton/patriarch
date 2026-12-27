@@ -40,6 +40,8 @@ struct EducationContent {
     std::shared_ptr<const TraitCatalog> traits;
     /// The houses whose children are educated by their players only; every other house is automatic.
     std::vector<DynastyId> player_dynasties;
+    /// Campaigns choose their player during the first tick, after systems are installed.
+    bool player_from_setup = false;
 };
 
 /// The education trait of a focus skill: of the traits of the category Education, the one with the

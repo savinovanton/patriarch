@@ -1,0 +1,89 @@
+format_version = 1
+
+# Fictional household on 1 January 1703.
+
+house "sheremetev" {
+    dynasty = dynasty:sheremetev
+    honor = 520 prestige = 78 unity = 67 influence = 45
+    succession_law = family_council
+    party = court_party:new_service
+    card = {
+        blurb_key = "scen.m1.house.sheremetev.blurb"
+        badge_key = "scen.m1.house.sheremetev.badge"
+        region_key = "scen.m1.house.sheremetev.region"
+    }
+
+    people {
+        p "head" {
+            name = name:grigory sex = male born = 1655.01.01
+            head = yes
+            father_name = name:semyon
+            spouse = person:naryshkin.praskovya married = 1676.02.01
+            skills = { stewardship = 9 diplomacy = 10 martial = 15 intrigue = 8 learning = 8 }
+            traits = [ trait:cautious trait:warrior ]
+        }
+
+        p "fedor" {
+            name = name:fedor sex = male born = 1677.01.01
+            father = head mother = person:naryshkin.praskovya
+            spouse = person:klyuchegorsky.tatyana married = 1699.02.01
+            skills = { stewardship = 8 diplomacy = 8 martial = 14 intrigue = 7 learning = 7 }
+            traits = [ trait:ambitious trait:warrior ]
+        }
+
+        p "ilya" {
+            name = name:ilya sex = male born = 1701.01.01
+            father = fedor mother = person:klyuchegorsky.tatyana
+        }
+
+        p "stepan" {
+            name = name:stepan sex = male born = 1680.01.01
+            father = head mother = person:naryshkin.praskovya
+            skills = { stewardship = 12 diplomacy = 13 martial = 8 intrigue = 9 learning = 9 }
+            traits = [ trait:cautious trait:diplomat ]
+        }
+
+        p "ulyana" {
+            name = name:ulyana sex = female born = 1683.01.01
+            father = head mother = person:naryshkin.praskovya
+            skills = { stewardship = 10 diplomacy = 11 martial = 4 intrigue = 7 learning = 10 }
+            traits = [ trait:devout ]
+        }
+
+        p "boris" {
+            name = name:boris sex = male born = 1686.01.01
+            father = head mother = person:naryshkin.praskovya
+            skills = { stewardship = 8 diplomacy = 6 martial = 11 intrigue = 7 learning = 6 }
+            traits = [ trait:warrior ]
+        }
+
+        p "irina" {
+            name = name:irina sex = female born = 1689.01.01
+            father = head mother = person:naryshkin.praskovya
+            education = { focus = skill:diplomacy level = 35 }
+        }
+
+        p "pavel" {
+            name = name:pavel sex = male born = 1694.01.01
+            father = head mother = person:naryshkin.praskovya
+            education = { focus = skill:martial level = 15 }
+        }
+
+        # Married members keep their dynasty of birth.
+        p "maria" {
+            name = name:maria sex = female born = 1654.01.01
+            father_name = name:fedor
+            spouse = person:golitsyn.head married = 1673.02.01
+            skills = { stewardship = 11 diplomacy = 12 martial = 3 intrigue = 10 learning = 9 }
+            traits = [ trait:cautious ]
+        }
+
+        p "anastasia" {
+            name = name:anastasia sex = female born = 1661.01.01
+            father_name = name:pavel
+            spouse = person:tikhorechensky.head married = 1679.02.01
+            skills = { stewardship = 10 diplomacy = 9 martial = 3 intrigue = 5 learning = 8 }
+            traits = [ trait:merciful ]
+        }
+    }
+}

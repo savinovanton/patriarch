@@ -1,0 +1,27 @@
+format_version = 1
+
+goal "survive" {
+    type = survive
+    name_key = "ui.menu.goal.survive.title"
+    desc_key = "ui.menu.goal.survive.line"
+}
+goal "office" {
+    type = office
+    name_key = "ui.menu.goal.office.title"
+    desc_key = "ui.menu.goal.office.line"
+}
+goal "score" {
+    type = score
+    name_key = "ui.menu.goal.dynasty.title"
+    desc_key = "ui.menu.goal.dynasty.line"
+}
+goal "throne" {
+    type = throne
+    name_key = "ui.menu.goal.throne.title"
+    desc_key = "ui.menu.goal.throne.line"
+}
+goal "sandbox" {
+    type = sandbox
+    name_key = "ui.menu.goal.sandbox.title"
+    desc_key = "ui.menu.goal.sandbox.line"
+}

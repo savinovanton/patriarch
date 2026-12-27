@@ -3,6 +3,10 @@
 #include "pat/sim/entity_ids.hpp"
 #include "pat/ui/house_council_snapshot.hpp"
 
+namespace pat::content {
+struct ScenarioDefinition;
+}
+
 namespace pat::core {
 class StringInterner;
 }
@@ -20,11 +24,13 @@ struct SuccessionRules;
 namespace pat::game {
 
 /// Projects the selected house from an immutable snapshot. Unknown houses have no members or history.
-[[nodiscard]] ui::HouseCouncilSnapshot house_council_snapshot(const loc::Localizer& loc,
-                                                              const sim::World& world,
-                                                              sim::DynastyId dynasty,
-                                                              const sim::SuccessionRules& succession,
-                                                              const sim::MarriageRules* marriage = nullptr,
-                                                              const core::StringInterner* names = nullptr);
+[[nodiscard]] ui::HouseCouncilSnapshot
+house_council_snapshot(const loc::Localizer& loc,
+                       const sim::World& world,
+                       sim::DynastyId dynasty,
+                       const sim::SuccessionRules& succession,
+                       const sim::MarriageRules* marriage = nullptr,
+                       const core::StringInterner* names = nullptr,
+                       const content::ScenarioDefinition* campaign = nullptr);
 
 }  // namespace pat::game

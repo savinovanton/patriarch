@@ -35,7 +35,7 @@ CharacterId create_founding_family(World& world,
     CharacterInit founder_init;
     founder_init.traits = rules.looks[command.custom.look];
     const CharacterId founder =
-        create_person(founder_init, 30, command.founder_name, world.rng().stream("game.found", 0));
+        create_person(founder_init, kFoundingAge, command.founder_name, world.rng().stream("game.found", 0));
     if (!founder.valid() || !world.set_dynasty_head(dynasty, founder)) {
         return {};
     }

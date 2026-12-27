@@ -1,5 +1,6 @@
 #include "pat/game/house_council.hpp"
 
+#include "pat/game/campaign_labels.hpp"
 #include "pat/game/event_log_view.hpp"
 #include "pat/game/house_standing.hpp"
 #include "pat/game/house_succession.hpp"
@@ -85,6 +86,7 @@ void describe_succession(const loc::Localizer& loc,
                          sim::DynastyId dynasty,
                          const sim::SuccessionRules& rules,
                          const core::StringInterner* names,
+                         const content::ScenarioDefinition* campaign,
                          const ui::SuccessionView& result,
                          ui::HouseCouncilSnapshot& out) {
     auto& tip = out.succession_tip;
@@ -116,7 +118,7 @@ void describe_succession(const loc::Localizer& loc,
         return;
     }
     if (world.family_regency(dynasty)) {
-        const auto regency = regency_view(loc, world, rules, dynasty, nullptr, names);
+        const auto regency = regency_view(loc, world, rules, dynasty, nullptr, names, campaign);
         out.orders_blocked = loc.format(sim::succession_denial_key(sim::SuccessionDenial::RegencyActive));
         out.succession_title =
             loc.format("house.council.ward", {Arg("name", regency.ward.name), Arg("age", regency.ward.age)});
@@ -205,7 +207,8 @@ ui::HouseCouncilSnapshot house_council_snapshot(const loc::Localizer& loc,
                                                 sim::DynastyId dynasty,
                                                 const sim::SuccessionRules& succession,
                                                 const sim::MarriageRules* marriage,
-                                                const core::StringInterner* names) {
+                                                const core::StringInterner* names,
+                                                const content::ScenarioDefinition* campaign) {
     ui::HouseCouncilSnapshot out;
     if (!world.dynasty_mode() || !world.exists(dynasty)) {
         out.status = loc.format("house.council.no_data");
@@ -214,12 +217,18 @@ ui::HouseCouncilSnapshot house_council_snapshot(const loc::Localizer& loc,
     }
 
     const auto& houses = world.dynasties();
-    const auto name =
-        names == nullptr ? std::string_view{} : sim::candidate_name(*names, houses.name[dynasty.index()]);
-    out.house = name.empty() ? house_display_name(loc, world, dynasty) : std::string(name);
+    if (campaign != nullptr) {
+        out.house = campaign_house_name(*campaign, world, dynasty, loc);
+    }
+    if (out.house.empty()) {
+        const auto name =
+            names == nullptr ? std::string_view{} : sim::candidate_name(*names, houses.name[dynasty.index()]);
+        out.house = name.empty() ? house_display_name(loc, world, dynasty) : std::string(name);
+    }
     SuccessionSelection selection{};
     selection.marriage = marriage;
     selection.names = names;
+    selection.campaign = campaign;
     const auto result = succession_view(loc, world, succession, dynasty, selection);
     out.extinct = result.extinct;
     out.law = result.law_label;
@@ -249,7 +258,7 @@ ui::HouseCouncilSnapshot house_council_snapshot(const loc::Localizer& loc,
             }
         }
     }
-    describe_succession(loc, world, dynasty, succession, names, result, out);
+    describe_succession(loc, world, dynasty, succession, names, campaign, result, out);
     static const auto defaults = sim::MarriageRules::defaults();
     project_standing(loc, out, result.standing, marriage != nullptr ? *marriage : defaults);
 
@@ -260,7 +269,7 @@ ui::HouseCouncilSnapshot house_council_snapshot(const loc::Localizer& loc,
         const auto i = id.index();
         const auto branch = people.branch[i];
         out.members.push_back({family_id(world, id),
-                               character_display_name(world, id, names),
+                               character_display_name(loc, world, id, names, campaign),
                                branch_name(loc, world, branch, names),
                                sim::age_years(people.birth_date[i], world.today()),
                                people.loyalty_head[i].round_int(),
@@ -279,7 +288,7 @@ ui::HouseCouncilSnapshot house_council_snapshot(const loc::Localizer& loc,
     // The member index uses swap-removal and is not ordered by character ID.
     std::ranges::sort(out.members | std::views::drop(out.head.valid() ? 1 : 0), {}, &ui::CouncilMember::id);
 
-    auto records = build_chronicle(loc, world, dynasty, {}, names);
+    auto records = build_chronicle(loc, world, dynasty, {}, names, campaign);
     out.records.reserve(records.size());
     for (auto& row : records | std::views::reverse) {
         out.records.push_back({std::move(row.date),

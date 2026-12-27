@@ -36,7 +36,7 @@ struct TickEvents {
     return e;
 }
 
-/// The simulation clock: one tick = one day.
+/// The simulation clock. A campaign may process its opening date before advancing.
 class TickCalendar {
 public:
     explicit constexpr TickCalendar(Date start) noexcept : today_(start) {}
@@ -52,9 +52,13 @@ public:
     /// Number of ticks executed since construction.
     [[nodiscard]] constexpr std::int64_t tick_count() const noexcept { return ticks_; }
 
-    /// Moves to the next day and returns the boundaries crossed by the NEW date.
-    constexpr TickEvents advance() noexcept {
-        ++today_;
+    [[nodiscard]] constexpr Date next_tick_date(bool process_start_date) const noexcept {
+        return process_start_date && ticks_ == 0 ? today_ : today_ + 1;
+    }
+
+    /// Starts the next tick and returns the boundaries of the date being processed.
+    constexpr TickEvents advance(bool process_start_date = false) noexcept {
+        today_ = next_tick_date(process_start_date);
         ++ticks_;
         return events_for(today_);
     }

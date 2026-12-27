@@ -219,9 +219,13 @@ CommandContent Simulation::day_rules(const FaithPolicy* faith, std::int64_t tick
     return content;
 }
 
+Date Simulation::next_tick_date() const noexcept {
+    return world_.calendar().next_tick_date(config_.process_start_date);
+}
+
 std::shared_ptr<const World> Simulation::order_snapshot() const {
     auto next = std::make_shared<World>(world_);
-    (void)next->advance_day();
+    (void)next->advance_day(config_.process_start_date);
     const religion::ChurchFaithPolicy church(*next);
     const auto content =
         day_rules(church.active_or(config_.faith_policy.get()), next->calendar().tick_count());
@@ -240,7 +244,7 @@ const TickReport& Simulation::tick() {
     core::ScopedTimer tick_timer(telemetry_.get(), telemetry_metrics_.tick);
 
     // 1. calendar
-    report_.events = world_.advance_day();
+    report_.events = world_.advance_day(config_.process_start_date);
     report_.date = world_.today();
     report_.tick_index = world_.calendar().tick_count();
     if (report_.events.new_week)

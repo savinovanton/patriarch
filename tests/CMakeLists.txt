@@ -142,12 +142,16 @@ add_executable(patriarch_tests
     court_state_test.cpp
     crisis_claim_actions_test.cpp
     crisis_claims_test.cpp
+    crisis_guard_test.cpp
+    crisis_stance_test.cpp
     crisis_throne_test.cpp
     throne_command_log_test.cpp
     crisis_state_test.cpp
     crisis_save_test.cpp
     game_save_test.cpp
     game_founding_test.cpp
+    campaign_founder_test.cpp
+    campaign_events_test.cpp
     game_end_gate_test.cpp
     game_end_replay_test.cpp
     game_end_system_test.cpp
@@ -219,7 +223,11 @@ add_executable(patriarch_tests
     m1_content_test.cpp
     m1_definitions_test.cpp
     m1_economy_content_test.cpp
+    romanov_start_test.cpp
+    m1_roster_test.cpp
     scenario_content_test.cpp
+    scenario_opening_court_test.cpp
+    scenario_opening_economy_test.cpp
     m1_hot_reload_test.cpp
     conception_test.cpp
     education_test.cpp
@@ -364,6 +372,9 @@ if(PATRIARCH_BUILD_ENGINE)
         autosave_test.cpp
         save_catalog_test.cpp
         save_loader_test.cpp
+        campaign_start_test.cpp
+        campaign_menu_test.cpp
+        campaign_views_test.cpp
         save_service_test.cpp
         season_test.cpp
         succession_cards_test.cpp

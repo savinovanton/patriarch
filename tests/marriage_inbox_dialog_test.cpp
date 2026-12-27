@@ -1,3 +1,4 @@
+#include "pat/content/scenario_content.hpp"
 #include "pat/game/marriage_inbox_dialog.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
@@ -5,8 +6,10 @@
 
 #include <doctest/doctest.h>
 
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -182,4 +185,51 @@ TEST_CASE("MarriageInboxDialog: shows actual economic terms and allows retry aft
     CHECK_FALSE(dialog.visible());
     CHECK(closed);
     CHECK(scene.world.family_negotiation_of(scene.bride) != nullptr);
+}
+
+TEST_CASE("MarriageInboxDialog: campaign offers display both participants and the sending house") {
+    const auto loaded = content::load_scenario(std::filesystem::path(PATRIARCH_DATA_DIR), "m1");
+    REQUIRE(loaded.has_value());
+    const auto& campaign = loaded.value();
+    REQUIRE(campaign.registry != nullptr);
+    REQUIRE(campaign.people_rules.has_value());
+    auto built = content::build_scenario_world(campaign, 7);
+    REQUIRE(built.has_value());
+    auto& setup = built.value();
+    const auto sender = setup.dynasties.at("golitsyn");
+    const auto recipient = setup.dynasties.at("menshikov");
+    test::start_game(setup.world, recipient);
+
+    const auto make_person = [&](DynastyId house, Sex sex, std::string_view name, Date birthday) {
+        const auto* given = campaign.registry->find("given_name", name);
+        REQUIRE(given != nullptr);
+        CharacterInit init;
+        init.dynasty = house;
+        init.sex = sex;
+        init.name = given->id;
+        init.birth_date = birthday;
+        return setup.world.create_character(init);
+    };
+    const auto groom = make_person(sender, Sex::Male, "ivan", Date::from_ymd(1680, 1, 1));
+    const auto bride = make_person(recipient, Sex::Female, "anna", Date::from_ymd(1685, 1, 1));
+    REQUIRE(groom.valid());
+    REQUIRE(bride.valid());
+
+    auto rules = campaign.people_rules->marriage;
+    rules.matchmaker.ai_may_propose_to_player = true;
+    const Command order{sender, cmd::SendMarriageEnvoy{groom, bride, 0}};
+    const CommandContent commands{.marriage = &rules};
+    const auto verdict = validate(setup.world, order, commands);
+    REQUIRE_MESSAGE(verdict.has_value(), (verdict.has_value() ? "" : verdict.error().detail));
+    apply(setup.world, order, commands);
+
+    Fixture f("diplomacy_window.rml");
+    const auto& loc = test::ui_localizer();
+    MarriageInboxDialog dialog(
+        *f.window, loc, rules, [](const auto&, const auto&) { return false; }, nullptr, &campaign);
+    REQUIRE(dialog.open(setup.world.snapshot(), ui::FamilyId(bride.value())));
+    f.settle();
+    CHECK(f.text("offer-title").find("Иван Голицын") != std::string::npos);
+    CHECK(f.text("offer-title").find("Анна Меншикова") != std::string::npos);
+    CHECK(f.text("subtitle").find("Голицыны") != std::string::npos);
 }

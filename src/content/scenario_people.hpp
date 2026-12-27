@@ -7,6 +7,8 @@ namespace pat::content::detail {
 
 inline constexpr int kFirstScenarioYear = 1600;
 
+[[nodiscard]] ScenarioPeopleResult build_population(const ScenarioDefinition& definition, std::uint64_t seed);
+
 void read_scenario_people(const data::ContentRegistry& registry,
                           const data::ContentObject& manifest,
                           std::span<const data::ContentObject* const> houses,

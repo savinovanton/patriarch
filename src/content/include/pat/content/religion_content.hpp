@@ -13,7 +13,9 @@ class World;
 
 namespace pat::content {
 
-// Names stay symbolic until the scenario's own registry and World are available.
+struct ScenarioPeopleSetup;
+
+// Names stay symbolic until they can be resolved against the scenario World.
 struct ReligionHouse {
     std::string dynasty;
     sim::religion::DynastyFaithRow row;
@@ -46,6 +48,9 @@ using ReligionContentResult = core::Result<ReligionContent, std::vector<data::Lo
 /// The registry must be the one whose string IDs are stored in the world.
 [[nodiscard]] core::Result<void>
 seed_m1_religion(sim::World& world, const data::ContentRegistry& registry, const ReligionContent& content);
+/// Resolves symbolic keys using the dynasty and province IDs assigned during scenario assembly.
+[[nodiscard]] core::Result<void> seed_m1_religion(ScenarioPeopleSetup& setup, const ReligionContent& content);
+[[nodiscard]] ReligionContentResult build_religion_content(const data::ContentRegistry& registry);
 [[nodiscard]] ReligionContentResult load_religion_content(std::span<const data::ContentSource* const> roots);
 [[nodiscard]] ReligionContentResult load_religion_content(const data::ContentSource& root);
 }  // namespace pat::content

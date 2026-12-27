@@ -1055,3 +1055,47 @@ name_form "ru.office.favourite.name" {
     ins = "Фаворитом"
     prep = "Фаворите"
 }
+
+name_form "ru.scen.m1.surname.tikhorechensky.male" {
+    gen = "Тихореченского"
+    dat = "Тихореченскому"
+    acc = "Тихореченского"
+    ins = "Тихореченским"
+    prep = "Тихореченском"
+}
+name_form "ru.scen.m1.surname.tikhorechensky.female" {
+    gen = "Тихореченской"
+    dat = "Тихореченской"
+    acc = "Тихореченскую"
+    ins = "Тихореченской"
+    prep = "Тихореченской"
+}
+name_form "ru.dynasty.tikhorechensky.name" {
+    gen = "Тихореченских"
+    dat = "Тихореченским"
+    acc = "Тихореченских"
+    ins = "Тихореченскими"
+    prep = "Тихореченских"
+}
+
+name_form "ru.scen.m1.surname.klyuchegorsky.male" {
+    gen = "Ключегорского"
+    dat = "Ключегорскому"
+    acc = "Ключегорского"
+    ins = "Ключегорским"
+    prep = "Ключегорском"
+}
+name_form "ru.scen.m1.surname.klyuchegorsky.female" {
+    gen = "Ключегорской"
+    dat = "Ключегорской"
+    acc = "Ключегорскую"
+    ins = "Ключегорской"
+    prep = "Ключегорской"
+}
+name_form "ru.dynasty.klyuchegorsky.name" {
+    gen = "Ключегорских"
+    dat = "Ключегорским"
+    acc = "Ключегорских"
+    ins = "Ключегорскими"
+    prep = "Ключегорских"
+}

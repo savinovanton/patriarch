@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <span>
 #include <utility>
 
 #include "art_paths.hpp"
@@ -39,6 +40,8 @@ struct Place {
 };
 constexpr std::array<Place, 4> kHousePlaces = {
     {{124, 340, 510}, {662, 340, 510}, {124, 600, 510}, {662, 600, 510}}};
+constexpr std::array<Place, 5> kExpandedHousePlaces = {
+    {{124, 340, 510}, {662, 340, 510}, {124, 516, 510}, {662, 516, 510}, {124, 692, 510}}};
 // Cards of "Цель партии" (board 05): by the index of the goal.
 constexpr std::array<Place, 5> kGoalPlaces = {
     {{128, 340, 506}, {666, 340, 506}, {128, 510, 506}, {666, 510, 506}, {128, 680, 1044}}};
@@ -86,6 +89,7 @@ struct HouseRow {
     Rml::String left;
     Rml::String top;
     bool custom = false;  // the card "Основать свой род"
+    bool compact = false;
 };
 
 struct HouseSummary {
@@ -117,6 +121,9 @@ struct GoalSummary {
     Rml::String goal;
     Rml::String mode;
     Rml::String treasury;
+    Rml::String secondary;
+    Rml::String difficulty;
+    bool can_choose_secondary = false;
 };
 
 struct CustomFields {
@@ -127,6 +134,8 @@ struct CustomFields {
     Rml::String motto;
     Rml::String look;
     Rml::String faith;
+    Rml::String province;
+    Rml::String family;
 };
 
 struct CustomSummary {
@@ -609,6 +618,7 @@ struct MenuWindow::Impl {
     Rml::String art_deco;
     bool show_preview = false;
     Rml::String unavailable_message;
+    Rml::String start_error;
     std::string restore_id;
     Rml::String lead;
     bool show_hint = false;
@@ -629,6 +639,8 @@ struct MenuWindow::Impl {
     // ---- new game, own house, goal, world (part 2)
     MenuNewGame ng;
     MenuCustomHouse cust;
+    bool campaign = false;
+    int sel_secondary = -1;
     int sel_house = 0;
     int sel_goal = 0;
     bool goal_custom = false;  // the goal screen is about the own house
@@ -643,6 +655,7 @@ struct MenuWindow::Impl {
     Rml::String next_icon;
     bool next_ok = true;
     bool cust_ok = true;
+    Rml::String cust_error;
     Rml::String chosen;
     Rml::String art_dir;
     bool has_house = false;
@@ -976,8 +989,15 @@ struct MenuWindow::Impl {
 
     // ---- new game, own house, goal, world
 
+    [[nodiscard]] std::span<const Place> house_places() const {
+        if (campaign && ng.houses.size() >= kHousePlaces.size()) {
+            return kExpandedHousePlaces;
+        }
+        return kHousePlaces;
+    }
+
     [[nodiscard]] std::size_t house_count() const {
-        return std::min(ng.houses.size(), kHousePlaces.size() - (ng.scenario_only ? 0u : 1u));
+        return std::min(ng.houses.size(), house_places().size() - (ng.scenario_only ? 0u : 1u));
     }
     [[nodiscard]] std::size_t goal_count() const { return std::min(ng.goals.size(), kGoalPlaces.size()); }
     [[nodiscard]] const MenuHouse* house_at(int index) const {
@@ -1000,7 +1020,7 @@ struct MenuWindow::Impl {
         // The dynastic-legacy goal uses the archive header. Other goals use the estate header.
         const bool estate_goal = page == MenuScreen::Goal && sel_goal >= 0 &&
                                  static_cast<std::size_t>(sel_goal) < goal_count() &&
-                                 ng.goals[static_cast<std::size_t>(sel_goal)].id != "dynasty";
+                                 goal_type(sel_goal) != (campaign ? "score" : "dynasty");
         chapter_deco =
             art_image(custom || page == MenuScreen::NewGame || estate_goal ? "chapter_estate.jpg"
                                                                            : "chapter_archive.jpg");
@@ -1028,6 +1048,8 @@ struct MenuWindow::Impl {
 
     void build_houses() {
         houses.clear();
+        const auto places = house_places();
+        const bool compact = places.size() > kHousePlaces.size();
         const std::size_t count = house_count();
         for (std::size_t i = 0; i < count; ++i) {
             const MenuHouse& h = ng.houses[i];
@@ -1038,8 +1060,9 @@ struct MenuWindow::Impl {
             row.note = h.region;
             row.badge = h.badge;
             row.icon = icons + "/" + h.icon + "@green.svg";
-            row.left = dp(kHousePlaces[i].left);
-            row.top = dp(kHousePlaces[i].top);
+            row.left = dp(places[i].left);
+            row.top = dp(places[i].top);
+            row.compact = compact;
             houses.push_back(std::move(row));
         }
         if (!ng.scenario_only) {
@@ -1050,9 +1073,10 @@ struct MenuWindow::Impl {
             custom.note = text("ui.menu.newgame.custom.note");
             custom.badge = text("ui.menu.newgame.custom.badge");
             custom.icon = icons + "/quill@green.svg";
-            custom.left = dp(kHousePlaces[count].left);
-            custom.top = dp(kHousePlaces[count].top);
+            custom.left = dp(places[count].left);
+            custom.top = dp(places[count].top);
             custom.custom = true;
+            custom.compact = compact;
             houses.push_back(std::move(custom));
         }
         has_house = count > 0;
@@ -1079,7 +1103,7 @@ struct MenuWindow::Impl {
         hs.prestige = h->prestige;
         hs.prestige_label = text(ng.scenario_only ? "ui.alpha.menu.honor" : "ui.menu.newgame.sum.prestige");
         hs.heir = h->heir;
-        hs.portrait = art_image(h->portrait);
+        hs.portrait = h->portrait.empty() ? "none" : art_image(h->portrait);
     }
 
     void build_goals() {
@@ -1102,8 +1126,37 @@ struct MenuWindow::Impl {
         build_goal_summary();
     }
 
+    [[nodiscard]] std::string_view goal_type(int index) const {
+        if (index < 0 || static_cast<std::size_t>(index) >= goal_count()) {
+            return {};
+        }
+        const auto& goal = ng.goals[static_cast<std::size_t>(index)];
+        return goal.type.empty() ? goal.id : goal.type;
+    }
+
+    [[nodiscard]] bool can_set_secondary(int index) const {
+        const auto primary = goal_type(sel_goal);
+        const auto candidate = goal_type(index);
+        return campaign && !primary.empty() && primary != "sandbox" && !candidate.empty() &&
+               candidate != primary && candidate != "sandbox";
+    }
+
+    [[nodiscard]] static std::string option(const std::vector<std::string>& choices, int index) {
+        return index >= 0 && static_cast<std::size_t>(index) < choices.size()
+                   ? choices[static_cast<std::size_t>(index)]
+                   : std::string();
+    }
+
+    [[nodiscard]] static std::string choice_label(const std::vector<MenuChoice>& choices,
+                                                  const std::string& id) {
+        const auto selected = std::ranges::find(choices, id, &MenuChoice::id);
+        return selected != choices.end() ? selected->label : std::string();
+    }
+
     [[nodiscard]] std::string founder_name() const {
-        return cust.patronymic.empty() ? cust.name : cust.name + " " + cust.patronymic;
+        const auto name = campaign ? choice_label(ng.founder_names, cust.name) : cust.name;
+        const auto patronymic = campaign ? choice_label(ng.patronymics, cust.patronymic) : cust.patronymic;
+        return patronymic.empty() ? name : name + " " + patronymic;
     }
 
     void build_goal_summary() {
@@ -1113,9 +1166,21 @@ struct MenuWindow::Impl {
         if (sel_goal >= 0 && static_cast<std::size_t>(sel_goal) < goal_count()) {
             gs.goal = ng.goals[static_cast<std::size_t>(sel_goal)].title;
         }
+        if (campaign) {
+            if (!can_set_secondary(sel_secondary)) {
+                sel_secondary = -1;
+            }
+            for (const auto& goal : goals) {
+                gs.can_choose_secondary |= can_set_secondary(goal.index);
+            }
+            gs.secondary = sel_secondary < 0 ? text("ui.menu.campaign.goal.no_secondary")
+                                             : ng.goals[static_cast<std::size_t>(sel_secondary)].title;
+            gs.difficulty = option(ng.difficulties, static_cast<int>(ng.ai_difficulty) - 1);
+        }
         if (goal_custom) {
             gs.house = text("ui.menu.newgame.house", {Arg("house", cust.house_name)});
-            gs.head = text("ui.menu.goal.founder", {Arg("name", cust.name + " " + cust.surname)});
+            const auto founder = campaign ? founder_name() : cust.name;
+            gs.head = text("ui.menu.goal.founder", {Arg("name", founder + " " + cust.surname)});
             gs.treasury = ng.custom_treasury;
         } else if (const MenuHouse* h = house_at(sel_house)) {
             gs.house = text("ui.menu.newgame.house", {Arg("house", h->name_gen)});
@@ -1127,16 +1192,13 @@ struct MenuWindow::Impl {
     void build_custom() {
         cf.surname = cust.surname;
         cf.house = cust.house_name;
-        cf.name = cust.name;
-        cf.patronymic = cust.patronymic;
+        cf.name = campaign ? choice_label(ng.founder_names, cust.name) : cust.name;
+        cf.patronymic = campaign ? choice_label(ng.patronymics, cust.patronymic) : cust.patronymic;
         cf.motto = cust.motto;
-        const auto option = [](const std::vector<std::string>& list, int index) {
-            return index >= 0 && static_cast<std::size_t>(index) < list.size()
-                       ? list[static_cast<std::size_t>(index)]
-                       : std::string();
-        };
         cf.look = option(ng.looks, cust.look);
         cf.faith = option(ng.faiths, cust.faith);
+        cf.province = choice_label(ng.provinces, cust.province);
+        cf.family = option(ng.families, cust.family);
         build_custom_summary();
     }
 
@@ -1145,7 +1207,13 @@ struct MenuWindow::Impl {
         cs.line2 = cust.surname;
         cs.motto = text("ui.menu.custom.motto", {Arg("motto", cust.motto)});
         cs.portrait = art_image(ng.custom_portrait);
-        cust_ok = !cust.surname.empty() && !cust.house_name.empty() && !cust.name.empty();
+        if (campaign && actions.validate_custom) {
+            cust_error = actions.validate_custom(cust);
+        } else {
+            const bool required = !cust.surname.empty() && !cust.house_name.empty() && !cust.name.empty();
+            cust_error = required ? Rml::String() : text("ui.menu.custom.reason");
+        }
+        cust_ok = cust_error.empty();
     }
 
     [[nodiscard]] std::string default_house_line() const {
@@ -1190,27 +1258,21 @@ struct MenuWindow::Impl {
     }
 
     void dirty_all() {
-        for (const char* name : {"rev",          "screen",
-                                 "dialog",       "icons",
-                                 "decor",        "art_deco",
-                                 "show_preview", "lead",
-                                 "show_hint",    "items",
-                                 "sel",          "page_caption",
-                                 "page_title",   "page_subtitle",
-                                 "has_saves",    "saves",
-                                 "sel_save",     "has_sel",
-                                 "sum",          "cards",
-                                 "paged",        "back_label",
-                                 "next_label",   "next_icon",
-                                 "next_ok",      "cust_ok",
-                                 "chosen",       "has_house",
-                                 "houses",       "sel_house",
-                                 "hs",           "goals",
-                                 "sel_goal",     "gs",
-                                 "cf",           "cs",
-                                 "wv",           "sel_tab",
-                                 "cats",         "rows",
-                                 "set_dirty",    "set_show",
+        for (const char* name : {"rev",          "screen",     "dialog",
+                                 "icons",        "decor",      "art_deco",
+                                 "show_preview", "lead",       "start_error",
+                                 "show_hint",    "items",      "sel",
+                                 "page_caption", "page_title", "page_subtitle",
+                                 "has_saves",    "saves",      "sel_save",
+                                 "has_sel",      "sum",        "cards",
+                                 "paged",        "back_label", "next_label",
+                                 "next_icon",    "next_ok",    "cust_ok",
+                                 "cust_error",   "campaign",   "chosen",
+                                 "has_house",    "houses",     "sel_house",
+                                 "hs",           "goals",      "sel_goal",
+                                 "gs",           "cf",         "cs",
+                                 "wv",           "sel_tab",    "cats",
+                                 "rows",         "set_dirty",  "set_show",
                                  "set_msg",      "sd"}) {
             handle.DirtyVariable(name);
         }
@@ -1432,14 +1494,7 @@ struct MenuWindow::Impl {
     /// "Начать историю": hands the choice to the host and shows the preparation of the world.
     void do_start() {
         const MenuStart start = make_start();
-        if (actions.start_game) {
-            actions.start_game(start);
-        } else {
-            PAT_LOG_INFO("menu",
-                         "start game '{}' with goal '{}': no handler yet (stub)",
-                         start.house_id,
-                         start.goal_id);
-        }
+        start_error.clear();
         world_kind = MenuWorldKind::NewGame;
         percent = 0;
         stage = 0;
@@ -1451,6 +1506,14 @@ struct MenuWindow::Impl {
             world_house.clear();  // the chosen house, from the data
         }
         enter_screen(MenuScreen::World);
+        if (actions.start_game) {
+            actions.start_game(start);
+        } else {
+            PAT_LOG_INFO("menu",
+                         "start game '{}' with goal '{}': no handler yet (stub)",
+                         start.house_id,
+                         start.goal_id);
+        }
     }
 
     [[nodiscard]] MenuStart make_start() const {
@@ -1463,6 +1526,12 @@ struct MenuWindow::Impl {
         }
         if (sel_goal >= 0 && static_cast<std::size_t>(sel_goal) < goal_count()) {
             start.goal_id = ng.goals[static_cast<std::size_t>(sel_goal)].id;
+        }
+        if (campaign) {
+            start.ai_difficulty = ng.ai_difficulty;
+        }
+        if (can_set_secondary(sel_secondary)) {
+            start.secondary_goal_id = ng.goals[static_cast<std::size_t>(sel_secondary)].id;
         }
         return start;
     }
@@ -1540,6 +1609,19 @@ struct MenuWindow::Impl {
         }
     }
 
+    void cycle_secondary() {
+        if (nav.top() != MenuScreen::Goal || nav.dialog() != MenuDialog::None || !gs.can_choose_secondary) {
+            return;
+        }
+        int next = sel_secondary + 1;
+        while (next < static_cast<int>(goal_count()) && !can_set_secondary(next)) {
+            ++next;
+        }
+        sel_secondary = next < static_cast<int>(goal_count()) ? next : -1;
+        build_goal_summary();
+        handle.DirtyVariable("gs");
+    }
+
     void set_world_progress(int new_percent, int new_stage) {
         new_percent = std::clamp(new_percent, 0, 100);
         new_stage = std::clamp(new_stage, 0, 2);
@@ -1557,41 +1639,65 @@ struct MenuWindow::Impl {
         }
     }
 
-    void edit_field(const std::string& field, const std::string& value) {
+    void edit_field(const std::string& field, const std::string& value, bool sync_fields = false) {
         if (field == "surname") {
             cust.surname = value;
         } else if (field == "house") {
             cust.house_name = value;
-        } else if (field == "name") {
+        } else if (field == "name" && !campaign) {
             cust.name = value;
-        } else if (field == "patronymic") {
+        } else if (field == "patronymic" && !campaign) {
             cust.patronymic = value;
         } else if (field == "motto") {
             cust.motto = value;
         } else {
             return;
         }
-        build_custom_summary();
+        refresh_custom(sync_fields);
+    }
+
+    void refresh_custom(bool sync_fields) {
+        if (sync_fields) {
+            build_custom();
+            handle.DirtyVariable("cf");
+        } else {
+            build_custom_summary();
+        }
         update_next();
         update_chapter_art();
         handle.DirtyVariable("cs");
         handle.DirtyVariable("cust_ok");
+        handle.DirtyVariable("cust_error");
         handle.DirtyVariable("next_ok");
     }
 
     void cycle_field(const std::string& field) {
         const auto next = [](int current, std::size_t count) {
-            return count == 0 ? 0 : static_cast<int>((static_cast<std::size_t>(current) + 1) % count);
+            return count == 0 ? 0 : step_index(current, 1, static_cast<int>(count), true);
+        };
+        const auto next_choice = [&](std::string& id, const std::vector<MenuChoice>& choices) {
+            if (!choices.empty()) {
+                const auto at = std::ranges::find(choices, id, &MenuChoice::id);
+                const int current = at == choices.end() ? -1 : static_cast<int>(at - choices.begin());
+                id = choices[static_cast<std::size_t>(next(current, choices.size()))].id;
+            }
         };
         if (field == "look") {
             cust.look = next(cust.look, ng.looks.size());
         } else if (field == "faith") {
             cust.faith = next(cust.faith, ng.faiths.size());
+        } else if (campaign && field == "name") {
+            next_choice(cust.name, ng.founder_names);
+        } else if (campaign && field == "patronymic") {
+            next_choice(cust.patronymic, ng.patronymics);
+        } else if (campaign && field == "province") {
+            next_choice(cust.province, ng.provinces);
+        } else if (campaign && field == "family") {
+            cust.family = static_cast<std::uint8_t>(next(cust.family, ng.families.size()));
         } else {
             return;
         }
-        build_custom();
-        handle.DirtyVariable("cf");
+        refresh_custom(true);
     }
 
     void do_card(std::size_t index) {
@@ -1648,6 +1754,9 @@ struct MenuWindow::Impl {
         const MenuBack result = nav.back();
         if (result == MenuBack::Nothing) {
             return result;
+        }
+        if (result == MenuBack::WentBack && nav.top() != MenuScreen::Goal) {
+            start_error.clear();
         }
         if (nav.top() == MenuScreen::Overview) {
             preview.reset();
@@ -2268,6 +2377,7 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
         house.RegisterMember("left", &HouseRow::left);
         house.RegisterMember("top", &HouseRow::top);
         house.RegisterMember("custom", &HouseRow::custom);
+        house.RegisterMember("compact", &HouseRow::compact);
     }
     ctor.RegisterArray<std::vector<HouseRow>>();
     if (auto house_sum = ctor.RegisterStruct<HouseSummary>()) {
@@ -2298,6 +2408,9 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
         goal_sum.RegisterMember("goal", &GoalSummary::goal);
         goal_sum.RegisterMember("mode", &GoalSummary::mode);
         goal_sum.RegisterMember("treasury", &GoalSummary::treasury);
+        goal_sum.RegisterMember("secondary", &GoalSummary::secondary);
+        goal_sum.RegisterMember("difficulty", &GoalSummary::difficulty);
+        goal_sum.RegisterMember("can_choose_secondary", &GoalSummary::can_choose_secondary);
     }
     if (auto fields = ctor.RegisterStruct<CustomFields>()) {
         fields.RegisterMember("surname", &CustomFields::surname);
@@ -2307,6 +2420,8 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
         fields.RegisterMember("motto", &CustomFields::motto);
         fields.RegisterMember("look", &CustomFields::look);
         fields.RegisterMember("faith", &CustomFields::faith);
+        fields.RegisterMember("province", &CustomFields::province);
+        fields.RegisterMember("family", &CustomFields::family);
     }
     if (auto custom_sum = ctor.RegisterStruct<CustomSummary>()) {
         custom_sum.RegisterMember("line1", &CustomSummary::line1);
@@ -2365,6 +2480,7 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
     ctor.Bind("art_deco", &m->art_deco);
     ctor.Bind("show_preview", &m->show_preview);
     ctor.Bind("unavailable_message", &m->unavailable_message);
+    ctor.Bind("start_error", &m->start_error);
     ctor.Bind("lead", &m->lead);
     ctor.Bind("show_hint", &m->show_hint);
     ctor.Bind("items", &m->items);
@@ -2386,6 +2502,8 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
     ctor.Bind("next_icon", &m->next_icon);
     ctor.Bind("next_ok", &m->next_ok);
     ctor.Bind("cust_ok", &m->cust_ok);
+    ctor.Bind("cust_error", &m->cust_error);
+    ctor.Bind("campaign", &m->campaign);
     ctor.Bind("chosen", &m->chosen);
     ctor.Bind("has_house", &m->has_house);
     ctor.Bind("scenario_only", &m->ng.scenario_only);
@@ -2479,6 +2597,9 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
             m->select_goal(args[0].Get<int>(), false);
         }
     });
+    ctor.BindEventCallback("secondary", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        m->cycle_secondary();
+    });
     ctor.BindEventCallback("next",
                            [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { m->do_next(); });
     ctor.BindEventCallback(
@@ -2538,6 +2659,9 @@ const MenuSnapshot& MenuWindow::snapshot() const {
 void MenuWindow::set_new_game(const MenuNewGame& data) {
     Impl& m = *impl_;
     m.ng = data;
+    m.campaign = !data.placeholder && !data.scenario_only;
+    m.sel_secondary = -1;
+    m.start_error.clear();
     m.handle.DirtyVariable("scenario_only");
     m.cust = data.custom_defaults;
     m.sel_house = 0;
@@ -2552,6 +2676,10 @@ const MenuNewGame& MenuWindow::new_game() const {
 
 void MenuWindow::set_actions(MenuActions actions) {
     impl_->actions = std::move(actions);
+    if (impl_->nav.top() == MenuScreen::Custom) {
+        impl_->refresh_custom(false);
+        return;
+    }
     impl_->update_next();
     impl_->handle.DirtyVariable("next_ok");
 }
@@ -2581,6 +2709,7 @@ void MenuWindow::relocalize() {
 
 void MenuWindow::open(MenuScreen root) {
     impl_->nav.reset(root);
+    impl_->start_error.clear();
     impl_->preview.reset();
     impl_->world_preview = false;
     impl_->sel = 0;
@@ -2606,6 +2735,23 @@ void MenuWindow::set_progress(int percent, int stage) {
     if (impl_->nav.top() == MenuScreen::World) {
         impl_->set_world_progress(percent, stage);
     }
+}
+
+void MenuWindow::fail_start(std::string message) {
+    Impl& m = *impl_;
+    if (!m.visible || !m.campaign || m.nav.top() != MenuScreen::World ||
+        m.world_kind != MenuWorldKind::NewGame || m.world_preview) {
+        return;
+    }
+    m.percent = 0;
+    m.stage = 0;
+    m.wv = {};
+    m.world_house.clear();
+    m.start_error = std::move(message);
+    if (!m.nav.pop()) {
+        m.nav.reset(MenuScreen::NewGame);
+    }
+    m.changed();
 }
 
 void MenuWindow::fail_restore(std::string message) {
@@ -2721,9 +2867,7 @@ void MenuWindow::press_enter() {
 }
 
 void MenuWindow::set_field(const std::string& field, const std::string& value) {
-    impl_->edit_field(field, value);
-    impl_->build_custom();
-    impl_->handle.DirtyVariable("cf");
+    impl_->edit_field(field, value, true);
 }
 
 void MenuWindow::press_cycle(const std::string& field) {

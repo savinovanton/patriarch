@@ -8,7 +8,6 @@
 #include "pat/sim/game/score.hpp"
 
 #include <algorithm>
-#include <array>
 #include <format>
 #include <map>
 #include <optional>
@@ -16,6 +15,7 @@
 #include <tuple>
 #include <utility>
 
+#include "scenario_opening.hpp"
 #include "scenario_people.hpp"
 #include "typed_accessors.hpp"
 
@@ -37,13 +37,6 @@ using detail::field_pos;
 using detail::list_of;
 using detail::text_of;
 using detail::value_of;
-
-constexpr std::array<std::string_view, 4> kLegacyDemoDomains{
-    "scenarios/m1/holdings.pd",
-    "scenarios/m1/economy_start.pd",
-    "scenarios/m1/trade_nodes.pd",
-    "scenarios/m1/ai_agents.pd",
-};
 
 bool safe_relative_path(std::string_view path) {
     if (path.find_first_of("\\:<>\"|?*") != std::string_view::npos ||
@@ -174,7 +167,7 @@ public:
         : registry_(registry), manifest_(manifest), index_(index), prefix_(std::move(prefix)),
           errors_(registry) {}
 
-    ScenarioResult build(bool run_rules) {
+    ScenarioResult build(detail::ScenarioPreflight preflight) {
         const auto& body = manifest_.object.body;
         out_.key = manifest_.object.id;
         out_.file = manifest_.file;
@@ -223,10 +216,23 @@ public:
         read_references("start_events", out_.start_events);
 
         read_includes();
-        if (run_rules) {
+        if (preflight != nullptr) {
             check_selection();
-            check_provinces();
+            const auto owners = check_provinces();
             detail::read_scenario_people(registry_, manifest_, houses_, out_, errors_);
+            if (errors_.empty()) {
+                detail::read_scenario_opening(registry_, domains_, owners, out_, errors_);
+            }
+            if (out_.people_rules && errors_.empty()) {
+                auto built = preflight(out_, 0);
+                if (built) {
+                    detail::check_opening_links(out_, built.value(), errors_);
+                } else {
+                    for (const auto& error : built.error()) {
+                        errors_.add(error);
+                    }
+                }
+            }
         }
         if (!errors_.empty()) {
             return ScenarioResult::err(errors_.take());
@@ -285,7 +291,7 @@ private:
         }
         auto files = out_.includes;
         if (out_.legacy_demo) {
-            for (const auto path : kLegacyDemoDomains) {
+            for (const auto path : data::kLegacyDemoDomains) {
                 if (available.contains(path)) {
                     files.emplace_back(path);
                 }
@@ -442,9 +448,8 @@ private:
         }
     }
 
-    void check_provinces() {
-        std::set<std::string_view> holdings;
-        std::set<std::string_view> crown_provinces;
+    detail::OpeningOwners check_provinces() {
+        detail::OpeningOwners holdings;
         for (const ContentObject* holding : domains_) {
             const auto& object = *holding;
             if (object.object.kind != data::kHoldingKind) {
@@ -452,16 +457,18 @@ private:
             }
             const auto& body = object.object.body;
             const auto province = ref_id(body, "province");
-            if (!holdings.insert(province).second) {
+            const auto owner = ref_id(body, "owner");
+            if (!holdings.emplace(province, owner).second) {
                 errors_.fail(object,
                              field_pos(object, "province"),
                              ErrorCode::ScenarioOwnership,
                              std::format("more than one holding owns province '{}'", province));
             }
             const auto kind = value_of<data::EnumValue>(body, "owner_kind")->name;
-            if (kind == "crown" && ref_id(body, "owner").empty()) {
-                crown_provinces.insert(province);
-            } else if (kind != "dynasty" || !house_dynasties_.contains(ref_id(body, "owner"))) {
+            if (kind == "crown" && owner.empty()) {
+                continue;
+            }
+            if (kind != "dynasty" || !house_dynasties_.contains(owner)) {
                 errors_.fail(
                     object,
                     field_pos(object, "owner"),
@@ -483,13 +490,15 @@ private:
         }
         for (const auto& value : *list_of(manifest_.object.body, "foundable_provinces")) {
             const auto& key = value.get_if<RefValue>()->id;
-            if (!crown_provinces.contains(key)) {
+            const auto held = holdings.find(key);
+            if (held == holdings.end() || !held->second.empty()) {
                 errors_.fail(manifest_,
                              value.pos,
                              ErrorCode::ScenarioSelection,
                              std::format("foundable province '{}' must be held by the crown", key));
             }
         }
+        return holdings;
     }
 
     const data::ContentRegistry& registry_;
@@ -504,7 +513,8 @@ private:
     std::set<std::string_view> goals_;
 };
 
-ScenarioResult load_scenario(const FileIndex& index, std::string_view id, bool run_rules) {
+ScenarioResult
+load_scenario(const FileIndex& index, std::string_view id, detail::ScenarioPreflight preflight) {
     if (!index.errors.empty()) {
         return ScenarioResult::err(index.errors);
     }
@@ -538,7 +548,7 @@ ScenarioResult load_scenario(const FileIndex& index, std::string_view id, bool r
         active_files.insert(prefix + path);
     }
     if (selection.legacy_demo) {
-        for (const auto path : kLegacyDemoDomains) {
+        for (const auto path : data::kLegacyDemoDomains) {
             active_files.emplace(path);
         }
     }
@@ -572,18 +582,19 @@ ScenarioResult load_scenario(const FileIndex& index, std::string_view id, bool r
                                                ErrorCode::ScenarioReference,
                                                std::format("manifest must declare scenario \"{}\"", id))});
     }
-    return ScenarioBuilder(loaded.registry, *manifest, index, prefix).build(run_rules);
+    auto result = ScenarioBuilder(loaded.registry, *manifest, index, prefix).build(preflight);
+    if (result) {
+        result.value().registry = std::make_shared<const data::ContentRegistry>(std::move(loaded.registry));
+    }
+    return result;
 }
 
 }  // namespace
 
-ScenarioResult load_scenario(const ContentSource& source, std::string_view id) {
+ScenarioResult
+detail::read_scenario(const ContentSource& source, std::string_view id, ScenarioPreflight preflight) {
     const ContentSource* roots[]{&source};
-    return load_scenario(list_files(roots), id, true);
-}
-
-ScenarioResult load_scenario(const std::filesystem::path& root, std::string_view id) {
-    return load_scenario(data::DirectorySource(root), id);
+    return load_scenario(list_files(roots), id, preflight);
 }
 
 std::vector<LoadError> lint_scenarios(std::span<const ContentSource* const> roots, bool run_rules) {
@@ -610,7 +621,7 @@ std::vector<LoadError> lint_scenarios(std::span<const ContentSource* const> root
         }
     }
     for (const auto& id : ids) {
-        auto loaded = load_scenario(index, id, run_rules);
+        auto loaded = load_scenario(index, id, run_rules ? detail::build_population : nullptr);
         if (!loaded) {
             const auto& found = loaded.error();
             errors.insert(errors.end(), found.begin(), found.end());

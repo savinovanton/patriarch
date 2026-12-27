@@ -12,7 +12,7 @@ void add_scenario_schemas(SchemaSet& schemas) {
     ObjectSchema scenario{std::string(kScenarioKind)};
     scenario.intern_last().describe_kind(
         "Конверт сценария E30: состав родов, список файлов, доступные цели и провинции своего рода. "
-        "Родство, браки и главы проверяются при загрузке. Хозяйство и назначения относятся к T06.");
+        "Родство, браки, главы, стартовое хозяйство и назначения проверяются при загрузке.");
     scenario.required("name_key", Type::string());
     scenario.required("desc_key", Type::string());
     scenario.required("start_date", Type::date());
@@ -46,11 +46,30 @@ void add_scenario_schemas(SchemaSet& schemas) {
         .describe("Стартовая придворная партия. Ссылка court_party:идентификатор.");
     ObjectSchema card("card");
     card.required("blurb_key", Type::string());
+    card.optional("badge_key", Type::string());
+    card.optional("region_key", Type::string());
     house.optional("card", Type::block(std::move(card)));
     house.optional("people", Type::rules())
         .describe("Блок записей p \"ключ\" { ... }. Люди, связи, даты, имена и наследование описаны "
                   "в docs/dev/game-start-model.md §4.3.");
     schemas.add(std::move(house));
+
+    ObjectSchema assignment{std::string(kOfficeAssignKind)};
+    assignment.intern_last().describe_kind("Стартовое назначение на должность в приложенном файле сценария.");
+    assignment.required("type", Type::reference(std::string(kOfficeKind)));
+    assignment.required("holder", Type::rules()).describe("Ссылка person:род.ключ.");
+    assignment.optional("locus", Type::rules())
+        .describe("Номер места (0 по умолчанию) или ссылка province:идентификатор для регионального места.");
+    assignment.optional("exceptional", Type::boolean())
+        .describe("Разрешает отклонение от мягких требований к чести и навыкам.");
+    schemas.add(std::move(assignment));
+
+    ObjectSchema seat{std::string(kOfficeSeatKind)};
+    seat.intern_last().describe_kind(
+        "Место региональной должности с правилом listed, открытое на старте сценария.");
+    seat.required("type", Type::reference(std::string(kOfficeKind)));
+    seat.required("province", Type::reference("province"));
+    schemas.add(std::move(seat));
 
     ObjectSchema goal{std::string(kScenarioGoalPresetKind)};
     goal.intern_last().describe_kind(

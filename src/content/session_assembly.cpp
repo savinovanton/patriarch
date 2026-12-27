@@ -3,6 +3,7 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/succession_events.hpp"
+#include "pat/sim/court/commands.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/systems.hpp"
@@ -13,12 +14,19 @@
 #include "pat/sim/mortality.hpp"
 #include "pat/sim/opinion.hpp"
 #include "pat/sim/relations_systems.hpp"
+#include "pat/sim/religion/systems.hpp"
 #include "pat/sim/succession_disputes.hpp"
 
 #include <format>
 #include <utility>
 
+#include "campaign_rules.hpp"
+
 namespace pat::content {
+
+const sim::game::FoundingRules* SessionContent::founding_rules() const {
+    return campaign ? &campaign->founding : nullptr;
+}
 
 SessionContent SessionContent::demo() {
     SessionContent content;
@@ -99,6 +107,15 @@ SessionContent SessionContent::from_scenario(const M1Scenario& scenario) {
     return content;
 }
 
+std::optional<sim::game::Goal> resolve_goal_preset(const ScenarioGoalPreset& preset) {
+    for (std::uint8_t kind = 1; kind <= sim::game::kLastGoal; ++kind) {
+        const auto goal = static_cast<sim::game::Goal>(kind);
+        if (sim::game::goal_key(goal) == preset.type)
+            return goal;
+    }
+    return std::nullopt;
+}
+
 bool SessionContent::bind_score_roster(const ScenarioDefinition& definition,
                                        const ScenarioPeopleSetup& setup) {
     std::vector<sim::DynastyId> houses;
@@ -113,14 +130,10 @@ bool SessionContent::bind_score_roster(const ScenarioDefinition& definition,
         auto offered = game_rules.offered_goals;
         offered.fill(false);
         for (const auto& preset : definition.goal_presets) {
-            std::uint8_t kind = 1;
-            for (; kind <= sim::game::kLastGoal; ++kind) {
-                if (preset.type == sim::game::goal_key(static_cast<sim::game::Goal>(kind)))
-                    break;
-            }
-            if (kind > sim::game::kLastGoal)
+            const auto goal = resolve_goal_preset(preset);
+            if (!goal)
                 return false;
-            offered[kind] = true;
+            offered[static_cast<std::uint8_t>(*goal)] = true;
         }
         game_rules.offered_goals = offered;
     }
@@ -132,6 +145,9 @@ bool SessionContent::bind_score_roster(const ScenarioDefinition& definition,
 }
 
 bool SessionContent::matches_succession_scenario(std::string_view scenario_key) const {
+    if (campaign) {
+        return scenario_key == campaign->founding.scenario_key;
+    }
     if (succession_scenario_systems) {
         return scenario_key == succession_scenario_key;
     }
@@ -144,7 +160,8 @@ bool SessionContent::supports_economy_state() const {
 }
 
 std::string SessionContent::save_error(const sim::World& world, bool ignore_hash) const {
-    if (!matches_succession_scenario(world.game().setup.scenario_key)) {
+    if (!matches_succession_scenario(world.game().setup.scenario_key) ||
+        (!campaign && world.game().setup.present && world.game().setup.scenario_key == kCampaignKey)) {
         return "the save was made with another scenario";
     }
     if (dynasty_systems && !has_content && !world.dynasty_mode()) {
@@ -187,6 +204,12 @@ sim::Simulation assemble_session(const SessionContent& content,
     const bool goals_enabled = content.has_content || content.roster_goals;
     config.goals_enabled = goals_enabled;
     config.traits = content.traits;
+    if (content.campaign) {
+        config.process_start_date = true;
+        config.founding_rules =
+            std::shared_ptr<const sim::game::FoundingRules>(content.campaign, &content.campaign->founding);
+        config.influence_rules = content.campaign->events.influence;
+    }
     if (goals_enabled || content.succession_scenario_key == kSuccessionV3ScenarioKey) {
         config.game_rules = std::make_shared<const sim::game::GameRules>(content.game_rules);
     }
@@ -201,8 +224,11 @@ sim::Simulation assemble_session(const SessionContent& content,
         sim::demo::install_systems(simulation);
     }
     const bool monthly_matchmaking = content.marriage_rules != nullptr;
-    if (content.dynasty_scenario_systems) {
-        install_dynasty_scenario_systems(simulation, content.demography, !monthly_matchmaking);
+    if (content.dynasty_scenario_systems || content.campaign) {
+        install_dynasty_scenario_systems(simulation,
+                                         content.demography,
+                                         !monthly_matchmaking,
+                                         content.campaign ? &content.campaign->founding.birth : nullptr);
     }
     if (content.succession_scenario_systems || monthly_matchmaking) {
         auto succession = std::make_shared<const sim::SuccessionRules>(content.succession);
@@ -220,6 +246,15 @@ sim::Simulation assemble_session(const SessionContent& content,
     if (content.has_content) {
         sim::economy::install_economy_systems(simulation, *content.economy_rules);
     }
+    if (content.court_rules) {
+        sim::install_court_systems(simulation, content.court_rules, content.emperor_source);
+    }
+    if (content.campaign) {
+        detail::install_campaign_house_systems(simulation, *content.campaign);
+    }
+    if (content.religion_rules) {
+        sim::install_religion_systems(simulation, content.religion_rules);
+    }
     if (content.has_content || content.dynasty_systems)
         simulation.add_system(
             sim::game::make_score_system(content.game_rules, content.scored, content.succession));
@@ -228,8 +263,15 @@ sim::Simulation assemble_session(const SessionContent& content,
         simulation.add_system(sim::game::make_game_end_system());
     }
     // E11 consumes the day's facts after the other systems, including on the first day after a load.
-    if (succession_v3) {
+    if (content.campaign) {
+        detail::install_campaign_events(simulation, *content.campaign);
+    } else if (succession_v3) {
         install_succession_events(simulation, content);
+    }
+    // A replay regenerates the same authored day-one events. A load already has its own queue.
+    if (content.campaign && world.calendar().tick_count() == 0 && !world.game().setup.present &&
+        pending_internal.empty()) {
+        pending_internal = content.campaign->start_events;
     }
     simulation.restore_state(std::move(world), std::move(pending_internal));
     return simulation;

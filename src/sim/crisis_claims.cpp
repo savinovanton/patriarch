@@ -15,6 +15,8 @@
 #include <iterator>
 #include <numeric>
 
+#include "crisis_points.hpp"
+
 namespace pat::sim::crisis {
 namespace {
 
@@ -96,10 +98,6 @@ bool disgraced(const World& world, CharacterId claimant, const TraitCatalog* tra
                const auto* trait = traits->find(id);
                return trait != nullptr && trait->key == "disgraced";
            });
-}
-
-std::int32_t points_raw(std::int32_t hundredths) {
-    return core::Fixed32::from_ratio(hundredths, 100).raw();
 }
 
 using ScoreTerms = std::array<std::int32_t, 12>;

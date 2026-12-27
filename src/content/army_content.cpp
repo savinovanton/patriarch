@@ -309,18 +309,22 @@ MilitarySetupResult build_military_setup(const data::ContentRegistry& registry, 
     return MilitarySetupResult::ok(std::move(setup));
 }
 
-ArmyContentResult load_army_content(std::span<const data::ContentSource* const> roots) {
-    auto loaded = data::load_content(roots, data::content_schemas());
-    if (!loaded.ok())
-        return ArmyContentResult::err(std::move(loaded.errors));
-    auto rules = build_army_rules(loaded.registry);
+ArmyContentResult build_army_content(const data::ContentRegistry& registry) {
+    auto rules = build_army_rules(registry);
     if (!rules)
         return ArmyContentResult::err(std::move(rules).error());
-    auto military = build_military_setup(loaded.registry, rules.value());
+    auto military = build_military_setup(registry, rules.value());
     if (!military)
         return ArmyContentResult::err(std::move(military).error());
     const auto hash = rules.value().hash();
     return ArmyContentResult::ok({std::move(rules).value(), std::move(military).value(), hash});
+}
+
+ArmyContentResult load_army_content(std::span<const data::ContentSource* const> roots) {
+    auto loaded = data::load_content(roots, data::content_schemas());
+    if (!loaded.ok())
+        return ArmyContentResult::err(std::move(loaded.errors));
+    return build_army_content(loaded.registry);
 }
 ArmyContentResult load_army_content(const data::ContentSource& root) {
     const data::ContentSource* roots[] = {&root};

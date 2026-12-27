@@ -8,6 +8,10 @@
 #include <string>
 #include <vector>
 
+namespace pat::content {
+struct ScenarioDefinition;
+}
+
 namespace pat::core {
 class StringInterner;
 }
@@ -40,10 +44,12 @@ struct ChronicleViewRow {
 };
 
 /// The shared read-only projection of the house chronicle for the chronicle window and final report.
-[[nodiscard]] std::vector<ChronicleViewRow> build_chronicle(const loc::Localizer& loc,
-                                                            const sim::World& world,
-                                                            sim::DynastyId dynasty,
-                                                            const ChronicleFilter& filter = {},
-                                                            const core::StringInterner* names = nullptr);
+[[nodiscard]] std::vector<ChronicleViewRow>
+build_chronicle(const loc::Localizer& loc,
+                const sim::World& world,
+                sim::DynastyId dynasty,
+                const ChronicleFilter& filter = {},
+                const core::StringInterner* names = nullptr,
+                const content::ScenarioDefinition* campaign = nullptr);
 
 }  // namespace pat::game

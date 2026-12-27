@@ -1,3 +1,4 @@
+#include "pat/content/scenario_content.hpp"
 #include "pat/core/string_interner.hpp"
 #include "pat/game/house_council.hpp"
 #include "pat/game/regency_view.hpp"
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -103,6 +105,44 @@ TEST_CASE("house council bridge: missing and extinct houses never invent a head 
     CHECK(std::ranges::any_of(ended.records, [](const ui::HouseRecord& row) {
         return row.kind == ui::RecordKind::Extinction && row.text.find("Пётр") != std::string::npos;
     }));
+}
+
+TEST_CASE("house council bridge: M1 uses the campaign roster in members, succession and records") {
+    const auto loaded = content::load_scenario(std::filesystem::path(PATRIARCH_DATA_DIR), "m1");
+    REQUIRE(loaded.has_value());
+    const auto& definition = loaded.value();
+    REQUIRE(definition.people_rules.has_value());
+    auto built = content::build_scenario_world(definition, 7);
+    REQUIRE(built.has_value());
+    auto& roster = built.value();
+    auto& world = roster.world;
+    const auto dynasty = roster.dynasties.at("golitsyn");
+    const auto head = roster.people.at("golitsyn.head");
+    const auto& rules = definition.people_rules->succession;
+    const auto& loc = test::ui_localizer();
+    REQUIRE(world.record_chronicle_note(dynasty, head, {}, kNoteComeOfAge));
+
+    const auto before = world.compute_hash();
+    const auto council =
+        bridge::house_council_snapshot(loc, world, dynasty, rules, nullptr, nullptr, &definition);
+    CHECK(council.house == "Голицыны");
+    REQUIRE_FALSE(council.members.empty());
+    CHECK(council.members.front().name == "Матвей Иванович Голицын");
+    CHECK(council.first_heir == "Андрей Матвеевич Голицын");
+    CHECK(std::ranges::any_of(council.records, [](const ui::HouseRecord& record) {
+        return record.text.find("Матвей Иванович Голицын") != std::string::npos;
+    }));
+    CHECK(world.compute_hash() == before);
+
+    const auto ward = roster.people.at("golitsyn.lev");
+    REQUIRE(world.set_dynasty_head(dynasty, ward));
+    const cmd::AssignRegent regency{dynasty, ward, head, family::RegencyKind::Council, {}};
+    REQUIRE(validate_regency_command(world, rules, {}, regency).has_value());
+    apply_regency_command(world, rules, regency);
+    const auto under_regency =
+        bridge::house_council_snapshot(loc, world, dynasty, rules, nullptr, nullptr, &definition);
+    CHECK(under_regency.succession_title.find("Лев Андреевич Голицын") != std::string::npos);
+    CHECK(under_regency.succession_detail.find("Матвей Иванович Голицын") != std::string::npos);
 }
 
 TEST_CASE(

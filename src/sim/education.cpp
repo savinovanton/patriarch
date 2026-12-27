@@ -1,5 +1,7 @@
 #include "pat/sim/education.hpp"
 
+#include "pat/sim/game/query.hpp"
+
 #include <algorithm>
 #include <utility>
 
@@ -12,7 +14,8 @@ class EducationSystem final : public System {
 public:
     explicit EducationSystem(EducationContent content)
         : rules_(content.rules), traits_(std::move(content.traits)),
-          player_dynasties_(std::move(content.player_dynasties)) {
+          player_dynasties_(std::move(content.player_dynasties)),
+          player_from_setup_(content.player_from_setup) {
         std::sort(player_dynasties_.begin(), player_dynasties_.end());
     }
 
@@ -77,7 +80,8 @@ private:
         const std::uint8_t focus = people.education_focus[index];
         if (focus == 0) {
             const DynastyId dynasty = people.dynasty[index];
-            if (dynasty.valid() && !is_player(dynasty)) {
+            if (dynasty.valid() && !is_player(dynasty) &&
+                !(player_from_setup_ && game::is_player(world, dynasty))) {
                 choose_for_ai(world, context, id, dynasty);
             }
             return;
@@ -153,6 +157,7 @@ private:
     const DemographyRules rules_;
     const std::shared_ptr<const TraitCatalog> traits_;
     std::vector<DynastyId> player_dynasties_;
+    bool player_from_setup_;
 };
 
 }  // namespace

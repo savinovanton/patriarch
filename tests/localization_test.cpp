@@ -785,13 +785,25 @@ TEST_CASE("the shipped Russian table loads and every key formats") {
     const std::vector<std::string> keys = loc.keys("ru");
     CHECK(keys.size() > 60);
 
-    // Every parameter gets an integer: all of {x}, {x:group} and {x:plural(...)} accept one.
+    // Use actual name forms for entity parameters. Simple, grouped and plural fields accept integers.
     for (const std::string& key : keys) {
         INFO("key: " << key);
         const std::vector<std::string> names = loc.parameters("ru", key);
         std::vector<Arg> args;
-        for (const std::string& name : names)
-            args.emplace_back(name, 1480);
+        for (const std::string& name : names) {
+            if ((key == "ui.menu.campaign.house.genitive" && name == "house") ||
+                (key == "ui.menu.campaign.person" && name == "person")) {
+                args.emplace_back(name,
+                                  loc::Entity{"name.surname.menshikov.male",
+                                              "name.given.ivan",
+                                              "name.patronymic.petr.son",
+                                              "name.surname.menshikov.male",
+                                              "",
+                                              loc::GrammaticalSex::Male});
+            } else {
+                args.emplace_back(name, 1480);
+            }
+        }
         std::string out;
         const FormatResult status = loc.format_to(out, key, args);
         CHECK(status.ok());

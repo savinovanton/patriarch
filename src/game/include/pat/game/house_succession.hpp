@@ -6,6 +6,10 @@
 
 #include <string_view>
 
+namespace pat::content {
+struct ScenarioDefinition;
+}
+
 namespace pat::game {
 
 /// Shared wording for the character card and the house council.
@@ -21,6 +25,7 @@ struct SuccessionSelection {
     sim::CharacterId guardian;
     const sim::MarriageRules* marriage = nullptr;
     const core::StringInterner* names = nullptr;
+    const content::ScenarioDefinition* campaign = nullptr;
 };
 
 /// The dynasty is the acting house. Project commands for the selected member without mutating the

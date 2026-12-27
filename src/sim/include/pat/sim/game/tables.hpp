@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/core/string_interner.hpp"
 #include "pat/sim/date.hpp"
 #include "pat/sim/entity_ids.hpp"
 
@@ -127,6 +128,9 @@ struct Setup {
     Date last_goal_change = kNoDate;      ///< the lock of a change counts from here (from the start at first)
     std::uint32_t next_decision_seq = 0;  ///< >= 1 with a game
     CustomTexts custom;
+    // The founder can leave office or die. A patronymic belongs to that person, never to the next head.
+    CharacterId founder{};
+    core::StringId founder_father_name{};  ///< Both ids are absent in games created before schema 26.
 
     [[nodiscard]] bool operator==(const Setup&) const = default;
 };

@@ -142,7 +142,7 @@ ReplayResult play_replay(Simulation& simulation, const Replay& replay) {
     std::size_t next_command = 0;
     std::size_t next_checkpoint = 0;
     for (std::int64_t t = 1; t <= replay.total_ticks; ++t) {
-        const Date day = simulation.world().today() + 1;  // the date this tick will process
+        const Date day = simulation.next_tick_date();
         while (next_command < replay.commands.size() && replay.commands[next_command].date == day) {
             if (!simulation.submit(replay.commands[next_command].command)) {
                 result.error =

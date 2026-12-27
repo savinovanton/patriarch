@@ -5,6 +5,13 @@ configure_file(succession_peace_pd.hpp.in succession_peace_pd.hpp @ONLY)
 
 add_library(patriarch_content STATIC
     include/pat/content/city_landmark_content.hpp
+    include/pat/content/campaign.hpp
+    campaign.cpp
+    campaign_founder.cpp
+    campaign_events.hpp
+    campaign_events.cpp
+    campaign_rules.hpp
+    campaign_rules.cpp
     include/pat/content/ai_content.hpp
     include/pat/content/army_content.hpp
     include/pat/content/diplomacy_content.hpp
@@ -50,6 +57,10 @@ add_library(patriarch_content STATIC
     game_goal_rules.hpp
     m1_hot_reload.cpp
     m1_scenario.cpp
+    opening_court.cpp
+    opening_economy.cpp
+    scenario_command.hpp
+    scenario_world.cpp
     succession_events.cpp
     province_bindings.cpp
     session_assembly.cpp)
@@ -80,11 +91,13 @@ add_library(patriarch_content_rules STATIC
     m1_economy_content.cpp
     marriage_content.cpp
     names_content.cpp
+    opening_court.hpp opening_data.hpp opening_economy.hpp opening_records.cpp
     portfolio_content.cpp
     relations_content.cpp
     religion_content.cpp
     religion_setup.cpp
     scenario_content.cpp
+    scenario_opening.hpp scenario_opening.cpp
     scenario_people.cpp
     seat_points.cpp
     succession_content.cpp

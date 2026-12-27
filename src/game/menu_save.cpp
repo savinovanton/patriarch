@@ -1,7 +1,9 @@
 #include "pat/game/menu_save.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/content/scenario_content.hpp"
 #include "pat/data/content_registry.hpp"
+#include "pat/game/campaign_menu.hpp"
 #include "pat/game/hud_view.hpp"
 #include "pat/game/menu_save_view.hpp"
 #include "pat/game/save_catalog.hpp"
@@ -18,14 +20,18 @@
 
 namespace pat::game {
 
-namespace {
-
-// Only presentation fields are needed here. SaveService computes the authoritative hashes on its worker.
-sim::SaveSummary menu_summary(const sim::World& world, const data::ContentRegistry* registry) {
+sim::SaveSummary menu_save_summary(const sim::World& world,
+                                   const data::ContentRegistry* registry,
+                                   const content::ScenarioDefinition* campaign,
+                                   const loc::Localizer* loc) {
+    if (campaign && campaign->registry) {
+        registry = campaign->registry.get();
+    }
     sim::SaveSummary summary;
     summary.date = world.today().days();
     summary.scenario = sim::game::has_game(world) ? world.game().setup.scenario_key
                                                   : (world.economy_present() ? "m1" : "demo");
+    sim::set_custom_house_summary(summary, world);
     const auto dynasty = viewpoint_dynasty(world);
     if (!world.exists(dynasty)) {
         return summary;
@@ -42,7 +48,13 @@ sim::SaveSummary menu_summary(const sim::World& world, const data::ContentRegist
     }
     const auto head = houses.head[dynasty.index()];
     if (head.valid() && world.is_alive(head)) {
-        summary.head_name = character_display_name(world, head);
+        if (campaign) {
+            if (loc) {
+                summary.head_name = campaign_person_name(*campaign, world, head, *loc);
+            }
+        } else {
+            summary.head_name = character_display_name(world, head);
+        }
         const int age = age_in_years(world.characters().birth_date[head.index()], world.today());
         if (age <= 255) {
             summary.head_age = static_cast<std::uint8_t>(age);
@@ -53,6 +65,8 @@ sim::SaveSummary menu_summary(const sim::World& world, const data::ContentRegist
     }
     return summary;
 }
+
+namespace {
 
 bool matches_manual(const SaveEntry& entry, std::string_view name, const sim::World& world) {
     const auto content_hash = world.economy().meta.rules_hash;
@@ -86,13 +100,16 @@ sim::DynastyId viewpoint_dynasty(const sim::World& world) {
     return sim::game::has_game(world) ? sim::game::player_dynasty(world) : first_owner(world);
 }
 
-ui::MenuSave
-current_menu_save(const sim::World& world, const loc::Localizer& loc, const data::ContentRegistry* registry) {
+ui::MenuSave current_menu_save(const sim::World& world,
+                               const loc::Localizer& loc,
+                               const data::ContentRegistry* registry,
+                               const content::ScenarioDefinition* campaign) {
     SaveEntry entry;
     entry.cls = SaveClass::Compatible;
-    entry.summary = menu_summary(world, registry);
+    entry.summary = menu_save_summary(world, registry, campaign, &loc);
     auto snapshot = menu_snapshot_from_catalog(std::span(&entry, 1), loc);
     auto& save = snapshot.saves.front();
+
     save.name = save.date;
     if (!save.house.empty() && save.house != loc.format("ui.menu.load.unknown")) {
         const auto suggested =
@@ -115,7 +132,9 @@ MenuSaveResult MenuSave::begin_menu_save(sim::SimulationRunner* runner,
                                          std::string_view name,
                                          std::string_view overwrite_id,
                                          const data::ContentRegistry* registry,
-                                         const SaveEntry* confirmed) {
+                                         const SaveEntry* confirmed,
+                                         const content::ScenarioDefinition* campaign,
+                                         const loc::Localizer* loc) {
     if (busy()) {
         return MenuSaveResult::Busy;
     }
@@ -181,6 +200,8 @@ MenuSaveResult MenuSave::begin_menu_save(sim::SimulationRunner* runner,
     }
     name_ = name;
     registry_ = registry;
+    campaign_ = campaign;
+    loc_ = loc;
     status_.state = SaveState::Queued;
     return MenuSaveResult::Started;
 }
@@ -191,8 +212,10 @@ SaveStatus MenuSave::poll() {
             return status_;
         }
         auto point = checkpoint_.get();
-        auto summary = menu_summary(*point.world, registry_);
+        auto summary = menu_save_summary(*point.world, registry_, campaign_, loc_);
         registry_ = nullptr;
+        campaign_ = nullptr;
+        loc_ = nullptr;
         summary.name = std::move(name_);
 
         SaveRequest request;

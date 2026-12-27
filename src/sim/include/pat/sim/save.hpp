@@ -65,6 +65,7 @@ inline constexpr std::uint8_t kMaxSaveKind = 3;
 /// The "face" of a save: everything a save list shows, readable without decompressing the world.
 /// Field numbers, limits and meaning: docs/dev/save-format.md section 2.3. Text limits (bytes):
 /// game_version / scenario / dynasty_key / goal_key 64, head_name 96, name 256 (1..64 characters).
+/// Custom surname and genitive use the GameSetup limits.
 /// An empty optional text field means "absent" and is not written.
 struct SaveSummary {
     std::string game_version;                          ///< 1: display and diagnostics only
@@ -91,8 +92,14 @@ struct SaveSummary {
     std::uint64_t religion_hash = 0;    ///< 27: installed religion rules, absent when disabled
     std::uint8_t game_status = 0;       ///< 29: GameSetup::status (1...5); 0 = no game, not written
 
+    std::string custom_house;           ///< 30: founded surname, never a localization key
+    std::string custom_house_genitive;  ///< 31: the player's chosen genitive, not inferred from the name
+
     [[nodiscard]] bool operator==(const SaveSummary&) const = default;
 };
+
+/// Also used by the pause menu, which does not need to compute hashes on the render thread.
+void set_custom_house_summary(SaveSummary& summary, const World& world);
 
 /// The part of the summary that the world itself knows: schema, date, tick, content hash, world hash,
 /// build version and, with a game (E30-T03), the player, the primary goal, its progress and the status of

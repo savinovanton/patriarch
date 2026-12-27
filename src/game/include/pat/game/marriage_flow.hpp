@@ -10,17 +10,23 @@
 #include <cstdint>
 #include <optional>
 
+namespace pat::sim {
+class CandidateDisplayNames;
+}
+
 namespace pat::game {
 
 /// Board 05 for a player-controlled member and the chosen match. Reads the world without changing it.
-[[nodiscard]] std::optional<ui::ActionReview> marriage_review(const loc::Localizer& loc,
-                                                              const sim::World& world,
-                                                              const sim::MarriageRules& rules,
-                                                              ui::FamilyId member,
-                                                              ui::FamilyId match,
-                                                              bool dispensation,
-                                                              std::uint64_t revision,
-                                                              const sim::FaithPolicy* faith = nullptr);
+[[nodiscard]] std::optional<ui::ActionReview>
+marriage_review(const loc::Localizer& loc,
+                const sim::World& world,
+                const sim::MarriageRules& rules,
+                ui::FamilyId member,
+                ui::FamilyId match,
+                bool dispensation,
+                std::uint64_t revision,
+                const sim::FaithPolicy* faith = nullptr,
+                const sim::CandidateDisplayNames* display_names = nullptr);
 
 /// Revalidate against the current world and revision. The caller submits the returned ordinary command.
 [[nodiscard]] std::optional<sim::Command> confirm_marriage_review(const sim::World& world,

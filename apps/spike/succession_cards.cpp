@@ -1,6 +1,7 @@
 #include "succession_cards.hpp"
 
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/campaign_menu.hpp"
 #include "pat/game/event_view.hpp"
 #include "pat/game/house_succession.hpp"
 #include "pat/game/hud_view.hpp"
@@ -287,7 +288,8 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
 
 std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc,
                                                        const sim::World& world,
-                                                       const sim::events::EventSet* set) {
+                                                       const sim::events::EventSet* set,
+                                                       const content::ScenarioDefinition* campaign) {
     namespace events = sim::events;
     const auto player = world.game().setup.player;
     if (set == nullptr || !player.valid()) {
@@ -305,10 +307,12 @@ std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc
     game::EventOptionNames names;
     names.scope_name = [&](events::Scope scope) -> std::string {
         if (scope.kind == events::ScopeKind::Character) {
-            return game::character_display_name(world, sim::CharacterId(scope.id));
+            return campaign ? game::campaign_person_name(*campaign, world, sim::CharacterId(scope.id), loc)
+                            : game::character_display_name(world, sim::CharacterId(scope.id));
         }
         if (scope.kind == events::ScopeKind::Dynasty && world.exists(sim::DynastyId(scope.id))) {
-            return game::succession_house_name(loc, sim::DynastyId(scope.id));
+            return campaign ? game::campaign_house_name(*campaign, world, sim::DynastyId(scope.id), loc)
+                            : game::succession_house_name(loc, sim::DynastyId(scope.id));
         }
         return {};
     };
@@ -327,7 +331,8 @@ std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc
         view.window.portrait = "chapter_estate.jpg";
     }
     if (view.window.speaker.empty()) {
-        const auto house = game::clan_genitive(game::succession_house_name(loc, player));
+        const auto house = campaign ? game::campaign_house_name(*campaign, world, player, loc, true)
+                                    : game::clan_genitive(game::succession_house_name(loc, player));
         view.window.speaker = loc.format("ui.alpha.house", {loc::Arg("house", house)});
     }
     card.snapshot.event = std::move(view.window);

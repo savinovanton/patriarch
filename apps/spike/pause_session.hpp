@@ -24,7 +24,8 @@ public:
                  std::filesystem::path directory,
                  const loc::Localizer& loc,
                  const data::ContentRegistry* registry,
-                 std::function<void()> quit);
+                 std::function<void()> quit,
+                 const content::ScenarioDefinition* campaign = nullptr);
     PauseSession(const PauseSession&) = delete;
     PauseSession& operator=(const PauseSession&) = delete;
 
@@ -51,6 +52,7 @@ private:
     std::filesystem::path directory_;
     const loc::Localizer& loc_;
     const data::ContentRegistry* registry_;
+    const content::ScenarioDefinition* campaign_;
     std::optional<sim::Speed> previous_;
     std::uint64_t version_ = 0;
     game::MenuSave save_;

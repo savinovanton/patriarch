@@ -129,3 +129,13 @@ python tools/make_save_fixture --simcli "$schema24_checkout/out/win-msvc/tools/R
 ```
 
 Общий тест исторических фикстур сверяет хеш загруженного мира со сводкой PSV. `tests/game_save_test.cpp` отдельно проверяет строки старой версии раздела 86 с неизвестной милостью и сохранением прежнего хеша.
+
+## Схема 26. Отчество основателя
+
+Файл `25/m1_seed7_day365.psv` записал штатный `simcli` схемы 25 из сборки RelWithDebInfo E30-T14 (#438) с прежними данными M1. Хеш мира равен `7255b74200c4c61b`. SHA-256 файла равен `0885b2ad753ebf1d884621b86432242404f5ab842af69a292f89a8708a26a84c`.
+
+```powershell
+python tools/make_save_fixture --simcli "$schema25_checkout/out/win-msvc/tools/RelWithDebInfo/simcli.exe" --scenario m1 --seed 7 --days 365
+```
+
+`tests/game_save_test.cpp` отдельно проверяет обе версии раздела 84, чтение старого основания рода без вымышленного отчества и отклонение повреждённых ссылок.

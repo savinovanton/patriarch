@@ -1,0 +1,9 @@
+format_version = 1
+
+# Profiles for new games. The host excludes the selected house before installing agents.
+ai_agent "golitsyn" { dynasty = dynasty:golitsyn archetype = ambitious mode = agent }
+ai_agent "sheremetev" { dynasty = dynasty:sheremetev archetype = warrior mode = agent }
+ai_agent "menshikov" { dynasty = dynasty:menshikov archetype = steward mode = agent }
+ai_agent "naryshkin" { dynasty = dynasty:naryshkin archetype = loyalist mode = agent }
+ai_agent "tikhorechensky" { dynasty = dynasty:tikhorechensky archetype = acquisitive mode = agent }
+ai_agent "klyuchegorsky" { dynasty = dynasty:klyuchegorsky archetype = pious mode = agent }

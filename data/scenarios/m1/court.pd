@@ -1,0 +1,8 @@
+format_version = 1
+
+# Named fictional households. Every office is subject to ordinary appointment rules.
+office_assign "golitsyn_duma" { type = office:duma_boyar holder = person:golitsyn.head locus = 0 }
+office_assign "sheremetev_guard" { type = office:guards_colonel holder = person:sheremetev.head locus = 0 }
+office_assign "naryshkin_guard" { type = office:guards_colonel holder = person:naryshkin.head locus = 1 }
+office_assign "menshikov_treasury" { type = office:treasurer holder = person:menshikov.head locus = 0 }
+office_assign "tikhorechensky_court" { type = office:orderly holder = person:tikhorechensky.head locus = 0 }

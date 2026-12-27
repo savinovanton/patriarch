@@ -25,6 +25,8 @@ struct PartyStanding {
     std::int32_t cohesion_pm = 500;
     std::int32_t heads = 0;
     std::int64_t opinion_sum_raw = 0;  ///< Opinions of living house heads toward the sovereign.
+
+    [[nodiscard]] std::int32_t loyalty_term_x100(const crisis::CrisisBalance& balance) const;
 };
 
 struct PartyStandings {

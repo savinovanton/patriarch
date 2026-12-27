@@ -263,6 +263,15 @@ struct Favor {
     /// 0 if any quota was short in last_quota_month, otherwise consecutive fully met months.
     std::uint8_t quota_met_streak = 0;
 
+    /// A month can settle several quotas. Any shortfall resets the streak for that whole month.
+    [[nodiscard]] bool settled_in(std::int32_t month) const noexcept {
+        return last_quota_month >= 0 && last_quota_month == month;
+    }
+
+    [[nodiscard]] bool short_in(std::int32_t month) const noexcept {
+        return settled_in(month) && quota_met_streak == 0;
+    }
+
     [[nodiscard]] bool operator==(const Favor&) const = default;
 };
 

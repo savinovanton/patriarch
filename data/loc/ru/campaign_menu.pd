@@ -1,0 +1,24 @@
+format_version = 1
+
+chronicle.game.founded = "{a} основал новый род."
+
+ui.menu.campaign.start.failed = "Не удалось начать партию. Проверьте выбор рода и цели, затем повторите попытку."
+ui.menu.campaign.start.map_changed = "Уезды на карте изменились. Откройте сценарий заново."
+
+ui.menu.campaign.house.genitive = "{house:case(gen)}"
+ui.menu.campaign.person = "{person.full}"
+ui.menu.campaign.prestige = "{value} / 100"
+ui.menu.campaign.heir_unset = "Не определён"
+ui.menu.campaign.founder.look = "Мужчина · {age}"
+ui.menu.campaign.founder.family.alone = "Один основатель"
+ui.menu.campaign.founder.family.children = "Супруга и дети"
+ui.menu.campaign.founder.error.unavailable = "В этом сценарии нельзя основать свой род."
+ui.menu.campaign.founder.error.texts = "Укажите свободные фамилию (2–24 знака) и название рода (2–32 знака). В девизе до 80 знаков. Допустимы буквы, пробелы, дефисы и апострофы."
+ui.menu.campaign.founder.error.name = "Выберите имя и отчество из списка."
+ui.menu.campaign.founder.error.province = "Выберите доступную провинцию."
+ui.menu.campaign.founder.error.options = "Выберите доступные облик, герб, веру и состав семьи."
+
+ui.menu.campaign.founder.field.province = "Провинция"
+ui.menu.campaign.founder.field.family = "Семья основателя"
+ui.menu.campaign.goal.secondary = "Дополнительная цель"
+ui.menu.campaign.goal.no_secondary = "Без дополнительной цели"

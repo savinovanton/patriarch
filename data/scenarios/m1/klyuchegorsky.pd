@@ -1,0 +1,84 @@
+format_version = 1
+
+# Fictional household on 1 January 1703.
+
+dynasty "klyuchegorsky" {
+    name_key = "dynasty.klyuchegorsky.name"
+    desc_key = "dynasty.klyuchegorsky.desc"
+}
+
+surname "klyuchegorsky" {
+    dynasty = dynasty:klyuchegorsky
+    male_key = "scen.m1.surname.klyuchegorsky.male"
+    female_key = "scen.m1.surname.klyuchegorsky.female"
+}
+
+house "klyuchegorsky" {
+    dynasty = dynasty:klyuchegorsky
+    honor = 95 prestige = 28 unity = 78 influence = 14
+    succession_law = majorat
+    party = court_party:church
+    treasury_rub = 1000
+    card = {
+        blurb_key = "scen.m1.house.klyuchegorsky.blurb"
+        badge_key = "scen.m1.house.klyuchegorsky.badge"
+        region_key = "scen.m1.house.klyuchegorsky.region"
+    }
+
+    people {
+        p "head" {
+            name = name:afanasy sex = male born = 1660.01.01
+            head = yes
+            father_name = name:timofei
+            spouse = person:naryshkin.feodosia married = 1681.02.01
+            skills = { stewardship = 9 diplomacy = 9 martial = 6 intrigue = 6 learning = 12 }
+            traits = [ trait:devout trait:scholar ]
+        }
+
+        p "nadezhda" {
+            name = name:nadezhda sex = female born = 1682.01.01
+            father = head mother = person:naryshkin.feodosia
+            skills = { stewardship = 9 diplomacy = 12 martial = 3 intrigue = 7 learning = 10 }
+            traits = [ trait:cautious trait:diplomat ]
+        }
+
+        p "artemy" {
+            name = name:artemy sex = male born = 1684.01.01
+            father = head mother = person:naryshkin.feodosia
+            skills = { stewardship = 9 diplomacy = 8 martial = 7 intrigue = 6 learning = 12 }
+            traits = [ trait:scholar ]
+        }
+
+        p "ekaterina" {
+            name = name:ekaterina sex = female born = 1687.01.01
+            father = head mother = person:naryshkin.feodosia
+            skills = { stewardship = 7 diplomacy = 8 martial = 3 intrigue = 6 learning = 9 }
+            traits = [ trait:merciful ]
+        }
+
+        p "nikita" {
+            name = name:nikita sex = male born = 1691.01.01
+            father = head mother = person:naryshkin.feodosia
+            education = { focus = skill:learning level = 28 }
+        }
+
+        p "alexandra" {
+            name = name:alexandra sex = female born = 1695.01.01
+            father = head mother = person:naryshkin.feodosia
+        }
+
+        p "yefim" {
+            name = name:yefim sex = male born = 1698.01.01
+            father = head mother = person:naryshkin.feodosia
+        }
+
+        # Married members keep their dynasty of birth.
+        p "tatyana" {
+            name = name:tatyana sex = female born = 1681.01.01
+            father_name = name:vasily
+            spouse = person:sheremetev.fedor married = 1699.02.01
+            skills = { stewardship = 9 diplomacy = 10 martial = 3 intrigue = 7 learning = 9 }
+            traits = [ trait:merciful ]
+        }
+    }
+}

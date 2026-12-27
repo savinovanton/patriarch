@@ -534,8 +534,10 @@ public:
     // ---- time and randomness ----
     [[nodiscard]] Date today() const noexcept { return calendar_.today(); }
     [[nodiscard]] const TickCalendar& calendar() const noexcept { return calendar_; }
-    /// Moves the clock one day forward (called by the simulation loop only).
-    TickEvents advance_day() noexcept { return calendar_.advance(); }
+    /// Starts the next simulation tick (called by the simulation loop only).
+    TickEvents advance_day(bool process_start_date = false) noexcept {
+        return calendar_.advance(process_start_date);
+    }
     [[nodiscard]] core::RngStreams& rng() noexcept { return rng_; }
     [[nodiscard]] const core::RngStreams& rng() const noexcept { return rng_; }
 
@@ -1621,7 +1623,8 @@ public:
     ///  23  + section 25 (E8 refusal cooldowns); older saves start with only the recorded outcome ring
     ///  24  + section 26 (E8 marriage search cursors); older saves start without continuation
     ///  25  + version 2 of section 86 (key decision favor and event details)
-    static constexpr std::uint32_t kStateSchema = 25;
+    ///  26  + version 2 of section 84 (the founder and the given name of the founder's father)
+    static constexpr std::uint32_t kStateSchema = 26;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;

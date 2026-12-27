@@ -7,13 +7,19 @@
 
 #include <optional>
 
+namespace pat::sim {
+class CandidateDisplayNames;
+}
+
 namespace pat::game {
 
-[[nodiscard]] ui::NegotiationStateView negotiation_state_view(const loc::Localizer& loc,
-                                                              const sim::World& world,
-                                                              const sim::MarriageRules& rules,
-                                                              sim::DynastyId house,
-                                                              const sim::FaithPolicy* faith = nullptr);
+[[nodiscard]] ui::NegotiationStateView
+negotiation_state_view(const loc::Localizer& loc,
+                       const sim::World& world,
+                       const sim::MarriageRules& rules,
+                       sim::DynastyId house,
+                       const sim::FaithPolicy* faith = nullptr,
+                       const sim::CandidateDisplayNames* display_names = nullptr);
 
 /// Refreshes marriage entries for the active player house while preserving other incoming offers.
 /// A negotiation id limits the marriage entries to the selected family member's proposal and
@@ -24,7 +30,8 @@ bool refresh_marriage_inbox(ui::DiplomacySnapshot& snapshot,
                             const sim::MarriageRules& rules,
                             sim::DynastyId active_house,
                             const sim::FaithPolicy* faith = nullptr,
-                            std::optional<sim::family::NegotiationId> selected = std::nullopt);
+                            std::optional<sim::family::NegotiationId> selected = std::nullopt,
+                            const sim::CandidateDisplayNames* display_names = nullptr);
 
 /// Translates an answer to the exact marriage offer shown in this snapshot. The application
 /// submits it as active_house through the ordinary command queue.

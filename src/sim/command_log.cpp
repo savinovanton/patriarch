@@ -573,10 +573,20 @@ struct Writer {
         out.u16(c.p_pm);
         out.u16(c.roll);
     }
+    void operator()(const cmd::SetGuardControl& c) const {
+        out.i32(c.value_x100);
+        out.i32(c.shift_x100);
+        out.u16(c.reason);
+    }
     void operator()(const cmd::SetRealmInput& c) const {
         out.u8(c.slot);
         out.u8(c.mode);
         out.i32(c.value);
+    }
+    void operator()(const cmd::SetStance& c) const {
+        out.u32(c.dynasty.value());
+        out.u8(static_cast<std::uint8_t>(c.stance));
+        out.i32(c.loyalty_x100);
     }
     void operator()(const cmd::PressClaim& c) const {
         out.u32(c.claimant.value());
@@ -1444,10 +1454,16 @@ bool read_command(core::ByteReader& in, Command& out) {
             out.payload = cmd::AdvanceChurchHead{in.u8(), in.u8(), in.u8(), in.u16(), in.u16()};
             break;
         }
+        case CommandType::SetGuardControl:
+            out.payload = cmd::SetGuardControl{in.i32(), in.i32(), in.u16()};
+            break;
         case CommandType::SetRealmInput:
             out.payload = cmd::SetRealmInput{in.u8(), in.u8(), in.i32()};
             break;
         // Domain validation happens when applying commands. Rejected entries retain their payload.
+        case CommandType::SetStance:
+            out.payload = cmd::SetStance{DynastyId(in.u32()), static_cast<crisis::Stance>(in.u8()), in.i32()};
+            break;
         case CommandType::PressClaim:
             out.payload =
                 cmd::PressClaim{CharacterId(in.u32()), static_cast<crisis::ClaimBasis>(in.u8()), in.u8()};

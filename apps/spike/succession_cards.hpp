@@ -7,6 +7,10 @@
 #include <optional>
 #include <vector>
 
+namespace pat::content {
+struct ScenarioDefinition;
+}
+
 namespace pat::sim::events {
 class EventSet;
 }
@@ -33,6 +37,7 @@ succession_card(const loc::Localizer& loc, const sim::World& world, SuccessionBe
 
 [[nodiscard]] std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc,
                                                                      const sim::World& world,
-                                                                     const sim::events::EventSet* set);
+                                                                     const sim::events::EventSet* set,
+                                                                     const content::ScenarioDefinition* campaign = nullptr);
 
 }  // namespace pat::spike

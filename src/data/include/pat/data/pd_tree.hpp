@@ -134,13 +134,14 @@ enum class ErrorCode : std::uint16_t {
     EventBadConstant = 1113,
     EventRetired = 1114,
 
-    // Scenario integrity (E30-T04/T05, docs/dev/game-start-model.md section 4.4).
+    // Scenario integrity (E30-T04/T05/T06, docs/dev/game-start-model.md section 4.4).
     ScenarioReference = 2001,
     ScenarioOwnership = 2002,
     ScenarioHead = 2003,
     ScenarioParent = 2004,
     ScenarioMarriage = 2005,
     ScenarioSelection = 2006,
+    ScenarioOffice = 2007,
     ScenarioName = 2008,
     ScenarioDate = 2009,
 };
