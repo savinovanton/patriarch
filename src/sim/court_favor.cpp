@@ -244,6 +244,21 @@ std::int64_t refund_petition_gift(World& world, DynastyId dynasty, std::int64_t 
     return payment;
 }
 
+std::int64_t confiscate_to_crown(World& world, DynastyId dynasty, std::int32_t share_pm) {
+    if (!world.economy_present() || !world.exists(dynasty) || is_crown(world, dynasty) || share_pm < 1 ||
+        share_pm > economy::kPermilleOne) {
+        return 0;
+    }
+    const auto balance = world.treasury(AccountRef::of(dynasty));
+    if (balance <= 0) {
+        return 0;
+    }
+    const auto amount = economy::checked_mul_permille(balance, share_pm).value_or(0);
+    constexpr auto direction = GiftDirection::ToCrown;
+    const auto payment = gift_payment(world, dynasty, amount, direction);
+    post_gift(world, dynasty, payment, direction);
+    return payment;
+}
 Household household(const World& world, DynastyId dynasty) {
     Household house;
     collect_households(world, [&](DynastyId candidate) { return candidate == dynasty ? &house : nullptr; });

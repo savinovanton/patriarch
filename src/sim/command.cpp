@@ -8,6 +8,7 @@
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court_text.hpp"
 #include "pat/sim/crisis/agenda.hpp"
+#include "pat/sim/crisis/consequences.hpp"
 #include "pat/sim/crisis/denunciation.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/guard.hpp"
@@ -52,6 +53,7 @@
 #include <array>
 #include <concepts>
 #include <limits>
+#include <optional>
 
 namespace pat::sim {
 
@@ -2530,6 +2532,8 @@ void apply(World& world,
 void apply(World& world, const Command& command, const CommandContent& content) {
     if (content.crisis && (std::holds_alternative<cmd::PressClaim>(command.payload) ||
                            std::holds_alternative<cmd::AdvancePlot>(command.payload) ||
+                           std::holds_alternative<cmd::ResolveCoup>(command.payload) ||
+                           std::holds_alternative<cmd::SetEmperorAgenda>(command.payload) ||
                            std::holds_alternative<cmd::ResolveDenunciation>(command.payload))) {
         // Direct callers have no journal, but must see the same immediate effects as a live tick.
         CommandLog scratch;
@@ -2568,7 +2572,7 @@ ApplyStats process_batch(World& world,
                                           CommandSource::Internal,
                                           log,
                                           content,
-                                          nullptr,
+                                          departed_heads,
                                           nullptr,
                                           command_changes,
                                           report);
@@ -2581,6 +2585,7 @@ ApplyStats process_batch(World& world,
     std::vector<Command> followups;
     for (const Command& command : commands) {
         crisis::Disclosure disclosure;
+        std::optional<crisis::Settlement> settlement;
         const auto* dismissal = std::get_if<cmd::DismissRegent>(&command.payload);
         const auto* resignation = std::get_if<cmd::ResignOffice>(&command.payload);
         const bool holder_release = resignation != nullptr &&
@@ -2786,6 +2791,7 @@ ApplyStats process_batch(World& world,
                     followups.push_back({DynastyId{}, *cost});
             }
             if (content.crisis) {
+                settlement = crisis::capture_settlement(world, *to_apply, parent);
                 disclosure = crisis::investigation_effects(world, *to_apply, content, parent, followups);
                 if (const auto* report = std::get_if<cmd::ResolveDenunciation>(&command.payload);
                     report && command_changes) {
@@ -2825,6 +2831,10 @@ ApplyStats process_batch(World& world,
         for (const auto& effect : followups)
             internal(effect, disclosure);
         followups.clear();
+        if (settlement) {
+            crisis::settle_consequences(
+                world, *settlement, content, authority, [&](const Command& action) { internal(action); });
+        }
         if (partition_predecessor.valid() && world.economy_present()) {
             std::vector<ProvinceId> direct_estate;
             auto estate = world.provinces_of(next_regency);

@@ -5,6 +5,8 @@
 
 namespace pat::sim::crisis {
 
+inline constexpr std::uint8_t kCoupTransfer = 3;
+
 [[nodiscard]] CharacterId throne_predecessor(const World& world);
 /// Number of active rivals at or above the heir's score plus the signed margin in points.
 [[nodiscard]] std::int32_t

@@ -1,4 +1,5 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/crisis/consequences.hpp"
 #include "pat/sim/crisis/denunciation.hpp"
 #include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/suspicion.hpp"
@@ -8,10 +9,8 @@
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 
 namespace pat::sim::crisis {
 namespace {
@@ -74,24 +73,15 @@ void exposed_houses(const World& world,
                     const Disclosure& report,
                     const CrisisBalance& balance,
                     std::vector<Command>& effects) {
-    std::array<DynastyId, kMaxMembersPerPlot + 1> charged{};
-    std::size_t count = 0;
-    const auto charge = [&](DynastyId house) {
+    for (const auto house : participating_houses(plot, world.crisis_plot_members(plot.id))) {
         if (closed_house(world, house) ||
             (report.plot == plot.id && (house == report.accused || house == report.informer)))
-            return;
-        const auto seen = std::span{charged}.first(count);
-        if (std::ranges::find(seen, house) != seen.end())
-            return;
-        charged[count++] = house;
+            continue;
         if (house == plot.organizer)
             adjust(effects, house, balance.suspicion_expose_organizer, SuspicionReason::Organizer);
         else
             adjust(effects, house, balance.suspicion_expose_member, SuspicionReason::Member);
-    };
-    charge(plot.organizer);
-    for (const auto& member : world.crisis_plot_members(plot.id))
-        charge(member.dynasty);
+    }
 }
 
 }  // namespace

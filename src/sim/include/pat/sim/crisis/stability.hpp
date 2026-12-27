@@ -106,6 +106,7 @@ struct AuthorityBatch {
     std::int32_t initial_x100;
     std::int64_t delta_x100 = 0;
     bool transferred = false;
+    bool legacy_changed = false;
     void record(const cmd::SetRealmInput& input);
 };
 

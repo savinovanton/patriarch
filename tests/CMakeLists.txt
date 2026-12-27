@@ -150,6 +150,7 @@ add_executable(patriarch_tests
     crisis_claim_actions_test.cpp
     crisis_claims_test.cpp
     crisis_guard_test.cpp
+    crisis_consequences_test.cpp
     crisis_coup_log_test.cpp
     crisis_coup_math_test.cpp
     crisis_coup_system_test.cpp
@@ -159,6 +160,7 @@ add_executable(patriarch_tests
     crisis_plot_math_test.cpp
     crisis_plot_test.cpp
     crisis_stance_test.cpp
+    crisis_throne_coup_test.cpp
     crisis_throne_test.cpp
     throne_command_log_test.cpp
     crisis_state_test.cpp

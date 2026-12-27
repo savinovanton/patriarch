@@ -250,6 +250,10 @@ inline constexpr std::size_t kMaxProjectLevels = 8;
     X(stance, std::int32_t, ai_candidate_min, 35, 0, 100)                                                    \
     X(stance, std::int32_t, ai_contrib_share, 25, 0, 100)                                                    \
     X(stance, std::int32_t, loyalist_denounce_delay_months, 2, 0, 120)                                       \
+    X(consequences, std::int32_t, execution_enabled, 1, 0, 1)                                                 \
+    X(consequences, std::int32_t, hard_execution_pm, 500, 0, 1'000)                                          \
+    X(consequences, std::int32_t, purge_disgrace_days, 365, 0, 3'650)                                        \
+    X(consequences, std::int32_t, purge_confiscate_pm, 100, 0, 1'000)                                        \
     X(consequences, std::int32_t, ok_emperor_honor, -100, -10'000, 0)                                        \
     X(consequences, std::int32_t, ok_legacy_x100, -800, -10'000, 0)                                          \
     X(consequences, std::int32_t, ok_candidate_honor, 40, 0, 10'000)                                         \

@@ -219,6 +219,8 @@ set(sim_sources
     crisis_agenda.cpp
     crisis_agenda_economy.cpp
     crisis_agenda_math.cpp
+    crisis_consequences.cpp
+    include/pat/sim/crisis/consequences.hpp
     crisis_denunciation.cpp
     crisis_denunciation_math.cpp
     crisis_suspicion.cpp

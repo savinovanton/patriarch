@@ -35,6 +35,8 @@ gift_preview(const World& world, const CourtRules& rules, DynastyId dynasty, std
 /// Reverse a petition's gift on both ledger lines, returning the amount actually refunded.
 [[nodiscard]] std::int64_t refund_petition_gift(World& world, DynastyId dynasty, std::int64_t amount_kop);
 
+/// Transfers a fraction of a house's positive treasury to the crown, subject to posting limits.
+[[nodiscard]] std::int64_t confiscate_to_crown(World& world, DynastyId dynasty, std::int32_t share_pm);
 /// The seven monthly sources and any final clamping, in hundredths of a point.
 [[nodiscard]] economy::Breakdown monthly_favor(const World& world,
                                                const CourtRules& rules,

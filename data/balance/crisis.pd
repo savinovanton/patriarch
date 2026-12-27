@@ -258,6 +258,10 @@ crisis_balance "main" {
 
     # Последствия переворота, раскрытия и чисток (§8.10).
     consequences = {
+        execution_enabled = yes
+        hard_execution_pm = 500
+        purge_disgrace_days = 365
+        purge_confiscate_pm = 100
         ok_emperor_honor = -100
         ok_legacy_x100 = -800
         ok_candidate_honor = 40

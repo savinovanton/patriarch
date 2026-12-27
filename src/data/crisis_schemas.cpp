@@ -217,6 +217,10 @@ const std::vector<CrisisBalanceField> kBalanceFields{
     {"stance", "ai_candidate_min", false, "Наименьший claim_strength кандидата заговора ИИ."},
     {"stance", "ai_contrib_share", false, "Доля ёмкости, вносимая ИИ в месяц, процентов."},
     {"stance", "loyalist_denounce_delay_months", false, "Через сколько месяцев заметности заговора лоялист доносит."},
+    {"consequences", "execution_enabled", false, "Разрешить казнь организатора при тяжёлом провале.", 1},
+    {"consequences", "hard_execution_pm", false, "Вероятность казни взрослого организатора при тяжёлом провале, промилле.", 500},
+    {"consequences", "purge_disgrace_days", false, "Срок опалы при чистке, дней.", 365},
+    {"consequences", "purge_confiscate_pm", false, "Доля казны дома при чистке, промилле.", 100},
     {"consequences", "ok_emperor_honor", false, "Честь дома свергнутого государя при успехе."},
     {"consequences", "ok_legacy_x100", false, "Вклад успеха в наследие смуты, сотые доли."},
     {"consequences", "ok_candidate_honor", false, "Честь кандидата-победителя."},
@@ -326,6 +330,11 @@ ObjectSchema group_schema(const std::vector<CrisisBalanceField>& fields,
     }
     for (const CrisisBalanceField& field : fields) {
         if (field.group != group) {
+            continue;
+        }
+        if (field.group == "consequences" && field.name == "execution_enabled") {
+            s.optional(std::string(field.name), Type::boolean(), TypedValue::of(true));
+            s.describe(std::string(field.description));
             continue;
         }
         const Type type = field.wide ? i64() : i32();

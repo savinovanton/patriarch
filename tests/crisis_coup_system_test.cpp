@@ -161,6 +161,10 @@ TEST_CASE("crisis coup: one draw is saved between external execution and interna
     CHECK(log.front().p_partial == resolved.p_partial);
     CHECK(log.front().terms == resolved.terms);
     CHECK(restored.world().crisis().coup_log == log);
+    if (resolved.severity == 2 && f.rules->balance.consequences_execution_enabled &&
+        f.rules->balance.consequences_hard_execution_pm > 0) {
+        (void)expected_rng.stream("crisis.coup", 0).next_u32();
+    }
     CHECK(restored.world().compute_hash() == live.world().compute_hash());
     CHECK(live.world().rng().save() == expected_rng.save());
 

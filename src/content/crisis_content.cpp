@@ -69,7 +69,12 @@ private:
         // One list builds the struct, the defaults, the checks and this reader (crisis_rules.hpp).
 #define PAT_CRISIS_FIELD_READ(group, type, name, def, lo, hi)                                                \
     if (const auto* block_##group##_##name = detail::block_of(body, #group)) {                               \
-        balance.group##_##name = static_cast<type>(detail::int_of(*block_##group##_##name, #name));          \
+        if constexpr (std::string_view(#group) == "consequences" &&                                          \
+                      std::string_view(#name) == "execution_enabled") {                                      \
+            balance.group##_##name = *detail::value_of<bool>(*block_##group##_##name, #name) ? 1 : 0;        \
+        } else {                                                                                             \
+            balance.group##_##name = static_cast<type>(detail::int_of(*block_##group##_##name, #name));      \
+        }                                                                                                    \
     }
         PAT_CRISIS_BALANCE_FIELDS(PAT_CRISIS_FIELD_READ)
 #undef PAT_CRISIS_FIELD_READ

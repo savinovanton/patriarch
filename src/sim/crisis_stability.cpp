@@ -621,7 +621,7 @@ void settle_monthly(const World& world,
     const bool authority_changed = batch.transferred || command.authority_x100 != value;
     const bool conflict_changed =
         world.religion_enabled() && command.church_conflict_x100 != realm.church_conflict_x100;
-    if (!authority_changed && !conflict_changed)
+    if (!authority_changed && !conflict_changed && !batch.legacy_changed)
         return;
 
     // An earlier command may have invalidated the projected illness or changed event inputs.
@@ -639,7 +639,7 @@ void settle_monthly(const World& world,
         command.church_conflict_x100 = realm.church_conflict_x100;
         update(Component::Church);
     }
-    if (batch.transferred)
+    if (batch.transferred || batch.legacy_changed)
         command.target_x100[kLegacySlot] = realm.target_x100[kLegacySlot];
     advance_stability(realm, rules.balance, command);
 }

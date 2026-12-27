@@ -3,6 +3,7 @@
 #include "pat/sim/events/event_systems.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
+#include "pat/sim/visibility.hpp"
 
 #include <doctest/doctest.h>
 
@@ -167,7 +168,17 @@ TEST_CASE("crisis reports THR-A2: the informer and accused receive one adjustmen
     b.suspicion_confirm_min = b.suspicion_confirm_max = 1000;
     b.suspicion_investigation_days = 1;
     const auto id = f.start();
-    for (auto person : {f.head(kPlayer), f.head(kAlly), f.person(kAlly)}) {
+    bool involved = false;
+    SUBCASE("outsider with a public lead") {
+        auto plot = *f.world.find_crisis_plot(id);
+        plot.exposure_x100 = kRumourVisibleX100;
+        REQUIRE(f.world.update_crisis_plot(plot));
+    }
+    SUBCASE("insider receives reduced sanctions as well as a reward") {
+        involved = true;
+        REQUIRE(f.world.add_crisis_plot_member({id, f.head(kPlayer), kPlayer, PlotRole::Member, kStart, {}}));
+    }
+    for (auto person : {f.head(kAlly), f.person(kAlly)}) {
         const auto house = f.world.characters().dynasty[person.index()];
         REQUIRE(f.world.add_crisis_plot_member({id, person, house, PlotRole::Member, kStart, {}}));
     }
@@ -200,7 +211,8 @@ TEST_CASE("crisis reports THR-A2: the informer and accused receive one adjustmen
     CHECK(world.crisis_suspicion_x100(kPlayer) == 500);
     CHECK(world.crisis_suspicion_x100(kOrganizer) == 9000);
     CHECK(world.crisis_suspicion_x100(kAlly) == 2500);
-    CHECK(world.dynasties().honor[kPlayer.index()] == before_honor + 10);
+    // An insider loses 30 * 1/2 for early discovery * 1/2 for reporting, rounded toward zero.
+    CHECK(world.dynasties().honor[kPlayer.index()] == before_honor + 10 - (involved ? 7 : 0));
     CHECK(world.court_favor_x100(kPlayer) == before_favor + 500);
     CHECK(only(*dispatcher, action::kDenunciationResolved).param == Verdict::kConfirmed);
     const auto& threshold = only(*dispatcher, action::kSuspicionThreshold);

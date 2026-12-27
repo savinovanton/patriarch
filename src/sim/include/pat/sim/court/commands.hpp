@@ -68,6 +68,14 @@ void apply_party_command(World& world, const cmd::AssignParty& command);
 /// Prepared before removal, while the seat still identifies the holder and house.
 [[nodiscard]] std::vector<Command>
 disgrace_followups(const World& world, const cmd::DismissOffice& command, const CommandContent& content);
+
+/// Political sanctions can also reach an organizer or deposed ruler who has no office to dismiss.
+/// Returns the ordinary one-time court effects, without reversing a non-existent appointment.
+[[nodiscard]] std::vector<Command> disgrace_without_office(World& world,
+                                                           CharacterId person,
+                                                           std::uint16_t days,
+                                                           cmd::OfficeDismissReason reason,
+                                                           const CommandContent& content);
 [[nodiscard]] std::vector<Command> due_disgrace_releases(const World& world);
 void apply_end_disgrace(World& world, const cmd::EndDisgrace& command, const CommandContent& content);
 

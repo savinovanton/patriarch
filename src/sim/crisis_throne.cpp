@@ -171,7 +171,21 @@ core::Result<void, CommandError> validate_transfer(const World& world,
     if (actor.valid())
         return Result::err({Rejection::NotAuthorized, "throne transfer is internal only"});
     const auto& realm = world.crisis().realm;
-    if (!realm.enabled || !content.crisis || world.is_alive(realm.emperor))
+    if (!realm.enabled || !content.crisis)
+        return Result::err({Rejection::InvalidState, "no pending succession", 34});
+    if (command.reason == kCoupTransfer) {
+        const auto& log = world.crisis().coup_log;
+        if (actor.valid() || command.interregnum_days != 0 ||
+            command.interregnum_reason != InterregnumReason::None || log.empty() ||
+            log.back().date != world.today() || log.back().outcome != CoupOutcome::Success ||
+            log.back().candidate != command.to || log.back().target != realm.emperor ||
+            command.to == realm.emperor || !eligible_claimant(world, command.to))
+            return Result::err({Rejection::InvalidArgument, "no matching successful coup"});
+        if (settled)
+            *settled = command;
+        return Result::ok();
+    }
+    if (world.is_alive(realm.emperor))
         return Result::err({Rejection::InvalidState, "no pending succession", 34});
     // Only the system queue may settle a proposal again. Another command in this boundary
     // can kill an heir, change the legal order, or invalidate the leading claim.
@@ -254,6 +268,14 @@ void apply_transfer(World& world, const cmd::TransferThrone& command, const Comm
         if (command.reason == kInterregnum)
             realm.target_x100[kLegacySlot] = std::max(
                 -kMaxPointsX100, realm.target_x100[kLegacySlot] + balance.emperor_interregnum_legacy_x100);
+        if (command.reason == kCoupTransfer) {
+            realm.authority_x100 = balance.consequences_ok_authority * 100;
+            realm.target_x100[kLegacySlot] =
+                std::clamp(realm.target_x100[kLegacySlot] + balance.consequences_ok_legacy_x100,
+                           -kMaxPointsX100,
+                           kMaxPointsX100);
+            realm.protect_until = kNoDate;
+        }
     }
     const auto phase =
         command.to.valid() ? static_cast<std::uint8_t>(balance.phases_after_throne) : kCoupWindowPhase;
