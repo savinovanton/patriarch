@@ -40,6 +40,7 @@ struct SessionContent {
     std::shared_ptr<const sim::TraitCatalog> traits;
     std::shared_ptr<const sim::economy::EconomyRules> economy_rules;
     std::shared_ptr<const sim::CourtRules> court_rules = {};
+    std::shared_ptr<const sim::religion::ReligionRules> religion_rules = {};
     std::shared_ptr<const sim::EmperorSource> emperor_source = {};
     std::shared_ptr<const sim::MarriageRules> marriage_rules;
     sim::game::GameRules game_rules = {};

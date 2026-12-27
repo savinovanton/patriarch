@@ -14,6 +14,7 @@
 #include "pat/sim/mortality.hpp"
 #include "pat/sim/opinion.hpp"
 #include "pat/sim/relations_systems.hpp"
+#include "pat/sim/religion/systems.hpp"
 #include "pat/sim/succession_disputes.hpp"
 
 #include <format>
@@ -223,6 +224,9 @@ sim::Simulation assemble_session(const SessionContent& content,
     }
     if (content.court_rules) {
         sim::install_court_systems(simulation, content.court_rules, content.emperor_source);
+    }
+    if (content.religion_rules) {
+        sim::install_religion_systems(simulation, content.religion_rules);
     }
     if (content.has_content || content.dynasty_systems)
         simulation.add_system(

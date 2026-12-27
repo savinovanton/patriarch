@@ -46,6 +46,8 @@ void add_scenario_schemas(SchemaSet& schemas) {
         .describe("Стартовая придворная партия. Ссылка court_party:идентификатор.");
     ObjectSchema card("card");
     card.required("blurb_key", Type::string());
+    card.optional("badge_key", Type::string());
+    card.optional("region_key", Type::string());
     house.optional("card", Type::block(std::move(card)));
     house.optional("people", Type::rules())
         .describe("Блок записей p \"ключ\" { ... }. Люди, связи, даты, имена и наследование описаны "

@@ -119,7 +119,7 @@ TEST_CASE("scenario: shipped Romanov opening builds the emperor and his lawful h
     CHECK(succession.order.front().reason == sim::HeirReason::EldestSon);
 }
 
-TEST_CASE("scenario: ordinary content excludes the staged Romanov opening without a manifest") {
+TEST_CASE("scenario: ordinary content excludes the M1 roster even with shared legacy domains") {
     const data::DirectorySource shipped{std::filesystem::path(PATRIARCH_DATA_DIR)};
     const auto dynasties = shipped.read_file("dynasties/m1.pd");
     const auto romanov = shipped.read_file(kRomanovFile);
@@ -128,7 +128,10 @@ TEST_CASE("scenario: ordinary content excludes the staged Romanov opening withou
     REQUIRE(romanov.has_value());
     REQUIRE(names.has_value());
 
+    const auto manifest = shipped.read_file("scenarios/m1/scenario.pd");
+    REQUIRE(manifest.has_value());
     data::MemorySource source("unselected Romanov opening");
+    source.add("scenarios/m1/scenario.pd", manifest.value());
     source.add("dynasties/m1.pd", dynasties.value());
     source.add(kRomanovFile, romanov.value());
     source.add(kMaleNamesFile, names.value());

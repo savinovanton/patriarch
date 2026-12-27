@@ -8,7 +8,6 @@
 #include "pat/sim/game/score.hpp"
 
 #include <algorithm>
-#include <array>
 #include <format>
 #include <map>
 #include <optional>
@@ -38,13 +37,6 @@ using detail::field_pos;
 using detail::list_of;
 using detail::text_of;
 using detail::value_of;
-
-constexpr std::array<std::string_view, 4> kLegacyDemoDomains{
-    "scenarios/m1/holdings.pd",
-    "scenarios/m1/economy_start.pd",
-    "scenarios/m1/trade_nodes.pd",
-    "scenarios/m1/ai_agents.pd",
-};
 
 bool safe_relative_path(std::string_view path) {
     if (path.find_first_of("\\:<>\"|?*") != std::string_view::npos ||
@@ -297,7 +289,7 @@ private:
         }
         auto files = out_.includes;
         if (out_.legacy_demo) {
-            for (const auto path : kLegacyDemoDomains) {
+            for (const auto path : data::kLegacyDemoDomains) {
                 if (available.contains(path)) {
                     files.emplace_back(path);
                 }
@@ -553,7 +545,7 @@ ScenarioResult load_scenario(const FileIndex& index, std::string_view id, bool r
         active_files.insert(prefix + path);
     }
     if (selection.legacy_demo) {
-        for (const auto path : kLegacyDemoDomains) {
+        for (const auto path : data::kLegacyDemoDomains) {
             active_files.emplace(path);
         }
     }

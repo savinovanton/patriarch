@@ -1,0 +1,89 @@
+format_version = 1
+
+# Fictional household on 1 January 1703.
+
+house "naryshkin" {
+    dynasty = dynasty:naryshkin
+    honor = 460 prestige = 76 unity = 66 influence = 46
+    succession_law = majorat
+    party = court_party:old_nobility
+    card = {
+        blurb_key = "scen.m1.house.naryshkin.blurb"
+        badge_key = "scen.m1.house.naryshkin.badge"
+        region_key = "scen.m1.house.naryshkin.region"
+    }
+
+    people {
+        p "head" {
+            name = name:vasily sex = male born = 1650.01.01
+            head = yes
+            father_name = name:aleksei
+            spouse = person:golitsyn.xenia married = 1673.02.01
+            skills = { stewardship = 10 diplomacy = 13 martial = 14 intrigue = 10 learning = 8 }
+            traits = [ trait:cautious trait:warrior ]
+        }
+
+        p "dmitry" {
+            name = name:dmitry sex = male born = 1674.01.01
+            heir = yes
+            father = head mother = person:golitsyn.xenia
+            spouse = person:menshikov.natalya married = 1695.02.01
+            skills = { stewardship = 10 diplomacy = 12 martial = 12 intrigue = 7 learning = 8 }
+            traits = [ trait:warrior ]
+        }
+
+        p "anna" {
+            name = name:anna sex = female born = 1696.01.01
+            father = dmitry mother = person:menshikov.natalya
+        }
+
+        p "mikhail" {
+            name = name:mikhail sex = male born = 1699.01.01
+            father = dmitry mother = person:menshikov.natalya
+        }
+
+        p "aleksei" {
+            name = name:aleksei sex = male born = 1678.01.01
+            father = head mother = person:golitsyn.xenia
+            skills = { stewardship = 10 diplomacy = 13 martial = 8 intrigue = 12 learning = 8 }
+            traits = [ trait:ambitious trait:courtier ]
+        }
+
+        p "marfa" {
+            name = name:marfa sex = female born = 1682.01.01
+            father = head mother = person:golitsyn.xenia
+            skills = { stewardship = 9 diplomacy = 11 martial = 3 intrigue = 8 learning = 12 }
+            traits = [ trait:devout trait:scholar ]
+        }
+
+        p "matvei" {
+            name = name:matvei sex = male born = 1685.01.01
+            father = head mother = person:golitsyn.xenia
+            skills = { stewardship = 7 diplomacy = 7 martial = 11 intrigue = 7 learning = 7 }
+            traits = [ trait:warrior ]
+        }
+
+        p "efrosinya" {
+            name = name:efrosinya sex = female born = 1691.01.01
+            father = head mother = person:golitsyn.xenia
+            education = { focus = skill:diplomacy level = 25 }
+        }
+
+        # Married members keep their dynasty of birth.
+        p "praskovya" {
+            name = name:praskovya sex = female born = 1659.01.01
+            father_name = name:mikhail
+            spouse = person:sheremetev.head married = 1676.02.01
+            skills = { stewardship = 11 diplomacy = 11 martial = 3 intrigue = 7 learning = 10 }
+            traits = [ trait:generous ]
+        }
+
+        p "feodosia" {
+            name = name:feodosia sex = female born = 1663.01.01
+            father_name = name:larion
+            spouse = person:klyuchegorsky.head married = 1681.02.01
+            skills = { stewardship = 9 diplomacy = 10 martial = 3 intrigue = 7 learning = 10 }
+            traits = [ trait:devout ]
+        }
+    }
+}

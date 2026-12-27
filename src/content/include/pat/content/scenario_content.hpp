@@ -52,6 +52,12 @@ struct ScenarioPerson {
     bool historical = false;
 };
 
+struct ScenarioHouseCard {
+    std::string blurb_key;
+    std::optional<std::string> badge_key = std::nullopt;
+    std::optional<std::string> region_key = std::nullopt;
+};
+
 struct ScenarioHouse {
     std::string key;
     std::string dynasty;
@@ -64,6 +70,7 @@ struct ScenarioHouse {
     sim::SuccessionLaw succession_law = sim::SuccessionLaw::Majorat;
     sim::court::Party party = sim::court::Party::None;
     std::vector<ScenarioPerson> people;
+    std::optional<ScenarioHouseCard> card = std::nullopt;
 };
 
 struct ScenarioPeopleRules {
@@ -89,6 +96,8 @@ struct ScenarioDomainObject {
 };
 
 struct ScenarioOpening;
+struct AiAgentDefinition;
+struct ArmyContent;
 
 struct ScenarioDefinition {
     std::string key;
@@ -114,6 +123,11 @@ struct ScenarioDefinition {
     std::optional<ScenarioPeopleRules> people_rules;
     std::shared_ptr<const ScenarioOpening> opening = {};  // Resolved definitions, independent of the seed.
 };
+
+// Profiles also cover playable houses. Bind them only after the player has chosen a house.
+[[nodiscard]] std::span<const AiAgentDefinition>
+scenario_agents(const ScenarioDefinition& definition) noexcept;
+[[nodiscard]] const ArmyContent* scenario_army(const ScenarioDefinition& definition) noexcept;
 
 using ScenarioResult = core::Result<ScenarioDefinition, std::vector<data::LoadError>>;
 

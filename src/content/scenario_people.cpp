@@ -222,6 +222,15 @@ public:
 
 private:
     void read_house(const ContentObject& object, ScenarioHouse& house) {
+        if (const auto* card = detail::block_of(house.fields, "card")) {
+            const auto* badge = detail::value_of<std::string>(*card, "badge_key");
+            const auto* region = detail::value_of<std::string>(*card, "region_key");
+            house.card = ScenarioHouseCard{
+                .blurb_key = *detail::value_of<std::string>(*card, "blurb_key"),
+                .badge_key = badge != nullptr ? std::optional(*badge) : std::nullopt,
+                .region_key = region != nullptr ? std::optional(*region) : std::nullopt,
+            };
+        }
         const auto* people = raw_of(house.fields, "people");
         if (definition_.legacy_demo) {
             if (people != nullptr) {

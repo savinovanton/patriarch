@@ -1,8 +1,13 @@
 #include "scenario_opening.hpp"
 
+#include "pat/content/ai_content.hpp"
+#include "pat/content/army_content.hpp"
 #include "pat/content/economy_content.hpp"
+#include "pat/content/religion_content.hpp"
 #include "pat/content/session_assembly.hpp"
+#include "pat/data/army_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
+#include "pat/data/religion_schemas.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/influence.hpp"
 
@@ -24,6 +29,10 @@ struct ScenarioOpening {
     M1EconomyContent economy;
     std::vector<detail::ProvinceSeed> provinces;
     data::LoadError economy_location;
+    std::vector<AiAgentDefinition> agents;
+    std::optional<ArmyContent> army;
+    std::optional<ReligionContent> religion;
+    data::LoadError religion_location;
     std::uint64_t content_hash = 0;
 
     [[nodiscard]] bool has_court() const { return !court.assignments.empty() || !court.vacancies.empty(); }
@@ -41,6 +50,67 @@ data::LoadError house_error(const ScenarioHouse& house, std::string_view field, 
             house.source,
             house.file,
             {value ? value->pos : house.pos, ErrorCode::ScenarioReference, std::move(message)}};
+}
+
+void read_house_domains(const data::ContentRegistry& registry,
+                        std::span<const data::ContentObject* const> domains,
+                        const ScenarioDefinition& definition,
+                        ScenarioOpening& opening,
+                        ErrorSink& errors) {
+    // A standalone balance table must never enable a new system in an existing scenario.
+    auto selected = [&](std::string_view kind) -> const data::ContentObject* {
+        const auto it =
+            std::ranges::find_if(domains, [&](const auto* row) { return row->object.kind == kind; });
+        return it == domains.end() ? nullptr : *it;
+    };
+    auto bind = [&](auto result, auto& target) {
+        if (result) {
+            target = std::move(result).value();
+        } else {
+            for (auto& error : result.error()) {
+                errors.add(std::move(error));
+            }
+        }
+    };
+    auto known_house = [&](std::string_view dynasty) {
+        return std::ranges::find(definition.houses, dynasty, &ScenarioHouse::dynasty) !=
+               definition.houses.end();
+    };
+    if (selected("ai_agent")) {
+        bind(build_ai_agents(registry), opening.agents);
+        for (const auto* domain : domains) {
+            if (domain->object.kind != "ai_agent") {
+                continue;
+            }
+            const auto& dynasty = *value_of<data::RefValue>(domain->object.body, "dynasty");
+            if (!known_house(dynasty.id)) {
+                errors.fail(*domain,
+                            detail::field_pos(*domain, "dynasty"),
+                            ErrorCode::ScenarioReference,
+                            "AI agent needs a house in this scenario");
+            }
+        }
+    }
+    if (const auto* start = selected(data::kMilitarySetupKind)) {
+        bind(build_army_content(registry), opening.army);
+        if (opening.army) {
+            for (const auto& army : opening.army->military.armies) {
+                if (army.owner == MilitaryOwner::Dynasty && !known_house(army.dynasty)) {
+                    errors.fail(*start,
+                                start->object.pos,
+                                ErrorCode::ScenarioReference,
+                                std::format("army '{}' needs a house in this scenario", army.id));
+                }
+            }
+        }
+    }
+    if (const auto* start = selected(data::kReligionSetupKind)) {
+        bind(build_religion_content(registry), opening.religion);
+        opening.religion_location = {start->root,
+                                     registry.root_name(start->root),
+                                     start->file,
+                                     {start->object.pos, ErrorCode::ScenarioReference, {}}};
+    }
 }
 
 void read_treasuries(const ScenarioDefinition& definition, ScenarioOpening& opening, ErrorSink& errors) {
@@ -240,9 +310,23 @@ void detail::read_scenario_opening(const data::ContentRegistry& registry,
                                      {first.object.pos, ErrorCode::ScenarioOwnership, {}}};
     }
     read_treasuries(definition, *opening, errors);
-    if (opening->rules || !opening->provinces.empty() || opening->has_court()) {
+    read_house_domains(registry, domains, definition, *opening, errors);
+    if (opening->rules || !opening->provinces.empty() || opening->has_court() || !opening->agents.empty() ||
+        opening->army || opening->religion) {
         definition.opening = std::move(opening);
     }
+}
+
+std::span<const AiAgentDefinition> scenario_agents(const ScenarioDefinition& definition) noexcept {
+    if (!definition.opening) {
+        return {};
+    }
+    return definition.opening->agents;
+}
+
+const ArmyContent* scenario_army(const ScenarioDefinition& definition) noexcept {
+    const auto& opening = definition.opening;
+    return opening && opening->army ? &*opening->army : nullptr;
 }
 
 SessionContent SessionContent::from_roster(const ScenarioDefinition& definition,
@@ -259,6 +343,10 @@ SessionContent SessionContent::from_roster(const ScenarioDefinition& definition,
             content.has_content = true;
             content.economy_rules = opening->rules;
             content.content_hash = opening->content_hash;
+        }
+        if (opening->religion) {
+            content.religion_rules =
+                std::shared_ptr<const sim::religion::ReligionRules>(opening, &opening->religion->rules);
         }
         if (opening->has_court()) {
             content.court_rules = std::shared_ptr<const sim::CourtRules>(opening, &opening->court.rules);
@@ -296,6 +384,13 @@ ScenarioPeopleResult build_scenario_world(const ScenarioDefinition& definition, 
         if (definition.opening->rules || !definition.opening->provinces.empty()) {
             if (auto error = install_finances(definition, setup)) {
                 return ScenarioPeopleResult::err({std::move(*error)});
+            }
+        }
+        if (const auto& religion = definition.opening->religion) {
+            if (const auto seeded = seed_m1_religion(setup, *religion); !seeded) {
+                auto failure = definition.opening->religion_location;
+                failure.diagnostic.message = seeded.error().message;
+                return ScenarioPeopleResult::err({std::move(failure)});
             }
         }
         errors = detail::install_opening_court(definition.opening->court, setup, setup.provinces, definition);

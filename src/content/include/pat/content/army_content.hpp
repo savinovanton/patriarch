@@ -56,6 +56,7 @@ using ArmyContentResult = core::Result<ArmyContent, std::vector<data::LoadError>
 [[nodiscard]] ArmyRulesResult build_army_rules(const data::ContentRegistry& registry);
 [[nodiscard]] MilitarySetupResult build_military_setup(const data::ContentRegistry& registry,
                                                        const sim::army::ArmyRules& rules);
+[[nodiscard]] ArmyContentResult build_army_content(const data::ContentRegistry& registry);
 [[nodiscard]] ArmyContentResult load_army_content(std::span<const data::ContentSource* const> roots);
 [[nodiscard]] ArmyContentResult load_army_content(const data::ContentSource& root);
 }  // namespace pat::content

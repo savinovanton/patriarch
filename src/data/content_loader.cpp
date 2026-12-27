@@ -124,11 +124,8 @@ private:
                    const std::set<std::string, std::less<>>& scenarios) {
         const ContentSource& source = *roots_[root];
         std::erase_if(files, [&](const std::string& path) {
-            // The crown ships ahead of the M1 roster manifest. It is never a fifth legacy house.
-            if (!options_.include_scenario_files && path == "scenarios/m1/romanov.pd") {
-                return true;
-            }
-            return !is_pd_file(path) || scenarios.contains(scenario_id_from_path(path));
+            return !is_pd_file(path) ||
+                   (scenarios.contains(scenario_id_from_path(path)) && !is_shared_m1_domain(path));
         });
         // Bytewise (unsigned) order of the full relative path; independent of how the source lists.
         std::sort(files.begin(), files.end());

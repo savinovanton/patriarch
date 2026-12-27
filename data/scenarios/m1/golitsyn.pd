@@ -1,0 +1,95 @@
+format_version = 1
+
+# Fictional household on 1 January 1703.
+
+house "golitsyn" {
+    dynasty = dynasty:golitsyn
+    honor = 650 prestige = 90 unity = 60 influence = 55
+    succession_law = majorat
+    party = court_party:old_nobility
+    card = {
+        blurb_key = "scen.m1.house.golitsyn.blurb"
+        badge_key = "scen.m1.house.golitsyn.badge"
+        region_key = "scen.m1.house.golitsyn.region"
+    }
+
+    people {
+        p "head" {
+            name = name:matvei sex = male born = 1648.01.01
+            head = yes
+            father_name = name:ivan
+            spouse = person:sheremetev.maria married = 1673.02.01
+            skills = { stewardship = 10 diplomacy = 15 martial = 8 intrigue = 11 learning = 12 }
+            traits = [ trait:proud trait:courtier ]
+        }
+
+        p "andrei" {
+            name = name:andrei sex = male born = 1675.01.01
+            heir = yes
+            father = head mother = person:sheremetev.maria
+            spouse = person:tikhorechensky.sofya married = 1696.02.01
+            skills = { stewardship = 12 diplomacy = 12 martial = 9 intrigue = 7 learning = 10 }
+            traits = [ trait:cautious trait:steward ]
+        }
+
+        p "lev" {
+            name = name:lev sex = male born = 1697.01.01
+            father = andrei mother = person:tikhorechensky.sofya
+        }
+
+        p "darya" {
+            name = name:darya sex = female born = 1700.01.01
+            father = andrei mother = person:tikhorechensky.sofya
+        }
+
+        p "ivan" {
+            name = name:ivan sex = male born = 1679.01.01
+            father = head mother = person:sheremetev.maria
+            skills = { stewardship = 8 diplomacy = 8 martial = 13 intrigue = 9 learning = 6 }
+            traits = [ trait:ambitious trait:warrior ]
+        }
+
+        p "elena" {
+            name = name:elena sex = female born = 1683.01.01
+            father = head mother = person:sheremetev.maria
+            skills = { stewardship = 8 diplomacy = 13 martial = 4 intrigue = 8 learning = 11 }
+            traits = [ trait:diplomat ]
+        }
+
+        p "kirill" {
+            name = name:kirill sex = male born = 1687.01.01
+            father = head mother = person:sheremetev.maria
+            skills = { stewardship = 6 diplomacy = 6 martial = 9 intrigue = 6 learning = 8 }
+            traits = [ trait:ambitious ]
+        }
+
+        p "anna" {
+            name = name:anna sex = female born = 1690.01.01
+            father = head mother = person:sheremetev.maria
+            education = { focus = skill:learning level = 30 }
+        }
+
+        p "yakov" {
+            name = name:yakov sex = male born = 1693.01.01
+            father = head mother = person:sheremetev.maria
+            education = { focus = skill:stewardship level = 20 }
+        }
+
+        # Married members keep their dynasty of birth.
+        p "evdokia" {
+            name = name:evdokia sex = female born = 1666.01.01
+            father_name = name:grigory
+            spouse = person:menshikov.head married = 1683.02.01
+            skills = { stewardship = 12 diplomacy = 10 martial = 3 intrigue = 9 learning = 8 }
+            traits = [ trait:cautious trait:steward ]
+        }
+
+        p "xenia" {
+            name = name:xenia sex = female born = 1656.01.01
+            father_name = name:andrei
+            spouse = person:naryshkin.head married = 1673.02.01
+            skills = { stewardship = 10 diplomacy = 12 martial = 3 intrigue = 10 learning = 9 }
+            traits = [ trait:courtier ]
+        }
+    }
+}

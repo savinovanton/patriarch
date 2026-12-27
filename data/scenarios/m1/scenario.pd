@@ -1,0 +1,23 @@
+format_version = 1
+
+# Only this manifest opts in to the named households. m1_demo continues to use the shared economy.
+scenario "m1" {
+    name_key = "scen.m1.name"
+    desc_key = "scen.m1.desc"
+    start_date = 1703.01.01
+    crown = dynasty:romanov
+    emperor = person:romanov.petr
+    playable = [ dynasty:golitsyn dynasty:sheremetev dynasty:menshikov ]
+    custom_house = yes
+    foundable_provinces = [ province:ru_maloiaroslavets province:ru_tver province:ru_vladimir ]
+    goal_presets = [ goal:survive goal:office goal:score goal:throne goal:sandbox ]
+    default_goal = goal:survive
+    scored = [ dynasty:golitsyn dynasty:sheremetev dynasty:menshikov dynasty:naryshkin
+               dynasty:tikhorechensky dynasty:klyuchegorsky ]
+    includes = [
+        "romanov.pd" "golitsyn.pd" "sheremetev.pd" "menshikov.pd" "naryshkin.pd"
+        "tikhorechensky.pd" "klyuchegorsky.pd" "goals.pd"
+        "holdings.pd" "trade_nodes.pd" "economy_start.pd"
+        "court.pd" "house_agents.pd" "faiths.pd" "military.pd"
+    ]
+}
