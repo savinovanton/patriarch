@@ -78,6 +78,9 @@ public:
     void set_mode_handler(std::function<void(const std::string&)> handler);
     void press_mode(std::string_view key);
 
+    /// Shows the campaign goal button while a handler is installed.
+    void set_goals_handler(std::function<void()> handler);
+
     [[nodiscard]] Rml::ElementDocument* document() const;
     void show(bool visible);
 

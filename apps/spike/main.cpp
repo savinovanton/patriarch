@@ -96,6 +96,7 @@
 #define PAT_SPIKE_HAS_COURT_DIALOGS 1
 #endif
 #include "pat/ui/event_window.hpp"
+#include "pat/ui/goal_window.hpp"
 #include "pat/ui/hud_window.hpp"
 #include "pat/ui/map_overlays.hpp"
 #include "pat/ui/menu.hpp"
@@ -1876,6 +1877,9 @@ int main(int argc, char** argv) {
         pat::spike::DecisionComplete complete;
     };
     std::optional<PendingDecision> decision_sent;
+    std::unique_ptr<pat::ui::GoalWindow> goals;
+    std::optional<pat::sim::Speed> before_goals;
+    std::shared_ptr<const pat::sim::World> goals_world;
     std::unique_ptr<pat::ui::SummaryWindow> summary;
     auto last_result = pat::sim::game::GameStatus::None;
     std::uint8_t last_result_flags = 0;
@@ -2128,6 +2132,22 @@ int main(int argc, char** argv) {
         story_pause = StoryPause{resume, from_review, std::nullopt};
         show_card(std::move(*card));
         return true;
+    };
+    const auto refresh_goals = [&] {
+        if (goals && world_snapshot && goals_world != world_snapshot) {
+            goals->update(pat::game::build_goal_view(ui_loc, *world_snapshot, session.game_rules));
+            goals_world = world_snapshot;
+        }
+    };
+    const auto leave_goals = [&] {
+        goals_world.reset();
+        if (before_goals && !decision_sent) {
+            const auto prior = *std::exchange(before_goals, std::nullopt);
+            adopt_world(runner->latest_snapshot());
+            if (!show_story(prior, false)) {
+                resume_after_dialog(prior);
+            }
+        }
     };
     const auto finish_review = [&](bool applied, bool conflicts) {
         const auto origin = std::exchange(review_from_character, pat::ui::FamilyId{});
@@ -2536,8 +2556,10 @@ int main(int argc, char** argv) {
             if (bar) {
                 time_bar = std::move(bar).value();
                 pat::ui::TimeBar* tb = time_bar.get();
-                time_bar->set_speed_handler([&runner, &reviewing_order, &marriage, &story_pause, tb](int speed) {
-                    if (story_pause || reviewing_order() || (marriage && marriage->visible())) {
+                time_bar->set_speed_handler([&runner, &reviewing_order, &marriage, &story_pause, &before_goals,
+                                             &summary, tb](int speed) {
+                    if (before_goals || (summary && summary->visible()) || story_pause ||
+                        reviewing_order() || (marriage && marriage->visible())) {
                         return;
                     }
                     runner->set_speed(static_cast<pat::sim::Speed>(speed));
@@ -2789,6 +2811,11 @@ int main(int argc, char** argv) {
                             world_snapshot = loaded.snapshot();  // --no-sim
                         }
                         prepared_save.reset();
+                        if (goals) {
+                            goals->show(false);
+                            goals_world.reset();
+                            before_goals.reset();
+                        }
                         if (summary) {
                             // A loaded terminal save still needs a way out. A continued sandbox has
                             // already presented its deadline, even when it retained an earlier win.
@@ -2954,6 +2981,50 @@ int main(int argc, char** argv) {
             return 1;
         }
         if (campaign) {
+            auto goal_result = pat::ui::GoalWindow::create(
+                *ui, std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "goals.rml", PATRIARCH_SPIKE_ICONS_DIR, ui_loc);
+            if (!goal_result) {
+                PAT_LOG_ERROR("spike", "campaign goals: {}", goal_result.error().message);
+                return 1;
+            }
+            goals = std::move(goal_result).value();
+            hud->set_goals_handler([&] {
+                if (before_goals || decision_sent || decision || reviewing_order() ||
+                    (marriage && marriage->visible()) || menu->visible() || pause_session->active() ||
+                    (summary && summary->visible()) || !world_snapshot || !pat::sim::game::has_game(*world_snapshot)) {
+                    return;
+                }
+                before_goals = runner->speed();
+                runner->set_speed(pat::sim::Speed::Paused);
+                adopt_world(runner->latest_snapshot());
+                if (summary_due()) {
+                    before_goals.reset();
+                    return;
+                }
+                close_inspectors();
+                agenda_open = false;
+                refresh_agenda();
+                hud->set_active_nav({});
+                refresh_goals();
+                goals->show(true);
+            });
+            goals->set_close_handler(leave_goals);
+            goals->set_change_handler([&](std::uint8_t slot, const std::string& id) {
+                if (decision_sent || !goals->visible() || !goals_world || goals_world != runner->latest_snapshot()) {
+                    return false;
+                }
+                const auto order = pat::game::campaign_goal_order(*goals_world, session.game_rules, slot, id);
+                return order && submit_decision(*order, [&](const pat::sim::RunnerDecision& result) {
+                    if (goals->visible()) {
+                        refresh_goals();
+                        if (!result.world || result.outcome != pat::sim::Rejection::None) {
+                            goals->change_rejected();
+                        }
+                    } else {
+                        leave_goals();
+                    }
+                });
+            });
             auto result = pat::ui::SummaryWindow::create(
                 *ui, std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "summary.rml", PATRIARCH_SPIKE_ICONS_DIR, ui_loc);
             if (!result) {
@@ -3425,7 +3496,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             return (menu && menu->visible()) || (pause_session && pause_session->active()) ||
                    (family && family->visible()) || (house_book && house_book->visible()) ||
                    (marriage && marriage->visible()) || reviewing_order() ||
-                   (summary && summary->visible()) ||
+                   (summary && summary->visible()) || (goals && goals->visible()) ||
                    (event_window && event_window->visible()) || decision_sent.has_value();
         };
 
@@ -3482,7 +3553,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 tooltips->handle_event(e);
             }
             if (std::holds_alternative<event::Quit>(e)) {
-                if (summary && summary->visible()) {
+                if (goals && goals->visible()) {
+                    goals->show(false);
+                    goals_world.reset();
+                    pause_session->request_quit(std::exchange(before_goals, std::nullopt));
+                } else if (summary && summary->visible()) {
                     running = false;
                 } else if (pause_session && (pause_session->active() || !menu->visible())) {
                     pause_session->request_quit();
@@ -3747,6 +3822,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         if (quit_after_decision && !decision && !decision_sent) {
             quit_after_decision = false;
+            if (goals && goals->visible()) {
+                goals->show(false);
+                goals_world.reset();
+                deferred_resume_speed = std::exchange(before_goals, std::nullopt);
+            }
             pause_session->request_quit(std::exchange(deferred_resume_speed, std::nullopt));
         }
         if (summary && !decision_sent && !menu->visible() && !pause_session->active() && summary_due()) {
@@ -3762,6 +3842,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             const auto result = pat::game::build_final_screen_view(
                 ui_loc, *world_snapshot, session.game_rules, session.scored, session.succession, names);
             if (result.outcome != pat::ui::FinalOutcome::None) {
+                goals->show(false);
+                goals_world.reset();
+                before_goals.reset();
                 last_result = ending.status;
                 last_result_flags = ending.flags;
                 story_pause.reset();
@@ -3786,7 +3869,10 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 summary->show(true);
             }
         }
-        if (family_play && world_snapshot && !menu->visible() && !pause_session->active() &&
+        if (goals && goals->visible() && !decision_sent) {
+            refresh_goals();
+        }
+        if (family_play && !before_goals && world_snapshot && !menu->visible() && !pause_session->active() &&
             !event_window->visible() && !decision_sent && !(marriage && marriage->visible()) &&
             !reviewing_order() && !show_story(runner ? runner->speed() : pat::sim::Speed::Paused, false) && succession) {
             // A pending story takes precedence, but must not consume a council scheduled for the same day.

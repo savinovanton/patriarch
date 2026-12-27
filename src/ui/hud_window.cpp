@@ -72,6 +72,7 @@ struct HudTexts {
     Rml::String house;
     Rml::String map_title;
     Rml::String hints;
+    Rml::String goals;
     Rml::String history_title;
     Rml::String balance;
     Rml::String history_empty;
@@ -144,6 +145,7 @@ struct HudWindow::Impl {
     HudSnapshot snapshot;
     std::function<void(const std::string&)> on_nav;
     std::function<void(const std::string&)> on_mode;
+    std::function<void()> on_goals;
 
     HudTexts t;
     Rml::String icons;
@@ -155,6 +157,7 @@ struct HudWindow::Impl {
     std::vector<HistoryRow> history;
     bool history_open = false;
     bool has_influence = false;
+    bool has_goals = false;
     std::vector<NavRow> nav;  // the nine entries
     NavRow system;            // settings
     std::vector<ModeRow> modes;
@@ -277,6 +280,7 @@ struct HudWindow::Impl {
         t.house = text("ui.hud.house", {Arg("name", upper_text(snapshot.house))});
         t.map_title = text("ui.hud.map_title");
         t.hints = text("ui.hud.hints");
+        t.goals = text("ui.campaign.goal.title");
         refresh_overlays();
         refresh_nav();
 
@@ -374,6 +378,7 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
         texts.RegisterMember("house", &HudTexts::house);
         texts.RegisterMember("map_title", &HudTexts::map_title);
         texts.RegisterMember("hints", &HudTexts::hints);
+        texts.RegisterMember("goals", &HudTexts::goals);
         texts.RegisterMember("history_title", &HudTexts::history_title);
         texts.RegisterMember("balance", &HudTexts::balance);
         texts.RegisterMember("history_empty", &HudTexts::history_empty);
@@ -430,6 +435,7 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
     ctor.Bind("alerts", &m->alerts);
     ctor.Bind("history", &m->history);
     ctor.Bind("history_open", &m->history_open);
+    ctor.Bind("has_goals", &m->has_goals);
     ctor.BindEventCallback(
         "toggle_history", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
             if (m->has_influence && !args.empty() && args[0].Get<Rml::String>() == "influence") {
@@ -456,6 +462,11 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
             if (ModeRow* row = m->find_mode(args[0].Get<Rml::String>()); row != nullptr && row->available) {
                 m->on_mode(row->key);
             }
+        }
+    });
+    ctor.BindEventCallback("goals", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        if (m->on_goals) {
+            m->on_goals();
         }
     });
 
@@ -593,6 +604,15 @@ void HudWindow::set_mode_handler(std::function<void(const std::string&)> handler
 void HudWindow::press_mode(std::string_view key) {
     if (const ModeRow* row = impl_->find_mode(key); row != nullptr && row->available && impl_->on_mode) {
         impl_->on_mode(row->key);
+    }
+}
+
+void HudWindow::set_goals_handler(std::function<void()> handler) {
+    impl_->on_goals = std::move(handler);
+    const bool available = static_cast<bool>(impl_->on_goals);
+    if (impl_->has_goals != available) {
+        impl_->has_goals = available;
+        impl_->handle.DirtyVariable("has_goals");
     }
 }
 

@@ -506,6 +506,59 @@ TEST_CASE("HUD: Tab goes through the available navigation entries and then the m
     CHECK(pressed[0] == "mode:political");
 }
 
+TEST_CASE("HUD: the optional campaign goal button is accessible and clears the status-bar content") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const auto& loc = pat::test::ui_localizer();
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}}) {
+        CAPTURE(size.w);
+        int opened = 0;
+        HudFixture fx(loc, pat::ui::make_test_hud(), size);
+        auto* button = fx.by_id("hud-goals");
+        CHECK_FALSE(button->IsVisible());
+        CHECK_FALSE(fx.by_id("statusbar")->IsClassSet("has-goals"));
+        fx.tab();
+        CHECK(fx.focused() == "mode-political");
+        fx.tab();
+        CHECK(fx.focused() == "mode-political");
+
+        fx.hud->set_goals_handler([&] { ++opened; });
+        fx.ui->update();
+        REQUIRE(button->IsVisible());
+        CHECK(fx.first_tag(button, "span")->GetInnerRML() == loc.format("ui.campaign.goal.title"));
+        CHECK(button->GetAttribute<Rml::String>("aria-label", "") == loc.format("ui.campaign.goal.title"));
+
+        const auto right = [](Rml::Element* element) {
+            return element->GetAbsoluteLeft() + element->GetOffsetWidth();
+        };
+        auto* bar = fx.by_id("statusbar");
+        auto* hints = fx.by_id("hints");
+        CHECK(hints->GetInnerRML() == loc.format("ui.hud.hints"));
+        CHECK(hints->GetOffsetWidth() > 0);
+        CHECK(right(fx.by_id("mode-faith")) <= hints->GetAbsoluteLeft());
+        CHECK(right(hints) < button->GetAbsoluteLeft());
+        CHECK(right(button) < right(bar));
+        CHECK(button->GetAbsoluteTop() >= bar->GetAbsoluteTop());
+        CHECK(button->GetAbsoluteTop() + button->GetOffsetHeight() <=
+              bar->GetAbsoluteTop() + bar->GetOffsetHeight());
+
+        fx.tab();
+        REQUIRE(fx.focused() == "hud-goals");
+        fx.ui->context()->ProcessKeyDown(Rml::Input::KI_RETURN, 0);
+        fx.ui->context()->ProcessKeyUp(Rml::Input::KI_RETURN, 0);
+        fx.ui->update();
+        CHECK(opened == 1);
+        fx.click("hud-goals");
+        CHECK(opened == 2);
+
+        fx.hud->set_goals_handler({});
+        fx.ui->update();
+        CHECK_FALSE(button->IsVisible());
+        CHECK_FALSE(bar->IsClassSet("has-goals"));
+    }
+}
+
 TEST_CASE("HUD: map modes - the active one is marked, unavailable ones ignore presses, M cycles") {
     if (!fonts_ok()) {
         return;

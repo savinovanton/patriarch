@@ -66,6 +66,34 @@ TEST_CASE("Campaign goal cards show live progress and the command validator cont
     CHECK(world.compute_hash() == before);
 }
 
+TEST_CASE("Campaign goal orders recheck the selected slot and distinguish a first choice from a change") {
+    GameRules rules;
+    const auto world = test::campaign::goal_world(Goal::Survive);
+    const auto order = [&](std::uint8_t slot, std::string_view id) {
+        return pat::game::campaign_goal_order(world, rules, slot, id);
+    };
+    CHECK_FALSE(order(2, "office"));
+    CHECK_FALSE(order(kSecondarySlot, ""));
+    CHECK_FALSE(order(kSecondarySlot, "unknown"));
+    CHECK_FALSE(order(kSecondarySlot, "sandbox"));
+    CHECK_FALSE(order(kPrimarySlot, "throne"));  // opening lock
+    const auto first = order(kSecondarySlot, "office");
+    REQUIRE(first.has_value());
+    CHECK(first->actor == kPlayer);
+    REQUIRE(std::holds_alternative<cmd::SetGoal>(first->payload));
+    CHECK(std::get<cmd::SetGoal>(first->payload).slot == kSecondarySlot);
+    CHECK(std::get<cmd::SetGoal>(first->payload).goal == Goal::Office);
+    rules.goals.change_lock_months = 0;
+    const auto replacement = order(kPrimarySlot, "throne");
+    REQUIRE(replacement.has_value());
+    CHECK(replacement->actor == kPlayer);
+    REQUIRE(std::holds_alternative<cmd::ChangeGoal>(replacement->payload));
+    CHECK(std::get<cmd::ChangeGoal>(replacement->payload).slot == kPrimarySlot);
+    CHECK(std::get<cmd::ChangeGoal>(replacement->payload).goal == Goal::Throne);
+    rules.offered_goals[static_cast<std::size_t>(Goal::Throne)] = false;
+    CHECK_FALSE(order(kPrimarySlot, "throne"));
+}
+
 TEST_CASE("Campaign final view projects the ending, score history, chronicle and decision consequences") {
     const auto& loc = strings();
     const auto start = Date::from_ymd(1703, 1, 1);

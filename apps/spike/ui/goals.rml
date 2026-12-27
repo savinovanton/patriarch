@@ -1,0 +1,86 @@
+<rml>
+<head>
+    <title>Campaign goals</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="goals.rcss"/>
+</head>
+<body id="goal_window" data-model="goal_window" data-event-keydown="navigate()">
+<div id="goal-dim"></div>
+<div id="goal-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="goal-frame"></div>
+    <div id="goal-keyline"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div id="goal-banner" data-style-decorator="'image(' + art + '/chapter_estate.jpg cover)'"></div>
+    <div id="goal-caption" class="label">{{ caption }}</div>
+    <div id="goal-heading">{{ heading }}</div>
+    <button id="goal-close" class="btn" data-event-click="act('close')"
+            data-attr-title="close_label" data-attr-aria-label="close_label"><span id="goal-close-text">{{ close_symbol }}</span></button>
+    <div class="divider" id="goal-header-rule"></div>
+    <div class="divider" id="goal-footer-rule"></div>
+
+    <div data-if="page == 'overview'">
+        <div class="goal-card" data-for="card : cards" data-attr-id="card.id" data-class-goal-primary="card.primary">
+            <div class="goal-card-strip" data-class-primary-strip="card.primary">
+                <span class="label goal-slot">{{ card.slot }}</span>
+                <span class="goal-status" data-class-goal-failed="card.failed" data-class-goal-done="card.done">{{ card.status }}</span>
+            </div>
+            <div class="goal-card-title" data-attr-id="card.id + '-title'">{{ card.title }}</div>
+            <div class="goal-progress" data-if="card.progress != ''">
+                <div class="goal-progress-label" data-attr-id="card.id + '-progress'">{{ card.progress }}</div>
+                <div class="goal-track"><div class="goal-fill" data-style-width="card.width"></div></div>
+            </div>
+            <div class="goal-breakdown" data-attr-id="card.id + '-breakdown'">
+                <div class="goal-term" data-for="term : card.terms" data-class-goal-term-nested="term.nested">
+                    <div class="goal-term-label">{{ term.label }}<span class="goal-term-note" data-if="term.note != ''"> {{ term.note }}</span></div>
+                    <div class="goal-term-value">{{ term.value }}</div>
+                </div>
+            </div>
+            <div class="goal-notice" data-if="!card.primary">
+                <div class="goal-notice-title" data-class-goal-failed="!can_change">{{ availability }}</div>
+                <div id="goal-lock-reason" data-if="lock_reason != ''">{{ lock_reason }}</div>
+            </div>
+        </div>
+        <button id="goal-back" class="btn goal-back" data-event-click="act('back')"><span id="goal-back-text">{{ back_label }}</span></button>
+        <button id="goal-change" class="btn btn-action goal-submit" data-class-is-disabled="!can_change"
+                data-attr-aria-disabled="!can_change" data-event-click="act('change')"><span id="goal-change-text">{{ change_label }}</span></button>
+    </div>
+
+    <div data-if="page == 'change'">
+        <div id="goal-choice-panel">
+            <div class="goal-slot-tabs">
+                <button id="goal-slot-primary" class="btn" data-class-goal-tab-current="!editing_secondary"
+                        data-event-click="act('primary')"><span id="goal-primary-text">{{ primary_label }}</span></button>
+                <button id="goal-slot-secondary" class="btn" data-class-goal-tab-current="editing_secondary"
+                        data-event-click="act('secondary')"><span id="goal-secondary-text">{{ secondary_label }}</span></button>
+            </div>
+            <div id="goal-options">
+                <button class="goal-option" data-for="option, i : options" data-attr-id="'goal-choice-' + i"
+                        data-class-goal-option-selected="option.selected" data-class-goal-option-locked="!option.enabled"
+                        data-event-click="choose(i)">
+                    <span class="goal-option-title">{{ option.title }}</span>
+                    <span class="goal-option-note" data-if="option.description != ''">{{ option.description }}</span>
+                </button>
+            </div>
+        </div>
+        <div id="goal-change-summary">
+            <div class="label goal-after">{{ after_label }}</div>
+            <div class="goal-plan-slot">{{ primary_label }}</div>
+            <div id="goal-planned-primary" class="goal-plan-name">{{ planned_primary }}</div>
+            <div class="goal-plan-slot">{{ secondary_label }}</div>
+            <div id="goal-planned-secondary" class="goal-plan-name">{{ planned_secondary }}</div>
+            <div class="divider goal-summary-rule"></div>
+            <div id="goal-change-terms" data-if="change_terms != ''">{{ change_terms }}</div>
+            <div id="goal-change-reason" class="goal-notice-failure" data-if="change_reason != ''">{{ change_reason }}</div>
+        </div>
+        <button id="goal-cancel" class="btn goal-back" data-event-click="act('back')"><span id="goal-cancel-text">{{ cancel_label }}</span></button>
+        <button id="goal-confirm" class="btn btn-action goal-submit" data-if="page == 'change'"
+                data-class-is-disabled="!can_confirm || busy"
+                data-attr-aria-disabled="!can_confirm || busy" data-event-click="act('confirm')"><span id="goal-confirm-text">{{ confirm_label }}</span></button>
+    </div>
+</div>
+</body>
+</rml>
