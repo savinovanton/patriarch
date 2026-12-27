@@ -467,7 +467,7 @@ const crisis::Denunciation* World::find_crisis_denunciation(crisis::Denunciation
 // -----------------------------------------------------------------------------------------------
 
 bool World::set_crisis_stance(const crisis::StanceRow& row) {
-    if (!crisis_tables_writable() || !exists(row.dynasty) || !enum_in(row.stance, 1, crisis::kLastStance) ||
+    if (!crisis_tables_writable() || !exists(row.dynasty) || !crisis::is_assignable_stance(row.stance) ||
         !signed_points_ok(row.loyalty_x100) || !is_sane_date(row.since) || row.since > today() ||
         !is_sane_date_or_none(row.last_review)) {
         return false;
@@ -633,7 +633,7 @@ void World::check_crisis_tables(std::vector<std::string>& bad) const {
 
     // C-11: stances.
     for (const crisis::StanceRow& row : s.stances) {
-        if (!exists(row.dynasty) || !enum_in(row.stance, 1, crisis::kLastStance) ||
+        if (!exists(row.dynasty) || !crisis::is_assignable_stance(row.stance) ||
             !signed_points_ok(row.loyalty_x100) || !is_sane_date(row.since) ||
             !is_sane_date_or_none(row.last_review)) {
             fail(std::format("C-11: bad stance of dynasty {}", row.dynasty.value()));

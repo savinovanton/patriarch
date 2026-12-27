@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <numeric>
+#include <optional>
 #include <vector>
 
 namespace pat::sim::court {
@@ -61,7 +62,26 @@ void allocate_shares(PartyStandings& result, std::int64_t total) {
         ++result.rows[order[static_cast<std::size_t>(i)]].share_percent;
 }
 
+std::optional<std::int64_t> eligible_opinion_threshold_raw(const PartyStanding& row,
+                                                           const crisis::CrisisBalance& balance) {
+    if (row.heads <= 0 || row.share_pm < balance.phases_p1_opposition_share * 10)
+        return std::nullopt;
+    return static_cast<std::int64_t>(balance.phases_p1_opposition_opinion) * kScale * row.heads;
+}
+
 }  // namespace
+
+std::int32_t PartyStanding::loyalty_term_x100(const crisis::CrisisBalance& balance) const {
+    const auto cutoff = eligible_opinion_threshold_raw(*this, balance);
+    if (!cutoff || opinion_sum_raw == 0)
+        return 0;
+    const auto threshold = std::max(*cutoff, -*cutoff);
+    if (opinion_sum_raw <= -threshold)
+        return -balance.stance_party_cap * 100;
+    if (opinion_sum_raw >= threshold)
+        return balance.stance_party_cap * 100;
+    return 0;
+}
 
 const PartyStanding* PartyStandings::find(Party party) const {
     const auto i = party_index(party);
@@ -71,9 +91,8 @@ const PartyStanding* PartyStandings::find(Party party) const {
 std::int32_t PartyStandings::opposition_share_pm(const crisis::CrisisBalance& balance) const {
     std::int32_t result = 0;
     for (const auto& row : rows) {
-        if (row.heads > 0 && row.share_pm >= balance.phases_p1_opposition_share * 10 &&
-            row.opinion_sum_raw <=
-                static_cast<std::int64_t>(balance.phases_p1_opposition_opinion) * kScale * row.heads)
+        const auto cutoff = eligible_opinion_threshold_raw(row, balance);
+        if (cutoff && row.opinion_sum_raw <= *cutoff)
             result += row.share_pm;
     }
     return result;

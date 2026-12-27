@@ -139,6 +139,7 @@ enum class CommandType : std::uint16_t {
     TransferThrone = 158,
     SetGuardControl = 159,   // E12-T11
     SetRealmInput = 160,     // E12-T05
+    SetStance = 163,         // E12-T13
     SetServantMarket = 142,  // E10-T12
     RaiseArmy = 176,
     DisbandArmy = 177,
@@ -426,6 +427,14 @@ struct SetRealmInput {
     std::uint8_t mode = 1;  ///< 1 set, 2 add (flag slots accept set only)
     std::int32_t value = 0;
     [[nodiscard]] bool operator==(const SetRealmInput&) const = default;
+};
+
+/// System assignment of a tracked dynasty's current stance and loyalty.
+struct SetStance {
+    DynastyId dynasty{};
+    crisis::Stance stance = crisis::Stance::Opportunist;
+    std::int32_t loyalty_x100 = 0;
+    [[nodiscard]] bool operator==(const SetStance&) const = default;
 };
 
 struct AssignOffice {
@@ -1280,7 +1289,8 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::EndGame,
                                     cmd::ResolveGoal,
                                     cmd::RecordKeyDecision,
-                                    cmd::SetAiOptions>;
+                                    cmd::SetAiOptions,
+                                    cmd::SetStance>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};

@@ -120,6 +120,11 @@ enum class Contribution : std::uint8_t { Money = 0, Forces = 1, Influence = 2, A
 enum class Stance : std::uint8_t { Loyalist = 1, Opportunist = 2, Plotter = 3, Rebel = 4 };
 inline constexpr std::uint8_t kLastStance = 3;
 
+[[nodiscard]] inline constexpr bool is_assignable_stance(Stance stance) noexcept {
+    const auto code = static_cast<std::uint8_t>(stance);
+    return code >= 1 && code <= kLastStance;
+}
+
 enum class CoupOutcome : std::uint8_t { Success = 1, Partial = 2, Failed = 3, PlotExposed = 4 };
 inline constexpr std::uint8_t kLastCoupOutcome = 4;
 

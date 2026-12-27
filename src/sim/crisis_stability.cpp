@@ -3,6 +3,7 @@
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/guard.hpp"
 #include "pat/sim/crisis/stability.hpp"
+#include "pat/sim/crisis/stance.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/policy.hpp"
 #include "pat/sim/economy/rules.hpp"
@@ -460,7 +461,8 @@ void install_monthly_system(Simulation& simulation,
     PAT_VERIFY(validate(*rules).has_value());
     simulation.set_crisis_content(rules);
     simulation.add_system(std::make_unique<MonthlySystem>(
-        std::move(rules), std::move(economy), std::move(succession), std::move(politics)));
+        rules, std::move(economy), std::move(succession), std::move(politics)));
+    simulation.add_system(make_stance_system(std::move(rules)));
 }
 
 core::Result<void, CommandError> validate_realm_command(const World& world,

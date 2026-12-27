@@ -583,6 +583,11 @@ struct Writer {
         out.u8(c.mode);
         out.i32(c.value);
     }
+    void operator()(const cmd::SetStance& c) const {
+        out.u32(c.dynasty.value());
+        out.u8(static_cast<std::uint8_t>(c.stance));
+        out.i32(c.loyalty_x100);
+    }
     void operator()(const cmd::PressClaim& c) const {
         out.u32(c.claimant.value());
         out.u8(static_cast<std::uint8_t>(c.basis));
@@ -1456,6 +1461,9 @@ bool read_command(core::ByteReader& in, Command& out) {
             out.payload = cmd::SetRealmInput{in.u8(), in.u8(), in.i32()};
             break;
         // Domain validation happens when applying commands. Rejected entries retain their payload.
+        case CommandType::SetStance:
+            out.payload = cmd::SetStance{DynastyId(in.u32()), static_cast<crisis::Stance>(in.u8()), in.i32()};
+            break;
         case CommandType::PressClaim:
             out.payload =
                 cmd::PressClaim{CharacterId(in.u32()), static_cast<crisis::ClaimBasis>(in.u8()), in.u8()};

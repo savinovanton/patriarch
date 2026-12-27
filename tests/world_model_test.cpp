@@ -904,6 +904,7 @@ private:
     bool apply(DynastyId, const cmd::TransferThrone&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetRealmState& /*c*/) { return false; }
     bool apply(DynastyId, const cmd::SetGuardControl&) { return false; }
+    bool apply(DynastyId, const cmd::SetStance&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetRealmInput& /*c*/) { return false; }
     // The commands of the event effects (E11-T09, T10) have their own tests; the model never issues them.
     bool apply(DynastyId /*actor*/, const cmd::AdjustSkill& /*c*/) { return false; }

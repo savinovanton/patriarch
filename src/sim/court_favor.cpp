@@ -103,12 +103,7 @@ calculate_gift(const World& world, const CourtBalance& balance, const court::Fav
     return {payment, gross, adjusted_favor(row.favor_x100, delta) - row.favor_x100};
 }
 
-struct Household {
-    std::int32_t offices = 0;
-    std::int32_t disgraced = 0;
-    bool active = false;
-    bool arrears = false;
-};
+using court::Household;
 
 template <typename FindHouse>
 void collect_households(const World& world, FindHouse find_house) {
@@ -159,10 +154,11 @@ MonthlyFavor calculate_monthly(const World& world,
     const auto base = balance.favor_base_x100 +
                       static_cast<std::int32_t>(std::int64_t{opinion.raw()} * balance.opinion_to_favor_x100 /
                                                 core::Fixed32::one_raw);
-    const bool settled = row.last_quota_month >= 0 && row.last_quota_month == court_month(world.today());
-    const auto quota = !settled                    ? 0
-                       : row.quota_met_streak == 0 ? -balance.quota_short_x100
-                                                   : balance.quota_met_x100;
+    const auto month = court_month(world.today());
+    const bool settled = row.settled_in(month);
+    const auto quota = !settled              ? 0
+                       : row.short_in(month) ? -balance.quota_short_x100
+                                             : balance.quota_met_x100;
     const auto suspicion = static_cast<std::int32_t>(std::int64_t{world.crisis_suspicion_x100(dynasty)} *
                                                      balance.suspicion_to_favor_x100 / 100);
     MonthlyFavor result;
@@ -248,10 +244,15 @@ std::int64_t refund_petition_gift(World& world, DynastyId dynasty, std::int64_t 
     return payment;
 }
 
-Breakdown
-monthly_favor(const World& world, const CourtRules& rules, DynastyId dynasty, const EmperorSource* emperor) {
+Household household(const World& world, DynastyId dynasty) {
     Household house;
     collect_households(world, [&](DynastyId candidate) { return candidate == dynasty ? &house : nullptr; });
+    return house;
+}
+
+Breakdown
+monthly_favor(const World& world, const CourtRules& rules, DynastyId dynasty, const EmperorSource* emperor) {
+    const auto house = household(world, dynasty);
     const auto result = calculate_monthly(
         world, rules.balance, dynasty, house, court_emperor(world, emperor), favourite_house(world, rules));
     Breakdown explanation;

@@ -10,6 +10,7 @@
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/guard.hpp"
 #include "pat/sim/crisis/stability.hpp"
+#include "pat/sim/crisis/stance.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/diplomacy/relations.hpp"
 #include "pat/sim/diplomacy/rules.hpp"
@@ -196,6 +197,9 @@ struct Validator {
         return crisis::validate_realm_command(world, actor, c);
     }
     Result<void, CommandError> operator()(const cmd::SetRealmInput& c) const {
+        return crisis::validate_realm_command(world, actor, c);
+    }
+    Result<void, CommandError> operator()(const cmd::SetStance& c) const {
         return crisis::validate_realm_command(world, actor, c);
     }
     Result<void, CommandError> operator()(const army::ArmyCommand auto& c) const {
@@ -1195,6 +1199,7 @@ struct Applier {
     void operator()(const cmd::AdvanceChurchHead& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::SetGuardControl& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const cmd::SetRealmInput& c) const { crisis::apply_realm_command(world, c); }
+    void operator()(const cmd::SetStance& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const OfficeCommand auto& c) const {
         record(apply_office_command(world, actor, c, content), &CommandChanges::offices);
     }
@@ -1934,6 +1939,10 @@ struct CommandTag<cmd::SetRealmInput> {
     static constexpr CommandType value = CommandType::SetRealmInput;
 };
 template <>
+struct CommandTag<cmd::SetStance> {
+    static constexpr CommandType value = CommandType::SetStance;
+};
+template <>
 struct CommandTag<cmd::AdjustFavor> {
     static constexpr CommandType value = CommandType::AdjustFavor;
 };
@@ -2211,6 +2220,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "SetGuardControl";
         case CommandType::SetRealmInput:
             return "SetRealmInput";
+        case CommandType::SetStance:
+            return "SetStance";
         case CommandType::AdjustRelation:
             return "AdjustRelation";
         case CommandType::SetServantMarket:
@@ -2281,6 +2292,10 @@ Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
     if (source == CommandSource::External && std::holds_alternative<cmd::SetGuardControl>(command.payload)) {
         return reject(Rejection::NotAuthorized, "guard control is system only");
+    }
+    if ((source == CommandSource::External || command.actor.valid()) &&
+        std::holds_alternative<cmd::SetStance>(command.payload)) {
+        return reject(Rejection::NotAuthorized, "stance assignment is system only");
     }
     if (source != CommandSource::External || !game::is_player(world, command.actor)) {
         return accept();

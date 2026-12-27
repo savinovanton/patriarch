@@ -63,20 +63,7 @@ CharacterId fallback_claimant(const World& world, const CommandContent& content)
 }
 
 CharacterId winner(const World& world, const CommandContent& content) {
-    const auto predecessor = throne_predecessor(world);
-    CharacterId best;
-    std::tuple<std::int32_t, std::uint32_t, CharacterId> key{};
-    for (const auto& claim : world.crisis().claims) {
-        if (!active(world, claim))
-            continue;
-        const auto value = claim_strength(world, claim.claimant, predecessor, content);
-        const auto rank = value.rank == 0 ? (std::numeric_limits<std::uint32_t>::max)() : value.rank;
-        const auto candidate = std::tuple{-value.strength_x100, rank, claim.claimant};
-        if (!best.valid() || candidate < key) {
-            key = candidate;
-            best = claim.claimant;
-        }
-    }
+    const auto best = leading_claimant(world, content);
     return best.valid() ? best : fallback_claimant(world, content);
 }
 
@@ -124,6 +111,24 @@ public:
 };
 
 }  // namespace
+
+CharacterId leading_claimant(const World& world, const CommandContent& content) {
+    const auto predecessor = throne_predecessor(world);
+    CharacterId best;
+    std::tuple<std::int32_t, std::uint32_t, CharacterId> key{};
+    for (const auto& claim : world.crisis().claims) {
+        if (!active(world, claim))
+            continue;
+        const auto value = claim_strength(world, claim.claimant, predecessor, content);
+        const auto rank = value.rank == 0 ? (std::numeric_limits<std::uint32_t>::max)() : value.rank;
+        const auto candidate = std::tuple{-value.strength_x100, rank, claim.claimant};
+        if (!best.valid() || candidate < key) {
+            key = candidate;
+            best = claim.claimant;
+        }
+    }
+    return best;
+}
 
 CharacterId throne_predecessor(const World& world) {
     const auto& realm = world.crisis().realm;
