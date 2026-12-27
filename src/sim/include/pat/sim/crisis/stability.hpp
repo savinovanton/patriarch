@@ -14,6 +14,13 @@ namespace crisis {
 [[nodiscard]] std::int32_t stability_total(const CrisisBalance& balance,
                                            const std::array<std::int32_t, kStabilitySlots>& contributions);
 
+/// Explain the recorded contributions without advancing the simulation or applying a second month.
+/// Returns the adjustment required to reach the displayed total, in hundredths of a point.
+[[nodiscard]] std::int32_t explain_stability(const CrisisBalance& balance,
+                                             std::int32_t value_x100,
+                                             const std::array<std::int32_t, kStabilitySlots>& contributions,
+                                             economy::Breakdown& tree);
+
 /// Packs the scenario's opening snapshot, excluding monthly cursors and simulation-owned counters.
 [[nodiscard]] cmd::SetRealmState opening_realm_command(const Realm& opening);
 

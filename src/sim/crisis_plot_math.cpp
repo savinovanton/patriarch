@@ -85,6 +85,11 @@ std::int32_t plot_strength(const World& world, PlotId plot) {
     return std::min(kMaxPointsX100 / kHundredths, strength);
 }
 
+std::int64_t contribution_cost(Contribution kind, std::int16_t points, const CrisisBalance& rules) {
+    return kind == Contribution::Money && points > 0 ? std::int64_t{points} * rules.plot_money_per_point_kop
+                                                     : 0;
+}
+
 std::int32_t plot_capacity(const World& world,
                            DynastyId house,
                            Contribution kind,

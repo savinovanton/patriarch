@@ -44,6 +44,15 @@ bool cooling_due(const World& world) {
 }
 }  // namespace
 
+WindowConditions
+window_conditions(const Realm& realm, std::int32_t court_input_x100, const CrisisBalance& balance) {
+    return {realm.stability_x100 < balance.phases_p3_enter * 100,
+            realm.illness == Illness::Grave,
+            !realm.emperor.valid(),
+            (realm.flags & kRealmSovereignAway) != 0,
+            court_input_x100 <= balance.phases_p3_split_court * 100};
+}
+
 Transition
 next_phase(const Realm& realm, const PhaseSignals& signals, const CrisisBalance& b, bool allow_cooling) {
     const auto current = realm.phase;
@@ -54,14 +63,14 @@ next_phase(const Realm& realm, const PhaseSignals& signals, const CrisisBalance&
             return step(realm, target, reason);
         return {};
     };
-    if (!realm.emperor.valid())
+    const auto window = window_conditions(realm, signals.court_input_x100, b);
+    if (window.vacancy)
         return raise(3, PhaseReason::Vacancy);
-    if (realm.illness == Illness::Grave)
+    if (window.illness)
         return raise(3, PhaseReason::Illness);
-    if ((realm.flags & kRealmSovereignAway) != 0)
+    if (window.away)
         return raise(3, PhaseReason::Event);
-    if (realm.stability_x100 < b.phases_p3_enter * 100 ||
-        signals.court_input_x100 <= b.phases_p3_split_court * 100)
+    if (window.stability || window.division)
         return raise(3, PhaseReason::Stability);
 
     if (current == 3) {

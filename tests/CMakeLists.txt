@@ -396,6 +396,9 @@ if(PATRIARCH_BUILD_ENGINE)
         campaign_start_test.cpp
         campaign_menu_test.cpp
         campaign_views_test.cpp
+        crisis_plots_view_test.cpp
+        crisis_throne_view_test.cpp
+        crisis_view_test.cpp
         save_service_test.cpp
         season_test.cpp
         succession_cards_test.cpp

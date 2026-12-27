@@ -314,7 +314,7 @@ Verdict validate_plot_command(const World& world,
 
     if (command.kind == Contribution::Money) {
         const auto cost = command.money_kop;
-        if (cost != std::int64_t{points} * content.crisis->balance.plot_money_per_point_kop ||
+        if (cost != contribution_cost(command.kind, points, content.crisis->balance) ||
             cost > economy::kMaxPostingKop)
             return reject(Rejection::InvalidArgument,
                           "the money must match the contribution exactly",
@@ -433,7 +433,7 @@ Verdict validate_plot_command(const World& world,
     if (plot->state != PlotState::Ready)
         return reject(Rejection::InvalidState, "the plot is not yet ready", PlotDenial::PlotNotReady);
     const auto& realm = world.crisis().realm;
-    if (realm.emperor.valid() && realm.phase != kCoupWindowPhase)
+    if (!coup_window_open(realm))
         return reject(Rejection::InvalidState, "the coup window is closed", PlotDenial::WindowClosed);
     if (plot->kind != PlotKind::ChangeSovereign)
         return reject(Rejection::InvalidState, "this kind of plot is disabled", PlotDenial::PlotKindDisabled);

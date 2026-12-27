@@ -15,7 +15,16 @@ struct SetStance;
 
 namespace crisis {
 
+struct CrisisBalance;
 struct CrisisRules;
+
+[[nodiscard]] constexpr bool coup_window_open(const Realm& realm) noexcept {
+    return realm.enabled && (!realm.emperor.valid() || realm.phase == kCoupWindowPhase);
+}
+
+/// Kopecks for a valid pledge. Contributions in kind never debit the treasury.
+[[nodiscard]] std::int64_t
+contribution_cost(Contribution kind, std::int16_t points, const CrisisBalance& rules);
 
 [[nodiscard]] std::int32_t plot_strength(const World& world, PlotId plot);
 

@@ -225,11 +225,33 @@ core::Result<void, CommandError> deny(Rejection reason, const char* text) {
 
 }  // namespace
 
+namespace {
+std::int64_t contribution_sum(const CrisisBalance& balance,
+                              const std::array<std::int32_t, kStabilitySlots>& contributions) {
+    return std::accumulate(
+        contributions.begin(), contributions.end(), std::int64_t{balance.stability_base} * 100);
+}
+}  // namespace
+
 std::int32_t stability_total(const CrisisBalance& balance,
                              const std::array<std::int32_t, kStabilitySlots>& contributions) {
-    const auto sum = std::accumulate(
-        contributions.begin(), contributions.end(), std::int64_t{balance.stability_base} * 100);
-    return static_cast<std::int32_t>(std::clamp<std::int64_t>(sum, 0, kMaxPointsX100));
+    return static_cast<std::int32_t>(
+        std::clamp<std::int64_t>(contribution_sum(balance, contributions), 0, kMaxPointsX100));
+}
+
+std::int32_t explain_stability(const CrisisBalance& b,
+                               std::int32_t value_x100,
+                               const std::array<std::int32_t, kStabilitySlots>& contributions,
+                               economy::Breakdown& tree) {
+    tree.begin(16100, economy::Unit::Points, points_raw(value_x100));
+    tree.add_term(economy::kRootNode, 16101, points_raw(b.stability_base * 100));
+    for (std::size_t i = 0; i < kStabilitySlots; ++i) {
+        tree.add_term(
+            economy::kRootNode, static_cast<std::uint16_t>(16102 + i), points_raw(contributions[i]));
+    }
+    // Includes sub-raw conversion rounding so the displayed additive tree is exact.
+    tree.add_remainder(economy::kRootNode, 16111);
+    return static_cast<std::int32_t>(value_x100 - contribution_sum(b, contributions));
 }
 
 cmd::SetRealmState opening_realm_command(const Realm& realm) {
@@ -529,17 +551,8 @@ StabilityCalculation calculate_stability(const Realm& realm,
                                        (1000 - b.stability_legacy_decay_pm) / 1000);
     result.target_x100[kLegacySlot] = std::abs(legacy) < b.stability_legacy_snap_x100 ? 0 : legacy;
     advance_stability(realm, b, result);
-    if (stability != nullptr) {
-        stability->begin(16100, economy::Unit::Points, points_raw(result.stability_x100));
-        stability->add_term(economy::kRootNode, 16101, points_raw(b.stability_base * 100));
-        for (std::size_t i = 0; i < kStabilitySlots; ++i) {
-            stability->add_term(economy::kRootNode,
-                                static_cast<std::uint16_t>(16102 + i),
-                                points_raw(result.contrib_x100[i]));
-        }
-        // Includes sub-raw conversion rounding so the displayed additive tree is exact.
-        stability->add_remainder(economy::kRootNode, 16111);
-    }
+    if (stability != nullptr)
+        (void)explain_stability(b, result.stability_x100, result.contrib_x100, *stability);
     return result;
 }
 

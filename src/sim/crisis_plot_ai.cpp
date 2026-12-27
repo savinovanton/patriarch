@@ -29,17 +29,16 @@ namespace {
         const auto share = std::int64_t{available} * rules.balance.stance_ai_contrib_share / 100;
         const auto member_room = std::numeric_limits<std::int16_t>::max() - member.contrib[slot];
         auto points = std::min<std::int64_t>(share, member_room);
-        std::int64_t money = 0;
         if (kind == Contribution::Money) {
             const auto price = rules.balance.plot_money_per_point_kop;
             points = std::min(points, economy::kMaxPostingKop / price);
-            money = points * price;
         }
         if (points <= 0) {
             continue;
         }
+        const auto offered = static_cast<std::int16_t>(points);
         const cmd::ContributeToPlot order{
-            member.plot, member.character, kind, static_cast<std::int16_t>(points), money};
+            member.plot, member.character, kind, offered, contribution_cost(kind, offered, rules.balance)};
         if (validate_plot_command(world, member.dynasty, order, content)) {
             context.emit({member.dynasty, order});
             pledged = true;

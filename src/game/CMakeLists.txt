@@ -6,6 +6,10 @@ add_library(patriarch_game STATIC
     include/pat/game/campaign_labels.hpp
     include/pat/game/campaign_menu.hpp
     include/pat/game/campaign_views.hpp
+    include/pat/game/crisis_actions.hpp
+    include/pat/game/crisis_plots.hpp
+    include/pat/game/crisis_throne.hpp
+    include/pat/game/crisis_view.hpp
     include/pat/game/capture_path.hpp
     include/pat/game/character_education.hpp
     include/pat/game/court_spending_view.hpp
@@ -50,6 +54,10 @@ add_library(patriarch_game STATIC
     menu_campaign.cpp
     campaign_menu.cpp
     campaign_views.cpp
+    crisis_actions.cpp
+    crisis_plots.cpp
+    crisis_throne.cpp
+    crisis_view.cpp
     capture_path.cpp
     character_education.cpp
     court_spending_view.cpp

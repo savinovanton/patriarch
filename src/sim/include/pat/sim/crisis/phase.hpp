@@ -21,6 +21,18 @@ struct PhaseSignals {
     std::size_t largest_plot = 0;
 };
 
+/// Conditions that may open a coup window. The current window can stay open under hysteresis.
+struct WindowConditions {
+    bool stability;
+    bool illness;
+    bool vacancy;
+    bool away;
+    bool division;
+};
+
+[[nodiscard]] WindowConditions
+window_conditions(const Realm& realm, std::int32_t court_input_x100, const CrisisBalance& balance);
+
 [[nodiscard]] std::optional<cmd::SetCrisisPhase>
 next_phase(const Realm& realm, const PhaseSignals& signals, const CrisisBalance& balance, bool allow_cooling);
 
