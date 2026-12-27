@@ -9,6 +9,7 @@
 #include <string_view>
 
 namespace pat::sim {
+struct BirthContent;
 struct DemographyRules;
 struct MarriageRules;
 class Simulation;
@@ -82,6 +83,7 @@ make_succession_v3_scenario(std::uint64_t seed, sim::DynastyId player = kSuccess
 /// sessions add the temporary matchmaker. Newer sessions install E8 separately.
 void install_dynasty_scenario_systems(sim::Simulation& simulation,
                                       const sim::DemographyRules& demography,
-                                      bool legacy_matchmaking);
+                                      bool legacy_matchmaking,
+                                      const sim::BirthContent* campaign_births = nullptr);
 
 }  // namespace pat::content

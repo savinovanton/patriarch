@@ -1,6 +1,8 @@
 #pragma once
 
 #include "pat/content/m1_economy_content.hpp"
+#include "pat/content/province_bindings.hpp"
+#include "pat/loc/localizer.hpp"
 #include "pat/sim/world.hpp"
 
 #include <functional>
@@ -20,6 +22,19 @@ struct ProvinceSeed {
 
 using OpeningDynasties = std::map<std::string, sim::DynastyId, std::less<>>;
 using OpeningProvinces = std::map<std::string, sim::ProvinceId, std::less<>>;
+
+/// Resolve the raster after world allocation. Water and territory outside the scenario keep invalid ids.
+[[nodiscard]] core::Result<std::vector<sim::ProvinceId>>
+opening_map_to_world(const data::ContentRegistry& registry,
+                     std::span<const ProvinceBinding> bindings,
+                     const OpeningProvinces& ids,
+                     std::size_t map_provinces);
+
+[[nodiscard]] core::Result<std::vector<std::string>>
+opening_province_names(const data::ContentRegistry& registry,
+                       std::span<const ProvinceBinding> bindings,
+                       const loc::Localizer& localizer,
+                       std::size_t map_provinces);
 
 /// Province definitions in id order, independent of the map.
 core::Result<std::vector<ProvinceSeed>> opening_provinces(const data::ContentRegistry& registry);

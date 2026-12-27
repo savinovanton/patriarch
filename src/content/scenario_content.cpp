@@ -579,7 +579,11 @@ ScenarioResult load_scenario(const FileIndex& index, std::string_view id, bool r
                                                ErrorCode::ScenarioReference,
                                                std::format("manifest must declare scenario \"{}\"", id))});
     }
-    return ScenarioBuilder(loaded.registry, *manifest, index, prefix).build(run_rules);
+    auto result = ScenarioBuilder(loaded.registry, *manifest, index, prefix).build(run_rules);
+    if (result) {
+        result.value().registry = std::make_shared<const data::ContentRegistry>(std::move(loaded.registry));
+    }
+    return result;
 }
 
 }  // namespace

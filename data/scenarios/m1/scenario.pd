@@ -16,7 +16,7 @@ scenario "m1" {
                dynasty:tikhorechensky dynasty:klyuchegorsky ]
     includes = [
         "romanov.pd" "golitsyn.pd" "sheremetev.pd" "menshikov.pd" "naryshkin.pd"
-        "tikhorechensky.pd" "klyuchegorsky.pd" "goals.pd"
+        "tikhorechensky.pd" "klyuchegorsky.pd" "goals.pd" "own_house.pd"
         "holdings.pd" "trade_nodes.pd" "economy_start.pd"
         "court.pd" "house_agents.pd" "faiths.pd" "military.pd"
     ]

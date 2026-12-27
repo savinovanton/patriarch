@@ -5,6 +5,13 @@ configure_file(succession_peace_pd.hpp.in succession_peace_pd.hpp @ONLY)
 
 add_library(patriarch_content STATIC
     include/pat/content/city_landmark_content.hpp
+    include/pat/content/campaign.hpp
+    campaign.cpp
+    campaign_founder.cpp
+    campaign_events.hpp
+    campaign_events.cpp
+    campaign_rules.hpp
+    campaign_rules.cpp
     include/pat/content/ai_content.hpp
     include/pat/content/army_content.hpp
     include/pat/content/diplomacy_content.hpp

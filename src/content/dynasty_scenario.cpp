@@ -333,12 +333,19 @@ sim::World make_succession_v3_scenario(std::uint64_t seed, DynastyId player) {
 
 void install_dynasty_scenario_systems(sim::Simulation& simulation,
                                       const sim::DemographyRules& demography,
-                                      bool legacy_matchmaking) {
+                                      bool legacy_matchmaking,
+                                      const sim::BirthContent* campaign_births) {
     simulation.add_system(sim::make_health_system(demography));
-    auto births = birth_content();
+    auto births = campaign_births ? *campaign_births : birth_content();
     births.rules = demography;
+    sim::EducationContent education;
+    if (campaign_births) {
+        education.rules = demography;
+        education.traits = births.traits;
+        education.player_from_setup = true;
+    }
     simulation.add_system(sim::make_conception_system(std::move(births)));
-    simulation.add_system(sim::make_education_system({}));
+    simulation.add_system(sim::make_education_system(std::move(education)));
     if (legacy_matchmaking) {
         simulation.add_system(std::make_unique<MatchmakerSystem>());
     }

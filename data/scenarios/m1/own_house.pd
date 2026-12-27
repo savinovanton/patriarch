@@ -1,0 +1,13 @@
+format_version = 1
+
+# Stable registry slot for a player-founded house. The actual surname and house title
+# are in GameSetup, never interned from free text and never used to seed a starting house.
+dynasty "custom_house" {
+    name_key = "ui.menu.overview.card.custom.title"
+    desc_key = "ui.menu.newgame.custom.line"
+}
+surname "custom_house" {
+    dynasty = dynasty:custom_house
+    male_key = "ui.menu.overview.card.custom.title"
+    female_key = "ui.menu.overview.card.custom.title"
+}

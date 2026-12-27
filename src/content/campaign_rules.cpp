@@ -1,0 +1,173 @@
+#include "campaign_rules.hpp"
+
+#include "pat/content/event_content.hpp"
+#include "pat/content/game_score_content.hpp"
+#include "pat/content/influence_content.hpp"
+#include "pat/content/load_errors.hpp"
+#include "pat/content/relations_content.hpp"
+#include "pat/core/hash_stream.hpp"
+#include "pat/core/rng.hpp"
+#include "pat/data/economy_schemas.hpp"
+#include "pat/data/scenario_schemas.hpp"
+#include "pat/sim/events/event_systems.hpp"
+#include "pat/sim/influence_systems.hpp"
+#include "pat/sim/relations_systems.hpp"
+
+#include <algorithm>
+#include <format>
+#include <utility>
+
+#include "campaign_events.hpp"
+#include "campaign_identity.hpp"
+#include "typed_accessors.hpp"
+
+namespace pat::content::detail {
+namespace {
+
+using Result = core::Result<SessionContent>;
+
+Result invalid(std::string message) {
+    return Result::err({1, std::move(message)});
+}
+
+template <class Slot>
+void event_slots(const data::ContentRegistry& registry, std::string_view kind, std::vector<Slot>& slots) {
+    if (const auto* table = registry.table(kind)) {
+        for (const auto& entry : table->objects()) {
+            slots.push_back(static_cast<Slot>(int_of(entry.object.body, "slot")));
+        }
+    }
+}
+
+void reserve_names(sim::game::FoundingRules& rules,
+                   const data::ContentRegistry& registry,
+                   const loc::Localizer& localizer) {
+    const auto reserve = [&](std::string_view key) {
+        std::string name;
+        if (localizer.format_to(name, key).ok() && !name.empty()) {
+            rules.reserved_names.push_back(std::move(name));
+        }
+    };
+    for (const auto& surname : rules.birth.names->surnames) {
+        rules.reserved_names.push_back(surname.dynasty_id);
+        reserve(surname.male_key);
+        reserve(surname.female_key);
+        if (const auto* entry = registry.find("dynasty", surname.dynasty_id)) {
+            if (const auto* key = value_of<std::string>(entry->object.body, "name_key")) {
+                reserve(*key);
+            }
+        }
+    }
+}
+
+}  // namespace
+
+std::optional<sim::game::Goal> campaign_goal(const ScenarioDefinition& definition, std::string_view key) {
+    const auto found = std::ranges::find(definition.goal_presets, key, &ScenarioGoalPreset::key);
+    return found == definition.goal_presets.end() ? std::nullopt : resolve_goal_preset(*found);
+}
+
+core::Result<SessionContent> campaign_session(const ScenarioDefinition& definition,
+                                              ScenarioPeopleSetup& setup,
+                                              const loc::Localizer& localizer) {
+    auto content = SessionContent::from_roster(definition, setup);
+    if (!definition.registry || !definition.people_rules || !content.has_content || !content.court_rules) {
+        return invalid("M1 requires a roster, economy and court");
+    }
+    const auto& registry = *definition.registry;
+    auto game = build_game_score_rules(registry);
+    if (!game) {
+        return invalid(format_errors(game.error()));
+    }
+    content.game_rules = std::move(game).value();
+    if (!content.bind_score_roster(definition, setup)) {
+        return invalid("cannot bind the named houses or goals of M1");
+    }
+    const auto default_goal = campaign_goal(definition, definition.default_goal);
+    if (!default_goal) {
+        return invalid("invalid default goal: " + definition.default_goal);
+    }
+    auto campaign = std::make_shared<CampaignRules>();
+    campaign->registry = definition.registry;
+    auto& founding = campaign->founding;
+    founding.scenario_key = definition.key;
+    founding.default_goal = *default_goal;
+    for (const auto& key : definition.playable) {
+        const auto it = setup.dynasties.find(key);
+        if (it == setup.dynasties.end())
+            return invalid("unknown playable dynasty: " + key);
+        founding.playable.push_back(it->second);
+    }
+    const auto& people = *definition.people_rules;
+    founding.birth = {content.demography,
+                      content.traits,
+                      std::make_shared<const sim::NamePools>(people.names),
+                      people.name_ids};
+    if (definition.custom_house) {
+        const auto* placeholder = registry.find("dynasty", "custom_house");
+        if (!placeholder || setup.dynasties.contains(placeholder->object.id)) {
+            return invalid("M1 requires a reserved custom_house definition for new founders");
+        }
+        // The first campaign offers one neutral appearance and the basic coat only.
+        founding.custom_name = placeholder->id;
+        founding.looks.emplace_back();
+        founding.coat_count = 1;
+        for (const auto& key : definition.foundable_provinces) {
+            const auto it = setup.provinces.find(key);
+            if (it == setup.provinces.end())
+                return invalid("unknown founding province: " + key);
+            founding.foundable_provinces.push_back(it->second);
+        }
+        reserve_names(founding, registry, localizer);
+    }
+    content.marriage_rules = std::make_shared<const sim::MarriageRules>(people.marriage);
+
+    auto relations = build_relations_rules(registry);
+    if (!relations)
+        return invalid(format_errors(relations.error()));
+    campaign->relations = std::make_shared<const sim::RelationsRules>(std::move(relations).value());
+
+    auto influence = build_influence_rules(registry);
+    if (!influence)
+        return invalid(format_errors(influence.error()));
+    auto& events = campaign->events;
+    events.traits = content.traits;
+    events.economy = content.economy_rules;
+    events.marriage = content.marriage_rules;
+    events.court = content.court_rules;
+    events.succession = std::make_shared<const sim::SuccessionRules>(content.succession);
+    events.influence = std::make_shared<const sim::InfluenceRules>(std::move(influence).value());
+    event_slots(registry, "trait", events.trait_slots);
+    event_slots(registry, data::kBuildingKind, events.building_slots);
+    auto compiled = build_event_set(registry, sim::events::Catalog::standard());
+    if (!compiled)
+        return invalid(format_errors(compiled.error()));
+    campaign->event_set = std::make_shared<const sim::events::EventSet>(std::move(compiled).value());
+
+    auto opening = opening_events(definition, setup.world, *campaign->event_set);
+    if (!opening)
+        return Result::err(opening.error());
+    campaign->start_events = std::move(opening).value();
+
+    // Event content has its own ABI (ADR-0008). Replays bind both the roster and event set.
+    content.content_hash = registry.content_hash_excluding(campaign_exclusions());
+    core::HashStream replay;
+    replay.u64(core::fnv1a64("m1.campaign.v1"));
+    replay.u64(content.content_hash);
+    replay.u64(campaign->event_set->hash());
+    content.replay_id = replay.value();
+    content.campaign = std::move(campaign);
+    return Result::ok(std::move(content));
+}
+
+void install_campaign_house_systems(sim::Simulation& simulation, const CampaignRules& campaign) {
+    sim::install_relations_systems(simulation, campaign.relations, campaign.events.succession);
+    sim::install_influence_systems(simulation, *campaign.events.influence, *campaign.events.marriage);
+}
+
+void install_campaign_events(sim::Simulation& simulation, const CampaignRules& campaign) {
+    (void)sim::install_event_systems(
+        simulation, campaign.event_set, sim::events::Catalog::standard(), campaign.events);
+}
+
+}  // namespace pat::content::detail

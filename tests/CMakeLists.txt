@@ -150,6 +150,8 @@ add_executable(patriarch_tests
     crisis_save_test.cpp
     game_save_test.cpp
     game_founding_test.cpp
+    campaign_founder_test.cpp
+    campaign_events_test.cpp
     game_end_gate_test.cpp
     game_end_replay_test.cpp
     game_end_system_test.cpp
@@ -370,6 +372,7 @@ if(PATRIARCH_BUILD_ENGINE)
         autosave_test.cpp
         save_catalog_test.cpp
         save_loader_test.cpp
+        campaign_start_test.cpp
         save_service_test.cpp
         season_test.cpp
         succession_cards_test.cpp

@@ -534,8 +534,10 @@ public:
     // ---- time and randomness ----
     [[nodiscard]] Date today() const noexcept { return calendar_.today(); }
     [[nodiscard]] const TickCalendar& calendar() const noexcept { return calendar_; }
-    /// Moves the clock one day forward (called by the simulation loop only).
-    TickEvents advance_day() noexcept { return calendar_.advance(); }
+    /// Starts the next simulation tick (called by the simulation loop only).
+    TickEvents advance_day(bool process_start_date = false) noexcept {
+        return calendar_.advance(process_start_date);
+    }
     [[nodiscard]] core::RngStreams& rng() noexcept { return rng_; }
     [[nodiscard]] const core::RngStreams& rng() const noexcept { return rng_; }
 

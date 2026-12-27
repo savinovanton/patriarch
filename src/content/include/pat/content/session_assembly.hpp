@@ -24,6 +24,11 @@ namespace pat::content {
 
 struct ScenarioDefinition;
 struct ScenarioPeopleSetup;
+struct CampaignRules;
+struct ScenarioGoalPreset;
+
+/// A preset key can differ from its type. Both the offer list and the selected goals use the same mapping.
+[[nodiscard]] std::optional<sim::game::Goal> resolve_goal_preset(const ScenarioGoalPreset& preset);
 
 /// What a session is made of besides the World: the loaded content set. Content, not state: nothing here
 /// is saved or hashed except content_hash, which a save carries and a load compares.
@@ -43,6 +48,7 @@ struct SessionContent {
     std::shared_ptr<const sim::religion::ReligionRules> religion_rules = {};
     std::shared_ptr<const sim::EmperorSource> emperor_source = {};
     std::shared_ptr<const sim::MarriageRules> marriage_rules;
+    std::shared_ptr<const CampaignRules> campaign = {};
     sim::game::GameRules game_rules = {};
     std::vector<sim::DynastyId> scored = {};
     sim::SuccessionRules succession = sim::SuccessionRules::defaults();

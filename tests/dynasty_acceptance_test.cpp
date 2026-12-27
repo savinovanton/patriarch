@@ -62,7 +62,7 @@ struct FamilyStory : test::marriage::Scene {
         for (const auto house : {groom_house, bride_house}) {
             REQUIRE(world.set_initial_treasury(economy::AccountRef::of(house), 100'000));
         }
-        test::start_game(world, bride_house);
+        test::start_game(world, bride_house, game::Goal::Survive, content::kDynastyScenarioKey);
         acknowledge_scenario_characters();
     }
 };
@@ -71,7 +71,7 @@ struct FamilyStory : test::marriage::Scene {
 
 TEST_CASE("dynasty.v1 DYN-A4: half siblings cannot start negotiations through another house") {
     auto scene = test::marriage::half_siblings();
-    test::start_game(scene.world, scene.groom_house);
+    test::start_game(scene.world, scene.groom_house, game::Goal::Survive, content::kDynastyScenarioKey);
     const auto session = content::SessionContent::dynasty_v1();
     REQUIRE(session.marriage_rules);
     const auto original = scene.world.compute_hash();

@@ -2,6 +2,7 @@
 //
 // Runs the demo and M1 scenarios without graphics. See --help for the options.
 
+#include "pat/content/campaign.hpp"
 #include "pat/content/demography_content.hpp"
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/load_errors.hpp"
@@ -39,6 +40,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "cli_args.hpp"
@@ -66,6 +68,11 @@ struct Options {
     bool demo_sizes_set = false;
     std::optional<std::string> data_path;
     std::optional<std::string> map_path;
+    std::optional<std::string> player_house;
+    std::optional<std::string> founder_path;
+    std::optional<std::string> goal;
+    std::optional<std::string> secondary_goal;
+    std::optional<std::uint8_t> ai_difficulty;
     int days = 365;
     std::optional<std::string> speed;  // "1".."5" or "unlimited": run through the threaded runner
     int checkpoint_interval = 30;
@@ -97,16 +104,21 @@ Usage: simcli [options]
 
 Scenario:
   --scenario NAME       demo (default), dynasty (1703 dynasty scenario),
-                        dynasty-legacy (synthetic stress world), or m1 (game content)
+                        dynasty-legacy (synthetic stress world), or m1 (alias: boyar_plot)
   --seed N              random seed (default 1)
   --dynasties N         demo: number of dynasties (default 8)
   --provinces N         demo: number of provinces (default 80)
   --characters N        demo: initial characters per dynasty (default 6)
   --data DIR            M1: content directory (default: the project's data directory)
   --map FILE            M1: read PMD1 or either file of a keyed PMD2 map (default: generated M1 map)
+  --player KEY          M1: play a named house (--house is an alias)
+  --found FILE          M1: found a house from a .pd file instead of selecting a house
+  --goal KEY            primary campaign goal (default: scenario goal)
+  --secondary KEY       optional second campaign goal
+  --ai-difficulty N     campaign AI difficulty, 2 until planners are enabled
 
 Run:
-  --days N              number of days to simulate (default 365)
+  --days N              number of days to simulate after campaign setup (default 365)
   --speed S             use the threaded runner: unlimited (exactly N days) or 1..5 (paced,
                         runs until at least N days have passed)
 
@@ -190,7 +202,7 @@ std::string parse_args(int argc, char** argv, Options& options) {
                 options.scenario_kind = ScenarioKind::Dynasty;
             } else if (text == "dynasty-legacy") {
                 options.scenario_kind = ScenarioKind::DynastyLegacy;
-            } else if (text == "m1") {
+            } else if (text == "m1" || text == "boyar_plot") {
                 options.scenario_kind = ScenarioKind::M1;
             } else {
                 return "--scenario must be demo, dynasty, dynasty-legacy or m1";
@@ -201,6 +213,20 @@ std::string parse_args(int argc, char** argv, Options& options) {
             options.data_path = text;
         } else if (takes_value("--map", text)) {
             options.map_path = text;
+        } else if (takes_value("--player", text) || takes_value("--house", text)) {
+            if (options.player_house)
+                return "supply --player or --house once";
+            options.player_house = text;
+        } else if (takes_value("--found", text)) {
+            options.founder_path = text;
+        } else if (takes_value("--goal", text)) {
+            options.goal = text;
+        } else if (takes_value("--secondary", text)) {
+            options.secondary_goal = text;
+        } else if (const int difficulty = number("--ai-difficulty"); difficulty != 0) {
+            if (difficulty < 0 || n < 1 || n > 3)
+                return "--ai-difficulty must be 1..3";
+            options.ai_difficulty = static_cast<std::uint8_t>(n);
         } else if (const int r = number("--seed"); r != 0) {
             if (r < 0)
                 return "--seed needs a non-negative integer";
@@ -278,6 +304,24 @@ std::string parse_args(int argc, char** argv, Options& options) {
     if ((options.data_path && options.data_path->empty()) ||
         (options.map_path && options.map_path->empty())) {
         return "--data and --map need non-empty paths";
+    }
+    for (const auto* setting :
+         {&options.player_house, &options.founder_path, &options.goal, &options.secondary_goal}) {
+        if (const auto& value = *setting;
+            value && (value->empty() || *value == "<missing>" || value->starts_with("--"))) {
+            return "a campaign option is missing its argument";
+        }
+    }
+    const bool start_campaign = options.player_house || options.founder_path;
+    if (options.player_house && options.founder_path) {
+        return "supply either --player or --found";
+    }
+    if (!start_campaign && (options.goal || options.secondary_goal || options.ai_difficulty)) {
+        return "campaign goals and AI difficulty require --player or --found";
+    }
+    if (start_campaign &&
+        (options.scenario_kind != ScenarioKind::M1 || options.load_path || options.replay_path)) {
+        return "--player and --found require a fresh --scenario m1 campaign";
     }
     if (options.speed.has_value()) {
         const std::string& s = *options.speed;
@@ -360,12 +404,20 @@ struct ScenarioStart {
     std::string save_scenario;
     std::optional<World> world;
     pat::content::SessionContent session = pat::content::SessionContent::demo();
+    std::vector<Command> opening_commands;
 
-    [[nodiscard]] Simulation make_simulation() const {
+    [[nodiscard]] Simulation make_replay_simulation() const {
         if (world) {
             return pat::content::assemble_session(session, *world);
         }
         return demo::make_simulation(demo_config);
+    }
+
+    [[nodiscard]] Simulation make_simulation() const {
+        if (!opening_commands.empty()) {
+            return pat::content::launch_campaign(session, *world, opening_commands);
+        }
+        return make_replay_simulation();
     }
 
     [[nodiscard]] pat::core::Result<Simulation> resume(SaveData save, bool advance) const {
@@ -390,7 +442,8 @@ struct ScenarioStart {
     }
 };
 
-pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::uint64_t seed) {
+pat::core::Result<ScenarioStart>
+prepare_scenario(const Options& options, std::uint64_t seed, bool rebuild_campaign = false) {
     using Result = pat::core::Result<ScenarioStart>;
     ScenarioStart start;
     start.demo_config = options.scenario;
@@ -430,6 +483,36 @@ pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::u
         return Result::ok(std::move(start));
     }
 
+    const std::filesystem::path root = options.data_path.value_or(PATRIARCH_M1_DATA_DIR);
+    const bool start_campaign = options.player_house || options.founder_path;
+    if (start_campaign || rebuild_campaign) {
+        pat::content::CampaignChoice choice;
+        choice.house = options.player_house.value_or("");
+        choice.goal = options.goal.value_or("");
+        choice.secondary = options.secondary_goal.value_or("");
+        choice.ai_difficulty = options.ai_difficulty.value_or(choice.ai_difficulty);
+        if (options.founder_path) {
+            auto founder = pat::content::read_campaign_founder(*options.founder_path);
+            if (!founder) {
+                return Result::err({kUsageOrIoError, founder.error().message});
+            }
+            choice.founder = std::move(founder).value();
+        }
+        std::optional<std::filesystem::path> map;
+        if (options.map_path) {
+            map.emplace(*options.map_path);
+        }
+        auto campaign = pat::content::prepare_campaign(root, seed, map, start_campaign ? &choice : nullptr);
+        if (!campaign) {
+            return Result::err({kUsageOrIoError, campaign.error().message});
+        }
+        start.world.emplace(std::move(campaign.value().world));
+        start.session = std::move(campaign.value().session);
+        start.opening_commands = std::move(campaign.value().commands);
+        start.save_scenario = "m1";
+        return Result::ok(std::move(start));
+    }
+
     pat::mapdata::MapData map;
     std::vector<std::string> map_keys;
     if (options.map_path) {
@@ -453,7 +536,6 @@ pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::u
         map = pat::mapdata::generate_map(pat::content::m1_map_params());
     }
 
-    const std::filesystem::path root = options.data_path.value_or(PATRIARCH_M1_DATA_DIR);
     auto loaded = pat::content::load_m1_scenario(root, map, seed, map_keys);
     if (!loaded) {
         return Result::err(
@@ -679,7 +761,13 @@ int play_replay_file(const Options& options) {
         replay.value().scenario_id == pat::content::SessionContent::dynasty().replay_id) {
         replay_options.scenario_kind = ScenarioKind::DynastyLegacy;
     }
-    const auto start = prepare_scenario(replay_options, replay.value().seed);
+    const bool campaign = options.scenario_kind == ScenarioKind::M1 &&
+                          std::ranges::any_of(replay.value().commands, [&](const ReplayCommand& entry) {
+                              return entry.date == replay.value().start &&
+                                     (std::holds_alternative<cmd::SetPlayerDynasty>(entry.command.payload) ||
+                                      std::holds_alternative<cmd::FoundDynasty>(entry.command.payload));
+                          });
+    const auto start = prepare_scenario(replay_options, replay.value().seed, campaign);
     if (!start) {
         return fail(kUsageOrIoError, start.error().message);
     }
@@ -690,7 +778,7 @@ int play_replay_file(const Options& options) {
                         : "the replay was recorded with a different scenario");
     }
 
-    Simulation sim = start.value().make_simulation();
+    Simulation sim = start.value().make_replay_simulation();
     if (const int error = enable_telemetry(options, sim); error != kOk)
         return error;
     const auto begin = Clock::now();
@@ -727,7 +815,7 @@ resume_from_checkpoint(const ScenarioStart& start, const Simulation& checkpoint,
     auto summary = summary_from_world(checkpoint.world());
     summary.scenario = start.save_scenario;
     const auto bytes = serialize_save(checkpoint.world(), checkpoint.pending_internal(), summary);
-    auto loaded = deserialize_save(bytes);
+    auto loaded = deserialize_save(bytes, start.session.religion_rules.get());
     if (!loaded) {
         return Result::err(loaded.error());
     }
@@ -818,6 +906,9 @@ int verify_determinism(const Options& options, const ScenarioStart& start) {
         return error;
     ReplayRecorder recorder(
         options.scenario.seed, start.session.replay_id, a.world().today(), options.checkpoint_interval);
+    if (!start.opening_commands.empty()) {
+        recorder.after_tick(a);
+    }
     run_direct(a, days, m, &recorder);
     const WorldHash hash_a = a.world().compute_hash();
     const Replay replay = recorder.finish(a);
@@ -843,7 +934,7 @@ int verify_determinism(const Options& options, const ScenarioStart& start) {
 
     // E: replaying the recording.
     {
-        Simulation fresh = start.make_simulation();
+        Simulation fresh = start.make_replay_simulation();
         const ReplayResult result = play_replay(fresh, replay);
         report("replay reproduces every checkpoint", result.ok);
     }
@@ -859,33 +950,10 @@ int verify_determinism(const Options& options, const ScenarioStart& start) {
     return output_telemetry(options, a);
 }
 
-pat::core::Result<Simulation>
-load_session(const Options& options, const ScenarioStart& start, std::string& save_scenario) {
-    using Result = pat::core::Result<Simulation>;
-    if (!options.load_path) {
-        return Result::ok(start.make_simulation());
-    }
-    const auto bytes = read_file(*options.load_path);
-    if (!bytes) {
-        return Result::err(
-            {kUsageOrIoError, std::format("cannot read {}: {}", *options.load_path, bytes.error().message)});
-    }
-    auto loaded = deserialize_save(bytes.value());
-    if (!loaded) {
-        return Result::err({kBadSave, std::format("invalid save: {}", loaded.error().message)});
-    }
-    save_scenario = loaded.value().summary.scenario;
-    return start.resume(std::move(loaded).value(), options.days > 0);
-}
-
-int run_session(const Options& options, const ScenarioStart& start) {
-    std::string save_scenario = start.save_scenario;
-    auto session = load_session(options, start, save_scenario);
-    if (!session) {
-        return fail(session.error().code, session.error().message);
-    }
-    Simulation sim = std::move(session).value();
-
+int run_session(const Options& options,
+                const ScenarioStart& start,
+                Simulation sim,
+                const std::string& save_scenario) {
     if (options.dynasty_stats) {
         if (start.session.marriage_rules) {
             std::cout << "dynasty_settings matchmaking=monthly succession=enabled\n";
@@ -899,6 +967,9 @@ int run_session(const Options& options, const ScenarioStart& start) {
     if (options.record_path) {
         recorder.emplace(
             options.scenario.seed, start.session.replay_id, sim.world().today(), options.checkpoint_interval);
+        if (!start.opening_commands.empty()) {
+            recorder->after_tick(sim);
+        }
     }
 
     Measurements m;
@@ -919,6 +990,37 @@ int run_session(const Options& options, const ScenarioStart& start) {
         error != kOk)
         return error;
     return output_telemetry(options, sim);
+}
+
+int run_saved_session(const Options& options) {
+    const auto bytes = read_file(*options.load_path);
+    if (!bytes) {
+        return fail(kUsageOrIoError,
+                    std::format("cannot read {}: {}", *options.load_path, bytes.error().message));
+    }
+    bool campaign = false;
+    if (options.scenario_kind == ScenarioKind::M1) {
+        const auto info = read_save_summary(bytes.value());
+        if (!info) {
+            return fail(kBadSave, std::format("invalid save: {}", info.error().message));
+        }
+        const auto& summary = info.value().summary;
+        campaign = summary && summary->scenario == "m1" && summary->player_dynasty != kNoPlayerDynasty;
+    }
+    const auto start = prepare_scenario(options, options.scenario.seed, campaign);
+    if (!start) {
+        return fail(kUsageOrIoError, start.error().message);
+    }
+    auto loaded = deserialize_save(bytes.value(), start.value().session.religion_rules.get());
+    if (!loaded) {
+        return fail(kBadSave, std::format("invalid save: {}", loaded.error().message));
+    }
+    const std::string save_scenario = loaded.value().summary.scenario;
+    auto resumed = start.value().resume(std::move(loaded).value(), options.days > 0);
+    if (!resumed) {
+        return fail(resumed.error().code, resumed.error().message);
+    }
+    return run_session(options, start.value(), std::move(resumed).value(), save_scenario);
 }
 
 }  // namespace
@@ -1174,6 +1276,9 @@ int main(int argc, char** argv) {
     if (options.replay_path) {
         return play_replay_file(options);
     }
+    if (options.load_path && !options.verify_determinism) {
+        return run_saved_session(options);
+    }
     const auto start = prepare_scenario(options, options.scenario.seed);
     if (!start) {
         return fail(kUsageOrIoError, start.error().message);
@@ -1184,5 +1289,5 @@ int main(int argc, char** argv) {
     if (options.verify_save_resume) {
         return verify_save_resume(options, start.value());
     }
-    return run_session(options, start.value());
+    return run_session(options, start.value(), start.value().make_simulation(), start.value().save_scenario);
 }

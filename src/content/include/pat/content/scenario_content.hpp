@@ -122,6 +122,8 @@ struct ScenarioDefinition {
     std::vector<std::string> start_events;
     std::optional<ScenarioPeopleRules> people_rules;
     std::shared_ptr<const ScenarioOpening> opening = {};  // Resolved definitions, independent of the seed.
+    // The scenario and its runtime systems must resolve names, traits and province keys in one ID space.
+    std::shared_ptr<const data::ContentRegistry> registry = {};
 };
 
 // Profiles also cover playable houses. Bind them only after the player has chosen a house.

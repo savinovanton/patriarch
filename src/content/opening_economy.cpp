@@ -180,4 +180,44 @@ core::Result<OpeningProvinces> install_opening_economy(sim::World& world,
     return installed;
 }
 
+core::Result<std::vector<sim::ProvinceId>> opening_map_to_world(const data::ContentRegistry& registry,
+                                                                std::span<const ProvinceBinding> bindings,
+                                                                const OpeningProvinces& ids,
+                                                                std::size_t map_provinces) {
+    using Result = core::Result<std::vector<sim::ProvinceId>>;
+    std::vector<sim::ProvinceId> result(map_provinces + 1);
+    const auto* provinces = registry.table("province");
+    for (const ProvinceBinding& binding : bindings) {
+        const auto* entry = provinces ? provinces->find(binding.definition_id, registry.ids()) : nullptr;
+        if (!entry || binding.map_id == 0 || binding.map_id >= result.size()) {
+            return Result::err({1, std::format("invalid province binding {}", binding.map_id)});
+        }
+        const auto id = ids.find(entry->object.id);
+        if (id == ids.end()) {
+            return Result::err({1, std::format("missing world province '{}'", entry->object.id)});
+        }
+        result[binding.map_id] = id->second;
+    }
+    return Result::ok(std::move(result));
+}
+
+core::Result<std::vector<std::string>> opening_province_names(const data::ContentRegistry& registry,
+                                                              std::span<const ProvinceBinding> bindings,
+                                                              const loc::Localizer& localizer,
+                                                              std::size_t map_provinces) {
+    using Result = core::Result<std::vector<std::string>>;
+    const auto* provinces = registry.table("province");
+    std::vector<std::string> province_names(map_provinces + 1);
+    for (const ProvinceBinding& binding : bindings) {
+        const auto& definition = *provinces->find(binding.definition_id, registry.ids());
+        const auto& name_key = *definition.object.body.find("name_key")->get_if<std::string>();
+        auto& name = province_names[binding.map_id];
+        if (!localizer.format_to(name, name_key).ok() || name.empty()) {
+            return Result::err(
+                {1, std::format("province name '{}' must be a nonempty text without arguments", name_key)});
+        }
+    }
+    return Result::ok(std::move(province_names));
+}
+
 }  // namespace pat::content::detail

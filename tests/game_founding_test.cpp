@@ -5,6 +5,7 @@
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/religion/rules.hpp"
 #include "pat/sim/replay.hpp"
+#include "pat/sim/save.hpp"
 
 #include <doctest/doctest.h>
 
@@ -91,9 +92,10 @@ struct Fixture {
         rules->coat_count = 2;
     }
 
-    Simulation into_simulation() {
+    Simulation into_simulation(bool process_start_date = false) {
         SimulationConfig config;
         config.founding_rules = rules;
+        config.process_start_date = process_start_date;
         return Simulation(std::move(world), std::move(config));
     }
 };
@@ -327,33 +329,69 @@ TEST_CASE("game start: founding creates the requested household and grants its o
     pat::test::require_valid(world);
 }
 
-TEST_CASE("game start: replay recreates the day-zero commands with scenario founding rules") {
+TEST_CASE("game start: replay recreates the opening commands on the scheduled first tick") {
+    bool process_start_date = false;
+    SUBCASE("legacy sessions advance before their first tick") {}
+    SUBCASE("campaign sessions process the scenario start date") {
+        process_start_date = true;
+    }
+    const Date first_date = process_start_date ? kStart : kStart + 1;
+
     Fixture live_fixture;
-    auto live = live_fixture.into_simulation();
+    auto live = live_fixture.into_simulation(process_start_date);
     ReplayRecorder recorder(kSeed, 1, kStart, 1);
+    CHECK(live.next_tick_date() == first_date);
+    const auto projected = live.order_snapshot();
+    CHECK(projected->today() == first_date);
+    CHECK(projected->calendar().tick_count() == 1);
+    CHECK(live.world().today() == kStart);
+    CHECK(live.tick_count() == 0);
+
     const Command options{{}, cmd::SetAiOptions{}};
     const Command found{{}, founding_request()};
     REQUIRE(live.submit(options));
     REQUIRE(live.submit(found));
     REQUIRE(live.submit({{}, cmd::SetPlayerDynasty{kPlayable}}));
     const auto& tick = live.tick();
+    CHECK(tick.tick_index == 1);
+    CHECK(tick.date == first_date);
+    CHECK(tick.events == events_for(first_date));
+    CHECK(tick.events.new_year == process_start_date);
+    CHECK(tick.events.new_quarter == process_start_date);
+    CHECK(tick.events.new_month == process_start_date);
     REQUIRE(tick.external_commands.applied == 2);
     CHECK(tick.external_commands.rejected == 1);
+    check_start(live.world(), *live_fixture.rules, DynastyId{3});
+    for (const auto& entry : live.command_log().entries()) {
+        CHECK(entry.date == first_date);
+        CHECK(entry.source == CommandSource::External);
+    }
     recorder.after_tick(live);
-    live.run_days(1);
+
+    auto loaded = deserialize_save(serialize_save(live.world(), live.pending_internal()));
+    REQUIRE(loaded.has_value());
+    Fixture resumed_fixture;
+    auto resumed = resumed_fixture.into_simulation(process_start_date);
+    resumed.restore_state(std::move(loaded.value().world), std::move(loaded.value().pending_internal));
+    CHECK(resumed.world().compute_hash() == live.world().compute_hash());
+    CHECK(resumed.next_tick_date() == first_date + 1);
+    CHECK(resumed.tick().date == first_date + 1);
+    CHECK(resumed.tick_count() == 2);
+    CHECK(live.tick().date == first_date + 1);
+    CHECK(resumed.world().compute_hash() == live.world().compute_hash());
     recorder.after_tick(live);
 
     const auto recording = recorder.finish(live);
     REQUIRE(recording.commands.size() == 2);
     CHECK(recording.commands[0].command == options);
     CHECK(recording.commands[1].command == found);
-    CHECK(recording.commands[0].date == kStart + 1);
-    CHECK(recording.commands[1].date == kStart + 1);
+    CHECK(recording.commands[0].date == first_date);
+    CHECK(recording.commands[1].date == first_date);
 
     const auto decoded = deserialize_replay(serialize_replay(recording));
     REQUIRE(decoded.has_value());
     Fixture replay_fixture;
-    auto replay = replay_fixture.into_simulation();
+    auto replay = replay_fixture.into_simulation(process_start_date);
     const auto result = play_replay(replay, decoded.value());
     CHECK(result.error.empty());
     REQUIRE(result.ok);

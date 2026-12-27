@@ -188,22 +188,15 @@ DefinitionsResult load_m1_definitions(const data::ContentSource& source,
         }
     }
 
-    const auto* provinces = loaded.registry.table("province");
-    std::vector<std::string> province_names(map.province_list.size() + 1);
-    for (const ProvinceBinding& binding : bindings.value()) {
-        const auto& definition = *provinces->find(binding.definition_id, loaded.registry.ids());
-        const auto& name_key = *definition.object.body.find("name_key")->get_if<std::string>();
-        auto& name = province_names[binding.map_id];
-        if (!localized.localizer.format_to(name, name_key).ok() || name.empty()) {
-            return fail_definition(
-                std::format("province name '{}' must be a nonempty text without arguments", name_key));
-        }
-    }
+    auto province_names = detail::opening_province_names(
+        loaded.registry, bindings.value(), localized.localizer, map.province_list.size());
+    if (!province_names)
+        return fail_definition(province_names.error().message);
     auto honor_ranks = build_honor_ranks(loaded.registry);
     return DefinitionsResult::ok(
         {std::move(loaded.registry),
          std::move(bindings).value(),
-         std::move(province_names),
+         std::move(province_names).value(),
          std::move(localized.localizer),
          demography,
          std::move(honor_ranks),
@@ -290,18 +283,16 @@ core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
         return ScenarioResult::err(province_ids.error());
     }
 
-    const auto* provinces = definitions.registry.table("province");
-    // Map provinces without a definition (background beyond the game) keep an invalid id.
-    std::vector<sim::ProvinceId> map_to_world(map.province_list.size() + 1);
-    for (const ProvinceBinding& binding : definitions.bindings) {
-        const auto& definition = *provinces->find(binding.definition_id, definitions.registry.ids());
-        map_to_world[binding.map_id] = province_ids.value().find(definition.object.id)->second;
+    auto map_to_world = detail::opening_map_to_world(
+        definitions.registry, definitions.bindings, province_ids.value(), map.province_list.size());
+    if (!map_to_world) {
+        return ScenarioResult::err(map_to_world.error());
     }
 
     return ScenarioResult::ok({std::move(world),
                                replay_id(content_hash),
                                content_hash,
-                               std::move(map_to_world),
+                               std::move(map_to_world).value(),
                                std::move(definitions.province_names),
                                std::move(definitions.registry),
                                definitions.demography,

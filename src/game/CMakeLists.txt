@@ -1,6 +1,8 @@
 add_library(patriarch_game STATIC
     include/pat/game/action_view.hpp
     include/pat/game/autosave.hpp
+    include/pat/game/start_game.hpp
+    include/pat/game/menu_campaign.hpp
     include/pat/game/capture_path.hpp
     include/pat/game/character_education.hpp
     include/pat/game/court_spending_view.hpp
@@ -41,6 +43,8 @@ add_library(patriarch_game STATIC
     include/pat/game/world_view.hpp
     action_view.cpp
     autosave.cpp
+    start_game.cpp
+    menu_campaign.cpp
     capture_path.cpp
     character_education.cpp
     court_spending_view.cpp

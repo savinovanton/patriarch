@@ -1,0 +1,195 @@
+#include "pat/game/autosave.hpp"
+#include "pat/game/menu_campaign.hpp"
+#include "pat/game/save_loader.hpp"
+#include "pat/game/start_game.hpp"
+#include "pat/sim/game/query.hpp"
+#include "pat/ui/menu.hpp"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <thread>
+
+#include "test_files.hpp"
+
+namespace {
+
+using namespace pat;
+using content::StartStage;
+using sim::game::GameDenial;
+using sim::game::Goal;
+
+constexpr std::uint64_t kSeed = 7;
+
+ui::MenuStart named_start() {
+    ui::MenuStart start;
+    start.house_id = "golitsyn";
+    start.goal_id = "office";
+    start.secondary_goal_id = "survive";
+    return start;
+}
+
+}  // namespace
+
+TEST_CASE("Campaign start selects a named house and resumes its opening autosave") {
+    const test::TempDir dir("campaign_opening");
+    const auto start = named_start();
+    game::StartOptions options{.data_root = PATRIARCH_DATA_DIR, .save_dir = dir.path() / "saves"};
+    int progress = 0;
+    options.callbacks.on_progress = [&](const content::StartProgress& update) {
+        CHECK(update.percent >= progress);
+        progress = update.percent;
+    };
+    auto started = game::start_new_game(start, kSeed, options);
+    REQUIRE_MESSAGE(started.has_value(), (started.has_value() ? "" : started.error().message));
+    auto& campaign = started.value();
+    auto& running = campaign.simulation;
+    const auto& world = running.world();
+    const auto initial_hash = world.compute_hash();
+    const auto opening_day = sim::Date::from_ymd(1703, 1, 1);
+    CHECK(world.today() == opening_day);
+    CHECK(running.tick_count() == 1);
+    CHECK(world.event_state().meta.started == 1);
+    CHECK(world.game().setup.scenario_key == "m1");
+    CHECK(world.exists(sim::game::player_dynasty(world)));
+    CHECK_FALSE(sim::game::founded_house(world));
+    const auto* primary = sim::game::goal(world, sim::game::kPrimarySlot);
+    const auto* secondary = sim::game::goal(world, sim::game::kSecondarySlot);
+    REQUIRE(primary != nullptr);
+    REQUIRE(secondary != nullptr);
+    CHECK(primary->goal == Goal::Office);
+    CHECK(secondary->goal == Goal::Survive);
+    CHECK(primary->chosen == opening_day);
+    CHECK(secondary->chosen == opening_day);
+    CHECK(progress == 100);
+    CHECK(campaign.autosave_error.empty());
+
+    const auto saved = game::autosave_slot_path(*options.save_dir, 1);
+    auto restored = game::load_game(saved, campaign.session);
+    REQUIRE_MESSAGE(restored.outcome == game::LoadOutcome::Ok, restored.message);
+    REQUIRE(restored.summary.has_value());
+    CHECK(restored.summary->kind == sim::SaveKind::Auto);
+    CHECK(restored.summary->dynasty_key == start.house_id);
+    REQUIRE(restored.simulation.has_value());
+    CHECK(restored.simulation->world().compute_hash() == initial_hash);
+    CHECK(std::ranges::equal(restored.simulation->pending_internal(), running.pending_internal()));
+
+    // The rotation slot is free but its temporary file cannot be opened for writing.
+    dir.write("blocked/_auto1.psv.tmp/keep", "occupied");
+    game::StartOptions blocked{.data_root = PATRIARCH_DATA_DIR, .save_dir = dir.path() / "blocked"};
+    auto again = game::start_new_game(start, kSeed, blocked);
+    REQUIRE_MESSAGE(again.has_value(), (again.has_value() ? "" : again.error().message));
+    CHECK_FALSE(again.value().autosave_error.empty());
+    CHECK_FALSE(std::filesystem::exists(game::autosave_slot_path(*blocked.save_dir, 1)));
+    CHECK(again.value().simulation.world().compute_hash() == initial_hash);
+
+    // Cancel at the autosave boundary, before even creating its proposed directory.
+    game::StartOptions cancelled{.data_root = PATRIARCH_DATA_DIR, .save_dir = dir.path() / "cancelled"};
+    bool cancel = false;
+    cancelled.callbacks.on_progress = [&](const content::StartProgress& update) {
+        if (update.stage == StartStage::Autosave) {
+            CHECK(update.percent == 94);
+            cancel = true;
+        }
+    };
+    cancelled.callbacks.cancelled = [&] { return cancel; };
+    const auto stopped = game::start_new_game(start, kSeed, cancelled);
+    REQUIRE_FALSE(stopped.has_value());
+    CHECK(stopped.error().cancelled);
+    CHECK(stopped.error().stage == StartStage::Autosave);
+    CHECK_FALSE(std::filesystem::exists(*cancelled.save_dir));
+    CHECK(running.world().compute_hash() == initial_hash);
+
+    running.run_days(365);
+    restored.simulation->run_days(365);
+    CHECK(restored.simulation->world().compute_hash() == running.world().compute_hash());
+    CHECK(std::ranges::equal(restored.simulation->pending_internal(), running.pending_internal()));
+}
+
+TEST_CASE("Campaign start returns the denial for an invalid house or goal choice") {
+    const game::StartOptions options{.data_root = PATRIARCH_DATA_DIR};
+    auto start = named_start();
+    auto expected_denial = GameDenial::NotPlayable;
+    SUBCASE("a named house can exist without being playable") {
+        start.house_id = "naryshkin";
+    }
+    SUBCASE("an unknown goal is rejected") {
+        start.goal_id = "unknown";
+        expected_denial = GameDenial::UnknownGoal;
+    }
+    const auto rejected = game::start_new_game(start, kSeed, options);
+    REQUIRE_FALSE(rejected.has_value());
+    CHECK(rejected.error().stage == StartStage::Orders);
+    CHECK(rejected.error().denial == expected_denial);
+    CHECK_FALSE(rejected.error().cancelled);
+    CHECK_FALSE(rejected.error().message.empty());
+}
+
+TEST_CASE("Campaign start reports where malformed content was found") {
+    const test::TempDir dir("campaign_malformed");
+    dir.write("scenarios/m1/scenario.pd", "format_version = 1\nscenario \"m1\" {}\n");
+    dir.write("loc/ru/test.pd", "format_version = 1\nscenario.test = \"Сценарий\"\n");
+    dir.write("names/given_male.pd", "format_version = 1\ngiven_name \"ivan\" {\n");
+    const game::StartOptions options{.data_root = dir.path()};
+    const auto rejected = game::start_new_game(named_start(), kSeed, options);
+    REQUIRE_FALSE(rejected.has_value());
+    CHECK_FALSE(rejected.error().cancelled);
+    CHECK(rejected.error().message.find("given_male.pd") != std::string::npos);
+    CHECK(rejected.error().message.find("unclosed") != std::string::npos);
+}
+
+TEST_CASE("Campaign menu starts a founded house and publishes the queued game once") {
+    game::MenuCampaign menu({.data_root = PATRIARCH_DATA_DIR}, kSeed);
+    const auto named = named_start();
+    menu.request(named);
+    REQUIRE(menu.progress().has_value());
+    menu.cancel();
+    CHECK_FALSE(menu.progress().has_value());
+    CHECK_FALSE(menu.poll().has_value());
+
+    ui::MenuStart custom;
+    custom.custom = true;
+    custom.goal_id = "survive";
+    custom.custom_house.surname = "Соколин";
+    custom.custom_house.house_name = "Соколиных";
+    custom.custom_house.name = "ivan";
+    custom.custom_house.patronymic = "petr";
+    custom.custom_house.province = "ru_tver";
+    custom.custom_house.family = 1;
+    custom.custom_house.faith = 0;
+    custom.custom_house.look = 0;
+    custom.custom_house.coat = 0;
+    menu.request(custom);
+    menu.request(named);  // Preserve the request that is already queued.
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    std::optional<game::StartResult> completed;
+    while (std::chrono::steady_clock::now() < deadline) {
+        completed = menu.poll();
+        if (completed) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    REQUIRE(completed.has_value());
+    REQUIRE_MESSAGE(completed->has_value(), (completed->has_value() ? "" : completed->error().message));
+    const auto& world = completed->value().simulation.world();
+    REQUIRE(sim::game::founded_house(world));
+    const auto* texts = sim::game::custom_texts(world);
+    REQUIRE(texts != nullptr);
+    CHECK(texts->surname == "Соколин");
+    CHECK(texts->house_genitive == "Соколиных");
+
+    const auto player = sim::game::player_dynasty(world);
+    REQUIRE(world.exists(player));
+    CHECK(world.members_of(player).size() == 4);
+    CHECK(world.provinces_of(player).size() == 1);
+    CHECK(world.dynasty_faith(player).faith == 1);
+    CHECK_FALSE(menu.progress().has_value());
+    CHECK_FALSE(menu.poll().has_value());
+}

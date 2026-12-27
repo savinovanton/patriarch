@@ -142,7 +142,7 @@ LoadResult load_game(const std::filesystem::path& path,
                     "the save was made with another content set");
     }
 
-    auto data = sim::deserialize_save(bytes.value());
+    auto data = sim::deserialize_save(bytes.value(), content.religion_rules.get());
     if (!data.has_value()) {
         return fail_from_error(std::move(result), data.error());
     }

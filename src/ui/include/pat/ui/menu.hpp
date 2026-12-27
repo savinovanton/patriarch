@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -129,6 +130,9 @@ struct MenuCustomHouse {
     std::string motto;
     int look = 0;
     int faith = 0;
+    std::string province = {};  ///< scenario province key
+    std::uint8_t family = 1;    ///< 0 = lone founder, 1 = spouse and children
+    std::uint8_t coat = 0;
 };
 
 /// What "Новая игра" offers: the houses, the goals and the defaults of the own house. `placeholder` is true
@@ -153,6 +157,8 @@ struct MenuStart {
     std::string house_id;
     std::string goal_id;
     MenuCustomHouse custom_house;
+    std::string secondary_goal_id = {};
+    std::uint8_t ai_difficulty = 2;  ///< Realistic
 };
 
 /// What the world screen is about: a new game or the restore of a save.
