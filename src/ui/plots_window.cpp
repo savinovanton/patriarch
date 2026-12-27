@@ -809,7 +809,10 @@ struct PlotsWindow::Impl {
                           .person = person_name(person),
                           .subject = target->kind,
                           .detail = joined(type->name, number(request.points)),
-                          .previous = page});
+                          .previous = page,
+                          .confirmed = {},
+                          .false_report = {},
+                          .warning = {}});
         } else {
             const auto choices = options(page, target);
             const auto chosen =
@@ -819,7 +822,10 @@ struct PlotsWindow::Impl {
                               .person = person_name(*chosen->person),
                               .subject = target && page != "create" ? target->kind : "",
                               .detail = sheet.fields["choice_score"],
-                              .previous = page});
+                              .previous = page,
+                              .confirmed = {},
+                              .false_report = {},
+                              .warning = {}});
             }
         }
     }
