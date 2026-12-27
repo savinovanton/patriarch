@@ -139,15 +139,15 @@ void read_economy(const data::ContentRegistry& registry,
                   ErrorSink& errors) {
     auto rules = build_economy_rules(registry);
     if (!rules) {
-        for (auto& error : rules.error()) {
-            errors.add(std::move(error));
+        for (const auto& error : rules.error()) {
+            errors.add(error);
         }
         return;
     }
     auto content = build_m1_economy_content(registry, rules.value());
     if (!content) {
-        for (auto& error : content.error()) {
-            errors.add(std::move(error));
+        for (const auto& error : content.error()) {
+            errors.add(error);
         }
         return;
     }

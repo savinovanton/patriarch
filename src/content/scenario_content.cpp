@@ -228,8 +228,8 @@ public:
                 if (built) {
                     detail::check_opening_links(out_, built.value(), errors_);
                 } else {
-                    for (auto& error : built.error()) {
-                        errors_.add(std::move(error));
+                    for (const auto& error : built.error()) {
+                        errors_.add(error);
                     }
                 }
             }

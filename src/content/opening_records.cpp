@@ -85,8 +85,8 @@ void read_opening_court(const data::ContentRegistry& registry,
     }
     auto rules = build_court_rules(registry);
     if (!rules) {
-        for (auto& error : rules.error()) {
-            errors.add(std::move(error));
+        for (const auto& error : rules.error()) {
+            errors.add(error);
         }
         return;
     }

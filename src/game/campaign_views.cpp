@@ -82,7 +82,7 @@ ui::GoalCardView live_goal_card(const loc::Localizer& loc,
     progress.row.resolved = row.resolved;
     auto card = goal_card(loc, progress.row, rules);
     if (row.goal != gm::Goal::Sandbox) {
-        card.breakdown = breakdown_explanation(loc, progress.breakdown, {.probability = true});
+        card.breakdown = breakdown_explanation(loc, progress.breakdown, {.label = {}, .probability = true});
     }
     return card;
 }
