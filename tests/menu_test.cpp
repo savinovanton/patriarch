@@ -4,7 +4,9 @@
 // compared with data/ui/layout/menu_boards.pd (1 px at 1920x1080), texts come from the string table, and the
 // actions that need a world only reach the callbacks.
 
+#include "pat/content/campaign.hpp"
 #include "pat/content/dynasty_scenario.hpp"
+#include "pat/game/campaign_menu.hpp"
 #include "pat/game/succession_view.hpp"
 #include "pat/ui/menu.hpp"
 
@@ -115,6 +117,7 @@ TEST_CASE("settings model: a key that is taken moves to the action that gave it 
 
 #include <cmath>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -604,6 +607,9 @@ TEST_CASE("menu: choose a succession house from Main and the empty save list") {
     CHECK(f.has("house-3"));
     CHECK_FALSE(f.has("house-4"));
     CHECK(f.el("scenario-availability")->GetInnerRML().find("В разработке") != std::string::npos);
+    CHECK_FALSE(f.has("btn-region"));
+    f.menu->press_dialog("region");
+    CHECK(f.menu->dialog() == MenuDialog::None);
     f.menu->press_house(4);
     f.menu->press_goal(0);
     CHECK(f.menu->screen() == MenuScreen::NewGame);
@@ -1326,6 +1332,66 @@ TEST_CASE("menu: prepared campaign houses leave room for three description lines
     f.click("btn-next");
     REQUIRE(f.menu->screen() == MenuScreen::Goal);
     CHECK_FALSE(f.has("menu-region"));
+}
+
+TEST_CASE("menu: the M1 starting region lists active districts without changing the selected house") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const auto prepared =
+        pat::content::prepare_campaign(std::filesystem::path(PATRIARCH_DATA_DIR), 7, std::nullopt, nullptr);
+    REQUIRE(prepared.has_value());
+    const auto& opening = prepared.value();
+    REQUIRE(opening.definition != nullptr);
+    const auto campaign =
+        pat::game::menu_new_game_from_scenario(*opening.definition, opening.world, pat::test::ui_localizer());
+    REQUIRE(campaign.districts.size() == 20);
+    Fixture f;
+    f.menu->set_new_game(campaign);
+    f.open();
+    f.click("mi-new");
+    f.click("house-1");
+    REQUIRE(f.menu->house_selected() == 1);
+    REQUIRE(f.has("btn-region"));
+    CHECK(text_of(f.el("region-summary")) == "Московский край · 20 уездов");
+    auto* button = f.el("btn-region");
+    auto* last = f.el("house-3");
+    CHECK(button->GetAbsoluteTop() > last->GetAbsoluteTop() + last->GetOffsetHeight());
+    CHECK(button->GetAbsoluteTop() + button->GetOffsetHeight() <
+          f.el("page-divider-bottom")->GetAbsoluteTop());
+
+    f.click("btn-region");
+    REQUIRE(f.menu->dialog() == MenuDialog::StartRegion);
+    CHECK(f.focused() == "dlg-region-back");
+    CHECK(text_of(f.el("region-title")) == text_of(f.el("region-summary")));
+    auto* list = f.el("district-list");
+    for (const auto& district : campaign.districts) {
+        CAPTURE(district.id);
+        auto* entry = f.el(("district-" + district.id).c_str());
+        CHECK(text_of(entry) == district.label);
+        CHECK(entry->GetOffsetHeight() > 0.0f);
+        CHECK(entry->GetAbsoluteTop() + entry->GetOffsetHeight() <=
+              list->GetAbsoluteTop() + list->GetOffsetHeight() + 1.0f);
+        CHECK(entry->GetScrollWidth() <= entry->GetClientWidth() + 1.0f);
+    }
+    CHECK(text_of(f.el("region-founders-list")) == "Малоярославец · Тверь · Владимир");
+    f.menu->press_house(0);
+    f.menu->press_next();
+    CHECK(f.menu->screen() == MenuScreen::NewGame);
+    CHECK(f.menu->house_selected() == 1);
+    f.key(Rml::Input::KI_ESCAPE);
+    CHECK(f.menu->dialog() == MenuDialog::None);
+    CHECK(f.focused() == "btn-region");
+    f.key(Rml::Input::KI_RETURN);
+    REQUIRE(f.has("dialog-region"));
+    f.click("dlg-region-back");
+    CHECK(f.menu->dialog() == MenuDialog::None);
+    CHECK(f.focused() == "btn-region");
+    CHECK(f.menu->house_selected() == 1);
+    f.click("house-3");
+    CHECK(f.menu->screen() == MenuScreen::Custom);
+    CHECK_FALSE(f.el("btn-region")->IsVisible(true));
+    CHECK(f.menu->current_start().custom_house.province == "ru_maloiaroslavets");
 }
 
 TEST_CASE("menu: campaign founder choices and a legal optional goal use stable keys") {

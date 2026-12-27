@@ -1,5 +1,7 @@
 #include "pat/game/campaign_menu.hpp"
 
+#include "pat/content/army_content.hpp"
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/session_assembly.hpp"
 #include "pat/game/campaign_labels.hpp"
@@ -7,6 +9,7 @@
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/ai/text.hpp"
+#include "pat/sim/economy/types.hpp"
 #include "pat/sim/game/founding.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/succession.hpp"
@@ -105,6 +108,45 @@ std::string_view goal_icon(sim::game::Goal goal) {
     return {};
 }
 
+void add_province(std::vector<ui::MenuChoice>& choices,
+                  const data::ContentRegistry& registry,
+                  std::string_view key,
+                  const loc::Localizer& loc) {
+    const auto* province = registry.find("province", key);
+    const auto* field = province ? province->object.body.find("name_key") : nullptr;
+    if (const auto* label = field ? field->get_if<std::string>() : nullptr) {
+        choices.push_back({std::string(key), loc.format(*label)});
+    }
+}
+
+void add_start_region(ui::MenuNewGame& menu,
+                      const content::ScenarioDefinition& definition,
+                      const sim::World& world,
+                      const loc::Localizer& loc) {
+    if (definition.key != content::kCampaignKey || !world.economy_present()) {
+        return;
+    }
+    // The opening region is the union of the four houses' estates, the capital and the
+    // unclaimed districts. Background crown holdings can also be towns or rural provinces.
+    const auto* army = content::scenario_army(definition);
+    const auto& provinces = world.provinces();
+    const auto& ids = definition.registry->ids();
+    for (std::size_t i = 0; i < provinces.size(); ++i) {
+        const auto name = provinces.name[i];
+        if (!name.valid() || name.index() >= ids.size())
+            continue;
+        const auto key = ids.view(name);
+        if (provinces.owner[i].valid() || (army && army->military.capital == key) ||
+            std::ranges::find(definition.foundable_provinces, key) != definition.foundable_provinces.end()) {
+            add_province(menu.districts, *definition.registry, key, loc);
+        }
+    }
+    if (!menu.districts.empty()) {
+        menu.start_region = loc.format("ui.menu.campaign.region.moscow");
+        std::ranges::sort(menu.districts, {}, &ui::MenuChoice::label);
+    }
+}
+
 void add_custom_options(ui::MenuNewGame& menu,
                         const content::ScenarioDefinition& definition,
                         const loc::Localizer& loc) {
@@ -116,12 +158,7 @@ void add_custom_options(ui::MenuNewGame& menu,
         }
     }
     for (const auto& key : definition.foundable_provinces) {
-        if (const auto* province = definition.registry->find("province", key)) {
-            const auto* field = province->object.body.find("name_key");
-            if (const auto* label = field ? field->get_if<std::string>() : nullptr) {
-                menu.provinces.push_back({key, loc.format(*label)});
-            }
-        }
+        add_province(menu.provinces, *definition.registry, key, loc);
     }
 
     auto& defaults = menu.custom_defaults;
@@ -156,6 +193,7 @@ ui::MenuNewGame menu_new_game_from_scenario(const content::ScenarioDefinition& d
         return menu;
     }
     menu.start_date = format_date(loc, world.today());
+    add_start_region(menu, definition, world, loc);
     const auto& names = world.dynasties().name;
     for (const auto& key : definition.playable) {
         const auto house = std::ranges::find(definition.houses, key, &content::ScenarioHouse::dynasty);

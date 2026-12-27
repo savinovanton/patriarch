@@ -5,6 +5,12 @@ chronicle.game.founded = "{a} основал новый род."
 ui.menu.campaign.start.failed = "Не удалось начать партию. Проверьте выбор рода и цели, затем повторите попытку."
 ui.menu.campaign.start.map_changed = "Уезды на карте изменились. Откройте сценарий заново."
 
+ui.menu.campaign.region.moscow = "Московский край"
+ui.menu.campaign.region.title = "{region} · {n} {n:plural(уезд|уезда|уездов)}"
+ui.menu.campaign.region.open = "Посмотреть уезды"
+ui.menu.campaign.region.available = "Для основания своего рода"
+ui.menu.campaign.region.close = "К выбору рода"
+
 ui.menu.campaign.house.genitive = "{house:case(gen)}"
 ui.menu.campaign.person = "{person.full}"
 ui.menu.campaign.prestige = "{value} / 100"

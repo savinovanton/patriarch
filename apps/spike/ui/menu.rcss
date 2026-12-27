@@ -977,6 +977,62 @@ scrollbarvertical sliderarrowinc {
     background-color: $paper;
 }
 
+#dialog-region {
+    height: 650dp;
+    margin-top: -325dp;
+}
+
+#district-list {
+    position: absolute;
+    left: 32dp;
+    top: 100dp;
+    width: 636dp;
+    height: 350dp;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    overflow-y: auto;
+}
+
+.district {
+    width: 50%;
+    height: 34dp;
+    line-height: 34dp;
+    font-size: $type_18;
+    color: $text;
+    white-space: nowrap;
+}
+
+#region-founders {
+    position: absolute;
+    left: 32dp;
+    top: 456dp;
+    width: 636dp;
+    border-top: $stroke_hairline $line;
+    padding-top: 14dp;
+}
+
+#region-founders-label {
+    font-size: $type_15;
+    font-weight: bold;
+    color: $green;
+}
+
+#region-founders-list {
+    margin-top: 5dp;
+    font-family: $serif;
+    font-size: $type_21;
+    color: $text;
+}
+
+#dlg-region-back {
+    position: absolute;
+    left: 32dp;
+    top: 562dp;
+    width: 636dp;
+    height: 54dp;
+}
+
 #dialog-exit {
     height: 350dp;
     margin-top: -175dp;
@@ -1212,6 +1268,23 @@ scrollbarvertical sliderarrowinc {
 
 .house.compact .house-note {
     top: 138dp;
+}
+
+#btn-region {
+    position: absolute;
+    left: 124dp;
+    top: 850dp;
+    width: 1048dp;
+    height: 40dp;
+    justify-content: space-between;
+}
+
+#region-summary {
+    color: $green;
+}
+
+#region-open {
+    font-weight: normal;
 }
 
 #scenario-availability {

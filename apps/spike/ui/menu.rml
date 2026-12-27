@@ -171,6 +171,10 @@
                 <div class="house-note" data-class-custom="h.custom">{{ h.note }}</div>
             </button>
             <div id="scenario-availability" data-if="scenario_only">{{ rev | tr('ui.alpha.menu.in_development') }}</div>
+            <button id="btn-region" class="btn" data-if="campaign &amp;&amp; region_title != ''" data-event-click="dialog('region')">
+                <span id="region-summary" class="btn-text">{{ region_title }}</span>
+                <span id="region-open" class="btn-text">{{ rev | tr('ui.menu.campaign.region.open') }}</span>
+            </button>
             <div id="house-summary" data-if="has_house">
                 <div id="hsum-portrait" data-style-decorator="hs.portrait"></div>
                 <div id="hsum-name">{{ hs.name }}</div>
@@ -389,6 +393,20 @@
 
     <!-- ================= dialogs (boards "МЕНЮ / Диалог / ...") ================= -->
     <div id="dialog-backdrop" data-if="dialog != ''">
+        <div id="dialog-region" class="dialog" data-if="dialog == 'region'">
+            <div class="dialog-frame"></div>
+            <div class="dialog-rule"></div>
+            <div class="dialog-title" id="region-title">{{ region_title }}</div>
+            <div id="district-list">
+                <div class="district" data-for="d : districts" data-attr-id="'district-' + d.id">{{ d.label }}</div>
+            </div>
+            <div id="region-founders" data-if="founder_districts != ''">
+                <div id="region-founders-label">{{ rev | tr('ui.menu.campaign.region.available') }}</div>
+                <div id="region-founders-list">{{ founder_districts }}</div>
+            </div>
+            <button id="dlg-region-back" class="btn btn-primary" data-event-click="dialog('back')">
+                <span class="btn-text">{{ rev | tr('ui.menu.campaign.region.close') }}</span></button>
+        </div>
         <div id="dialog-exit" class="dialog" data-if="dialog == 'exit'">
             <div class="dialog-frame"></div>
             <div class="dialog-rule"></div>
