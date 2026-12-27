@@ -119,3 +119,13 @@ python tools/make_save_fixture --simcli "$schema23_checkout/out/win-msvc/tools/D
 ```
 
 При загрузке старого мира позиции поиска пусты и не влияют на хеш. Тесты `marriage search save` проверяют сохранение позиции при переходе персонажа в архив, а также обработку повреждённых записей.
+
+## Схема 25. Дополнение журнала ключевых решений
+
+Файл `24/m1_seed7_day365.psv` записал штатный `simcli` схемы 24 из сборки RelWithDebInfo до E30-T14 (#438). Хеш мира равен `7255b74200c4c61b`. SHA-256 файла равен `2f36e5f69eede75ae8d105b0c6bc6cde41a3089a58a768db1d35cc8ee84ac349`.
+
+```powershell
+python tools/make_save_fixture --simcli "$schema24_checkout/out/win-msvc/tools/RelWithDebInfo/simcli.exe" --scenario m1 --seed 7 --days 365
+```
+
+Общий тест исторических фикстур сверяет хеш загруженного мира со сводкой PSV. `tests/game_save_test.cpp` отдельно проверяет строки старой версии раздела 86 с неизвестной милостью и сохранением прежнего хеша.

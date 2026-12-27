@@ -2,6 +2,7 @@
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/events/character_triggers.hpp"
 #include "pat/sim/events/court.hpp"
+#include "pat/sim/events/effects.hpp"
 #include "pat/sim/events/realm_effects.hpp"
 #include "pat/sim/events/realm_triggers.hpp"
 #include "pat/sim/events/state_effects.hpp"
@@ -21,6 +22,12 @@ Catalog Catalog::standard() {
     register_realm_effects(c);
     register_state_effects(c);
     register_court_entries(c);
+    add_effect(c,
+               kEffRecordKeyDecision,
+               "record_key_decision",
+               0,
+               "record_key_decision = { weight = 5 }",
+               {arg_number("weight")});
     return c;
 }
 

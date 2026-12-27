@@ -1,3 +1,5 @@
+#include "pat/core/assert.hpp"
+#include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_text.hpp"
 #include "pat/sim/succession_regency.hpp"
 #include "pat/sim/world.hpp"
@@ -986,6 +988,27 @@ void World::check_family_invariants(std::vector<std::string>& bad) const {
         }
     }
     // M-12: family lookups are computed from these primary tables, so no separate index can stale.
+}
+
+CharacterId family_acting_head(const World& world, DynastyId house) {
+    if (!world.exists(house)) {
+        return {};
+    }
+    CharacterId acting;
+    if (const auto* regency = world.family_regency(house)) {
+        acting = regency->kind == family::RegencyKind::Imperial ? regency->ward : regency->regent;
+    } else if (world.family_dispute(house) != nullptr) {
+        acting = world.family_caretaker(house);
+    } else {
+        acting = world.dynasties().head[house.index()];
+    }
+    return world.is_alive(acting) ? acting : CharacterId{};
+}
+
+void end_regency(World& world, const family::Regency& row, std::int32_t note) {
+    const auto [dynasty, ward, regent] = std::tuple{row.dynasty, row.ward, row.regent};
+    PAT_VERIFY(world.clear_family_regency(dynasty));
+    PAT_VERIFY(world.record_chronicle_note(dynasty, ward, regent, note));
 }
 
 }  // namespace pat::sim

@@ -128,6 +128,7 @@ using detail::kSectionStanding;
 // the layout of existing files is unchanged).
 constexpr std::uint16_t kMaxSections = 128;
 constexpr std::uint32_t kCourtFavorQuotaSchema = 21;
+constexpr std::uint32_t kKeyDecisionDetailsSchema = 25;
 constexpr std::size_t kPersonRowBytes = 90;
 constexpr std::size_t kDynastyRowBytes = 9;
 constexpr std::size_t kBranchRowBytes = 8;
@@ -753,8 +754,11 @@ World::load_state(core::ByteReader& in, std::string_view scenario, const religio
             const SectionInfo* info = test_section ? nullptr : find_section(id);
             const bool quota_progress =
                 id == detail::kSectionCourtFavor && version == 2 && schema >= kCourtFavorQuotaSchema;
+            const bool decision_details =
+                id == detail::kSectionKeyDecisions && version == 2 && schema >= kKeyDecisionDetailsSchema;
             if (test_section ? version != 1
-                             : (info == nullptr || (!quota_progress && info->version != version) ||
+                             : (info == nullptr ||
+                                (!quota_progress && !decision_details && info->version != version) ||
                                 info->min_schema > schema)) {
                 return fail_section("unknown or unsupported world state section");
             }
@@ -1012,7 +1016,7 @@ World::load_state(core::ByteReader& in, std::string_view scenario, const religio
                     return fail_section(problem);
                 }
             } else if (id >= detail::kSectionGameSetup && id <= detail::kSectionScoreHistory) {
-                if (const char* problem = world.game_read_section(id, sr)) {
+                if (const char* problem = world.game_read_section(id, version, sr)) {
                     return fail_section(problem);
                 }
             } else if (id >= detail::kSectionArmyMeta && id <= detail::kSectionBattleLog) {

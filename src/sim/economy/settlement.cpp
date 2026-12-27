@@ -196,12 +196,4 @@ SettlementReport settle_month(World& world,
     return report;
 }
 
-bool can_afford(const World& world, AccountRef account, Kopecks cost_kop) noexcept {
-    const auto row = world.resolve_account(account);
-    if (!row) {
-        return false;
-    }
-    return cost_kop <= 0 || world.economy().accounts.treasury(*row) >= cost_kop;
-}
-
 }  // namespace pat::sim::economy

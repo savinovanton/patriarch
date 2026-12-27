@@ -1,6 +1,7 @@
 #include "pat/sim/marriage_rules.hpp"
 
 #include "pat/sim/family/tables.hpp"
+#include "pat/sim/marriage_score.hpp"
 
 #include <format>
 #include <string_view>
@@ -319,6 +320,16 @@ core::Result<void, MarriageRulesError> validate(const MarriageRules& rules) {
         return res;
     }
     return check_matchmaker(rules.matchmaker);
+}
+
+std::int32_t honor_rank(const MarriageRules& rules, std::int32_t honor) noexcept {
+    std::int32_t rank = 0;
+    for (std::size_t i = 1; i < rules.ranks.min_honor.size(); ++i) {
+        if (honor >= rules.ranks.min_honor[i]) {
+            rank = static_cast<std::int32_t>(i);
+        }
+    }
+    return rank;
 }
 
 }  // namespace pat::sim

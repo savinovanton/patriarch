@@ -22,6 +22,8 @@
 #include "pat/sim/events/event_set.hpp"
 #include "pat/sim/events/state_effects.hpp"
 #include "pat/sim/game/founding.hpp"
+#include "pat/sim/game/goal_commands.hpp"
+#include "pat/sim/game/key_decisions.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/marriage_godparents.hpp"
@@ -34,6 +36,7 @@
 #include "pat/sim/religion/faith_policy.hpp"
 #include "pat/sim/religion/favor.hpp"
 #include "pat/sim/religion/stance.hpp"
+#include "pat/sim/roster_commands.hpp"
 #include "pat/sim/succession_commands.hpp"
 #include "pat/sim/succession_disputes.hpp"
 #include "pat/sim/succession_regency.hpp"
@@ -101,29 +104,7 @@ Result<void, CommandError> marriage_verdict(const MarriageDenials& denials) {
         CommandError{rejection, marriage_denial_key(first).data(), static_cast<std::uint16_t>(first)});
 }
 
-Result<void, CommandError> trait_verdict(TraitStatus status) {
-    switch (status) {
-        case TraitStatus::Ok:
-            return accept();
-        case TraitStatus::NotAlive:
-            return reject(Rejection::UnknownEntity, "unknown or dead character");
-        case TraitStatus::Unknown:
-            return reject(Rejection::UnknownEntity, "unknown trait");
-        case TraitStatus::AlreadyPresent:
-            return reject(Rejection::InvalidState, "the character already has this trait");
-        case TraitStatus::Missing:
-            return reject(Rejection::InvalidState, "the character does not have this trait");
-        case TraitStatus::SlotsFull:
-            return reject(Rejection::InvalidState, "the character has no free trait slot");
-        case TraitStatus::Opposite:
-            return reject(Rejection::InvalidArgument, "the character has the opposite trait");
-        case TraitStatus::CongenitalLimit:
-            return reject(Rejection::InvalidArgument, "the congenital trait limit is three");
-        case TraitStatus::InvalidSet:
-            return reject(Rejection::InvalidArgument, "the trait set is not valid");
-    }
-    return reject(Rejection::InvalidArgument, "unknown trait status");
-}
+using roster::trait_verdict;
 
 Result<void, CommandError> loan_verdict(economy::LoanStatus status) {
     using economy::LoanStatus;
@@ -153,9 +134,7 @@ Result<void, CommandError> loan_verdict(economy::LoanStatus status) {
 }
 
 /// The system (invalid actor) may do anything that is otherwise valid; a dynasty may act only for itself.
-[[nodiscard]] bool may_act_for(DynastyId actor, DynastyId owner) noexcept {
-    return !actor.valid() || actor == owner;
-}
+using roster::may_act_for;
 
 struct Validator {
     const World& world;
@@ -271,7 +250,7 @@ struct Validator {
         return validate_break_betrothal(world, rules_or_default(marriage), actor, c, faith);
     }
     Result<void, CommandError> operator()(const cmd::SetHeir& c) const {
-        return validate_succession_command(world, succession_or_default(succession), actor, c);
+        return roster::validate(world, actor, c, content);
     }
     Result<void, CommandError> operator()(const cmd::ChangeSuccessionLaw& c) const {
         return validate_succession_command(world, succession_or_default(succession), actor, c);
@@ -339,6 +318,28 @@ struct Validator {
     Result<void, CommandError> operator()(const cmd::FoundDynasty& c) const {
         return game::validate_start(world, actor, c, content);
     }
+    Result<void, CommandError> operator()(const cmd::SetGoal& c) const {
+        return game::validate_goal(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::ChangeGoal& c) const {
+        return game::validate_goal(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::EndGame& c) const {
+        return game::validate_goal(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::ResolveGoal& c) const {
+        return game::validate_goal(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::RecordKeyDecision& c) const {
+        const auto* row = content.key_decision;
+        if (actor.valid() || row == nullptr || c != game::decision_receipt(*row)) {
+            return reject(Rejection::NotAuthorized, "only an accepted player order can record a decision");
+        }
+        if (!world.accepts_decision_receipt(row->date)) {
+            return reject(Rejection::InvalidState, "the decision journal is closed");
+        }
+        return accept();
+    }
     Result<void, CommandError> operator()(const cmd::SetPlayerDynasty& c) const {
         return game::validate_start(world, actor, c, content);
     }
@@ -379,105 +380,18 @@ struct Validator {
     }
 
     Result<void, CommandError> check_parents(CharacterId father, CharacterId mother, Date birth_date) const {
-        if (world.dynasty_mode()) {
-            // The family tree of dynasty mode needs real ancestors (GDD 01 section 13.3).
-            for (const CharacterId parent : {father, mother}) {
-                if (parent.valid() && world.is_alive(parent) &&
-                    world.characters().birth_date[parent.index()] >= birth_date) {
-                    return reject(Rejection::InvalidArgument, "a parent must be born before the child");
-                }
-            }
-        }
-        if (father.valid()) {
-            if (!world.is_alive(father)) {
-                return reject(Rejection::UnknownEntity, "father does not exist");
-            }
-            if (world.characters().sex[father.index()] != Sex::Male) {
-                return reject(Rejection::InvalidArgument, "father must be male");
-            }
-        }
-        if (mother.valid()) {
-            if (!world.is_alive(mother)) {
-                return reject(Rejection::UnknownEntity, "mother does not exist");
-            }
-            if (world.characters().sex[mother.index()] != Sex::Female) {
-                return reject(Rejection::InvalidArgument, "mother must be female");
-            }
-        }
-        return accept();
+        return roster::check_parents(world, father, mother, birth_date);
     }
 
     Result<void, CommandError> operator()(const cmd::CreatePerson& c) const {
-        if (actor.valid()) {
-            return reject(Rejection::NotAuthorized, "only the system may create persons directly");
-        }
-        if (const auto verdict = check_person(c.init); !verdict) {
-            return verdict;
-        }
-        return check_parents(c.init.father, c.init.mother, c.init.birth_date);
+        return roster::validate(world, actor, c, content);
     }
 
     /// Everything that makes a CharacterInit acceptable except the parents (CreatePerson and Birth). A
     /// newborn of parents without a house has no dynasty either.
     Result<void, CommandError> check_person(const CharacterInit& init,
                                             bool dynasty_may_be_none = false) const {
-        if (!world.exists(init.dynasty) && !(dynasty_may_be_none && !init.dynasty.valid())) {
-            return reject(Rejection::UnknownEntity, "unknown dynasty");
-        }
-        if (!is_sane_date(init.birth_date) || init.birth_date > world.today()) {
-            return reject(Rejection::InvalidArgument, "birth date is in the future or implausible");
-        }
-        if (!world.can_create_character()) {
-            return reject(Rejection::InvalidState, "the character table is full");
-        }
-        if (init.sex != Sex::Male && init.sex != Sex::Female) {
-            return reject(Rejection::InvalidArgument, "unknown sex");
-        }
-        if (static_cast<std::uint8_t>(init.legitimacy) >= kLegitimacyCount) {
-            return reject(Rejection::InvalidArgument, "unknown legitimacy");
-        }
-        if (init.health < kZeroFixed || init.health > kScaleMax) {
-            return reject(Rejection::InvalidArgument, "health must be within 0..100");
-        }
-        for (const core::Fixed32 skill : init.skills) {
-            if (skill < kZeroFixed || skill > kSkillMax) {
-                return reject(Rejection::InvalidArgument, "skills must be within 0..20");
-            }
-        }
-        for (const core::Fixed32 scale : {init.fertility, init.stress, init.piety}) {
-            if (scale < kZeroFixed || scale > kScaleMax) {
-                return reject(Rejection::InvalidArgument,
-                              "fertility, stress and piety must be within 0..100");
-            }
-        }
-        for (const core::Fixed32 value : {init.ambition, init.loyalty_head, init.loyalty_emperor}) {
-            if (value < -kSignedScaleMax || value > kSignedScaleMax) {
-                return reject(Rejection::InvalidArgument, "ambition and loyalties must be within -100..100");
-            }
-        }
-        if (!traits_are_canonical(init.traits)) {
-            return reject(Rejection::InvalidArgument, "traits must be sorted, unique and packed");
-        }
-        if (traits != nullptr) {
-            const auto verdict = trait_verdict(check_trait_set(*traits, init.traits));
-            if (!verdict) {
-                return verdict;
-            }
-        }
-        if (init.education.focus > kEducationFocusCount || init.education.level > kMaxEducationLevel) {
-            return reject(Rejection::InvalidArgument, "education focus or level out of range");
-        }
-        if (init.education.tutor.valid() && !world.is_alive(init.education.tutor)) {
-            return reject(Rejection::UnknownEntity, "the tutor does not exist");
-        }
-        if (init.branch.valid() &&
-            (!world.exists(init.branch) || world.branches().dynasty[init.branch.index()] != init.dynasty)) {
-            return reject(Rejection::InvalidArgument, "the branch does not belong to the dynasty");
-        }
-        if (!planned_death_is_valid(init.birth_date, init.planned_death)) {
-            return reject(Rejection::InvalidArgument, "planned death lies outside the lifetime");
-        }
-        return accept();
+        return roster::check_person(world, traits, init, dynasty_may_be_none);
     }
 
     Result<void, CommandError> operator()(const cmd::Conceive& c) const {
@@ -627,33 +541,7 @@ struct Validator {
     }
 
     Result<void, CommandError> operator()(const cmd::Marry& c) const {
-        if (actor.valid()) {
-            return reject(Rejection::NotAuthorized, "only the system may marry characters");
-        }
-        if (!world.dynasty_mode()) {
-            return reject(Rejection::InvalidState, "marriages need dynasty mode");
-        }
-        if (!world.is_alive(c.a) || !world.is_alive(c.b)) {
-            return reject(Rejection::UnknownEntity, "unknown or dead character");
-        }
-        if (c.a == c.b) {
-            return reject(Rejection::InvalidArgument, "a character cannot marry itself");
-        }
-        if (world.is_tonsured(c.a) || world.is_tonsured(c.b)) {
-            return reject(Rejection::InvalidState, "a tonsured person cannot marry");
-        }
-        const CharacterTable& t = world.characters();
-        if (t.spouse[c.a.index()].valid() || t.spouse[c.b.index()].valid()) {
-            return reject(Rejection::InvalidState, "already married");
-        }
-        if (t.marriages[c.a.index()] >= kMaxMarriages || t.marriages[c.b.index()] >= kMaxMarriages) {
-            return reject(Rejection::InvalidState, "a person may marry at most three times");
-        }
-        const auto& ex = t.ex_spouses[c.a.index()];
-        if (std::find(ex.begin(), ex.end(), c.b) != ex.end()) {
-            return reject(Rejection::InvalidState, "these two have been married to each other before");
-        }
-        return accept();
+        return roster::validate(world, actor, c, content);
     }
 
     Result<void, CommandError> operator()(const cmd::EndMarriage& c) const {
@@ -985,31 +873,7 @@ struct Validator {
     }
 
     Result<void, CommandError> operator()(const cmd::SetDynastyHead& c) const {
-        if (!world.exists(c.dynasty)) {
-            return reject(Rejection::UnknownEntity, "unknown dynasty");
-        }
-        if (!may_act_for(actor, c.dynasty)) {
-            return reject(Rejection::NotAuthorized, "the actor may not change another dynasty's head");
-        }
-        if (world.family_regency(c.dynasty) != nullptr &&
-            c.head != world.dynasties().head[c.dynasty.index()]) {
-            return reject(Rejection::InvalidState, "an active regency already governs this dynasty");
-        }
-        if (c.head.valid()) {
-            if (world.family_dispute(c.dynasty) != nullptr) {
-                return reject(Rejection::InvalidState, "an open dispute already governs this vacancy");
-            }
-            if (!world.is_alive(c.head)) {
-                return reject(Rejection::UnknownEntity, "unknown or dead character");
-            }
-            if (world.is_tonsured(c.head)) {
-                return reject(Rejection::InvalidState, "a tonsured person cannot head a dynasty");
-            }
-            if (world.characters().dynasty[c.head.index()] != c.dynasty) {
-                return reject(Rejection::InvalidState, "the new head is not a member of the dynasty");
-            }
-        }
-        return accept();
+        return roster::validate(world, actor, c, content);
     }
 
     Result<void, CommandError> standing_change(DynastyId dynasty) const {
@@ -1370,9 +1234,7 @@ struct Applier {
     void operator()(const cmd::BreakBetrothal& c) const {
         apply_break_betrothal(world, rules_or_default(marriage), actor, c);
     }
-    void operator()(const cmd::SetHeir& c) const {
-        apply_succession_command(world, succession_or_default(succession), actor, c, content.relations);
-    }
+    void operator()(const cmd::SetHeir& c) const { roster::apply(world, actor, c, content); }
     void operator()(const cmd::ChangeSuccessionLaw& c) const {
         apply_succession_command(world, succession_or_default(succession), actor, c, content.relations);
     }
@@ -1438,6 +1300,13 @@ struct Applier {
 
     void operator()(const cmd::FoundDynasty& c) const { game::apply_start(world, c, *content.founding); }
     void operator()(const cmd::SetPlayerDynasty& c) const { game::apply_start(world, c, *content.founding); }
+    void operator()(const cmd::SetGoal& c) const { game::apply_goal(world, c, content); }
+    void operator()(const cmd::ChangeGoal& c) const { game::apply_goal(world, c, content); }
+    void operator()(const cmd::EndGame& c) const { game::apply_goal(world, c, content); }
+    void operator()(const cmd::ResolveGoal& c) const { game::apply_goal(world, c, content); }
+    void operator()(const cmd::RecordKeyDecision&) const {
+        (void)world.commit_decision_receipt(*content.key_decision);
+    }
     void operator()(const cmd::SetProvinceOwner& c) const {
         world.set_province_owner(c.province, c.new_owner);
     }
@@ -1451,7 +1320,7 @@ struct Applier {
         (void)world.create_character(init);
     }
     void operator()(const cmd::KillCharacter& c) const { (void)world.destroy_character(c.character); }
-    void operator()(const cmd::SetDynastyHead& c) const { (void)world.set_dynasty_head(c.dynasty, c.head); }
+    void operator()(const cmd::SetDynastyHead& c) const { roster::apply(world, actor, c, content); }
     void operator()(const cmd::AdjustHonor& c) const { world.add_honor(c.dynasty, c.delta); }
     void operator()(const cmd::AdjustUnity& c) const { world.add_unity(c.dynasty, c.delta, c.reason); }
     void operator()(const cmd::AdjustPrestige& c) const { world.add_prestige(c.dynasty, c.delta, c.reason); }
@@ -1462,7 +1331,7 @@ struct Applier {
         (void)world.add_influence(c.dynasty, c.delta_x100, c.reason);
     }
 
-    void operator()(const cmd::CreatePerson& c) const { (void)world.create_character(c.init); }
+    void operator()(const cmd::CreatePerson& c) const { roster::apply(world, actor, c, content); }
     void operator()(const cmd::Conceive& c) const {
         (void)world.begin_pregnancy({c.mother, c.father, c.conceived, c.due, c.end, c.legitimacy});
     }
@@ -1645,7 +1514,7 @@ struct Applier {
         (void)world.set_quota(c.dynasty, c.kind, c.amount, c.period_start, c.deadline);
     }
     void operator()(const cmd::Marry& c) const {
-        if (world.marry(c.a, c.b) && events != nullptr && is_sane_date(world.today())) {
+        if (roster::apply(world, actor, c, content) && events != nullptr && is_sane_date(world.today())) {
             const auto& chars = world.characters();
             const bool a_is_groom = chars.sex[c.a.index()] == Sex::Male;
             const CharacterId groom = a_is_groom ? c.a : c.b;
@@ -2088,6 +1957,26 @@ struct CommandTag<cmd::SetPlayerDynasty> {
     static constexpr CommandType value = CommandType::SetPlayerDynasty;
 };
 template <>
+struct CommandTag<cmd::SetGoal> {
+    static constexpr CommandType value = CommandType::SetGoal;
+};
+template <>
+struct CommandTag<cmd::ChangeGoal> {
+    static constexpr CommandType value = CommandType::ChangeGoal;
+};
+template <>
+struct CommandTag<cmd::EndGame> {
+    static constexpr CommandType value = CommandType::EndGame;
+};
+template <>
+struct CommandTag<cmd::ResolveGoal> {
+    static constexpr CommandType value = CommandType::ResolveGoal;
+};
+template <>
+struct CommandTag<cmd::RecordKeyDecision> {
+    static constexpr CommandType value = CommandType::RecordKeyDecision;
+};
+template <>
 struct CommandTag<cmd::SetAiOptions> {
     static constexpr CommandType value = CommandType::SetAiOptions;
 };
@@ -2144,11 +2033,11 @@ std::string_view to_string(CommandType type) noexcept {
         case CommandType::KillCharacter:
             return "KillCharacter";
         case CommandType::SetDynastyHead:
-            return "SetDynastyHead";
+            return roster::kSetDynastyHeadName;
         case CommandType::AdjustHonor:
             return "AdjustHonor";
         case CommandType::CreatePerson:
-            return "CreatePerson";
+            return roster::kCreatePersonName;
         case CommandType::Conceive:
             return "Conceive";
         case CommandType::Birth:
@@ -2164,7 +2053,7 @@ std::string_view to_string(CommandType type) noexcept {
         case CommandType::Die:
             return "Die";
         case CommandType::Marry:
-            return "Marry";
+            return roster::kMarryName;
         case CommandType::EndMarriage:
             return "EndMarriage";
         case CommandType::PlanDeath:
@@ -2218,7 +2107,7 @@ std::string_view to_string(CommandType type) noexcept {
         case CommandType::BreakBetrothal:
             return "BreakBetrothal";
         case CommandType::SetHeir:
-            return "SetHeir";
+            return roster::kSetHeirName;
         case CommandType::ChangeSuccessionLaw:
             return "ChangeSuccessionLaw";
         case CommandType::OpenSuccessionDispute:
@@ -2327,6 +2216,16 @@ std::string_view to_string(CommandType type) noexcept {
             return "FoundDynasty";
         case CommandType::SetPlayerDynasty:
             return "SetPlayerDynasty";
+        case CommandType::SetGoal:
+            return "SetGoal";
+        case CommandType::ChangeGoal:
+            return "ChangeGoal";
+        case CommandType::EndGame:
+            return "EndGame";
+        case CommandType::ResolveGoal:
+            return "ResolveGoal";
+        case CommandType::RecordKeyDecision:
+            return "RecordKeyDecision";
         case CommandType::SetAiOptions:
             return "SetAiOptions";
 
@@ -2358,22 +2257,6 @@ std::string_view to_string(CommandType type) noexcept {
     return "?";
 }
 
-std::string_view to_string(Rejection reason) noexcept {
-    switch (reason) {
-        case Rejection::None:
-            return "accepted";
-        case Rejection::UnknownEntity:
-            return "unknown entity";
-        case Rejection::NotAuthorized:
-            return "not authorized";
-        case Rejection::InvalidArgument:
-            return "invalid argument";
-        case Rejection::InvalidState:
-            return "invalid state";
-    }
-    return "?";
-}
-
 Result<void, CommandError> validate(const World& world,
                                     const Command& command,
                                     const TraitCatalog* traits,
@@ -2381,8 +2264,29 @@ Result<void, CommandError> validate(const World& world,
     return validate(world, command, CommandContent{traits, economy});
 }
 
+namespace {
+
 Result<void, CommandError>
-validate(const World& world, const Command& command, const CommandContent& content) {
+validate_player_game_status(const World& world, const Command& command, CommandSource source) {
+    if (source != CommandSource::External || !game::is_player(world, command.actor)) {
+        return accept();
+    }
+    const auto status = game::game_status(world);
+    if (status != game::GameStatus::Won && status != game::GameStatus::TimeUp &&
+        status != game::GameStatus::Lost) {
+        return accept();
+    }
+    const auto* change = std::get_if<cmd::ChangeGoal>(&command.payload);
+    if (change != nullptr && game::sandbox_after_end(status, change->slot, change->goal)) {
+        return accept();
+    }
+    return Result<void, CommandError>::err({Rejection::InvalidState,
+                                            "game is no longer running",
+                                            static_cast<std::uint16_t>(game::GameDenial::GameOver)});
+}
+
+Result<void, CommandError>
+validate_command(const World& world, const Command& command, const CommandContent& content) {
     if (command.actor == kDeveloperActor &&
         (!content.developer_mode || (!std::holds_alternative<cmd::FireEvent>(command.payload) &&
                                      !std::holds_alternative<cmd::SetEventFlag>(command.payload) &&
@@ -2390,7 +2294,7 @@ validate(const World& world, const Command& command, const CommandContent& conte
                                      !std::holds_alternative<cmd::GrantTrait>(command.payload)))) {
         return reject(Rejection::NotAuthorized, "command requires developer mode");
     }
-    if (command.actor.valid() && command.actor != kDeveloperActor && !world.exists(command.actor) &&
+    if (roster::unknown_actor(world, command.actor) &&
         !std::holds_alternative<cmd::SendMarriageEnvoy>(command.payload) &&
         !std::holds_alternative<cmd::WithdrawMarriageEnvoy>(command.payload) &&
         !std::holds_alternative<cmd::BreakBetrothal>(command.payload) &&
@@ -2414,8 +2318,6 @@ validate(const World& world, const Command& command, const CommandContent& conte
                       command.payload);
 }
 
-namespace {
-
 void apply_command(World& world,
                    const Command& command,
                    const CommandContent& content,
@@ -2436,6 +2338,14 @@ void apply_command(World& world,
 }
 
 }  // namespace
+
+Result<void, CommandError>
+validate(const World& world, const Command& command, const CommandContent& content, CommandSource source) {
+    if (auto verdict = validate_player_game_status(world, command, source); !verdict) {
+        return verdict;
+    }
+    return validate_command(world, command, content);
+}
 
 void apply(World& world,
            const Command& command,
@@ -2508,6 +2418,9 @@ ApplyStats process_commands(World& world,
         entry.source = source;
         entry.command = command;
         auto verdict = [&] {
+            if (auto gate = validate_player_game_status(world, command, source); !gate) {
+                return gate;
+            }
             if (std::holds_alternative<cmd::RespondMarriage>(command.payload) &&
                 command.actor.valid() != (source == CommandSource::External)) {
                 return reject(Rejection::NotAuthorized,
@@ -2519,6 +2432,11 @@ ApplyStats process_commands(World& world,
                 }
             }
             if (source == CommandSource::External) {
+                if (std::holds_alternative<cmd::ResolveGoal>(command.payload) ||
+                    std::holds_alternative<cmd::EndGame>(command.payload))
+                    return reject(Rejection::NotAuthorized, "only the goals system can resolve a goal");
+                if (std::holds_alternative<cmd::RecordKeyDecision>(command.payload))
+                    return reject(Rejection::NotAuthorized, "decision receipts are internal only");
                 if (std::holds_alternative<cmd::AdvanceChurchHead>(command.payload) ||
                     std::holds_alternative<cmd::ApplyFaithStance>(command.payload) ||
                     std::holds_alternative<cmd::AdjustChurchFavor>(command.payload) ||
@@ -2536,9 +2454,11 @@ ApplyStats process_commands(World& world,
             }
             if (source == CommandSource::Internal &&
                 (std::holds_alternative<cmd::FoundDynasty>(command.payload) ||
+                 std::holds_alternative<cmd::SetGoal>(command.payload) ||
+                 std::holds_alternative<cmd::ChangeGoal>(command.payload) ||
                  std::holds_alternative<cmd::SetPlayerDynasty>(command.payload)))
                 return reject(Rejection::NotAuthorized, "start commands require the external day-zero queue");
-            return validate(world, command, content);
+            return validate_command(world, command, content);
         }();
         if (verdict && source == CommandSource::External &&
             std::holds_alternative<cmd::SetFeudLevel>(command.payload)) {
@@ -2666,6 +2586,9 @@ ApplyStats process_commands(World& world,
             } else if (const auto* donation = std::get_if<cmd::DonateToChurch>(&command.payload)) {
                 if (auto cost = religion::donation_favor_cost(world, *donation, content))
                     followups.push_back({DynastyId{}, *cost});
+            }
+            if (source == CommandSource::External && command_changes && content.game_rules) {
+                game::capture_player_decision(world, *to_apply, content, *command_changes, log.size());
             }
             apply_command(world, *to_apply, content, command_changes, log.size());
             if (transfer) {

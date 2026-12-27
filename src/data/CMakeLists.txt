@@ -20,6 +20,7 @@ add_library(patriarch_data STATIC
     include/pat/data/history_schemas.hpp
     include/pat/data/demography_schemas.hpp
     include/pat/data/influence_schemas.hpp
+    include/pat/data/game_goal_schema.hpp
     include/pat/data/game_score_schemas.hpp
     include/pat/data/relations_schemas.hpp
     include/pat/data/economy_schemas.hpp
@@ -47,6 +48,7 @@ add_library(patriarch_data STATIC
     history_schemas.cpp
     demography_schemas.cpp
     influence_schemas.cpp
+    game_goal_schema.cpp
     game_score_schemas.cpp
     relations_schemas.cpp
     economy_schemas.cpp

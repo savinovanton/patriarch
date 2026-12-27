@@ -1131,6 +1131,8 @@ public:
     bool set_court_favor(const court::Favor& row);
     /// The stored row, nullptr when the dynasty has the defaults.
     [[nodiscard]] const court::Favor* court_favor_row(DynastyId dynasty) const;
+    /// A writable copy, including the house id even when there is no stored row yet.
+    [[nodiscard]] court::Favor court_favor_or_default(DynastyId dynasty) const;
     /// Favor of a dynasty: 10,000 for the crown dynasty of the economy, the row, or kDefaultFavorX100.
     [[nodiscard]] std::int32_t court_favor_x100(DynastyId dynasty) const;
     /// The seed of the servant market for `month` (>= -1).
@@ -1254,6 +1256,10 @@ public:
     /// ring gives its place to the lightest decision, the oldest among equals; a row lighter than all of
     /// them is dropped (section 12.1). Rows come in the order of time; "after" is filled later.
     [[nodiscard]] game::DecisionAppend append_key_decision(game::KeyDecision row);
+    /// A receipt for an already accepted order can arrive after the day's extinction via E11.
+    /// This does not reopen the journal for a new direct append or a later date.
+    [[nodiscard]] bool accepts_decision_receipt(Date date) const noexcept;
+    [[nodiscard]] game::DecisionAppend commit_decision_receipt(game::KeyDecision row);
     /// Fills the "after" snapshot of a decision once (not before its after_due).
     bool complete_key_decision(std::uint32_t seq, const game::DecisionSnapshot& after);
     [[nodiscard]] const game::KeyDecision* find_key_decision(std::uint32_t seq) const noexcept;
@@ -1614,7 +1620,8 @@ public:
     ///  22  + sections 120..123 (E31 religion), disabled for older saves
     ///  23  + section 25 (E8 refusal cooldowns); older saves start with only the recorded outcome ring
     ///  24  + section 26 (E8 marriage search cursors); older saves start without continuation
-    static constexpr std::uint32_t kStateSchema = 24;
+    ///  25  + version 2 of section 86 (key decision favor and event details)
+    static constexpr std::uint32_t kStateSchema = 25;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1748,6 +1755,7 @@ private:
     /// Shape and references of a goal row (world_game.cpp), shared by set_goal and the invariants.
     [[nodiscard]] const char* game_goal_problem(const game::GoalRow& row) const;
     [[nodiscard]] const char* game_decision_problem(const game::KeyDecision& row) const;
+    [[nodiscard]] game::DecisionAppend store_key_decision(game::KeyDecision row);
     [[nodiscard]] const char* game_setup_problem(const game::Setup& row) const;
     /// A character a table row refers to as a living person: alive, or dead not more than a day ago (the
     /// daily systems react to a death on the next day; court D10, crisis section 6.3).
@@ -1825,7 +1833,8 @@ private:
     /// Appends the game sections 84..87 in ascending order: nothing without a game, no empty table.
     void game_write_sections(std::vector<StateSection>& sections) const;
     /// Reads raw rows of one game section; the caller checks the invariants after the whole load.
-    [[nodiscard]] const char* game_read_section(std::uint16_t id, core::ByteReader& in);
+    [[nodiscard]] const char*
+    game_read_section(std::uint16_t id, std::uint16_t version, core::ByteReader& in);
     /// Part 64: FNV of the sub-hashes of the sections 84..87; 0 without a game (outside the total).
     [[nodiscard]] std::uint64_t game_hash_part() const;
     // Army sections 96..102 (world_army_io.cpp).

@@ -31,7 +31,9 @@ struct CommandChanges;
 struct ServantNames;
 namespace game {
 struct FoundingRules;
-}
+struct GameRules;
+struct KeyDecision;
+}  // namespace game
 namespace economy {
 struct EconomyRules;
 }
@@ -146,8 +148,13 @@ enum class CommandType : std::uint16_t {
     AgentDeliberated = 193,
     AgentCommandRejected = 194,
     SetAgentTier = 195,
-    FoundDynasty = 168,      // E30-T09
-    SetPlayerDynasty = 169,  // E30-T09
+    FoundDynasty = 168,       // E30-T09
+    SetPlayerDynasty = 169,   // E30-T09
+    SetGoal = 170,            // E30-T11
+    ChangeGoal = 171,         // E30-T11
+    EndGame = 172,            // E30-T11
+    ResolveGoal = 174,        // E30-T11
+    RecordKeyDecision = 173,  // E30-T14
     SetAiOptions = 196,
     AdjustRelation = 209,     // E15-T05
     SetFaithStance = 216,     // E31
@@ -307,6 +314,41 @@ struct FoundDynasty {
 struct SetPlayerDynasty {
     DynastyId dynasty;
     [[nodiscard]] bool operator==(const SetPlayerDynasty&) const = default;
+};
+
+/// Internal receipt for an accepted player action. The pre-action snapshot belongs to that
+/// tick's command journal and is reconstructed on replay, never provided by external input.
+struct RecordKeyDecision {
+    std::uint16_t tag = 0;
+    std::uint32_t arg = 0;
+    std::uint32_t event = 0;
+    std::uint8_t option = 0;
+    std::uint8_t weight = 0;
+    [[nodiscard]] bool operator==(const RecordKeyDecision&) const = default;
+};
+
+struct SetGoal {
+    std::uint8_t slot = 0;
+    game::Goal goal = game::Goal::Survive;
+    [[nodiscard]] bool operator==(const SetGoal&) const = default;
+};
+
+struct ChangeGoal {
+    std::uint8_t slot = 0;
+    game::Goal goal = game::Goal::Survive;
+    [[nodiscard]] bool operator==(const ChangeGoal&) const = default;
+};
+
+struct EndGame {
+    game::GameStatus status = game::GameStatus::None;
+    game::EndReason reason = game::EndReason::None;
+    [[nodiscard]] bool operator==(const EndGame&) const = default;
+};
+
+struct ResolveGoal {
+    std::uint8_t slot = 0;
+    game::GoalState state = game::GoalState::Active;
+    [[nodiscard]] bool operator==(const ResolveGoal&) const = default;
 };
 
 struct SetAiOptions {
@@ -1221,6 +1263,11 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::SetAgentTier,
                                     cmd::FoundDynasty,
                                     cmd::SetPlayerDynasty,
+                                    cmd::SetGoal,
+                                    cmd::ChangeGoal,
+                                    cmd::EndGame,
+                                    cmd::ResolveGoal,
+                                    cmd::RecordKeyDecision,
                                     cmd::SetAiOptions>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
@@ -1296,10 +1343,18 @@ struct CommandContent {
     const religion::ReligionRules* religion = nullptr;
     /// The simulation advances its calendar before consuming the tick-zero queue.
     bool start_boundary = false;
+    const game::GameRules* game_rules = nullptr;
+    /// Valid only while applying an internal decision at the end of its originating tick.
+    const game::KeyDecision* key_decision = nullptr;
+    bool goals_enabled = false;
+    /// True only for decisions applied by game.goals or game.end on the same boundary.
+    bool goal_boundary = false;
 };
 
-[[nodiscard]] core::Result<void, CommandError>
-validate(const World& world, const Command& command, const CommandContent& content);
+[[nodiscard]] core::Result<void, CommandError> validate(const World& world,
+                                                        const Command& command,
+                                                        const CommandContent& content,
+                                                        CommandSource source = CommandSource::External);
 void apply(World& world, const Command& command, const CommandContent& content);
 
 /// Checks the command against the world without changing it.

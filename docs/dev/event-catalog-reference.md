@@ -84,7 +84,7 @@
 | 1261 | `influence_cap` | dynasty | — | `tooltip.trigger.influence_cap`, `tooltip.trigger.influence_cap.fail` | `influence_cap >= 60` | — |
 | 1262 | `influence_income` | dynasty | — | `tooltip.trigger.influence_income`, `tooltip.trigger.influence_income.fail` | `influence_income >= 1` | — |
 
-## Эффекты (37)
+## Эффекты (38)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -125,6 +125,7 @@
 | 2350 | `mediate_feud` | dynasty | `a`: область character; `b`: область character; `mode`: soften \| reconcile; `pay`: money \| influence | `tooltip.effect.mediate_feud` | `mediate_feud = { a = scope:a  b = scope:b  mode = soften  pay = money }` | — |
 | 2351 | `gift_to_member` | dynasty | `recipient`: область character; `pay`: money \| influence; `amount`: число | `tooltip.effect.gift_to_member` | `gift_to_member = { recipient = scope:member  pay = money  amount = 1000 }` | — |
 | 2352 | `adjust_influence` | dynasty | `value`: число | `tooltip.effect.adjust_influence` | `adjust_influence = -2` | — |
+| 2520 | `record_key_decision` | любая | `weight`: число | `tooltip.effect.record_key_decision` | `record_key_decision = { weight = 5 }` | — |
 
 ## Операции состояния (13)
 

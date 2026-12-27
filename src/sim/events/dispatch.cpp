@@ -191,12 +191,22 @@ void Dispatcher::replace_set(std::shared_ptr<const EventSet> set) {
 }
 
 void Dispatcher::rebaseline(const World& world) {
+    remember_goals(world);
+    key_decisions_.clear();
     prev_owner_ = world.provinces().owner;
     house_conflict_counts(world, prev_house_conflicts_);
     prev_emperor_ = world.crisis().realm.emperor;
     vacancy_predecessor_ = prev_emperor_.valid() ? CharacterId{} : crisis::throne_predecessor(world);
     prev_crisis_phase_ = world.crisis().realm.phase;
     baselined_ = true;
+}
+
+void Dispatcher::remember_goals(const World& world) {
+    prev_goal_player_ = game::player_dynasty(world);
+    for (std::size_t slot = 0; slot < prev_goals_.size(); ++slot) {
+        const auto* row = world.find_goal(static_cast<std::uint8_t>(slot));
+        prev_goals_[slot] = row ? std::optional{*row} : std::nullopt;
+    }
 }
 
 void Dispatcher::run(World& world,
@@ -227,6 +237,7 @@ void Dispatcher::begin(World& world) {
     survivors_.clear();
     launches_.clear();
     commands_.clear();
+    key_decisions_.clear();
     chain_queue_.clear();
     presentations_.clear();
     presentation_seq_ = 0;
@@ -277,6 +288,20 @@ void Dispatcher::collect_occurrences(World& world,
     if (state.meta.started == 0) {
         add_occurrence(occurrences_, action::kGameStart, 0, {kRealm});
     }
+    const DynastyId player = game::player_dynasty(world);
+    if (player.valid() && player == prev_goal_player_) {
+        for (std::size_t slot = 0; slot < prev_goals_.size(); ++slot) {
+            const auto* row = world.find_goal(static_cast<std::uint8_t>(slot));
+            const auto& old = prev_goals_[slot];
+            if (row && old && row->goal == old->goal && row->chosen == old->chosen &&
+                row->progress_ppm != old->progress_ppm) {
+                add_occurrence(occurrences_,
+                               action::kGoalProgress,
+                               static_cast<std::int32_t>(row->progress_ppm),
+                               {dynasty_scope(player)});
+            }
+        }
+    }
 
     // 1. the commands the tick applied, in the order of the log.
     std::vector<const family::Marriage*> weddings;  // marriages made today, built when a Wed is met
@@ -314,7 +339,36 @@ void Dispatcher::collect_occurrences(World& world,
             }
         }
     };
+    const auto emit_goal_change = [&](const auto& choice) {
+        if (player.valid()) {
+            add_occurrence(occurrences_,
+                           action::kGoalChanged,
+                           choice.slot + 16 * static_cast<int>(choice.goal),
+                           {dynasty_scope(player)});
+        }
+    };
     const auto visitor = Overloaded{
+        [&](const cmd::SetGoal& c) { emit_goal_change(c); },
+        [&](const cmd::ChangeGoal& c) { emit_goal_change(c); },
+        [&](const cmd::ResolveGoal& c) {
+            // The row identifies the goal. The accepted command supplies its terminal state.
+            if (const auto* row = world.find_goal(c.slot); player.valid() && row) {
+                const int param = c.slot + 2 * static_cast<int>(c.state) + 16 * static_cast<int>(row->goal);
+                const auto house = dynasty_scope(player);
+                add_occurrence(occurrences_, action::kGoalResolved, param, {house});
+                if (c.state == game::GoalState::Done) {
+                    add_occurrence(occurrences_, action::kGoalCompleted, param, {house});
+                }
+            }
+        },
+        [&](const cmd::EndGame& c) {
+            if (player.valid()) {
+                add_occurrence(occurrences_,
+                               action::kGameEnd,
+                               static_cast<int>(c.status) + 16 * static_cast<int>(c.reason),
+                               {kRealm});
+            }
+        },
         [&](const cmd::PressClaim& c) { emit_claim(c.claimant, 1); },
         [&](const cmd::WithdrawClaim& c) { emit_claim(c.claimant, 2); },
         [&](const cmd::SupportClaim& c) { emit_claim(c.claimant, c.support != 0 ? 3 : 4); },
@@ -1368,6 +1422,7 @@ void Dispatcher::finish(World& world) {
         (void)world.set_event_meta(meta);
     }
     prev_owner_ = world.provinces().owner;
+    remember_goals(world);
 }
 
 void Dispatcher::prune(World& world) {

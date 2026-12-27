@@ -3,6 +3,7 @@
 #include "pat/sim/economy/breakdown.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/economy/rules.hpp"
+#include "pat/sim/game/goal_progress.hpp"
 #include "pat/sim/influence_rules.hpp"
 #include "pat/sim/relations_rules.hpp"
 
@@ -578,6 +579,7 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     namespace influence = pat::sim::influence_term;
     namespace relations = pat::sim::relations_term;
     namespace score = pat::sim::game::term;
+    namespace goal = pat::sim::game::goal_term;
     const auto court = pat::sim::CourtRules::defaults();
     std::vector<std::string> keys;
     for (std::size_t i = 0; i < count; ++i) {
@@ -601,6 +603,8 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
             CHECK(key == "relations.term.code_" + std::to_string(code));
         } else if (code >= score::kScore && code <= score::kClamp) {
             CHECK(key.starts_with("game.score."));
+        } else if (code >= goal::kSurvive && code <= goal::kSandbox + goal::kRecordedOffset) {
+            CHECK(key.starts_with("game.goal."));
         } else {
             CHECK(key.starts_with("economy."));
         }

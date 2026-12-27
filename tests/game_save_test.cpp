@@ -6,6 +6,9 @@
 
 #include "pat/core/bytes.hpp"
 #include "pat/core/fixed.hpp"
+#include "pat/core/hash_stream.hpp"
+#include "pat/sim/command.hpp"
+#include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/events/state.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/game/tables.hpp"
@@ -57,10 +60,16 @@ constexpr std::size_t kEventMetaPart = 29;
 // Row widths of world_game_io.cpp.
 constexpr std::size_t kGoalRow = 20;
 constexpr std::size_t kDecisionRow = 63;
+constexpr std::size_t kDecisionDetailRow = 16;
 constexpr std::size_t kScoreRow = 10;
 
 constexpr std::uint32_t kPlayer = 1;
 constexpr std::uint32_t kGone = 3;  // a dynasty without people: extinct from the start
+constexpr auto kEventChoiceTag = static_cast<std::uint16_t>(CommandType::ChooseEventOption);
+constexpr std::uint64_t kFullEvent = 0xFEDCBA9876543210ULL;
+constexpr std::uint64_t kEventTemplate = 0xABC123456789DEF0ULL;
+constexpr std::uint16_t kAfterFavor = 4761;
+constexpr CharacterId kSecondCharacter(1);
 
 Date start_day() {
     return Date::from_ymd(1703, 1, 1);
@@ -97,8 +106,8 @@ KeyDecision decision(Date date, std::uint8_t weight, std::uint16_t tag, std::uin
     row.date = date;
     row.tag = tag;
     row.arg = arg;
-    row.event = tag == 96 ? 0xA11CE : 0;
-    row.option = tag == 96 ? 2 : 0;
+    row.event = tag == kEventChoiceTag ? 0xA11CE : 0;
+    row.option = tag == kEventChoiceTag ? 2 : 0;
     row.weight = weight;
     row.before = {310, -45, 52, 18, 6, 1};
     row.after_due = date + 365;
@@ -123,7 +132,8 @@ Fixture make_game_world() {
     REQUIRE(w.create_game(setup, Goal::Office));
     REQUIRE(w.append_key_decision(decision(w.today(), 4, 78, 0)).outcome == DecisionOutcome::Stored);
     f.advance(40);
-    REQUIRE(w.append_key_decision(decision(w.today(), 9, 96, 2)).outcome == DecisionOutcome::Stored);
+    REQUIRE(w.append_key_decision(decision(w.today(), 9, kEventChoiceTag, 2)).outcome ==
+            DecisionOutcome::Stored);
     f.advance(330);
     REQUIRE(w.set_score_snapshot({1703, DynastyId(0), 120}));
     REQUIRE(w.set_score_snapshot({1703, DynastyId(kPlayer), 95}));
@@ -145,6 +155,26 @@ Fixture make_game_world() {
     REQUIRE(w.note_goal_change(w.today(), true));
     REQUIRE(w.append_key_decision(decision(w.today(), 6, 130, 5)).outcome == DecisionOutcome::Stored);
     pat::test::require_valid(w);
+    return f;
+}
+
+KeyDecision decision_with_details(Date date) {
+    KeyDecision row = decision(date, 9, kEventChoiceTag, 2);
+    row.event = kFullEvent;
+    row.chronicle_param = events::chronicle_event_param(kEventTemplate);
+    row.chronicle_second = kSecondCharacter;
+    row.before.favor_x100 = 0;
+    return row;
+}
+
+Fixture make_game_with_decision_details() {
+    Fixture f = make_game_world();
+    World& w = f.world;
+    DecisionSnapshot after{340, 12, 55, 20, 7, 2};
+    after.favor_x100 = kAfterFavor;
+    REQUIRE(w.complete_key_decision(2, after));
+    REQUIRE(w.exists(kSecondCharacter));
+    REQUIRE(w.append_key_decision(decision_with_details(w.today())).outcome == DecisionOutcome::Stored);
     return f;
 }
 
@@ -237,6 +267,24 @@ TEST_CASE(
     CHECK(section(sections, kGoalsSection).body.size() == 4 + 2 * kGoalRow);
     CHECK(section(sections, kDecisionsSection).body.size() == 4 + 3 * kDecisionRow);
     CHECK(section(sections, kScoresSection).body.size() == 4 + 4 * kScoreRow);
+    CHECK(pat::core::hash_bytes(section(sections, kDecisionsSection).body) == 14582382133313711619ULL);
+    CHECK(f.world.compute_hash().ext[kGamePart] == 5476146947345826967ULL);
+
+    auto schema24 = bytes;
+    pat::test::store_le<std::uint32_t>(schema24, 0, 24);
+    const auto older = load_state(schema24);
+    REQUIRE(older.has_value());
+    REQUIRE(older.value().game().decisions.size() == 3);
+    const KeyDecision& legacy_event = older.value().game().decisions[1];
+    CHECK(legacy_event.event == 0xA11CE);
+    CHECK(legacy_event.chronicle_param == 0);
+    CHECK_FALSE(legacy_event.chronicle_second.valid());
+    for (const KeyDecision& row : older.value().game().decisions) {
+        CHECK(row.before.favor_x100 == kUnknownDecisionFavor);
+        CHECK(row.after.favor_x100 == kUnknownDecisionFavor);
+    }
+    CHECK(older.value().compute_hash() == f.world.compute_hash());
+    CHECK(state_bytes(older.value()) == bytes);
 
     auto loaded = load_state(bytes);
     REQUIRE(loaded.has_value());
@@ -253,6 +301,76 @@ TEST_CASE(
     CHECK(from_file.value().world.game() == f.world.game());
     CHECK(from_file.value().world.compute_hash() == f.world.compute_hash());
     CHECK(serialize_save(from_file.value().world) == file);
+}
+
+TEST_CASE("game save: decision details round-trip with legacy rows in sequence order") {
+    const Fixture f = make_game_with_decision_details();
+    const auto bytes = state_bytes(f.world);
+    auto sections = sections_of(bytes);
+    const auto& encoded = section(sections, kDecisionsSection);
+    constexpr std::size_t kDetailsAt = 4 + 4 * kDecisionRow;
+    REQUIRE(encoded.version == 2);
+    REQUIRE(encoded.body.size() == kDetailsAt + 4 * kDecisionDetailRow);
+    CHECK(pat::test::load_le<std::uint16_t>(encoded.body, kDetailsAt) == kUnknownDecisionFavor);
+    CHECK(pat::test::load_le<std::uint16_t>(encoded.body, kDetailsAt + kDecisionDetailRow + 2) ==
+          kAfterFavor);
+    const std::size_t event_at = kDetailsAt + 3 * kDecisionDetailRow;
+    CHECK(pat::test::load_le<std::uint16_t>(encoded.body, event_at) == 0);
+    CHECK(pat::test::load_le<std::uint16_t>(encoded.body, event_at + 2) == kUnknownDecisionFavor);
+    CHECK(pat::test::load_le<std::uint32_t>(encoded.body, event_at + 4) == kFullEvent >> 32);
+    CHECK(pat::test::load_le<std::uint32_t>(encoded.body, event_at + 8) ==
+          static_cast<std::uint32_t>(events::chronicle_event_param(kEventTemplate)));
+    CHECK(pat::test::load_le<std::uint32_t>(encoded.body, event_at + 12) == kSecondCharacter.value());
+
+    const auto loaded = load_state(bytes);
+    REQUIRE(loaded.has_value());
+    const World& world = loaded.value();
+    CHECK(world.game() == f.world.game());
+    CHECK(world.compute_hash() == f.world.compute_hash());
+    CHECK(state_bytes(world) == bytes);
+    const KeyDecision* later = world.find_key_decision(2);
+    REQUIRE(later != nullptr);
+    CHECK(later->before.favor_x100 == kUnknownDecisionFavor);
+    CHECK(later->after.favor_x100 == kAfterFavor);
+    const KeyDecision* pending = world.find_key_decision(4);
+    REQUIRE(pending != nullptr);
+    CHECK(pending->after == DecisionSnapshot{});
+    CHECK(pending->flags == 0);
+    CHECK(pending->event == kFullEvent);
+}
+
+TEST_CASE("game sections: malformed decision details and version 2 before schema 25 are refused") {
+    const auto bytes = state_bytes(make_game_with_decision_details().world);
+    auto older = bytes;
+    pat::test::store_le<std::uint32_t>(older, 0, 24);
+    expect_rejected(older);
+
+    constexpr std::size_t kDetailsAt = 4 + 4 * kDecisionRow;
+    constexpr std::size_t kEventAt = kDetailsAt + 3 * kDecisionDetailRow;
+    const auto reject_body_edit = [&](const auto& damage) {
+        expect_rejected(
+            edit_sections(bytes, [&](Sections& s) { damage(section(s, kDecisionsSection).body); }));
+    };
+    reject_body_edit([](auto& body) { body.pop_back(); });
+    reject_body_edit([](auto& body) { body.push_back(0); });
+    reject_body_edit([](auto& body) { body.assign(4, 0); });
+    reject_body_edit([](auto& body) { pat::test::store_le<std::uint16_t>(body, kEventAt, 10001); });
+    reject_body_edit([](auto& body) {
+        pat::test::store_le<std::uint16_t>(body, kDetailsAt + kDecisionDetailRow + 2, 10001);
+    });
+    reject_body_edit([](auto& body) { pat::test::store_le<std::uint16_t>(body, kEventAt + 2, 0); });
+    reject_body_edit([](auto& body) { pat::test::store_le<std::uint32_t>(body, kEventAt + 8, 1); });
+    reject_body_edit([](auto& body) { pat::test::store_le<std::uint32_t>(body, kEventAt + 8, 0xC0000000U); });
+    reject_body_edit([](auto& body) { pat::test::store_le<std::uint32_t>(body, kEventAt + 12, 1000); });
+    reject_body_edit([](auto& body) {
+        for (std::size_t at = kDetailsAt; at < body.size(); at += kDecisionDetailRow) {
+            pat::test::store_le<std::uint16_t>(body, at, kUnknownDecisionFavor);
+            pat::test::store_le<std::uint16_t>(body, at + 2, kUnknownDecisionFavor);
+            pat::test::store_le<std::uint32_t>(body, at + 4, 0);
+            pat::test::store_le<std::uint32_t>(body, at + 8, 0);
+            pat::test::store_le<std::uint32_t>(body, at + 12, CharacterId::kInvalid);
+        }
+    });
 }
 
 TEST_CASE("game save: empty tables are not written, the setup always is") {
@@ -305,6 +423,40 @@ TEST_CASE("game hash: every table moves part 64 and the total only") {
     });
     step([&] { REQUIRE(w.set_score_snapshot({1703, DynastyId(0), 10})); });
     step([&] { REQUIRE(w.set_game_summary_shown(true)); });
+}
+
+TEST_CASE("game hash: each decision detail moves part 64 and the total") {
+    const Fixture f = make_game_world();
+    KeyDecision row = decision_with_details(f.world.today());
+    row.after_due = row.date;
+    DecisionSnapshot after;
+    after.favor_x100 = kAfterFavor;
+    const auto hash_with = [&](const KeyDecision& changed, const DecisionSnapshot& snapshot) {
+        World w = f.world;
+        const auto append = w.append_key_decision(changed);
+        REQUIRE(append.outcome == DecisionOutcome::Stored);
+        REQUIRE(w.complete_key_decision(append.seq, snapshot));
+        return w.compute_hash();
+    };
+    const WorldHash base = hash_with(row, after);
+    const auto check_change = [&](const KeyDecision& changed, const DecisionSnapshot& snapshot) {
+        const WorldHash hash = hash_with(changed, snapshot);
+        CHECK(hash.total != base.total);
+        CHECK(changed_parts(base, hash) == std::set<std::size_t>{kGamePart});
+    };
+    KeyDecision changed = row;
+    changed.before.favor_x100 = kUnknownDecisionFavor;
+    check_change(changed, after);
+    check_change(row, DecisionSnapshot{});
+    changed = row;
+    changed.event = static_cast<std::uint32_t>(kFullEvent);
+    check_change(changed, after);
+    changed = row;
+    changed.chronicle_param = events::chronicle_event_param(kEventTemplate + 1);
+    check_change(changed, after);
+    changed = row;
+    changed.chronicle_second = CharacterId{};
+    check_change(changed, after);
 }
 
 TEST_CASE("game save: the schema-16 fixture moves its two listed players into GameSetup") {

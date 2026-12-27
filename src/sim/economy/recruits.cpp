@@ -129,42 +129,6 @@ std::uint32_t recruit_ceiling(const EconomyRules& rules, const std::array<std::u
     return to_people(mul_permille(base_people(rules.recruit, size), best));
 }
 
-std::uint64_t recruit_population(const std::array<std::uint32_t, kGroupCount>& size) noexcept {
-    std::uint64_t total = 0;
-    for (const Group group : kRecruitGroups) {
-        total += size[index_of(group)];
-    }
-    return total;
-}
-
-std::array<std::uint32_t, kGroupCount> split_conscription(const std::array<std::uint32_t, kGroupCount>& size,
-                                                          std::uint32_t count) noexcept {
-    std::array<std::uint32_t, kGroupCount> take{};
-    const std::uint64_t total = recruit_population(size);
-    if (total == 0 || count == 0) {
-        return take;
-    }
-    const std::uint64_t want = std::min<std::uint64_t>(count, total);
-    std::uint64_t given = 0;
-    for (const Group group : kRecruitGroups) {
-        const std::size_t g = index_of(group);
-        take[g] = static_cast<std::uint32_t>(want * size[g] / total);  // <= size[g] since want <= total
-        given += take[g];
-    }
-    // the remainder (fewer than one person per group): one at a time, in the order of kRecruitGroups
-    while (given < want) {
-        for (const Group group : kRecruitGroups) {
-            const std::size_t g = index_of(group);
-            if (given < want && take[g] < size[g]) {
-                ++take[g];
-                ++given;
-            }
-        }
-    }
-    PAT_ASSERT(given == want, "a conscription takes exactly what it was asked for");
-    return take;
-}
-
 namespace {
 
 RecruitInput gross_recruit_input(const World& world, const EconomyRules& rules, ProvinceId province) {

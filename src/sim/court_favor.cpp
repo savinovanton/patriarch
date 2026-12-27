@@ -40,11 +40,6 @@ std::int32_t adjusted_favor(std::int32_t before, std::int32_t delta) {
                                                 std::int64_t{court::kMaxFavorX100}));
 }
 
-court::Favor favor_row(const World& world, DynastyId dynasty) {
-    const auto* row = world.court_favor_row(dynasty);
-    return row == nullptr ? court::Favor{.dynasty = dynasty} : *row;
-}
-
 DynastyId favourite_house(const World& world, const CourtRules& rules) {
     const auto type = std::ranges::find(rules.offices, OfficeGroup::Favourite, &OfficeDef::group);
     if (type == rules.offices.end()) {
@@ -158,7 +153,7 @@ MonthlyFavor calculate_monthly(const World& world,
     if (!world.exists(dynasty) || is_crown(world, dynasty)) {
         return {};
     }
-    const auto row = favor_row(world, dynasty);
+    const auto row = world.court_favor_or_default(dynasty);
     const CharacterId head = family_acting_head(world, dynasty);
     const auto opinion = world.get_opinion(emperor, head);
     const auto base = balance.favor_base_x100 +
@@ -237,7 +232,8 @@ private:
 namespace court {
 
 Breakdown gift_preview(const World& world, const CourtRules& rules, DynastyId dynasty, Kopecks amount_kop) {
-    const auto result = calculate_gift(world, rules.balance, favor_row(world, dynasty), amount_kop);
+    const auto result =
+        calculate_gift(world, rules.balance, world.court_favor_or_default(dynasty), amount_kop);
     Breakdown explanation;
     explanation.begin(kGiftTotal, economy::Unit::Hundredths, result.delta);
     explanation.add_term(economy::kRootNode, kGiftGross, result.gross);
@@ -312,14 +308,8 @@ void install_favor_system(Simulation& simulation,
 
 }  // namespace court
 
-void apply_party_command(World& world, const cmd::AssignParty& command) {
-    auto row = favor_row(world, command.dynasty);
-    row.party = command.party;
-    PAT_VERIFY(world.set_court_favor(row));
-}
-
 std::int8_t apply_favor_command(World& world, const cmd::GiftToEmperor& command, const CourtRules& rules) {
-    auto row = favor_row(world, command.dynasty);
+    auto row = world.court_favor_or_default(command.dynasty);
     const auto result = calculate_gift(world, rules.balance, row, command.amount_kop);
     post_gift(world, command.dynasty, result.payment, GiftDirection::ToCrown);
     const auto crossed = court::favor_crossing(world, rules, command.dynasty, result.delta);
@@ -340,7 +330,7 @@ std::int8_t apply_favor_command(World& world, const cmd::AdjustFavor& command, c
     if (is_crown(world, command.dynasty)) {
         return 0;
     }
-    auto row = favor_row(world, command.dynasty);
+    auto row = world.court_favor_or_default(command.dynasty);
     const auto crossed = court::favor_crossing(world, rules, command.dynasty, command.delta_x100);
     row.favor_x100 = adjusted_favor(row.favor_x100, command.delta_x100);
     row.services = static_cast<std::uint8_t>(

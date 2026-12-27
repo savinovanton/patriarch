@@ -1,4 +1,6 @@
+#include "pat/core/assert.hpp"
 #include "pat/core/hash_stream.hpp"
+#include "pat/sim/marriage_negotiations.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -357,6 +359,13 @@ void World::check_opinion_invariants(std::vector<std::string>& errors) const {
                 return;
             }
         }
+    }
+}
+
+void add_family_head_opinion(
+    World& world, CharacterId from, CharacterId to, std::int32_t points, OpinionReason reason) {
+    if (from != to && world.is_alive(from) && world.is_alive(to)) {
+        PAT_VERIFY(world.add_opinion(from, to, core::Fixed32::from_int(points), reason));
     }
 }
 

@@ -4,6 +4,8 @@
 // later; persistence and hashing: world_game_io.cpp (E30-T03).
 
 #include "pat/core/utf8.hpp"
+#include "pat/sim/command.hpp"
+#include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/game/tables.hpp"
 #include "pat/sim/world.hpp"
 
@@ -88,7 +90,8 @@ bool founding_field_ok(std::string_view text, std::size_t min_chars, std::size_t
 }
 
 bool snapshot_ok(const game::DecisionSnapshot& snapshot) {
-    return snapshot.score >= 0;
+    return snapshot.score >= 0 && (snapshot.favor_x100 == game::kUnknownDecisionFavor ||
+                                   snapshot.favor_x100 <= court::kMaxFavorX100);
 }
 
 }  // namespace
@@ -214,6 +217,17 @@ const char* World::game_decision_problem(const game::KeyDecision& r) const {
     if (!is_sane_date(r.date) || r.date < start || r.date > today() || !is_sane_date(r.after_due) ||
         r.after_due < r.date) {
         return "GS-6: a bad decision date";
+    }
+    if (r.chronicle_param != 0) {
+        const auto subject = CharacterId(r.arg);
+        if (r.tag != static_cast<std::uint16_t>(CommandType::ChooseEventOption) || r.event == 0 ||
+            r.chronicle_param < 0 || (r.chronicle_param & events::kChronicleEventBit) == 0 ||
+            (subject.valid() && !exists(subject)) ||
+            (r.chronicle_second.valid() && !exists(r.chronicle_second))) {
+            return "GS-6: invalid chronicle link on a player choice";
+        }
+    } else if (r.chronicle_second.valid()) {
+        return "GS-6: a chronicle participant without a note";
     }
     const bool filled = (r.flags & game::kDecisionAfterFilled) != 0;
     if (!snapshot_ok(r.before) || !snapshot_ok(r.after) ||
@@ -353,9 +367,23 @@ bool World::note_goal_change(Date when, bool paid) {
 }
 
 game::DecisionAppend World::append_key_decision(game::KeyDecision row) {
+    return open_game(game_) ? store_key_decision(row) : game::DecisionAppend{};
+}
+
+bool World::accepts_decision_receipt(Date date) const noexcept {
+    const auto& setup = game_.setup;
+    return setup.present == 1 && date == today() && setup.next_decision_seq != game::kMaxDecisionSeq &&
+           (setup.status != game::GameStatus::Lost || setup.end_date == date);
+}
+
+game::DecisionAppend World::commit_decision_receipt(game::KeyDecision row) {
+    return accepts_decision_receipt(row.date) ? store_key_decision(row) : game::DecisionAppend{};
+}
+
+game::DecisionAppend World::store_key_decision(game::KeyDecision row) {
     game::Setup& s = game_.setup;
     auto& ring = game_.decisions;
-    if (!open_game(game_) || s.next_decision_seq == game::kMaxDecisionSeq || row.flags != 0 ||
+    if (s.next_decision_seq == game::kMaxDecisionSeq || row.flags != 0 ||
         !(row.after == game::DecisionSnapshot{}) || (!ring.empty() && row.date < ring.back().date)) {
         return {};
     }

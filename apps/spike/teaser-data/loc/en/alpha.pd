@@ -138,6 +138,7 @@ tooltip.event.scope.other = "#{id}"
 
 tooltip.effect.change_opinion = "Opinion of {target} {value}"
 tooltip.effect.record_chronicle = "Entry in the house chronicle"
+tooltip.effect.record_key_decision = "This choice will appear in the final summary"
 
 tooltip.cmp.ge = "at least {value}"
 tooltip.cmp.gt = "more than {value}"

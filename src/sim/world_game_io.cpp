@@ -15,7 +15,7 @@
 #include "sorted_rows.hpp"
 #include "state_sections.hpp"
 
-// E30-T03. Version-1 sections 84..87 of the game (docs/dev/game-start-model.md sections 6 and 16) and the
+// E30-T03. Sections 84..87 of the game (docs/dev/game-start-model.md sections 6 and 16) and the
 // extended hash part 64 `Game`: the FNV hash of the four sub-hashes of the sections, as the economy part.
 // A world without a game (the observer) writes none of the sections and its part is 0 (outside `total`), so
 // it saves and hashes exactly as before schema 17; with a game the setup is always written and an empty
@@ -34,6 +34,8 @@
 //   86 key_decisions  {u32 seq | i32 date | u16 tag | u32 arg, event | u8 option, weight | before | after |
 //                     i32 after_due | u8 flags}, snapshot = {i32 score, treasury_rub, honor, prestige |
 //                     u16 members | u8 offices}                                         by seq, 63 bytes
+//      version 2      after all base rows, one {u16 before_favor, after_favor | u32 event_high |
+//                     i32 chronicle_param | u32 chronicle_second} per row in seq order, 16 bytes each
 //   87 score_history  {i16 year | u32 dynasty | i32 score}                  by (year, dynasty), 10 bytes
 
 namespace pat::sim {
@@ -48,10 +50,12 @@ constexpr std::size_t kSetupMinBytes = 1 + 1 + 4 + 4 + 2 + 2 * 4 + 2 + 4 + 4 + 3
 constexpr std::size_t kGoalRowBytes = 3 + 2 * 4 + 1 + 4 + 4;
 constexpr std::size_t kSnapshotBytes = 4 * 4 + 2 + 1;
 constexpr std::size_t kDecisionRowBytes = 4 + 4 + 2 + 2 * 4 + 2 + 2 * kSnapshotBytes + 4 + 1;
+constexpr std::size_t kDecisionDetailBytes = 2 * 2 + 3 * 4;
 constexpr std::size_t kScoreRowBytes = 2 + 4 + 4;
 
 // The widths of the layout above (a change is a new schema).
-static_assert(kGoalRowBytes == 20 && kDecisionRowBytes == 63 && kScoreRowBytes == 10);
+static_assert(kGoalRowBytes == 20 && kDecisionRowBytes == 63 && kDecisionDetailBytes == 16 &&
+              kScoreRowBytes == 10);
 
 constexpr std::uint16_t kFirstSection = detail::kSectionGameSetup;
 constexpr std::uint16_t kLastSection = detail::kSectionScoreHistory;
@@ -59,6 +63,12 @@ constexpr std::size_t kSectionCount = kLastSection - kFirstSection + 1;
 
 /// The key of the GameSetup that the migration creates when the summary names no valid scenario.
 constexpr std::string_view kLegacyScenario = "legacy";
+
+bool has_decision_details(const game::KeyDecision& row) {
+    return row.before.favor_x100 != game::kUnknownDecisionFavor ||
+           row.after.favor_x100 != game::kUnknownDecisionFavor || (row.event >> 32) != 0 ||
+           row.chronicle_param != 0 || row.chronicle_second.valid();
+}
 
 // ---- writers (file and hash) --------------------------------------------------------------------------
 
@@ -123,7 +133,7 @@ void write_row(Sink& out, const game::KeyDecision& row) {
     write_date(out, row.date);
     out.u16(row.tag);
     out.u32(row.arg);
-    out.u32(row.event);
+    out.u32(static_cast<std::uint32_t>(row.event));
     out.u8(row.option);
     out.u8(row.weight);
     write_snapshot(out, row.before);
@@ -147,8 +157,9 @@ void write_rows(Sink& out, const Rows& rows) {
     }
 }
 
+// Both sinks use the same body, including the optional details. The return value is the section version.
 template <class Sink>
-void write_body(Sink& out, std::uint16_t id, const game::State& state) {
+std::uint16_t write_body(Sink& out, std::uint16_t id, const game::State& state) {
     switch (id) {
         case detail::kSectionGameSetup:
             write_setup(out, state.setup);
@@ -158,6 +169,16 @@ void write_body(Sink& out, std::uint16_t id, const game::State& state) {
             break;
         case detail::kSectionKeyDecisions:
             write_rows(out, state.decisions);
+            if (std::ranges::any_of(state.decisions, has_decision_details)) {
+                for (const game::KeyDecision& row : state.decisions) {
+                    out.u16(row.before.favor_x100);
+                    out.u16(row.after.favor_x100);
+                    out.u32(static_cast<std::uint32_t>(row.event >> 32));
+                    out.i32(row.chronicle_param);
+                    out.u32(row.chronicle_second.value());
+                }
+                return 2;
+            }
             break;
         case detail::kSectionScoreHistory:
             write_rows(out, state.scores);
@@ -165,6 +186,7 @@ void write_body(Sink& out, std::uint16_t id, const game::State& state) {
         default:
             break;
     }
+    return 1;
 }
 
 // ---- readers ------------------------------------------------------------------------------------------
@@ -245,6 +267,20 @@ bool read_row(core::ByteReader& in, game::KeyDecision& row) {
     return in.ok() && row.seq != 0;
 }
 
+bool read_decision_details(core::ByteReader& in, std::span<game::KeyDecision> rows) {
+    if (in.remaining() != rows.size() * kDecisionDetailBytes) {
+        return false;
+    }
+    for (game::KeyDecision& row : rows) {
+        row.before.favor_x100 = in.u16();
+        row.after.favor_x100 = in.u16();
+        row.event |= static_cast<std::uint64_t>(in.u32()) << 32;
+        row.chronicle_param = in.i32();
+        row.chronicle_second = CharacterId(in.u32());
+    }
+    return std::ranges::any_of(rows, has_decision_details);
+}
+
 bool read_row(core::ByteReader& in, game::ScoreRow& row) {
     row.year = read_i16(in);
     row.dynasty = DynastyId(in.u32());
@@ -290,13 +326,13 @@ void World::game_write_sections(std::vector<StateSection>& sections) const {
     for (std::uint16_t id = kFirstSection; id <= kLastSection; ++id) {
         if (game_section_present(id)) {
             StateSection section{id, 1, {}};
-            write_body(section.body, id, game_);
+            section.version = write_body(section.body, id, game_);
             sections.push_back(std::move(section));
         }
     }
 }
 
-const char* World::game_read_section(std::uint16_t id, core::ByteReader& in) {
+const char* World::game_read_section(std::uint16_t id, std::uint16_t version, core::ByteReader& in) {
     game::State& g = game_;
     switch (id) {
         case detail::kSectionGameSetup: {
@@ -317,8 +353,12 @@ const char* World::game_read_section(std::uint16_t id, core::ByteReader& in) {
         }
         case detail::kSectionKeyDecisions: {
             std::vector<game::KeyDecision> rows;
-            if (!read_rows(in, rows, game::kMaxKeyDecisions, kDecisionRowBytes, &game::KeyDecision::seq)) {
+            const std::size_t row_bytes = kDecisionRowBytes + (version == 2 ? kDecisionDetailBytes : 0);
+            if (!read_rows(in, rows, game::kMaxKeyDecisions, row_bytes, &game::KeyDecision::seq)) {
                 return "invalid key decisions section";
+            }
+            if (version == 2 && !read_decision_details(in, rows)) {
+                return "invalid key decision details";
             }
             g.decisions = std::move(rows);
             break;

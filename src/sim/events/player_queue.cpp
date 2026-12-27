@@ -63,6 +63,17 @@ namespace {
     return scope.empty() ? -1 : static_cast<std::int32_t>(scope.id);
 }
 
+[[nodiscard]] std::uint8_t option_decision_weight(const OpBuffer& effects) {
+    for (std::size_t i = 0; i < effects.size(); ++i) {
+        if (effects.entry(i).code == kEffRecordKeyDecision) {
+            if (const auto weight = key_decision_weight(effects.args_of(i)); weight != 0) {
+                return weight;
+            }
+        }
+    }
+    return 0;
+}
+
 }  // namespace
 
 // ---- free functions -------------------------------------------------------------------------------------
@@ -320,6 +331,7 @@ std::uint8_t Dispatcher::ai_resolve(
 void Dispatcher::resolve(World& world, const EventDef& def, const Resolution& resolution) {
     ++stats_.resolved;
     SavedSlots saved = resolution.saved;
+    DecisionMarker decision;
     // the effects of the option, then `after`: each run is committed like `immediate`, so `after` sees
     // what the option did (section 7.6); a rolled-back run stops the resolution (the history says which)
     if (resolution.option < def.options.size() && def.options[resolution.option].effect) {
@@ -331,7 +343,23 @@ void Dispatcher::resolve(World& world, const EventDef& def, const Resolution& re
             return;
         }
         saved = r.saved;
+        const std::size_t command_begin = commands_.size();
         commit(world, def, r, resolution.depth, resolution.tick_depth);
+        if (resolution.player_choice) {
+            decision.weight = option_decision_weight(r.commands);
+            if (decision.weight != 0) {
+                for (const Command& command : std::span(commands_).subspan(command_begin)) {
+                    if (const auto* chronicle = std::get_if<cmd::RecordChronicle>(&command.payload)) {
+                        if (!game::is_player(world, chronicle->dynasty))
+                            continue;
+                        decision.subject = chronicle->a;
+                        decision.second = chronicle->b;
+                        decision.chronicle_param = chronicle->param;
+                        break;
+                    }
+                }
+            }
+        }
     }
     if (def.after) {
         const RunResult r = run_effect(world, def, *def.after, resolution.scope, saved);
@@ -341,6 +369,12 @@ void Dispatcher::resolve(World& world, const EventDef& def, const Resolution& re
             return;
         }
         commit(world, def, r, resolution.depth, resolution.tick_depth);
+    }
+    if (resolution.player_choice && decision.weight != 0) {
+        decision.instance = *resolution.player_choice;
+        decision.event = def.key;
+        decision.option = resolution.option;
+        key_decisions_.push_back(decision);
     }
     HistoryEntry history;
     history.date = world.today();
@@ -593,6 +627,10 @@ void Dispatcher::resolve_chosen(World& world) {
         resolution.saved = saved;
         resolution.depth = row.depth;
         resolution.option = row.option;
+        if (game::is_player(world, row.recipient) && def->type != EventType::Hidden &&
+            def->display == Display::Modal) {
+            resolution.player_choice = row.instance;
+        }
         resolve(world, *def, resolution);
         drain_chains(world);
     }

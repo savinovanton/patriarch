@@ -7,6 +7,8 @@
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/systems.hpp"
 #include "pat/sim/family_systems.hpp"
+#include "pat/sim/game/goal_system.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/game/score_system.hpp"
 #include "pat/sim/mortality.hpp"
 #include "pat/sim/opinion.hpp"
@@ -107,6 +109,22 @@ bool SessionContent::bind_score_roster(const ScenarioDefinition& definition,
             return false;
         houses.push_back(it->second);
     }
+    if (!definition.goal_presets.empty()) {
+        auto offered = game_rules.offered_goals;
+        offered.fill(false);
+        for (const auto& preset : definition.goal_presets) {
+            std::uint8_t kind = 1;
+            for (; kind <= sim::game::kLastGoal; ++kind) {
+                if (preset.type == sim::game::goal_key(static_cast<sim::game::Goal>(kind)))
+                    break;
+            }
+            if (kind > sim::game::kLastGoal)
+                return false;
+            offered[kind] = true;
+        }
+        game_rules.offered_goals = offered;
+    }
+    roster_goals = true;
     scored = std::move(houses);
     succession =
         definition.people_rules ? definition.people_rules->succession : sim::SuccessionRules::defaults();
@@ -164,7 +182,14 @@ sim::Simulation assemble_session(const SessionContent& content,
                                  sim::World world,
                                  std::vector<sim::Command> pending_internal) {
     sim::SimulationConfig config;
+    // A playable roster also uses the M1 goals, independently of the economy.
+    // Unbound dynasty sessions and the short succession alpha keep their own outcomes.
+    const bool goals_enabled = content.has_content || content.roster_goals;
+    config.goals_enabled = goals_enabled;
     config.traits = content.traits;
+    if (goals_enabled || content.succession_scenario_key == kSuccessionV3ScenarioKey) {
+        config.game_rules = std::make_shared<const sim::game::GameRules>(content.game_rules);
+    }
     // The systems are installed on an empty placeholder world (they read no world state when installed)
     // and the real state is restored last: the same path for a new game and for a load.
     sim::Simulation simulation(sim::World(sim::Date{}, 0), std::move(config));
@@ -198,6 +223,10 @@ sim::Simulation assemble_session(const SessionContent& content,
     if (content.has_content || content.dynasty_systems)
         simulation.add_system(
             sim::game::make_score_system(content.game_rules, content.scored, content.succession));
+    if (goals_enabled) {
+        simulation.add_system(sim::game::make_goals_system());
+        simulation.add_system(sim::game::make_game_end_system());
+    }
     // E11 consumes the day's facts after the other systems, including on the first day after a load.
     if (succession_v3) {
         install_succession_events(simulation, content);

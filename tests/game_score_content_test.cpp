@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -37,6 +39,16 @@ std::string replace_score_text(std::string_view from, std::string_view to) {
     return text;
 }
 
+std::string replace_key_commands(std::string_view replacement) {
+    auto text = shipped_score_text();
+    const auto start = text.find("key_commands = {");
+    REQUIRE(start != std::string::npos);
+    const auto end = text.find('}', start);
+    REQUIRE(end != std::string::npos);
+    text.replace(start, end - start + 1, replacement);
+    return text;
+}
+
 }  // namespace
 
 TEST_CASE("game score content: shipped rules match the score model") {
@@ -63,6 +75,41 @@ TEST_CASE("game score content: shipped rules match the score model") {
     CHECK(rules.bonus[3] == 500);
     CHECK(rules.bonus[4] == 1000);
     CHECK(rules.bonus[5] == 0);
+    CHECK(rules.key_commands == sim::game::KeyCommandRules{});
+}
+
+TEST_CASE("game score content: historical rules use default key commands") {
+    const auto loaded = load_score_text(replace_key_commands(""));
+    REQUIRE(loaded.has_value());
+    CHECK(loaded.value().key_commands == sim::game::KeyCommandRules{});
+}
+
+TEST_CASE("game score content: explicit key commands disable omitted weights") {
+    const auto loaded =
+        load_score_text(replace_key_commands("key_commands = { take_loan = 1 respond_marriage = 9 }"));
+    REQUIRE(loaded.has_value());
+    const auto& key = loaded.value().key_commands;
+    CHECK(key.set_heir == 0);
+    CHECK(key.change_succession_law == 0);
+    CHECK(key.disown == 0);
+    CHECK(key.tonsure == 0);
+    CHECK(key.press_claim == 0);
+    CHECK(key.set_faith_stance == 0);
+    CHECK(key.take_loan == 1);
+    CHECK(key.respond_marriage == 9);
+    CHECK(key.assign_office == 0);
+    CHECK(key.loan_min_rubles == 1000);
+    CHECK(key.consequence_months == 12);
+}
+
+TEST_CASE("game score content: key commands load custom thresholds") {
+    const auto loaded = load_score_text(replace_key_commands(
+        "key_commands = { assign_office = 8 loan_min_rubles = 4294967295 consequence_months = 120 }"));
+    REQUIRE(loaded.has_value());
+    const auto& key = loaded.value().key_commands;
+    CHECK(key.assign_office == 8);
+    CHECK(key.loan_min_rubles == std::numeric_limits<std::uint32_t>::max());
+    CHECK(key.consequence_months == 120);
 }
 
 TEST_CASE("game score content: malformed fields and ranges report source positions") {
@@ -76,6 +123,14 @@ TEST_CASE("game score content: malformed fields and ranges report source positio
              std::pair{"secondary_bonus_pm = 400", "secondary_bonus_pm = -1"},
              std::pair{"survive = 500", "survive = 1000001"},
              std::pair{"sandbox = 0", "sandbox = 1"},
+             std::pair{"set_heir = 6", "set_heir = 0"},
+             std::pair{"change_succession_law = 7", "change_succession_law = 10"},
+             std::pair{"respond_marriage = 5", "respond_marriage = yes"},
+             std::pair{"assign_office = 3", "unknown_command = 3"},
+             std::pair{"loan_min_rubles = 1000", "loan_min_rubles = 0"},
+             std::pair{"loan_min_rubles = 1000", "loan_min_rubles = 4294967296"},
+             std::pair{"consequence_months = 12", "consequence_months = 0"},
+             std::pair{"consequence_months = 12", "consequence_months = 121"},
              std::pair{"heir = 20", "heir = yes"},
              std::pair{"influence = 1", "unknown_weight = 1"},
              std::pair{"heir = 20", "heir = 20 heir = 30"},

@@ -75,13 +75,6 @@ std::optional<Date> date_after(Date date, std::int32_t days) {
 
 }  // namespace
 
-void add_family_head_opinion(
-    World& world, CharacterId from, CharacterId to, std::int32_t points, OpinionReason reason) {
-    if (from != to && world.is_alive(from) && world.is_alive(to)) {
-        PAT_VERIFY(world.add_opinion(from, to, core::Fixed32::from_int(points), reason));
-    }
-}
-
 std::optional<family::Betrothal> make_family_betrothal(const World& world,
                                                        const MarriageRules& rules,
                                                        CharacterId groom,

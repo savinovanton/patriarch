@@ -1,6 +1,6 @@
 #include "pat/content/city_landmark_content.hpp"
 
-#include "pat/core/rng.hpp"
+#include "pat/core/fixed.hpp"
 #include "pat/data/landmark_schemas.hpp"
 
 #include <algorithm>
@@ -208,63 +208,6 @@ LandmarkDefinitionsResult load_city_landmarks(std::span<const data::ContentSourc
 LandmarkDefinitionsResult load_city_landmarks(const data::ContentSource& root) {
     const data::ContentSource* roots[] = {&root};
     return load_city_landmarks(roots);
-}
-
-std::vector<mapdata::CityLandmark> bind_city_landmarks(std::vector<LandmarkDefinition> definitions,
-                                                       const mapdata::MapData& map,
-                                                       const SettlementInputs& inputs,
-                                                       std::span<const mapdata::SettlementSite> settlements) {
-    std::vector<mapdata::CityLandmark> out;
-    if (inputs.seats.empty()) {
-        return out;
-    }
-    for (auto& definition : definitions) {
-        mapdata::CityLandmark landmark;
-        if (definition.location) {
-            if (inputs.projection == nullptr || map.width < 3 || map.height < 3) {
-                continue;
-            }
-            const auto p = inputs.projection->lonlat_raster(*definition.location);
-            constexpr int kSnapRadius = 3;
-            if (!(p.x >= -kSnapRadius && p.y >= -kSnapRadius && p.x < map.width + kSnapRadius &&
-                  p.y < map.height + kSnapRadius)) {
-                continue;
-            }
-            const auto land = mapdata::nearest_map_pixel(map,
-                                                         static_cast<std::int64_t>(std::floor(p.x)),
-                                                         static_cast<std::int64_t>(std::floor(p.y)),
-                                                         kSnapRadius,
-                                                         [&](mapdata::PixelPoint pixel) {
-                                                             return pixel.x > 0 && pixel.y > 0 &&
-                                                                    pixel.x < map.width - 1 &&
-                                                                    pixel.y < map.height - 1 &&
-                                                                    map.is_land(map.index(pixel.x, pixel.y));
-                                                         });
-            if (!land) {
-                continue;
-            }
-            landmark.standalone = true;
-            landmark.site = {static_cast<float>(land->x) + 0.5f,
-                             static_cast<float>(land->y) + 0.5f,
-                             0,
-                             mapdata::SettlementRank::Ostrog,
-                             static_cast<std::uint32_t>(core::fnv1a64(definition.key))};
-        } else {
-            const auto site =
-                std::ranges::find_if(settlements, [&](const mapdata::SettlementSite& candidate) {
-                    return candidate.province > 0 && candidate.province <= inputs.keys.size() &&
-                           inputs.keys[candidate.province - 1U] == definition.key;
-                });
-            if (site == settlements.end()) {
-                continue;
-            }
-            landmark.site = *site;
-        }
-        landmark.visible_from = definition.visible_from;
-        landmark.plan = std::move(definition.plan);
-        out.push_back(std::move(landmark));
-    }
-    return out;
 }
 
 }  // namespace pat::content
