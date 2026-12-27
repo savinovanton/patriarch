@@ -85,6 +85,19 @@ struct RealmStateView {
     std::uint32_t ready_coup = 0;
 };
 
+struct CrisisNotice {
+    std::string date;
+    std::string text;
+    bool critical = false;
+};
+
+/// The journal acknowledges a prefix. Expose every unread item in that prefix, including
+/// those that did not stop the clock. The view is empty if nothing requires a pause.
+struct CrisisBulletin {
+    std::vector<CrisisNotice> rows;
+    std::uint32_t through = 0;
+};
+
 struct StabilityMapView {
     bool available = false;
     std::string title;

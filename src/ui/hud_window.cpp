@@ -1,11 +1,13 @@
 #include "pat/ui/hud_window.hpp"
 
+#include "pat/ui/crisis_views.hpp"
 #include "pat/ui/text.hpp"
 
 #include <RmlUi/Core.h>
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <system_error>
 
 namespace pat::ui {
@@ -42,6 +44,7 @@ constexpr std::array<NavEntry, HudWindow::kNavCount + 1> kNav{{
 }};
 
 constexpr std::array<const char*, HudWindow::kModeCount> kModes{"political", "relief", "income", "faith"};
+constexpr std::string_view kStabilityMode = "stability";
 
 // Resource icons of the top bar by key.
 const char* resource_icon(std::string_view key) {
@@ -71,6 +74,7 @@ struct HudTexts {
     Rml::String logo;
     Rml::String house;
     Rml::String map_title;
+    Rml::String map_hint;
     Rml::String hints;
     Rml::String goals;
     Rml::String history_title;
@@ -120,6 +124,16 @@ struct ModeRow {
     bool available = false;
 };
 
+struct StabilityMapStatus {
+    bool available = false;
+    std::int32_t score_x100 = 0;
+    std::string title;
+    std::string legend;
+    std::string band;
+
+    [[nodiscard]] bool operator==(const StabilityMapStatus&) const = default;
+};
+
 }  // namespace
 
 HudSnapshot make_test_hud() {
@@ -161,6 +175,8 @@ struct HudWindow::Impl {
     std::vector<NavRow> nav;  // the nine entries
     NavRow system;            // settings
     std::vector<ModeRow> modes;
+    StabilityMapStatus stability;
+    Explanation stability_tip;
 
     [[nodiscard]] std::string icon_path(const std::string& name, const char* colour) const {
         return icons_rel + "/" + name + "@" + colour + ".svg";
@@ -202,6 +218,14 @@ struct HudWindow::Impl {
         return nullptr;
     }
 
+    void press_mode(std::string_view key) {
+        if (const auto* row = find_mode(key); row != nullptr && row->available && on_mode) {
+            const auto selected = row->key;
+            auto handler = on_mode;
+            handler(selected);
+        }
+    }
+
     // Names, icons (gold for the active entry, quiet for the others) and the "soon" hints.
     void refresh_nav() {
         const std::string soon = text("ui.nav.soon");
@@ -215,14 +239,45 @@ struct HudWindow::Impl {
             fill(nav[i], kNav[i]);
         }
         fill(system, kNav[kNav.size() - 1]);
-        const std::string mode_soon = text("ui.hud.mode.soon");
-        for (ModeRow& row : modes) {
-            row.name = text("ui.hud.mode." + row.key);
-            row.hint = row.available ? std::string() : mode_soon;
-        }
         handle.DirtyVariable("nav");
         handle.DirtyVariable("system");
+    }
+
+    std::string stability_hint() const {
+        if (stability.band.empty() || stability.legend.empty()) {
+            return stability.band.empty() ? stability.legend : stability.band;
+        }
+        return text("ui.hud.stability.hint", {Arg("band", stability.band), Arg("legend", stability.legend)});
+    }
+
+    void refresh_modes() {
+        const std::string soon = text("ui.hud.mode.soon");
+        for (ModeRow& row : modes) {
+            row.name = text("ui.hud.mode." + row.key);
+            row.hint = row.key == kStabilityMode ? stability_hint() : row.available ? std::string{} : soon;
+        }
         handle.DirtyVariable("modes");
+    }
+
+    void refresh_map_title() {
+        t.map_title = text("ui.hud.map_title");
+        t.map_hint.clear();
+        stability_tip = {};
+        if (stability.available) {
+            const auto title = stability.title.empty() ? text("ui.hud.mode.stability") : stability.title;
+            const auto score = format_hundredths(*loc, stability.score_x100);
+            const auto caption = text("ui.hud.stability.title", {Arg("title", title), Arg("value", score)});
+            stability_tip.label = caption;
+            stability_tip.note = stability.band;
+            if (!stability.legend.empty()) {
+                stability_tip.lines = {stability.legend};
+            }
+            if (mode == kStabilityMode) {
+                t.map_title = caption;
+                t.map_hint = stability_hint();
+            }
+        }
+        handle.DirtyVariable("t");
     }
 
     void refresh_overlays() {
@@ -278,11 +333,12 @@ struct HudWindow::Impl {
     void refresh() {
         t.logo = text("ui.hud.logo");
         t.house = text("ui.hud.house", {Arg("name", upper_text(snapshot.house))});
-        t.map_title = text("ui.hud.map_title");
+        refresh_map_title();
         t.hints = text("ui.hud.hints");
         t.goals = text("ui.campaign.goal.title");
         refresh_overlays();
         refresh_nav();
+        refresh_modes();
 
         resources.clear();
         for (const HudResource& r : snapshot.resources) {
@@ -377,6 +433,7 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
         texts.RegisterMember("logo", &HudTexts::logo);
         texts.RegisterMember("house", &HudTexts::house);
         texts.RegisterMember("map_title", &HudTexts::map_title);
+        texts.RegisterMember("map_hint", &HudTexts::map_hint);
         texts.RegisterMember("hints", &HudTexts::hints);
         texts.RegisterMember("goals", &HudTexts::goals);
         texts.RegisterMember("history_title", &HudTexts::history_title);
@@ -449,6 +506,7 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
     ctor.Bind("active", &m->active);
     ctor.Bind("modes", &m->modes);
     ctor.Bind("mode", &m->mode);
+    ctor.Bind("has_stability", &m->stability.available);
     m->handle = ctor.GetModelHandle();
     ctor.BindEventCallback("nav", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         if (!args.empty() && m->on_nav) {
@@ -458,10 +516,8 @@ core::Result<std::unique_ptr<HudWindow>> HudWindow::create(engine::UiContext& ui
         }
     });
     ctor.BindEventCallback("mode", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-        if (!args.empty() && m->on_mode) {
-            if (ModeRow* row = m->find_mode(args[0].Get<Rml::String>()); row != nullptr && row->available) {
-                m->on_mode(row->key);
-            }
+        if (!args.empty()) {
+            m->press_mode(args[0].Get<Rml::String>());
         }
     });
     ctor.BindEventCallback("goals", [m](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
@@ -500,6 +556,9 @@ const Explanation* HudWindow::explanation(std::string_view key) const {
         return nullptr;
     }
     key.remove_prefix(kTipPrefix.size());
+    if (key == kStabilityMode) {
+        return impl_->stability.available ? &impl_->stability_tip : nullptr;
+    }
     const auto& resources = impl_->snapshot.resources;
     const auto resource = std::ranges::find(resources, key, &HudResource::key);
     return resource == resources.end() ? nullptr : resource_explanation(*resource);
@@ -558,6 +617,33 @@ void HudWindow::set_map_mode(std::string_view key) {
     if (impl_->mode != key && impl_->find_mode(key) != nullptr) {
         impl_->mode = std::string(key);
         impl_->handle.DirtyVariable("mode");
+        impl_->refresh_map_title();
+    }
+}
+
+void HudWindow::set_stability_map(const StabilityMapView& view) {
+    auto& current = impl_->stability;
+    StabilityMapStatus next;
+    if (view.available) {
+        next = {true, view.stability_x100, view.title, view.legend, view.band_name};
+    }
+    if (next == current) {
+        return;
+    }
+    if (next.available != current.available) {
+        if (next.available) {
+            impl_->modes.push_back({std::string(kStabilityMode), {}, {}, true});
+        } else {
+            impl_->modes.pop_back();
+        }
+        impl_->handle.DirtyVariable("has_stability");
+    }
+    current = std::move(next);
+    impl_->refresh_modes();
+    if (!current.available && impl_->mode == kStabilityMode) {
+        set_map_mode("political");
+    } else {
+        impl_->refresh_map_title();
     }
 }
 
@@ -566,9 +652,12 @@ std::string_view HudWindow::map_mode() const {
 }
 
 void HudWindow::set_mode_available(std::string_view key, bool available) {
+    if (key == kStabilityMode) {
+        return;
+    }
     if (ModeRow* row = impl_->find_mode(key); row != nullptr && row->available != available) {
         row->available = available;
-        impl_->refresh_nav();
+        impl_->refresh_modes();
     }
 }
 
@@ -589,9 +678,10 @@ std::string_view HudWindow::next_mode() const {
         }
     }
     for (std::size_t step = 1; step <= impl_->modes.size(); ++step) {
-        const ModeRow& row = impl_->modes[(current + step) % impl_->modes.size()];
+        const auto next = (current + step) % impl_->modes.size();
+        const ModeRow& row = impl_->modes[next];
         if (row.available) {
-            return kModes[(current + step) % impl_->modes.size()];
+            return row.key == kStabilityMode ? kStabilityMode : mode_key(static_cast<int>(next));
         }
     }
     return impl_->mode;
@@ -602,9 +692,7 @@ void HudWindow::set_mode_handler(std::function<void(const std::string&)> handler
 }
 
 void HudWindow::press_mode(std::string_view key) {
-    if (const ModeRow* row = impl_->find_mode(key); row != nullptr && row->available && impl_->on_mode) {
-        impl_->on_mode(row->key);
-    }
+    impl_->press_mode(key);
 }
 
 void HudWindow::set_goals_handler(std::function<void()> handler) {

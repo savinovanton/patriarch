@@ -4,6 +4,7 @@
 #include "pat/engine/dpi.hpp"
 #include "pat/engine/renderer.hpp"
 #include "pat/engine/ui.hpp"
+#include "pat/ui/crisis_views.hpp"
 #include "pat/ui/hud_window.hpp"
 #include "pat/ui/text.hpp"
 
@@ -601,6 +602,103 @@ TEST_CASE("HUD: map modes - the active one is marked, unavailable ones ignore pr
     CHECK(hud.next_mode() == "political");  // wraps around over the unavailable ones
     hud.set_map_mode("no-such");            // ignored
     CHECK(hud.map_mode() == "relief");
+}
+
+TEST_CASE("HUD: live stability appears as a fifth mode and clearing it restores the standard map") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const auto& loc = pat::test::ui_localizer();
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}}) {
+        CAPTURE(size.w);
+        HudFixture fx(loc, pat::ui::make_test_hud(), size);
+        auto& hud = *fx.hud;
+        hud.set_goals_handler([] {});
+        hud.set_mode_available("relief", true);
+        hud.set_mode_available("income", true);
+        hud.set_mode_available("faith", true);
+        auto* document = hud.document();
+        REQUIRE(document != nullptr);
+        static_assert(HudWindow::kModeCount == 4);
+        CHECK_FALSE(hud.mode_available("stability"));
+        CHECK(document->GetElementById("mode-stability") == nullptr);
+        CHECK(hud.explanation("hud.stability") == nullptr);
+
+        std::vector<std::string> selected;
+        hud.set_mode_handler([&](const std::string& key) {
+            selected.push_back(key);
+            hud.set_map_mode(key);
+        });
+        pat::ui::StabilityMapView map;
+        map.available = true;
+        map.title = "Стабильность и волнения";
+        map.legend = "Зелёный цвет означает спокойствие.";
+        map.band_name = "Напряжение";
+        map.stability_x100 = 6025;
+        map.colours = {0, 1};
+        hud.set_stability_map(map);
+        fx.ui->update();
+
+        auto* button = fx.by_id("mode-stability");
+        CHECK(button->IsVisible(true));
+        CHECK(hud.mode_available("stability"));
+        CHECK(fx.by_id("statusbar")->IsClassSet("has-stability"));
+        CHECK(button->GetInnerRML() == loc.format("ui.hud.mode.stability"));
+        CHECK(button->GetAttribute<Rml::String>("data-tip", "") == "hud.stability");
+        CHECK(button->GetAttribute<Rml::String>("title", "").find(map.legend) != std::string::npos);
+
+        const auto right = [](Rml::Element* element) {
+            return element->GetAbsoluteLeft() + element->GetOffsetWidth();
+        };
+        auto* map_title = fx.by_id("map-title");
+        CHECK(right(map_title) <= fx.by_id("mode-political")->GetAbsoluteLeft());
+        CHECK(right(button) <= fx.by_id("hints")->GetAbsoluteLeft());
+        CHECK(right(fx.by_id("hints")) < fx.by_id("hud-goals")->GetAbsoluteLeft());
+
+        hud.set_map_mode("faith");
+        CHECK(hud.next_mode() == "stability");
+        hud.press_mode(hud.next_mode());
+        fx.ui->update();
+        REQUIRE(selected.size() == 1);
+        CHECK(selected.back() == "stability");
+        CHECK(hud.map_mode() == "stability");
+        CHECK(hud.next_mode() == "political");
+        CHECK(map_title->GetInnerRML() == "Стабильность и волнения · 60,25 / 100");
+        CHECK(map_title->GetAttribute<Rml::String>("data-tip", "") == "hud.stability");
+        REQUIRE(hud.explanation("hud.stability") != nullptr);
+        CHECK(hud.explanation("hud.stability")->note == map.band_name);
+
+        map.stability_x100 = 3900;
+        map.band_name = "Кризис";
+        map.legend = "Красный цвет означает сильные волнения.";
+        hud.set_stability_map(map);
+        fx.ui->update();
+        CHECK(map_title->GetInnerRML() == "Стабильность и волнения · 39 / 100");
+        REQUIRE(hud.explanation("hud.stability") != nullptr);
+        CHECK(hud.explanation("hud.stability")->note == "Кризис");
+        REQUIRE(hud.explanation("hud.stability")->lines.size() == 1);
+        CHECK(hud.explanation("hud.stability")->lines[0] == map.legend);
+
+        fx.click("mode-faith");
+        fx.click("mode-stability");
+        REQUIRE(selected.size() == 3);
+        CHECK(selected[1] == "faith");
+        CHECK(selected[2] == "stability");
+
+        hud.set_stability_map({});
+        hud.set_mode_available("stability", true);
+        hud.set_map_mode("stability");
+        fx.ui->update();
+        CHECK_FALSE(hud.mode_available("stability"));
+        CHECK_FALSE(fx.by_id("statusbar")->IsClassSet("has-stability"));
+        CHECK(document->GetElementById("mode-stability") == nullptr);
+        CHECK(hud.explanation("hud.stability") == nullptr);
+        CHECK(hud.map_mode() == "political");
+        CHECK(hud.next_mode() == "relief");
+        CHECK(map_title->GetInnerRML() == loc.format("ui.hud.map_title"));
+        CHECK(map_title->GetAttribute<Rml::String>("data-tip", "").empty());
+        CHECK(selected.size() == 3);
+    }
 }
 
 TEST_CASE("HUD: every text comes from the string table and follows the language") {

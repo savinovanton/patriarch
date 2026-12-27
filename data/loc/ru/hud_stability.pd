@@ -1,0 +1,5 @@
+format_version = 1
+
+ui.hud.mode.stability = "Стабильность"
+ui.hud.stability.title = "{title} · {value} / 100"
+ui.hud.stability.hint = "{band} · {legend}"

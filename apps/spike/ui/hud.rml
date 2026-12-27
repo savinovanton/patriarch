@@ -45,13 +45,14 @@
     </div>
 </div>
 
-<div id="statusbar" data-class-has-goals="has_goals">
-    <div id="map-title">{{ t.map_title }}</div>
+<div id="statusbar" data-class-has-goals="has_goals" data-class-has-stability="has_stability">
+    <div id="map-title" data-attr-title="t.map_hint" data-attr-data-tip="mode == 'stability' ? 'hud.stability' : ''">{{ t.map_title }}</div>
     <div id="modes">
-        <div class="mode" data-for="m : modes" data-attr-id="'mode-' + m.key" data-class-active="mode == m.key"
-             data-class-is-disabled="!m.available" data-attr-title="m.hint" data-event-click="mode(m.key)">{{ m.name }}</div>
+        <div class="mode" role="button" data-for="m : modes" data-attr-id="'mode-' + m.key" data-class-active="mode == m.key"
+             data-class-is-disabled="!m.available" data-attr-title="m.hint" data-attr-data-tip="m.key == 'stability' ? 'hud.stability' : ''"
+             data-attr-aria-pressed="mode == m.key" data-event-click="mode(m.key)">{{ m.name }}</div>
     </div>
-    <div id="hints" data-attr-title="has_goals ? t.hints : ''">{{ t.hints }}</div>
+    <div id="hints" data-attr-title="has_goals || has_stability ? t.hints : ''">{{ t.hints }}</div>
     <button id="hud-goals" class="btn" data-if="has_goals" data-event-click="goals()"
             data-attr-aria-label="t.goals"><span>{{ t.goals }}</span></button>
 </div>

@@ -344,7 +344,12 @@ if(PATRIARCH_BUILD_ENGINE)
         family_tree_bridge_test.cpp
         family_tree_layout_test.cpp
         family_tree_window_test.cpp
+        crisis_notice_window_test.cpp
+        crisis_windows_test.cpp
+        ../apps/spike/crisis_windows.cpp
         goal_window_test.cpp
+        realm_window_test.cpp
+        throne_window_test.cpp
         diplomacy_window_test.cpp
         economy_palette_test.cpp
         economy_snapshot_test.cpp

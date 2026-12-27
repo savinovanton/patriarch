@@ -6,8 +6,10 @@
 #include "pat/sim/crisis/agenda_math.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/suspicion.hpp"
+#include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/succession_rules.hpp"
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 
@@ -238,4 +240,59 @@ TEST_CASE("crisis stability map: recorded stability and bound province palette")
     REQUIRE(f.world.set_crisis_realm({}));
     CHECK_FALSE(pat::game::build_realm_state_view(context).available);
     CHECK_FALSE(pat::game::build_stability_map_view(context, 4, mapping).available);
+}
+
+TEST_CASE("crisis bulletin: only a player's urgent news offers to read the entire visible prefix") {
+    Fixture f;
+    pat::test::start_game(f.world, kPlayer);
+    const events::EventSet set;
+    pat::game::CrisisContext context{strings(), f.world, kPlayer, f.content()};
+    context.names.events = &set;
+    events::JournalEntry message;
+    message.date = kStart;
+    message.kind = events::JournalKind::Notify;
+    message.key = events::event_key("journal.emperor_grave");
+    message.urgency = static_cast<std::uint8_t>(events::Urgency::Critical);
+    message.recipient = kOrganizer;
+    const auto foreign = f.world.append_event_journal(message);
+    REQUIRE(foreign.has_value());
+    CHECK(pat::game::build_crisis_bulletin(context).rows.empty());
+    message.recipient = kPlayer;
+    message.kind = events::JournalKind::Rumor;
+    REQUIRE(f.world.append_event_journal(message).has_value());
+    CHECK(pat::game::build_crisis_bulletin(context).rows.empty());
+    message.kind = events::JournalKind::Notify;
+    message.key = events::event_key("chronicle.crisis.window");
+    REQUIRE(f.world.append_event_journal(message).has_value());
+    message.urgency = static_cast<std::uint8_t>(events::Urgency::Info);
+    message.key = events::event_key("chronicle.crisis.calm");
+    const auto newest = f.world.append_event_journal(message);
+    REQUIRE(newest.has_value());
+    const auto bulletin = pat::game::build_crisis_bulletin(context);
+    REQUIRE(bulletin.rows.size() == 3);
+    CHECK(bulletin.through == *newest);
+    CHECK(bulletin.rows.front().critical);
+    CHECK(bulletin.rows.front().text == context.loc.format("chronicle.crisis.window"));
+    CHECK_FALSE(bulletin.rows[1].critical);
+    CHECK_FALSE(bulletin.rows.back().critical);
+    CHECK(bulletin.rows.back().text == context.loc.format("chronicle.crisis.calm"));
+    context.viewer = kOrganizer;
+    CHECK(pat::game::build_crisis_bulletin(context).rows.empty());
+    context.viewer = kPlayer;
+    ui::CrisisRequest read;
+    read.action = ui::CrisisAction::Acknowledge;
+    read.sequence = bulletin.through;
+    const auto order = pat::game::crisis_order(context, read);
+    REQUIRE(order.has_value());
+    REQUIRE(f.execute({*order}).applied == 1);
+    CHECK_FALSE(events::autopause_pending(f.world));
+    CHECK(pat::game::build_crisis_bulletin(context).rows.empty());
+    // Another house's entries are private even when the player acknowledges the whole prefix.
+    CHECK(events::player_journal(f.world, kOrganizer).empty());
+    const auto& journal = f.world.event_state().journal;
+    const auto untouched = std::ranges::find(journal, *foreign, &events::JournalEntry::seq);
+    REQUIRE(untouched != journal.end());
+    CHECK(untouched->recipient == kOrganizer);
+    CHECK_FALSE(untouched->read());
+    CHECK(events::player_journal(f.world, kPlayer, {.unread_only = true}).empty());
 }

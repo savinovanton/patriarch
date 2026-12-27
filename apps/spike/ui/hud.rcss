@@ -352,21 +352,24 @@ body {
     white-space: nowrap;
 }
 
-#statusbar.has-goals {
+#statusbar.has-goals,
+#statusbar.has-stability {
     display: flex;
     align-items: center;
     box-sizing: border-box;
     padding: 0 40dp 0 344dp;
 }
 
-#statusbar.has-goals #modes {
+#statusbar.has-goals #modes,
+#statusbar.has-stability #modes {
     position: relative;
     left: auto;
     flex-shrink: 0;
     margin-right: auto;
 }
 
-#statusbar.has-goals #hints {
+#statusbar.has-goals #hints,
+#statusbar.has-stability #hints {
     position: relative;
     right: auto;
     top: auto;
@@ -374,6 +377,25 @@ body {
     margin-right: 20dp;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+#statusbar.has-stability {
+    padding-left: 120dp;
+}
+
+#statusbar.has-stability #map-title {
+    position: relative;
+    left: auto;
+    top: auto;
+    min-width: 0;
+    max-width: 340dp;
+    margin-right: $space_24;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#statusbar.has-stability .mode {
+    margin-right: $space_16;
 }
 
 #hud-goals {

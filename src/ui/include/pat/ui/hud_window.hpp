@@ -17,6 +17,8 @@ class ElementDocument;
 
 namespace pat::ui {
 
+struct StabilityMapView;
+
 /// The frame of the map screen in the design "Rodovaya kantselyariya" (UI-D04, board 01): the top bar with
 /// the logo, the house and five resources, the left navigation (ten entries and settings) and the bottom bar
 /// with the map modes and the mouse hints. Date, pause and speed are the neighbouring window `TimeBar`. Bound
@@ -41,7 +43,7 @@ public:
     void set_snapshot(const HudSnapshot& snapshot);
     [[nodiscard]] const HudSnapshot& snapshot() const;
 
-    /// Looks up a ready resource's hover tooltip by its `hud.<resource>` key.
+    /// Looks up a ready hover tooltip by its `hud.<resource>` or `hud.stability` key.
     [[nodiscard]] const Explanation* explanation(std::string_view key) const;
 
     /// Re-reads every text from the Localizer: call after the language chain or the tables changed.
@@ -65,10 +67,13 @@ public:
     /// What a press or a hotkey does for `key`: the handler (when available) and the active entry change.
     void press_nav(std::string_view key);
 
-    /// Map modes of the bottom bar: political, relief, income, faith.
+    /// Standard map modes of the bottom bar: political, relief, income, faith.
     static constexpr int kModeCount = 4;
     [[nodiscard]] static std::string_view mode_key(int index);
     void set_map_mode(std::string_view key);
+    /// The published view owns the optional stability mode. Only its text and score are bound to the HUD.
+    /// Clearing an active stability mode selects political in the HUD.
+    void set_stability_map(const StabilityMapView& view);
     [[nodiscard]] std::string_view map_mode() const;
     void set_mode_available(std::string_view key, bool available);
     [[nodiscard]] bool mode_available(std::string_view key) const;

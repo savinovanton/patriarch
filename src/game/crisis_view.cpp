@@ -1,5 +1,6 @@
 #include "pat/game/crisis_view.hpp"
 
+#include "pat/game/event_view.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/crisis/agenda.hpp"
@@ -8,6 +9,7 @@
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/suspicion.hpp"
 #include "pat/sim/crisis_text.hpp"
+#include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -213,6 +215,31 @@ ui::RealmStateView build_realm_state_view(const CrisisContext& context) {
     fill_agenda(context, view);
     fill_player(context, view);
     return view;
+}
+
+ui::CrisisBulletin build_crisis_bulletin(const CrisisContext& context) {
+    if (!crisis_player_active(context) || !context.names.events ||
+        !sim::events::autopause_pending(context.world))
+        return {};
+    NotificationFilter filter;
+    filter.unread_only = true;
+    auto notices =
+        build_notification_list(context.loc, context.world, *context.names.events, context.viewer, filter);
+    if (!notices.unread_critical)
+        return {};
+    ui::CrisisBulletin result;
+    result.rows.reserve(notices.rows.size());
+    bool stops_time = false;
+    for (auto& row : notices.rows) {
+        const bool critical =
+            row.urgency == sim::events::Urgency::Critical && row.kind != sim::events::JournalKind::Rumor;
+        stops_time = stops_time || critical;
+        result.through = std::max(result.through, row.seq);
+        result.rows.push_back({std::move(row.date), std::move(row.text), critical});
+    }
+    if (!stops_time)
+        return {};
+    return result;
 }
 
 ui::StabilityMapView build_stability_map_view(const CrisisContext& context,

@@ -1,0 +1,56 @@
+/* Court notices. The player can leave the journal unread while inspecting the paused map. */
+#bulletin-backdrop { position: absolute; top: 96dp; left: 96dp; right: 0; bottom: 44dp; pointer-events: auto; }
+#bulletin-sheet {
+    position: absolute; left: 50%; top: 50%; margin-left: -828dp; margin-top: -379dp;
+    width: 1272dp; height: 682dp; background-color: $paper; color: $text; font-family: $sans;
+    pointer-events: auto;
+}
+#bulletin-frame, #bulletin-heading, #bulletin-subtitle, #bulletin-pause, #bulletin-head-rule,
+.bulletin-card, #bulletin-foot-rule, #bulletin-resume, #bulletin-close, #bulletin-side,
+#bulletin-error, #bulletin-read-note {
+    position: absolute; box-sizing: border-box;
+}
+#bulletin-frame {
+    left: 0; top: 0; width: 100%; height: 100%; border: $stroke_window $gold;
+    border-top-width: 3dp; pointer-events: none;
+}
+#bulletin-heading {
+    left: 71dp; top: 24dp; width: 900dp; font-family: $serif; font-size: 41dp;
+}
+#bulletin-subtitle { left: 71dp; top: 84dp; width: 900dp; font-size: 21dp; color: $muted; }
+#bulletin-pause {
+    left: 975dp; top: 18dp; width: 265dp; height: 100dp; background-color: $paper2;
+    border: $stroke_hairline $gold; padding: 14dp 16dp; color: $red;
+}
+#bulletin-head-rule { left: 32dp; right: 32dp; top: 136dp; }
+#bulletin-foot-rule { left: 32dp; right: 32dp; top: 610dp; }
+.bulletin-card {
+    top: 161dp; width: 597dp; height: 390dp; padding: 0 18dp;
+    border: $stroke_hairline $gold; background-color: $paper2;
+}
+#bulletin-entries { left: 32dp; }
+#bulletin-current { left: 643dp; }
+.bulletin-card-title {
+    height: 62dp; line-height: 62dp; font-family: $serif; font-size: 26dp;
+    border-bottom: $stroke_hairline $line;
+}
+#bulletin-list, .bulletin-information { overflow-y: auto; height: 308dp; padding-right: 10dp; }
+.bulletin-row { padding: 12dp 4dp; border-bottom: $stroke_hairline $line; }
+.bulletin-date { font-size: 15dp; color: $green; font-weight: bold; }
+.bulletin-text, .bulletin-state { margin-top: 5dp; font-size: 18dp; line-height: $line_height; }
+.bulletin-state { margin-bottom: 12dp; }
+.bulletin-large { margin-top: 10dp; font-size: 25dp; font-family: $serif; }
+#bulletin-error, #bulletin-read-note { left: 36dp; top: 564dp; width: 1196dp; font-size: 16dp; }
+#bulletin-read-note { color: $muted; }
+#bulletin-sheet .urgent { color: $red; }
+#bulletin-resume, #bulletin-close { top: 627dp; height: 42dp; justify-content: center; }
+#bulletin-resume { left: 32dp; width: 338dp; }
+#bulletin-close { left: 384dp; width: 266dp; }
+#bulletin-side {
+    top: 0; left: 1296dp; width: 452dp; height: 418dp;
+    background-color: $green; color: $light; border: $stroke_hairline $gold;
+}
+#bulletin-image { width: 100%; height: 180dp; }
+#bulletin-chapter, #bulletin-side-date { color: $light; margin: 20dp 22dp; }
+#bulletin-side-date { color: $gold; }
+#bulletin-side-note { font-size: 20dp; line-height: $line_height; margin: 0 22dp; }

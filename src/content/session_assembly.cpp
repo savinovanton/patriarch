@@ -33,6 +33,10 @@ const sim::game::FoundingRules* SessionContent::founding_rules() const {
     return campaign ? &campaign->founding : nullptr;
 }
 
+const sim::PortfolioRules* SessionContent::campaign_portfolios() const {
+    return campaign ? campaign->portfolios.get() : nullptr;
+}
+
 SessionContent SessionContent::demo() {
     SessionContent content;
     content.replay_id = sim::demo::kScenarioId;

@@ -35,13 +35,6 @@ struct ChoiceRow {
     bool enabled = false;
 };
 
-void add_breakdown(std::vector<TermRow>& rows, const Explanation& node, bool nested = false) {
-    for (const auto& term : node.terms) {
-        rows.push_back({term.label, term.value, term.note, nested});
-        add_breakdown(rows, term, true);
-    }
-}
-
 }  // namespace
 
 struct GoalWindow::Impl {
@@ -159,7 +152,9 @@ struct GoalWindow::Impl {
         if (goal->streak > 0) {
             add("streak", sheet.loc->format("ui.fmt.number", {Arg("n", goal->streak)}));
         }
-        add_breakdown(row.terms, goal->breakdown);
+        detail::visit_explanation_terms(goal->breakdown, [&](const Explanation& term, int depth) {
+            row.terms.push_back({term.label, term.value, term.note, depth != 0});
+        });
         if (row.terms.empty()) {
             add("chosen", goal->chosen);
         }
