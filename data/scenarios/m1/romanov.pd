@@ -1,0 +1,38 @@
+format_version = 1
+
+# Scenario day 1703.01.01. Birth dates use the Julian calendar.
+# https://www.prlib.ru/history/619299
+# https://www.prlib.ru/history/619063
+dynasty "romanov" {
+    name_key = "dynasty.romanov.name"
+    desc_key = "dynasty.romanov.desc"
+}
+
+surname "romanov" {
+    dynasty = dynasty:romanov
+    male_key = "scen.m1.surname.romanov.male"
+    female_key = "scen.m1.surname.romanov.female"
+}
+
+house "romanov" {
+    dynasty = dynasty:romanov
+    succession_law = majorat
+    people {
+        p "petr" {
+            name = name:petr
+            sex = male
+            father_name = name:aleksei
+            born = 1672.05.30
+            historical = yes
+            head = yes
+        }
+        p "aleksei" {
+            name = name:aleksei
+            sex = male
+            father = petr
+            born = 1690.02.18
+            historical = yes
+            heir = yes
+        }
+    }
+}
