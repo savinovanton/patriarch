@@ -98,21 +98,6 @@ void append_start_denials(const World& world,
 
 }  // namespace
 
-CharacterId family_acting_head(const World& world, DynastyId house) {
-    if (!world.exists(house)) {
-        return {};
-    }
-    CharacterId acting;
-    if (const auto* regency = world.family_regency(house)) {
-        acting = regency->kind == family::RegencyKind::Imperial ? regency->ward : regency->regent;
-    } else if (world.family_dispute(house) != nullptr) {
-        acting = world.family_caretaker(house);
-    } else {
-        acting = world.dynasties().head[house.index()];
-    }
-    return world.is_alive(acting) ? acting : CharacterId{};
-}
-
 MarriageDenials can_start_marriage_envoy(const World& world, const MarriageRules& rules, DynastyId actor) {
     if (!actor.valid()) {
         return {MarriageDenial::NoActingHead};

@@ -90,18 +90,6 @@ void ModifierCache::store(std::size_t province, const ProvinceModifiers& modifie
     values_[province] = modifiers;
 }
 
-void ModifierCache::mark(std::size_t province) noexcept {
-    if (province < clean_.size() && clean_[province] != 0) {
-        clean_[province] = 0;
-        --clean_count_;
-    }
-}
-
-void ModifierCache::mark_all() noexcept {
-    std::fill(clean_.begin(), clean_.end(), std::uint8_t{0});
-    clean_count_ = 0;
-}
-
 // ---- the direct computation ----------------------------------------------------------------------
 
 std::uint64_t modifier_rules_stamp(const EconomyRules& rules) noexcept {

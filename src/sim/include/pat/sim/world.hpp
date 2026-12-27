@@ -1131,6 +1131,8 @@ public:
     bool set_court_favor(const court::Favor& row);
     /// The stored row, nullptr when the dynasty has the defaults.
     [[nodiscard]] const court::Favor* court_favor_row(DynastyId dynasty) const;
+    /// A writable copy, including the house id even when there is no stored row yet.
+    [[nodiscard]] court::Favor court_favor_or_default(DynastyId dynasty) const;
     /// Favor of a dynasty: 10,000 for the crown dynasty of the economy, the row, or kDefaultFavorX100.
     [[nodiscard]] std::int32_t court_favor_x100(DynastyId dynasty) const;
     /// The seed of the servant market for `month` (>= -1).

@@ -397,12 +397,6 @@ Verdict validate_regency_command(const World& world,
     return Verdict::ok();
 }
 
-void end_regency(World& world, const Regency& row, std::int32_t note) {
-    const auto [dynasty, ward, regent] = std::tuple{row.dynasty, row.ward, row.regent};
-    PAT_VERIFY(world.clear_family_regency(dynasty));
-    PAT_VERIFY(world.record_chronicle_note(dynasty, ward, regent, note));
-}
-
 void apply_regency_command(World& world, const SuccessionRules&, const cmd::AssignRegent& command) {
     PAT_VERIFY(world.set_family_regency(regency_row(world, command)));
     PAT_VERIFY(

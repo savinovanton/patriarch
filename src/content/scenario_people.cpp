@@ -15,6 +15,7 @@
 #include "pat/sim/marriage_check.hpp"
 #include "pat/sim/marriage_negotiations.hpp"
 #include "pat/sim/marriage_weddings.hpp"
+#include "pat/sim/roster_commands.hpp"
 #include "pat/sim/succession.hpp"
 
 #include <algorithm>
@@ -670,21 +671,23 @@ private:
         errors_.push_back({house.root, house.source, house.file, {pos, code, std::move(message)}});
     }
 
-    bool issue(const PersonRow& row, SourcePos pos, ErrorCode code, sim::Command command) {
-        const auto verdict = sim::validate(setup_.world, command, command_content_);
+    template <class Payload>
+    bool
+    issue(const PersonRow& row, SourcePos pos, ErrorCode code, sim::DynastyId actor, const Payload& payload) {
+        const auto verdict = sim::roster::validate(setup_.world, actor, payload, command_content_);
         if (!verdict) {
             const auto& error = verdict.error();
             fail(row,
                  pos,
                  code,
                  std::format("{} rejected ({}): {}",
-                             sim::to_string(sim::type_of(command)),
+                             sim::roster::name(payload),
                              sim::to_string(error.reason),
                              error.detail));
             return false;
         }
-        sim::apply(setup_.world, command, command_content_);
-        setup_.log.push_back(std::move(command));
+        (void)sim::roster::apply(setup_.world, actor, payload, command_content_);
+        setup_.log.push_back({actor, payload});
         return true;
     }
 
@@ -802,7 +805,7 @@ private:
                           ? *person.traits
                           : sim::inherit_traits(&rules_.traits, characters, init.mother, init.father, rng);
         const auto next = characters.ids.capacity();
-        if (issue(row, person.pos, ErrorCode::ScenarioParent, {{}, sim::cmd::CreatePerson{init}})) {
+        if (issue(row, person.pos, ErrorCode::ScenarioParent, {}, sim::cmd::CreatePerson{init})) {
             row.id = sim::CharacterId(static_cast<std::uint32_t>(next));
             setup_.people.emplace(qualified_key(house, person), row.id);
         }
@@ -873,7 +876,8 @@ private:
         if (!denials.empty() || !issue(declared,
                                        declared.person->spouse->pos,
                                        ErrorCode::ScenarioMarriage,
-                                       {{}, sim::cmd::Marry{groom.id, bride.id}})) {
+                                       {},
+                                       sim::cmd::Marry{groom.id, bride.id})) {
             return false;
         }
         sim::family::Marriage marriage;
@@ -898,7 +902,8 @@ private:
                 issue(row,
                       row.person->pos,
                       ErrorCode::ScenarioHead,
-                      {{}, sim::cmd::SetDynastyHead{setup_.dynasties.at(house_of(row).dynasty), row.id}});
+                      {},
+                      sim::cmd::SetDynastyHead{setup_.dynasties.at(house_of(row).dynasty), row.id});
             }
         }
         const auto& world = setup_.world;
@@ -912,7 +917,8 @@ private:
                 issue(row,
                       row.person->heir_pos,
                       ErrorCode::ScenarioHead,
-                      {dynasty, sim::cmd::SetHeir{row.id, {}}});
+                      dynasty,
+                      sim::cmd::SetHeir{row.id, {}});
             } else {
                 const auto head = world.dynasties().head[dynasty.index()];
                 if (sim::resolve_successor(world, rules_.succession, dynasty, head).lawful_heir != row.id) {

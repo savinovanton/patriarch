@@ -1,52 +1,18 @@
 #include "pat/content/settlement_sites.hpp"
 
-#include "pat/core/file_io.hpp"
-#include "pat/core/json_reader.hpp"
+#include "pat/content/city_landmark_content.hpp"
 #include "pat/core/rng.hpp"
 #include "pat/mapdata/map_migrate.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
-#include <cstdlib>
 #include <map>
-#include <optional>
 #include <tuple>
 #include <utility>
 
 namespace pat::content {
 
 namespace {
-
-using core::Error;
-using core::JsonValue;
-
-std::optional<double> number_of(const JsonValue& v) {
-    if (v.type != JsonValue::Type::number) {
-        return std::nullopt;
-    }
-    double out = 0.0;
-    const char* first = v.text.data();
-    const char* last = first + v.text.size();
-    const auto [end, ec] = std::from_chars(first, last, out);
-    if (ec != std::errc{} || end != last) {
-        return std::nullopt;
-    }
-    return out;
-}
-
-std::optional<SeatKind> kind_of(std::string_view text) {
-    if (text == "town") {
-        return SeatKind::Town;
-    }
-    if (text == "ostrog") {
-        return SeatKind::Ostrog;
-    }
-    if (text == "split") {
-        return SeatKind::Split;
-    }
-    return std::nullopt;
-}
 
 std::uint32_t seed_of(std::string_view key) {
     const std::uint64_t h = core::fnv1a64(key);
@@ -103,59 +69,6 @@ place_in(const mapdata::MapData& map, const mapdata::Province& p, double x, doub
 
 }  // namespace
 
-core::Result<std::vector<SeatPoint>, Error> parse_seat_points(std::string_view geojson) {
-    using R = core::Result<std::vector<SeatPoint>, Error>;
-    const auto bad = [](std::string message) {
-        return R::err(Error{kBadSeats, "seats: " + std::move(message)});
-    };
-    auto root = core::parse_json(geojson);
-    if (!root) {
-        return bad(root.error().message);
-    }
-    const JsonValue* features = root.value().find("features");
-    if (features == nullptr || !features->is_array()) {
-        return bad("no features array");
-    }
-    std::vector<SeatPoint> out;
-    for (const JsonValue& feature : features->items) {
-        const JsonValue* geometry = feature.find("geometry");
-        const JsonValue* type = geometry != nullptr ? geometry->find("type") : nullptr;
-        if (type == nullptr || !type->is_string() || type->text != "Point") {
-            continue;  // coverage polygons and the like
-        }
-        const JsonValue* props = feature.find("properties");
-        const JsonValue* key = props != nullptr ? props->find("key") : nullptr;
-        const JsonValue* kind = props != nullptr ? props->find("kind") : nullptr;
-        const JsonValue* coords = geometry->find("coordinates");
-        if (key == nullptr || !key->is_string() || key->text.empty()) {
-            return bad("a point without a key");
-        }
-        const auto k = kind != nullptr && kind->is_string() ? kind_of(kind->text) : std::nullopt;
-        if (!k) {
-            return bad("point '" + key->text + "': kind must be town, ostrog or split");
-        }
-        if (coords == nullptr || !coords->is_array() || coords->items.size() < 2) {
-            return bad("point '" + key->text + "': no coordinates");
-        }
-        const auto lon = number_of(coords->items[0]);
-        const auto lat = number_of(coords->items[1]);
-        if (!lon || !lat || std::abs(*lat) > 90.0 || std::abs(*lon) > 180.0) {
-            return bad("point '" + key->text + "': bad coordinates");
-        }
-        out.push_back({key->text, *k, *lon, *lat});
-    }
-    return R::ok(std::move(out));
-}
-
-core::Result<std::vector<SeatPoint>, Error> read_seat_points(const std::filesystem::path& file) {
-    using R = core::Result<std::vector<SeatPoint>, Error>;
-    auto text = core::read_file_text(file);
-    if (!text) {
-        return R::err(Error{kSeatsReadFailed, "cannot read " + file.string()});
-    }
-    return parse_seat_points(text.value());
-}
-
 std::vector<mapdata::SettlementSite> build_settlement_sites(const mapdata::MapData& map,
                                                             const SettlementInputs& inputs) {
     std::vector<mapdata::SettlementSite> out;
@@ -197,6 +110,63 @@ std::vector<mapdata::SettlementSite> build_settlement_sites(const mapdata::MapDa
             site.rank = mapdata::SettlementRank::Capital;
         }
         out.push_back(site);
+    }
+    return out;
+}
+
+std::vector<mapdata::CityLandmark> bind_city_landmarks(std::vector<LandmarkDefinition> definitions,
+                                                       const mapdata::MapData& map,
+                                                       const SettlementInputs& inputs,
+                                                       std::span<const mapdata::SettlementSite> settlements) {
+    std::vector<mapdata::CityLandmark> out;
+    if (inputs.seats.empty()) {
+        return out;
+    }
+    for (auto& definition : definitions) {
+        mapdata::CityLandmark landmark;
+        if (definition.location) {
+            if (inputs.projection == nullptr || map.width < 3 || map.height < 3) {
+                continue;
+            }
+            const auto p = inputs.projection->lonlat_raster(*definition.location);
+            constexpr int kSnapRadius = 3;
+            if (!(p.x >= -kSnapRadius && p.y >= -kSnapRadius && p.x < map.width + kSnapRadius &&
+                  p.y < map.height + kSnapRadius)) {
+                continue;
+            }
+            const auto land = mapdata::nearest_map_pixel(map,
+                                                         static_cast<std::int64_t>(std::floor(p.x)),
+                                                         static_cast<std::int64_t>(std::floor(p.y)),
+                                                         kSnapRadius,
+                                                         [&](mapdata::PixelPoint pixel) {
+                                                             return pixel.x > 0 && pixel.y > 0 &&
+                                                                    pixel.x < map.width - 1 &&
+                                                                    pixel.y < map.height - 1 &&
+                                                                    map.is_land(map.index(pixel.x, pixel.y));
+                                                         });
+            if (!land) {
+                continue;
+            }
+            landmark.standalone = true;
+            landmark.site = {static_cast<float>(land->x) + 0.5f,
+                             static_cast<float>(land->y) + 0.5f,
+                             0,
+                             mapdata::SettlementRank::Ostrog,
+                             static_cast<std::uint32_t>(core::fnv1a64(definition.key))};
+        } else {
+            const auto site =
+                std::ranges::find_if(settlements, [&](const mapdata::SettlementSite& candidate) {
+                    return candidate.province > 0 && candidate.province <= inputs.keys.size() &&
+                           inputs.keys[candidate.province - 1U] == definition.key;
+                });
+            if (site == settlements.end()) {
+                continue;
+            }
+            landmark.site = *site;
+        }
+        landmark.visible_from = definition.visible_from;
+        landmark.plan = std::move(definition.plan);
+        out.push_back(std::move(landmark));
     }
     return out;
 }

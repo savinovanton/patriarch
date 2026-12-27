@@ -231,29 +231,6 @@ TaxInput tax_input(const World& world,
     return in;
 }
 
-std::optional<AccountRef> income_recipient(const World& world, ProvinceId province) {
-    if (!world.economy_present() || !world.exists(province)) {
-        return std::nullopt;
-    }
-    const std::size_t p = province.index();
-    switch (static_cast<OwnerKind>(world.economy().provinces.owner_kind[p])) {
-        case OwnerKind::Dynasty: {
-            const DynastyId owner = world.provinces().owner[p];
-            if (owner.valid() && world.resolve_account(AccountRef::of(owner))) {
-                return AccountRef::of(owner);
-            }
-            return std::nullopt;
-        }
-        case OwnerKind::Crown:
-            return AccountRef::crown();
-        case OwnerKind::Unowned:
-        case OwnerKind::Church:
-        case OwnerKind::Free:
-            return std::nullopt;
-    }
-    return std::nullopt;
-}
-
 Kopecks
 post_province_income(World& world, ProvinceId province, const ProvinceIncome& income, Kopecks* refused) {
     const auto owner = income_recipient(world, province);

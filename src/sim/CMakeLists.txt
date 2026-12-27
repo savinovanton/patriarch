@@ -1,15 +1,14 @@
 set(sim_sources
+    world_checks.cpp
     ai/commands.cpp
     ai/command_io.cpp
     ai/framework.cpp
     ai/view.cpp
     include/pat/sim/ai/rules.hpp
-    ai/rules.cpp
     include/pat/sim/ai/text.hpp
     ai/text.cpp
     include/pat/sim/army/text.hpp
     include/pat/sim/army/rules.hpp
-    army/rules.cpp
     include/pat/sim/army/command_types.hpp
     include/pat/sim/army/commands.hpp
     army/commands.cpp
@@ -23,19 +22,16 @@ set(sim_sources
     include/pat/sim/army/path_finder.hpp
     include/pat/sim/army/province_graph.hpp
     army/path_finder.cpp
-    army/province_graph.cpp
     include/pat/sim/diplomacy/rules.hpp
     include/pat/sim/diplomacy/text.hpp
     include/pat/sim/diplomacy/tables.hpp
     include/pat/sim/diplomacy/opinion.hpp
     include/pat/sim/diplomacy/relations.hpp
-    diplomacy/rules.cpp
     diplomacy/opinion.cpp
     diplomacy/relations.cpp
     include/pat/sim/religion/rules.hpp
     include/pat/sim/religion/text.hpp
     include/pat/sim/text_key.hpp
-    religion/rules.cpp
     include/pat/sim/religion/commands.hpp
     include/pat/sim/religion/shares.hpp
     include/pat/sim/religion/economy.hpp
@@ -45,17 +41,14 @@ set(sim_sources
     include/pat/sim/religion/council.hpp
     religion/council.cpp
     include/pat/sim/religion/faith_policy.hpp
-    religion/faith_policy.cpp
     include/pat/sim/religion/favor.hpp
     religion/favor.cpp
     include/pat/sim/religion/stance.hpp
     religion/stance.cpp
     religion/commands.cpp
-    religion/shares.cpp
     religion/economy.cpp
     religion/systems.cpp
     include/pat/sim/religion/tables.hpp
-    world_religion.cpp
     world_religion_io.cpp
     include/pat/sim/calendar.hpp
     include/pat/sim/command.hpp
@@ -174,13 +167,9 @@ set(sim_sources
     include/pat/sim/world.hpp
     command.cpp
     command_log.cpp
-    date.cpp
-    demography.cpp
     demo_scenario.cpp
-    dynasty_standing.cpp
     family_systems.cpp
     economy/administrator.cpp
-    economy/breakdown.cpp
     economy/hooks.cpp
     economy/construction.cpp
     economy/forecast.cpp
@@ -193,34 +182,21 @@ set(sim_sources
     economy/production.cpp
     economy/recruits.cpp
     economy/quotas.cpp
-    economy/rules.cpp
     economy/settlement.cpp
     economy/systems.cpp
     economy/taxes.cpp
     economy/unrest.cpp
-    kinship.cpp
-    conception.cpp
     education.cpp
-    events/catalog.cpp
-    events/catalog_character.cpp
-    events/catalog_character_effects.cpp
     events/catalog_doc.cpp
-    events/catalog_realm.cpp
-    events/catalog_realm_effects.cpp
-    events/catalog_state_effects.cpp
-    events/catalog_standard.cpp
     events/character_effects.cpp
-    events/court.cpp
     events/character_triggers.cpp
     events/disasm.cpp
     events/dispatch.cpp
     events/dev_console.cpp
     events/option_preview.cpp
     events/effects.cpp
-    events/event_set.cpp
     events/event_systems.cpp
     events/player_queue.cpp
-    events/program.cpp
     events/realm_effects.cpp
     events/realm_triggers.cpp
     events/reconcile.cpp
@@ -228,13 +204,9 @@ set(sim_sources
     events/vm.cpp
     events/world_host.cpp
     health.cpp
-    court_rules.cpp
-    court_portfolio_rules.cpp
     include/pat/sim/court/portfolio_rules.hpp
-    influence_rules.cpp
     influence_systems.cpp
     relations_causes.cpp
-    relations_rules.cpp
     relations_commands.cpp
     relations_trait_slots.hpp
     relations_systems.cpp
@@ -246,11 +218,7 @@ set(sim_sources
     crisis_claims.cpp
     crisis_throne.cpp
     crisis_stability.cpp
-    crisis_rules.cpp
     crisis_text.cpp
-    marriage_rules.cpp
-    marriage_text.cpp
-    marriage_check.cpp
     marriage_envoy.cpp
     marriage_weddings.cpp
     marriage_godparents.cpp
@@ -262,8 +230,6 @@ set(sim_sources
     dynasty_relation.cpp
     marriage_score.cpp
     mortality.cpp
-    opinion.cpp
-    names.cpp
     replay.cpp
     runner.cpp
     save.cpp
@@ -273,27 +239,17 @@ set(sim_sources
     include/pat/sim/succession_disputes.hpp
     succession_regency.cpp
     include/pat/sim/succession_regency.hpp
-    succession_commands.cpp
-    succession.cpp
-    traits.cpp
-    world.cpp
-    world_events.cpp
     world_events_io.cpp
     court_contender_io.hpp
     world_court_io.cpp
-    world_court.cpp
     court_invariants.cpp
     world_crisis.cpp
     world_crisis_io.cpp
     world_game_io.cpp
-    world_game.cpp
     world_army.cpp
-    world_ai.cpp
-    world_diplomacy.cpp
     world_army_io.cpp
     world_ai_io.cpp
     world_diplomacy_io.cpp
-    game_query.cpp
     game_founding.cpp
     game_found_family.cpp
     game_goal_commands.cpp
@@ -314,15 +270,10 @@ set(sim_sources
     court_favor.cpp
     court_parties.cpp
     servant_market.cpp
-    world_family.cpp
     world_family_io.cpp
-    world_economy.cpp
     world_economy_io.cpp
-    world_feud.cpp
     world_feud_io.cpp
-    world_io.cpp
-    world_opinion.cpp
-    world_pregnancy.cpp)
+    world_io.cpp)
 # The public target and include surface stay the same for all consumers (ADR-0001).
 function(patriarch_configure_sim_target target)
     target_include_directories(${target} PUBLIC
@@ -332,6 +283,67 @@ function(patriarch_configure_sim_target target)
     patriarch_precompile_msvc_headers(${target})
     set_target_properties(${target} PROPERTIES FOLDER "src")
 endfunction()
+
+# Scenario lint builds a temporary roster, including marriages and the lawful heir. Share
+# the domain model, rule validators and event compiler inputs with the runtime. Neither
+# the scheduler nor the dispatcher for all gameplay commands is a dependency here.
+add_library(patriarch_sim_model STATIC
+    include/pat/sim/roster_commands.hpp
+    ai/rules.cpp
+    army/province_graph.cpp
+    army/rules.cpp
+    conception.cpp
+    court_portfolio_rules.cpp
+    court_rules.cpp
+    crisis_rules.cpp
+    date.cpp
+    demography.cpp
+    diplomacy/rules.cpp
+    dynasty_standing.cpp
+    economy/breakdown.cpp
+    economy/model.cpp
+    economy/rules.cpp
+    events/catalog.cpp
+    events/catalog_character.cpp
+    events/catalog_character_effects.cpp
+    events/catalog_realm.cpp
+    events/catalog_realm_effects.cpp
+    events/catalog_standard.cpp
+    events/catalog_state_effects.cpp
+    events/court.cpp
+    events/event_set.cpp
+    events/program.cpp
+    game_query.cpp
+    influence_rules.cpp
+    kinship.cpp
+    marriage_check.cpp
+    marriage_rules.cpp
+    marriage_text.cpp
+    names.cpp
+    opinion.cpp
+    relations_model.cpp
+    relations_rules.cpp
+    religion/faith_policy.cpp
+    religion/rules.cpp
+    religion/shares.cpp
+    roster_commands.cpp
+    succession.cpp
+    succession_commands.cpp
+    traits.cpp
+    world.cpp
+    world_ai.cpp
+    world_court.cpp
+    world_diplomacy.cpp
+    world_economy.cpp
+    world_events.cpp
+    world_family.cpp
+    world_feud.cpp
+    world_game.cpp
+    world_opinion.cpp
+    world_pregnancy.cpp
+    world_religion.cpp)
+add_library(patriarch::sim_model ALIAS patriarch_sim_model)
+patriarch_configure_sim_target(patriarch_sim_model)
 
 if(MSVC)
     # A single Debug COFF archive no longer fits lib.exe's 32-bit file offsets (LNK1248).
@@ -354,6 +366,7 @@ endif()
 add_library(patriarch_sim STATIC ${sim_sources})
 add_library(patriarch::sim ALIAS patriarch_sim)
 patriarch_configure_sim_target(patriarch_sim)
+target_link_libraries(patriarch_sim PUBLIC patriarch::sim_model)
 
 if(MSVC)
     # Only final link steps consume these objects. Adding them to the static library's own

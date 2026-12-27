@@ -3,7 +3,7 @@
 add_library(patriarch_contentlint STATIC lint.hpp lint.cpp cli.cpp event_lint.hpp event_lint.cpp)
 add_library(patriarch::contentlint ALIAS patriarch_contentlint)
 target_include_directories(patriarch_contentlint PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(patriarch_contentlint PUBLIC patriarch::data patriarch::loc patriarch::content patriarch::core)
+target_link_libraries(patriarch_contentlint PUBLIC patriarch::data patriarch::loc patriarch::content_rules patriarch::core)
 patriarch_set_target_options(patriarch_contentlint)
 set_target_properties(patriarch_contentlint PROPERTIES FOLDER "tools")
 

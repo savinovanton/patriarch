@@ -4,17 +4,11 @@ file(READ "${succession_peace_source}" succession_peace_pd)
 configure_file(succession_peace_pd.hpp.in succession_peace_pd.hpp @ONLY)
 
 add_library(patriarch_content STATIC
-    city_landmark_content.cpp
     include/pat/content/city_landmark_content.hpp
     include/pat/content/ai_content.hpp
-    ai_content.cpp
     include/pat/content/army_content.hpp
-    army_content.cpp
     include/pat/content/diplomacy_content.hpp
-    diplomacy_content.cpp
     include/pat/content/religion_content.hpp
-    religion_content.cpp
-    religion_setup.cpp
     religion_seed.cpp
     include/pat/content/capture_content.hpp
     include/pat/content/capture_ui_script.hpp
@@ -48,51 +42,64 @@ add_library(patriarch_content STATIC
     include/pat/content/road_network.hpp
     include/pat/content/traits_content.hpp
     capture_content.cpp
-    court_content.cpp
-    portfolio_content.cpp
     include/pat/content/portfolio_content.hpp
-    crisis_content.cpp
-    credits_content.cpp
-    history_content.cpp
     history_map.cpp
     settlement_sites.cpp
     road_network.cpp
-    demography_content.cpp
     dynasty_scenario.cpp
-    influence_content.cpp
     game_goal_rules.hpp
-    game_goal_rules.cpp
-    game_score_content.cpp
-    relations_content.cpp
+    m1_hot_reload.cpp
+    m1_scenario.cpp
+    succession_events.cpp
+    province_bindings.cpp
+    session_assembly.cpp)
+add_library(patriarch::content ALIAS patriarch_content)
+
+# Keep the loaders used for strict validation separate from live sessions, map
+# rendering, hot reload and game setup. Executables use the same compiled readers.
+add_library(patriarch_content_rules STATIC
+    typed_accessors.hpp event_compiler.hpp scenario_people.hpp
+    ai_content.cpp
+    army_content.cpp
+    city_landmark_content.cpp
+    court_content.cpp
+    credits_content.cpp
+    crisis_content.cpp
+    demography_content.cpp
+    diplomacy_content.cpp
     economy_content.cpp
     event_compiler.cpp
     event_content.cpp
+    game_goal_rules.cpp
+    game_score_content.cpp
     graph_content.cpp
+    history_content.cpp
+    influence_content.cpp
     load_errors.cpp
     m1_content.cpp
     m1_economy_content.cpp
-    m1_hot_reload.cpp
-    m1_scenario.cpp
+    marriage_content.cpp
+    names_content.cpp
+    portfolio_content.cpp
+    relations_content.cpp
+    religion_content.cpp
+    religion_setup.cpp
     scenario_content.cpp
     scenario_people.cpp
-    marriage_content.cpp
+    seat_points.cpp
     succession_content.cpp
-    succession_events.cpp
-    names_content.cpp
-    province_bindings.cpp
-    session_assembly.cpp
     traits_content.cpp)
-target_sources(patriarch_content PRIVATE typed_accessors.hpp event_compiler.hpp scenario_people.hpp)
-add_library(patriarch::content ALIAS patriarch_content)
+add_library(patriarch::content_rules ALIAS patriarch_content_rules)
 
-target_include_directories(patriarch_content PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-# Glue between loaded definitions, simulation rules and map keys. Keeping it above data/sim/mapdata
-# preserves their boundaries: data and mapdata depend only on core, sim never depends on mapdata or
-# the data loader. Headless tools and tests use this module without the engine.
-target_link_libraries(patriarch_content PUBLIC
-    patriarch::data patriarch::sim patriarch::core patriarch::mapdata patriarch::loc)
+foreach(target IN ITEMS patriarch_content_rules patriarch_content)
+    target_include_directories(${target} PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    patriarch_set_target_options(${target})
+    set_target_properties(${target} PROPERTIES FOLDER "src")
+endforeach()
 
-patriarch_set_target_options(patriarch_content)
-set_target_properties(patriarch_content PROPERTIES FOLDER "src")
+# Keep both layers above data, sim and mapdata. None of those layers depends on a loader.
+target_link_libraries(patriarch_content_rules PUBLIC
+    patriarch::data patriarch::sim_model patriarch::core patriarch::map_types patriarch::loc)
+target_link_libraries(patriarch_content PUBLIC patriarch::content_rules patriarch::sim patriarch::mapdata)

@@ -5,6 +5,7 @@
 // E10-T05 and later; persistence and hashing are E10-T03.
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/portfolio.hpp"
 #include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/court/tables.hpp"
@@ -458,13 +459,23 @@ const court::Favor* World::court_favor_row(DynastyId dynasty) const {
     return find_row(court_.favor, dynasty, &court::Favor::dynasty);
 }
 
+court::Favor World::court_favor_or_default(DynastyId dynasty) const {
+    const auto* row = court_favor_row(dynasty);
+    return row == nullptr ? court::Favor{.dynasty = dynasty} : *row;
+}
+
+void apply_party_command(World& world, const cmd::AssignParty& command) {
+    auto row = world.court_favor_or_default(command.dynasty);
+    row.party = command.party;
+    PAT_VERIFY(world.set_court_favor(row));
+}
+
 void World::record_court_quota(DynastyId dynasty, Date settled_on, bool shortfall) {
     const auto month = court_month(settled_on);
     if (!dynasty_mode() || month < 0 || dynasty == economy_.meta.crown_dynasty) {
         return;
     }
-    const auto* previous = court_favor_row(dynasty);
-    auto row = previous == nullptr ? court::Favor{.dynasty = dynasty} : *previous;
+    auto row = court_favor_or_default(dynasty);
     if (row.last_quota_month != month) {
         const auto streak = row.last_quota_month == month - 1 ? row.quota_met_streak : 0;
         row.quota_met_streak = static_cast<std::uint8_t>(streak % court::kQuotaMonthsPerService + 1);

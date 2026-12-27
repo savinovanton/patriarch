@@ -41,7 +41,12 @@ add_library(patriarch_mapdata STATIC
     vegetation.cpp)
 add_library(patriarch::mapdata ALIAS patriarch_mapdata)
 
-target_include_directories(patriarch_mapdata PUBLIC
+# Definition readers need map keys, graph records and landmark types without the
+# offline map import, generation and storage code.
+add_library(patriarch_map_types INTERFACE)
+add_library(patriarch::map_types ALIAS patriarch_map_types)
+target_link_libraries(patriarch_map_types INTERFACE patriarch::core)
+target_include_directories(patriarch_map_types INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 # Map data depends on core only: it is shared by the offline tools and the game, never by sim.
 # The generator (map_gen.cpp) and the stage-2 geodata import (map_import.cpp) are offline tooling and
@@ -50,7 +55,7 @@ target_include_directories(patriarch_mapdata PUBLIC
 # container (pmd2_container.cpp) uses threads for optional parallel tile coding, and the layer checks
 # of loading (physical_layer.cpp, province_layer.cpp) for row bands whose result does not depend on
 # the thread count (Geo-18); nothing else.
-target_link_libraries(patriarch_mapdata PUBLIC patriarch::core PRIVATE Threads::Threads)
+target_link_libraries(patriarch_mapdata PUBLIC patriarch::map_types PRIVATE Threads::Threads)
 
 patriarch_set_target_options(patriarch_mapdata)
 set_target_properties(patriarch_mapdata PROPERTIES FOLDER "src")
