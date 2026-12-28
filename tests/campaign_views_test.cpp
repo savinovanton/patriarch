@@ -94,6 +94,45 @@ TEST_CASE("Campaign goal orders recheck the selected slot and distinguish a firs
     CHECK_FALSE(order(kPrimarySlot, "throne"));
 }
 
+TEST_CASE("Campaign final view: THR-A5 and DYN-A6 show the live verdict on the day it was issued") {
+    const auto& loc = strings();
+    const GameRules rules;
+    const auto succession = SuccessionRules::defaults();
+    const std::array scored{kRival, kPlayer};
+    for (const bool extinction : {false, true}) {
+        CAPTURE(extinction);
+        auto run = test::campaign::campaign_simulation(test::campaign::goal_world(Goal::Survive), rules);
+        const auto& world = run.world();
+        if (extinction) {
+            const auto head = world.dynasties().head[kPlayer.index()];
+            REQUIRE(run.submit({{}, cmd::Die{head, CauseOfDeath::Illness}}));
+        }
+        (void)run.tick();
+        REQUIRE(world.game().setup.end_date == test::campaign::kDeadline);
+        const auto before = world.compute_hash();
+        const auto view = pat::game::build_final_screen_view(loc, world, rules, scored, succession);
+        CHECK(view.outcome == (extinction ? ui::FinalOutcome::Defeat : ui::FinalOutcome::Victory));
+        CHECK(view.can_continue == !extinction);
+        CHECK_FALSE(view.title.empty());
+        CHECK_FALSE(view.reason.empty());
+        CHECK(view.end_date == pat::game::format_date(loc, world.today()));
+        REQUIRE(view.goals.size() == 1);
+        CHECK(view.goals.front().id == "survive");
+        if (extinction) {
+            CHECK(world.game().setup.end_reason == EndReason::Extinction);
+            const auto result =
+                validate(world, {kPlayer, cmd::SetGoal{kSecondarySlot, Goal::Office}}, run.installed_rules());
+            REQUIRE_FALSE(result.has_value());
+            CHECK(result.error().code == static_cast<std::uint16_t>(GameDenial::GameOver));
+        } else {
+            CHECK(world.game().setup.end_reason == EndReason::GoalReached);
+            CHECK(view.goals.front().status == ui::GoalStatus::Done);
+            CHECK(view.goals.front().progress_ppm == kMaxGoalProgressPpm);
+        }
+        CHECK(world.compute_hash() == before);
+    }
+}
+
 TEST_CASE("Campaign final view projects the ending, score history, chronicle and decision consequences") {
     const auto& loc = strings();
     const auto start = Date::from_ymd(1703, 1, 1);

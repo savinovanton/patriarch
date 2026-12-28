@@ -216,6 +216,8 @@ add_executable(patriarch_tests
     dynasty_acceptance_test.cpp
     golden_dynasty_test.cpp
     golden_crisis_test.cpp
+    golden_start_test.cpp
+    start_examples.hpp
     ids_test.cpp
     save_acceptance_test.cpp
     save_capacity_test.cpp

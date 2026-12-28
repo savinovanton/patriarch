@@ -21,6 +21,7 @@
 #include <string>
 #include <thread>
 
+#include "start_examples.hpp"
 #include "test_files.hpp"
 #include "ui_loc_fixture.hpp"
 
@@ -31,7 +32,7 @@ using content::StartStage;
 using sim::game::GameDenial;
 using sim::game::Goal;
 
-constexpr std::uint64_t kSeed = 7;
+constexpr auto kSeed = test::opening::kSeed;
 
 ui::MenuStart named_start() {
     ui::MenuStart start;
@@ -42,6 +43,21 @@ ui::MenuStart named_start() {
 }
 
 }  // namespace
+
+TEST_CASE("Campaign menu: each playable house opens with the same goals and hash as the portable replay") {
+    const game::StartOptions options{.data_root = PATRIARCH_DATA_DIR, .localizer = &test::ui_localizer()};
+    for (const auto key : test::opening::kStarts) {
+        if (key == "family")
+            continue;  // the asynchronous custom menu case below uses this same reference
+        CAPTURE(key);
+        ui::MenuStart input;
+        input.house_id = key;
+        input.goal_id = "survive";
+        auto started = game::start_new_game(input, test::opening::kSeed, options);
+        REQUIRE_MESSAGE(started.has_value(), (started ? "" : started.error().message));
+        test::opening::check_first_day(started.value().simulation, test::opening::expected(key));
+    }
+}
 
 TEST_CASE("Campaign start selects a named house and resumes its opening autosave") {
     const test::TempDir dir("campaign_opening");
@@ -246,6 +262,7 @@ TEST_CASE("Campaign menu starts a founded house and publishes the queued game on
     }
     REQUIRE(completed.has_value());
     REQUIRE_MESSAGE(completed->has_value(), (completed->has_value() ? "" : completed->error().message));
+    test::opening::check_first_day(completed->value().simulation, test::opening::expected("family"));
     const auto& world = completed->value().simulation.world();
     REQUIRE(sim::game::founded_house(world));
     const auto* texts = sim::game::custom_texts(world);

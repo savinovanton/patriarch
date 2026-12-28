@@ -15,6 +15,7 @@
 #include <variant>
 
 #include "crisis_plot_fixture.hpp"
+#include "game_goal_fixture.hpp"
 #include "world_fixture.hpp"
 
 namespace {
@@ -93,6 +94,39 @@ void appoint_colonel(Fixture& f, CharacterId person) {
 }
 
 }  // namespace
+
+TEST_CASE("crisis consequences: a successful coup starts the player's six-month throne goal") {
+    Fixture f;
+    f.candidate = f.head(kOrganizer);
+    REQUIRE(f.world.set_crisis_claim({f.candidate, kOrganizer, ClaimBasis::Blood, kStart}));
+    pat::test::start_game(f.world, kOrganizer, game::Goal::Throne);
+    const auto order = pending(f, CoupOutcome::Success);
+    auto run = pat::test::campaign::campaign_simulation(f.world);
+    run.set_crisis_content(f.rules);
+    run.set_court_content(f.court_rules);
+    run.restore_state(std::move(f.world), {order});
+    const auto& tick = run.tick();
+    REQUIRE(tick.internal_commands.rejected == 0);
+    REQUIRE(tick.internal_commands.applied > 0);
+    const auto& world = run.world();
+    REQUIRE(world.crisis().realm.emperor == f.candidate);
+    REQUIRE(world.crisis().realm.throne_house == kOrganizer);
+    const auto accession = world.today();
+    // Accession on May 21 qualifies at the first monthly review after November 21.
+    run.run_days(Date::from_ymd(1703, 11, 30) - accession);
+    const auto* goal = world.find_goal(game::kPrimarySlot);
+    REQUIRE(goal != nullptr);
+    CHECK(goal->hold_since == accession);
+    CHECK(goal->state == game::GoalState::Active);
+    CHECK(world.game().setup.status == game::GameStatus::Running);
+    (void)run.tick();
+    REQUIRE(world.today() == Date::from_ymd(1703, 12, 1));
+    REQUIRE(world.find_goal(game::kPrimarySlot) != nullptr);
+    CHECK(world.find_goal(game::kPrimarySlot)->state == game::GoalState::Done);
+    CHECK(world.game().setup.status == game::GameStatus::Won);
+    CHECK(world.game().setup.end_reason == game::EndReason::GoalReached);
+    CHECK(world.game().setup.end_date == world.today());
+}
 
 TEST_CASE("crisis consequences: accession, loyalty and a single reward per participating house") {
     Fixture f;
