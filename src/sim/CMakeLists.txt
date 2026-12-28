@@ -5,6 +5,8 @@ set(sim_sources
     ai/command_io.cpp
     ai/framework.cpp
     ai/schedule.cpp
+    ai/dynasty_agent.cpp
+    ai/utility.cpp
     ai/view.cpp
     include/pat/sim/ai/rules.hpp
     include/pat/sim/ai/text.hpp

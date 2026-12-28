@@ -293,11 +293,12 @@ std::uint32_t run_day(const World& world,
         }
 
         const auto attention = pass_attention(world, row, rules, frame.ap_reserved);
-        AiView view(world, row.dynasty, rules, content.marriage);
+        AiView view(world, row.dynasty, rules, content.marriage, nullptr, &content);
         runtime::DecisionLogWriter log(wu, rules.budget);
         runtime::CommandSink sink(
             world, row.dynasty, content, reservations, tick.emitted, log, attention.allowance);
         runtime::PassContext context{view, rules, wu, sink, log, frame.pass_seed, row.tier};
+        context.commitment = {row.commit_goal, row.commit_object, row.commit_since, row.commit_utility};
         runtime::Knowledge knowledge;
         runtime::GoalSet goals;
         agent->perceive(context, knowledge);
@@ -322,12 +323,21 @@ std::uint32_t run_day(const World& world,
                 record.date = world.today();
             }
         }
-        if (row.commit_goal != 0 && world.today() + 1 - row.commit_since <= rules.commitment.max_days) {
-            completion.commit_goal = row.commit_goal;
-            completion.commit_object = row.commit_object;
-            completion.commit_since = row.commit_since;
-            completion.commit_utility = row.commit_utility;
+        const auto& commitment = context.commitment;
+        if (commitment.goal != 0 && world.today() + 1 - commitment.since <= rules.commitment.max_days) {
+            completion.commit_goal = commitment.goal;
+            completion.commit_object = commitment.object;
+            completion.commit_since = commitment.since;
+            completion.commit_utility = commitment.utility;
         }
+        for (auto& goal : completion.goals) {
+            if (static_cast<std::uint8_t>(goal.goal) == completion.commit_goal) {
+                goal.flags |= kGoalCommitted;
+            } else {
+                goal.flags &= static_cast<std::uint8_t>(~kGoalCommitted);
+            }
+        }
+        completion.cooldowns = std::move(context.cooldowns);
         // A final attempt on the last valid date can still finish. Never enqueue a frame that
         // would fail I-5 when command 193 reaches the next boundary.
         const bool exhausted = result == runtime::StepResult::NeedMoreBudget;

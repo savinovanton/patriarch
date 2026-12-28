@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/sim/ai/utility.hpp"
 #include "pat/sim/ai/view.hpp"
 #include "pat/sim/work_budget.hpp"
 
@@ -12,6 +13,7 @@ class CommandSink;
 struct Knowledge {
     std::vector<HouseView> houses;
     std::vector<PersonView> people;
+    GoalFacts facts{};
 };
 using GoalSet = std::vector<Goal>;
 using PlanFrame = Frame;
@@ -41,6 +43,13 @@ private:
     std::uint32_t fee_ = 0;
     std::vector<LogEntry> entries_;
 };
+struct Commitment {
+    std::uint8_t goal = 0;
+    std::uint64_t object = 0;
+    Date since = kNoDate;
+    std::int32_t utility = 0;
+};
+
 struct PassContext {
     const AiView& view;
     const AiRules& rules;
@@ -49,6 +58,12 @@ struct PassContext {
     DecisionLogWriter& log;
     std::uint64_t pass_seed = 0;
     std::uint8_t tier = 1;
+    Commitment commitment{};
+    std::array<Utility, kLastGoalKind> ratings{};
+    std::vector<LogEntry> explanations{};
+    std::vector<Cooldown> cooldowns{};
+    std::uint16_t goal_ap = 0;
+    [[nodiscard]] DecisionRules decision_rules() const;
     [[nodiscard]] std::size_t candidate_limit(std::size_t full) const noexcept {
         return tier == 2 ? full / 2 : full;
     }

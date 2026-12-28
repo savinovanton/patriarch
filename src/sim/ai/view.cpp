@@ -1,7 +1,13 @@
 #include "pat/sim/ai/view.hpp"
 
+#include "pat/sim/ai/budget.hpp"
+#include "pat/sim/ai/utility.hpp"
 #include "pat/sim/army/province_graph.hpp"
+#include "pat/sim/command.hpp"
+#include "pat/sim/court_rules.hpp"
+#include "pat/sim/crisis/claims.hpp"
 #include "pat/sim/crisis/plot_math.hpp"
+#include "pat/sim/economy/policy.hpp"
 #include "pat/sim/marriage_score.hpp"
 #include "pat/sim/world.hpp"
 
@@ -69,6 +75,163 @@ namespace pat::sim::ai {
 Date AiView::today() const noexcept {
     return world_.today();
 }
+Difficulty AiView::difficulty() const noexcept {
+    return world_.ai().meta.difficulty;
+}
+
+std::optional<Goal> AiView::prior_goal(GoalKind kind) const {
+    if (const auto* row = world_.find_ai_goal(viewer_, kind)) {
+        return *row;
+    }
+    return std::nullopt;
+}
+
+bool AiView::cooling_down(GoalKind goal, std::uint64_t object) const {
+    const auto* row = world_.find_ai_cooldown(viewer_, goal, object);
+    return row && today() < row->until;
+}
+
+bool AiView::commitment_active(std::uint64_t object) const {
+    if (!object_key_well_formed(object) || !world_.exists(viewer_)) {
+        return false;
+    }
+    const auto id = object_id(object);
+    switch (object_kind(object)) {
+        case ObjKind::Person:
+            return world_.is_alive(CharacterId(id));
+        case ObjKind::Vacancy: {
+            const auto* vacancy = world_.find_court_vacancy(id);
+            return vacancy && vacancy->decide_by > today();
+        }
+        case ObjKind::Province:
+            return world_.exists(ProvinceId(id)) && world_.provinces().owner[id] == viewer_;
+        case ObjKind::Army: {
+            const auto* army = world_.find_army(id);
+            return army && army->owner == viewer_;
+        }
+        case ObjKind::Plot:
+            return std::ranges::any_of(world_.crisis_plot_members(id),
+                                       [this](const auto& member) { return member.dynasty == viewer_; });
+        case ObjKind::Dynasty:
+            return world_.exists(DynastyId(id)) && !world_.dynasty_extinct(DynastyId(id));
+        case ObjKind::Claim:
+            return world_.find_crisis_claim(CharacterId(id)) != nullptr;
+        case ObjKind::Offer: {
+            const auto* offer = world_.find_family_negotiation(id);
+            return offer && (world_.characters().dynasty[offer->groom.value()] == viewer_ ||
+                             world_.characters().dynasty[offer->bride.value()] == viewer_);
+        }
+        default:
+            return false;
+    }
+}
+
+GoalFacts AiView::goal_facts() const {
+    GoalFacts facts;
+    const auto own = house(viewer_);
+    if (!own) {
+        return facts;
+    }
+    facts.treasury = own->treasury.value_or(0);
+    facts.favor_x100 = own->favor.value_or(0);
+    facts.suspicion_x100 = own->suspicion.value_or(0);
+    if (own->stance) {
+        facts.stance = static_cast<crisis::Stance>(*own->stance);
+    }
+    for (auto id : world_.members_of(viewer_)) {
+        const auto row = person(id);
+        if (!row || !row->alive) {
+            continue;
+        }
+        const int age = age_years(row->born, today());
+        if (row->designated_heir) {
+            facts.heir_age = age;
+        }
+        if (age >= kComingOfAgeYears && !row->spouse.valid() && !row->negotiating_with.valid() &&
+            !row->betrothed_to.valid() && !row->tonsured) {
+            ++facts.free_adults;
+        }
+        const auto* disgrace = world_.court_disgrace(id);
+        if (disgrace && disgrace->until > today()) {
+            ++facts.disgraced;
+        }
+    }
+    for (const auto& seat : world_.court().offices) {
+        if (world_.is_alive(seat.holder) && world_.characters().dynasty[seat.holder.value()] == viewer_) {
+            ++facts.offices;
+        }
+    }
+    if (const auto account = world_.resolve_account(economy::AccountRef::of(viewer_))) {
+        const auto& econ = world_.economy();
+        const auto& ledger = econ.accounts;
+        auto lines = ledger.open_lines(*account);
+        Date latest = kNoDate;
+        for (std::size_t month = 0; month < economy::kLedgerRingMonths && econ.meta.closed_months != 0;
+             ++month) {
+            const auto date = ledger.ring_month_start(month);
+            if (date != kNoDate && (latest == kNoDate || date > latest)) {
+                latest = date;
+                lines = ledger.ring_lines(*account, month);
+            }
+        }
+        for (auto line : lines) {
+            if (line < 0) {
+                facts.monthly_cost = economy::saturating_sub(facts.monthly_cost, line);
+            }
+        }
+        for (auto province : world_.provinces_of(viewer_)) {
+            facts.max_unrest_raw =
+                std::max(facts.max_unrest_raw, econ.provinces.unrest[province.value()].raw());
+            if (content_ && content_->economy &&
+                economy::effective_tax_level(world_, *content_->economy, province) > 0) {
+                facts.tax_relief = true;
+            }
+        }
+    }
+    if (facts.tax_relief) {
+        facts.costs[goal_index(GoalKind::KeepOrder)].ap =
+            attention_cost(rules_.command_costs, CommandType::SetTaxPolicy);
+    }
+    if (content_ && content_->court) {
+        const auto agent_row = agent();
+        if (agent_row) {
+            const auto& archetype = rules_.archetypes[static_cast<std::size_t>(agent_row->archetype) - 1];
+            const auto amount = std::min(economy::mul_permille(facts.treasury, archetype.gift_share_pm),
+                                         content_->court->balance.ai_gift_cap_kop);
+            if (amount > 0 && validate(world_,
+                                       {viewer_, cmd::GiftToEmperor{viewer_, amount}},
+                                       *content_,
+                                       CommandSource::Internal)) {
+                facts.gift = true;
+                facts.costs[goal_index(GoalKind::GainFavor)] = {
+                    attention_cost(rules_.command_costs, CommandType::GiftToEmperor), amount};
+            }
+        }
+    }
+    const auto& court = world_.crisis();
+    facts.phase = court.realm.phase;
+    for (const auto& claim : court.claims) {
+        facts.own_claim |= claim.house == viewer_;
+        if (content_ && content_->crisis) {
+            const auto value = crisis::claim_strength(world_, claim.claimant, court.realm.emperor, *content_);
+            facts.best_claim = std::max(facts.best_claim, value.strength_x100 / 100);
+        }
+    }
+    for (const auto& report : court.denunciations) {
+        if (report.accused == viewer_ && report.filed <= today() &&
+            today() - report.filed < rules_.goals.denounced_days) {
+            facts.denounced = true;
+        }
+    }
+    for (const auto& army : armies()) {
+        if (army.owner_kind == army::OwnerKind::Rebels && world_.exists(army.province) &&
+            world_.provinces().owner[army.province.value()] == viewer_) {
+            facts.rebels = true;
+        }
+    }
+    return facts;
+}
+
 std::optional<HouseView> AiView::house(DynastyId id) const {
     if (!world_.exists(id) || !world_.exists(viewer_)) {
         return std::nullopt;

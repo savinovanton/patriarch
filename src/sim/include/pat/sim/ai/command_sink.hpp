@@ -15,7 +15,7 @@ struct Reservation {
 struct TickReservations {
     std::vector<Reservation> resources;
 };
-enum class EmitResult { Issued, Reserved, Rejected, NoAp, NeedMoreBudget };
+enum class EmitResult { Issued, Reserved, Rejected, NoAp, NeedMoreBudget, Stale };
 class CommandSink {
 public:
     CommandSink(const World& world,
@@ -30,7 +30,8 @@ public:
     [[nodiscard]] EmitResult emit(CommandPayload payload,
                                   std::uint8_t goal = 0,
                                   std::uint64_t object = 0,
-                                  std::span<const Reservation> extra = {});
+                                  std::span<const Reservation> extra = {},
+                                  bool resumed = false);
     [[nodiscard]] std::uint32_t emit_rejected() const { return rejected_; }
     [[nodiscard]] std::uint8_t issued() const { return issued_; }
     [[nodiscard]] std::uint16_t spent() const noexcept { return spent_; }

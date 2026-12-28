@@ -16,8 +16,10 @@
 
 namespace pat::sim {
 struct MarriageRules;
-}
+struct CommandContent;
+}  // namespace pat::sim
 namespace pat::sim::ai {
+struct GoalFacts;
 
 struct LoanView {
     std::uint32_t id = 0;
@@ -136,8 +138,10 @@ public:
            DynastyId viewer,
            const AiRules& rules,
            const MarriageRules* marriage = nullptr,
-           const army::ProvinceGraph* graph = nullptr)
-        : world_(world), viewer_(viewer), rules_(rules), marriage_(marriage), graph_(graph) {}
+           const army::ProvinceGraph* graph = nullptr,
+           const CommandContent* content = nullptr)
+        : world_(world), viewer_(viewer), rules_(rules), marriage_(marriage), graph_(graph),
+          content_(content) {}
     [[nodiscard]] DynastyId viewer() const noexcept { return viewer_; }
     [[nodiscard]] Date today() const noexcept;
     [[nodiscard]] std::optional<HouseView> house(DynastyId id) const;
@@ -147,6 +151,11 @@ public:
     [[nodiscard]] std::vector<DynastyId> houses() const;
     [[nodiscard]] std::vector<CharacterId> people() const;
     [[nodiscard]] std::optional<ai::Agent> agent() const;
+    [[nodiscard]] Difficulty difficulty() const noexcept;
+    [[nodiscard]] GoalFacts goal_facts() const;
+    [[nodiscard]] std::optional<Goal> prior_goal(GoalKind kind) const;
+    [[nodiscard]] bool cooling_down(GoalKind goal, std::uint64_t object) const;
+    [[nodiscard]] bool commitment_active(std::uint64_t object) const;
     [[nodiscard]] std::optional<FinanceView> finances(DynastyId id) const;
     [[nodiscard]] std::vector<ProvinceView> provinces() const;
     [[nodiscard]] std::vector<OfficeView> offices() const;
@@ -167,5 +176,6 @@ private:
     const AiRules& rules_;
     const MarriageRules* marriage_;
     const army::ProvinceGraph* graph_;
+    const CommandContent* content_;
 };
 }  // namespace pat::sim::ai

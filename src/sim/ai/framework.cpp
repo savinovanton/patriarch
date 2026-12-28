@@ -26,7 +26,8 @@ Agent* AgentRegistry::find(AgentKind kind) const {
 EmitResult CommandSink::emit(CommandPayload payload,
                              std::uint8_t goal,
                              std::uint64_t object,
-                             std::span<const Reservation> extra) {
+                             std::span<const Reservation> extra,
+                             bool resumed) {
     Command command{actor_, std::move(payload)};
     LogEntry entry;
     entry.dynasty = actor_;
@@ -49,6 +50,13 @@ EmitResult CommandSink::emit(CommandPayload payload,
     const auto verdict = validate(world_, command, content_, CommandSource::Internal);
     const bool allowed = is_ai_managed(world_, actor_) && verdict.has_value() &&
                          issued_ != std::numeric_limits<std::uint8_t>::max();
+    // The domain can have changed between the saved evaluation and today's validation.
+    if (!verdict && resumed) {
+        entry.outcome = Outcome::Skipped;
+        entry.reason = 3;
+        (void)log_.append(entry);
+        return EmitResult::Stale;
+    }
     if (!allowed) {
         ++rejected_;
         entry.outcome = Outcome::Rejected;
