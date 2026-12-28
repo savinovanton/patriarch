@@ -5,6 +5,7 @@
 #include "pat/sim/relations_causes.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
+#include "pat/sim/succession_rules.hpp"
 
 #include <algorithm>
 #include <array>
@@ -225,6 +226,41 @@ TEST_CASE("marriage weddings: dowry transfers once and preserves the bride origi
               scene.world.characters().branch[scene.groom.index()]);
     }
     scene.reject(wedding);
+}
+
+TEST_CASE("marriage weddings: an appointed bride loses her designation only on a change of house") {
+    Scene scene;
+    SUBCASE("the bride joins the groom's house") {
+        scene.rules.consequences.bride_joins_groom_house = true;
+    }
+    SUBCASE("the bride remains a member of her own house") {
+        scene.rules.consequences.bride_joins_groom_house = false;
+    }
+    const auto succession = SuccessionRules::defaults();
+    const auto guardian = scene.person(scene.bride_house, Sex::Male);
+    const auto reformed = scene.world.today() - 7;
+    scene.world.set_dynasty_succession_law(scene.bride_house, SuccessionLaw::Appointment);
+    REQUIRE(scene.world.set_family_succession({scene.bride_house, {}, guardian, reformed}));
+    auto content = scene.content();
+    content.succession = &succession;
+    const Command appoint{scene.bride_house, cmd::SetHeir{scene.bride, guardian}};
+    REQUIRE(validate(scene.world, appoint, content).has_value());
+    apply(scene.world, appoint, content);
+    REQUIRE(scene.world.family_succession(scene.bride_house) != nullptr);
+    REQUIRE(scene.world.family_succession(scene.bride_house)->designated_heir == scene.bride);
+
+    const auto engagement = scene.engage();
+    scene.execute({{}, cmd::Wed{engagement.id}});
+    const bool joined = scene.rules.consequences.bride_joins_groom_house;
+    CHECK(scene.world.characters().dynasty[scene.bride.index()] ==
+          (joined ? scene.groom_house : scene.bride_house));
+    const auto* origin = scene.world.family_succession(scene.bride_house);
+    REQUIRE(origin != nullptr);
+    CHECK(origin->designated_heir == (joined ? CharacterId{} : scene.bride));
+    CHECK(origin->guardian == guardian);
+    CHECK(origin->law_changed_on == reformed);
+    CHECK(scene.world.dynasties().succession_law[scene.bride_house.index()] == SuccessionLaw::Appointment);
+    CHECK(scene.world.family_succession(scene.groom_house) == nullptr);
 }
 
 TEST_CASE("marriage weddings: debt and saturation preserve the amount actually transferred") {
