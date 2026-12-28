@@ -4,12 +4,21 @@
 #include "pat/game/world_view.hpp"
 #include "pat/sim/game/tables.hpp"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
+
+namespace pat::sim {
+struct NamePools;
+}
 
 namespace pat::game {
 
 namespace detail {
+
+/// Shared menu/house art mapping. An unknown id or unsupported life stage has no painted face.
+/// The result is a filename relative to the UI art directory, never an Rml expression or raw path.
+[[nodiscard]] std::string_view portrait_file(const sim::NamePools& names, std::uint16_t id);
 
 /// The catalogue provides both forms. Only fallback and user surnames need this rule.
 /// For player text the supplied family genitive must agree with the inferred stem.

@@ -1,0 +1,150 @@
+/* Penpot 30–32 and 75–76. Coordinates are relative to the 1764 × 864 parchment. */
+#court-shield {
+    position: absolute;
+    left: 96dp; top: 96dp; right: 0; bottom: 44dp;
+    pointer-events: auto;
+}
+#court-sheet {
+    position: absolute;
+    left: 50%; top: 50%; margin-left: -836dp; margin-top: -404dp;
+    width: 1764dp; height: 864dp; box-sizing: border-box;
+    background-color: $paper; color: $text;
+    font-family: $sans; line-height: $line_height; pointer-events: auto;
+}
+#court-edge, #court-section, #court-heading, #court-subtitle, #court-close,
+#court-header-rule, #court-footer-rule, #court-office-label, #court-holder-label,
+#court-offices, #court-detail, #court-history, #court-party-hint, #court-unavailable,
+#court-requirements, #court-people, #court-no-candidates, #court-pager, #court-status,
+.court-footer { position: absolute; box-sizing: border-box; }
+#court-edge { left: 0; top: 0; right: 0; height: 4dp; background-color: $gold; }
+#court-section { left: 30dp; top: 24dp; width: 1000dp; }
+#court-heading { left: 28dp; top: 52dp; width: 1000dp; font-family: $serif; font-size: $type_36; }
+#court-subtitle { left: 30dp; top: 106dp; width: 1000dp; font-size: $type_14; color: $muted; }
+#court-close { left: 1686dp; top: 26dp; width: 48dp; height: 40dp; padding: 0; font-size: $type_24; }
+#court-header-rule { left: 30dp; right: 30dp; top: 148dp; }
+#court-footer-rule { left: 30dp; right: 30dp; top: 780dp; }
+.court-panel { background-color: $paper2; }
+.court-note { color: $muted; font-size: $type_14; font-weight: normal; }
+.court-negative { color: $red; }
+.court-own { color: $green; font-weight: bold; }
+#court-unavailable { left: 30dp; top: 182dp; width: 1674dp; padding: 24dp; font-size: $type_18; }
+#court-office-label { left: 30dp; top: 182dp; width: 470dp; }
+#court-holder-label { left: 510dp; top: 182dp; width: 500dp; }
+#court-offices { left: 30dp; top: 218dp; width: 1018dp; height: 520dp; overflow-y: auto; }
+.court-office {
+    display: block; position: relative; width: 1018dp; height: 40dp;
+    /* Thirteen complete seats in the 520dp viewport. Additional seats scroll. */
+    margin-bottom: 0; padding: 0; box-sizing: border-box;
+    border: $stroke_hairline $line; background-color: $paper2;
+    text-align: left; font-weight: normal;
+}
+.court-office.court-selected { border: $stroke_window $green; background-color: $paper; }
+.court-office:hover { border-color: $green; }
+.court-office > span { position: absolute; box-sizing: border-box; }
+.court-office-title { left: 12dp; top: 8dp; width: 460dp; font-size: $type_16; }
+.court-seat-face { left: 480dp; top: 6dp; width: 26dp; height: 26dp; border-radius: 13dp; overflow: hidden; }
+.court-monogram { background-color: $paper; border: $stroke_hairline $gold; color: $green; font-family: $serif; text-align: center; }
+.court-seat-face.court-monogram { font-size: $type_14; line-height: 24dp; }
+.court-seat-value { left: 520dp; top: 9dp; width: 482dp; font-size: $type_14; }
+.court-office.court-denied .court-seat-value { color: $muted; }
+#court-detail { left: 1078dp; top: 182dp; width: 626dp; height: 556dp; }
+#court-detail > div, #court-detail > button { position: absolute; box-sizing: border-box; }
+#court-favor-label { left: 22dp; top: 16dp; width: 320dp; font-size: $type_16; }
+#court-favor-value { left: 342dp; top: 16dp; width: 262dp; text-align: right; font-weight: bold; font-size: $type_16; }
+#court-favor-track { left: 22dp; top: 54dp; width: 582dp; height: 6dp; background-color: $line; }
+#court-favor-track > div { height: 6dp; background-color: $green; }
+#court-favourite-label { left: 22dp; top: 76dp; width: 180dp; font-size: $type_16; }
+#court-favourite { left: 204dp; top: 76dp; width: 400dp; text-align: right; font-size: $type_16; font-weight: bold; }
+#court-detail-rule { left: 22dp; top: 116dp; width: 582dp; }
+#court-office-name { left: 22dp; top: 132dp; width: 582dp; height: 62dp; font-family: $serif; font-size: $type_24; }
+#court-office-state { left: 22dp; top: 198dp; width: 582dp; font-size: $type_18; font-weight: bold; }
+#court-office-note { left: 22dp; top: 232dp; width: 582dp; height: 48dp; overflow-y: auto; }
+#court-candidates { left: 22dp; top: 287dp; width: 582dp; height: 48dp; }
+#court-influence-panel { left: 22dp; top: 341dp; width: 582dp; height: 58dp; background-color: $paper; }
+#court-influence-panel > div, #court-influence-panel > button { position: absolute; }
+.court-influence-label { left: 14dp; top: 8dp; width: 340dp; font-size: $type_14; font-weight: bold; color: $green; }
+.court-influence-value { left: 14dp; top: 30dp; width: 360dp; font-size: $type_14; }
+#court-influence { left: 398dp; top: 8dp; width: 168dp; height: 40dp; }
+#court-parties-label { left: 22dp; top: 404dp; width: 582dp; }
+#court-parties { left: 22dp; top: 436dp; width: 582dp; height: 116dp; overflow-y: auto; }
+.court-party { display: flex; width: 582dp; height: 40dp; justify-content: space-between; font-size: $type_14; }
+.court-party > div:first-child { width: 260dp; flex-shrink: 0; }
+.court-party > div + div { width: 306dp; flex-shrink: 0; text-align: right; }
+#court-party-hint { left: 30dp; top: 744dp; width: 1330dp; font-size: $type_14; }
+#court-history { left: 1410dp; top: 742dp; width: 294dp; height: 32dp; font-size: $type_14; }
+.court-footer { top: 800dp; width: 280dp; height: 48dp; }
+#court-servants, #court-back { left: 30dp; }
+#court-realm { left: 334dp; }
+#court-throne { left: 638dp; }
+#court-gift { left: 942dp; }
+#court-plots { left: 1246dp; }
+#court-status { left: 30dp; top: 756dp; width: 1320dp; font-size: $type_14; }
+
+#court-requirements { left: 30dp; top: 182dp; width: 1674dp; height: 96dp; padding: 13dp 16dp; }
+.court-requirements-title { color: $green; font-size: $type_16; font-weight: bold; margin-bottom: 7dp; }
+#court-people { left: 30dp; top: 310dp; width: 1674dp; height: 382dp; display: flex; overflow: hidden; }
+.court-person {
+    display: block; position: relative; flex-shrink: 0; width: 538dp; height: 382dp;
+    margin-right: 30dp; padding: 0; box-sizing: border-box;
+    background-color: $paper2; border: $stroke_hairline $line; text-align: left; white-space: normal;
+    font-weight: normal;
+}
+.court-person:disabled { opacity: 1; }
+.court-person.court-selected { background-color: $paper; border: $stroke_window $green; }
+.court-person > span { position: absolute; display: block; box-sizing: border-box; }
+.court-person-status { left: 20dp; top: 20dp; width: 498dp; height: 28dp; padding: 5dp 10dp; background-color: $paper; color: $green; font-size: $type_12; font-weight: bold; }
+.court-selected .court-person-status { background-color: $green; color: $light; }
+.court-person-status.court-negative { color: $red; }
+.court-person-name { left: 18dp; top: 90dp; width: 370dp; height: 76dp; font-family: $serif; font-size: $type_28; line-height: 1.3; }
+.court-person-value { left: 20dp; top: 174dp; width: 370dp; height: 28dp; font-size: $type_18; }
+.court-person-face { left: 414dp; top: 78dp; width: 96dp; height: 124dp; border: $stroke_hairline $gold; }
+.court-person-face.court-monogram { font-size: $type_40; line-height: 122dp; }
+.court-person-rule { left: 20dp; top: 214dp; width: 498dp; }
+.court-person-note { left: 20dp; top: 244dp; width: 498dp; height: 56dp; color: $green; font-size: $type_18; line-height: 1.3; }
+.court-person-note.court-negative { color: $red; }
+.court-person-detail { left: 20dp; top: 308dp; width: 498dp; height: 54dp; line-height: 1.3; }
+#court-no-candidates { left: 30dp; top: 310dp; width: 1674dp; height: 382dp; padding: 32dp; }
+.court-empty-title { font-family: $serif; font-size: $type_28; margin-bottom: 16dp; }
+#court-pager { left: 548dp; top: 710dp; width: 668dp; height: 40dp; display: flex; justify-content: space-between; align-items: center; }
+#court-pager > button { width: 220dp; height: 40dp; }
+#court-pager > div { width: 180dp; font-size: $type_14; text-align: center; }
+#court-review { left: 1164dp; width: 540dp; }
+
+/* Draft prices, comparison, and the same two-column history used to recall a petition. */
+.court-box {
+    position: absolute; box-sizing: border-box;
+    top: 182dp; height: 556dp; padding: 22dp; font-size: $type_16;
+    background-color: $paper2; overflow-y: auto;
+}
+#court-spending { left: 30dp; width: 526dp; }
+#court-weight-panel { left: 574dp; width: 534dp; }
+#court-ranking { left: 1126dp; width: 578dp; }
+.court-sub { margin-top: 16dp; }
+.court-quote-pair {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    width: 456dp; padding: 10dp 0; border-bottom: $stroke_hairline $line;
+}
+.court-quote-pair > div:first-child { width: 312dp; min-width: 0; flex-shrink: 0; }
+.court-quote-pair > div + div { width: 138dp; min-width: 0; flex-shrink: 0; font-weight: bold; text-align: right; }
+.court-large { font-size: $type_24; font-family: $serif; color: $green; }
+.court-adjust {
+    margin-top: 10dp; display: flex; justify-content: space-between; align-items: center;
+    width: 456dp; height: 46dp;
+}
+.court-adjust > button { width: 72dp; height: 46dp; font-size: $type_24; }
+#court-offer { width: 276dp; text-align: center; font-family: $serif; font-size: $type_28; }
+.btn.court-choice {
+    width: 456dp; min-height: 76dp; height: auto; margin-top: 14dp; padding: 10dp 14dp;
+    flex-direction: column; justify-content: center; align-items: flex-start; text-align: left;
+}
+.btn.court-choice > div { width: 416dp; white-space: normal; }
+.btn.court-choice.court-selected { border: $stroke_window $green; background-color: $paper; }
+#court-refusal { width: 456dp; font-size: $type_16; }
+#court-petitions { left: 30dp; width: 812dp; }
+#court-outcomes { left: 860dp; width: 844dp; }
+.court-entry { padding: 16dp 0; border-bottom: $stroke_hairline $line; }
+.court-entry > div { width: 740dp; margin-bottom: 5dp; }
+.btn.court-recall { margin-top: 8dp; height: 40dp; width: 312dp; }
+#court-recall-cost { left: 44dp; width: 1640dp; top: 238dp; height: 248dp; }
+.btn.court-return { left: 30dp; width: 330dp; }
+.btn.court-send { left: 1164dp; width: 540dp; }

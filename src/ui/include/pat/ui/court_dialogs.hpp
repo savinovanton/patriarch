@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,10 @@ struct GiftStepView {
     std::int32_t favor_x100 = 0;             ///< the favor it brings, in hundredths (25 = "+0.25")
     std::int64_t treasury_after_rubles = 0;  ///< the treasury once the gift is paid
     bool affordable = true;                  ///< false: the treasury cannot pay it, the send button is off
+    std::optional<std::int64_t> treasury_kop{};  ///< exact live balance; absent in legacy teaser snapshots
+    std::optional<std::int64_t> treasury_after_kop{};  ///< exact remaining balance from the validated preview
+    std::int64_t shortfall_kop = 0;
+    std::string denial{};  ///< localized refusal from the gameplay adapter, including non-money rules
 };
 
 /// What the "Gift to the sovereign" window shows (boards "Двор / Подарок государю · 100/500/1000/1500 ₽").
@@ -57,6 +62,9 @@ public:
     /// The answer after the gift was sent ("Подарок отправлен"); the host calls it when the command
     /// succeeded.
     void show_gift_sent();
+    /// Host sets true only after queuing, and false on a receipt. Blocks player close, amount changes
+    /// and duplicate sends; show_gift_sent() and close() also clear it.
+    void set_gift_pending(bool pending);
     /// Also refreshes a visible petition without choosing an option or notifying the host.
     void show_petition(const PetitionReview& review);
     void close();

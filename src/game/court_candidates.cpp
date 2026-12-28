@@ -36,6 +36,7 @@ ui::CourtBackingView backing(const CourtContext& ctx, const ui::CourtSelection& 
     ui::CourtBackingView result;
     result.gift_kop = selection.gift_kop;
     result.max_gift_kop = rules.balance.gift_max_kop;
+    result.gift_unit_kop = rules.balance.gift_unit_kop;
     result.treasury_kop = world.treasury(sim::economy::AccountRef::of(ctx.viewer));
     if (selection.gift_kop > 0) {
         result.shortage_kop =

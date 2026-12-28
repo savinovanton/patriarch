@@ -14,6 +14,7 @@ add_library(patriarch_game STATIC
     include/pat/game/character_education.hpp
     include/pat/game/court_spending_view.hpp
     include/pat/game/court_context.hpp
+    include/pat/game/court_gift.hpp
     include/pat/game/court_view.hpp
     include/pat/game/court_favor_view.hpp
     include/pat/game/servants_view.hpp
@@ -66,6 +67,7 @@ add_library(patriarch_game STATIC
     character_education.cpp
     court_spending_view.cpp
     court_context.cpp
+    court_gift.cpp
     court_detail.hpp
     court_view.cpp
     court_candidates.cpp

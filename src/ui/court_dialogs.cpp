@@ -67,6 +67,8 @@ struct CourtDialogs::Impl {
     int shown = 0;  // 0 none, 1 gift, 2 sent, 3 petition
     int pet_sel = 0;
     bool can_send = false;
+    bool gift_pending = false;
+    bool gift_denied = false;
     bool petition_denied = false;
     bool at_min = true;  // the minus / plus button is at the end of the steps (the board paints it sand)
     bool at_max = true;
@@ -97,8 +99,29 @@ struct CourtDialogs::Impl {
         const GiftStepView* step = gift_step();
         if (step != nullptr && step->affordable) {
             t.favor = loc->format("ui.court.gift.favor", {Arg("value", format_hundredths(step->favor_x100))});
-            t.treasury = loc->format("ui.court.gift.treasury", {Arg("n", step->treasury_after_rubles)});
+            t.treasury =
+                step->treasury_after_kop
+                    ? loc->format(
+                          "ui.court.gift.treasury_exact",
+                          {Arg("n",
+                               format_hundredths(*loc, *step->treasury_after_kop, HundredthsStyle::Roubles))})
+                    : loc->format("ui.court.gift.treasury", {Arg("n", step->treasury_after_rubles)});
             t.send = loc->format("ui.court.gift.send");
+        } else if (step != nullptr && !step->denial.empty()) {
+            t.favor = step->denial;
+            t.treasury.clear();
+            if (step->treasury_kop) {
+                const auto have = format_hundredths(*loc, *step->treasury_kop, HundredthsStyle::Roubles);
+                t.treasury =
+                    step->shortfall_kop > 0
+                        ? loc->format(
+                              "ui.court.gift.treasury_short_exact",
+                              {Arg("have", have),
+                               Arg("missing",
+                                   format_hundredths(*loc, step->shortfall_kop, HundredthsStyle::Roubles))})
+                        : loc->format("ui.court.gift.treasury_current", {Arg("n", have)});
+            }
+            t.send = loc->format("ui.court.gift.unavailable");
         } else {
             // The treasury cannot pay the step (board "1500 ₽"): the reason in red, the shortage, a dead
             // button. The treasury now is what is left after the gift plus the gift.
@@ -111,11 +134,16 @@ struct CourtDialogs::Impl {
         }
         t.amount =
             step != nullptr ? loc->format("ui.court.gift.amount", {Arg("n", step->rubles)}) : Rml::String();
-        can_send = step != nullptr && step->affordable;
-        at_min = gift.selected == 0;
-        at_max = gift.selected + 1 >= gift.steps.size();
+        gift_denied = step == nullptr || !step->affordable;
+        can_send = !gift_pending && !gift_denied;
+        if (gift_pending)
+            t.send = loc->format("ui.court.gift.pending");
+        at_min = gift_pending || gift.selected == 0;
+        at_max = gift_pending || gift.selected + 1 >= gift.steps.size();
         handle.DirtyVariable("t");
         handle.DirtyVariable("can_send");
+        handle.DirtyVariable("gift_pending");
+        handle.DirtyVariable("gift_denied");
         handle.DirtyVariable("at_min");
         handle.DirtyVariable("at_max");
     }
@@ -198,7 +226,7 @@ struct CourtDialogs::Impl {
     }
 
     void close_by_player() {
-        if (mode == Mode::None) {
+        if (mode == Mode::None || gift_pending) {
             return;
         }
         set_mode(Mode::None);
@@ -208,7 +236,7 @@ struct CourtDialogs::Impl {
     }
 
     void step_gift(int delta) {
-        if (mode != Mode::Gift || gift.steps.empty()) {
+        if (mode != Mode::Gift || gift_pending || gift.steps.empty()) {
             return;
         }
         const int last = static_cast<int>(gift.steps.size()) - 1;
@@ -219,7 +247,7 @@ struct CourtDialogs::Impl {
 
     bool send_gift() {
         const GiftStepView* step = gift_step();
-        if (mode != Mode::Gift || step == nullptr || !step->affordable) {
+        if (mode != Mode::Gift || gift_pending || step == nullptr || !step->affordable) {
             return false;
         }
         if (on_gift) {
@@ -338,6 +366,8 @@ core::Result<std::unique_ptr<CourtDialogs>> CourtDialogs::create(engine::UiConte
     ctor.Bind("pet_sel", &m->pet_sel);
     ctor.Bind("petition_denied", &m->petition_denied);
     ctor.Bind("can_send", &m->can_send);
+    ctor.Bind("gift_pending", &m->gift_pending);
+    ctor.Bind("gift_denied", &m->gift_denied);
     ctor.Bind("at_min", &m->at_min);
     ctor.Bind("at_max", &m->at_max);
     m->handle = ctor.GetModelHandle();
@@ -381,6 +411,8 @@ core::Result<std::unique_ptr<CourtDialogs>> CourtDialogs::create(engine::UiConte
 }
 
 void CourtDialogs::show_gift(const GiftSnapshot& snapshot) {
+    if (impl_->gift_pending)
+        return;
     impl_->gift = snapshot;
     if (impl_->gift.selected >= impl_->gift.steps.size()) {
         impl_->gift.selected = 0;
@@ -390,11 +422,19 @@ void CourtDialogs::show_gift(const GiftSnapshot& snapshot) {
 }
 
 void CourtDialogs::show_gift_sent() {
+    impl_->gift_pending = false;
     impl_->refresh_sent();
     impl_->set_mode(Mode::GiftSent);
 }
 
+void CourtDialogs::set_gift_pending(bool pending) {
+    impl_->gift_pending = pending && impl_->mode == Mode::Gift;
+    impl_->refresh_gift();
+}
+
 void CourtDialogs::show_petition(const PetitionReview& review) {
+    if (impl_->gift_pending)
+        return;
     impl_->petition = review;
     if (impl_->petition.selected >= impl_->petition.steps.size()) {
         impl_->petition.selected = 0;
@@ -407,6 +447,7 @@ void CourtDialogs::show_petition(const PetitionReview& review) {
 }
 
 void CourtDialogs::close() {
+    impl_->gift_pending = false;
     impl_->set_mode(Mode::None);
 }
 

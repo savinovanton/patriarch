@@ -342,6 +342,7 @@ if(PATRIARCH_BUILD_ENGINE)
         character_window_test.cpp
         character_relations_test.cpp
         court_dialogs_test.cpp
+        court_window_test.cpp
         credits_window_test.cpp
         department_window_test.cpp
         frame_clock_test.cpp
@@ -414,6 +415,7 @@ if(PATRIARCH_BUILD_ENGINE)
         crisis_throne_view_test.cpp
         crisis_view_test.cpp
         court_view_test.cpp
+        court_gift_test.cpp
         court_favor_view_test.cpp
         servants_view_test.cpp
         save_service_test.cpp

@@ -2,6 +2,7 @@
 
 #include "pat/game/crisis_view.hpp"
 #include "pat/ui/coup_window.hpp"
+#include "pat/ui/court_window.hpp"
 #include "pat/ui/crisis_notice_window.hpp"
 #include "pat/ui/plots_window.hpp"
 #include "pat/ui/realm_window.hpp"
@@ -23,7 +24,7 @@ namespace pat::spike {
 class CrisisWindows {
 public:
     using Snapshot = std::shared_ptr<const sim::World>;
-    enum class Page { Closed, Throne, Realm, Plots, Coup, Bulletin };
+    enum class Page { Closed, Throne, Realm, Plots, Coup, Bulletin, Court };
     enum class Exit { RestoreSpeed, StayPaused, Continue };
     struct Hooks {
         std::function<game::CrisisContext(const sim::World&)> context;
@@ -60,6 +61,9 @@ private:
     void leave(Exit outcome);
     void change_page(Page destination);
     bool send(const ui::CrisisRequest& request);
+    bool send(const ui::CourtRequest& request);
+    bool queue_order(const std::optional<sim::Command>& order);
+    [[nodiscard]] bool current(Page page) const;
     void completed(const sim::RunnerDecision& result);
     void refresh();
 
@@ -69,6 +73,7 @@ private:
     std::unique_ptr<ui::CrisisNoticeWindow> bulletin_;
     std::unique_ptr<ui::PlotsWindow> plots_;
     std::unique_ptr<ui::CoupWindow> coup_;
+    std::unique_ptr<ui::CourtWindow> court_;
     std::uint32_t plot_ = 0;
     Page page_ = Page::Closed;
     Snapshot shown_;

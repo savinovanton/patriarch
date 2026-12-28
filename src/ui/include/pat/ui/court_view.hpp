@@ -20,6 +20,7 @@ struct CourtPerson {
     FamilyId id{};
     std::string name;
     std::string house;
+    std::string portrait{};  ///< Approved art filename; empty uses the ordinary initials fallback.
 };
 
 struct SeatHolderView {
@@ -120,6 +121,7 @@ struct CourtCandidateView {
 struct CourtBackingView {
     std::int64_t gift_kop = 0;
     std::int64_t max_gift_kop = 0;
+    std::int64_t gift_unit_kop = 0;
     std::int64_t treasury_kop = 0;
     std::int64_t shortage_kop = 0;
     bool party_available = false;

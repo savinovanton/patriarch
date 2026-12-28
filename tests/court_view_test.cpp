@@ -1,5 +1,7 @@
+#include "pat/content/scenario_content.hpp"
 #include "pat/core/fixed.hpp"
 #include "pat/core/string_interner.hpp"
+#include "pat/game/campaign_labels.hpp"
 #include "pat/game/court_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/command.hpp"
@@ -283,4 +285,64 @@ TEST_CASE("Court view honors office date windows and actual held seats") {
     CHECK(row.holders.front().person.id == ui::FamilyId(s.candidate.value()));
     CHECK(row.holders.front().mine);
     CHECK_FALSE(row.holders.front().since.empty());
+}
+
+TEST_CASE("Court portraits reuse the house art catalogue for holders and only own candidates") {
+    Scene s;
+    content::ScenarioDefinition campaign;
+    auto& names = campaign.people_rules.emplace().names;
+    names.portraits = {{1, sim::Sex::Male, sim::LifeStage::Prime},
+                       {2, sim::Sex::Male, sim::LifeStage::Elder},
+                       {3, sim::Sex::Female, sim::LifeStage::Prime},
+                       {4, sim::Sex::Female, sim::LifeStage::Mature}};
+    s.world.set_character_portrait(s.candidate, 1);
+    s.world.set_character_portrait(s.rival, 2);
+    auto ctx = s.context();
+    ctx.names.campaign = &campaign;
+    const auto hash = s.world.compute_hash();
+    const auto office = game::build_office_view(ctx, s.selection());
+    REQUIRE(office.has_value());
+    REQUIRE(office->candidates.rows.size() == 1);
+    CHECK(office->candidates.rows.front().character.id == ui::FamilyId(s.candidate.value()));
+    CHECK(office->candidates.rows.front().character.portrait == "portrait_ivan_golitsyn.jpg");
+    CHECK(office->candidates.rows.front().character.portrait == game::detail::portrait_file(names, 1));
+    CHECK(game::detail::portrait_file(names, 3) == "portrait_sofya_dolgorukova.jpg");
+    CHECK(game::detail::portrait_file(names, 4).empty());
+    CHECK(game::detail::portrait_file(names, 999).empty());
+    CHECK(s.world.compute_hash() == hash);
+
+    s.execute({kCrown, sim::cmd::AssignOffice{kOrderly, 0, s.rival, 0, {}}});
+    const auto held = game::build_court_view(ctx);
+    REQUIRE(orderly(held).holders.size() == 1);
+    const auto& holder = orderly(held).holders.front();
+    CHECK_FALSE(holder.mine);
+    CHECK(holder.person.id == ui::FamilyId(s.rival.value()));
+    CHECK(holder.person.portrait == "portrait_head_of_dynasty.jpg");
+    auto foreign = ctx;
+    foreign.viewer = kOther;
+    CHECK_FALSE(game::build_court_view(foreign, s.selection()).available);
+}
+
+TEST_CASE("Court portraits leave absent art empty instead of inventing a face") {
+    Scene s;
+    content::ScenarioDefinition campaign;
+    auto ctx = s.context();
+    ctx.names.campaign = &campaign;
+    const auto portrait = [&] {
+        const auto office = game::build_office_view(ctx, s.selection());
+        REQUIRE(office.has_value());
+        REQUIRE(office->candidates.rows.size() == 1);
+        return office->candidates.rows.front().character.portrait;
+    };
+    CHECK(portrait().empty());
+    campaign.people_rules.emplace().names.portraits = {{1, sim::Sex::Male, sim::LifeStage::Prime}};
+    CHECK(portrait().empty());  // Character has no assigned portrait.
+    s.world.set_character_portrait(s.candidate, 99);
+    CHECK(portrait().empty());
+    s.world.set_character_portrait(s.candidate, 1);
+    REQUIRE_FALSE(portrait().empty());
+    ctx.names.campaign = nullptr;
+    CHECK(portrait().empty());
+    const ui::CourtPerson legacy{ui::FamilyId(s.candidate.value()), "Name", "House"};
+    CHECK(legacy.portrait.empty());
 }

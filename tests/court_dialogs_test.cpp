@@ -20,6 +20,10 @@ TEST_CASE("court dialogs: every text key of the windows resolves") {
                             "ui.court.gift.short",
                             "ui.court.gift.treasury_short",
                             "ui.court.gift.unavailable",
+                            "ui.court.gift.pending",
+                            "ui.court.gift.treasury_exact",
+                            "ui.court.gift.treasury_current",
+                            "ui.court.gift.treasury_short_exact",
                             "ui.court.sent.title",
                             "ui.court.sent.text",
                             "ui.court.sent.to_court",
@@ -375,6 +379,72 @@ TEST_CASE("court dialogs: a fractional petition choice reports the exact amount 
     CHECK(f.text("court-pet-rest") == review.steps[1].denial);
     CHECK_FALSE(f.window->choose_petition(1));
     CHECK(f.petition_choices.size() == 1);
+}
+
+TEST_CASE("court dialogs: queued gifts block duplicate sends, changes and player close until receipt") {
+    if (!fonts_ok())
+        return;
+    Fixture f;
+    f.window->show_gift(gift_snapshot(0));
+    f.window->set_gift_handler([&](std::int64_t amount) {
+        f.gifts.push_back(amount);
+        f.window->set_gift_pending(true);  // the host has successfully queued this request
+    });
+    CHECK(f.window->send_gift());
+    f.settle();
+    CHECK_FALSE(f.window->send_gift());
+    f.window->step_gift(1);
+    f.key(Rml::Input::KI_RIGHT);
+    f.key(Rml::Input::KI_ESCAPE);
+    f.click(f.el("court-gift-close"));
+    f.window->show_gift(gift_snapshot(2));
+    CHECK(f.window->gift_selected() == 0);
+    CHECK(f.window->mode() == CourtDialogs::Mode::Gift);
+    CHECK(f.closed == 0);
+    CHECK(f.gifts.size() == 1);
+    CHECK(f.el("court-gift-send")->IsClassSet("is-disabled"));
+    CHECK_FALSE(f.el("court-gift-favor")->IsClassSet("is-short"));
+    REQUIRE(f.el("court-gift-send")->GetChild(0) != nullptr);
+    CHECK(f.el("court-gift-send")->GetChild(0)->GetInnerRML() == "Подарок отправляется…");
+
+    f.window->set_gift_pending(false);  // rejection receipt: stay in the gift dialog
+    f.window->step_gift(1);
+    CHECK(f.window->gift_selected() == 1);
+    f.window->set_gift_pending(true);
+    f.window->show_gift_sent();
+    CHECK(f.window->mode() == CourtDialogs::Mode::GiftSent);
+    f.window->show_gift(gift_snapshot(2));
+    CHECK(f.window->gift_selected() == 2);
+    f.window->set_gift_pending(true);
+    f.window->close();  // host teardown also clears pending
+    f.window->show_gift(gift_snapshot(0));
+    CHECK(f.window->gift_selected() == 0);
+}
+
+TEST_CASE("court dialogs: live gifts retain kopecks and show non-money refusal") {
+    if (!fonts_ok())
+        return;
+    Fixture f;
+    auto snapshot = gift_snapshot(0);
+    snapshot.steps[0].treasury_kop = 124'837;
+    snapshot.steps[0].treasury_after_kop = 114'837;
+    f.window->show_gift(snapshot);
+    f.settle();
+    CHECK(f.text("court-gift-treasury") == "В казне после дара 1\u00A0148,37 ₽");
+    snapshot.steps[0].affordable = false;
+    snapshot.steps[0].denial = "Государь не определён";
+    f.window->show_gift(snapshot);
+    f.settle();
+    CHECK(f.text("court-gift-favor") == snapshot.steps[0].denial);
+    CHECK(f.text("court-gift-treasury") == "В казне 1\u00A0248,37 ₽");
+    CHECK_FALSE(f.window->send_gift());
+    CHECK(f.gifts.empty());
+    snapshot.steps[0].shortfall_kop = 51;
+    snapshot.steps[0].denial = "Недостаточно денег";
+    snapshot.steps[0].treasury_kop = 9'949;
+    f.window->show_gift(snapshot);
+    f.settle();
+    CHECK(f.text("court-gift-treasury") == "В казне 99,49 ₽ · Не хватает 0,51 ₽.");
 }
 
 #endif  // _WIN32

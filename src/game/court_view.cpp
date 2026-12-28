@@ -1,5 +1,6 @@
 #include "pat/game/court_view.hpp"
 
+#include "pat/content/scenario_content.hpp"
 #include "pat/game/campaign_labels.hpp"
 #include "pat/game/court_favor_view.hpp"
 #include "pat/game/world_view.hpp"
@@ -26,9 +27,15 @@ ui::CourtPerson person(const CourtContext& ctx, sim::CharacterId id, sim::Dynast
         name = ctx.loc.format("chronicle.unknown_person");
     if (!at_decision.valid() && ctx.world.exists(id))
         at_decision = ctx.world.characters().dynasty[id.index()];
+    std::string portrait;
+    if (ctx.world.exists(id) && ctx.names.campaign && ctx.names.campaign->people_rules) {
+        portrait = detail::portrait_file(ctx.names.campaign->people_rules->names,
+                                         ctx.world.characters().portrait[id.index()]);
+    }
     return {family_id(ctx.world, id),
             std::move(name),
-            campaign_house_display_name(ctx.loc, ctx.world, at_decision, ctx.names)};
+            campaign_house_display_name(ctx.loc, ctx.world, at_decision, ctx.names),
+            std::move(portrait)};
 }
 
 ui::CourtScoreView score(const CourtContext& ctx, const sim::court::Contender& contender) {

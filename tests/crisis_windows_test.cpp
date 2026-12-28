@@ -93,13 +93,25 @@ struct Fixture {
         surface.settle();
     }
 
-    bool visible(const char* document) const {
-        const auto* doc = surface.ui->context()->GetDocument(document);
+    Rml::ElementDocument* document(const char* name) const {
+        auto* context = surface.ui->context();
+        if (auto* found = context->GetDocument(name))
+            return found;
+        for (int i = 0; i < context->GetNumDocuments(); ++i) {
+            auto* doc = context->GetDocument(i);
+            if (std::filesystem::path(doc->GetSourceURL()).filename() == name)
+                return doc;
+        }
+        return nullptr;
+    }
+
+    bool visible(const char* name) const {
+        const auto* doc = document(name);
         return doc && doc->IsVisible();
     }
 
-    Rml::Element* element(const char* document, const char* id) const {
-        auto* doc = surface.ui->context()->GetDocument(document);
+    Rml::Element* element(const char* name, const char* id) const {
+        auto* doc = document(name);
         REQUIRE(doc != nullptr);
         auto* item = doc->GetElementById(id);
         REQUIRE_MESSAGE(item != nullptr, "no element #" << id);
@@ -148,6 +160,8 @@ constexpr auto kRealm = "realm_window";
 constexpr auto kBulletin = "crisis_notice_window";
 constexpr auto kPlots = "plots_window";
 constexpr auto kCoup = "coup_window";
+constexpr auto kCourt = "court";
+constexpr auto kCourtDialogs = "court_dialogs.rml";
 
 }  // namespace
 
@@ -159,6 +173,7 @@ TEST_CASE("CrisisWindows routes Throne and Realm for the current player without 
         CHECK_FALSE(f.windows->open(Page::Realm, f.latest));
         CHECK_FALSE(f.windows->open(Page::Bulletin, f.latest));
         CHECK_FALSE(f.windows->open(Page::Plots, f.latest));
+        CHECK_FALSE(f.windows->open(Page::Court, f.latest));
     }
     CHECK_FALSE(f.windows->visible());
     CHECK(f.exits.empty());
@@ -191,6 +206,100 @@ TEST_CASE("CrisisWindows routes Throne and Realm for the current player without 
     REQUIRE(f.exits.size() == 1);
     CHECK(f.exits.back() == Exit::RestoreSpeed);
     CHECK(f.submissions == 0);
+}
+
+TEST_CASE("CrisisWindows routes the live Court to Throne, Plots and Realm and restores pause on close") {
+    Fixture f;
+    struct Destination {
+        const char* button;
+        Page page;
+        const char* document;
+    };
+    for (const auto destination : {Destination{"court-throne", Page::Throne, kThrone},
+                                   Destination{"court-plots", Page::Plots, kPlots},
+                                   Destination{"court-realm", Page::Realm, kRealm}}) {
+        f.open(Page::Court);
+        REQUIRE(f.visible(kCourt));
+        CHECK(f.windows->active_nav() == "court");
+        f.click(kCourt, destination.button);
+        CHECK(f.windows->page() == destination.page);
+        CHECK_FALSE(f.visible(kCourt));
+        CHECK(f.visible(destination.document));
+        CHECK(f.exits.empty());
+        f.windows->reset();
+    }
+    f.open(Page::Court);
+    f.click(kCourt, "court-close");
+    CHECK_FALSE(f.windows->visible());
+    CHECK_FALSE(f.visible(kCourt));
+    REQUIRE(f.exits.size() == 1);
+    CHECK(f.exits.back() == Exit::RestoreSpeed);
+    CHECK(f.submissions == 0);
+}
+
+TEST_CASE("CrisisWindows submits a live court gift once and rejects stale or reloaded reviews") {
+    Fixture f;
+    const auto account = sim::economy::AccountRef::of(plot::kPlayer);
+    REQUIRE(f.campaign.world.set_initial_treasury(account, 200'000));
+    f.publish_snapshot();
+    f.open(Page::Court);
+    f.click(kCourt, "court-gift");
+    REQUIRE(f.visible(kCourtDialogs));
+    CHECK(f.element(kCourtDialogs, "court-gift-amount")->GetInnerRML() == "100 ₽");
+
+    // The host has a newer published world, while the dialog still reviews the previous one.
+    REQUIRE(f.campaign.world.post_money(account, sim::economy::LedgerCode::Adjustment, 1000) == 1000);
+    f.publish_snapshot();
+    f.click(kCourtDialogs, "court-gift-send");
+    CHECK(f.submissions == 0);
+    f.windows->publish(f.latest);
+    f.surface.settle();
+    f.click(kCourtDialogs, "court-gift-send");
+    REQUIRE(f.submissions == 1);
+    REQUIRE(f.posted);
+    const auto* gift = std::get_if<sim::cmd::GiftToEmperor>(&f.posted->payload);
+    REQUIRE(gift);
+    CHECK(f.posted->actor == plot::kPlayer);
+    CHECK(gift->amount_kop == 10'000);
+    CHECK(f.latest->treasury(account) == 201'000);
+    f.click(kCourtDialogs, "court-gift-send");
+    f.click(kCourtDialogs, "court-gift-plus");
+    f.click(kCourtDialogs, "court-gift-close");
+    f.surface.key(Rml::Input::KI_ESCAPE);
+    CHECK(f.submissions == 1);
+    CHECK(f.windows->page() == Page::Court);
+    CHECK(f.exits.empty());
+    CHECK(f.element(kCourtDialogs, "court-gift-amount")->GetInnerRML() == "100 ₽");
+
+    f.deliver(sim::Rejection::InvalidState);
+    CHECK(f.visible(kCourtDialogs));
+    CHECK(f.latest->treasury(account) == 201'000);
+    f.click(kCourtDialogs, "court-gift-send");
+    REQUIRE(f.submissions == 2);
+    f.apply_order();
+    f.deliver();
+    CHECK(f.latest->treasury(account) == 191'000);
+    CHECK(f.element(kCourtDialogs, "court-sent-title")->GetInnerRML() ==
+          test::ui_localizer().format("ui.court.sent.title"));
+    f.click(kCourtDialogs, "court-sent-court");
+    f.click(kCourt, "court-gift");
+    f.click(kCourtDialogs, "court-gift-send");
+    REQUIRE(f.submissions == 3);
+    auto old_receipt = std::move(f.completion);
+    f.posted.reset();
+    f.windows->reset();
+    CHECK_FALSE(f.visible(kCourtDialogs));
+    f.open(Page::Court);
+    f.click(kCourt, "court-gift");
+    f.click(kCourtDialogs, "court-gift-send");
+    REQUIRE(f.submissions == 4);
+    old_receipt({f.latest, sim::Rejection::InvalidState});
+    f.surface.settle();
+    f.click(kCourtDialogs, "court-gift-send");
+    f.click(kCourtDialogs, "court-gift-close");
+    CHECK(f.submissions == 4);
+    CHECK(f.visible(kCourtDialogs));
+    f.deliver(sim::Rejection::InvalidState);
 }
 
 TEST_CASE("CrisisWindows reviews one plot before execution and opens the chronicle after resolution") {

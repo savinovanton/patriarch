@@ -29,6 +29,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/component_gallery.hpp
     include/pat/ui/diplomacy_window.hpp
     include/pat/ui/court_dialogs.hpp
+    include/pat/ui/court_window.hpp
     include/pat/ui/court_denial.hpp
     include/pat/ui/petition_review.hpp
     include/pat/ui/court_view.hpp
@@ -78,6 +79,7 @@ add_library(patriarch_ui STATIC
     component_gallery.cpp
     diplomacy_window.cpp
     court_dialogs.cpp
+    court_window.cpp
     credits_window.cpp
     department_window.cpp
     event_window.cpp

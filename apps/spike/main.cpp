@@ -2505,7 +2505,7 @@ int main(int argc, char** argv) {
                             h->set_active_nav(agenda_open ? "agenda" : "");
                         }
                     } else if (key == "court") {
-                        open_court(CourtWindows::Page::Throne);
+                        open_court(CourtWindows::Page::Court);
                     } else if (key == "intrigue") {
                         open_court(CourtWindows::Page::Plots);
                     } else if (key == "dynasty") {
@@ -3316,7 +3316,7 @@ int main(int argc, char** argv) {
                                          }});
         }
 #ifdef PAT_SPIKE_HAS_COURT_DIALOGS
-        {
+        if (!court_windows) {
             auto court_result = pat::ui::CourtDialogs::create(*ui, ui_dir / "court_dialogs.rml", ui_loc);
             if (court_result) {
                 court_dialogs = std::move(court_result).value();

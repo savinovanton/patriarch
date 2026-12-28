@@ -22,15 +22,7 @@
 #include <string_view>
 
 namespace pat::game {
-namespace {
-
-using loc::Arg;
-using sim::events::Scope;
-using sim::events::ScopeKind;
-
-const sim::game::CustomTexts* custom_house(const sim::World& world, sim::DynastyId dynasty) {
-    return dynasty == sim::game::player_dynasty(world) ? sim::game::custom_texts(world) : nullptr;
-}
+namespace detail {
 
 std::string_view portrait_file(const sim::NamePools& names, std::uint16_t id) {
     const auto portrait = std::ranges::find(names.portraits, id, &sim::PortraitEntry::id);
@@ -46,6 +38,18 @@ std::string_view portrait_file(const sim::NamePools& names, std::uint16_t id) {
         return "portrait_head_of_dynasty.jpg";
     }
     return {};
+}
+
+}  // namespace detail
+
+namespace {
+
+using loc::Arg;
+using sim::events::Scope;
+using sim::events::ScopeKind;
+
+const sim::game::CustomTexts* custom_house(const sim::World& world, sim::DynastyId dynasty) {
+    return dynasty == sim::game::player_dynasty(world) ? sim::game::custom_texts(world) : nullptr;
 }
 
 ui::MenuHouse house_card(const content::ScenarioDefinition& scenario,
@@ -76,7 +80,7 @@ ui::MenuHouse house_card(const content::ScenarioDefinition& scenario,
     if (world.is_alive(head)) {
         card.head = campaign_person_name(scenario, world, head, loc);
         card.head_age = age_in_years(people.birth_date[head.index()], world.today());
-        card.portrait = portrait_file(rules.names, people.portrait[head.index()]);
+        card.portrait = detail::portrait_file(rules.names, people.portrait[head.index()]);
     }
     card.members = static_cast<int>(std::ranges::count_if(
         world.living(), [&](sim::CharacterId person) { return people.dynasty[person.index()] == id; }));
