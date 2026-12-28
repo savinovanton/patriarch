@@ -192,21 +192,11 @@ GoalFacts AiView::goal_facts() const {
         facts.costs[goal_index(GoalKind::KeepOrder)].ap =
             attention_cost(rules_.command_costs, CommandType::SetTaxPolicy);
     }
-    if (content_ && content_->court) {
-        const auto agent_row = agent();
-        if (agent_row) {
-            const auto& archetype = rules_.archetypes[static_cast<std::size_t>(agent_row->archetype) - 1];
-            const auto amount = std::min(economy::mul_permille(facts.treasury, archetype.gift_share_pm),
-                                         content_->court->balance.ai_gift_cap_kop);
-            if (amount > 0 && validate(world_,
-                                       {viewer_, cmd::GiftToEmperor{viewer_, amount}},
-                                       *content_,
-                                       CommandSource::Internal)) {
-                facts.gift = true;
-                facts.costs[goal_index(GoalKind::GainFavor)] = {
-                    attention_cost(rules_.command_costs, CommandType::GiftToEmperor), amount};
-            }
-        }
+    const auto amount = emperor_gift();
+    if (amount > 0) {
+        facts.gift = true;
+        facts.costs[goal_index(GoalKind::GainFavor)] = {
+            attention_cost(rules_.command_costs, CommandType::GiftToEmperor), amount};
     }
     const auto& court = world_.crisis();
     facts.phase = court.realm.phase;

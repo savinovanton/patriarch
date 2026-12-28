@@ -1,6 +1,7 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/ai/budget.hpp"
 #include "pat/sim/ai/command_sink.hpp"
+#include "pat/sim/economy/settlement.hpp"
 #include "pat/sim/house_ai_mode.hpp"
 
 #include <algorithm>
@@ -27,7 +28,10 @@ EmitResult CommandSink::emit(CommandPayload payload,
                              std::uint8_t goal,
                              std::uint64_t object,
                              std::span<const Reservation> extra,
-                             bool resumed) {
+                             bool resumed,
+                             bool has_detail,
+                             economy::Kopecks payment,
+                             economy::Kopecks reserve) {
     Command command{actor_, std::move(payload)};
     LogEntry entry;
     entry.dynasty = actor_;
@@ -37,7 +41,7 @@ EmitResult CommandSink::emit(CommandPayload payload,
     const auto tag = type_of(command);
     entry.tag = static_cast<std::uint16_t>(tag);
     const auto& rules = rules_or_default(content_.ai);
-    if (!log_.begin_emit(static_cast<std::uint32_t>(rules.budget.emit_wu))) {
+    if (!log_.begin_emit(static_cast<std::uint32_t>(rules.budget.emit_wu), has_detail)) {
         return EmitResult::NeedMoreBudget;
     }
     const auto cost = attention_cost(rules.command_costs, tag);
@@ -64,6 +68,17 @@ EmitResult CommandSink::emit(CommandPayload payload,
         (void)log_.append(entry);
         PAT_ASSERT(allowed, "AI emitted a command rejected by shared validation");
         return EmitResult::Rejected;
+    }
+    // Both goals quote the same treasury before any of the day's orders have reached the ledger.
+    const auto floor = std::max(reserve_kop_, reserve);
+    const auto left = std::numeric_limits<economy::Kopecks>::max() - committed_kop_;
+    if (payment < 0 || reserve < 0 || payment > left || floor > left - payment ||
+        ((payment > 0 || reserve > 0) &&
+         !economy::can_afford(world_, economy::AccountRef::of(actor_), committed_kop_ + payment + floor))) {
+        entry.outcome = Outcome::Skipped;
+        entry.reason = 4;
+        (void)log_.append(entry);
+        return EmitResult::Reserved;
     }
     std::vector<Reservation> needed(extra.begin(), extra.end());
     std::visit(
@@ -108,6 +123,8 @@ EmitResult CommandSink::emit(CommandPayload payload,
     commands_.push_back(std::move(command));
     ++issued_;
     spent_ += cost;
+    committed_kop_ += payment;
+    reserve_kop_ = floor;
     entry.ap = static_cast<std::uint8_t>(cost);
     entry.outcome = Outcome::Issued;
     entry.reason = 1;

@@ -31,17 +31,6 @@ void remember_match(PassContext& context, GoalFacts& facts, const MatchProspect&
     facts.costs[goal_index(kGoal)] = choice->cost;
 }
 
-void finish_survey(PlanFrame& frame) {
-    // The survey has not spent any attention or chosen the final goal order.
-    frame.planner = PlannerId::None;
-    frame.goals = {};
-    frame.step = 0;
-    frame.best_score = 0;
-    frame.best_tag = 0;
-    frame.best_key = 0;
-    frame.cursor = 0;
-}
-
 bool awaiting_answer(PassContext& context, GoalFacts& facts) {
     auto& lock = context.commitment;
     if (lock.goal != static_cast<std::uint8_t>(kGoal) || object_kind(lock.object) != ObjKind::Person) {
@@ -173,6 +162,21 @@ std::span<const GoalKind> DynastyPlanner::goals() const {
 StepResult DynastyPlanner::survey(PassContext& context, GoalFacts& facts, PlanFrame& frame) {
     auto& choice = context.shortlist[kSlot];
     choice.reset();
+    if (frame.planner > id()) {
+        // A later opportunity scan was interrupted. Only revalidate our saved winner.
+        if (!awaiting_answer(context, facts) && frame.best_key &&
+            !context.cooling_down(kGoal, frame.best_key)) {
+            const auto tag = static_cast<CommandType>(frame.best_tag);
+            const CharacterId person(object_id(frame.best_key));
+            if (tag == kEnvoy) {
+                if (const auto row = context.view.match(person))
+                    remember_match(context, facts, *row);
+            } else if (materialize(context.view, kGoal, frame.best_key, tag)) {
+                (void)remember_order(context, facts, tag, person);
+            }
+        }
+        return choice ? StepResult::Done : StepResult::Nothing;
+    }
     const auto result = scan_family(context, facts, frame);
     if (result == StepResult::NeedMoreBudget) {
         frame.planner = id();
@@ -186,10 +190,27 @@ StepResult DynastyPlanner::survey(PassContext& context, GoalFacts& facts, PlanFr
 
 StepResult DynastyPlanner::step(PassContext& context, GoalKind goal, PlanFrame& frame) {
     const auto& choice = context.shortlist[kSlot];
-    if (goal != kGoal || !choice) {
+    if (goal != kGoal) {
         return StepResult::Nothing;
     }
-    // E8 charged the filter blocks and each evaluated pair during the survey.
+    if (!choice && frame.started < context.view.today() && (!frame.best_key || frame.step != 0)) {
+        // An earlier goal can suspend the action phase before this family choice is used.
+        // Rebuild its transient shortlist with the same paid scan, retaining the action's goal order.
+        auto facts = context.view.goal_facts();
+        if (scan_family(context, facts, frame) == StepResult::NeedMoreBudget) {
+            return StepResult::NeedMoreBudget;
+        }
+        context.ratings[goal_index(kGoal)] = rate_goal(context, kGoal, facts);
+        frame.cursor = 0;
+        frame.step = 0;
+        frame.best_key = 0;
+        frame.best_tag = 0;
+        frame.best_score = 0;
+    }
+    if (!choice) {
+        return StepResult::Nothing;
+    }
+    // The scan already charged the filter blocks and each evaluated pair.
     const auto ready = consider(context, goal, frame, choice->object, 0, [&] { return choice; });
     return ready ? StepResult::Done : StepResult::NeedMoreBudget;
 }

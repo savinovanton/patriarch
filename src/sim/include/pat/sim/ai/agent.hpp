@@ -2,6 +2,7 @@
 
 #include "pat/sim/ai/utility.hpp"
 #include "pat/sim/ai/view.hpp"
+#include "pat/sim/command.hpp"
 #include "pat/sim/work_budget.hpp"
 
 #include <array>
@@ -26,8 +27,10 @@ public:
         : budget_(&budget), fee_(static_cast<std::uint32_t>(costs.log_wu)) {}
     [[nodiscard]] bool full() const noexcept { return entries_.size() == 8; }
     /// Reserve the whole operation before validation so an issued command always has a receipt.
-    [[nodiscard]] bool begin_emit(std::uint32_t cost) {
-        return !full() && (!budget_ || (budget_->remaining() >= fee_ + cost && budget_->try_spend(cost)));
+    [[nodiscard]] bool begin_emit(std::uint32_t cost, bool has_detail = false) {
+        const auto count = has_detail ? 2U : 1U;
+        return entries_.size() + count <= 8 &&
+               (!budget_ || (budget_->remaining() >= count * fee_ + cost && budget_->try_spend(cost)));
     }
     [[nodiscard]] bool append(LogEntry entry) {
         if (full() || (budget_ && !budget_->try_spend(fee_))) {
@@ -57,6 +60,17 @@ struct Commitment {
     std::int32_t utility = 0;
 };
 
+struct Plan {
+    CommandPayload payload;
+    bool starts_commitment = false;
+    std::optional<Candidate> assessment{};
+    /// Optional domain receipt linked to the ordinary command by the same goal and day.
+    std::optional<LogEntry> detail{};
+    /// Paying principal or funding an asset uses cash but is not a sunk utility cost.
+    std::optional<economy::Kopecks> payment{};
+    economy::Kopecks reserve = 0;
+};
+
 struct PassContext {
     const AiView& view;
     const AiRules& rules;
@@ -72,6 +86,9 @@ struct PassContext {
     std::uint16_t goal_ap = 0;
     /// Scratch shortlist for the current snapshot only. Suspended work stores keys in the frame.
     std::array<std::optional<Candidate>, kLastPlannerId> shortlist{};
+    /// Priced actions live for this immutable tick only. Persist a decision by key, never by payload.
+    std::vector<Plan> quotes{};
+    [[nodiscard]] Plan* quoted(std::uint64_t object, CommandType tag);
     [[nodiscard]] DecisionRules decision_rules() const;
     [[nodiscard]] bool cooling_down(GoalKind goal, std::uint64_t object) const;
     [[nodiscard]] std::size_t candidate_limit(std::size_t full) const noexcept {

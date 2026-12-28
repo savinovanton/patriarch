@@ -25,6 +25,9 @@ inline constexpr std::uint16_t kPlayer = 19104;
 inline constexpr std::uint16_t kCandidateAp = 19105;
 inline constexpr std::uint16_t kCandidateLoss = 19106;
 inline constexpr std::uint16_t kCandidateNoise = 19107;
+inline constexpr std::uint16_t kPetitionGap = 19108;
+inline constexpr std::uint16_t kPetitionGift = 19109;
+inline constexpr std::uint16_t kPetitionInfluence = 19110;
 }  // namespace term
 
 [[nodiscard]] constexpr std::size_t goal_index(GoalKind goal) noexcept {
@@ -91,6 +94,7 @@ struct Candidate {
     ActionCost cost;
 };
 
+[[nodiscard]] std::int32_t office_opportunity(const GoalsRules& rules, std::int32_t value) noexcept;
 [[nodiscard]] std::int32_t match_opportunity(const GoalsRules& rules, std::int32_t value) noexcept;
 [[nodiscard]] Factors factors(GoalKind goal, const GoalsRules& rules, const GoalFacts& facts) noexcept;
 [[nodiscard]] std::int32_t keyed_noise(const DecisionRules& input, std::uint64_t key) noexcept;

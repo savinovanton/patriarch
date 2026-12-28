@@ -90,6 +90,8 @@ std::string_view reason_key(std::uint16_t code) noexcept {
             return "ai.reason.code_15";
         case 16:  // TierRestored
             return "ai.reason.code_16";
+        case 150:
+            return "ai.reason.code_150";
     }
     return {};
 }

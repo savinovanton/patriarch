@@ -16,6 +16,7 @@ namespace court {
 /// One servant per role in M1. Old or imported rows resolve in stable ID order.
 [[nodiscard]] std::optional<Servant> servant_in_role(const World& world, DynastyId house, ServantRole role);
 [[nodiscard]] bool unreliable_servant(const CourtRules& rules, const Servant& servant) noexcept;
+[[nodiscard]] bool servant_retired(const CourtRules& rules, int birth_year, int year) noexcept;
 
 /// Preview only. Schemes decide whether to test this chance, with no E14 rolls during M1.
 [[nodiscard]] std::int32_t betrayal_permille(const CourtRules& rules,

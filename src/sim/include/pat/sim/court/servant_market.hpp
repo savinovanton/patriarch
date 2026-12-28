@@ -65,4 +65,13 @@ struct HireCheck {
                                    court::ServantRole role,
                                    std::uint8_t index);
 
+/// Preview a hire after releasing an existing servant of this house in the same role. Ordinary
+/// command validation always uses check_hire and cannot use this capacity allowance.
+[[nodiscard]] HireCheck check_servant_replacement(const World& world,
+                                                  const CourtRules& rules,
+                                                  const ServantNames* names,
+                                                  DynastyId dynasty,
+                                                  court::ServantId servant,
+                                                  std::uint8_t index);
+
 }  // namespace pat::sim

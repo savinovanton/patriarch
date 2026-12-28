@@ -1,3 +1,5 @@
+#include "pat/sim/ai/command_sink.hpp"
+#include "pat/sim/ai/court_planner.hpp"
 #include "pat/sim/court/ai.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
@@ -414,4 +416,170 @@ TEST_CASE("court AI: party support and influence are committed together only whe
     outbid.opposition(100'000);
     outbid.backing(6000);
     CHECK(outbid.plan() == outbid.proposal());
+}
+
+namespace {
+struct AgentCourt : PlannerScene {
+    ai::AiRules options = ai::AiRules::defaults();
+
+    explicit AgentCourt(std::int64_t cash = 100'000) : PlannerScene(cash) {
+        REQUIRE(world.enable_ai(ai::Difficulty::Realistic, 0));
+        ai::Agent agent;
+        agent.dynasty = kHouse;
+        agent.due = world.today();
+        agent.base_tier = agent.tier = 1;
+        REQUIRE(world.set_ai_agent(agent));
+        rules.offices[kOrderly - 1].skill_weights.fill(1);
+    }
+    CommandContent orders() const {
+        auto cfg = content();
+        cfg.ai = &options;
+        return cfg;
+    }
+};
+}  // namespace
+
+TEST_CASE("ai court: control passes from the monthly fallback and only a competitive offer can be issued") {
+    AgentCourt s;
+    const auto cfg = s.orders();
+    const ai::AiView view(s.world, kHouse, s.options, nullptr, nullptr, &cfg);
+    CHECK_FALSE(plan_office_petition(s.world, kHouse, cfg).has_value());
+    const auto before = s.world.compute_hash();
+    const auto bid = view.office_bid(s.vacancy);
+    REQUIRE(bid);
+    CHECK(bid->gap == 1);
+    CHECK(bid->remaining == 0);
+    CHECK(bid->order == s.proposal(5000));
+    CHECK(s.world.compute_hash() == before);
+    CHECK(petition_preview(s.world, kHouse, bid->order, cfg).rank == 1);
+    SUBCASE("a bid below the data threshold cannot be rescued with a gift") {
+        s.rules.balance.ai_min_utility = bid->score + 1;
+        CHECK_FALSE(view.office_bid(s.vacancy).has_value());
+    }
+    SUBCASE("a rich rival leaves a gap after all backing") {
+        s.opposition(100'000);
+        CHECK_FALSE(view.office_bid(s.vacancy).has_value());
+    }
+    SUBCASE("the quote stops being usable after the order is applied") {
+        s.execute({kHouse, bid->order}, CommandSource::Internal);
+        CHECK_FALSE(view.office_bid(s.vacancy).has_value());
+    }
+}
+
+TEST_CASE("ai court: an unpaid bid uses only the decisive party and influence allowed by E10") {
+    AgentCourt s(0);
+    s.opposition(25'000);
+    s.backing(1200);
+    const auto cfg = s.orders();
+    const ai::AiView view(s.world, kHouse, s.options, nullptr, nullptr, &cfg);
+    const auto bid = view.office_bid(s.vacancy);
+    REQUIRE(bid.has_value());
+    CHECK(bid->gap == 6);
+    CHECK(bid->order == s.proposal(0, kPetitionParty, 200));
+    CHECK(view.emperor_gift() == 0);
+    s.execute({kHouse, bid->order}, CommandSource::Internal);
+    CHECK(s.world.influence_x100(kHouse) == 1000);
+}
+
+TEST_CASE("ai court: the last vacancy is reachable at tier two and a partial survey never loses its place") {
+    namespace runtime = pat::sim::ai::runtime;
+    AgentCourt s;
+    const auto cfg = s.orders();
+    const ai::AiView view(s.world, kHouse, s.options, nullptr, nullptr, &cfg);
+    WorkBudget budget;
+    runtime::TickReservations reservations;
+    std::vector<Command> orders;
+    runtime::DecisionLogWriter log(budget, s.options.budget);
+    runtime::CommandSink sink(s.world, kHouse, cfg, reservations, orders, log);
+    runtime::PassContext context{view, s.options, budget, sink, log, 17, 2};
+    runtime::CourtPlanner planner;
+    ai::Frame frame;
+    frame.dynasty = kHouse;
+    frame.started = s.world.today();
+    ai::GoalFacts facts;
+    REQUIRE(view.office_work() > 0);
+    budget.reset(view.office_work() - 1);
+    REQUIRE(planner.survey(context, facts, frame) == runtime::StepResult::NeedMoreBudget);
+    CHECK(frame.cursor == 0);
+    CHECK(frame.planner == ai::PlannerId::Court);
+    CHECK(budget.used() == 0);
+    budget.reset(view.office_work());
+    REQUIRE(planner.survey(context, facts, frame) == runtime::StepResult::Done);
+    CHECK(budget.used() == view.office_work());
+    CHECK(facts.best_office > 0);
+    CHECK(facts.costs[ai::goal_index(ai::GoalKind::GainOffice)].loss == 5000);
+    CHECK(frame.planner == ai::PlannerId::None);
+    CHECK(frame.goals[0] == 0);
+    context.ratings[ai::goal_index(ai::GoalKind::GainOffice)].net = 1000;
+    context.goal_ap = sink.available();
+    REQUIRE(planner.step(context, ai::GoalKind::GainOffice, frame) == runtime::StepResult::Done);
+    REQUIRE(context.quotes.size() == 1);
+    const auto* plan = context.quoted(frame.best_key, static_cast<CommandType>(frame.best_tag));
+    REQUIRE(plan);
+    REQUIRE(plan->detail);
+    CHECK(plan->detail->object == ai::object_key(ai::ObjKind::Person, s.candidate.value()));
+    CHECK(plan->detail->top[0] == ai::TopTerm{ai::term::kPetitionGift, 5000});
+    CHECK(plan->detail->top[1] == ai::TopTerm{ai::term::kPetitionGap, 1});
+    CHECK(budget.remaining() == 0);
+    // Retry an emission in a new pass. A decision key alone must not bypass the quote fee.
+    context.quotes.clear();
+    const auto prior = frame;
+    budget.reset(view.office_work() - 1);
+    CHECK(planner.step(context, ai::GoalKind::GainOffice, frame) == runtime::StepResult::NeedMoreBudget);
+    CHECK(frame == prior);
+    CHECK(context.quotes.empty());
+    budget.reset(view.office_work());
+    CHECK(planner.step(context, ai::GoalKind::GainOffice, frame) == runtime::StepResult::Done);
+    CHECK(budget.remaining() == 0);
+    CHECK(context.quotes.size() == 1);
+    CHECK(orders.empty());
+    CHECK(sink.spent() == 0);
+}
+
+TEST_CASE("ai court: two individually legal payments cannot reserve the same coins twice") {
+    namespace runtime = pat::sim::ai::runtime;
+    AgentCourt s(10'000);
+    const auto cfg = s.orders();
+    runtime::TickReservations reservations;
+    runtime::DecisionLogWriter log;
+    std::vector<Command> orders;
+    runtime::CommandSink sink(s.world, kHouse, cfg, reservations, orders, log);
+    const auto one = s.proposal(7000);
+    REQUIRE(sink.emit(one, 1, 0, {}, false, false, one.gift_kop) == runtime::EmitResult::Issued);
+    const cmd::GiftToEmperor second{kHouse, 4000};
+    REQUIRE(validate(s.world, {kHouse, second}, cfg, CommandSource::Internal).has_value());
+    CHECK(sink.emit(second, 2, 0, {}, false, false, second.amount_kop) == runtime::EmitResult::Reserved);
+    CHECK(orders.size() == 1);
+    CHECK(sink.spent() == s.options.command_costs.petition_for_office);
+    CHECK(sink.emit_rejected() == 0);
+}
+
+TEST_CASE("ai court: a resumed action refreshes the rating after recovering its paid quote") {
+    namespace runtime = pat::sim::ai::runtime;
+    AgentCourt s;
+    const auto cfg = s.orders();
+    const ai::AiView view(s.world, kHouse, s.options, nullptr, nullptr, &cfg);
+    WorkBudget budget;
+    budget.reset(view.office_work());
+    runtime::TickReservations reservations;
+    std::vector<Command> orders;
+    runtime::DecisionLogWriter log(budget, s.options.budget);
+    runtime::CommandSink sink(s.world, kHouse, cfg, reservations, orders, log);
+    runtime::PassContext context{view, s.options, budget, sink, log, 17, 1};
+    context.goal_ap = sink.available();
+    ai::Frame frame;
+    frame.dynasty = kHouse;
+    frame.started = s.world.today() - 1;
+    frame.goals[0] = static_cast<std::uint8_t>(ai::GoalKind::GainOffice);
+    frame.planner = ai::PlannerId::Court;
+    const auto index = ai::goal_index(ai::GoalKind::GainOffice);
+    REQUIRE(context.ratings[index].net == 0);
+    runtime::CourtPlanner planner;
+    REQUIRE(planner.step(context, ai::GoalKind::GainOffice, frame) == runtime::StepResult::Done);
+    CHECK(context.ratings[index].net > 0);
+    CHECK(frame.best_key == ai::object_key(ai::ObjKind::Vacancy, s.vacancy));
+    CHECK(frame.best_score > 0);
+    CHECK(context.quotes.size() == 1);
+    CHECK(budget.remaining() == 0);
+    CHECK(orders.empty());
 }

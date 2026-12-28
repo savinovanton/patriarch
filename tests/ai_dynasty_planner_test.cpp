@@ -8,6 +8,7 @@
 #include "pat/sim/simulation.hpp"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <utility>
 #include <variant>
@@ -426,5 +427,103 @@ TEST_CASE("ai dynasty: a saved scan and a deferred issue keep the same match wit
     REQUIRE(loaded.world().family().negotiations.size() == 1);
     CHECK(loaded.world().family().negotiations.front().bride == other);
     CHECK(ai::check_ai_invariants(loaded.world(), scene.options).empty());
+}
+
+TEST_CASE("ai dynasty: a saved court action cannot discard the following family choice") {
+    // The first attempt has already paid for the family survey. The resumed court action leaves
+    // enough work for one family candidate, so the action scan itself must also survive a boundary.
+    class DeferredCourt final : public runtime::Planner {
+    public:
+        explicit DeferredCourt(std::uint32_t cost) : cost_(cost) {}
+        ai::PlannerId id() const override { return ai::PlannerId::Court; }
+        std::span<const ai::GoalKind> goals() const override {
+            static constexpr std::array supported{ai::GoalKind::GainOffice};
+            return supported;
+        }
+        void opportunities(const ai::AiView&, const ai::AiRules&, ai::GoalFacts& facts) const override {
+            facts.best_office = 100;
+        }
+        runtime::StepResult step(runtime::PassContext& context, ai::GoalKind, runtime::PlanFrame&) override {
+            return context.wu.try_spend(cost_) ? runtime::StepResult::Nothing
+                                               : runtime::StepResult::NeedMoreBudget;
+        }
+        std::optional<runtime::Plan>
+        materialize(const ai::AiView&, ai::GoalKind, std::uint64_t, CommandType) const override {
+            return std::nullopt;
+        }
+
+    private:
+        std::uint32_t cost_;
+    };
+
+    Scene scene;
+    const auto other = scene.person(scene.third_house, Sex::Female);
+    REQUIRE(scene.world.set_dynasty_head(scene.third_house, other));
+    // The survey must resume past a strictly weaker match. Above 20 both offers
+    // are capped, so equal utility would choose the earlier character instead.
+    scene.world.add_honor(scene.bride_house, -65);
+    scene.world.add_honor(scene.third_house, 95);
+    scene.acknowledge_scenario_characters();
+    for (auto& archetype : scene.options.archetypes) {
+        archetype.weights[ai::goal_index(ai::GoalKind::GainOffice)] = 2000;
+    }
+    scene.options.budget.carry_pm = 0;
+    const auto& budget = scene.options.budget;
+    const auto court_cost = static_cast<std::uint32_t>(budget.quota_wu - budget.pass_wu -
+                                                       static_cast<int>(ai::kLastGoalKind) * budget.goal_wu -
+                                                       budget.filter_wu - budget.marriage_wu - budget.log_wu);
+    const auto install = [&](Simulation& sim) {
+        install_family_systems(sim, scene.config().marriage_rules, {}, {}, Matchmaking::Disabled);
+        runtime::PlannerRegistry planners;
+        REQUIRE(planners.add(std::make_unique<runtime::DynastyPlanner>()));
+        REQUIRE(planners.add(std::make_unique<DeferredCourt>(court_cost)));
+        runtime::AgentRegistry agents;
+        REQUIRE(agents.add(std::make_unique<runtime::DynastyAgent>(std::move(planners))));
+        ai::install_ai_systems(sim, std::make_shared<const ai::AiRules>(scene.options), std::move(agents));
+    };
+    Simulation partial(scene.world, scene.config());
+    install(partial);
+    REQUIRE(partial.tick().internal_commands.rejected == 0);
+    const auto& first = pass_for(partial, scene.groom_house);
+    REQUIRE(first.outcome == cmd::AgentPassOutcome::Partial);
+    REQUIRE(first.frame.planner == ai::PlannerId::Court);
+    REQUIRE(first.frame.goals[0] == static_cast<std::uint8_t>(ai::GoalKind::GainOffice));
+    REQUIRE(first.frame.goals[1] == static_cast<std::uint8_t>(ai::GoalKind::SecureLine));
+    CHECK((first.frame.step & runtime::kSurveyStep) == 0);
+    CHECK(first.issued == 0);
+
+    auto saved = deserialize_save(serialize_save(partial.world(), partial.pending_internal()));
+    REQUIRE(saved.has_value());
+    Simulation loaded(scene.world, scene.config());
+    install(loaded);
+    loaded.restore_state(std::move(saved.value().world), std::move(saved.value().pending_internal));
+    for (int day = 0; day < 2; ++day) {
+        REQUIRE(partial.tick().internal_commands.rejected == 0);
+        REQUIRE(loaded.tick().internal_commands.rejected == 0);
+        CHECK(loaded.world().compute_hash() == partial.world().compute_hash());
+        CHECK(std::ranges::equal(loaded.pending_internal(), partial.pending_internal()));
+        CHECK(loaded.world().rng().save() == partial.world().rng().save());
+        const auto& pass = pass_for(loaded, scene.groom_house);
+        CHECK(pass.wu <= static_cast<std::uint32_t>(budget.quota_wu));
+        if (day == 0) {
+            REQUIRE(pass.outcome == cmd::AgentPassOutcome::Partial);
+            CHECK(pass.frame.planner == ai::PlannerId::Dynasty);
+            CHECK(pass.frame.goal_index == 1);
+            CHECK((pass.frame.step & runtime::kSurveyStep) == 0);
+            CHECK(pass.frame.step == 1);
+            CHECK(pass.frame.cursor == ai::object_key(ai::ObjKind::Person, scene.bride.value()));
+            CHECK(pass.frame.best_key == ai::object_key(ai::ObjKind::Person, scene.bride.value()));
+            CHECK(pass.issued == 0);
+            auto scanned = deserialize_save(serialize_save(loaded.world(), loaded.pending_internal()));
+            REQUIRE(scanned.has_value());
+            loaded.restore_state(std::move(scanned.value().world),
+                                 std::move(scanned.value().pending_internal));
+        } else {
+            CHECK(pass.outcome == cmd::AgentPassOutcome::Complete);
+            CHECK(pass.issued == 1);
+            CHECK(pass.commit_object == ai::object_key(ai::ObjKind::Person, other.value()));
+            CHECK(count(loaded, CommandType::SendMarriageEnvoy) == 1);
+        }
+    }
 }
 }  // namespace

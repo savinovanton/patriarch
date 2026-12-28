@@ -13,11 +13,7 @@ namespace pat::sim::ai::runtime {
 /// Reserved phase of a planner's existing step field. The lower bits belong to its candidate scan.
 inline constexpr std::uint16_t kSurveyStep = 1U << 15;
 
-struct Plan {
-    CommandPayload payload;
-    bool starts_commitment = false;
-    std::optional<Candidate> assessment{};
-};
+void finish_survey(PlanFrame& frame);
 
 /// Independent domains enumerate objects in key order. An interrupted scan owns no pointers into
 /// the simulation. The winning command is reconstructed by key, including after a saved partial pass.

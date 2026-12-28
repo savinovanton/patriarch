@@ -67,12 +67,14 @@ economy::Breakdown hire_cost(const MarketCandidate& candidate) {
     return breakdown;
 }
 
-HireCheck check_hire(const World& world,
-                     const CourtRules& rules,
-                     const ServantNames* names,
-                     DynastyId dynasty,
-                     court::ServantRole role,
-                     std::uint8_t index) {
+namespace {
+HireCheck check_hire_capacity(const World& world,
+                              const CourtRules& rules,
+                              const ServantNames* names,
+                              DynastyId dynasty,
+                              court::ServantRole role,
+                              std::uint8_t index,
+                              std::size_t released) {
     HireCheck result;
     const auto slot = static_cast<std::uint8_t>(role);
     const auto* definition =
@@ -80,7 +82,8 @@ HireCheck check_hire(const World& world,
     if (definition == nullptr) {
         result.denials.push_back({CourtDenial::NoSuchRole});
     } else {
-        if (world.court_servants_of(dynasty, role).size() >= static_cast<std::size_t>(definition->slots)) {
+        if (world.court_servants_of(dynasty, role).size() - released >=
+            static_cast<std::size_t>(definition->slots)) {
             result.denials.push_back({CourtDenial::RoleOccupied});
         }
         if (names != nullptr) {
@@ -106,10 +109,36 @@ HireCheck check_hire(const World& world,
         }
     }
     const auto& state = world.court();
-    if (state.servants.size() >= court::kMaxServants || state.meta.next_servant_id == detail::kMaxCounter) {
+    if (state.servants.size() - released >= court::kMaxServants ||
+        state.meta.next_servant_id == detail::kMaxCounter) {
         result.denials.push_back({CourtDenial::WorldServantCap});
     }
     return result;
+}
+}  // namespace
+
+HireCheck check_hire(const World& world,
+                     const CourtRules& rules,
+                     const ServantNames* names,
+                     DynastyId dynasty,
+                     court::ServantRole role,
+                     std::uint8_t index) {
+    return check_hire_capacity(world, rules, names, dynasty, role, index, 0);
+}
+
+HireCheck check_servant_replacement(const World& world,
+                                    const CourtRules& rules,
+                                    const ServantNames* names,
+                                    DynastyId dynasty,
+                                    court::ServantId servant,
+                                    std::uint8_t index) {
+    const auto row = world.find_court_servant(servant);
+    if (!world.exists(dynasty) || world.dynasty_extinct(dynasty) || !row || row->dynasty != dynasty) {
+        HireCheck result;
+        result.denials.push_back({row ? CourtDenial::NotYourServant : CourtDenial::ServantNotFound});
+        return result;
+    }
+    return check_hire_capacity(world, rules, names, dynasty, row->role, index, 1);
 }
 
 }  // namespace pat::sim

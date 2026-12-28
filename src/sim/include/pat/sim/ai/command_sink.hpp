@@ -31,7 +31,10 @@ public:
                                   std::uint8_t goal = 0,
                                   std::uint64_t object = 0,
                                   std::span<const Reservation> extra = {},
-                                  bool resumed = false);
+                                  bool resumed = false,
+                                  bool has_detail = false,
+                                  economy::Kopecks payment = 0,
+                                  economy::Kopecks reserve = 0);
     [[nodiscard]] std::uint32_t emit_rejected() const { return rejected_; }
     [[nodiscard]] std::uint8_t issued() const { return issued_; }
     [[nodiscard]] std::uint16_t spent() const noexcept { return spent_; }
@@ -46,6 +49,8 @@ private:
     DecisionLogWriter& log_;
     std::uint16_t allowance_;
     std::uint16_t spent_ = 0;
+    economy::Kopecks committed_kop_ = 0;
+    economy::Kopecks reserve_kop_ = 0;
     std::uint32_t rejected_ = 0;
     std::uint8_t issued_ = 0;
 };

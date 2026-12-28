@@ -18,29 +18,30 @@
 #include <string_view>
 
 namespace pat::sim::court {
-namespace {
-
-economy::Kopecks affordable_gift(const World& world, DynastyId house, const CourtRules& rules) {
-    if (!world.economy_present() || economy::dynasty_debt(world, house) > 0)
+economy::Kopecks
+gift_amount(const World& world, DynastyId house, const CourtRules& rules, std::int32_t share_pm) {
+    if (share_pm <= 0 || !world.exists(house) || !world.economy_present() ||
+        economy::dynasty_debt(world, house) > 0)
         return 0;
     const auto treasury = world.treasury(economy::AccountRef::of(house));
     const auto& limits = rules.balance;
-    const auto gift = std::min({economy::mul_permille(treasury, limits.ai_gift_permille),
-                                limits.ai_gift_cap_kop,
-                                limits.gift_max_kop});
+    const auto gift =
+        std::min({economy::mul_permille(treasury, share_pm), limits.ai_gift_cap_kop, limits.gift_max_kop});
     return gift > 0 && can_pay_petition_gift(world, house, gift) ? gift : 0;
 }
 
+namespace {
 void add_backing(const World& world,
                  DynastyId house,
                  const CommandContent& content,
                  const OfficeDef& office,
                  CharacterId emperor,
                  const PartyStandings& parties,
-                 cmd::PetitionForOffice& bid) {
+                 cmd::PetitionForOffice& bid,
+                 const PetitionPreview& preview,
+                 std::int32_t share_pm) {
     // One ordinary preview accounts for rival petitions, self-nominations and the tie-break.
     // Backing can only change our contender's terms, so the shortlist need not be rebuilt.
-    const auto preview = petition_preview(world, house, bid, content);
     if (preview.points_needed <= 0)
         return;
     const auto& rules = *content.court;
@@ -50,7 +51,7 @@ void add_backing(const World& world,
         return target -
                office_score(world, rules, office, offer.candidate, emperor, parties, false, &row).score;
     };
-    bid.gift_kop = affordable_gift(world, house, rules);
+    bid.gift_kop = gift_amount(world, house, rules, std::min(share_pm, rules.balance.ai_gift_permille));
     const auto gap = needed(bid);
     if (gap <= 0)
         return;
@@ -81,6 +82,62 @@ void add_backing(const World& world,
     bid = backed;
 }
 
+std::optional<PetitionPlan> quote(const World& world,
+                                  DynastyId house,
+                                  const CommandContent& content,
+                                  const Vacancy& seat,
+                                  CharacterId emperor,
+                                  const PartyStandings& parties,
+                                  std::int32_t share_pm,
+                                  std::bitset<kMaxOfficeTypeSlot + 1>* no_candidate = nullptr) {
+    const auto& rules = *content.court;
+    const auto* office = rules.find_office(seat.type);
+    if (!office || office->appointer != OfficeAppointer::Emperor || seat.opened > world.today() ||
+        seat.decide_by <= world.today() ||
+        (no_candidate && seat.type < no_candidate->size() && (*no_candidate)[seat.type]))
+        return std::nullopt;
+    std::optional<Contender> best;
+    for (const auto person : world.members_of(house)) {
+        const cmd::PetitionForOffice offer{seat.id, person};
+        if (!petition_denials(world, house, offer, content).empty())
+            continue;
+        const auto row = proposed_petition(world, house, offer, content);
+        const auto score = office_score(world, rules, *office, person, emperor, parties, false, &row);
+        if (score.score < rules.balance.ai_min_utility)
+            continue;
+        if (!best || score.score > best->score || (score.score == best->score && person < best->candidate))
+            best = score;
+    }
+    if (!best) {
+        // Only the seat and its bids vary across vacancies of one type. A failed
+        // search on a free, unbid seat rules out every other seat until this call ends.
+        if (no_candidate && seat.type < no_candidate->size() && court_seat_open(world, *office, seat.locus) &&
+            !world.court_office_at(seat.type, seat.locus) &&
+            std::ranges::none_of(
+                world.court().petitions, [&](const Petition& row) { return row.vacancy == seat.id; }))
+            no_candidate->set(seat.type);
+        return std::nullopt;
+    }
+    cmd::PetitionForOffice bid{seat.id, best->candidate};
+    const auto preview = petition_preview(world, house, bid, content);
+    if (!preview.rank)
+        return std::nullopt;
+    add_backing(world, house, content, *office, emperor, parties, bid, preview, share_pm);
+    if (!validate(world, {house, bid}, content, CommandSource::Internal))
+        return std::nullopt;
+    const auto before = preview.rank_among[preview.rank - 1].score;
+    const auto backed = proposed_petition(world, house, bid, content);
+    const auto score =
+        office_score(world, rules, *office, bid.candidate, emperor, parties, false, &backed).score;
+    return PetitionPlan{
+        bid, score, preview.points_needed, std::max(0, preview.points_needed - (score - before))};
+}
+
+bool active_house(const World& world, DynastyId house, const CommandContent& content) {
+    return content.court && world.dynasty_mode() && world.exists(house) && !world.dynasty_extinct(house) &&
+           !game::is_player(world, house) && !world.court().vacancies.empty();
+}
+
 class PetitionAiSystem final : public System {
 public:
     [[nodiscard]] std::string_view name() const override { return "court.ai"; }
@@ -101,52 +158,36 @@ public:
 
 }  // namespace
 
+std::optional<PetitionPlan> suggest_petition(const World& world,
+                                             DynastyId house,
+                                             const CommandContent& content,
+                                             VacancyId vacancy,
+                                             std::int32_t share_pm) {
+    if (!active_house(world, house, content))
+        return std::nullopt;
+    const auto* seat = world.find_court_vacancy(vacancy);
+    const auto emperor = court_emperor(world, content.emperor);
+    if (!seat || !emperor.valid())
+        return std::nullopt;
+    return quote(
+        world, house, content, *seat, emperor, party_standing(world, *content.court, emperor), share_pm);
+}
+
 std::optional<cmd::PetitionForOffice>
 plan_office_petition(const World& world, DynastyId house, const CommandContent& content) {
-    if (!content.court || !world.dynasty_mode() || !world.exists(house) || world.dynasty_extinct(house) ||
-        game::is_player(world, house) || is_ai_managed(world, house) || world.court().vacancies.empty())
+    if (!active_house(world, house, content) || is_ai_managed(world, house))
         return std::nullopt;
     const auto emperor = court_emperor(world, content.emperor);
     if (!emperor.valid())
         return std::nullopt;
-
     const auto& rules = *content.court;
     const auto parties = party_standing(world, rules, emperor);
-    // World assigns ascending vacancy IDs. The first suitable opening wins even if a later one
-    // would offer a larger score. Only regular, admissible petitions enter this comparison.
+    // The background house keeps its historical first-suitable-seat policy.
     std::bitset<kMaxOfficeTypeSlot + 1> no_candidate;
     for (const auto& seat : world.court().vacancies) {
-        const auto* office = rules.find_office(seat.type);
-        if (!office || office->appointer != OfficeAppointer::Emperor || seat.opened > world.today() ||
-            seat.decide_by <= world.today() || (seat.type < no_candidate.size() && no_candidate[seat.type]))
-            continue;
-        std::optional<Contender> best;
-        for (const auto person : world.members_of(house)) {
-            const cmd::PetitionForOffice offer{seat.id, person};
-            if (!petition_denials(world, house, offer, content).empty())
-                continue;
-            const auto row = proposed_petition(world, house, offer, content);
-            const auto score = office_score(world, rules, *office, person, emperor, parties, false, &row);
-            if (score.score < rules.balance.ai_min_utility)
-                continue;
-            if (!best || score.score > best->score ||
-                (score.score == best->score && person < best->candidate))
-                best = score;
-        }
-        if (!best) {
-            // Only the seat and its bids vary across vacancies of one type. A failed
-            // search on a free, unbid seat rules out every other seat until this call ends.
-            if (seat.type < no_candidate.size() && court_seat_open(world, *office, seat.locus) &&
-                !world.court_office_at(seat.type, seat.locus) &&
-                std::ranges::none_of(
-                    world.court().petitions, [&](const Petition& row) { return row.vacancy == seat.id; }))
-                no_candidate.set(seat.type);
-            continue;
-        }
-        cmd::PetitionForOffice bid{seat.id, best->candidate};
-        add_backing(world, house, content, *office, emperor, parties, bid);
-        if (validate(world, {house, bid}, content, CommandSource::Internal))
-            return bid;
+        if (const auto plan = quote(
+                world, house, content, seat, emperor, parties, rules.balance.ai_gift_permille, &no_candidate))
+            return plan->order;
     }
     return std::nullopt;
 }

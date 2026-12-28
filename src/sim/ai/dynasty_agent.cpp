@@ -8,6 +8,16 @@
 #include <tuple>
 
 namespace pat::sim::ai::runtime {
+Plan* PassContext::quoted(std::uint64_t object, CommandType tag) {
+    for (auto& plan : quotes) {
+        if (plan.assessment && plan.assessment->object == object &&
+            plan.assessment->tag == static_cast<std::uint16_t>(tag)) {
+            return &plan;
+        }
+    }
+    return nullptr;
+}
+
 DecisionRules PassContext::decision_rules() const {
     const auto row = view.agent();
     return {rules, row ? row->archetype : Archetype::Ambitious, view.difficulty(), pass_seed};
@@ -17,6 +27,17 @@ bool PassContext::cooling_down(GoalKind goal, std::uint64_t object) const {
     return view.cooling_down(goal, object) || std::ranges::any_of(cooldowns, [&](const auto& pending) {
                return pending.goal == goal && pending.object == object && pending.until > view.today();
            });
+}
+
+void finish_survey(PlanFrame& frame) {
+    // The survey has not spent any attention or chosen the final goal order.
+    frame.planner = PlannerId::None;
+    frame.goals = {};
+    frame.step = 0;
+    frame.best_score = 0;
+    frame.best_tag = 0;
+    frame.best_key = 0;
+    frame.cursor = 0;
 }
 
 void rank_candidate(const DecisionRules& input,
@@ -246,11 +267,19 @@ void DynastyAgent::deliberate(PassContext& context, const Knowledge& knowledge, 
 
 namespace {
 std::optional<Plan>
-reconstruct(const PlannerRegistry& planners, const AiView& view, GoalKind goal, const PlanFrame& frame) {
+reconstruct(const PlannerRegistry& planners, PassContext& context, GoalKind goal, const PlanFrame& frame) {
+    const auto& view = context.view;
     if (!frame.best_key || frame.best_score <= 0 || view.cooling_down(goal, frame.best_key)) {
         return std::nullopt;
     }
     const auto tag = static_cast<CommandType>(frame.best_tag);
+    if (auto* priced = context.quoted(frame.best_key, tag)) {
+        auto saved = std::move(*priced);
+        priced->assessment.reset();
+        if (type_of(Command{view.viewer(), saved.payload}) == tag)
+            return saved;
+        return std::nullopt;
+    }
     for (std::uint8_t id = 1; id <= kLastPlannerId; ++id) {
         const auto* planner = planners.find(static_cast<PlannerId>(id));
         if (!planner || !handles(*planner, goal)) {
@@ -306,12 +335,19 @@ StepResult DynastyAgent::act(PassContext& context, const GoalSet& goals, PlanFra
                 return StepResult::NeedMoreBudget;
             }
         }
-        auto plan = reconstruct(planners_, context.view, goal, frame);
+        auto plan = reconstruct(planners_, context, goal, frame);
         if (!plan) {
             note(context, goal, Outcome::Skipped, 3);
         } else {
             const auto result =
-                context.out.emit(std::move(plan->payload), number, frame.best_key, {}, resumed);
+                context.out.emit(std::move(plan->payload),
+                                 number,
+                                 frame.best_key,
+                                 {},
+                                 resumed,
+                                 plan->detail.has_value(),
+                                 plan->payment.value_or(plan->assessment ? plan->assessment->cost.loss : 0),
+                                 plan->reserve);
             if (result == EmitResult::NeedMoreBudget) {
                 note(context, goal, Outcome::Deferred, 5);
                 return StepResult::NeedMoreBudget;
@@ -324,6 +360,13 @@ StepResult DynastyAgent::act(PassContext& context, const GoalSet& goals, PlanFra
                 const auto utility = candidate_score(
                     context.decision_rules(), goals[frame.goal_index].utility, assessment, &breakdown);
                 context.log.explain_issued(utility, top_terms(breakdown));
+            }
+            if (result == EmitResult::Issued && plan->detail) {
+                auto& detail = *plan->detail;
+                detail.dynasty = context.view.viewer();
+                detail.date = today;
+                detail.goal = number;
+                (void)context.log.append(detail);
             }
             if (result == EmitResult::Issued && plan->starts_commitment && !context.commitment.goal) {
                 context.commitment = {number, frame.best_key, today, goals[frame.goal_index].utility};

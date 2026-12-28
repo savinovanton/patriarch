@@ -56,6 +56,10 @@ private:
 };
 }  // namespace
 
+std::int32_t office_opportunity(const GoalsRules& rules, std::int32_t value) noexcept {
+    return scaled(static_cast<std::int64_t>(rules.office_opportunity_mult) * value);
+}
+
 std::int32_t match_opportunity(const GoalsRules& rules, std::int32_t value) noexcept {
     return scaled(1000LL * value / rules.match_norm);
 }
@@ -64,7 +68,7 @@ Factors factors(GoalKind goal, const GoalsRules& r, const GoalFacts& f) noexcept
     switch (goal) {
         case GoalKind::GainOffice:
             return {scaled(r.office_base - static_cast<std::int64_t>(r.office_per_holding) * f.offices),
-                    scaled(static_cast<std::int64_t>(r.office_opportunity_mult) * f.best_office)};
+                    office_opportunity(r, f.best_office)};
         case GoalKind::SecureLine: {
             const auto heir = !f.heir_age                      ? r.heir_absent
                               : *f.heir_age < r.heir_adult_age ? r.heir_child

@@ -25,6 +25,9 @@ struct SetEducation;
 struct SetHeir;
 }  // namespace cmd
 }  // namespace pat::sim
+namespace pat::sim::court {
+struct PetitionPlan;
+}
 namespace pat::sim::ai {
 struct GoalFacts;
 
@@ -43,6 +46,14 @@ struct MatchPage {
     CharacterId cursor;
     std::int32_t examined = 0;
     bool complete = true;
+};
+
+struct StaffOrder {
+    court::ServantRole role = court::ServantRole::Steward;
+    std::uint8_t index = 0;
+    court::ServantId servant = 0;  ///< zero hires; otherwise dismiss this own unreliable servant
+    economy::Kopecks fee = 0;      ///< paid by the hire, never by the preceding dismissal
+    economy::Kopecks reserve = 0;  ///< payroll and, for dismissal, the prospective replacement fee
 };
 
 struct LoanView {
@@ -194,6 +205,12 @@ public:
     [[nodiscard]] std::optional<FinanceView> finances(DynastyId id) const;
     [[nodiscard]] std::vector<ProvinceView> provinces() const;
     [[nodiscard]] std::vector<OfficeView> offices() const;
+    [[nodiscard]] economy::Kopecks emperor_gift() const;
+    [[nodiscard]] std::optional<court::PetitionPlan> office_bid(court::VacancyId vacancy) const;
+    [[nodiscard]] std::uint64_t office_work() const;
+    [[nodiscard]] std::uint64_t staff_work() const;
+    /// Own vacancies before replacements, each in role-definition order, sharing E10's checks.
+    [[nodiscard]] std::vector<StaffOrder> staff_orders() const;
     [[nodiscard]] std::vector<court::Vacancy> vacancies() const;
     [[nodiscard]] std::vector<PetitionView> petitions() const;
     [[nodiscard]] std::optional<RealmView> realm() const;
@@ -214,5 +231,6 @@ private:
     const CommandContent* content_;
     std::span<const family::Negotiation> reserved_envoys_;
     [[nodiscard]] CharacterId proposer() const;
+    [[nodiscard]] std::int32_t gift_share() const;
 };
 }  // namespace pat::sim::ai

@@ -1,8 +1,12 @@
+#include "pat/sim/ai/court_planner.hpp"
+#include "pat/sim/ai/schedule.hpp"
 #include "pat/sim/court/ai.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/invariants.hpp"
 #include "pat/sim/court/petition.hpp"
+#include "pat/sim/economy/loans.hpp"
+#include "pat/sim/economy/rules.hpp"
 #include "pat/sim/influence_rules.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
@@ -116,6 +120,117 @@ void rejected(World& world, const CourtRules& rules, const Command& command, Com
 }
 
 }  // namespace
+
+namespace {
+void enable_court_agent(Court& court) {
+    REQUIRE(court.world.enable_ai(ai::Difficulty::Realistic, 0));
+    ai::Agent agent;
+    agent.dynasty = kFirst;
+    agent.archetype = ai::Archetype::Loyalist;
+    agent.base_tier = 1;
+    agent.tier = 1;
+    agent.due = court.world.today();
+    REQUIRE(court.world.set_ai_agent(agent));
+}
+
+Simulation court_agent_simulation(const Court& court, const ai::AiRules& rules) {
+    // The legacy adapter must stand aside for the managed house.
+    auto sim = court.simulation(CourtPetitions::Monthly);
+    ai::runtime::PlannerRegistry planners;
+    REQUIRE(planners.add(std::make_unique<ai::runtime::CourtPlanner>()));
+    ai::runtime::AgentRegistry agents;
+    REQUIRE(agents.add(std::make_unique<ai::runtime::DynastyAgent>(std::move(planners))));
+    ai::install_ai_systems(sim, std::make_shared<const ai::AiRules>(rules), std::move(agents));
+    return sim;
+}
+
+const cmd::AgentDeliberated& court_pass(const Simulation& sim) {
+    for (const auto& order : sim.pending_internal()) {
+        const auto* pass = std::get_if<cmd::AgentDeliberated>(&order.payload);
+        if (pass && pass->dynasty == kFirst)
+            return *pass;
+    }
+    FAIL("No court agent pass");
+    static const cmd::AgentDeliberated missing;
+    return missing;
+}
+
+std::size_t count_order(const Simulation& sim, CommandType type) {
+    return static_cast<std::size_t>(std::ranges::count_if(
+        sim.pending_internal(), [type](const Command& order) { return type_of(order) == type; }));
+}
+}  // namespace
+
+TEST_CASE("court agent: May opening uses one petition with a person receipt") {
+    Court court;
+    enable_court_agent(court);
+    const auto vacancy = court.world.add_court_vacancy({.type = kVoivode,
+                                                        .locus = 0,
+                                                        .opened = court.world.today(),
+                                                        .decide_by = court.world.today() + 3,
+                                                        .previous_holder = {}});
+    REQUIRE(vacancy.has_value());
+    auto rules = ai::AiRules::defaults();
+    for (auto& level : rules.difficulty)
+        level.noise_pm = 0;
+    auto sim = court_agent_simulation(court, rules);
+    REQUIRE(sim.tick().internal_commands.rejected == 0);
+    CHECK(count_order(sim, CommandType::PetitionForOffice) == 1);
+    const auto& pass = court_pass(sim);
+    REQUIRE(pass.outcome == cmd::AgentPassOutcome::Complete);
+    CHECK(pass.issued == 1);
+    const auto receipt = std::ranges::find(pass.log, ai::Outcome::Issued, &ai::LogEntry::outcome);
+    REQUIRE(receipt != pass.log.end());
+    CHECK(receipt->reason == 1);
+    CHECK(receipt->object == ai::object_key(ai::ObjKind::Vacancy, *vacancy));
+    const auto detail = std::ranges::find(pass.log, 150, &ai::LogEntry::reason);
+    REQUIRE(detail != pass.log.end());
+    CHECK(detail->object == ai::object_key(ai::ObjKind::Person, court.first.value()));
+    REQUIRE(sim.tick().internal_commands.rejected == 0);
+    CHECK(sim.world().court().petitions.size() == 1);
+    REQUIRE(sim.tick().internal_commands.rejected == 0);
+    CHECK(sim.world().find_court_vacancy(*vacancy) == nullptr);
+    const auto* office = sim.world().court_office_at(kVoivode, 0);
+    REQUIRE(office != nullptr);
+    CHECK(office->holder == court.first);
+}
+
+TEST_CASE("court agent: loyalist gifts use the archetype share and cap and exclude debt") {
+    auto rules = ai::AiRules::defaults();
+    const auto loyalist = static_cast<std::size_t>(ai::Archetype::Loyalist) - 1;
+    rules.archetypes[loyalist].gift_share_pm = 70;
+    const auto without_openings = [](Court& court) {
+        enable_court_agent(court);
+        for (auto& office : court.rules->offices)
+            office.from_date = Date::from_ymd(1709, 1, 1);
+    };
+    for (auto& level : rules.difficulty)
+        level.noise_pm = 0;
+    for (const auto treasury : {200'000LL, 1'000'000LL}) {
+        CAPTURE(treasury);
+        Court court;
+        without_openings(court);
+        REQUIRE(court.world.set_initial_treasury(economy::AccountRef::of(kFirst), treasury));
+        auto sim = court_agent_simulation(court, rules);
+        REQUIRE(sim.tick().internal_commands.rejected == 0);
+        CHECK(count_order(sim, CommandType::GiftToEmperor) == 1);
+        for (const auto& order : sim.pending_internal()) {
+            if (const auto* gift = std::get_if<cmd::GiftToEmperor>(&order.payload))
+                CHECK(gift->amount_kop == std::min(treasury * 70 / 1000, 30'000LL));
+        }
+    }
+    Court indebted;
+    without_openings(indebted);
+    REQUIRE(indebted.world.set_initial_treasury(economy::AccountRef::of(kFirst), 200'000));
+    auto loans = economy::EconomyRules::defaults().loans;
+    loans.base_limit_kop = 100'000;
+    loans.max_loans_per_dynasty = 1;
+    REQUIRE(indebted.world.take_loan(kFirst, 10'000, loans).has_value());
+    CHECK(economy::dynasty_debt(indebted.world, kFirst) == 10'000);
+    auto sim = court_agent_simulation(indebted, rules);
+    REQUIRE(sim.tick().internal_commands.rejected == 0);
+    CHECK(count_order(sim, CommandType::GiftToEmperor) == 0);
+}
 
 TEST_CASE("court vacancy: the second-day scan opens one free provincial seat and rejects a duplicate") {
     Court court;
