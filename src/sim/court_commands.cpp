@@ -5,6 +5,7 @@
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court/office_honor.hpp"
 #include "pat/sim/court/parties.hpp"
+#include "pat/sim/court/payroll.hpp"
 #include "pat/sim/court/petition.hpp"
 #include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/court_text.hpp"
@@ -32,6 +33,26 @@ constexpr std::int32_t kOfficeDismissedNote = 3300;
 constexpr OpinionReason kDismissed = 303;
 constexpr std::int32_t kServantHiredNote = 3900;
 constexpr std::int32_t kServantLeftNote = 4000;
+
+/// Wage status and the monthly drift are settled together with the ledger. Only
+/// the departure crosses the command boundary, exactly like a voluntary dismissal.
+class ServantSystem final : public System {
+public:
+    [[nodiscard]] std::string_view name() const override { return "court.servants"; }
+    [[nodiscard]] Cadence cadence() const override { return Cadence::Monthly; }
+    void run(World& world, TickContext& context) override {
+        const auto* rules = context.content ? context.content->court : nullptr;
+        if (!rules || !world.dynasty_mode() || !world.economy_present() ||
+            world.economy().meta.open_month_start !=
+                Date::from_ymd(context.date.year(), context.date.month(), 1))
+            return;
+        const auto& servants = world.court().servants;
+        for (std::size_t row = 0; row < servants.size(); ++row) {
+            if (servants.arrears[row] >= rules->balance.quit_after_months)
+                context.emit({{}, cmd::FireServant{servants.id[row], ServantFireReason::Quit}});
+        }
+    }
+};
 
 class ServantMarketSystem final : public System {
 public:
@@ -339,6 +360,7 @@ void install_court_systems(Simulation& simulation,
                            std::shared_ptr<const ServantNames> names) {
     if (rules != nullptr) {
         simulation.add_system(std::make_unique<ServantMarketSystem>());
+        simulation.add_system(std::make_unique<ServantSystem>());
         court::install_favor_system(simulation, rules, emperor);
         simulation.add_system(court::make_office_honor_system(rules));
     }
@@ -978,6 +1000,26 @@ ServantChange apply_servant_command(World& world, const cmd::FireServant& comman
     return {.dynasty = servant.dynasty,
             .role = servant.role,
             .end_reason = static_cast<std::uint8_t>(command.reason)};
+}
+
+OfficeResult validate_servant_command(const World& world,
+                                      DynastyId actor,
+                                      const cmd::AdjustServantLoyalty& command,
+                                      const CommandContent& content) {
+    if (actor.valid())
+        return deny(CourtDenial::InternalOnly, Rejection::NotAuthorized);
+    if (const auto available = court_available(world, content); !available)
+        return available;
+    if (!world.find_court_servant(command.servant))
+        return deny(CourtDenial::ServantNotFound, Rejection::UnknownEntity);
+    return OfficeResult::ok();
+}
+
+void apply_servant_command(World& world, const cmd::AdjustServantLoyalty& command) {
+    auto servant = *world.find_court_servant(command.servant);
+    const auto change = court::servant_loyalty_adjustment(servant, command.delta);
+    servant.loyalty = static_cast<std::uint8_t>(servant.loyalty + change.total() / core::Fixed32::one_raw);
+    PAT_VERIFY(world.update_court_servant(servant));
 }
 
 std::vector<Command> due_servant_releases(const World& world, const CourtRules& rules) {

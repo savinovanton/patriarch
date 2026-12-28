@@ -7,6 +7,7 @@
 #include "pat/loc/localizer.hpp"
 #include "pat/sim/court/payroll.hpp"
 #include "pat/sim/court/servant_market.hpp"
+#include "pat/sim/court/servants.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/world.hpp"
 
@@ -27,7 +28,7 @@ ui::ServantCardView card(const CourtContext& ctx, const sim::court::Servant& ser
     out.age = ctx.world.today().year() - servant.birth_year;
     out.skill = servant.skill;
     out.loyalty = servant.loyalty;
-    out.loyalty_band = servant.loyalty < ctx.rules.court->balance.unreliable_below
+    out.loyalty_band = sim::court::unreliable_servant(*ctx.rules.court, servant)
                            ? ui::ServantLoyaltyBand::Unreliable
                            : ui::ServantLoyaltyBand::Reliable;
     out.wage_kop = servant.wage_kop;
@@ -132,18 +133,14 @@ ui::ServantsView build_servants_view(const CourtContext& ctx) {
         row.effect_key = definition.effect_key;
         row.name = ctx.loc.format(row.name_key);
         row.effect = ctx.loc.format(row.effect_key);
-        const auto ids =
-            ctx.world.court_servants_of(ctx.viewer, static_cast<sim::court::ServantRole>(row.role));
-        if (!ids.empty()) {
-            const auto servant = ctx.world.find_court_servant(ids.front());
-            if (servant) {
-                row.state = ui::ServantRoleState::Hired;
-                row.servant = card(ctx, *servant);
-                row.can_fire =
-                    sim::validate(ctx.world, {ctx.viewer, sim::cmd::FireServant{servant->id}}, ctx.rules)
-                        .has_value();
-                ++out.filled;
-            }
+        if (const auto servant = sim::court::servant_in_role(
+                ctx.world, ctx.viewer, static_cast<sim::court::ServantRole>(row.role))) {
+            row.state = ui::ServantRoleState::Hired;
+            row.servant = card(ctx, *servant);
+            row.can_fire =
+                sim::validate(ctx.world, {ctx.viewer, sim::cmd::FireServant{servant->id}}, ctx.rules)
+                    .has_value();
+            ++out.filled;
         }
         const auto hire = build_hire_view(ctx, row.role);
         row.can_hire = std::ranges::any_of(hire.candidates, [](const auto& c) { return c.can_hire; });

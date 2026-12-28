@@ -950,6 +950,7 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::DismissOffice& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::HireServant& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::FireServant& /*c*/) { return false; }
+    bool apply(DynastyId, const cmd::AdjustServantLoyalty&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetServantMarket& /*c*/) { return false; }
     bool apply(DynastyId, const cmd::ConfigureAgent&) { return false; }
     bool apply(DynastyId, const cmd::AgentDeliberated&) { return false; }

@@ -124,6 +124,9 @@ struct AdministrationInput {
     /// removed. Zero without buildings.
     core::Fixed32 building_control;
     std::int32_t oversight_permille = 0;
+    /// E10 household staff. Read from the current roster, independently of the building cache.
+    core::Fixed32 steward_control{};
+    std::int32_t steward_corruption_permille = 0;
 };
 
 /// The two values of the next month.
@@ -172,7 +175,8 @@ approach(core::Fixed32 current, core::Fixed32 target, std::int32_t inertia_permi
 [[nodiscard]] AdministrationInput administration_input(const World& world,
                                                        const AdministratorSource* source,
                                                        ProvinceId province,
-                                                       const ProvinceModifiers* modifiers = nullptr);
+                                                       const ProvinceModifiers* modifiers = nullptr,
+                                                       const CourtRules* court = nullptr);
 
 /// Writes control and corruption of a result into the columns of the province.
 void apply_province_administration(World& world, ProvinceId province, const Administration& result);
@@ -182,7 +186,8 @@ void apply_province_administration(World& world, ProvinceId province, const Admi
 Administration step_province_administration(World& world,
                                             const EconomyRules& rules,
                                             const AdministratorSource* source,
-                                            ProvinceId province);
+                                            ProvinceId province,
+                                            const CourtRules* court = nullptr);
 
 /// The dynasty an entry of the incident log about a province names: the owner of a province held by a
 /// dynasty, invalid for a crown, ownerless, church or free province (and for a world without economy).

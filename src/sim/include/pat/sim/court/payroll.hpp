@@ -3,6 +3,7 @@
 #include "pat/sim/economy/breakdown.hpp"
 #include "pat/sim/economy/settlement.hpp"
 
+#include <cstdint>
 #include <vector>
 
 namespace pat::sim {
@@ -48,9 +49,13 @@ struct CourtMonthlyForecast {
 [[nodiscard]] CourtMonthlyForecast
 court_monthly_forecast(const World& world, const CourtRules& rules, DynastyId dynasty);
 
-/// The actual change at the next wage settlement, after the 0..100 clamp.
+/// Monthly pull toward the configured baseline, then paid/late adjustment and the 0..100 clamp.
+/// Shared by the preview and settlement; the caller checks whether wages are due (not the hire month).
 [[nodiscard]] economy::Breakdown
 servant_loyalty_change(const CourtRules& rules, const Servant& servant, bool late);
+
+/// One event's signed adjustment, explained as events (14404) and the shared loyalty limit (14405).
+[[nodiscard]] economy::Breakdown servant_loyalty_adjustment(const Servant& servant, std::int16_t delta);
 
 /// Called exactly once after rotating the books. Reads the closing balance before any new slot.
 void settle_servant_pay(World& world, const CourtRules& rules, Date service_month);

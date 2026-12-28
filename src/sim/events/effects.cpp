@@ -73,6 +73,9 @@ EffectStatus effect_commands(const EffectEnv& env,
     if (code == kEffAdjustFavor) {
         return adjust_favor_effect(*env.triggers.world, target, args, out);
     }
+    if (code == kEffAdjustServantLoyalty) {
+        return adjust_servant_loyalty_effect(*env.triggers.world, target, args, out);
+    }
     return EffectStatus::Unknown;
 }
 

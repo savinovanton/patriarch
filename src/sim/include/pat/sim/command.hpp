@@ -131,6 +131,7 @@ enum class CommandType : std::uint16_t {
     FireServant = 135,                 // E10-T12
     GiftToEmperor = 136,               // E10-T14
     AdjustFavor = 137,                 // E10-T14
+    AdjustServantLoyalty = 138,        // E10-T13
     OpenVacancy = 139,                 // E10-T07
     AssignParty = 140,                 // E10-T15
     EndDisgrace = 141,                 // E10-T11
@@ -684,6 +685,13 @@ struct AdjustFavor {
     std::uint16_t reason = 0;
     std::int8_t crossed = 0;  ///< -1 below the low threshold, +1 above the high threshold
     [[nodiscard]] bool operator==(const AdjustFavor&) const = default;
+};
+
+struct AdjustServantLoyalty {
+    court::ServantId servant = 0;
+    std::int16_t delta = 0;
+    std::uint16_t reason = 0;
+    [[nodiscard]] bool operator==(const AdjustServantLoyalty&) const = default;
 };
 
 struct AssignParty {
@@ -1415,6 +1423,7 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::FireServant,
                                     cmd::GiftToEmperor,
                                     cmd::AdjustFavor,
+                                    cmd::AdjustServantLoyalty,
                                     cmd::OpenVacancy,
                                     cmd::AssignParty,
                                     cmd::EndDisgrace,

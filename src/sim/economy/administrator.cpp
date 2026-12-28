@@ -1,6 +1,7 @@
 #include "pat/sim/economy/administrator.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/court/servants.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/money.hpp"
@@ -110,7 +111,7 @@ compute_control_target(const ControlRules& rules, const AdministrationInput& inp
     const std::int64_t buildings = input.building_control.raw();
     const std::int64_t disorder =
         -mul_permille(std::max<std::int64_t>(0, input.unrest.raw()), rules.unrest_penalty_permille);
-    const std::int64_t sum = base + administrator + buildings + disorder;
+    const std::int64_t sum = base + administrator + buildings + disorder + input.steward_control.raw();
     const std::int64_t target = std::clamp<std::int64_t>(sum, 0, kControlMaxRaw);
 
     if (breakdown != nullptr) {
@@ -122,6 +123,9 @@ compute_control_target(const ControlRules& rules, const AdministrationInput& inp
         }
         if (buildings != 0) {
             (void)breakdown->add_term(kRootNode, term::kControlBuildings, buildings);
+        }
+        if (input.steward_control.raw() != 0) {
+            (void)breakdown->add_term(kRootNode, term::kControlSteward, input.steward_control.raw());
         }
         if (disorder != 0) {
             (void)breakdown->add_term(
@@ -150,7 +154,7 @@ compute_corruption_target(const ControlRules& rules, const AdministrationInput& 
         low_control = static_cast<std::int32_t>(std::min<std::int64_t>(
             kCorruptionMaxPermille, gap_raw * rules.low_control_corruption_permille / kOne));
     }
-    const std::int32_t sum = base + integrity + oversight + low_control;
+    const std::int32_t sum = base + integrity + oversight + low_control + input.steward_corruption_permille;
     const std::int32_t target = std::clamp(sum, 0, kCorruptionMaxPermille);
 
     if (breakdown != nullptr) {
@@ -162,6 +166,9 @@ compute_corruption_target(const ControlRules& rules, const AdministrationInput& 
         }
         if (oversight != 0) {
             (void)breakdown->add_term(kRootNode, term::kCorruptionOversight, oversight);
+        }
+        if (input.steward_corruption_permille != 0) {
+            (void)breakdown->add_term(kRootNode, term::kCorruptionSteward, input.steward_corruption_permille);
         }
         if (low_control != 0) {
             (void)breakdown->add_term(
@@ -207,7 +214,8 @@ Administration compute_administration(const ControlRules& rules, const Administr
 AdministrationInput administration_input(const World& world,
                                          const AdministratorSource* source,
                                          ProvinceId province,
-                                         const ProvinceModifiers* modifiers) {
+                                         const ProvinceModifiers* modifiers,
+                                         const CourtRules* court_rules) {
     AdministrationInput in;
     if (!world.economy_present() || !world.exists(province)) {
         return in;
@@ -217,14 +225,21 @@ AdministrationInput administration_input(const World& world,
     in.control = e.provinces.control[p];
     in.corruption = e.provinces.corruption[p];
     in.unrest = e.provinces.unrest[p];
+    const CharacterId administrator = e.provinces.administrator[p];
+    const bool governed = administrator.valid() && world.is_alive(administrator);
+    if (court_rules) {
+        const auto staff =
+            court::steward_effect(world, *court_rules, incident_dynasty(world, province), governed);
+        in.steward_control = staff.control;
+        in.steward_corruption_permille = staff.corruption_permille;
+    }
     if (modifiers != nullptr) {
         in.profile = modifiers->profile();
         in.building_control = Fixed32::from_int(modifiers->control_points);
         in.oversight_permille = modifiers->oversight_permille;
         return in;
     }
-    const CharacterId administrator = e.provinces.administrator[p];
-    if (administrator.valid() && world.is_alive(administrator)) {
+    if (governed) {
         in.profile = clamped(source != nullptr ? source->profile(world, administrator)
                                                : administrator_profile(world, administrator));
     }
@@ -243,13 +258,14 @@ void apply_province_administration(World& world, ProvinceId province, const Admi
 Administration step_province_administration(World& world,
                                             const EconomyRules& rules,
                                             const AdministratorSource* source,
-                                            ProvinceId province) {
+                                            ProvinceId province,
+                                            const CourtRules* court_rules) {
     if (!world.economy_present() || !world.exists(province)) {
         return {};
     }
     const ProvinceModifiers modifiers = province_modifiers(world, rules, source, province);
-    const Administration result =
-        compute_administration(rules.control, administration_input(world, source, province, &modifiers));
+    const Administration result = compute_administration(
+        rules.control, administration_input(world, source, province, &modifiers, court_rules));
     apply_province_administration(world, province, result);
     return result;
 }

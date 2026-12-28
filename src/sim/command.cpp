@@ -257,6 +257,9 @@ struct Validator {
     Result<void, CommandError> operator()(const ServantChangeCommand auto& c) const {
         return validate_servant_command(world, actor, c, content);
     }
+    Result<void, CommandError> operator()(const cmd::AdjustServantLoyalty& c) const {
+        return validate_servant_command(world, actor, c, content);
+    }
     Result<void, CommandError> operator()(const cmd::SetServantMarket& c) const {
         return validate_servant_command(world, actor, c, content);
     }
@@ -1284,6 +1287,7 @@ struct Applier {
     void operator()(const cmd::FireServant& c) const {
         record(apply_servant_command(world, c), &CommandChanges::servants);
     }
+    void operator()(const cmd::AdjustServantLoyalty& c) const { apply_servant_command(world, c); }
     void operator()(const cmd::AdjustRelation& c) const {
         diplomacy::apply_adjust_relation(world, diplomacy_or_default(content), actor, c);
     }
@@ -2072,6 +2076,10 @@ struct CommandTag<cmd::AdjustFavor> {
     static constexpr CommandType value = CommandType::AdjustFavor;
 };
 template <>
+struct CommandTag<cmd::AdjustServantLoyalty> {
+    static constexpr CommandType value = CommandType::AdjustServantLoyalty;
+};
+template <>
 struct CommandTag<cmd::AssignParty> {
     static constexpr CommandType value = CommandType::AssignParty;
 };
@@ -2317,6 +2325,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "GiftToEmperor";
         case CommandType::AdjustFavor:
             return "AdjustFavor";
+        case CommandType::AdjustServantLoyalty:
+            return "AdjustServantLoyalty";
         case CommandType::AssignParty:
             return "AssignParty";
         case CommandType::PressClaim:
@@ -2443,6 +2453,12 @@ namespace {
 
 Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
+    if (std::holds_alternative<cmd::AdjustServantLoyalty>(command.payload) &&
+        (source != CommandSource::Internal || command.actor.valid())) {
+        constexpr auto code = CourtDenial::InternalOnly;
+        return Result<void, CommandError>::err(
+            {Rejection::NotAuthorized, court_denial_key(code).data(), static_cast<std::uint16_t>(code)});
+    }
     if (const auto* withdrawal = std::get_if<cmd::WithdrawPetition>(&command.payload);
         withdrawal && withdrawal->reason != cmd::WithdrawPetition::kVoluntary &&
         (source != CommandSource::Internal || command.actor.valid())) {
@@ -2646,6 +2662,7 @@ ApplyStats process_batch(World& world,
                                     std::holds_alternative<cmd::EndDisgrace>(command.payload) ||
                                     std::holds_alternative<cmd::DecideAppointment>(command.payload) ||
                                     std::holds_alternative<cmd::AdjustFavor>(command.payload) ||
+                                    std::holds_alternative<cmd::AdjustServantLoyalty>(command.payload) ||
                                     std::holds_alternative<cmd::AssignParty>(command.payload) ||
                                     std::holds_alternative<cmd::SetServantMarket>(command.payload);
         const bool internal_step =

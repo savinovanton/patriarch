@@ -156,6 +156,13 @@ struct CourtRetirements {
                                                   const cmd::HireServant& command,
                                                   const CommandContent& content);
 [[nodiscard]] ServantChange apply_servant_command(World& world, const cmd::FireServant& command);
+[[nodiscard]] core::Result<void, CommandError>
+validate_servant_command(const World& world,
+                         DynastyId actor,
+                         const cmd::AdjustServantLoyalty& command,
+                         const CommandContent& content);
+/// Applies the single validated event adjustment, without any wage or ledger side effect.
+void apply_servant_command(World& world, const cmd::AdjustServantLoyalty& command);
 
 /// Returns internal releases for extinct houses or retirement, in ServantId order.
 [[nodiscard]] std::vector<Command> due_servant_releases(const World& world, const CourtRules& rules);

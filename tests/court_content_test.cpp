@@ -523,7 +523,8 @@ TEST_CASE("court localisation: every key the rules and the code name exists in t
         }
     }
     CHECK(sim::court_term_key(14503) == "court.term.t14503");  // party share rounding
-    CHECK(terms == 39);  // families 14000...14600 of court-model section 9
+    CHECK(sim::court_term_key(14405) == "court.term.t14405");  // loyalty clamping
+    CHECK(terms == 40);  // families 14000...14600 of court-model section 9
     const std::pair<sim::CourtReasonKind, std::uint8_t> reason_kinds[] = {{sim::CourtReasonKind::Vacancy, 7},
                                                                           {sim::CourtReasonKind::Resign, 5},
                                                                           {sim::CourtReasonKind::Dismiss, 4},

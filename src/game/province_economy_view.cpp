@@ -164,7 +164,8 @@ ui::ProvinceEconomySnapshot province_economy_snapshot(const loc::Localizer& loc,
         administrators = &court_administrators;
     }
     const auto modifiers = compute_province_modifiers(world, rules, administrators, province);
-    const auto administration = administration_input(world, administrators, province, &modifiers);
+    const auto administration =
+        administration_input(world, administrators, province, &modifiers, options.court_rules);
     ReligionBreakdowns faith_details;
     const auto faith = province_religion_effects(world, province, &faith_details);
     const auto moods = mood_input(world, rules, province, &faith);

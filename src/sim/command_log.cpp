@@ -497,6 +497,11 @@ struct Writer {
         out.u16(c.reason);
         out.u8(static_cast<std::uint8_t>(c.crossed));
     }
+    void operator()(const cmd::AdjustServantLoyalty& c) const {
+        out.u32(c.servant);
+        out.u16(static_cast<std::uint16_t>(c.delta));
+        out.u16(c.reason);
+    }
     void operator()(const cmd::AssignParty& c) const {
         out.u32(c.dynasty.value());
         out.u8(static_cast<std::uint8_t>(c.party));
@@ -1457,6 +1462,9 @@ bool read_command(core::ByteReader& in, Command& out) {
             break;
         case CommandType::AssignParty:
             out.payload = cmd::AssignParty{DynastyId(in.u32()), static_cast<court::Party>(in.u8())};
+            break;
+        case CommandType::AdjustServantLoyalty:
+            out.payload = cmd::AdjustServantLoyalty{in.u32(), static_cast<std::int16_t>(in.u16()), in.u16()};
             break;
         case CommandType::FoundDynasty: {
             cmd::FoundDynasty c;

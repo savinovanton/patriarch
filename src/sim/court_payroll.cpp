@@ -18,9 +18,8 @@ using economy::AccountRef;
 using economy::Kopecks;
 using economy::LedgerCode;
 
-int loyalty_after_payment(const CourtRules& rules, const Servant& servant, bool late) {
-    const auto delta = late ? -rules.balance.arrears_loss : rules.balance.paid_bonus;
-    return std::clamp<int>(servant.loyalty + delta, 0, kMaxServantLoyalty);
+int clamped_loyalty_delta(const Servant& servant, int delta) {
+    return std::clamp<int>(servant.loyalty + delta, 0, kMaxServantLoyalty) - servant.loyalty;
 }
 
 bool wage_due(const Servant& servant, Date service_month) {
@@ -106,11 +105,27 @@ CourtMonthlyForecast court_monthly_forecast(const World& world, const CourtRules
 }
 
 economy::Breakdown servant_loyalty_change(const CourtRules& rules, const Servant& servant, bool late) {
-    const auto delta = loyalty_after_payment(rules, servant, late) - servant.loyalty;
+    const auto& balance = rules.balance;
+    // Divide the signed difference once: C++ integer division rounds the pull toward zero.
+    const int pull = (balance.loyalty_base - servant.loyalty) * balance.loyalty_pull_permille / 1000;
+    const int payment = late ? -balance.arrears_loss : balance.paid_bonus;
+    const auto delta = clamped_loyalty_delta(servant, pull + payment);
     const auto points = core::Fixed32::from_int(delta).raw();
     economy::Breakdown breakdown;
     breakdown.begin(14400, economy::Unit::Points, points);
-    breakdown.add_term(economy::kRootNode, late ? 14403 : 14402, points);
+    breakdown.add_term(economy::kRootNode, 14401, core::Fixed32::from_int(pull).raw());
+    breakdown.add_term(economy::kRootNode, late ? 14403 : 14402, core::Fixed32::from_int(payment).raw());
+    breakdown.add_remainder(economy::kRootNode, 14405);
+    return breakdown;
+}
+
+economy::Breakdown servant_loyalty_adjustment(const Servant& servant, std::int16_t delta) {
+    economy::Breakdown breakdown;
+    breakdown.begin(
+        14400, economy::Unit::Points, core::Fixed32::from_int(clamped_loyalty_delta(servant, delta)).raw());
+    // Keep the full signed event amount in the explanation before applying the loyalty limit.
+    breakdown.add_term(economy::kRootNode, 14404, std::int64_t{delta} * core::Fixed32::one_raw);
+    breakdown.add_remainder(economy::kRootNode, 14405);
     return breakdown;
 }
 
@@ -124,7 +139,9 @@ void settle_servant_pay(World& world, const CourtRules& rules, Date service_mont
         servant.arrears = late ? static_cast<std::uint8_t>(std::min<int>(
                                      std::numeric_limits<std::uint8_t>::max(), servant.arrears + 1))
                                : 0;
-        servant.loyalty = static_cast<std::uint8_t>(loyalty_after_payment(rules, servant, late));
+        const auto change = servant_loyalty_change(rules, servant, late);
+        servant.loyalty =
+            static_cast<std::uint8_t>(servant.loyalty + change.total() / core::Fixed32::one_raw);
         PAT_VERIFY(world.update_court_servant(servant));
     }
 }

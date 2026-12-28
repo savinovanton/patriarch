@@ -203,6 +203,7 @@ inline constexpr std::uint16_t kControlTarget = 6005;  // the root of a control 
 inline constexpr std::uint16_t kControlLimit = 6006;   // the clamp to 0..100
 // 6007: the control points of buildings (E9-T17, explain_modifier): the root is the sum (Points)
 inline constexpr std::uint16_t kControlBuildingsTotal = 6007;
+inline constexpr std::uint16_t kControlSteward = 6008;
 inline constexpr std::uint16_t kCorruptionBase = 6101;
 inline constexpr std::uint16_t kCorruptionIntegrity = 6102;
 inline constexpr std::uint16_t kCorruptionOversight = 6103;
@@ -212,6 +213,7 @@ inline constexpr std::uint16_t kCorruptionLimit = 6106;   // the clamp to 0..1
 // 6107, 6108: the oversight of buildings (E9-T17, explain_modifier): the root is the sum
 inline constexpr std::uint16_t kCorruptionOversightTotal = 6107;
 inline constexpr std::uint16_t kCorruptionOversightLimit = 6108;  // the clamp to 0..1000
+inline constexpr std::uint16_t kCorruptionSteward = 6109;
 // 7000: recruits (F11)
 inline constexpr std::uint16_t kRecruitBase = 7001;
 inline constexpr std::uint16_t kRecruitPolicy = 7002;

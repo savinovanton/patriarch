@@ -108,7 +108,8 @@ public:
                              context.date,
                              recruit_inputs,
                              source,
-                             effects.crown_income_permille);
+                             effects.crown_income_permille,
+                             court_rules);
         }
     }
 
@@ -119,10 +120,11 @@ private:
                           Date today,
                           ProvinceRecruitInputs& recruit_inputs,
                           const AdministratorSource* source,
-                          std::int32_t crown_income_permille) {
+                          std::int32_t crown_income_permille,
+                          const CourtRules* court_rules) {
         // Step 1: control and corruption move toward the targets of the administrator (F7, E9-T10);
         // the rest of the slot, taxes included, sees the new values.
-        (void)step_province_administration(world, rules_, source, province);
+        (void)step_province_administration(world, rules_, source, province, court_rules);
         // Step 2: growth of the population.
         (void)step_province_population(world, rules_.population, province);
         // Step 3: production and consumption (F2-F5); the grain stock and the wealth are written. Its

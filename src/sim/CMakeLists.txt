@@ -320,6 +320,8 @@ add_library(patriarch_sim_model STATIC
     conception.cpp
     court_portfolio_rules.cpp
     court_rules.cpp
+    include/pat/sim/court/servants.hpp
+    court_servants.cpp
     crisis_rules.cpp
     date.cpp
     demography.cpp
