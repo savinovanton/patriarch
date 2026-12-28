@@ -1,6 +1,7 @@
 #include "pat/sim/ai/commands.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/ai/budget.hpp"
 #include "pat/sim/ai/invariants.hpp"
 #include "pat/sim/ai/tier_period.hpp"
 #include "pat/sim/game/query.hpp"
@@ -212,9 +213,7 @@ Verdict transition(Editor& world, const cmd::AgentDeliberated& c, const CommandC
         return fail(Denial::BadDue);
     }
     const auto& rules = rules_of(content);
-    const auto cap = static_cast<std::int64_t>(rules.attention.cap_mult) * rules.attention.max_refill *
-                     rules.difficulty[static_cast<std::size_t>(world.ai().meta.difficulty) - 1].ap_mult_pm /
-                     1000;
+    const auto cap = attention_cap(rules, world.ai().meta.difficulty);
     if (c.ap > cap) {
         return fail(Denial::ApOverCap);
     }
@@ -351,7 +350,11 @@ Verdict transition(Editor& world, const cmd::SetAgentTier& c, const CommandConte
     Agent row = *existing;
     row.tier = c.tier;
     row.tier_until = c.until;
-    row.due = world.today() + 1;
+    // A scheduled promotion is applied one day after the event. An interrupted or unserved
+    // house must already be eligible at that boundary. Restoration keeps its earned due date.
+    if (c.reason != 16) {
+        row.due = c.reason == 15 ? world.today() : world.today() + 1;
+    }
     return world.set_ai_agent(row) ? ok() : fail(Denial::TierOutOfRange);
 }
 }  // namespace

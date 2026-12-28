@@ -19,8 +19,16 @@ enum class StepResult { Done, NeedMoreBudget, Nothing };
 
 class DecisionLogWriter {
 public:
+    DecisionLogWriter() = default;
+    DecisionLogWriter(WorkBudget& budget, const BudgetRules& costs)
+        : budget_(&budget), fee_(static_cast<std::uint32_t>(costs.log_wu)) {}
+    [[nodiscard]] bool full() const noexcept { return entries_.size() == 8; }
+    /// Reserve the whole operation before validation so an issued command always has a receipt.
+    [[nodiscard]] bool begin_emit(std::uint32_t cost) {
+        return !full() && (!budget_ || (budget_->remaining() >= fee_ + cost && budget_->try_spend(cost)));
+    }
     [[nodiscard]] bool append(LogEntry entry) {
-        if (entries_.size() == 8) {
+        if (full() || (budget_ && !budget_->try_spend(fee_))) {
             return false;
         }
         entries_.push_back(entry);
@@ -29,6 +37,8 @@ public:
     [[nodiscard]] std::span<const LogEntry> entries() const { return entries_; }
 
 private:
+    WorkBudget* budget_ = nullptr;
+    std::uint32_t fee_ = 0;
     std::vector<LogEntry> entries_;
 };
 struct PassContext {
@@ -38,6 +48,13 @@ struct PassContext {
     CommandSink& out;
     DecisionLogWriter& log;
     std::uint64_t pass_seed = 0;
+    std::uint8_t tier = 1;
+    [[nodiscard]] std::size_t candidate_limit(std::size_t full) const noexcept {
+        return tier == 2 ? full / 2 : full;
+    }
+    [[nodiscard]] bool allows(GoalKind kind) const noexcept {
+        return tier != 3 || kind == GoalKind::SecureLine || kind == GoalKind::ProtectSelf;
+    }
 };
 
 /// Separate namespace from the persistent ai::Agent row (E17-T02).

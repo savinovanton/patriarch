@@ -424,7 +424,8 @@ const TickReport& Simulation::tick() {
                         command_changes.mixed_marriages,
                         command_changes.feuds,
                         command_changes.plots,
-                        command_changes.investigations};
+                        command_changes.investigations,
+                        departed_heads};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

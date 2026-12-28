@@ -2,7 +2,7 @@
 
 #include "pat/sim/ai/invariants.hpp"
 
-#include "pat/sim/ai/tables.hpp"
+#include "pat/sim/ai/budget.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -25,8 +25,7 @@ std::vector<std::string> check_ai_invariants(const World& world, const AiRules& 
     // I-3: the cap of the attention points (section 6.3: 2 x the refill, the refill times the difficulty).
     const auto level = static_cast<std::size_t>(s.meta.difficulty);
     if (level >= 1 && level <= rules.difficulty.size()) {
-        const std::int64_t cap = static_cast<std::int64_t>(rules.attention.cap_mult) *
-                                 rules.attention.max_refill * rules.difficulty[level - 1].ap_mult_pm / 1000;
+        const auto cap = attention_cap(rules, s.meta.difficulty);
         for (const Agent& a : s.agents) {
             if (a.ap > cap) {
                 fail(std::format(
@@ -36,8 +35,7 @@ std::vector<std::string> check_ai_invariants(const World& world, const AiRules& 
     }
 
     // I-11: the carried quota.
-    const std::int64_t carry_cap =
-        static_cast<std::int64_t>(rules.budget.quota_wu) * rules.budget.carry_pm / 1000;
+    const auto carry_cap = carry_limit(rules.budget);
     if (s.meta.wu_carry > carry_cap) {
         fail(std::format("I-11: the carried quota {} is above {}", s.meta.wu_carry, carry_cap));
     }

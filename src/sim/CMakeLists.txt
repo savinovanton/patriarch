@@ -1,8 +1,10 @@
 set(sim_sources
     world_checks.cpp
+    ai/budget.cpp
     ai/commands.cpp
     ai/command_io.cpp
     ai/framework.cpp
+    ai/schedule.cpp
     ai/view.cpp
     include/pat/sim/ai/rules.hpp
     include/pat/sim/ai/text.hpp

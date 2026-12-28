@@ -15,7 +15,7 @@ struct Reservation {
 struct TickReservations {
     std::vector<Reservation> resources;
 };
-enum class EmitResult { Issued, Reserved, Rejected };
+enum class EmitResult { Issued, Reserved, Rejected, NoAp, NeedMoreBudget };
 class CommandSink {
 public:
     CommandSink(const World& world,
@@ -23,15 +23,18 @@ public:
                 const CommandContent& content,
                 TickReservations& reservations,
                 std::vector<Command>& commands,
-                DecisionLogWriter& log)
+                DecisionLogWriter& log,
+                std::uint16_t allowance = kMaxAp)
         : world_(world), actor_(actor), content_(content), reservations_(reservations), commands_(commands),
-          log_(log) {}
+          log_(log), allowance_(allowance) {}
     [[nodiscard]] EmitResult emit(CommandPayload payload,
                                   std::uint8_t goal = 0,
                                   std::uint64_t object = 0,
                                   std::span<const Reservation> extra = {});
     [[nodiscard]] std::uint32_t emit_rejected() const { return rejected_; }
     [[nodiscard]] std::uint8_t issued() const { return issued_; }
+    [[nodiscard]] std::uint16_t spent() const noexcept { return spent_; }
+    [[nodiscard]] std::uint16_t available() const noexcept { return allowance_ - spent_; }
 
 private:
     const World& world_;
@@ -40,6 +43,8 @@ private:
     TickReservations& reservations_;
     std::vector<Command>& commands_;
     DecisionLogWriter& log_;
+    std::uint16_t allowance_;
+    std::uint16_t spent_ = 0;
     std::uint32_t rejected_ = 0;
     std::uint8_t issued_ = 0;
 };
@@ -48,8 +53,7 @@ private:
 /// Only failed Internal commands of managed houses can be AI races. Journal metadata is persisted.
 void queue_command_rejections(const World& world, TickContext& tick);
 
-/// Runs only the explicitly selected agents, in deterministic reservation order. Selecting due agents,
-/// replenishing AP and resuming a budgeted pass belongs to E17-T05, not this lifecycle adapter.
+/// Explicit, read-only selection for previews and tests. The daily systems also update carry and RNG.
 void run_passes(const World& snapshot,
                 std::span<const DynastyId> selected,
                 AgentRegistry& registry,
