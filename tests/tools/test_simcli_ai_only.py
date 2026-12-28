@@ -5,11 +5,7 @@ import subprocess
 import sys
 
 
-exe = sys.argv[1]
-data_args = ["--data", sys.argv[2]] if len(sys.argv) > 2 else []
-
-
-def run(args, exit_code):
+def run(exe, args, exit_code):
     result = subprocess.run(
         [exe, *map(str, args)],
         capture_output=True,
@@ -73,40 +69,50 @@ for option in ("--days", "--campaign-years", "--speed", "--save", "--load", "--r
 for option in ("--verify-determinism", "--verify-save-resume", "--dynasty-stats", "--telemetry",
                "--print-state-schema", "--quiet", "--hash-only", "--unknown"):
     invalid.append((option,))
-for args in invalid:
-    rejected = run(["--ai-only", *args], 1)
-    assert not rejected.stdout, (args, rejected.stdout)
-    assert rejected.stderr.startswith(b"simcli: "), (args, rejected.stderr)
 
-# One valid invocation only; inspect the campaign output without another simulation.
-result = run(["--scenario", "m1", "--ai-only", "--seeds", "1", "--years", "2", "--ai-explain", *data_args], 0)
-assert b"ai decisions seed=1" in result.stderr, result.stderr
-assert b"global passes=" in result.stderr and b" reason=" in result.stderr, result.stderr
-report = json.loads(result.stdout)
-assert report["seeds"] == 1, report
-assert report["years"] == 2, report
-assert len(report["worlds"]) == 1, report
-assert report["worlds"][0]["commands"] > 0, report
-houses = report["worlds"][0]["houses"]
-assert len(houses) == 6, houses
-assert sum(house["scored"] for house in houses) == 6, houses
-assert sum(house["balance_cohort"] for house in houses) == 4, houses
-additional = [house for house in houses if not house["balance_cohort"]]
-assert len(additional) == 2, houses
-assert report["settings"]["balance_scope"] == "initially_landed_scored_houses", report
-assert report["settings"]["invariant_scope"] == "all_managed_houses", report
-assert report["aggregate"]["managed_houses"] == 6, report
-assert report["aggregate"]["calibration_houses"] == 4, report
-assert report["aggregate"]["additional_houses"] == 2, report
-assert report["aggregate"]["additional_commands"] == sum(house["commands"] for house in additional), report
-assert report["aggregate"]["additional_stalls"] == sum(house["stalled"] for house in additional), report
-assert report["aggregate"]["additional_longest_idle_days"] == max(
-    house["longest_idle_days"] for house in additional
-), report
-assert any(house["estate_slots_first_year"] > 0 for house in houses), houses
-assert any(house["estate_slots_last_year"] > 0 for house in houses), houses
-for house in houses:
-    assert house["stalled"] >= 0 and house["longest_idle_days"] >= 0, house
-    assert house["debt_peak_kop"] >= max(house["debt_start_kop"], house["debt_end_kop"]), house
-    assert 0 <= house["riots_above_start_tax"] <= house["riots"], house
-    assert 0 <= house["tax_days_above_start"] <= report["worlds"][0]["days"], house
+
+def main():
+    exe = sys.argv[1]
+    data_args = ["--data", sys.argv[2]] if len(sys.argv) > 2 else []
+
+    for args in invalid:
+        rejected = run(exe, ["--ai-only", *args], 1)
+        assert not rejected.stdout, (args, rejected.stdout)
+        assert rejected.stderr.startswith(b"simcli: "), (args, rejected.stderr)
+
+    # One valid invocation only; inspect the campaign output without another simulation.
+    result = run(exe, ["--scenario", "m1", "--ai-only", "--seeds", "1", "--years", "2", "--ai-explain", *data_args], 0)
+    assert b"ai decisions seed=1" in result.stderr, result.stderr
+    assert b"global passes=" in result.stderr and b" reason=" in result.stderr, result.stderr
+    report = json.loads(result.stdout)
+    assert report["seeds"] == 1, report
+    assert report["years"] == 2, report
+    assert len(report["worlds"]) == 1, report
+    assert report["worlds"][0]["commands"] > 0, report
+    houses = report["worlds"][0]["houses"]
+    assert len(houses) == 6, houses
+    assert sum(house["scored"] for house in houses) == 6, houses
+    assert sum(house["balance_cohort"] for house in houses) == 4, houses
+    additional = [house for house in houses if not house["balance_cohort"]]
+    assert len(additional) == 2, houses
+    assert report["settings"]["balance_scope"] == "initially_landed_scored_houses", report
+    assert report["settings"]["invariant_scope"] == "all_managed_houses", report
+    assert report["aggregate"]["managed_houses"] == 6, report
+    assert report["aggregate"]["calibration_houses"] == 4, report
+    assert report["aggregate"]["additional_houses"] == 2, report
+    assert report["aggregate"]["additional_commands"] == sum(house["commands"] for house in additional), report
+    assert report["aggregate"]["additional_stalls"] == sum(house["stalled"] for house in additional), report
+    assert report["aggregate"]["additional_longest_idle_days"] == max(
+        house["longest_idle_days"] for house in additional
+    ), report
+    assert any(house["estate_slots_first_year"] > 0 for house in houses), houses
+    assert any(house["estate_slots_last_year"] > 0 for house in houses), houses
+    for house in houses:
+        assert house["stalled"] >= 0 and house["longest_idle_days"] >= 0, house
+        assert house["debt_peak_kop"] >= max(house["debt_start_kop"], house["debt_end_kop"]), house
+        assert 0 <= house["riots_above_start_tax"] <= house["riots"], house
+        assert 0 <= house["tax_days_above_start"] <= report["worlds"][0]["days"], house
+
+
+if __name__ == "__main__":
+    main()
