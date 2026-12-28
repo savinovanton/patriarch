@@ -29,6 +29,11 @@ add_library(patriarch_ui STATIC
     include/pat/ui/component_gallery.hpp
     include/pat/ui/diplomacy_window.hpp
     include/pat/ui/court_dialogs.hpp
+    include/pat/ui/court_denial.hpp
+    include/pat/ui/petition_review.hpp
+    include/pat/ui/court_view.hpp
+    include/pat/ui/court_favor_view.hpp
+    include/pat/ui/servants_view.hpp
     include/pat/ui/credits_window.hpp
     include/pat/ui/department_window.hpp
     include/pat/ui/event_window.hpp

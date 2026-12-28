@@ -60,6 +60,13 @@ std::optional<MarketCandidate> market_candidate(const court::Meta& market,
                                : std::uint8_t{0}};
 }
 
+economy::Breakdown hire_cost(const MarketCandidate& candidate) {
+    economy::Breakdown breakdown;
+    breakdown.begin(14300, economy::Unit::Kopecks, candidate.fee_kop);
+    breakdown.add_term(economy::kRootNode, 14301, candidate.fee_kop);
+    return breakdown;
+}
+
 HireCheck check_hire(const World& world,
                      const CourtRules& rules,
                      const ServantNames* names,

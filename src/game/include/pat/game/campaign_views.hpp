@@ -45,6 +45,12 @@ struct CampaignViewNames {
     const content::ScenarioDefinition* campaign = nullptr;
 };
 
+/// Custom names, the scenario title and the standard house name, in that order.
+[[nodiscard]] std::string campaign_house_display_name(const loc::Localizer& loc,
+                                                      const sim::World& world,
+                                                      sim::DynastyId id,
+                                                      const CampaignViewNames& names);
+
 /// The current goals and the available selections for each slot.
 [[nodiscard]] ui::GoalView
 build_goal_view(const loc::Localizer& loc, const sim::World& world, const sim::game::GameRules& rules);

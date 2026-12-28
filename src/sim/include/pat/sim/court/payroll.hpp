@@ -9,6 +9,7 @@ namespace pat::sim {
 struct CourtRules;
 
 namespace court {
+struct Servant;
 
 /// A single month's rates, computed once in stable dynasty order for settlement or forecasting.
 /// Salaries are paired transfers. Only servant upkeep is a flat expense.
@@ -46,6 +47,10 @@ struct CourtMonthlyForecast {
 /// The rates of one household, excluding the state's own disbursements even under one treasury.
 [[nodiscard]] CourtMonthlyForecast
 court_monthly_forecast(const World& world, const CourtRules& rules, DynastyId dynasty);
+
+/// The actual change at the next wage settlement, after the 0..100 clamp.
+[[nodiscard]] economy::Breakdown
+servant_loyalty_change(const CourtRules& rules, const Servant& servant, bool late);
 
 /// Called exactly once after rotating the books. Reads the closing balance before any new slot.
 void settle_servant_pay(World& world, const CourtRules& rules, Date service_month);

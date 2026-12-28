@@ -48,6 +48,8 @@ std::string_view domain_key(sim::CommandType command, std::uint16_t code) {
         case Type::DismissOffice:
         case Type::HireServant:
         case Type::FireServant:
+        case Type::PetitionForOffice:
+        case Type::WithdrawPetition:
         case Type::GiftToEmperor:
             return sim::court_denial_key(static_cast<sim::CourtDenial>(code));
         case Type::MediateFeud:
@@ -75,7 +77,10 @@ ui::Explanation command_rejection_explanation(const loc::Localizer& loc,
         error.code == static_cast<std::uint16_t>(sim::MarriageDenial::InsufficientFunds)) {
         reason = *shortage;
     } else {
-        reason.label = loc.format(!key.empty() && loc.resolves(key) ? key : rejection_key(error.reason));
+        // A delayed rejection carries a code but no template arguments. Only the live
+        // preview can populate thresholds, ages or remaining days from the matching snapshot.
+        if (key.empty() || !loc.resolves(key) || !loc.format_to(reason.label, key).ok())
+            reason.label = loc.format(rejection_key(error.reason));
     }
     reason.tone = ui::TipTone::Warning;
     if (error.retry_on != sim::kNoDate) {

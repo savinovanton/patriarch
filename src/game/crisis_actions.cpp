@@ -88,19 +88,7 @@ bool crisis_player_active(const CrisisContext& context) {
 }
 
 std::string crisis_house(const CrisisContext& ctx, sim::DynastyId id) {
-    if (!ctx.world.exists(id))
-        return {};
-    if (ctx.names.house) {
-        auto result = ctx.names.house(id);
-        if (!result.empty())
-            return result;
-    }
-    if (ctx.names.campaign) {
-        auto result = campaign_house_name(*ctx.names.campaign, ctx.world, id, ctx.loc);
-        if (!result.empty())
-            return result;
-    }
-    return house_display_name(ctx.loc, ctx.world, id);
+    return campaign_house_display_name(ctx.loc, ctx.world, id, ctx.names);
 }
 
 ui::CrisisPerson crisis_person(const CrisisContext& ctx, sim::CharacterId id) {

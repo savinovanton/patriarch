@@ -13,6 +13,10 @@ add_library(patriarch_game STATIC
     include/pat/game/capture_path.hpp
     include/pat/game/character_education.hpp
     include/pat/game/court_spending_view.hpp
+    include/pat/game/court_context.hpp
+    include/pat/game/court_view.hpp
+    include/pat/game/court_favor_view.hpp
+    include/pat/game/servants_view.hpp
     include/pat/game/credits_view.hpp
     include/pat/game/economy_view.hpp
     include/pat/game/event_log_view.hpp
@@ -61,6 +65,12 @@ add_library(patriarch_game STATIC
     capture_path.cpp
     character_education.cpp
     court_spending_view.cpp
+    court_context.cpp
+    court_detail.hpp
+    court_view.cpp
+    court_candidates.cpp
+    court_favor_view.cpp
+    servants_view.cpp
     credits_view.cpp
     economy_number.cpp
     event_log_view.cpp

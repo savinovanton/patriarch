@@ -412,6 +412,9 @@ if(PATRIARCH_BUILD_ENGINE)
         crisis_plots_view_test.cpp
         crisis_throne_view_test.cpp
         crisis_view_test.cpp
+        court_view_test.cpp
+        court_favor_view_test.cpp
+        servants_view_test.cpp
         save_service_test.cpp
         season_test.cpp
         succession_cards_test.cpp

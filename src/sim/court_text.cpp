@@ -84,12 +84,12 @@ constexpr std::array kTerms{
     TermName{14401, "court.term.t14401"}, TermName{14402, "court.term.t14402"},
     TermName{14403, "court.term.t14403"}, TermName{14404, "court.term.t14404"},
     TermName{14500, "court.term.t14500"}, TermName{14501, "court.term.t14501"},
-    TermName{14502, "court.term.t14502"}, TermName{14600, "court.term.t14600"},
-    TermName{14601, "court.term.t14601"}, TermName{14602, "court.term.t14602"},
-    TermName{14800, "court.term.t14800"}, TermName{14801, "court.term.t14801"},
-    TermName{14802, "court.term.t14802"}, TermName{14803, "court.term.t14803"},
-    TermName{14804, "court.term.t14804"}, TermName{14805, "court.term.t14805"},
-    TermName{14806, "court.term.t14806"},
+    TermName{14502, "court.term.t14502"}, TermName{14503, "court.term.t14503"},
+    TermName{14600, "court.term.t14600"}, TermName{14601, "court.term.t14601"},
+    TermName{14602, "court.term.t14602"}, TermName{14800, "court.term.t14800"},
+    TermName{14801, "court.term.t14801"}, TermName{14802, "court.term.t14802"},
+    TermName{14803, "court.term.t14803"}, TermName{14804, "court.term.t14804"},
+    TermName{14805, "court.term.t14805"}, TermName{14806, "court.term.t14806"},
 };
 
 constexpr std::array<std::string_view, 7> kVacancyReasons{"court.reason.vacancy.new_seat",

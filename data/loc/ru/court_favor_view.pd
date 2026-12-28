@@ -1,0 +1,6 @@
+format_version = 1
+
+ui.court_favor_view.low = "Низкая милость"
+ui.court_favor_view.normal = "Милость государя"
+ui.court_favor_view.high = "Высокая милость"
+ui.court_favor_view.projection = "Прогноз следующего месячного изменения при текущих условиях"
