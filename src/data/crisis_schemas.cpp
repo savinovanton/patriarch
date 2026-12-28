@@ -140,6 +140,7 @@ const std::vector<CrisisBalanceField> kBalanceFields{
     {"suspicion", "false_expose_max", false, "Наибольший шанс разоблачения ложного доноса, промилле."},
     {"suspicion", "informer_leniency_pm", false, "Доля наказания доносчика-участника заговора, промилле."},
     {"suspicion", "informer_honor", false, "Честь доносчику за подтверждённый донос."},
+    {"suspicion", "informer_favor_x100", false, "Милость доносчику за подтверждённый донос, сотые пункта."},
     {"suspicion", "false_honor", false, "Сдвиг чести доносчика за ложный донос."},
     {"suspicion", "false_opinion", false, "Сдвиг мнения обвиняемого к доносчику при ложном доносе."},
     {"guard", "base", false, "Основа контроля столицы, пунктов."},
@@ -152,6 +153,7 @@ const std::vector<CrisisBalanceField> kBalanceFields{
     {"plot", "prep_per_week_x100", false, "Прирост готовности в неделю, сотые доли пункта."},
     {"plot", "strength_lo_pm", false, "Нижний множитель силы заговора для готовности, промилле."},
     {"plot", "strength_hi_pm", false, "Верхний множитель силы заговора для готовности, промилле."},
+    {"plot", "initial_secrecy_x100", false, "Начальная скрытность заговора, сотые доли."},
     {"plot", "secrecy_loss_x100", false, "Потеря скрытности в неделю, сотые доли."},
     {"plot", "secrecy_member_loss_x100", false, "Потеря скрытности в неделю за участника сверх второго, сотые доли."},
     {"plot", "secrecy_info_gain_x100", false, "Прибавка скрытности за очко взносов «сведения», сотые доли."},
@@ -215,6 +217,10 @@ const std::vector<CrisisBalanceField> kBalanceFields{
     {"stance", "ai_candidate_min", false, "Наименьший claim_strength кандидата заговора ИИ."},
     {"stance", "ai_contrib_share", false, "Доля ёмкости, вносимая ИИ в месяц, процентов."},
     {"stance", "loyalist_denounce_delay_months", false, "Через сколько месяцев заметности заговора лоялист доносит."},
+    {"consequences", "execution_enabled", false, "Разрешить казнь организатора при тяжёлом провале.", 1},
+    {"consequences", "hard_execution_pm", false, "Вероятность казни взрослого организатора при тяжёлом провале, промилле.", 500},
+    {"consequences", "purge_disgrace_days", false, "Срок опалы при чистке, дней.", 365},
+    {"consequences", "purge_confiscate_pm", false, "Доля казны дома при чистке, промилле.", 100},
     {"consequences", "ok_emperor_honor", false, "Честь дома свергнутого государя при успехе."},
     {"consequences", "ok_legacy_x100", false, "Вклад успеха в наследие смуты, сотые доли."},
     {"consequences", "ok_candidate_honor", false, "Честь кандидата-победителя."},
@@ -326,6 +332,11 @@ ObjectSchema group_schema(const std::vector<CrisisBalanceField>& fields,
         if (field.group != group) {
             continue;
         }
+        if (field.group == "consequences" && field.name == "execution_enabled") {
+            s.optional(std::string(field.name), Type::boolean(), TypedValue::of(true));
+            s.describe(std::string(field.description));
+            continue;
+        }
         const Type type = field.wide ? i64() : i32();
         if (field.default_value) {
             s.optional(std::string(field.name), type, TypedValue::of(*field.default_value));
@@ -384,13 +395,13 @@ ObjectSchema emperor_project_schema() {
         .describe("Ключ строки локализации с названием проекта.")
         .required("desc_key", Type::string())
         .describe("Ключ строки локализации с описанием проекта.")
-        .required("level_min", Type::integer(-4, 0))
+        .required("level_min", Type::integer(-2, 0))
         .describe("Наименьший уровень проекта (налоги: -2, остальные 0).")
-        .required("level_max", Type::integer(1, 7))
+        .required("level_max", Type::integer(1, 3))
         .describe("Наибольший уровень проекта.")
         .required("thresholds", Type::list(i32()))
-        .describe("Пороги счёта между соседними уровнями: level_max - level_min возрастающих чисел; "
-                  "уровень = level_min + число порогов, которые счёт достиг.")
+        .describe("Пороги между уровнями идут по возрастанию. К минимальному уровню прибавляется число "
+                  "порогов, которые счёт строго превысил.")
         .required("response_pivot", Type::integer(0, 100))
         .describe("Стабильность, ниже которой растёт реакция императора на давление.")
         .required("response_k_pm", i32())

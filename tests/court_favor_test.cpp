@@ -31,7 +31,7 @@ struct Scene {
     CharacterId emperor;
     CharacterId head;
 
-    Scene() {
+    explicit Scene(economy::Kopecks opening = 1'000'000) {
         REQUIRE(world.enable_dynasty_mode());
         for (const auto house : {kCrown, kHouse, kOther}) {
             REQUIRE(world.create_dynasty(StringId(1 + house.value())) == house);
@@ -47,7 +47,7 @@ struct Scene {
                 head = person;
         }
         REQUIRE(world.enable_economy(kCrown));
-        REQUIRE(world.set_initial_treasury(economy::AccountRef::of(kHouse), 1'000'000));
+        REQUIRE(world.set_initial_treasury(economy::AccountRef::of(kHouse), opening));
     }
 
     CommandContent content() const { return {.court = rules.get()}; }
@@ -368,4 +368,39 @@ TEST_CASE("court favor: saved quota progress rejects unknown section versions an
         // The last byte is the streak of the sole progress record, following its dynasty and month.
         pat::test::section(edited, 69).body.back() = court::kQuotaMonthsPerService + 1;
     }));
+}
+
+TEST_CASE("court favor: confiscation transfers exact kopecks without changing favor") {
+    Scene scene{1001};
+    constexpr auto house = economy::AccountRef::of(kHouse);
+    constexpr auto crown = economy::AccountRef::crown();
+    REQUIRE(scene.world.set_initial_treasury(crown, 0));
+    const auto favor = scene.world.court_favor_x100(kHouse);
+    CHECK(court::confiscate_to_crown(scene.world, kHouse, 333) == 333);
+    CHECK(scene.world.treasury(house) == 668);
+    CHECK(scene.world.treasury(crown) == 333);
+    CHECK(scene.world.court_favor_x100(kHouse) == favor);
+    CHECK(court::confiscate_to_crown(scene.world, kHouse, 1000) == 668);
+    CHECK(scene.world.treasury(house) == 0);
+    CHECK(scene.world.treasury(crown) == 1001);
+    CHECK(court::confiscate_to_crown(scene.world, kHouse, 1000) == 0);
+    pat::test::require_valid(scene.world);
+}
+
+TEST_CASE("court favor: confiscation handles large balances and invalid requests") {
+    Scene scene{economy::kMaxTreasuryKop - 1};
+    constexpr auto house = economy::AccountRef::of(kHouse);
+    constexpr auto crown = economy::AccountRef::crown();
+    REQUIRE(scene.world.set_initial_treasury(crown, 0));
+    const auto expected = (economy::kMaxTreasuryKop - 1) / 1000;
+    CHECK(court::confiscate_to_crown(scene.world, kHouse, 1) == expected);
+    CHECK(scene.world.treasury(house) == economy::kMaxTreasuryKop - 1 - expected);
+    CHECK(scene.world.treasury(crown) == expected);
+    CHECK(court::confiscate_to_crown(scene.world, kCrown, 1000) == 0);
+    CHECK(court::confiscate_to_crown(scene.world, DynastyId{}, 1000) == 0);
+    CHECK(court::confiscate_to_crown(scene.world, kHouse, 0) == 0);
+    CHECK(court::confiscate_to_crown(scene.world, kHouse, 1001) == 0);
+    Scene indebted{-1};
+    CHECK(court::confiscate_to_crown(indebted.world, kHouse, 1000) == 0);
+    CHECK(indebted.world.treasury(house) == -1);
 }

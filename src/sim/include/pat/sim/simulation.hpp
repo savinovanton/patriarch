@@ -140,9 +140,7 @@ public:
         world_.set_economy_hooks(config_.economy_hooks);
     }
 
-    void set_crisis_content(std::shared_ptr<const crisis::CrisisRules> rules) {
-        config_.crisis_rules = std::move(rules);
-    }
+    void set_crisis_content(std::shared_ptr<const crisis::CrisisRules> rules);
 
     /// Shares the relations balance with commands. Set when installing the relations systems.
     void set_relations_content(std::shared_ptr<const RelationsRules> rules);
@@ -183,6 +181,12 @@ public:
 
     [[nodiscard]] const std::shared_ptr<const CourtRules>& court_rules() const noexcept {
         return config_.court_rules;
+    }
+    [[nodiscard]] const std::shared_ptr<const crisis::CrisisRules>& crisis_rules() const noexcept {
+        return config_.crisis_rules;
+    }
+    [[nodiscard]] const std::shared_ptr<const religion::ReligionRules>& religion_rules() const noexcept {
+        return config_.religion_rules;
     }
 
     /// Borrowed session balances, fixed before the first tick. No world reference, per-tick faith

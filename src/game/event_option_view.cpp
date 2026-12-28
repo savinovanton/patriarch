@@ -6,6 +6,7 @@
 #include "pat/game/world_view.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/events/character_effects.hpp"
+#include "pat/sim/events/crisis.hpp"
 #include "pat/sim/events/realm_effects.hpp"
 
 #include <algorithm>
@@ -74,6 +75,7 @@ struct Formatter {
     const ev::EventSet& set;
     const EventOptionNames& names;
     std::optional<Kopecks> first_money;
+    bool historical_anchor = false;
 
     std::string scope_name(ev::Scope scope) const {
         if (scope.empty()) {
@@ -163,7 +165,8 @@ struct Formatter {
         if (!entry.suffixes.empty() && !values.empty()) {
             const auto index = static_cast<std::size_t>(ev::int_from_word(values.front()));
             if (index < entry.suffixes.size()) {
-                args["kind"] = enumeration("kind", entry.suffixes[index]);
+                args["kind"] = enumeration(entry.code == ev::kValStabilityComponent ? "component" : "kind",
+                                           entry.suffixes[index]);
             }
             values = values.subspan(1);
         }
@@ -238,6 +241,8 @@ struct Formatter {
         } else {
             ev::EffectEnv effect_env;
             effect_env.triggers = env;
+            effect_env.player_choice = true;
+            effect_env.historical_anchor = historical_anchor;
             std::vector<sim::Command> issued;
             const auto status = ev::effect_commands(effect_env, line.code, line.scope, line.args, issued);
             if (status != ev::EffectStatus::Issued && status != ev::EffectStatus::Stub) {
@@ -427,7 +432,7 @@ std::optional<ui::EventOptionView> explain_option(const loc::Localizer& loc,
     }
     const auto& def = *set.find(instance.event_key);
     const auto& option = def.options[index];
-    Formatter formatter{loc, env, catalog, set, names, {}};
+    Formatter formatter{loc, env, catalog, set, names, {}, def.anchor};
     ui::EventOptionView view;
     ev::Vm speaker_vm;
     const auto speaker = names.entity ? event_speaker(env, catalog, def, instance, speaker_vm) : ev::Scope{};

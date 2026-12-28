@@ -94,12 +94,24 @@ TEST_CASE("game score content: explicit key commands disable omitted weights") {
     CHECK(key.disown == 0);
     CHECK(key.tonsure == 0);
     CHECK(key.press_claim == 0);
+    CHECK(key.start_plot == 0);
+    CHECK(key.execute_coup == 0);
+    CHECK(key.denounce == 0);
     CHECK(key.set_faith_stance == 0);
     CHECK(key.take_loan == 1);
     CHECK(key.respond_marriage == 9);
     CHECK(key.assign_office == 0);
     CHECK(key.loan_min_rubles == 1000);
     CHECK(key.consequence_months == 12);
+}
+
+TEST_CASE("game score content: conspiracy decision weights") {
+    const auto loaded = load_score_text(
+        replace_key_commands("key_commands = { start_plot = 8 execute_coup = 10 denounce = 6 }"));
+    REQUIRE(loaded.has_value());
+    CHECK(loaded.value().key_commands.start_plot == 8);
+    CHECK(loaded.value().key_commands.execute_coup == 10);
+    CHECK(loaded.value().key_commands.denounce == 6);
 }
 
 TEST_CASE("game score content: key commands load custom thresholds") {

@@ -673,6 +673,19 @@ TEST_CASE("event dispatch: claims and throne transfers publish roots and scopes 
     CHECK(std::ranges::count(dispatcher.occurrences(), action::kThroneChanged, &Occurrence::action) == 1);
     CHECK(std::ranges::count(dispatcher.occurrences(), action::kCrisisPhaseChanged, &Occurrence::action) ==
           0);
+
+    // Replacing a ruler at phase two followed by a separate warning is one change, not two.
+    row.emperor = claimant;
+    row.throne_house = claimant_house;
+    row.phase = 3;
+    REQUIRE(s.world.set_crisis_realm(row));
+    const LoggedCommand alarm{
+        today, CommandSource::Internal, Rejection::None, {{}, cmd::SetCrisisPhase{3, 2, 7}}};
+    const std::array same_day{installed, alarm};
+    dispatcher.run(s.world, same_day);
+    const auto notices = dispatcher.occurrences();
+    REQUIRE(std::ranges::count(notices, action::kCrisisPhaseChanged, &Occurrence::action) == 1);
+    CHECK(std::ranges::find(notices, action::kCrisisPhaseChanged, &Occurrence::action)->param == 3 + 256 * 2);
 }
 
 TEST_CASE("event dispatch: succession steps publish the recorded predecessor and claimant") {

@@ -3,21 +3,18 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/game/campaign_labels.hpp"
 #include "pat/game/character_education.hpp"
+#include "pat/game/crisis_throne.hpp"
 #include "pat/game/house_succession.hpp"
 #include "pat/game/marriage_search.hpp"
 #include "pat/game/succession_view.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/court_rules.hpp"
-#include "pat/sim/crisis/claims.hpp"
-#include "pat/sim/crisis/throne.hpp"
-#include "pat/sim/crisis_text.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/marriage_candidates.hpp"
 #include "pat/sim/marriage_check.hpp"
 #include "pat/sim/relations_causes.hpp"
-#include "pat/sim/religion/text.hpp"
 #include "pat/sim/succession.hpp"
 
 #include <algorithm>
@@ -28,30 +25,6 @@
 namespace pat::game {
 
 namespace {
-
-ui::Explanation claim_explanation(const loc::Localizer& loc,
-                                  const sim::World& world,
-                                  sim::CharacterId character,
-                                  const sim::CommandContent& content) {
-    sim::economy::Breakdown explanation, blessing;
-    (void)sim::crisis::claim_strength(
-        world, character, sim::crisis::throne_predecessor(world), content, &explanation, &blessing);
-    BreakdownTooltip options;
-    options.label = [&](const sim::economy::BreakdownNode& node) {
-        auto key = sim::religion::text_key(sim::religion::kBreakdownTexts, node.code);
-        if (key.empty())
-            key = sim::crisis::term_key(node.code);
-        return loc.format(key.empty() ? std::string_view("ui.explain.unknown_term") : key);
-    };
-    auto tooltip = breakdown_explanation(loc, explanation, options);
-    if (!blessing.empty()) {
-        if (auto* term = explanation_term(tooltip, explanation, explanation.find(blessing.root().code))) {
-            // The simulation tree stops at three levels. Show the separate breakdown under its value.
-            term->terms = breakdown_explanation(loc, blessing, options).terms;
-        }
-    }
-    return tooltip;
-}
 
 // The month names themselves live in the string table as ui.month.<name>.
 constexpr std::array<const char*, 12> kMonthKeys = {"january",

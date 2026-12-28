@@ -11,11 +11,17 @@ namespace pat::data {
 inline constexpr std::string_view kScenarioKind = "scenario";
 inline constexpr std::string_view kScenarioHouseKind = "house";
 inline constexpr std::string_view kScenarioGoalPresetKind = "goal";
+inline constexpr std::string_view kScenarioCrisisKind = "scenario_crisis";
 inline constexpr std::string_view kOfficeAssignKind = "office_assign";
 inline constexpr std::string_view kOfficeSeatKind = "office_seat";
 inline constexpr std::string_view kScenarioDirectory = "scenarios/";
 inline constexpr std::string_view kLegacyDemoScenario = "m1_demo";
 inline constexpr std::string_view kScenarioManifest = "scenario.pd";
+
+/// Saved stability component order, followed by legacy.
+inline constexpr std::array<std::string_view, 9> kOpeningCrisisComponentKeys{
+    "fiscal", "war", "recruit", "mood", "court", "church", "clarity", "authority", "legacy"};
+inline constexpr std::array<std::string_view, 3> kOpeningCrisisProjectKeys{"war", "taxes", "purges"};
 
 // These four paths are also explicit imports of m1_demo. The other three domains
 // remain available to their standalone loaders, never to an unrelated scenario.

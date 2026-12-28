@@ -30,11 +30,14 @@ void add_game_score_schemas(SchemaSet& set) {
                              "disown",
                              "tonsure",
                              "press_claim",
+                             "start_plot",
+                             "denounce",
                              "set_faith_stance",
                              "take_loan",
                              "respond_marriage",
                              "assign_office"})
         key_commands.optional(name, Type::integer(1, 9));
+    key_commands.optional("execute_coup", Type::integer(1, 10));
     key_commands.optional("loan_min_rubles", Type::integer(1, std::numeric_limits<std::uint32_t>::max()));
     key_commands.optional("consequence_months", Type::integer(1, 120));
     ObjectSchema schema{std::string(kGameRulesKind)};

@@ -161,6 +161,7 @@ crisis_balance "main" {
         false_expose_max = 900
         informer_leniency_pm = 500
         informer_honor = 10
+        informer_favor_x100 = 500
         false_honor = -20
         false_opinion = -20
     }
@@ -181,6 +182,7 @@ crisis_balance "main" {
         prep_per_week_x100 = 250
         strength_lo_pm = 400
         strength_hi_pm = 1600
+        initial_secrecy_x100 = 6700
         secrecy_loss_x100 = 50
         secrecy_member_loss_x100 = 40
         secrecy_info_gain_x100 = 10
@@ -256,6 +258,10 @@ crisis_balance "main" {
 
     # Последствия переворота, раскрытия и чисток (§8.10).
     consequences = {
+        execution_enabled = yes
+        hard_execution_pm = 500
+        purge_disgrace_days = 365
+        purge_confiscate_pm = 100
         ok_emperor_honor = -100
         ok_legacy_x100 = -800
         ok_candidate_honor = 40

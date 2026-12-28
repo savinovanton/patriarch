@@ -53,6 +53,26 @@ struct FeudEventChange {
     CharacterId mediator{};
 };
 
+/// Captured on acceptance while the plot and both participants still exist.
+struct PlotChange {
+    std::size_t command_index = 0;
+    DynastyId organizer;
+    CharacterId member;
+    CharacterId candidate;
+    CharacterId emperor;
+    std::uint32_t plot = 0;
+};
+
+/// Filing parties disappear when a report is closed. Thresholds carry the signed crossed band.
+struct InvestigationChange {
+    std::size_t command_index = 0;
+    DynastyId house{};
+    DynastyId accused{};
+    CharacterId informer{};
+    std::uint32_t plot = 0;
+    std::int32_t threshold = 0;
+};
+
 /// For accepted player orders only. The target of a marriage response can vanish on apply.
 struct DecisionChange {
     std::size_t command_index = 0;
@@ -68,6 +88,8 @@ struct CommandChanges {
     std::vector<MixedMarriageChange> mixed_marriages = {};
     std::vector<FeudEventChange> feuds = {};
     std::vector<DecisionChange> decisions = {};
+    std::vector<PlotChange> plots = {};
+    std::vector<InvestigationChange> investigations = {};
 };
 
 }  // namespace pat::sim

@@ -1,11 +1,16 @@
 #include "pat/sim/crisis_rules.hpp"
 
+#include "pat/core/hash_stream.hpp"
+#include "pat/core/rng.hpp"
+#include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/rules_check.hpp"
 
 #include <algorithm>
 #include <format>
 #include <string_view>
 #include <utility>
+
+#include "state_sections.hpp"
 
 namespace pat::sim::crisis {
 
@@ -120,6 +125,9 @@ Check check_balance(const CrisisBalance& b) {
     if (b.plot_strength_lo_pm > b.plot_strength_hi_pm) {
         return fail_at("plot.strength_lo_pm must not exceed plot.strength_hi_pm", "plot.strength_lo_pm");
     }
+    if (b.coup_alert_known + b.coup_alert_susp > 100) {
+        return fail_at("the combined coup alert must fit a 100-point log term", "coup.alert_susp");
+    }
     if (b.coup_success_min > b.coup_success_max) {
         return fail_at("coup.success_min must not exceed coup.success_max", "coup.success_min");
     }
@@ -175,8 +183,9 @@ Check check_project(const ProjectDef& p) {
         return fail_at("a project needs an id", std::format("emperor_project {}", p.slot));
     }
     PAT_RULES_CHECK(in_range(project_path(p, "slot"), p.slot, 1, kProjectCount));
-    PAT_RULES_CHECK(in_range(project_path(p, "level_min"), p.level_min, -4, 0));
-    PAT_RULES_CHECK(in_range(project_path(p, "level_max"), p.level_max, 1, 7));
+    const auto minimum = p.slot == static_cast<std::uint8_t>(ProjectKind::Taxes) ? kMinAgendaLevel : 0;
+    PAT_RULES_CHECK(in_range(project_path(p, "level_min"), p.level_min, minimum, 0));
+    PAT_RULES_CHECK(in_range(project_path(p, "level_max"), p.level_max, 1, kMaxAgendaLevel));
     const auto levels = static_cast<std::size_t>(p.level_max - p.level_min + 1);
     if (levels > kMaxProjectLevels) {
         return fail_at(std::format("a project has at most {} levels", kMaxProjectLevels),
@@ -274,6 +283,45 @@ CrisisRules CrisisRules::defaults() {
     CrisisRules rules;
     rules.projects = default_projects();
     return rules;
+}
+
+std::uint64_t CrisisRules::hash() const noexcept {
+    core::HashStream h;
+    h.u32(1);  // Layout of compiled crisis rules, independent of the state schema.
+#define PAT_HASH_BALANCE(group, type, name, def, lo, hi) h.i64(balance.group##_##name);
+    PAT_CRISIS_BALANCE_FIELDS(PAT_HASH_BALANCE)
+#undef PAT_HASH_BALANCE
+    for (const auto value : balance.sigmoid)
+        h.i32(value);
+#define PAT_HASH_CLAIM(group, type, name, def, lo, hi) h.i32(claims.group##_##name);
+    PAT_CLAIM_RULE_FIELDS(PAT_HASH_CLAIM)
+#undef PAT_HASH_CLAIM
+    for (const auto value : claims.blood)
+        h.i32(value);
+    for (const auto value : claims.legal)
+        h.i32(value);
+    h.u32(static_cast<std::uint32_t>(projects.size()));
+    for (const auto& project : projects) {
+        h.u8(project.slot);
+        h.u64(core::fnv1a64(project.id));
+        h.i32(project.level_min);
+        h.i32(project.level_max);
+        h.u32(static_cast<std::uint32_t>(project.thresholds.size()));
+        for (const auto threshold : project.thresholds)
+            h.i32(threshold);
+        h.i32(project.response_pivot);
+        h.i32(project.response_k_pm);
+        // Effects form a named map. Do not bind a save to the file's order or translated captions.
+        for (const auto name : required_project_effects(static_cast<ProjectKind>(project.slot))) {
+            const auto* effect = project.find_effect(name);
+            h.u64(core::fnv1a64(name));
+            h.u32(effect ? static_cast<std::uint32_t>(effect->per_level.size()) : 0U);
+            if (effect)
+                for (const auto value : effect->per_level)
+                    h.i64(value);
+        }
+    }
+    return pat::sim::detail::nonzero(h.value());
 }
 
 const ProjectDef* CrisisRules::find_project(ProjectKind kind) const noexcept {

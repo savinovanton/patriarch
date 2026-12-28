@@ -136,6 +136,7 @@ struct CustomFields {
     Rml::String faith;
     Rml::String province;
     Rml::String family;
+    bool solo = false;
 };
 
 struct CustomSummary {
@@ -383,6 +384,8 @@ const char* dialog_name(MenuDialog dialog) {
             return "reset";
         case MenuDialog::Rebind:
             return "rebind";
+        case MenuDialog::StartRegion:
+            return "region";
     }
     return "";
 }
@@ -660,6 +663,8 @@ struct MenuWindow::Impl {
     Rml::String art_dir;
     bool has_house = false;
     std::vector<HouseRow> houses;
+    Rml::String region_title;
+    Rml::String founder_districts;
     HouseSummary hs;
     std::vector<GoalRow> goals;
     GoalSummary gs;
@@ -779,10 +784,7 @@ struct MenuWindow::Impl {
     }
 
     [[nodiscard]] std::string unavailable_reason(const MenuSave& save) const {
-        if (save.corrupt) {
-            return text("ui.menu.load.corrupt");
-        }
-        return text(save.foreign_content ? "ui.menu.load.foreign" : "ui.menu.load.newer");
+        return text(save.unavailable_key());
     }
 
     void show_unavailable(std::string message) {
@@ -1046,7 +1048,23 @@ struct MenuWindow::Impl {
         handle.DirtyVariable("chapter_initial");
     }
 
+    void build_region() {
+        region_title.clear();
+        founder_districts.clear();
+        if (!campaign || ng.start_region.empty() || ng.districts.empty())
+            return;
+        region_title =
+            text("ui.menu.campaign.region.title",
+                 {Arg("region", ng.start_region), Arg("n", static_cast<int>(ng.districts.size()))});
+        for (const auto& province : ng.provinces) {
+            if (!founder_districts.empty())
+                founder_districts += " · ";
+            founder_districts += province.label;
+        }
+    }
+
     void build_houses() {
+        build_region();
         houses.clear();
         const auto places = house_places();
         const bool compact = places.size() > kHousePlaces.size();
@@ -1199,6 +1217,7 @@ struct MenuWindow::Impl {
         cf.faith = option(ng.faiths, cust.faith);
         cf.province = choice_label(ng.provinces, cust.province);
         cf.family = option(ng.families, cust.family);
+        cf.solo = campaign && !ng.families.empty() && cust.family == 0;
         build_custom_summary();
     }
 
@@ -1269,6 +1288,7 @@ struct MenuWindow::Impl {
                                  "next_icon",    "next_ok",    "cust_ok",
                                  "cust_error",   "campaign",   "chosen",
                                  "has_house",    "houses",     "sel_house",
+                                 "region_title", "districts",  "founder_districts",
                                  "hs",           "goals",      "sel_goal",
                                  "gs",           "cf",         "cs",
                                  "wv",           "sel_tab",    "cats",
@@ -1318,6 +1338,10 @@ struct MenuWindow::Impl {
     void focus_default() {
         if (nav.dialog() == MenuDialog::Exit) {
             focus("dlg-stay");
+            return;
+        }
+        if (nav.dialog() == MenuDialog::StartRegion) {
+            focus("dlg-region-back");
             return;
         }
         if (nav.dialog() == MenuDialog::SaveUnavailable) {
@@ -1751,6 +1775,7 @@ struct MenuWindow::Impl {
             changed();
             return MenuBack::AskedSave;
         }
+        const bool leaving_region = nav.dialog() == MenuDialog::StartRegion;
         const MenuBack result = nav.back();
         if (result == MenuBack::Nothing) {
             return result;
@@ -1762,6 +1787,8 @@ struct MenuWindow::Impl {
             preview.reset();
         }
         changed();
+        if (leaving_region)
+            focus("btn-region");
         return result;
     }
 
@@ -1828,7 +1855,13 @@ struct MenuWindow::Impl {
     }
 
     void do_dialog(const std::string& id) {
-        if (nav.dialog() == MenuDialog::Exit) {
+        if (nav.dialog() == MenuDialog::None && nav.top() == MenuScreen::NewGame && id == "region" &&
+            campaign && !region_title.empty()) {
+            nav.open_dialog(MenuDialog::StartRegion);
+            changed();
+        } else if (nav.dialog() == MenuDialog::StartRegion && id == "back") {
+            do_back();
+        } else if (nav.dialog() == MenuDialog::Exit) {
             if (id == "stay") {
                 nav.close_dialog();
                 changed();
@@ -2380,6 +2413,11 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
         house.RegisterMember("compact", &HouseRow::compact);
     }
     ctor.RegisterArray<std::vector<HouseRow>>();
+    if (auto district = ctor.RegisterStruct<MenuChoice>()) {
+        district.RegisterMember("id", &MenuChoice::id);
+        district.RegisterMember("label", &MenuChoice::label);
+    }
+    ctor.RegisterArray<std::vector<MenuChoice>>();
     if (auto house_sum = ctor.RegisterStruct<HouseSummary>()) {
         house_sum.RegisterMember("name", &HouseSummary::name);
         house_sum.RegisterMember("head", &HouseSummary::head);
@@ -2422,6 +2460,7 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
         fields.RegisterMember("faith", &CustomFields::faith);
         fields.RegisterMember("province", &CustomFields::province);
         fields.RegisterMember("family", &CustomFields::family);
+        fields.RegisterMember("solo", &CustomFields::solo);
     }
     if (auto custom_sum = ctor.RegisterStruct<CustomSummary>()) {
         custom_sum.RegisterMember("line1", &CustomSummary::line1);
@@ -2508,6 +2547,9 @@ core::Result<std::unique_ptr<MenuWindow>> MenuWindow::create(engine::UiContext& 
     ctor.Bind("has_house", &m->has_house);
     ctor.Bind("scenario_only", &m->ng.scenario_only);
     ctor.Bind("houses", &m->houses);
+    ctor.Bind("region_title", &m->region_title);
+    ctor.Bind("districts", &m->ng.districts);
+    ctor.Bind("founder_districts", &m->founder_districts);
     ctor.Bind("sel_house", &m->sel_house);
     ctor.Bind("hs", &m->hs);
     ctor.Bind("goals", &m->goals);
@@ -2658,6 +2700,10 @@ const MenuSnapshot& MenuWindow::snapshot() const {
 
 void MenuWindow::set_new_game(const MenuNewGame& data) {
     Impl& m = *impl_;
+    if (m.nav.dialog() == MenuDialog::StartRegion) {
+        m.nav.close_dialog();
+        m.focus("house-0");
+    }
     m.ng = data;
     m.campaign = !data.placeholder && !data.scenario_only;
     m.sel_secondary = -1;

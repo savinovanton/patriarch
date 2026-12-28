@@ -20,6 +20,10 @@
 // a tool. simcli and game::load_game both go through here, so "Load" and "New game" cannot drift apart
 // (docs/dev/save-format.md 2.4 step 9). Pure data plus functions: no platform, no graphics.
 
+namespace pat::sim {
+struct PortfolioRules;
+}
+
 namespace pat::sim::game {
 struct FoundingRules;
 }
@@ -60,6 +64,7 @@ struct SessionContent {
     std::uint64_t content_hash = 0;  ///< simulation compatibility hash of the set; 0 = none (demo)
 
     [[nodiscard]] const sim::game::FoundingRules* founding_rules() const;
+    [[nodiscard]] const sim::PortfolioRules* campaign_portfolios() const;
 
     /// The demo scenario: replay id sim::demo::kScenarioId, no content.
     [[nodiscard]] static SessionContent demo();
@@ -95,6 +100,9 @@ struct SessionContent {
 
     /// M1 runs the full economy. The later succession fixture keeps a house ledger only.
     [[nodiscard]] bool supports_economy_state() const;
+
+    /// A missing tag predates the separate check. All other content checks still apply.
+    [[nodiscard]] bool matches_crisis_hash(std::uint64_t saved) const noexcept;
 
     /// Why a loaded world does not belong to this content set, empty if it does.
     /// `ignore_hash` is the `--dev` mode: the content hash is not compared.

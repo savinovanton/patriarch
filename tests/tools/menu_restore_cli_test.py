@@ -32,7 +32,7 @@ def main(simcli, spike, mode=None):
             return pause_save(simcli, spike, directory)
         saves = Path(directory) / "saves"
         saves.mkdir()
-        expected = run(simcli, "--scenario", "m1", "--seed", "7", "--days", "25", "--hash-only",
+        expected = run(simcli, "--scenario", "m1_demo", "--seed", "7", "--days", "25", "--hash-only",
                        "--save", str(saves / "continue.psv"))
         (saves / "broken.psv").write_bytes(b"broken")
         output = run(spike, "--hidden", "--menu", "--menu-restore-smoke", "--user-dir", directory,

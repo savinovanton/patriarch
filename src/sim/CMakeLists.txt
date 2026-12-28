@@ -191,6 +191,7 @@ set(sim_sources
     events/character_effects.cpp
     events/character_triggers.cpp
     events/disasm.cpp
+    events/crisis.cpp
     events/dispatch.cpp
     events/dev_console.cpp
     events/option_preview.cpp
@@ -204,6 +205,8 @@ set(sim_sources
     events/vm.cpp
     events/world_host.cpp
     health.cpp
+    court_portfolio_pressure.cpp
+    include/pat/sim/court/portfolio_pressure.hpp
     include/pat/sim/court/portfolio_rules.hpp
     influence_systems.cpp
     relations_causes.cpp
@@ -214,10 +217,28 @@ set(sim_sources
     include/pat/sim/crisis/emperor.hpp
     crisis_emperor.cpp
     include/pat/sim/crisis/stability.hpp
+    crisis_agenda.cpp
+    crisis_agenda_economy.cpp
+    crisis_agenda_math.cpp
+    crisis_consequences.cpp
+    include/pat/sim/crisis/consequences.hpp
+    crisis_denunciation.cpp
+    crisis_denunciation_math.cpp
+    crisis_suspicion.cpp
+    include/pat/sim/crisis/denunciation.hpp
+    include/pat/sim/crisis/denunciation_math.hpp
+    include/pat/sim/crisis/suspicion.hpp
     crisis_claim_actions.cpp
     crisis_claims.cpp
     crisis_throne.cpp
     crisis_guard.cpp
+    crisis_coup.cpp
+    crisis_coup_math.cpp
+    crisis_phase.cpp
+    crisis_plot.cpp
+    crisis_plot_ai.cpp
+    crisis_plot_math.cpp
+    crisis_plot_system.cpp
     crisis_stance.cpp
     crisis_stability.cpp
     crisis_text.cpp
@@ -308,6 +329,7 @@ add_library(patriarch_sim_model STATIC
     events/catalog.cpp
     events/catalog_character.cpp
     events/catalog_character_effects.cpp
+    events/catalog_crisis.cpp
     events/catalog_realm.cpp
     events/catalog_realm_effects.cpp
     events/catalog_standard.cpp

@@ -367,6 +367,24 @@ TEST_CASE("container v2: a damaged summary is an error and never a crash") {
             CHECK(error_code(read_save_summary(with_summary(good, encode_fields(fields)))) == 25);
         }
     }
+    SUBCASE("the optional crisis rules key is exactly one non-zero u64") {
+        for (const auto& field : {u32_field(23, 1), u64_field(23, 0)}) {
+            auto fields = required_fields();
+            fields.push_back(field);
+            CHECK(error_code(read_save_summary(with_summary(good, encode_fields(fields)))) == 25);
+        }
+        auto fields = required_fields();
+        fields.push_back(u64_field(23, 1));
+        const auto bytes = with_summary(good, encode_fields(fields));
+        const auto parsed = read_save_summary(bytes);
+        REQUIRE(parsed.has_value());
+        REQUIRE(parsed.value().summary.has_value());
+        CHECK(parsed.value().summary->crisis_hash == 1);
+        // The demo payload has no active realm, even if a summary claims otherwise.
+        const auto inactive = deserialize_save(bytes);
+        REQUIRE_FALSE(inactive.has_value());
+        CHECK(inactive.error().code == 29);
+    }
     SUBCASE("a wrong summary hash (code 25)") {
         auto bad = good;
         bad[kOffSummaryHash] ^= 1;

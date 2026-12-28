@@ -2,6 +2,7 @@
 
 #include "pat/engine/ui.hpp"
 #include "pat/loc/localizer.hpp"
+#include "pat/ui/explanation.hpp"
 
 #include <RmlUi/Core.h>
 
@@ -11,6 +12,15 @@
 #include <string>
 
 namespace pat::ui::detail {
+
+/// Visit child terms in display order, with the top-level terms at depth zero.
+template <class Add>
+void visit_explanation_terms(const Explanation& node, const Add& add, int depth = 0) {
+    for (const auto& term : node.terms) {
+        add(term, depth);
+        visit_explanation_terms(term, add, depth + 1);
+    }
+}
 
 /// Common modal shell for the 1920 x 1080 review boards. Bound nodes in the map
 /// keep stable addresses for the entire life of the model, including hot reloads.

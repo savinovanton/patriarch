@@ -1,0 +1,25 @@
+format_version = 1
+
+ui.crisis.throne.basis.blood = "Кровное родство"
+ui.crisis.throne.basis.appointed = "Назначенный наследник"
+ui.crisis.throne.basis.marriage = "Родство по браку"
+ui.crisis.throne.basis.force = "Право силы"
+
+ui.crisis.throne.group.basis = "Основание"
+ui.crisis.throne.group.recognition = "Признание"
+ui.crisis.throne.group.support = "Поддержка"
+ui.crisis.throne.group.faith_legality = "Вера и законность"
+ui.crisis.throne.detail_hint = "Право и сила различаются. Контроль столицы учитывается при перевороте."
+
+ui.crisis.throne.vacancy.pending = "Государь умер. Решение о наследовании ещё не принято."
+ui.crisis.throne.vacancy.no_heir = "Нет законного наследника"
+ui.crisis.throne.vacancy.low_stability = "Стабильность империи слишком низка для передачи власти"
+ui.crisis.throne.vacancy.contested = "Претенденты оспаривают право наследника"
+ui.crisis.throne.vacancy.house_dispute = "Правящий дом спорит о наследовании"
+ui.crisis.throne.vacancy.legacy = "После коронации наследие смуты может снизить стабильность на {loss}."
+
+ui.crisis.throne.press = "Заявить претензию"
+ui.crisis.throne.withdraw = "Отозвать претензию"
+ui.crisis.throne.support = "Поддержать претендента"
+ui.crisis.throne.remove_support = "Отозвать поддержку"
+ui.crisis.throne.support_announced = "Ваш род поддержал этого претендента. Решение записано в летопись."

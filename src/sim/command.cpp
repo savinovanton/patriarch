@@ -7,10 +7,16 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court_text.hpp"
+#include "pat/sim/crisis/agenda.hpp"
+#include "pat/sim/crisis/consequences.hpp"
+#include "pat/sim/crisis/denunciation.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/guard.hpp"
+#include "pat/sim/crisis/phase.hpp"
+#include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/stance.hpp"
+#include "pat/sim/crisis/suspicion.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/diplomacy/relations.hpp"
 #include "pat/sim/diplomacy/rules.hpp"
@@ -48,6 +54,7 @@
 #include <array>
 #include <concepts>
 #include <limits>
+#include <optional>
 
 namespace pat::sim {
 
@@ -64,6 +71,12 @@ concept ServantChangeCommand = std::same_as<C, cmd::HireServant> || std::same_as
 
 template <class C>
 concept FavorCommand = std::same_as<C, cmd::GiftToEmperor> || std::same_as<C, cmd::AdjustFavor>;
+
+template <class C>
+concept PlotCommand =
+    std::same_as<C, cmd::StartPlot> || std::same_as<C, cmd::JoinPlot> || std::same_as<C, cmd::LeavePlot> ||
+    std::same_as<C, cmd::ContributeToPlot> || std::same_as<C, cmd::AdvancePlot> ||
+    std::same_as<C, cmd::ExecuteCoup> || std::same_as<C, cmd::ResolveCoup>;
 
 constexpr core::Fixed32 kZeroFixed = core::Fixed32::zero();
 
@@ -152,6 +165,9 @@ struct Validator {
     Result<void, CommandError> operator()(const ai::FrameworkCommand auto& c) const {
         return ai::validate_command(world, actor, c, content);
     }
+    Result<void, CommandError> operator()(const PlotCommand auto& c) const {
+        return crisis::validate_plot_command(world, actor, c, content);
+    }
     Result<void, CommandError> operator()(const cmd::PressClaim& c) const {
         return crisis::validate_claim(world, actor, c, content);
     }
@@ -192,6 +208,21 @@ struct Validator {
     }
     Result<void, CommandError> operator()(const cmd::AdvanceChurchHead& c) const {
         return religion::validate_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::AdjustSuspicion& c) const {
+        return crisis::validate_suspicion(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::Denounce& c) const {
+        return crisis::validate_report(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::ResolveDenunciation& c) const {
+        return crisis::validate_report(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::SetCrisisPhase& c) const {
+        return crisis::validate_phase(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const cmd::SetEmperorAgenda& c) const {
+        return crisis::validate_realm_command(world, actor, c, content.crisis);
     }
     Result<void, CommandError> operator()(const cmd::SetGuardControl& c) const {
         return crisis::validate_realm_command(world, actor, c);
@@ -1179,6 +1210,22 @@ struct Applier {
         }
     }
     void operator()(const ai::FrameworkCommand auto& c) const { ai::apply_command(world, c, content); }
+    template <PlotCommand T>
+    void operator()(const T& c) const {
+        if constexpr (std::same_as<T, cmd::StartPlot>) {
+            record(
+                PlotChange{
+                    0, actor, c.organizer_char, c.candidate, c.target, world.crisis().realm.next_plot_id},
+                &CommandChanges::plots);
+        } else if constexpr (std::same_as<T, cmd::JoinPlot> || std::same_as<T, cmd::LeavePlot>) {
+            if (command_changes) {
+                const auto& plot = *world.find_crisis_plot(c.plot);
+                record(PlotChange{0, plot.organizer, c.character, plot.candidate, plot.target, plot.id},
+                       &CommandChanges::plots);
+            }
+        }
+        crisis::apply_plot_command(world, actor, c, content);
+    }
     void operator()(const cmd::PressClaim& c) const { crisis::apply_claim(world, actor, c, content); }
     void operator()(const cmd::WithdrawClaim& c) const { crisis::apply_claim(world, actor, c, content); }
     void operator()(const cmd::SupportClaim& c) const { crisis::apply_claim(world, actor, c, content); }
@@ -1197,6 +1244,21 @@ struct Applier {
     void operator()(const cmd::SetChurchPolicy& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::AdjustChurchState& c) const { religion::apply_command(world, c, content); }
     void operator()(const cmd::AdvanceChurchHead& c) const { religion::apply_command(world, c, content); }
+    void operator()(const cmd::AdjustSuspicion& c) const {
+        const auto step = crisis::suspicion_after(world, c.dynasty, c.delta_x100, content.crisis->balance);
+        PAT_VERIFY(world.set_crisis_suspicion(step.row));
+        if (step.crossed != 0)
+            record(InvestigationChange{0, c.dynasty, {}, {}, 0, step.threshold},
+                   &CommandChanges::investigations);
+    }
+    void operator()(const cmd::Denounce& c) const {
+        crisis::file_report(world, actor, c, content.crisis->balance);
+    }
+    void operator()(const cmd::ResolveDenunciation& c) const { crisis::close_report(world, c); }
+    void operator()(const cmd::SetCrisisPhase& c) const { crisis::apply_phase(world, c); }
+    void operator()(const cmd::SetEmperorAgenda& c) const {
+        crisis::apply_realm_command(world, c, *content.crisis);
+    }
     void operator()(const cmd::SetGuardControl& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const cmd::SetRealmInput& c) const { crisis::apply_realm_command(world, c); }
     void operator()(const cmd::SetStance& c) const { crisis::apply_realm_command(world, c); }
@@ -1891,6 +1953,34 @@ struct CommandTag<cmd::SupportClaim> {
     static constexpr CommandType value = CommandType::SupportClaim;
 };
 template <>
+struct CommandTag<cmd::StartPlot> {
+    static constexpr CommandType value = CommandType::StartPlot;
+};
+template <>
+struct CommandTag<cmd::JoinPlot> {
+    static constexpr CommandType value = CommandType::JoinPlot;
+};
+template <>
+struct CommandTag<cmd::LeavePlot> {
+    static constexpr CommandType value = CommandType::LeavePlot;
+};
+template <>
+struct CommandTag<cmd::ContributeToPlot> {
+    static constexpr CommandType value = CommandType::ContributeToPlot;
+};
+template <>
+struct CommandTag<cmd::ExecuteCoup> {
+    static constexpr CommandType value = CommandType::ExecuteCoup;
+};
+template <>
+struct CommandTag<cmd::ResolveCoup> {
+    static constexpr CommandType value = CommandType::ResolveCoup;
+};
+template <>
+struct CommandTag<cmd::AdvancePlot> {
+    static constexpr CommandType value = CommandType::AdvancePlot;
+};
+template <>
 struct CommandTag<cmd::TransferThrone> {
     static constexpr CommandType value = CommandType::TransferThrone;
 };
@@ -1929,6 +2019,26 @@ struct CommandTag<cmd::AdjustChurchState> {
 template <>
 struct CommandTag<cmd::AdvanceChurchHead> {
     static constexpr CommandType value = CommandType::AdvanceChurchHead;
+};
+template <>
+struct CommandTag<cmd::AdjustSuspicion> {
+    static constexpr CommandType value = CommandType::AdjustSuspicion;
+};
+template <>
+struct CommandTag<cmd::Denounce> {
+    static constexpr CommandType value = CommandType::Denounce;
+};
+template <>
+struct CommandTag<cmd::ResolveDenunciation> {
+    static constexpr CommandType value = CommandType::ResolveDenunciation;
+};
+template <>
+struct CommandTag<cmd::SetCrisisPhase> {
+    static constexpr CommandType value = CommandType::SetCrisisPhase;
+};
+template <>
+struct CommandTag<cmd::SetEmperorAgenda> {
+    static constexpr CommandType value = CommandType::SetEmperorAgenda;
 };
 template <>
 struct CommandTag<cmd::SetGuardControl> {
@@ -2196,6 +2306,20 @@ std::string_view to_string(CommandType type) noexcept {
             return "WithdrawClaim";
         case CommandType::SupportClaim:
             return "SupportClaim";
+        case CommandType::StartPlot:
+            return "StartPlot";
+        case CommandType::JoinPlot:
+            return "JoinPlot";
+        case CommandType::LeavePlot:
+            return "LeavePlot";
+        case CommandType::ContributeToPlot:
+            return "ContributeToPlot";
+        case CommandType::ExecuteCoup:
+            return "ExecuteCoup";
+        case CommandType::ResolveCoup:
+            return "ResolveCoup";
+        case CommandType::AdvancePlot:
+            return "AdvancePlot";
         case CommandType::TransferThrone:
             return "TransferThrone";
         case CommandType::SetRealmState:
@@ -2216,6 +2340,16 @@ std::string_view to_string(CommandType type) noexcept {
             return "AdjustChurchState";
         case CommandType::AdvanceChurchHead:
             return "AdvanceChurchHead";
+        case CommandType::AdjustSuspicion:
+            return "AdjustSuspicion";
+        case CommandType::Denounce:
+            return "Denounce";
+        case CommandType::ResolveDenunciation:
+            return "ResolveDenunciation";
+        case CommandType::SetCrisisPhase:
+            return "SetCrisisPhase";
+        case CommandType::SetEmperorAgenda:
+            return "SetEmperorAgenda";
         case CommandType::SetGuardControl:
             return "SetGuardControl";
         case CommandType::SetRealmInput:
@@ -2290,12 +2424,42 @@ namespace {
 
 Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
+    if (const auto* realm = std::get_if<cmd::SetRealmState>(&command.payload);
+        realm && realm->kind == cmd::SetRealmState::kInit && source == CommandSource::External) {
+        return reject(Rejection::NotAuthorized, "only the scenario may initialize the realm");
+    }
+    if ((source != CommandSource::Internal || command.actor.valid()) &&
+        (std::holds_alternative<cmd::AdjustSuspicion>(command.payload) ||
+         std::holds_alternative<cmd::ResolveDenunciation>(command.payload))) {
+        return Result<void, CommandError>::err(
+            {Rejection::NotAuthorized, "investigations are system only", 33});
+    }
+    if ((source != CommandSource::Internal || command.actor.valid()) &&
+        std::holds_alternative<cmd::SetCrisisPhase>(command.payload)) {
+        return reject(Rejection::NotAuthorized, "crisis phase is system only");
+    }
+    if ((source != CommandSource::Internal || command.actor.valid()) &&
+        std::holds_alternative<cmd::SetEmperorAgenda>(command.payload)) {
+        return reject(Rejection::NotAuthorized, "imperial projects are system only");
+    }
+    if (source == CommandSource::External && std::holds_alternative<cmd::TransferThrone>(command.payload)) {
+        return reject(Rejection::NotAuthorized, "realm commands are system only");
+    }
     if (source == CommandSource::External && std::holds_alternative<cmd::SetGuardControl>(command.payload)) {
         return reject(Rejection::NotAuthorized, "guard control is system only");
     }
     if ((source == CommandSource::External || command.actor.valid()) &&
         std::holds_alternative<cmd::SetStance>(command.payload)) {
         return reject(Rejection::NotAuthorized, "stance assignment is system only");
+    }
+    if (std::holds_alternative<cmd::AdvancePlot>(command.payload) ||
+        std::holds_alternative<cmd::ExecuteCoup>(command.payload) ||
+        std::holds_alternative<cmd::ResolveCoup>(command.payload) ||
+        std::holds_alternative<cmd::LeavePlot>(command.payload) ||
+        std::holds_alternative<cmd::JoinPlot>(command.payload) ||
+        std::holds_alternative<cmd::ContributeToPlot>(command.payload)) {
+        if (auto verdict = crisis::validate_plot_source(world, command, source); !verdict)
+            return verdict;
     }
     if (source != CommandSource::External || !game::is_player(world, command.actor)) {
         return accept();
@@ -2384,7 +2548,22 @@ void apply(World& world,
 }
 
 void apply(World& world, const Command& command, const CommandContent& content) {
+    if (content.crisis && (std::holds_alternative<cmd::PressClaim>(command.payload) ||
+                           std::holds_alternative<cmd::AdvancePlot>(command.payload) ||
+                           std::holds_alternative<cmd::ResolveCoup>(command.payload) ||
+                           std::holds_alternative<cmd::SetEmperorAgenda>(command.payload) ||
+                           std::holds_alternative<cmd::ResolveDenunciation>(command.payload))) {
+        // Direct callers have no journal, but must see the same immediate effects as a live tick.
+        CommandLog scratch;
+        const auto result = process_commands(world, {&command, 1}, CommandSource::Internal, scratch, content);
+        PAT_VERIFY(result.rejected == 0);
+        return;
+    }
     apply_command(world, command, content, nullptr, 0);
+    if (content.crisis) {
+        if (const auto change = crisis::phase_response(world, command, content))
+            crisis::apply_phase(world, *change);
+    }
 }
 
 ApplyStats process_commands(World& world,
@@ -2397,19 +2576,28 @@ ApplyStats process_commands(World& world,
     return process_commands(world, commands, source, log, CommandContent{traits, economy}, departed_heads);
 }
 
-ApplyStats process_commands(World& world,
-                            std::span<const Command> commands,
-                            CommandSource source,
-                            CommandLog& log,
-                            const CommandContent& content,
-                            std::vector<DepartedHead>* departed_heads,
-                            ApplyStats* internal_followups,
-                            CommandChanges* command_changes) {
+namespace {
+ApplyStats process_batch(World& world,
+                         std::span<const Command> commands,
+                         CommandSource source,
+                         CommandLog& log,
+                         const CommandContent& content,
+                         std::vector<DepartedHead>* departed_heads,
+                         ApplyStats* internal_followups,
+                         CommandChanges* command_changes,
+                         const crisis::Disclosure& parent) {
     ApplyStats stats;
     crisis::AuthorityBatch authority{world.crisis().realm.authority_x100};
-    const auto internal = [&](const Command& next) {
-        const auto result = process_commands(
-            world, {&next, 1}, CommandSource::Internal, log, content, nullptr, nullptr, command_changes);
+    const auto internal = [&](const Command& next, const crisis::Disclosure& report = {}) {
+        const auto result = process_batch(world,
+                                          {&next, 1},
+                                          CommandSource::Internal,
+                                          log,
+                                          content,
+                                          departed_heads,
+                                          nullptr,
+                                          command_changes,
+                                          report);
         if (source == CommandSource::Internal || internal_followups != nullptr) {
             auto& target = source == CommandSource::Internal ? stats : *internal_followups;
             target.applied += result.applied;
@@ -2418,6 +2606,8 @@ ApplyStats process_commands(World& world,
     };
     std::vector<Command> followups;
     for (const Command& command : commands) {
+        crisis::Disclosure disclosure;
+        std::optional<crisis::Settlement> settlement;
         const auto* dismissal = std::get_if<cmd::DismissRegent>(&command.payload);
         const auto* resignation = std::get_if<cmd::ResignOffice>(&command.payload);
         const bool holder_release = resignation != nullptr &&
@@ -2500,8 +2690,7 @@ ApplyStats process_commands(World& world,
             verdict = reject(Rejection::NotAuthorized, "external event commands require the developer actor");
         }
         if (verdict && source == CommandSource::External &&
-            (std::holds_alternative<cmd::TransferThrone>(command.payload) ||
-             (!command.actor.valid() && (std::holds_alternative<cmd::PressClaim>(command.payload) ||
+            ((!command.actor.valid() && (std::holds_alternative<cmd::PressClaim>(command.payload) ||
                                          std::holds_alternative<cmd::WithdrawClaim>(command.payload))) ||
              std::holds_alternative<cmd::SetRealmState>(command.payload) ||
              std::holds_alternative<cmd::SetRealmInput>(command.payload))) {
@@ -2589,10 +2778,16 @@ ApplyStats process_commands(World& world,
                     court::favor_crossing(world, *content.court, change->dynasty, change->delta_x100);
             }
             const auto* to_apply = &command;
+            if (auto* change = std::get_if<cmd::AdjustSuspicion>(&entry.command.payload)) {
+                change->crossed = crisis::suspicion_after(
+                                      world, change->dynasty, change->delta_x100, content.crisis->balance)
+                                      .crossed;
+                to_apply = &entry.command;
+            }
             if (const auto* input = std::get_if<cmd::SetRealmInput>(&command.payload)) {
                 authority.record(*input);
             } else if (auto* state = std::get_if<cmd::SetRealmState>(&entry.command.payload);
-                       state && state->kind != cmd::SetRealmState::kIllness) {
+                       state && state->kind == cmd::SetRealmState::kMonthly) {
                 crisis::settle_monthly(world, *content.crisis, authority, *state);
                 to_apply = &entry.command;
             }
@@ -2616,6 +2811,23 @@ ApplyStats process_commands(World& world,
                 if (auto cost = religion::donation_favor_cost(world, *donation, content))
                     followups.push_back({DynastyId{}, *cost});
             }
+            if (content.crisis) {
+                settlement = crisis::capture_settlement(world, *to_apply, parent);
+                disclosure = crisis::investigation_effects(world, *to_apply, content, parent, followups);
+                if (const auto* report = std::get_if<cmd::ResolveDenunciation>(&command.payload);
+                    report && command_changes) {
+                    const auto& row = *world.find_crisis_denunciation(report->id);
+                    const auto informer = disclosure.informer.valid()
+                                              ? world.dynasties().head[disclosure.informer.index()]
+                                              : CharacterId{};
+                    command_changes->investigations.push_back({log.size() - command_changes->begin,
+                                                               row.denouncer,
+                                                               row.accused,
+                                                               informer,
+                                                               disclosure.plot,
+                                                               0});
+                }
+            }
             if (source == CommandSource::External && command_changes && content.game_rules) {
                 game::capture_player_decision(world, *to_apply, content, *command_changes, log.size());
             }
@@ -2637,9 +2849,17 @@ ApplyStats process_commands(World& world,
             ++stats.rejected;
         }
         log.append(entry);
+        if (entry.accepted() && content.crisis) {
+            if (const auto change = crisis::phase_response(world, entry.command, content))
+                internal({{}, *change});
+        }
         for (const auto& effect : followups)
-            internal(effect);
+            internal(effect, disclosure);
         followups.clear();
+        if (settlement) {
+            crisis::settle_consequences(
+                world, *settlement, content, authority, [&](const Command& action) { internal(action); });
+        }
         if (partition_predecessor.valid() && world.economy_present()) {
             std::vector<ProvinceId> direct_estate;
             auto estate = world.provinces_of(next_regency);
@@ -2674,6 +2894,19 @@ ApplyStats process_commands(World& world,
         }
     }
     return stats;
+}
+}  // namespace
+
+ApplyStats process_commands(World& world,
+                            std::span<const Command> commands,
+                            CommandSource source,
+                            CommandLog& log,
+                            const CommandContent& content,
+                            std::vector<DepartedHead>* departed_heads,
+                            ApplyStats* internal_followups,
+                            CommandChanges* command_changes) {
+    return process_batch(
+        world, commands, source, log, content, departed_heads, internal_followups, command_changes, {});
 }
 
 }  // namespace pat::sim

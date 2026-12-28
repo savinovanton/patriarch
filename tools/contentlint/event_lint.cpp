@@ -233,6 +233,22 @@ void lint_events(const data::ContentRegistry& registry,
                     if (name && flags.contains(name->text))
                         terminal[i] = true;
                 }
+                if (entry.key == "transfer_throne" && !event.anchor) {
+                    emit("EL223",
+                         "transfer_throne is only available in a historical anchor",
+                         entry.pos,
+                         Severity::Warning);
+                }
+                if (entry.key == "die") {
+                    const auto* cause = entry.value.kind == data::ValueKind::Block
+                                            ? entry_value(entry.value, "cause")
+                                            : &entry.value;
+                    if (cause && cause->text == "execution")
+                        emit("EL224",
+                             "execution needs owner review of the consequence and age restrictions",
+                             entry.pos,
+                             Severity::Warning);
+                }
                 std::int64_t limit = 0;
                 if (entry.key == "change_honor")
                     limit = sim::kMaxHonor - sim::kMinHonor;

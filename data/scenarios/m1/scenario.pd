@@ -12,12 +12,13 @@ scenario "m1" {
     foundable_provinces = [ province:ru_maloiaroslavets province:ru_tver province:ru_vladimir ]
     goal_presets = [ goal:survive goal:office goal:score goal:throne goal:sandbox ]
     default_goal = goal:survive
+    flags = { fuse_boyar_plot = 1 }
     scored = [ dynasty:golitsyn dynasty:sheremetev dynasty:menshikov dynasty:naryshkin
                dynasty:tikhorechensky dynasty:klyuchegorsky ]
     includes = [
         "romanov.pd" "golitsyn.pd" "sheremetev.pd" "menshikov.pd" "naryshkin.pd"
         "tikhorechensky.pd" "klyuchegorsky.pd" "goals.pd" "own_house.pd"
         "holdings.pd" "trade_nodes.pd" "economy_start.pd"
-        "court.pd" "house_agents.pd" "faiths.pd" "military.pd"
+        "court.pd" "house_agents.pd" "faiths.pd" "military.pd" "crisis.pd"
     ]
 }

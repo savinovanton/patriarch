@@ -4,6 +4,11 @@
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/succession_events.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/crisis/agenda.hpp"
+#include "pat/sim/crisis/agenda_economy.hpp"
+#include "pat/sim/crisis/stability.hpp"
+#include "pat/sim/crisis/suspicion.hpp"
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/economy/systems.hpp"
@@ -26,6 +31,10 @@ namespace pat::content {
 
 const sim::game::FoundingRules* SessionContent::founding_rules() const {
     return campaign ? &campaign->founding : nullptr;
+}
+
+const sim::PortfolioRules* SessionContent::campaign_portfolios() const {
+    return campaign ? campaign->portfolios.get() : nullptr;
 }
 
 SessionContent SessionContent::demo() {
@@ -159,9 +168,18 @@ bool SessionContent::supports_economy_state() const {
            (succession_scenario_systems && succession_scenario_key == kSuccessionV3ScenarioKey);
 }
 
+bool SessionContent::matches_crisis_hash(std::uint64_t saved) const noexcept {
+    return saved == 0 || (campaign && campaign->crisis && campaign->crisis->hash() == saved);
+}
+
 std::string SessionContent::save_error(const sim::World& world, bool ignore_hash) const {
-    if (!matches_succession_scenario(world.game().setup.scenario_key) ||
-        (!campaign && world.game().setup.present && world.game().setup.scenario_key == kCampaignKey)) {
+    const auto& setup = world.game().setup;
+    // The full M1 observer has the same crisis and rules hash as the playable
+    // scenario, but never issues SetPlayerDynasty or FoundDynasty.
+    const bool observer = campaign && campaign->crisis && !setup.present && setup.scenario_key.empty() &&
+                          world.crisis().realm.enabled;
+    if ((!observer && !matches_succession_scenario(setup.scenario_key)) ||
+        (!campaign && setup.present && setup.scenario_key == kCampaignKey)) {
         return "the save was made with another scenario";
     }
     if (dynasty_systems && !has_content && !world.dynasty_mode()) {
@@ -194,6 +212,27 @@ std::string SessionContent::save_error(const sim::World& world, bool ignore_hash
     }
     return {};
 }
+
+namespace {
+
+// The throne reacts to the family before settlement. Its projects contribute
+// expenses to that same settlement. The monthly review needs the closed ledger.
+void install_crisis_systems(sim::Simulation& simulation,
+                            const CampaignRules& campaign,
+                            sim::economy::ExpenseSources& expenses) {
+    sim::crisis::install_throne_system(simulation, campaign.crisis);
+    expenses.push_back(sim::crisis::make_agenda_expense_source(campaign.crisis));
+}
+
+void install_crisis_ledger_systems(sim::Simulation& simulation, const SessionContent& content) {
+    const auto& campaign = *content.campaign;
+    sim::crisis::install_monthly_system(
+        simulation, campaign.crisis, content.economy_rules, campaign.events.succession);
+    simulation.add_system(sim::crisis::make_suspicion_system(campaign.portfolios));
+    simulation.add_system(sim::crisis::make_agenda_system(campaign.crisis));
+}
+
+}  // namespace
 
 sim::Simulation assemble_session(const SessionContent& content,
                                  sim::World world,
@@ -243,13 +282,21 @@ sim::Simulation assemble_session(const SessionContent& content,
     if (succession_v3) {
         sim::install_relations_systems(simulation);
     }
+    sim::economy::ExpenseSources expenses;
+    if (content.campaign && content.campaign->crisis) {
+        install_crisis_systems(simulation, *content.campaign, expenses);
+    }
     if (content.has_content) {
-        sim::economy::install_economy_systems(simulation, *content.economy_rules);
+        sim::economy::install_economy_systems(
+            simulation, *content.economy_rules, nullptr, std::move(expenses));
     }
     if (content.court_rules) {
         sim::install_court_systems(simulation, content.court_rules, content.emperor_source);
     }
     if (content.campaign) {
+        if (content.campaign->crisis) {
+            install_crisis_ledger_systems(simulation, content);
+        }
         detail::install_campaign_house_systems(simulation, *content.campaign);
     }
     if (content.religion_rules) {

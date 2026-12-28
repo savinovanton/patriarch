@@ -1,5 +1,6 @@
 #include "pat/game/campaign_views.hpp"
 
+#include "pat/game/campaign_labels.hpp"
 #include "pat/game/event_log_view.hpp"
 #include "pat/game/final_summary.hpp"
 #include "pat/game/tooltip_view.hpp"
@@ -105,28 +106,46 @@ std::string choice_denial(const loc::Localizer& loc, const sim::CommandError& er
     }
 }
 
+// The menu uses the canonical goal type. An empty secondary slot is a first choice,
+// so only an existing goal can produce a paid ChangeGoal.
+template <class Visitor>
+void visit_goal_choices(const sim::World& world,
+                        const gm::GameRules& rules,
+                        std::uint8_t slot,
+                        std::string_view selected,
+                        Visitor visit) {
+    if (!gm::has_game(world) || (slot != gm::kPrimarySlot && slot != gm::kSecondarySlot)) {
+        return;
+    }
+    const auto player = gm::player_dynasty(world);
+    const auto status = gm::game_status(world);
+    const auto* current = gm::goal(world, slot);
+    sim::CommandContent content{};
+    content.game_rules = &rules;
+    content.goals_enabled = true;
+    for (std::uint8_t index = 1; index <= gm::kLastGoal; ++index) {
+        const auto goal = static_cast<gm::Goal>(index);
+        if ((!selected.empty() && selected != gm::goal_key(goal)) ||
+            (!rules.offered_goals[index] && !gm::sandbox_after_end(status, slot, goal))) {
+            continue;
+        }
+        const sim::Command order = current ? sim::Command{player, sim::cmd::ChangeGoal{slot, goal}}
+                                           : sim::Command{player, sim::cmd::SetGoal{slot, goal}};
+        visit(goal, order, sim::validate(world, order, content));
+    }
+}
+
 std::vector<ui::GoalChoiceView> goal_choices(const loc::Localizer& loc,
                                              const sim::World& world,
                                              const gm::GameRules& rules,
                                              std::uint8_t slot) {
-    const auto player = gm::player_dynasty(world);
-    const auto status = gm::game_status(world);
-    const auto* current = gm::goal(world, slot);
-    const sim::CommandContent content{.game_rules = &rules, .goals_enabled = true};
     std::vector<ui::GoalChoiceView> choices;
-    for (std::uint8_t index = 1; index <= gm::kLastGoal; ++index) {
-        const auto goal = static_cast<gm::Goal>(index);
-        if (!rules.offered_goals[index] && !gm::sandbox_after_end(status, slot, goal)) {
-            continue;
-        }
-        const auto verdict = current
-                                 ? gm::validate_goal(world, player, sim::cmd::ChangeGoal{slot, goal}, content)
-                                 : gm::validate_goal(world, player, sim::cmd::SetGoal{slot, goal}, content);
+    visit_goal_choices(world, rules, slot, {}, [&](gm::Goal goal, const sim::Command&, const auto& verdict) {
         choices.push_back({std::string(gm::goal_key(goal)),
                            goal_title(loc, goal),
                            verdict.has_value(),
                            verdict ? std::string{} : choice_denial(loc, verdict.error())});
-    }
+    });
     return choices;
 }
 
@@ -170,7 +189,7 @@ std::string character_label(const loc::Localizer& loc,
                             const sim::World& world,
                             sim::CharacterId person,
                             const CampaignViewNames& names) {
-    auto text = character_display_name(world, person, names.names);
+    auto text = character_display_name(loc, world, person, names.names, names.campaign);
     return text.empty() ? loc.format("chronicle.unknown_person") : text;
 }
 
@@ -195,6 +214,17 @@ std::string decision_title(const loc::Localizer& loc,
             return with_person("ui.campaign.decision.disown");
         case CommandType::Tonsure:
             return with_person("ui.campaign.decision.tonsure");
+        case CommandType::StartPlot:
+            return loc.format("ui.campaign.decision.start_plot");
+        case CommandType::ExecuteCoup:
+            return loc.format("ui.campaign.decision.execute_coup");
+        case CommandType::Denounce: {
+            const auto id = sim::DynastyId(decision.arg);
+            auto house = names.house ? names.house(id) : std::string{};
+            if (house.empty())
+                house = house_display_name(loc, world, id);
+            return loc.format("ui.campaign.decision.denounce", {Arg("name", house)});
+        }
         case CommandType::PressClaim:
             return with_person("ui.campaign.decision.claim");
         case CommandType::SetFaithStance:
@@ -312,6 +342,22 @@ ui::GoalView build_goal_view(const loc::Localizer& loc, const sim::World& world,
     return view;
 }
 
+std::optional<sim::Command> campaign_goal_order(const sim::World& world,
+                                                const gm::GameRules& rules,
+                                                std::uint8_t slot,
+                                                std::string_view key) {
+    std::optional<sim::Command> result;
+    if (!key.empty()) {
+        visit_goal_choices(
+            world, rules, slot, key, [&](gm::Goal, const sim::Command& order, const auto& verdict) {
+                if (verdict) {
+                    result = order;
+                }
+            });
+    }
+    return result;
+}
+
 ui::FinalScreenView build_final_screen_view(const loc::Localizer& loc,
                                             const sim::World& world,
                                             const gm::GameRules& rules,
@@ -321,9 +367,8 @@ ui::FinalScreenView build_final_screen_view(const loc::Localizer& loc,
     ui::FinalScreenView view;
     const auto& setup = world.game().setup;
     const auto outcome = outcome_label(setup.status);
-    const bool sandbox_deadline = setup.status == gm::GameStatus::Sandbox &&
-                                  (setup.flags & gm::kGameSummaryShown) != 0 &&
-                                  setup.end_date == sim::kNoDate;
+    const bool sandbox_deadline =
+        setup.status == gm::GameStatus::Sandbox && (setup.flags & gm::kGameSummaryShown) != 0;
     if (outcome.outcome == ui::FinalOutcome::None || (setup.end_date == sim::kNoDate && !sandbox_deadline)) {
         return view;
     }
@@ -377,17 +422,24 @@ ui::FinalScreenView build_final_screen_view(const loc::Localizer& loc,
                                   : std::string{}});
     }
 
-    const auto chronicle = build_chronicle(
-        loc, world, summary.player, {.from = summary.start_date, .through = end_date}, names.names);
+    const auto chronicle = build_chronicle(loc,
+                                           world,
+                                           summary.player,
+                                           {.from = summary.start_date, .through = end_date},
+                                           names.names,
+                                           names.campaign);
     for (const auto& fact : summary.chronicle) {
         if (fact.kind == FinalFactKind::GameEnd) {
-            view.chronicle.push_back({date_label(loc, fact.entry.date), view.reason});
+            // A prior victory remains a distinct milestone on a later sandbox timeline.
+            const auto key = final_reason_key(summary.reason);
+            view.chronicle.push_back(
+                {date_label(loc, fact.entry.date), key.empty() ? view.reason : loc.format(key)});
         } else if (const auto row = std::ranges::find(chronicle, fact.entry, &ChronicleViewRow::entry);
                    row != chronicle.end()) {
             view.chronicle.push_back({row->date, row->text});
         }
     }
-    if (sandbox_deadline) {
+    if (sandbox_deadline && summary.end_date != end_date) {
         view.chronicle.push_back({view.end_date, view.reason});
     }
     for (const auto& decision : summary.decisions) {

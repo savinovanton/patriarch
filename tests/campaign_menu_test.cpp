@@ -68,7 +68,22 @@ TEST_CASE("Campaign menu shows the live opening roster, goals and founding optio
     CHECK(menu.ai_difficulty == 2);
     CHECK(menu.difficulties.size() == 3);
 
+    CHECK(menu.start_region == "Московский край");
+    REQUIRE(menu.districts.size() == 20);
+    CHECK(std::ranges::is_sorted(menu.districts, {}, &ui::MenuChoice::label));
+    const auto contains = [&](std::string_view key) {
+        return std::ranges::find(menu.districts, key, &ui::MenuChoice::id) != menu.districts.end();
+    };
+    CHECK(contains("ru_moskva"));
+    CHECK(contains("ru_zvenigorod"));
+    CHECK_FALSE(contains("ru_achinsk"));
+    // A background crown district may have exactly the same economic kind as a starting estate.
+    CHECK_FALSE(contains("ru_aleksin"));
+    CHECK_FALSE(contains("ru_akhtyrka"));
     REQUIRE(menu.provinces.size() == 3);
+    for (const auto& candidate : menu.provinces) {
+        CHECK(contains(candidate.id));
+    }
     CHECK(menu.provinces[0].id == "ru_maloiaroslavets");
     CHECK(menu.provinces[0].label == "Малоярославец");
     CHECK(menu.provinces[1].id == "ru_tver");

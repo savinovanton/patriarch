@@ -1,0 +1,186 @@
+<rml>
+<head>
+    <title>Realm</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="realm.rcss"/>
+</head>
+<body id="realm_window" data-model="realm_window" data-event-keydown="navigate()">
+<div id="realm-shield"></div>
+<div id="realm-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="realm-edge"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div class="art-chapter" data-style-decorator="'image(' + art + '/chapter_court.jpg cover)'"></div>
+    <svg class="art-wreath" data-if="initials != ''" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+    <div class="art-letter">{{ initials }}</div>
+    <div id="realm-caption" class="label">{{ caption }}</div>
+    <div id="realm-heading">{{ heading }}</div>
+    <div id="realm-subtitle">{{ subtitle }}</div>
+    <button id="realm-close" class="btn" data-event-click="act('close')"
+            data-attr-title="close" data-attr-aria-label="close"><span>{{ close_symbol }}</span></button>
+    <div id="realm-header-rule" class="divider"></div>
+    <div id="realm-footer-rule" class="divider"></div>
+    <div id="realm-unavailable" class="realm-paper" data-if="!available">{{ unavailable }}</div>
+
+    <div data-if="available">
+        <div data-if="page == 'overview'">
+            <div id="realm-stability" class="realm-paper">
+                <div id="realm-stability-score" data-class-realm-bad="unstable">{{ stability }}</div>
+                <div id="realm-stability-label" class="label">{{ stability_label }}</div>
+                <div id="realm-track"><div data-style-width="stability_width"></div></div>
+                <div id="realm-delta" data-class-realm-bad="dropping">{{ delta }}</div>
+                <div id="realm-band">{{ band }}</div>
+                <div id="realm-summary-rule" class="divider"></div>
+                <div id="realm-phase-label">{{ phase_label }}</div>
+                <div id="realm-phase-value">{{ phase_value }}</div>
+                <div id="realm-phase-hint">{{ phase_hint }}</div>
+                <div id="realm-recalc"><div>{{ recalc }}</div><div>{{ recalc_value }}</div></div>
+            </div>
+            <div id="realm-components-header" class="label"><div>{{ component_label }}</div><div>{{ contribution_label }}</div></div>
+            <div id="realm-components">
+                <button class="btn realm-component" data-for="row, i : components" data-attr-id="'realm-component-' + i"
+                        data-event-click="inspect(i)">
+                    <span class="realm-component-copy"><span>{{ row.label }}</span><span>{{ row.note }}</span></span>
+                    <span class="realm-component-value" data-class-realm-bad="row.warning"
+                          data-class-realm-good="row.active">{{ row.value }}</span>
+                </button>
+            </div>
+            <div id="realm-math">{{ math_value }}</div>
+            <button id="realm-throne" class="btn realm-footer" data-if="can_throne"
+                    data-event-click="act('throne')"><span>{{ throne }}</span></button>
+            <button id="realm-plots" class="btn realm-footer" data-if="can_plots"
+                    data-event-click="act('plots')"><span>{{ plots }}</span></button>
+            <button id="realm-agenda" class="btn realm-footer" data-event-click="act('agenda')"><span>{{ agenda }}</span></button>
+            <button id="realm-warnings" class="btn realm-footer" data-event-click="act('warnings')"><span>{{ warnings_label }}</span></button>
+            <button id="realm-phase" class="btn realm-footer" data-class-realm-secondary-phase="can_coup"
+                    data-event-click="act('phase')"><span>{{ phases }}</span></button>
+        </div>
+
+        <div data-if="page == 'component'">
+            <div class="realm-paper realm-left">
+                <div class="label">{{ parts }}</div>
+                <div class="realm-hero" id="realm-component-actual" data-class-realm-bad="component_negative">{{ component_actual }}</div>
+                <div class="realm-note">{{ actual }}</div>
+                <div id="realm-component-metrics">
+                    <div class="realm-metric" data-for="row : metrics"><div>{{ row.label }}</div><div>{{ row.value }}</div></div>
+                </div>
+                <div class="realm-note realm-hint">{{ component_hint }}</div>
+            </div>
+            <div class="realm-paper realm-right">
+                <div class="realm-section-title">{{ component_detail }}</div>
+                <div class="realm-scroll" id="realm-factors">
+                    <div class="realm-note" data-if="!has_factors">{{ no_terms }}</div>
+                    <div class="realm-explanation" data-for="row : factors" data-style-padding-left="row.indent"
+                         data-class-realm-total="row.active" data-class-realm-bad="row.warning">
+                        <div><div data-if="row.label != ''">{{ row.label }}</div><div class="realm-note" data-if="row.note != ''">{{ row.note }}</div></div>
+                        <div>{{ row.value }}</div>
+                    </div>
+                </div>
+                <div id="realm-component-math">{{ math_value }}</div>
+            </div>
+        </div>
+
+        <div data-if="page == 'phase'">
+            <div class="realm-paper realm-left">
+                <div class="label">{{ phase_label }}</div>
+                <div class="realm-section-title" id="realm-current-phase">{{ phase_value }}</div>
+                <div id="realm-window-state" data-class-realm-bad="window_open">{{ window_state }}</div>
+                <div class="realm-note realm-hint">{{ phase_hint }}</div>
+                <div id="realm-phase-metrics">
+                    <div class="realm-metric" data-for="row : metrics"><div>{{ row.label }}</div><div>{{ row.value }}</div></div>
+                </div>
+            </div>
+            <div class="realm-paper realm-right">
+                <div class="label">{{ conditions_label }}</div>
+                <div id="realm-conditions">
+                    <div class="realm-metric" data-for="row : conditions">
+                        <div>{{ row.label }}<span class="realm-note" data-if="row.note != ''"> · {{ row.note }}</span></div>
+                        <div data-class-realm-bad="row.warning">{{ row.value }}</div>
+                    </div>
+                </div>
+                <div id="realm-emperor">
+                    <div class="label">{{ emperor }}</div>
+                    <div class="realm-section-title" id="realm-emperor-name">{{ emperor_name }}</div>
+                    <div class="realm-note" data-if="emperor_house != ''">{{ emperor_house }}</div>
+                    <div class="realm-note" id="realm-emperor-health" data-if="emperor_health != ''">{{ emperor_health }}</div>
+                    <div class="realm-metric" data-if="emperor_authority != ''"><div>{{ authority }}</div><div>{{ emperor_authority }}</div></div>
+                    <div class="realm-note" data-if="emperor_protection != ''">{{ emperor_protection }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div data-if="page == 'agenda'">
+            <div class="realm-paper realm-left">
+                <div class="label">{{ emperor }}</div>
+                <div class="realm-section-title">{{ agenda }}</div>
+                <div id="realm-projects">
+                    <div class="realm-note" data-if="!has_projects">{{ no_projects }}</div>
+                    <button class="btn realm-project" data-for="row, i : projects" data-if="row.label != ''"
+                            data-attr-id="'realm-project-' + i" data-class-realm-selected="row.active"
+                            data-event-click="select_project(i)">
+                        <span>{{ row.label }}</span><span class="realm-note">{{ row.note }}</span>
+                    </button>
+                </div>
+            </div>
+            <div class="realm-paper realm-right" data-if="has_projects">
+                <div class="realm-section-title" id="realm-project-name">{{ project_name }}</div>
+                <div class="realm-note">{{ project_desc }}</div>
+                <div id="realm-project-terms" class="realm-scroll">
+                    <div id="realm-project-metrics" data-if="project_assigned">
+                        <div class="realm-metric" data-for="row : metrics"><div>{{ row.label }}</div><div>{{ row.value }}</div></div>
+                    </div>
+                    <div class="label realm-subheading">{{ project_factors }}</div>
+                    <div class="realm-note" data-if="!has_factors">{{ no_terms }}</div>
+                    <div id="realm-project-factors">
+                        <div class="realm-explanation" data-for="row : factors" data-style-padding-left="row.indent"
+                             data-class-realm-total="row.active">
+                            <div><div data-if="row.label != ''">{{ row.label }}</div><div class="realm-note" data-if="row.note != ''">{{ row.note }}</div></div>
+                            <div>{{ row.value }}</div>
+                        </div>
+                    </div>
+                    <div data-if="has_upkeep">
+                        <div class="label realm-subheading">{{ project_upkeep }}</div>
+                        <div class="realm-explanation" data-for="row : upkeep_rows" data-style-padding-left="row.indent"
+                             data-class-realm-total="row.active">
+                            <div>{{ row.label }}<div class="realm-note" data-if="row.note != ''">{{ row.note }}</div></div>
+                            <div>{{ row.value }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div data-if="page == 'warnings'">
+            <div class="realm-paper realm-left">
+                <div class="label">{{ warnings_label }}</div>
+                <div class="realm-scroll" id="realm-warning-list">
+                    <div class="realm-note" data-if="!has_warnings">{{ no_warnings }}</div>
+                    <div class="realm-warning" data-for="row : warnings" data-class-realm-bad="row.warning">{{ row.label }}</div>
+                </div>
+            </div>
+            <div class="realm-paper realm-right">
+                <div class="label">{{ suspicion }}</div>
+                <div class="realm-hint realm-note" data-if="!has_suspicion">{{ suspicion_hidden }}</div>
+                <div id="realm-own-suspicion" class="realm-scroll" data-if="has_suspicion">
+                    <div class="realm-section-title">{{ suspicion_value }} · {{ suspicion_band }}</div>
+                    <div class="realm-metric" data-if="suspicion_monthly != ''"><div>{{ suspicion_delta }}</div><div>{{ suspicion_monthly }}</div></div>
+                    <div class="realm-explanation" data-for="row : factors" data-style-padding-left="row.indent"
+                         data-class-realm-total="row.active">
+                        <div>{{ row.label }}<div class="realm-note" data-if="row.note != ''">{{ row.note }}</div></div>
+                        <div>{{ row.value }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <button id="realm-back" class="btn realm-footer" data-if="page != 'overview'"
+                data-event-click="act('back')"><span>{{ back }}</span></button>
+        <button id="realm-coup" class="btn btn-action realm-footer" data-if="can_coup && (page == 'overview' || page == 'phase')"
+                data-event-click="act('coup')"><span>{{ coup_label }}</span></button>
+    </div>
+</div>
+</body>
+</rml>

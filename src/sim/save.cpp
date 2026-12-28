@@ -64,6 +64,7 @@ enum SummaryKey : std::uint16_t {
     kKeyIronman = 19,
     kKeyPreview = 20,
     kKeyEventsHash = 21,
+    kKeyCrisisHash = 23,
     kKeyReligionHash = 27,
     kKeyGameStatus = 29,
     kKeyCustomHouse = 30,
@@ -206,6 +207,9 @@ std::vector<std::uint8_t> encode_summary(const SaveSummary& in) {
     core::ByteWriter tail;
     if (in.events_hash != 0) {
         put_with(tail, kKeyEventsHash, [&](core::ByteWriter& w) { w.u64(in.events_hash); });
+    }
+    if (in.crisis_hash != 0) {
+        put_with(tail, kKeyCrisisHash, [&](core::ByteWriter& w) { w.u64(in.crisis_hash); });
     }
     if (in.religion_hash != 0) {
         put_with(tail, kKeyReligionHash, [&](core::ByteWriter& w) { w.u64(in.religion_hash); });
@@ -352,6 +356,10 @@ core::Result<SaveSummary, Error> decode_summary(std::span<const std::uint8_t> by
             case kKeyEventsHash:
                 ok = length == 8;
                 out.events_hash = v.u64();
+                break;
+            case kKeyCrisisHash:
+                out.crisis_hash = v.u64();
+                ok = length == 8 && out.crisis_hash != 0;
                 break;
             case kKeyReligionHash:
                 out.religion_hash = v.u64();
@@ -511,6 +519,7 @@ SaveSummary summary_from_world(const World& world) {
     s.tick = world.calendar().tick_count();
     s.world_hash = world.compute_hash().total;
     s.events_hash = world.event_state().meta.events_hash;
+    s.crisis_hash = world.crisis_rules_hash();
     s.religion_hash = world.religion_rules_hash();
     if (game::has_game(world)) {  // E30-T03: who plays and what for (game-start-model.md section 16.3)
         s.player_dynasty = game::player_dynasty(world).value();
@@ -679,6 +688,9 @@ core::Result<SaveData, Error> deserialize_save(std::span<const std::uint8_t> byt
         core::ByteReader schema_word(payload);
         if (schema_word.u32() != c.info.summary->state_schema) {
             return R::err(save_error(kErrSchemaMismatch, "save summary and payload disagree on the schema"));
+        }
+        if (c.info.summary->crisis_hash != 0 && !data.world.crisis().realm.enabled) {
+            return R::err(save_error(kErrSchemaMismatch, "crisis rules in the summary of an inactive realm"));
         }
         if (c.info.summary->religion_hash != data.world.religion_rules_hash()) {
             return R::err(save_error(kErrSchemaMismatch, "religion rules differ from the save summary"));

@@ -1,4 +1,7 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/crisis/denunciation.hpp"
+#include "pat/sim/crisis/phase.hpp"
+#include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/succession.hpp"
@@ -19,11 +22,6 @@ constexpr std::int32_t kWinnerFavorX100 = 1'000;  // E12-T08, owner decision #10
 bool adult(const World& world, CharacterId id, const CommandContent& content) {
     return age_years(world.characters().birth_date[id.index()], world.today()) >=
            succession_or_default(content.succession).adult_age;
-}
-
-bool active(const World& world, const Claim& claim) {
-    return eligible_claimant(world, claim.claimant) &&
-           world.characters().dynasty[claim.claimant.index()] == claim.house;
 }
 
 cmd::TransferThrone after_death(const World& world, const CommandContent& content) {
@@ -112,12 +110,17 @@ public:
 
 }  // namespace
 
+bool active_claim(const World& world, const Claim& claim) {
+    return eligible_claimant(world, claim.claimant) &&
+           world.characters().dynasty[claim.claimant.index()] == claim.house;
+}
+
 CharacterId leading_claimant(const World& world, const CommandContent& content) {
     const auto predecessor = throne_predecessor(world);
     CharacterId best;
     std::tuple<std::int32_t, std::uint32_t, CharacterId> key{};
     for (const auto& claim : world.crisis().claims) {
-        if (!active(world, claim))
+        if (!active_claim(world, claim))
             continue;
         const auto value = claim_strength(world, claim.claimant, predecessor, content);
         const auto rank = value.rank == 0 ? (std::numeric_limits<std::uint32_t>::max)() : value.rank;
@@ -147,7 +150,7 @@ rival_count(const World& world, CharacterId heir, const CommandContent& content,
     const auto minimum = claim_strength(world, heir, predecessor, content).strength_x100 + margin * 100;
     std::int32_t count = 0;
     for (const auto& claim : world.crisis().claims) {
-        if (claim.claimant == heir || !active(world, claim))
+        if (claim.claimant == heir || !active_claim(world, claim))
             continue;
         if (claim_strength(world, claim.claimant, predecessor, content).strength_x100 >= minimum)
             ++count;
@@ -169,7 +172,30 @@ core::Result<void, CommandError> validate_transfer(const World& world,
     if (actor.valid())
         return Result::err({Rejection::NotAuthorized, "throne transfer is internal only"});
     const auto& realm = world.crisis().realm;
-    if (!realm.enabled || !content.crisis || world.is_alive(realm.emperor))
+    if (!realm.enabled || !content.crisis)
+        return Result::err({Rejection::InvalidState, "no pending succession", 34});
+    if (command.reason == kAnchorTransfer) {
+        if (!world.event_state().meta.anchors_enabled || command.interregnum_days != 0 ||
+            command.interregnum_reason != InterregnumReason::None || command.to == realm.emperor ||
+            !eligible_claimant(world, command.to))
+            return Result::err({Rejection::InvalidArgument, "invalid historical succession"});
+        if (settled)
+            *settled = command;
+        return Result::ok();
+    }
+    if (command.reason == kCoupTransfer) {
+        const auto& log = world.crisis().coup_log;
+        if (actor.valid() || command.interregnum_days != 0 ||
+            command.interregnum_reason != InterregnumReason::None || log.empty() ||
+            log.back().date != world.today() || log.back().outcome != CoupOutcome::Success ||
+            log.back().candidate != command.to || log.back().target != realm.emperor ||
+            command.to == realm.emperor || !eligible_claimant(world, command.to))
+            return Result::err({Rejection::InvalidArgument, "no matching successful coup"});
+        if (settled)
+            *settled = command;
+        return Result::ok();
+    }
+    if (world.is_alive(realm.emperor))
         return Result::err({Rejection::InvalidState, "no pending succession", 34});
     // Only the system queue may settle a proposal again. Another command in this boundary
     // can kill an heir, change the legal order, or invalidate the leading claim.
@@ -207,7 +233,7 @@ throne_followups(const World& world, const cmd::TransferThrone& command, const C
         return effects;
     for (const auto& support : world.crisis().support) {
         const auto* claim = world.find_crisis_claim(support.claimant);
-        if (!claim || !active(world, *claim) || world.dynasty_extinct(support.house))
+        if (!claim || !active_claim(world, *claim) || world.dynasty_extinct(support.house))
             continue;
         const auto head = world.dynasties().head[support.house.index()];
         if (support.claimant == command.to) {
@@ -252,15 +278,21 @@ void apply_transfer(World& world, const cmd::TransferThrone& command, const Comm
         if (command.reason == kInterregnum)
             realm.target_x100[kLegacySlot] = std::max(
                 -kMaxPointsX100, realm.target_x100[kLegacySlot] + balance.emperor_interregnum_legacy_x100);
+        if (command.reason == kCoupTransfer) {
+            realm.authority_x100 = balance.consequences_ok_authority * 100;
+            realm.target_x100[kLegacySlot] =
+                std::clamp(realm.target_x100[kLegacySlot] + balance.consequences_ok_legacy_x100,
+                           -kMaxPointsX100,
+                           kMaxPointsX100);
+            realm.protect_until = kNoDate;
+        }
     }
     const auto phase =
         command.to.valid() ? static_cast<std::uint8_t>(balance.phases_after_throne) : kCoupWindowPhase;
-    if (realm.phase != phase) {
-        realm.phase_since = world.today();
-        realm.phase = phase;
-        realm.max_phase = std::max(realm.max_phase, phase);
-    }
+    const auto previous_phase = realm.phase;
+    set_phase(realm, phase, world.today());
     PAT_VERIFY(world.set_crisis_realm(realm));
+    record_phase_change(world, previous_phase);
     PAT_VERIFY(world.record_chronicle_note(
         realm.throne_house, predecessor, command.to, throne_note(command.reason)));
 
@@ -268,8 +300,9 @@ void apply_transfer(World& world, const cmd::TransferThrone& command, const Comm
     for (std::size_t i = state.plots.size(); i > 0; --i) {
         const auto& plot = state.plots[i - 1];
         if (plot.target == old) {
-            PAT_VERIFY(
-                world.record_chronicle_note(plot.organizer, plot.organizer_char, plot.candidate, 4203));
+            PAT_VERIFY(world.record_chronicle_note(
+                plot.organizer, plot.organizer_char, plot.candidate, kNotePlotClosed));
+            clear_rumour(world, plot.id);
             PAT_VERIFY(world.remove_crisis_plot(plot.id));
         }
     }

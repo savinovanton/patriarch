@@ -1,4 +1,5 @@
-add_executable(simcli simcli/main.cpp simcli/dynasty_statistics.cpp simcli/event_statistics.cpp)
+add_executable(simcli simcli/main.cpp simcli/dynasty_statistics.cpp simcli/event_statistics.cpp
+    simcli/campaign_statistics.cpp)
 target_link_libraries(simcli PRIVATE patriarch::sim patriarch::content patriarch_stress)
 target_compile_definitions(simcli PRIVATE PATRIARCH_M1_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
 target_include_directories(simcli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/common)
@@ -72,10 +73,16 @@ if(PATRIARCH_BUILD_TESTS)
         "${PROJECT_SOURCE_DIR}/tests/tools/event_statistics_cli_test.py"
         "$<TARGET_FILE:simcli>" "${PROJECT_SOURCE_DIR}/data")
     set_tests_properties(simcli_event_statistics PROPERTIES TIMEOUT 240)
-    add_test(NAME simcli_m1 COMMAND Python3::Interpreter
-        "${PROJECT_SOURCE_DIR}/tests/tools/m1_scenario_cli_test.py"
-        "$<TARGET_FILE:simcli>" "$<TARGET_FILE:mapgen>" "${PROJECT_SOURCE_DIR}/data"
-        62b2e8a99b0da8ab 51b57506af92bfd9)
-    # The M1 content of 324 provinces takes about 10 s per simcli run under ASan (#824), ten runs here.
-    set_tests_properties(simcli_m1 PROPERTIES TIMEOUT 480)
+    # Each group has its own temporary directory. No test depends on a previous run or its files.
+    function(patriarch_m1_check name group)
+        add_test(NAME "${name}" COMMAND Python3::Interpreter
+            "${PROJECT_SOURCE_DIR}/tests/tools/m1_scenario_cli_test.py"
+            "$<TARGET_FILE:simcli>" "$<TARGET_FILE:mapgen>" "${PROJECT_SOURCE_DIR}/data"
+            "${PROJECT_SOURCE_DIR}/tests/data/crisis_m1_golden.txt" "${group}")
+        set_tests_properties("${name}" PROPERTIES TIMEOUT 480)
+    endfunction()
+    patriarch_m1_check(simcli_m1 maps)
+    patriarch_m1_check(simcli_m1_campaign campaign)
+    patriarch_m1_check(simcli_m1_archives archives)
+    patriarch_m1_check(simcli_m1_content content)
 endif()

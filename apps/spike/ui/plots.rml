@@ -1,0 +1,238 @@
+<rml>
+<head>
+    <title>Plots</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="plots.rcss"/>
+</head>
+<body id="plots_window" data-model="plots_window" data-event-keydown="navigate()">
+<div id="plots-shield"></div>
+<div id="plots-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="plots-edge"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div class="art-chapter" data-style-decorator="'image(' + art + '/chapter_court.jpg cover)'"></div>
+    <svg class="art-wreath" data-if="initials != ''" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+    <div class="art-letter">{{ initials }}</div>
+    <div id="plots-section" class="label">{{ section }}</div>
+    <div id="plots-heading">{{ heading }}</div>
+    <div id="plots-subtitle">{{ subtitle }}</div>
+    <button id="plots-close" class="btn" data-event-click="act('close')" data-class-is-disabled="busy"
+            data-attr-aria-disabled="busy" data-attr-title="close" data-attr-aria-label="close"><span>{{ close_symbol }}</span></button>
+    <div id="plots-header-rule" class="divider"></div>
+    <div id="plots-footer-rule" class="divider"></div>
+
+    <div data-if="page == 'overview'">
+        <div id="plots-unavailable" class="plots-panel" data-if="!available">{{ unavailable }}</div>
+        <div data-if="available && !has_plot">
+            <div id="plots-empty-title">{{ empty_heading }}</div>
+            <div id="plots-empty-hint">{{ empty_hint }}</div>
+            <button id="plots-empty-create" class="btn btn-action" data-class-is-disabled="!can_create"
+                    data-attr-aria-disabled="!can_create" data-event-click="act('create')"><span>{{ create }}</span></button>
+            <div id="plots-empty-reason" class="plots-denial" data-if="!can_create">{{ create_reason }}</div>
+        </div>
+
+        <div data-if="available && has_plot">
+            <div id="plots-summary">
+                <div id="plots-stage" class="label">{{ plot_state }}</div>
+                <div id="plots-access">{{ plot_access }}</div>
+                <div id="plots-kind">{{ plot_kind }}</div>
+                <div id="plots-candidate"><strong>{{ plot_candidate_label }}</strong> · {{ plot_candidate }}</div>
+                <div id="plots-organizer"><strong>{{ organizer_label }}</strong> · {{ plot_organizer }}</div>
+                <div id="plots-metrics">
+                    <div class="plots-metric" data-for="metric : metrics">
+                        <div class="plots-spread"><div>{{ metric.label }}</div><div>{{ metric.value }}</div></div>
+                        <div class="plots-bar"><div data-style-width="metric.width"></div></div>
+                    </div>
+                </div>
+                <button id="plots-risk" class="btn" data-if="has_detection"
+                        data-event-click="act('risk')"><span>{{ detection }}</span></button>
+            </div>
+
+            <div id="plots-members-label" class="label">{{ members_label }}</div>
+            <div id="plots-member-actions">
+                <button id="plots-invite" class="btn" data-if="has_invite" data-event-click="act('invite')"><span>{{ invite }}</span></button>
+                <button id="plots-join" class="btn" data-if="has_join" data-event-click="act('join')"><span>{{ join_plot }}</span></button>
+                <button id="plots-contribute" class="btn" data-if="has_contribute" data-event-click="act('contribute')"><span>{{ contribute }}</span></button>
+                <button id="plots-leave" class="btn" data-if="has_leave" data-event-click="act('leave')"><span>{{ leave }}</span></button>
+            </div>
+            <div id="plots-members">
+                <div class="plots-member plots-panel" data-for="row : members" data-attr-id="'plots-member-' + row.key">
+                    <div><div class="plots-member-name">{{ row.name }}</div><div class="plots-note">{{ row.note }}</div></div>
+                    <div class="plots-member-value">{{ row.value }}</div>
+                </div>
+            </div>
+            <div id="plots-window-note" class="plots-panel">
+                <div class="plots-notice-title" data-class-plots-denial="!window_open">{{ window_label }}</div>
+                <div class="plots-note">{{ window_note }}</div>
+                <div class="plots-denial" data-if="coup_reason != ''">{{ coup_reason }}</div>
+            </div>
+            <button id="plots-denounce" class="btn" data-if="has_report"
+                    data-event-click="act('denounce')"><span>{{ denounce }}</span></button>
+            <button id="plots-review" class="btn btn-action" data-if="has_coup" data-class-is-disabled="!can_coup"
+                    data-attr-aria-disabled="!can_coup" data-event-click="act('coup')"><span>{{ review }}</span></button>
+        </div>
+        <button id="plots-throne" class="btn plots-footer" data-if="can_throne" data-event-click="act('throne')"><span>{{ throne }}</span></button>
+        <button id="plots-realm" class="btn plots-footer" data-if="can_realm" data-event-click="act('realm')"><span>{{ realm }}</span></button>
+        <button id="plots-list" class="btn plots-footer" data-if="has_plot" data-event-click="act('list')"><span>{{ list }}</span></button>
+        <button id="plots-reports" class="btn plots-footer" data-if="has_reports" data-event-click="act('reports')"><span>{{ reports }}</span></button>
+        <button id="plots-create" class="btn plots-footer" data-if="has_plot" data-class-is-disabled="!can_create"
+                data-attr-aria-disabled="!can_create" data-attr-title="create_reason" data-event-click="act('create')"><span>{{ create }}</span></button>
+        <div id="plots-result" data-if="result != ''">{{ result }}</div>
+    </div>
+
+    <div id="plots-list-panel" class="plots-panel" data-if="page == 'list'">
+        <div class="label">{{ list_label }}</div>
+        <div id="plots-entries">
+            <button class="btn plots-choice" data-for="row : rows" data-attr-id="'plots-entry-' + row.key"
+                    data-class-plots-selected="row.selected" data-event-click="act('plot:' + row.key)">
+                <span>{{ row.name }}</span><span class="plots-note">{{ row.note }}</span>
+            </button>
+        </div>
+    </div>
+
+    <div data-if="page == 'create' || page == 'invite' || page == 'join' || page == 'leave'">
+        <div class="plots-panel plots-left">
+            <div class="label">{{ list_label }}</div>
+            <div id="plots-choices" class="plots-scroll">
+                <div class="plots-note" data-if="!has_rows">{{ choice_empty }}</div>
+                <button class="btn plots-choice" data-for="row : rows" data-attr-id="'plots-choice-' + row.key"
+                        data-class-plots-selected="row.selected" data-event-click="act('actor:' + row.key)">
+                    <span>{{ row.name }}<span class="plots-choice-score" data-if="row.value != ''"> {{ row.value }}</span></span>
+                    <span class="plots-note plots-denial" data-if="row.note != ''">{{ row.note }}</span>
+                </button>
+            </div>
+        </div>
+        <div class="plots-panel plots-right">
+            <div class="label">{{ conditions }}</div>
+            <div id="plots-choice-name" class="plots-hero">{{ choice_name }}</div>
+            <div id="plots-choice-score">{{ choice_score }}</div>
+            <div id="plots-creation-warning" class="plots-denial" data-if="choice_warning != ''">{{ choice_warning }}</div>
+            <div id="plots-choice-reason" class="plots-denial" data-if="choice_reason != ''">{{ choice_reason }}</div>
+            <div id="plots-choice-factors" class="plots-explanation" data-if="has_factors">
+                <div class="plots-fact" data-for="line : factors" data-style-padding-left="line.width">
+                    <div>{{ line.label }}<div class="plots-note" data-if="line.note != ''">{{ line.note }}</div></div><div>{{ line.value }}</div>
+                </div>
+            </div>
+        </div>
+        <button id="plots-prepare" class="btn btn-action plots-footer plots-submit" data-class-is-disabled="!can_prepare"
+                data-attr-aria-disabled="!can_prepare" data-event-click="act('prepare')"><span>{{ preview }}</span></button>
+    </div>
+
+    <div data-if="page == 'contribute'">
+        <div class="plots-panel plots-left">
+            <div class="label">{{ members_label }}</div>
+            <div id="plots-contributors" class="plots-scroll">
+                <button class="btn plots-choice" data-for="row : actors" data-attr-id="'plots-contributor-' + row.key"
+                        data-class-plots-selected="row.selected" data-event-click="act('actor:' + row.key)">
+                    <span>{{ row.name }}</span><span class="plots-note">{{ row.note }}</span>
+                </button>
+            </div>
+        </div>
+        <div class="plots-panel plots-right">
+            <div id="plots-contribution-tabs" role="tablist">
+                <button class="btn" data-for="row : kinds" data-attr-id="'plots-kind-' + row.key" role="tab"
+                        data-attr-aria-selected="row.selected" data-class-plots-tab-current="row.selected"
+                        data-event-click="act('kind:' + row.key)"><span>{{ row.name }}</span></button>
+            </div>
+            <div id="plots-quote-actor" class="plots-hero">{{ quote_actor }}</div>
+            <div class="plots-metric" data-if="already_value != ''">{{ already_contributed }} · {{ already_value }}</div>
+            <div id="plots-amount-label" class="label">{{ amount_label }}</div>
+            <div id="plots-quantity">
+                <button id="plots-less" class="btn" data-attr-title="less" data-attr-aria-label="less"
+                        data-event-click="act('less')"><span>−</span></button>
+                <input id="plots-amount" type="text" class="field" maxlength="5" data-attr-value="points"
+                       data-attr-aria-label="amount_label" data-event-change="amount()"/>
+                <button id="plots-more" class="btn" data-attr-title="more" data-attr-aria-label="more"
+                        data-event-click="act('more')"><span>+</span></button>
+            </div>
+            <div id="plots-quote-cost" class="plots-hero" data-if="quote_cost != ''"><span class="label">{{ cost }}</span> {{ quote_cost }}</div>
+            <div id="plots-quote-reason" class="plots-denial" data-if="quote_reason != ''">{{ quote_reason }}</div>
+        </div>
+        <button id="plots-contribution-next" class="btn btn-action plots-footer plots-submit" data-class-is-disabled="!can_prepare"
+                data-attr-aria-disabled="!can_prepare" data-event-click="act('prepare')"><span>{{ preview }}</span></button>
+    </div>
+
+    <div data-if="page == 'risk'">
+        <div class="plots-panel plots-left">
+            <div class="label">{{ detection_value }}</div>
+            <div id="plots-detection-chance" class="plots-hero">{{ detection_chance }}</div>
+        </div>
+        <div class="plots-panel plots-right">
+            <div class="label">{{ detection }}</div>
+            <div id="plots-detection-factors" class="plots-explanation">
+                <div class="plots-note" data-if="!has_factors">{{ no_factors }}</div>
+                <div class="plots-fact" data-for="line : factors" data-style-padding-left="line.width">
+                    <div>{{ line.label }}<div class="plots-note" data-if="line.note != ''">{{ line.note }}</div></div><div>{{ line.value }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="plots-ledger" class="plots-panel" data-if="page == 'reports'">
+        <div class="plots-note" data-if="!has_pending && !has_verdicts && !has_outcomes">{{ reports_empty }}</div>
+        <div id="plots-pending" data-if="has_pending">
+            <div class="label">{{ pending_label }}</div>
+            <div class="plots-ledger-entry" data-for="row : pending">
+                <div><div class="plots-member-name">{{ row.name }}</div><div class="plots-note">{{ row.note }}</div></div><div>{{ row.value }}</div>
+            </div>
+        </div>
+        <div id="plots-verdicts" data-if="has_verdicts">
+            <div class="label">{{ verdicts_label }}</div>
+            <div class="plots-ledger-entry" data-for="row : verdicts">
+                <div><div class="plots-member-name">{{ row.name }}</div><div class="plots-note">{{ row.note }}</div></div><div>{{ row.value }}</div>
+            </div>
+        </div>
+        <div id="plots-outcomes" data-if="has_outcomes">
+            <div class="label">{{ outcomes_label }}</div>
+            <button class="btn plots-outcome" data-for="row : outcomes" data-attr-id="'plots-outcome-' + row.key"
+                    data-class-is-disabled="!has_results" data-attr-aria-disabled="!has_results"
+                    data-event-click="act('outcome:' + row.key)">
+                <span><span class="plots-member-name">{{ row.name }}</span><span class="plots-note">{{ row.note }}</span></span>
+                <span><span class="plots-note">{{ row.value }}</span><span data-if="has_results">{{ record }}</span></span>
+            </button>
+        </div>
+    </div>
+
+    <button id="plots-back" class="btn plots-footer" data-if="page != 'overview' && page != 'confirm'"
+            data-event-click="act('back')"><span>{{ back }}</span></button>
+
+    <div data-if="page == 'confirm'">
+        <div data-if="report_confirmation">
+            <div id="plots-report-question">{{ plan_name }}</div>
+            <div id="plots-report-accused">{{ plan_subtitle }}</div>
+            <div id="plots-report-confirmed" class="plots-panel">
+                <div class="plots-notice-title">{{ confirmed }}</div><div class="plots-note">{{ report_confirmed }}</div>
+            </div>
+            <div id="plots-report-false" class="plots-panel">
+                <div class="plots-notice-title">{{ false_report }}</div><div class="plots-note">{{ report_false }}</div>
+            </div>
+            <div id="plots-report-warning" class="plots-denial" data-if="plan_warning != ''">{{ plan_warning }}</div>
+        </div>
+        <div data-if="!report_confirmation">
+            <div class="plots-panel plots-left">
+                <div id="plots-plan-name" class="plots-hero">{{ plan_name }}</div>
+                <div id="plots-plan-detail" class="plots-note">{{ plan_subtitle }}</div>
+                <div id="plots-plan-price" class="plots-hero" data-if="plan_price != ''">{{ plan_price }}</div>
+            </div>
+            <div class="plots-panel plots-right">
+                <div class="label">{{ conditions }}</div>
+                <div id="plots-plan-effect" class="plots-hero">{{ plan_effect }}</div>
+                <div id="plots-plan-warning" class="plots-denial" data-if="plan_warning != ''">{{ plan_warning }}</div>
+                <div id="plots-plan-risk" class="plots-note plots-denial" data-if="plan_risk != ''">{{ plan_risk }}</div>
+            </div>
+        </div>
+        <div id="plots-confirm-status">
+            <div id="plots-confirm-reason" data-class-plots-denial="!busy" data-if="confirm_reason != ''">{{ confirm_reason }}</div>
+            <div id="plots-alert" class="plots-denial" data-if="alert != ''">{{ alert }}</div>
+        </div>
+        <button id="plots-cancel" class="btn plots-footer" data-class-is-disabled="busy" data-attr-aria-disabled="busy"
+                data-event-click="act('back')"><span>{{ cancel }}</span></button>
+        <button id="plots-confirm" class="btn btn-action plots-footer plots-submit" data-class-is-disabled="!can_confirm"
+                data-attr-aria-disabled="!can_confirm" data-event-click="act('confirm')"><span>{{ report_confirmation ? report_send : confirm }}</span></button>
+    </div>
+</div>
+</body>
+</rml>

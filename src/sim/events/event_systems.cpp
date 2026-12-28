@@ -22,7 +22,9 @@ public:
                          context.office_changes,
                          context.servant_changes,
                          context.favor_changes,
-                         context.feud_changes);
+                         context.feud_changes,
+                         context.plot_changes,
+                         context.investigation_changes);
         for (const Command& command : dispatcher_->commands()) {
             context.emit(command);  // the effects of `immediate`, applied at the next tick boundary
         }
@@ -44,6 +46,10 @@ std::shared_ptr<events::Dispatcher> install_event_systems(Simulation& simulation
                                                           events::Catalog catalog,
                                                           events::DispatchConfig config) {
     config.succession = simulation.succession_rules();
+    if (!config.crisis)
+        config.crisis = simulation.crisis_rules();
+    if (!config.religion)
+        config.religion = simulation.religion_rules();
     if (!config.court) {
         config.court = simulation.court_rules();
     }

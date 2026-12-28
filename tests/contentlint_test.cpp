@@ -279,6 +279,15 @@ TEST_CASE("contentlint: events enforce modal choices and explicit neutral option
     }
 }
 
+TEST_CASE("contentlint: historical succession and execution require editorial review") {
+    const auto source = event_source(
+        hidden_event("test.crisis",
+                     "on = monthly_pulse immediate { transfer_throne = root die = { cause = execution } }"));
+    const auto report = lint_memory(source, plain_options());
+    CHECK(count_code(report, "EL223") == 1);
+    CHECK(count_code(report, "EL224") == 1);
+}
+
 TEST_CASE("contentlint: events reuse domain spans and check duplicate keys and empty texts") {
     auto source = event_source(hidden_event("test.balance",
                                             "on = monthly_pulse immediate { "

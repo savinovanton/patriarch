@@ -2,6 +2,7 @@
 
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/events/court.hpp"
+#include "pat/sim/events/crisis.hpp"
 #include "pat/sim/events/realm_effects.hpp"
 
 #include <optional>
@@ -65,6 +66,9 @@ EffectStatus effect_commands(const EffectEnv& env,
     }
     if (const std::optional<EffectStatus> s = realm_effect_commands(env, code, target, args, out)) {
         return *s;
+    }
+    if (const auto status = crisis_effect_commands(env, code, target, args, out)) {
+        return *status;
     }
     if (code == kEffAdjustFavor) {
         return adjust_favor_effect(*env.triggers.world, target, args, out);

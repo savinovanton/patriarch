@@ -182,8 +182,12 @@ RunResult Dispatcher::run_effect(
     return r;
 }
 
-void Dispatcher::commit(
-    World& world, const EventDef& def, const RunResult& r, std::uint8_t depth, std::uint8_t tick_depth) {
+void Dispatcher::commit(World& world,
+                        const EventDef& def,
+                        const RunResult& r,
+                        std::uint8_t depth,
+                        std::uint8_t tick_depth,
+                        bool player_choice) {
     // the state operations at once (the next run sees them, section 7.6), the commands for the next tick
     // boundary, the immediate starts for this pass (section 11.1)
     StateOpContext context;
@@ -199,6 +203,8 @@ void Dispatcher::commit(
     }
     EffectEnv effects;
     effects.triggers = config_.trigger_env(world);
+    effects.historical_anchor = def.anchor;
+    effects.player_choice = player_choice;
     effects.rng = &world.rng().stream("events.run", def.key);
     (void)effects_to_commands(effects, r.commands, commands_);
     for (const ChainStart& start : report.chained) {
@@ -344,7 +350,7 @@ void Dispatcher::resolve(World& world, const EventDef& def, const Resolution& re
         }
         saved = r.saved;
         const std::size_t command_begin = commands_.size();
-        commit(world, def, r, resolution.depth, resolution.tick_depth);
+        commit(world, def, r, resolution.depth, resolution.tick_depth, resolution.player_choice.has_value());
         if (resolution.player_choice) {
             decision.weight = option_decision_weight(r.commands);
             if (decision.weight != 0) {

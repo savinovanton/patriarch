@@ -173,6 +173,7 @@ inline constexpr std::size_t kMaxProjectLevels = 8;
     X(suspicion, std::int32_t, false_expose_max, 900, 0, 1'000)                                              \
     X(suspicion, std::int32_t, informer_leniency_pm, 500, 0, 1'000)                                          \
     X(suspicion, std::int32_t, informer_honor, 10, 0, 1'000)                                                 \
+    X(suspicion, std::int32_t, informer_favor_x100, 500, 0, 10'000)                                          \
     X(suspicion, std::int32_t, false_honor, -20, -1'000, 0)                                                  \
     X(suspicion, std::int32_t, false_opinion, -20, -100, 0)                                                  \
     X(guard, std::int32_t, base, 60, 0, 100)                                                                 \
@@ -185,6 +186,7 @@ inline constexpr std::size_t kMaxProjectLevels = 8;
     X(plot, std::int32_t, prep_per_week_x100, 250, 0, 10'000)                                                \
     X(plot, std::int32_t, strength_lo_pm, 400, 0, 5'000)                                                     \
     X(plot, std::int32_t, strength_hi_pm, 1'600, 0, 5'000)                                                   \
+    X(plot, std::int32_t, initial_secrecy_x100, 6'700, 0, 10'000)                                            \
     X(plot, std::int32_t, secrecy_loss_x100, 50, 0, 10'000)                                                  \
     X(plot, std::int32_t, secrecy_member_loss_x100, 40, 0, 10'000)                                           \
     X(plot, std::int32_t, secrecy_info_gain_x100, 10, 0, 10'000)                                             \
@@ -248,6 +250,10 @@ inline constexpr std::size_t kMaxProjectLevels = 8;
     X(stance, std::int32_t, ai_candidate_min, 35, 0, 100)                                                    \
     X(stance, std::int32_t, ai_contrib_share, 25, 0, 100)                                                    \
     X(stance, std::int32_t, loyalist_denounce_delay_months, 2, 0, 120)                                       \
+    X(consequences, std::int32_t, execution_enabled, 1, 0, 1)                                                 \
+    X(consequences, std::int32_t, hard_execution_pm, 500, 0, 1'000)                                          \
+    X(consequences, std::int32_t, purge_disgrace_days, 365, 0, 3'650)                                        \
+    X(consequences, std::int32_t, purge_confiscate_pm, 100, 0, 1'000)                                        \
     X(consequences, std::int32_t, ok_emperor_honor, -100, -10'000, 0)                                        \
     X(consequences, std::int32_t, ok_legacy_x100, -800, -10'000, 0)                                          \
     X(consequences, std::int32_t, ok_candidate_honor, 40, 0, 10'000)                                         \
@@ -371,7 +377,7 @@ struct ProjectEffect {
 };
 
 /// One project of the emperor. The level is chosen from a score `s`: it is `level_min + k` where `k`
-/// counts the thresholds with `s >= threshold` (ascending); a tie goes to the lower level.
+/// counts the thresholds with `s > threshold` (ascending); a tie goes to the lower level.
 struct ProjectDef {
     std::uint8_t slot = 0;  ///< stable ProjectKind 1...3
     std::string id;         ///< content id, e.g. "war"
@@ -400,6 +406,9 @@ struct CrisisRules {
 
     /// The default rules: the one table of numeric constants (crisis_rules.cpp and the lists above).
     [[nodiscard]] static CrisisRules defaults();
+
+    /// Stable identity of the compiled balance, claims and imperial projects (save summary key 23).
+    [[nodiscard]] std::uint64_t hash() const noexcept;
 
     [[nodiscard]] const ProjectDef* find_project(ProjectKind kind) const noexcept;
 

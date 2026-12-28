@@ -1,8 +1,10 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/session_assembly.hpp"
 #include "pat/core/bytes.hpp"
+#include "pat/sim/command_changes.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/court/tables.hpp"
+#include "pat/sim/game/key_decisions.hpp"
 #include "pat/sim/game/score.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/replay.hpp"
@@ -342,4 +344,28 @@ TEST_CASE("game key decisions: the succession marriage decision belongs to the p
     const auto outcome = std::ranges::find(outcomes, envoy.id, &family::NegotiationOutcome::negotiation);
     REQUIRE(outcome != outcomes.end());
     CHECK(outcome->result == expected);
+}
+
+TEST_CASE("game key decisions: conspiracy commands retain only public decision arguments") {
+    DecisionScene scene;
+    const auto config = decision_config();
+    CommandContent content;
+    content.game_rules = config.game_rules.get();
+    content.succession = config.succession_rules.get();
+    CommandChanges changes;
+    const auto player = scene.groom_house;
+    const std::array<Command, 3> commands{{
+        {player, cmd::StartPlot{crisis::PlotKind::ChangeSovereign, scene.elder, scene.bride, scene.groom}},
+        {player, cmd::ExecuteCoup{123}},
+        {player, cmd::Denounce{123, scene.bride_house}},
+    }};
+    for (std::size_t i = 0; i < commands.size(); ++i)
+        capture_player_decision(scene.world, commands[i], content, changes, i);
+    REQUIRE(changes.decisions.size() == 3);
+    CHECK(changes.decisions[0].row.weight == 8);
+    CHECK(changes.decisions[0].row.arg == player.value());
+    CHECK(changes.decisions[1].row.weight == 10);
+    CHECK(changes.decisions[1].row.arg == player.value());
+    CHECK(changes.decisions[2].row.weight == 6);
+    CHECK(changes.decisions[2].row.arg == scene.bride_house.value());
 }

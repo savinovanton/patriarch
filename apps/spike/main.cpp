@@ -11,6 +11,7 @@
 #include "live_event_demo.hpp"
 #include "pause_session.hpp"
 #include "council_dialog.hpp"
+#include "crisis_windows.hpp"
 #include "feud_toasts.hpp"
 #include "relation_dialog.hpp"
 #include "marriage_windows.hpp"
@@ -55,6 +56,8 @@
 #include "pat/mapdata/province_layer.hpp"
 #include "pat/mapdata/vegetation.hpp"
 #include "pat/game/campaign_menu.hpp"
+#include "pat/game/campaign_views.hpp"
+#include "pat/game/marriage_search.hpp"
 #include "pat/game/marriage_view.hpp"
 #include "pat/game/menu_campaign.hpp"
 #include "pat/game/capture_path.hpp"
@@ -76,10 +79,12 @@
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_gen.hpp"
 #include "pat/sim/demo_scenario.hpp"
+#include "pat/sim/game/query.hpp"
 #include "pat/sim/runner.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/events/dev_console.hpp"
+#include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/event_systems.hpp"
 #include "pat/ui/explanation.hpp"
 #include "pat/ui/character_window.hpp"
@@ -94,11 +99,13 @@
 #define PAT_SPIKE_HAS_COURT_DIALOGS 1
 #endif
 #include "pat/ui/event_window.hpp"
+#include "pat/ui/goal_window.hpp"
 #include "pat/ui/hud_window.hpp"
 #include "pat/ui/map_overlays.hpp"
 #include "pat/ui/menu.hpp"
 #include "pat/ui/province_window.hpp"
 #include "pat/ui/settings_file.hpp"
+#include "pat/ui/summary_window.hpp"
 #include "pat/ui/theme.hpp"
 #include "pat/ui/time_bar.hpp"
 #include "pat/ui/tooltip_manager.hpp"
@@ -1088,6 +1095,8 @@ std::string restore_error(const pat::loc::Localizer& loc, pat::game::LoadReason 
     switch (reason) {
         case LoadReason::NewerFormat:
             return loc.format("ui.menu.load.newer");
+        case LoadReason::DifferentCrisisRules:
+            return loc.format("ui.menu.load.crisis_rules");
         case LoadReason::DifferentContent:
             return loc.format("ui.menu.load.foreign");
         case LoadReason::Damaged:
@@ -1743,6 +1752,7 @@ int main(int argc, char** argv) {
         pacing.days_per_second[static_cast<std::size_t>(pat::sim::Speed::X1)] = 0.5;
     }
     pacing.pause_on_events = family_play;
+    pacing.pause_on_game_end = campaign;
     pat::sim::World* scenario_world = preview ? &preview->world
                                    : m1 ? &m1->world : family_world ? &*family_world : nullptr;
     const auto world_provinces = scenario_world ? scenario_world->provinces().size() : map.province_list.size();
@@ -1816,7 +1826,7 @@ int main(int argc, char** argv) {
     }
     std::uint64_t seen_version = ~static_cast<std::uint64_t>(0);
     std::vector<std::uint32_t> last_owner_palette;
-    std::vector<std::uint32_t> last_development_palette;
+    std::vector<std::uint32_t> last_mood_palette;
     pat::sim::CharacterId shown_character = live_event ? live_event->head() : pat::sim::CharacterId{};
     float character_refresh = 1.0e9f;  // refresh the window on the first frame
 
@@ -1872,6 +1882,18 @@ int main(int argc, char** argv) {
         pat::spike::DecisionComplete complete;
     };
     std::optional<PendingDecision> decision_sent;
+    std::unique_ptr<pat::ui::GoalWindow> goals;
+    using CourtWindows = pat::spike::CrisisWindows;
+    std::unique_ptr<CourtWindows> court_windows;
+    std::optional<pat::sim::Speed> before_campaign_sheet;
+    std::shared_ptr<const pat::sim::World> goals_world;
+    std::unique_ptr<pat::ui::SummaryWindow> summary;
+    auto last_result = pat::sim::game::GameStatus::None;
+    std::uint8_t last_result_flags = 0;
+    const auto summary_due = [&] {
+        return campaign && world_snapshot &&
+               pat::sim::game::reached_game_end(last_result, last_result_flags, world_snapshot->game().setup);
+    };
     bool quit_after_decision = false;
     std::optional<pat::sim::Speed> deferred_resume_speed;
     const auto resume_after_dialog = [&](pat::sim::Speed speed) {
@@ -1879,7 +1901,7 @@ int main(int argc, char** argv) {
             // The confirmation can be cancelled. Hand off the previous speed without running a day.
             deferred_resume_speed = speed;
         } else {
-            runner->set_speed(speed);
+            runner->set_speed(summary_due() ? pat::sim::Speed::Paused : speed);
         }
     };
     const auto submit_decision = [&](const pat::sim::Command& command, pat::spike::DecisionComplete done = {},
@@ -2084,8 +2106,7 @@ int main(int argc, char** argv) {
     const auto review_council = [&](pat::sim::DynastyId house, pat::ui::FamilyId appointee) {
         review_order(appointee, [&] { return council && council->open(house, appointee); });
     };
-    // A real E11 offer and the dated councils share the same modal and input lock.
-    const auto show_card = [&](pat::spike::SuccessionCard card) {
+    const auto close_inspectors = [&] {
         if (family->visible()) {
             family->show(false);
         }
@@ -2097,12 +2118,16 @@ int main(int argc, char** argv) {
         }
         character_visible = false;
         character->show(false);
+    };
+    // A real E11 offer and the dated councils share the same modal and input lock.
+    const auto show_card = [&](pat::spike::SuccessionCard card) {
+        close_inspectors();
         decision = std::move(card);
         event_window->show_event(decision->snapshot);
     };
     const auto show_story = [&](pat::sim::Speed resume, bool from_review) {
         if (!family_play || !runner || !event_window || !world_snapshot ||
-            world_snapshot->event_state().queue.empty()) {
+            summary_due() || (summary && summary->visible()) || world_snapshot->event_state().queue.empty()) {
             return false;
         }
         auto card = pat::spike::pending_succession_event(ui_loc, *world_snapshot, family_events.get(),
@@ -2114,6 +2139,91 @@ int main(int argc, char** argv) {
         story_pause = StoryPause{resume, from_review, std::nullopt};
         show_card(std::move(*card));
         return true;
+    };
+    const auto refresh_goals = [&] {
+        if (goals && world_snapshot && goals_world != world_snapshot) {
+            goals->update(pat::game::build_goal_view(ui_loc, *world_snapshot, session.game_rules));
+            goals_world = world_snapshot;
+        }
+    };
+    const auto campaign_names = [&](const pat::sim::World& world) {
+        pat::game::CampaignViewNames names;
+        names.names = &named_registry->ids();
+        names.events = family_events.get();
+        names.campaign = campaign_definition;
+        names.house = [&](pat::sim::DynastyId id) {
+            return pat::game::campaign_house_name(*campaign_definition, world, id, ui_loc);
+        };
+        return names;
+    };
+    const auto open_player_journal = [&] {
+        if (!decision_sent && !decision && !story_pause && !summary_due() && !(summary && summary->visible())) {
+            agenda_open = false;
+            refresh_agenda();
+            show_family({});
+            open_book(true);
+        }
+    };
+    const auto court_context = [&](const pat::sim::World& world) {
+        return pat::game::CrisisContext{ui_loc, world, pat::sim::game::player_dynasty(world),
+                                        runner->installed_rules(), session.campaign_portfolios(),
+                                        campaign_names(world), province_label(world.army().meta.capital)};
+    };
+    const auto begin_campaign_sheet = [&] {
+        if (!campaign || !runner || before_campaign_sheet || decision_sent || decision || reviewing_order() ||
+            (marriage && marriage->visible()) || menu->visible() || pause_session->active() ||
+            (summary && summary->visible()) || !world_snapshot || !pat::sim::game::has_game(*world_snapshot)) {
+            return false;
+        }
+        before_campaign_sheet = runner->speed();
+        runner->set_speed(pat::sim::Speed::Paused);
+        adopt_world(runner->latest_snapshot());
+        if (summary_due()) {
+            before_campaign_sheet.reset();
+            return false;
+        }
+        close_inspectors();
+        agenda_open = false;
+        refresh_agenda();
+        hud->set_active_nav({});
+        return true;
+    };
+    const auto reset_campaign_sheet = [&] {
+        if (goals)
+            goals->show(false);
+        if (court_windows)
+            court_windows->reset();
+        goals_world.reset();
+        if (hud && (hud->active_nav() == "court" || hud->active_nav() == "intrigue"))
+            hud->set_active_nav({});
+        return std::exchange(before_campaign_sheet, std::nullopt);
+    };
+    const auto leave_campaign_sheet = [&](CourtWindows::Exit outcome) {
+        goals_world.reset();
+        if (before_campaign_sheet && !decision_sent) {
+            auto prior = *std::exchange(before_campaign_sheet, std::nullopt);
+            adopt_world(runner->latest_snapshot());
+            hud->set_active_nav({});
+            if (outcome == CourtWindows::Exit::StayPaused) {
+                prior = pat::sim::Speed::Paused;
+            } else if (outcome == CourtWindows::Exit::Continue && prior == pat::sim::Speed::Paused) {
+                prior = pat::sim::Speed::X1;
+            }
+            if (!show_story(prior, false)) {
+                const bool notice = pat::sim::events::autopause_pending(*world_snapshot);
+                resume_after_dialog(notice ? pat::sim::Speed::Paused : prior);
+            }
+        }
+    };
+    const auto leave_goals = [&] { leave_campaign_sheet(CourtWindows::Exit::RestoreSpeed); };
+    const auto open_court = [&](CourtWindows::Page page) {
+        if (court_windows && begin_campaign_sheet()) {
+            if (court_windows->open(page, world_snapshot)) {
+                hud->set_active_nav(court_windows->active_nav());
+            } else {
+                leave_campaign_sheet(CourtWindows::Exit::RestoreSpeed);
+            }
+        }
     };
     const auto finish_review = [&](bool applied, bool conflicts) {
         const auto origin = std::exchange(review_from_character, pat::ui::FamilyId{});
@@ -2378,8 +2488,9 @@ int main(int argc, char** argv) {
                 h->set_nav_available("dynasty", family != nullptr);
                 h->set_nav_available("system", credits_window != nullptr);
                 hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &marriage,
-                                      &reviewing_order, &agenda_open, &refresh_agenda](const std::string& key) {
-                    if (decision_sent || (marriage && marriage->visible()) || reviewing_order()) {
+                                      &reviewing_order, &agenda_open, &refresh_agenda, &open_court,
+                                      &before_campaign_sheet](const std::string& key) {
+                    if (before_campaign_sheet || decision_sent || (marriage && marriage->visible()) || reviewing_order()) {
                         return;
                     }
                     if (key == "system" && pause_session) {
@@ -2393,6 +2504,10 @@ int main(int argc, char** argv) {
                         if (agenda_open || h->active_nav() == "agenda") {
                             h->set_active_nav(agenda_open ? "agenda" : "");
                         }
+                    } else if (key == "court") {
+                        open_court(CourtWindows::Page::Throne);
+                    } else if (key == "intrigue") {
+                        open_court(CourtWindows::Page::Plots);
                     } else if (key == "dynasty") {
                         show_family({});
                     }
@@ -2403,7 +2518,8 @@ int main(int argc, char** argv) {
                 h->set_mode_available("relief", true);
                 h->set_map_mode(opt.start_mode == static_cast<int>(MapMode::Terrain) ? "relief" : "political");
                 hud->set_mode_handler([h, map_view](const std::string& key) {
-                    map_view->set_mode(key == "relief" ? MapMode::Terrain : MapMode::Owners);
+                    map_view->set_mode(key == "relief" ? MapMode::Terrain
+                                              : key == "stability" ? MapMode::Mood : MapMode::Owners);
                     h->set_map_mode(key);
                 });
             } else {
@@ -2431,14 +2547,7 @@ int main(int argc, char** argv) {
                             show_character(member);
                         }
                     });
-                    agenda->set_journal_handler([&] {
-                        if (!decision_sent && !decision) {
-                            agenda_open = false;
-                            refresh_agenda();
-                            show_family({});
-                            open_book(true);
-                        }
-                    });
+                    agenda->set_journal_handler(open_player_journal);
                 } else {
                     h->set_nav_available("agenda", true);
                     agenda->set_snapshot(pat::ui::make_placeholder_agenda());
@@ -2522,9 +2631,21 @@ int main(int argc, char** argv) {
             if (bar) {
                 time_bar = std::move(bar).value();
                 pat::ui::TimeBar* tb = time_bar.get();
-                time_bar->set_speed_handler([&runner, &reviewing_order, &marriage, &story_pause, tb](int speed) {
-                    if (story_pause || reviewing_order() || (marriage && marriage->visible())) {
+                time_bar->set_speed_handler([&runner, &reviewing_order, &marriage, &story_pause, &before_campaign_sheet,
+                                             &court_windows, &open_court, &world_snapshot, &decision_sent, &summary, tb](int speed) {
+                    if (before_campaign_sheet || (summary && summary->visible()) || story_pause ||
+                        reviewing_order() || (marriage && marriage->visible())) {
                         return;
+                    }
+                    if (court_windows && speed > 0) {
+                        if (decision_sent)
+                            return;
+                        if (court_windows->attention_needed(world_snapshot, true)) {
+                            open_court(CourtWindows::Page::Bulletin);
+                            if (before_campaign_sheet)
+                                before_campaign_sheet = static_cast<pat::sim::Speed>(speed);
+                            return;
+                        }
                     }
                     runner->set_speed(static_cast<pat::sim::Speed>(speed));
                     tb->set_speed(speed);
@@ -2775,6 +2896,14 @@ int main(int argc, char** argv) {
                             world_snapshot = loaded.snapshot();  // --no-sim
                         }
                         prepared_save.reset();
+                        (void)reset_campaign_sheet();
+                        if (summary) {
+                            // A loaded terminal save still needs a way out. A continued sandbox has
+                            // already presented its deadline, even when it retained an earlier win.
+                            summary->show(false);
+                            last_result = pat::sim::game::GameStatus::None;
+                            last_result_flags = world_snapshot->game().setup.flags;
+                        }
                         // Different runners can publish the same version and the same province owners.
                         seen_version = ~static_cast<std::uint64_t>(0);
                         last_owner_palette.clear();
@@ -2931,6 +3060,109 @@ int main(int argc, char** argv) {
         if (!menu || !time_bar || !character || !family || !pause_session || !event_window || !hud || !agenda) {
             PAT_LOG_ERROR("spike", "missing a required family interface");
             return 1;
+        }
+        if (campaign) {
+            auto goal_result = pat::ui::GoalWindow::create(
+                *ui, std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "goals.rml", PATRIARCH_SPIKE_ICONS_DIR, ui_loc);
+            if (!goal_result) {
+                PAT_LOG_ERROR("spike", "campaign goals: {}", goal_result.error().message);
+                return 1;
+            }
+            goals = std::move(goal_result).value();
+            auto court_result = CourtWindows::create(
+                *ui, PATRIARCH_SPIKE_UI_DIR, PATRIARCH_SPIKE_ICONS_DIR, ui_loc,
+                {court_context, [&] { return runner->latest_snapshot(); }, submit_decision, leave_campaign_sheet,
+                 open_player_journal,
+                 [&] {
+                     if (!runner || !before_campaign_sheet || runner->speed() != pat::sim::Speed::Paused ||
+                         decision_sent || decision || story_pause || summary_due() || !world_snapshot ||
+                         !world_snapshot->event_state().queue.empty() ||
+                         pat::sim::events::autopause_pending(*world_snapshot))
+                         return false;
+                     runner->step(1);
+                     return true;
+                 }});
+            if (!court_result) {
+                PAT_LOG_ERROR("spike", "court: {}", court_result.error().message);
+                return 1;
+            }
+            court_windows = std::move(court_result).value();
+            hud->set_founder_search_handler([&](std::uint32_t member) {
+                if (!runner || before_campaign_sheet || decision_sent || decision || story_pause ||
+                    reviewing_order() || (marriage && marriage->visible()) || menu->visible() ||
+                    pause_session->active() || (summary && summary->visible())) {
+                    return;
+                }
+                // A death or a reply can arrive between painting the HUD and clicking it.
+                adopt_world(runner->latest_snapshot());
+                if (!world_snapshot || summary_due())
+                    return;
+                const auto founder = pat::game::solitary_founder(*world_snapshot);
+                if (founder.valid() && founder.value() == member &&
+                    pat::game::can_search_marriage(*world_snapshot, marriage_rules(), founder)) {
+                    (void)open_marriage(pat::ui::FamilyId(member), MarriageWindows::Page::Character);
+                }
+            });
+            hud->set_goals_handler([&] {
+                if (begin_campaign_sheet()) {
+                    refresh_goals();
+                    goals->show(true);
+                }
+            });
+            goals->set_close_handler(leave_goals);
+            goals->set_change_handler([&](std::uint8_t slot, const std::string& id) {
+                if (decision_sent || !goals->visible() || !goals_world || goals_world != runner->latest_snapshot()) {
+                    return false;
+                }
+                const auto order = pat::game::campaign_goal_order(*goals_world, session.game_rules, slot, id);
+                return order && submit_decision(*order, [&](const pat::sim::RunnerDecision& result) {
+                    if (goals->visible()) {
+                        refresh_goals();
+                        if (!result.world || result.outcome != pat::sim::Rejection::None) {
+                            goals->change_rejected();
+                        }
+                    } else {
+                        leave_goals();
+                    }
+                });
+            });
+            auto result = pat::ui::SummaryWindow::create(
+                *ui, std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "summary.rml", PATRIARCH_SPIKE_ICONS_DIR, ui_loc);
+            if (!result) {
+                PAT_LOG_ERROR("spike", "campaign summary: {}", result.error().message);
+                return 1;
+            }
+            summary = std::move(result).value();
+            summary->set_action_handler([&](pat::ui::SummaryAction action) {
+                if (decision_sent || !world_snapshot || !summary->visible()) {
+                    return;
+                }
+                if (action == pat::ui::SummaryAction::Sandbox) {
+                    namespace gm = pat::sim::game;
+                    if (gm::game_status(*world_snapshot) == gm::GameStatus::Sandbox) {
+                        summary->show(false);
+                        return;
+                    }
+                    const pat::sim::Command order{
+                        gm::player_dynasty(*world_snapshot), pat::sim::cmd::ChangeGoal{gm::kPrimarySlot, gm::Goal::Sandbox}};
+                    (void)submit_decision(order, [&](const pat::sim::RunnerDecision& answer) {
+                        if (answer.world && answer.outcome == pat::sim::Rejection::None) {
+                            summary->show(false);
+                        }
+                    });
+                    return;
+                }
+                summary->show(false);
+                menu_restore->refresh(opt.user_dir.empty() ? std::filesystem::path{} : opt.user_dir / "saves");
+                menu->set_snapshot(pat::game::menu_snapshot_from_catalog(menu_restore->entries(), ui_loc));
+                // Start a fresh selection after a completed campaign. A failed preparation,
+                // in contrast, stays on the form with all player input intact.
+                menu->set_new_game(menu->new_game());
+                menu->open();
+                if (action == pat::ui::SummaryAction::NewGame) {
+                    menu->press_item("new");
+                }
+            });
         }
         auto windows = MarriageWindows::create(*ui, PATRIARCH_SPIKE_UI_DIR, PATRIARCH_SPIKE_ICONS_DIR,
                                                ui_loc, marriage_rules(), submit_decision, return_from_marriage,
@@ -3365,6 +3597,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             return (menu && menu->visible()) || (pause_session && pause_session->active()) ||
                    (family && family->visible()) || (house_book && house_book->visible()) ||
                    (marriage && marriage->visible()) || reviewing_order() ||
+                   (summary && summary->visible()) || before_campaign_sheet.has_value() ||
                    (event_window && event_window->visible()) || decision_sent.has_value();
         };
 
@@ -3421,7 +3654,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 tooltips->handle_event(e);
             }
             if (std::holds_alternative<event::Quit>(e)) {
-                if (pause_session && (pause_session->active() || !menu->visible())) {
+                if (before_campaign_sheet) {
+                    pause_session->request_quit(reset_campaign_sheet());
+                } else if (summary && summary->visible()) {
+                    running = false;
+                } else if (pause_session && (pause_session->active() || !menu->visible())) {
                     pause_session->request_quit();
                 } else {
                     running = false;
@@ -3653,7 +3890,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 done.complete(result);
             } else if (decision && result.world) {
                 if (story_pause) {
-                    if (result.outcome == pat::sim::Rejection::None) {
+                    if (summary_due()) {
+                        finish_story();
+                    } else if (result.outcome == pat::sim::Rejection::None) {
                         // ChooseEventOption records the answer. E11 commits its effects on the next pass.
                         // Keep the modal locked through publication, even if the player had paused the game.
                         story_pause->choice_tick = result.world->calendar().tick_count();
@@ -3682,17 +3921,63 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         }
         if (quit_after_decision && !decision && !decision_sent) {
             quit_after_decision = false;
+            if (before_campaign_sheet)
+                deferred_resume_speed = reset_campaign_sheet();
             pause_session->request_quit(std::exchange(deferred_resume_speed, std::nullopt));
         }
-        if (family_play && world_snapshot && !menu->visible() && !pause_session->active() &&
-            !event_window->visible() && !decision_sent && !(marriage && marriage->visible()) &&
-            !reviewing_order() && !show_story(runner ? runner->speed() : pat::sim::Speed::Paused, false) && succession) {
-            // A pending story takes precedence, but must not consume a council scheduled for the same day.
-            const int day = world_snapshot->today().days() - world_snapshot->game().setup.start_date.days();
-            if (const auto beat = pat::spike::council_due(last_council_day, day)) {
-                show_card(pat::spike::succession_card(ui_loc, *world_snapshot, *beat));
+        if (summary && !decision_sent && !menu->visible() && !pause_session->active() && summary_due()) {
+            runner->set_speed(pat::sim::Speed::Paused);
+            const auto& ending = world_snapshot->game().setup;
+            const auto names = campaign_names(*world_snapshot);
+            const auto result = pat::game::build_final_screen_view(
+                ui_loc, *world_snapshot, session.game_rules, session.scored, session.succession, names);
+            if (result.outcome != pat::ui::FinalOutcome::None) {
+                (void)reset_campaign_sheet();
+                last_result = ending.status;
+                last_result_flags = ending.flags;
+                story_pause.reset();
+                decision.reset();
+                event_window->close();
+                marriage->reset();
+                if (council) {
+                    council->reset();
+                }
+                if (relations) {
+                    relations->reset();
+                }
+                close_inspectors();
+                agenda_open = false;
+                refresh_agenda();
+                hud->set_active_nav({});
+                if (province && province_open) {
+                    province_open = false;
+                    province->show(false);
+                }
+                summary->set_snapshot(result);
+                summary->show(true);
             }
-            last_council_day = day;
+        }
+        if (goals && goals->visible() && !decision_sent) {
+            refresh_goals();
+        }
+        if (court_windows && court_windows->visible() && !decision_sent) {
+            court_windows->publish(world_snapshot);
+            hud->set_active_nav(court_windows->active_nav());
+        }
+        if (family_play && !before_campaign_sheet && world_snapshot && !menu->visible() && !pause_session->active() &&
+            !event_window->visible() && !decision_sent && !(marriage && marriage->visible()) &&
+            !(summary && summary->visible()) && !reviewing_order() &&
+            !show_story(runner ? runner->speed() : pat::sim::Speed::Paused, false)) {
+            if (court_windows && court_windows->attention_needed(world_snapshot)) {
+                open_court(CourtWindows::Page::Bulletin);
+            } else if (succession) {
+                // A pending story takes precedence, but must not consume a council scheduled for the same day.
+                const int day = world_snapshot->today().days() - world_snapshot->game().setup.start_date.days();
+                if (const auto beat = pat::spike::council_due(last_council_day, day)) {
+                    show_card(pat::spike::succession_card(ui_loc, *world_snapshot, *beat));
+                }
+                last_council_day = day;
+            }
         }
         if (opt.pause_save_smoke) {
             if (const auto ok = pause_smoke.advance(*pause_session, *menu, *runner)) {
@@ -3955,11 +4240,26 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         refresh_overlay_map();
                     }
                 }
-                std::vector<std::uint32_t> development =
-                    pat::game::development_palette(*world_snapshot, provinces, map_to_world);
-                if (development != last_development_palette) {
-                    view->set_palette(MapMode::Mood, development);
-                    last_development_palette = std::move(development);
+                pat::ui::StabilityMapView stability_map;
+                if (court_windows && runner && hud) {
+                    const auto context = court_context(*world_snapshot);
+                    const bool active = pat::game::crisis_player_active(context);
+                    hud->set_nav_available("court", active);
+                    hud->set_nav_available("intrigue", active);
+                    if (active)
+                        stability_map = pat::game::build_stability_map_view(context, provinces, map_to_world);
+                    if (!stability_map.available && hud->map_mode() == "stability") {
+                        view->set_mode(MapMode::Owners);
+                        hud->set_map_mode("political");
+                    }
+                    hud->set_stability_map(stability_map);
+                }
+                auto mood = stability_map.available
+                                ? std::move(stability_map.colours)
+                                : pat::game::development_palette(*world_snapshot, provinces, map_to_world);
+                if (mood != last_mood_palette) {
+                    view->set_palette(MapMode::Mood, mood);
+                    last_mood_palette = std::move(mood);
                 }
                 if (time_bar) {
                     time_bar->set_date(pat::game::format_date(ui_loc, world_snapshot->today()));
@@ -4266,6 +4566,9 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                         }
                     }
                     menu->update();
+                }
+                if (summary && summary->visible()) {
+                    summary->update();
                 }
                 if (pause_session) {
                     pause_session->window().update();

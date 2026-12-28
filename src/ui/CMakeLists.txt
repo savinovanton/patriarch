@@ -11,6 +11,12 @@ add_library(patriarch_ui STATIC
     include/pat/ui/family_tree_snapshot.hpp
     include/pat/ui/family_tree_layout.hpp
     include/pat/ui/family_tree_window.hpp
+    include/pat/ui/crisis_notice_window.hpp
+    include/pat/ui/goal_window.hpp
+    include/pat/ui/realm_window.hpp
+    include/pat/ui/throne_window.hpp
+    include/pat/ui/plots_window.hpp
+    include/pat/ui/coup_window.hpp
     include/pat/ui/house_council_snapshot.hpp
     include/pat/ui/house_council_window.hpp
     include/pat/ui/council_review.hpp
@@ -42,6 +48,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/succession_snapshot.hpp
     include/pat/ui/settings_file.hpp
     include/pat/ui/text.hpp
+    include/pat/ui/summary_window.hpp
     include/pat/ui/theme.hpp
     include/pat/ui/tooltip_manager.hpp
     include/pat/ui/time_bar.hpp
@@ -54,6 +61,12 @@ add_library(patriarch_ui STATIC
     character_window.cpp
     family_tree_layout.cpp
     family_tree_window.cpp
+    crisis_notice_window.cpp
+    goal_window.cpp
+    realm_window.cpp
+    throne_window.cpp
+    plots_window.cpp
+    coup_window.cpp
     house_council_window.cpp
     council_review_window.cpp
     relation_review_window.cpp
@@ -76,6 +89,7 @@ add_library(patriarch_ui STATIC
     settings_file.cpp
     text.cpp
     theme.cpp
+    summary_window.cpp
     time_bar.cpp
     tooltip_manager.cpp
     tooltip_state.cpp)

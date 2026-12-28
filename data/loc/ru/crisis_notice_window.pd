@@ -1,0 +1,14 @@
+format_version = 1
+
+ui.bulletin.title = "Известия о государе"
+ui.bulletin.subtitle = "Срочное известие приостановило игру."
+ui.bulletin.clock = "ВРЕМЯ"
+ui.bulletin.paused = "Пауза"
+ui.bulletin.inbox = "Новые известия"
+ui.bulletin.state = "Государь и фаза кризиса"
+ui.bulletin.instruction = "Можно закрыть окно и осмотреть двор. Время останется на паузе."
+ui.bulletin.resume_label = "Прочесть все и продолжить"
+ui.bulletin.close_label = "Оставить на паузе"
+ui.bulletin.read_all = "При продолжении все известия в списке будут отмечены прочитанными."
+ui.bulletin.failed = "Не удалось подтвердить прочтение. Проверьте обновлённый список."
+ui.bulletin.court = "ДВОР"

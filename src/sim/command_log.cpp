@@ -497,13 +497,35 @@ struct Writer {
             out.u8(static_cast<std::uint8_t>(c.illness));
             return;
         }
+        if (c.kind == cmd::SetRealmState::kInit) {
+            out.u32(c.throne_house.value());
+            out.u32(c.line_house.value());
+            out.u32(c.emperor.value());
+            out.i32(c.reign_start.days());
+            out.i32(c.protect_until.days());
+        }
         out.i32(c.stability_x100);
-        out.i32(c.delta_x100);
+        if (c.kind != cmd::SetRealmState::kInit)
+            out.i32(c.delta_x100);
         for (const auto value : c.contrib_x100) {
             out.i32(value);
         }
         for (const auto value : c.target_x100) {
             out.i32(value);
+        }
+        if (c.kind == cmd::SetRealmState::kInit) {
+            out.i32(c.authority_x100);
+            out.u8(c.band);
+            out.u8(c.phase);
+            out.u8(c.flags);
+            out.i32(c.war_fatigue_x100);
+            out.i32(c.church_conflict_x100);
+            out.i32(c.external_pressure_x100);
+            for (std::size_t i = 0; i < c.projects.size(); ++i) {
+                out.u8(c.projects[i]);
+                out.u8(static_cast<std::uint8_t>(c.levels[i]));
+            }
+            return;
         }
         for (const auto value : c.reason) {
             out.u16(value);
@@ -518,6 +540,37 @@ struct Writer {
         out.i32(c.last_calc.days());
         out.u32(c.quota_cursor);
         out.u32(c.incident_cursor);
+    }
+    void operator()(const cmd::AdjustSuspicion& c) const {
+        out.u32(c.dynasty.value());
+        out.i32(c.delta_x100);
+        out.u16(c.reason);
+        out.u8(static_cast<std::uint8_t>(c.crossed));
+    }
+    void operator()(const cmd::Denounce& c) const {
+        out.u32(c.plot);
+        out.u32(c.accused.value());
+    }
+    void operator()(const cmd::ResolveDenunciation& c) const {
+        out.u32(c.id);
+        out.u8(c.verdict);
+        out.u16(c.roll);
+        out.u16(c.p_confirm);
+        out.u8(c.truth);
+    }
+    void operator()(const cmd::SetCrisisPhase& c) const {
+        out.u8(c.phase);
+        out.u8(c.previous);
+        out.u16(c.reason);
+    }
+    void operator()(const cmd::SetEmperorAgenda& c) const {
+        for (const auto& slot : c.slots) {
+            out.u8(static_cast<std::uint8_t>(slot.project));
+            out.u8(static_cast<std::uint8_t>(slot.level));
+            out.i32(slot.progress_x100);
+        }
+        out.u16(static_cast<std::uint16_t>(c.noise_pm));
+        out.u32(c.purge_target.value());
     }
     void operator()(const cmd::SetFaithStance& c) const {
         out.u32(c.house.value());
@@ -600,6 +653,50 @@ struct Writer {
     void operator()(const cmd::SupportClaim& c) const {
         out.u32(c.claimant.value());
         out.u8(c.support);
+    }
+    void operator()(const cmd::StartPlot& c) const {
+        out.u8(static_cast<std::uint8_t>(c.kind));
+        out.u32(c.candidate.value());
+        out.u32(c.target.value());
+        out.u32(c.organizer_char.value());
+    }
+    void operator()(const cmd::JoinPlot& c) const {
+        out.u32(c.plot);
+        out.u32(c.house.value());
+        out.u32(c.character.value());
+        out.u8(c.flags);
+    }
+    void operator()(const cmd::LeavePlot& c) const {
+        out.u32(c.plot);
+        out.u32(c.character.value());
+        out.u8(c.reason);
+    }
+    void operator()(const cmd::ContributeToPlot& c) const {
+        out.u32(c.plot);
+        out.u32(c.character.value());
+        out.u8(static_cast<std::uint8_t>(c.kind));
+        out.u16(static_cast<std::uint16_t>(c.points));
+        out.i64(c.money_kop);
+    }
+    void operator()(const cmd::ExecuteCoup& c) const { out.u32(c.plot); }
+    void operator()(const cmd::ResolveCoup& c) const {
+        out.u32(c.plot);
+        out.u8(static_cast<std::uint8_t>(c.outcome));
+        out.u8(c.severity);
+        out.u16(c.roll);
+        out.u16(c.p_success);
+        out.u16(c.p_partial);
+        for (const auto term : c.terms) {
+            out.i32(term);
+        }
+    }
+    void operator()(const cmd::AdvancePlot& c) const {
+        out.u32(c.plot);
+        out.u8(c.step);
+        out.i32(c.readiness_x100);
+        out.i32(c.secrecy_x100);
+        out.i32(c.exposure_x100);
+        out.u8(c.known);
     }
     void operator()(const cmd::TransferThrone& c) const {
         out.u32(c.to.value());
@@ -1379,16 +1476,38 @@ bool read_command(core::ByteReader& in, Command& out) {
                 out.payload = c;
                 break;
             }
-            if (c.kind != 2) {
+            if (c.kind == cmd::SetRealmState::kInit) {
+                c.throne_house = DynastyId(in.u32());
+                c.line_house = DynastyId(in.u32());
+                c.emperor = CharacterId(in.u32());
+                c.reign_start = Date::from_days(in.i32());
+                c.protect_until = Date::from_days(in.i32());
+            } else if (c.kind != cmd::SetRealmState::kMonthly) {
                 return false;
             }
             c.stability_x100 = in.i32();
-            c.delta_x100 = in.i32();
+            if (c.kind == cmd::SetRealmState::kMonthly)
+                c.delta_x100 = in.i32();
             for (auto& value : c.contrib_x100) {
                 value = in.i32();
             }
             for (auto& value : c.target_x100) {
                 value = in.i32();
+            }
+            if (c.kind == cmd::SetRealmState::kInit) {
+                c.authority_x100 = in.i32();
+                c.band = in.u8();
+                c.phase = in.u8();
+                c.flags = in.u8();
+                c.war_fatigue_x100 = in.i32();
+                c.church_conflict_x100 = in.i32();
+                c.external_pressure_x100 = in.i32();
+                for (std::size_t i = 0; i < c.projects.size(); ++i) {
+                    c.projects[i] = in.u8();
+                    c.levels[i] = static_cast<std::int8_t>(in.u8());
+                }
+                out.payload = c;
+                break;
             }
             for (auto& value : c.reason) {
                 value = in.u16();
@@ -1403,6 +1522,35 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.last_calc = Date::from_days(in.i32());
             c.quota_cursor = in.u32();
             c.incident_cursor = in.u32();
+            out.payload = c;
+            break;
+        }
+        case CommandType::AdjustSuspicion: {
+            out.payload = cmd::AdjustSuspicion{
+                DynastyId(in.u32()), in.i32(), in.u16(), static_cast<std::int8_t>(in.u8())};
+            break;
+        }
+        case CommandType::Denounce: {
+            out.payload = cmd::Denounce{in.u32(), DynastyId(in.u32())};
+            break;
+        }
+        case CommandType::ResolveDenunciation: {
+            out.payload = cmd::ResolveDenunciation{in.u32(), in.u8(), in.u16(), in.u16(), in.u8()};
+            break;
+        }
+        case CommandType::SetCrisisPhase:
+            out.payload = cmd::SetCrisisPhase{in.u8(), in.u8(), in.u16()};
+            break;
+        case CommandType::SetEmperorAgenda: {
+            cmd::SetEmperorAgenda c;
+            for (auto& slot : c.slots) {
+                slot.project = static_cast<crisis::ProjectKind>(in.u8());
+                slot.level = static_cast<std::int8_t>(in.u8());
+                slot.progress_x100 = in.i32();
+            }
+            c.noise_pm = static_cast<std::int16_t>(in.u16());
+            c.purge_target = DynastyId(in.u32());
+            // Keep the exact arguments of rejected commands as well as accepted ones.
             out.payload = c;
             break;
         }
@@ -1473,6 +1621,45 @@ bool read_command(core::ByteReader& in, Command& out) {
             break;
         case CommandType::SupportClaim:
             out.payload = cmd::SupportClaim{CharacterId(in.u32()), in.u8()};
+            break;
+        case CommandType::StartPlot:
+            out.payload = cmd::StartPlot{static_cast<crisis::PlotKind>(in.u8()),
+                                         CharacterId(in.u32()),
+                                         CharacterId(in.u32()),
+                                         CharacterId(in.u32())};
+            break;
+        case CommandType::JoinPlot:
+            out.payload = cmd::JoinPlot{in.u32(), DynastyId(in.u32()), CharacterId(in.u32()), in.u8()};
+            break;
+        case CommandType::LeavePlot:
+            out.payload = cmd::LeavePlot{in.u32(), CharacterId(in.u32()), in.u8()};
+            break;
+        case CommandType::ContributeToPlot:
+            out.payload = cmd::ContributeToPlot{in.u32(),
+                                                CharacterId(in.u32()),
+                                                static_cast<crisis::Contribution>(in.u8()),
+                                                static_cast<std::int16_t>(in.u16()),
+                                                in.i64()};
+            break;
+        case CommandType::ExecuteCoup:
+            out.payload = cmd::ExecuteCoup{in.u32()};
+            break;
+        case CommandType::ResolveCoup: {
+            cmd::ResolveCoup c;
+            c.plot = in.u32();
+            c.outcome = static_cast<crisis::CoupOutcome>(in.u8());
+            c.severity = in.u8();
+            c.roll = in.u16();
+            c.p_success = in.u16();
+            c.p_partial = in.u16();
+            for (auto& term : c.terms) {
+                term = in.i32();
+            }
+            out.payload = c;
+            break;
+        }
+        case CommandType::AdvancePlot:
+            out.payload = cmd::AdvancePlot{in.u32(), in.u8(), in.i32(), in.i32(), in.i32(), in.u8()};
             break;
         case CommandType::TransferThrone:
             out.payload = cmd::TransferThrone{

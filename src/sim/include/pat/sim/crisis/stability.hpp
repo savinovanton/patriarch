@@ -10,6 +10,20 @@ namespace pat::sim {
 class Simulation;
 namespace crisis {
 
+/// The same clamped sum is used for authored contributions, the monthly projection and its receipt.
+[[nodiscard]] std::int32_t stability_total(const CrisisBalance& balance,
+                                           const std::array<std::int32_t, kStabilitySlots>& contributions);
+
+/// Explain the recorded contributions without advancing the simulation or applying a second month.
+/// Returns the adjustment required to reach the displayed total, in hundredths of a point.
+[[nodiscard]] std::int32_t explain_stability(const CrisisBalance& balance,
+                                             std::int32_t value_x100,
+                                             const std::array<std::int32_t, kStabilitySlots>& contributions,
+                                             economy::Breakdown& tree);
+
+/// Packs the scenario's opening snapshot, excluding monthly cursors and simulation-owned counters.
+[[nodiscard]] cmd::SetRealmState opening_realm_command(const Realm& opening);
+
 /// Pure inputs supplied by E10-T15 (party_standing) and E12-T08 (claim_strength).
 /// A producer must derive these from World, never retain evolving simulation state outside it.
 struct PoliticalInputs {
@@ -40,11 +54,18 @@ struct RealmAggregates {
     std::uint32_t quota_cursor = 0;
 };
 
+/// Reuses one definition of known plots and opposition for stability and the unweighted phase check.
+void collect_court_inputs(const World& world,
+                          const CrisisRules& rules,
+                          const CourtRules* court,
+                          RealmAggregates& result);
+
 [[nodiscard]] RealmAggregates collect_realm_aggregates(const World& world,
                                                        const CrisisRules& rules,
                                                        const economy::EconomyRules& economy,
                                                        const SuccessionRules& succession,
-                                                       const PoliticalSource* politics = nullptr);
+                                                       const PoliticalSource* politics = nullptr,
+                                                       const CourtRules* court = nullptr);
 
 struct AuthorityCalculation {
     std::int32_t authority_x100 = 0;
@@ -99,6 +120,7 @@ struct AuthorityBatch {
     std::int32_t initial_x100;
     std::int64_t delta_x100 = 0;
     bool transferred = false;
+    bool legacy_changed = false;
     void record(const cmd::SetRealmInput& input);
 };
 

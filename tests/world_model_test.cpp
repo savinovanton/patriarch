@@ -901,8 +901,20 @@ private:
     bool apply(DynastyId, const cmd::PressClaim&) { return false; }
     bool apply(DynastyId, const cmd::WithdrawClaim&) { return false; }
     bool apply(DynastyId, const cmd::SupportClaim&) { return false; }
+    bool apply(DynastyId, const cmd::StartPlot&) { return false; }
+    bool apply(DynastyId, const cmd::JoinPlot&) { return false; }
+    bool apply(DynastyId, const cmd::LeavePlot&) { return false; }
+    bool apply(DynastyId, const cmd::ContributeToPlot&) { return false; }
+    bool apply(DynastyId, const cmd::ExecuteCoup&) { return false; }
+    bool apply(DynastyId, const cmd::ResolveCoup&) { return false; }
+    bool apply(DynastyId, const cmd::AdvancePlot&) { return false; }
     bool apply(DynastyId, const cmd::TransferThrone&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetRealmState& /*c*/) { return false; }
+    bool apply(DynastyId, const cmd::SetCrisisPhase&) { return false; }
+    bool apply(DynastyId, const cmd::SetEmperorAgenda&) { return false; }
+    bool apply(DynastyId, const cmd::AdjustSuspicion&) { return false; }
+    bool apply(DynastyId, const cmd::Denounce&) { return false; }
+    bool apply(DynastyId, const cmd::ResolveDenunciation&) { return false; }
     bool apply(DynastyId, const cmd::SetGuardControl&) { return false; }
     bool apply(DynastyId, const cmd::SetStance&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetRealmInput& /*c*/) { return false; }

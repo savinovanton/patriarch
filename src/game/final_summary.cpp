@@ -27,8 +27,13 @@ using sim::CommandType;
 using sim::DynastyId;
 
 sim::Date summary_through(const sim::World& world) {
-    const auto end = world.game().setup.end_date;
-    return end == sim::kNoDate ? world.today() : end;
+    const auto& setup = world.game().setup;
+    // A resumed sandbox retains the win in GameSetup. Its next report covers the years
+    // played after that win, up to the exact snapshot the runner published at the deadline.
+    if (setup.status == gm::GameStatus::Sandbox && (setup.flags & gm::kGameSummaryShown) != 0) {
+        return world.today();
+    }
+    return setup.end_date == sim::kNoDate ? world.today() : setup.end_date;
 }
 
 std::span<const gm::ScoreRow> score_snapshots_through(const gm::State& game, sim::Date through) {

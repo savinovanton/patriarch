@@ -132,15 +132,27 @@ enum class CommandType : std::uint16_t {
     OpenVacancy = 139,                 // E10-T07
     AssignParty = 140,                 // E10-T15
     EndDisgrace = 141,                 // E10-T11
-    SetRealmState = 144,               // E12-T05 Monthly, T07 Illness (Init reserved)
-    PressClaim = 149,                  // E12-T08
+    SetRealmState = 144,               // E12-T05 Monthly, T07 Illness, T16 scenario opening
+    SetCrisisPhase = 145,              // E12-T06
+    SetEmperorAgenda = 146,            // E12-T09
+    AdjustSuspicion = 147,             // E12-T10
+    Denounce = 148,
+    PressClaim = 149,  // E12-T08
     WithdrawClaim = 150,
     SupportClaim = 151,
+    StartPlot = 152,
+    JoinPlot = 153,
+    LeavePlot = 154,
+    ContributeToPlot = 155,
+    ExecuteCoup = 156,  // E12-T14
+    ResolveCoup = 157,  // E12-T14
     TransferThrone = 158,
-    SetGuardControl = 159,   // E12-T11
-    SetRealmInput = 160,     // E12-T05
-    SetStance = 163,         // E12-T13
-    SetServantMarket = 142,  // E10-T12
+    SetGuardControl = 159,      // E12-T11
+    SetRealmInput = 160,        // E12-T05
+    AdvancePlot = 161,          // E12-T12
+    ResolveDenunciation = 162,  // E12-T10
+    SetStance = 163,            // E12-T13
+    SetServantMarket = 142,     // E10-T12
     RaiseArmy = 176,
     DisbandArmy = 177,
     MergeArmies = 178,
@@ -379,6 +391,73 @@ struct SupportClaim {
     [[nodiscard]] bool operator==(const SupportClaim&) const = default;
 };
 
+struct StartPlot {
+    crisis::PlotKind kind = crisis::PlotKind::ChangeSovereign;
+    CharacterId candidate{};
+    CharacterId target{};
+    CharacterId organizer_char{};
+    [[nodiscard]] bool operator==(const StartPlot&) const = default;
+};
+
+struct JoinPlot {
+    static constexpr std::uint8_t kInvite = 1U << 0;
+    crisis::PlotId plot = 0;
+    DynastyId house{};
+    CharacterId character{};
+    std::uint8_t flags = 0;
+    [[nodiscard]] bool operator==(const JoinPlot&) const = default;
+};
+
+struct LeavePlot {
+    static constexpr std::uint8_t kVoluntary = 1;
+    static constexpr std::uint8_t kDied = 2;
+    static constexpr std::uint8_t kIneligible = 3;
+    static constexpr std::uint8_t kClosed = 4;
+    crisis::PlotId plot = 0;
+    CharacterId character{};
+    std::uint8_t reason = kVoluntary;
+    [[nodiscard]] bool operator==(const LeavePlot&) const = default;
+};
+
+struct ContributeToPlot {
+    crisis::PlotId plot = 0;
+    CharacterId character{};
+    crisis::Contribution kind = crisis::Contribution::Money;
+    std::int16_t points = 0;
+    std::int64_t money_kop = 0;
+    [[nodiscard]] bool operator==(const ContributeToPlot&) const = default;
+};
+
+struct ExecuteCoup {
+    crisis::PlotId plot = 0;
+    [[nodiscard]] bool operator==(const ExecuteCoup&) const = default;
+};
+
+struct ResolveCoup {
+    crisis::PlotId plot = 0;
+    crisis::CoupOutcome outcome = crisis::CoupOutcome::Success;
+    std::uint8_t severity = 0;
+    std::uint16_t roll = 0;
+    std::uint16_t p_success = 0;
+    std::uint16_t p_partial = 0;
+    std::array<std::int32_t, crisis::kCoupTerms> terms{};
+    [[nodiscard]] bool operator==(const ResolveCoup&) const = default;
+};
+
+struct AdvancePlot {
+    static constexpr std::uint8_t kWeekly = 1;
+    static constexpr std::uint8_t kDiscovered = 2;
+    static constexpr std::uint8_t kVoid = 3;
+    static constexpr std::uint8_t kReady = 4;
+    crisis::PlotId plot = 0;
+    std::uint8_t step = kWeekly;
+    std::int32_t readiness_x100 = 0;
+    std::int32_t secrecy_x100 = 0;
+    std::int32_t exposure_x100 = 0;
+    std::uint8_t known = 0;
+    [[nodiscard]] bool operator==(const AdvancePlot&) const = default;
+};
+
 struct TransferThrone {
     CharacterId to;
     std::uint8_t reason = 1;
@@ -387,10 +466,12 @@ struct TransferThrone {
     [[nodiscard]] bool operator==(const TransferThrone&) const = default;
 };
 
-/// Tag 144: Monthly (2) is unchanged. Illness (3) carries only its subject and stage. Init (1) is reserved.
+/// Tag 144. Each kind has a distinct wire body. Only the scenario may issue Init at tick zero.
 struct SetRealmState {
+    static constexpr std::uint8_t kInit = 1;
+    static constexpr std::uint8_t kMonthly = 2;
     static constexpr std::uint8_t kIllness = 3;
-    std::uint8_t kind = 2;
+    std::uint8_t kind = kMonthly;
     std::int32_t stability_x100 = 0;
     std::int32_t delta_x100 = 0;
     std::array<std::int32_t, crisis::kStabilitySlots> contrib_x100{};
@@ -408,7 +489,68 @@ struct SetRealmState {
     std::uint32_t incident_cursor = 0;
     CharacterId emperor{};
     crisis::Illness illness = crisis::Illness::Healthy;
+    // Opening-only fields. Agenda entries start together at the scenario date, with zero progress.
+    DynastyId throne_house{};
+    DynastyId line_house{};
+    Date reign_start = kNoDate;
+    Date protect_until = kNoDate;
+    std::uint8_t phase = 0;
+    std::uint8_t flags = 0;
+    std::array<std::uint8_t, crisis::kProjectCount> projects{};
+    std::array<std::int8_t, crisis::kProjectCount> levels{};
     [[nodiscard]] bool operator==(const SetRealmState&) const = default;
+};
+
+/// E12-T06. A receipt can only be applied against its original phase.
+struct SetCrisisPhase {
+    std::uint8_t phase = 0;
+    std::uint8_t previous = 0;
+    std::uint16_t reason = 0;
+    [[nodiscard]] bool operator==(const SetCrisisPhase&) const = default;
+};
+
+struct AdjustSuspicion {
+    DynastyId dynasty;
+    std::int32_t delta_x100 = 0;
+    std::uint16_t reason = 0;
+    std::int8_t crossed = 0;  ///< Set by the command processor, never by the sender.
+    [[nodiscard]] bool operator==(const AdjustSuspicion&) const = default;
+};
+
+struct Denounce {
+    crisis::PlotId plot = 0;
+    DynastyId accused;
+    [[nodiscard]] bool operator==(const Denounce&) const = default;
+};
+
+struct ResolveDenunciation {
+    static constexpr std::uint8_t kConfirmed = 1;
+    static constexpr std::uint8_t kFalse = 2;
+    static constexpr std::uint8_t kInconclusive = 3;
+    crisis::DenunciationId id = 0;
+    std::uint8_t verdict = 0;
+    std::uint16_t roll = 0;
+    std::uint16_t p_confirm = 0;
+    std::uint8_t truth = 0;
+    [[nodiscard]] bool operator==(const ResolveDenunciation&) const = default;
+};
+
+struct AgendaSlot {
+    crisis::ProjectKind project = crisis::ProjectKind::War;
+    std::int8_t level = 0;
+    std::int32_t progress_x100 = 0;
+    [[nodiscard]] bool operator==(const AgendaSlot&) const = default;
+};
+
+struct SetEmperorAgenda {
+    std::array<AgendaSlot, crisis::kProjectCount> slots{{
+        {crisis::ProjectKind::War, 0, 0},
+        {crisis::ProjectKind::Taxes, 0, 0},
+        {crisis::ProjectKind::Purges, 0, 0},
+    }};
+    std::int16_t noise_pm = 0;
+    DynastyId purge_target{};
+    [[nodiscard]] bool operator==(const SetEmperorAgenda&) const = default;
 };
 
 /// The monthly pass and an explicit event both record the resulting snapshot.
@@ -1290,7 +1432,19 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::ResolveGoal,
                                     cmd::RecordKeyDecision,
                                     cmd::SetAiOptions,
-                                    cmd::SetStance>;
+                                    cmd::SetStance,
+                                    cmd::StartPlot,
+                                    cmd::JoinPlot,
+                                    cmd::LeavePlot,
+                                    cmd::ContributeToPlot,
+                                    cmd::AdvancePlot,
+                                    cmd::ExecuteCoup,
+                                    cmd::ResolveCoup,
+                                    cmd::SetEmperorAgenda,
+                                    cmd::AdjustSuspicion,
+                                    cmd::Denounce,
+                                    cmd::ResolveDenunciation,
+                                    cmd::SetCrisisPhase>;
 
 /// Reserved actor above the world entity limit, distinct from both a house and the system.
 inline constexpr DynastyId kDeveloperActor{DynastyId::kInvalid - 1};

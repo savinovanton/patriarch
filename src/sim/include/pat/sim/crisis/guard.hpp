@@ -7,7 +7,13 @@
 #include <optional>
 #include <span>
 
+namespace pat::sim {
+struct OfficeDef;
+}
+
 namespace pat::sim::crisis {
+
+[[nodiscard]] const OfficeDef* capital_guard_office(const CourtRules& court);
 
 /// Snapshot in hundredths. Pass the current shift for a tooltip, or the projected shift for a command.
 [[nodiscard]] std::int32_t calculate_guard_control(const World& world,

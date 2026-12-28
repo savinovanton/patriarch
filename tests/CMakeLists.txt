@@ -140,10 +140,29 @@ add_executable(patriarch_tests
     family_quarrel_test.cpp
     family_succession_test.cpp
     court_state_test.cpp
+    crisis_agenda_economy_test.cpp
+    crisis_agenda_log_test.cpp
+    crisis_agenda_math_test.cpp
+    crisis_denunciation_log_test.cpp
+    crisis_denunciation_math_test.cpp
+    crisis_denunciation_test.cpp
+    crisis_suspicion_test.cpp
     crisis_claim_actions_test.cpp
     crisis_claims_test.cpp
     crisis_guard_test.cpp
+    crisis_consequences_test.cpp
+    crisis_coup_log_test.cpp
+    crisis_coup_math_test.cpp
+    crisis_coup_system_test.cpp
+    crisis_phase_test.cpp
+    campaign_statistics_test.cpp
+    crisis_plot_ai_test.cpp
+    crisis_plot_events_test.cpp
+    crisis_plot_log_test.cpp
+    crisis_plot_math_test.cpp
+    crisis_plot_test.cpp
     crisis_stance_test.cpp
+    crisis_throne_coup_test.cpp
     crisis_throne_test.cpp
     throne_command_log_test.cpp
     crisis_state_test.cpp
@@ -193,7 +212,9 @@ add_executable(patriarch_tests
     golden_test.cpp
     dynasty_acceptance_test.cpp
     golden_dynasty_test.cpp
+    golden_crisis_test.cpp
     ids_test.cpp
+    save_acceptance_test.cpp
     save_capacity_test.cpp
     save_container_test.cpp
     save_corruption_test.cpp
@@ -227,11 +248,13 @@ add_executable(patriarch_tests
     m1_roster_test.cpp
     scenario_content_test.cpp
     scenario_opening_court_test.cpp
+    scenario_crisis_content_test.cpp
     scenario_opening_economy_test.cpp
     m1_hot_reload_test.cpp
     conception_test.cpp
     education_test.cpp
     event_compiler_test.cpp
+    event_crisis_test.cpp
     event_effects_character_test.cpp
     event_effects_realm_test.cpp
     event_triggers_character_test.cpp
@@ -324,6 +347,14 @@ if(PATRIARCH_BUILD_ENGINE)
         family_tree_bridge_test.cpp
         family_tree_layout_test.cpp
         family_tree_window_test.cpp
+        crisis_notice_window_test.cpp
+        crisis_windows_test.cpp
+        ../apps/spike/crisis_windows.cpp
+        goal_window_test.cpp
+        realm_window_test.cpp
+        throne_window_test.cpp
+        plots_window_test.cpp
+        coup_window_test.cpp
         diplomacy_window_test.cpp
         economy_palette_test.cpp
         economy_snapshot_test.cpp
@@ -372,13 +403,18 @@ if(PATRIARCH_BUILD_ENGINE)
         autosave_test.cpp
         save_catalog_test.cpp
         save_loader_test.cpp
+        save_recovery_test.cpp
         campaign_start_test.cpp
         campaign_menu_test.cpp
         campaign_views_test.cpp
+        crisis_plots_view_test.cpp
+        crisis_throne_view_test.cpp
+        crisis_view_test.cpp
         save_service_test.cpp
         season_test.cpp
         succession_cards_test.cpp
         ../apps/spike/succession_cards.cpp
+        summary_window_test.cpp
         time_bar_test.cpp
         ui_components_test.cpp
         hud_bridge_test.cpp

@@ -29,6 +29,13 @@ GuardControl projected_guard_control(const World& world, std::span<const Command
 
 }  // namespace
 
+const OfficeDef* capital_guard_office(const CourtRules& court) {
+    // E10 also marks generals as guard commanders. Only the colonels hold the capital's guard seats.
+    const auto colonel = std::ranges::find_if(
+        court.offices, [](const OfficeDef& office) { return office.id == "guards_colonel"; });
+    return colonel != court.offices.end() && colonel->seats.rule == SeatRule::Fixed ? &*colonel : nullptr;
+}
+
 std::int32_t calculate_guard_control(const World& world,
                                      const CourtRules& court,
                                      const CrisisRules& rules,
@@ -38,11 +45,8 @@ std::int32_t calculate_guard_control(const World& world,
     const auto base = balance.guard_base * 100;
     const auto pay = world.treasury(economy::AccountRef::crown()) < 0 ? balance.guard_unpaid * 100 : 0;
 
-    // E10 also marks generals as guard commanders. Only the colonels hold the capital's guard seats.
-    const auto colonel = std::ranges::find_if(
-        court.offices, [](const OfficeDef& office) { return office.id == "guards_colonel"; });
     std::int32_t seats_x1000 = 0;
-    if (colonel != court.offices.end() && colonel->seats.rule == SeatRule::Fixed) {
+    if (const auto* colonel = capital_guard_office(court)) {
         const RealmEmperorSource emperor;
         for (std::int32_t seat = 0; seat < colonel->seats.slots; ++seat) {
             const auto loyalty = court::guard_commander_loyalty(

@@ -3,7 +3,7 @@ format_version = 1
 goal "survive" {
     type = survive
     name_key = "ui.menu.goal.survive.title"
-    desc_key = "ui.menu.goal.survive.line"
+    desc_key = "scen.m1.goal.survive.hint"
 }
 goal "office" {
     type = office
@@ -18,7 +18,7 @@ goal "score" {
 goal "throne" {
     type = throne
     name_key = "ui.menu.goal.throne.title"
-    desc_key = "ui.menu.goal.throne.line"
+    desc_key = "scen.m1.goal.throne.hint"
 }
 goal "sandbox" {
     type = sandbox

@@ -65,6 +65,29 @@ TEST_CASE("crisis rules: defaults are valid and the weights add up to 1000") {
     CHECK(rules.balance.protect_years == 5);
 }
 
+TEST_CASE("crisis rules: the save identifier tracks compiled gameplay, not labels or effect order") {
+    const auto rules = sim::crisis::CrisisRules::defaults();
+    const auto expected = rules.hash();
+    REQUIRE(expected != 0);
+
+    auto changed = rules;
+    ++changed.balance.stability_base;
+    CHECK(changed.hash() != expected);
+    changed = rules;
+    ++changed.claims.blood.front();
+    CHECK(changed.hash() != expected);
+    changed = rules;
+    auto& project = changed.projects.front();
+    project.name_key = "renamed";
+    project.desc_key = "different_description";
+    REQUIRE(project.effects.size() > 1);
+    std::ranges::reverse(project.effects);
+    CHECK(changed.hash() == expected);
+    REQUIRE_FALSE(project.effects.front().per_level.empty());
+    ++project.effects.front().per_level.back();
+    CHECK(changed.hash() != expected);
+}
+
 TEST_CASE("crisis rules: validate rejects each class of inconsistency with a field path") {
     auto rules = sim::crisis::CrisisRules::defaults();
     std::string field;
@@ -99,6 +122,14 @@ TEST_CASE("crisis rules: validate rejects each class of inconsistency with a fie
     SUBCASE("a missing project") {
         rules.projects.pop_back();
         field = "emperor_project";
+    }
+    SUBCASE("a negative war level would create an invalid agenda") {
+        rules.projects[0].level_min = -1;
+        field = "emperor_project war.level_min";
+    }
+    SUBCASE("a fourth project level exceeds the save range") {
+        rules.projects[1].level_max = 4;
+        field = "emperor_project taxes.level_max";
     }
     SUBCASE("thresholds that do not ascend") {
         rules.projects[0].thresholds = {20, 20, 70};
@@ -436,4 +467,46 @@ TEST_CASE("crisis localisation: every key the rules and the code name exists in 
         require_key(project.name_key);
         require_key(project.desc_key);
     }
+}
+
+TEST_CASE("crisis consequences: new settings load with defaults and respect bounds") {
+    const auto text = shipped_text(kCrisisBalance);
+    std::string legacy = text;
+    replace_once(legacy, "execution_enabled = yes", "");
+    replace_once(legacy, "hard_execution_pm = 500", "");
+    replace_once(legacy, "purge_disgrace_days = 365", "");
+    replace_once(legacy, "purge_confiscate_pm = 100", "");
+    const auto omitted = load_with(kCrisisBalance, legacy);
+    REQUIRE(omitted.has_value());
+    const auto& defaults = omitted.value().rules.balance;
+    CHECK(defaults.consequences_execution_enabled == 1);
+    CHECK(defaults.consequences_hard_execution_pm == 500);
+    CHECK(defaults.consequences_purge_disgrace_days == 365);
+    CHECK(defaults.consequences_purge_confiscate_pm == 100);
+
+    std::string custom = text;
+    replace_once(custom, "execution_enabled = yes", "execution_enabled = no");
+    replace_once(custom, "hard_execution_pm = 500", "hard_execution_pm = 1000");
+    replace_once(custom, "purge_disgrace_days = 365", "purge_disgrace_days = 0");
+    replace_once(custom, "purge_confiscate_pm = 100", "purge_confiscate_pm = 0");
+    const auto loaded = load_with(kCrisisBalance, custom);
+    REQUIRE(loaded.has_value());
+    const auto& balance = loaded.value().rules.balance;
+    CHECK(balance.consequences_execution_enabled == 0);
+    CHECK(balance.consequences_hard_execution_pm == 1000);
+    CHECK(balance.consequences_purge_disgrace_days == 0);
+    CHECK(balance.consequences_purge_confiscate_pm == 0);
+
+    auto rules = sim::crisis::CrisisRules::defaults();
+    rules.balance.consequences_execution_enabled = 2;
+    CHECK_FALSE(sim::crisis::validate(rules).has_value());
+    rules = sim::crisis::CrisisRules::defaults();
+    rules.balance.consequences_hard_execution_pm = 1001;
+    CHECK_FALSE(sim::crisis::validate(rules).has_value());
+    rules = sim::crisis::CrisisRules::defaults();
+    rules.balance.consequences_purge_disgrace_days = 3651;
+    CHECK_FALSE(sim::crisis::validate(rules).has_value());
+    rules = sim::crisis::CrisisRules::defaults();
+    rules.balance.consequences_purge_confiscate_pm = -1;
+    CHECK_FALSE(sim::crisis::validate(rules).has_value());
 }

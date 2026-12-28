@@ -41,6 +41,16 @@ bool describe(const World& world, const Command& order, const KeyCommandRules& r
             row.weight = rules.tonsure;
             row.arg = std::get<cmd::Tonsure>(order.payload).character.value();
             break;
+        case CommandType::StartPlot:
+            row.weight = rules.start_plot;
+            break;
+        case CommandType::ExecuteCoup:
+            row.weight = rules.execute_coup;
+            break;
+        case CommandType::Denounce:
+            row.weight = rules.denounce;
+            row.arg = std::get<cmd::Denounce>(order.payload).accused.value();
+            break;
         case CommandType::PressClaim:
             row.weight = rules.press_claim;
             row.arg = std::get<cmd::PressClaim>(order.payload).claimant.value();
@@ -82,7 +92,7 @@ bool describe(const World& world, const Command& order, const KeyCommandRules& r
         default:
             return false;
     }
-    return row.weight >= kMinKeyWeight && row.weight <= kMaxKeyWeight;
+    return valid_decision_priority(row);
 }
 
 bool resolve_choice(const cmd::ChooseEventOption& choice,

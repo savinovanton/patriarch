@@ -1,0 +1,128 @@
+/* Empire state boards 28 and 29. The frame keeps the live HUD and map visible. */
+#realm-shield {
+    position: absolute;
+    left: 96dp;
+    right: 0;
+    top: 96dp;
+    bottom: 44dp;
+    pointer-events: auto;
+}
+#realm-sheet {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    margin-left: -836dp;
+    margin-top: -404dp;
+    width: 1764dp;
+    height: 864dp;
+    box-sizing: border-box;
+    background-color: $paper;
+    color: $text;
+    font-family: $sans;
+    line-height: $line_height;
+    pointer-events: auto;
+}
+#realm-edge, #realm-caption, #realm-heading, #realm-subtitle, #realm-close,
+#realm-header-rule, #realm-footer-rule, #realm-stability, #realm-components-header,
+#realm-components, #realm-math, .realm-footer, .realm-left, .realm-right, #realm-unavailable {
+    position: absolute;
+    box-sizing: border-box;
+}
+#realm-edge { left: 0; right: 0; top: 0; height: 4dp; background-color: $gold; }
+#realm-caption { left: 30dp; top: 24dp; width: 970dp; }
+#realm-heading { left: 28dp; top: 52dp; width: 1000dp; font-family: $serif; font-size: $type_36; }
+#realm-subtitle { left: 30dp; top: 106dp; width: 1000dp; color: $muted; font-size: $type_14; }
+#realm-close { left: 1686dp; top: 26dp; width: 48dp; height: 40dp; padding: 0; font-size: $type_24; }
+#realm-header-rule { left: 30dp; right: 30dp; top: 148dp; }
+#realm-footer-rule { left: 30dp; right: 30dp; top: 780dp; }
+#realm-unavailable { left: 30dp; top: 182dp; width: 600dp; padding: 24dp; }
+
+.realm-paper { background-color: $paper2; }
+#realm-stability { left: 30dp; top: 182dp; width: 566dp; height: 556dp; }
+#realm-stability > div { position: absolute; box-sizing: border-box; }
+#realm-stability-score { left: 24dp; right: 28dp; top: 12dp; font-family: $serif; font-size: 104dp; color: $green; }
+#realm-stability-label { left: 28dp; right: 28dp; top: 152dp; }
+#realm-track { left: 28dp; right: 28dp; top: 188dp; height: 6dp; background-color: $line; }
+#realm-track div { height: 6dp; background-color: $green; }
+#realm-delta { left: 28dp; right: 28dp; top: 216dp; font-size: $type_18; }
+#realm-band { right: 28dp; top: 220dp; font-size: $type_14; color: $green; text-align: right; }
+#realm-summary-rule { left: 28dp; right: 28dp; top: 260dp; }
+#realm-phase-label { left: 28dp; right: 28dp; top: 282dp; font-size: $type_14; color: $muted; }
+#realm-phase-value { left: 26dp; right: 28dp; top: 316dp; font-family: $serif; font-size: $type_32; }
+#realm-phase-hint { left: 28dp; right: 28dp; top: 376dp; max-height: 65dp; overflow-y: auto; font-size: $type_18; color: $muted; }
+#realm-recalc { left: 28dp; right: 28dp; top: 450dp; height: 96dp; padding: 12dp 16dp; background-color: $paper; }
+#realm-recalc > div { color: $green; font-weight: bold; font-size: $type_16; }
+#realm-recalc > div + div { color: $muted; font-weight: normal; font-size: $type_14; margin-top: 6dp; }
+#realm-stability-score.realm-bad, .realm-bad { color: $red; }
+.realm-good { color: $green; }
+#realm-components-header {
+    left: 632dp; top: 182dp; width: 1072dp;
+    display: flex; justify-content: space-between;
+}
+#realm-components { left: 626dp; top: 218dp; width: 1078dp; height: 480dp; }
+.btn.realm-component {
+    justify-content: space-between; width: 100%; height: 56dp; margin-bottom: 4dp; text-align: left;
+    border-color: $paper; border-radius: 0; padding: 0 16dp;
+}
+.btn.realm-component:nth-child(odd) { background-color: $paper2; border-color: $paper2; }
+.btn.realm-component:hover { background-color: $paper; border-color: $green; }
+.kbd .btn.realm-component:focus { padding: 0 15dp; border: $focus_ring $gold; }
+.realm-component-copy { width: 84%; }
+.realm-component-copy span { display: block; font-size: $type_18; }
+.realm-component-copy span + span { font-size: $type_12; font-weight: normal; color: $muted; }
+.realm-component-value {
+    text-align: right; min-width: 126dp; font-family: $serif; font-size: $type_24; font-weight: normal;
+}
+#realm-math { left: 632dp; top: 714dp; width: 1064dp; color: $muted; font-size: $type_14; }
+
+.realm-footer { top: 800dp; height: 48dp; }
+#realm-throne { left: 30dp; width: 280dp; }
+#realm-plots { left: 334dp; width: 280dp; }
+#realm-agenda { left: 638dp; width: 190dp; }
+#realm-warnings { left: 846dp; width: 210dp; }
+#realm-phase, #realm-coup { left: 1324dp; width: 380dp; }
+#realm-phase.realm-secondary-phase { left: 1080dp; width: 220dp; }
+#realm-back { left: 30dp; width: 330dp; }
+
+.realm-left, .realm-right { top: 182dp; height: 556dp; padding: 24dp; }
+.realm-left { left: 30dp; width: 566dp; }
+.realm-right { left: 626dp; width: 1078dp; }
+.realm-hero { font-family: $serif; font-size: 82dp; color: $green; }
+.realm-section-title { margin: 12dp 0; font-family: $serif; font-size: $type_32; }
+.realm-note { color: $muted; font-size: $type_14; font-weight: normal; }
+.realm-hint { margin: 16dp 0; }
+.realm-subheading { margin-top: 18dp; padding-bottom: 6dp; }
+.realm-metric, .realm-explanation {
+    display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start;
+    width: 100%; box-sizing: border-box;
+    border-bottom: $stroke_hairline $line; padding: 8dp 0; font-size: $type_16;
+}
+.realm-metric > div:first-child, .realm-explanation > div:first-child { width: 74%; min-width: 0; flex-shrink: 0; }
+.realm-metric > div + div, .realm-explanation > div + div { width: 24%; min-width: 0; flex-shrink: 0; font-weight: bold; text-align: right; }
+.realm-total { color: $green; font-weight: bold; }
+.realm-scroll { width: 100%; box-sizing: border-box; overflow-y: auto; height: 418dp; }
+#realm-factors { height: 360dp; }
+#realm-component-math { margin-top: 16dp; color: $muted; }
+#realm-window-state { font-size: $type_18; font-weight: bold; }
+#realm-conditions { margin: 16dp 0; }
+#realm-emperor { padding: 16dp 18dp; background-color: $paper; }
+#realm-emperor .realm-section-title { font-size: $type_28; margin: 4dp 0 2dp; }
+#realm-emperor .realm-metric { padding: 5dp 0; margin-bottom: 5dp; }
+
+#realm-projects { height: 425dp; overflow-y: auto; margin-top: 14dp; }
+.btn.realm-project {
+    min-height: 82dp; height: auto; margin-bottom: 10dp; padding: 8dp 15dp; width: 100%;
+    flex-direction: column; justify-content: center; align-items: flex-start;
+    font-family: $serif; font-size: $type_22;
+}
+.btn.realm-selected { border: $stroke_window $green; }
+.kbd .btn.realm-project:focus { padding: 7dp 14dp; }
+/* Reserve the detail column even when the opening project has no factor rows.
+   With only a short empty-state label, intrinsic flex sizing collapsed the scroll area. */
+#realm-project-terms { width: 1030dp; height: 382dp; margin-top: 16dp; }
+#realm-project-metrics, #realm-project-factors { width: 1006dp; }
+#realm-project-terms .realm-metric, #realm-project-terms .realm-explanation { width: 1006dp; }
+#realm-project-terms .realm-metric > div:first-child { width: 646dp; }
+#realm-project-terms .realm-metric > div + div { width: 340dp; }
+#realm-warning-list, #realm-own-suspicion { margin-top: 18dp; }
+.realm-warning { padding: 12dp 0; border-bottom: $stroke_hairline $line; font-size: $type_18; }

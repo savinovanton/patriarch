@@ -32,6 +32,9 @@ game_rules "main" {
         disown = 6
         tonsure = 4
         press_claim = 8
+        start_plot = 8
+        execute_coup = 10
+        denounce = 6
         set_faith_stance = 7
         take_loan = 3
         respond_marriage = 5

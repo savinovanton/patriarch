@@ -1,0 +1,150 @@
+/* Penpot 36–40. Layout and decision surfaces share the campaign parchment and live HUD. */
+#plots-shield {
+    position: absolute;
+    top: 96dp;
+    right: 0;
+    bottom: 44dp;
+    left: 96dp;
+    pointer-events: auto;
+}
+#plots-sheet {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    margin-left: -836dp;
+    margin-top: -404dp;
+    width: 1764dp;
+    height: 864dp;
+    box-sizing: border-box;
+    background-color: $paper;
+    color: $text;
+    font-family: $sans;
+    line-height: $line_height;
+    pointer-events: auto;
+}
+#plots-edge, #plots-section, #plots-heading, #plots-subtitle, #plots-close, #plots-header-rule,
+#plots-footer-rule, #plots-summary, #plots-members, #plots-members-label, #plots-member-actions,
+#plots-window-note, #plots-review, #plots-denounce, #plots-result, #plots-list-panel, #plots-ledger,
+#plots-empty-title, #plots-empty-hint, #plots-empty-create, #plots-empty-reason, #plots-unavailable,
+#plots-report-question, #plots-report-accused, #plots-report-confirmed, #plots-report-false, #plots-report-warning,
+#plots-confirm-status, .plots-footer, .plots-left, .plots-right {
+    position: absolute;
+    box-sizing: border-box;
+}
+#plots-edge { left: 0; right: 0; top: 0; height: 4dp; background-color: $gold; }
+#plots-section { left: 30dp; top: 24dp; width: 1000dp; }
+#plots-heading { left: 28dp; top: 52dp; width: 1000dp; font-family: $serif; font-size: $type_36; }
+#plots-subtitle { left: 30dp; top: 106dp; width: 1000dp; color: $muted; font-size: $type_14; }
+#plots-close { left: 1686dp; top: 26dp; width: 48dp; height: 40dp; padding: 0; font-size: $type_24; }
+#plots-header-rule { left: 30dp; right: 30dp; top: 148dp; }
+#plots-footer-rule { left: 30dp; right: 30dp; top: 780dp; }
+
+#plots-unavailable { left: 30dp; top: 182dp; padding: 24dp; width: 620dp; }
+#plots-empty-title { left: 62dp; top: 256dp; width: 1550dp; font-family: $serif; font-size: $type_40; }
+#plots-empty-hint { left: 64dp; top: 344dp; width: 1510dp; font-size: $type_24; color: $muted; }
+#plots-empty-create { left: 64dp; top: 492dp; width: 520dp; height: 48dp; }
+#plots-empty-reason { left: 64dp; top: 556dp; width: 840dp; }
+.plots-panel { background-color: $paper2; }
+.plots-note { color: $muted; font-size: $type_14; font-weight: normal; }
+.plots-denial { color: $red; }
+.plots-hero { font-family: $serif; font-size: $type_32; }
+.plots-spread, .plots-fact { display: flex; width: 100%; box-sizing: border-box; justify-content: space-between; }
+.plots-spread > div:first-child, .plots-fact > div:first-child { width: 74%; min-width: 0; flex-shrink: 0; }
+.plots-spread > div + div, .plots-fact > div + div { width: 24%; min-width: 0; flex-shrink: 0; text-align: right; }
+
+#plots-summary {
+    left: 30dp; top: 182dp; width: 620dp; height: 556dp;
+    background-color: $paper; border: $stroke_window $green; padding: 22dp;
+}
+#plots-stage { height: 28dp; padding: 5dp 10dp; box-sizing: border-box; background-color: $green; color: $light; }
+#plots-access { margin-top: 10dp; color: $green; font-size: $type_14; }
+#plots-kind { margin-top: 19dp; font-family: $serif; font-size: $type_32; }
+#plots-candidate, #plots-organizer { margin-top: 8dp; color: $muted; font-size: $type_18; }
+#plots-metrics { position: absolute; left: 24dp; right: 24dp; top: 236dp; }
+.plots-metric { height: 80dp; box-sizing: border-box; font-size: $type_16; color: $muted; }
+.plots-metric .plots-spread > div + div { color: $text; font-weight: bold; }
+.plots-bar { margin-top: 14dp; height: 6dp; background-color: $line; }
+.plots-bar > div { height: 6dp; background-color: $green; }
+#plots-risk { position: absolute; left: 24dp; bottom: 16dp; width: 245dp; height: 42dp; }
+#plots-members-label { left: 684dp; top: 182dp; width: 225dp; }
+#plots-member-actions { left: 920dp; top: 174dp; right: 60dp; display: flex; justify-content: flex-end; column-gap: 8dp; }
+#plots-member-actions button { min-width: 126dp; height: 36dp; font-size: $type_14; }
+#plots-members { left: 682dp; top: 218dp; width: 1022dp; height: 328dp; overflow-y: auto; }
+.plots-member {
+    width: 100%; height: 92dp; margin-bottom: 16dp; padding: 10dp 20dp;
+    display: flex; justify-content: space-between; align-items: center;
+    box-sizing: border-box; border: $stroke_hairline $line;
+}
+.plots-member > div:first-child { width: 83%; min-width: 0; flex-shrink: 0; }
+.plots-member > .plots-member-value { width: 15%; flex-shrink: 0; }
+.plots-member-name { font-family: $serif; font-size: $type_24; }
+.plots-member-value { font-family: $serif; font-size: $type_24; color: $green; text-align: right; }
+#plots-window-note { left: 682dp; top: 564dp; width: 1022dp; height: 96dp; padding: 12dp 16dp; }
+.plots-notice-title { color: $green; font-weight: bold; font-size: $type_16; margin-bottom: 6dp; }
+.plots-notice-title.plots-denial { color: $red; }
+#plots-denounce { left: 682dp; top: 680dp; width: 388dp; height: 48dp; }
+#plots-review { left: 1094dp; top: 680dp; width: 610dp; height: 48dp; }
+#plots-result { left: 30dp; top: 747dp; width: 1370dp; color: $green; font-size: $type_16; }
+
+.plots-footer { top: 800dp; height: 48dp; }
+#plots-throne, #plots-back, #plots-cancel { left: 30dp; width: 280dp; }
+#plots-realm { left: 334dp; width: 380dp; }
+#plots-list { left: 738dp; width: 232dp; }
+#plots-reports { left: 994dp; width: 292dp; }
+#plots-create { left: 1310dp; width: 394dp; }
+.plots-submit { left: 1284dp; width: 420dp; }
+
+.plots-left, .plots-right, #plots-list-panel, #plots-ledger { top: 182dp; height: 556dp; padding: 24dp; }
+.plots-left { left: 30dp; width: 620dp; }
+.plots-right { left: 682dp; width: 1022dp; }
+#plots-list-panel, #plots-ledger { left: 30dp; width: 1674dp; }
+#plots-entries, .plots-scroll { height: 478dp; overflow-y: auto; margin-top: 14dp; }
+.btn.plots-choice {
+    width: 100%; min-height: 78dp; height: auto; margin-bottom: 12dp;
+    padding: 8dp 15dp; flex-direction: column; justify-content: center; align-items: flex-start;
+    font-family: $serif; font-size: $type_22; font-weight: normal; text-align: left;
+}
+.kbd .btn.plots-choice:focus { padding: 7dp 14dp; }
+.btn.plots-selected { border: $stroke_window $green; }
+.plots-choice-score { color: $green; margin-left: 12dp; }
+.plots-note.plots-denial, #plots-choice-reason, #plots-creation-warning, #plots-quote-reason, #plots-plan-warning {
+    color: $red;
+}
+#plots-choice-name, #plots-quote-actor, #plots-detection-chance { margin-top: 18dp; }
+#plots-choice-score, #plots-choice-reason, #plots-creation-warning, #plots-quote-reason, #plots-plan-warning { margin-top: 12dp; }
+.plots-explanation { height: 340dp; margin-top: 16dp; overflow-y: auto; }
+.plots-fact { border-bottom: $stroke_hairline $line; padding: 8dp 12dp 8dp 0; }
+.plots-fact > div + div { font-weight: bold; }
+
+#plots-contribution-tabs { display: flex; column-gap: 10dp; }
+#plots-contribution-tabs button { width: 182dp; height: 42dp; }
+.btn.plots-tab-current, .btn.plots-tab-current:hover { background-color: $green; color: $light; }
+#plots-quote-actor { margin-bottom: 12dp; }
+#plots-quote-actor + .plots-metric { height: 36dp; }
+#plots-amount-label { margin-top: 22dp; }
+#plots-quantity { display: flex; column-gap: 8dp; margin: 8dp 0 28dp; }
+#plots-quantity button { width: 48dp; height: 44dp; }
+#plots-amount { width: 114dp; height: 44dp; text-align: center; font-size: $type_18; }
+
+#plots-ledger { overflow-y: auto; }
+#plots-ledger .label { margin-top: 12dp; }
+.plots-ledger-entry, .btn.plots-outcome {
+    display: flex; justify-content: space-between; align-items: center;
+    min-height: 76dp; width: 100%; height: auto; padding: 10dp 18dp; margin: 8dp 0;
+    box-sizing: border-box; background-color: $paper; border: $stroke_hairline $line;
+}
+.plots-ledger-entry > div:first-child, .btn.plots-outcome > span:first-child { width: 78%; }
+.btn.plots-outcome span { display: block; text-align: left; }
+.btn.plots-outcome > span + span span { text-align: right; }
+.btn.plots-outcome:hover { border-color: $green; }
+
+#plots-plan-name, #plots-plan-effect { margin: 24dp 0 16dp; }
+#plots-plan-price { color: $green; margin-top: 18dp; }
+#plots-report-question { left: 44dp; top: 216dp; width: 1640dp; font-family: $serif; font-size: $type_40; }
+#plots-report-accused { left: 46dp; top: 277dp; width: 1640dp; color: $muted; font-size: $type_18; }
+#plots-report-confirmed, #plots-report-false { left: 44dp; width: 1640dp; height: 96dp; padding: 12dp 16dp; }
+#plots-report-confirmed { top: 324dp; }
+#plots-report-false { top: 446dp; }
+#plots-report-warning { left: 46dp; top: 586dp; width: 1640dp; font-size: $type_18; }
+#plots-confirm-status { left: 692dp; top: 685dp; width: 988dp; min-height: 66dp; font-size: $type_16; }
+#plots-alert { margin-top: 8dp; }

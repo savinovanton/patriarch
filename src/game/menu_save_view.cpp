@@ -69,7 +69,8 @@ ui::MenuSnapshot menu_snapshot_from_catalog(std::span<const SaveEntry> catalog, 
         save.id = entry.file_stem;
         save.compatible = entry.cls == SaveClass::Compatible;
         save.corrupt = entry.cls == SaveClass::Corrupt;
-        save.foreign_content = entry.cls == SaveClass::ForeignContent;
+        save.foreign_crisis_rules = entry.cls == SaveClass::ForeignCrisisRules;
+        save.foreign_content = entry.cls == SaveClass::ForeignContent || save.foreign_crisis_rules;
         save.house = save.house_gen = unknown;
         save.head = save.treasury = unknown;
         save.date = save.season = unknown;

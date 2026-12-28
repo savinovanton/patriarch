@@ -1,6 +1,7 @@
 #include "pat/sim/ai/view.hpp"
 
 #include "pat/sim/army/province_graph.hpp"
+#include "pat/sim/crisis/plot_math.hpp"
 #include "pat/sim/marriage_score.hpp"
 #include "pat/sim/world.hpp"
 
@@ -19,7 +20,8 @@ bool plot_visible(const World& world, DynastyId viewer, std::uint32_t id) noexce
     if (!viewer.valid() || !world.exists(viewer) || !plot) {
         return false;
     }
-    if (plot->organizer == viewer || plot->exposure_x100 >= 3000 || (plot->known & crisis::kPlotKnown) != 0) {
+    if (plot->organizer == viewer || plot->exposure_x100 >= kRumourVisibleX100 ||
+        (plot->known & crisis::kPlotKnown) != 0) {
         return true;
     }
     const auto members = world.crisis_plot_members(id);
@@ -171,14 +173,11 @@ std::optional<PlotView> AiView::plot(std::uint32_t id) const {
     }
     for (const auto& m : members) {
         out.members.push_back(m.character);
-        for (auto value : m.contrib) {
-            out.strength += value;
-        }
         if (own) {
             out.contributions->push_back(m.contrib);
         }
     }
-    out.strength = std::min(out.strength, 100);
+    out.strength = crisis::plot_strength(world_, id);
     return out;
 }
 std::optional<core::Fixed32> AiView::opinion(CharacterId from, CharacterId to) const {

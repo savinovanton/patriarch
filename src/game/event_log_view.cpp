@@ -4,6 +4,9 @@
 #include "pat/game/world_view.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/court_text.hpp"
+#include "pat/sim/crisis/claims.hpp"
+#include "pat/sim/crisis/phase.hpp"
+#include "pat/sim/crisis/plot.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/health.hpp"
 #include "pat/sim/marriage_text.hpp"
@@ -12,6 +15,8 @@
 #include <limits>
 #include <map>
 #include <string_view>
+
+#include "crisis_report_text.hpp"
 
 namespace pat::game {
 namespace {
@@ -65,7 +70,25 @@ event_root(const loc::Localizer& loc, const sim::World& world, const ev::EventDe
 
 std::string_view chronicle_note_key(const sim::ChronicleEntry& entry) {
     const auto param = entry.param;
+    if (const auto* report = detail::report_text(param))
+        return report->chronicle;
     switch (param) {
+        case sim::crisis::kNoteClaimPressed:
+            return "chronicle.claim.pressed";
+        case sim::crisis::kNoteClaimWithdrawn:
+            return "chronicle.claim.withdrawn";
+        case sim::crisis::kNoteClaimSupported:
+            return "chronicle.claim.supported";
+        case sim::crisis::kNotePlotClosed:
+            return "chronicle.plot.closed";
+        case sim::crisis::kNotePlotExposed:
+            return "chronicle.plot.exposed";
+        case sim::crisis::kNoteCoupSucceeded:
+            return "chronicle.coup.success";
+        case sim::crisis::kNoteCoupPartial:
+            return "chronicle.coup.partial";
+        case sim::crisis::kNoteCoupFailed:
+            return "chronicle.coup.failed";
         case static_cast<std::int32_t>(sim::CommandType::FoundDynasty):
             return "chronicle.game.founded";
         case sim::kNoteStressStrained:
@@ -75,6 +98,8 @@ std::string_view chronicle_note_key(const sim::ChronicleEntry& entry) {
         case sim::kNoteComeOfAge:
             return "chronicle.come_of_age";
     }
+    if (param >= sim::crisis::kPhaseNoteBase && param <= sim::crisis::kPhaseNoteBase + sim::crisis::kMaxPhase)
+        return sim::crisis::phase_text_key(static_cast<std::uint8_t>(param - sim::crisis::kPhaseNoteBase));
     if (param >= sim::kDisgracedNote && param <= sim::kDisgraceEndedNote)
         return sim::court_chronicle_key(static_cast<std::uint16_t>(param));
     if (param >= 0 && param <= std::numeric_limits<std::uint16_t>::max()) {

@@ -1,0 +1,127 @@
+<rml>
+<head>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="review_sheet.rcss"/>
+    <link type="text/rcss" href="summary.rcss"/>
+</head>
+<body id="game_summary" data-model="game_summary" data-event-keydown="navigate()">
+<div id="summary-shade"></div>
+<div id="canvas">
+    <div id="summary-frame" data-class-defeat="defeat"></div>
+    <div id="summary-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="summary-rule"></div>
+    <svg id="summary-corner-upper" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg id="summary-corner-lower" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div id="summary-chapter" data-style-decorator="'image(' + art + '/' + chapter + ' cover)'"></div>
+    <svg id="summary-wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+    <div id="summary-initial">{{ initial }}</div>
+    <div id="summary-caption" class="caption">{{ caption }}</div>
+    <div id="summary-title">{{ title }}</div>
+    <div id="summary-reason">{{ reason }}</div>
+    <div id="summary-header-rule" class="summary-divider"></div>
+    <div id="summary-footer-rule" class="summary-divider"></div>
+
+    <button id="tab-score" class="btn summary-tab" data-class-btn-primary="tab == 0" data-event-click="tab_pick(0)">
+        <span>{{ rev | summary_tr('ui.summary.score') }}</span>
+    </button>
+    <button id="tab-chronicle" class="btn summary-tab" data-class-btn-primary="tab == 1" data-event-click="tab_pick(1)">
+        <span>{{ rev | summary_tr('ui.summary.chronicle') }}</span>
+    </button>
+    <button id="tab-decisions" class="btn summary-tab" data-class-btn-primary="tab == 2" data-event-click="tab_pick(2)">
+        <span>{{ rev | summary_tr('ui.summary.decisions') }}</span>
+    </button>
+
+    <div id="summary-panorama" data-style-decorator="'image(' + art + '/dynasty_legacy_panorama.jpg cover)'">
+        <div id="summary-portraits">
+            <div class="summary-portrait" data-for="head : heads" data-attr-title="head.label">
+                <div class="initial">{{ head.value }}</div><div class="generation">{{ head.note }}</div>
+            </div>
+        </div>
+        <div id="summary-generations" class="caption">
+            <span data-if="defeat">{{ rev | summary_tr('ui.summary.memory') }}</span>
+            <span data-if="!defeat">{{ rev | summary_tr('ui.summary.generations') }}</span>
+        </div>
+    </div>
+    <div id="summary-total">{{ total }}</div>
+    <div id="summary-score-caption" class="caption">{{ rev | summary_tr('ui.summary.score_total') }}</div>
+    <div id="summary-rank" data-class-defeat="defeat" data-if="rank != ''" data-attr-title="rank_date">{{ rank }}</div>
+    <div id="summary-house">{{ house }}</div>
+    <div id="summary-duration">{{ duration }}</div>
+    <div id="summary-goal-status">{{ goal_status }}</div>
+
+    <div id="summary-content">
+        <div id="summary-breakdown" data-if="tab == 0">
+            <div class="breakdown-row" data-for="term : score">
+                <div class="breakdown-label">{{ term.label }}</div>
+                <div class="breakdown-value">{{ term.value }}<span data-if="term.note != ''">{{ term.note }}</span></div>
+            </div>
+        </div>
+        <div id="summary-graph" data-if="tab == 0">
+            <div id="summary-graph-caption" class="caption">{{ rev | summary_tr('ui.summary.graph') }}</div>
+            <div id="summary-plot-detail">{{ plot_detail }}</div>
+            <div id="summary-legend" data-if="show_legend">
+                <button class="summary-legend" data-for="item : legend" data-attr-id="'legend-' + item.index"
+                        data-class-highlighted="series_selected == item.index" data-event-click="series_pick(item.index)">
+                    <span class="summary-swatch" data-class-player="item.player"><span class="series-ink" data-if="item.color != ''" data-style-background-color="item.color"></span></span><span>{{ item.label }}</span>
+                </button>
+            </div>
+            <div id="summary-plot" data-if="graph_available" data-class-has-legend="show_legend">
+                <div class="summary-bar" data-for="bar : bars" data-style-left="bar.left" data-style-width="bar.width"
+                     data-style-height="bar.height" data-class-player="bar.player" data-class-dim="series_selected >= 0 &amp;&amp; series_selected != bar.series">
+                    <span class="series-ink" data-if="bar.color != ''" data-style-background-color="bar.color"></span>
+                </div>
+                <button class="summary-year" data-for="year : years" data-attr-id="'year-' + year.index"
+                        data-style-left="year.left" data-style-width="year.width" data-attr-title="year.label"
+                        data-attr-aria-label="year.label" data-class-active="year.index == year_selected"
+                        data-event-click="year_pick(year.index)" data-event-mouseover="year_pick(year.index)"
+                        data-event-focus="year_pick(year.index)"></button>
+            </div>
+            <div id="summary-axis" data-if="graph_available"></div>
+            <div id="summary-year-first">{{ first_year }}</div><div id="summary-year-last">{{ last_year }}</div>
+            <div id="summary-graph-empty" data-if="!graph_available">{{ rev | summary_tr('ui.summary.graph_empty') }}</div>
+        </div>
+
+        <div class="summary-list" id="summary-chronicle" data-if="tab == 1 &amp;&amp; record &lt; 0">
+            <button class="summary-entry chronicle" data-for="row : chronicle" data-attr-id="'chronicle-' + row.index"
+                    data-event-click="record_pick(row.index)">
+                <div class="entry-date">{{ row.label }}</div><div class="entry-text">{{ row.value }}</div>
+            </button>
+            <div class="summary-empty" data-if="chronicle_empty">{{ rev | summary_tr('ui.summary.chronicle_empty') }}</div>
+        </div>
+        <div class="summary-list" id="summary-decisions" data-if="tab == 2 &amp;&amp; record &lt; 0">
+            <button class="summary-entry decision" data-for="row : decisions" data-attr-id="'decision-' + row.index"
+                    data-event-click="record_pick(row.index)">
+                <div class="entry-title">{{ row.label }}</div><div class="entry-value">{{ row.value }}</div>
+                <div class="entry-note">{{ row.note }}</div>
+            </button>
+            <div class="summary-empty" data-if="decisions_empty">{{ rev | summary_tr('ui.summary.decisions_empty') }}</div>
+        </div>
+        <div id="summary-record" data-if="record >= 0">
+            <div id="record-heading">{{ record_title }}</div>
+            <div id="record-copy">
+                <div class="record-paragraph" data-if="record_body != ''">{{ record_body }}</div>
+                <div class="record-metric" data-for="metric : metrics"><span>{{ metric.label }}</span><strong>{{ metric.value }}</strong></div>
+                <div class="record-paragraph record-note" data-if="record_note != ''">{{ record_note }}</div>
+            </div>
+            <button id="record-back" class="btn" data-event-click="act('record_back')">
+                <span>{{ rev | summary_tr('ui.summary.record_back') }}</span>
+            </button>
+        </div>
+    </div>
+
+    <button id="summary-main" class="btn" data-event-click="act('main_menu')">
+        <span>{{ rev | summary_tr('ui.summary.main_menu') }}</span>
+    </button>
+    <button id="summary-new" class="btn" data-event-click="act('new_game')">
+        <span>{{ rev | summary_tr('ui.summary.new_game') }}</span>
+    </button>
+    <button id="summary-sandbox" class="btn btn-primary" data-class-is-disabled="!can_continue"
+            data-event-click="act('sandbox')">
+        <span>{{ rev | summary_tr('ui.summary.sandbox') }}</span>
+    </button>
+    <div id="summary-frozen" data-if="can_continue">{{ rev | summary_tr('ui.summary.sandbox_frozen') }}</div>
+    <div id="summary-unavailable" data-if="defeat">{{ rev | summary_tr('ui.summary.sandbox_unavailable') }}</div>
+</div>
+</body>
+</rml>

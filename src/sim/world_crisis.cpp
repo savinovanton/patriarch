@@ -4,6 +4,7 @@
 // C-4 and C-5 are properties of the recalculation sequence (E12-T05, T06) and C-12 of the money (E12-T12,
 // T15). The commands and systems are E12-T05 and later; persistence and hashing are E12-T03.
 
+#include "pat/sim/crisis/agenda_economy.hpp"
 #include "pat/sim/crisis/tables.hpp"
 #include "pat/sim/world.hpp"
 
@@ -205,23 +206,35 @@ bool World::mortality_shielded(CharacterId id, Date date) const noexcept {
            date < realm.protect_until && is_alive(id);
 }
 
+bool World::can_set_crisis_realm(const crisis::Realm& row) const {
+    return dynasty_mode() && is_sane_date(today()) && crisis_realm_problem(row) == nullptr &&
+           (row.enabled != 0 || tables_empty(crisis_));
+}
+
 bool World::set_crisis_realm(const crisis::Realm& row) {
-    if (!dynasty_mode() || !is_sane_date(today()) || crisis_realm_problem(row) != nullptr) {
+    if (!can_set_crisis_realm(row)) {
         return false;
     }
+    const auto prior_shift = crisis::agenda_crown_tax_shift(*this);
     if (row.enabled == 0) {
-        if (!tables_empty(crisis_)) {
-            return false;
-        }
         crisis_ = crisis::State{};
         crisis_index_ = crisis::Indexes{};
-        return true;
+    } else {
+        crisis::Realm next = row;
+        next.next_plot_id = crisis_.realm.next_plot_id;
+        next.next_denunciation_id = crisis_.realm.next_denunciation_id;
+        next.next_log_seq = crisis_.realm.next_log_seq;
+        crisis_.realm = next;
     }
-    crisis::Realm next = row;
-    next.next_plot_id = crisis_.realm.next_plot_id;
-    next.next_denunciation_id = crisis_.realm.next_denunciation_id;
-    next.next_log_seq = crisis_.realm.next_log_seq;
-    crisis_.realm = next;
+    // The agenda changes effective tax levels only on Crown lands. Cached and freshly loaded
+    // provinces must apply the same tax rate, including when a scenario disables the agenda.
+    if (prior_shift != crisis::agenda_crown_tax_shift(*this)) {
+        const auto& owners = economy_.provinces.owner_kind;
+        for (std::size_t p = 0; p < owners.size(); ++p) {
+            if (owners[p] == static_cast<std::uint8_t>(economy::OwnerKind::Crown))
+                modifier_cache_.mark(p);
+        }
+    }
     return true;
 }
 
@@ -434,11 +447,11 @@ crisis::PlotId World::crisis_plot_of(CharacterId character) const {
 // ---- denunciations
 // -----------------------------------------------------------------------------------------
 
-std::optional<crisis::DenunciationId> World::add_crisis_denunciation(crisis::Denunciation row) {
-    crisis::Realm& realm = crisis_.realm;
+bool World::can_add_crisis_denunciation(const crisis::Denunciation& row) const {
+    const crisis::Realm& realm = crisis_.realm;
     if (!crisis_tables_writable() || crisis_.denunciations.size() >= crisis::kMaxDenunciations ||
         realm.next_denunciation_id == kMaxCounter) {
-        return std::nullopt;
+        return false;
     }
     if (!exists(row.denouncer) || !exists(row.accused) || row.denouncer == row.accused ||
         row.plot >= realm.next_plot_id || !is_sane_date(row.filed) || row.filed > today() ||
@@ -448,9 +461,15 @@ std::optional<crisis::DenunciationId> World::add_crisis_denunciation(crisis::Den
             [&](const crisis::Denunciation& other) {
                 return denunciation_pair(other) == denunciation_pair(row);
             })) {
-        return std::nullopt;
+        return false;
     }
-    row.id = realm.next_denunciation_id++;
+    return true;
+}
+
+std::optional<crisis::DenunciationId> World::add_crisis_denunciation(crisis::Denunciation row) {
+    if (!can_add_crisis_denunciation(row))
+        return std::nullopt;
+    row.id = crisis_.realm.next_denunciation_id++;
     crisis_.denunciations.push_back(row);  // ids ascend
     return row.id;
 }

@@ -1,0 +1,58 @@
+<rml>
+<head>
+    <title>Court bulletin</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="crisis_notice.rcss"/>
+</head>
+<body id="crisis_notice_window" data-model="crisis_notice_window" data-event-keydown="scroll_rows()">
+<div id="bulletin-backdrop"></div>
+<div id="bulletin-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="bulletin-frame"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div id="bulletin-heading">{{ title }}</div>
+    <div id="bulletin-subtitle">{{ subtitle }}</div>
+    <div id="bulletin-pause"><div class="label">{{ clock }}</div><div class="bulletin-large">{{ paused }}</div></div>
+    <div class="divider" id="bulletin-head-rule"></div>
+    <div id="bulletin-entries" class="bulletin-card">
+        <div class="bulletin-card-title">{{ inbox }}</div>
+        <div id="bulletin-list">
+            <div class="bulletin-row" data-for="n, i : notices">
+                <div class="bulletin-date" data-class-urgent="n.critical">{{ n.date }}</div>
+                <div class="bulletin-text" data-attr-id="'bulletin-text-' + i">{{ n.text }}</div>
+            </div>
+        </div>
+    </div>
+    <div id="bulletin-current" class="bulletin-card">
+        <div class="bulletin-card-title">{{ state }}</div>
+        <div class="bulletin-information">
+            <div class="bulletin-large" id="bulletin-emperor">{{ sovereign }}</div>
+            <div class="bulletin-state" id="bulletin-health">{{ health }}</div>
+            <div class="divider"></div>
+            <div class="bulletin-large" id="bulletin-phase">{{ phase }}</div>
+            <div class="bulletin-state">{{ phase_hint }}</div>
+            <div class="divider"></div>
+            <div class="bulletin-state">{{ window_state }}</div>
+        </div>
+    </div>
+    <div id="bulletin-error" class="urgent" data-if="error != ''">{{ error }}</div>
+    <div id="bulletin-read-note" data-if="error == ''">{{ read_all }}</div>
+    <div class="divider" id="bulletin-foot-rule"></div>
+    <button id="bulletin-resume" class="btn btn-primary" data-event-click="act('resume')" data-class-is-disabled="busy">
+        <span id="bulletin-resume-label">{{ resume_label }}</span>
+    </button>
+    <button id="bulletin-close" class="btn" data-event-click="act('close')" data-class-is-disabled="busy">
+        <span id="bulletin-close-label">{{ close_label }}</span>
+    </button>
+    <div id="bulletin-side">
+        <div id="bulletin-image" data-style-decorator="'image(' + art + '/chapter_court.jpg cover)'"></div>
+        <div id="bulletin-chapter" class="label">{{ court }}</div>
+        <div id="bulletin-side-date" class="label">{{ date }}</div>
+        <div id="bulletin-side-note">{{ instruction }}</div>
+    </div>
+</div>
+</body>
+</rml>

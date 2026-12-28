@@ -352,6 +352,66 @@ body {
     white-space: nowrap;
 }
 
+#statusbar.has-goals,
+#statusbar.has-stability {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    padding: 0 40dp 0 344dp;
+}
+
+#statusbar.has-goals #modes,
+#statusbar.has-stability #modes {
+    position: relative;
+    left: auto;
+    flex-shrink: 0;
+    margin-right: auto;
+}
+
+#statusbar.has-goals #hints,
+#statusbar.has-stability #hints {
+    position: relative;
+    right: auto;
+    top: auto;
+    min-width: 0;
+    margin-right: 20dp;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#statusbar.has-stability {
+    padding-left: 120dp;
+}
+
+#statusbar.has-stability #map-title {
+    position: relative;
+    left: auto;
+    top: auto;
+    min-width: 0;
+    max-width: 340dp;
+    margin-right: $space_24;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#statusbar.has-stability .mode {
+    margin-right: $space_16;
+}
+
+#hud-goals {
+    flex-shrink: 0;
+    height: 32dp;
+    background-color: $raised;
+    border-color: $gold;
+    color: $light;
+    font-size: $type_14;
+    white-space: nowrap;
+}
+
+#hud-goals:hover {
+    color: $gold;
+}
+
 /* UI-D17: review_influence_hud.pd. Only the history sheet takes input below the bar. */
 .res.unavailable svg {
     opacity: 0.65;
@@ -568,4 +628,36 @@ body {
 
 .history-delta.negative {
     color: $red;
+}
+
+/* The manual founder prompt has its own row below all three critical alerts. */
+#hud-founder-risk {
+    position: absolute;
+    top: 154dp;
+    left: 288dp;
+    width: 520dp;
+    height: 72dp;
+    background-color: $ink;
+    color: $gold;
+    pointer-events: auto;
+    z-index: 1;
+}
+#hud-founder-risk-text {
+    position: absolute;
+    left: 14dp;
+    top: 10dp;
+    width: 330dp;
+    font-size: $type_16;
+    line-height: 1.4;
+}
+#hud-founder-search {
+    position: absolute;
+    left: 360dp;
+    top: 16dp;
+    width: 144dp;
+    height: 40dp;
+    font-size: $type_16;
+}
+#hud-founder-search:disabled {
+    opacity: 0.5;
 }

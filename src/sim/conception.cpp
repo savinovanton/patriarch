@@ -7,17 +7,14 @@
 #include <cstdint>
 #include <utility>
 
+#include "permille_bucket.hpp"
+
 namespace pat::sim {
 namespace {
 
 using core::Fixed32;
 
 constexpr std::int32_t kPermilleOne = 1000;
-
-/// `roll` as a per-mille bucket 0...999 (multiply-high, no rejection).
-[[nodiscard]] std::uint64_t permille_bucket(std::uint32_t roll) noexcept {
-    return (static_cast<std::uint64_t>(roll) * kPermilleOne) >> 32;
-}
 
 [[nodiscard]] bool has_trait(const std::array<std::uint16_t, kTraitSlots>& traits,
                              std::uint16_t id) noexcept {

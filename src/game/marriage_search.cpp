@@ -7,6 +7,18 @@
 
 namespace pat::game {
 
+sim::CharacterId solitary_founder(const sim::World& world) {
+    const auto& setup = world.game().setup;
+    const auto founder = setup.founder;
+    if (!world.dynasty_mode() || !setup.present || setup.scenario_key != content::kCampaignKey ||
+        !sim::game::founded_house(world) || !world.exists(setup.player) || !world.is_alive(founder) ||
+        world.characters().dynasty[founder.index()] != setup.player ||
+        world.characters().spouse[founder.index()].valid())
+        return {};
+    const auto members = world.members_of(setup.player);
+    return members.size() == 1 && members.front() == founder ? founder : sim::CharacterId{};
+}
+
 bool can_search_marriage(const sim::World& world, const sim::MarriageRules& rules, sim::CharacterId person) {
     const auto actor = sim::game::player_dynasty(world);
     return world.game().setup.scenario_key != content::kSuccessionScenarioKey && world.dynasty_mode() &&

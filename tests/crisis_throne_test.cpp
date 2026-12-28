@@ -4,6 +4,7 @@
 #include "pat/sim/crisis/stability.hpp"
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/rules.hpp"
+#include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/succession_rules.hpp"
@@ -17,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "crisis_checkpoint.hpp"
 #include "world_fixture.hpp"
 
 namespace {
@@ -364,10 +366,14 @@ TEST_CASE("throne runtime: equal unranked claims resolve by ID and replay exactl
     Fixture f;
     const auto winner = f.person(kRival, 23, f.emperor);
     const auto loser = f.person(kRival, 29, f.emperor);
+    // THR-A1: losing the sovereign without an heir opens the window even above 35 points.
     // The deceased held the crown for a different house than the legitimate line.
     auto realm = f.world.crisis().realm;
+    realm.stability_x100 = 4500;
+    realm.band = 1;
     realm.line_house = kRival;
     REQUIRE(f.world.set_crisis_realm(realm));
+    pat::test::start_game(f.world, kRival);
     Simulation sim = f.simulation();
     ReplayRecorder recorder(kSeed, 409, kStart, 1);
 
@@ -376,13 +382,22 @@ TEST_CASE("throne runtime: equal unranked claims resolve by ID and replay exactl
     tick(sim, &recorder);
     const auto deadline = require_vacancy(sim, InterregnumReason::NoHeir);
 
+    CHECK(events::autopause_pending(sim.world()));
+
     // Press the higher ID first, so insertion order cannot decide the tie.
     REQUIRE(sim.submit({kRival, cmd::PressClaim{loser, ClaimBasis::Blood}}));
     REQUIRE(sim.submit({kRival, cmd::PressClaim{winner, ClaimBasis::Blood}}));
     tick(sim, &recorder);
     REQUIRE(sim.world().find_crisis_claim(winner) != nullptr);
     REQUIRE(sim.world().find_crisis_claim(loser) != nullptr);
+    while (sim.world().today() < deadline - 45)
+        tick(sim, &recorder);
+    auto restored = f.simulation();
+    pat::test::restore_crisis_checkpoint(sim, restored);
     finish_vacancy(sim, deadline, winner, &recorder);
+    finish_vacancy(restored, deadline, winner);
+    CHECK(restored.world().compute_hash() == sim.world().compute_hash());
+    CHECK(std::ranges::equal(restored.pending_internal(), sim.pending_internal()));
     CHECK(sim.world().crisis().realm.throne_house == kRival);
     f.require_valid(sim.world());
 

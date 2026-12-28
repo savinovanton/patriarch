@@ -1,0 +1,100 @@
+<rml>
+<head>
+    <title>Coup</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="coup.rcss"/>
+</head>
+<body id="coup_window" data-model="coup_window" data-event-keydown="key()">
+<div id="coup-shield"></div>
+<div id="coup-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="coup-edge"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div id="coup-section" class="label">{{ section }}</div>
+    <div id="coup-heading">{{ heading }}</div>
+    <div id="coup-subtitle">{{ subtitle }}</div>
+    <div id="coup-date">{{ date }}</div>
+    <button id="coup-close" class="btn" data-event-click="act('close')" data-class-is-disabled="busy"
+            data-attr-aria-disabled="busy" data-attr-title="close_label" data-attr-aria-label="close_label"><span>{{ close_symbol }}</span></button>
+    <div id="coup-header" class="divider"></div>
+    <div id="coup-footer" class="divider"></div>
+    <div id="coup-empty" data-if="page == 'unavailable'">{{ unavailable }}</div>
+    <div data-if="page == 'preview'">
+        <div id="coup-portrait" data-style-decorator="'image(' + art + '/' + image + ' cover)'"></div>
+        <div class="coup-left">
+            <div data-if="has_odds">
+                <button id="coup-chance" class="btn coup-major" data-event-click="act('chance')">
+                    <span>{{ estimate_label }}</span><span class="coup-pct">{{ estimate }}</span>
+                </button>
+                <button id="coup-power" class="btn coup-line" data-event-click="act('power')">
+                    <span>{{ attack_label }}</span><span>{{ attack_value }}</span>
+                </button>
+                <button id="coup-defence" class="btn coup-line" data-event-click="act('power')">
+                    <span>{{ defence_label }}</span><span>{{ defence_value }}</span>
+                </button>
+                <button id="coup-guard" class="btn coup-line" data-event-click="act('guard')">
+                    <span>{{ guard_label }}</span><span>{{ guard_value }}</span>
+                </button>
+            </div>
+            <div id="coup-actor">{{ actor }}</div>
+            <div id="coup-place">{{ place }}</div>
+        </div>
+        <div id="coup-outcomes" data-if="has_odds">
+            <div class="coup-row" data-for="row : outcomes">
+                <div class="coup-value">{{ row.chance }}</div>
+                <div class="coup-name">{{ row.label }}</div>
+                <div class="coup-effects">{{ row.consequences }}</div>
+            </div>
+        </div>
+        <div id="coup-warning" data-if="has_odds">{{ warning }}</div>
+        <div id="coup-hidden" data-if="!has_odds">{{ hidden_note }}</div>
+        <div id="coup-window">{{ window }}</div>
+        <div id="coup-reason" data-if="reason != ''">{{ reason }}</div>
+        <button id="coup-execute" class="btn btn-primary coup-right" data-if="has_odds"
+                data-event-click="act('execute')" data-class-is-disabled="busy || !enabled"
+                data-attr-aria-disabled="busy || !enabled" data-attr-title="reason"><span>{{ execute_label }}</span></button>
+    </div>
+    <div data-if="page == 'pending' || page == 'result'">
+        <div id="coup-banner" data-style-decorator="'image(' + art + '/' + image + ' cover)'"></div>
+        <div id="coup-message">{{ message }}</div>
+        <div id="coup-annotation">
+            <div data-if="page == 'pending'">{{ actor }}</div>
+            <div data-if="page == 'pending'">{{ pending_hint }}</div>
+            <div data-if="page == 'result'">
+                <div data-if="has_record" id="coup-record">{{ record }}</div>
+                <div data-if="can_journal">{{ result_note }}</div>
+            </div>
+        </div>
+        <button id="coup-history" class="btn" data-if="has_record" data-event-click="act('power')">
+            <span>{{ power_label }}</span><span>{{ attack_label }} · {{ attack_value }}</span>
+            <span>{{ defence_label }} · {{ defence_value }}</span>
+        </button>
+        <button id="coup-advance" class="btn btn-primary coup-right" data-if="can_advance"
+                data-event-click="act('advance')" data-class-is-disabled="busy" data-attr-aria-disabled="busy"><span>{{ advance_label }}</span></button>
+        <button id="coup-throne" class="btn" data-if="can_throne &amp;&amp; page == 'result'"
+                data-event-click="act('throne')"><span>{{ throne_label }}</span></button>
+        <button id="coup-journal" class="btn btn-primary coup-right" data-if="can_journal &amp;&amp; page == 'result'"
+                data-event-click="act('journal')"><span>{{ journal_label }}</span></button>
+    </div>
+    <div data-if="page == 'detail'">
+        <div id="coup-calculation">{{ calculation }}</div>
+        <div id="coup-total">{{ total }}</div>
+        <div id="coup-terms">
+            <div class="coup-term" data-for="term : terms">
+                <div class="coup-value">{{ term.value }}</div>
+                <div class="coup-name" data-style-padding-left="term.indent + 'dp'">{{ term.label }}</div>
+                <div class="coup-detail-note" data-if="term.note != ''">{{ term.note }}</div>
+            </div>
+        </div>
+        <button id="coup-back" class="btn" data-event-click="act('back')"><span>{{ back_label }}</span></button>
+    </div>
+    <button id="coup-return" class="btn" data-if="can_return &amp;&amp; page != 'detail'"
+            data-event-click="act('plots')" data-class-is-disabled="busy" data-attr-aria-disabled="busy"><span>{{ return_label }}</span></button>
+    <div id="coup-alert" data-if="alert != ''">{{ alert }}</div>
+    <div id="coup-progress" data-if="busy">{{ waiting }}</div>
+</div>
+</body>
+</rml>

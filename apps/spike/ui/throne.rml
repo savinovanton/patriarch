@@ -1,0 +1,187 @@
+<rml>
+<head>
+    <title>Throne</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="throne.rcss"/>
+</head>
+<body id="throne_window" data-model="throne_window" data-event-keydown="navigate()">
+<div id="throne-shield"></div>
+<div id="throne-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="throne-edge"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div class="art-chapter" data-style-decorator="'image(' + art + '/chapter_court.jpg cover)'"></div>
+    <svg class="art-wreath" data-if="initials != ''" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+    <div class="art-letter">{{ initials }}</div>
+    <div id="throne-section" class="label">{{ section }}</div>
+    <div id="throne-heading">{{ heading }}</div>
+    <div id="throne-subtitle">{{ subtitle }}</div>
+    <button id="throne-close" class="btn" data-event-click="act('close')" data-class-is-disabled="busy" data-attr-aria-disabled="busy"
+            data-attr-title="close_label" data-attr-aria-label="close_label"><span>{{ close_symbol }}</span></button>
+    <div id="throne-header-rule" class="divider"></div>
+    <div id="throne-footer-rule" class="divider"></div>
+
+    <div data-if="page == 'overview'">
+        <div id="throne-unavailable" class="throne-empty" data-if="!available">{{ unavailable }}</div>
+        <div data-if="available">
+            <div id="throne-sovereign" class="throne-panel" data-if="reigning || vacant">
+                <div id="throne-state-tag" class="label" data-class-throne-red="vacant">{{ state_tag }}</div>
+                <div id="throne-state-name" data-class-throne-wide="vacant">{{ state_name }}</div>
+                <div id="throne-state-line" data-class-throne-wide="vacant">{{ state_line }}</div>
+                <div id="throne-state-since" data-if="state_since != ''">{{ state_since }}</div>
+                <div id="throne-ruler" data-if="reigning">
+                    <div id="throne-portrait-mount">
+                        <svg data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+                        <div>{{ initials }}</div>
+                    </div>
+                    <div class="throne-stat" id="throne-health-row"><div>{{ health_label }}</div><div id="throne-health">{{ health }}</div></div>
+                    <div class="throne-track" id="throne-health-track"><div data-style-width="health_width"></div></div>
+                    <div class="throne-stat" id="throne-authority-row"><div>{{ authority_label }}</div><div id="throne-authority">{{ authority }}</div></div>
+                    <div class="throne-track" id="throne-authority-track"><div data-style-width="authority_width"></div></div>
+                </div>
+                <div id="throne-interregnum" data-if="vacant">
+                    <div id="throne-deadline">{{ state_deadline }}</div>
+                    <div class="throne-stat" id="throne-elapsed-row"><div>{{ elapsed_label }}</div><div id="throne-elapsed">{{ elapsed_value }}</div></div>
+                    <div class="throne-stat" id="throne-remaining-row"><div>{{ remaining_label }}</div><div id="throne-remaining">{{ remaining_value }}</div></div>
+                    <div class="throne-track" id="throne-vacancy-track"><div data-style-width="vacancy_width"></div></div>
+                    <div id="throne-vacancy-note" data-if="vacancy_note != ''">{{ vacancy_note }}</div>
+                </div>
+                <div id="throne-heir" data-if="reigning">
+                    <div id="throne-heir-caption">{{ heir_label }}</div>
+                    <div id="throne-heir-name">{{ heir_name }}</div>
+                    <div id="throne-heir-line">{{ heir_line }}</div>
+                </div>
+                <div id="throne-law" data-if="law_value != ''"><strong>{{ law_label }}</strong> · {{ law_value }}</div>
+            </div>
+
+            <div id="throne-list-label" class="label">{{ claimants_label }}</div>
+            <div id="throne-list">
+                <div id="throne-no-claimants" class="throne-empty" data-if="!has_claimants">{{ no_claimants }}</div>
+                <button class="btn throne-claimant" data-for="claim : claimants" data-attr-id="'throne-claimant-' + claim.key"
+                        data-class-throne-picked="claim.selected" data-event-click="act('claim:' + claim.key)">
+                    <span class="throne-claim-identity">
+                        <span class="throne-claim-name">{{ claim.name }}</span>
+                        <span class="throne-claim-line">{{ claim.note }}</span>
+                        <span class="throne-endorsement" data-if="claim.endorsed">{{ support_announced }}</span>
+                    </span>
+                    <span class="throne-claim-score"><span>{{ claim.value }}</span><span>{{ strength_label }}</span></span>
+                </button>
+            </div>
+            <div id="throne-notice" class="throne-panel">
+                <div id="throne-notice-title">{{ notice_title }}</div>
+                <div id="throne-notice-body" data-if="stale_note == ''">{{ notice_body }}</div>
+                <div id="throne-stale-note" data-if="stale_note != ''">{{ stale_note }}</div>
+                <div id="throne-stale-reason" class="throne-denial" data-if="stale.reason != ''">{{ stale.reason }}</div>
+                <button id="throne-stale" class="btn" data-if="stale_note != ''" data-class-is-disabled="!stale.enabled"
+                        data-attr-aria-disabled="!stale.enabled" data-event-click="act('stale')"><span>{{ stale.label }}</span></button>
+            </div>
+        </div>
+
+        <button id="throne-realm" class="btn throne-footer" data-if="can_realm"
+                data-event-click="act('realm')"><span>{{ realm_label }}</span></button>
+        <button id="throne-plots" class="btn throne-footer" data-if="can_plots"
+                data-event-click="act('plots')"><span>{{ plots_label }}</span></button>
+        <button id="throne-claims" class="btn throne-footer" data-if="can_review_claims"
+                data-event-click="act('claims')"><span>{{ claims_label }}</span></button>
+        <div class="throne-quick-dock" data-if="quick.label != ''">
+            <div class="throne-denial" id="throne-quick-reason" data-if="quick.reason != ''">{{ quick.reason }}</div>
+            <button id="throne-quick" class="btn btn-action" data-class-is-disabled="!quick.enabled"
+                    data-attr-aria-disabled="!quick.enabled" data-event-click="act(quick.verb)"><span>{{ quick.label }}</span></button>
+        </div>
+    </div>
+
+    <div data-if="page == 'detail'">
+        <div id="throne-detail-score">{{ detail_score }}</div>
+        <div id="throne-detail-basis">{{ detail_basis }}</div>
+        <div id="throne-detail-notice" class="throne-panel">
+            <div class="throne-notice-heading">{{ detail_notice }}</div>
+            <div>{{ detail_hint }}</div>
+        </div>
+        <div id="throne-detail-result" data-if="detail_note != ''">{{ detail_note }}</div>
+        <div id="throne-tabs" role="tablist">
+            <button class="btn" id="throne-tab-groups" role="tab" data-attr-aria-selected="tab == 'groups'"
+                    data-class-throne-tab-current="tab == 'groups'" data-event-click="act('groups')"><span>{{ groups_label }}</span></button>
+            <button class="btn" id="throne-tab-terms" role="tab" data-attr-aria-selected="tab == 'terms'"
+                    data-class-throne-tab-current="tab == 'terms'" data-event-click="act('terms')"><span>{{ terms_label }}</span></button>
+            <button class="btn" id="throne-tab-supporters" role="tab" data-attr-aria-selected="tab == 'supporters'"
+                    data-class-throne-tab-current="tab == 'supporters'" data-event-click="act('supporters')"><span>{{ supporters_label }}</span></button>
+        </div>
+        <div id="throne-lines" role="tabpanel">
+            <div class="throne-empty" data-if="!has_lines">{{ empty_lines }}</div>
+            <div class="throne-detail-line" data-for="line : lines" data-class-throne-group-line="tab == 'groups'"
+                 data-style-padding-left="line.indent">
+                <div>{{ line.label }}<span class="throne-term-note" data-if="line.note != ''"> {{ line.note }}</span></div>
+                <div>{{ line.value }}</div>
+            </div>
+        </div>
+        <div id="throne-total" class="throne-stat" data-if="tab != 'supporters'"><div>{{ total_label }}</div><div>{{ total_value }}</div></div>
+        <button id="throne-detail-back" class="btn throne-footer throne-back"
+                data-event-click="act('back')"><span>{{ back_label }}</span></button>
+        <div id="throne-detail-actions">
+            <div class="throne-order" data-for="action : actions">
+                <div class="throne-denial" data-if="action.reason != ''">{{ action.reason }}</div>
+                <button class="btn btn-action" data-attr-id="'throne-' + action.verb"
+                        data-class-is-disabled="!action.enabled" data-attr-aria-disabled="!action.enabled"
+                        data-event-click="act(action.verb)"><span>{{ action.label }}</span></button>
+            </div>
+        </div>
+    </div>
+
+    <div data-if="page == 'press'">
+        <div id="throne-people" class="throne-panel">
+            <div class="label">{{ people_label }}</div>
+            <div id="throne-person-list">
+                <button class="btn throne-choice" data-for="person : people" data-attr-id="'throne-person-' + person.key"
+                        data-class-throne-picked="person.selected" data-event-click="act('person:' + person.key)">
+                    <span class="throne-choice-name">{{ person.name }}</span><span class="throne-choice-note">{{ person.note }}</span>
+                </button>
+            </div>
+        </div>
+        <div id="throne-bases" class="throne-panel">
+            <div class="label">{{ basis_label }}</div>
+            <div class="throne-selection-name">{{ press_name }}</div>
+            <div id="throne-basis-list">
+                <button class="btn throne-choice" data-for="basis : bases" data-attr-id="'throne-basis-' + basis.key"
+                        data-class-throne-picked="basis.selected" data-event-click="act('basis:' + basis.key)">
+                    <span class="throne-choice-name">{{ basis.name }}</span>
+                    <span class="throne-choice-note throne-denial" data-if="basis.note != ''">{{ basis.note }}</span>
+                </button>
+            </div>
+            <div id="throne-press-reason" data-class-throne-denial="!quick.enabled">{{ press_reason }}</div>
+        </div>
+        <button id="throne-press-back" class="btn throne-footer throne-back"
+                data-event-click="act('back')"><span>{{ back_label }}</span></button>
+        <button id="throne-press" class="btn btn-action throne-footer throne-submit"
+                data-class-is-disabled="!quick.enabled" data-attr-aria-disabled="!quick.enabled"
+                data-event-click="act('press')"><span>{{ quick.label }}</span></button>
+    </div>
+
+    <div data-if="page == 'confirm'">
+        <div id="throne-plan" class="throne-panel">
+            <div id="throne-plan-person">{{ plan_person }}</div>
+            <div id="throne-plan-basis" data-if="plan_basis != ''">{{ plan_basis }}</div>
+            <div id="throne-plan-support" data-if="support_before_value != ''">
+                <div class="throne-plan-label">{{ support_before }}</div>
+                <div>{{ support_before_value }}</div>
+                <div class="throne-plan-label">{{ support_after }}</div>
+                <div>{{ support_after_value }}</div>
+            </div>
+        </div>
+        <div id="throne-consequences" class="throne-panel">
+            <div class="label">{{ conditions }}</div>
+            <div id="throne-consequence">{{ consequence }}</div>
+            <div id="throne-confirm-error" data-class-throne-denial="!busy" data-if="confirm_error != ''">{{ confirm_error }}</div>
+            <div id="throne-alert" class="throne-denial" data-if="alert != ''">{{ alert }}</div>
+        </div>
+        <button id="throne-cancel" class="btn throne-footer throne-back" data-class-is-disabled="busy"
+                data-attr-aria-disabled="busy" data-event-click="act('back')"><span>{{ cancel_label }}</span></button>
+        <button id="throne-confirm" class="btn btn-action throne-footer throne-submit"
+                data-class-is-disabled="!can_confirm" data-attr-aria-disabled="!can_confirm"
+                data-event-click="act('confirm')"><span>{{ confirm_label }}</span></button>
+    </div>
+</div>
+</body>
+</rml>

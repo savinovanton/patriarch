@@ -199,11 +199,8 @@ struct PauseMenu::Impl : detail::ReviewSheet {
             if (save.can_load()) {
                 row.detail = loc->format(loading ? "ui.pause.load_detail" : "ui.pause.save_detail",
                                          {Arg("kind", label), Arg("date", save.date)});
-            } else if (save.corrupt) {
-                row.detail = loc->format("ui.menu.load.corrupt");
             } else {
-                row.detail =
-                    loc->format(save.foreign_content ? "ui.menu.load.foreign" : "ui.menu.load.newer");
+                row.detail = loc->format(save.unavailable_key());
             }
             slots.push_back(std::move(row));
         }

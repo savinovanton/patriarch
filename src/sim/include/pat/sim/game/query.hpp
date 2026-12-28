@@ -25,6 +25,10 @@ namespace pat::sim::game {
 /// GameStatus::None without a game.
 [[nodiscard]] GameStatus game_status(const World& world) noexcept;
 
+/// An ending interrupts play exactly once. A sandbox keeps its previous result across saves,
+/// so crossing the calendar deadline is a separate edge even after a victory.
+[[nodiscard]] bool reached_game_end(GameStatus before, std::uint8_t flags, const Setup& after) noexcept;
+
 /// The goal of a slot (kPrimarySlot, kSecondarySlot); nullptr when the slot has none.
 [[nodiscard]] const GoalRow* goal(const World& world, std::uint8_t slot) noexcept;
 

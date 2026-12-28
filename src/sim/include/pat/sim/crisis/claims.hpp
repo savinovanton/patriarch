@@ -15,8 +15,10 @@ class Breakdown;
 namespace crisis {
 struct CrisisRules;
 
-/// Persisted chronicle note for a pressed claim, shared by the command and final summary.
+/// Persisted chronicle notes shared by commands, the chronicle and the final summary.
 inline constexpr std::int32_t kNoteClaimPressed = 4501;
+inline constexpr std::int32_t kNoteClaimWithdrawn = 4502;
+inline constexpr std::int32_t kNoteClaimSupported = 4503;
 
 struct ClaimStrength {
     std::int32_t strength_x100 = 0;

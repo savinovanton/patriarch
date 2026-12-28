@@ -4,6 +4,7 @@
 #include "pat/engine/dpi.hpp"
 #include "pat/engine/renderer.hpp"
 #include "pat/engine/ui.hpp"
+#include "pat/ui/crisis_views.hpp"
 #include "pat/ui/hud_window.hpp"
 #include "pat/ui/text.hpp"
 
@@ -506,6 +507,59 @@ TEST_CASE("HUD: Tab goes through the available navigation entries and then the m
     CHECK(pressed[0] == "mode:political");
 }
 
+TEST_CASE("HUD: the optional campaign goal button is accessible and clears the status-bar content") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const auto& loc = pat::test::ui_localizer();
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}}) {
+        CAPTURE(size.w);
+        int opened = 0;
+        HudFixture fx(loc, pat::ui::make_test_hud(), size);
+        auto* button = fx.by_id("hud-goals");
+        CHECK_FALSE(button->IsVisible());
+        CHECK_FALSE(fx.by_id("statusbar")->IsClassSet("has-goals"));
+        fx.tab();
+        CHECK(fx.focused() == "mode-political");
+        fx.tab();
+        CHECK(fx.focused() == "mode-political");
+
+        fx.hud->set_goals_handler([&] { ++opened; });
+        fx.ui->update();
+        REQUIRE(button->IsVisible());
+        CHECK(fx.first_tag(button, "span")->GetInnerRML() == loc.format("ui.campaign.goal.title"));
+        CHECK(button->GetAttribute<Rml::String>("aria-label", "") == loc.format("ui.campaign.goal.title"));
+
+        const auto right = [](Rml::Element* element) {
+            return element->GetAbsoluteLeft() + element->GetOffsetWidth();
+        };
+        auto* bar = fx.by_id("statusbar");
+        auto* hints = fx.by_id("hints");
+        CHECK(hints->GetInnerRML() == loc.format("ui.hud.hints"));
+        CHECK(hints->GetOffsetWidth() > 0);
+        CHECK(right(fx.by_id("mode-faith")) <= hints->GetAbsoluteLeft());
+        CHECK(right(hints) < button->GetAbsoluteLeft());
+        CHECK(right(button) < right(bar));
+        CHECK(button->GetAbsoluteTop() >= bar->GetAbsoluteTop());
+        CHECK(button->GetAbsoluteTop() + button->GetOffsetHeight() <=
+              bar->GetAbsoluteTop() + bar->GetOffsetHeight());
+
+        fx.tab();
+        REQUIRE(fx.focused() == "hud-goals");
+        fx.ui->context()->ProcessKeyDown(Rml::Input::KI_RETURN, 0);
+        fx.ui->context()->ProcessKeyUp(Rml::Input::KI_RETURN, 0);
+        fx.ui->update();
+        CHECK(opened == 1);
+        fx.click("hud-goals");
+        CHECK(opened == 2);
+
+        fx.hud->set_goals_handler({});
+        fx.ui->update();
+        CHECK_FALSE(button->IsVisible());
+        CHECK_FALSE(bar->IsClassSet("has-goals"));
+    }
+}
+
 TEST_CASE("HUD: map modes - the active one is marked, unavailable ones ignore presses, M cycles") {
     if (!fonts_ok()) {
         return;
@@ -548,6 +602,103 @@ TEST_CASE("HUD: map modes - the active one is marked, unavailable ones ignore pr
     CHECK(hud.next_mode() == "political");  // wraps around over the unavailable ones
     hud.set_map_mode("no-such");            // ignored
     CHECK(hud.map_mode() == "relief");
+}
+
+TEST_CASE("HUD: live stability appears as a fifth mode and clearing it restores the standard map") {
+    if (!fonts_ok()) {
+        return;
+    }
+    const auto& loc = pat::test::ui_localizer();
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}}) {
+        CAPTURE(size.w);
+        HudFixture fx(loc, pat::ui::make_test_hud(), size);
+        auto& hud = *fx.hud;
+        hud.set_goals_handler([] {});
+        hud.set_mode_available("relief", true);
+        hud.set_mode_available("income", true);
+        hud.set_mode_available("faith", true);
+        auto* document = hud.document();
+        REQUIRE(document != nullptr);
+        static_assert(HudWindow::kModeCount == 4);
+        CHECK_FALSE(hud.mode_available("stability"));
+        CHECK(document->GetElementById("mode-stability") == nullptr);
+        CHECK(hud.explanation("hud.stability") == nullptr);
+
+        std::vector<std::string> selected;
+        hud.set_mode_handler([&](const std::string& key) {
+            selected.push_back(key);
+            hud.set_map_mode(key);
+        });
+        pat::ui::StabilityMapView map;
+        map.available = true;
+        map.title = "Стабильность и волнения";
+        map.legend = "Зелёный цвет означает спокойствие.";
+        map.band_name = "Напряжение";
+        map.stability_x100 = 6025;
+        map.colours = {0, 1};
+        hud.set_stability_map(map);
+        fx.ui->update();
+
+        auto* button = fx.by_id("mode-stability");
+        CHECK(button->IsVisible(true));
+        CHECK(hud.mode_available("stability"));
+        CHECK(fx.by_id("statusbar")->IsClassSet("has-stability"));
+        CHECK(button->GetInnerRML() == loc.format("ui.hud.mode.stability"));
+        CHECK(button->GetAttribute<Rml::String>("data-tip", "") == "hud.stability");
+        CHECK(button->GetAttribute<Rml::String>("title", "").find(map.legend) != std::string::npos);
+
+        const auto right = [](Rml::Element* element) {
+            return element->GetAbsoluteLeft() + element->GetOffsetWidth();
+        };
+        auto* map_title = fx.by_id("map-title");
+        CHECK(right(map_title) <= fx.by_id("mode-political")->GetAbsoluteLeft());
+        CHECK(right(button) <= fx.by_id("hints")->GetAbsoluteLeft());
+        CHECK(right(fx.by_id("hints")) < fx.by_id("hud-goals")->GetAbsoluteLeft());
+
+        hud.set_map_mode("faith");
+        CHECK(hud.next_mode() == "stability");
+        hud.press_mode(hud.next_mode());
+        fx.ui->update();
+        REQUIRE(selected.size() == 1);
+        CHECK(selected.back() == "stability");
+        CHECK(hud.map_mode() == "stability");
+        CHECK(hud.next_mode() == "political");
+        CHECK(map_title->GetInnerRML() == "Стабильность и волнения · 60,25 / 100");
+        CHECK(map_title->GetAttribute<Rml::String>("data-tip", "") == "hud.stability");
+        REQUIRE(hud.explanation("hud.stability") != nullptr);
+        CHECK(hud.explanation("hud.stability")->note == map.band_name);
+
+        map.stability_x100 = 3900;
+        map.band_name = "Кризис";
+        map.legend = "Красный цвет означает сильные волнения.";
+        hud.set_stability_map(map);
+        fx.ui->update();
+        CHECK(map_title->GetInnerRML() == "Стабильность и волнения · 39 / 100");
+        REQUIRE(hud.explanation("hud.stability") != nullptr);
+        CHECK(hud.explanation("hud.stability")->note == "Кризис");
+        REQUIRE(hud.explanation("hud.stability")->lines.size() == 1);
+        CHECK(hud.explanation("hud.stability")->lines[0] == map.legend);
+
+        fx.click("mode-faith");
+        fx.click("mode-stability");
+        REQUIRE(selected.size() == 3);
+        CHECK(selected[1] == "faith");
+        CHECK(selected[2] == "stability");
+
+        hud.set_stability_map({});
+        hud.set_mode_available("stability", true);
+        hud.set_map_mode("stability");
+        fx.ui->update();
+        CHECK_FALSE(hud.mode_available("stability"));
+        CHECK_FALSE(fx.by_id("statusbar")->IsClassSet("has-stability"));
+        CHECK(document->GetElementById("mode-stability") == nullptr);
+        CHECK(hud.explanation("hud.stability") == nullptr);
+        CHECK(hud.map_mode() == "political");
+        CHECK(hud.next_mode() == "relief");
+        CHECK(map_title->GetInnerRML() == loc.format("ui.hud.map_title"));
+        CHECK(map_title->GetAttribute<Rml::String>("data-tip", "").empty());
+        CHECK(selected.size() == 3);
+    }
 }
 
 TEST_CASE("HUD: every text comes from the string table and follows the language") {
@@ -794,6 +945,52 @@ TEST_CASE("HUD: influence history shows the latest eight rows and drops stale da
     fx.hud->set_snapshot(snap);
     fx.ui->update();
     CHECK_FALSE(sheet->IsVisible());
+}
+
+TEST_CASE("HUD: the solitary founder search is manual, guarded and keeps all critical alerts") {
+    if (!fonts_ok())
+        return;
+    const auto& loc = pat::test::ui_localizer();
+    auto snapshot = pat::ui::make_test_hud();
+    snapshot.alerts = {{pat::ui::HudAlert::kSuspicion, pat::ui::AlertTone::Attention},
+                       {pat::ui::HudAlert::kDiscord, pat::ui::AlertTone::Danger},
+                       {pat::ui::HudAlert::kDebt, pat::ui::AlertTone::Danger}};
+    snapshot.founder_risk = {true, 17, true};
+    for (const PixelSize size : {PixelSize{1920, 1080}, PixelSize{1280, 720}}) {
+        HudFixture fx(loc, snapshot, size);
+        auto* button = fx.by_id("hud-founder-search");
+        REQUIRE(button->IsVisible());
+        CHECK(button->HasAttribute("disabled"));
+        int opened = 0;
+        fx.hud->set_founder_search_handler([&](std::uint32_t member) {
+            CHECK(member == 17);
+            ++opened;
+        });
+        fx.ui->update();
+        CHECK_FALSE(button->HasAttribute("disabled"));
+        CHECK(fx.first_tag(button, "span")->GetInnerRML() == loc.format("ui.hud.founder_risk.search"));
+        Rml::ElementList alerts;
+        fx.by_id("hud-alerts")->GetElementsByClassName(alerts, "hud-alert");
+        REQUIRE(alerts.size() == 3);
+        CHECK(fx.by_id("hud-founder-risk")->GetAbsoluteTop() >
+              alerts.front()->GetAbsoluteTop() + alerts.front()->GetOffsetHeight());
+        button->Focus();
+        fx.ui->context()->ProcessKeyDown(Rml::Input::KI_RETURN, 0);
+        fx.ui->context()->ProcessKeyUp(Rml::Input::KI_RETURN, 0);
+        fx.ui->update();
+        CHECK(opened == 1);
+        snapshot.founder_risk.can_search = false;
+        fx.hud->set_snapshot(snapshot);
+        fx.ui->update();
+        CHECK(button->HasAttribute("disabled"));
+        fx.click("hud-founder-search");
+        CHECK(opened == 1);
+        snapshot.founder_risk.visible = false;
+        fx.hud->set_snapshot(snapshot);
+        fx.ui->update();
+        CHECK_FALSE(fx.by_id("hud-founder-risk")->IsVisible());
+        snapshot.founder_risk = {true, 17, true};
+    }
 }
 
 }  // namespace

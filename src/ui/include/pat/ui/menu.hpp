@@ -27,7 +27,7 @@ enum class MenuScreen { Main, Load, Overview, NewGame, Custom, Goal, World, Sett
 
 /// A dialog over the current screen; the screen below stays but takes neither mouse nor Tab. `SaveChanges`,
 /// `ResetDefaults` and `Rebind` belong to the settings.
-enum class MenuDialog { None, Exit, SaveUnavailable, SaveChanges, ResetDefaults, Rebind };
+enum class MenuDialog { None, Exit, SaveUnavailable, SaveChanges, ResetDefaults, Rebind, StartRegion };
 
 /// What Esc did (the screen stack answers it so that the rules can be tested without a window). `Held`: the
 /// screen keeps the key without leaving (the ready world waits for "Вступить в игру"). `AskedSave`: the
@@ -79,8 +79,18 @@ struct MenuSave {
     std::string treasury;    ///< "1 248 ₽"
     bool corrupt = false;
     bool foreign_content = false;
+    bool foreign_crisis_rules = false;
 
-    [[nodiscard]] bool can_load() const { return compatible && !corrupt && !foreign_content; }
+    [[nodiscard]] bool can_load() const {
+        return compatible && !corrupt && !foreign_content && !foreign_crisis_rules;
+    }
+    [[nodiscard]] std::string_view unavailable_key() const {
+        if (corrupt)
+            return "ui.menu.load.corrupt";
+        if (foreign_crisis_rules)
+            return "ui.menu.load.crisis_rules";
+        return foreign_content ? "ui.menu.load.foreign" : "ui.menu.load.newer";
+    }
 };
 
 /// What the menu shows. `placeholder` is true while the data does not come from the save catalogue.
@@ -157,7 +167,9 @@ struct MenuNewGame {
     bool scenario_only = false;  ///< start the chosen house in the available scenario from board 03
     std::vector<MenuChoice> founder_names = {};
     std::vector<MenuChoice> patronymics = {};
-    std::vector<MenuChoice> provinces = {};
+    std::vector<MenuChoice> provinces = {};  ///< only the districts available to a founder, in scenario order
+    std::string start_region = {};
+    std::vector<MenuChoice> districts = {};  ///< every active district, including those held by other houses
     std::vector<std::string> families = {};
     std::vector<std::string> difficulties = {};
     std::uint8_t ai_difficulty = 2;
