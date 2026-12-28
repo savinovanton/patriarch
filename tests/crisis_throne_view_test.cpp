@@ -30,7 +30,8 @@ TEST_CASE("crisis throne view: reigning, appointed heir and vacancy") {
     REQUIRE(f.world.set_crisis_realm(realm));
     f.world.set_character_health(realm.emperor, core::Fixed32::from_int(78));
     f.world.set_dynasty_succession_law(kCrown, SuccessionLaw::Appointment);
-    REQUIRE(f.world.set_family_succession({.dynasty = kCrown, .designated_heir = f.candidate}));
+    REQUIRE(
+        f.world.set_family_succession({.dynasty = kCrown, .designated_heir = f.candidate, .guardian = {}}));
 
     const auto& loc = strings();
     pat::game::CrisisContext context{loc, f.world, {}, f.content()};

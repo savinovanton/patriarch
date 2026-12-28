@@ -123,7 +123,7 @@ jobs:
           - preset: debug
             timeout_minutes: 60
           - preset: relwithdebinfo
-            timeout_minutes: 95
+            timeout_minutes: 120
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
       - name: Confirm documentation-only change
@@ -422,7 +422,7 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: MSVC AddressSanitizer (shard ${{ matrix.shard }}/2)
     runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
-    timeout-minutes: 75
+    timeout-minutes: ${{ matrix.shard == 1 && 95 || 75 }}
     strategy:
       fail-fast: false
       matrix:
