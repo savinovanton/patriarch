@@ -63,7 +63,7 @@ struct Fixture {
                                                                       viewer,
                                                                       campaign.content(),
                                                                       nullptr,
-                                                                      {.events = &events},
+                                                                      {.events = &events, .house = {}},
                                                                       "Москва"};
                                        },
                                    .latest = [this] { return latest; },
