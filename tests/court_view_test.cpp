@@ -201,9 +201,52 @@ TEST_CASE("Court view shows pending only after own submission and preserves prev
     CHECK(outcome.mine.candidate.id == selection.candidate);
     CHECK(outcome.mine.points == winner.score);
     CHECK(outcome.mine.breakdown.value == preview->candidates.weight.value);
+    CHECK(outcome.explanation.value == outcome.mine.breakdown.value);
+    CHECK(outcome.explanation.terms.size() <= 3);
+    CHECK(outcome.mine.breakdown.terms.size() == preview->candidates.weight.terms.size());
     REQUIRE(outcome.winner.has_value());
     CHECK(outcome.winner->candidate.id == selection.candidate);
     CHECK_FALSE(game::court_withdrawal_order(s.context(), petition).has_value());
+}
+
+TEST_CASE(
+    "Court outcome summarizes the viewer's saved score without recalculating or borrowing rival motives") {
+    Scene s;
+    sim::court::Decision decision;
+    decision.vacancy = s.vacancy;
+    decision.type = kOrderly;
+    decision.decided = kToday;
+    decision.n = 2;
+    decision.contenders[0] = {s.rival, kOther, 99, {99}, 8};
+    decision.contenders[1] = {s.candidate, kHouse, 24, {5, -5, 9, 15}, 7};
+    REQUIRE(s.world.append_court_decision(decision).has_value());
+    const auto hash = s.world.compute_hash();
+    const auto view = game::build_court_view(s.context());
+    REQUIRE(view.last_outcomes.size() == 1);
+    const auto& outcome = view.last_outcomes.front();
+    CHECK(outcome.petition == 7);
+    CHECK(outcome.mine.points == 24);
+    REQUIRE(outcome.mine.breakdown.terms.size() == sim::court::kDecisionTerms);
+    REQUIRE(outcome.explanation.terms.size() == 3);
+    CHECK(outcome.explanation.value == outcome.mine.breakdown.value);
+    CHECK(outcome.explanation.terms[0] == outcome.mine.breakdown.terms[3]);
+    CHECK(outcome.explanation.terms[1] == outcome.mine.breakdown.terms[2]);
+    CHECK(outcome.explanation.terms[2] == outcome.mine.breakdown.terms[0]);
+    REQUIRE(outcome.winner.has_value());
+    CHECK(outcome.winner->points == 99);
+    CHECK(outcome.explanation != outcome.winner->breakdown);
+    CHECK(s.world.compute_hash() == hash);
+
+    s.world.add_honor(kHouse, 1000);
+    REQUIRE(s.world.set_court_favor({.dynasty = kHouse, .favor_x100 = 9000}));
+    s.rules.offices[kOrderly - 1].skill_weights.fill(9);
+    const auto changed = game::build_court_view(s.context());
+    REQUIRE(changed.last_outcomes.size() == 1);
+    CHECK(changed.last_outcomes.front().explanation == outcome.explanation);
+    CHECK(changed.last_outcomes.front().mine.breakdown == outcome.mine.breakdown);
+    auto foreign = s.context();
+    foreign.viewer = kOther;
+    CHECK(game::build_court_view(foreign).last_outcomes.empty());
 }
 
 TEST_CASE("Court view stale seat selection cannot redirect orders and foreign viewers cannot act") {

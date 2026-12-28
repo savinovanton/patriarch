@@ -3,6 +3,7 @@
 #include "pat/core/result.hpp"
 #include "pat/engine/ui.hpp"
 #include "pat/loc/localizer.hpp"
+#include "pat/ui/explanation.hpp"
 #include "pat/ui/family_id.hpp"
 
 #include <cstddef>
@@ -35,6 +36,8 @@ struct AgendaItem {
     std::string chip_key{};  ///< replaces the section name with a localized status when supplied
     std::string house{};     ///< recorded, localized house name for the detail line
     std::optional<FamilyId> member = std::nullopt;  ///< player participant, if a card can open the person
+    std::string tooltip_key{};
+    std::optional<Explanation> explanation = std::nullopt;
 };
 
 /// What the panel shows. `placeholder` is true while the data does not come from the world (the dynasty,
@@ -65,6 +68,8 @@ public:
 
     void set_snapshot(const AgendaSnapshot& snapshot);
     [[nodiscard]] const AgendaSnapshot& snapshot() const;
+    /// Only a currently displayed card of the visible panel can supply an explanation.
+    [[nodiscard]] const Explanation* tooltip(std::string_view key) const;
     /// Re-reads every text from the Localizer.
     void relocalize();
 

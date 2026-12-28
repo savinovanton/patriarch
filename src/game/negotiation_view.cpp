@@ -113,6 +113,35 @@ bool scored(const sim::World& world, const sim::family::NegotiationOutcome& row)
            row.reason <= sim::marriage_term::kExternal;
 }
 
+ui::Explanation
+answer_explanation(const loc::Localizer& loc, const sim::family::NegotiationOutcome& row, bool has_score) {
+    const auto label = loc.format(sim::marriage_negotiation_result_key(row.result));
+    if (!has_score) {
+        ui::Explanation explanation;
+        explanation.label = label;
+        return explanation;  // A manual or eligibility refusal has no scored reasons.
+    }
+    sim::economy::Breakdown public_terms;
+    constexpr auto scale = core::Fixed32::one_raw;
+    public_terms.begin(sim::marriage_term::kAcceptScore,
+                       sim::economy::Unit::Points,
+                       static_cast<std::int64_t>(row.score) * scale);
+    for (std::size_t i = 0; i < row.terms.size(); ++i) {
+        const auto term = static_cast<sim::ScoreTerm>(i);
+        if (sim::is_public_term(term)) {
+            (void)public_terms.add_term(sim::economy::kRootNode,
+                                        sim::score_term_code(term),
+                                        static_cast<std::int64_t>(row.terms[i]) * scale);
+        }
+    }
+    // Keep the accepted score as the total, without exposing private terms or inventing a remainder.
+    BreakdownTooltip options;
+    options.label = [&](const auto& node) { return loc.format(sim::marriage_term_key(node.code)); };
+    auto explanation = decision_explanation(loc, public_terms, options);
+    explanation.label = label;
+    return explanation;
+}
+
 std::string focused_terms(const loc::Localizer& loc,
                           const sim::World& world,
                           const Negotiation& row,
@@ -231,13 +260,19 @@ ui::NegotiationStateView negotiation_state_view(const loc::Localizer& loc,
         outcome.label = loc.format(sim::marriage_negotiation_result_key(row.result));
         outcome.reason_code = row.reason;
         outcome.reason = reason_text(loc, row.reason);
-        if (scored(world, row)) {
+        const bool has_score = scored(world, row);
+        if (has_score) {
             outcome.score = row.score;
             outcome.threshold = row.threshold;
             for (std::size_t i = 0; i < row.terms.size(); ++i) {
                 const auto code = sim::score_term_code(static_cast<sim::ScoreTerm>(i));
                 outcome.terms.push_back({code, loc.format(sim::marriage_term_key(code)), row.terms[i]});
             }
+        }
+        if (row.initiator == dynasty && sim::game::is_player(world, dynasty) &&
+            !sim::game::is_player(world, row.responder) &&
+            (row.result == NegotiationResult::Accepted || row.result == NegotiationResult::Refused)) {
+            outcome.answer_explanation = answer_explanation(loc, row, has_score);
         }
     }
     return view;

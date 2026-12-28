@@ -32,6 +32,8 @@ struct CrisisContext {
 [[nodiscard]] ui::CrisisPerson crisis_person(const CrisisContext& context, sim::CharacterId person);
 [[nodiscard]] ui::Explanation crisis_explanation(const loc::Localizer& loc,
                                                  const sim::economy::Breakdown& tree);
+[[nodiscard]] ui::Explanation crisis_decision_explanation(const loc::Localizer& loc,
+                                                          const sim::economy::Breakdown& tree);
 [[nodiscard]] ui::CrisisControl crisis_control(const CrisisContext& context, ui::CrisisRequest request);
 /// Revalidate against the current snapshot before queueing. Never reprice or redirect an old order.
 [[nodiscard]] std::optional<sim::Command> crisis_order(const CrisisContext& context,

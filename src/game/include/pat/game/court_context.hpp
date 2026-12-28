@@ -26,6 +26,8 @@ struct CourtContext {
 [[nodiscard]] bool court_available(const CourtContext& ctx);
 [[nodiscard]] ui::Explanation court_explanation(const loc::Localizer& loc,
                                                 const sim::economy::Breakdown& tree);
+[[nodiscard]] ui::Explanation court_decision_explanation(const loc::Localizer& loc,
+                                                         const sim::economy::Breakdown& tree);
 [[nodiscard]] std::vector<ui::CourtDenialView> court_denials(const CourtContext& ctx,
                                                              const sim::OfficeDenials& source);
 [[nodiscard]] std::string court_refusal(const loc::Localizer& loc, const sim::CommandError& error);

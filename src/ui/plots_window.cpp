@@ -34,6 +34,7 @@ struct Record {
     std::string key, name, note, value;
     bool selected = false;
     bool denied = false;
+    std::string tip{};
 };
 
 struct Line {
@@ -45,6 +46,7 @@ struct Option {
     const CrisisControl* control;
     std::optional<std::int32_t> score = {};
     const Explanation* explanation = nullptr;
+    const Explanation* decision = nullptr;
 };
 
 struct Wording {
@@ -91,6 +93,10 @@ bool picker_page(std::string_view page) {
 
 std::string member_key(FamilyId id) {
     return std::to_string(id.value());
+}
+
+std::string invite_key(std::uint32_t plot, CrisisHouseId house) {
+    return "plots.invite." + std::to_string(plot) + "." + std::to_string(house.value());
 }
 
 const char* access_key(PlotAccess access) {
@@ -169,6 +175,7 @@ struct PlotsWindow::Impl {
             row.RegisterMember("value", &Record::value);
             row.RegisterMember("selected", &Record::selected);
             row.RegisterMember("denied", &Record::denied);
+            row.RegisterMember("tip", &Record::tip);
         }
         if (auto line = ctor.RegisterStruct<Line>()) {
             line.RegisterMember("label", &Line::label);
@@ -383,7 +390,8 @@ struct PlotsWindow::Impl {
             }
         } else if (target && target->access == PlotAccess::Organizer && page == "invite") {
             for (const auto& item : target->invitations) {
-                choices.push_back({&item.character, &item.invite, item.score_x100, &item.explanation});
+                choices.push_back(
+                    {&item.character, &item.invite, item.score_x100, &item.explanation, &item.decision});
             }
         } else if (target && page == "join") {
             for (const auto& [person, control] : target->join) {
@@ -432,6 +440,8 @@ struct PlotsWindow::Impl {
                             item.score ? amount(*item.score) : "",
                             item.person->id == actor,
                             !item.control->enabled});
+            if (page == "invite" && item.decision && !item.decision->label.empty())
+                rows.back().tip = invite_key(target->id, item.person->house);
         }
         can_prepare = selected != choices.end() && selected->control->enabled && bool(submit);
         if (selected != choices.end()) {
@@ -1163,6 +1173,28 @@ void PlotsWindow::show(bool show_window) {
 
 bool PlotsWindow::visible() const {
     return !impl_->sheet.page.empty();
+}
+
+const Explanation* PlotsWindow::tooltip(std::string_view key) const {
+    const auto* doc = document();
+    if (!doc || !doc->IsVisible() || impl_->sheet.page != "invite" || !impl_->view.available ||
+        !key.starts_with("plots.invite."))
+        return nullptr;
+    const auto* plot = impl_->plot(impl_->plot_id);
+    if (!plot || plot->access != PlotAccess::Organizer)
+        return nullptr;
+    for (const auto& invitation : plot->invitations) {
+        const auto& request = invitation.invite.request;
+        if (invite_key(plot->id, invitation.character.house) != key ||
+            request.action != CrisisAction::Invite || request.plot != plot->id ||
+            request.person != invitation.character.id || request.house != invitation.character.house ||
+            invitation.decision.label.empty())
+            continue;
+        const auto shown = std::ranges::find(impl_->rows, key, &Record::tip);
+        if (shown != impl_->rows.end() && shown->key == member_key(invitation.character.id))
+            return &invitation.decision;
+    }
+    return nullptr;
 }
 
 Rml::ElementDocument* PlotsWindow::document() const {

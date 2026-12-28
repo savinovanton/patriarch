@@ -120,15 +120,18 @@ struct TooltipManager::Impl {
         open.resize(std::min(first, open.size()));
     }
 
-    void sync(bool refresh_content = false) {
-        if (refresh_content) {
-            for (const auto& level : state.levels()) {
-                if (resolve(level.path) == nullptr) {
-                    state.close_all();
-                    break;
-                }
+    void dismiss_missing_path() {
+        for (const auto& level : state.levels()) {
+            if (resolve(level.path) == nullptr) {
+                state.close_all();
+                return;
             }
         }
+    }
+
+    void sync(bool refresh_content = false) {
+        if (refresh_content)
+            dismiss_missing_path();
         const auto& levels = state.levels();
         const bool preserve_origin =
             refresh_content && !open.empty() && !levels.empty() && open.front().path == levels.front().path;
@@ -263,6 +266,9 @@ void TooltipManager::handle_event(const engine::Event& event) {
 void TooltipManager::update(float dt_seconds) {
     impl_->state.set_hover(impl_->find_hover());
     impl_->state.tick(dt_seconds);
+    // A pin survives pointer movement but cannot outlive its source page or a revoked view.
+    if (impl_->state.pinned())
+        impl_->dismiss_missing_path();
     if (impl_->state.revision() != impl_->synced_revision) {
         impl_->sync();
     }

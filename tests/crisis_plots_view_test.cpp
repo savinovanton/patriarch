@@ -117,6 +117,15 @@ TEST_CASE("crisis plot views hide secret plots and restrict contributions and de
           calculate_plot_week(f.world, *f.world.find_crisis_plot(id), *f.rules).detect_pm);
     CHECK_FALSE(own.plots.front().detection->explanation.terms.empty());
 
+    context.rules.court = nullptr;
+    const auto unscored = pat::game::build_plot_list_view(context);
+    REQUIRE(unscored.plots.size() == 1);
+    for (const auto& invitation : unscored.plots.front().invitations) {
+        CHECK_FALSE(invitation.score_x100.has_value());
+        CHECK(invitation.explanation.label.empty());
+        CHECK(invitation.decision.label.empty());
+    }
+
     context.rules.crisis = nullptr;
     CHECK_FALSE(pat::game::build_plot_list_view(context).available);
     CHECK_FALSE(pat::game::build_coup_view(context, id).available);
@@ -189,11 +198,30 @@ TEST_CASE("crisis plot views use the player and reject stale organizers, invite 
     CHECK_FALSE(invite->invite.enabled);
     CHECK(invite->invite.reason_code == 15);
     REQUIRE(invite->score_x100.has_value());
+    const sim::cmd::SetStance public_stance{kAlly, Stance::Opportunist, 0};
     CHECK(*invite->score_x100 ==
-          invite_score_x100(f.world, *f.world.find_crisis_plot(id), kAlly, *f.rules, *f.court_rules));
+          invite_score_x100(f.world, *f.world.find_crisis_plot(id), public_stance, *f.rules, *f.court_rules));
     CHECK_FALSE(invite->explanation.terms.empty());
+    REQUIRE(invite->explanation.terms.size() == 3);
+    for (const auto& factor : invite->explanation.terms) {
+        CHECK(factor.label != context.loc.format("crisis.term.id16301"));
+        CHECK(factor.label != context.loc.format("crisis.term.id16302"));
+    }
+    CHECK_FALSE(invite->decision.terms.empty());
+    CHECK(invite->decision.terms.size() <= 3);
+    CHECK(invite->decision.value == invite->explanation.value);
+    CHECK(invite->decision.footer == context.loc.format("ui.plots_window.public_estimate"));
 
     REQUIRE(f.world.set_crisis_stance({kAlly, Stance::Plotter, 0, kStart}));
+    const auto public_update = pat::game::build_plot_list_view(context);
+    const auto updated_invite = std::ranges::find(public_update.plots.front().invitations,
+                                                  ui::CrisisHouseId(kAlly.value()),
+                                                  [](const auto& entry) { return entry.character.house; });
+    REQUIRE(updated_invite != public_update.plots.front().invitations.end());
+    CHECK(updated_invite->score_x100 == invite->score_x100);
+    CHECK(updated_invite->decision == invite->decision);
+    CHECK(updated_invite->explanation == invite->explanation);
+    CHECK(updated_invite->invite.enabled);  // Actual command validation retains the real private stance.
     const auto invitation = pat::game::crisis_order(context, invite->invite.request);
     REQUIRE(invitation.has_value());
     REQUIRE(f.execute({*invitation}).applied == 1);

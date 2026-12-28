@@ -2201,6 +2201,8 @@ int main(int argc, char** argv) {
         return std::exchange(before_campaign_sheet, std::nullopt);
     };
     const auto leave_campaign_sheet = [&](CourtWindows::Exit outcome) {
+        if (tooltips)
+            tooltips->close_all();
         goals_world.reset();
         if (before_campaign_sheet && !decision_sent) {
             auto prior = *std::exchange(before_campaign_sheet, std::nullopt);
@@ -2678,7 +2680,7 @@ int main(int argc, char** argv) {
                 pat::ui::ProvinceWindow* province_ptr = province.get();
                 tooltips->set_icons_directory(std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR));
                 tooltips->set_provider([window_ptr, province_ptr, &gallery, &event_window, &hud, &hud_visible,
-                                        &house_book, &marriage, &settings_file](
+                                        &house_book, &marriage, &settings_file, &court_windows, &agenda, &agenda_open](
                                            std::string_view key) -> const pat::ui::Explanation* {
                     if (settings_file.model.tooltips == 0) {
                         return nullptr;
@@ -2689,7 +2691,13 @@ int main(int argc, char** argv) {
                     if (house_book && house_book->visible()) {
                         return house_book->tooltip(key);
                     }
+                    if (court_windows && court_windows->visible()) {
+                        return court_windows->tooltip(key);
+                    }
                     if (hud && hud_visible) {
+                        if (agenda && agenda_open && key.starts_with("agenda.")) {
+                            return agenda->tooltip(key);
+                        }
                         if (const auto* tip = hud->explanation(key)) {
                             return tip;
                         }
@@ -3695,7 +3703,8 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             if (modal && (std::holds_alternative<event::MouseMove>(e) ||
                           std::holds_alternative<event::MouseButton>(e) ||
                           std::holds_alternative<event::MouseWheel>(e))) {
-                if (tooltips && ((house_book && house_book->visible()) || (marriage && marriage->visible()))) {
+                if (tooltips && ((house_book && house_book->visible()) || (marriage && marriage->visible()) ||
+                                 (court_windows && court_windows->visible()))) {
                     tooltips->handle_event(e);
                 }
                 continue;

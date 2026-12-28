@@ -2,6 +2,7 @@
 #include "pat/sim/ai/command_sink.hpp"
 #include "pat/sim/ai/dynasty_agent.hpp"
 #include "pat/sim/ai/invariants.hpp"
+#include "pat/sim/ai/reasons.hpp"
 #include "pat/sim/ai/schedule.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
@@ -68,6 +69,81 @@ struct Pass {
         agent.deliberate(context, knowledge, goals);
     }
 };
+
+TEST_CASE("ai reasons: distinct terms retain the journal's magnitude order") {
+    economy::Breakdown details;
+    details.begin(ai::term::kUtility, economy::Unit::Score, 1000);
+    const auto first = details.add_term(economy::kRootNode, ai::term::kBase, 10);
+    const auto largest = details.add_term(economy::kRootNode, ai::term::kArchetype, -30);
+    const auto second = details.add_term(economy::kRootNode, ai::term::kBias, 20);
+    (void)details.add_term(economy::kRootNode, ai::term::kAttention, -5);
+    CHECK(ai::strongest_terms(details) == std::array{largest, second, first});
+    CHECK(ai::top_terms(details) == std::array{ai::TopTerm{ai::term::kArchetype, -30},
+                                               ai::TopTerm{ai::term::kBias, 20},
+                                               ai::TopTerm{ai::term::kBase, 10}});
+}
+
+TEST_CASE("ai reasons: stronger insertions preserve canonical ties and keep the first three") {
+    economy::Breakdown details;
+    details.begin(ai::term::kUtility, economy::Unit::Score, 0);
+    const auto first = details.add_term(economy::kRootNode, ai::term::kBase, 5);
+    const auto second = details.add_term(economy::kRootNode, ai::term::kArchetype, -5);
+    const auto third = details.add_term(economy::kRootNode, ai::term::kDifficulty, 5);
+    (void)details.add_term(economy::kRootNode, ai::term::kBias, -5);
+    CHECK(ai::strongest_terms(details) == std::array{first, second, third});
+    const auto stronger = details.add_term(economy::kRootNode, ai::term::kAttention, 9);
+    CHECK(ai::strongest_terms(details) == std::array{stronger, first, second});
+}
+
+TEST_CASE("ai reasons: empty, root-only and zero terms leave explicit empty slots") {
+    economy::Breakdown details;
+    const std::array empty{economy::kNoNode, economy::kNoNode, economy::kNoNode};
+    CHECK(ai::strongest_terms(details) == empty);
+    CHECK(ai::top_terms(details) == std::array<ai::TopTerm, 3>{});
+    details.begin(ai::term::kUtility, economy::Unit::Score, INT64_MAX);
+    CHECK(ai::strongest_terms(details) == empty);
+    (void)details.add_term(economy::kRootNode, ai::term::kBase, 0);
+    CHECK(ai::strongest_terms(details) == empty);
+    const auto one = details.add_term(economy::kRootNode, ai::term::kAttention, -1);
+    (void)details.add_term(economy::kRootNode, ai::term::kBias, 0);
+    CHECK(ai::strongest_terms(details) == std::array{one, economy::kNoNode, economy::kNoNode});
+    CHECK(ai::top_terms(details) ==
+          std::array{ai::TopTerm{ai::term::kAttention, -1}, ai::TopTerm{}, ai::TopTerm{}});
+}
+
+TEST_CASE("ai reasons: direct-only selection excludes descendants without changing canonical order") {
+    economy::Breakdown details;
+    details.begin(ai::term::kUtility, economy::Unit::Score, 0);
+    const auto parent = details.add_term(economy::kRootNode, ai::term::kBase, 4);
+    const auto child = details.add_term(parent, ai::term::kArchetype, -100);
+    const auto largest_direct = details.add_term(economy::kRootNode, ai::term::kBias, 20);
+    const auto second_direct = details.add_term(economy::kRootNode, ai::term::kAttention, -10);
+    CHECK(ai::strongest_terms(details) == std::array{child, largest_direct, second_direct});
+    CHECK(ai::strongest_terms(details, true) == std::array{largest_direct, second_direct, parent});
+}
+
+TEST_CASE("ai reasons: full-width magnitudes include INT64_MIN and log values saturate safely") {
+    economy::Breakdown details;
+    details.begin(ai::term::kUtility, economy::Unit::Score, 0);
+    const auto positive = details.add_term(economy::kRootNode, ai::term::kBase, INT64_MAX);
+    const auto less_positive = details.add_term(economy::kRootNode, ai::term::kBias, INT64_MAX - 1);
+    const auto negative = details.add_term(economy::kRootNode, ai::term::kAttention, INT64_MIN);
+    (void)details.add_term(economy::kRootNode, ai::term::kLoss, INT32_MIN);
+    CHECK(ai::strongest_terms(details) == std::array{negative, positive, less_positive});
+    CHECK(ai::top_terms(details) == std::array{ai::TopTerm{ai::term::kAttention, INT32_MIN},
+                                               ai::TopTerm{ai::term::kBase, INT32_MAX},
+                                               ai::TopTerm{ai::term::kBias, INT32_MAX}});
+
+    details.begin(ai::term::kUtility, economy::Unit::Score, 0);
+    const auto minimum = details.add_term(economy::kRootNode, ai::term::kBase, INT32_MIN);
+    const auto maximum = details.add_term(economy::kRootNode, ai::term::kBias, INT32_MAX);
+    const auto above =
+        details.add_term(economy::kRootNode, ai::term::kAttention, static_cast<std::int64_t>(INT32_MAX) + 1);
+    CHECK(ai::strongest_terms(details) == std::array{minimum, above, maximum});
+    CHECK(ai::top_terms(details) == std::array{ai::TopTerm{ai::term::kBase, INT32_MIN},
+                                               ai::TopTerm{ai::term::kAttention, INT32_MAX},
+                                               ai::TopTerm{ai::term::kBias, INT32_MAX}});
+}
 
 TEST_CASE("ai utility: the seven net scores and both integer breakdowns match the design") {
     auto rules = ai::AiRules::defaults();

@@ -1,6 +1,7 @@
 #include "pat/sim/ai/dynasty_agent.hpp"
 
 #include "pat/sim/ai/command_sink.hpp"
+#include "pat/sim/ai/reasons.hpp"
 
 #include <algorithm>
 #include <array>
@@ -145,21 +146,6 @@ bool prefer(const Choice& a, const Choice& b) {
         return std::tuple((c.row.flags & kGoalCommitted) == 0, !c.fixed, -c.priority, c.row.goal);
     };
     return key(a) < key(b);
-}
-
-std::array<TopTerm, 3> top_terms(const economy::Breakdown& breakdown) {
-    std::array<TopTerm, 3> top{};
-    const auto magnitude = [](std::int32_t value) { return value < 0 ? -value : value; };
-    for (economy::NodeIndex index = 1; index < breakdown.size(); ++index) {
-        const auto& term_row = breakdown.node(index);
-        TopTerm entry{term_row.code, static_cast<std::int32_t>(term_row.value)};
-        for (auto& slot : top) {
-            if (magnitude(entry.value) > magnitude(slot.value)) {
-                std::swap(entry, slot);
-            }
-        }
-    }
-    return top;
 }
 
 void note(PassContext& context, GoalKind goal, Outcome outcome, std::uint16_t reason, std::uint64_t key = 0) {

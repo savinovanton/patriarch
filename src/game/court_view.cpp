@@ -276,6 +276,7 @@ void receipts(const CourtContext& ctx, ui::CourtView& view) {
             row.office_name = ctx.loc.format(office->name_key);
             row.decided = date(ctx, verdict.decided);
             row.mine = court_detail::score(ctx, own);
+            row.explanation = court_decision_explanation(ctx.loc, sim::court::office_score_breakdown(own));
             if (verdict.result == Result::Appointed) {
                 row.winner = court_detail::score(ctx, verdict.contenders.front());
                 row.result = ctx.loc.format("ui.court_view.appointed");

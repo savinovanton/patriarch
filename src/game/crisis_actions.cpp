@@ -104,15 +104,23 @@ ui::CrisisPerson crisis_person(const CrisisContext& ctx, sim::CharacterId id) {
             crisis_house(ctx, dynasty)};
 }
 
-ui::Explanation crisis_explanation(const loc::Localizer& loc, const sim::economy::Breakdown& tree) {
-    if (tree.empty())
-        return {};
+namespace {
+BreakdownTooltip crisis_tooltip_options(const loc::Localizer& loc) {
     BreakdownTooltip options;
     options.label = [&](const sim::economy::BreakdownNode& node) {
         const auto key = sim::crisis::term_key(node.code);
         return loc.format(key.empty() ? std::string_view{"ui.explain.unknown_term"} : key);
     };
-    return breakdown_explanation(loc, tree, options);
+    return options;
+}
+}  // namespace
+
+ui::Explanation crisis_explanation(const loc::Localizer& loc, const sim::economy::Breakdown& tree) {
+    return breakdown_explanation(loc, tree, crisis_tooltip_options(loc));
+}
+
+ui::Explanation crisis_decision_explanation(const loc::Localizer& loc, const sim::economy::Breakdown& tree) {
+    return decision_explanation(loc, tree, crisis_tooltip_options(loc));
 }
 
 ui::CrisisControl crisis_control(const CrisisContext& context, ui::CrisisRequest request) {

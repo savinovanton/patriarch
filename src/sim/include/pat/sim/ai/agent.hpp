@@ -5,7 +5,9 @@
 #include "pat/sim/command.hpp"
 #include "pat/sim/work_budget.hpp"
 
+#include <algorithm>
 #include <array>
+#include <limits>
 #include <memory>
 #include <span>
 
@@ -24,7 +26,9 @@ class DecisionLogWriter {
 public:
     DecisionLogWriter() = default;
     DecisionLogWriter(WorkBudget& budget, const BudgetRules& costs)
-        : budget_(&budget), fee_(static_cast<std::uint32_t>(costs.log_wu)) {}
+        : DecisionLogWriter(budget, costs, budget.used()) {}
+    DecisionLogWriter(WorkBudget& budget, const BudgetRules& costs, std::uint64_t pass_start)
+        : budget_(&budget), fee_(static_cast<std::uint32_t>(costs.log_wu)), accounted_(pass_start) {}
     [[nodiscard]] bool full() const noexcept { return entries_.size() == 8; }
     /// Reserve the whole operation before validation so an issued command always has a receipt.
     [[nodiscard]] bool begin_emit(std::uint32_t cost, bool has_detail = false) {
@@ -35,6 +39,13 @@ public:
     [[nodiscard]] bool append(LogEntry entry) {
         if (full() || (budget_ && !budget_->try_spend(fee_))) {
             return false;
+        }
+        // A receipt owns the work paid since the previous one, including its own writing fee.
+        // The first one also includes the pass overhead. Never include a previous house's work.
+        if (budget_) {
+            entry.wu = static_cast<std::uint16_t>(std::min<std::uint64_t>(
+                budget_->used() - accounted_, std::numeric_limits<std::uint16_t>::max()));
+            accounted_ = budget_->used();
         }
         entries_.push_back(entry);
         return true;
@@ -51,6 +62,7 @@ public:
 private:
     WorkBudget* budget_ = nullptr;
     std::uint32_t fee_ = 0;
+    std::uint64_t accounted_ = 0;
     std::vector<LogEntry> entries_;
 };
 struct Commitment {

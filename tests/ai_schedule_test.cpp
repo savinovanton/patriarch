@@ -231,6 +231,27 @@ TEST_CASE("ai schedule: attention uses the house size and skills, elapsed months
     CHECK(ai::pass_attention(f.world, row, f.rules).stock == 13);
 }
 
+TEST_CASE("ai schedule: receipts split paid work once and saturate the existing narrow field") {
+    Fixture f;
+    WorkBudget budget;
+    budget.reset(100000);
+    REQUIRE(budget.try_spend(1500));  // earlier house
+    const auto start = budget.used();
+    REQUIRE(budget.try_spend(190));
+    ai::runtime::DecisionLogWriter log(budget, f.rules.budget, start);
+    REQUIRE(log.append({}));
+    REQUIRE(budget.try_spend(10));
+    REQUIRE(log.append({}));
+    const auto fee = static_cast<std::uint64_t>(f.rules.budget.log_wu);
+    CHECK(log.entries()[0].wu == 190 + fee);
+    CHECK(log.entries()[1].wu == 10 + fee);
+    CHECK(static_cast<std::uint64_t>(log.entries()[0].wu) + log.entries()[1].wu == budget.used() - start);
+    REQUIRE(budget.try_spend(80000));
+    REQUIRE(log.append({}));
+    CHECK(log.entries()[2].wu == 65535);
+    CHECK_FALSE(budget.over_budget());
+}
+
 TEST_CASE("ai schedule: affordable issues only and a single day of unused work") {
     Fixture f;
     f.enable();
@@ -252,6 +273,7 @@ TEST_CASE("ai schedule: affordable issues only and a single day of unused work")
     CHECK(pass.wu == 202);
     CHECK(pass.next_due == simulation.world().today() + 7);
     REQUIRE(pass.log.size() == 1);
+    CHECK(pass.log.front().wu == pass.wu);
     CHECK(pass.log.front().reason == 2);
     CHECK(pass.log.front().outcome == ai::Outcome::Skipped);
     CHECK(simulation.world().ai().meta.wu_carry == 6000);

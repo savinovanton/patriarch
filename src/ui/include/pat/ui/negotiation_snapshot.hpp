@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/ui/explanation.hpp"
 #include "pat/ui/family_id.hpp"
 #include "pat/ui/marriage_snapshot.hpp"
 
@@ -66,6 +67,8 @@ struct NegotiationOutcomeView {
     std::optional<std::int32_t> score;
     std::optional<std::int32_t> threshold;
     std::vector<NegotiationScoreTerm> terms;
+    /// Public summary of an actual NPC reply to this player's proposal; never a prediction.
+    std::optional<Explanation> answer_explanation;
 };
 
 struct NegotiationStateView {

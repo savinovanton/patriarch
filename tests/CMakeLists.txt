@@ -64,6 +64,8 @@ add_executable(patriarch_tests
     ai_court_acceptance_test.cpp
     ai_political_planner_test.cpp
     ai_event_choice_test.cpp
+    ai_report_test.cpp
+    ${CMAKE_SOURCE_DIR}/tools/simcli/ai_report.cpp
     ai_utility_test.cpp
     ai_content_test.cpp
     army_content_test.cpp
@@ -333,6 +335,7 @@ if(PATRIARCH_BUILD_TOOLS)
 endif()
 
 target_sources(patriarch_tests PRIVATE telemetry_test.cpp)
+target_include_directories(patriarch_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools/simcli)
 patriarch_configure_test_target(patriarch_tests logic patriarch_ctest_registration)
 
 if(PATRIARCH_BUILD_ENGINE)
@@ -446,6 +449,7 @@ if(PATRIARCH_BUILD_ENGINE)
         sky_test.cpp
         ui_images_test.cpp
         ui_theme_test.cpp
+        agenda_panel_test.cpp
         ui_tooltips_test.cpp
         tooltip_manager_test.cpp
         tooltip_state_test.cpp

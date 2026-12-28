@@ -327,6 +327,23 @@ TEST_CASE("TooltipManager: refresh updates pinned content and preserves unchange
     CHECK(fx.tooltips->state().levels() == levels);
 }
 
+TEST_CASE("TooltipManager: a pinned decision closes when its source page goes away without a mouse move") {
+    if (!have_font())
+        return;
+    Fixture fx("patriarch_tip_leave_page");
+    fx.hover_class(fx.window->document(), "skill", fx.skill_with_depth);
+    fx.run(0.5f);
+    REQUIRE(fx.tooltips->open_levels() == 1);
+    fx.key(226);
+    REQUIRE(fx.tooltips->pinned());
+    fx.tooltips->update(0.01f);
+    REQUIRE(fx.tooltips->pinned());
+    fx.tooltips->set_provider([](std::string_view) -> const Explanation* { return nullptr; });
+    fx.tooltips->update(0.01f);
+    CHECK_FALSE(fx.tooltips->pinned());
+    CHECK(fx.tooltips->open_levels() == 0);
+}
+
 TEST_CASE("TooltipManager: refresh closes a pinned stack whose nested path no longer exists") {
     if (!have_font()) {
         return;

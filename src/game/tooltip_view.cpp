@@ -1,6 +1,7 @@
 #include "pat/game/tooltip_view.hpp"
 
 #include "pat/core/detail/wide_math.hpp"
+#include "pat/sim/ai/reasons.hpp"
 
 #include <string>
 #include <vector>
@@ -140,7 +141,8 @@ ui::Explanation node_explanation(const loc::Localizer& loc,
                                  const Breakdown& b,
                                  NodeIndex index,
                                  bool signed_value,
-                                 const BreakdownTooltip& options) {
+                                 const BreakdownTooltip& options,
+                                 bool descend = true) {
     const BreakdownNode& node = b.node(index);
     ui::Explanation e;
     const std::string_view key = sim::economy::term_key(node.code);
@@ -153,6 +155,8 @@ ui::Explanation node_explanation(const loc::Localizer& loc,
     if (node.factor_permille != 0) {
         e.note = format_factor(loc, node.factor_permille);
     }
+    if (!descend)
+        return e;
     for (std::size_t i = 1; i < b.size(); ++i) {
         if (b.node(static_cast<NodeIndex>(i)).parent == index) {
             e.terms.push_back(node_explanation(loc, b, static_cast<NodeIndex>(i), true, options));
@@ -181,16 +185,25 @@ ui::Explanation node_explanation(const loc::Localizer& loc,
     return e;
 }
 
-}  // namespace
-
-ui::Explanation breakdown_explanation(const loc::Localizer& loc,
-                                      const sim::economy::Breakdown& breakdown,
-                                      const BreakdownTooltip& options) {
+ui::Explanation make_explanation(const loc::Localizer& loc,
+                                 const sim::economy::Breakdown& breakdown,
+                                 const BreakdownTooltip& options,
+                                 bool concise) {
     if (breakdown.empty()) {
         return {};
     }
     ui::Explanation root =
-        node_explanation(loc, breakdown, sim::economy::kRootNode, options.signed_total, options);
+        node_explanation(loc, breakdown, sim::economy::kRootNode, options.signed_total, options, !concise);
+    if (concise) {
+        // Only direct, public factors of the result. Never present a ranking subtotal or a hidden
+        // remainder as a decision. A child of a selected term must not appear a second time.
+        for (const auto index : sim::ai::strongest_terms(breakdown, true)) {
+            if (index != sim::economy::kNoNode)
+                root.terms.push_back(node_explanation(loc, breakdown, index, true, options, false));
+        }
+        if (!root.terms.empty())
+            root.footer = loc.format("ui.explain.main_factors");
+    }
     root.note.clear();  // the root has no multiplier of its own
     if (!options.total_label_key.empty()) {
         root.total_label = loc.format(options.total_label_key);
@@ -200,6 +213,20 @@ ui::Explanation breakdown_explanation(const loc::Localizer& loc,
     }
     root.wide = options.wide;
     return root;
+}
+
+}  // namespace
+
+ui::Explanation breakdown_explanation(const loc::Localizer& loc,
+                                      const sim::economy::Breakdown& breakdown,
+                                      const BreakdownTooltip& options) {
+    return make_explanation(loc, breakdown, options, false);
+}
+
+ui::Explanation decision_explanation(const loc::Localizer& loc,
+                                     const sim::economy::Breakdown& breakdown,
+                                     const BreakdownTooltip& options) {
+    return make_explanation(loc, breakdown, options, true);
 }
 
 ui::Explanation* explanation_term(ui::Explanation& tooltip, const Breakdown& breakdown, NodeIndex index) {

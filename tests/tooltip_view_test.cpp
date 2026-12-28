@@ -105,6 +105,28 @@ TEST_CASE("tooltip view: a Breakdown becomes the rows of a tooltip, a multiplier
     CHECK(breakdown_explanation(loc, economy::Breakdown{}) == pat::ui::Explanation{});
 }
 
+TEST_CASE("tooltip view: a decision keeps its actual total and only the strongest public direct factors") {
+    const auto& loc = pat::test::ui_localizer();
+    economy::Breakdown tree;
+    CHECK(decision_explanation(loc, tree).terms.empty());
+    tree.begin(economy::term::kTaxTotal, economy::Unit::Kopecks, 8100);
+    tree.add_term(economy::kRootNode, economy::term::kTaxWealth, 100);
+    const auto base = tree.add_term(economy::kRootNode, economy::term::kTaxBase, 7000);
+    tree.add_term(base, economy::term::kTaxWealth, 7000);
+    tree.add_term(economy::kRootNode, economy::term::kTaxLeak, -900);
+    tree.add_step(economy::kRootNode, economy::term::kTaxPolicy, 7000, 7900, 1129);
+    const auto detail = breakdown_explanation(loc, tree);
+    REQUIRE(detail.terms.size() == 4);
+    const auto short_form = decision_explanation(loc, tree);
+    CHECK(short_form.value == rouble(81));
+    CHECK(short_form.footer == loc.format("ui.explain.main_factors"));
+    REQUIRE(short_form.terms.size() == 3);
+    CHECK(short_form.terms[0].value == "+" + rouble(70));
+    CHECK(short_form.terms[0].terms.empty());
+    CHECK(short_form.terms[1] == detail.terms[2]);
+    CHECK(short_form.terms[2] == detail.terms[3]);
+}
+
 TEST_CASE("tooltip view: every issued term code has a string in the table") {
     const auto& loc = pat::test::ui_localizer();
     for (std::size_t i = 0; i < economy::term_code_count(); ++i) {

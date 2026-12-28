@@ -28,6 +28,7 @@ struct JoinPlotPreview {
     std::optional<std::int32_t> score_x100;
     Explanation explanation;
     CrisisControl invite;
+    Explanation decision{};  ///< Compact public forecast, separate from the complete public explanation.
 };
 
 struct PlotContributionOption {

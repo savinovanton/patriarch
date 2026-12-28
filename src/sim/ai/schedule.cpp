@@ -305,7 +305,7 @@ std::uint32_t run_day(const World& world,
             visited = tick.emitted.size();
         }
         AiView view(world, row.dynasty, rules, content.marriage, nullptr, &content, reserved_envoys);
-        runtime::DecisionLogWriter log(wu, rules.budget);
+        runtime::DecisionLogWriter log(wu, rules.budget, before);
         runtime::CommandSink sink(
             world, row.dynasty, content, reservations, tick.emitted, log, attention.allowance);
         runtime::PassContext context{view, rules, wu, sink, log, frame.pass_seed, row.tier};

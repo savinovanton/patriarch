@@ -170,6 +170,23 @@ ui::AgendaSnapshot marriage_agenda(const ui::NegotiationStateView& view) {
             snapshot.items.push_back(std::move(item));
         }
     }
+    // Actual negotiations retain every slot they need. The latest completed NPC reply is quiet history.
+    if (snapshot.items.size() < ui::kMaxAgendaCards) {
+        const auto reply = std::ranges::find_if(
+            view.last_outcomes, [](const auto& outcome) { return outcome.answer_explanation.has_value(); });
+        if (reply != view.last_outcomes.end()) {
+            ui::AgendaItem item;
+            item.title_key = "ui.marriage.agenda.negotiations";
+            item.detail_key = "ui.marriage.agenda.outcome";
+            item.section = "dynasty";
+            item.chip_key = reply->result == ui::NegotiationResult::Accepted ? "marriage.negotiation.accepted"
+                                                                             : "marriage.negotiation.refused";
+            item.house = reply->responder.name;
+            item.tooltip_key = "agenda.marriage." + std::to_string(reply->sequence);
+            item.explanation = reply->answer_explanation;
+            snapshot.items.push_back(std::move(item));
+        }
+    }
     return snapshot;
 }
 
