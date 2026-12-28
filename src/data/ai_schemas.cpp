@@ -71,6 +71,7 @@ void add_ai_schemas(SchemaSet& set) {
     goals.required("marriage_per_adult", number());
     goals.required("match_norm", number());
     goals.required("reserve_months", number());
+    goals.required("investment_need_min", number());
     goals.required("payback_norm_months", number());
     goals.required("favor_target", number());
     goals.required("favor_mult", number());

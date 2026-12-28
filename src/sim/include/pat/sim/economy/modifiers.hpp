@@ -140,10 +140,13 @@ private:
 /// The set of a province computed from the world and the rules, from scratch. `administrators` gives the
 /// profile of the administrator (null uses base skill and piety). A neutral set for a world without
 /// economy or an unknown province. Pure; the one definition of every number in the cache.
+/// `additional_building`, when non-null, contributes one hypothetical ready building before the
+/// shared clamps; it does not require or reserve a slot (used by construction forecasts).
 [[nodiscard]] ProvinceModifiers compute_province_modifiers(const World& world,
                                                            const EconomyRules& rules,
                                                            const AdministratorSource* administrators,
-                                                           ProvinceId province);
+                                                           ProvinceId province,
+                                                           const BuildingDef* additional_building = nullptr);
 
 /// The set of a province as the consumers read it: the cached entry when it is clean, otherwise the direct
 /// computation (nothing is stored: a const world cannot be refreshed). Always equal to

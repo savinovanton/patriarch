@@ -62,6 +62,9 @@ add_executable(patriarch_tests
     ai_dynasty_acceptance_test.cpp
     ai_court_planner_test.cpp
     ai_court_acceptance_test.cpp
+    ai_economy_planner_test.cpp
+    ai_estate_administration_test.cpp
+    ai_estate_policy_test.cpp
     ai_political_planner_test.cpp
     ai_event_choice_test.cpp
     ai_report_test.cpp

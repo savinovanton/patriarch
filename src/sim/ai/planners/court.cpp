@@ -162,7 +162,19 @@ std::span<const GoalKind> CourtPlanner::goals() const {
 }
 
 StepResult CourtPlanner::survey(PassContext& context, GoalFacts& facts, PlanFrame& frame) {
-    const auto result = seek_office(context, frame, facts);
+    const bool restoring = frame.planner > id();
+    // A later survey owns the frame. Requote the saved vacancy, if any, then rebuild
+    // service opportunities from today's market even if the seat was filled in the meantime.
+    auto result = StepResult::Nothing;
+    if (!restoring) {
+        result = seek_office(context, frame, facts);
+    } else if (object_kind(frame.cursor) == ObjKind::Vacancy &&
+               !context.cooling_down(kOffice, frame.cursor)) {
+        if (!context.wu.try_spend(context.view.office_work()))
+            return StepResult::NeedMoreBudget;
+        if (quote_seat(context, facts, object_id(frame.cursor)))
+            result = StepResult::Done;
+    }
     if (result == StepResult::NeedMoreBudget) {
         // The court accepts its first competitive opening. Until then the best-key slot is
         // free to retain the completed family choice across a suspended court query.
@@ -183,7 +195,8 @@ StepResult CourtPlanner::survey(PassContext& context, GoalFacts& facts, PlanFram
             facts.costs[goal_index(kFavor)] = {};
         }
         seek_staff(context, facts);
-        finish_survey(frame);
+        if (!restoring)
+            finish_survey(frame);
     }
     return result;
 }

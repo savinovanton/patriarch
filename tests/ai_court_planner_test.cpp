@@ -1,5 +1,6 @@
 #include "pat/sim/ai/command_sink.hpp"
 #include "pat/sim/ai/court_planner.hpp"
+#include "pat/sim/ai/economy_planner.hpp"
 #include "pat/sim/court/ai.hpp"
 #include "pat/sim/court/payroll.hpp"
 #include "pat/sim/court/servant_market.hpp"
@@ -69,9 +70,11 @@ struct StaffScene : pat::test::dynasty_ai::Fixture {
                       role.slot == 1 ? steward_loyalty : std::uint8_t{60});
     }
 
-    std::vector<Command> run() const {
+    std::vector<Command> run(bool include_estates = false) const {
         runtime::PlannerRegistry planners;
         REQUIRE(planners.add(std::make_unique<runtime::CourtPlanner>()));
+        if (include_estates)
+            REQUIRE(planners.add(std::make_unique<runtime::EconomyPlanner>()));
         runtime::AgentRegistry agents;
         REQUIRE(agents.add(std::make_unique<runtime::DynastyAgent>(std::move(planners))));
         pat::core::Arena scratch;
@@ -275,6 +278,33 @@ TEST_CASE("ai court: replacement preview cannot bypass ordinary hire role capaci
     const auto checked = validate(scene.world, command, scene.content(), CommandSource::Internal);
     REQUIRE_FALSE(checked);
     CHECK(checked.error().code == static_cast<std::uint16_t>(CourtDenial::RoleOccupied));
+}
+
+TEST_CASE("ai court: a suspended estate survey restores service even without a saved vacancy") {
+    StaffScene scene;
+    runtime::PlanFrame frame;
+    frame.dynasty = kStaffHouse;
+    frame.started = scene.world.today();
+    frame.goals[0] = static_cast<std::uint8_t>(ai::GoalKind::GrowWealth);
+    frame.planner = ai::PlannerId::Economy;
+    frame.step = runtime::kSurveyStep;
+    REQUIRE(scene.world.set_ai_frame(frame));
+    (void)scene.world.advance_day();
+    REQUIRE_FALSE(scene.orders().empty());
+    SUBCASE("no gift available") {}
+    SUBCASE("emperor gift on cooldown") {
+        scene.court.balance.gift_max_kop = CourtRules::defaults().balance.gift_max_kop;
+        const auto key = ai::object_key(ai::ObjKind::Dynasty, kStaffHouse.value());
+        REQUIRE(scene.world.set_ai_cooldown(
+            {kStaffHouse, ai::GoalKind::GainFavor, key, scene.world.today() + 30}));
+    }
+    const auto commands = scene.run(true);
+    CHECK(std::ranges::any_of(commands, [](const auto& command) {
+        return std::holds_alternative<cmd::HireServant>(command.payload);
+    }));
+    CHECK(std::ranges::none_of(commands, [](const auto& command) {
+        return std::holds_alternative<cmd::GiftToEmperor>(command.payload);
+    }));
 }
 
 TEST_CASE("ai court: emperor gift cooldown does not hide an affordable staff order") {

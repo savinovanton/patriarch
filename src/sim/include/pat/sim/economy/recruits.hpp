@@ -98,6 +98,14 @@ split_conscription(const std::array<std::uint32_t, kGroupCount>& size, std::uint
 
 // ---- province ------------------------------------------------------------------------------------
 
+/// Active recruit obligations, with the same period and kind rules used by the monthly allocation.
+/// Multiple obligations of a dynasty are summed with saturation. This is a read-only snapshot query.
+[[nodiscard]] std::map<DynastyId, std::int64_t> active_recruit_quotas(const World& world);
+
+/// Province inputs before allocating a dynasty's quota, for whole-house policy comparisons.
+[[nodiscard]] RecruitInput
+gross_recruit_input(const World& world, const EconomyRules& rules, ProvinceId province);
+
 /// Reads F11 inputs for one snapshot or a day's ascending province slots. Quotas are assigned to a
 /// dynasty, so lower province ids consume the dynasty's active recruit quota first. Advance each
 /// dynasty's cursor only once per day; quota-free provinces need no allocation or prior cap reads.

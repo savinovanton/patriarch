@@ -60,6 +60,19 @@ std::int32_t office_opportunity(const GoalsRules& rules, std::int32_t value) noe
     return scaled(static_cast<std::int64_t>(rules.office_opportunity_mult) * value);
 }
 
+economy::Kopecks monthly_outflow(std::span<const economy::Kopecks> lines) noexcept {
+    economy::Kopecks out = 0;
+    for (const auto line : lines) {
+        if (line < 0)
+            out = economy::saturating_sub(out, line);
+    }
+    return out;
+}
+
+std::int32_t payback_opportunity(const GoalsRules& rules, std::int32_t months) noexcept {
+    return months > 0 ? scaled(rules.payback_norm_months / months) : 0;
+}
+
 std::int32_t match_opportunity(const GoalsRules& rules, std::int32_t value) noexcept {
     return scaled(1000LL * value / rules.match_norm);
 }
@@ -79,13 +92,13 @@ Factors factors(GoalKind goal, const GoalsRules& r, const GoalFacts& f) noexcept
         case GoalKind::GrowWealth: {
             const auto reserve =
                 economy::saturating_mul(std::max<economy::Kopecks>(0, f.monthly_cost), r.reserve_months);
-            std::int32_t need = 0;
+            std::int32_t need = f.treasury < 0 ? 1000 : 0;
             if (reserve > 0 && f.treasury < reserve) {
                 const auto ratio =
                     economy::checked_mul_div(std::max<economy::Kopecks>(0, f.treasury), 1000, reserve);
                 need = scaled(1000 - ratio.value_or(0));
             }
-            return {need, f.payback_months > 0 ? scaled(r.payback_norm_months / f.payback_months) : 0};
+            return {need, payback_opportunity(r, f.payback_months), f.investment ? r.investment_need_min : 0};
         }
         case GoalKind::GainFavor:
             return {scaled((100LL * r.favor_target - f.favor_x100) * r.favor_mult / 100),
@@ -111,7 +124,7 @@ Factors factors(GoalKind goal, const GoalsRules& r, const GoalFacts& f) noexcept
             const auto pressure = static_cast<std::int64_t>(f.max_unrest_raw) * r.unrest_mult /
                                   core::Fixed32::from_int(1).raw();
             const auto can_attack = f.militia || f.attack_pm >= r.attack_probability_min_pm;
-            return {scaled(pressure + r.rebels_need * f.rebels),
+            return {std::max(f.policy_pressure_pm, scaled(pressure + r.rebels_need * f.rebels)),
                     can_attack     ? r.army_opportunity
                     : f.tax_relief ? r.tax_opportunity
                                    : 0};
@@ -136,16 +149,27 @@ Utility goal_utility(const DecisionRules& input,
                      std::int32_t bias_pm,
                      bool held,
                      economy::Breakdown* out) noexcept {
-    const auto base = scaled(values.need) * scaled(values.opportunity) / 1000;
+    const auto ordinary_base = scaled(values.need) * scaled(values.opportunity) / 1000;
+    const auto base = std::max(ordinary_base, scaled(values.minimum_base));
     Steps steps(out, term::kUtility, term::kBase, base);
-    steps.multiply(term::kArchetype, personality(input).weights[goal_index(goal)]);
-    steps.multiply(term::kDifficulty, goal == GoalKind::PreparePlot ? difficulty(input).aggression_pm : 1000);
-    steps.multiply(term::kBias, 1000 + std::clamp(bias_pm, -kMaxBiasPm, kMaxBiasPm));
-    steps.deduct(input.rules.goals, cost, term::kAttention, term::kLoss);
+    const auto apply_adjustments = [&](Steps& value) {
+        value.multiply(term::kArchetype, personality(input).weights[goal_index(goal)]);
+        value.multiply(term::kDifficulty,
+                       goal == GoalKind::PreparePlot ? difficulty(input).aggression_pm : 1000);
+        value.multiply(term::kBias, 1000 + std::clamp(bias_pm, -kMaxBiasPm, kMaxBiasPm));
+        value.deduct(input.rules.goals, cost, term::kAttention, term::kLoss);
+    };
+    apply_adjustments(steps);
+    std::optional<std::int32_t> ordinary_net;
+    if (base != ordinary_base) {
+        Steps ordinary(nullptr, term::kUtility, term::kBase, ordinary_base);
+        apply_adjustments(ordinary);
+        ordinary_net = ordinary.value();
+    }
     const auto net = steps.value();
     steps.multiply(term::kNoise, 1000 + keyed_noise(input, static_cast<std::uint8_t>(goal)));
     steps.multiply(term::kHold, held ? input.rules.hysteresis.hold_pm : 1000);
-    return {net, steps.value()};
+    return {net, steps.value(), ordinary_net};
 }
 
 std::int32_t candidate_score(const DecisionRules& input,
@@ -153,7 +177,7 @@ std::int32_t candidate_score(const DecisionRules& input,
                              const Candidate& candidate,
                              economy::Breakdown* out) noexcept {
     Steps steps(out, term::kCandidate, term::kDomain, scaled(candidate.domain_pm));
-    steps.multiply(term::kGoal, bounded(net));
+    steps.multiply(term::kGoal, bounded(candidate.goal_net.value_or(net)));
     steps.multiply(term::kRisk, candidate.risk ? personality(input).risk_pm : 1000);
     steps.multiply(term::kPlayer, candidate.targets_player ? difficulty(input).player_bias_pm : 1000);
     steps.deduct(input.rules.goals, candidate.cost, term::kCandidateAp, term::kCandidateLoss);

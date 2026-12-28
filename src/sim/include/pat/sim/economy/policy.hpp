@@ -27,6 +27,8 @@ class World;
 
 namespace pat::sim::economy {
 
+struct ProvinceReligionEffects;
+
 /// Tells the world how many levels the policies of `rules` have, which is the range the commands
 /// SetTaxPolicy and SetRecruitPolicy accept (World::set_economy_policy_levels). The system
 /// `economy.provinces` does it every day, so a running game always follows its rules; call it
@@ -34,11 +36,38 @@ namespace pat::sim::economy {
 /// number that is already set is a no-op. Without economy: nothing.
 void bind_policy_levels(World& world, const EconomyRules& rules) noexcept;
 
+/// A dynasty's chosen level, or the configured default when no choice exists.
+[[nodiscard]] std::uint8_t
+dynasty_tax_level(const World& world, const EconomyRules& rules, DynastyId dynasty) noexcept;
+[[nodiscard]] std::uint8_t
+dynasty_recruit_level(const World& world, const EconomyRules& rules, DynastyId dynasty) noexcept;
+
 /// The tax policy level the province is processed at; unknown province or no economy: the default.
 [[nodiscard]] std::uint8_t
 effective_tax_level(const World& world, const EconomyRules& rules, ProvinceId province) noexcept;
 /// The recruit policy level the province is processed at; same rules.
 [[nodiscard]] std::uint8_t
 effective_recruit_level(const World& world, const EconomyRules& rules, ProvinceId province) noexcept;
+
+/// A read-only policy comparison on the current province snapshot. Taxes exclude production and
+/// account saturation; unrest follows one mood step and one unrest step, with current control,
+/// population and wealth. It does not advance administration, production, riots or time.
+struct PolicyForecast {
+    std::uint8_t tax = 0;
+    std::uint8_t recruit = 0;
+    Kopecks owner_tax_kop = 0;
+    core::Fixed32 unrest{};
+    core::Fixed32 target{};
+    bool applies = false;
+};
+
+/// Proposed dynasty levels, resolved through the same province decrees and crisis rules as a slot.
+/// An absent economy, unknown province, non-dynasty owner or invalid level returns an empty result.
+[[nodiscard]] PolicyForecast forecast_policy(const World& world,
+                                             const EconomyRules& rules,
+                                             ProvinceId province,
+                                             std::uint8_t tax,
+                                             std::uint8_t recruit,
+                                             const ProvinceReligionEffects* faith = nullptr);
 
 }  // namespace pat::sim::economy

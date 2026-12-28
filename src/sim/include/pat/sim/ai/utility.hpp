@@ -5,6 +5,7 @@
 #include "pat/sim/economy/breakdown.hpp"
 
 #include <optional>
+#include <span>
 
 namespace pat::sim::ai {
 namespace term {
@@ -28,6 +29,9 @@ inline constexpr std::uint16_t kCandidateNoise = 19107;
 inline constexpr std::uint16_t kPetitionGap = 19108;
 inline constexpr std::uint16_t kPetitionGift = 19109;
 inline constexpr std::uint16_t kPetitionInfluence = 19110;
+inline constexpr std::uint16_t kBuildCost = 19111;
+inline constexpr std::uint16_t kBuildIncome = 19112;
+inline constexpr std::uint16_t kBuildMonths = 19113;
 inline constexpr std::uint16_t kEventWeight = 19500;
 inline constexpr std::uint16_t kEventChance = 19501;
 inline constexpr std::uint16_t kEventMultiplier = 19502;
@@ -43,6 +47,8 @@ struct ActionCost {
     bool operator==(const ActionCost&) const = default;
 };
 
+[[nodiscard]] economy::Kopecks monthly_outflow(std::span<const economy::Kopecks> lines) noexcept;
+
 /// Own facts and public opportunities. The domain planners supply scores from their existing rules.
 struct GoalFacts {
     std::int32_t offices = 0;
@@ -54,6 +60,8 @@ struct GoalFacts {
     economy::Kopecks treasury = 0;
     economy::Kopecks monthly_cost = 0;
     std::int32_t payback_months = 0;
+    bool investment = false;
+    std::int32_t policy_pressure_pm = 0;
     std::int32_t favor_x100 = 0;
     bool gift = false;
     bool service = false;
@@ -75,6 +83,7 @@ struct GoalFacts {
 struct Factors {
     std::int32_t need = 0;
     std::int32_t opportunity = 0;
+    std::int32_t minimum_base = 0;  ///< Applied after need and opportunity, before weights and costs.
     bool operator==(const Factors&) const = default;
 };
 struct DecisionRules {
@@ -84,8 +93,9 @@ struct DecisionRules {
     std::uint64_t pass_seed = 0;
 };
 struct Utility {
-    std::int32_t net = 0;   ///< commitment floor and admission use utility before noise
-    std::int32_t rank = 0;  ///< after keyed noise and hysteresis
+    std::int32_t net = 0;                        ///< commitment floor and admission use utility before noise
+    std::int32_t rank = 0;                       ///< after keyed noise and hysteresis
+    std::optional<std::int32_t> ordinary_net{};  ///< Without the minimum, when it raised the base.
     bool operator==(const Utility&) const = default;
 };
 struct Candidate {
@@ -95,9 +105,11 @@ struct Candidate {
     bool risk = false;
     bool targets_player = false;
     ActionCost cost;
+    std::optional<std::int32_t> goal_net{};  ///< Transient quote override; never stored in an AI frame.
 };
 
 [[nodiscard]] std::int32_t office_opportunity(const GoalsRules& rules, std::int32_t value) noexcept;
+[[nodiscard]] std::int32_t payback_opportunity(const GoalsRules& rules, std::int32_t months) noexcept;
 [[nodiscard]] std::int32_t match_opportunity(const GoalsRules& rules, std::int32_t value) noexcept;
 [[nodiscard]] Factors factors(GoalKind goal, const GoalsRules& rules, const GoalFacts& facts) noexcept;
 [[nodiscard]] std::int32_t keyed_noise(const DecisionRules& input, std::uint64_t key) noexcept;

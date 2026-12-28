@@ -106,6 +106,7 @@ struct AttentionRules {
     X(marriage_per_adult, 250, 0, 1000)                                                                      \
     X(match_norm, 20, 1, 100000)                                                                             \
     X(reserve_months, 6, 1, 120)                                                                             \
+    X(investment_need_min, 200, 0, 1000)                                                                     \
     X(payback_norm_months, 12000, 1, 100000)                                                                 \
     X(favor_target, 70, 0, 100)                                                                              \
     X(favor_mult, 10, 1, 1000)                                                                               \

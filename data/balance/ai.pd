@@ -60,6 +60,7 @@ ai_rules "main" {
         marriage_per_adult = 250
         match_norm = 20
         reserve_months = 6
+        investment_need_min = 200
         payback_norm_months = 12000
         favor_target = 70
         favor_mult = 10

@@ -176,11 +176,7 @@ GoalFacts AiView::goal_facts() const {
                 lines = ledger.ring_lines(*account, month);
             }
         }
-        for (auto line : lines) {
-            if (line < 0) {
-                facts.monthly_cost = economy::saturating_sub(facts.monthly_cost, line);
-            }
-        }
+        facts.monthly_cost = monthly_outflow(lines);
         for (auto province : world_.provinces_of(viewer_)) {
             facts.max_unrest_raw =
                 std::max(facts.max_unrest_raw, econ.provinces.unrest[province.value()].raw());

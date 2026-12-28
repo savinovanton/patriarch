@@ -129,10 +129,11 @@ std::uint32_t recruit_ceiling(const EconomyRules& rules, const std::array<std::u
     return to_people(mul_permille(base_people(rules.recruit, size), best));
 }
 
-namespace {
-
 RecruitInput gross_recruit_input(const World& world, const EconomyRules& rules, ProvinceId province) {
     RecruitInput in;
+    if (!world.economy_present() || !world.exists(province)) {
+        return in;
+    }
     const EconomyState& e = world.economy();
     const std::size_t p = province.index();
     for (std::size_t g = 0; g < kGroupCount; ++g) {
@@ -146,18 +147,27 @@ RecruitInput gross_recruit_input(const World& world, const EconomyRules& rules, 
     return in;
 }
 
-}  // namespace
-
-ProvinceRecruitInputs::ProvinceRecruitInputs(const World& world, const EconomyRules& rules)
-    : world_(world), rules_(rules) {
+std::map<DynastyId, std::int64_t> active_recruit_quotas(const World& world) {
+    std::map<DynastyId, std::int64_t> out;
+    if (!world.economy_present()) {
+        return out;
+    }
     const QuotaTable& quotas = world.economy().quotas;
     const Date today = world.today();
     for (std::size_t row = 0; row < quotas.size(); ++row) {
         if (quotas.kind[row] == static_cast<std::uint8_t>(QuotaKind::Recruits) &&
             quotas.period_start[row] <= today && today < quotas.deadline[row]) {
-            auto& pending = allocations_[quotas.dynasty[row]].remaining;
+            auto& pending = out[quotas.dynasty[row]];
             pending = saturating_add(pending, quotas.amount[row]);
         }
+    }
+    return out;
+}
+
+ProvinceRecruitInputs::ProvinceRecruitInputs(const World& world, const EconomyRules& rules)
+    : world_(world), rules_(rules) {
+    for (const auto& [dynasty, pending] : active_recruit_quotas(world)) {
+        allocations_[dynasty].remaining = pending;
     }
 }
 

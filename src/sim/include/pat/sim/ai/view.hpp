@@ -25,12 +25,16 @@ struct SetEducation;
 struct SetHeir;
 }  // namespace cmd
 }  // namespace pat::sim
+namespace pat::sim::cmd {
+struct AssignProvinceAdministrator;
+}
 namespace pat::sim::court {
 struct PetitionPlan;
 }
 namespace pat::sim::ai {
 struct GoalFacts;
 struct PoliticalChoice;
+struct EstateChoice;
 
 struct MatchProspect {
     CharacterId partner;
@@ -205,6 +209,10 @@ public:
     [[nodiscard]] bool commitment_active(std::uint64_t object) const;
     [[nodiscard]] std::optional<FinanceView> finances(DynastyId id) const;
     [[nodiscard]] std::vector<ProvinceView> provinces() const;
+    [[nodiscard]] std::optional<cmd::AssignProvinceAdministrator> administrator_order() const;
+    [[nodiscard]] std::uint64_t estate_work() const;
+    [[nodiscard]] std::vector<EstateChoice> survey_estates(GoalFacts& facts) const;
+    [[nodiscard]] std::vector<EstateChoice> estate_choices(const GoalFacts& facts) const;
     [[nodiscard]] std::vector<OfficeView> offices() const;
     [[nodiscard]] economy::Kopecks emperor_gift() const;
     [[nodiscard]] std::optional<court::PetitionPlan> office_bid(court::VacancyId vacancy) const;
@@ -236,5 +244,6 @@ private:
     std::span<const family::Negotiation> reserved_envoys_;
     [[nodiscard]] CharacterId proposer() const;
     [[nodiscard]] std::int32_t gift_share() const;
+    void append_estate_policies(std::vector<EstateChoice>& out, const GoalFacts& facts) const;
 };
 }  // namespace pat::sim::ai

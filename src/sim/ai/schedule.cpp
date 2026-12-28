@@ -282,8 +282,7 @@ std::uint32_t run_day(const World& world,
             }
         }
     }
-    const auto overhead = static_cast<std::uint64_t>(rules.budget.pass_wu) +
-                          static_cast<std::uint64_t>(rules.budget.goal_wu) * kLastGoalKind;
+    const auto overhead = pass_overhead(rules.budget);
     for (const auto& entry : queue) {
         const auto& row = entry.row;
         auto* agent = registry.find(row.kind);

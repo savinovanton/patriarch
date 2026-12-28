@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/sim/ai/economy_view.hpp"
 #include "pat/sim/ai/utility.hpp"
 #include "pat/sim/ai/view.hpp"
 #include "pat/sim/command.hpp"
@@ -102,6 +103,8 @@ struct PassContext {
     std::array<std::optional<Candidate>, kLastPlannerId> shortlist{};
     /// Priced actions live for this immutable tick only. Persist a decision by key, never by payload.
     std::vector<Plan> quotes{};
+    /// One immutable snapshot shared by both goals. A new tick always obtains fresh prices.
+    std::optional<std::vector<EstateChoice>> estates{};
     [[nodiscard]] Plan* quoted(std::uint64_t object, CommandType tag);
     [[nodiscard]] DecisionRules decision_rules() const;
     [[nodiscard]] bool cooling_down(GoalKind goal, std::uint64_t object) const;

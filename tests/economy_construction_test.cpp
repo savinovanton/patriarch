@@ -4,11 +4,14 @@
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/economy/construction.hpp"
 #include "pat/sim/economy/invariants.hpp"
+#include "pat/sim/economy/modifiers.hpp"
 #include "pat/sim/economy/policy.hpp"
+#include "pat/sim/economy/production.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/settlement.hpp"
 #include "pat/sim/economy/systems.hpp"
 #include "pat/sim/economy/tables.hpp"
+#include "pat/sim/economy/taxes.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/world.hpp"
@@ -18,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -141,7 +145,120 @@ const BuildingDef& type(std::uint8_t number) {
     return *def;
 }
 
+/// Execute the actual production and tax steps on a private copy, then deduct actual ready upkeep.
+Kopecks monthly_owner_net(World world, const EconomyRules& with) {
+    const ProvinceId province(0);
+    (void)rebuild_modifier_cache(world, with, nullptr);
+    const StaticPriceSource prices(with.production);
+    const Kopecks opening = money(world, 0);
+    const ProvinceProduction production = step_province_production(world, with, prices, province);
+    (void)step_province_taxes(world, with, province, production.holding_income_kop);
+    const std::size_t row = *world.resolve_account(AccountRef::of(DynastyId(0)));
+    return money(world, 0) - opening - building_upkeep_by_account(world, with.buildings)[row];
+}
+
 }  // namespace
+
+TEST_CASE("construction payback matches ready production, consumption, owner income and upkeep") {
+    World world = make_world(1);
+    // At this capacity the mill also reduces hunger: the real taxes see the resulting wealth.
+    world.economy_columns_mut().capacity[kGrainGood] = Fixed32::from_int(200);
+    world.economy_columns_mut().control[0] = Fixed32::from_int(70);
+    world.economy_columns_mut().corruption[0] = Fixed32::from_ratio(1, 5);
+    (void)rebuild_modifier_cache(world, rules(), nullptr);
+    const World unchanged = world;
+    const WorldHash hash = world.compute_hash();
+    const auto clean = world.modifier_cache().clean_count();
+    const auto stamp = world.modifier_cache().stamp();
+
+    const ConstructionPayback estimate = construction_payback(world, rules(), ProvinceId(0), kMill);
+    World finished = world;
+    REQUIRE(finished.set_slot_building(ProvinceId(0), 0, kMill));
+    CHECK(estimate.monthly_gain_kop ==
+          monthly_owner_net(finished, rules()) - monthly_owner_net(world, rules()));
+    REQUIRE(estimate.monthly_gain_kop > 0);
+    const Kopecks gain = estimate.monthly_gain_kop;
+    CHECK(estimate.months == 4 + 400'000 / gain + (400'000 % gain != 0 ? 1 : 0));
+    CHECK(world.compute_hash() == hash);
+    CHECK(world.economy() == unchanged.economy());
+    CHECK(world.modifier_cache().clean_count() == clean);
+    CHECK(world.modifier_cache().stamp() == stamp);
+
+    // Affordability and slots are separate from the estimate.
+    world.economy_columns_mut().slots_total[0] = 0;
+    (void)world.post_money(AccountRef::of(DynastyId(0)), LedgerCode::Adjustment, -money(world, 0));
+    const ConstructionPayback unavailable = construction_payback(world, rules(), ProvinceId(0), kMill);
+    CHECK(unavailable.monthly_gain_kop == estimate.monthly_gain_kop);
+    CHECK(unavailable.months == estimate.months);
+}
+
+TEST_CASE("construction payback keeps non-positive gains and has no recovery without income") {
+    World world = make_world(1);
+    const ConstructionPayback idle = construction_payback(world, rules(), ProvinceId(0), kMill);
+    CHECK(idle.monthly_gain_kop == -type(kMill).upkeep_kop_month);
+    CHECK(idle.months == 0);
+
+    EconomyRules free = rules();
+    free.buildings.defs[0].upkeep_kop_month = 0;
+    CHECK(construction_payback(world, free, ProvinceId(0), kMill).monthly_gain_kop == 0);
+    CHECK(construction_payback(world, free, ProvinceId(0), kMill).months == 0);
+
+    world.economy_columns_mut().capacity[kGrainGood] = Fixed32::from_int(200);
+    world.economy_columns_mut().control[0] = Fixed32::from_int(0);
+    const ConstructionPayback anarchy = construction_payback(world, rules(), ProvinceId(0), kMill);
+    CHECK(anarchy.monthly_gain_kop == -type(kMill).upkeep_kop_month);
+    CHECK(anarchy.months == 0);
+
+    CHECK(construction_payback(world, rules(), ProvinceId(99), kMill).months == 0);
+    CHECK(construction_payback(world, rules(), ProvinceId(0), 0).months == 0);
+    CHECK(construction_payback(world, rules(), ProvinceId(0), 255).monthly_gain_kop == 0);
+    REQUIRE(world.set_province_owner_kind(ProvinceId(0), OwnerKind::Church));
+    CHECK(construction_payback(world, rules(), ProvinceId(0), kMill).monthly_gain_kop == 0);
+    CHECK(construction_payback(world, rules(), ProvinceId(0), kMill).months == 0);
+    const World plain(Date::from_ymd(1703, 1, 1), 5);
+    CHECK(construction_payback(plain, rules(), ProvinceId(0), kMill).months == 0);
+}
+
+TEST_CASE("construction payback uses the shared building clamp before computing income") {
+    World world = make_world(1);
+    world.economy_columns_mut().capacity[kGrainGood] = Fixed32::from_int(200);
+    EconomyRules capped = rules();
+    capped.buildings.defs[0].output_permille[kGrainGood] = kMaxMultiplierPermille;
+    capped.buildings.defs[0].upkeep_kop_month = 0;
+    REQUIRE(world.set_slot_building(ProvinceId(0), 0, kMill));
+    const ConstructionPayback estimate = construction_payback(world, capped, ProvinceId(0), kMill);
+    World finished = world;
+    REQUIRE(finished.set_slot_building(ProvinceId(0), 1, kMill));
+    CHECK(estimate.monthly_gain_kop ==
+          monthly_owner_net(finished, capped) - monthly_owner_net(world, capped));
+    CHECK(estimate.monthly_gain_kop == 0);
+    CHECK(estimate.months == 0);
+}
+
+TEST_CASE("construction payback rounds both times upward and saturates very long recovery") {
+    World world = make_world(1);
+    world.economy_columns_mut().capacity[kGrainGood] = Fixed32::from_int(200);
+    EconomyRules with = rules();
+    const Kopecks gain = construction_payback(world, with, ProvinceId(0), kMill).monthly_gain_kop;
+    REQUIRE(gain > 0);
+    with.buildings.defs[0].cost_kop = 2 * gain + 1;
+    with.buildings.defs[0].build_days = 31;
+    CHECK(construction_payback(world, with, ProvinceId(0), kMill).months == 5);
+    with.buildings.defs[0].cost_kop = 2 * gain;
+    with.buildings.defs[0].build_days = 30;
+    CHECK(construction_payback(world, with, ProvinceId(0), kMill).months == 3);
+    with.buildings.defs[0].cost_kop = 0;
+    with.buildings.defs[0].build_days = 1;
+    CHECK(construction_payback(world, with, ProvinceId(0), kMill).months == 1);
+
+    // Leave precisely one kopeck of gain, then overflow even the int64 sum of recovery and delay.
+    with.buildings.defs[0].upkeep_kop_month += gain - 1;
+    with.buildings.defs[0].cost_kop = std::numeric_limits<Kopecks>::max();
+    with.buildings.defs[0].build_days = std::numeric_limits<std::int32_t>::max();
+    const ConstructionPayback extreme = construction_payback(world, with, ProvinceId(0), kMill);
+    CHECK(extreme.monthly_gain_kop == 1);
+    CHECK(extreme.months == std::numeric_limits<std::int32_t>::max());
+}
 
 // ---- the types ---------------------------------------------------------------------------------------
 

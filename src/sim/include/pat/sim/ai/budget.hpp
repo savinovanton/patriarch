@@ -7,6 +7,11 @@ class World;
 enum class CommandType : std::uint16_t;
 
 namespace ai {
+/// Every pass pays for perception and ranking before entering any of its planners.
+[[nodiscard]] inline std::uint64_t pass_overhead(const BudgetRules& budget) noexcept {
+    return static_cast<std::uint64_t>(budget.pass_wu) +
+           static_cast<std::uint64_t>(budget.goal_wu) * kLastGoalKind;
+}
 /// A day's unused work cannot compound into an unbounded burst (section 6.2).
 [[nodiscard]] inline std::uint32_t carry_limit(const BudgetRules& budget) noexcept {
     return static_cast<std::uint32_t>(static_cast<std::int64_t>(budget.quota_wu) * budget.carry_pm / 1000);
