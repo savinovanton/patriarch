@@ -56,6 +56,8 @@ constexpr std::array kDenials{
     DenialName{CourtDenial::NotInDynastyMode, "court.denial.not_in_dynasty_mode"},
     DenialName{CourtDenial::InternalOnly, "court.denial.internal_only"},
     DenialName{CourtDenial::NoCourtRules, "court.denial.no_court_rules"},
+    DenialName{CourtDenial::InfluenceTooLow, "court.denial.influence_too_low"},
+    DenialName{CourtDenial::InfluenceAmountInvalid, "court.denial.influence_amount_invalid"},
 };
 
 struct TermName {

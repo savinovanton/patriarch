@@ -2,6 +2,7 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court/servant_market.hpp"
+#include "pat/sim/economy/settlement.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/simulation.hpp"
 
@@ -235,6 +236,16 @@ Breakdown gift_preview(const World& world, const CourtRules& rules, DynastyId dy
     explanation.add_term(economy::kRootNode, kGiftGross, result.gross);
     explanation.add_step(economy::kRootNode, kGiftCapped, result.gross, result.delta);
     return explanation;
+}
+
+bool can_pay_petition_gift(const World& world, DynastyId dynasty, std::int64_t amount_kop) {
+    return amount_kop == 0 ||
+           (world.economy_present() && economy::can_afford(world, AccountRef::of(dynasty), amount_kop) &&
+            gift_payment(world, dynasty, amount_kop, GiftDirection::ToCrown) == amount_kop);
+}
+
+void pay_petition_gift(World& world, DynastyId dynasty, std::int64_t amount_kop) {
+    post_gift(world, dynasty, amount_kop, GiftDirection::ToCrown);
 }
 
 std::int64_t refund_petition_gift(World& world, DynastyId dynasty, std::int64_t amount_kop) {

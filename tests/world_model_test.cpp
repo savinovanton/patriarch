@@ -942,6 +942,8 @@ private:
     // The court is opt-in and has its own model coverage in court_commands_test.cpp.
     bool apply(DynastyId /*actor*/, const cmd::AssignOffice& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::OpenVacancy& /*c*/) { return false; }
+    bool apply(DynastyId, const cmd::PetitionForOffice&) { return false; }
+    bool apply(DynastyId, const cmd::WithdrawPetition&) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::EndDisgrace& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::DecideAppointment& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::ResignOffice& /*c*/) { return false; }

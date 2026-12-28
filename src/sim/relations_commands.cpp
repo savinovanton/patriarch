@@ -38,11 +38,6 @@ const RelationsRules& relations_rules(const CommandContent& content) {
     return content.relations == nullptr ? defaults : *content.relations;
 }
 
-const InfluenceRules& influence_rules(const CommandContent& content) {
-    static const auto defaults = InfluenceRules::defaults();
-    return content.influence == nullptr ? defaults : *content.influence;
-}
-
 FeudDenial member_denial(const World& world, DynastyId actor, CharacterId member) {
     if (!world.dynasty_mode()) {
         return FeudDenial::NotDynastyMode;

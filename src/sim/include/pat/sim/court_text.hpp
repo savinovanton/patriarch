@@ -56,6 +56,8 @@ enum class CourtDenial : std::uint16_t {
     NotInDynastyMode = 90,
     InternalOnly = 91,
     NoCourtRules = 92,
+    InfluenceTooLow = 115,
+    InfluenceAmountInvalid = 116,
 };
 
 /// `court.denial.<name>` of a denial code.

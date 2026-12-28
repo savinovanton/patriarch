@@ -107,6 +107,7 @@ set(sim_sources
     include/pat/sim/health.hpp
     include/pat/sim/court_rules.hpp
     include/pat/sim/court/appointment.hpp
+    include/pat/sim/court/petition.hpp
     include/pat/sim/court/eligibility.hpp
     include/pat/sim/court/invariants.hpp
     include/pat/sim/court/servant_market.hpp
@@ -285,6 +286,7 @@ set(sim_sources
     court_eligibility.cpp
     include/pat/sim/court/commands.hpp
     court_appointment.cpp
+    court_petition.cpp
     court_commands.cpp
     court_vacancy.cpp
     court_office_effects.cpp

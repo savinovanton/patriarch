@@ -70,6 +70,9 @@ template <class C>
 concept ServantChangeCommand = std::same_as<C, cmd::HireServant> || std::same_as<C, cmd::FireServant>;
 
 template <class C>
+concept PetitionCommand = std::same_as<C, cmd::PetitionForOffice> || std::same_as<C, cmd::WithdrawPetition>;
+
+template <class C>
 concept FavorCommand = std::same_as<C, cmd::GiftToEmperor> || std::same_as<C, cmd::AdjustFavor>;
 
 template <class C>
@@ -243,6 +246,9 @@ struct Validator {
         return validate_office_command(world, actor, c, content);
     }
     Result<void, CommandError> operator()(const cmd::EndDisgrace& c) const {
+        return validate_office_command(world, actor, c, content);
+    }
+    Result<void, CommandError> operator()(const PetitionCommand auto& c) const {
         return validate_office_command(world, actor, c, content);
     }
     Result<void, CommandError> operator()(const cmd::DecideAppointment& c) const {
@@ -1267,6 +1273,7 @@ struct Applier {
     }
     void operator()(const cmd::OpenVacancy& c) const { apply_vacancy_command(world, c, *content.court); }
     void operator()(const cmd::EndDisgrace& c) const { apply_end_disgrace(world, c, content); }
+    void operator()(const PetitionCommand auto& c) const { apply_petition_command(world, actor, c, content); }
     void operator()(const cmd::DecideAppointment& c) const {
         if (auto change = apply_appointment_command(world, c, content))
             record(*change, &CommandChanges::offices);
@@ -1925,6 +1932,14 @@ struct CommandTag<cmd::EndDisgrace> {
     static constexpr CommandType value = CommandType::EndDisgrace;
 };
 template <>
+struct CommandTag<cmd::PetitionForOffice> {
+    static constexpr CommandType value = CommandType::PetitionForOffice;
+};
+template <>
+struct CommandTag<cmd::WithdrawPetition> {
+    static constexpr CommandType value = CommandType::WithdrawPetition;
+};
+template <>
 struct CommandTag<cmd::DecideAppointment> {
     static constexpr CommandType value = CommandType::DecideAppointment;
 };
@@ -2288,6 +2303,10 @@ std::string_view to_string(CommandType type) noexcept {
             return "OpenVacancy";
         case CommandType::EndDisgrace:
             return "EndDisgrace";
+        case CommandType::PetitionForOffice:
+            return "PetitionForOffice";
+        case CommandType::WithdrawPetition:
+            return "WithdrawPetition";
         case CommandType::DecideAppointment:
             return "DecideAppointment";
         case CommandType::HireServant:
@@ -2424,6 +2443,13 @@ namespace {
 
 Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
+    if (const auto* withdrawal = std::get_if<cmd::WithdrawPetition>(&command.payload);
+        withdrawal && withdrawal->reason != cmd::WithdrawPetition::kVoluntary &&
+        (source != CommandSource::Internal || command.actor.valid())) {
+        constexpr auto code = CourtDenial::InternalOnly;
+        return Result<void, CommandError>::err(
+            {Rejection::NotAuthorized, court_denial_key(code).data(), static_cast<std::uint16_t>(code)});
+    }
     if (const auto* realm = std::get_if<cmd::SetRealmState>(&command.payload);
         realm && realm->kind == cmd::SetRealmState::kInit && source == CommandSource::External) {
         return reject(Rejection::NotAuthorized, "only the scenario may initialize the realm");

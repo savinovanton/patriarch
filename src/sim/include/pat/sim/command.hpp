@@ -124,6 +124,8 @@ enum class CommandType : std::uint16_t {
     AssignOffice = 128,                // E10-T06
     ResignOffice = 129,                // E10-T06
     DismissOffice = 130,               // E10-T06
+    PetitionForOffice = 131,           // E10-T08
+    WithdrawPetition = 132,            // E10-T08
     DecideAppointment = 133,           // E10-T07
     HireServant = 134,                 // E10-T12
     FireServant = 135,                 // E10-T12
@@ -184,6 +186,8 @@ enum class CommandType : std::uint16_t {
 static_assert(static_cast<std::uint16_t>(CommandType::AssignOffice) == 128);
 static_assert(static_cast<std::uint16_t>(CommandType::ResignOffice) == 129);
 static_assert(static_cast<std::uint16_t>(CommandType::DismissOffice) == 130);
+static_assert(static_cast<std::uint16_t>(CommandType::PetitionForOffice) == 131);
+static_assert(static_cast<std::uint16_t>(CommandType::WithdrawPetition) == 132);
 static_assert(static_cast<std::uint16_t>(CommandType::DecideAppointment) == 133);
 static_assert(static_cast<std::uint16_t>(CommandType::OpenVacancy) == 139);
 static_assert(static_cast<std::uint16_t>(CommandType::EndDisgrace) == 141);
@@ -603,6 +607,24 @@ struct DismissOffice {
     OfficeDismissReason reason = OfficeDismissReason::Sovereign;
     std::uint16_t disgrace_days = 0;
     [[nodiscard]] bool operator==(const DismissOffice&) const = default;
+};
+
+struct PetitionForOffice {
+    court::VacancyId vacancy = 0;
+    CharacterId candidate{};
+    economy::Kopecks gift_kop = 0;
+    std::uint8_t flags = 0;
+    std::uint16_t influence_x100 = 0;
+    [[nodiscard]] bool operator==(const PetitionForOffice&) const = default;
+};
+
+struct WithdrawPetition {
+    static constexpr std::uint8_t kVoluntary = 1;
+    static constexpr std::uint8_t kCandidateLeft = 2;
+    static constexpr std::uint8_t kVacancyClosed = 3;
+    court::PetitionId petition = 0;
+    std::uint8_t reason = kVoluntary;
+    [[nodiscard]] bool operator==(const WithdrawPetition&) const = default;
 };
 
 /// The emperor's shortlist is immutable after validation. The first contender wins an appointment.
@@ -1386,6 +1408,8 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::AssignOffice,
                                     cmd::ResignOffice,
                                     cmd::DismissOffice,
+                                    cmd::PetitionForOffice,
+                                    cmd::WithdrawPetition,
                                     cmd::DecideAppointment,
                                     cmd::HireServant,
                                     cmd::FireServant,

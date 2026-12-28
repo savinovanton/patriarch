@@ -26,11 +26,12 @@ std::size_t free_office_seat_count(const World& world, const OfficeDef& definiti
     return used < limit ? static_cast<std::size_t>(limit - used) : 0U;
 }
 
-void retire_closed_vacancies(World& world, const CourtRules& rules) {
+CourtRetirements due_court_retirements(const World& world, const CourtRules& rules) {
     const auto& state = world.court();
     if (state.vacancies.empty())
-        return;
-    std::vector<court::VacancyId> closed;
+        return {};
+    CourtRetirements due;
+    auto& closed = due.closed;
     for (const auto& vacancy : state.vacancies) {
         const auto* def = rules.find_office(vacancy.type);
         if (def == nullptr || court_seat_problem(world, *def, vacancy.locus, nullptr)) {
@@ -43,18 +44,16 @@ void retire_closed_vacancies(World& world, const CourtRules& rules) {
             closed.push_back(vacancy.id);
     }
     // Both tables are sorted by ID. Erasing a vacancy while a petition still refers to it is invalid.
-    std::vector<court::PetitionId> cancelled;
     for (const auto& petition : state.petitions) {
-        if (std::ranges::binary_search(closed, petition.vacancy) || !world.is_alive(petition.candidate) ||
+        const auto closure = std::ranges::binary_search(closed, petition.vacancy);
+        if (closure || !world.is_alive(petition.candidate) ||
             world.characters().dynasty[petition.candidate.index()] != petition.petitioner) {
-            (void)court::refund_petition_gift(world, petition.petitioner, petition.gift_kop);
-            cancelled.push_back(petition.id);
+            const auto reason =
+                closure ? cmd::WithdrawPetition::kVacancyClosed : cmd::WithdrawPetition::kCandidateLeft;
+            due.withdrawals.push_back({{}, cmd::WithdrawPetition{petition.id, reason}});
         }
     }
-    for (const auto id : cancelled)
-        PAT_VERIFY(world.remove_court_petition(id));
-    for (const auto id : closed)
-        PAT_VERIFY(world.remove_court_vacancy(id));
+    return due;
 }
 
 std::vector<Command> new_court_vacancies(const World& world, const CourtRules& rules) {

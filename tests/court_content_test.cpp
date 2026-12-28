@@ -505,14 +505,14 @@ TEST_CASE("court localisation: every key the rules and the code name exists in t
         require_key(party.agenda_key);
     }
     std::size_t denials = 0;
-    for (std::uint16_t code = 1; code < 100; ++code) {
+    for (std::uint16_t code = 1; code <= 116; ++code) {
         const auto key = sim::court_denial_key(static_cast<sim::CourtDenial>(code));
         if (!key.empty()) {
             ++denials;
             require_key(key);
         }
     }
-    CHECK(denials == 43);
+    CHECK(denials == 45);
     CHECK(sim::court_denial_key(sim::CourtDenial::None).empty());
     std::size_t terms = 0;
     for (std::uint16_t code = 14000; code <= 14602; ++code) {

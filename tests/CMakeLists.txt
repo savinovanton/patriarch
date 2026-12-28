@@ -195,6 +195,8 @@ add_executable(patriarch_tests
     court_save_test.cpp
     court_eligibility_test.cpp
     court_appointment_test.cpp
+    court_petition_test.cpp
+    court_petition_log_test.cpp
     court_commands_test.cpp
     court_vacancy_test.cpp
     court_relations_test.cpp

@@ -91,8 +91,9 @@ inline constexpr std::uint8_t kOfficeBySystem = 1U << 1;
 inline constexpr std::uint8_t kOfficeProvinceSeat = 1U << 2;
 inline constexpr std::uint8_t kOfficeFlagMask = kOfficeExceptional | kOfficeBySystem | kOfficeProvinceSeat;
 
-inline constexpr std::uint8_t kPetitionService = 1U << 0;  ///< a "service" was used
-inline constexpr std::uint8_t kPetitionParty = 1U << 1;    ///< the party supports the petition
+inline constexpr std::uint8_t kPetitionService = 1U << 0;  ///< legacy service, not accepted on new orders
+inline constexpr std::uint8_t kMaxPetitionPush = 100;
+inline constexpr std::uint8_t kPetitionParty = 1U << 1;  ///< the party supports the petition
 inline constexpr std::uint8_t kPetitionFlagMask = kPetitionService | kPetitionParty;
 
 // ---- rows ----------------------------------------------------------------------------------------------
@@ -184,7 +185,8 @@ struct Petition {
     Date submitted = kNoDate;
     economy::Kopecks gift_kop = 0;  ///< already paid, >= 0
     std::uint8_t flags = 0;
-    std::uint32_t evidence = 0;  ///< reserved for E14 (a secret id); 0 in M1
+    std::uint32_t evidence = 0;    ///< reserved for E14 (a secret id); 0 in M1
+    std::uint8_t push_points = 0;  ///< Paid claim weight, independent of price changes after submission.
 
     [[nodiscard]] bool operator==(const Petition&) const = default;
 };

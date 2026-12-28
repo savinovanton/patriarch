@@ -98,6 +98,23 @@ void apply_end_disgrace(World& world, const cmd::EndDisgrace& command, const Com
                                                                        const CommandContent& content);
 [[nodiscard]] core::Result<void, CommandError> validate_office_command(const World& world,
                                                                        DynastyId actor,
+                                                                       const cmd::PetitionForOffice& command,
+                                                                       const CommandContent& content);
+[[nodiscard]] core::Result<void, CommandError> validate_office_command(const World& world,
+                                                                       DynastyId actor,
+                                                                       const cmd::WithdrawPetition& command,
+                                                                       const CommandContent& content);
+
+void apply_petition_command(World& world,
+                            DynastyId actor,
+                            const cmd::PetitionForOffice& command,
+                            const CommandContent& content);
+void apply_petition_command(World& world,
+                            DynastyId actor,
+                            const cmd::WithdrawPetition& command,
+                            const CommandContent& content);
+[[nodiscard]] core::Result<void, CommandError> validate_office_command(const World& world,
+                                                                       DynastyId actor,
                                                                        const cmd::DecideAppointment& command,
                                                                        const CommandContent& content);
 void apply_vacancy_command(World& world, const cmd::OpenVacancy& command, const CourtRules& rules);
@@ -109,8 +126,12 @@ apply_appointment_command(World& world, const cmd::DecideAppointment& command, c
                                                          const CommandContent& content);
 /// Counts regional seats under the same cap as already assigned offices.
 [[nodiscard]] std::size_t free_office_seat_count(const World& world, const OfficeDef& definition);
-/// Drop seats that no longer exist and return gifts on petitions cancelled by the court.
-void retire_closed_vacancies(World& world, const CourtRules& rules);
+/// Withdraw through the normal command boundary before erasing the seats they name.
+struct CourtRetirements {
+    std::vector<Command> withdrawals;
+    std::vector<court::VacancyId> closed;
+};
+[[nodiscard]] CourtRetirements due_court_retirements(const World& world, const CourtRules& rules);
 
 /// Scheduled seats in type and locus order, bounded by the remaining capacity of the vacancy table.
 [[nodiscard]] std::vector<Command> new_court_vacancies(const World& world, const CourtRules& rules);

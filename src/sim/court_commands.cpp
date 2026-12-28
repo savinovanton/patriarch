@@ -4,9 +4,12 @@
 #include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court/office_honor.hpp"
+#include "pat/sim/court/parties.hpp"
+#include "pat/sim/court/petition.hpp"
 #include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/court_text.hpp"
 #include "pat/sim/economy/settlement.hpp"
+#include "pat/sim/influence_rules.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/relations_causes.hpp"
 #include "pat/sim/simulation.hpp"
@@ -511,6 +514,107 @@ OfficeResult validate_office_command(const World& world,
         return reject(Rejection::InvalidState, "the vacancy table is full");
     if (free_office_seat_count(world, *def) == 0)
         return deny(CourtDenial::NoSuchSeat);
+    return OfficeResult::ok();
+}
+
+OfficeDenials court::petition_denials(const World& world,
+                                      DynastyId actor,
+                                      const cmd::PetitionForOffice& command,
+                                      const CommandContent& content) {
+    if (const auto available = court_available(world, content); !available)
+        return {{static_cast<CourtDenial>(available.error().code)}};
+    if (!world.exists(actor))
+        return {{CourtDenial::NotInHouse}};
+    const auto* vacancy = world.find_court_vacancy(command.vacancy);
+    if (!vacancy || vacancy->opened > world.today())
+        return {{CourtDenial::SeatNotVacant}};
+    const auto& rules = *content.court;
+    const auto* office = rules.find_office(vacancy->type);
+    if (!office)
+        return {{CourtDenial::NoSuchOfficeType}};
+    if (office->appointer != OfficeAppointer::Emperor)
+        return {{CourtDenial::WrongAppointerKind}};
+    if (!emperor_of(world, content).valid())
+        return {{CourtDenial::NoEmperor}};
+
+    // Relaxed requirements only apply to the emperor's fallback search.
+    OfficeDenials reasons;
+    if (appointment_eligibility(world,
+                                rules,
+                                *office,
+                                vacancy->locus,
+                                command.candidate,
+                                false,
+                                content.traits,
+                                actor,
+                                &reasons) != AppointmentEligibility::Regular)
+        return reasons;
+    const auto& balance = rules.balance;
+    const auto capacity = petition_capacity(world,
+                                            actor,
+                                            command.vacancy,
+                                            command.candidate,
+                                            static_cast<std::size_t>(balance.max_petitions_per_dynasty));
+    if (capacity != CourtDenial::None)
+        return {{capacity}};
+    if (command.gift_kop < 0 || command.gift_kop > balance.gift_max_kop)
+        return {{CourtDenial::GiftInvalid}};
+    if (command.gift_kop > 0 && !world.economy_present())
+        return {{CourtDenial::NoEconomy}};
+    if (!can_pay_petition_gift(world, actor, command.gift_kop))
+        return {{CourtDenial::CannotAfford}};
+    if (command.flags & ~kPetitionParty)
+        return {{CourtDenial::NoServiceCredit}};
+    if (command.flags & kPetitionParty) {
+        const auto party = party_support_denial(world, rules, actor);
+        if (party != CourtDenial::None)
+            return {{party}};
+    }
+    const auto limit = petition_limit_x100(influence_rules(content));
+    if (command.influence_x100 > limit)
+        return {{CourtDenial::InfluenceAmountInvalid, command.influence_x100, limit}};
+    if (const auto missing = influence_shortfall(world, actor, command.influence_x100); missing > 0)
+        return {{CourtDenial::InfluenceTooLow, command.influence_x100, missing}};
+    return {};
+}
+
+OfficeResult validate_office_command(const World& world,
+                                     DynastyId actor,
+                                     const cmd::PetitionForOffice& command,
+                                     const CommandContent& content) {
+    const auto reasons = court::petition_denials(world, actor, command, content);
+    if (reasons.empty())
+        return OfficeResult::ok();
+    const auto first = reasons.front().code;
+    switch (first) {
+        case CourtDenial::GiftInvalid:
+        case CourtDenial::NoServiceCredit:
+        case CourtDenial::InfluenceAmountInvalid:
+            return deny(first, Rejection::InvalidArgument);
+        case CourtDenial::NotInHouse:
+            return deny(first, Rejection::NotAuthorized);
+        case CourtDenial::NoSuchOfficeType:
+        case CourtDenial::NoSuchSeat:
+            return deny(first, Rejection::UnknownEntity);
+        default:
+            return deny(first);
+    }
+}
+
+OfficeResult validate_office_command(const World& world,
+                                     DynastyId actor,
+                                     const cmd::WithdrawPetition& command,
+                                     const CommandContent& content) {
+    if (const auto available = court_available(world, content); !available)
+        return available;
+    const auto* row = world.find_court_petition(command.petition);
+    if (!row)
+        return deny(CourtDenial::PetitionNotFound, Rejection::UnknownEntity);
+    if (command.reason < cmd::WithdrawPetition::kVoluntary ||
+        command.reason > cmd::WithdrawPetition::kVacancyClosed)
+        return reject(Rejection::InvalidArgument, "unknown petition withdrawal reason");
+    if (command.reason == cmd::WithdrawPetition::kVoluntary && row->petitioner != actor)
+        return deny(CourtDenial::NotPetitioner, Rejection::NotAuthorized);
     return OfficeResult::ok();
 }
 

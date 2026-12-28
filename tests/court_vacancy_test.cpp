@@ -228,7 +228,7 @@ TEST_CASE("court vacancy: an early scenario petition waits for the opening date"
 TEST_CASE("court vacancy: a lost or expired seat releases its petitions before the due decision") {
     Court court;
     const auto vacancy = court.vacancy();
-    court.petition(vacancy, kFirst, court.first);
+    const auto petition = court.petition(vacancy, kFirst, court.first);
     SUBCASE("crown land passes to the house") {
         court.world.set_province_owner(ProvinceId(0), kFirst);
     }
@@ -242,6 +242,11 @@ TEST_CASE("court vacancy: a lost or expired seat releases its petitions before t
     CHECK(tick.internal_commands.rejected == 0);
     CHECK(sim.world().court().vacancies.empty());
     CHECK(sim.world().court().petitions.empty());
+    CHECK(std::ranges::count_if(sim.command_log().entries(), [&](const LoggedCommand& entry) {
+              const auto* order = std::get_if<cmd::WithdrawPetition>(&entry.command.payload);
+              return entry.source == CommandSource::Internal && order && order->petition == petition &&
+                     order->reason == cmd::WithdrawPetition::kVacancyClosed;
+          }) == 1);
     CHECK(sim.world().court().decisions.empty());
     CHECK(check_court_invariants(sim.world(), *court.rules).empty());
 }
