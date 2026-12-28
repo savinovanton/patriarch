@@ -249,6 +249,9 @@ sim::Simulation assemble_session(const SessionContent& content,
         config.founding_rules =
             std::shared_ptr<const sim::game::FoundingRules>(content.campaign, &content.campaign->founding);
         config.influence_rules = content.campaign->events.influence;
+        if (content.campaign->founding.scenario_key == kCampaignKey) {
+            config.court_region = content.campaign->court_region;
+        }
     }
     if (goals_enabled || content.succession_scenario_key == kSuccessionV3ScenarioKey) {
         config.game_rules = std::make_shared<const sim::game::GameRules>(content.game_rules);
@@ -299,7 +302,9 @@ sim::Simulation assemble_session(const SessionContent& content,
             const auto& birth = founding->birth;
             names = std::make_shared<const sim::ServantNames>(birth.names, birth.given_name_ids);
         }
-        sim::install_court_systems(simulation, content.court_rules, content.emperor_source, std::move(names));
+        const auto petitions = content.campaign ? sim::CourtPetitions::Monthly : sim::CourtPetitions::Manual;
+        sim::install_court_systems(
+            simulation, content.court_rules, content.emperor_source, std::move(names), petitions);
     }
     if (content.campaign) {
         if (content.campaign->crisis) {

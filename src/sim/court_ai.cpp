@@ -1,5 +1,6 @@
 #include "pat/sim/court/ai.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/favor.hpp"
 #include "pat/sim/court/parties.hpp"
 #include "pat/sim/court/petition.hpp"
@@ -12,6 +13,7 @@
 #include "pat/sim/system.hpp"
 
 #include <algorithm>
+#include <bitset>
 #include <cstdint>
 #include <string_view>
 
@@ -112,10 +114,11 @@ plan_office_petition(const World& world, DynastyId house, const CommandContent& 
     const auto parties = party_standing(world, rules, emperor);
     // World assigns ascending vacancy IDs. The first suitable opening wins even if a later one
     // would offer a larger score. Only regular, admissible petitions enter this comparison.
+    std::bitset<kMaxOfficeTypeSlot + 1> no_candidate;
     for (const auto& seat : world.court().vacancies) {
         const auto* office = rules.find_office(seat.type);
         if (!office || office->appointer != OfficeAppointer::Emperor || seat.opened > world.today() ||
-            seat.decide_by <= world.today())
+            seat.decide_by <= world.today() || (seat.type < no_candidate.size() && no_candidate[seat.type]))
             continue;
         std::optional<Contender> best;
         for (const auto person : world.members_of(house)) {
@@ -130,8 +133,16 @@ plan_office_petition(const World& world, DynastyId house, const CommandContent& 
                 (score.score == best->score && person < best->candidate))
                 best = score;
         }
-        if (!best)
+        if (!best) {
+            // Only the seat and its bids vary across vacancies of one type. A failed
+            // search on a free, unbid seat rules out every other seat until this call ends.
+            if (seat.type < no_candidate.size() && court_seat_open(world, *office, seat.locus) &&
+                !world.court_office_at(seat.type, seat.locus) &&
+                std::ranges::none_of(
+                    world.court().petitions, [&](const Petition& row) { return row.vacancy == seat.id; }))
+                no_candidate.set(seat.type);
             continue;
+        }
         cmd::PetitionForOffice bid{seat.id, best->candidate};
         add_backing(world, house, content, *office, emperor, parties, bid);
         if (validate(world, {house, bid}, content, CommandSource::Internal))

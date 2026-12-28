@@ -1,4 +1,5 @@
 #include "pat/core/bytes.hpp"
+#include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/invariants.hpp"
@@ -345,6 +346,49 @@ TEST_CASE("court commands: commission, resignation, dismissal and court favourit
     CHECK(s.world.chronicle(kHouse).back().param == 3100 + kSteward);
     reject({kCrown, cmd::DismissOffice{latest.id}}, Rejection::NotAuthorized, CourtDenial::NotAppointer);
     execute(s, {{}, cmd::DismissOffice{latest.id, cmd::OfficeDismissReason::Event}});
+    pat::test::require_valid(s.world);
+}
+
+TEST_CASE("COURT-A7: dismissing the favourite removes backing from already filed candidacies") {
+    Scene s;
+    execute(s, assign(kFavourite, s.holder));
+    const auto favourite = s.world.court_office_at(kFavourite, 0)->id;
+    const auto* office = s.rules->find_office(kBedchamberman);
+    REQUIRE(office != nullptr);
+    const std::array candidates{s.head, s.person()};
+    std::array<court::Petition, 2> petitions;
+    std::array<court::Contender, 2> before;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const auto vacancy = s.world.add_court_vacancy({.type = kBedchamberman,
+                                                        .locus = static_cast<std::uint32_t>(i),
+                                                        .opened = kStart,
+                                                        .decide_by = kStart + office->decision_delay_days,
+                                                        .previous_holder = {}});
+        REQUIRE(vacancy.has_value());
+        const auto petition = s.world.add_court_petition(
+            {.vacancy = *vacancy, .petitioner = kHouse, .candidate = candidates[i], .submitted = kStart});
+        REQUIRE(petition.has_value());
+        petitions[i] = *s.world.find_court_petition(*petition);
+        before[i] =
+            court::office_score(s.world, *s.rules, *office, candidates[i], s.emperor, false, &petitions[i]);
+        CHECK(before[i].terms.back() == s.rules->balance.favourite_points);
+    }
+    const auto unaffected = court::office_score(s.world, *s.rules, *office, s.last, s.emperor);
+
+    execute(s, {kCrown, cmd::DismissOffice{favourite}});
+
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const auto* pending = s.world.find_court_petition(petitions[i].id);
+        REQUIRE(pending != nullptr);  // Losing the favourite removes backing, not the candidacy.
+        CHECK(*pending == petitions[i]);
+        const auto after =
+            court::office_score(s.world, *s.rules, *office, candidates[i], s.emperor, false, pending);
+        CHECK(after.terms.back() == 0);
+        CHECK(after.score == before[i].score - s.rules->balance.favourite_points);
+        for (std::size_t term = 0; term + 1 < after.terms.size(); ++term)
+            CHECK(after.terms[term] == before[i].terms[term]);
+    }
+    CHECK(court::office_score(s.world, *s.rules, *office, s.last, s.emperor) == unaffected);
     pat::test::require_valid(s.world);
 }
 
@@ -755,6 +799,11 @@ TEST_CASE("court commands: every wire tag uses two bytes and the command log rou
 
 TEST_CASE("court commands: E11 sees same-day appointments and dismissal in journal order") {
     Scene s;
+    auto type = kSteward;
+    SUBCASE("ordinary office") {}
+    SUBCASE("COURT-A7 favourite removal hook") {
+        type = kFavourite;
+    }
     Simulation sim = s.simulation();
     const auto catalog = events::Catalog::engine();
     for (const char* name : {"on_office_assigned", "on_office_removed"}) {
@@ -765,9 +814,9 @@ TEST_CASE("court commands: E11 sees same-day appointments and dismissal in journ
     }
     const auto dispatcher = install_event_systems(sim, std::make_shared<events::EventSet>(), catalog);
     const auto id = sim.world().court().meta.next_office_id;
-    REQUIRE(sim.submit(assign(kSteward, s.holder)));
+    REQUIRE(sim.submit(assign(type, s.holder)));
     REQUIRE(sim.submit({kCrown, cmd::DismissOffice{id, cmd::OfficeDismissReason::Purge}}));
-    REQUIRE(sim.submit(assign(kSteward, s.last)));
+    REQUIRE(sim.submit(assign(type, s.last)));
     CHECK(sim.tick().external_commands.applied == 3);
     const auto occurrences = office_events(*dispatcher);
     REQUIRE(occurrences.size() == 3);
@@ -775,10 +824,12 @@ TEST_CASE("court commands: E11 sees same-day appointments and dismissal in journ
     CHECK(occurrences[0].roots[0].id == s.holder.value());
     CHECK(occurrences[1].action == events::action::kOfficeRemoved);
     CHECK(occurrences[1].roots[0].id == s.holder.value());
-    CHECK(occurrences[1].param == kSteward + 256 * 13);
+    CHECK(occurrences[1].roots[1] == events::Scope{events::ScopeKind::Dynasty, kHouse.value()});
+    CHECK(occurrences[1].provided[1] == events::Scope{events::ScopeKind::Character, s.emperor.value()});
+    CHECK(occurrences[1].param == type + 256 * 13);
     CHECK(occurrences[2].action == events::action::kOfficeAssigned);
     CHECK(occurrences[2].roots[0].id == s.last.value());
-    const auto* office = sim.world().court_office_at(kSteward, 0);
+    const auto* office = sim.world().court_office_at(type, 0);
     REQUIRE(office != nullptr);
     CHECK(office->holder == s.last);
 }

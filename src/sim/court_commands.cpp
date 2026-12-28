@@ -1,4 +1,5 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/court/ai.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/eligibility.hpp"
@@ -357,12 +358,15 @@ CharacterId court_emperor(const World& world, const EmperorSource* source) {
 void install_court_systems(Simulation& simulation,
                            std::shared_ptr<const CourtRules> rules,
                            std::shared_ptr<const EmperorSource> emperor,
-                           std::shared_ptr<const ServantNames> names) {
+                           std::shared_ptr<const ServantNames> names,
+                           CourtPetitions petitions) {
     if (rules != nullptr) {
         simulation.add_system(std::make_unique<ServantMarketSystem>());
         simulation.add_system(std::make_unique<ServantSystem>());
         court::install_favor_system(simulation, rules, emperor);
         simulation.add_system(court::make_office_honor_system(rules));
+        if (petitions == CourtPetitions::Monthly)
+            simulation.add_system(court::make_petition_ai_system());
     }
     simulation.set_court_content(std::move(rules), std::move(emperor), std::move(names));
 }

@@ -25,6 +25,7 @@ struct CampaignRules {
     sim::events::DispatchConfig events;
     std::vector<sim::Command> start_events;
     std::shared_ptr<const data::ContentRegistry> registry;
+    std::vector<sim::ProvinceId> court_region;
 };
 
 namespace detail {

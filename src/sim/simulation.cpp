@@ -398,7 +398,7 @@ const TickReport& Simulation::tick() {
                 }
             }
             if (world_.today().ymd().day == 2)
-                orders.apply(new_court_vacancies(world_, *content.court));
+                orders.apply(new_court_vacancies(world_, *content.court, config_.court_region));
         }
     }
 

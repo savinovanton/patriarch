@@ -366,6 +366,9 @@ TEST_CASE("court servants: betrayal is monotone, clamped and independent of the 
           b.betrayal_base_permille + b.betrayal_per_unit_permille);
     CHECK(court::betrayal_permille(rules, servant, -unit, 0) == b.betrayal_base_permille);
     CHECK(court::betrayal_permille(rules, servant, 0, 100) == 0);
+    servant.loyalty = 20;
+    CHECK(court::unreliable_servant(rules, servant));
+    CHECK(court::betrayal_permille(rules, servant, 0, 0) > b.betrayal_base_permille);
     for (int l = 0; l <= 100; ++l) {
         servant.loyalty = static_cast<std::uint8_t>(l);
         CHECK(court::unreliable_servant(rules, servant) == (l < b.unreliable_below));

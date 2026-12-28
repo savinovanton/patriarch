@@ -56,7 +56,8 @@ CourtRetirements due_court_retirements(const World& world, const CourtRules& rul
     return due;
 }
 
-std::vector<Command> new_court_vacancies(const World& world, const CourtRules& rules) {
+std::vector<Command>
+new_court_vacancies(const World& world, const CourtRules& rules, std::span<const ProvinceId> region) {
     std::vector<Command> opened;
     if (!world.dynasty_mode())
         return opened;
@@ -76,6 +77,9 @@ std::vector<Command> new_court_vacancies(const World& world, const CourtRules& r
                                                              : world.provinces().size();
         for (std::size_t index = 0; index < limit && slots && opened.size() < available; ++index) {
             const auto locus = static_cast<std::uint32_t>(index);
+            if (def.seats.rule == SeatRule::PerCrownProvince && !region.empty() &&
+                std::ranges::find(region, ProvinceId(locus)) == region.end())
+                continue;
             if (court_seat_problem(world, def, locus, nullptr) || world.court_office_at(def.slot, locus) ||
                 world.court_vacancy_at(def.slot, locus))
                 continue;

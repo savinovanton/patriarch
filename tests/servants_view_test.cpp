@@ -208,7 +208,7 @@ TEST_CASE("Servants full staff retains arrears, loyalty boundaries and condition
     auto ids = s.world.court_servants_of(kHouse, sim::court::ServantRole::Steward);
     REQUIRE(ids.size() == 1);
     auto servant = *s.world.find_court_servant(ids.front());
-    servant.loyalty = static_cast<std::uint8_t>(s.rules.balance.unreliable_below - 1);
+    servant.loyalty = 20;
     servant.arrears = 2;
     REQUIRE(s.world.update_court_servant(servant));
     const auto hash = s.world.compute_hash();
@@ -224,7 +224,10 @@ TEST_CASE("Servants full staff retains arrears, loyalty boundaries and condition
     }
     CHECK(view.monthly_wage_kop == wages);
     const auto& card = *view.roles.front().servant;
+    CHECK(card.loyalty == 20);
     CHECK(card.loyalty_band == ui::ServantLoyaltyBand::Unreliable);
+    CHECK(view.loyalty_note == test::ui_localizer().format("ui.servants_view.loyalty_note"));
+    CHECK_FALSE(view.loyalty_note.empty());
     CHECK(card.arrears == 2);
     CHECK_FALSE(card.since.empty());
     const auto paid = game::court_explanation(test::ui_localizer(),

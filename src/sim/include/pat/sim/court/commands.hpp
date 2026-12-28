@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace pat::sim {
@@ -21,12 +22,16 @@ public:
     [[nodiscard]] virtual CharacterId current(const World& world) const;
 };
 
+/// The M1 campaign opts in. Isolated court scenarios can still supply all petitions themselves.
+enum class CourtPetitions { Manual, Monthly };
+
 /// Installs court content, the court.holders boundary pass and the monthly court systems.
 /// If the economy is installed, register it before calling this function.
 void install_court_systems(Simulation& simulation,
                            std::shared_ptr<const CourtRules> rules,
                            std::shared_ptr<const EmperorSource> emperor = {},
-                           std::shared_ptr<const ServantNames> names = {});
+                           std::shared_ptr<const ServantNames> names = {},
+                           CourtPetitions petitions = CourtPetitions::Manual);
 
 [[nodiscard]] core::Result<void, CommandError> validate_favor_command(const World& world,
                                                                       DynastyId actor,
@@ -134,7 +139,8 @@ struct CourtRetirements {
 [[nodiscard]] CourtRetirements due_court_retirements(const World& world, const CourtRules& rules);
 
 /// Scheduled seats in type and locus order, bounded by the remaining capacity of the vacancy table.
-[[nodiscard]] std::vector<Command> new_court_vacancies(const World& world, const CourtRules& rules);
+[[nodiscard]] std::vector<Command>
+new_court_vacancies(const World& world, const CourtRules& rules, std::span<const ProvinceId> region = {});
 
 /// Returns only the internal office releases due on this boundary, in OfficeId order (D10).
 [[nodiscard]] std::vector<Command> due_office_releases(const World& world, const CourtRules& rules);

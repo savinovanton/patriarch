@@ -1,5 +1,6 @@
 #include "campaign_rules.hpp"
 
+#include "pat/content/army_content.hpp"
 #include "pat/content/crisis_content.hpp"
 #include "pat/content/event_content.hpp"
 #include "pat/content/game_score_content.hpp"
@@ -26,6 +27,34 @@
 #include "campaign_identity.hpp"
 #include "scenario_command.hpp"
 #include "typed_accessors.hpp"
+
+namespace pat::content {
+
+std::vector<sim::ProvinceId> campaign_start_region(const ScenarioDefinition& definition,
+                                                   const sim::World& opening_world) {
+    std::vector<sim::ProvinceId> region;
+    if (definition.key != kCampaignKey || !definition.registry || !opening_world.economy_present()) {
+        return region;
+    }
+    // Background crown holdings can also be towns or rural provinces. The opening region is
+    // identified by the house estates, military capital and counties offered to a new founder.
+    const auto* army = scenario_army(definition);
+    const auto& provinces = opening_world.provinces();
+    const auto& ids = definition.registry->ids();
+    for (std::size_t i = 0; i < provinces.size(); ++i) {
+        const auto name = provinces.name[i];
+        if (!name.valid() || name.index() >= ids.size())
+            continue;
+        const auto key = ids.view(name);
+        if (provinces.owner[i].valid() || (army && army->military.capital == key) ||
+            std::ranges::find(definition.foundable_provinces, key) != definition.foundable_provinces.end()) {
+            region.emplace_back(static_cast<std::uint32_t>(i));
+        }
+    }
+    return region;
+}
+
+}  // namespace pat::content
 
 namespace pat::content::detail {
 namespace {
@@ -95,6 +124,7 @@ core::Result<SessionContent> campaign_session(const ScenarioDefinition& definiti
     }
     auto campaign = std::make_shared<CampaignRules>();
     campaign->registry = definition.registry;
+    campaign->court_region = campaign_start_region(definition, setup.world);
     if (registry.table(data::kScenarioCrisisKind)) {
         auto rules = build_crisis_rules(registry);
         if (!rules)

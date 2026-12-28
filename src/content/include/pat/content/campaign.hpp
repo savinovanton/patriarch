@@ -34,6 +34,11 @@ struct CampaignChoice {
 
 [[nodiscard]] core::Result<CampaignFounder> read_campaign_founder(const std::filesystem::path& path);
 
+/// Active M1 counties in world order: opening house estates, the capital and foundable counties.
+/// Pass the opening world, before ownership changes; other scenario profiles return an empty region.
+[[nodiscard]] std::vector<sim::ProvinceId> campaign_start_region(const ScenarioDefinition& definition,
+                                                                 const sim::World& opening_world);
+
 enum class StartStage : std::uint8_t { Content, Map, Scenario, World, Session, Orders, OpeningDay, Autosave };
 
 struct StartProgress {
