@@ -182,12 +182,12 @@ TEST_CASE("ai utility: the real marriage scale saturates at twenty and admits a 
     ai::GoalFacts facts;
     facts.free_adults = 1;
     facts.heir_age = 20;
-    for (const auto [value, expected] : std::array{std::pair{-1, 0},
-                                                   std::pair{0, 0},
-                                                   std::pair{1, 50},
-                                                   std::pair{19, 950},
-                                                   std::pair{20, 1000},
-                                                   std::pair{21, 1000}}) {
+    for (const auto& [value, expected] : std::array{std::pair{-1, 0},
+                                                    std::pair{0, 0},
+                                                    std::pair{1, 50},
+                                                    std::pair{19, 950},
+                                                    std::pair{20, 1000},
+                                                    std::pair{21, 1000}}) {
         facts.best_match = value;
         CHECK(ai::match_opportunity(rules.goals, value) == expected);
         CHECK(ai::factors(GoalKind::SecureLine, rules.goals, facts).opportunity == expected);

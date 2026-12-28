@@ -87,7 +87,6 @@ Domain classify(CommandType tag) {
         case AssignProvinceAdministrator:
             return Domain::Economy;
         case RaiseArmy:
-        case OrderMove:
         case DisbandArmy:
         case MergeArmies:
         case SplitArmy:
