@@ -57,6 +57,8 @@ struct HouseCouncilWindow::Impl {
     bool has_conflicts = false;
     std::function<void(FamilyId)> open_handler;
     std::function<void()> close_handler;
+    std::function<void()> journal_handler;
+    bool can_open_journal = false;
     std::function<void()> review_handler;
     std::vector<MemberRow> members;
     std::vector<RecordRow> entries;
@@ -127,6 +129,7 @@ struct HouseCouncilWindow::Impl {
         ctor.Bind("entries", &entries);
         ctor.Bind("can_open_heir", &can_open_heir);
         ctor.Bind("can_review", &can_review);
+        ctor.Bind("can_open_journal", &can_open_journal);
         ctor.BindEventCallback("open_member",
                                [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
                                    if (sheet.page != "council" || args.empty())
@@ -339,6 +342,8 @@ struct HouseCouncilWindow::Impl {
             sheet.present("");
             if (close_handler)
                 close_handler();
+        } else if (action == "journal" && sheet.page == "chronicle" && journal_handler) {
+            journal_handler();
         } else if (action == "conflicts" && has_conflicts) {
             focused_conflict.reset();
             conflict_scroll = 0.0f;
@@ -393,6 +398,7 @@ HouseCouncilWindow::create(engine::UiContext& ui,
                           loc,
                           "house_council",
                           {"close_label",
+                           "journal_label",
                            "tree_label",
                            "member_label",
                            "age_label",
@@ -436,6 +442,7 @@ HouseCouncilWindow::create(engine::UiContext& ui,
                            "conflict_reason"},
                           *impl))
         return Result::err(core::Error{105, "cannot load the family council and chronicle"});
+    fields["journal_label"] = loc.format("ui.journal.heading");
     fields["honor_label"] = loc.format("house.council.honor");
     fields["unity_label"] = loc.format("house.council.unity");
     fields["conflict_heading"] = impl->conflict_text("heading");
@@ -542,6 +549,11 @@ void HouseCouncilWindow::set_open_handler(std::function<void(FamilyId)> handler)
     impl_->open_handler = std::move(handler);
     if (visible() && page() == Page::Council)
         impl_->display(Page::Council, false);
+}
+void HouseCouncilWindow::set_journal_handler(std::function<void()> handler) {
+    impl_->journal_handler = std::move(handler);
+    impl_->can_open_journal = static_cast<bool>(impl_->journal_handler);
+    impl_->sheet.model.DirtyVariable("can_open_journal");
 }
 void HouseCouncilWindow::set_review_handler(std::function<void()> handler) {
     impl_->review_handler = std::move(handler);

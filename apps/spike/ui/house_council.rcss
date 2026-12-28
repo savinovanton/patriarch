@@ -340,7 +340,8 @@ body {
 .house-footer-btn { top: 800dp; height: 48dp; }
 .house-footer-start { left: 30dp; width: 300dp; }
 #house-tree { left: 354dp; width: 300dp; }
-.house-archive #house-tree { left: 1324dp; width: 380dp; }
+.house-archive #house-tree, #house-journal { left: 1324dp; width: 380dp; }
+.house-archive.house-has-journal #house-tree { left: 354dp; width: 300dp; }
 #house-branch { left: 678dp; width: 280dp; }
 #house-heir { left: 1284dp; width: 420dp; }
 

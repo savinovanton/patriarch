@@ -24,6 +24,7 @@ add_library(patriarch_game STATIC
     include/pat/game/event_text.hpp
     include/pat/game/event_option_view.hpp
     include/pat/game/event_view.hpp
+    include/pat/game/journal_view.hpp
     include/pat/game/family_tree.hpp
     include/pat/game/final_summary.hpp
     include/pat/game/house_council.hpp
@@ -79,6 +80,7 @@ add_library(patriarch_game STATIC
     event_text.cpp
     event_option_view.cpp
     event_view.cpp
+    journal_view.cpp
     family_tree.cpp
     final_summary.cpp
     house_council.cpp

@@ -39,6 +39,8 @@ add_library(patriarch_ui STATIC
     include/pat/ui/credits_window.hpp
     include/pat/ui/department_window.hpp
     include/pat/ui/event_window.hpp
+    include/pat/ui/journal_view.hpp
+    include/pat/ui/journal_window.hpp
     include/pat/ui/feud_window.hpp
     include/pat/ui/explanation.hpp
     include/pat/ui/focus_visibility.hpp
@@ -86,6 +88,8 @@ add_library(patriarch_ui STATIC
     credits_window.cpp
     department_window.cpp
     event_window.cpp
+    journal_view.cpp
+    journal_window.cpp
     feud_window.cpp
     explanation.cpp
     focus_visibility.cpp

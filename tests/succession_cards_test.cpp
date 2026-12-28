@@ -252,6 +252,27 @@ TEST_CASE("succession cards: the restored peace event maps localized options to 
     const auto instance = restored.world().event_state().queue.front().instance;
     const auto events = restored.event_set();
     REQUIRE(events);
+    {
+        auto two_pending = restored.world();
+        const auto requested = two_pending.enqueue_event_instance(two_pending.event_state().queue.front());
+        REQUIRE(requested);
+        REQUIRE(*requested != instance);
+        const auto strings = pat::test::load_alpha_localizer();
+        const auto first = spike::pending_succession_event(strings, two_pending, events.get());
+        REQUIRE(first);
+        CHECK(first->snapshot.event.id == std::to_string(instance));
+        const auto selected =
+            spike::pending_succession_event(strings, two_pending, events.get(), nullptr, *requested);
+        REQUIRE(selected);
+        CHECK(selected->snapshot.event.id == std::to_string(*requested));
+        CHECK(choice<sim::cmd::ChooseEventOption>(*selected, 2).instance == *requested);
+        for (std::size_t i = 0; i < selected->commands.size(); ++i) {
+            if (selected->commands[i]) {
+                CHECK(selected->commands[i]->actor == house);
+                CHECK(choice<sim::cmd::ChooseEventOption>(*selected, i).instance == *requested);
+            }
+        }
+    }
     sim::RunnerConfig config;
     config.pause_on_events = true;
     sim::SimulationRunner runner(std::move(restored), config);
@@ -274,6 +295,8 @@ TEST_CASE("succession cards: the restored peace event maps localized options to 
         const auto decision = spike::pending_succession_event(loc, *before, events.get());
         REQUIRE(decision);
         CHECK(decision->story);
+        CHECK(spike::pending_succession_event(loc, *before, events.get(), nullptr, instance).has_value());
+        CHECK_FALSE(spike::pending_succession_event(loc, *before, events.get(), nullptr, instance + 1U));
         CHECK_FALSE(decision->snapshot.placeholder);
         const auto& event = decision->snapshot.event;
         CHECK(event.id == std::to_string(instance));

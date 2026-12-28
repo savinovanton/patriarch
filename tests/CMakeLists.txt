@@ -370,6 +370,8 @@ if(PATRIARCH_BUILD_ENGINE)
         event_log_view_test.cpp
         event_option_view_test.cpp
         event_view_test.cpp
+        journal_window_test.cpp
+        ../apps/spike/journal_session.cpp
         event_window_test.cpp
         feud_window_test.cpp
         feud_notices_test.cpp

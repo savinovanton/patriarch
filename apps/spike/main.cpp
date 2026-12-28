@@ -13,6 +13,7 @@
 #include "council_dialog.hpp"
 #include "crisis_windows.hpp"
 #include "feud_toasts.hpp"
+#include "journal_session.hpp"
 #include "relation_dialog.hpp"
 #include "marriage_windows.hpp"
 #include "pause_smoke.hpp"
@@ -1839,6 +1840,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::spike::CouncilDialog> council;
     std::unique_ptr<pat::spike::RelationDialog> relations;
     std::unique_ptr<pat::spike::FeudToasts> feud_toasts;
+    std::unique_ptr<pat::spike::JournalSession> journal;
     auto speed_before_review = pat::sim::Speed::Paused;
     pat::ui::FamilyId review_from_character;
     // Loading a different session resets the queue separately. Every publication inside the
@@ -1847,6 +1849,9 @@ int main(int argc, char** argv) {
         if (latest && latest != world_snapshot) {
             if (feud_toasts && world_snapshot) {
                 feud_toasts->publish(*world_snapshot, *latest);
+            }
+            if (journal && world_snapshot) {
+                journal->publish(*world_snapshot, *latest);
             }
             world_snapshot = std::move(latest);
         }
@@ -2125,13 +2130,14 @@ int main(int argc, char** argv) {
         decision = std::move(card);
         event_window->show_event(decision->snapshot);
     };
-    const auto show_story = [&](pat::sim::Speed resume, bool from_review) {
+    const auto show_story = [&](pat::sim::Speed resume, bool from_review,
+                                std::optional<std::uint32_t> requested = {}) {
         if (!family_play || !runner || !event_window || !world_snapshot ||
             summary_due() || (summary && summary->visible()) || world_snapshot->event_state().queue.empty()) {
             return false;
         }
         auto card = pat::spike::pending_succession_event(ui_loc, *world_snapshot, family_events.get(),
-                                                          campaign_definition);
+                                                          campaign_definition, requested);
         if (!card) {
             return false;
         }
@@ -2156,21 +2162,14 @@ int main(int argc, char** argv) {
         };
         return names;
     };
-    const auto open_player_journal = [&] {
-        if (!decision_sent && !decision && !story_pause && !summary_due() && !(summary && summary->visible())) {
-            agenda_open = false;
-            refresh_agenda();
-            show_family({});
-            open_book(true);
-        }
-    };
     const auto court_context = [&](const pat::sim::World& world) {
         return pat::game::CrisisContext{ui_loc, world, pat::sim::game::player_dynasty(world),
                                         runner->installed_rules(), session.campaign_portfolios(),
                                         campaign_names(world), province_label(world.army().meta.capital)};
     };
-    const auto begin_campaign_sheet = [&] {
-        if (!campaign || !runner || before_campaign_sheet || decision_sent || decision || reviewing_order() ||
+    const auto begin_campaign_sheet = [&](bool inbox = false) {
+        if (!(campaign || (inbox && family_play)) || !runner || before_campaign_sheet || decision_sent ||
+            decision || reviewing_order() ||
             (marriage && marriage->visible()) || menu->visible() || pause_session->active() ||
             (summary && summary->visible()) || !world_snapshot || !pat::sim::game::has_game(*world_snapshot)) {
             return false;
@@ -2193,8 +2192,11 @@ int main(int argc, char** argv) {
             goals->show(false);
         if (court_windows)
             court_windows->reset();
+        if (journal)
+            journal->reset();
         goals_world.reset();
-        if (hud && (hud->active_nav() == "court" || hud->active_nav() == "intrigue"))
+        if (hud && (hud->active_nav() == "court" || hud->active_nav() == "intrigue" ||
+                    hud->active_nav() == "chronicle"))
             hud->set_active_nav({});
         return std::exchange(before_campaign_sheet, std::nullopt);
     };
@@ -2216,6 +2218,16 @@ int main(int argc, char** argv) {
         }
     };
     const auto leave_goals = [&] { leave_campaign_sheet(CourtWindows::Exit::RestoreSpeed); };
+    const auto open_player_journal = [&] {
+        if (journal) {
+            (void)journal->open();
+        } else if (!family_play && !decision_sent && !decision) {
+            agenda_open = false;
+            refresh_agenda();
+            show_family({});
+            open_book(true);
+        }
+    };
     const auto open_court = [&](CourtWindows::Page page) {
         if (court_windows && begin_campaign_sheet()) {
             if (court_windows->open(page, world_snapshot)) {
@@ -2486,9 +2498,10 @@ int main(int argc, char** argv) {
                 pat::ui::HudWindow* h = hud.get();
                 pat::ui::CreditsWindow* credits_window = credits.get();
                 h->set_nav_available("dynasty", family != nullptr);
+                h->set_nav_available("chronicle", family_play);
                 h->set_nav_available("system", credits_window != nullptr);
                 hud->set_nav_handler([h, credits_window, &show_family, &pause_session, &decision_sent, &marriage,
-                                      &reviewing_order, &agenda_open, &refresh_agenda, &open_court,
+                                      &reviewing_order, &agenda_open, &refresh_agenda, &open_court, &open_player_journal,
                                       &before_campaign_sheet](const std::string& key) {
                     if (before_campaign_sheet || decision_sent || (marriage && marriage->visible()) || reviewing_order()) {
                         return;
@@ -2504,6 +2517,8 @@ int main(int argc, char** argv) {
                         if (agenda_open || h->active_nav() == "agenda") {
                             h->set_active_nav(agenda_open ? "agenda" : "");
                         }
+                    } else if (key == "chronicle") {
+                        open_player_journal();
                     } else if (key == "court") {
                         open_court(CourtWindows::Page::Court);
                     } else if (key == "intrigue") {
@@ -2662,8 +2677,12 @@ int main(int argc, char** argv) {
                 pat::ui::CharacterWindow* window_ptr = character.get();
                 pat::ui::ProvinceWindow* province_ptr = province.get();
                 tooltips->set_icons_directory(std::filesystem::path(PATRIARCH_SPIKE_ICONS_DIR));
-                tooltips->set_provider([window_ptr, province_ptr, &gallery, &event_window, &hud, &hud_visible, &house_book, &marriage](
+                tooltips->set_provider([window_ptr, province_ptr, &gallery, &event_window, &hud, &hud_visible,
+                                        &house_book, &marriage, &settings_file](
                                            std::string_view key) -> const pat::ui::Explanation* {
+                    if (settings_file.model.tooltips == 0) {
+                        return nullptr;
+                    }
                     if (marriage && marriage->visible()) {
                         return marriage->tooltip(key);
                     }
@@ -2870,6 +2889,9 @@ int main(int argc, char** argv) {
                         if (feud_toasts) {
                             feud_toasts->reset();
                         }
+                        if (journal) {
+                            journal->reset();
+                        }
                         speed_before_review = pat::sim::Speed::Paused;
                         review_from_character = {};
                         council_decision_applied = false;
@@ -2994,8 +3016,11 @@ int main(int argc, char** argv) {
                     if (opt.shadow_level < 0) {
                         shadow_level = settings.shadows;
                     }
+                    settings_file.model = settings;
+                    if (tooltips) {
+                        tooltips->close_all();
+                    }
                     if (!settings_path.empty()) {
-                        settings_file.model = settings;
                         if (auto saved = pat::ui::save_settings(settings_path, settings_file); !saved) {
                             PAT_LOG_WARN("spike", "settings.pd was not written");
                         }
@@ -3061,6 +3086,52 @@ int main(int argc, char** argv) {
             PAT_LOG_ERROR("spike", "missing a required family interface");
             return 1;
         }
+        auto inbox = pat::ui::JournalWindow::create(
+            *ui, std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "journal.rml", PATRIARCH_SPIKE_ICONS_DIR, ui_loc);
+        if (!inbox) {
+            PAT_LOG_ERROR("spike", "journal: {}", inbox.error().message);
+            return 1;
+        }
+        journal = std::make_unique<pat::spike::JournalSession>(
+            std::move(inbox).value(), ui_loc, settings_file.model, campaign_definition,
+            pat::spike::JournalSession::Hooks{
+                [&] { return runner->latest_snapshot(); },
+                [&] { return family_events.get(); },
+                [&] { return runner->installed_rules(); },
+                [&] {
+                    if (!begin_campaign_sheet(true))
+                        return false;
+                    hud->set_active_nav("chronicle");
+                    return true;
+                },
+                leave_goals,
+                [&](std::uint32_t instance) {
+                    if (!before_campaign_sheet || decision_sent || decision || story_pause)
+                        return false;
+                    adopt_world(runner->latest_snapshot());
+                    if (!show_story(*before_campaign_sheet, false, instance))
+                        return false;
+                    before_campaign_sheet.reset();
+                    hud->set_active_nav({});
+                    return true;
+                },
+                submit_decision,
+                [&](const pat::ui::JournalPreferences& selected_settings) {
+                    auto file = settings_file;
+                    file.model = menu->settings();
+                    file.model.notifications = selected_settings.channels;
+                    file.model.pause_on_events = selected_settings.pause;
+                    file.model.tooltips = selected_settings.hints;
+                    if (!settings_path.empty() && !pat::ui::save_settings(settings_path, file))
+                        return false;
+                    settings_file = std::move(file);
+                    menu->set_settings(settings_file.model);
+                    if (tooltips)
+                        tooltips->close_all();
+                    return true;
+                }});
+        if (house_book)
+            house_book->set_journal_handler(open_player_journal);
         if (campaign) {
             auto goal_result = pat::ui::GoalWindow::create(
                 *ui, std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "goals.rml", PATRIARCH_SPIKE_ICONS_DIR, ui_loc);
@@ -4322,10 +4393,13 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                 }
             }
         }
-        if (feud_toasts) {
-            feud_toasts->update(frame_dt, hud_visible && !map_modal_open() && !character_visible &&
-                                             !province_open && !agenda_open);
-        }
+        const auto notices_clear = [&] {
+            return hud_visible && !map_modal_open() && !character_visible && !province_open && !agenda_open;
+        };
+        if (journal)
+            journal->update(frame_dt, notices_clear());
+        if (feud_toasts)
+            feud_toasts->update(frame_dt, notices_clear());
         logic_steps += static_cast<std::uint64_t>(step.fixed_steps);
 
         // Camera: keyboard movement and a scripted path for --bench.
