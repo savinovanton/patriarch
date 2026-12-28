@@ -3,7 +3,6 @@
 #include "pat/ui/text.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <initializer_list>
 #include <limits>
 #include <string>
@@ -12,6 +11,7 @@
 #include <vector>
 
 #include "art_paths.hpp"
+#include "review_row.hpp"
 #include "review_sheet.hpp"
 
 namespace pat::ui {
@@ -35,17 +35,7 @@ struct Seat {
     bool operator==(const Seat&) const = default;
 };
 
-std::optional<std::size_t> parse_row(std::string_view command, std::string_view prefix, std::size_t limit) {
-    if (!command.starts_with(prefix))
-        return {};
-    command.remove_prefix(prefix.size());
-    std::size_t value = 0;
-    const auto* end = command.data() + command.size();
-    const auto result = std::from_chars(command.data(), end, value);
-    if (result.ec != std::errc{} || result.ptr != end || value >= limit)
-        return {};
-    return value;
-}
+using detail::parse_row;
 
 constexpr const char* kCaptions[] = {"close",
                                      "close_symbol",

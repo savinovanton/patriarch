@@ -4,6 +4,7 @@
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/succession_events.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/crisis/agenda.hpp"
 #include "pat/sim/crisis/agenda_economy.hpp"
 #include "pat/sim/crisis/stability.hpp"
@@ -291,7 +292,14 @@ sim::Simulation assemble_session(const SessionContent& content,
             simulation, *content.economy_rules, nullptr, std::move(expenses));
     }
     if (content.court_rules) {
-        sim::install_court_systems(simulation, content.court_rules, content.emperor_source);
+        // Use the campaign's interned names on both new games and reloads. The market
+        // seed already belongs to the world, so assembling the view consumes no RNG.
+        std::shared_ptr<const sim::ServantNames> names;
+        if (const auto* founding = content.founding_rules()) {
+            const auto& birth = founding->birth;
+            names = std::make_shared<const sim::ServantNames>(birth.names, birth.given_name_ids);
+        }
+        sim::install_court_systems(simulation, content.court_rules, content.emperor_source, std::move(names));
     }
     if (content.campaign) {
         if (content.campaign->crisis) {

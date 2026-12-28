@@ -1,16 +1,20 @@
 #include "pat/content/names_content.hpp"
+#include "pat/content/scenario_content.hpp"
 #include "pat/core/string_interner.hpp"
 #include "pat/game/servants_view.hpp"
 #include "pat/sim/conception.hpp"
 #include "pat/sim/court/payroll.hpp"
 #include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/court_rules.hpp"
+#include "pat/sim/game/query.hpp"
+#include "pat/sim/save.hpp"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <memory>
 
+#include "save_campaign_fixture.hpp"
 #include "ui_loc_fixture.hpp"
 #include "world_fixture.hpp"
 
@@ -49,7 +53,7 @@ struct Scene {
                 world,
                 kHouse,
                 {.court = &rules, .servant_names = &names},
-                {.names = &strings}};
+                {.names = &strings, .house = {}}};
     }
     void hire(std::uint8_t role, std::uint8_t index = 0) {
         const sim::Command command{kHouse,
@@ -59,6 +63,83 @@ struct Scene {
     }
 };
 }  // namespace
+
+TEST_CASE("Servants orders respect the quoted market, treasury and the actual employee") {
+    Scene s;
+    const auto hire = game::build_hire_view(s.context(), 1, 2);
+    REQUIRE(hire.can_hire);
+    auto stale = hire;
+    ++stale.market_month;
+    CHECK_FALSE(game::servant_hire_order(s.context(), stale));
+    stale = hire;
+    ++stale.fee_kop;
+    CHECK_FALSE(game::servant_hire_order(s.context(), stale));
+    stale = hire;
+    ++stale.treasury_kop;
+    CHECK_FALSE(game::servant_hire_order(s.context(), stale));
+    stale = hire;
+    stale.candidates.clear();
+    CHECK_FALSE(game::servant_hire_order(s.context(), stale));
+
+    const auto start = game::servant_hire_order(s.context(), hire);
+    REQUIRE(start);
+    CHECK(start->actor == kHouse);
+    const auto* payload = std::get_if<sim::cmd::HireServant>(&start->payload);
+    REQUIRE(payload);
+    CHECK(payload->role == sim::court::ServantRole::Steward);
+    CHECK(payload->index == 2);
+    sim::apply(s.world, *start, s.context().rules);
+    CHECK_FALSE(game::servant_hire_order(s.context(), hire));
+    const auto fresh = game::build_servants_view(s.context());
+    REQUIRE(fresh.roles.front().servant);
+    auto release = game::build_fire_view(s.context(), fresh.roles.front().servant->id);
+    ++release.wage_now_kop;
+    CHECK_FALSE(game::servant_fire_order(s.context(), release));
+    --release.wage_now_kop;
+    const auto stop = game::servant_fire_order(s.context(), release);
+    REQUIRE(stop);
+    sim::apply(s.world, *stop, s.context().rules);
+    CHECK_FALSE(game::servant_fire_order(s.context(), release));
+}
+
+TEST_CASE("Servants in the M1 menu use the same named market before and after restoring day one") {
+    auto opening = test::prepare_save_campaign();
+    auto live = content::launch_campaign(opening.session, std::move(opening.world), opening.commands);
+    const auto house = sim::game::player_dynasty(live.world());
+    REQUIRE(opening.definition);
+    const auto& names = opening.definition->registry->ids();
+    const auto context = [house, &names](const sim::Simulation& run) {
+        return game::CourtContext{
+            test::ui_localizer(), run.world(), house, run.installed_rules(), {.names = &names, .house = {}}};
+    };
+    REQUIRE(live.installed_rules().servant_names);
+    const auto opening_view = game::build_hire_view(context(live), 1);
+    CHECK_FALSE(opening_view.can_hire);
+    CHECK_FALSE(opening_view.refusal.empty());
+    auto file = sim::deserialize_save(sim::serialize_save(live.world(), live.pending_internal()));
+    REQUIRE(file.has_value());
+    auto resumed = content::assemble_session(
+        opening.session, std::move(file.value().world), std::move(file.value().pending_internal));
+    (void)live.tick();
+    (void)resumed.tick();
+    const auto offer = game::build_hire_view(context(live), 1, 1);
+    REQUIRE(offer.choice());
+    CHECK(offer.choice()->name != test::ui_localizer().format("ui.servants_view.unknown_name"));
+    REQUIRE(offer.can_hire);
+    const auto start = game::servant_hire_order(context(live), offer);
+    const auto again = game::servant_hire_order(context(resumed), offer);
+    REQUIRE(start);
+    REQUIRE(again);
+    REQUIRE(live.submit(*start));
+    REQUIRE(resumed.submit(*again));
+    CHECK(live.tick().external_commands.applied == 1);
+    CHECK(resumed.tick().external_commands.applied == 1);
+    const auto staff = game::build_servants_view(context(resumed));
+    REQUIRE(staff.roles.front().servant);
+    CHECK(staff.roles.front().servant->wage_kop == offer.wage_kop);
+    CHECK(staff.roles.front().servant->name == offer.choice()->name);
+    CHECK(live.world().compute_hash() == resumed.world().compute_hash());
+}
 
 TEST_CASE("Servants view projects an empty household and a deterministic three-person market") {
     Scene s;

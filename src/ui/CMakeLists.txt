@@ -35,6 +35,7 @@ add_library(patriarch_ui STATIC
     include/pat/ui/court_view.hpp
     include/pat/ui/court_favor_view.hpp
     include/pat/ui/servants_view.hpp
+    include/pat/ui/servants_window.hpp
     include/pat/ui/credits_window.hpp
     include/pat/ui/department_window.hpp
     include/pat/ui/event_window.hpp
@@ -80,6 +81,8 @@ add_library(patriarch_ui STATIC
     diplomacy_window.cpp
     court_dialogs.cpp
     court_window.cpp
+    review_row.hpp
+    servants_window.cpp
     credits_window.cpp
     department_window.cpp
     event_window.cpp

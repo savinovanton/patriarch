@@ -161,6 +161,7 @@ constexpr auto kBulletin = "crisis_notice_window";
 constexpr auto kPlots = "plots_window";
 constexpr auto kCoup = "coup_window";
 constexpr auto kCourt = "court";
+constexpr auto kServants = "servants";
 constexpr auto kCourtDialogs = "court_dialogs.rml";
 
 }  // namespace
@@ -217,7 +218,8 @@ TEST_CASE("CrisisWindows routes the live Court to Throne, Plots and Realm and re
     };
     for (const auto destination : {Destination{"court-throne", Page::Throne, kThrone},
                                    Destination{"court-plots", Page::Plots, kPlots},
-                                   Destination{"court-realm", Page::Realm, kRealm}}) {
+                                   Destination{"court-realm", Page::Realm, kRealm},
+                                   Destination{"court-servants", Page::Servants, kServants}}) {
         f.open(Page::Court);
         REQUIRE(f.visible(kCourt));
         CHECK(f.windows->active_nav() == "court");
@@ -225,6 +227,11 @@ TEST_CASE("CrisisWindows routes the live Court to Throne, Plots and Realm and re
         CHECK(f.windows->page() == destination.page);
         CHECK_FALSE(f.visible(kCourt));
         CHECK(f.visible(destination.document));
+        if (destination.page == Page::Servants) {
+            f.click(kServants, "staff-back");
+            CHECK(f.windows->page() == Page::Court);
+            CHECK(f.visible(kCourt));
+        }
         CHECK(f.exits.empty());
         f.windows->reset();
     }

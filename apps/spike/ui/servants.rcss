@@ -1,0 +1,80 @@
+/* Penpot 56–59, 70 and 77. Coordinates are relative to the 1764 × 864 parchment. */
+#staff-shield {
+    position: absolute;
+    left: 96dp; top: 96dp; right: 0; bottom: 44dp;
+    pointer-events: auto;
+}
+#staff-sheet {
+    position: absolute;
+    left: 50%; top: 50%; margin-left: -836dp; margin-top: -404dp;
+    width: 1764dp; height: 864dp; box-sizing: border-box;
+    background-color: $paper; color: $text;
+    font-family: $sans; line-height: $line_height; pointer-events: auto;
+}
+#staff-edge, #staff-section, #staff-heading, #staff-subtitle, #staff-close,
+#staff-header-rule, #staff-footer-rule, #staff-roles, #staff-unavailable,
+#staff-candidates, #staff-status, #staff-vacate, .staff-panel, .staff-panel > div, .staff-panel > button,
+.staff-footer, .staff-line, .staff-notice { position: absolute; box-sizing: border-box; }
+#staff-edge { left: 0; top: 0; right: 0; height: 4dp; background-color: $gold; }
+#staff-section { left: 30dp; top: 24dp; width: 1000dp; }
+#staff-heading { left: 28dp; top: 52dp; width: 1000dp; font-family: $serif; font-size: $type_36; }
+#staff-subtitle { left: 30dp; top: 106dp; width: 1000dp; font-size: $type_14; color: $muted; }
+#staff-close { left: 1686dp; top: 26dp; width: 48dp; height: 40dp; padding: 0; font-size: $type_24; }
+#staff-header-rule { left: 30dp; right: 30dp; top: 148dp; }
+#staff-footer-rule { left: 30dp; right: 30dp; top: 780dp; }
+
+#staff-unavailable { left: 30dp; top: 182dp; width: 1674dp; padding: 24dp; background-color: $paper2; }
+#staff-roles, #staff-candidates { left: 30dp; top: 182dp; width: 1010dp; height: 556dp; }
+.staff-choice {
+    display: block; position: relative; width: 1010dp;
+    box-sizing: border-box; padding: 0; text-align: left;
+    border: $stroke_hairline $line; background-color: $paper2; font-weight: normal;
+}
+.staff-choice:hover, .staff-choice:focus { border-color: $green; }
+.staff-choice.staff-selected { border: $stroke_window $green; background-color: $paper; }
+.staff-choice > span { position: absolute; box-sizing: border-box; }
+.staff-role { height: 120dp; margin-bottom: 17dp; }
+.staff-role-title { left: 18dp; top: 12dp; width: 330dp; font-family: $serif; font-size: $type_24; }
+.staff-role-name { left: 352dp; top: 14dp; width: 630dp; font-size: $type_18; font-weight: bold; }
+.staff-role-terms { left: 352dp; top: 58dp; width: 630dp; font-size: $type_14; color: $muted; }
+.staff-role-risk { left: 352dp; top: 84dp; width: 630dp; font-size: $type_14; font-weight: bold; color: $red; }
+.staff-panel { left: 1070dp; top: 182dp; width: 634dp; height: 556dp; background-color: $paper2; }
+.staff-panel-title { left: 22dp; top: 24dp; width: 590dp; font-family: $serif; font-size: $type_32; }
+.staff-line { left: 24dp; width: 586dp; height: 40dp; font-size: $type_16; border-bottom: $stroke_hairline $line; }
+.staff-line > span { position: absolute; top: 0; left: 0; width: 322dp; }
+.staff-line > .staff-value { left: 322dp; width: 264dp; text-align: right; font-weight: bold; }
+#staff-count { top: 110dp; }
+#staff-wage { top: 166dp; }
+.staff-notice { left: 24dp; width: 586dp; height: 96dp; padding: 12dp 16dp; background-color: $paper; }
+#staff-notice { top: 248dp; }
+.staff-notice-title { color: $green; font-size: $type_16; font-weight: bold; margin-bottom: 6dp; }
+.staff-alert { border-left: $stroke_window $red; }
+.staff-alert .staff-notice-title, .staff-negative { color: $red; }
+.staff-note { font-size: $type_14; color: $muted; }
+#staff-hint { left: 24dp; width: 586dp; top: 392dp; font-size: $type_16; }
+#staff-fire { left: 24dp; top: 478dp; width: 586dp; height: 48dp; }
+.staff-candidate { height: 148dp; margin-bottom: 22dp; }
+.staff-candidate-name { left: 20dp; top: 16dp; width: 966dp; font-family: $serif; font-size: $type_28; }
+.staff-candidate-terms { left: 22dp; top: 70dp; width: 700dp; font-size: $type_16; }
+.staff-candidate-wage { left: 728dp; top: 70dp; width: 254dp; font-size: $type_18; text-align: right; font-weight: bold; }
+.staff-candidate-note { left: 22dp; top: 108dp; width: 966dp; font-size: $type_14; color: $muted; }
+.staff-candidate-note.staff-negative { color: $red; }
+#staff-assignment { left: 24dp; top: 84dp; width: 586dp; font-size: $type_18; }
+#staff-upkeep { top: 154dp; }
+#staff-fee { top: 206dp; }
+#staff-funds { top: 258dp; }
+#staff-after { top: 310dp; }
+#staff-effect { top: 376dp; }
+#staff-vacate { left: 44dp; top: 222dp; width: 1600dp; font-family: $serif; font-size: $type_36; }
+#staff-dismiss .staff-line { left: 46dp; width: 1578dp; height: 46dp; }
+#staff-dismiss .staff-line > span { width: 868dp; }
+#staff-dismiss .staff-line > .staff-value { left: 868dp; width: 710dp; }
+#staff-before { top: 328dp; }
+#staff-remaining { top: 388dp; }
+#staff-loss { left: 46dp; top: 480dp; width: 1600dp; }
+#staff-status { left: 30dp; top: 750dp; width: 1660dp; font-size: $type_14; }
+#staff-status.staff-right { left: 1070dp; width: 634dp; }
+.staff-footer { top: 800dp; height: 48dp; }
+#staff-back { left: 30dp; width: 280dp; }
+#staff-back.staff-keep { width: 360dp; }
+.staff-primary { left: 1204dp; width: 500dp; }

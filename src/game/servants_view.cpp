@@ -16,6 +16,12 @@
 
 namespace pat::game {
 namespace {
+sim::Command hire(const CourtContext& ctx, std::uint8_t role, std::uint8_t index) {
+    return {ctx.viewer, sim::cmd::HireServant{static_cast<sim::court::ServantRole>(role), index}};
+}
+sim::Command dismiss(const CourtContext& ctx, std::uint32_t id) {
+    return {ctx.viewer, sim::cmd::FireServant{id}};
+}
 std::string name(const CourtContext& ctx, core::StringId id) {
     if (ctx.names.names && id.valid() && id.value() < ctx.names.names->size())
         return std::string(ctx.names.names->view(id));
@@ -53,6 +59,8 @@ ui::HireView build_hire_view(const CourtContext& ctx, std::uint8_t role, std::ui
     if (!court_available(ctx))
         return out;
     out.available = true;
+    out.dynasty = ctx.viewer.value();
+    out.market_month = ctx.world.court().meta.market_month;
     out.role = role;
     out.selected = selected;
     out.treasury_kop = ctx.world.treasury(sim::economy::AccountRef::of(ctx.viewer));
@@ -61,6 +69,12 @@ ui::HireView build_hire_view(const CourtContext& ctx, std::uint8_t role, std::ui
     if (definition) {
         out.effect_key = definition->effect_key;
         out.effect = ctx.loc.format(out.effect_key);
+    }
+    // The monthly replacement is an internal order. Do not review a slot
+    // which will name a different candidate before the next external order.
+    if (out.market_month != sim::court_month(ctx.world.today())) {
+        out.refusal = ctx.loc.format("ui.servants_view.refresh");
+        return out;
     }
     for (std::uint8_t i = 0; i < sim::kServantMarketCandidates; ++i) {
         const auto check = sim::check_hire(ctx.world,
@@ -80,11 +94,7 @@ ui::HireView build_hire_view(const CourtContext& ctx, std::uint8_t role, std::ui
         row.loyalty = candidate.loyalty;
         row.wage_kop = candidate.wage_kop;
         row.fee_kop = candidate.fee_kop;
-        row.can_hire =
-            sim::validate(ctx.world,
-                          {ctx.viewer, sim::cmd::HireServant{static_cast<sim::court::ServantRole>(role), i}},
-                          ctx.rules)
-                .has_value();
+        row.can_hire = sim::validate(ctx.world, hire(ctx, role, i), ctx.rules).has_value();
         row.denials = court_denials(ctx, check.denials);
         out.candidates.push_back(std::move(row));
     }
@@ -95,10 +105,7 @@ ui::HireView build_hire_view(const CourtContext& ctx, std::uint8_t role, std::ui
                                        static_cast<sim::court::ServantRole>(role),
                                        selected);
     out.denials = court_denials(ctx, check.denials);
-    const auto verdict = sim::validate(
-        ctx.world,
-        {ctx.viewer, sim::cmd::HireServant{static_cast<sim::court::ServantRole>(role), selected}},
-        ctx.rules);
+    const auto verdict = sim::validate(ctx.world, hire(ctx, role, selected), ctx.rules);
     out.can_hire = verdict.has_value();
     if (!verdict)
         out.refusal = court_refusal(ctx.loc, verdict.error());
@@ -137,9 +144,7 @@ ui::ServantsView build_servants_view(const CourtContext& ctx) {
                 ctx.world, ctx.viewer, static_cast<sim::court::ServantRole>(row.role))) {
             row.state = ui::ServantRoleState::Hired;
             row.servant = card(ctx, *servant);
-            row.can_fire =
-                sim::validate(ctx.world, {ctx.viewer, sim::cmd::FireServant{servant->id}}, ctx.rules)
-                    .has_value();
+            row.can_fire = sim::validate(ctx.world, dismiss(ctx, servant->id), ctx.rules).has_value();
             ++out.filled;
         }
         const auto hire = build_hire_view(ctx, row.role);
@@ -156,7 +161,7 @@ ui::FireView build_fire_view(const CourtContext& ctx, std::uint32_t id) {
     ui::FireView out;
     if (!court_available(ctx))
         return out;
-    const sim::Command command{ctx.viewer, sim::cmd::FireServant{id}};
+    const auto command = dismiss(ctx, id);
     const auto verdict = sim::validate(ctx.world, command, ctx.rules);
     if (!verdict) {
         out.refusal = court_refusal(ctx.loc, verdict.error());
@@ -166,6 +171,7 @@ ui::FireView build_fire_view(const CourtContext& ctx, std::uint32_t id) {
     if (!servant || servant->dynasty != ctx.viewer)
         return out;
     out.available = true;
+    out.dynasty = ctx.viewer.value();
     out.can_fire = true;
     out.role = static_cast<std::uint8_t>(servant->role);
     out.servant = card(ctx, *servant);
@@ -177,5 +183,18 @@ ui::FireView build_fire_view(const CourtContext& ctx, std::uint32_t id) {
         out.consequence = ctx.loc.format(out.consequence_key);
     }
     return out;
+}
+
+std::optional<sim::Command> servant_hire_order(const CourtContext& ctx, const ui::HireView& reviewed) {
+    if (!reviewed.can_hire || !reviewed.same_offer(build_hire_view(ctx, reviewed.role, reviewed.selected)))
+        return {};
+    return hire(ctx, reviewed.role, reviewed.selected);
+}
+
+std::optional<sim::Command> servant_fire_order(const CourtContext& ctx, const ui::FireView& reviewed) {
+    if (!reviewed.can_fire || !reviewed.servant ||
+        !reviewed.same_terms(build_fire_view(ctx, reviewed.servant->id)))
+        return {};
+    return dismiss(ctx, reviewed.servant->id);
 }
 }  // namespace pat::game

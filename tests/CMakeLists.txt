@@ -343,6 +343,7 @@ if(PATRIARCH_BUILD_ENGINE)
         character_relations_test.cpp
         court_dialogs_test.cpp
         court_window_test.cpp
+        servants_window_test.cpp
         credits_window_test.cpp
         department_window_test.cpp
         frame_clock_test.cpp

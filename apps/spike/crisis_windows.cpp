@@ -4,6 +4,7 @@
 #include "pat/game/court_view.hpp"
 #include "pat/game/crisis_plots.hpp"
 #include "pat/game/crisis_throne.hpp"
+#include "pat/game/servants_view.hpp"
 #include "pat/sim/events/dispatch.hpp"
 
 #include <utility>
@@ -41,6 +42,9 @@ core::Result<std::unique_ptr<CrisisWindows>> CrisisWindows::create(engine::UiCon
     auto court = ui::CourtWindow::create(ui, directory / "court.rml", icons, loc);
     if (!court)
         return Result::err(court.error());
+    auto servants = ui::ServantsWindow::create(ui, directory / "servants.rml", icons, loc);
+    if (!servants)
+        return Result::err(servants.error());
     auto result = std::unique_ptr<CrisisWindows>(new CrisisWindows(std::move(hooks)));
     auto* self = result.get();
     self->throne_ = std::move(throne).value();
@@ -49,6 +53,7 @@ core::Result<std::unique_ptr<CrisisWindows>> CrisisWindows::create(engine::UiCon
     self->plots_ = std::move(plots).value();
     self->coup_ = std::move(coup).value();
     self->court_ = std::move(court).value();
+    self->servants_ = std::move(servants).value();
     const auto close = [self] { self->leave(Exit::RestoreSpeed); };
     const auto send = [self](const ui::CrisisRequest& request) { return self->send(request); };
     const auto to_plots = [self] { self->change_page(Page::Plots); };
@@ -101,6 +106,27 @@ core::Result<std::unique_ptr<CrisisWindows>> CrisisWindows::create(engine::UiCon
     });
     self->bulletin_->set_resume_handler(send);
     self->court_->set_close_handler(close);
+    self->court_->set_servants_handler([self] { self->change_page(Page::Servants); });
+    self->servants_->set_close_handler(close);
+    self->servants_->set_court_handler([self] { self->change_page(Page::Court); });
+    const auto staff = [self]() { return court_context(self->hooks_.context(*self->shown_)); };
+    self->servants_->set_hire_handlers(
+        [self, staff](std::uint8_t role, std::uint8_t index) {
+            return self->current(Page::Servants) ? game::build_hire_view(staff(), role, index)
+                                                 : ui::HireView{};
+        },
+        [self, staff](const ui::HireView& terms) {
+            return self->current(Page::Servants) && self->servants_->visible() &&
+                   self->queue_order(game::servant_hire_order(staff(), terms));
+        });
+    self->servants_->set_fire_handlers(
+        [self, staff](std::uint32_t id) {
+            return self->current(Page::Servants) ? game::build_fire_view(staff(), id) : ui::FireView{};
+        },
+        [self, staff](const ui::FireView& terms) {
+            return self->current(Page::Servants) && self->servants_->visible() &&
+                   self->queue_order(game::servant_fire_order(staff(), terms));
+        });
     self->court_->set_throne_handler(to_throne);
     self->court_->set_realm_handler(to_realm);
     self->court_->set_plots_handler(to_plots);
@@ -151,6 +177,8 @@ void CrisisWindows::change_page(Page destination) {
         coup_->show(false);
     if (page_ == Page::Court)
         court_->show(false);
+    if (page_ == Page::Servants)
+        servants_->show(false);
     page_ = destination;
     refresh();
     if (destination == Page::Throne)
@@ -163,6 +191,8 @@ void CrisisWindows::change_page(Page destination) {
         coup_->show(true);
     else if (destination == Page::Court)
         court_->show(true);
+    else if (destination == Page::Servants)
+        servants_->show(true);
     else if (destination == Page::Bulletin) {
         bulletin_->show(true);
         if (!bulletin_->visible())
@@ -188,6 +218,9 @@ void CrisisWindows::refresh() {
         case Page::Court:
             court_->update(game::build_court_view(court_context(context)));
             break;
+        case Page::Servants:
+            servants_->update(game::build_servants_view(court_context(context)));
+            break;
         case Page::Bulletin: {
             auto notice = game::build_crisis_bulletin(context);
             through_ = notice.through;
@@ -209,7 +242,8 @@ void CrisisWindows::publish(const Snapshot& snapshot) {
 }
 
 bool CrisisWindows::send(const ui::CrisisRequest& request) {
-    if (!current(page_) || page_ == Page::Court || page_ == Page::Closed || page_ == Page::Realm)
+    if (!current(page_) || page_ == Page::Court || page_ == Page::Servants || page_ == Page::Closed ||
+        page_ == Page::Realm)
         return false;
     if (page_ == Page::Bulletin &&
         (request.action != ui::CrisisAction::Acknowledge || request.sequence != through_))
@@ -277,6 +311,8 @@ void CrisisWindows::completed(const sim::RunnerDecision& result) {
         coup_->action_finished(accepted);
     else if (page_ == Page::Court)
         court_->action_finished(accepted);
+    else if (page_ == Page::Servants)
+        servants_->action_finished(accepted);
     else if (page_ == Page::Bulletin)
         bulletin_->resume_rejected();
 }
@@ -288,6 +324,7 @@ void CrisisWindows::hide() {
     plots_->show(false);
     coup_->show(false);
     court_->show(false);
+    servants_->show(false);
     plot_ = 0;
     shown_.reset();
     page_ = Page::Closed;
