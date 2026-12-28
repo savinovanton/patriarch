@@ -1,7 +1,9 @@
+#include "pat/sim/court/ai.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/petition.hpp"
 #include "pat/sim/court_rules.hpp"
+#include "pat/sim/economy/rules.hpp"
 #include "pat/sim/influence_rules.hpp"
 
 #include <doctest/doctest.h>
@@ -39,7 +41,9 @@ struct PetitionScene {
     CharacterId candidate;
     VacancyId vacancy = 0;
 
-    explicit PetitionScene(bool economy = true, std::int64_t initial_treasury = 100'000) {
+    explicit PetitionScene(bool economy = true,
+                           std::int64_t initial_treasury = 100'000,
+                           DynastyId player = kHouse) {
         REQUIRE(world.enable_dynasty_mode());
         for (auto house : {kCrown, kHouse, kRival}) {
             REQUIRE(world.create_dynasty(StringId(1 + house.value())) == house);
@@ -51,7 +55,7 @@ struct PetitionScene {
         REQUIRE(world.set_dynasty_head(kCrown, emperor));
         REQUIRE(world.set_dynasty_head(kHouse, candidate));
         REQUIRE(world.set_dynasty_head(kRival, rival));
-        pat::test::start_game(world, kHouse);
+        pat::test::start_game(world, player);
         if (economy) {
             REQUIRE(world.enable_economy(kCrown));
             REQUIRE(world.set_initial_treasury(economy::AccountRef::of(kHouse), initial_treasury));
@@ -328,4 +332,86 @@ TEST_CASE("court petition: free petitions work without economy and paid petition
               CommandSource::Internal);
     CHECK(s.world.find_court_petition(id) == nullptr);
     pat::test::require_valid(s.world);
+}
+
+namespace {
+struct PlannerScene : PetitionScene {
+    explicit PlannerScene(std::int64_t cash = 100'000) : PetitionScene(true, cash, kRival) {
+        auto seat = *world.find_court_vacancy(vacancy);
+        seat.decide_by = kToday + 10;
+        REQUIRE(world.update_court_vacancy(seat));
+        rules.balance.ai_min_utility = 0;
+    }
+    cmd::PetitionForOffice plan() const {
+        const auto before = world.compute_hash();
+        const auto result = plan_office_petition(world, kHouse, content());
+        REQUIRE(result.has_value());
+        CHECK(world.compute_hash() == before);
+        CHECK(validate(world, {kHouse, *result}, content(), CommandSource::Internal).has_value());
+        CHECK(validate(world, {kHouse, *result}, content(), CommandSource::External).has_value());
+        return *result;
+    }
+    void opposition(std::int64_t gift) {
+        REQUIRE(world.set_initial_treasury(economy::AccountRef::of(kRival), gift));
+        execute({kRival, cmd::PetitionForOffice{vacancy, rival, gift, 0}});
+    }
+};
+}  // namespace
+
+TEST_CASE("court AI: a trailing house obeys the treasury fraction, gift cap and debt ban") {
+    for (const auto cash : {100'019, 900'000}) {
+        CAPTURE(cash);
+        PlannerScene s(cash);
+        const auto baseline = petition_preview(s.world, kHouse, s.proposal(), s.content());
+        REQUIRE(baseline.points_needed == 1);
+        const auto bid = s.plan();
+        CHECK(bid == s.proposal(cash < 600'000 ? 5'000 : 30'000));
+        s.execute({kHouse, bid}, CommandSource::Internal);
+        CHECK(s.world.treasury(economy::AccountRef::of(kHouse)) == cash - bid.gift_kop);
+        CHECK_FALSE(plan_office_petition(s.world, kHouse, s.content()).has_value());
+    }
+    PlannerScene borrower;
+    const auto rules = economy::EconomyRules::defaults();
+    REQUIRE(borrower.world.take_loan(kHouse, 1000, rules.loans).has_value());
+    CHECK(borrower.plan() == borrower.proposal());
+}
+
+TEST_CASE("court AI: an unassisted winner spends nothing and the player never bids through the fallback") {
+    PlannerScene s;
+    s.world.add_honor(kHouse, 1);  // The honor tie-break, not extra spending, secures first place.
+    s.backing();
+    REQUIRE(petition_preview(s.world, kHouse, s.proposal(), s.content()).rank == 1);
+    CHECK(s.plan() == s.proposal());
+    CHECK_FALSE(plan_office_petition(s.world, kRival, s.content()).has_value());
+    s.rules.balance.ai_min_utility = 1;
+    CHECK_FALSE(plan_office_petition(s.world, kHouse, s.content()).has_value());
+}
+
+TEST_CASE("court AI: influence covers the exact residual gap only if the reserve remains") {
+    for (const int balance : {1199, 1200}) {
+        CAPTURE(balance);
+        PlannerScene s(0);
+        REQUIRE(s.world.add_influence(kHouse, balance, InfluenceReason::Start) == balance);
+        const auto bid = s.plan();
+        CHECK(bid == s.proposal(0, 0, balance == 1200 ? 200 : 0));
+        CHECK(petition_preview(s.world, kHouse, bid, s.content()).points_needed == (balance == 1200 ? 0 : 1));
+    }
+}
+
+TEST_CASE("court AI: party support and influence are committed together only when decisive") {
+    PlannerScene s(0);
+    s.opposition(25'000);
+    s.backing(1200);
+    REQUIRE(petition_preview(s.world, kHouse, s.proposal(), s.content()).points_needed == 6);
+    const auto bid = s.plan();
+    CHECK(bid == s.proposal(0, kPetitionParty, 200));
+    CHECK(petition_preview(s.world, kHouse, bid, s.content()).rank == 1);
+    auto favor = *s.world.court_favor_row(kHouse);
+    favor.party_support_on = kToday;
+    REQUIRE(s.world.set_court_favor(favor));
+    CHECK(s.plan() == s.proposal());
+    PlannerScene outbid(0);
+    outbid.opposition(100'000);
+    outbid.backing(6000);
+    CHECK(outbid.plan() == outbid.proposal());
 }

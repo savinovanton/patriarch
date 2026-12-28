@@ -285,6 +285,8 @@ set(sim_sources
     crisis_invariants.cpp
     court_eligibility.cpp
     include/pat/sim/court/commands.hpp
+    court_ai.cpp
+    include/pat/sim/court/ai.hpp
     court_appointment.cpp
     court_petition.cpp
     court_commands.cpp

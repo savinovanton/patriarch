@@ -1,3 +1,4 @@
+#include "pat/sim/court/ai.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/invariants.hpp"
@@ -371,4 +372,64 @@ TEST_CASE("court vacancy: same-day seats use vacancy ID order and never appoint 
     CHECK(sim.world().get_opinion(court.second, court.emperor) ==
           Fixed32::from_int(court.rules->balance.grant_opinion));
     CHECK(sim.world().court().vacancies.empty());
+}
+
+TEST_CASE("court AI: one valid order per monthly slot reaches the next command boundary") {
+    Court scene;
+    scene.province();
+    scene.rules->balance.ai_min_utility = 0;
+    auto sim = scene.simulation();
+    sim.add_system(court::make_petition_ai_system());
+    (void)sim.tick();  // May 2 opens both seats and only house 1 has a turn.
+    REQUIRE(sim.world().court().vacancies.size() == 2);
+    const auto first_seat = sim.world().court().vacancies.front().id;
+    const auto check_pending = [&](DynastyId actor) {
+        std::size_t count = 0;
+        for (const auto& order : sim.pending_internal()) {
+            if (const auto* bid = std::get_if<cmd::PetitionForOffice>(&order.payload)) {
+                ++count;
+                CHECK(order.actor == actor);
+                CHECK(bid->vacancy == first_seat);
+                CHECK(
+                    validate(sim.world(), order, sim.installed_rules(), CommandSource::Internal).has_value());
+            }
+        }
+        CHECK(count == 1);
+    };
+    check_pending(kFirst);
+    CHECK(sim.world().court().petitions.empty());
+    (void)sim.tick();
+    check_pending(kSecond);
+    REQUIRE(sim.world().court().petitions.size() == 1);
+    CHECK(sim.world().court().petitions.front().petitioner == kFirst);
+    (void)sim.tick();
+    CHECK(std::ranges::count_if(sim.command_log().entries(), [](const LoggedCommand& entry) {
+              return entry.accepted() && entry.source == CommandSource::Internal &&
+                     std::holds_alternative<cmd::PetitionForOffice>(entry.command.payload);
+          }) == 2);
+    CHECK(sim.world().find_court_vacancy(first_seat) == nullptr);
+}
+
+TEST_CASE("court AI: first seat by id, best eligible skill then candidate id, never an expired seat") {
+    Court scene;
+    scene.rules->balance.ai_min_utility = 0;
+    const auto first = scene.vacancy(scene.province().value());
+    const auto second = scene.vacancy();
+    const auto birth = Date::from_ymd(1671, 1, 1);
+    const auto best = scene.person(kFirst, birth, 20);
+    (void)scene.person(kFirst, birth, 20);
+    (void)scene.person(kFirst, Date::from_ymd(1698, 1, 1), 20);
+    const CommandContent content{.court = scene.rules.get()};
+    const auto decision = court::plan_office_petition(scene.world, kFirst, content);
+    REQUIRE(decision.has_value());
+    CHECK(decision->vacancy == first);
+    CHECK(decision->candidate == best);
+    auto expired = *scene.world.find_court_vacancy(first);
+    expired.decide_by = kStart;
+    REQUIRE(scene.world.update_court_vacancy(expired));
+    const auto next = court::plan_office_petition(scene.world, kFirst, content);
+    REQUIRE(next.has_value());
+    CHECK(next->vacancy == second);
+    (void)scene.world.advance_day();
+    CHECK_FALSE(court::plan_office_petition(scene.world, kFirst, content).has_value());
 }
