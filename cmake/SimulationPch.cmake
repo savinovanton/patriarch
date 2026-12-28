@@ -2,12 +2,14 @@
 # The project() hook runs before src/sim creates its libraries, so append the
 # revision's own headers only once the top-level CMakeLists.txt is complete.
 function(patriarch_simulation_precompile_model)
-    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC"
+    if(NOT (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR
+            (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"))
        OR NOT TARGET patriarch_sim OR CMAKE_DISABLE_PRECOMPILE_HEADERS)
-        message(FATAL_ERROR "The simulation PCH hook requires MSVC and simulation targets with PCH enabled")
+        message(FATAL_ERROR "The simulation PCH hook requires MSVC or clang-cl and simulation targets with PCH enabled")
     endif()
-    if(PATRIARCH_BENCH_GATE_PCH AND (NOT PATRIARCH_BUILD_BENCHMARKS OR NOT TARGET bench))
-        message(FATAL_ERROR "The paired benchmark requires the simulation benchmark targets")
+    if(PATRIARCH_BENCH_GATE_PCH AND
+       (NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR NOT PATRIARCH_BUILD_BENCHMARKS OR NOT TARGET bench))
+        message(FATAL_ERROR "The paired benchmark requires MSVC and the simulation benchmark targets")
     endif()
 
     set(sim_dir "${CMAKE_SOURCE_DIR}/src/sim")
@@ -28,6 +30,10 @@ function(patriarch_simulation_precompile_model)
             target_precompile_headers("${target}" PRIVATE "${sim_dir}/include/pat/sim/command.hpp")
         endif()
     endforeach()
+
+    if(PATRIARCH_BENCH_GATE_PCH)
+        include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/BenchmarkGroups.cmake")
+    endif()
 endfunction()
 
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)

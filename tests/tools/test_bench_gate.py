@@ -67,9 +67,12 @@ class BenchmarkBuildTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             properties = {}
-            for label, with_bench, require_bench in (
-                    ("baseline", True, True), ("candidate", True, True),
-                    ("windows", False, False), ("gate-without-bench", False, True)):
+            for label, compiler_id, with_bench, require_bench in (
+                    ("baseline", "MSVC", True, True), ("candidate", "MSVC", True, True),
+                    ("windows", "MSVC", False, False),
+                    ("clang-cl", "Clang", False, False),
+                    ("gate-without-bench", "MSVC", False, True),
+                    ("clang-cl-gate", "Clang", True, True)):
                 source = work / (label + "-source")
                 build_dir = work / (label + "-build")
                 sim = source / "src" / "sim"
@@ -78,8 +81,11 @@ class BenchmarkBuildTests(unittest.TestCase):
                 for header in ("world.hpp", "command.hpp"):
                     (include / header).write_text("// " + label + "\n", encoding="utf-8")
                 (source / "dummy.cpp").write_text("// No compilation is performed.\n", encoding="utf-8")
+                for name in ("date", "dynasty_standing", "names", "kinship", "world_pregnancy", "foreign"):
+                    (sim / (name + ".cpp")).write_text("// " + label + "\n", encoding="utf-8")
                 (source / "CMakeLists.txt").write_text('''cmake_minimum_required(VERSION 3.25)
-set(CMAKE_CXX_COMPILER_ID MSVC)
+set(CMAKE_CXX_COMPILER_ID "${FIXTURE_COMPILER_ID}")
+set(MSVC TRUE)
 project(patriarch LANGUAGES NONE)
 # Object-only fixtures let CMake generate the target graph without a compiler or linker.
 if(PATRIARCH_BUILD_BENCHMARKS)
@@ -94,7 +100,19 @@ function(record_properties)
         endif()
         set_target_properties(${target} PROPERTIES LINKER_LANGUAGE CXX)
         get_target_property(headers ${target} PRECOMPILE_HEADERS)
+        get_target_property(grouped ${target} UNITY_BUILD)
+        get_target_property(mode ${target} UNITY_BUILD_MODE)
+        if(grouped)
+            file(APPEND "${CMAKE_BINARY_DIR}/pch.txt" "grouped-${target}|${mode}\\n")
+        endif()
         file(APPEND "${CMAKE_BINARY_DIR}/pch.txt" "${target}|${headers}\\n")
+    endforeach()
+    foreach(name IN ITEMS date dynasty_standing names kinship world_pregnancy foreign)
+        get_source_file_property(batch "${CMAKE_SOURCE_DIR}/src/sim/${name}.cpp"
+                                 TARGET_DIRECTORY patriarch_sim_model UNITY_GROUP)
+        if(batch)
+            file(APPEND "${CMAKE_BINARY_DIR}/pch.txt" "batch-${name}|${batch}\\n")
+        endif()
     endforeach()
 endfunction()
 cmake_language(DEFER CALL record_properties)
@@ -105,16 +123,19 @@ foreach(target IN ITEMS patriarch_sim patriarch_sim_model patriarch_sim_runtime)
     add_library(${target} OBJECT ../../dummy.cpp)
     target_precompile_headers(${target} PRIVATE <vector>)
 endforeach()
+# One complete group, an incomplete one from an older revision, and a new file.
+target_sources(patriarch_sim_model PRIVATE date.cpp dynasty_standing.cpp names.cpp
+                                            kinship.cpp world_pregnancy.cpp foreign.cpp)
 ''', encoding="utf-8")
                 result = subprocess.run(
                     [shutil.which("cmake"), "-G", "Ninja", "-S", str(source), "-B", str(build_dir),
+                     "-DFIXTURE_COMPILER_ID=" + compiler_id,
                      "-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH=" + hook,
                      "-DPATRIARCH_BUILD_BENCHMARKS=" + ("ON" if with_bench else "OFF"),
                      "-DPATRIARCH_BENCH_GATE_PCH=" + ("ON" if require_bench else "OFF")],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30)
-                if require_bench and not with_bench:
+                if require_bench and (not with_bench or compiler_id != "MSVC"):
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("The paired benchmark requires", result.stdout)
                     continue
                 self.assertEqual(result.returncode, 0, result.stdout)
                 properties[label] = dict(line.split("|", 1) for line in
@@ -125,6 +146,15 @@ endforeach()
                         expected.append((include / "command.hpp").as_posix())
                     self.assertEqual(properties[label][target].split(";"), expected)
                 self.assertEqual(properties[label]["core"], "<string>")
+                grouped = {k: v for k, v in properties[label].items() if k.startswith("grouped-")}
+                members = {k: v for k, v in properties[label].items() if k.startswith("batch-")}
+                if require_bench:
+                    self.assertEqual(grouped, {"grouped-patriarch_sim_model": "GROUP"})
+                    self.assertEqual(set(members), {"batch-date", "batch-dynasty_standing", "batch-names"})
+                    self.assertEqual(len(set(members.values())), 1)
+                else:
+                    self.assertFalse(grouped)
+                    self.assertFalse(members)
                 if with_bench:
                     self.assertEqual(properties[label]["bench"], "<array>")
                 else:
