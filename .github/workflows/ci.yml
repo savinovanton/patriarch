@@ -137,7 +137,9 @@ jobs:
         if: needs.assets.outputs.docs != 'true'
         uses: ./.github/actions/cmake-configure
         with:
-          args: --preset win-msvc
+          args: >-
+            --preset win-msvc
+            ${{ matrix.preset == 'relwithdebinfo' && format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) || '' }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
         run: cmake --build --preset win-msvc-${{ matrix.preset }}
@@ -440,7 +442,9 @@ jobs:
         if: needs.assets.outputs.docs != 'true'
         uses: ./.github/actions/cmake-configure
         with:
-          args: --preset win-msvc-asan
+          args: >-
+            --preset win-msvc-asan
+            ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
         run: cmake --build --preset win-msvc-asan-debug
