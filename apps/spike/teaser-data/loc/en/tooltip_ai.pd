@@ -1,0 +1,38 @@
+format_version = 1
+
+# E17-T16. Goals, utility, tiers, attention and commitments are developer information (F14).
+# Goal, archetype and difficulty labels reuse ai.pd.
+# Shared formatting keys used by the new conditions and durations; ge/gt already live in alpha.pd.
+tooltip.cmp.le = "at most {value}"
+tooltip.cmp.lt = "less than {value}"
+tooltip.cmp.eq = "exactly {value}"
+tooltip.cmp.ne = "not {value}"
+tooltip.event.days = "{n:group} {n:plural(day|days)}"
+
+tooltip.trigger.has_ai_archetype = "House AI archetype: {archetype}"
+tooltip.trigger.has_ai_archetype.not = "house AI archetype differs from {archetype}"
+tooltip.trigger.has_ai_archetype.fail = "Required: house AI archetype {archetype}"
+tooltip.trigger.has_ai_goal = "House AI goal: {goal}"
+tooltip.trigger.has_ai_goal.not = "house AI goal differs from {goal}"
+tooltip.trigger.has_ai_goal.fail = "Required: house AI goal {goal}"
+tooltip.trigger.ai_goal_utility = "AI goal utility: {kind} {need}"
+tooltip.trigger.ai_goal_utility.fail = "Required: AI goal utility for {kind} {need} (currently {have})"
+tooltip.trigger.ai_tier = "House AI tier {need}"
+tooltip.trigger.ai_tier.fail = "Required: house AI tier {need} (currently {have})"
+tooltip.trigger.is_ai_agent = "House is managed by an AI agent"
+tooltip.trigger.is_ai_agent.not = "house is not managed by an AI agent"
+tooltip.trigger.is_ai_agent.fail = "Required: house managed by an AI agent"
+tooltip.trigger.ai_attention = "House AI attention {need}"
+tooltip.trigger.ai_attention.fail = "Required: house AI attention {need} (currently {have})"
+tooltip.trigger.ai_difficulty = "AI difficulty {need}"
+tooltip.trigger.ai_difficulty.fail = "Required: AI difficulty {need} (currently {have})"
+tooltip.trigger.ai_committed_to = "House AI is committed to {goal}"
+tooltip.trigger.ai_committed_to.not = "house AI is not committed to {goal}"
+tooltip.trigger.ai_committed_to.fail = "Required: house AI commitment to {goal}"
+tooltip.trigger.ai_may_propose_to_player = "AI may propose marriages to the player's house"
+tooltip.trigger.ai_may_propose_to_player.not = "AI may not propose marriages to the player's house"
+tooltip.trigger.ai_may_propose_to_player.fail = "Required: AI may propose marriages to the player's house"
+
+tooltip.effect.set_ai_tier = "House AI tier: {tier} for {days}"
+tooltip.effect.add_ai_goal_bias = "AI bias toward {goal}: {value} ‰ for {days}"
+tooltip.effect.set_ai_archetype = "House AI archetype becomes {archetype}"

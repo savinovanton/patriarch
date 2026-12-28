@@ -1,0 +1,31 @@
+format_version = 1
+
+# E17-T16. Цели, полезность, тир, внимание и обязательства доступны только в dev (F14).
+# Общие подписи целей, архетипов и сложности берутся из ai.pd.
+tooltip.trigger.has_ai_archetype = "Архетип ИИ рода: «{archetype}»"
+tooltip.trigger.has_ai_archetype.not = "архетип ИИ рода отличается от «{archetype}»"
+tooltip.trigger.has_ai_archetype.fail = "Требуется: архетип ИИ рода «{archetype}»"
+tooltip.trigger.has_ai_goal = "Цель ИИ рода: «{goal}»"
+tooltip.trigger.has_ai_goal.not = "цель ИИ рода отличается от «{goal}»"
+tooltip.trigger.has_ai_goal.fail = "Требуется: цель ИИ рода «{goal}»"
+tooltip.trigger.ai_goal_utility = "Полезность цели ИИ «{kind}» {need}"
+tooltip.trigger.ai_goal_utility.fail = "Требуется: полезность цели ИИ «{kind}» {need} (сейчас {have})"
+tooltip.trigger.ai_tier = "Тир ИИ рода {need}"
+tooltip.trigger.ai_tier.fail = "Требуется: тир ИИ рода {need} (сейчас {have})"
+tooltip.trigger.is_ai_agent = "Род управляется агентом ИИ"
+tooltip.trigger.is_ai_agent.not = "род не управляется агентом ИИ"
+tooltip.trigger.is_ai_agent.fail = "Требуется: род управляется агентом ИИ"
+tooltip.trigger.ai_attention = "Внимание ИИ рода {need}"
+tooltip.trigger.ai_attention.fail = "Требуется: внимание ИИ рода {need} (сейчас {have})"
+tooltip.trigger.ai_difficulty = "Сложность ИИ {need}"
+tooltip.trigger.ai_difficulty.fail = "Требуется: сложность ИИ {need} (сейчас {have})"
+tooltip.trigger.ai_committed_to = "ИИ рода сохраняет обязательство по цели «{goal}»"
+tooltip.trigger.ai_committed_to.not = "ИИ рода не сохраняет обязательство по цели «{goal}»"
+tooltip.trigger.ai_committed_to.fail = "Требуется: обязательство ИИ рода по цели «{goal}»"
+tooltip.trigger.ai_may_propose_to_player = "ИИ может предлагать браки роду игрока"
+tooltip.trigger.ai_may_propose_to_player.not = "ИИ не может предлагать браки роду игрока"
+tooltip.trigger.ai_may_propose_to_player.fail = "Требуется: ИИ может предлагать браки роду игрока"
+
+tooltip.effect.set_ai_tier = "Тир ИИ рода: {tier} на {days}"
+tooltip.effect.add_ai_goal_bias = "Склонность ИИ к цели «{goal}»: {value} ‰ на {days}"
+tooltip.effect.set_ai_archetype = "Архетип ИИ рода станет «{archetype}»"

@@ -109,7 +109,12 @@ AiRulesResult build_ai_rules(const data::ContentRegistry& registry, const sim::e
     }
     if (const auto* value = detail::value_of<bool>(body, "archetype_follows_head"))
         rules.archetype_follows_head = *value;
+    rules.event_bonus_cap_pm = detail::i32_of(body, "event_bonus_cap_pm");
     if (const auto* signatures = detail::list_of(body, "event_goal_signatures")) {
+        if (!catalog && !signatures->empty()) {
+            static const auto standard = sim::events::Catalog::standard();
+            catalog = &standard;
+        }
         for (const auto& value : *signatures) {
             const auto& entry = *value.get_if<data::TypedBlock>();
             sim::ai::EventGoalSignature signature;

@@ -21,6 +21,7 @@ struct EventOptionNames {
     std::function<std::string(sim::events::Scope)> scope_name;
     std::span<const loc::Arg> text_args;
     EventEntityResolver entity;
+    bool developer_mode = false;  ///< permits AI goals, attention, tiers and commitments in tooltips
 };
 
 /// One option for the event window. Nullopt means its visibility condition is false or the option no

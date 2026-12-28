@@ -39,12 +39,6 @@ std::optional<std::int32_t> point_delta(std::span<const Word> args, std::size_t 
     return static_cast<std::int32_t>(economy::roubles_to_kopecks(value));
 }
 
-std::optional<std::int32_t> whole(Word word, std::int32_t min, std::int32_t max) {
-    const auto n = int_from_word(word);
-    if (n < min || n > max || word_from_int(n) != word)
-        return {};
-    return n;
-}
 }  // namespace
 
 std::optional<TriggerResult>
@@ -64,7 +58,7 @@ eval_crisis(const TriggerEnv& env, Scope scope, std::uint16_t code, std::span<co
                 if (args.empty())
                     return kAbsent;
                 const auto part =
-                    whole(args.front(), 0, static_cast<std::int32_t>(crisis::kComponentCount) - 1);
+                    whole_argument(args.front(), 0, static_cast<std::int32_t>(crisis::kComponentCount) - 1);
                 return part ? points(realm.contrib_x100[static_cast<std::size_t>(*part)]) : kAbsent;
             }
             case kValCrisisPhase:
@@ -175,14 +169,14 @@ std::optional<EffectStatus> crisis_effect_commands(const EffectEnv& env,
         if (args.size() < 2)
             return EffectStatus::BadArgument;
         if (code == kEffSetRealmFlag) {
-            const auto flag = whole(args[0], 0, 1);
+            const auto flag = whole_argument(args[0], 0, 1);
             if (!flag || (args[1] != 0 && args[1] != 1))
                 return EffectStatus::BadArgument;
             return issue(cmd::SetRealmInput{static_cast<std::uint8_t>(args[1] ? 5 : 6),
                                             1,
                                             *flag == 0 ? crisis::kRealmSovereignAway : crisis::kRealmAtWar});
         }
-        const auto input = whole(args[0], 0, 3);
+        const auto input = whole_argument(args[0], 0, 3);
         const auto delta = point_delta(args, 1);
         if (!input || !delta)
             return EffectStatus::BadArgument;
@@ -201,7 +195,7 @@ std::optional<EffectStatus> crisis_effect_commands(const EffectEnv& env,
         }
         if (args.empty())
             return EffectStatus::BadArgument;
-        const auto basis = whole(args[0], 0, 3);
+        const auto basis = whole_argument(args[0], 0, 3);
         if (!basis)
             return EffectStatus::BadArgument;
         return issue(cmd::PressClaim{person, static_cast<crisis::ClaimBasis>(*basis + 1), 0},
@@ -213,8 +207,8 @@ std::optional<EffectStatus> crisis_effect_commands(const EffectEnv& env,
     switch (code) {
         case kEffAdjustSuspicion: {
             const auto delta = point_delta(args, 0);
-            const auto reason =
-                whole(effect_arg(args, 1), 0, static_cast<std::int32_t>(crisis::SuspicionReason::Front));
+            const auto reason = whole_argument(
+                effect_arg(args, 1), 0, static_cast<std::int32_t>(crisis::SuspicionReason::Front));
             if (!delta || !reason)
                 return EffectStatus::BadArgument;
             out.push_back(crisis::change_suspicion(house,
@@ -236,7 +230,8 @@ std::optional<EffectStatus> crisis_effect_commands(const EffectEnv& env,
                 house);
         }
         case kEffJoinPlot: {
-            const auto plot = whole(effect_arg(args, 0), 1, std::numeric_limits<std::int32_t>::max());
+            const auto plot =
+                whole_argument(effect_arg(args, 0), 1, std::numeric_limits<std::int32_t>::max());
             const auto member = person_at(1);
             if (!plot || !member.valid() || (game::is_player(world, house) && !env.player_choice))
                 return EffectStatus::BadArgument;

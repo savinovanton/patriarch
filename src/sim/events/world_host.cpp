@@ -2,6 +2,7 @@
 
 #include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/tables.hpp"
+#include "pat/sim/events/ai.hpp"
 #include "pat/sim/events/court.hpp"
 #include "pat/sim/events/crisis.hpp"
 #include "pat/sim/family/tables.hpp"
@@ -163,6 +164,8 @@ Word WorldVmHost::load(Scope scope, std::uint16_t code, std::span<const Word> ar
     }
     if (const auto result = eval_crisis(env_, scope, code, args))
         return result->value;
+    if (const auto result = eval_ai(env_, scope, code, args))
+        return result->value;
     if (code == kValFavor) {
         return eval_favor(world_, scope).value;
     }
@@ -182,6 +185,8 @@ bool WorldVmHost::predicate(Scope scope, std::uint16_t code, std::span<const Wor
         return r->value != 0;
     }
     if (const auto result = eval_crisis(env_, scope, code, args))
+        return result->value != 0;
+    if (const auto result = eval_ai(env_, scope, code, args))
         return result->value != 0;
     return false;
 }

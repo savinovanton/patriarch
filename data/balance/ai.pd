@@ -234,7 +234,14 @@ ai_rules "main" {
         ruthless = { ap_mult_pm = 1200 noise_pm = 50 aggression_pm = 1300 player_bias_pm = 1200 forgiveness_pm = 1400 coalition_pm = 1300 }
     }
     wealth_bands = [ 0 10000 100000 1000000 ]
-    # Domain effect catalogs and signatures are installed in E17-T16 (currently none).
-    event_goal_signatures = []
+    # The combined increase for an answer is limited even if several effects match.
+    event_bonus_cap_pm = 200
+    event_goal_signatures = [
+        { effect = join_plot goal = prepare_plot weight_pm = 200 },
+        { effect = press_claim goal = prepare_plot weight_pm = 200 },
+        { effect = set_education goal = secure_line weight_pm = 200 },
+        { effect = set_heir goal = secure_line weight_pm = 200 },
+        { effect = start_plot goal = prepare_plot weight_pm = 200 }
+    ]
     archetype_follows_head = yes
 }

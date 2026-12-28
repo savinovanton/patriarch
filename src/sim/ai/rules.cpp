@@ -53,7 +53,13 @@ AiRules AiRules::defaults() {
     out.difficulty[0] = {800, 150, 700, 800, 700, 700};
     out.difficulty[1] = {1000, 100, 1000, 1000, 1000, 1000};
     out.difficulty[2] = {1200, 50, 1300, 1200, 1400, 1300};
-    // Provisional public bands; calibration and domain event signatures belong to T16/T18.
+    out.event_bonus_cap_pm = 200;
+    out.event_goal_signatures = {{"join_plot", GoalKind::PreparePlot, 200},
+                                 {"press_claim", GoalKind::PreparePlot, 200},
+                                 {"set_education", GoalKind::SecureLine, 200},
+                                 {"set_heir", GoalKind::SecureLine, 200},
+                                 {"start_plot", GoalKind::PreparePlot, 200}};
+    // Provisional public bands; calibration belongs to T18.
     out.wealth_bands = {0, 10000, 100000, 1000000};
     out.archetype_follows_head = true;
     return out;
@@ -110,6 +116,8 @@ std::uint64_t AiRules::hash() const noexcept {
     for (auto band : wealth_bands)
         h.i64(band);
     h.boolean(archetype_follows_head);
+    if (event_bonus_cap_pm)
+        h.i32(event_bonus_cap_pm);
     h.u64(event_goal_signatures.size());
     for (const auto& signature : event_goal_signatures) {
         h.u64(signature.effect.size());
@@ -203,6 +211,7 @@ core::Result<void, AiRulesError> validate(const AiRules& rules) {
             PAT_RULES_CHECK(ordered(rules.wealth_bands[i - 1] < rules.wealth_bands[i],
                                     std::format("wealth_bands[{}]", i)));
     }
+    PAT_RULES_CHECK(in_range<AiRulesError>("event_bonus_cap_pm", rules.event_bonus_cap_pm, 0, 3000));
     std::set<std::pair<std::string, GoalKind>> seen;
     for (const auto& signature : rules.event_goal_signatures) {
         PAT_RULES_CHECK(

@@ -416,7 +416,7 @@ TEST_CASE("ai framework: configuration guards difficulty lock reset and disabled
     CHECK(pristine.world.ai().agents.empty());
 }
 
-TEST_CASE("ai framework: tags 192 through 196 roundtrip and truncation") {
+TEST_CASE("ai framework: tags 192 through 197 roundtrip and truncation") {
     Fixture f;
     f.enable();
     cmd::AgentDeliberated pass;
@@ -437,7 +437,8 @@ TEST_CASE("ai framework: tags 192 through 196 roundtrip and truncation") {
         {{}, pass},
         {{}, cmd::AgentCommandRejected{DynastyId(0), 12, 1, ai::object_key(ai::ObjKind::Person, 0), 2}},
         {{}, cmd::SetAgentTier{DynastyId(0), 1}},
-        {{}, cmd::SetAiOptions{}}};
+        {{}, cmd::SetAiOptions{}},
+        {{}, cmd::AdjustAgentGoal{DynastyId(0), 2, -500, f.world.today() + 180}}};
     auto partial = pass;
     partial.outcome = cmd::AgentPassOutcome::Partial;
     partial.frame.dynasty = pass.dynasty;

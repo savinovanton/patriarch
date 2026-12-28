@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -64,6 +65,15 @@ using Word = std::int64_t;
     constexpr std::int64_t kLo = std::numeric_limits<std::int32_t>::min();
     constexpr std::int64_t kHi = std::numeric_limits<std::int32_t>::max();
     return static_cast<std::int32_t>(whole < kLo ? kLo : (whole > kHi ? kHi : whole));
+}
+
+/// Script parameters representing discrete values must be exact, even for a dynamic expression.
+[[nodiscard]] constexpr std::optional<std::int32_t>
+whole_argument(Word word, std::int32_t min, std::int32_t max) {
+    const auto n = int_from_word(word);
+    if (n < min || n > max || word_from_int(n) != word)
+        return {};
+    return n;
 }
 
 /// Limits of the machine (docs/dev/event-engine.md section 7.4). `[предл.]` values.

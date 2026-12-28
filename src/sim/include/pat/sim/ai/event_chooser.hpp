@@ -43,5 +43,6 @@ private:
         std::array<std::vector<Signal>, events::kMaxEventOptions> signals{};
     };
     std::vector<Binding> bindings_;
+    std::int32_t bonus_cap_pm_ = 0;
 };
 }  // namespace pat::sim::ai

@@ -1,0 +1,33 @@
+format_version = 1
+
+# C11 examples. The acceptance test compiles these as events/c11.pd. They are deliberately
+# outside the active *.pd set until the scenario enables this story pack.
+event "c11.office_ambition" {
+    scope = dynasty
+    type = hidden
+    category = general
+    on = on_ai_goal_changed
+    trigger {
+        is_ai_agent = yes
+        has_ai_archetype = ambitious
+        has_ai_goal = gain_office
+    }
+    immediate {
+        add_ai_goal_bias = { goal = gain_office value = 200 days = 180 }
+    }
+}
+
+event "c11.stewardship" {
+    scope = dynasty
+    type = hidden
+    category = general
+    on = on_ai_archetype_changed
+    trigger {
+        is_ai_agent = yes
+        has_ai_archetype = steward
+        ai_tier > 1
+    }
+    immediate {
+        set_ai_tier = { tier = 1 days = 30 }
+    }
+}

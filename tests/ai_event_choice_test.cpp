@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <string_view>
+#include <utility>
 
 #include "ai_fixture.hpp"
 
@@ -69,6 +70,8 @@ TEST_CASE("ai event choice: 1000 fixed-seed draws reflect two archetypes' actual
     f.enable();
     f.rules.event_goal_signatures = {{"change_honor", ai::GoalKind::GainOffice, 300},
                                      {"pay", ai::GoalKind::GrowWealth, 300}};
+    // Older custom profiles have no combined bonus ceiling.
+    f.rules.event_bonus_cap_pm = 0;
     // Both goals see the same maximum need/opportunity. Personality enters goal_utility once.
     f.rules.goals.office_base = 1000;
     ai::GoalFacts facts;
@@ -115,6 +118,49 @@ TEST_CASE("ai event choice: 1000 fixed-seed draws reflect two archetypes' actual
     }
     CHECK(office_count[0] > office_count[1]);
     CHECK(choice == original);
+}
+
+TEST_CASE("ai event choice: the five M1 signals share one 20 percent cap per answer") {
+    EventFixture f;
+    f.enable();
+    auto& event = f.events.events.front();
+    const auto rules = ai::AiRules::defaults();
+    f.goal(ai::GoalKind::SecureLine, 500);
+    f.goal(ai::GoalKind::PreparePlot, 1500);
+    for (const auto& signature : rules.event_goal_signatures) {
+        CAPTURE(signature.effect);
+        const auto family = signature.effect == "set_education" || signature.effect == "set_heir";
+        CHECK(signature.goal == (family ? ai::GoalKind::SecureLine : ai::GoalKind::PreparePlot));
+        CHECK(signature.weight_pm == 200);
+        event.options[0].effect = f.effect(signature.effect);
+        const ai::AiEventChooser chooser(f.events, f.catalog, rules);
+        ev::OptionChoice choice;
+        choice.count = 4;
+        choice.avail_mask = 1;
+        choice.weight = {2560, 0, 0, 0};
+        Pcg32 rng(687, 1);
+        const auto result = chooser(f.world, event, {ev::ScopeKind::Dynasty, 0}, DynastyId(0), choice, rng);
+        REQUIRE(result.log.has_value());
+        CHECK(term(*result.log, 19502) == (family ? 1100 : 1200));
+    }
+    auto combined = f.effect("set_heir");
+    const auto second = f.effect("set_education");
+    combined.code.pop_back();
+    combined.code.insert(combined.code.end(), second.code.begin(), second.code.end());
+    REQUIRE(ev::validate(combined).has_value());
+    event.options[0].effect = std::move(combined);
+    f.goal(ai::GoalKind::SecureLine, 800);
+    const ai::AiEventChooser chooser(f.events, f.catalog, rules);
+    ev::OptionChoice choice;
+    choice.count = 4;
+    choice.avail_mask = 1;
+    choice.weight = {2560, 100000, 0, 0};
+    Pcg32 rng(687, 2);
+    const auto result = chooser(f.world, event, {ev::ScopeKind::Dynasty, 0}, DynastyId(0), choice, rng);
+    REQUIRE(result.log.has_value());
+    CHECK(result.option == 0);
+    CHECK(term(*result.log, 19502) == 1200);
+    CHECK(term(*result.log, 19500) == 3072);
 }
 
 TEST_CASE("ai event choice: background houses and inactive goals preserve ordinary weight draws") {

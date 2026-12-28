@@ -309,7 +309,9 @@ std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc
                                                        const sim::World& world,
                                                        const sim::events::EventSet* set,
                                                        const content::ScenarioDefinition* campaign,
-                                                       std::optional<std::uint32_t> requested) {
+                                                       std::optional<std::uint32_t> requested,
+                                                       const sim::MarriageRules* marriage,
+                                                       bool developer_mode) {
     namespace events = sim::events;
     const auto player = world.game().setup.player;
     if (set == nullptr || !player.valid()) {
@@ -323,8 +325,10 @@ std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc
     }
 
     static const auto catalog = events::Catalog::standard();
-    const auto env = events::DispatchConfig{}.trigger_env(world);
-    const auto names = story_names(loc, world, campaign);
+    auto env = events::DispatchConfig{}.trigger_env(world);
+    env.marriage = marriage;
+    auto names = story_names(loc, world, campaign);
+    names.developer_mode = developer_mode;
     auto queue = game::build_event_queue(loc, env, catalog, *set, player, {}, names);
     const auto pos = requested ? std::ranges::find(queue.modal, *requested, &game::EventView::instance)
                                : queue.modal.begin();

@@ -5,6 +5,7 @@
 #include "pat/sim/ai/invariants.hpp"
 #include "pat/sim/ai/tier_period.hpp"
 #include "pat/sim/game/query.hpp"
+#include "pat/sim/house_ai_mode.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -337,6 +338,28 @@ Verdict transition(Editor& world, const cmd::AgentCommandRejected& c, const Comm
     return ok();
 }
 
+Verdict transition(Editor& world, const cmd::AdjustAgentGoal& c, const CommandContent&) {
+    if (!world.find_ai_agent(c.dynasty))
+        return fail(Denial::NoAgent);
+    if (game::is_player(world.source, c.dynasty) || !is_ai_managed(world.source, c.dynasty))
+        return fail(Denial::PlayerHouseNotAllowed);
+    if (c.goal == 0 || c.goal > kLastGoalKind)
+        return fail(Denial::BadEnum);
+    if (c.bias_pm < -kMaxBiasPm || c.bias_pm > kMaxBiasPm)
+        return fail(Denial::BiasOutOfRange);
+    if (c.until <= world.today())
+        return fail(Denial::BadDue);
+
+    const auto kind = static_cast<GoalKind>(c.goal);
+    const auto* previous = world.find_ai_goal(c.dynasty, kind);
+    Goal row = previous ? *previous : Goal{};
+    row.dynasty = c.dynasty;
+    row.goal = kind;
+    row.bias_pm = c.bias_pm;
+    row.bias_until = c.bias_pm != 0 ? c.until : kNoDate;
+    return world.set_ai_goal(row) ? ok() : fail(Denial::TableFull);
+}
+
 Verdict transition(Editor& world, const cmd::SetAgentTier& c, const CommandContent&) {
     const Agent* existing = world.find_ai_agent(c.dynasty);
     if (!existing) {
@@ -396,5 +419,6 @@ PAT_AI_INSTANTIATE(AgentDeliberated)
 PAT_AI_INSTANTIATE(AgentCommandRejected)
 PAT_AI_INSTANTIATE(SetAgentTier)
 PAT_AI_INSTANTIATE(SetAiOptions)
+PAT_AI_INSTANTIATE(AdjustAgentGoal)
 #undef PAT_AI_INSTANTIATE
 }  // namespace pat::sim::ai

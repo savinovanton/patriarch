@@ -73,6 +73,16 @@ struct InvestigationChange {
     std::int32_t threshold = 0;
 };
 
+/// Real AI transitions at their command boundary; the command identifies the changed property.
+struct AiChange {
+    std::size_t command_index = 0;
+    DynastyId dynasty;
+    /// The dynasty head at an archetype transition; unused for goal and tier transitions.
+    CharacterId head;
+    std::uint8_t previous = 0;
+    std::uint8_t current = 0;
+};
+
 /// For accepted player orders only. The target of a marriage response can vanish on apply.
 struct DecisionChange {
     std::size_t command_index = 0;
@@ -90,6 +100,7 @@ struct CommandChanges {
     std::vector<DecisionChange> decisions = {};
     std::vector<PlotChange> plots = {};
     std::vector<InvestigationChange> investigations = {};
+    std::vector<AiChange> ai = {};
 };
 
 }  // namespace pat::sim

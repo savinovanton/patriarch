@@ -201,6 +201,7 @@ void add_ai_schemas(SchemaSet& set) {
                                           "keep_order"}));
     signature.required("weight_pm", number());
     rules.required("wealth_bands", Type::list(Type::integer()));
+    rules.optional("event_bonus_cap_pm", Type::integer(0, 3000));
     rules.required("event_goal_signatures", Type::list(Type::block(std::move(signature))));
     rules.required("archetype_follows_head", Type::boolean());
     set.add(std::move(rules));

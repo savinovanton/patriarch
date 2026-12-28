@@ -180,6 +180,40 @@ TEST_CASE("contentlint: house conflict producers supply their typed scopes") {
     CHECK(count_code(report, "EL201") == 0);
 }
 
+TEST_CASE("contentlint: AI hooks bind the house and head and reject unknown goals") {
+    const auto source = event_source(R"(
+        event "test.new_goal" {
+            scope = dynasty type = hidden category = general review = reviewed
+            on = on_ai_goal_changed.dynasty
+            trigger { is_ai_agent = yes has_ai_goal = gain_office }
+            immediate { add_ai_goal_bias = { goal = gain_office value = 200 days = 180 } }
+        }
+        event "test.new_tier" {
+            scope = dynasty type = hidden category = general review = reviewed
+            on = on_ai_tier_changed.dynasty
+            trigger { ai_tier = 1 }
+        }
+        event "test.new_archetype" {
+            scope = dynasty type = hidden category = general review = reviewed
+            on = on_ai_archetype_changed.dynasty
+            trigger { scope.head = { is_alive = yes } has_ai_archetype = steward }
+        })");
+    const auto report = lint_memory(source, plain_options());
+    for (const auto& finding : report.findings) {
+        INFO(finding.code << " " << finding.message);
+        CHECK(finding.severity != Severity::Error);
+    }
+    CHECK(count_code(report, "EL201") == 0);
+    const auto bad = lint_memory(event_source(R"(
+        event "test.bad_goal" {
+            scope = dynasty type = hidden category = general review = reviewed
+            on = on_ai_goal_changed.dynasty
+            trigger { has_ai_goal = invented_goal }
+        })"),
+                                 plain_options());
+    CHECK(std::ranges::any_of(bad.findings, [](const Finding& f) { return f.severity == Severity::Error; }));
+}
+
 TEST_CASE("contentlint: events need a producer reachable from an on-action") {
     const auto source = event_source(
         hidden_event("test.root", "on = monthly_pulse immediate { trigger_event = test.child }") +

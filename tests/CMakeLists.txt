@@ -272,6 +272,9 @@ add_executable(patriarch_tests
     conception_test.cpp
     education_test.cpp
     event_compiler_test.cpp
+    ai_event_changes_test.cpp
+    event_ai_actions_test.cpp
+    event_ai_script_test.cpp
     event_crisis_test.cpp
     event_effects_character_test.cpp
     event_effects_realm_test.cpp

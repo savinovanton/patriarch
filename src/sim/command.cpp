@@ -1197,6 +1197,15 @@ struct Validator {
     }
 };
 
+std::array<bool, ai::kLastGoalKind + 1> current_ai_goals(const World& world, DynastyId dynasty) {
+    std::array<bool, ai::kLastGoalKind + 1> current{};
+    for (const auto& goal : world.ai_goals_of(dynasty)) {
+        if ((goal.flags & ai::kGoalCurrent) != 0)
+            current[static_cast<std::uint8_t>(goal.goal)] = true;
+    }
+    return current;
+}
+
 struct Applier {
     void operator()(const army::ArmyCommand auto& c) const { army::apply_command(world, c, content); }
     World& world;
@@ -1219,6 +1228,52 @@ struct Applier {
         }
     }
     void operator()(const ai::FrameworkCommand auto& c) const { ai::apply_command(world, c, content); }
+    void operator()(const cmd::AgentDeliberated& c) const {
+        if (command_changes == nullptr) {
+            ai::apply_command(world, c, content);
+            return;
+        }
+        const auto previous = current_ai_goals(world, c.dynasty);
+        ai::apply_command(world, c, content);
+        const auto current = current_ai_goals(world, c.dynasty);
+        std::uint8_t old = 1;
+        for (std::uint8_t goal = 1; goal <= ai::kLastGoalKind; ++goal) {
+            if (!current[goal] || previous[goal])
+                continue;
+            // Pair new and departed goals by GoalKind. An additional current goal has no predecessor.
+            while (old <= ai::kLastGoalKind && (!previous[old] || current[old]))
+                ++old;
+            const auto replaced = old <= ai::kLastGoalKind ? old++ : std::uint8_t{0};
+            record(AiChange{0, c.dynasty, {}, replaced, goal}, &CommandChanges::ai);
+        }
+    }
+    void operator()(const cmd::SetAgentTier& c) const {
+        if (command_changes == nullptr) {
+            ai::apply_command(world, c, content);
+            return;
+        }
+        const auto previous = world.find_ai_agent(c.dynasty)->tier;
+        ai::apply_command(world, c, content);
+        const auto current = world.find_ai_agent(c.dynasty)->tier;
+        if (previous != current)
+            record(AiChange{0, c.dynasty, {}, previous, current}, &CommandChanges::ai);
+    }
+    void operator()(const cmd::ConfigureAgent& c) const {
+        if (command_changes == nullptr) {
+            ai::apply_command(world, c, content);
+            return;
+        }
+        const auto* agent = world.find_ai_agent(c.dynasty);
+        const auto previous = agent ? static_cast<std::uint8_t>(agent->archetype) : std::uint8_t{0};
+        const auto head = world.dynasties().head[c.dynasty.index()];
+        ai::apply_command(world, c, content);
+        agent = world.find_ai_agent(c.dynasty);
+        if (previous != 0 && agent != nullptr) {
+            const auto current = static_cast<std::uint8_t>(agent->archetype);
+            if (previous != current)
+                record(AiChange{0, c.dynasty, head, previous, current}, &CommandChanges::ai);
+        }
+    }
     template <PlotCommand T>
     void operator()(const T& c) const {
         if constexpr (std::same_as<T, cmd::StartPlot>) {
@@ -2100,6 +2155,10 @@ struct CommandTag<cmd::SetAgentTier> {
     static constexpr CommandType value = CommandType::SetAgentTier;
 };
 template <>
+struct CommandTag<cmd::AdjustAgentGoal> {
+    static constexpr CommandType value = CommandType::AdjustAgentGoal;
+};
+template <>
 struct CommandTag<cmd::FoundDynasty> {
     static constexpr CommandType value = CommandType::FoundDynasty;
 };
@@ -2397,6 +2456,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "AgentCommandRejected";
         case CommandType::SetAgentTier:
             return "SetAgentTier";
+        case CommandType::AdjustAgentGoal:
+            return "AdjustAgentGoal";
         case CommandType::FoundDynasty:
             return "FoundDynasty";
         case CommandType::SetPlayerDynasty:

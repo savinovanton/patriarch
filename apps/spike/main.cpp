@@ -2146,7 +2146,8 @@ int main(int argc, char** argv) {
             return false;
         }
         auto card = pat::spike::pending_succession_event(ui_loc, *world_snapshot, family_events.get(),
-                                                          campaign_definition, requested);
+                                                          campaign_definition, requested,
+                                                          runner->installed_rules().marriage, opt.dev);
         if (!card) {
             return false;
         }

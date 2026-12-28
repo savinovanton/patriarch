@@ -111,6 +111,7 @@
 | `archetypes` | `block` (см. `ai_rules.archetypes`) | обязательное | — | — | — |
 | `difficulty` | `block` (см. `ai_rules.difficulty`) | обязательное | — | — | — |
 | `wealth_bands` | `list of int` | обязательное | — | — | — |
+| `event_bonus_cap_pm` | `int` | необязательное | — | диапазон 0..3000 | — |
 | `event_goal_signatures` | `list of block` (см. `ai_rules.event_goal_signatures`) | обязательное | — | — | — |
 | `archetype_follows_head` | `bool` | обязательное | — | — | — |
 

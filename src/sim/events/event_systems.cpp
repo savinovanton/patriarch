@@ -24,7 +24,8 @@ public:
                          context.favor_changes,
                          context.feud_changes,
                          context.plot_changes,
-                         context.investigation_changes);
+                         context.investigation_changes,
+                         context.ai_changes);
         for (const Command& command : dispatcher_->commands()) {
             context.emit(command);  // the effects of `immediate`, applied at the next tick boundary
         }

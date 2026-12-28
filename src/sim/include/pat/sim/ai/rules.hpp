@@ -256,6 +256,7 @@ struct AiRules {
     // Four ascending treasury thresholds in kopecks define five public wealth bands.
     std::array<std::int64_t, 4> wealth_bands{};
     std::vector<EventGoalSignature> event_goal_signatures;
+    std::int32_t event_bonus_cap_pm = 0;  // 0 preserves uncapped modifiers in older rule sets.
     bool archetype_follows_head = false;
     [[nodiscard]] static AiRules defaults();
     [[nodiscard]] std::uint64_t hash() const noexcept;

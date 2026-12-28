@@ -16,6 +16,12 @@ void write(core::ByteWriter& out, const cmd::SetAiOptions& c) {
     out.u8(static_cast<std::uint8_t>(c.difficulty));
     out.u8(c.flags);
 }
+void write(core::ByteWriter& out, const cmd::AdjustAgentGoal& c) {
+    out.u32(c.dynasty.value());
+    out.u8(c.goal);
+    out.i32(c.bias_pm);
+    out.i32(c.until.days());
+}
 void write(core::ByteWriter& out, const cmd::SetAgentTier& c) {
     out.u32(c.dynasty.value());
     out.u8(c.tier);
@@ -85,6 +91,15 @@ bool read_command(core::ByteReader& in, CommandType type, CommandPayload& payloa
             c.enabled = in.u8();
             c.difficulty = static_cast<Difficulty>(in.u8());
             c.flags = in.u8();
+            payload = c;
+            break;
+        }
+        case CommandType::AdjustAgentGoal: {
+            cmd::AdjustAgentGoal c;
+            c.dynasty = DynastyId(in.u32());
+            c.goal = in.u8();
+            c.bias_pm = in.i32();
+            c.until = Date::from_days(in.i32());
             payload = c;
             break;
         }
@@ -179,5 +194,6 @@ PAT_AI_INSTANTIATE(AgentDeliberated)
 PAT_AI_INSTANTIATE(AgentCommandRejected)
 PAT_AI_INSTANTIATE(SetAgentTier)
 PAT_AI_INSTANTIATE(SetAiOptions)
+PAT_AI_INSTANTIATE(AdjustAgentGoal)
 #undef PAT_AI_INSTANTIATE
 }  // namespace pat::sim::ai

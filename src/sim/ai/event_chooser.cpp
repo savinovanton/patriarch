@@ -22,7 +22,8 @@ constexpr auto kWeightLimit =
 
 AiEventChooser::AiEventChooser(const events::EventSet& set,
                                const events::Catalog& catalog,
-                               const AiRules& rules) {
+                               const AiRules& rules)
+    : bonus_cap_pm_(rules.event_bonus_cap_pm) {
     std::map<std::uint16_t, std::vector<Signal>> effects;
     for (const auto& signature : rules.event_goal_signatures) {
         const auto* entry = catalog.find(events::NameSpace::Effect, signature.effect);
@@ -95,6 +96,8 @@ events::OptionSelection AiEventChooser::operator()(const World& world,
                     main_goal[i] = goal;
                 }
             }
+            if (bonus_cap_pm_ > 0)
+                value = std::min(value, std::int64_t{kNeutral} + bonus_cap_pm_);
             multiplier[i] = static_cast<std::int32_t>(
                 std::clamp<std::int64_t>(value, 0, std::numeric_limits<std::int32_t>::max()));
             weighted.weight[i] = static_cast<std::uint32_t>(
