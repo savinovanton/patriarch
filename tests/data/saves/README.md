@@ -139,3 +139,13 @@ python tools/make_save_fixture --simcli "$schema25_checkout/out/win-msvc/tools/R
 ```
 
 `tests/game_save_test.cpp` отдельно проверяет обе версии раздела 84, чтение старого основания рода без вымышленного отчества и отклонение повреждённых ссылок.
+
+## Схема 27. Оплаченный вес челобитной
+
+Файл `26/m1_seed7_day365.psv` записал штатный `simcli` схемы 26 в сборке Debug после подключения полной M1 (#423). Хеш мира равен `4faccd642db1f72b`. SHA-256 файла равен `e6e269fa26ab5e8484cc1335a68d265ebffdfaa7e77e0161520d88afd9bf78ee`.
+
+```powershell
+python tools/make_save_fixture --simcli "$schema26_checkout/out/win-msvc/tools/Debug/simcli.exe" --scenario m1 --seed 7 --days 365
+```
+
+В разделе 67 без оплаченного веса сохраняется прежняя запись. Тесты в `tests/court_save_test.cpp` отдельно проверяют старые услуги и сохранение уже оплаченного веса без повторной оплаты.

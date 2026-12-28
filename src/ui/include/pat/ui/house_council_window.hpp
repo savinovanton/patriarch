@@ -46,6 +46,7 @@ public:
     void set_open_handler(std::function<void(FamilyId)> handler);
     void set_close_handler(std::function<void()> handler);
     void set_review_handler(std::function<void()> handler);
+    void set_journal_handler(std::function<void()> handler);
     [[nodiscard]] const Explanation* tooltip(std::string_view key) const;
     [[nodiscard]] Rml::ElementDocument* document() const;
 

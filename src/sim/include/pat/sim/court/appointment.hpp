@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/sim/command.hpp"
+#include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court/tables.hpp"
 #include "pat/sim/economy/breakdown.hpp"
 
@@ -24,7 +25,8 @@ enum class AppointmentEligibility { Regular, Exceptional, Ineligible };
                                                              CharacterId candidate,
                                                              bool allow_exception,
                                                              const TraitCatalog* traits,
-                                                             DynastyId petitioner = {});
+                                                             DynastyId petitioner = {},
+                                                             OfficeDenials* explanation = nullptr);
 
 /// The eight terms of the emperor's utility (§8.2). An absent petition supplies no backing.
 /// This scores a living candidate. Eligibility is checked separately.

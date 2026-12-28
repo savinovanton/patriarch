@@ -48,6 +48,8 @@ struct SimulationConfig {
     std::shared_ptr<const events::EventSettings> event_settings = {};
     /// Enables court commands and the court.holders boundary pass. No rules means the court is off.
     std::shared_ptr<const CourtRules> court_rules = {};
+    // Opening districts for new provincial seats. Empty keeps the unrestricted scenario rule.
+    std::vector<ProvinceId> court_region = {};
     std::shared_ptr<const EmperorSource> emperor_source = {};
     std::shared_ptr<const ServantNames> servant_names = {};
     std::shared_ptr<const RelationsRules> relations_rules = {};

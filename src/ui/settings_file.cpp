@@ -147,6 +147,9 @@ bool is_known_key(std::string_view key) {
                                                 "interface.text_size",
                                                 "interface.tooltips",
                                                 "interface.pause_on_events",
+                                                "interface.event_crisis",
+                                                "interface.event_court",
+                                                "interface.event_economy",
                                                 "interface.reduce_motion",
                                                 "autosave.interval_min",
                                                 "autosave.on_exit",
@@ -251,6 +254,9 @@ void read_model(Reader& r, SettingsModel& m) {
     r.read_int("interface.text_size", m.text_size, 0, 2);
     r.read_int("interface.tooltips", m.tooltips, 0, 2);
     r.read_bool("interface.pause_on_events", m.pause_on_events);
+    r.read_int("interface.event_crisis", m.notifications.crisis, 0, 2);
+    r.read_int("interface.event_court", m.notifications.court, 0, 2);
+    r.read_int("interface.event_economy", m.notifications.economy, 0, 2);
     r.read_bool("interface.reduce_motion", m.reduce_motion);
     r.read_one_of("autosave.interval_min", m.autosave_interval_min, kAutosaveIntervals);
     r.read_bool("autosave.on_exit", m.autosave_on_exit);
@@ -300,6 +306,9 @@ std::string format_settings(const SettingsFile& file) {
     line(out, "interface.text_size", m.text_size);
     line(out, "interface.tooltips", m.tooltips);
     line(out, "interface.pause_on_events", m.pause_on_events);
+    line(out, "interface.event_crisis", m.notifications.crisis);
+    line(out, "interface.event_court", m.notifications.court);
+    line(out, "interface.event_economy", m.notifications.economy);
     line(out, "interface.reduce_motion", m.reduce_motion);
     line(out, "autosave.interval_min", m.autosave_interval_min);
     line(out, "autosave.on_exit", m.autosave_on_exit);

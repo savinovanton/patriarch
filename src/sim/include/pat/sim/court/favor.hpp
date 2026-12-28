@@ -32,6 +32,10 @@ inline constexpr std::string_view kFavorSystemName = "court.favor";
 [[nodiscard]] economy::Breakdown
 gift_preview(const World& world, const CourtRules& rules, DynastyId dynasty, std::int64_t amount_kop);
 
+/// Require room for both ledger lines before admitting a paid petition.
+[[nodiscard]] bool can_pay_petition_gift(const World& world, DynastyId dynasty, std::int64_t amount_kop);
+void pay_petition_gift(World& world, DynastyId dynasty, std::int64_t amount_kop);
+
 /// Reverse a petition's gift on both ledger lines, returning the amount actually refunded.
 [[nodiscard]] std::int64_t refund_petition_gift(World& world, DynastyId dynasty, std::int64_t amount_kop);
 

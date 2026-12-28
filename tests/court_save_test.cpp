@@ -5,8 +5,11 @@
 
 #include "pat/core/bytes.hpp"
 #include "pat/core/fixed.hpp"
+#include "pat/core/hash_stream.hpp"
+#include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/portfolio.hpp"
 #include "pat/sim/court/tables.hpp"
+#include "pat/sim/court_rules.hpp"
 #include "pat/sim/influence.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
@@ -667,4 +670,118 @@ TEST_CASE(
     CHECK(resumed.world().court() == continuous.world().court());
     CHECK(resumed.world().influence_state() == continuous.world().influence_state());
     pat::test::require_valid(resumed.world());
+}
+
+TEST_CASE("court petition save: zero paid weight preserves exact version-one bytes and legacy service") {
+    const auto f = make_court_world();
+    const auto& original = f.world.court().petitions.front();
+    CHECK(original.push_points == 0);
+    pat::core::ByteWriter expected;
+    expected.u32(1);
+    expected.u32(original.id);
+    expected.u32(original.vacancy);
+    expected.u32(original.petitioner.value());
+    expected.u32(original.candidate.value());
+    expected.i32(original.submitted.days());
+    expected.i64(original.gift_kop);
+    expected.u8(original.flags);
+    expected.u32(original.evidence);
+    auto sections = sections_of(state_bytes(f.world));
+    const auto& saved = section(sections, 67);
+    CHECK(saved.version == 1);
+    CHECK(saved.body == expected.data());
+    CHECK(f.world.compute_hash().ext[35] == pat::core::hash_bytes(expected.data()));
+    auto old = state_bytes(f.world);
+    pat::test::store_le<std::uint32_t>(old, 0, 26);
+    auto loaded = load_state(old);
+    REQUIRE(loaded.has_value());
+    const auto* restored = loaded.value().find_court_petition(original.id);
+    REQUIRE(restored != nullptr);
+    CHECK(restored->push_points == 0);
+    CHECK(restored->flags == (kPetitionService | kPetitionParty));
+    const auto rules = CourtRules::defaults();
+    const auto score = office_score(
+        loaded.value(), rules, rules.offices[1], restored->candidate, f.people[0], false, restored);
+    CHECK(score.terms[6] == rules.balance.service_points);
+    require_same_court(loaded.value(), f.world);
+    auto again = sections_of(state_bytes(loaded.value()));
+    CHECK(section(again, 67).version == 1);
+    CHECK(section(again, 67).body == expected.data());
+}
+
+TEST_CASE("court petition save: paid weights append one byte per row and restore without another debit") {
+    const auto make_paid = [](std::uint8_t weight) {
+        auto f = make_court_world();
+        Petition row;
+        row.vacancy = 2;
+        row.petitioner = DynastyId(2);
+        row.candidate = f.people[2];
+        row.submitted = today();
+        row.flags = kPetitionParty;
+        row.push_points = weight;
+        REQUIRE(f.world.add_court_petition(row));
+        REQUIRE(f.world.add_influence(DynastyId(2), -1400, InfluenceReason::PetitionPush) == -1400);
+        return f.world;
+    };
+    const auto zero = make_paid(0);
+    const auto paid = make_paid(7);
+    const auto different = make_paid(8);
+    auto zero_sections = sections_of(state_bytes(zero));
+    auto paid_sections = sections_of(state_bytes(paid));
+    const auto& legacy = section(zero_sections, 67);
+    const auto& extended = section(paid_sections, 67);
+    CHECK(World::kStateSchema >= 27);
+    REQUIRE(legacy.version == 1);
+    REQUIRE(extended.version == 2);
+    auto expected = legacy.body;
+    expected.push_back(0);  // First row retains its old service and party flags.
+    expected.push_back(7);  // Second row is the paid weight, in ascending petition ID order.
+    CHECK(extended.body == expected);
+    CHECK(paid.compute_hash().ext[35] == pat::core::hash_bytes(expected));
+    CHECK(changed_parts(paid.compute_hash(), different.compute_hash()) == std::set<std::size_t>{35});
+    CHECK(paid.compute_hash().total != different.compute_hash().total);
+    CHECK(paid.influence_state() == different.influence_state());
+    auto loaded = load_state(state_bytes(paid));
+    REQUIRE(loaded.has_value());
+    require_same_court(loaded.value(), paid);
+    CHECK(loaded.value().influence_x100(DynastyId(2)) == 28600);
+    CHECK(loaded.value().influence_state() == paid.influence_state());
+    REQUIRE(loaded.value().court().petitions.size() == 2);
+    CHECK(loaded.value().court().petitions[0].push_points == 0);
+    CHECK(loaded.value().court().petitions[1].push_points == 7);
+    CHECK(state_bytes(loaded.value()) == state_bytes(paid));
+}
+
+TEST_CASE("court petition save: version-two weight suffix rejects noncanonical and incompatible shapes") {
+    const auto original = state_bytes(make_court_world().world);
+    // Use the existing valid legacy row, replacing the obsolete service flag before adding paid weight.
+    const auto valid = edit_sections(original, [](Sections& sections) {
+        auto& row = section(sections, 67);
+        row.version = 2;
+        row.body[4 + 28] = kPetitionParty;
+        row.body.push_back(7);
+    });
+    REQUIRE(load_state(valid).has_value());
+    for (std::uint32_t schema = 14; schema <= 26; ++schema) {
+        CAPTURE(schema);
+        auto old = valid;
+        pat::test::store_le<std::uint32_t>(old, 0, schema);
+        expect_rejected(old);
+    }
+    const std::vector<std::function<void(Sections&)>> corruptions{
+        [](Sections& s) { section(s, 67).body = {0, 0, 0, 0}; },  // Empty v2 table.
+        [](Sections& s) { section(s, 67).body.back() = 0; },      // All weights zero: must use v1.
+        [](Sections& s) { section(s, 67).body.back() = 101; },
+        [](Sections& s) { section(s, 67).body.pop_back(); },
+        [](Sections& s) { section(s, 67).body.push_back(1); },
+        [](Sections& s) { section(s, 67).body[4 + 28] = kPetitionService | kPetitionParty; },
+    };
+    for (std::size_t i = 0; i < corruptions.size(); ++i) {
+        CAPTURE(i);
+        expect_rejected(edit_sections(valid, corruptions[i]));
+    }
+    const auto maximum = edit_sections(valid, [](Sections& s) { section(s, 67).body.back() = 100; });
+    auto loaded = load_state(maximum);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded.value().court().petitions.front().push_points == 100);
 }

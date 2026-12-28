@@ -6,6 +6,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/court/petition.hpp"
 #include "pat/sim/court/portfolio.hpp"
 #include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/court/tables.hpp"
@@ -87,6 +88,12 @@ bool portfolio_shape(const court::Portfolio& row) {
         return false;
     }
     return std::ranges::all_of(row.order_ready, is_sane_date_or_none);
+}
+
+bool petition_backing_valid(const court::Petition& row) {
+    return row.gift_kop >= 0 && (row.flags & ~court::kPetitionFlagMask) == 0 &&
+           row.push_points <= court::kMaxPetitionPush &&
+           (row.push_points == 0 || !(row.flags & court::kPetitionService));
 }
 
 bool favor_shape(const court::Favor& row) {
@@ -294,25 +301,32 @@ std::optional<court::DecisionSeq> World::append_court_decision(court::Decision r
 
 // ---- petitions ------------------------------------------------------------------------------------------
 
+CourtDenial court::petition_capacity(
+    const World& world, DynastyId actor, VacancyId vacancy, CharacterId candidate, std::size_t house_limit) {
+    const auto& state = world.court();
+    if (state.petitions.size() >= kMaxPetitions || state.meta.next_petition_id == kMaxCounter)
+        return CourtDenial::PetitionCapWorld;
+    std::size_t of_dynasty = 0;
+    for (const auto& other : state.petitions) {
+        if (other.vacancy == vacancy && (other.petitioner == actor || other.candidate == candidate))
+            return CourtDenial::PetitionDuplicate;
+        of_dynasty += other.petitioner == actor ? 1 : 0;
+    }
+    return of_dynasty >= std::min(house_limit, kMaxPetitionsPerDynasty) ? CourtDenial::PetitionLimit
+                                                                        : CourtDenial::None;
+}
+
 std::optional<court::PetitionId> World::add_court_petition(court::Petition row) {
-    if (!dynasty_mode() || !is_sane_date(today()) || court_.petitions.size() >= court::kMaxPetitions ||
-        court_.meta.next_petition_id == kMaxCounter || find_court_vacancy(row.vacancy) == nullptr ||
+    if (!dynasty_mode() || !is_sane_date(today()) || find_court_vacancy(row.vacancy) == nullptr ||
         !exists(row.petitioner) || !is_alive(row.candidate) ||
         characters_.dynasty[row.candidate.index()] != row.petitioner || !is_sane_date(row.submitted) ||
-        row.submitted > today() || row.gift_kop < 0 || (row.flags & ~court::kPetitionFlagMask) != 0) {
+        row.submitted > today() || !petition_backing_valid(row)) {
         return std::nullopt;
     }
-    std::size_t of_dynasty = 0;
-    for (const court::Petition& other : court_.petitions) {
-        if (other.vacancy == row.vacancy &&
-            (other.petitioner == row.petitioner || other.candidate == row.candidate)) {
-            return std::nullopt;
-        }
-        of_dynasty += other.petitioner == row.petitioner ? 1 : 0;
-    }
-    if (of_dynasty >= court::kMaxPetitionsPerDynasty) {
+    if (court::petition_capacity(
+            *this, row.petitioner, row.vacancy, row.candidate, court::kMaxPetitionsPerDynasty) !=
+        CourtDenial::None)
         return std::nullopt;
-    }
     row.id = court_.meta.next_petition_id++;
     court_.petitions.push_back(row);  // ids ascend
     return row.id;
@@ -683,8 +697,7 @@ void World::check_court_tables(std::vector<std::string>& bad) const {
             fail(std::format("C-5: petition {}: the candidate is not a living member of the petitioner",
                              row.id));
         }
-        if (!is_sane_date(row.submitted) || row.gift_kop < 0 ||
-            (row.flags & ~court::kPetitionFlagMask) != 0) {
+        if (!is_sane_date(row.submitted) || !petition_backing_valid(row)) {
             fail(std::format("C-5: petition {} is malformed", row.id));
         }
         by_petitioner.emplace_back(row.petitioner, row.vacancy);

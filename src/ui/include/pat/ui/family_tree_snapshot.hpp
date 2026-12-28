@@ -41,6 +41,7 @@ struct FamilyTreeSnapshot {
     FamilyId focus;
     std::vector<FamilyPerson> people;
     FamilyHeirMatch heir_match{};
+    std::string standing;  ///< Localized prestige and influence; empty for an unknown house.
     [[nodiscard]] bool operator==(const FamilyTreeSnapshot&) const = default;
 };
 

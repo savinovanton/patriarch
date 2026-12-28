@@ -149,13 +149,27 @@ PartyStandings party_standing(const World& world, const CourtRules& rules, Chara
     return result;
 }
 
+economy::Breakdown party_standing_breakdown(const PartyStanding& row) {
+    economy::Breakdown result;
+    result.begin(14500, economy::Unit::Permille, row.share_percent * 10);
+    result.add_term(economy::kRootNode, 14501, row.share_pm);
+    result.add_remainder(economy::kRootNode, 14503);
+    return result;
+}
+
+std::int32_t party_support_days_left(const World& world, const CourtRules& rules, DynastyId petitioner) {
+    const auto* row = world.court_favor_row(petitioner);
+    if (!row || row->party_support_on == kNoDate)
+        return 0;
+    const auto next = row->party_support_on + rules.balance.party_support_cooldown_days;
+    return world.today() < next ? next - world.today() : 0;
+}
+
 CourtDenial party_support_denial(const World& world, const CourtRules& rules, DynastyId petitioner) {
     if (party_of(world, petitioner) == Party::None)
         return CourtDenial::NoParty;
-    const auto last = world.court_favor_row(petitioner)->party_support_on;
-    return last == kNoDate || world.today() >= last + rules.balance.party_support_cooldown_days
-               ? CourtDenial::None
-               : CourtDenial::PartySupportCooldown;
+    return party_support_days_left(world, rules, petitioner) > 0 ? CourtDenial::PartySupportCooldown
+                                                                 : CourtDenial::None;
 }
 
 economy::Breakdown party_utility(const World& world,

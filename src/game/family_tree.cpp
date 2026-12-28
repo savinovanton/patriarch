@@ -3,6 +3,7 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/game/campaign_menu.hpp"
 #include "pat/game/marriage_search.hpp"
+#include "pat/game/tooltip_view.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/marriage_envoy.hpp"
@@ -108,6 +109,10 @@ ui::FamilyTreeSnapshot family_tree_snapshot(const loc::Localizer& loc,
         campaign ? campaign_house_name(*campaign, world, house, loc) : house_display_name(loc, world, house);
     out.focus = family_id(world, focus);
     if (world.exists(house)) {
+        out.standing = loc.format(
+            "ui.family_tree.standing_values",
+            {loc::Arg("prestige", format_decimal(loc, world.dynasties().prestige[house.index()].to_int(), 0)),
+             loc::Arg("influence", format_decimal(loc, world.influence_x100(house), 2))});
         out.head = family_id(world, world.dynasties().head[house.index()]);
         const auto heir = dynasty_heir(world, house, succession_rules);
         out.heir = family_id(world, heir);

@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+#include "save_replay.hpp"
+
 using namespace pat;
 using namespace pat::sim;
 
@@ -120,9 +122,8 @@ TEST_CASE("servant market: monthly draw, pure candidates, pending save and repla
     resumed.restore_state(std::move(loaded.value().world), std::move(loaded.value().pending_internal));
     const auto hire = Command{kHouse, cmd::HireServant{Steward, 1}};
     REQUIRE(sim.submit(hire));
-    REQUIRE(resumed.submit(hire));
     CHECK(sim.tick().external_commands.applied == 1);
-    CHECK(resumed.tick().external_commands.applied == 1);
+    CHECK(test::replay_saved_day(resumed, sim.command_log()) == 1);
     recorder.after_tick(sim);
     CHECK(sim.world().court().meta.market_seed == first_seed);
     CHECK(sim.world().court().meta.market_month == month);

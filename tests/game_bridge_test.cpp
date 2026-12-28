@@ -347,7 +347,8 @@ TEST_CASE("dynasty character snapshots explain family opinions in the relative's
     REQUIRE(snapshot.family.size() == 2);
     const auto& opinion = snapshot.family[0];
     CHECK(opinion.opinion == -8);
-    CHECK(opinion.opinion_explanation.value == "-8");
+    CHECK(opinion.opinion_explanation.headline == "-8");
+    CHECK(opinion.opinion_explanation.value.empty());
     REQUIRE(opinion.opinion_explanation.terms.size() == 3);
     const auto& terms = opinion.opinion_explanation.terms;
     REQUIRE(loc.resolves("relations.reason.code_42"));
@@ -359,7 +360,8 @@ TEST_CASE("dynasty character snapshots explain family opinions in the relative's
     CHECK(terms[2].label == loc.format("ui.explain.rounding"));
     CHECK(terms[2].value == "-0.5");
     CHECK(snapshot.family[1].opinion_key == "ui.character.opinion.neutral");
-    CHECK(snapshot.family[1].opinion_explanation.value == "0");
+    CHECK(snapshot.family[1].opinion_explanation.headline == "0");
+    CHECK(snapshot.family[1].opinion_explanation.value.empty());
     CHECK(snapshot.family[1].opinion_explanation.terms.empty());
 
     REQUIRE(world.die(father, sim::CauseOfDeath::OldAge));

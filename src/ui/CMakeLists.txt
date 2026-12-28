@@ -29,9 +29,18 @@ add_library(patriarch_ui STATIC
     include/pat/ui/component_gallery.hpp
     include/pat/ui/diplomacy_window.hpp
     include/pat/ui/court_dialogs.hpp
+    include/pat/ui/court_window.hpp
+    include/pat/ui/court_denial.hpp
+    include/pat/ui/petition_review.hpp
+    include/pat/ui/court_view.hpp
+    include/pat/ui/court_favor_view.hpp
+    include/pat/ui/servants_view.hpp
+    include/pat/ui/servants_window.hpp
     include/pat/ui/credits_window.hpp
     include/pat/ui/department_window.hpp
     include/pat/ui/event_window.hpp
+    include/pat/ui/journal_view.hpp
+    include/pat/ui/journal_window.hpp
     include/pat/ui/feud_window.hpp
     include/pat/ui/explanation.hpp
     include/pat/ui/focus_visibility.hpp
@@ -73,9 +82,14 @@ add_library(patriarch_ui STATIC
     component_gallery.cpp
     diplomacy_window.cpp
     court_dialogs.cpp
+    court_window.cpp
+    review_row.hpp
+    servants_window.cpp
     credits_window.cpp
     department_window.cpp
     event_window.cpp
+    journal_view.cpp
+    journal_window.cpp
     feud_window.cpp
     explanation.cpp
     focus_visibility.cpp

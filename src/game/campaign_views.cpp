@@ -220,9 +220,7 @@ std::string decision_title(const loc::Localizer& loc,
             return loc.format("ui.campaign.decision.execute_coup");
         case CommandType::Denounce: {
             const auto id = sim::DynastyId(decision.arg);
-            auto house = names.house ? names.house(id) : std::string{};
-            if (house.empty())
-                house = house_display_name(loc, world, id);
+            const auto house = campaign_house_display_name(loc, world, id, names);
             return loc.format("ui.campaign.decision.denounce", {Arg("name", house)});
         }
         case CommandType::PressClaim:
@@ -321,6 +319,25 @@ ui::FinalDecisionView decision_view(const loc::Localizer& loc,
 
 }  // namespace
 
+std::string campaign_house_display_name(const loc::Localizer& loc,
+                                        const sim::World& world,
+                                        sim::DynastyId id,
+                                        const CampaignViewNames& names) {
+    if (!world.exists(id))
+        return {};
+    if (names.house) {
+        auto result = names.house(id);
+        if (!result.empty())
+            return result;
+    }
+    if (names.campaign) {
+        auto result = campaign_house_name(*names.campaign, world, id, loc);
+        if (!result.empty())
+            return result;
+    }
+    return house_display_name(loc, world, id);
+}
+
 ui::GoalView build_goal_view(const loc::Localizer& loc, const sim::World& world, const gm::GameRules& rules) {
     ui::GoalView view;
     if (!gm::has_game(world)) {
@@ -378,8 +395,7 @@ ui::FinalScreenView build_final_screen_view(const loc::Localizer& loc,
             return loc.format("ui.campaign.final.custom_house",
                               {Arg("name", summary.custom_house->house_genitive)});
         }
-        auto label = names.house ? names.house(id) : std::string{};
-        return label.empty() ? house_display_name(loc, world, id) : label;
+        return campaign_house_display_name(loc, world, id, names);
     };
     view.outcome = outcome.outcome;
     view.title = loc.format(outcome.key);

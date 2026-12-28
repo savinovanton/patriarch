@@ -1,13 +1,18 @@
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/payroll.hpp"
 #include "pat/sim/court/servant_market.hpp"
+#include "pat/sim/court/servants.hpp"
+#include "pat/sim/economy/administrator.hpp"
 #include "pat/sim/economy/forecast.hpp"
 #include "pat/sim/economy/ledger.hpp"
+#include "pat/sim/economy/modifiers.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -288,6 +293,27 @@ TEST_CASE("court payroll: a negative closing balance drives arrears and favor un
     }
 }
 
+TEST_CASE("court payroll: only consecutive months in arrears trigger a logged resignation") {
+    Scene scene;
+    scene.keep_vacancies_closed();
+    const auto id = scene.servant();
+    auto sim = scene.simulation();
+    const Command quit{{}, cmd::FireServant{id, cmd::ServantFireReason::Quit}};
+    for (int month = 1; month <= 3; ++month) {
+        const auto payday = Date::from_ymd(1703, 5 + month, 1);
+        while (sim.world().today() < payday)
+            (void)sim.tick();
+        const auto servant = sim.world().find_court_servant(id);
+        REQUIRE(servant.has_value());
+        CHECK(servant->arrears == month);
+        CHECK(std::ranges::count(sim.pending_internal(), quit) == (month == 3 ? 1 : 0));
+    }
+    (void)sim.tick();
+    CHECK_FALSE(sim.world().find_court_servant(id));
+    CHECK(std::ranges::count(sim.pending_internal(), quit) == 0);
+    CHECK(sim.world().check_invariants().empty());
+}
+
 TEST_CASE("court payroll: missing rules or economy leave money and arrears unchanged") {
     const auto& economy = pat::test::default_rules();
     const StaticPriceSource prices(economy.production);
@@ -326,4 +352,103 @@ TEST_CASE("court payroll: missing rules or economy leave money and arrears uncha
         CHECK(servant->arrears == 0);
         CHECK(servant->loyalty == scene.rules->balance.loyalty_base);
     }
+}
+
+TEST_CASE("court servants: betrayal is monotone, clamped and independent of the simulation") {
+    const auto rules = CourtRules::defaults();
+    const auto& b = rules.balance;
+    const auto unit = b.betrayal_bribe_unit_kop;
+    court::Servant servant;
+    servant.loyalty = 50;
+    CHECK(court::betrayal_permille(rules, servant, 0, 0) == b.betrayal_base_permille);
+    CHECK(court::betrayal_permille(rules, servant, unit - 1, 0) == b.betrayal_base_permille);
+    CHECK(court::betrayal_permille(rules, servant, unit, 0) ==
+          b.betrayal_base_permille + b.betrayal_per_unit_permille);
+    CHECK(court::betrayal_permille(rules, servant, -unit, 0) == b.betrayal_base_permille);
+    CHECK(court::betrayal_permille(rules, servant, 0, 100) == 0);
+    servant.loyalty = 20;
+    CHECK(court::unreliable_servant(rules, servant));
+    CHECK(court::betrayal_permille(rules, servant, 0, 0) > b.betrayal_base_permille);
+    for (int l = 0; l <= 100; ++l) {
+        servant.loyalty = static_cast<std::uint8_t>(l);
+        CHECK(court::unreliable_servant(rules, servant) == (l < b.unreliable_below));
+        const auto chance = court::betrayal_permille(rules, servant, 2 * unit, 3);
+        CHECK(chance >= 0);
+        CHECK(chance <= 1000);
+        CHECK(court::betrayal_permille(rules, servant, 3 * unit, 3) >= chance);
+        CHECK(court::betrayal_permille(rules, servant, 2 * unit, 4) <= chance);
+        if (l > 0) {
+            --servant.loyalty;
+            CHECK(court::betrayal_permille(rules, servant, 2 * unit, 3) >= chance);
+        }
+    }
+    auto extreme = rules;
+    extreme.balance.betrayal_bribe_unit_kop = 1;
+    CHECK(court::betrayal_permille(extreme, servant, std::numeric_limits<Kopecks>::max(), 0) == 1000);
+}
+
+TEST_CASE(
+    "court servants: steward supports only his estate and halves both terms alongside an administrator") {
+    Scene scene(false, false);
+    auto& w = scene.world;
+    const auto& rules = pat::test::default_rules();
+    const auto* court_rules = scene.rules.get();
+    const auto local = w.create_province(StringId{20}, kHouse, Fixed32::from_int(1));
+    const auto other = w.create_province(StringId{21}, kCrown, Fixed32::from_int(1));
+    REQUIRE(w.enable_economy());
+    const auto modifiers = compute_province_modifiers(w, rules, nullptr, local);
+    const auto input = [&] { return administration_input(w, nullptr, local, &modifiers, court_rules); };
+    const auto without = compute_administration(rules.control, input());
+    CHECK(without ==
+          compute_administration(rules.control, administration_input(w, nullptr, local, &modifiers)));
+    CHECK(explain_control(rules, input()).find(term::kControlSteward) == kNoNode);
+    const auto spy = scene.servant(court::ServantRole::Spy);
+    const auto agent = court::servant_in_role(w, kHouse, court::ServantRole::Spy);
+    REQUIRE(agent.has_value());
+    CHECK(agent->id == spy);
+    CHECK(without == compute_administration(rules.control, input()));
+
+    const auto id = scene.servant(court::ServantRole::Steward);
+    auto steward = *w.find_court_servant(id);
+    CHECK(without == compute_administration(rules.control, input()));
+    steward.skill = 14;
+    REQUIRE(w.update_court_servant(steward));
+    CHECK(input().steward_control == Fixed32::from_int(2));
+    CHECK(input().steward_corruption_permille == -20);
+    const auto foreign = administration_input(w, nullptr, other, nullptr, court_rules);
+    CHECK(foreign.steward_control == Fixed32::zero());
+    CHECK(foreign.steward_corruption_permille == 0);
+    const auto control = explain_control(rules, input());
+    const auto corruption = explain_corruption(rules, input());
+    REQUIRE(control.find(term::kControlSteward) != kNoNode);
+    REQUIRE(corruption.find(term::kCorruptionSteward) != kNoNode);
+    CHECK(control.node(control.find(term::kControlSteward)).value == 2LL * Fixed32::one_raw);
+    CHECK(corruption.node(corruption.find(term::kCorruptionSteward)).value == -20);
+    CHECK(control.is_consistent());
+    CHECK(corruption.is_consistent());
+    const auto projected = compute_administration(rules.control, input());
+    CHECK(projected.control > without.control);
+    CHECK(projected.corruption < without.corruption);
+    // F7 must consume exactly the same staff as the preview, including on an already clean cache.
+    scene.keep_vacancies_closed();
+    auto sim = scene.simulation();
+    (void)sim.tick();
+    CHECK(sim.world().economy().provinces.control[local.index()] == projected.control);
+    CHECK(sim.world().economy().provinces.corruption[local.index()] == projected.corruption);
+
+    REQUIRE(w.set_province_administrator(local, scene.holder));
+    const auto governed = administration_input(w, nullptr, local, nullptr, court_rules);
+    CHECK(governed.steward_control == Fixed32::from_int(1));
+    CHECK(governed.steward_corruption_permille == -10);
+    steward.skill = 6;
+    REQUIRE(w.update_court_servant(steward));
+    const auto weak = administration_input(w, nullptr, local, nullptr, court_rules);
+    CHECK(weak.steward_control == Fixed32::from_int(-1));
+    CHECK(weak.steward_corruption_permille == 10);
+    w.set_province_owner(local, kCrown);
+    CHECK(input().steward_control == Fixed32::zero());
+    w.set_province_owner(local, kHouse);
+    CHECK(input().steward_corruption_permille == 20);
+    REQUIRE(w.remove_court_servant(id));
+    CHECK(compute_administration(rules.control, input()) == without);
 }

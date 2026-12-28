@@ -16,7 +16,7 @@ ui::PetitionReview petition_review(const sim::InfluenceRules& rules, std::int32_
     const auto cap = rules.petition_max_utility;
     // Validated content bounds this product at 30,000 * 100.
     review.per_weight_x100 = per;
-    review.max_spend_x100 = per * cap;
+    review.max_spend_x100 = sim::petition_limit_x100(rules);
     int previous = -1;
     for (const auto weight : std::array{0, 1, 2, cap}) {
         if (weight <= previous || weight > cap) {

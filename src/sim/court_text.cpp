@@ -56,6 +56,8 @@ constexpr std::array kDenials{
     DenialName{CourtDenial::NotInDynastyMode, "court.denial.not_in_dynasty_mode"},
     DenialName{CourtDenial::InternalOnly, "court.denial.internal_only"},
     DenialName{CourtDenial::NoCourtRules, "court.denial.no_court_rules"},
+    DenialName{CourtDenial::InfluenceTooLow, "court.denial.influence_too_low"},
+    DenialName{CourtDenial::InfluenceAmountInvalid, "court.denial.influence_amount_invalid"},
 };
 
 struct TermName {
@@ -81,8 +83,9 @@ constexpr std::array kTerms{
     TermName{14302, "court.term.t14302"}, TermName{14400, "court.term.t14400"},
     TermName{14401, "court.term.t14401"}, TermName{14402, "court.term.t14402"},
     TermName{14403, "court.term.t14403"}, TermName{14404, "court.term.t14404"},
-    TermName{14500, "court.term.t14500"}, TermName{14501, "court.term.t14501"},
-    TermName{14502, "court.term.t14502"}, TermName{14600, "court.term.t14600"},
+    TermName{14405, "court.term.t14405"}, TermName{14500, "court.term.t14500"},
+    TermName{14501, "court.term.t14501"}, TermName{14502, "court.term.t14502"},
+    TermName{14503, "court.term.t14503"}, TermName{14600, "court.term.t14600"},
     TermName{14601, "court.term.t14601"}, TermName{14602, "court.term.t14602"},
     TermName{14800, "court.term.t14800"}, TermName{14801, "court.term.t14801"},
     TermName{14802, "court.term.t14802"}, TermName{14803, "court.term.t14803"},

@@ -61,6 +61,8 @@ struct NotificationRow {
     bool unread = false;
     std::string date;
     std::string text;
+    sim::events::EventKey key = 0;
+    int age_days = 0;
 };
 
 /// The notification list: critical first, then important, then info; inside a class the newest first.

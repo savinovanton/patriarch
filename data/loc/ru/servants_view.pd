@@ -1,0 +1,10 @@
+format_version = 1
+
+ui.servants_view.unknown_name = "Имя неизвестно"
+ui.servants_view.loyalty_note = "Задержки жалованья снижают лояльность. Низкая лояльность повышает риск предательства."
+ui.servants_view.hire_fee = "Плата за найм"
+ui.servants_view.refresh = "Идёт набор слуг. Новые кандидаты появятся на следующий игровой день."
+ui.servants_view.fire.steward = "Владения останутся без управляющего"
+ui.servants_view.fire.spy = "Род останется без шпиона"
+ui.servants_view.fire.secretary = "Род останется без секретаря"
+ui.servants_view.fire.guard = "Глава рода останется без телохранителя"

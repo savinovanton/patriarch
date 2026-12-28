@@ -373,7 +373,10 @@ const TickReport& Simulation::tick() {
     if (content.court != nullptr) {
         orders.apply(due_office_releases(world_, *content.court));
         orders.apply(due_servant_releases(world_, *content.court));
-        retire_closed_vacancies(world_, *content.court);
+        const auto retired = due_court_retirements(world_, *content.court);
+        orders.apply(retired.withdrawals);
+        for (const auto seat : retired.closed)
+            PAT_VERIFY(world_.remove_court_vacancy(seat));
         // court.vacancy runs after releases and before the economy. Preserve vacancy ID order while
         // applying each decision to the current world: earlier appointments change later eligibility.
         if (world_.dynasty_mode()) {
@@ -395,7 +398,7 @@ const TickReport& Simulation::tick() {
                 }
             }
             if (world_.today().ymd().day == 2)
-                orders.apply(new_court_vacancies(world_, *content.court));
+                orders.apply(new_court_vacancies(world_, *content.court, config_.court_region));
         }
     }
 

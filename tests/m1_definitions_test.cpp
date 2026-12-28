@@ -2,6 +2,7 @@
 #include "pat/content/m1_content.hpp"
 #include "pat/content/m1_scenario.hpp"
 #include "pat/content/province_bindings.hpp"
+#include "pat/content/session_assembly.hpp"
 #include "pat/data/content_schemas.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_format.hpp"
@@ -11,7 +12,9 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <string>
+#include <utility>
 #include <vector>
 
 TEST_CASE("M1 definitions: shipped data is complete, localized and matches a procedural PMD1 map") {
@@ -133,4 +136,52 @@ TEST_CASE("M1 scenario: a keyed map binds by key and leaves the rest as backgrou
     const auto world_id = loaded.value().map_to_world[map_id];
     CHECK(loaded.value().world.provinces().name[world_id.index()] ==
           loaded.value().registry.find("province", "ru_moskva")->id);
+}
+
+TEST_CASE("M1 scenario: reusable definitions preserve fresh seeds and own session content") {
+    const auto map = pat::mapdata::generate_map(pat::content::m1_map_params());
+    constexpr std::array<std::uint64_t, 2> seeds{7, 8};
+    std::vector<pat::content::M1World> worlds;
+    std::vector<pat::content::SessionContent> sessions;
+    {
+        const pat::data::DirectorySource source{std::string(PATRIARCH_DATA_DIR)};
+        auto definitions = pat::content::load_m1_definitions(source, map);
+        REQUIRE(definitions.has_value());
+        for (const auto seed : seeds) {
+            auto built = pat::content::build_m1_world(definitions.value(), map, seed);
+            REQUIRE(built.has_value());
+            sessions.push_back(
+                pat::content::SessionContent::from_m1_world(definitions.value(), built.value()));
+            worlds.push_back(std::move(built).value());
+        }
+        const pat::mapdata::MapData invalid_map;
+        CHECK_FALSE(pat::content::build_m1_world(definitions.value(), invalid_map, seeds.front()));
+        definitions.value().economy.reset();
+        CHECK_FALSE(pat::content::build_m1_world(definitions.value(), map, seeds.front()));
+    }
+    // Definitions, their registry and localizer are gone. Worlds own their state, and session
+    // metadata retains shared ownership of the immutable rules and traits needed by later ticks.
+    CHECK(worlds[0].world.compute_hash().total != worlds[1].world.compute_hash().total);
+    for (std::size_t i = 0; i < seeds.size(); ++i) {
+        auto loaded = pat::content::load_m1_scenario(PATRIARCH_DATA_DIR, map, seeds[i]);
+        REQUIRE(loaded.has_value());
+        auto& reference = loaded.value();
+        auto& reused = worlds[i];
+        CHECK(reused.replay_id == reference.replay_id);
+        CHECK(reused.content_hash == reference.content_hash);
+        CHECK(reused.map_to_world == reference.map_to_world);
+        CHECK(reused.world.compute_hash().total == reference.world.compute_hash().total);
+        const auto original = pat::content::SessionContent::from_scenario(reference);
+        CHECK(sessions[i].replay_id == original.replay_id);
+        CHECK(sessions[i].content_hash == original.content_hash);
+        REQUIRE(sessions[i].traits);
+        REQUIRE(sessions[i].economy_rules);
+        auto expected = pat::content::assemble_session(original, std::move(reference.world));
+        auto actual = pat::content::assemble_session(sessions[i], std::move(reused.world));
+        for (int day = 0; day < 3; ++day) {
+            expected.tick();
+            actual.tick();
+            CHECK(actual.world().compute_hash().total == expected.world().compute_hash().total);
+        }
+    }
 }

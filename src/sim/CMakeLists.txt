@@ -107,6 +107,7 @@ set(sim_sources
     include/pat/sim/health.hpp
     include/pat/sim/court_rules.hpp
     include/pat/sim/court/appointment.hpp
+    include/pat/sim/court/petition.hpp
     include/pat/sim/court/eligibility.hpp
     include/pat/sim/court/invariants.hpp
     include/pat/sim/court/servant_market.hpp
@@ -284,7 +285,10 @@ set(sim_sources
     crisis_invariants.cpp
     court_eligibility.cpp
     include/pat/sim/court/commands.hpp
+    court_ai.cpp
+    include/pat/sim/court/ai.hpp
     court_appointment.cpp
+    court_petition.cpp
     court_commands.cpp
     court_vacancy.cpp
     court_office_effects.cpp
@@ -318,6 +322,8 @@ add_library(patriarch_sim_model STATIC
     conception.cpp
     court_portfolio_rules.cpp
     court_rules.cpp
+    include/pat/sim/court/servants.hpp
+    court_servants.cpp
     crisis_rules.cpp
     date.cpp
     demography.cpp

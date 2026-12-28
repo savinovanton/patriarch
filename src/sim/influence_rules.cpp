@@ -1,6 +1,7 @@
 #include "pat/sim/influence_rules.hpp"
 
 #include "pat/core/hash_stream.hpp"
+#include "pat/sim/command.hpp"
 #include "pat/sim/economy/breakdown.hpp"
 #include "pat/sim/marriage_score.hpp"
 #include "pat/sim/rules_check.hpp"
@@ -11,6 +12,11 @@
 #include <numeric>
 
 namespace pat::sim {
+
+const InfluenceRules& influence_rules(const CommandContent& content) {
+    static const auto defaults = InfluenceRules::defaults();
+    return content.influence == nullptr ? defaults : *content.influence;
+}
 
 InfluenceRules InfluenceRules::defaults() noexcept {
     InfluenceRules rules;

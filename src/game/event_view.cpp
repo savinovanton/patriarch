@@ -181,7 +181,9 @@ NotificationListView build_notification_list(const loc::Localizer& loc,
                             urgency_of(row.entry.urgency),
                             !row.entry.read(),
                             row.date,
-                            row.text});
+                            row.text,
+                            row.entry.key,
+                            world.today() - row.entry.date});
     }
     std::ranges::stable_sort(out.rows, [](const NotificationRow& a, const NotificationRow& b) {
         return a.urgency != b.urgency ? a.urgency < b.urgency : a.seq > b.seq;

@@ -56,3 +56,6 @@ ui.family_tree.no_heir = "Наследник не определён"
 ui.family_tree.no_heir_note = "У рода пока нет назначенного наследника."
 ui.family_tree.position = "В поле зрения: {shown} из {total}"
 ui.family_tree.empty = "В этой части родословной никого нет."
+
+ui.family_tree.standing_title = "Положение рода"
+ui.family_tree.standing_values = "Престиж   {prestige}     ·     Влияние   {influence}"

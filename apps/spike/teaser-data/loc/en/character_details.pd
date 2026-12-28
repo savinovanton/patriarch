@@ -46,3 +46,5 @@ tooltip.event.enum.murder = "murder"
 tooltip.event.enum.accident = "accident"
 tooltip.event.enum.wounds = "wounds"
 tooltip.event.enum.grief = "grief"
+
+ui.character.opinion.about = "Opinion of {name}"

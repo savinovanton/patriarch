@@ -167,11 +167,25 @@ TEST_CASE("family tree window: board 02 and 08 geometry at all reference sizes")
         CAPTURE(size.w);
         CAPTURE(size.h);
         FamilyFixture f(size);
+        f.snapshot.standing = "Престиж   68     ·     Влияние   64";
+        f.refresh();
         const double scale = pat::engine::design_ui_scale(size);
         f.check_rect("family-sheet", window, sheet, scale);
         f.check_rect("family-chapter-art", chapter, sheet, scale);
         f.check_rect("family-viewport", tree, sheet, scale);
         f.check_rect("family-identity", identity, sheet, scale);
+        const auto check_standing = [&](const char* board_name) {
+            f.check_rect("family-standing-title",
+                         pat::test::find_layer(board_name, "Положение рода", true),
+                         sheet,
+                         scale);
+            f.check_rect("family-standing-values",
+                         pat::test::find_layer(board_name, "Престиж   186     ·     Влияние   64"),
+                         sheet,
+                         scale);
+            CHECK(f.text("family-standing-values") == f.snapshot.standing);
+        };
+        check_standing(board);
 
         auto* viewport = f.el("family-viewport");
         auto* toolbar = f.el("family-toolbar");
@@ -205,6 +219,7 @@ TEST_CASE("family tree window: board 02 and 08 geometry at all reference sizes")
         f.check_rect("family-marriage-body", pending_body, sheet, scale);
         f.check_rect("family-marriage", pending_button, sheet, scale);
         f.check_rect("family-marriage-help", pending_help, sheet, scale);
+        check_standing(pending_board);
 
         auto* heir_note = f.el("family-heir-note");
         auto* notice = f.el("family-marriage-notice");
@@ -213,12 +228,21 @@ TEST_CASE("family tree window: board 02 and 08 geometry at all reference sizes")
         auto* branch = f.el("family-branch");
         auto* collapse = f.el("family-collapse");
         auto* expand = f.el("family-expand");
-        CHECK(heir_note->GetAbsoluteTop() + heir_note->GetOffsetHeight() <= notice->GetAbsoluteTop());
-        CHECK(notice->GetAbsoluteTop() + notice->GetOffsetHeight() <= actions->GetAbsoluteTop());
+        CHECK(heir_note->GetAbsoluteTop() + heir_note->GetOffsetHeight() <= actions->GetAbsoluteTop());
+        CHECK(actions->GetAbsoluteTop() + actions->GetOffsetHeight() <= notice->GetAbsoluteTop());
+        auto* standing = f.el("family-standing");
+        auto* help = f.el("family-marriage-help");
+        CHECK(help->GetAbsoluteTop() + help->GetOffsetHeight() <= standing->GetAbsoluteTop());
+        CHECK(standing->GetAbsoluteTop() + standing->GetOffsetHeight() <= legend->GetAbsoluteTop());
         CHECK(open->GetAbsoluteLeft() + open->GetOffsetWidth() <= branch->GetAbsoluteLeft());
         CHECK(collapse->GetAbsoluteLeft() + collapse->GetOffsetWidth() <= expand->GetAbsoluteLeft());
         CHECK(open->GetAbsoluteTop() + open->GetOffsetHeight() <= collapse->GetAbsoluteTop());
         CHECK(expand->GetAbsoluteTop() + expand->GetOffsetHeight() <= legend->GetAbsoluteTop());
+        CHECK(f.el("family-head")->GetOffsetHeight() >= 36 * scale - 1);
+        CHECK(f.el("family-heir")->GetOffsetHeight() >= 36 * scale - 1);
+        f.snapshot.standing.clear();
+        f.refresh();
+        CHECK_FALSE(f.has("family-standing"));
     }
 }
 

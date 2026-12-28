@@ -34,7 +34,8 @@
 //                       u8 type, u32 locus, i32 decided, u8 result, u8 n, n x {u32 candidate, u32 dynasty,
 //                       i32 score, 8 x i32 terms, u32 petition}}
 //   67 court_petitions  {u32 id, u32 vacancy, u32 petitioner, u32 candidate, i32 submitted, i64 gift_kop,
-//                       u8 flags, u32 evidence}
+//                       u8 flags, u32 evidence}. v2 appends a u8 per row for paid petition points,
+//                       in the same order, with at least one nonzero entry.
 //   68 court_servants   {u32 id, u32 dynasty, u32 name, u16 birth_year, u16 hired_month, u8 role, u8 sex,
 //                       u8 skill, u8 loyalty, u16 wage_kop, u8 arrears, u8 portrait}
 //   69 court_favor      {u32 dynasty, i32 favor_x100, u8 services, u8 party, i32 party_support_on,
@@ -235,6 +236,10 @@ void write_meta(Sink& out, const court::Meta& meta) {
     out.u64(meta.market_seed);
 }
 
+bool has_petition_push(const std::vector<court::Petition>& rows) {
+    return std::ranges::any_of(rows, [](const court::Petition& row) { return row.push_points != 0; });
+}
+
 template <class Sink>
 void write_favor(Sink& out, const std::vector<court::Favor>& rows) {
     write_rows(out, rows);
@@ -268,6 +273,10 @@ void write_body(Sink& out, std::uint16_t id, const court::State& state) {
             break;
         case detail::kSectionCourtPetitions:
             write_rows(out, state.petitions);
+            if (has_petition_push(state.petitions)) {
+                for (const auto& petition : state.petitions)
+                    out.u8(petition.push_points);
+            }
             break;
         case detail::kSectionCourtServants:
             write_servants(out, state.servants);
@@ -549,6 +558,8 @@ void World::court_write_sections(std::vector<StateSection>& sections) const {
                 })) {
                 section.version = 2;
             }
+            if (id == detail::kSectionCourtPetitions && has_petition_push(court_.petitions))
+                section.version = 2;
             write_body(section.body, id, court_);
             sections.push_back(std::move(section));
         }
@@ -594,6 +605,12 @@ const char* World::court_read_section(std::uint16_t id, std::uint16_t version, c
             std::vector<court::Petition> rows;
             if (!read_rows(in, rows, court::kMaxPetitions, kPetitionRowBytes, &court::Petition::id)) {
                 return "invalid court petitions section";
+            }
+            if (version == 2) {
+                for (auto& row : rows)
+                    row.push_points = in.u8();
+                if (!in.ok() || !has_petition_push(rows))
+                    return "invalid court petition weights";
             }
             c.petitions = std::move(rows);
             break;

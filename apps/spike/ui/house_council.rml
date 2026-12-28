@@ -8,7 +8,7 @@
 </head>
 <body id="house_council" data-model="house_council" data-event-keydown="key()">
 <div id="house-canvas">
-    <div id="house-book" data-class-house-archive="page == 'chronicle'">
+    <div id="house-book" data-class-house-archive="page == 'chronicle'" data-class-house-has-journal="can_open_journal">
         <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
         <div class="house-frame"></div>
         <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
@@ -129,6 +129,9 @@
             </div>
             <div class="house-empty house-entries-empty" data-if="empty_label != ''">{{ empty_label }}</div>
 
+            <button id="house-journal" class="btn house-footer-btn" data-if="can_open_journal" data-event-click="act('journal')">
+                <span class="house-ellipsis">{{ journal_label }}</span>
+            </button>
             <button id="house-council" class="btn house-footer-btn house-footer-start" data-event-click="act('council')">
                 <span class="house-ellipsis">{{ to_council }}</span>
             </button>

@@ -33,6 +33,7 @@ SettingsModel changed_model() {
     m.text_size = 2;
     m.tooltips = 2;
     m.pause_on_events = false;
+    m.notifications = {0, 2, 1};
     m.reduce_motion = true;
     m.autosave_interval_min = 20;
     m.autosave_on_exit = false;

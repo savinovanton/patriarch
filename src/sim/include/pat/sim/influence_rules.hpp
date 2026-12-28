@@ -13,6 +13,7 @@
 namespace pat::sim {
 
 class World;
+struct CommandContent;
 namespace economy {
 class Breakdown;
 }
@@ -42,7 +43,7 @@ class Breakdown;
     X(gift, points_per_point, gift_points_per_point, Integer, 2, 1, 100)                                     \
     X(gift, max_per_gift, gift_max_per_gift, Integer, 10, 0, 100)                                            \
     X(petition, points_per_utility, petition_x100_per_utility, Hundredths, 200, 1, kMaxInfluenceX100)        \
-    X(petition, max_utility, petition_max_utility, Integer, 15, 0, 100)                                      \
+    X(petition, max_utility, petition_max_utility, Integer, 15, 0, court::kMaxPetitionPush)                  \
     X(ai, reserve, ai_reserve_x100, Hundredths, 1000, 0, kMaxInfluenceX100)
 
 /// Influence balance data. Weights for offices are indexed by stable court slot; zero is unused.
@@ -57,6 +58,13 @@ struct InfluenceRules {
     [[nodiscard]] std::uint64_t hash() const noexcept;
     [[nodiscard]] bool operator==(const InfluenceRules&) const = default;
 };
+
+[[nodiscard]] const InfluenceRules& influence_rules(const CommandContent& content);
+
+/// Common price of petition backing in simulation and review UI.
+[[nodiscard]] constexpr std::int32_t petition_limit_x100(const InfluenceRules& rules) noexcept {
+    return rules.petition_max_utility * rules.petition_x100_per_utility;
+}
 
 struct InfluenceRulesError {
     std::string message;

@@ -1,0 +1,103 @@
+<rml>
+<head>
+    <title>Servants</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="servants.rcss"/>
+</head>
+<body id="servants" data-model="servants" data-event-keydown="key()">
+<div id="staff-shield"></div>
+<div id="staff-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="staff-edge"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div class="art-chapter" data-style-decorator="'image(' + art + '/chapter_estate.jpg cover)'"></div>
+    <svg class="art-wreath" data-if="initials != ''" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+    <div class="art-letter">{{ initials }}</div>
+    <div id="staff-section" class="label">{{ section }}</div>
+    <div id="staff-heading">{{ heading }}</div>
+    <div id="staff-subtitle">{{ subtitle }}</div>
+    <button id="staff-close" class="btn" data-event-click="act('close')"
+            data-attrif-disabled="busy" data-class-is-disabled="busy" data-attr-aria-disabled="busy"
+            data-attr-title="close" data-attr-aria-label="close"><span>{{ close_symbol }}</span></button>
+    <div id="staff-header-rule" class="divider"></div>
+    <div id="staff-footer-rule" class="divider"></div>
+
+    <div data-if="page == 'roster'">
+        <div id="staff-unavailable" data-if="!available">{{ unavailable }}</div>
+        <div data-if="available">
+            <div id="staff-roles">
+                <button class="btn staff-choice staff-role" data-for="item : roles"
+                        data-attr-id="'staff-role-' + item.key" data-class-staff-selected="item.selected"
+                        data-event-click="act('role:' + item.key)" data-attr-aria-pressed="item.selected">
+                    <span class="staff-role-title">{{ item.title }}</span>
+                    <span class="staff-role-name">{{ item.name }}</span>
+                    <span class="staff-role-terms">{{ item.terms }}</span>
+                    <span class="staff-role-risk" data-if="item.note != ''">{{ item.note }}</span>
+                </button>
+            </div>
+            <div id="staff-summary" class="staff-panel">
+                <div class="staff-panel-title">{{ summary }}</div>
+                <div id="staff-count" class="staff-line"><span>{{ staffed }}</span><span class="staff-value">{{ count }}</span></div>
+                <div id="staff-wage" class="staff-line"><span>{{ month }}</span><span class="staff-value">{{ total }}</span></div>
+                <div id="staff-notice" class="staff-notice" data-class-staff-alert="risk">
+                    <div class="staff-notice-title">{{ notice }}</div>
+                    <div class="staff-note">{{ note }}</div>
+                </div>
+                <div id="staff-hint" class="staff-note">{{ hint }}</div>
+                <button id="staff-fire" class="btn" data-if="occupied" data-event-click="act('fire')"
+                        data-class-is-disabled="!can_fire" data-attrif-disabled="!can_fire"><span>{{ fire }}</span></button>
+            </div>
+            <button id="staff-choose" class="btn btn-primary staff-footer staff-primary" data-event-click="act('choose')"
+                    data-class-is-disabled="!can_choose" data-attrif-disabled="!can_choose"><span>{{ choose }}</span></button>
+        </div>
+    </div>
+
+    <div data-if="page == 'hire'">
+        <div id="staff-candidates">
+            <button class="btn staff-choice staff-candidate" data-for="item : candidates"
+                    data-attr-id="'staff-candidate-' + item.key" data-attrif-disabled="busy"
+                    data-event-click="act('candidate:' + item.key)" data-class-staff-selected="item.selected"
+                    data-attr-aria-pressed="item.selected">
+                <span class="staff-candidate-name">{{ item.name }}</span>
+                <span class="staff-candidate-terms">{{ item.terms }}</span>
+                <span class="staff-candidate-wage">{{ item.wage }}</span>
+                <span class="staff-candidate-note" data-class-staff-negative="item.risk">{{ item.note }}</span>
+            </button>
+        </div>
+        <div id="staff-hire" class="staff-panel">
+            <div id="staff-person" class="staff-panel-title">{{ person }}</div>
+            <div id="staff-assignment">{{ assignment }}</div>
+            <div id="staff-upkeep" class="staff-line"><span>{{ upkeep }}</span><span class="staff-value">{{ salary }}</span></div>
+            <div id="staff-fee" class="staff-line"><span>{{ fee }}</span><span class="staff-value">{{ price }}</span></div>
+            <div id="staff-funds" class="staff-line"><span>{{ funds }}</span><span class="staff-value">{{ treasury }}</span></div>
+            <div id="staff-after" class="staff-line"><span>{{ after }}</span><span class="staff-value" data-class-staff-negative="shortage">{{ remainder }}</span></div>
+            <div id="staff-effect" class="staff-notice">
+                <div class="staff-notice-title">{{ effect }}</div>
+                <div class="staff-note">{{ impact }}</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="staff-dismiss" data-if="page == 'fire'">
+        <div id="staff-vacate">{{ vacate }}</div>
+        <div id="staff-before" class="staff-line"><span>{{ end_now }}</span><span class="staff-value">{{ before }}</span></div>
+        <div id="staff-remaining" class="staff-line"><span>{{ end_after }}</span><span class="staff-value">{{ remaining }}</span></div>
+        <div id="staff-loss" class="staff-notice staff-alert">
+            <div class="staff-notice-title">{{ loss }}</div>
+            <div class="staff-note">{{ end_effect }}</div>
+        </div>
+    </div>
+
+    <div id="staff-status" data-if="status != ''" data-class-staff-right="page == 'hire'"
+         data-class-staff-negative="page == 'hire' && !busy">{{ status }}</div>
+    <button id="staff-back" class="btn staff-footer" data-class-staff-keep="page == 'fire'" data-attrif-disabled="busy"
+            data-class-is-disabled="busy" data-event-click="act('back')"><span>{{ back }}</span></button>
+    <button id="staff-confirm" class="btn btn-primary staff-footer staff-primary" data-if="page == 'hire' || page == 'fire'"
+            data-event-click="act('confirm')" data-class-is-disabled="busy || !can_submit"
+            data-attrif-disabled="busy || !can_submit"><span>{{ confirm }}</span></button>
+</div>
+</body>
+</rml>

@@ -49,10 +49,11 @@ function(patriarch_set_target_options target)
 endfunction()
 
 # Keep each target's macros, PDB and sanitizer options local to its configuration.
-# Other toolchains compile the original includes; CMAKE_DISABLE_PRECOMPILE_HEADERS
-# can do the same for cl.exe. Frequently edited project headers stay out of the PCH.
+# Use the same target-local PCH with the two Windows MSVC frontends. Ordinary
+# Clang/GCC builds and CMAKE_DISABLE_PRECOMPILE_HEADERS still check the raw includes.
 function(patriarch_precompile_msvc_headers target)
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR
+       (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"))
         target_precompile_headers(${target} PRIVATE
             <algorithm> <array> <cstddef> <cstdint> <format> <limits>
             <string> <string_view> <utility> <vector>

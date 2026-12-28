@@ -195,12 +195,15 @@ add_executable(patriarch_tests
     court_save_test.cpp
     court_eligibility_test.cpp
     court_appointment_test.cpp
+    court_petition_test.cpp
+    court_petition_log_test.cpp
     court_commands_test.cpp
     court_vacancy_test.cpp
     court_relations_test.cpp
     court_office_honor_test.cpp
     court_treasury_test.cpp
     court_payroll_test.cpp
+    servant_loyalty_test.cpp
     court_favor_test.cpp
     court_parties_test.cpp
     court_party_command_test.cpp
@@ -213,6 +216,10 @@ add_executable(patriarch_tests
     dynasty_acceptance_test.cpp
     golden_dynasty_test.cpp
     golden_crisis_test.cpp
+    golden_court_test.cpp
+    court_campaign_test.cpp
+    golden_start_test.cpp
+    start_examples.hpp
     ids_test.cpp
     save_acceptance_test.cpp
     save_capacity_test.cpp
@@ -339,6 +346,8 @@ if(PATRIARCH_BUILD_ENGINE)
         character_window_test.cpp
         character_relations_test.cpp
         court_dialogs_test.cpp
+        court_window_test.cpp
+        servants_window_test.cpp
         credits_window_test.cpp
         department_window_test.cpp
         frame_clock_test.cpp
@@ -361,6 +370,8 @@ if(PATRIARCH_BUILD_ENGINE)
         event_log_view_test.cpp
         event_option_view_test.cpp
         event_view_test.cpp
+        journal_window_test.cpp
+        ../apps/spike/journal_session.cpp
         event_window_test.cpp
         feud_window_test.cpp
         feud_notices_test.cpp
@@ -410,6 +421,10 @@ if(PATRIARCH_BUILD_ENGINE)
         crisis_plots_view_test.cpp
         crisis_throne_view_test.cpp
         crisis_view_test.cpp
+        court_view_test.cpp
+        court_gift_test.cpp
+        court_favor_view_test.cpp
+        servants_view_test.cpp
         save_service_test.cpp
         season_test.cpp
         succession_cards_test.cpp

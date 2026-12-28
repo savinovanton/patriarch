@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/game/event_view.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/ui/event_window.hpp"
 
@@ -35,9 +36,15 @@ struct SuccessionCard {
 [[nodiscard]] SuccessionCard
 succession_card(const loc::Localizer& loc, const sim::World& world, SuccessionBeat beat);
 
+/// Captured strings and world must outlive the returned name resolvers.
+[[nodiscard]] game::EventOptionNames story_names(const loc::Localizer& loc,
+                                    const sim::World& world,
+                                    const content::ScenarioDefinition* campaign);
+
 [[nodiscard]] std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc,
                                                                      const sim::World& world,
                                                                      const sim::events::EventSet* set,
-                                                                     const content::ScenarioDefinition* campaign = nullptr);
+                                                                     const content::ScenarioDefinition* campaign = nullptr,
+                                                                     std::optional<std::uint32_t> requested = {});
 
 }  // namespace pat::spike

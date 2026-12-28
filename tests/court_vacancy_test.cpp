@@ -1,6 +1,10 @@
+#include "pat/sim/court/ai.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/invariants.hpp"
+#include "pat/sim/court/petition.hpp"
+#include "pat/sim/influence_rules.hpp"
+#include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
 
 #include <doctest/doctest.h>
@@ -10,7 +14,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <variant>
+
+#include "save_replay.hpp"
+#include "world_fixture.hpp"
 
 namespace {
 
@@ -90,9 +98,9 @@ struct Court {
         return *result;
     }
 
-    Simulation simulation() const {
+    Simulation simulation(CourtPetitions petitions = CourtPetitions::Manual) const {
         Simulation sim(world);
-        install_court_systems(sim, rules);
+        install_court_systems(sim, rules, {}, {}, petitions);
         return sim;
     }
 };
@@ -136,6 +144,37 @@ TEST_CASE("court vacancy: the second-day scan opens one free provincial seat and
     REQUIRE(sim.world().court().vacancies.size() == 1);
     CHECK(sim.world().court().vacancies.front() == opened);
     CHECK(sim.world().court().decisions.empty());
+}
+
+TEST_CASE("court vacancy: a start region restricts only new provincial seats") {
+    Court scene;
+    const auto previous = scene.vacancy();
+    auto retained = *scene.world.find_court_vacancy(previous);
+    retained.decide_by = kStart + 10;
+    REQUIRE(scene.world.update_court_vacancy(retained));
+    const auto outside = scene.province();
+    const auto active = scene.province();
+    for (auto& office : scene.rules->offices) {
+        if (office.slot == 1)
+            office.from_date = kStart;
+    }
+
+    SimulationConfig config;
+    config.court_region = {active};
+    Simulation sim(scene.world, std::move(config));
+    install_court_systems(sim, scene.rules, {}, {}, CourtPetitions::Manual);
+    (void)sim.tick();
+    const auto& world = sim.world();
+    REQUIRE(world.find_court_vacancy(previous) != nullptr);
+    CHECK(*world.find_court_vacancy(previous) == retained);
+    CHECK(world.court_vacancy_at(kVoivode, outside.value()) == nullptr);
+    CHECK(world.court_vacancy_at(kVoivode, active.value()) != nullptr);
+    CHECK(world.court_vacancy_at(1, 0) != nullptr);
+    CHECK(world.court_vacancy_at(1, 1) != nullptr);
+    CHECK(new_court_vacancies(world, *scene.rules, std::array{active}).empty());
+    const auto unrestricted = new_court_vacancies(world, *scene.rules);
+    REQUIRE(unrestricted.size() == 1);
+    CHECK(std::get<cmd::OpenVacancy>(unrestricted.front().payload).locus == outside.value());
 }
 
 TEST_CASE("court vacancy: appointment consumes petitions and preserves the exact score terms in the ring") {
@@ -206,6 +245,94 @@ TEST_CASE("court vacancy: appointment consumes petitions and preserves the exact
     CHECK(settled.court_favor_x100(kFirst) == favor_before + court.rules->balance.favor_on_grant_x100);
 }
 
+TEST_CASE(
+    "court petition COURT-A1: a pending voivode petition survives save and replay through appointment") {
+    Court court;
+    pat::test::start_game(court.world, kSecond);
+    // Both relatives qualify under the ordinary voivode rules. The player starts fifteen ability
+    // points behind, so neither the gift nor the paid influence alone beats the earlier candidate.
+    court.world.set_character_skill(court.second, Skill::Stewardship, Fixed32::from_int(16));
+    court.world.set_character_skill(court.second, Skill::Martial, Fixed32::from_int(16));
+    constexpr economy::Kopecks treasury = 100'000;
+    constexpr economy::Kopecks gift = 10'000;
+    constexpr std::uint16_t push = 3000;
+    REQUIRE(court.world.set_initial_treasury(economy::AccountRef::of(kSecond), treasury));
+    REQUIRE(court.world.add_influence(kSecond, push, InfluenceReason::Start) == push);
+    const auto vacancy = court.vacancy();
+    auto opening = *court.world.find_court_vacancy(vacancy);
+    opening.decide_by = kStart + 3;
+    REQUIRE(court.world.update_court_vacancy(opening));
+    const auto rival_petition = court.petition(vacancy, kFirst, court.first);
+    // "Хлопоты" spend influence; the retired service-credit flag stays clear.
+    const cmd::PetitionForOffice offer{vacancy, court.second, gift, 0, push};
+    const CommandContent content{.court = court.rules.get()};
+    const auto preview = court::petition_preview(court.world, kSecond, offer, content);
+    REQUIRE(preview.eligibility.empty());
+    REQUIRE(preview.rank_among.size() == 2);
+    REQUIRE(preview.rank == 1);
+    const auto just_gift =
+        court::petition_preview(court.world, kSecond, {vacancy, court.second, gift, 0, 0}, content);
+    const auto just_push =
+        court::petition_preview(court.world, kSecond, {vacancy, court.second, 0, 0, push}, content);
+    CHECK(just_gift.rank == 2);
+    CHECK(just_push.rank == 2);
+
+    auto continuous = court.simulation();
+    const auto player_petition = continuous.world().court().meta.next_petition_id;
+    REQUIRE(continuous.submit({kSecond, offer}));
+    const auto& submitted = continuous.tick();
+    REQUIRE(submitted.external_commands.applied == 1);
+    REQUIRE(submitted.external_commands.rejected == 0);
+    REQUIRE(submitted.internal_commands.rejected == 0);
+    REQUIRE(continuous.world().today() < opening.decide_by);
+    REQUIRE(continuous.world().court().petitions.size() == 2);
+    REQUIRE(continuous.world().find_court_petition(player_petition) != nullptr);
+    REQUIRE(continuous.world().court().decisions.empty());
+    CHECK(continuous.world().treasury(economy::AccountRef::of(kSecond)) == treasury - gift);
+    CHECK(continuous.world().influence_x100(kSecond) == 0);
+    const auto log_prefix = continuous.command_log().size();
+
+    auto saved = deserialize_save(serialize_save(continuous.world(), continuous.pending_internal()));
+    REQUIRE(saved.has_value());
+    auto resumed = court.simulation();
+    resumed.restore_state(std::move(saved.value().world), std::move(saved.value().pending_internal));
+    CHECK(resumed.world().compute_hash() == continuous.world().compute_hash());
+    CHECK(std::ranges::equal(resumed.pending_internal(), continuous.pending_internal()));
+    // Replay supplies only recorded external input. The restored court must produce its own
+    // appointment and opinion followups; no precomputed decision is injected after the save.
+    for (int day = 0; day < 2; ++day) {
+        REQUIRE(continuous.tick().internal_commands.rejected == 0);
+        CHECK(pat::test::replay_saved_day(resumed, continuous.command_log()) == 0);
+        CHECK(resumed.last_report().internal_commands.rejected == 0);
+        CHECK(resumed.world().compute_hash() == continuous.world().compute_hash());
+        CHECK(std::ranges::equal(resumed.pending_internal(), continuous.pending_internal()));
+        CHECK(resumed.world().rng().save() == continuous.world().rng().save());
+    }
+    CHECK(std::ranges::equal(resumed.command_log().entries(),
+                             continuous.command_log().entries().subspan(log_prefix)));
+    const auto& settled = resumed.world();
+    REQUIRE(settled.court().decisions.size() == 1);
+    const auto& decision = settled.court().decisions.front();
+    REQUIRE(decision.result == court::DecisionResult::Appointed);
+    REQUIRE(decision.n == 2);
+    CHECK(decision.decided == opening.decide_by);
+    CHECK(decision.contenders[0].candidate == court.second);
+    CHECK(decision.contenders[0].petition == player_petition);
+    CHECK(decision.contenders[1].petition == rival_petition);
+    CHECK(decision.contenders[0].terms[0] < decision.contenders[1].terms[0]);
+    CHECK(decision.contenders[0].terms[5] == gift / court.rules->balance.gift_unit_kop);
+    CHECK(decision.contenders[0].terms[6] == push / InfluenceRules::defaults().petition_x100_per_utility);
+    CHECK(court::office_score_breakdown(decision.contenders[0]) == preview.utility);
+    REQUIRE(settled.court_office_at(kVoivode, 0) != nullptr);
+    CHECK(settled.court_office_at(kVoivode, 0)->holder == court.second);
+    CHECK(settled.find_court_vacancy(vacancy) == nullptr);
+    CHECK(settled.court().petitions.empty());
+    CHECK(settled.get_opinion(court.first, court.emperor) ==
+          Fixed32::from_int(-court.rules->balance.reject_opinion));
+    CHECK(settled.treasury(economy::AccountRef::of(kSecond)) == treasury - gift);
+    CHECK(settled.influence_x100(kSecond) == 0);
+}
+
 TEST_CASE("court vacancy: an early scenario petition waits for the opening date") {
     Court court;
     const auto vacancy = court.vacancy();
@@ -228,7 +355,7 @@ TEST_CASE("court vacancy: an early scenario petition waits for the opening date"
 TEST_CASE("court vacancy: a lost or expired seat releases its petitions before the due decision") {
     Court court;
     const auto vacancy = court.vacancy();
-    court.petition(vacancy, kFirst, court.first);
+    const auto petition = court.petition(vacancy, kFirst, court.first);
     SUBCASE("crown land passes to the house") {
         court.world.set_province_owner(ProvinceId(0), kFirst);
     }
@@ -242,6 +369,11 @@ TEST_CASE("court vacancy: a lost or expired seat releases its petitions before t
     CHECK(tick.internal_commands.rejected == 0);
     CHECK(sim.world().court().vacancies.empty());
     CHECK(sim.world().court().petitions.empty());
+    CHECK(std::ranges::count_if(sim.command_log().entries(), [&](const LoggedCommand& entry) {
+              const auto* order = std::get_if<cmd::WithdrawPetition>(&entry.command.payload);
+              return entry.source == CommandSource::Internal && order && order->petition == petition &&
+                     order->reason == cmd::WithdrawPetition::kVacancyClosed;
+          }) == 1);
     CHECK(sim.world().court().decisions.empty());
     CHECK(check_court_invariants(sim.world(), *court.rules).empty());
 }
@@ -366,4 +498,82 @@ TEST_CASE("court vacancy: same-day seats use vacancy ID order and never appoint 
     CHECK(sim.world().get_opinion(court.second, court.emperor) ==
           Fixed32::from_int(court.rules->balance.grant_opinion));
     CHECK(sim.world().court().vacancies.empty());
+}
+
+TEST_CASE("court AI: one valid order per monthly slot reaches the next command boundary") {
+    Court scene;
+    scene.province();
+    scene.rules->balance.ai_min_utility = 0;
+    auto sim = scene.simulation(CourtPetitions::Monthly);
+    (void)sim.tick();  // May 2 opens both seats and only house 1 has a turn.
+    REQUIRE(sim.world().court().vacancies.size() == 2);
+    const auto first_seat = sim.world().court().vacancies.front().id;
+    const auto check_pending = [&](DynastyId actor) {
+        std::size_t count = 0;
+        for (const auto& order : sim.pending_internal()) {
+            if (const auto* bid = std::get_if<cmd::PetitionForOffice>(&order.payload)) {
+                ++count;
+                CHECK(order.actor == actor);
+                CHECK(bid->vacancy == first_seat);
+                CHECK(
+                    validate(sim.world(), order, sim.installed_rules(), CommandSource::Internal).has_value());
+            }
+        }
+        CHECK(count == 1);
+    };
+    check_pending(kFirst);
+    CHECK(sim.world().court().petitions.empty());
+    (void)sim.tick();
+    check_pending(kSecond);
+    REQUIRE(sim.world().court().petitions.size() == 1);
+    CHECK(sim.world().court().petitions.front().petitioner == kFirst);
+    (void)sim.tick();
+    CHECK(std::ranges::count_if(sim.command_log().entries(), [](const LoggedCommand& entry) {
+              return entry.accepted() && entry.source == CommandSource::Internal &&
+                     std::holds_alternative<cmd::PetitionForOffice>(entry.command.payload);
+          }) == 2);
+    CHECK(sim.world().find_court_vacancy(first_seat) == nullptr);
+}
+
+TEST_CASE("court AI: a duplicate bid or lost seat does not exclude other seats of the same type") {
+    Court scene;
+    scene.rules->balance.ai_min_utility = 0;
+    const auto province = scene.province();
+    const auto first = scene.vacancy(province.value());
+    const auto second = scene.vacancy();
+    SUBCASE("the same house already bid for the first seat") {
+        (void)scene.petition(first, kFirst, scene.first);
+    }
+    SUBCASE("the first seat is no longer a crown province") {
+        REQUIRE(scene.world.set_province_owner_kind(province, economy::OwnerKind::Unowned));
+    }
+    const CommandContent content{.court = scene.rules.get()};
+    const auto decision = court::plan_office_petition(scene.world, kFirst, content);
+    REQUIRE(decision.has_value());
+    CHECK(decision->vacancy == second);
+    CHECK(decision->candidate == scene.first);
+}
+
+TEST_CASE("court AI: first seat by id, best eligible skill then candidate id, never an expired seat") {
+    Court scene;
+    scene.rules->balance.ai_min_utility = 0;
+    const auto first = scene.vacancy(scene.province().value());
+    const auto second = scene.vacancy();
+    const auto birth = Date::from_ymd(1671, 1, 1);
+    const auto best = scene.person(kFirst, birth, 20);
+    (void)scene.person(kFirst, birth, 20);
+    (void)scene.person(kFirst, Date::from_ymd(1698, 1, 1), 20);
+    const CommandContent content{.court = scene.rules.get()};
+    const auto decision = court::plan_office_petition(scene.world, kFirst, content);
+    REQUIRE(decision.has_value());
+    CHECK(decision->vacancy == first);
+    CHECK(decision->candidate == best);
+    auto expired = *scene.world.find_court_vacancy(first);
+    expired.decide_by = kStart;
+    REQUIRE(scene.world.update_court_vacancy(expired));
+    const auto next = court::plan_office_petition(scene.world, kFirst, content);
+    REQUIRE(next.has_value());
+    CHECK(next->vacancy == second);
+    (void)scene.world.advance_day();
+    CHECK_FALSE(court::plan_office_petition(scene.world, kFirst, content).has_value());
 }

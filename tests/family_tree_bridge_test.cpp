@@ -3,6 +3,7 @@
 #include "pat/game/family_tree.hpp"
 #include "pat/game/marriage_search.hpp"
 #include "pat/sim/command.hpp"
+#include "pat/sim/dynasty_standing.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/ui/family_tree_layout.hpp"
@@ -11,6 +12,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <string_view>
+#include <vector>
 
 #include "marriage_test_fixture.hpp"
 #include "ui_loc_fixture.hpp"
@@ -213,6 +216,11 @@ TEST_CASE("family bridge and character cards resolve campaign names in the live 
     CHECK(person(living, father).full_name == "Матвей Иванович Голицын");
     CHECK(card(son).full_name() == "Андрей Матвеевич Голицын");
     CHECK(card(son).dynasty_name == "Род Голицыных");
+    const auto son_card = card(son);
+    REQUIRE_FALSE(son_card.family.empty());
+    CHECK(son_card.family.front().opinion_explanation.label == "Матвей Иванович Голицын");
+    CHECK(son_card.family.front().opinion_explanation.note ==
+          loc.format("ui.character.opinion.about", {loc::Arg("name", "Андрей Матвеевич Голицын")}));
     REQUIRE(world.die(father, sim::CauseOfDeath::Illness));
     const auto archived = tree(son);
     CHECK(person(archived, father).archived);
@@ -255,6 +263,27 @@ TEST_CASE("family bridge and character cards resolve campaign names in the live 
     CHECK(founder_card.dynasty_name == "Род Беловых Старицких");
 }
 
+TEST_CASE("family bridge: standing uses the focused house's real prestige and influence") {
+    TreeFamily f;
+    f.world.add_prestige(f.house, core::Fixed32::from_ratio(51, 4), sim::kStandingReasonUnspecified);
+    REQUIRE(f.world.add_influence(f.house, 1234, sim::InfluenceReason::Start) == 1234);
+    REQUIRE(f.world.add_influence(f.other, 500, sim::InfluenceReason::Start) == 500);
+    auto loc = test::load_alpha_localizer();
+    const auto before = f.world.compute_hash();
+    for (const bool english : {false, true}) {
+        const auto chain =
+            english ? std::vector<std::string_view>{"en", "ru"} : std::vector<std::string_view>{"ru"};
+        loc.set_chain(chain);
+        const auto own = game::family_tree_snapshot(loc, f.world, f.head);
+        const auto other = game::family_tree_snapshot(loc, f.world, f.unrelated);
+        CHECK(own.standing == (english ? "Prestige   62     ·     Influence   12.34"
+                                       : "Престиж   62     ·     Влияние   12,34"));
+        CHECK(other.standing ==
+              (english ? "Prestige   50     ·     Influence   5" : "Престиж   50     ·     Влияние   5"));
+    }
+    CHECK(f.world.compute_hash() == before);
+}
+
 TEST_CASE("family bridge shows each living relative's opinion of the selected character") {
     TreeFamily f;
     const auto& loc = test::ui_localizer();
@@ -267,6 +296,12 @@ TEST_CASE("family bridge shows each living relative's opinion of the selected ch
     REQUIRE(card.family.size() == 4);
     CHECK(card.family[0].opinion_key.empty());  // archived father
     CHECK(card.family[1].opinion == 41);
+    CHECK(card.family[1].opinion_explanation.label == card.family[1].name);
+    CHECK(card.family[1].opinion_explanation.headline == "+41");
+    CHECK(card.family[1].opinion_explanation.value.empty());
+    CHECK(card.family[1].opinion_explanation.wide);
+    CHECK(card.family[1].opinion_explanation.note ==
+          loc.format("ui.character.opinion.about", {loc::Arg("name", card.full_name())}));
     CHECK(card.family[1].opinion_key == "ui.character.opinion.favourable");
     CHECK(card.family[2].opinion_key == "ui.character.opinion.good");
     CHECK(card.family[3].opinion == 0);
@@ -275,6 +310,9 @@ TEST_CASE("family bridge shows each living relative's opinion of the selected ch
     const auto spouse = game::character_snapshot(loc, f.world, f.wife);
     REQUIRE_FALSE(spouse.family.empty());
     CHECK(spouse.family[0].opinion == -8);
+    CHECK(spouse.family[0].opinion_explanation.label == card.full_name());
+    CHECK(spouse.family[0].opinion_explanation.note ==
+          loc.format("ui.character.opinion.about", {loc::Arg("name", spouse.full_name())}));
     CHECK(spouse.family[0].opinion_key == "ui.character.opinion.cool");
     const auto son = game::character_snapshot(loc, f.world, f.son);
     CHECK(son.stress_label == "ui.character.level.critical");

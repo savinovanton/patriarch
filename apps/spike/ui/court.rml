@@ -1,0 +1,203 @@
+<rml>
+<head>
+    <title>Court</title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="court.rcss"/>
+</head>
+<body id="court" data-model="court" data-event-keydown="key()">
+<div id="court-shield"></div>
+<div id="court-sheet">
+    <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+    <div id="court-edge"></div>
+    <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+    <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+    <div class="art-chapter" data-style-decorator="'image(' + art + '/chapter_court.jpg cover)'"></div>
+    <svg class="art-wreath" data-if="initials != ''" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+    <div class="art-letter">{{ initials }}</div>
+    <div id="court-section" class="label">{{ section }}</div>
+    <div id="court-heading">{{ heading }}</div>
+    <div id="court-subtitle">{{ subtitle }}</div>
+    <button id="court-close" class="btn" data-event-click="act('close')"
+            data-class-is-disabled="busy" data-attr-aria-disabled="busy"
+            data-attr-title="close" data-attr-aria-label="close"><span>{{ close_symbol }}</span></button>
+    <div id="court-header-rule" class="divider"></div>
+    <div id="court-footer-rule" class="divider"></div>
+
+    <div data-if="page == 'offices'">
+        <div id="court-unavailable" class="court-panel" data-if="!available">{{ unavailable }}</div>
+        <div data-if="available">
+            <div id="court-office-label" class="label">{{ office_label }}</div>
+            <div id="court-holder-label" class="label">{{ holder_label }}</div>
+            <div id="court-offices">
+                <button class="btn court-office" data-for="item : offices"
+                        data-attr-id="'court-office-' + item.key" data-attr-title="item.note"
+                        data-class-court-selected="item.selected" data-class-court-denied="item.denied"
+                        data-event-click="act('office:' + item.key)">
+                    <span class="court-office-title">{{ item.name }}</span>
+                    <span class="court-seat-face court-monogram" data-if="item.portrait == ''">{{ item.badge }}</span>
+                    <span class="court-seat-face" data-if="item.portrait != ''"
+                          data-style-decorator="'image(' + art + '/' + item.portrait + ' cover)'"></span>
+                    <span class="court-seat-value" data-class-court-own="item.mine">{{ item.value }}</span>
+                </button>
+            </div>
+            <div id="court-detail" class="court-panel">
+                <div id="court-favor-label" class="court-note">{{ favor_label }}</div>
+                <div id="court-favor-value">{{ favor_value }}</div>
+                <div id="court-favor-track"><div data-style-width="favor_width"></div></div>
+                <div id="court-favourite-label" class="court-note">{{ favourite_label }}</div>
+                <div id="court-favourite">{{ favourite }}</div>
+                <div id="court-detail-rule" class="divider"></div>
+                <div id="court-office-name">{{ office_name }}</div>
+                <div id="court-office-state">{{ office_state }}</div>
+                <div id="court-office-note" class="court-note">{{ office_note }}</div>
+                <button id="court-candidates" class="btn btn-action" data-event-click="act('candidates')"
+                        data-class-is-disabled="!can_open" data-attr-aria-disabled="!can_open"><span>{{ primary_text }}</span></button>
+                <div id="court-influence-panel">
+                    <div class="court-influence-label">{{ influence_label }}</div>
+                    <div class="court-influence-value">{{ influence_value }}</div>
+                    <button id="court-influence" class="btn btn-action" data-event-click="act('influence')"
+                            data-class-is-disabled="!can_influence" data-attr-aria-disabled="!can_influence"><span>{{ change }}</span></button>
+                </div>
+                <div id="court-parties-label" class="label">{{ parties_label }}</div>
+                <div id="court-parties">
+                    <div class="court-party" data-for="item : parties">
+                        <div class="court-note">{{ item.name }}</div><div>{{ item.value }}</div>
+                    </div>
+                </div>
+            </div>
+            <div id="court-party-hint" class="court-note" data-if="status == ''">{{ party_hint }}</div>
+        </div>
+        <button id="court-history" class="btn" data-event-click="act('history')"><span>{{ history }}</span></button>
+        <button id="court-servants" class="btn court-footer" data-event-click="act('servants')"
+                data-class-is-disabled="!can_servants" data-attr-aria-disabled="!can_servants"><span>{{ servants }}</span></button>
+        <button id="court-realm" class="btn court-footer" data-event-click="act('realm')"
+                data-class-is-disabled="!can_realm" data-attr-aria-disabled="!can_realm"><span>{{ realm }}</span></button>
+        <button id="court-throne" class="btn court-footer" data-event-click="act('throne')"
+                data-class-is-disabled="!can_throne" data-attr-aria-disabled="!can_throne"><span>{{ throne }}</span></button>
+        <button id="court-gift" class="btn court-footer" data-event-click="act('gift')"
+                data-class-is-disabled="!can_gift" data-attr-aria-disabled="!can_gift"><span>{{ gift }}</span></button>
+        <button id="court-plots" class="btn court-footer" data-event-click="act('plots')"
+                data-class-is-disabled="!can_plots" data-attr-aria-disabled="!can_plots"><span>{{ plots }}</span></button>
+    </div>
+
+    <div data-if="page == 'candidates'">
+        <div id="court-requirements" class="court-panel">
+            <div class="court-requirements-title">{{ requirements_label }}</div>
+            <div class="court-note">{{ requirements }}</div>
+        </div>
+        <div id="court-no-candidates" class="court-panel" data-if="!has_candidates">
+            <div class="court-empty-title">{{ none_eligible }}</div>
+            <div class="court-note">{{ empty_reason }}</div>
+        </div>
+        <div id="court-people" data-if="has_candidates">
+            <button class="btn court-person" data-for="item : candidates"
+                    data-attr-id="'court-person-' + item.key" data-event-click="act('person:' + item.key)"
+                    data-class-court-selected="item.selected" data-class-court-denied="item.denied"
+                    data-attr-aria-disabled="item.denied" data-attrif-disabled="item.denied">
+                <span class="court-person-status" data-class-court-negative="item.denied">{{ item.selected ? selected_label : item.denied ? denied_label : eligible_label }}</span>
+                <span class="court-person-name">{{ item.name }}</span>
+                <span class="court-person-value court-note">{{ item.value }}</span>
+                <span class="court-person-face court-monogram" data-if="item.portrait == ''">{{ item.badge }}</span>
+                <span class="court-person-face" data-if="item.portrait != ''"
+                      data-style-decorator="'image(' + art + '/' + item.portrait + ' cover)'"></span>
+                <span class="court-person-rule divider"></span>
+                <span class="court-person-note" data-class-court-negative="item.denied">{{ item.note }}</span>
+                <span class="court-person-detail court-note">{{ item.detail }}</span>
+            </button>
+        </div>
+        <div id="court-pager" data-if="several_pages">
+            <button id="court-previous" class="btn" data-event-click="act('previous')"><span>{{ previous }}</span></button>
+            <div>{{ pager }}</div>
+            <button id="court-next" class="btn" data-event-click="act('next')"><span>{{ next }}</span></button>
+        </div>
+        <button id="court-back" class="btn court-footer" data-event-click="act('back')"><span>{{ back }}</span></button>
+        <button id="court-review" class="btn btn-action court-footer" data-event-click="act('review')"
+                data-class-is-disabled="!can_review" data-attr-aria-disabled="!can_review"><span>{{ review_text }}</span></button>
+    </div>
+
+    <div data-if="page == 'review'">
+        <div id="court-spending" class="court-box">
+            <div class="label">{{ spending_label }}</div>
+            <div class="court-quote-pair"><div>{{ treasury_label }}</div><div>{{ treasury }}</div></div>
+            <div class="label court-sub">{{ offer_label }}</div>
+            <div class="court-adjust">
+                <button id="court-minus" class="btn" data-event-click="act('minus')" data-class-is-disabled="!can_less" data-attr-aria-disabled="!can_less"><span>{{ less }}</span></button>
+                <div id="court-offer">{{ offer }}</div>
+                <button id="court-plus" class="btn" data-event-click="act('plus')" data-class-is-disabled="!can_more" data-attr-aria-disabled="!can_more"><span>{{ more }}</span></button>
+            </div>
+            <button id="court-party" class="btn court-choice" data-event-click="act('party')" data-class-court-selected="party_selected"
+                    data-class-is-disabled="!can_party" data-attr-aria-disabled="!can_party">
+                <div>{{ party_label }}</div><div class="court-note">{{ party_note }}</div>
+            </button>
+            <button id="court-push" class="btn court-choice" data-event-click="act('push')" data-class-is-disabled="!can_influence" data-attr-aria-disabled="!can_influence">
+                <div>{{ influence_label }}</div><div class="court-note">{{ push }}</div>
+            </button>
+            <div class="court-sub court-note">{{ offer_warning }}</div>
+            <div id="court-refusal" class="court-sub court-negative" data-if="refusal != ''">{{ refusal }}</div>
+        </div>
+        <div id="court-weight-panel" class="court-box">
+            <div class="label">{{ weight_label }}</div>
+            <div class="court-quote-pair court-large"><div>{{ rank }}</div><div id="court-weight">{{ weight }}</div></div>
+            <div class="court-score-scroll">
+                <div class="court-quote-pair" data-for="item : terms">
+                    <div><div>{{ item.name }}</div><div class="court-note" data-if="item.note != ''">{{ item.note }}</div></div>
+                    <div>{{ item.value }}</div>
+                </div>
+            </div>
+        </div>
+        <div id="court-ranking" class="court-box">
+            <div class="label">{{ ranking_label }}</div>
+            <div class="court-sub court-large" id="court-missing">{{ missing }}</div>
+            <div data-if="has_gaps" class="label court-sub">{{ compare_label }}</div>
+            <div class="court-quote-pair" data-for="item : gaps"><div>{{ item.name }}</div><div>{{ item.value }}</div></div>
+            <div data-if="has_rivals" class="label court-sub">{{ rivals_label }}</div>
+            <div class="court-quote-pair" data-for="item : rivals" data-class-court-own="item.mine"><div>{{ item.name }}</div><div>{{ item.value }}</div></div>
+        </div>
+        <button id="court-revise" class="btn court-footer court-return" data-event-click="act('back')"><span>{{ return_candidates }}</span></button>
+        <button id="court-submit" class="btn btn-action court-footer court-send" data-event-click="act('submit')"
+                data-class-is-disabled="busy || !can_submit" data-attr-aria-disabled="busy || !can_submit"><span>{{ send }}</span></button>
+    </div>
+
+    <div data-if="page == 'history'">
+        <div id="court-petitions" class="court-box">
+            <div class="label">{{ my_requests }}</div>
+            <div class="court-sub court-note" data-if="!has_requests">{{ no_pending }}</div>
+            <div class="court-entry" data-for="item : petitions">
+                <div class="court-large">{{ item.value }}</div>
+                <div>{{ item.name }}</div>
+                <div class="court-note">{{ item.note }}</div>
+                <div class="court-note">{{ item.detail }}</div>
+                <button class="btn court-recall" data-attr-id="'court-recall-' + item.key" data-event-click="act('recall:' + item.key)"
+                        data-class-is-disabled="item.denied" data-attr-aria-disabled="item.denied"><span>{{ recall }}</span></button>
+            </div>
+        </div>
+        <div id="court-outcomes" class="court-box">
+            <div class="label">{{ past_decisions }}</div>
+            <div class="court-sub court-note" data-if="!has_outcomes">{{ no_outcomes }}</div>
+            <div class="court-entry" data-for="item : results">
+                <div class="court-large">{{ item.name }}</div>
+                <div>{{ item.value }}</div>
+                <div class="court-note">{{ item.note }}</div>
+                <div class="court-note" data-if="item.detail != ''">{{ item.detail }}</div>
+            </div>
+        </div>
+        <button id="court-to-offices" class="btn court-footer court-return" data-event-click="act('back')"><span>{{ back }}</span></button>
+    </div>
+
+    <div data-if="page == 'withdraw'">
+        <div id="court-recall-cost" class="court-box">
+            <div class="label">{{ pending_label }}</div>
+            <div class="court-large court-sub">{{ recall_cost }}</div>
+            <div class="court-sub">{{ recall_warning }}</div>
+            <div class="court-negative court-sub" data-if="refusal != ''">{{ refusal }}</div>
+        </div>
+        <button id="court-cancel" class="btn court-footer court-return" data-event-click="act('back')"><span>{{ cancel }}</span></button>
+        <button id="court-withdraw" class="btn btn-action court-footer court-send" data-event-click="act('withdraw')"
+                data-class-is-disabled="busy || !can_recall" data-attr-aria-disabled="busy || !can_recall"><span>{{ accept_loss }}</span></button>
+    </div>
+    <div id="court-status" class="court-note" data-if="status != ''">{{ status }}</div>
+</div>
+</body>
+</rml>

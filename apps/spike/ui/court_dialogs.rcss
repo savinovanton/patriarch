@@ -205,6 +205,12 @@
     color: $red;
 }
 
+.court-close.is-disabled,
+.court-close.is-disabled:hover {
+    background-color: $paper2;
+    color: $muted;
+}
+
 #court-gift-send {
     left: 395dp;
     top: 328dp;

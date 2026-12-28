@@ -74,13 +74,14 @@ body { pointer-events: none; }
 .family-card-children { position: absolute; right: 14dp; bottom: 19dp; width: 6dp; height: 6dp; border-right: 2dp $green; border-bottom: 2dp $green; transform: rotate(45deg); }
 #family-empty { position: absolute; top: 240dp; left: 180dp; width: 614dp; text-align: center; color: $muted; font-family: "PT Serif"; font-size: 24dp; pointer-events: none; }
 #family-succession { position: absolute; left: 1362dp; top: 202dp; width: 372dp; height: 614dp; padding: 22dp; box-sizing: border-box; background-color: $paper2; border: 1.5dp $line; }
-.family-small-label { margin-top: 23dp; margin-bottom: 6dp; font-size: 12dp; color: $muted; }
-.family-person-link { display: block; width: 324dp; min-height: 36dp; box-sizing: border-box; border: 1.5dp $line; padding: 7dp 9dp; font-family: "PT Serif"; font-size: 21dp; background-color: $paper; color: $green; text-align: left; cursor: pointer; }
+.family-small-label { margin-top: 4dp; margin-bottom: 2dp; font-size: 12dp; line-height: 14dp; color: $muted; }
+.family-person-link { display: block; width: 324dp; height: 36dp; box-sizing: border-box; border: 1.5dp $line; padding: 4dp 9dp; line-height: 24dp; font-family: "PT Serif"; font-size: 21dp; background-color: $paper; color: $green; text-align: left; cursor: pointer; }
 .family-person-link:hover { border-color: $green; }
-#family-heir-note { color: $muted; font-size: 13dp; margin-top: 9dp; }
+#family-heir-note { width: 324dp; height: 16dp; color: $muted; font-size: 13dp; line-height: 16dp; margin-top: 3dp; overflow: auto; white-space: nowrap; }
+#family-succession > .family-caption { line-height: 17dp; }
 /* The notice occupies the same coordinates on boards 02 and 08. */
 #family-succession.has-match { height: 632dp; }
-.has-match .family-person-link { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.family-person-link { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #family-marriage-notice { position: absolute; left: 48dp; top: 269dp; width: 320dp; height: 266dp; }
 #family-marriage-notice > * { position: absolute; left: 0; }
 #family-marriage-rule { top: 0; width: 320dp; height: 1dp; background-color: $line; }
@@ -96,14 +97,17 @@ body { pointer-events: none; }
 #family-marriage-help { top: 249dp; width: 320dp; height: 17dp; color: $muted; font-size: 12dp; }
 .family-actions-title { margin-top: 26dp; margin-bottom: 17dp; padding-top: 18dp; border-top: 1.5dp $line; }
 #family-action-buttons > .family-button { display: block; width: 324dp; height: 44dp; margin-bottom: 10dp; }
-.has-match #family-actions { position: absolute; left: 48dp; top: 542dp; width: 320dp; }
-.has-match .family-actions-title { margin: 0 0 5dp; padding: 0; border: 0; line-height: 17dp; }
-.has-match #family-action-buttons {
+#family-actions { position: absolute; left: 48dp; top: 181dp; width: 320dp; }
+#family-actions .family-actions-title { margin: 0 0 5dp; padding: 0; border: 0; line-height: 17dp; }
+#family-action-buttons {
     display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 4dp; row-gap: 4dp;
 }
-.has-match #family-action-buttons > .family-button {
+#family-actions #family-action-buttons > .family-button {
     width: 156dp; height: 30dp; margin: 0; padding: 5dp 2dp; font-size: 12dp; white-space: nowrap;
 }
+#family-standing { position: absolute; left: 48dp; top: 538dp; width: 314dp; height: 61dp; }
+#family-standing-title { position: absolute; top: 0; width: 310dp; height: 26dp; font-family: "PT Serif"; font-size: 19dp; }
+#family-standing-values { position: absolute; top: 40dp; width: 314dp; height: 21dp; color: $muted; font-size: 15dp; overflow: auto; white-space: nowrap; }
 #family-footer { position: absolute; left: 373dp; top: 833dp; width: 1361dp; height: 30dp; }
 #family-legend, #family-hint { position: absolute; top: 9dp; color: $muted; font-size: 11dp; white-space: nowrap; }
 #family-legend { left: 0; }

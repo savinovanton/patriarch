@@ -3,12 +3,14 @@
 #include "pat/core/result.hpp"
 #include "pat/engine/ui.hpp"
 #include "pat/loc/localizer.hpp"
+#include "pat/ui/petition_review.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,29 +27,16 @@ struct GiftStepView {
     std::int32_t favor_x100 = 0;             ///< the favor it brings, in hundredths (25 = "+0.25")
     std::int64_t treasury_after_rubles = 0;  ///< the treasury once the gift is paid
     bool affordable = true;                  ///< false: the treasury cannot pay it, the send button is off
+    std::optional<std::int64_t> treasury_kop{};  ///< exact live balance; absent in legacy teaser snapshots
+    std::optional<std::int64_t> treasury_after_kop{};  ///< exact remaining balance from the validated preview
+    std::int64_t shortfall_kop = 0;
+    std::string denial{};  ///< localized refusal from the gameplay adapter, including non-money rules
 };
 
 /// What the "Gift to the sovereign" window shows (boards "Двор / Подарок государю · 100/500/1000/1500 ₽").
 struct GiftSnapshot {
     std::vector<GiftStepView> steps;  ///< ascending; the minus and plus buttons walk along them
     std::size_t selected = 0;
-};
-
-struct PetitionStepView {
-    std::int32_t influence_x100 = 0;
-    std::int32_t weight_bonus = 0;        ///< Utility points supplied by the petition preview.
-    std::int32_t balance_after_x100 = 0;  ///< Balance after this option is filed, when available.
-    std::int32_t shortfall_x100 = 0;
-    bool available = true;
-    std::string denial;  ///< Optional localized refusal supplied by the host.
-};
-
-/// Authoritative payment options for one immutable petition preview. Influence is always in hundredths.
-struct PetitionReview {
-    std::int32_t per_weight_x100 = 0;
-    std::int32_t max_spend_x100 = 0;
-    std::vector<PetitionStepView> steps;
-    std::size_t selected = 0;  ///< The draft's current option index.
 };
 
 /// The two small court windows of the mockup (UI-D16): the gift to the sovereign with its "sent" answer, and
@@ -73,6 +62,9 @@ public:
     /// The answer after the gift was sent ("Подарок отправлен"); the host calls it when the command
     /// succeeded.
     void show_gift_sent();
+    /// Host sets true only after queuing, and false on a receipt. Blocks player close, amount changes
+    /// and duplicate sends; show_gift_sent() and close() also clear it.
+    void set_gift_pending(bool pending);
     /// Also refreshes a visible petition without choosing an option or notifying the host.
     void show_petition(const PetitionReview& review);
     void close();

@@ -1,0 +1,105 @@
+<rml>
+<head>
+    <title></title>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="art.rcss"/>
+    <link type="text/rcss" href="house_council.rcss"/>
+    <link type="text/rcss" href="journal.rcss"/>
+</head>
+<body id="journal" data-model="journal" data-event-keydown="key()">
+<div id="house-canvas">
+    <button id="journal-notice" class="btn" data-if="page == 'notice'" data-event-click="act('notice')">
+        <span class="journal-notice-label house-ellipsis">{{ notice_label }}</span>
+        <span class="journal-notice-text house-ellipsis">{{ notice_text }}</span>
+    </button>
+    <div id="house-book" class="house-archive" data-if="page != 'notice'">
+        <div class="art-grain" data-style-decorator="'image(' + art + '/paper_grain.png cover)'"></div>
+        <div class="house-frame"></div>
+        <svg class="art-corner art-top" data-attr-src="decor + '/penpot_engraved_corner.svg'"/>
+        <svg class="art-corner art-bottom" data-attr-src="decor + '/penpot_shared_corner.svg'"/>
+        <div class="art-chapter"
+             data-style-decorator="'image(' + art + '/chapter_archive.jpg cover)'"></div>
+        <svg class="art-wreath" data-attr-src="decor + '/penpot_engraved_wreath.svg'"/>
+        <div class="art-letter">{{ letter }}</div>
+        <div class="house-rule"></div>
+
+        <div class="label house-caption house-ellipsis">{{ caption }}</div>
+        <h1 class="house-heading house-ellipsis">{{ heading }}</h1>
+        <div class="house-subtitle">{{ subtitle }}</div>
+        <button id="house-close" class="btn" data-attrif-disabled="busy" data-event-click="act('close')" data-attr-title="close_label" data-attr-aria-label="close_label">
+            <svg id="house-close-icon" data-attr-src="close_icon"/>
+        </button>
+        <div class="house-divider house-header-divider"></div>
+        <div class="house-page" data-if="page == 'journal'">
+            <div id="journal-by-type" class="journal-group">
+                <button id="journal-kind" class="btn" data-event-click="act('kind')"><span class="house-ellipsis">{{ type_label }}</span></button>
+                <button id="journal-priority" class="btn" data-event-click="act('priority')"><span class="house-ellipsis">{{ priority_label }}</span></button>
+            </div>
+            <div id="journal-by-topic" class="journal-group">
+                <button id="journal-topic" class="btn" data-event-click="act('topic')"><span class="house-ellipsis">{{ topic_label }}</span></button>
+                <button id="journal-period" class="btn" data-event-click="act('period')"><span class="house-ellipsis">{{ period_label }}</span></button>
+            </div>
+            <button id="journal-reset" class="btn journal-filter" data-event-click="act('reset')"><span class="house-ellipsis">{{ reset }}</span></button>
+            <label id="journal-input-label" for="journal-search">{{ search_label }}</label>
+            <input id="journal-search" type="text" class="field" maxlength="96" data-attr-aria-label="search_label"
+                   data-value="search" data-event-change="act('search')"/>
+            <div id="journal-entries" data-if="populated" data-event-keydown="move()">
+                <button class="btn journal-row" data-for="entry, i : rows"
+                        data-attr-id="'journal-entry-' + i" data-class-picked="entry.selected"
+                        data-class-urgent="entry.urgent" data-event-click="act('entry-' + i)">
+                    <span class="journal-name house-ellipsis">{{ entry.title }}</span>
+                    <span class="journal-summary house-ellipsis">{{ entry.summary }}</span>
+                    <span class="journal-meta house-ellipsis">{{ entry.meta }}</span>
+                </button>
+            </div>
+            <div id="journal-detail" data-if="populated">
+                <svg id="journal-seal" data-attr-src="decor + '/penpot_wax_seal.svg'"/>
+                <div id="journal-detail-kind" class="house-ellipsis">{{ detail_kind }}</div>
+                <div id="journal-detail-title" class="house-ellipsis">{{ detail_title }}</div>
+                <div id="journal-detail-body">{{ detail_body }}</div>
+                <div id="journal-help" data-if="help != ''">{{ help }}</div>
+                <button id="journal-open" class="btn btn-primary" data-event-click="act('open')" data-if="actionable"><span class="house-ellipsis">{{ open_event }}</span></button>
+            </div>
+            <div id="journal-empty" data-if="!populated">
+                <div id="journal-empty-title">{{ empty_title }}</div>
+                <div id="journal-empty-help">{{ empty_help }}</div>
+            </div>
+            <div id="journal-found" class="house-ellipsis">{{ count_label }}</div>
+            <button id="journal-dev" class="btn journal-debug" data-event-click="act('dev')" data-if="dev"><span class="house-ellipsis">{{ dev_label }}</span></button>
+            <div id="journal-details" data-if="dev &amp;&amp; details">{{ dev_text }}</div>
+            <button id="journal-mark" class="btn house-footer-btn" data-if="can_mark &amp;&amp; error == ''" data-attrif-disabled="busy" data-event-click="act('mark')"><span class="house-ellipsis">{{ mark_label }}</span></button>
+            <button id="journal-map" class="btn house-footer-btn journal-left" data-event-click="act('map')"><span class="house-ellipsis">{{ map }}</span></button>
+            <button id="journal-settings" class="btn house-footer-btn journal-right" data-event-click="act('settings')"><span class="house-ellipsis">{{ settings }}</span></button>
+        </div>
+
+        <div class="house-page" data-if="page == 'settings'">
+            <button id="journal-frequency" class="btn journal-filter" data-event-click="act('frequency')" data-attrif-disabled="!has_rates || busy"><span class="house-ellipsis">{{ rate }}</span></button>
+            <button id="journal-pause" class="btn journal-filter" data-event-click="act('pause')" data-attrif-disabled="busy"><span class="house-ellipsis">{{ pause_label }}</span></button>
+            <button id="journal-hints" class="btn journal-filter" data-event-click="act('hints')" data-attrif-disabled="busy"><span class="house-ellipsis">{{ hint_label }}</span></button>
+            <div class="journal-option" id="journal-option-crisis">
+                <div class="journal-option-label house-ellipsis">{{ crisis }}</div>
+                <button id="journal-crisis" class="btn journal-choice" data-event-click="act('crisis')" data-attrif-disabled="busy"><span class="house-ellipsis">{{ crisis_value }}</span></button>
+            </div>
+            <div class="journal-option" id="journal-option-court">
+                <div class="journal-option-label house-ellipsis">{{ court }}</div>
+                <button id="journal-court" class="btn journal-choice" data-event-click="act('court')" data-attrif-disabled="busy"><span class="house-ellipsis">{{ court_value }}</span></button>
+            </div>
+            <div class="journal-option" id="journal-option-economy">
+                <div class="journal-option-label house-ellipsis">{{ economy }}</div>
+                <button id="journal-economy" class="btn journal-choice" data-event-click="act('economy')" data-attrif-disabled="busy"><span class="house-ellipsis">{{ economy_value }}</span></button>
+            </div>
+            <div class="journal-option" id="journal-option-anchors">
+                <div class="journal-option-label house-ellipsis">{{ anchors }}</div>
+                <button id="journal-anchors" class="btn journal-choice" data-event-click="act('anchors')" data-attrif-disabled="busy"><span class="house-ellipsis">{{ anchors_value }}</span></button>
+            </div>
+            <div id="journal-privacy">{{ privacy }}</div>
+            <button id="journal-back" class="btn house-footer-btn journal-left" data-event-click="act('back')" data-attrif-disabled="busy"><span class="house-ellipsis">{{ back }}</span></button>
+            <button id="journal-apply" class="btn house-footer-btn journal-right btn-primary" data-event-click="act('apply')" data-attrif-disabled="busy"><span class="house-ellipsis">{{ apply_label }}</span></button>
+        </div>
+        <div class="house-divider house-footer-divider"></div>
+        <div id="journal-error" data-if="error != ''">{{ error }}</div>
+    </div>
+</div>
+</body>
+</rml>

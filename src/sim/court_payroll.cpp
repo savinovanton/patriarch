@@ -1,4 +1,5 @@
 #include "pat/core/assert.hpp"
+#include "pat/core/fixed.hpp"
 #include "pat/sim/court/office_effects.hpp"
 #include "pat/sim/court/payroll.hpp"
 #include "pat/sim/court/servant_market.hpp"
@@ -16,6 +17,10 @@ using economy::AccountKind;
 using economy::AccountRef;
 using economy::Kopecks;
 using economy::LedgerCode;
+
+int clamped_loyalty_delta(const Servant& servant, int delta) {
+    return std::clamp<int>(servant.loyalty + delta, 0, kMaxServantLoyalty) - servant.loyalty;
+}
 
 bool wage_due(const Servant& servant, Date service_month) {
     // The hiring fee already covers the month of hire.
@@ -99,9 +104,33 @@ CourtMonthlyForecast court_monthly_forecast(const World& world, const CourtRules
     return forecast;
 }
 
+economy::Breakdown servant_loyalty_change(const CourtRules& rules, const Servant& servant, bool late) {
+    const auto& balance = rules.balance;
+    // Divide the signed difference once: C++ integer division rounds the pull toward zero.
+    const int pull = (balance.loyalty_base - servant.loyalty) * balance.loyalty_pull_permille / 1000;
+    const int payment = late ? -balance.arrears_loss : balance.paid_bonus;
+    const auto delta = clamped_loyalty_delta(servant, pull + payment);
+    const auto points = core::Fixed32::from_int(delta).raw();
+    economy::Breakdown breakdown;
+    breakdown.begin(14400, economy::Unit::Points, points);
+    breakdown.add_term(economy::kRootNode, 14401, core::Fixed32::from_int(pull).raw());
+    breakdown.add_term(economy::kRootNode, late ? 14403 : 14402, core::Fixed32::from_int(payment).raw());
+    breakdown.add_remainder(economy::kRootNode, 14405);
+    return breakdown;
+}
+
+economy::Breakdown servant_loyalty_adjustment(const Servant& servant, std::int16_t delta) {
+    economy::Breakdown breakdown;
+    breakdown.begin(
+        14400, economy::Unit::Points, core::Fixed32::from_int(clamped_loyalty_delta(servant, delta)).raw());
+    // Keep the full signed event amount in the explanation before applying the loyalty limit.
+    breakdown.add_term(economy::kRootNode, 14404, std::int64_t{delta} * core::Fixed32::one_raw);
+    breakdown.add_remainder(economy::kRootNode, 14405);
+    return breakdown;
+}
+
 void settle_servant_pay(World& world, const CourtRules& rules, Date service_month) {
     const auto& servants = world.court().servants;
-    const auto& balance = rules.balance;
     for (std::size_t i = 0; i < servants.size(); ++i) {
         auto servant = servants.row(i);
         if (!wage_due(servant, service_month))
@@ -110,9 +139,9 @@ void settle_servant_pay(World& world, const CourtRules& rules, Date service_mont
         servant.arrears = late ? static_cast<std::uint8_t>(std::min<int>(
                                      std::numeric_limits<std::uint8_t>::max(), servant.arrears + 1))
                                : 0;
-        const auto delta = late ? -balance.arrears_loss : balance.paid_bonus;
+        const auto change = servant_loyalty_change(rules, servant, late);
         servant.loyalty =
-            static_cast<std::uint8_t>(std::clamp<int>(servant.loyalty + delta, 0, kMaxServantLoyalty));
+            static_cast<std::uint8_t>(servant.loyalty + change.total() / core::Fixed32::one_raw);
         PAT_VERIFY(world.update_court_servant(servant));
     }
 }

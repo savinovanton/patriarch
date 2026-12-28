@@ -99,6 +99,9 @@
 // Schema 23 adds refusal cooldowns. Schema 24 adds marriage search cursors (section 26). An older
 // save resumes each house's marriage search with an empty cursor.
 //
+// Schema 27 keeps section 67 v1 for petitions without paid influence. Version 2 extends the table
+// with one paid weight per petition. Loading it does not post an influence expense.
+//
 // Derived data (the list of the living, the child lists, the life-event queue, the running hash of the
 // archive) is never stored; it is rebuilt after loading and checked together with all other invariants.
 
@@ -130,6 +133,7 @@ constexpr std::uint16_t kMaxSections = 128;
 constexpr std::uint32_t kCourtFavorQuotaSchema = 21;
 constexpr std::uint32_t kKeyDecisionDetailsSchema = 25;
 constexpr std::uint32_t kFounderNameSchema = 26;
+constexpr std::uint32_t kCourtPetitionPushSchema = 27;
 constexpr std::size_t kPersonRowBytes = 90;
 constexpr std::size_t kDynastyRowBytes = 9;
 constexpr std::size_t kBranchRowBytes = 8;
@@ -753,17 +757,19 @@ World::load_state(core::ByteReader& in, std::string_view scenario, const religio
             previous_id = id;
             const bool test_section = is_test_section(id);
             const SectionInfo* info = test_section ? nullptr : find_section(id);
+            const bool petition_push =
+                id == detail::kSectionCourtPetitions && version == 2 && schema >= kCourtPetitionPushSchema;
             const bool quota_progress =
                 id == detail::kSectionCourtFavor && version == 2 && schema >= kCourtFavorQuotaSchema;
             const bool founder_name =
                 id == detail::kSectionGameSetup && version == 2 && schema >= kFounderNameSchema;
             const bool decision_details =
                 id == detail::kSectionKeyDecisions && version == 2 && schema >= kKeyDecisionDetailsSchema;
-            if (test_section
-                    ? version != 1
-                    : (info == nullptr ||
-                       (!quota_progress && !decision_details && !founder_name && info->version != version) ||
-                       info->min_schema > schema)) {
+            if (test_section ? version != 1
+                             : (info == nullptr ||
+                                (!petition_push && !quota_progress && !decision_details && !founder_name &&
+                                 info->version != version) ||
+                                info->min_schema > schema)) {
                 return fail_section("unknown or unsupported world state section");
             }
             const std::span<const std::uint8_t> bytes = in.bytes(length);

@@ -114,8 +114,12 @@ def check_campaign(root):
     opening_hash = run("--seed", seed, "--player", "golitsyn", *goals, "--days", 0,
                        "--save", campaign_save).stdout.strip()
     assert opening_hash != start_hash, opening_hash
-    primary_only = run("--seed", seed, "--player", "golitsyn", "--goal", "survive", "--days", 0)
-    assert primary_only.stdout.strip() != opening_hash, primary_only.stdout
+    # E30-T19: the canonical key and the M1 alias must go through the same opening orders.
+    start_rows = Path(golden).with_name("start_m1_golden.txt").read_text(encoding="utf-8").splitlines()
+    expected_opening = {key: first for key, first, _ in (line.split() for line in start_rows)}
+    assert expected_opening["golitsyn"] != opening_hash
+    expect_hash(expected_opening["golitsyn"], "--seed", seed, "--player", "golitsyn",
+                "--goal", "survive", "--days", 0, scenario="boyar_plot")
     continued_hash = run("--seed", seed, "--load", campaign_save, "--days", 1).stdout.strip()
     expect_hash(continued_hash, "--seed", seed, "--house", "golitsyn", *goals, "--days", 1,
                 "--record", campaign_replay, "--checkpoint", 1)

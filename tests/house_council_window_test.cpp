@@ -222,6 +222,8 @@ TEST_CASE("house council: close actions and opening an heir call only their own 
     std::vector<ui::FamilyId> opened;
     CouncilFixture f(kDocument, kIcons);
     f.window->set_open_handler([&](ui::FamilyId id) { opened.push_back(id); });
+    int visits = 0;
+    f.window->set_journal_handler([&] { ++visits; });
     f.window->set_close_handler([&] { ++closed; });
     f.window->set_snapshot(snapshot());
     f.window->open();
@@ -230,6 +232,10 @@ TEST_CASE("house council: close actions and opening an heir call only their own 
     f.click(f.el("house-chronicle"));
     CHECK(f.window->visible());
     CHECK(f.window->page() == Page::Chronicle);
+    f.click(f.el("house-journal"));
+    CHECK(visits == 1);
+    CHECK(f.el("house-tree")->GetAbsoluteLeft() + f.el("house-tree")->GetOffsetWidth() <
+          f.el("house-journal")->GetAbsoluteLeft());
     f.click(f.el("house-council"));
     CHECK(f.window->visible());
     CHECK(f.window->page() == Page::Council);

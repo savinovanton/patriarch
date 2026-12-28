@@ -76,6 +76,10 @@
             <button id="family-marriage" class="family-button family-primary" data-attrif-disabled="!can_arrange_match" data-event-click="act('marriage')">{{ match_action }}</button>
             <div id="family-marriage-help" data-if="!can_arrange_match">{{ match_help }}</div>
         </div>
+        <div id="family-standing" data-if="has_standing">
+            <div id="family-standing-title">{{ standing_title }}</div>
+            <div id="family-standing-values">{{ standing_values }}</div>
+        </div>
         <div id="family-actions">
             <div class="family-caption family-actions-title">{{ actions }}</div>
             <div id="family-action-buttons">

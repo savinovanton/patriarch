@@ -44,7 +44,15 @@ def source_worktree(repo, destination, revision):
 
 
 def build(source, build_dir, installed_dir, log):
+    # Both builds use the gate's recipe. The headers and generated PCH files stay
+    # local to the corresponding revision and never enter the other build.
+    hook = Path(__file__).resolve().parents[1] / "cmake" / "SimulationPch.cmake"
     configure = ["cmake", "--preset", "win-msvc", "-S", str(source), "-B", str(build_dir),
+                 "-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH=" + hook.as_posix(),
+                 "-DPATRIARCH_BENCH_GATE_PCH=ON",
+                 # As in win-msvc-logic, the benchmark does not need the default engine
+                 # dependencies. Apply the same manifest selection to both source trees.
+                 "-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON",
                  "-DPATRIARCH_BUILD_ENGINE=OFF", "-DPATRIARCH_BUILD_TESTS=OFF",
                  "-DPATRIARCH_BUILD_TOOLS=OFF", "-DPATRIARCH_BUILD_BENCHMARKS=ON",
                  "-DPATRIARCH_SANITIZE_ADDRESS=OFF", "-DPATRIARCH_ENABLE_TRACY=OFF",

@@ -1,6 +1,6 @@
 #include "pat/game/campaign_menu.hpp"
 
-#include "pat/content/army_content.hpp"
+#include "pat/content/campaign.hpp"
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/session_assembly.hpp"
@@ -22,15 +22,7 @@
 #include <string_view>
 
 namespace pat::game {
-namespace {
-
-using loc::Arg;
-using sim::events::Scope;
-using sim::events::ScopeKind;
-
-const sim::game::CustomTexts* custom_house(const sim::World& world, sim::DynastyId dynasty) {
-    return dynasty == sim::game::player_dynasty(world) ? sim::game::custom_texts(world) : nullptr;
-}
+namespace detail {
 
 std::string_view portrait_file(const sim::NamePools& names, std::uint16_t id) {
     const auto portrait = std::ranges::find(names.portraits, id, &sim::PortraitEntry::id);
@@ -46,6 +38,18 @@ std::string_view portrait_file(const sim::NamePools& names, std::uint16_t id) {
         return "portrait_head_of_dynasty.jpg";
     }
     return {};
+}
+
+}  // namespace detail
+
+namespace {
+
+using loc::Arg;
+using sim::events::Scope;
+using sim::events::ScopeKind;
+
+const sim::game::CustomTexts* custom_house(const sim::World& world, sim::DynastyId dynasty) {
+    return dynasty == sim::game::player_dynasty(world) ? sim::game::custom_texts(world) : nullptr;
 }
 
 ui::MenuHouse house_card(const content::ScenarioDefinition& scenario,
@@ -76,7 +80,7 @@ ui::MenuHouse house_card(const content::ScenarioDefinition& scenario,
     if (world.is_alive(head)) {
         card.head = campaign_person_name(scenario, world, head, loc);
         card.head_age = age_in_years(people.birth_date[head.index()], world.today());
-        card.portrait = portrait_file(rules.names, people.portrait[head.index()]);
+        card.portrait = detail::portrait_file(rules.names, people.portrait[head.index()]);
     }
     card.members = static_cast<int>(std::ranges::count_if(
         world.living(), [&](sim::CharacterId person) { return people.dynasty[person.index()] == id; }));
@@ -126,20 +130,10 @@ void add_start_region(ui::MenuNewGame& menu,
     if (definition.key != content::kCampaignKey || !world.economy_present()) {
         return;
     }
-    // The opening region is the union of the four houses' estates, the capital and the
-    // unclaimed districts. Background crown holdings can also be towns or rural provinces.
-    const auto* army = content::scenario_army(definition);
     const auto& provinces = world.provinces();
     const auto& ids = definition.registry->ids();
-    for (std::size_t i = 0; i < provinces.size(); ++i) {
-        const auto name = provinces.name[i];
-        if (!name.valid() || name.index() >= ids.size())
-            continue;
-        const auto key = ids.view(name);
-        if (provinces.owner[i].valid() || (army && army->military.capital == key) ||
-            std::ranges::find(definition.foundable_provinces, key) != definition.foundable_provinces.end()) {
-            add_province(menu.districts, *definition.registry, key, loc);
-        }
+    for (const auto province : content::campaign_start_region(definition, world)) {
+        add_province(menu.districts, *definition.registry, ids.view(provinces.name[province.index()]), loc);
     }
     if (!menu.districts.empty()) {
         menu.start_region = loc.format("ui.menu.campaign.region.moscow");

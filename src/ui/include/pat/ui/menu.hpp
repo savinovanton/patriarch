@@ -3,6 +3,7 @@
 #include "pat/core/result.hpp"
 #include "pat/engine/ui.hpp"
 #include "pat/loc/localizer.hpp"
+#include "pat/ui/journal_view.hpp"
 
 #include <array>
 #include <cstddef>
@@ -225,6 +226,7 @@ struct SettingsModel {
     int text_size = 1;  ///< 0 small, 1 standard, 2 large
     int tooltips = 1;   ///< 0 off, 1 contextual, 2 detailed
     bool pause_on_events = true;
+    JournalChannels notifications{};
     bool reduce_motion = false;
     int autosave_interval_min = 10;  ///< 0 (off), 5, 10 or 20 minutes of real time (E13-T06)
     bool autosave_on_exit = true;    ///< write `_autoexit` when the game is left (E13-T06)

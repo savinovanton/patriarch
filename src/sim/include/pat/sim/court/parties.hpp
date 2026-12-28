@@ -37,6 +37,9 @@ struct PartyStandings {
 
 /// One read of current membership for the whole monthly pass or a set of candidates.
 [[nodiscard]] PartyStandings party_standing(const World&, const CourtRules&, CharacterId sovereign = {});
+/// The published integer share includes the largest-remainder adjustment, unlike the sim share.
+[[nodiscard]] economy::Breakdown party_standing_breakdown(const PartyStanding& row);
+[[nodiscard]] std::int32_t party_support_days_left(const World&, const CourtRules&, DynastyId petitioner);
 [[nodiscard]] Party party_of(const World&, DynastyId);
 [[nodiscard]] CourtDenial party_support_denial(const World&, const CourtRules&, DynastyId petitioner);
 

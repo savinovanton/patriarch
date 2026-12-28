@@ -3,6 +3,7 @@
 // AcknowledgeJournal), checked on snapshots before and after the choice.
 
 #include "pat/game/event_view.hpp"
+#include "pat/game/journal_view.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/events/event_systems.hpp"
@@ -10,11 +11,16 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string_view>
+#include <utility>
 
 #include "event_compile_fixture.hpp"
+#include "journal_session.hpp"
 #include "ui_loc_fixture.hpp"
+#include "ui_window_fixture.hpp"
 #include "world_fixture.hpp"
 
 namespace {
@@ -251,4 +257,137 @@ TEST_CASE("event view: a deferred event leaves the modal list and DeferEvent run
     auto exhausted = first.modal.front();
     exhausted.defer_left = 0;
     CHECK_FALSE(pat::game::defer_command(exhausted));
+}
+
+TEST_CASE("event journal: live offers and rules come from the player world, stale changes are refused") {
+    Fixture f;
+    Simulation sim(std::move(f.world));
+    REQUIRE(install_event_systems(sim, f.set, f.catalog));
+    (void)sim.tick();
+    const auto& world = sim.world();
+    const auto before_hash = world.compute_hash().total;
+    const auto inbox = pat::game::journal_snapshot(texts(), world, *f.set, names());
+    CHECK(inbox.pending == 1);
+    CHECK(inbox.unread == 1);
+    REQUIRE(inbox.items.size() == 2);
+    CHECK(inbox.items.front().kind == pat::ui::JournalKind::Decision);
+    CHECK(inbox.items.front().title.find("Иван") != std::string::npos);
+    CHECK(inbox.items.back().topic == pat::ui::JournalTopic::Crisis);
+    CHECK(inbox.items.back().priority == pat::ui::JournalPriority::Critical);
+    CHECK(inbox.items.back().age_days == 0);
+    REQUIRE(inbox.frequencies.size() == 3);
+    auto content = sim.installed_rules();
+    content.events = &f.set->settings;
+    const pat::ui::JournalRules desired{inbox.frequencies.back(), !inbox.rules.anchors};
+    CHECK_FALSE(pat::game::journal_settings_order(world, content, inbox.rules, inbox.rules));
+    CHECK_FALSE(pat::game::journal_settings_order(world, content, inbox.rules, {333, true}));
+    const auto order = pat::game::journal_settings_order(world, content, inbox.rules, desired);
+    REQUIRE(order);
+    CHECK(world.compute_hash().total == before_hash);
+    REQUIRE(sim.submit(*order));
+    (void)sim.tick();
+    CHECK(pat::game::journal_snapshot(texts(), sim.world(), *f.set, names()).rules == desired);
+    CHECK_FALSE(pat::game::journal_settings_order(sim.world(), content, inbox.rules, desired));
+}
+
+TEST_CASE("event journal: only newly issued notices of the current house can interrupt play") {
+    Fixture old;
+    Fixture next;
+    const auto foreign = next.world.create_dynasty(pat::core::StringId(2));
+    ev::JournalEntry message;
+    message.date = next.world.today();
+    message.key = ev::event_key("v.news");
+    message.urgency = static_cast<std::uint8_t>(ev::Urgency::Important);
+    message.recipient = foreign;
+    REQUIRE(next.world.append_event_journal(message));
+    const auto delivery = [&](int mode, bool pause) {
+        return pat::game::journal_delivery(old.world, next.world, *next.set, {mode, 1, 0}, pause);
+    };
+    CHECK_FALSE(delivery(2, true));
+    message.recipient = next.house;
+    message.urgency = static_cast<std::uint8_t>(ev::Urgency::Critical);
+    REQUIRE(next.world.append_event_journal(message));
+    CHECK_FALSE(delivery(2, true));
+    message.urgency = static_cast<std::uint8_t>(ev::Urgency::Important);
+    const auto seq = next.world.event_state().meta.next_journal_seq;
+    REQUIRE(next.world.append_event_journal(message));
+    CHECK_FALSE(delivery(0, true));
+    REQUIRE(delivery(1, true));
+    CHECK_FALSE(delivery(1, true)->pause);
+    REQUIRE(delivery(2, false));
+    CHECK_FALSE(delivery(2, false)->pause);
+    REQUIRE(delivery(2, true));
+    CHECK(delivery(2, true)->pause);
+    CHECK(delivery(2, true)->seq == seq);
+    CHECK_FALSE(pat::game::journal_delivery(next.world, next.world, *next.set, {}, true));
+    CHECK_FALSE(pat::game::journal_delivery(next.world, old.world, *next.set, {}, true));
+    const auto inbox = pat::game::journal_snapshot(texts(), next.world, *next.set, names());
+    REQUIRE(inbox.items.size() == 2);
+    CHECK(inbox.unread == 2);
+}
+
+TEST_CASE("event journal: in-session preferences wait for the applicable command receipt") {
+    Fixture f;
+    Simulation sim(std::move(f.world));
+    REQUIRE(install_event_systems(sim, f.set, f.catalog));
+    (void)sim.tick();
+    const auto icons = std::filesystem::path(PATRIARCH_ASSETS_DIR) / "ui" / "patriarch" / "icons";
+    pat::test::UiWindowFixture<pat::ui::JournalWindow> screen("journal.rml", icons);
+    auto* window = screen.window.get();
+    pat::ui::SettingsModel local;
+    int submitted = 0;
+    int saved = 0;
+    pat::spike::DecisionComplete pending;
+    pat::spike::JournalSession session(std::move(screen.window),
+                                       texts(),
+                                       local,
+                                       nullptr,
+                                       {[&] { return sim.snapshot(); },
+                                        [&] { return f.set.get(); },
+                                        [&] { return sim.installed_rules(); },
+                                        [] { return true; },
+                                        [] {},
+                                        [](std::uint32_t) { return false; },
+                                        [&](const Command& command, pat::spike::DecisionComplete complete) {
+                                            if (!sim.submit(command))
+                                                return false;
+                                            ++submitted;
+                                            pending = std::move(complete);
+                                            return true;
+                                        },
+                                        [&](const pat::ui::JournalPreferences& edited) {
+                                            ++saved;
+                                            local.pause_on_events = edited.pause;
+                                            return true;
+                                        }});
+    REQUIRE(session.open());
+    screen.settle();
+    const auto press = [&](const char* id) {
+        auto* button = window->document()->GetElementById(id);
+        REQUIRE(button);
+        screen.click(button);
+    };
+    press("journal-settings");
+    press("journal-pause");
+    press("journal-frequency");
+    press("journal-apply");
+    REQUIRE(submitted == 1);
+    REQUIRE(pending);
+    CHECK(saved == 0);
+    CHECK(local.pause_on_events);
+    (void)sim.tick();
+    pending({sim.snapshot(), Rejection::None});
+    screen.settle();
+    CHECK(saved == 1);
+    CHECK_FALSE(local.pause_on_events);
+    CHECK(sim.world().event_state().meta.frequency_permille == 2000);
+    press("journal-mark");
+    REQUIRE(submitted == 2);
+    (void)sim.tick();
+    pending({sim.snapshot(), Rejection::None});
+    screen.settle();
+    CHECK(pat::game::journal_snapshot(texts(), sim.world(), *f.set).unread == 0);
+    CHECK(saved == 1);
+    session.reset();
+    CHECK_FALSE(window->visible());
 }

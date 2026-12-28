@@ -4,6 +4,7 @@
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/succession_events.hpp"
 #include "pat/sim/court/commands.hpp"
+#include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/crisis/agenda.hpp"
 #include "pat/sim/crisis/agenda_economy.hpp"
 #include "pat/sim/crisis/stability.hpp"
@@ -104,16 +105,30 @@ std::optional<SessionContent> SessionContent::for_succession_scenario(std::strin
     return std::nullopt;
 }
 
-SessionContent SessionContent::from_scenario(const M1Scenario& scenario) {
+namespace {
+
+template <class Metadata>
+SessionContent
+m1_session_content(const Metadata& metadata, std::uint64_t replay_id, std::uint64_t content_hash) {
     SessionContent content;
     content.has_content = true;
-    content.demography = scenario.demography;
-    content.traits = scenario.traits;
-    content.economy_rules = scenario.economy_rules;
-    content.game_rules = scenario.game_rules;
-    content.replay_id = scenario.replay_id;
-    content.content_hash = scenario.content_hash;
+    content.demography = metadata.demography;
+    content.traits = metadata.traits;
+    content.economy_rules = metadata.economy_rules;
+    content.game_rules = metadata.game_rules;
+    content.replay_id = replay_id;
+    content.content_hash = content_hash;
     return content;
+}
+
+}  // namespace
+
+SessionContent SessionContent::from_scenario(const M1Scenario& scenario) {
+    return m1_session_content(scenario, scenario.replay_id, scenario.content_hash);
+}
+
+SessionContent SessionContent::from_m1_world(const M1Definitions& definitions, const M1World& initial) {
+    return m1_session_content(definitions, initial.replay_id, initial.content_hash);
 }
 
 std::optional<sim::game::Goal> resolve_goal_preset(const ScenarioGoalPreset& preset) {
@@ -248,6 +263,9 @@ sim::Simulation assemble_session(const SessionContent& content,
         config.founding_rules =
             std::shared_ptr<const sim::game::FoundingRules>(content.campaign, &content.campaign->founding);
         config.influence_rules = content.campaign->events.influence;
+        if (content.campaign->founding.scenario_key == kCampaignKey) {
+            config.court_region = content.campaign->court_region;
+        }
     }
     if (goals_enabled || content.succession_scenario_key == kSuccessionV3ScenarioKey) {
         config.game_rules = std::make_shared<const sim::game::GameRules>(content.game_rules);
@@ -291,7 +309,16 @@ sim::Simulation assemble_session(const SessionContent& content,
             simulation, *content.economy_rules, nullptr, std::move(expenses));
     }
     if (content.court_rules) {
-        sim::install_court_systems(simulation, content.court_rules, content.emperor_source);
+        // Use the campaign's interned names on both new games and reloads. The market
+        // seed already belongs to the world, so assembling the view consumes no RNG.
+        std::shared_ptr<const sim::ServantNames> names;
+        if (const auto* founding = content.founding_rules()) {
+            const auto& birth = founding->birth;
+            names = std::make_shared<const sim::ServantNames>(birth.names, birth.given_name_ids);
+        }
+        const auto petitions = content.campaign ? sim::CourtPetitions::Monthly : sim::CourtPetitions::Manual;
+        sim::install_court_systems(
+            simulation, content.court_rules, content.emperor_source, std::move(names), petitions);
     }
     if (content.campaign) {
         if (content.campaign->crisis) {

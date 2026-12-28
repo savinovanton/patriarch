@@ -81,6 +81,7 @@ constexpr std::array kTermKeys{
     TermKey{term::kControlTarget, "economy.control.target"},
     TermKey{term::kControlLimit, "economy.control.limit"},
     TermKey{term::kControlBuildingsTotal, "economy.control.buildings_total"},
+    TermKey{term::kControlSteward, "economy.control.steward"},
     TermKey{term::kCorruptionBase, "economy.corruption.base"},
     TermKey{term::kCorruptionIntegrity, "economy.corruption.integrity"},
     TermKey{term::kCorruptionOversight, "economy.corruption.oversight"},
@@ -89,6 +90,7 @@ constexpr std::array kTermKeys{
     TermKey{term::kCorruptionLimit, "economy.corruption.limit"},
     TermKey{term::kCorruptionOversightTotal, "economy.corruption.oversight_total"},
     TermKey{term::kCorruptionOversightLimit, "economy.corruption.oversight_limit"},
+    TermKey{term::kCorruptionSteward, "economy.corruption.steward"},
 
     TermKey{term::kRecruitBase, "economy.recruit.base"},
     TermKey{term::kRecruitPolicy, "economy.recruit.policy"},

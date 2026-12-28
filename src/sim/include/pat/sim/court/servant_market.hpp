@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/sim/court/eligibility.hpp"
+#include "pat/sim/economy/breakdown.hpp"
 #include "pat/sim/names.hpp"
 
 #include <cstdint>
@@ -46,6 +47,9 @@ struct MarketCandidate {
                                                               const ServantRoleDef& role,
                                                               std::uint8_t index,
                                                               const ServantNames& names);
+
+/// Amount posted on signing. The regular monthly wage is first due after the month of hire.
+[[nodiscard]] economy::Breakdown hire_cost(const MarketCandidate& candidate);
 
 struct HireCheck {
     /// Absent before the first market refresh or when its name content is unavailable.

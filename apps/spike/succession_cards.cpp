@@ -286,10 +286,30 @@ SuccessionCard succession_card(const loc::Localizer& loc, const sim::World& worl
     return card;
 }
 
+game::EventOptionNames story_names(const loc::Localizer& loc,
+                                    const sim::World& world,
+                                    const content::ScenarioDefinition* campaign) {
+    namespace events = sim::events;
+    game::EventOptionNames names;
+    names.scope_name = [&loc, &world, campaign](events::Scope scope) -> std::string {
+        if (scope.kind == events::ScopeKind::Character) {
+            return campaign ? game::campaign_person_name(*campaign, world, sim::CharacterId(scope.id), loc)
+                            : game::character_display_name(world, sim::CharacterId(scope.id));
+        }
+        if (scope.kind == events::ScopeKind::Dynasty && world.exists(sim::DynastyId(scope.id))) {
+            return campaign ? game::campaign_house_name(*campaign, world, sim::DynastyId(scope.id), loc)
+                            : game::succession_house_name(loc, sim::DynastyId(scope.id));
+        }
+        return {};
+    };
+    return names;
+}
+
 std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc,
                                                        const sim::World& world,
                                                        const sim::events::EventSet* set,
-                                                       const content::ScenarioDefinition* campaign) {
+                                                       const content::ScenarioDefinition* campaign,
+                                                       std::optional<std::uint32_t> requested) {
     namespace events = sim::events;
     const auto player = world.game().setup.player;
     if (set == nullptr || !player.valid()) {
@@ -304,23 +324,14 @@ std::optional<SuccessionCard> pending_succession_event(const loc::Localizer& loc
 
     static const auto catalog = events::Catalog::standard();
     const auto env = events::DispatchConfig{}.trigger_env(world);
-    game::EventOptionNames names;
-    names.scope_name = [&](events::Scope scope) -> std::string {
-        if (scope.kind == events::ScopeKind::Character) {
-            return campaign ? game::campaign_person_name(*campaign, world, sim::CharacterId(scope.id), loc)
-                            : game::character_display_name(world, sim::CharacterId(scope.id));
-        }
-        if (scope.kind == events::ScopeKind::Dynasty && world.exists(sim::DynastyId(scope.id))) {
-            return campaign ? game::campaign_house_name(*campaign, world, sim::DynastyId(scope.id), loc)
-                            : game::succession_house_name(loc, sim::DynastyId(scope.id));
-        }
-        return {};
-    };
+    const auto names = story_names(loc, world, campaign);
     auto queue = game::build_event_queue(loc, env, catalog, *set, player, {}, names);
-    if (queue.modal.empty()) {
+    const auto pos = requested ? std::ranges::find(queue.modal, *requested, &game::EventView::instance)
+                               : queue.modal.begin();
+    if (pos == queue.modal.end()) {
         return std::nullopt;
     }
-    auto& view = queue.modal.front();
+    auto& view = *pos;
     SuccessionCard card;
     card.story = true;
     card.commands.reserve(view.window.options.size());
