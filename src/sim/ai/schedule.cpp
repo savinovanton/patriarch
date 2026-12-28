@@ -16,6 +16,16 @@
 #include <tuple>
 
 namespace pat::sim::ai {
+cmd::SetAgentTier
+promote_agent(const ScheduleRules& rules, const Agent& agent, std::uint8_t tier, Date today) noexcept {
+    const auto until = agent.base_tier == tier ? kNoDate : today + std::max(2, rules.promotion_days);
+    return {agent.dynasty, tier, until, 15};
+}
+
+cmd::SetAgentTier restore_tier(const Agent& agent) noexcept {
+    return {agent.dynasty, agent.base_tier, kNoDate, 16};
+}
+
 std::int32_t significance(const ScheduleRules& rules, Significance facts) noexcept {
     return facts.claimant_or_candidate * rules.claim_weight + facts.plotter_in_crisis * rules.plotter_weight +
            facts.player_link * rules.player_link_weight + facts.honor_rank * rules.honor_rank_weight +
@@ -446,13 +456,11 @@ public:
             const bool urgent = trigger.urgent || events.crisis;
             if (urgent) {
                 // Even at base tier 1, keep the urgent due date if another pass exhausts today's quota.
-                const auto until =
-                    row.base_tier == 1 ? kNoDate : today + std::max(2, rules.schedule.promotion_days);
                 row.tier = 1;
-                tick.emit({{}, cmd::SetAgentTier{row.dynasty, 1, until, 15}});
+                tick.emit({{}, promote_agent(rules.schedule, row, row.tier, today)});
             } else if (row.tier_until != kNoDate && row.tier_until <= today + 1) {
                 row.tier = row.base_tier;
-                tick.emit({{}, cmd::SetAgentTier{row.dynasty, row.base_tier, kNoDate, 16}});
+                tick.emit({{}, restore_tier(row)});
             }
             const auto* frame = world.find_ai_frame(row.dynasty);
             if (frame || urgent || row.due <= today) {

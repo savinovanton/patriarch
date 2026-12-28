@@ -19,6 +19,11 @@ struct Significance {
                                         std::int32_t score,
                                         std::int32_t rank,
                                         std::uint8_t force_tier = 0) noexcept;
+/// The same boundaries and reason codes apply to scheduled and developer-requested changes.
+[[nodiscard]] cmd::SetAgentTier
+promote_agent(const ScheduleRules& rules, const Agent& agent, std::uint8_t tier, Date today) noexcept;
+[[nodiscard]] cmd::SetAgentTier restore_tier(const Agent& agent) noexcept;
+
 /// Optional observation of the last AI day. Never saved, hashed, or read to make decisions.
 /// Peaks span days since installation/state restore; all other fields are replaced each day.
 struct ScheduleCounters {

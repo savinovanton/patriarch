@@ -1,0 +1,93 @@
+<rml>
+<head>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="components.rcss"/>
+    <link type="text/rcss" href="ai_window.rcss"/>
+</head>
+<body id="ai_window" data-model="ai_window" data-event-keydown="key()">
+<div id="ai-shield"></div>
+<div id="ai-sheet">
+    <div id="ai-title">{{ title }}</div>
+    <div id="ai-subtitle">{{ dev_only }} · {{ date }}</div>
+    <button id="ai-close" class="btn" data-event-click="act('close')"
+            data-attr-title="close" data-attr-aria-label="close"><span>{{ close_symbol }}</span></button>
+    <div id="ai-disabled" data-if="!enabled">{{ disabled }}</div>
+    <div id="ai-content" data-if="enabled">
+        <div id="ai-left">
+            <div class="label">{{ houses_label }}</div>
+            <div id="ai-house-list" class="ai-scroll">
+                <button class="btn ai-house" data-for="row : rows" data-attr-id="'ai-house-' + row.key"
+                        data-class-ai-selected="row.selected" data-class-is-disabled="!can_select"
+                        data-attr-aria-disabled="!can_select" data-event-click="act('select:' + row.index)">
+                    <span class="ai-house-name">{{ row.name }}</span>
+                    <span class="ai-muted">{{ row.mode }} · {{ row.tier }}</span>
+                    <span>{{ row.archetype }}</span>
+                    <span class="ai-muted">{{ row.attention }} · {{ row.due }}</span>
+                    <span class="ai-muted">{{ row.goals }}</span>
+                </button>
+            </div>
+            <div class="ai-pager">
+                <button id="ai-house-previous" class="btn" data-event-click="act('houses_previous')"
+                        data-class-is-disabled="!house_previous" data-attr-aria-disabled="!house_previous">{{ previous }}</button>
+                <span id="ai-house-page">{{ house_page }}</span>
+                <button id="ai-house-next" class="btn" data-event-click="act('houses_next')"
+                        data-class-is-disabled="!house_next" data-attr-aria-disabled="!house_next">{{ next }}</button>
+            </div>
+        </div>
+        <div id="ai-right" class="ai-scroll">
+            <div id="ai-choose" data-if="!details">{{ choose }}</div>
+            <div id="ai-detail" data-if="details">
+                <div id="ai-name">{{ name }}</div>
+                <div id="ai-mode" class="ai-muted">{{ mode }} · {{ tier }}</div>
+                <div class="ai-fact"><span>{{ archetype_label }}</span><span id="ai-archetype">{{ archetype }}</span></div>
+                <div class="ai-fact"><span>{{ ap_label }}</span><span id="ai-attention">{{ attention }}</span></div>
+                <div class="ai-fact"><span>{{ due_label }}</span><span id="ai-due">{{ due }}</span></div>
+                <div class="ai-controls">
+                    <span>{{ tier_label }}</span>
+                    <button id="ai-tier-1" class="btn" data-event-click="act('tier:1')"
+                            data-class-is-disabled="!tier1" data-attr-aria-disabled="!tier1">{{ tier1_label }}</button>
+                    <button id="ai-tier-2" class="btn" data-event-click="act('tier:2')"
+                            data-class-is-disabled="!tier2" data-attr-aria-disabled="!tier2">{{ tier2_label }}</button>
+                    <button id="ai-tier-3" class="btn" data-event-click="act('tier:3')"
+                            data-class-is-disabled="!tier3" data-attr-aria-disabled="!tier3">{{ tier3_label }}</button>
+                    <button id="ai-agent" class="btn" data-event-click="act('agent')"
+                            data-class-is-disabled="!agent" data-attr-aria-disabled="!agent">{{ agent_label }}</button>
+                    <button id="ai-background" class="btn" data-event-click="act('background')"
+                            data-class-is-disabled="!background" data-attr-aria-disabled="!background">{{ background_label }}</button>
+                </div>
+                <div class="ai-section label">{{ goals_label }}</div>
+                <div id="ai-goals" class="ai-lines">{{ goals }}</div>
+                <div class="ai-fact"><span>{{ commitment_label }}</span><span id="ai-commitment">{{ commitment }}</span></div>
+                <div class="ai-fact"><span>{{ frame_label }}</span><span id="ai-frame">{{ frame }}</span></div>
+                <div class="ai-section label">{{ cooldowns_label }}</div>
+                <div id="ai-cooldowns" class="ai-lines">{{ cooldowns }}</div>
+                <div class="ai-section label">{{ log_label }}</div>
+                <div id="ai-journal">
+                    <div class="ai-log-row" data-for="row : journal" data-attr-id="'ai-log-' + row.key">
+                        <div class="ai-fact"><span>{{ row.date }}</span><span>{{ row.cost }}</span></div>
+                        <div class="ai-log-decision">{{ row.decision }}</div>
+                        <div class="ai-log-reason">{{ row.reason }}</div>
+                        <div class="ai-lines ai-muted">{{ row.terms }}</div>
+                    </div>
+                </div>
+                <div class="ai-pager">
+                    <button id="ai-log-previous" class="btn" data-event-click="act('log_previous')"
+                            data-class-is-disabled="!log_previous" data-attr-aria-disabled="!log_previous">{{ previous }}</button>
+                    <span id="ai-log-page">{{ log_page }}</span>
+                    <button id="ai-log-next" class="btn" data-event-click="act('log_next')"
+                            data-class-is-disabled="!log_next" data-attr-aria-disabled="!log_next">{{ next }}</button>
+                </div>
+            </div>
+        </div>
+        <div id="ai-budget">
+            <div class="label">{{ budget_label }}</div>
+            <div class="ai-budget-item"><span>{{ today_label }}</span><strong id="ai-budget-today">{{ budget_today }}</strong></div>
+            <div class="ai-budget-item"><span>{{ peak_label }}</span><strong id="ai-budget-peak">{{ budget_peak }}</strong></div>
+            <div class="ai-budget-item"><span>{{ carry_label }}</span><strong id="ai-budget-carry">{{ budget_carry }}</strong></div>
+            <div class="ai-budget-item"><span>{{ partial_label }}</span><strong id="ai-budget-partial">{{ budget_partial }}</strong></div>
+        </div>
+    </div>
+    <div id="ai-status" role="status">{{ status }}</div>
+</div>
+</body>
+</rml>

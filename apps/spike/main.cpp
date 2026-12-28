@@ -58,6 +58,7 @@
 #include "pat/mapdata/vegetation.hpp"
 #include "pat/game/campaign_menu.hpp"
 #include "pat/game/campaign_views.hpp"
+#include "pat/game/ai_view.hpp"
 #include "pat/game/marriage_search.hpp"
 #include "pat/game/marriage_view.hpp"
 #include "pat/game/menu_campaign.hpp"
@@ -92,6 +93,7 @@
 #include "pat/ui/family_tree_window.hpp"
 #include "pat/ui/house_council_window.hpp"
 #include "pat/ui/agenda_panel.hpp"
+#include "pat/ui/ai_window.hpp"
 #include "pat/ui/component_gallery.hpp"
 #include "pat/ui/credits_window.hpp"
 // The court dialogs (UI-D16) join the teaser scenes once they are on main; until then the scenes work without them.
@@ -168,6 +170,7 @@ constexpr int kScancodeV = 25;
 constexpr int kScancodeL = 15;
 constexpr int kScancodeN = 17;
 constexpr int kScancodeF5 = 62;
+constexpr int kScancodeF6 = 63;  // developer-only dynasty AI inspector
 constexpr int kScancodeM = 16;
 constexpr int kScancodeW = 26;
 constexpr int kScancodeA = 4;
@@ -260,7 +263,7 @@ struct Options {
     float view_tilt_deg = 0.0f;    // --tilt DEG: tilt bias of the start camera (negative = towards the horizon; for sky shots)
     ScenarioKind scenario = ScenarioKind::Demo;
     std::filesystem::path data_root = PATRIARCH_M1_DATA_DIR;
-    bool dev = false;              // poll M1 definitions for changes
+    bool dev = false;              // F6 dynasty AI inspector, plus definition reload for the M1 demo
     std::string map_file;          // load a map (PMD1 or a PMD2 set) instead of generating one
     bool gen_size_set = false;
     bool provinces_set = false;
@@ -587,7 +590,7 @@ bool parse_options(int argc, char** argv, Options& out) {
         } else {
             std::fprintf(stderr,
                          "usage: patriarch_spike [--scenario demo|m1|dynasty|succession|boyar_plot] [--data DIR] [--map FILE | --gen WxH]\n"
-                         "                       [--provinces N (demo)] [--dev (m1)] [--frames N] [--hidden]\n"
+                         "                       [--provinces N (demo)] [--dev (m1, boyar_plot, F6)] [--frames N] [--hidden]\n"
                          "                       [--bench-save INPUT OUTPUT --offscreen WxH]\n"
                          "                       [--select ID] [--borders on|off] [--painterly on|off|X] [--wind DEG] [--wind-strength on|off|X] [--clouds on|off|X] [--farmland on|off|X] [--outskirts on|off|X] [--rivers on|off|X] [--roads on|off|X] [--forest on|off|X] [--far-forest on|off|X] [--forest-range X] [--quality low|medium|high] [--shadow-level off|low|medium|high] [--settlements on|off|X] [--smoke on|off|X] [--mist on|off|X] [--birds on|off|X] [--precipitation on|off|X] [--capital KEY] [--style off|winter|auto] [--lighting default|golden] [--season auto|winter|spring|summer|autumn] [--date YYYY-MM-DD] [--no-vsync] [--no-ui] [--no-labels] [--polities on|off] [--offscreen WxH] [--no-sim] [--sim-speed N] [--ui-scale X] [--bench [FRAMES]] [--gallery]\n"
                          "                       [--menu | --menu-first | --menu-overview | --menu-screen NAME] [--event | --event-live]\n"
@@ -687,8 +690,8 @@ bool parse_options(int argc, char** argv, Options& out) {
         std::fprintf(stderr, "--pause-save-smoke requires --hidden --user-dir DIR --sim-speed 0 and a running simulation\n");
         return false;
     }
-    if (out.dev && out.scenario != ScenarioKind::M1) {
-        std::fprintf(stderr, "--dev requires --scenario m1\n");
+    if (out.dev && out.scenario != ScenarioKind::M1 && out.scenario != ScenarioKind::Campaign) {
+        std::fprintf(stderr, "--dev requires --scenario m1 or boyar_plot\n");
         return false;
     }
     return true;
@@ -1147,6 +1150,8 @@ int main(int argc, char** argv) {
 #endif
     const bool succession = opt.scenario == ScenarioKind::Succession;
     const bool campaign = opt.scenario == ScenarioKind::Campaign;
+    // The full campaign owns its event set. Only the original M1 demo reloads definitions.
+    const bool reload_m1 = opt.dev && opt.scenario == ScenarioKind::M1;
     const bool family_play = succession || campaign;
     const bool family_default_view = family_play && opt.view_dist <= 0.0f;
     if (family_play) {
@@ -1793,7 +1798,7 @@ int main(int argc, char** argv) {
     } else if (!opt.no_sim) {
         if (scenario_world) {
             auto simulation = pat::content::assemble_session(session, std::move(*scenario_world));
-            if (opt.dev) {
+            if (reload_m1) {
                 pat::data::DirectorySource source(opt.data_root);
                 auto definitions = pat::content::load_m1_definitions(source, map, map_keys);
                 if (!definitions) {
@@ -1890,6 +1895,10 @@ int main(int argc, char** argv) {
     std::unique_ptr<pat::ui::GoalWindow> goals;
     using CourtWindows = pat::spike::CrisisWindows;
     std::unique_ptr<CourtWindows> court_windows;
+    std::unique_ptr<pat::ui::AiWindow> ai_window;
+    std::shared_ptr<const pat::sim::World> ai_world;
+    std::optional<std::uint32_t> ai_house;
+    bool pending_ai_close = false;
     std::optional<pat::sim::Speed> before_campaign_sheet;
     std::shared_ptr<const pat::sim::World> goals_world;
     std::unique_ptr<pat::ui::SummaryWindow> summary;
@@ -2194,6 +2203,11 @@ int main(int argc, char** argv) {
             court_windows->reset();
         if (journal)
             journal->reset();
+        if (ai_window && ai_window->visible())
+            ai_window->show(false);
+        ai_world.reset();
+        ai_house.reset();
+        pending_ai_close = false;
         goals_world.reset();
         if (hud && (hud->active_nav() == "court" || hud->active_nav() == "intrigue" ||
                     hud->active_nav() == "chronicle"))
@@ -2820,7 +2834,7 @@ int main(int argc, char** argv) {
                 const auto directory = opt.menu == 1 && opt.menu_screen != "overview" && !opt.user_dir.empty()
                                            ? opt.user_dir / "saves"
                                            : std::filesystem::path{};
-                menu_restore = std::make_unique<pat::game::MenuRestore>(directory, session, world_provinces, opt.dev);
+                menu_restore = std::make_unique<pat::game::MenuRestore>(directory, session, world_provinces, reload_m1);
                 menu->set_snapshot(pat::game::menu_snapshot_from_catalog(menu_restore->entries(), ui_loc));
                 if (campaign) {
                     pat::game::StartOptions start_options;
@@ -3514,7 +3528,7 @@ int main(int argc, char** argv) {
     std::optional<pat::content::M1HotReload> hot_reload;
     std::optional<std::string> reload_error;
     std::int64_t next_reload_poll_ns = 0;
-    if (opt.dev) {
+    if (reload_m1) {
         reload_source.emplace(opt.data_root);
         hot_reload.emplace(*reload_source, map, map_keys);
         hot_reload->subscribe([&](pat::content::M1HotReload::Snapshot next,
@@ -3579,6 +3593,53 @@ int main(int argc, char** argv) {
     std::size_t max_forest_tiles = 0;
     double max_mode_switch_ms = 0.0;
     std::int64_t bench_frame = 0;
+
+    const auto refresh_ai = [&] {
+        if (!ai_window || !runner || decision_sent || !ai_window->visible())
+            return;
+        const auto snapshot = runner->latest_snapshot();
+        if (!snapshot || snapshot == ai_world)
+            return;
+        const auto names = campaign ? campaign_names(*snapshot) : pat::game::CampaignViewNames{};
+        const auto view = pat::game::build_ai_view(opt.dev, ui_loc, *snapshot, runner->installed_rules(),
+                                                  ai_house, names);
+        if (view) {
+            ai_house = view->selected ? std::optional{view->selected->house} : std::nullopt;
+            ai_window->update(*view);
+            ai_world = snapshot;
+        }
+    };
+    const auto close_ai = [&] {
+        ai_world.reset();
+        ai_house.reset();
+        pending_ai_close = campaign && decision_sent.has_value();
+        if (campaign && !pending_ai_close)
+            leave_campaign_sheet(CourtWindows::Exit::RestoreSpeed);
+    };
+    if (opt.dev && ui && runner) {
+        const auto path = std::filesystem::path(PATRIARCH_SPIKE_UI_DIR) / "ai_window.rml";
+        auto opened = pat::ui::AiWindow::create(*ui, path, ui_loc, opt.dev);
+        if (!opened) {
+            PAT_LOG_ERROR("spike", "{}", opened.error().message);
+            return 1;
+        }
+        ai_window = std::move(opened).value();
+        ai_window->set_close_handler(close_ai);
+        ai_window->set_select_handler([&](std::uint32_t house) {
+            ai_house = house;
+            ai_world.reset();
+            refresh_ai();
+        });
+        ai_window->set_submit_handler([&](const pat::ui::AiRequest& edit) {
+            if (!runner || decision_sent || !ai_window->visible() || ai_house != edit.house)
+                return false;
+            const auto snapshot = runner->latest_snapshot();
+            if (!snapshot)
+                return false;
+            const auto command = pat::game::ai_edit(opt.dev, *snapshot, runner->installed_rules(), edit);
+            return command && submit_decision(*command);
+        });
+    }
 
     Rml::ElementDocument* dev_console = nullptr;
     Rml::ElementFormControlInput* dev_input = nullptr;
@@ -3677,6 +3738,7 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
                    (family && family->visible()) || (house_book && house_book->visible()) ||
                    (marriage && marriage->visible()) || reviewing_order() ||
                    (summary && summary->visible()) || before_campaign_sheet.has_value() ||
+                   (ai_window && ai_window->visible()) ||
                    (event_window && event_window->visible()) || decision_sent.has_value();
         };
 
@@ -3694,6 +3756,21 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
             if (const auto* move = std::get_if<event::MouseMove>(&e)) {
                 cursor_x = move->x;
                 cursor_y = move->y;
+            }
+            if (const auto* key = std::get_if<event::Key>(&e);
+                ai_window && key && key->scancode == kScancodeF6) {
+                if (key->down && !key->repeat) {
+                    if (ai_window->visible()) {
+                        ai_window->show(false);
+                        close_ai();
+                    } else if (!modal && (!campaign || begin_campaign_sheet())) {
+                        if (tooltips)
+                            tooltips->close_all();
+                        ai_window->show(true);
+                        refresh_ai();
+                    }
+                }
+                continue;
             }
             const bool ui_consumed = ui != nullptr && ui->handle_event(e);
             if (!running) {
@@ -3999,6 +4076,11 @@ input { width: 440dp; height: 24dp; background-color: #444; color: #fff; }
         if (marriage && !decision_sent) {
             marriage->publish(world_snapshot);
         }
+        if (pending_ai_close && !decision_sent && !quit_after_decision) {
+            pending_ai_close = false;
+            close_ai();
+        }
+        refresh_ai();
         if (quit_after_decision && !decision && !decision_sent) {
             quit_after_decision = false;
             if (before_campaign_sheet)
