@@ -382,10 +382,18 @@ if(MSVC)
     list(FILTER sim_runtime INCLUDE REGEX "^(command|command_log|replay|save|simulation)[.]cpp$")
     set(sim_events ${sim_sources})
     list(FILTER sim_events INCLUDE REGEX "^events/.*[.]cpp$")
+    # Visual Studio also materializes the object targets as temporary COFF archives.
+    # House planners and court/crisis decisions together exceed 4 GiB in Debug.
+    set(sim_ai ${sim_sources})
+    list(FILTER sim_ai INCLUDE REGEX "^ai/.*[.]cpp$")
     set(sim_decisions ${sim_sources})
-    list(FILTER sim_decisions INCLUDE REGEX "^(ai/|court_|crisis_).*[.]cpp$")
+    list(FILTER sim_decisions INCLUDE REGEX "^(court_|crisis_).*[.]cpp$")
 
-    set(sim_object_modules runtime events decisions)
+    # The full M1 army also pushes the remaining Debug archive over the COFF limit.
+    set(sim_army ${sim_sources})
+    list(FILTER sim_army INCLUDE REGEX "^army/.*[.]cpp$")
+
+    set(sim_object_modules runtime events ai decisions army)
     foreach(module IN LISTS sim_object_modules)
         list(REMOVE_ITEM sim_sources ${sim_${module}})
         add_library(patriarch_sim_${module} OBJECT ${sim_${module}})
