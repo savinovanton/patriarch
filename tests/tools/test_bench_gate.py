@@ -1,4 +1,4 @@
-"""Retry policy of the performance gate (no timings, no builds)."""
+"""Build selection and retry policy of the performance gate (no timings, no builds)."""
 
 import importlib.util
 import os
@@ -30,6 +30,27 @@ def runner(*candidate_samples):
             measurement([100] * 3), measurement(candidate_samples[len(calls) - 1]), suite)
 
     return measure, calls
+
+
+class BenchmarkBuildTests(unittest.TestCase):
+    def test_both_revisions_build_only_release_bench_without_engine_dependencies(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(gate.subprocess, "run") as run:
+            work = Path(directory)
+            for label in ("baseline", "candidate"):
+                source = work / (label + "-source")
+                build_dir = work / (label + "-build")
+                gate.build(source, build_dir, work / "vcpkg_installed", work / (label + ".log"))
+                self.assertEqual(run.call_count, 2)
+                configure, compile_command = run.call_args_list
+                self.assertEqual(configure.kwargs["cwd"], source)
+                self.assertIn("-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON", configure.args[0])
+                self.assertIn("-DPATRIARCH_BUILD_ENGINE=OFF", configure.args[0])
+                self.assertIn("-DPATRIARCH_BUILD_BENCHMARKS=ON", configure.args[0])
+                build = compile_command.args[0]
+                self.assertEqual(build[build.index("--build") + 1], str(build_dir))
+                self.assertEqual(build[build.index("--config") + 1], "Release")
+                self.assertEqual(build[build.index("--target") + 1], "bench")
+                run.reset_mock()
 
 
 class CompareWithRetryTests(unittest.TestCase):

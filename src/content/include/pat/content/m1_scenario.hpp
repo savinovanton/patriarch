@@ -58,6 +58,14 @@ struct M1Scenario {
     sim::game::GameRules game_rules = {};
 };
 
+/// Seed-specific state built without consuming the validated definitions or borrowing their storage.
+struct M1World {
+    sim::World world;
+    std::uint64_t replay_id;
+    std::uint64_t content_hash;
+    std::vector<sim::ProvinceId> map_to_world;
+};
+
 /// Provinces of M1: the 324 provinces of Russia on 1 January 1703 (#824), data/provinces/m1.pd.
 inline constexpr std::uint32_t kM1ProvinceCount = 324;
 
@@ -71,6 +79,13 @@ inline constexpr std::uint32_t kM1ProvinceCount = 324;
 [[nodiscard]] core::Result<M1Definitions> load_m1_definitions(const data::ContentSource& source,
                                                               const mapdata::MapData& map,
                                                               std::span<const std::string> map_keys = {});
+
+/// Reuses definitions loaded and localized by load_m1_definitions for this map and these keys.
+/// Preserves load_m1_scenario's geometry validation and constructs a fresh World with the given seed.
+[[nodiscard]] core::Result<M1World> build_m1_world(const M1Definitions& definitions,
+                                                   const mapdata::MapData& map,
+                                                   std::uint64_t seed,
+                                                   std::span<const std::string> map_keys = {});
 
 /// Loads the M1 definitions and Russian labels, validates a map without keys, then builds the initial
 /// world. World provinces follow the definitions in id order whatever the map, so the real map and the

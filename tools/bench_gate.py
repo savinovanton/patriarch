@@ -45,6 +45,9 @@ def source_worktree(repo, destination, revision):
 
 def build(source, build_dir, installed_dir, log):
     configure = ["cmake", "--preset", "win-msvc", "-S", str(source), "-B", str(build_dir),
+                 # As in win-msvc-logic, the benchmark does not need the default engine
+                 # dependencies. Apply the same manifest selection to both source trees.
+                 "-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON",
                  "-DPATRIARCH_BUILD_ENGINE=OFF", "-DPATRIARCH_BUILD_TESTS=OFF",
                  "-DPATRIARCH_BUILD_TOOLS=OFF", "-DPATRIARCH_BUILD_BENCHMARKS=ON",
                  "-DPATRIARCH_SANITIZE_ADDRESS=OFF", "-DPATRIARCH_ENABLE_TRACY=OFF",

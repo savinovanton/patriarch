@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <map>
 #include <ostream>
 #include <set>
@@ -133,7 +134,8 @@ void sort_unique(std::vector<std::string>& values) {
 std::size_t scan_source(const data::ContentSource& source,
                         std::string_view skip_prefix,
                         std::span<const std::string> known,
-                        KeyScan& scan,
+                        std::set<std::string>& used,
+                        std::vector<std::string>& prefixes,
                         std::vector<std::string>& notes) {
     const auto listed = source.list_files();
     if (!listed) {
@@ -143,6 +145,7 @@ std::size_t scan_source(const data::ContentSource& source,
     std::vector<std::string> paths = listed.value();
     std::ranges::sort(paths);
     std::size_t files = 0;
+    KeyScan scan;
     for (const std::string& path : paths) {
         if (!skip_prefix.empty() && path.starts_with(skip_prefix))
             continue;
@@ -151,7 +154,15 @@ std::size_t scan_source(const data::ContentSource& source,
         const auto text = source.read_file(path);
         if (!text || text.value().size() > kMaxScannedFileBytes)
             continue;
+        // Keep the public scanner's sorted/unique contract local to one file. Previously each
+        // call re-sorted all references accumulated from every earlier file in every source.
+        scan.keys.clear();
+        scan.prefixes.clear();
         scan_text_for_keys(text.value(), known, scan);
+        used.insert(std::make_move_iterator(scan.keys.begin()), std::make_move_iterator(scan.keys.end()));
+        prefixes.insert(prefixes.end(),
+                        std::make_move_iterator(scan.prefixes.begin()),
+                        std::make_move_iterator(scan.prefixes.end()));
         ++files;
     }
     return files;
@@ -587,23 +598,24 @@ Report lint(std::span<const data::ContentSource* const> roots,
     // 3. Key references: unused keys (heuristic scan) and explicitly listed keys that do not exist.
     if (default_present && options.check_unused) {
         const std::vector<std::string> known = localizer.keys(def);
-        KeyScan scan;
+        std::set<std::string> used;
+        std::vector<std::string> prefixes;
         std::size_t files = 0;
         for (const data::ContentSource* root : roots)
-            files += scan_source(*root, "loc/", known, scan, report.notes);
+            files += scan_source(*root, "loc/", known, used, prefixes, report.notes);
         for (const data::ContentSource* source : scan_sources)
-            files += scan_source(*source, std::string_view(), known, scan, report.notes);
+            files += scan_source(*source, std::string_view(), known, used, prefixes, report.notes);
+        sort_unique(prefixes);
         report.notes.push_back(
             std::format("scanned {} file(s) for references to {} localisation key(s)", files, known.size()));
 
-        std::set<std::string> used(scan.keys.begin(), scan.keys.end());
         used.insert(event_used_keys.begin(), event_used_keys.end());
         used.insert(portfolio_used_keys.begin(), portfolio_used_keys.end());
         for (const UsedKey& entry : options.used_keys)
             used.insert(entry.key);
         const std::vector<std::string_view> used_views(used.begin(), used.end());
         for (const std::string& key : localizer.unused_keys(def, used_views)) {
-            if (starts_with_any(key, scan.prefixes) || starts_with_any(key, options.ignore_unused_prefixes))
+            if (starts_with_any(key, prefixes) || starts_with_any(key, options.ignore_unused_prefixes))
                 continue;
             auto [file, pos] = locate(localizer, roots, def, key);
             findings.push_back(

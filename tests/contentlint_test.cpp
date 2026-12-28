@@ -771,6 +771,52 @@ TEST_CASE("contentlint: unused keys, prefixes, ignore list and explicit used key
     CHECK(report.exit_code() == 1);
 }
 
+TEST_CASE("contentlint: batched files and sources preserve reference unions and ordered diagnostics") {
+    MemorySource root("m");
+    root.add("loc/ru/ui.pd",
+             "format_version = 1\n"
+             "ui.alpha = \"a\"\n"
+             "ui.beta = \"b\"\n"
+             "ui.month.january = \"c\"\n"
+             "ui.unused.a = \"d\"\n"
+             "ui.unused.z = \"e\"\n");
+    root.add("notes.pd", "format_version = 1\n# ui.beta ui.beta\n");
+    MemorySource first("first");
+    first.add("z.cpp", "ui.alpha ui.month. ui.alpha\n");
+    first.add("a.hpp", "ui.alpha ui.alpha\n");
+    MemorySource last("last");
+    last.add("late.rml", "ui.beta ui.month. ui.month.\n");
+    last.add("ignored.txt", "ui.unused.a\n");
+    last.add_unreadable("unreadable.cpp");
+    MemorySource blocked("blocked");
+    blocked.fail_listing("fixture denied");
+    const pat::data::ContentSource* roots[] = {&root};
+    const pat::data::ContentSource* sources[] = {&first, &last, &blocked};
+    Options options = plain_options();
+    options.check_unused = true;
+    options.strict = true;
+    const auto report = pat::contentlint::lint(roots, sources, options);
+
+    MemorySource aggregate("aggregate");
+    aggregate.add("all.cpp", "ui.alpha ui.beta ui.month.\n");
+    const auto reference = lint_memory(root, options, &aggregate);
+    REQUIRE(report.findings.size() == 2);
+    REQUIRE(report.findings.size() == reference.findings.size());
+    for (std::size_t i = 0; i < report.findings.size(); ++i)
+        CHECK(report.findings[i].format_text() == reference.findings[i].format_text());
+    CHECK(report.findings[0].code == "CL004");
+    CHECK(report.findings[0].line == 5);
+    CHECK(report.findings[0].message.find("ui.unused.a") != std::string::npos);
+    CHECK(report.findings[1].line == 6);
+    CHECK(report.findings[1].message.find("ui.unused.z") != std::string::npos);
+    CHECK(report.errors == 2);
+    CHECK(report.warnings == 0);
+    CHECK(report.exit_code() == 1);
+    CHECK(report.notes ==
+          std::vector<std::string>{"could not scan 'blocked': fixture denied",
+                                   "scanned 4 file(s) for references to 5 localisation key(s)"});
+}
+
 TEST_CASE("contentlint: --used-keys and --scan on the command line") {
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / "patriarch_contentlint_test";
@@ -818,6 +864,11 @@ TEST_CASE("contentlint: scan_text_for_keys finds exact keys and run-time prefixe
         known,
         scan);
     CHECK(scan.keys == std::vector<std::string>{"ui.a.b", "ui.x"});
+    CHECK(scan.prefixes == std::vector<std::string>{"ui.month.", "ui.x."});
+
+    pat::contentlint::scan_text_for_keys("ui.month.may ui.a.b ui.month.", known, scan);
+    pat::contentlint::scan_text_for_keys("", known, scan);
+    CHECK(scan.keys == std::vector<std::string>{"ui.a.b", "ui.month.may", "ui.x"});
     CHECK(scan.prefixes == std::vector<std::string>{"ui.month.", "ui.x."});
 
     pat::contentlint::KeyScan empty;

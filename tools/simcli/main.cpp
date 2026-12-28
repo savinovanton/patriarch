@@ -1169,17 +1169,22 @@ int events_main(int argc, char** argv) {
     if (action == "run" && (ai_only != player_house.empty() || !text.empty())) {
         return fail(kUsageOrIoError, "events run requires exactly one of --ai-only and --player-house KEY");
     }
+    if (action == "run" && roster_key.empty() && !player_house.empty()) {
+        return fail(kUsageOrIoError, "player pacing needs --roster KEY; the legacy M1 world has no people");
+    }
     if (options.scenario.seed >
         std::numeric_limits<std::uint64_t>::max() - static_cast<std::uint64_t>(samples - 1)) {
         return fail(kUsageOrIoError, "run seeds would overflow");
     }
-    auto map = pat::mapdata::generate_map(pat::content::m1_map_params());
+    pat::mapdata::MapData map;
     if (options.map_path) {
         auto loaded = pat::mapdata::read_map_file(*options.map_path);
         if (!loaded) {
             return fail(kUsageOrIoError, std::format("cannot read M1 map: {}", loaded.error().message));
         }
         map = std::move(loaded).value();
+    } else {
+        map = pat::mapdata::generate_map(pat::content::m1_map_params());
     }
     const auto root = options.data_path.value_or(PATRIARCH_M1_DATA_DIR);
     pat::data::DirectorySource source(root);
@@ -1213,9 +1218,6 @@ int events_main(int argc, char** argv) {
                             "the selected roster must contain people, not a legacy scenario");
             }
             roster = std::move(loaded).value();
-        } else if (!player_house.empty()) {
-            return fail(kUsageOrIoError,
-                        "player pacing needs --roster KEY; the legacy M1 world has no people");
         }
 
         std::vector<pat::tools::EventSample> results;
@@ -1259,11 +1261,13 @@ int events_main(int argc, char** argv) {
                 }
                 simulation.emplace(pat::content::assemble_session(content, std::move(world)));
             } else {
-                auto scenario = pat::content::load_m1_scenario(root, map, seed);
+                // Definitions and localization are unchanged across samples. Build only the fresh,
+                // seed-specific state; the ordinary loader uses this same builder.
+                auto scenario = pat::content::build_m1_world(definitions.value(), map, seed);
                 if (!scenario) {
                     return fail(kUsageOrIoError, scenario.error().message);
                 }
-                content = pat::content::SessionContent::from_scenario(scenario.value());
+                content = pat::content::SessionContent::from_m1_world(definitions.value(), scenario.value());
                 simulation.emplace(
                     pat::content::assemble_session(content, std::move(scenario.value().world)));
             }

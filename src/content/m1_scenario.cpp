@@ -43,6 +43,7 @@ namespace pat::content {
 namespace {
 
 using ScenarioResult = core::Result<M1Scenario>;
+using WorldResult = core::Result<M1World>;
 using DefinitionsResult = core::Result<M1Definitions>;
 
 // The explicit loaders and contentlint validate the staged setups. Ordinary M1 definitions
@@ -71,8 +72,8 @@ private:
     const data::ContentSource& source_;
 };
 
-ScenarioResult fail(std::string message) {
-    return ScenarioResult::err({1, std::move(message)});
+WorldResult fail(std::string message) {
+    return WorldResult::err({1, std::move(message)});
 }
 
 std::uint64_t replay_id(std::uint64_t content_hash) {
@@ -207,14 +208,12 @@ DefinitionsResult load_m1_definitions(const data::ContentSource& source,
          game_rules});
 }
 
-core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
-                                          const mapdata::MapData& map,
-                                          std::uint64_t seed,
-                                          std::span<const std::string> map_keys) {
-    const data::DirectorySource source(root);
-    auto loaded = load_m1_definitions(source, map, map_keys);
-    if (!loaded) {
-        return ScenarioResult::err(loaded.error());
+core::Result<M1World> build_m1_world(const M1Definitions& definitions,
+                                     const mapdata::MapData& map,
+                                     std::uint64_t seed,
+                                     std::span<const std::string> map_keys) {
+    if (!definitions.economy_rules || !definitions.economy) {
+        return fail("M1 world requires complete economy definitions");
     }
     // A keyed (PMD2) map was validated by mapdata::load_map; a generated or PMD1 map is checked here.
     if (map_keys.empty()) {
@@ -222,8 +221,6 @@ core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
             return fail(std::format("invalid M1 map: {}", valid.error().message));
         }
     }
-    auto& definitions = loaded.value();
-
     sim::World world(sim::Date::from_ymd(1703, 1, 1), seed);
     if (!world.enable_dynasty_mode() || !world.enable_economy()) {
         return fail("cannot initialize M1 world modes");
@@ -275,24 +272,41 @@ core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
     }
     const auto seeds = detail::opening_provinces(definitions.registry);
     if (!seeds) {
-        return ScenarioResult::err(seeds.error());
+        return WorldResult::err(seeds.error());
     }
     const auto province_ids = detail::install_opening_economy(
         world, dynasties, seeds.value(), *definitions.economy_rules, *definitions.economy);
     if (!province_ids) {
-        return ScenarioResult::err(province_ids.error());
+        return WorldResult::err(province_ids.error());
     }
 
     auto map_to_world = detail::opening_map_to_world(
         definitions.registry, definitions.bindings, province_ids.value(), map.province_list.size());
     if (!map_to_world) {
-        return ScenarioResult::err(map_to_world.error());
+        return WorldResult::err(map_to_world.error());
     }
 
-    return ScenarioResult::ok({std::move(world),
-                               replay_id(content_hash),
-                               content_hash,
-                               std::move(map_to_world).value(),
+    return WorldResult::ok(
+        {std::move(world), replay_id(content_hash), content_hash, std::move(map_to_world).value()});
+}
+
+core::Result<M1Scenario> load_m1_scenario(const std::filesystem::path& root,
+                                          const mapdata::MapData& map,
+                                          std::uint64_t seed,
+                                          std::span<const std::string> map_keys) {
+    const data::DirectorySource source(root);
+    auto loaded = load_m1_definitions(source, map, map_keys);
+    if (!loaded)
+        return ScenarioResult::err(loaded.error());
+    auto& definitions = loaded.value();
+    auto built = build_m1_world(definitions, map, seed, map_keys);
+    if (!built)
+        return ScenarioResult::err(built.error());
+    auto& initial = built.value();
+    return ScenarioResult::ok({std::move(initial.world),
+                               initial.replay_id,
+                               initial.content_hash,
+                               std::move(initial.map_to_world),
                                std::move(definitions.province_names),
                                std::move(definitions.registry),
                                definitions.demography,

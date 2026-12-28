@@ -105,16 +105,30 @@ std::optional<SessionContent> SessionContent::for_succession_scenario(std::strin
     return std::nullopt;
 }
 
-SessionContent SessionContent::from_scenario(const M1Scenario& scenario) {
+namespace {
+
+template <class Metadata>
+SessionContent
+m1_session_content(const Metadata& metadata, std::uint64_t replay_id, std::uint64_t content_hash) {
     SessionContent content;
     content.has_content = true;
-    content.demography = scenario.demography;
-    content.traits = scenario.traits;
-    content.economy_rules = scenario.economy_rules;
-    content.game_rules = scenario.game_rules;
-    content.replay_id = scenario.replay_id;
-    content.content_hash = scenario.content_hash;
+    content.demography = metadata.demography;
+    content.traits = metadata.traits;
+    content.economy_rules = metadata.economy_rules;
+    content.game_rules = metadata.game_rules;
+    content.replay_id = replay_id;
+    content.content_hash = content_hash;
     return content;
+}
+
+}  // namespace
+
+SessionContent SessionContent::from_scenario(const M1Scenario& scenario) {
+    return m1_session_content(scenario, scenario.replay_id, scenario.content_hash);
+}
+
+SessionContent SessionContent::from_m1_world(const M1Definitions& definitions, const M1World& initial) {
+    return m1_session_content(definitions, initial.replay_id, initial.content_hash);
 }
 
 std::optional<sim::game::Goal> resolve_goal_preset(const ScenarioGoalPreset& preset) {

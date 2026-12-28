@@ -84,6 +84,9 @@ struct SessionContent {
     [[nodiscard]] static std::optional<SessionContent> for_succession_scenario(std::string_view scenario_key);
     /// The content of a loaded M1 scenario (copies the shared pointers and the rules, not the World).
     [[nodiscard]] static SessionContent from_scenario(const M1Scenario& scenario);
+    /// Copies session metadata and shared ownership from reusable M1 definitions and a fresh world.
+    [[nodiscard]] static SessionContent from_m1_world(const M1Definitions& definitions,
+                                                      const M1World& initial);
 
     /// Session rules for a populated manifest, with or without a player. The caller binds the score roster on
     /// player selection.
