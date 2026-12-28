@@ -39,11 +39,14 @@ struct ClaimStrength {
 /// Weighted houses are the non-extinct members of the E10 court parties.
 /// The optional blessing breakdown expands 21600 under 16009 beyond the three-level claim tree.
 /// Without a Church or an installed religion balance, the blessing breakdown is empty.
+/// A house evaluating prospects cannot count the hidden guard access of a foreign plot.
+/// Leave viewer invalid for authoritative succession, validation and settlement.
 [[nodiscard]] ClaimStrength claim_strength(const World& world,
                                            CharacterId claimant,
                                            CharacterId predecessor,
                                            const CommandContent& content,
                                            economy::Breakdown* explanation = nullptr,
-                                           economy::Breakdown* blessing = nullptr);
+                                           economy::Breakdown* blessing = nullptr,
+                                           DynastyId viewer = {});
 }  // namespace crisis
 }  // namespace pat::sim

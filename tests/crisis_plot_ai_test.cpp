@@ -1,6 +1,9 @@
+#include "pat/sim/ai/tables.hpp"
+#include "pat/sim/calendar.hpp"
 #include "pat/sim/crisis/claims.hpp"
 #include "pat/sim/crisis/plot_ai.hpp"
 #include "pat/sim/crisis/plot_math.hpp"
+#include "pat/sim/crisis/stance.hpp"
 #include "pat/sim/system.hpp"
 
 #include <doctest/doctest.h>
@@ -20,15 +23,7 @@ using namespace pat::sim;
 using namespace pat::sim::crisis;
 
 std::vector<Command> choose(Fixture& f, const cmd::SetStance& projected) {
-    pat::core::Arena scratch;
-    WorkBudget budget;
-    SerialExecutor executor;
-    std::vector<Command> orders;
-    const auto content = f.content();
-    TickContext context{f.world.today(), {}, 0, scratch, budget, executor, orders};
-    context.content = &content;
-    consider_plot(f.world, context, projected);
-    return orders;
+    return stance_actions(f.world, f.content(), projected);
 }
 
 }  // namespace
@@ -206,4 +201,124 @@ TEST_CASE("crisis plot AI: the monthly contribution uses a quarter of remaining 
     CHECK(plot_strength(f.world, id) == 16);
     CHECK(f.world.treasury(purse) == 18000);
     pat::test::require_valid(f.world);
+}
+
+TEST_CASE("crisis stance actions: pure proposals and the legacy wrapper agree") {
+    Fixture f;
+    auto realm = f.world.crisis().realm;
+    realm.phase = realm.max_phase = 1;
+    realm.phase_since = kStart;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    const cmd::SetStance projected{kOrganizer, Stance::Plotter, -4500};
+    const auto content = f.content();
+    const auto hash = f.world.compute_hash();
+    const auto proposed = stance_actions(f.world, content, projected);
+    REQUIRE(proposed.size() == 1);
+    CHECK(proposed.front() == f.start_order());
+    CHECK(stance_actions(f.world, content, projected) == proposed);
+    CHECK(f.world.compute_hash() == hash);
+
+    pat::core::Arena scratch;
+    WorkBudget budget;
+    SerialExecutor executor;
+    std::vector<Command> orders;
+    TickContext context{f.world.today(), {}, 0, scratch, budget, executor, orders};
+    context.content = &content;
+    consider_plot(f.world, context, projected);
+    CHECK(orders == proposed);
+    CHECK(f.world.compute_hash() == hash);
+}
+
+TEST_CASE("crisis stance actions: interregnum support needs no court content and respects the handoff") {
+    Fixture f;
+    auto realm = f.world.crisis().realm;
+    realm.emperor = {};
+    realm.interregnum_since = kStart;
+    realm.interregnum_until = kStart + 10;
+    realm.interregnum_reason = InterregnumReason::NoHeir;
+    realm.phase = realm.max_phase = kCoupWindowPhase;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    auto content = f.content();
+    content.court = nullptr;
+    const cmd::SetStance opportunist{kAlly, Stance::Opportunist, 0};
+    const auto hash = f.world.compute_hash();
+    const auto orders = stance_actions(f.world, content, opportunist);
+    REQUIRE(orders.size() == 1);
+    CHECK(orders.front() == Command{kAlly, cmd::SupportClaim{f.candidate, 1}});
+    CHECK(validate(f.world, orders.front(), content, CommandSource::Internal).has_value());
+    CHECK(f.world.compute_hash() == hash);
+
+    REQUIRE(f.world.set_crisis_claim_support({kAlly, f.candidate, kStart}));
+    CHECK(stance_actions(f.world, content, opportunist).empty());
+    REQUIRE(f.world.remove_crisis_claim_support(kAlly));
+    realm.interregnum_until = kStart + 1;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    CHECK(stance_actions(f.world, content, opportunist).empty());
+    realm.interregnum_until = kStart + 10;
+    REQUIRE(f.world.set_crisis_realm(realm));
+    pat::test::start_game(f.world, kAlly);
+    CHECK(stance_actions(f.world, content, opportunist).empty());
+}
+
+TEST_CASE("crisis stance: managed and player houses receive reviews but only background houses act") {
+    for (const auto stance : {Stance::Plotter, Stance::Opportunist}) {
+        for (const auto mode :
+             {HouseAiMode::None, HouseAiMode::Agent, HouseAiMode::Background, HouseAiMode::Player}) {
+            CAPTURE(stance);
+            CAPTURE(mode);
+            Fixture f;
+            while (!is_monthly_slot(kOrganizer.value(), f.world.today())) {
+                (void)f.world.advance_day();
+            }
+            auto realm = f.world.crisis().realm;
+            realm.authority_x100 = 5000;
+            realm.phase = realm.max_phase = 1;
+            realm.phase_since = f.world.today();
+            if (stance == Stance::Opportunist) {
+                realm.emperor = {};
+                realm.interregnum_since = f.world.today();
+                realm.interregnum_until = f.world.today() + 10;
+                realm.interregnum_reason = InterregnumReason::NoHeir;
+                realm.phase = realm.max_phase = kCoupWindowPhase;
+            }
+            REQUIRE(f.world.set_crisis_realm(realm));
+            if (mode == HouseAiMode::Player) {
+                pat::test::start_game(f.world, kOrganizer);
+            }
+            REQUIRE(f.world.enable_ai(ai::Difficulty::Realistic, 0));
+            if (mode != HouseAiMode::None) {
+                ai::Agent agent;
+                agent.dynasty = kOrganizer;
+                agent.mode = mode;
+                agent.due = f.world.today();
+                REQUIRE(f.world.set_ai_agent(agent));
+            }
+            REQUIRE(f.world.set_crisis_stance(
+                {kOrganizer, stance, stance == Stance::Plotter ? -4500 : 0, f.world.today() - 100}));
+            const auto content = f.content();
+            const auto snapshot = calculate_stance(f.world, *f.rules, kOrganizer, content.court);
+            REQUIRE(snapshot.has_value());
+            REQUIRE(snapshot->stance == stance);
+            const auto proposals = stance_actions(f.world, content, *snapshot);
+            if (mode == HouseAiMode::Player) {
+                REQUIRE(proposals.empty());
+            } else {
+                REQUIRE(proposals.size() == 1);
+            }
+
+            pat::core::Arena scratch;
+            WorkBudget budget;
+            SerialExecutor executor;
+            std::vector<Command> orders;
+            TickContext context{f.world.today(), {}, 0, scratch, budget, executor, orders};
+            context.content = &content;
+            make_stance_system(f.rules)->run(f.world, context);
+            const bool acts = mode == HouseAiMode::None || mode == HouseAiMode::Background;
+            REQUIRE(orders.size() == (acts ? 2 : 1));
+            CHECK(orders.front() == Command{{}, *snapshot});
+            if (acts) {
+                CHECK(orders.back() == proposals.front());
+            }
+        }
+    }
 }

@@ -30,6 +30,7 @@ struct PetitionPlan;
 }
 namespace pat::sim::ai {
 struct GoalFacts;
+struct PoliticalChoice;
 
 struct MatchProspect {
     CharacterId partner;
@@ -214,6 +215,9 @@ public:
     [[nodiscard]] std::vector<court::Vacancy> vacancies() const;
     [[nodiscard]] std::vector<PetitionView> petitions() const;
     [[nodiscard]] std::optional<RealmView> realm() const;
+    void political_opportunities(GoalFacts& facts) const;
+    [[nodiscard]] std::uint64_t political_work(GoalKind goal) const;
+    [[nodiscard]] std::vector<PoliticalChoice> political_actions(GoalKind goal) const;
     [[nodiscard]] std::vector<crisis::Claim> claims() const;
     [[nodiscard]] std::vector<crisis::ClaimSupport> claim_support() const;
     [[nodiscard]] std::vector<diplomacy::TreatyRow> treaties() const;

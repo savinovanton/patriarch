@@ -5,9 +5,9 @@
 #include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/crisis/plot_ai.hpp"
 #include "pat/sim/crisis/stance.hpp"
-#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/game/query.hpp"
+#include "pat/sim/house_ai_mode.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/system.hpp"
 #include "pat/sim/world.hpp"
@@ -62,8 +62,6 @@ public:
     Cadence cadence() const override { return Cadence::Daily; }
 
     void run(World& world, TickContext& context) override {
-        std::optional<CharacterId> leader;
-        const auto& realm = world.crisis().realm;
         for (const auto& row : world.crisis().stances) {
             if (!is_monthly_slot(row.dynasty.value(), context.date) || reviewed_this_month(world, row)) {
                 continue;
@@ -71,19 +69,11 @@ public:
             const auto* court_rules = context.content ? context.content->court : nullptr;
             if (const auto snapshot = calculate_stance(world, *rules_, row.dynasty, court_rules)) {
                 context.emit(Command{{}, *snapshot});
-                consider_plot(world, context, *snapshot);
-                // A vote arriving on the handoff date cannot change yesterday's winning order.
-                if (snapshot->stance != Stance::Opportunist || realm.emperor.valid() ||
-                    context.date + 1 >= realm.interregnum_until || !context.content ||
-                    !context.content->crisis || game::is_player(world, row.dynasty)) {
-                    continue;
-                }
-                if (!leader) {
-                    leader = leading_claimant(world, *context.content);
-                }
-                const cmd::SupportClaim vote{*leader, 1};
-                if (leader->valid() && validate_claim(world, row.dynasty, vote, *context.content)) {
-                    context.emit({row.dynasty, vote});
+                if (context.content && !is_ai_managed(world, row.dynasty) &&
+                    !game::is_player(world, row.dynasty)) {
+                    for (auto& order : stance_actions(world, *context.content, *snapshot)) {
+                        context.emit(std::move(order));
+                    }
                 }
             }
         }

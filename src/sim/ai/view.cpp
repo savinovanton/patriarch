@@ -7,6 +7,7 @@
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/crisis/claims.hpp"
 #include "pat/sim/crisis/plot_math.hpp"
+#include "pat/sim/crisis/throne.hpp"
 #include "pat/sim/economy/policy.hpp"
 #include "pat/sim/marriage_score.hpp"
 #include "pat/sim/world.hpp"
@@ -21,17 +22,18 @@ Band wealth_band(std::int64_t kopecks, const ai::AiRules& rules) noexcept {
 Band skill_band(core::Fixed32 skill) noexcept {
     return static_cast<Band>(std::clamp(skill.raw() / core::Fixed32::from_int(kSkillBandWidth).raw(), 0, 4));
 }
+bool plot_insider(const World& world, DynastyId viewer, std::uint32_t id) noexcept {
+    const auto* plot = world.find_crisis_plot(id);
+    return viewer.valid() && plot &&
+           (plot->organizer == viewer ||
+            std::ranges::any_of(world.crisis_plot_members(id),
+                                [viewer](const auto& member) { return member.dynasty == viewer; }));
+}
 bool plot_visible(const World& world, DynastyId viewer, std::uint32_t id) noexcept {
     const auto* plot = world.find_crisis_plot(id);
-    if (!viewer.valid() || !world.exists(viewer) || !plot) {
-        return false;
-    }
-    if (plot->organizer == viewer || plot->exposure_x100 >= kRumourVisibleX100 ||
-        (plot->known & crisis::kPlotKnown) != 0) {
-        return true;
-    }
-    const auto members = world.crisis_plot_members(id);
-    return std::ranges::any_of(members, [viewer](const auto& m) { return m.dynasty == viewer; });
+    return viewer.valid() && world.exists(viewer) && plot &&
+           (plot->exposure_x100 >= kRumourVisibleX100 || (plot->known & crisis::kPlotKnown) != 0 ||
+            plot_insider(world, viewer, id));
 }
 bool army_visible(const World& world,
                   DynastyId viewer,
@@ -203,7 +205,13 @@ GoalFacts AiView::goal_facts() const {
     for (const auto& claim : court.claims) {
         facts.own_claim |= claim.house == viewer_;
         if (content_ && content_->crisis) {
-            const auto value = crisis::claim_strength(world_, claim.claimant, court.realm.emperor, *content_);
+            const auto value = crisis::claim_strength(world_,
+                                                      claim.claimant,
+                                                      crisis::throne_predecessor(world_),
+                                                      *content_,
+                                                      nullptr,
+                                                      nullptr,
+                                                      viewer_);
             facts.best_claim = std::max(facts.best_claim, value.strength_x100 / 100);
         }
     }
@@ -315,11 +323,8 @@ std::optional<PlotView> AiView::plot(std::uint32_t id) const {
     out.id = id;
     out.organizer = plot.organizer;
     out.candidate = plot.candidate;
-    bool own = owns_information(viewer_, plot.organizer);
+    const bool own = plot_insider(world_, viewer_, id);
     const auto members = world_.crisis_plot_members(id);
-    for (const auto& m : members) {
-        own = own || m.dynasty == viewer_;
-    }
     if (own) {
         out.secrecy = plot.secrecy_x100;
         out.contributions.emplace();

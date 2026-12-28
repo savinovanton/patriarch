@@ -99,6 +99,12 @@ EmitResult CommandSink::emit(CommandPayload payload,
                 needed.push_back({ObjKind::Person, c.groom.value()});
                 needed.push_back({ObjKind::Person, c.bride.value()});
             }
+            if constexpr (std::same_as<C, cmd::StartPlot>) {
+                needed.push_back({ObjKind::Person, c.organizer_char.value()});
+            }
+            if constexpr (std::same_as<C, cmd::JoinPlot>) {
+                needed.push_back({ObjKind::Plot, c.plot});
+            }
             if constexpr (std::same_as<C, cmd::SetHeir>) {
                 needed.push_back({ObjKind::Person, c.heir.value()});
             }

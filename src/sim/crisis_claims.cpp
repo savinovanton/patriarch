@@ -8,6 +8,7 @@
 #include "pat/sim/religion/rules.hpp"
 #include "pat/sim/succession.hpp"
 #include "pat/sim/traits.hpp"
+#include "pat/sim/visibility.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -191,7 +192,8 @@ ClaimStrength claim_strength(const World& world,
                              CharacterId predecessor,
                              const CommandContent& content,
                              economy::Breakdown* explanation,
-                             economy::Breakdown* blessing) {
+                             economy::Breakdown* blessing,
+                             DynastyId viewer) {
     if (blessing != nullptr)
         *blessing = {};
     const auto& state = world.crisis();
@@ -237,7 +239,7 @@ ClaimStrength claim_strength(const World& world,
 
     std::int32_t guard_x100 = 0;
     for (const auto& plot : state.plots) {
-        if (plot.candidate == claimant) {
+        if (plot.candidate == claimant && (!viewer.valid() || plot_insider(world, viewer, plot.id))) {
             guard_x100 = std::max(guard_x100, plot_guard_pull_x100(world, plot.id, *content.crisis));
         }
     }

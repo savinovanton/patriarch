@@ -66,6 +66,8 @@ struct Plan {
     std::optional<Candidate> assessment{};
     /// Optional domain receipt linked to the ordinary command by the same goal and day.
     std::optional<LogEntry> detail{};
+    /// A calendar limit applies only when this order is actually queued.
+    std::optional<Cooldown> cooldown{};
     /// Paying principal or funding an asset uses cash but is not a sunk utility cost.
     std::optional<economy::Kopecks> payment{};
     economy::Kopecks reserve = 0;

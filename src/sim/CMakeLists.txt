@@ -7,8 +7,10 @@ set(sim_sources
     ai/schedule.cpp
     ai/dynasty_agent.cpp
     ai/court_view.cpp
+    ai/political_view.cpp
     ai/family_view.cpp
     ai/planners/court.cpp
+    ai/planners/political.cpp
     ai/planners/dynasty.cpp
     ai/utility.cpp
     ai/view.cpp

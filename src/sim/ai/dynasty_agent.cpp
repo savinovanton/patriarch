@@ -92,6 +92,26 @@ Planner* PlannerRegistry::find(PlannerId id) const {
     return index < entries_.size() ? entries_[index].get() : nullptr;
 }
 
+namespace {
+bool defer_until(PassContext& context, GoalKind goal, std::uint64_t object, Date until) {
+    const auto today = context.view.today();
+    if (!is_sane_date(until) || until <= today) {
+        return false;
+    }
+    for (auto& pending : context.cooldowns) {
+        if (pending.goal == goal && pending.object == object) {
+            pending.until = std::max(pending.until, until);
+            return true;
+        }
+    }
+    if (context.cooldowns.size() >= 8) {
+        return false;
+    }
+    context.cooldowns.push_back({context.view.viewer(), goal, object, until});
+    return true;
+}
+}  // namespace
+
 bool defer_object(PassContext& context, GoalKind goal, std::uint64_t object, int days, Date since) {
     if (days <= 0 || !object_key_well_formed(object)) {
         return false;
@@ -110,20 +130,7 @@ bool defer_object(PassContext& context, GoalKind goal, std::uint64_t object, int
         return false;
     }
     const auto until = from + static_cast<int>(std::max<std::int64_t>(1, duration));
-    if (!is_sane_date(until) || until <= today) {
-        return false;
-    }
-    for (auto& pending : context.cooldowns) {
-        if (pending.goal == goal && pending.object == object) {
-            pending.until = std::max(pending.until, until);
-            return true;
-        }
-    }
-    if (context.cooldowns.size() >= 8) {
-        return false;
-    }
-    context.cooldowns.push_back({context.view.viewer(), goal, object, until});
-    return true;
+    return defer_until(context, goal, object, until);
 }
 
 namespace {
@@ -360,6 +367,10 @@ StepResult DynastyAgent::act(PassContext& context, const GoalSet& goals, PlanFra
                 const auto utility = candidate_score(
                     context.decision_rules(), goals[frame.goal_index].utility, assessment, &breakdown);
                 context.log.explain_issued(utility, top_terms(breakdown));
+            }
+            if (result == EmitResult::Issued && plan->cooldown) {
+                const auto& limit = *plan->cooldown;
+                (void)defer_until(context, limit.goal, limit.object, limit.until);
             }
             if (result == EmitResult::Issued && plan->detail) {
                 auto& detail = *plan->detail;
