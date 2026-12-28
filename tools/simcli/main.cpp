@@ -45,6 +45,7 @@
 #include <variant>
 #include <vector>
 
+#include "ai_only.hpp"
 #include "ai_report.hpp"
 #include "campaign_statistics.hpp"
 #include "cli_args.hpp"
@@ -114,6 +115,7 @@ struct Options {
 constexpr const char* kUsage = R"(simcli - headless runner for the Patriarch simulation core
 
 Usage: simcli [options]
+       simcli --ai-only --scenario m1 --years Y --seeds N [AI-only options]
        simcli events run (--ai-only | --player-house KEY) --years N [--samples N] [--seed N] [--roster KEY]
        simcli events list|lint|fire <id> [scope]|console <command> [--dev] [--data DIR]
 
@@ -132,6 +134,20 @@ Scenario:
   --goal KEY            primary campaign goal (default: scenario goal)
   --secondary KEY       optional second campaign goal
   --ai-difficulty N     campaign AI difficulty, 2 until planners are enabled
+
+AI-only campaign harness:
+  --ai-only             run independent M1 AI campaigns (observer by default)
+  --years Y             years per campaign (default 2; 1..2732)
+  --seeds N             number of consecutive seeds (default 1)
+  --difficulty N        AI difficulty, 1..3 (default 2)
+  --archetypes rotate   rotate house archetypes by seed
+  --house-autopilot     give the first playable house to autopilot
+  --player KEY          choose the autopilot house (requires --house-autopilot)
+  --format json|csv     report format (default json)
+  --baseline FILE       compare with a pre-existing approved report
+  --check-limits        fail if report limits are exceeded
+  --ai-explain [N]      write final per-seed decisions to stderr; accepts --from and --to
+                        accepts --seed, --data, --map; excludes other run modes
 
 Run:
   --days N              number of days to simulate after campaign setup (default 365)
@@ -192,17 +208,48 @@ bool same_file(const std::filesystem::path& a, const std::filesystem::path& b) {
 #endif
 }
 
+bool set_report_house(pat::simcli::AiReportFilter& filter, std::string_view value) {
+    const auto id = pat::tools::parse_u64(value);
+    if (!id || *id >= std::numeric_limits<std::uint32_t>::max() || filter.house)
+        return false;
+    filter.house = DynastyId(static_cast<std::uint32_t>(*id));
+    return true;
+}
+
+bool optional_value(int argc, char** argv, int i) {
+    return i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--") &&
+           std::string_view(argv[i + 1]) != "-h";
+}
+
+std::string
+parse_report_option(int argc, char** argv, int& i, pat::simcli::AiReportFilter& filter, bool& explain) {
+    const std::string_view arg = argv[i];
+    if (arg == "--ai-explain") {
+        if (explain || (optional_value(argc, argv, i) && !set_report_house(filter, argv[++i])))
+            return "--ai-explain takes at most one numeric house ID";
+        explain = true;
+    } else {
+        auto& bound = arg == "--from" ? filter.from : filter.to;
+        const auto date = events::console_date(i + 1 < argc ? argv[++i] : "");
+        if (bound || !date)
+            return std::format("{} needs one Julian YYYY-MM-DD date", arg);
+        bound = *date;
+    }
+    return {};
+}
+
+std::string check_report_dates(const pat::simcli::AiReportFilter& filter, bool requested) {
+    if (!requested && (filter.from || filter.to))
+        return "--from and --to require --ai-explain or --ai-log";
+    if (filter.from && filter.to && *filter.from > *filter.to)
+        return "--from cannot be later than --to";
+    return {};
+}
+
 /// Returns an error message, or an empty string on success.
 std::string parse_args(int argc, char** argv, Options& options) {
     bool explicit_days = false;
     std::optional<std::string> house;
-    const auto set_report_house = [&](std::string_view value) {
-        const auto id = pat::tools::parse_u64(value);
-        if (!id || *id >= std::numeric_limits<std::uint32_t>::max() || options.ai_filter.house)
-            return false;
-        options.ai_filter.house = DynastyId(static_cast<std::uint32_t>(*id));
-        return true;
-    };
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
 
@@ -234,26 +281,16 @@ std::string parse_args(int argc, char** argv, Options& options) {
             return 1;
         };
 
-        const auto has_optional_value = [&] {
-            return i + 1 < argc && !std::string_view(argv[i + 1]).starts_with("--") &&
-                   std::string_view(argv[i + 1]) != "-h";
-        };
         if (arg == "--help" || arg == "-h") {
             options.help = true;
-        } else if (arg == "--ai-explain") {
-            if (options.ai_explain || (has_optional_value() && !set_report_house(argv[++i])))
-                return "--ai-explain takes at most one numeric house ID";
-            options.ai_explain = true;
+        } else if (arg == "--ai-explain" || arg == "--from" || arg == "--to") {
+            if (const auto error = parse_report_option(argc, argv, i, options.ai_filter, options.ai_explain);
+                !error.empty())
+                return error;
         } else if (arg == "--ai-log") {
             if (options.ai_log)
                 return "supply --ai-log once";
-            options.ai_log = has_optional_value() ? argv[++i] : "-";
-        } else if (takes_value("--from", text) || takes_value("--to", text)) {
-            auto& bound = arg == "--from" ? options.ai_filter.from : options.ai_filter.to;
-            const auto date = events::console_date(text);
-            if (bound || !date)
-                return std::format("{} needs one Julian YYYY-MM-DD date", arg);
-            bound = *date;
+            options.ai_log = optional_value(argc, argv, i) ? argv[++i] : "-";
         } else if (arg == "--dynasty-stats") {
             options.dynasty_stats = true;
         } else if (arg == "--verify-determinism") {
@@ -370,7 +407,7 @@ std::string parse_args(int argc, char** argv, Options& options) {
     // Keep --house KEY as the existing alias for --player. Only a numeric report selector is an ID.
     if (house) {
         if (options.requests_ai_report() && pat::tools::parse_u64(*house)) {
-            if (!set_report_house(*house))
+            if (!set_report_house(options.ai_filter, *house))
                 return "--house needs a single valid house ID";
         } else {
             if (options.player_house)
@@ -378,11 +415,10 @@ std::string parse_args(int argc, char** argv, Options& options) {
             options.player_house = *house;
         }
     }
-    if (!options.requests_ai_report() && (options.ai_filter.from || options.ai_filter.to))
-        return "--from and --to require --ai-explain or --ai-log";
+    if (const auto error = check_report_dates(options.ai_filter, options.requests_ai_report());
+        !error.empty())
+        return error;
     if (options.requests_ai_report()) {
-        if (options.ai_filter.from && options.ai_filter.to && *options.ai_filter.from > *options.ai_filter.to)
-            return "--from cannot be later than --to";
         if (options.ai_explain && options.csv_stdout())
             return "use --ai-log FILE to combine CSV with --ai-explain";
         if (options.print_state_schema || options.verify_determinism || options.verify_save_resume ||
@@ -509,6 +545,92 @@ std::string parse_args(int argc, char** argv, Options& options) {
             outputs.push_back(output);
         }
     }
+    return {};
+}
+
+// This mode has a deliberately closed option set: campaign/report switches cannot silently
+// change an AI-only sample. Keep its parsing separate from ordinary session options.
+std::string parse_ai_only_args(int argc, char** argv, pat::simcli::AiOnlyOptions& options) {
+    options.data_root = PATRIARCH_M1_DATA_DIR;
+    pat::simcli::AiReportFilter filter;
+    bool explain = false;
+    std::map<std::string_view, std::string_view> supplied;
+    for (int i = 1; i < argc; ++i) {
+        std::string_view arg = argv[i];
+        if (arg == "--ai-explain" || arg == "--from" || arg == "--to") {
+            if (const auto error = parse_report_option(argc, argv, i, filter, explain); !error.empty())
+                return error;
+            continue;
+        }
+        if (arg == "--house")
+            arg = "--player";
+        if (arg == "--ai-only" || arg == "--house-autopilot" || arg == "--check-limits") {
+            if (arg == "--house-autopilot")
+                options.autopilot = true;
+            if (arg == "--check-limits")
+                options.check_limits = true;
+            continue;
+        }
+        if (arg != "--scenario" && arg != "--years" && arg != "--seeds" && arg != "--seed" &&
+            arg != "--difficulty" && arg != "--archetypes" && arg != "--format" && arg != "--data" &&
+            arg != "--map" && arg != "--player" && arg != "--baseline")
+            return std::format("{} is not available with --ai-only", arg);
+        if (i + 1 >= argc || std::string_view(argv[i + 1]).empty() ||
+            std::string_view(argv[i + 1]).starts_with("--"))
+            return std::format("{} needs an argument", arg);
+        const std::string_view value = argv[++i];
+        const auto [previous, inserted] = supplied.emplace(arg, value);
+        if (!inserted && previous->second != value)
+            return std::format("conflicting values for {}", arg);
+        if (arg == "--scenario") {
+            if (value != "m1" && value != "boyar_plot")
+                return "--ai-only requires --scenario m1";
+        } else if (arg == "--data") {
+            options.data_root = value;
+        } else if (arg == "--map") {
+            options.map = std::filesystem::path(value);
+        } else if (arg == "--baseline") {
+            options.baseline = std::filesystem::path(value);
+        } else if (arg == "--player") {
+            options.player = value;
+        } else if (arg == "--archetypes") {
+            if (value != "rotate")
+                return "--archetypes must be rotate";
+            options.rotate = true;
+        } else if (arg == "--format") {
+            if (value != "json" && value != "csv")
+                return "--format must be json or csv";
+            options.csv = value == "csv";
+        } else {
+            const auto number = pat::tools::parse_u64(value);
+            if (!number)
+                return std::format("{} needs a non-negative integer within uint64 range", arg);
+            if (arg == "--seed") {
+                options.first_seed = *number;
+            } else if (arg == "--seeds") {
+                if (*number < 1 || *number > static_cast<std::uint64_t>(std::numeric_limits<int>::max()))
+                    return "--seeds needs a positive integer within int range";
+                options.seeds = static_cast<int>(*number);
+            } else if (arg == "--years") {
+                if (*number < 1 || *number > 1'000'000 / 366)
+                    return "--years needs a positive duration within the simcli day limit";
+                options.years = static_cast<int>(*number);
+            } else if (arg == "--difficulty") {
+                if (*number < 1 || *number > 3)
+                    return "--difficulty must be 1..3";
+                options.difficulty = static_cast<std::uint8_t>(*number);
+            }
+        }
+    }
+    if (const auto error = check_report_dates(filter, explain); !error.empty())
+        return error;
+    if (explain)
+        options.explain = filter;
+    if (options.player && !options.autopilot)
+        return "--player requires --house-autopilot with --ai-only";
+    if (static_cast<std::uint64_t>(options.seeds - 1) >
+        std::numeric_limits<std::uint64_t>::max() - options.first_seed)
+        return "--seed and --seeds overflow the seed range";
     return {};
 }
 
@@ -1444,6 +1566,22 @@ int events_main(int argc, char** argv) {
 int main(int argc, char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "events")
         return events_main(argc, argv);
+    const auto has_arg = [&](std::string_view option) {
+        return std::any_of(argv + 1, argv + argc, [&](const char* arg) { return arg == option; });
+    };
+    if (has_arg("--ai-only")) {
+        if (has_arg("--help") || has_arg("-h")) {
+            std::fputs(kUsage, stdout);
+            return kOk;
+        }
+        pat::simcli::AiOnlyOptions ai_options;
+        if (const auto error = parse_ai_only_args(argc, argv, ai_options); !error.empty()) {
+            std::fprintf(stderr, "simcli: %s\n\n%s", error.c_str(), kUsage);
+            return kUsageOrIoError;
+        }
+        pat::core::Logger::instance().set_min_level(pat::core::LogLevel::Error);
+        return pat::simcli::run_ai_only(ai_options);
+    }
     Options options;
     if (const std::string error = parse_args(argc, argv, options); !error.empty()) {
         std::fprintf(stderr, "simcli: %s\n\n%s", error.c_str(), kUsage);

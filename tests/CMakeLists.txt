@@ -68,6 +68,9 @@ add_executable(patriarch_tests
     ai_political_planner_test.cpp
     ai_event_choice_test.cpp
     ai_report_test.cpp
+    ai_privacy_test.cpp
+    ai_statistics_test.cpp
+    ${CMAKE_SOURCE_DIR}/tools/simcli/ai_statistics.cpp
     ${CMAKE_SOURCE_DIR}/tools/simcli/ai_report.cpp
     ai_utility_test.cpp
     ai_content_test.cpp

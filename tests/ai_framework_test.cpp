@@ -317,6 +317,113 @@ TEST_CASE("ai framework: real ticks commit completions and classify races with s
     }
 }
 
+TEST_CASE("ai framework: completion clears a commitment lost on its apply boundary") {
+    Fixture f;
+    f.enable();
+    const DynastyId house(0);
+    const DynastyId other(1);
+    const CharacterId person(3);
+    const auto key = ai::object_key(ai::ObjKind::Person, person.value());
+    const auto live = ai::object_key(ai::ObjKind::Person, 4);
+    const auto day = f.world.today();
+    const auto goal = ai::GoalKind::SecureLine;
+    auto agent = *f.world.find_ai_agent(house);
+    agent.commit_goal = static_cast<std::uint8_t>(goal);
+    agent.commit_object = key;
+    agent.commit_since = day;
+    agent.commit_utility = 720;
+    REQUIRE(f.world.set_ai_agent(agent));
+    ai::Goal current;
+    current.dynasty = house;
+    current.goal = goal;
+    current.flags = ai::kGoalCurrent | ai::kGoalCommitted;
+    current.held_since = day;
+    current.utility = agent.commit_utility;
+    REQUIRE(f.world.set_ai_goal(current));
+
+    cmd::AgentDeliberated receipt;
+    receipt.dynasty = house;
+    receipt.ap = agent.ap;
+    receipt.ap_month = agent.ap_month;
+    receipt.next_due = day + 7;
+    receipt.commit_goal = agent.commit_goal;
+    receipt.commit_object = key;
+    receipt.commit_since = day;
+    receipt.commit_utility = agent.commit_utility;
+    receipt.goals.push_back(current);
+    receipt.cooldowns = {{house, goal, key, day + 20}, {house, goal, live, day + 21}};
+    ai::LogEntry entry;
+    entry.date = day;
+    entry.goal = agent.commit_goal;
+    entry.outcome = ai::Outcome::Held;
+    entry.object = key;
+    receipt.log.push_back(entry);
+    REQUIRE(validate(f.world, Command{{}, receipt}, f.content()).has_value());
+    const auto passes = f.world.ai().meta.passes;
+    const auto neighbour = *f.world.find_ai_agent(other);
+
+    SUBCASE("a deferred choice must also drop its best candidate") {
+        receipt.outcome = cmd::AgentPassOutcome::Partial;
+        receipt.frame.started = day;
+        receipt.frame.goals[0] = agent.commit_goal;
+        receipt.frame.best_key = key;
+        receipt.frame.best_score = 500;
+    }
+    SUBCASE("no orders were issued in this complete pass") {
+        REQUIRE(receipt.issued == 0);
+    }
+    (void)f.world.advance_day();
+    REQUIRE(f.world.die(person, CauseOfDeath::Illness));
+    REQUIRE(f.world.find_ai_agent(house)->commit_object == 0);
+
+    const Command command{{}, receipt};
+    CommandLog log;
+    const auto stats = process_commands(
+        f.world, std::span<const Command>(&command, 1), CommandSource::Internal, log, f.content());
+    REQUIRE(stats.applied == 1);
+    CHECK(stats.rejected == 0);
+    CHECK(f.world.ai().meta.passes == passes + 1);
+    const auto& accepted = *f.world.find_ai_agent(house);
+    CHECK(accepted.last_pass == day);
+    CHECK(accepted.last_command == agent.last_command);
+    CHECK(accepted.due == receipt.next_due);
+    CHECK(accepted.commit_goal == 0);
+    CHECK(accepted.commit_object == 0);
+    CHECK(accepted.commit_since == kNoDate);
+    CHECK(accepted.commit_utility == 0);
+    const auto* retained = f.world.find_ai_goal(house, goal);
+    REQUIRE(retained != nullptr);
+    CHECK(retained->flags == ai::kGoalCurrent);
+    CHECK(*f.world.find_ai_agent(other) == neighbour);
+    CHECK_FALSE(f.world.find_ai_cooldown(house, goal, key));
+    CHECK(f.world.find_ai_cooldown(house, goal, live) != nullptr);
+    if (receipt.outcome == cmd::AgentPassOutcome::Partial) {
+        const auto* frame = f.world.find_ai_frame(house);
+        REQUIRE(frame != nullptr);
+        CHECK(frame->best_key == 0);
+        CHECK(frame->best_score == 0);
+    }
+    const auto journal = f.world.ai_log_of(house);
+    REQUIRE(journal.size() == 1);
+    CHECK(journal.front().object == key);
+    CHECK(journal.front().date == day);
+    pat::test::require_valid(f.world);
+
+    auto invalid = receipt;
+    invalid.commit_object = ai::object_key(ai::ObjKind::Person, 999'999);
+    CHECK_FALSE(validate(f.world, Command{{}, invalid}, f.content()).has_value());
+    invalid = receipt;
+    invalid.commit_since = day + 2;
+    CHECK_FALSE(validate(f.world, Command{{}, invalid}, f.content()).has_value());
+    (void)f.world.advance_day();
+    (void)f.world.advance_day();
+    receipt.log.front().date = f.world.today() - 1;
+    receipt.cooldowns.clear();
+    receipt.frame = {};
+    receipt.outcome = cmd::AgentPassOutcome::Complete;
+    CHECK_FALSE(validate(f.world, Command{{}, receipt}, f.content()).has_value());
+}
+
 TEST_CASE("ai framework: AI-A4 hidden foreign state does not change stub decisions") {
     Fixture f;
     REQUIRE(f.world.set_initial_treasury(economy::AccountRef::of(DynastyId(2)), 100));

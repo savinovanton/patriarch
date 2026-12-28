@@ -1,5 +1,5 @@
 add_executable(simcli simcli/main.cpp simcli/dynasty_statistics.cpp simcli/event_statistics.cpp
-    simcli/campaign_statistics.cpp simcli/ai_report.cpp)
+    simcli/campaign_statistics.cpp simcli/ai_report.cpp simcli/ai_only.cpp simcli/ai_statistics.cpp)
 target_link_libraries(simcli PRIVATE patriarch::sim patriarch::content patriarch_stress)
 target_compile_definitions(simcli PRIVATE PATRIARCH_M1_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
 target_include_directories(simcli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/common)
@@ -72,6 +72,16 @@ if(PATRIARCH_BUILD_TESTS)
     add_test(NAME simcli_ai_report COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/tools/ai_report_cli_test.py" "$<TARGET_FILE:simcli>")
     set_tests_properties(simcli_ai_report PROPERTIES TIMEOUT 90)
+
+    add_test(NAME simcli_ai_only COMMAND Python3::Interpreter
+        "${PROJECT_SOURCE_DIR}/tests/tools/test_simcli_ai_only.py" "$<TARGET_FILE:simcli>" "${PROJECT_SOURCE_DIR}/data")
+    set_tests_properties(simcli_ai_only PROPERTIES TIMEOUT 180 LABELS "ai_only")
+    option(PATRIARCH_AI_ONLY_NIGHTLY "Enable the full eight-world AI calibration checks" OFF)
+    if(PATRIARCH_AI_ONLY_NIGHTLY)
+        add_test(NAME simcli_ai_only_nightly COMMAND simcli --ai-only --scenario m1 --seeds 8 --years 20
+            --difficulty 2 --archetypes rotate --house-autopilot --check-limits)
+        set_tests_properties(simcli_ai_only_nightly PROPERTIES TIMEOUT 600 LABELS "ai_only;nightly")
+    endif()
     add_test(NAME simcli_event_statistics COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/tools/event_statistics_cli_test.py"
         "$<TARGET_FILE:simcli>" "${PROJECT_SOURCE_DIR}/data")
