@@ -36,6 +36,13 @@ public:
         entries_.push_back(entry);
         return true;
     }
+    /// Attach the score to the receipt reserved by begin_emit, without charging for a second entry.
+    void explain_issued(std::int32_t score, std::array<TopTerm, 3> terms) {
+        if (!entries_.empty() && entries_.back().outcome == Outcome::Issued) {
+            entries_.back().utility = score;
+            entries_.back().top = terms;
+        }
+    }
     [[nodiscard]] std::span<const LogEntry> entries() const { return entries_; }
 
 private:
@@ -63,7 +70,10 @@ struct PassContext {
     std::vector<LogEntry> explanations{};
     std::vector<Cooldown> cooldowns{};
     std::uint16_t goal_ap = 0;
+    /// Scratch shortlist for the current snapshot only. Suspended work stores keys in the frame.
+    std::array<std::optional<Candidate>, kLastPlannerId> shortlist{};
     [[nodiscard]] DecisionRules decision_rules() const;
+    [[nodiscard]] bool cooling_down(GoalKind goal, std::uint64_t object) const;
     [[nodiscard]] std::size_t candidate_limit(std::size_t full) const noexcept {
         return tier == 2 ? full / 2 : full;
     }
@@ -78,6 +88,11 @@ public:
     virtual ~Agent() = default;
     [[nodiscard]] virtual AgentKind kind() const = 0;
     virtual void perceive(PassContext&, Knowledge&) = 0;
+    /// Costed discovery precedes ranking. Done starts a new selection, Nothing retains a saved
+    /// action's goal order. A deferred survey must fill in the frame before returning.
+    [[nodiscard]] virtual StepResult survey(PassContext&, Knowledge&, PlanFrame&) {
+        return StepResult::Nothing;
+    }
     virtual void deliberate(PassContext&, const Knowledge&, GoalSet&) = 0;
     [[nodiscard]] virtual StepResult act(PassContext&, const GoalSet&, PlanFrame&) = 0;
     virtual void explain(PassContext&, const PlanFrame&) const = 0;

@@ -19,7 +19,7 @@ Band wealth_band(std::int64_t kopecks, const ai::AiRules& rules) noexcept {
                              rules.wealth_bands.begin());
 }
 Band skill_band(core::Fixed32 skill) noexcept {
-    return static_cast<Band>(std::clamp(skill.raw() / core::Fixed32::from_int(5).raw(), 0, 4));
+    return static_cast<Band>(std::clamp(skill.raw() / core::Fixed32::from_int(kSkillBandWidth).raw(), 0, 4));
 }
 bool plot_visible(const World& world, DynastyId viewer, std::uint32_t id) noexcept {
     const auto* plot = world.find_crisis_plot(id);

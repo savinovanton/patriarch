@@ -13,6 +13,47 @@ DecisionRules PassContext::decision_rules() const {
     return {rules, row ? row->archetype : Archetype::Ambitious, view.difficulty(), pass_seed};
 }
 
+bool PassContext::cooling_down(GoalKind goal, std::uint64_t object) const {
+    return view.cooling_down(goal, object) || std::ranges::any_of(cooldowns, [&](const auto& pending) {
+               return pending.goal == goal && pending.object == object && pending.until > view.today();
+           });
+}
+
+void rank_candidate(const DecisionRules& input,
+                    std::uint16_t available,
+                    std::int32_t net,
+                    Candidate candidate,
+                    PlanFrame& frame) {
+    candidate.cost.ap = attention_cost(input.rules.command_costs, static_cast<CommandType>(candidate.tag));
+    if (candidate.cost.ap > available) {
+        return;
+    }
+    const auto score = candidate_score(input, net, candidate);
+    if (better_candidate(score, candidate.object, candidate.tag, frame)) {
+        frame.best_key = candidate.object;
+        frame.best_tag = candidate.tag;
+        frame.best_score = score;
+    }
+}
+
+Utility
+rate_goal(const PassContext& context, GoalKind goal, const GoalFacts& facts, economy::Breakdown* breakdown) {
+    const auto previous = context.view.prior_goal(goal);
+    const bool current = previous && (previous->flags & kGoalCurrent) != 0;
+    const auto bias = previous && previous->bias_until > context.view.today() ? previous->bias_pm : 0;
+    return goal_utility(context.decision_rules(),
+                        goal,
+                        factors(goal, context.rules.goals, facts),
+                        facts.costs[goal_index(goal)],
+                        bias,
+                        current,
+                        breakdown);
+}
+
+bool admits_goal(const PassContext& context, GoalKind goal, Utility utility, bool committed) {
+    return context.allows(goal) && (committed || utility.net > context.rules.goals.min_utility);
+}
+
 bool PlannerRegistry::add(std::unique_ptr<Planner> planner) {
     if (!planner) {
         return false;
@@ -30,7 +71,7 @@ Planner* PlannerRegistry::find(PlannerId id) const {
     return index < entries_.size() ? entries_[index].get() : nullptr;
 }
 
-bool defer_object(PassContext& context, GoalKind goal, std::uint64_t object, int days) {
+bool defer_object(PassContext& context, GoalKind goal, std::uint64_t object, int days, Date since) {
     if (days <= 0 || !object_key_well_formed(object)) {
         return false;
     }
@@ -42,8 +83,13 @@ bool defer_object(PassContext& context, GoalKind goal, std::uint64_t object, int
     if (duration > std::numeric_limits<int>::max() - kSaneDateLimit) {
         return false;
     }
-    const auto until = context.view.today() + static_cast<int>(std::max<std::int64_t>(1, duration));
-    if (!is_sane_date(until)) {
+    const auto today = context.view.today();
+    const auto from = since == kNoDate ? today : since;
+    if (!is_sane_date(from) || from > today) {
+        return false;
+    }
+    const auto until = from + static_cast<int>(std::max<std::int64_t>(1, duration));
+    if (!is_sane_date(until) || until <= today) {
         return false;
     }
     for (auto& pending : context.cooldowns) {
@@ -115,8 +161,26 @@ void DynastyAgent::perceive(PassContext& context, Knowledge& knowledge) {
     }
 }
 
+StepResult DynastyAgent::survey(PassContext& context, Knowledge& knowledge, PlanFrame& frame) {
+    // When the command itself was deferred, the winning object and score are already in the frame.
+    if (frame.goals[0] != 0 && (frame.step & kSurveyStep) == 0) {
+        return StepResult::Nothing;
+    }
+    for (std::uint8_t id = 1; id <= kLastPlannerId; ++id) {
+        auto* planner = planners_.find(static_cast<PlannerId>(id));
+        if (!planner) {
+            continue;
+        }
+        const auto result = planner->survey(context, knowledge.facts, frame);
+        if (result == StepResult::NeedMoreBudget) {
+            note(context, static_cast<GoalKind>(frame.goals[0]), Outcome::Deferred, 5);
+            return result;
+        }
+    }
+    return StepResult::Done;
+}
+
 void DynastyAgent::deliberate(PassContext& context, const Knowledge& knowledge, GoalSet& goals) {
-    const auto input = context.decision_rules();
     const auto today = context.view.today();
     const auto& rules = context.rules;
     const auto& facts = knowledge.facts;
@@ -127,11 +191,8 @@ void DynastyAgent::deliberate(PassContext& context, const Knowledge& knowledge, 
         const auto goal = static_cast<GoalKind>(number);
         const auto previous = context.view.prior_goal(goal);
         const bool current = previous && (previous->flags & kGoalCurrent) != 0;
-        const auto bias = previous && previous->bias_until > today ? previous->bias_pm : 0;
-        const auto values = factors(goal, rules.goals, facts);
         economy::Breakdown breakdown;
-        const auto utility =
-            goal_utility(input, goal, values, facts.costs[goal_index(goal)], bias, current, &breakdown);
+        const auto utility = rate_goal(context, goal, facts, &breakdown);
         context.ratings[goal_index(goal)] = utility;
         bool committed = context.commitment.goal == number;
         if (committed) {
@@ -144,7 +205,7 @@ void DynastyAgent::deliberate(PassContext& context, const Knowledge& knowledge, 
                 committed = false;
             }
         }
-        if (!context.allows(goal) || (!committed && utility.net <= rules.goals.min_utility)) {
+        if (!admits_goal(context, goal, utility, committed)) {
             continue;
         }
         Choice choice;
@@ -255,8 +316,17 @@ StepResult DynastyAgent::act(PassContext& context, const GoalSet& goals, PlanFra
                 note(context, goal, Outcome::Deferred, 5);
                 return StepResult::NeedMoreBudget;
             }
+            if (result == EmitResult::Issued && plan->assessment) {
+                auto& assessment = *plan->assessment;
+                assessment.cost.ap =
+                    attention_cost(context.rules.command_costs, static_cast<CommandType>(frame.best_tag));
+                economy::Breakdown breakdown;
+                const auto utility = candidate_score(
+                    context.decision_rules(), goals[frame.goal_index].utility, assessment, &breakdown);
+                context.log.explain_issued(utility, top_terms(breakdown));
+            }
             if (result == EmitResult::Issued && plan->starts_commitment && !context.commitment.goal) {
-                context.commitment = {number, frame.best_key, today, context.ratings[goal_index(goal)].net};
+                context.commitment = {number, frame.best_key, today, goals[frame.goal_index].utility};
             }
         }
         advance(frame);

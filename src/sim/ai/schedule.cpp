@@ -6,6 +6,7 @@
 #include "pat/sim/ai/tier_period.hpp"
 #include "pat/sim/command_changes.hpp"
 #include "pat/sim/game/query.hpp"
+#include "pat/sim/marriage_matchmaker.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/traits.hpp"
 
@@ -256,6 +257,8 @@ std::uint32_t run_day(const World& world,
                       ScheduleCounters* counters = nullptr) {
     content.ai = &rules;
     runtime::TickReservations reservations;
+    std::vector<family::Negotiation> reserved_envoys;
+    std::size_t visited = 0;
     WorkBudget wu;
     wu.reset(static_cast<std::uint64_t>(rules.budget.quota_wu) + world.ai().meta.wu_carry);
     if (counters) {
@@ -293,7 +296,15 @@ std::uint32_t run_day(const World& world,
         }
 
         const auto attention = pass_attention(world, row, rules, frame.ap_reserved);
-        AiView view(world, row.dynasty, rules, content.marriage, nullptr, &content);
+        if (content.marriage && tick.emitted.size() > visited) {
+            reserve_marriage_envoys(world,
+                                    *content.marriage,
+                                    content.faith,
+                                    std::span<const Command>(tick.emitted).subspan(visited),
+                                    reserved_envoys);
+            visited = tick.emitted.size();
+        }
+        AiView view(world, row.dynasty, rules, content.marriage, nullptr, &content, reserved_envoys);
         runtime::DecisionLogWriter log(wu, rules.budget);
         runtime::CommandSink sink(
             world, row.dynasty, content, reservations, tick.emitted, log, attention.allowance);
@@ -302,11 +313,22 @@ std::uint32_t run_day(const World& world,
         runtime::Knowledge knowledge;
         runtime::GoalSet goals;
         agent->perceive(context, knowledge);
-        agent->deliberate(context, knowledge, goals);
-        const bool ranked = !goals.empty();
-        choose_goals(world, context, entry.resume != nullptr, frame, goals);
-        const auto result =
-            ranked && goals.empty() ? runtime::StepResult::Nothing : agent->act(context, goals, frame);
+        auto result = agent->survey(context, knowledge, frame);
+        if (result == runtime::StepResult::NeedMoreBudget) {
+            // A partial survey has not made a decision yet. Keep the previous goal dates and biases.
+            for (const auto& goal : world.ai_goals_of(row.dynasty)) {
+                if (goal.flags & kGoalCurrent) {
+                    goals.push_back(goal);
+                }
+            }
+        } else {
+            const bool resuming_action = entry.resume && result == runtime::StepResult::Nothing;
+            agent->deliberate(context, knowledge, goals);
+            const bool ranked = !goals.empty();
+            choose_goals(world, context, resuming_action, frame, goals);
+            result =
+                ranked && goals.empty() ? runtime::StepResult::Nothing : agent->act(context, goals, frame);
+        }
         agent->explain(context, frame);
         cmd::AgentDeliberated completion;
         completion.dynasty = row.dynasty;

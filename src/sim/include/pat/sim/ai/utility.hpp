@@ -44,6 +44,7 @@ struct GoalFacts {
     std::optional<int> heir_age;
     std::int32_t free_adults = 0;
     std::int32_t best_match = 0;
+    bool family_order = false;  ///< A vacant appointment or schooling can be acted on directly.
     economy::Kopecks treasury = 0;
     economy::Kopecks monthly_cost = 0;
     std::int32_t payback_months = 0;
@@ -90,6 +91,7 @@ struct Candidate {
     ActionCost cost;
 };
 
+[[nodiscard]] std::int32_t match_opportunity(const GoalsRules& rules, std::int32_t value) noexcept;
 [[nodiscard]] Factors factors(GoalKind goal, const GoalsRules& rules, const GoalFacts& facts) noexcept;
 [[nodiscard]] std::int32_t keyed_noise(const DecisionRules& input, std::uint64_t key) noexcept;
 [[nodiscard]] Utility goal_utility(const DecisionRules& input,

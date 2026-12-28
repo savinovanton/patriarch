@@ -104,7 +104,7 @@ struct AttentionRules {
     X(heir_adult, 200, 0, 1000)                                                                              \
     X(heir_adult_age, 16, 1, 100)                                                                            \
     X(marriage_per_adult, 250, 0, 1000)                                                                      \
-    X(match_norm, 100, 1, 100000)                                                                            \
+    X(match_norm, 20, 1, 100000)                                                                             \
     X(reserve_months, 6, 1, 120)                                                                             \
     X(payback_norm_months, 12000, 1, 100000)                                                                 \
     X(favor_target, 70, 0, 100)                                                                              \

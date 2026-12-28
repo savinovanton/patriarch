@@ -58,7 +58,7 @@ ai_rules "main" {
         heir_adult = 200
         heir_adult_age = 16
         marriage_per_adult = 250
-        match_norm = 100
+        match_norm = 20
         reserve_months = 6
         payback_norm_months = 12000
         favor_target = 70

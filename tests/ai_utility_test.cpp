@@ -12,6 +12,7 @@
 #include <array>
 #include <limits>
 #include <memory>
+#include <utility>
 
 #include "ai_fixture.hpp"
 
@@ -69,7 +70,8 @@ struct Pass {
 };
 
 TEST_CASE("ai utility: the seven net scores and both integer breakdowns match the design") {
-    const auto rules = ai::AiRules::defaults();
+    auto rules = ai::AiRules::defaults();
+    rules.goals.match_norm = 100;  // Preserve the original arithmetic example's scale.
     const auto facts = example();
     for (const auto kind : {Archetype::Ambitious, Archetype::Steward}) {
         const ai::DecisionRules input{rules, kind, ai::Difficulty::Realistic, 878};
@@ -96,6 +98,37 @@ TEST_CASE("ai utility: the seven net scores and both integer breakdowns match th
             CHECK(score == ai::candidate_score(input, utility.net, candidate));
         }
     }
+}
+
+TEST_CASE("ai utility: the real marriage scale saturates at twenty and admits a positive candidate") {
+    const auto rules = ai::AiRules::defaults();
+    REQUIRE(rules.goals.match_norm == 20);
+    ai::GoalFacts facts;
+    facts.free_adults = 1;
+    facts.heir_age = 20;
+    for (const auto [value, expected] : std::array{std::pair{-1, 0},
+                                                   std::pair{0, 0},
+                                                   std::pair{1, 50},
+                                                   std::pair{19, 950},
+                                                   std::pair{20, 1000},
+                                                   std::pair{21, 1000}}) {
+        facts.best_match = value;
+        CHECK(ai::match_opportunity(rules.goals, value) == expected);
+        CHECK(ai::factors(GoalKind::SecureLine, rules.goals, facts).opportunity == expected);
+    }
+    facts.best_match = rules.goals.match_norm;
+    const ai::ActionCost cost{ai::attention_cost(rules.command_costs, CommandType::SendMarriageEnvoy), 5000};
+    const ai::DecisionRules input{rules, Archetype::Ambitious, ai::Difficulty::Realistic, 0};
+    const auto utility = ai::goal_utility(
+        input, GoalKind::SecureLine, ai::factors(GoalKind::SecureLine, rules.goals, facts), cost, 0, false);
+    REQUIRE(utility.net > rules.goals.min_utility);
+    const ai::Candidate candidate{ai::object_key(ai::ObjKind::Person, 2),
+                                  static_cast<std::uint16_t>(CommandType::SendMarriageEnvoy),
+                                  ai::match_opportunity(rules.goals, facts.best_match),
+                                  false,
+                                  false,
+                                  cost};
+    CHECK(ai::candidate_score(input, utility.net, candidate) > 0);
 }
 
 TEST_CASE("ai utility: limits, signed truncation, independent noise and stable ties") {
@@ -150,6 +183,7 @@ TEST_CASE("ai utility: limits, signed truncation, independent noise and stable t
 TEST_CASE("ai utility: four personalities choose four distinct priorities from identical facts") {
     Fixture f;
     f.enable();
+    f.rules.goals.match_norm = 100;  // These exact priorities use the original arithmetic example.
     f.rules.difficulty[1].noise_pm = 0;
     const auto facts = example();
     auto choose = [&](Archetype kind, GoalKind first, GoalKind second) {
@@ -178,6 +212,7 @@ TEST_CASE("ai utility: four personalities choose four distinct priorities from i
 TEST_CASE("ai utility: minimum hold, near ties, bias expiry, exact threshold and restricted tier") {
     Fixture f;
     f.enable();
+    f.rules.goals.match_norm = 100;  // Keep the existing near-tie and admission boundaries explicit.
     f.rules.difficulty[1].noise_pm = 0;
     ai::Goal held;
     held.dynasty = DynastyId(0);
@@ -219,6 +254,7 @@ TEST_CASE("ai utility: minimum hold, near ties, bias expiry, exact threshold and
 TEST_CASE("ai utility: a commitment survives every keyed roll until the actual floor or time limit") {
     Fixture f;
     f.enable();
+    f.rules.goals.match_norm = 100;  // Isolate commitment thresholds from profile calibration.
     ai::GoalFacts facts;
     facts.best_office = 20;
     facts.best_match = 90;

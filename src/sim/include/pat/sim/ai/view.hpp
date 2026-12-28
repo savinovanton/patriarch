@@ -8,18 +8,42 @@
 #include "pat/sim/diplomacy/tables.hpp"
 #include "pat/sim/economy/ledger.hpp"
 #include "pat/sim/events/state.hpp"
+#include "pat/sim/family/tables.hpp"
 #include "pat/sim/visibility.hpp"
 
 #include <array>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace pat::sim {
 struct MarriageRules;
+class WorkBudget;
 struct CommandContent;
+namespace cmd {
+struct SetEducation;
+struct SetHeir;
+}  // namespace cmd
 }  // namespace pat::sim
 namespace pat::sim::ai {
 struct GoalFacts;
+
+struct MatchProspect {
+    CharacterId partner;
+    CharacterId groom;
+    CharacterId bride;
+    std::int32_t value = 0;
+    bool same_faith = false;
+    bool player = false;
+    economy::Kopecks cost = 0;
+};
+
+struct MatchPage {
+    std::vector<MatchProspect> rows;
+    CharacterId cursor;
+    std::int32_t examined = 0;
+    bool complete = true;
+};
 
 struct LoanView {
     std::uint32_t id = 0;
@@ -139,9 +163,10 @@ public:
            const AiRules& rules,
            const MarriageRules* marriage = nullptr,
            const army::ProvinceGraph* graph = nullptr,
-           const CommandContent* content = nullptr)
+           const CommandContent* content = nullptr,
+           std::span<const family::Negotiation> reserved_envoys = {})
         : world_(world), viewer_(viewer), rules_(rules), marriage_(marriage), graph_(graph),
-          content_(content) {}
+          content_(content), reserved_envoys_(reserved_envoys) {}
     [[nodiscard]] DynastyId viewer() const noexcept { return viewer_; }
     [[nodiscard]] Date today() const noexcept;
     [[nodiscard]] std::optional<HouseView> house(DynastyId id) const;
@@ -150,9 +175,19 @@ public:
     [[nodiscard]] std::optional<core::Fixed32> opinion(CharacterId from, CharacterId to) const;
     [[nodiscard]] std::vector<DynastyId> houses() const;
     [[nodiscard]] std::vector<CharacterId> people() const;
+    [[nodiscard]] std::optional<cmd::SetHeir> heir_order() const;
+    [[nodiscard]] std::optional<cmd::SetEducation> education_order(CharacterId child) const;
+    /// Each completed household query advances the last inspected person, even across a saved pass.
+    [[nodiscard]] bool next_pupil(WorkBudget& budget, CharacterId& cursor, CharacterId& pupil) const;
     [[nodiscard]] std::optional<ai::Agent> agent() const;
     [[nodiscard]] Difficulty difficulty() const noexcept;
     [[nodiscard]] GoalFacts goal_facts() const;
+    [[nodiscard]] MatchPage
+    matches(WorkBudget& budget, CharacterId cursor, std::int32_t examined, bool reduced) const;
+    [[nodiscard]] std::optional<MatchProspect> match(CharacterId partner) const;
+    [[nodiscard]] std::optional<Date> proposal_refused(CharacterId partner) const;
+    [[nodiscard]] std::optional<std::int32_t> pending_match_value(CharacterId partner) const;
+    [[nodiscard]] const AiRules& ai_rules() const noexcept { return rules_; }
     [[nodiscard]] std::optional<Goal> prior_goal(GoalKind kind) const;
     [[nodiscard]] bool cooling_down(GoalKind goal, std::uint64_t object) const;
     [[nodiscard]] bool commitment_active(std::uint64_t object) const;
@@ -177,5 +212,7 @@ private:
     const MarriageRules* marriage_;
     const army::ProvinceGraph* graph_;
     const CommandContent* content_;
+    std::span<const family::Negotiation> reserved_envoys_;
+    [[nodiscard]] CharacterId proposer() const;
 };
 }  // namespace pat::sim::ai

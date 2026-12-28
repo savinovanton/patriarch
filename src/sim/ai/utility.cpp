@@ -56,6 +56,10 @@ private:
 };
 }  // namespace
 
+std::int32_t match_opportunity(const GoalsRules& rules, std::int32_t value) noexcept {
+    return scaled(1000LL * value / rules.match_norm);
+}
+
 Factors factors(GoalKind goal, const GoalsRules& r, const GoalFacts& f) noexcept {
     switch (goal) {
         case GoalKind::GainOffice:
@@ -66,7 +70,7 @@ Factors factors(GoalKind goal, const GoalsRules& r, const GoalFacts& f) noexcept
                               : *f.heir_age < r.heir_adult_age ? r.heir_child
                                                                : r.heir_adult;
             const auto marriage = scaled(static_cast<std::int64_t>(r.marriage_per_adult) * f.free_adults);
-            return {std::max(heir, marriage), scaled(1000LL * f.best_match / r.match_norm)};
+            return {std::max(heir, marriage), f.family_order ? 1000 : match_opportunity(r, f.best_match)};
         }
         case GoalKind::GrowWealth: {
             const auto reserve =

@@ -1,3 +1,4 @@
+#include "pat/sim/ai/tables.hpp"
 #include "pat/sim/education.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
@@ -173,6 +174,74 @@ TEST_CASE("education: the trait of a focus is the strongest education trait for 
     CHECK(education_trait_for(TraitCatalog{}, Skill::Learning) == 0);
 }
 
+TEST_CASE("education suggestion: preference breaks only a best-skill tie and tutors keep their ordering") {
+    World world = dynasty_world(Date::from_ymd(1712, 1, 1));
+    const DynastyId house = world.create_dynasty({});
+    const CharacterId child = person(world, Date::from_ymd(1704, 1, 1), house);
+    const CharacterId tutor = person(world, Date::from_ymd(1670, 1, 1), house);
+    const CharacterId equal = person(world, Date::from_ymd(1671, 1, 1), house);
+    const CharacterId minor = person(world, Date::from_ymd(1700, 1, 1), house);
+    const CharacterId dead = person(world, Date::from_ymd(1672, 1, 1), house);
+    world.set_character_skill(child, Skill::Stewardship, points(4));
+    world.set_character_skill(child, Skill::Martial, points(4));
+    world.set_character_skill(child, Skill::Learning, points(3));
+    world.set_character_skill(tutor, Skill::Martial, points(8));
+    world.set_character_skill(equal, Skill::Martial, points(8));
+    world.set_character_skill(minor, Skill::Martial, points(20));
+    world.set_character_skill(dead, Skill::Martial, points(20));
+    REQUIRE(world.die(dead, CauseOfDeath::Illness));
+    const auto hash = world.compute_hash();
+
+    const auto ordinary = suggest_education(world, child);
+    REQUIRE(ordinary.has_value());
+    CHECK(ordinary->focus == static_cast<std::uint8_t>(Skill::Stewardship) + 1);
+    CHECK_FALSE(ordinary->tutor.valid());
+    CHECK(suggest_education(world, child, Skill::Learning) == ordinary);
+    CHECK(suggest_education(world, child, static_cast<Skill>(255)) == ordinary);
+    const auto preferred = suggest_education(world, child, Skill::Martial);
+    REQUIRE(preferred.has_value());
+    CHECK(preferred->focus == static_cast<std::uint8_t>(Skill::Martial) + 1);
+    CHECK(preferred->tutor == tutor);
+    CHECK(verdict(world, Command{house, *preferred}) == Rejection::None);
+    CHECK(world.compute_hash() == hash);
+}
+
+TEST_CASE(
+    "education suggestion: content controls effective skills and adolescence without replacing education") {
+    World world = dynasty_world(Date::from_ymd(1712, 1, 1));
+    const DynastyId house = world.create_dynasty({});
+    const CharacterId child = person(world, Date::from_ymd(1706, 1, 1), house);
+    const CharacterId adult = person(world, Date::from_ymd(1690, 1, 1), house);
+    const CharacterId dead = person(world, Date::from_ymd(1704, 1, 1), house);
+    const CharacterId homeless = person(world, Date::from_ymd(1704, 1, 1));
+    REQUIRE(world.die(dead, CauseOfDeath::Illness));
+    CHECK_FALSE(suggest_education(world, child));
+    CHECK_FALSE(suggest_education(world, adult));
+    CHECK_FALSE(suggest_education(world, dead));
+    CHECK_FALSE(suggest_education(world, homeless));
+    CHECK_FALSE(suggest_education(world, CharacterId(9999)));
+
+    DemographyRules rules = kDefaultDemography;
+    rules.adolescent_from = 6;
+    const auto catalog = education_catalog();
+    const std::array<std::uint16_t, 1> traits{1};
+    REQUIRE(world.set_character_traits(child, traits));
+    world.set_character_skill(child, Skill::Stewardship, points(2));
+    const auto stored = suggest_education(world, child, {}, nullptr, rules);
+    REQUIRE(stored.has_value());
+    CHECK(stored->focus == static_cast<std::uint8_t>(Skill::Stewardship) + 1);
+    const auto effective = suggest_education(world, child, {}, catalog.get(), rules);
+    REQUIRE(effective.has_value());
+    CHECK(effective->focus == kLearning);
+    REQUIRE(world.set_character_education(child, Education{kLearning, {}, 40}));
+    CHECK_FALSE(suggest_education(world, child, Skill::Martial, catalog.get(), rules));
+    CHECK(world.characters().education_level[child.index()] == 40);
+
+    World plain(Date::from_ymd(1712, 1, 1), kSeed);
+    const CharacterId plain_child = person(plain, Date::from_ymd(1704, 1, 1));
+    CHECK_FALSE(suggest_education(plain, plain_child));
+}
+
 // ---- SetEducation --------------------------------------------------------------------------------
 
 TEST_CASE("SetEducation: every violation is refused with its reason") {
@@ -319,6 +388,41 @@ TEST_CASE("education: an AI house chooses by itself, a player house does not") {
     CHECK_FALSE(table.education_tutor[player_child.index()].valid());
     (void)weak;
     (void)equal;
+}
+
+TEST_CASE("education: managed houses leave new choices to planners and keep progressing existing lessons") {
+    World world = dynasty_world(Date::from_ymd(1712, 1, 1));
+    const DynastyId managed = world.create_dynasty({});
+    const DynastyId background = world.create_dynasty({});
+    const CharacterId child = person(world, Date::from_ymd(1704, 1, 1), managed);
+    const CharacterId taught = person(world, Date::from_ymd(1704, 1, 1), managed);
+    const CharacterId other = person(world, Date::from_ymd(1704, 1, 1), background);
+    REQUIRE(world.set_dynasty_head(managed, child));
+    REQUIRE(world.set_dynasty_head(background, other));
+    REQUIRE(world.set_character_education(taught, Education{kLearning, {}, 10}));
+    REQUIRE(world.enable_ai(ai::Difficulty::Realistic, 0));
+    ai::Agent agent;
+    agent.dynasty = managed;
+    agent.due = world.today() + 7;
+    REQUIRE(world.set_ai_agent(agent));
+    agent.dynasty = background;
+    agent.mode = HouseAiMode::Background;
+    REQUIRE(world.set_ai_agent(agent));
+
+    Simulation sim = make_sim(std::move(world));
+    run_days(sim, 40);
+    CHECK(sim.world().characters().education_focus[child.index()] == 0);
+    CHECK(sim.world().characters().education_level[taught.index()] > 10);
+    CHECK(sim.world().characters().education_focus[other.index()] != 0);
+    std::size_t choices = 0;
+    for (const LoggedCommand& entry : sim.command_log().entries()) {
+        if (const auto* choice = std::get_if<cmd::SetEducation>(&entry.command.payload)) {
+            CHECK(choice->child == other);
+            CHECK(entry.accepted());
+            ++choices;
+        }
+    }
+    CHECK(choices == 1);
 }
 
 // ---- coming of age -------------------------------------------------------------------------------
