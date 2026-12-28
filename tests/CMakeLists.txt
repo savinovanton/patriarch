@@ -63,6 +63,7 @@ add_executable(patriarch_tests
     ai_court_planner_test.cpp
     ai_court_acceptance_test.cpp
     ai_political_planner_test.cpp
+    ai_event_choice_test.cpp
     ai_utility_test.cpp
     ai_content_test.cpp
     army_content_test.cpp

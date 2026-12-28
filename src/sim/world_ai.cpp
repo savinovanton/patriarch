@@ -7,6 +7,7 @@
 // A cooldown that ended may stand for one day (the command that cleans them is applied at the start of the
 // next tick, ai-model.md section 7), like the one-day tolerance of a dead commander of an army.
 
+#include "pat/sim/ai/event_chooser.hpp"
 #include "pat/sim/ai/tables.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/house_ai_mode.hpp"
@@ -218,7 +219,8 @@ const char* World::ai_log_problem(const ai::LogEntry& r, const ai::State* state)
     }
     if (!is_sane_date(r.date) || r.date > today() || r.goal > ai::kLastGoalKind ||
         !enum_in(r.outcome, 1, ai::kLastOutcome) ||
-        (r.object != 0 && !ai::object_key_well_formed(r.object)) || !utility_ok(r.utility)) {
+        (r.object != 0 && !ai::object_key_well_formed(r.object) && !ai::is_event_answer(r)) ||
+        !utility_ok(r.utility)) {
         return "I-6: bad record";
     }
     return nullptr;

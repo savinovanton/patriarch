@@ -1,6 +1,8 @@
 #include "event_lint.hpp"
 
 #include "pat/content/event_content.hpp"
+#include "pat/sim/events/option_preview.hpp"
+#include "pat/sim/events/vm.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
@@ -78,6 +80,55 @@ bool changes_state(const std::optional<ev::Program>& program) {
            });
 }
 
+// Only evaluate programs whose result cannot depend on world state or a random draw.
+// Keep arithmetic in the VM so fixed-point rounding and saturation match runtime.
+class ConstantHost final : public ev::VmHost {
+public:
+    ev::Scope transition(ev::Scope, std::uint16_t) override { return {}; }
+    ev::Word load(ev::Scope, std::uint16_t, std::span<const ev::Word>) override { return 0; }
+    ev::Word load_var(ev::Scope, bool, std::uint64_t) override { return 0; }
+    bool predicate(ev::Scope, std::uint16_t, std::span<const ev::Word>) override { return false; }
+    bool list(ev::Scope, std::uint16_t, std::uint32_t, std::vector<ev::Scope>&) override { return false; }
+    core::Pcg32& rng() override { return rng_; }
+
+private:
+    core::Pcg32 rng_{0, 0};
+};
+
+bool provably_zero_chance(const ev::OptionDef& option, ev::Vm& vm, ConstantHost& host) {
+    if (!option.ai_chance)
+        return false;  // E11: an omitted ai_chance has weight 10.
+    for (const auto& instruction : option.ai_chance->code) {
+        switch (static_cast<ev::Op>(instruction.op)) {
+            case ev::Op::kNop:
+            case ev::Op::kPushInt:
+            case ev::Op::kPushConst:
+            case ev::Op::kPushBool:
+            case ev::Op::kDup:
+            case ev::Op::kDrop:
+            case ev::Op::kSwap:
+            case ev::Op::kAdd:
+            case ev::Op::kSub:
+            case ev::Op::kMul:
+            case ev::Op::kDiv:
+            case ev::Op::kNeg:
+            case ev::Op::kMin:
+            case ev::Op::kMax:
+            case ev::Op::kClamp:
+            case ev::Op::kTrunc:
+            case ev::Op::kStep:
+            case ev::Op::kRet:
+                break;
+            default:
+                return false;
+        }
+    }
+    ev::RunOptions options;
+    options.kind = ev::Kind::Value;
+    const auto result = vm.run(*option.ai_chance, host, options);
+    return result.ok && result.has_value && ev::option_weight(result.fixed()) == 0;
+}
+
 const data::Value* entry_value(const data::Value& block, std::string_view key) {
     for (const auto& entry : block.entries)
         if (entry.key == key)
@@ -153,6 +204,8 @@ void lint_events(const data::ContentRegistry& registry,
         return;
     }
     const auto& events = compiled.value().events;
+    ev::Vm constant_vm;
+    ConstantHost constant_host;
     Graph graph(events.size()), immediate(events.size());
     std::map<std::string, std::size_t, std::less<>> indices;
     for (std::size_t i = 0; i < events.size(); ++i)
@@ -206,6 +259,34 @@ void lint_events(const data::ContentRegistry& registry,
                  "review = draft; only the owner may mark texts reviewed",
                  field_position(body, "review", object_pos),
                  options.release ? Severity::Error : Severity::Warning);
+        // Be conservative about player predicates even inside boolean/scope blocks: deciding
+        // whether those imply player-only delivery requires a full trigger analysis.
+        bool mentions_player = false;
+        if (const auto* trigger = body.find("trigger")) {
+            if (const auto* rules = trigger->get_if<data::RulesValue>()) {
+                std::vector<std::pair<const data::Value*, bool>> pending{{&rules->value, false}};
+                while (!pending.empty()) {
+                    const auto [value, negated] = pending.back();
+                    pending.pop_back();
+                    for (const auto& entry : value->entries) {
+                        if ((entry.key == "is_player_controlled" ||
+                             entry.key.ends_with(".is_player_controlled")) &&
+                            entry.value.kind == data::ValueKind::Bool &&
+                            (entry.value.integer != 0) != negated)
+                            mentions_player = true;
+                        pending.emplace_back(&entry.value, negated != (entry.key == "not"));
+                    }
+                }
+            }
+        }
+        if (event.type != ev::EventType::Hidden && !event.options.empty() && !mentions_player &&
+            std::ranges::all_of(event.options, [&](const auto& option) {
+                return provably_zero_chance(option, constant_vm, constant_host);
+            }))
+            emit("EL225",
+                 "every option has a provably zero ai_chance for AI dynasties",
+                 object_pos,
+                 Severity::Warning);
         terminal[i] = event.once != ev::OnceMode::None || event.cooldown_days > 0;
 
         std::set<std::string> required_flags;

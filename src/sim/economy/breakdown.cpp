@@ -193,6 +193,9 @@ constexpr std::array kTermKeys{
     TermKey{ai::term::kPetitionGap, "ai.term.code_19108"},
     TermKey{ai::term::kPetitionGift, "ai.term.code_19109"},
     TermKey{ai::term::kPetitionInfluence, "ai.term.code_19110"},
+    TermKey{ai::term::kEventWeight, "ai.term.code_19500"},
+    TermKey{ai::term::kEventChance, "ai.term.code_19501"},
+    TermKey{ai::term::kEventMultiplier, "ai.term.code_19502"},
 
     TermKey{game::term::kScore, "game.score.total"},
     TermKey{game::term::kWealth, "game.score.wealth"},

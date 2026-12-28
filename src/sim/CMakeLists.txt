@@ -5,6 +5,7 @@ set(sim_sources
     ai/command_io.cpp
     ai/framework.cpp
     ai/schedule.cpp
+    ai/event_chooser.cpp
     ai/dynasty_agent.cpp
     ai/court_view.cpp
     ai/political_view.cpp
@@ -213,7 +214,6 @@ set(sim_sources
     events/realm_triggers.cpp
     events/reconcile.cpp
     events/state_effects.cpp
-    events/vm.cpp
     events/world_host.cpp
     health.cpp
     court_portfolio_pressure.cpp
@@ -353,6 +353,7 @@ add_library(patriarch_sim_model STATIC
     events/court.cpp
     events/event_set.cpp
     events/program.cpp
+    events/vm.cpp
     game_query.cpp
     influence_rules.cpp
     kinship.cpp

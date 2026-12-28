@@ -154,11 +154,6 @@ std::uint32_t chance_ppm(core::Fixed64 percent) noexcept {
     return static_cast<std::uint32_t>((raw * 10'000) >> core::Fixed64::frac_bits);
 }
 
-std::uint32_t option_weight(core::Fixed64 value) noexcept {
-    const std::int64_t raw = value.raw() >> (core::Fixed64::frac_bits - 8);
-    return static_cast<std::uint32_t>(std::clamp<std::int64_t>(raw, 0, 1 << 22));
-}
-
 std::uint32_t pool_weight(core::Fixed64 value) noexcept {
     return static_cast<std::uint32_t>(std::clamp<std::int64_t>(value.raw() >> 16, 0, 1 << 20));
 }

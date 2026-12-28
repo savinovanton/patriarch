@@ -28,6 +28,9 @@ inline constexpr std::uint16_t kCandidateNoise = 19107;
 inline constexpr std::uint16_t kPetitionGap = 19108;
 inline constexpr std::uint16_t kPetitionGift = 19109;
 inline constexpr std::uint16_t kPetitionInfluence = 19110;
+inline constexpr std::uint16_t kEventWeight = 19500;
+inline constexpr std::uint16_t kEventChance = 19501;
+inline constexpr std::uint16_t kEventMultiplier = 19502;
 }  // namespace term
 
 [[nodiscard]] constexpr std::size_t goal_index(GoalKind goal) noexcept {

@@ -322,4 +322,6 @@ TEST_CASE("ai localisation: all seven goals eight archetypes three levels and co
     CHECK(sim::ai::difficulty_key(static_cast<sim::ai::Difficulty>(0)).empty());
     CHECK(sim::ai::reason_key(0).empty());
     CHECK(sim::ai::reason_key(17).empty());
+    for (std::uint16_t code = 350; code <= 353; ++code)
+        CHECK(loaded.localizer.contains("ru", sim::ai::reason_key(code)));
 }

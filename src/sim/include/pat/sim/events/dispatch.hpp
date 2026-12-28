@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/core/rng.hpp"
+#include "pat/sim/ai/tables.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/events/catalog.hpp"
@@ -270,15 +271,24 @@ struct OptionChoice {
 /// no option is available (no draw then).
 [[nodiscard]] std::uint8_t choose_by_ai_chance(const OptionChoice& choice, core::Pcg32& rng);
 
+/// E11 validates the chosen index before persisting a receipt. Simpler choosers may return just an index.
+struct OptionSelection {
+    std::uint8_t option = kNoOption;
+    std::optional<ai::LogEntry> log{};
+    OptionSelection() = default;
+    OptionSelection(std::uint8_t picked, std::optional<ai::LogEntry> receipt = {})
+        : option(picked), log(receipt) {}
+};
+
 /// The point where the utility AI of E17 replaces the choice: it returns an available option of `choice`
 /// (anything else falls back to choose_by_ai_chance). It must be deterministic and draw only from `rng`
 /// (the stream `events.ai` of the event).
-using EventChooser = std::function<std::uint8_t(const World& world,
-                                                const EventDef& event,
-                                                Scope scope,
-                                                DynastyId recipient,
-                                                const OptionChoice& choice,
-                                                core::Pcg32& rng)>;
+using EventChooser = std::function<OptionSelection(const World& world,
+                                                   const EventDef& event,
+                                                   Scope scope,
+                                                   DynastyId recipient,
+                                                   const OptionChoice& choice,
+                                                   core::Pcg32& rng)>;
 
 /// The Pending instances of a house in the order of the queue (section 10.2): urgency (critical first),
 /// priority descending, instance ascending. The window shows the first.
@@ -371,6 +381,8 @@ public:
 
     /// Rebuilds the content indices between ticks. The caller reconciles World state with the new set.
     void replace_set(std::shared_ptr<const EventSet> set);
+    /// The caller's explicit chooser takes precedence, including after a rules or content reload.
+    void set_ai_rules(std::shared_ptr<const ai::AiRules> rules);
 
     /// One whole pass over the tick that has just finished its commands: `applied` are the commands the tick
     /// processed (CommandLog entries of this tick).
@@ -514,6 +526,8 @@ private:
     std::shared_ptr<const EventSet> set_;
     Catalog catalog_;
     DispatchConfig config_;
+    std::shared_ptr<const ai::AiRules> ai_rules_;
+    EventChooser dynasty_chooser_;
     DispatchIndex index_;
     DispatchMode mode_ = DispatchMode::Indexed;
     std::array<const OnActionEntry*, kActionCodes> actions_{};

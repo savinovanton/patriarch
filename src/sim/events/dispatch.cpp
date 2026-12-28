@@ -1,6 +1,7 @@
 #include "pat/sim/events/dispatch.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/ai/event_chooser.hpp"
 #include "pat/sim/calendar.hpp"
 #include "pat/sim/command_changes.hpp"
 #include "pat/sim/crisis/throne.hpp"
@@ -184,9 +185,19 @@ void Dispatcher::replace_set(std::shared_ptr<const EventSet> set) {
     PAT_ASSERT(set != nullptr, "Dispatcher without a set of events");
     set_ = std::move(set);
     index_ = DispatchIndex(*set_, catalog_);
+    set_ai_rules(ai_rules_);
     multi_.assign(set_->events.size(), 0);
     for (std::size_t i = 0; i < set_->events.size(); ++i) {
         multi_[i] = set_->events[i].on.size() > 1 ? 1 : 0;
+    }
+}
+
+void Dispatcher::set_ai_rules(std::shared_ptr<const ai::AiRules> rules) {
+    ai_rules_ = std::move(rules);
+    if (!config_.chooser && ai_rules_) {
+        dynasty_chooser_ = ai::AiEventChooser(*set_, catalog_, *ai_rules_);
+    } else {
+        dynasty_chooser_ = {};
     }
 }
 

@@ -92,6 +92,14 @@ std::string_view reason_key(std::uint16_t code) noexcept {
             return "ai.reason.code_16";
         case 150:
             return "ai.reason.code_150";
+        case 350:
+            return "ai.reason.code_350";
+        case 351:
+            return "ai.reason.code_351";
+        case 352:
+            return "ai.reason.code_352";
+        case 353:
+            return "ai.reason.code_353";
     }
     return {};
 }
