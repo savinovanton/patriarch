@@ -26,3 +26,5 @@ ui.character.succession.reason.daughter_line = "По линии дочери"
 ui.character.succession.reason.brother = "Брат"
 ui.character.succession.reason.nephew = "Племянник"
 ui.character.succession.reason.kin = "Другое родство"
+
+ui.character.opinion.about = "Мнение о персонаже «{name}»"

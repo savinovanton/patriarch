@@ -126,6 +126,7 @@ struct FamilyTreeWindow::Impl {
     std::function<void(FamilyId)> marriage_handler;
     std::function<void(bool)> book_handler;
     bool has_book = false;
+    bool has_standing = false;
     std::function<void()> close_handler;
 
     std::string text(const std::string& key, std::initializer_list<loc::Arg> args = {}) const {
@@ -540,6 +541,7 @@ struct FamilyTreeWindow::Impl {
         ctor.Bind("has_children", &has_children);
         ctor.Bind("has_head", &has_head);
         ctor.Bind("has_heir", &has_heir);
+        ctor.Bind("has_standing", &has_standing);
         ctor.Bind("show_match", &show_match);
         ctor.Bind("match_available", &match_available);
         ctor.Bind("can_arrange_match", &can_arrange_match);
@@ -625,6 +627,8 @@ core::Result<std::unique_ptr<FamilyTreeWindow>> FamilyTreeWindow::create(engine:
                         "selected_note",
                         "relations_title",
                         "relations_empty",
+                        "standing_title",
+                        "standing_values",
                         "succession",
                         "head",
                         "head_name",
@@ -663,6 +667,7 @@ core::Result<std::unique_ptr<FamilyTreeWindow>> FamilyTreeWindow::create(engine:
                             "subtitle",
                             "section",
                             "relations_title",
+                            "standing_title",
                             "succession",
                             "head",
                             "heir",
@@ -709,6 +714,8 @@ void FamilyTreeWindow::set_snapshot(const FamilyTreeSnapshot& snapshot) {
         "ui.family_tree.count",
         {loc::Arg("alive", alive), loc::Arg("total", static_cast<int>(snapshot.people.size()))});
     m.sheet.fields["members_tab"] = m.sheet.loc->format("ui.house_tabs.members", {loc::Arg("count", alive)});
+    m.has_standing = !snapshot.standing.empty();
+    m.sheet.fields["standing_values"] = snapshot.standing;
     m.update_marriage_notice();
     m.rebuild(false);
 }

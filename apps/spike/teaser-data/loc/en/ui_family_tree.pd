@@ -56,3 +56,6 @@ ui.family_tree.no_heir = "No designated heir"
 ui.family_tree.no_heir_note = "The house has no designated heir yet."
 ui.family_tree.position = "In view: {shown} of {total}"
 ui.family_tree.empty = "There is nobody in this part of the tree."
+
+ui.family_tree.standing_title = "House standing"
+ui.family_tree.standing_values = "Prestige   {prestige}     ·     Influence   {influence}"

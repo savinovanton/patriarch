@@ -785,13 +785,17 @@ ui::CharacterSnapshot character_snapshot(const loc::Localizer& loc,
         if (live_dynasty && world.is_alive(other)) {
             const auto opinion = world.get_opinion(other, character);
             c.set_opinion(opinion.round_int());
-            c.opinion_explanation.label = loc.format("ui.character.opinion.title");
-            c.opinion_explanation.note = loc.format(c.opinion_key);
+            c.opinion_explanation.label = c.name;
+            c.opinion_explanation.note =
+                loc.format("ui.character.opinion.about", {loc::Arg("name", display_name(character))});
             for (const auto& source : world.opinion_sources(other, character)) {
                 c.opinion_explanation.terms.push_back(
                     {opinion_reason_label(loc, source.reason), point_value(source.value, true), {}, {}});
             }
             explain_rounding(loc, opinion, c.opinion, c.opinion_explanation, true);
+            c.opinion_explanation.headline = std::move(c.opinion_explanation.value);
+            c.opinion_explanation.value.clear();
+            c.opinion_explanation.wide = true;
         }
         c.kinship = loc.format(
             "ui.character.kin_age",
