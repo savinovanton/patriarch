@@ -40,6 +40,14 @@ set(sim_sources
     army/attrition.cpp
     army/supply_math.cpp
     army/supply.cpp
+    include/pat/sim/army/battle.hpp
+    include/pat/sim/army/battle_terms.hpp
+    include/pat/sim/army/battle_system.hpp
+    army/battle_io.hpp
+    army/battle_math.cpp
+    army/battle_internal.hpp
+    army/battle.cpp
+    army/battle_system.cpp
     include/pat/sim/house_ai_mode.hpp
     include/pat/sim/ai/tables.hpp
     include/pat/sim/ai/invariants.hpp

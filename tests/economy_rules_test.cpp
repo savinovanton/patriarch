@@ -601,6 +601,8 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
                    (code >= relations::kUnity && code <= relations::kUnityCap) ||
                    (code >= relations::kCooperation && code <= relations::kCooperationTruce)) {
             CHECK(key == "relations.term.code_" + std::to_string(code));
+        } else if (code >= 18000 && code <= 18036) {
+            CHECK(key.starts_with("army.battle."));
         } else if (code >= 18100 && code <= 18123) {
             CHECK(key.starts_with("army.supply."));
         } else if (code >= 18200 && code <= 18206) {
@@ -622,6 +624,37 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     }
     CHECK(term_key(term::kTaxBase) == "economy.tax.base");
     CHECK(term_key(term::kUnrestGroupFirst + 3) == "economy.unrest.peasants");
+    CHECK(term_key(18000) == "army.battle.power");
+    CHECK(term_key(18001) == "army.battle.infantry");
+    CHECK(term_key(18002) == "army.battle.cavalry");
+    CHECK(term_key(18003) == "army.battle.artillery");
+    CHECK(term_key(18004) == "army.battle.irregular");
+    CHECK(term_key(18005) == "army.battle.base");
+    CHECK(term_key(18006) == "army.battle.quality");
+    CHECK(term_key(18007) == "army.battle.experience");
+    CHECK(term_key(18008) == "army.battle.morale");
+    CHECK(term_key(18009) == "army.battle.supply");
+    CHECK(term_key(18010) == "army.battle.terrain");
+    CHECK(term_key(18011) == "army.battle.fortification");
+    CHECK(term_key(18012) == "army.battle.commander");
+    CHECK(term_key(18013) == "army.battle.sally");
+    CHECK(term_key(18020) == "army.battle.probability");
+    CHECK(term_key(18021) == "army.battle.advantage");
+    CHECK(term_key(18022) == "army.battle.sigmoid");
+    CHECK(term_key(18023) == "army.battle.probability_clamp");
+    CHECK(term_key(18030) == "army.battle.losses");
+    CHECK(term_key(18031) == "army.battle.base_loss");
+    CHECK(term_key(18032) == "army.battle.assault_loss");
+    CHECK(term_key(18033) == "army.battle.infantry_loss");
+    CHECK(term_key(18034) == "army.battle.cavalry_loss");
+    CHECK(term_key(18035) == "army.battle.artillery_loss");
+    CHECK(term_key(18036) == "army.battle.irregular_loss");
+    CHECK(term_key(17999).empty());
+    CHECK(term_key(18014).empty());
+    CHECK(term_key(18019).empty());
+    CHECK(term_key(18024).empty());
+    CHECK(term_key(18029).empty());
+    CHECK(term_key(18037).empty());
     CHECK(term_key(18100) == "army.supply.limit");
     CHECK(term_key(18101) == "army.supply.peasants");
     CHECK(term_key(18102) == "army.supply.townsfolk");
@@ -651,6 +684,34 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     CHECK(term_key(0).empty());
     CHECK(term_key(1000).empty());
     CHECK(term_key(65535).empty());
+}
+
+TEST_CASE("army battle breakdown: every registered term has one RU and EN label") {
+    for (const char* path :
+         {"/data/loc/ru/army_battle.pd", "/apps/spike/teaser-data/loc/en/army_battle.pd"}) {
+        const auto text = read_text(std::string(PATRIARCH_SOURCE_DIR) + path);
+        CAPTURE(path);
+        REQUIRE_FALSE(text.empty());
+        std::size_t registered = 0;
+        for (std::size_t i = 0; i < term_code_count(); ++i) {
+            const auto code = term_code_at(i);
+            if (code < 18000 || code > 18036) {
+                continue;
+            }
+            ++registered;
+            const std::string key(term_key(code));
+            CAPTURE(key);
+            const auto marker = "\n" + key + " = \"";
+            const auto start = text.find(marker);
+            REQUIRE(start != std::string::npos);
+            const auto label = start + marker.size();
+            const auto end = text.find('"', label);
+            REQUIRE(end != std::string::npos);
+            CHECK(end > label);
+            CHECK(text.find(marker, label) == std::string::npos);
+        }
+        CHECK(registered == 25);
+    }
 }
 
 // ---- rules -------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 #include "pat/sim/army/commands.hpp"
 
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -10,6 +11,9 @@ struct LoggedCommand;
 }
 
 namespace pat::sim::army::movement {
+/// Ordinary marches and forced retreats use the same path edge, terrain and date limits.
+[[nodiscard]] std::optional<Date>
+edge_arrival(const Routes&, const ArmyRules&, const Army&, ProvinceId to, Date departure);
 /// Convert accepted arrivals to onward steps only once all moving armies have landed.
 [[nodiscard]] std::vector<Command>
 arrival_departures(const World&, const CommandContent&, std::span<const LoggedCommand>);

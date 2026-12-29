@@ -1,6 +1,7 @@
 #include "pat/sim/economy/breakdown.hpp"
 
 #include "pat/sim/ai/utility.hpp"
+#include "pat/sim/army/battle_terms.hpp"
 #include "pat/sim/army/march_time.hpp"
 #include "pat/sim/army/supply_terms.hpp"
 #include "pat/sim/game/goal_progress.hpp"
@@ -174,6 +175,32 @@ constexpr std::array kTermKeys{
     TermKey{influence_term::kCapBase, "influence.term.code_15361"},
     TermKey{influence_term::kCapRank, "influence.term.code_15362"},
     TermKey{influence_term::kCapOffices, "influence.term.code_15363"},
+
+    TermKey{army::battle_term::kPower, "army.battle.power"},
+    TermKey{army::battle_term::kInfantry, "army.battle.infantry"},
+    TermKey{army::battle_term::kCavalry, "army.battle.cavalry"},
+    TermKey{army::battle_term::kArtillery, "army.battle.artillery"},
+    TermKey{army::battle_term::kIrregular, "army.battle.irregular"},
+    TermKey{army::battle_term::kBase, "army.battle.base"},
+    TermKey{army::battle_term::kQuality, "army.battle.quality"},
+    TermKey{army::battle_term::kExperience, "army.battle.experience"},
+    TermKey{army::battle_term::kMorale, "army.battle.morale"},
+    TermKey{army::battle_term::kSupply, "army.battle.supply"},
+    TermKey{army::battle_term::kTerrain, "army.battle.terrain"},
+    TermKey{army::battle_term::kFortification, "army.battle.fortification"},
+    TermKey{army::battle_term::kCommander, "army.battle.commander"},
+    TermKey{army::battle_term::kSally, "army.battle.sally"},
+    TermKey{army::battle_term::kProbability, "army.battle.probability"},
+    TermKey{army::battle_term::kAdvantage, "army.battle.advantage"},
+    TermKey{army::battle_term::kSigmoid, "army.battle.sigmoid"},
+    TermKey{army::battle_term::kProbabilityClamp, "army.battle.probability_clamp"},
+    TermKey{army::battle_term::kLosses, "army.battle.losses"},
+    TermKey{army::battle_term::kBaseLoss, "army.battle.base_loss"},
+    TermKey{army::battle_term::kAssaultLoss, "army.battle.assault_loss"},
+    TermKey{army::battle_term::kInfantryLoss, "army.battle.infantry_loss"},
+    TermKey{army::battle_term::kCavalryLoss, "army.battle.cavalry_loss"},
+    TermKey{army::battle_term::kArtilleryLoss, "army.battle.artillery_loss"},
+    TermKey{army::battle_term::kIrregularLoss, "army.battle.irregular_loss"},
 
     TermKey{army::supply_term::kLimit, "army.supply.limit"},
     TermKey{army::supply_term::kPeasants, "army.supply.peasants"},

@@ -10,6 +10,7 @@
 #include <string_view>
 #include <utility>
 
+#include "army/battle_io.hpp"
 #include "court_contender_io.hpp"
 
 namespace pat::sim {
@@ -162,6 +163,12 @@ struct Writer {
         out.u32(c.to.value());
         out.i32(c.arrive_on.days());
         out.i32(c.supply_x100);
+    }
+    void operator()(const cmd::ResolveBattle& c) const {
+        out.u8(c.report ? 1 : 0);
+        if (c.report) {
+            detail::write_battle_report(out, *c.report);
+        }
     }
     void operator()(const cmd::ApplyArmyAttrition& c) const {
         out.u32(c.province.value());
@@ -943,6 +950,22 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.arrive_on = Date::from_days(in.i32());
             c.supply_x100 = in.i32();
             out.payload = c;
+            break;
+        }
+        case CommandType::ResolveBattle: {
+            const auto present = in.u8();
+            if (present > 1) {
+                return false;
+            }
+            cmd::ResolveBattle c;
+            if (present != 0) {
+                auto report = std::make_shared<army::BattleReport>();
+                if (!detail::read_battle_report(in, *report)) {
+                    return false;
+                }
+                c.report = std::move(report);
+            }
+            out.payload = std::move(c);
             break;
         }
         case CommandType::ApplyArmyAttrition: {

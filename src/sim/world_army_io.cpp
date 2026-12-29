@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "army/battle_io.hpp"
 #include "sorted_rows.hpp"
 #include "state_sections.hpp"
 
@@ -439,6 +440,14 @@ bool read_rows(
 }
 
 }  // namespace
+
+void detail::write_battle_report(core::ByteWriter& out, const army::BattleReport& report) {
+    write_row(out, report);
+}
+
+bool detail::read_battle_report(core::ByteReader& in, army::BattleReport& report) {
+    return read_row(in, report);
+}
 
 bool World::army_section_present(std::uint16_t id) const {
     const army::State& a = army_;

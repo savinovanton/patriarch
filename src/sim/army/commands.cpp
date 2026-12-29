@@ -25,7 +25,7 @@ public:
         if (!world.army_enabled())
             return;
         for (const auto& row : world.army().armies) {
-            if (row.tag == ArmyTag::Levy && row.levy_until <= world.today()) {
+            if (row.expired(world.today())) {
                 context.emit({{}, cmd::DisbandArmy{row.id, cmd::ArmyDisbandReason::Expired}});
                 continue;
             }

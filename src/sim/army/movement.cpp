@@ -72,13 +72,10 @@ departure(const Routes& routes, const ArmyRules& rules, const Army& army, const 
     if (queue.path_pos >= queue.path_len)
         return std::nullopt;
     const auto to = ProvinceId(queue.path[queue.path_pos]);
-    const auto* edge = routes.edge(army.province, to);
-    if (!edge)
+    const auto eta = movement::edge_arrival(routes, rules, army, to, today);
+    if (!eta)
         return std::nullopt;
-    const auto days = march_time(rules, army.comp, *edge, routes.terrain(to), today).days;
-    if (days > kSaneDateLimit - today.days())
-        return std::nullopt;
-    return cmd::StepArmy{army.id, Kind::Depart, to, today + days, army.supply_x100};
+    return cmd::StepArmy{army.id, Kind::Depart, to, *eta, army.supply_x100};
 }
 
 struct OrderPlan {
@@ -204,7 +201,7 @@ public:
         const auto boundary = world.today() + 1;
         for (const auto id : world.army_index().moving) {
             const auto& army = *world.find_army(id);
-            if (army.tag == ArmyTag::Levy && army.levy_until <= world.today())
+            if (army.expired(world.today()))
                 continue;
             const auto step = marching(army, rules, boundary);
             // Continuing on the same edge carries only the daily supply debit.
@@ -243,6 +240,17 @@ bool valid_step(const World& world,
 }
 
 }  // namespace
+
+std::optional<Date> movement::edge_arrival(
+    const Routes& routes, const ArmyRules& rules, const Army& army, ProvinceId to, Date today) {
+    const auto* edge = routes.edge(army.province, to);
+    if (!edge)
+        return std::nullopt;
+    const auto days = march_time(rules, army.comp, *edge, routes.terrain(to), today).days;
+    if (days > kSaneDateLimit - today.days())
+        return std::nullopt;
+    return today + days;
+}
 
 std::vector<Command> movement::arrival_departures(const World& world,
                                                   const CommandContent& content,

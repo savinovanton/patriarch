@@ -7,8 +7,10 @@
 #include <memory>
 #include <span>
 #include <utility>
+#include <variant>
 #include <vector>
 
+#include "battle_internal.hpp"
 #include "movement.hpp"
 
 namespace pat::sim::army {
@@ -16,9 +18,40 @@ namespace {
 using Position = std::pair<ProvinceId, ArmyId>;
 using Group = economy::Group;
 
-bool provisioned(const Army& unit, Date today) {
-    // Muster expires the levy at the same command boundary.
-    return unit.tag != ArmyTag::Levy || unit.levy_until > today;
+// Supply is queued after all battles but applied at the same boundary. Only participants
+// need a projected row. Marching and dispersed units no longer draw from the province.
+std::vector<Army>
+battle_changes(const World& world, const ArmyRules& rules, std::span<const Command> orders) {
+    std::vector<Army> changed;
+    if (world.army_index().contested.empty())
+        return changed;
+    for (const auto& order : orders) {
+        const auto* receipt = std::get_if<cmd::ResolveBattle>(&order.payload);
+        if (!receipt || !receipt->report)
+            continue;
+        const auto& report = *receipt->report;
+        for (std::size_t i = 0; i < report.sides.size(); ++i) {
+            const auto id = report.sides[i].army;
+            auto at = std::ranges::lower_bound(changed, id, {}, &Army::id);
+            if (at == changed.end() || at->id != id) {
+                const auto* current = world.find_army(id);
+                if (!current)
+                    continue;
+                at = changed.insert(at, *current);
+            }
+            *at = battle::aftermath(rules, *at, report, i);
+        }
+    }
+    return changed;
+}
+
+const Army& provisioned_row(const World& world, ArmyId id, std::span<const Army> changed) {
+    if (!changed.empty()) {
+        const auto at = std::ranges::lower_bound(changed, id, {}, &Army::id);
+        if (at != changed.end() && at->id == id)
+            return *at;
+    }
+    return *world.find_army(id);
 }
 
 std::int32_t
@@ -48,7 +81,8 @@ SupplyPool allocation(const World& world,
                       std::span<const Position> positions,
                       economy::Breakdown* limit,
                       economy::Breakdown* attrition,
-                      const Army* incoming = nullptr) {
+                      const Army* incoming = nullptr,
+                      std::span<const Army> changed = {}) {
     if (!world.economy_present() || !world.exists(province) || routes.terrain(province) == Terrain{})
         return {};
     const auto* fort = world.find_fortress(province);
@@ -59,14 +93,17 @@ SupplyPool allocation(const World& world,
     std::int64_t need = 0;
     std::int64_t weighted_access = 0;
     const auto include = [&](const Army& unit) {
-        if (!provisioned(unit, world.today()))
+        if (unit.expired(world.today()))
             return;
         const auto ration = supply_need(rules, unit.comp);
         need += ration;
         weighted_access += ration * access(world, rules, unit, province, rebel_fort);
     };
-    for (const auto& entry : positions)
-        include(*world.find_army(entry.second));
+    for (const auto& entry : positions) {
+        const auto& unit = provisioned_row(world, entry.second, changed);
+        if (unit.pos_kind == PosKind::InProvince)
+            include(unit);
+    }
     if (incoming && !(incoming->pos_kind == PosKind::InProvince && incoming->province == province))
         include(*incoming);
     const auto relation_pm = need ? static_cast<std::int32_t>(weighted_access / need) : rules.supply_own_pm;
@@ -95,6 +132,7 @@ public:
 
 std::size_t
 queue_supply(const World& world, const ArmyRules& rules, const Routes& routes, std::vector<Command>& orders) {
+    const auto changed = battle_changes(world, rules, orders);
     std::size_t visited = 0;
     std::span<const Position> remaining = world.army_index().by_province;
     while (!remaining.empty()) {
@@ -105,14 +143,15 @@ queue_supply(const World& world, const ArmyRules& rules, const Routes& routes, s
         ++visited;
         const auto positions = remaining.first(count);
         remaining = remaining.subspan(count);
-        const auto pool = allocation(world, rules, routes, province, positions, nullptr, nullptr);
+        const auto pool =
+            allocation(world, rules, routes, province, positions, nullptr, nullptr, nullptr, changed);
         if (!pool.need)
             continue;
         // Allocate once, even if the province holds more than one wire batch.
         cmd::ApplyArmyAttrition batch{province, cmd::AttritionReason::Supply, {}};
         for (const auto& entry : positions) {
-            const auto& unit = *world.find_army(entry.second);
-            if (!provisioned(unit, world.today()))
+            const auto& unit = provisioned_row(world, entry.second, changed);
+            if (unit.pos_kind != PosKind::InProvince || unit.expired(world.today()))
                 continue;
             const auto after = supply_step(rules, pool, unit);
             if (after.supply_x100 == unit.supply_x100 && after.morale_x100 == unit.morale_x100 &&
@@ -147,6 +186,16 @@ SupplyPool province_supply(const World& world,
     return allocation(world, rules, routes, province, stationed_at(world, province), limit, attrition);
 }
 
+SupplyPool arrival_supply(const World& world,
+                          const ArmyRules& rules,
+                          const Routes& routes,
+                          const Army& unit,
+                          ProvinceId province,
+                          economy::Breakdown* limit,
+                          economy::Breakdown* attrition) {
+    return allocation(world, rules, routes, province, stationed_at(world, province), limit, attrition, &unit);
+}
+
 std::optional<SupplyForecast> supply_forecast(const World& world,
                                               const ArmyRules& rules,
                                               const Routes& routes,
@@ -155,10 +204,9 @@ std::optional<SupplyForecast> supply_forecast(const World& world,
                                               economy::Breakdown* limit,
                                               economy::Breakdown* attrition) {
     const auto* unit = world.find_army(id);
-    if (!unit || !provisioned(*unit, world.today()))
+    if (!unit || unit->expired(world.today()))
         return std::nullopt;
-    const auto pool =
-        allocation(world, rules, routes, province, stationed_at(world, province), limit, attrition, unit);
+    const auto pool = arrival_supply(world, rules, routes, *unit, province, limit, attrition);
     if (!pool.need)
         return std::nullopt;
     return SupplyForecast{pool, supply_step(rules, pool, *unit)};

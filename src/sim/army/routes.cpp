@@ -1,7 +1,9 @@
 #include "pat/sim/army/routes.hpp"
 
+#include "pat/sim/army/supply.hpp"
 #include "pat/sim/world.hpp"
 
+#include <algorithm>
 #include <map>
 #include <utility>
 
@@ -184,6 +186,41 @@ bool Routes::passage_allowed(const World& world, const Army& army, ProvinceId pr
             return false;  // Reserved for a future passage rule.
     }
     return false;
+}
+
+ProvinceId
+Routes::retreat_to(const World& world, const ArmyRules& rules, const Army& unit, ProvinceId origin) const {
+    if (!bound(world, unit.province)) {
+        return {};
+    }
+    const auto allowed = passage_mask(world, unit);
+    ProvinceId best;
+    std::int64_t best_limit = 0;
+    const auto& positions = world.army_index().by_province;
+    for (const auto& neighbor : graph_->neighbors(node(unit.province))) {
+        if (!allowed[neighbor.node]) {
+            continue;
+        }
+        const auto candidate = node_to_province_[neighbor.node];
+        const auto occupants =
+            std::ranges::equal_range(positions, candidate, {}, &std::pair<ProvinceId, ArmyId>::first);
+        const bool enemy = std::ranges::any_of(occupants, [&](const auto& entry) {
+            const auto* other = world.find_army(entry.second);
+            return other && hostile(unit.side(), other->side());
+        });
+        if (enemy) {
+            continue;
+        }
+        if (candidate == origin) {
+            return candidate;
+        }
+        const auto limit = arrival_supply(world, rules, *this, unit, candidate).limit;
+        if (!best.valid() || limit > best_limit || (limit == best_limit && candidate < best)) {
+            best = candidate;
+            best_limit = limit;
+        }
+    }
+    return best;
 }
 
 core::Result<std::vector<ProvinceId>, PathError>

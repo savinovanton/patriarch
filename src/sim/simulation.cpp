@@ -442,7 +442,8 @@ const TickReport& Simulation::tick() {
                         command_changes.plots,
                         command_changes.investigations,
                         command_changes.ai,
-                        departed_heads};
+                        departed_heads,
+                        command_changes.arrivals};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

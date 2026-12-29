@@ -65,6 +65,16 @@ struct SupplyStep {
                                          economy::Breakdown* limit = nullptr,
                                          economy::Breakdown* attrition = nullptr);
 
+/// Provincial allocation including an arriving unit. A survivor can have fewer men than
+/// its stored row while a sequence of battles is still being decided.
+[[nodiscard]] SupplyPool arrival_supply(const World&,
+                                        const ArmyRules&,
+                                        const Routes&,
+                                        const Army&,
+                                        ProvinceId,
+                                        economy::Breakdown* limit = nullptr,
+                                        economy::Breakdown* attrition = nullptr);
+
 struct SupplyForecast {
     SupplyPool pool;
     SupplyStep next;

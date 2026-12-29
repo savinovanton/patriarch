@@ -1,0 +1,129 @@
+// E16-T09. ResolveBattle is a receipt for a single encounter. The next command boundary
+// commits the recorded outcome, including the decision to retreat, without drawing again.
+#include "pat/core/assert.hpp"
+#include "pat/sim/army/commands.hpp"
+#include "pat/sim/army/routes.hpp"
+#include "pat/sim/world.hpp"
+
+#include <algorithm>
+#include <limits>
+
+#include "../sorted_rows.hpp"
+#include "battle_internal.hpp"
+#include "movement.hpp"
+
+namespace pat::sim::army {
+
+Army battle::aftermath(const ArmyRules& rules, Army unit, const BattleReport& report, std::size_t i) {
+    const auto& side = report.sides[i];
+    for (std::size_t k = 0; k < kBranchCount; ++k)
+        unit.comp[k] -= side.losses[k];
+    unit.morale_x100 = side.morale_after;
+    const bool won = report.winner_side == i;
+    const auto gain = won ? rules.battle_experience_winner : rules.battle_experience_loser;
+    unit.experience = static_cast<std::uint8_t>(std::min<int>(kMaxQuality, unit.experience + gain));
+    if (unit.battles < std::numeric_limits<std::uint16_t>::max())
+        ++unit.battles;
+    if (won && unit.wins < unit.battles)
+        ++unit.wins;
+    if (side.fate != CommanderFate::Unharmed)
+        unit.commander = {};
+    if (unit.size() < minimum_army_size(rules, unit.tag) || unit.size() == 0) {
+        unit.pos_kind = PosKind::None;
+    } else if (!won && report.retreat_to.valid()) {
+        unit.pos_kind = PosKind::OnEdge;
+        unit.to = report.retreat_to;
+    }
+    return unit;
+}
+
+namespace {
+using D = ArmyDenial;
+
+ArmyDenial check_battle(const World& world,
+                        DynastyId actor,
+                        const cmd::ResolveBattle& command,
+                        const CommandContent& content) {
+    if (actor.valid())
+        return D::NotSystem;
+    if (!world.army_enabled())
+        return D::ArmyOff;
+    if (!command.report || !content.army_routes)
+        return D::BadArgument;
+    const auto& report = *command.report;
+    if (world.army().meta.next_report_seq == detail::kMaxCounter)
+        return D::TableFull;
+    if (report.seq != world.army().meta.next_report_seq || world.battle_report_problem(report) ||
+        report.date < world.today() - 1 || report.x < -1000 || report.x > 1000 ||
+        report.winner_side != (report.roll < report.p_win_pm ? 0 : 1) ||
+        (report.kind != BattleKind::Field && report.kind != BattleKind::Relief))
+        return D::BadArgument;
+    const auto& attacker = report.sides[0];
+    const auto& defender = report.sides[1];
+    if (!hostile({attacker.owner_kind, attacker.owner}, {defender.owner_kind, defender.owner}))
+        return D::WarForbidden;
+    if (report.kind == BattleKind::Relief) {
+        const auto* siege = world.find_siege(report.siege);
+        if (!siege || siege->province != report.province || siege->lead_army != defender.army ||
+            attacker.owner_kind != OwnerKind::Rebels)
+            return D::BadArgument;
+    } else if (report.siege != 0) {
+        return D::BadArgument;
+    }
+    // A previous encounter in this same queue can have changed either side. Check both snapshots
+    // before applying a single loss. Passage is decided on the battle day, like a normal departure.
+    for (std::size_t i = 0; i < report.sides.size(); ++i) {
+        const auto& side = report.sides[i];
+        const auto* unit = world.find_army(side.army);
+        if (!unit)
+            return D::UnknownArmy;
+        if (unit->pos_kind != PosKind::InProvince || unit->province != report.province ||
+            unit->owner_kind != side.owner_kind || unit->owner != side.owner ||
+            unit->comp != side.comp_before || unit->morale_x100 != side.morale_before ||
+            unit->commander != side.commander || side.base_power < 0 || side.power < 0)
+            return D::BadArgument;
+        if (i != report.winner_side && report.retreat_to.valid()) {
+            const auto& rules = movement::rules_of(content);
+            const auto survivor = battle::aftermath(rules, *unit, report, i);
+            if (survivor.pos_kind != PosKind::OnEdge ||
+                !movement::edge_arrival(*content.army_routes, rules, survivor, survivor.to, world.today()))
+                return D::NoPath;
+        }
+    }
+    return D::None;
+}
+}  // namespace
+
+core::Result<void, CommandError> validate_command(const World& world,
+                                                  DynastyId actor,
+                                                  const cmd::ResolveBattle& command,
+                                                  const CommandContent& content) {
+    if (const auto error = check_battle(world, actor, command, content); error != D::None)
+        return verdict({{error}});
+    return core::Result<void, CommandError>::ok();
+}
+
+void apply_command(World& world, const cmd::ResolveBattle& command, const CommandContent& content) {
+    const auto& report = *command.report;
+    const auto& rules = movement::rules_of(content);
+    PAT_VERIFY(world.append_battle_report(report) == report.seq);
+    for (std::size_t i = 0; i < report.sides.size(); ++i) {
+        const auto id = report.sides[i].army;
+        auto unit = battle::aftermath(rules, *world.find_army(id), report, i);
+        const auto* siege = world.find_siege_at(report.province);
+        if (siege && siege->lead_army == id && (i != report.winner_side || unit.pos_kind == PosKind::None))
+            PAT_VERIFY(world.remove_siege(siege->id));
+        if (unit.pos_kind == PosKind::None) {
+            apply_command(world, cmd::DisbandArmy{id, cmd::ArmyDisbandReason::Defeated}, content);
+            continue;
+        }
+        if (world.find_army_orders(id))
+            PAT_VERIFY(world.clear_army_orders(id));
+        if (unit.pos_kind == PosKind::OnEdge) {
+            unit.arrive_on =
+                *movement::edge_arrival(*content.army_routes, rules, unit, unit.to, world.today());
+        }
+        PAT_VERIFY(world.update_army(unit));
+    }
+}
+}  // namespace pat::sim::army

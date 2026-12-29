@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/sim/army/tables.hpp"
 #include "pat/sim/court/tables.hpp"
 #include "pat/sim/feud.hpp"
 #include "pat/sim/game/tables.hpp"
@@ -89,6 +90,13 @@ struct DecisionChange {
     game::KeyDecision row;
 };
 
+/// Landing removes the old edge. Keep its origin only for the day's battles and retreat choices.
+struct ArmyArrival {
+    std::size_t command_index = 0;
+    army::ArmyId army = 0;
+    ProvinceId from;
+};
+
 /// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
 struct CommandChanges {
     std::size_t begin = 0;
@@ -101,6 +109,7 @@ struct CommandChanges {
     std::vector<PlotChange> plots = {};
     std::vector<InvestigationChange> investigations = {};
     std::vector<AiChange> ai = {};
+    std::vector<ArmyArrival> arrivals = {};
 };
 
 }  // namespace pat::sim

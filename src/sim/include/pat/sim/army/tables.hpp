@@ -172,6 +172,9 @@ struct Army {
 
     [[nodiscard]] Owner side() const noexcept { return {owner_kind, owner}; }
     [[nodiscard]] std::uint64_t size() const noexcept { return army_size(comp); }
+    [[nodiscard]] bool expired(Date today) const noexcept {
+        return tag == ArmyTag::Levy && levy_until <= today;
+    }
     [[nodiscard]] bool operator==(const Army&) const = default;
 };
 

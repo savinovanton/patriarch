@@ -91,7 +91,8 @@ template <class T>
 concept ArmyCommand = std::same_as<T, cmd::RaiseArmy> || std::same_as<T, cmd::DisbandArmy> ||
                       std::same_as<T, cmd::MergeArmies> || std::same_as<T, cmd::SplitArmy> ||
                       std::same_as<T, cmd::AssignCommander> || std::same_as<T, cmd::OrderMove> ||
-                      std::same_as<T, cmd::StepArmy> || std::same_as<T, cmd::ApplyArmyAttrition>;
+                      std::same_as<T, cmd::StepArmy> || std::same_as<T, cmd::ResolveBattle> ||
+                      std::same_as<T, cmd::ApplyArmyAttrition>;
 #define PAT_ARMY_COMMAND_API(T)                                                                              \
     [[nodiscard]] core::Result<void, CommandError> validate_command(                                         \
         const World&, DynastyId, const cmd::T&, const CommandContent&);                                      \
@@ -103,6 +104,7 @@ PAT_ARMY_COMMAND_API(SplitArmy)
 PAT_ARMY_COMMAND_API(AssignCommander)
 PAT_ARMY_COMMAND_API(OrderMove)
 PAT_ARMY_COMMAND_API(StepArmy)
+PAT_ARMY_COMMAND_API(ResolveBattle)
 PAT_ARMY_COMMAND_API(ApplyArmyAttrition)
 #undef PAT_ARMY_COMMAND_API
 }  // namespace pat::sim::army

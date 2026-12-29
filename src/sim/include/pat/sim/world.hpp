@@ -1366,6 +1366,8 @@ public:
     [[nodiscard]] const army::FrontContribution* find_front_contribution(std::uint8_t front,
                                                                          DynastyId dynasty) const;
 
+    /// Validate the shape and the historical references before committing either army's casualties.
+    [[nodiscard]] const char* battle_report_problem(const army::BattleReport& row) const;
     /// Appends a battle report to the ring (the oldest leaves a full ring); `row.seq` is assigned.
     [[nodiscard]] std::optional<army::ReportSeq> append_battle_report(army::BattleReport row);
     /// Rebuilds the derived army indexes from the tables (used after a load).
@@ -1759,7 +1761,6 @@ private:
     [[nodiscard]] const char* siege_problem(const army::Siege& row) const;
     [[nodiscard]] const char* front_problem(const army::Front& row) const;
     [[nodiscard]] const char* front_contribution_problem(const army::FrontContribution& row) const;
-    [[nodiscard]] const char* battle_report_problem(const army::BattleReport& row) const;
     [[nodiscard]] bool army_tables_writable() const noexcept;
     /// Writes an army row that passed the checks and refreshes the indexes if its place or side changed.
     void store_army(const army::Army& row);

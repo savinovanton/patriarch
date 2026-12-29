@@ -222,6 +222,11 @@ add_executable(patriarch_tests
     army_attrition_log_test.cpp
     army_supply_math_test.cpp
     army_supply_test.cpp
+    army_battle_math_test.cpp
+    army_battle_wire_test.cpp
+    army_battle_replay_test.cpp
+    army_retreat_test.cpp
+    army_battle_test.cpp
     ai_state_test.cpp
     diplomacy_state_test.cpp
     diplomacy_opinion_test.cpp

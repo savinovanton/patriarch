@@ -29,6 +29,9 @@ public:
     /// Invalid or unbound province ids return Terrain{} (outside the terrain enumeration).
     [[nodiscard]] Terrain terrain(ProvinceId province) const noexcept;
     [[nodiscard]] bool passage_allowed(const World& world, const Army& army, ProvinceId province) const;
+    /// Adjacent safe passage: origin first, then arrival supply limit, then province id.
+    [[nodiscard]] ProvinceId
+    retreat_to(const World&, const ArmyRules&, const Army& unit, ProvinceId origin = {}) const;
     /// Includes both endpoints; the start can always be left, as in find_path().
     /// PathError::node is a graph node, or kNoNode when the id has no binding.
     [[nodiscard]] core::Result<std::vector<ProvinceId>, PathError>

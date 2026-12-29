@@ -1227,6 +1227,17 @@ struct Applier {
             (command_changes->*journal).push_back(change);
         }
     }
+    void operator()(const cmd::StepArmy& step) const {
+        if (command_changes && step.kind == cmd::ArmyStepKind::Arrive) {
+            const auto from = world.find_army(step.army)->province;
+            army::apply_command(world, step, content);
+            // An edge whose access closed en route sends the army back to its starting bank.
+            if (world.find_army(step.army)->province != from)
+                record(ArmyArrival{0, step.army, from}, &CommandChanges::arrivals);
+            return;
+        }
+        army::apply_command(world, step, content);
+    }
     void operator()(const ai::FrameworkCommand auto& c) const { ai::apply_command(world, c, content); }
     void operator()(const cmd::AgentDeliberated& c) const {
         if (command_changes == nullptr) {
@@ -1814,6 +1825,10 @@ struct CommandTag<cmd::StepArmy> {
     static constexpr CommandType value = CommandType::StepArmy;
 };
 template <>
+struct CommandTag<cmd::ResolveBattle> {
+    static constexpr CommandType value = CommandType::ResolveBattle;
+};
+template <>
 struct CommandTag<cmd::ApplyArmyAttrition> {
     static constexpr CommandType value = CommandType::ApplyArmyAttrition;
 };
@@ -2310,6 +2325,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "OrderMove";
         case CommandType::StepArmy:
             return "StepArmy";
+        case CommandType::ResolveBattle:
+            return "ResolveBattle";
         case CommandType::ApplyArmyAttrition:
             return "ApplyArmyAttrition";
         case CommandType::ConscriptRecruits:
@@ -2533,6 +2550,7 @@ namespace {
 Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
     if (((std::holds_alternative<cmd::StepArmy>(command.payload) ||
+          std::holds_alternative<cmd::ResolveBattle>(command.payload) ||
           std::holds_alternative<cmd::ApplyArmyAttrition>(command.payload)) &&
          (source != CommandSource::Internal || command.actor.valid())) ||
         (std::holds_alternative<cmd::OrderMove>(command.payload) && source == CommandSource::External &&
