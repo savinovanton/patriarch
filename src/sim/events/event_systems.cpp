@@ -50,6 +50,8 @@ std::shared_ptr<events::Dispatcher> install_event_systems(Simulation& simulation
     config.succession = simulation.succession_rules();
     if (!config.crisis)
         config.crisis = simulation.crisis_rules();
+    if (!config.army)
+        config.army = simulation.army_rules();
     if (!config.religion)
         config.religion = simulation.religion_rules();
     if (!config.court) {

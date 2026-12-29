@@ -743,7 +743,59 @@ std::optional<army::ReportSeq> World::append_battle_report(army::BattleReport ro
     if (!army_tables_writable() || battle_report_problem(row) != nullptr) {
         return std::nullopt;
     }
-    return append_ring(army_.battle_log, army::kBattleLogRing, army_.meta.next_report_seq, row);
+    const auto seq = append_ring(army_.battle_log, army::kBattleLogRing, army_.meta.next_report_seq, row);
+    if (seq)
+        record_commander_wounds(row);
+    return seq;
+}
+
+namespace {
+Date recovery_date(const army::BattleReport& report) {
+    // Migrations see untrusted rows before the structural invariant pass.
+    return is_sane_date(report.date) ? report.date + army::kCommanderRecoveryDays : kNoDate;
+}
+}  // namespace
+
+void World::record_commander_wounds(const army::BattleReport& report) {
+    const auto until = recovery_date(report);
+    if (until <= today())
+        return;
+    auto& rows = army_.wounds;
+    for (const auto& side : report.sides) {
+        if (side.fate != army::CommanderFate::Wounded || !side.commander.valid())
+            continue;
+        const auto at = std::ranges::lower_bound(rows, side.commander, {}, &army::CommanderWound::commander);
+        if (at == rows.end() || at->commander != side.commander)
+            rows.insert(at, army::CommanderWound{side.commander, until});
+        else
+            at->until = std::max(at->until, until);
+    }
+}
+
+void World::expire_commander_wounds() noexcept {
+    const auto date = today();
+    std::erase_if(army_.wounds, [date](const auto& row) { return row.until <= date; });
+}
+
+bool World::commander_recovering(CharacterId person) const {
+    const auto* wound = find_row(army_.wounds, person, &army::CommanderWound::commander);
+    return wound && wound->until > today();
+}
+
+bool World::wounds_require_hash() const {
+    // The old battle log hash already covers any deadline reproducible from its rows.
+    // Once a decisive report leaves the ring, include the independent list as well.
+    for (const auto& wound : army_.wounds) {
+        if (std::ranges::none_of(army_.battle_log, [&](const auto& report) {
+                return recovery_date(report) == wound.until &&
+                       std::ranges::any_of(report.sides, [&](const auto& side) {
+                           return side.commander == wound.commander &&
+                                  side.fate == army::CommanderFate::Wounded;
+                       });
+            }))
+            return true;
+    }
+    return false;
 }
 
 void World::rebuild_army_indexes() {
@@ -784,7 +836,8 @@ void World::check_army_tables(std::vector<std::string>& bad) const {
         !ordered_unique(s.fortresses, &army::Fortress::province) ||
         !ordered_unique(s.sieges, &army::Siege::id) || !ordered_unique(s.fronts, &army::Front::front) ||
         !ordered_unique(s.contributions, &army::FrontContribution::key) ||
-        !ordered_unique(s.battle_log, &army::BattleReport::seq)) {
+        !ordered_unique(s.battle_log, &army::BattleReport::seq) ||
+        !ordered_unique(s.wounds, &army::CommanderWound::commander)) {
         fail("A-12: army table keys are not unique and ordered");
         return;  // the lookups below require ordered tables
     }
@@ -866,10 +919,27 @@ void World::check_army_tables(std::vector<std::string>& bad) const {
         }
     }
 
+    // The recovery table can outlive a report, but cannot contradict a visible wound.
+    for (const auto& wound : s.wounds) {
+        if (!exists(wound.commander) || wound.until <= today() ||
+            wound.until > today() + army::kCommanderRecoveryDays)
+            fail("A-12: invalid commander recovery date or person");
+    }
     // The ring of battle reports.
     for (const army::BattleReport& r : s.battle_log) {
         if (const char* problem = battle_report_problem(r)) {
             fail(problem);
+            continue;
+        }
+        const auto until = recovery_date(r);
+        if (until > today()) {
+            for (const auto& side : r.sides) {
+                if (side.fate == army::CommanderFate::Wounded) {
+                    const auto* row = find_row(s.wounds, side.commander, &army::CommanderWound::commander);
+                    if (!row || row->until < until)
+                        fail("A-12: missing recovery for a wounded commander");
+                }
+            }
         }
     }
 

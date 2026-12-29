@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/sim/army/text.hpp"
+#include "pat/sim/court/office_effects.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/economy/mood.hpp"
 #include "pat/sim/economy/settlement.hpp"
@@ -111,8 +112,7 @@ std::uint64_t minimum_army_size(const ArmyRules& rules, ArmyTag tag) {
 
 namespace movement {
 const ArmyRules& rules_of(const CommandContent& content) {
-    static const ArmyRules defaults = ArmyRules::defaults();
-    return content.army ? *content.army : defaults;
+    return rules_or_defaults(content.army);
 }
 
 Denials check_actor(const World& world, DynastyId actor, ArmyId id) {
@@ -186,7 +186,8 @@ Denials check_commander(const World& world,
                         const CourtRules* court,
                         Owner owner,
                         CharacterId person,
-                        ArmyId except) {
+                        ArmyId except,
+                        ArmyTag tag) {
     Denials out;
     if (!person.valid())
         return out;
@@ -196,11 +197,13 @@ Denials check_commander(const World& world,
     }
     const auto i = person.index();
     const auto* status = world.family_status(person);
-    if (!world.is_alive(person) || world.is_tonsured(person) ||
+    const auto* disgrace = world.court_disgrace(person);
+    if (!world.is_alive(person) || world.is_tonsured(person) || world.commander_recovering(person) ||
         age_years(world.characters().birth_date[i], world.today()) < rules.muster_commander_age ||
         world.characters().skills[i][static_cast<std::size_t>(Skill::Martial)] <
             core::Fixed32::from_int(rules.muster_commander_martial) ||
         (status && (status->flags & family::kPersonDisowned)) ||
+        (disgrace && disgrace->until > world.today()) ||
         (owner.kind == OwnerKind::Dynasty && world.characters().dynasty[i] != owner.dynasty))
         add(out, D::CommanderInvalid);
     for (const auto& army : world.army().armies)
@@ -211,8 +214,9 @@ Denials check_commander(const World& world,
         for (const auto id : world.court_offices_of(person)) {
             const auto* office = world.find_court_office(id);
             const auto* def = court ? court->find_office(office->type) : nullptr;
-            if (def &&
-                (def->id == "general" || def->id == "guards_colonel" || def->id == "fortress_commandant"))
+            if (def && court::active_office(world, *def, *office) &&
+                (def->id == "guards_colonel" ||
+                 (tag != ArmyTag::Guard && (def->id == "general" || def->id == "fortress_commandant"))))
                 military = true;
         }
         if (!military)
@@ -297,7 +301,7 @@ Denials check_raise(const World& world,
         if (!is_sane_date(world.today() + plan.training_days))
             add(out, D::BadArgument);
     }
-    append(out, check_commander(world, rules, court, owner, command.commander));
+    append(out, check_commander(world, rules, court, owner, command.commander, 0, command.tag));
     return sorted(std::move(out));
 }
 
@@ -373,7 +377,7 @@ Denials check_split(const World& world,
     for (std::size_t k = 0; k < kBranchCount; ++k)
         if (command.comp[k] > row->comp[k])
             add(out, D::BadArgument);
-    append(out, check_commander(world, rules, court, row->side(), command.commander));
+    append(out, check_commander(world, rules, court, row->side(), command.commander, 0, row->tag));
     return sorted(std::move(out));
 }
 Denials check_assign(const World& world,
@@ -386,7 +390,7 @@ Denials check_assign(const World& world,
         return out;
     const auto* row = owned(world, actor, command.army, out);
     if (row)
-        append(out, check_commander(world, rules, court, row->side(), command.character, row->id));
+        append(out, check_commander(world, rules, court, row->side(), command.character, row->id, row->tag));
     return sorted(std::move(out));
 }
 core::Result<void, CommandError> verdict(const Denials& out) {

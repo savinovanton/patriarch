@@ -2,6 +2,7 @@
 
 #include "pat/sim/ai/commands.hpp"
 #include "pat/sim/army/commands.hpp"
+#include "pat/sim/army/guard_source.hpp"
 #include "pat/sim/command_changes.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/court/commands.hpp"
@@ -1210,6 +1211,32 @@ std::array<bool, ai::kLastGoalKind + 1> current_ai_goals(const World& world, Dyn
 struct Applier {
     void operator()(const army::ArmyCommand auto& c) const {
         using T = std::decay_t<decltype(c)>;
+        // Only accepted operations capable of breaking the garrison need its previous state.
+        // A march, a merger or a failed order can never produce a political shock.
+        std::optional<army::GuardSummary> guard;
+        bool lost_battle = false;
+        if constexpr (std::same_as<T, cmd::ApplyArmyAttrition> || std::same_as<T, cmd::DisbandArmy> ||
+                      std::same_as<T, cmd::ResolveBattle> || std::same_as<T, cmd::AdvanceSiege>) {
+            if (command_changes && world.crisis().realm.enabled && world.army().meta.capital.valid()) {
+                const auto capital = world.army().meta.capital;
+                bool at_capital = false;
+                if constexpr (std::same_as<T, cmd::ResolveBattle>) {
+                    at_capital = c.report && c.report->province == capital;
+                    if (at_capital) {
+                        const auto loser = c.report->sides[c.report->winner_side == 0 ? 1 : 0].army;
+                        const auto* unit = world.find_army(loser);
+                        lost_battle = unit && army::is_capital_guard(world, *unit);
+                    }
+                } else if constexpr (std::same_as<T, cmd::DisbandArmy>) {
+                    const auto* unit = world.find_army(c.army);
+                    at_capital = unit && army::is_capital_guard(world, *unit);
+                } else {
+                    at_capital = c.province == capital;
+                }
+                if (at_capital)
+                    guard = army::summarize_guard(world);
+            }
+        }
         std::optional<army::Siege> before;
         DynastyId holder;
         std::uint8_t end_kind = 0;
@@ -1243,6 +1270,13 @@ struct Applier {
             }
         }
         army::apply_command(world, c, content);
+        if (guard && guard->present) {
+            const auto after = army::summarize_guard(world);
+            if (lost_battle || !after.present)
+                record(GuardChange{0, GuardChange::Kind::Defeated}, &CommandChanges::guard_changes);
+            else if (!guard->unreliable && after.unreliable)
+                record(GuardChange{0, GuardChange::Kind::Unreliable}, &CommandChanges::guard_changes);
+        }
         if (before && !world.find_siege(before->id)) {
             const auto besieger =
                 before->besieger_kind == army::OwnerKind::Dynasty ? before->besieger : DynastyId{};

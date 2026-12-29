@@ -1,3 +1,5 @@
+#include "pat/sim/army/rules.hpp"
+#include "pat/sim/army/upkeep.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/crisis/claims.hpp"
@@ -87,6 +89,28 @@ struct Fixture {
         return *office;
     }
 
+    void enable_armies() {
+        REQUIRE(world.create_province(pat::core::StringId(100), kCrown, Fixed32::from_int(100)) ==
+                ProvinceId(0));
+        REQUIRE(world.enable_army(ProvinceId(0)));
+    }
+
+    army::ArmyId add_guard(std::uint8_t arrears = 0) {
+        army::Army row;
+        row.owner_kind = army::OwnerKind::Crown;
+        row.tag = army::ArmyTag::Guard;
+        row.pos_kind = army::PosKind::InProvince;
+        row.province = row.home = ProvinceId(0);
+        row.comp = {1500, 0, 0, 0};
+        row.morale_x100 = 7500;
+        row.supply_x100 = 10000;
+        row.pay_arrears_months = arrears;
+        row.raised_on = kStart;
+        const auto id = world.create_army(row);
+        REQUIRE(id.has_value());
+        return *id;
+    }
+
     Simulation simulation(bool with_court = true) const {
         Simulation sim(world);
         if (with_court) {
@@ -157,6 +181,153 @@ TEST_CASE("crisis guard: negative crown treasury and shift explain control and b
     CHECK(calculate_guard_control(f.world, f.court_rules, f.rules, 10000, &explanation) == 10000);
     CHECK(term_value(explanation, 16415) == Fixed32::from_int(-10).raw());
     CHECK(explanation.is_consistent());
+}
+
+TEST_CASE("crisis guard: real guard size morale and arrears replace the treasury penalty") {
+    Fixture f;
+    const auto crown = economy::AccountRef::crown();
+    REQUIRE(f.world.set_initial_treasury(crown, -1));
+    CHECK(calculate_guard_control(f.world, f.court_rules, f.rules, 0) == 1000);
+    f.enable_armies();
+    const auto id = f.add_guard();
+    economy::Breakdown explanation;
+    CHECK(calculate_guard_control(f.world, f.court_rules, f.rules, 0, &explanation) == 1900);
+    CHECK(term_value(explanation, 16413) == 0);
+    CHECK(term_value(explanation, 16416) == -250 * std::int64_t{Fixed32::one_raw} / 100);
+    CHECK(term_value(explanation, 16417) == 150 * std::int64_t{Fixed32::one_raw} / 100);
+    CHECK(explanation.is_consistent());
+
+    REQUIRE(f.world.post_money(crown, economy::LedgerCode::Adjustment, 2) == 2);
+    CHECK(calculate_guard_control(f.world, f.court_rules, f.rules, 0) == 1900);
+    auto row = *f.world.find_army(id);
+    row.pay_arrears_months = 2;
+    REQUIRE(f.world.update_army(row));
+    CHECK(calculate_guard_control(f.world, f.court_rules, f.rules, 0, &explanation) == 1100);
+    CHECK(term_value(explanation, 16413) == Fixed32::from_int(-8).raw());
+    CHECK(term_value(explanation, 16416) == -250 * std::int64_t{Fixed32::one_raw} / 100);
+    CHECK(term_value(explanation, 16417) == 150 * std::int64_t{Fixed32::one_raw} / 100);
+    CHECK(explanation.is_consistent());
+    REQUIRE(f.world.post_money(crown, economy::LedgerCode::Adjustment, -2) == -2);
+    CHECK(calculate_guard_control(f.world, f.court_rules, f.rules, 0) == 1100);
+
+    using Control = cmd::SetGuardControl;
+    CHECK(adjust_guard_control(f.world, f.court_rules, f.rules, 500) == Control{1600, 500, Control::kShift});
+    const auto monthly = monthly_guard_control(f.world, f.court_rules, f.rules);
+    REQUIRE(monthly.has_value());
+    CHECK(*monthly == Control{1100, 0, Control::kMonthly});
+}
+
+TEST_CASE("crisis guard: missing real guard is a size penalty without a treasury penalty") {
+    Fixture f;
+    f.enable_armies();
+    REQUIRE(f.world.set_initial_treasury(economy::AccountRef::crown(), -1));
+    economy::Breakdown explanation;
+    CHECK(calculate_guard_control(f.world, f.court_rules, f.rules, 0, &explanation) == 1000);
+    CHECK(term_value(explanation, 16416) == Fixed32::from_int(-10).raw());
+    CHECK(term_value(explanation, 16417) == 0);
+    CHECK(term_value(explanation, 16413) == 0);
+    CHECK(explanation.is_consistent());
+}
+
+TEST_CASE("crisis guard: configured army rules reach calculations and both command paths") {
+    Fixture f;
+    f.enable_armies();
+    const auto id = f.add_guard(2);
+    auto military = army::ArmyRules::defaults();
+    military.guard_target_size = 1000;
+    military.guard_morale_pivot_x100 = 6000;
+    military.guard_morale_slope = 500;
+    military.guard_pay_step_x100 = 250;
+    military.guard_absent_x100 = -1700;
+    economy::Breakdown explanation;
+    CHECK(calculate_guard_control(f.world, f.court_rules, f.rules, 0, &explanation, &military) == 2750);
+    CHECK(term_value(explanation, 16416) == Fixed32::from_int(5).raw());
+    CHECK(term_value(explanation, 16417) == 750 * std::int64_t{Fixed32::one_raw} / 100);
+    CHECK(term_value(explanation, 16413) == Fixed32::from_int(-5).raw());
+    CHECK(explanation.is_consistent());
+    using Control = cmd::SetGuardControl;
+    CHECK(adjust_guard_control(f.world, f.court_rules, f.rules, 100, {}, &military) ==
+          Control{2850, 100, Control::kShift});
+    const auto monthly = monthly_guard_control(f.world, f.court_rules, f.rules, {}, &military);
+    REQUIRE(monthly.has_value());
+    CHECK(*monthly == Control{2750, 0, Control::kMonthly});
+
+    REQUIRE(f.world.remove_army(id));
+    CHECK(calculate_guard_control(f.world, f.court_rules, f.rules, 0, &explanation, &military) == 300);
+    CHECK(term_value(explanation, 16416) == -1700 * std::int64_t{Fixed32::one_raw} / 100);
+    CHECK(explanation.is_consistent());
+}
+
+TEST_CASE("crisis guard: the last regiment disbanded on a monthly boundary produces one distinct shock") {
+    Fixture f;
+    f.enable_armies();
+    const auto first = f.add_guard();
+    const auto second = f.add_guard();
+    auto sim = f.simulation();
+    using Control = cmd::SetGuardControl;
+    const auto disband = [](army::ArmyId id) {
+        return Command{{}, cmd::DisbandArmy{id, cmd::ArmyDisbandReason::Event}};
+    };
+    sim.restore_state(f.world, {disband(first), disband(second), disband(second)});
+    const auto& tick = sim.tick();
+    REQUIRE(tick.events.new_month);
+    CHECK(tick.internal_commands.applied == 2);
+    CHECK(tick.internal_commands.rejected == 1);
+    REQUIRE(sim.world().army().armies.empty());
+    int shocks = 0;
+    for (const auto& order : sim.pending_internal()) {
+        const auto* control = std::get_if<Control>(&order.payload);
+        if (!control || control->reason == Control::kMonthly)
+            continue;
+        ++shocks;
+        CHECK(*control == Control{0, -2000, Control::kDestroyed});
+    }
+    REQUIRE(shocks == 1);
+    (void)sim.tick();
+    CHECK(sim.world().crisis().realm.guard_shift_x100 == -2000);
+    for (const auto& order : sim.pending_internal())
+        CHECK_FALSE(std::holds_alternative<Control>(order.payload));
+}
+
+TEST_CASE("crisis guard: consecutive unpaid months shock the realm only on the unreliable transition") {
+    Fixture f;
+    f.enable_armies();
+    const auto id = f.add_guard(2);
+    auto row = *f.world.find_army(id);
+    row.morale_x100 = 4000;
+    REQUIRE(f.world.update_army(row));
+    REQUIRE(f.world.set_army_monthly_dates(kStart, kNoDate));
+    auto sim = f.simulation();
+    const auto pay = [](const army::Army& unit) {
+        return Command{{},
+                       cmd::ApplyArmyAttrition{unit.province,
+                                               cmd::AttritionReason::Pay,
+                                               {army::pay_step(army::ArmyRules::defaults(), unit, true)}}};
+    };
+    sim.restore_state(f.world, {pay(row)});
+    REQUIRE(sim.tick().internal_commands.rejected == 0);
+    REQUIRE(sim.world().find_army(id) != nullptr);
+    CHECK((sim.world().find_army(id)->flags & army::kArmyUnreliable) != 0);
+    using Control = cmd::SetGuardControl;
+    int shocks = 0;
+    for (const auto& order : sim.pending_internal()) {
+        if (const auto* control = std::get_if<Control>(&order.payload);
+            control && control->reason == Control::kUnreliable) {
+            ++shocks;
+            CHECK(control->shift_x100 == -1500);
+        }
+    }
+    REQUIRE(shocks == 1);
+    (void)sim.tick();
+    CHECK(sim.world().crisis().realm.guard_shift_x100 == -1500);
+    auto resumed = sim.world();
+    REQUIRE(resumed.set_army_monthly_dates(resumed.today(), kNoDate));
+    sim.restore_state(resumed, {pay(*resumed.find_army(id))});
+    REQUIRE(sim.tick().internal_commands.rejected == 0);
+    REQUIRE(sim.world().find_army(id) != nullptr);
+    CHECK(sim.world().find_army(id)->pay_arrears_months == 4);
+    for (const auto& order : sim.pending_internal())
+        CHECK_FALSE(std::holds_alternative<Control>(order.payload));
 }
 
 TEST_CASE("crisis guard: a batch accumulates bribe and capital shifts and monthly decay moves toward zero") {

@@ -393,7 +393,7 @@ TEST_CASE("army save: every table round-trips with its hash, also through the co
     for (const std::uint16_t id : kArmySections) {
         CAPTURE(id);
         REQUIRE(has_section(bytes, id));
-        CHECK(section(sections, id).version == 1);
+        CHECK(section(sections, id).version == (id == kBattleLogSection ? 2 : 1));
     }
     const State& state = f.world.army();
     CHECK(section(sections, kMetaSection).body.size() == kMetaBytes);
@@ -403,7 +403,7 @@ TEST_CASE("army save: every table round-trips with its hash, also through the co
     CHECK(section(sections, kFortressesSection).body.size() == 4 + 2 * kFortressRow);
     CHECK(section(sections, kSiegesSection).body.size() == 4 + kSiegeRow);
     CHECK(section(sections, kFrontsSection).body.size() == 4 + kFrontRow + 4 + 2 * kContributionRow);
-    CHECK(section(sections, kBattleLogSection).body.size() == 4 + 3 * kReportRow);
+    CHECK(section(sections, kBattleLogSection).body.size() == 4 + 3 * kReportRow + 4 + 8);
     static_assert(kReportRow == 28 + 2 * kSideRow);
 
     const WorldHash hash = f.world.compute_hash();
@@ -430,6 +430,126 @@ TEST_CASE("army save: every table round-trips with its hash, also through the co
     CHECK(from_file.value().summary.state_schema == World::kStateSchema);
     CHECK(from_file.value().world.army() == f.world.army());
     CHECK(serialize_save(from_file.value().world) == file);
+}
+
+TEST_CASE("army save: battle-log v1 recovers active wounds and excludes the expiration day") {
+    const auto f = make_army_world();
+    const auto bytes = state_bytes(f.world);
+    auto legacy = edit_sections(bytes, [](Sections& sections) {
+        auto& log = section(sections, kBattleLogSection);
+        log.version = 1;
+        log.body.resize(4 + 3 * kReportRow);
+    });
+    pat::test::store_le<std::uint32_t>(legacy, 0, 18);
+    auto recovered = load_state(legacy);
+    REQUIRE(recovered.has_value());
+    REQUIRE(recovered.value().army().wounds.size() == 1);
+    CHECK(recovered.value().army().wounds.front().commander == f.crown_commander);
+    CHECK(recovered.value().army().wounds.front().until == today() + 30);
+    CHECK(recovered.value().army() == f.world.army());
+    CHECK(recovered.value().compute_hash() == f.world.compute_hash());
+    CHECK(state_bytes(recovered.value()) == bytes);
+
+    // The exclusive deadline is already reached for a wound exactly 30 days old.
+    auto expired = edit_sections(legacy, [](Sections& sections) {
+        pat::test::store_le<std::int32_t>(
+            section(sections, kBattleLogSection).body, 4 + 4, (today() - 30).days());
+    });
+    auto healed = load_state(expired);
+    REQUIRE(healed.has_value());
+    CHECK(healed.value().army().wounds.empty());
+    auto healed_sections = sections_of(state_bytes(healed.value()));
+    auto expired_sections = sections_of(expired);
+    CHECK(section(healed_sections, kBattleLogSection).version == 1);
+    CHECK(section(healed_sections, kBattleLogSection).body.size() == 4 + 3 * kReportRow);
+    CHECK(section(healed_sections, kBattleLogSection).body ==
+          section(expired_sections, kBattleLogSection).body);
+}
+
+TEST_CASE("army save: battle-log v2 preserves deadlines after their reports leave the ring") {
+    auto f = make_army_world();
+    const auto report = f.world.army().battle_log.back();
+    for (std::size_t i = 0; i < kBattleLogRing; ++i)
+        REQUIRE(f.world.append_battle_report(report).has_value());
+    REQUIRE(f.world.army().wounds.size() == 1);
+    CHECK(std::ranges::none_of(f.world.army().battle_log, [](const BattleReport& row) {
+        return std::ranges::any_of(
+            row.sides, [](const BattleSide& side) { return side.fate == CommanderFate::Wounded; });
+    }));
+    const auto bytes = state_bytes(f.world);
+    auto sections = sections_of(bytes);
+    CHECK(section(sections, kBattleLogSection).version == 2);
+    CHECK(section(sections, kBattleLogSection).body.size() == 4 + kBattleLogRing * kReportRow + 4 + 8);
+    auto loaded = load_state(bytes);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded.value().army() == f.world.army());
+    CHECK(loaded.value().compute_hash() == f.world.compute_hash());
+    CHECK(state_bytes(loaded.value()) == bytes);
+    auto without_wounds = edit_sections(bytes, [](Sections& rows) {
+        auto& log = section(rows, kBattleLogSection);
+        log.version = 1;
+        log.body.resize(4 + kBattleLogRing * kReportRow);
+    });
+    auto unwounded = load_state(without_wounds);
+    REQUIRE(unwounded.has_value());
+    CHECK(unwounded.value().army().wounds.empty());
+    CHECK(unwounded.value().compute_hash().ext[kBattleLogPart] != f.world.compute_hash().ext[kBattleLogPart]);
+    CHECK(unwounded.value().compute_hash().total != f.world.compute_hash().total);
+    const auto file = serialize_save(f.world);
+    auto from_file = deserialize_save(file);
+    REQUIRE(from_file.has_value());
+    CHECK(from_file.value().world.army() == f.world.army());
+    CHECK(serialize_save(from_file.value().world) == file);
+}
+
+TEST_CASE("army save: battle-log v2 rejects malformed wound rows and older schemas") {
+    auto f = make_army_world();
+    auto report = f.world.army().battle_log.back();
+    report.sides[0].commander = f.house_commander;
+    report.sides[0].fate = CommanderFate::Wounded;
+    REQUIRE(f.world.append_battle_report(report).has_value());
+    const auto bytes = state_bytes(f.world);
+    const std::size_t wounds_at = 4 + 4 * kReportRow;
+    const std::size_t first_row = wounds_at + 4;
+    REQUIRE(f.world.army().wounds.size() == 2);
+    for (const std::uint32_t schema : {18U, 27U}) {
+        CAPTURE(schema);
+        auto old_schema = bytes;
+        pat::test::store_le<std::uint32_t>(old_schema, 0, schema);
+        expect_rejected(old_schema);
+    }
+    for (const auto count : {3U, std::numeric_limits<std::uint32_t>::max()}) {
+        CAPTURE(count);
+        expect_rejected(edit_sections(bytes, [&](Sections& sections) {
+            pat::test::store_le<std::uint32_t>(section(sections, kBattleLogSection).body, wounds_at, count);
+        }));
+    }
+    for (const auto length : {wounds_at, wounds_at + 3, first_row + 7, first_row + 15}) {
+        CAPTURE(length);
+        expect_rejected(edit_sections(
+            bytes, [&](Sections& sections) { section(sections, kBattleLogSection).body.resize(length); }));
+    }
+    expect_rejected(edit_sections(bytes, [&](Sections& sections) {
+        pat::test::store_le<std::uint32_t>(
+            section(sections, kBattleLogSection).body, first_row, CharacterId().value());
+    }));
+    expect_rejected(edit_sections(bytes, [&](Sections& sections) {
+        auto& body = section(sections, kBattleLogSection).body;
+        pat::test::store_le<std::uint32_t>(body, first_row + 8, f.crown_commander.value());
+    }));
+    expect_rejected(edit_sections(bytes, [&](Sections& sections) {
+        auto& body = section(sections, kBattleLogSection).body;
+        std::swap_ranges(
+            body.begin() + first_row, body.begin() + first_row + 8, body.begin() + first_row + 8);
+    }));
+    expect_rejected(edit_sections(bytes, [&](Sections& sections) {
+        pat::test::store_le<std::int32_t>(
+            section(sections, kBattleLogSection).body, first_row + 4, today().days());
+    }));
+    expect_rejected(edit_sections(bytes, [&](Sections& sections) {
+        pat::test::store_le<std::int32_t>(
+            section(sections, kBattleLogSection).body, first_row + 4, kNoDate.days());
+    }));
 }
 
 TEST_CASE("army hash: every writer moves its own part and the total, nothing else") {
@@ -599,7 +719,8 @@ TEST_CASE("army sections: version, length, counts, order and repeats are checked
     const auto bytes = state_bytes(make_army_world().world);
     for (const std::uint16_t id : kArmySections) {
         CAPTURE(id);
-        expect_rejected(edit_sections(bytes, [id](Sections& s) { section(s, id).version = 2; }));
+        expect_rejected(edit_sections(
+            bytes, [id](Sections& s) { section(s, id).version = id == kBattleLogSection ? 3 : 2; }));
         for (int cut = 0; cut < 3; ++cut) {
             CAPTURE(cut);
             expect_rejected(edit_sections(bytes, [&](Sections& s) {

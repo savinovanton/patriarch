@@ -67,8 +67,13 @@ struct RaisePlan {
 };
 // One calculation serves validation, apply, AI and presentation. No mutation or random draws.
 [[nodiscard]] RaisePlan plan_raise(const World&, const ArmyRules&, const cmd::RaiseArmy&);
-[[nodiscard]] Denials
-check_commander(const World&, const ArmyRules&, const CourtRules*, Owner, CharacterId, ArmyId except = 0);
+[[nodiscard]] Denials check_commander(const World&,
+                                      const ArmyRules&,
+                                      const CourtRules*,
+                                      Owner,
+                                      CharacterId,
+                                      ArmyId except = 0,
+                                      ArmyTag tag = ArmyTag::Regular);
 [[nodiscard]] Denials
 check_raise(const World&, const ArmyRules&, const CourtRules*, DynastyId, const cmd::RaiseArmy&);
 [[nodiscard]] Denials check_disband(const World&, const ArmyRules&, DynastyId, const cmd::DisbandArmy&);

@@ -207,6 +207,8 @@ struct ArmyRules {
     [[nodiscard]] std::uint64_t hash() const noexcept;
     bool operator==(const ArmyRules&) const = default;
 };
+/// Command handlers, UI and event effects must use the same fallback for legacy callers.
+[[nodiscard]] const ArmyRules& rules_or_defaults(const ArmyRules* rules);
 struct ArmyRulesError {
     std::string message;
     std::string field;

@@ -24,6 +24,9 @@ struct OfficeDef;
 struct SuccessionRules;
 struct InfluenceRules;
 struct MarriageRules;
+namespace army {
+struct ArmyRules;
+}
 namespace crisis {
 struct CrisisRules;
 }
@@ -106,6 +109,7 @@ struct TriggerEnv {
     const CourtRules* court = nullptr;
     const crisis::CrisisRules* crisis = nullptr;
     const religion::ReligionRules* religion = nullptr;
+    const army::ArmyRules* army = nullptr;
 };
 
 struct TriggerResult {

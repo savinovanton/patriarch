@@ -106,6 +106,12 @@ struct SiegeEndChange {
     std::uint8_t end_kind = 0;
 };
 
+/// Immediate changes of the capital garrison. Routine moves and merges are not defeats.
+struct GuardChange {
+    std::size_t command_index = 0;
+    enum class Kind : std::uint8_t { Unreliable, Defeated } kind = Kind::Unreliable;
+};
+
 /// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
 struct CommandChanges {
     std::size_t begin = 0;
@@ -120,6 +126,7 @@ struct CommandChanges {
     std::vector<AiChange> ai = {};
     std::vector<ArmyArrival> arrivals = {};
     std::vector<SiegeEndChange> siege_ends = {};
+    std::vector<GuardChange> guard_changes = {};
 };
 
 }  // namespace pat::sim

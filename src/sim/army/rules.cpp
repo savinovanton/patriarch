@@ -16,6 +16,13 @@ Check range(std::string_view field, std::int64_t value, std::int64_t lo, std::in
     return rules_check::in_range<ArmyRulesError>(field, value, lo, hi);
 }
 }  // namespace
+const ArmyRules& rules_or_defaults(const ArmyRules* rules) {
+    if (rules)
+        return *rules;
+    static const ArmyRules defaults = ArmyRules::defaults();
+    return defaults;
+}
+
 ArmyRules ArmyRules::defaults() {
     ArmyRules r;
     r.branches = {{{1000, 20, 40, 300, 1000, 1000, 300, 90},

@@ -309,6 +309,14 @@ struct BattleReport {
 
 // ---- the state and its derived indexes -------------------------------------------------------------------
 
+/// Command eligibility outlives the battle log. The battle day is day zero.
+inline constexpr std::int32_t kCommanderRecoveryDays = 30;
+struct CommanderWound {
+    CharacterId commander;
+    Date until = kNoDate;  ///< first day the officer can command again
+    [[nodiscard]] bool operator==(const CommanderWound&) const = default;
+};
+
 struct State {
     Meta meta;
     std::vector<Army> armies;                      ///< by id
@@ -318,6 +326,7 @@ struct State {
     std::vector<Front> fronts;                     ///< by front
     std::vector<FrontContribution> contributions;  ///< by (front, dynasty)
     std::vector<BattleReport> battle_log;          ///< ring, ascending seq
+    std::vector<CommanderWound> wounds;            ///< active, by character id
 
     [[nodiscard]] bool operator==(const State&) const = default;
 };

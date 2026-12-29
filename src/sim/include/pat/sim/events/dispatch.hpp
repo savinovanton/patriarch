@@ -335,6 +335,7 @@ struct DispatchConfig {
     std::shared_ptr<const CourtRules> court;
     std::shared_ptr<const crisis::CrisisRules> crisis;
     std::shared_ptr<const religion::ReligionRules> religion;
+    std::shared_ptr<const army::ArmyRules> army = {};
 
     /// What the evaluators of the catalog read (character_triggers.hpp).
     [[nodiscard]] TriggerEnv trigger_env(const World& world) const {
@@ -350,6 +351,7 @@ struct DispatchConfig {
         env.court = court.get();
         env.crisis = crisis.get();
         env.religion = religion.get();
+        env.army = army.get();
         return env;
     }
 };

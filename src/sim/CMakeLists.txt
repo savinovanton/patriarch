@@ -62,6 +62,10 @@ set(sim_sources
     army/siege_math.cpp
     army/siege_orders.cpp
     army/siege.cpp
+    include/pat/sim/army/guard_source.hpp
+    army/guard_source.cpp
+    include/pat/sim/army/crown_commanders.hpp
+    army/crown_commanders.cpp
     include/pat/sim/house_ai_mode.hpp
     include/pat/sim/ai/tables.hpp
     include/pat/sim/ai/invariants.hpp

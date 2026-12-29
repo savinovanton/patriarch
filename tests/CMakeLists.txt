@@ -234,6 +234,9 @@ add_executable(patriarch_tests
     army_siege_wire_test.cpp
     army_siege_test.cpp
     army_siege_event_test.cpp
+    army_guard_source_test.cpp
+    army_commander_test.cpp
+    army_crown_commanders_test.cpp
     ai_state_test.cpp
     diplomacy_state_test.cpp
     diplomacy_opinion_test.cpp

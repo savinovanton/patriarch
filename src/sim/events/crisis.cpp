@@ -164,7 +164,8 @@ std::optional<EffectStatus> crisis_effect_commands(const EffectEnv& env,
             const auto shift = point_delta(args, 0);
             if (!shift || !context.court || !context.crisis)
                 return EffectStatus::BadArgument;
-            return issue(crisis::adjust_guard_control(world, *context.court, *context.crisis, *shift, out));
+            return issue(crisis::adjust_guard_control(
+                world, *context.court, *context.crisis, *shift, out, context.army));
         }
         if (args.size() < 2)
             return EffectStatus::BadArgument;

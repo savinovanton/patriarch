@@ -582,6 +582,8 @@ struct SetEmperorAgenda {
 struct SetGuardControl {
     static constexpr std::uint16_t kMonthly = 0;
     static constexpr std::uint16_t kShift = 1;
+    static constexpr std::uint16_t kUnreliable = 20;
+    static constexpr std::uint16_t kDestroyed = 21;
     std::int32_t value_x100 = 0;
     std::int32_t shift_x100 = 0;
     std::uint16_t reason = kMonthly;

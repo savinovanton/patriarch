@@ -536,7 +536,10 @@ public:
     [[nodiscard]] const TickCalendar& calendar() const noexcept { return calendar_; }
     /// Starts the next simulation tick (called by the simulation loop only).
     TickEvents advance_day(bool process_start_date = false) noexcept {
-        return calendar_.advance(process_start_date);
+        const auto events = calendar_.advance(process_start_date);
+        if (!army_.wounds.empty())
+            expire_commander_wounds();
+        return events;
     }
     [[nodiscard]] core::RngStreams& rng() noexcept { return rng_; }
     [[nodiscard]] const core::RngStreams& rng() const noexcept { return rng_; }
@@ -1370,6 +1373,7 @@ public:
     [[nodiscard]] const char* battle_report_problem(const army::BattleReport& row) const;
     /// Appends a battle report to the ring (the oldest leaves a full ring); `row.seq` is assigned.
     [[nodiscard]] std::optional<army::ReportSeq> append_battle_report(army::BattleReport row);
+    [[nodiscard]] bool commander_recovering(CharacterId person) const;
     /// Rebuilds the derived army indexes from the tables (used after a load).
     void rebuild_army_indexes();
 
@@ -1634,7 +1638,7 @@ public:
     ///  25  + version 2 of section 86 (key decision favor and event details)
     ///  26  + version 2 of section 84 (the founder and the given name of the founder's father)
     ///  27  + version 2 of section 67 (petition weight already paid with influence)
-    static constexpr std::uint32_t kStateSchema = 27;
+    static constexpr std::uint32_t kStateSchema = 28;
     /// Writes the complete state, including the order of the index lists, so that a loaded world
     /// has the same hash and behaves identically in the future.
     void save_state(core::ByteWriter& out) const;
@@ -1761,6 +1765,9 @@ private:
     [[nodiscard]] const char* siege_problem(const army::Siege& row) const;
     [[nodiscard]] const char* front_problem(const army::Front& row) const;
     [[nodiscard]] const char* front_contribution_problem(const army::FrontContribution& row) const;
+    void record_commander_wounds(const army::BattleReport&);
+    void expire_commander_wounds() noexcept;
+    [[nodiscard]] bool wounds_require_hash() const;
     [[nodiscard]] bool army_tables_writable() const noexcept;
     /// Writes an army row that passed the checks and refreshes the indexes if its place or side changed.
     void store_army(const army::Army& row);
@@ -1854,7 +1861,8 @@ private:
     /// Appends the non-default army sections 96..102 in ascending order.
     void army_write_sections(std::vector<StateSection>& sections) const;
     /// Reads raw rows of one army section; the caller checks the invariants after the whole load.
-    [[nodiscard]] const char* army_read_section(std::uint16_t id, core::ByteReader& in);
+    [[nodiscard]] const char*
+    army_read_section(std::uint16_t id, core::ByteReader& in, std::uint16_t version);
     /// Parts 50..56 in order; default content yields zero, outside the total.
     [[nodiscard]] std::array<std::uint64_t, 7> army_hash_parts() const;
     // AI sections 104..109 (world_ai_io.cpp).
