@@ -250,6 +250,7 @@ jobs:
         with:
           args: >-
             --preset linux-${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+            ${{ matrix.compiler == 'clang' && format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) || '' }}
             ${{ matrix.compiler == 'gcc' && env.GCC_LINK_CMAKE_OPTIONS || '' }}
             ${{ matrix.compiler == 'gcc' && matrix.build_type == 'Debug' && env.GCC_DEBUG_CMAKE_OPTIONS || '' }}
             ${{ matrix.compiler == 'gcc' && matrix.build_type == 'RelWithDebInfo' && format('-DCMAKE_PROJECT_patriarch_INCLUDE={0}/.github/actions/cmake-configure/gcc-relwithdebinfo.cmake', github.workspace) || '' }}
@@ -320,7 +321,7 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: clang-cl ${{ matrix.preset }}
     runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
-    timeout-minutes: 45
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -449,7 +450,8 @@ jobs:
             ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
-        run: cmake --build --preset win-msvc-asan-debug
+        # Bound concurrent ASan compiler memory while building the full test suite.
+        run: cmake --build --preset win-msvc-asan-debug -- /m:1 /p:CL_MPCount=2
       - name: Test
         if: needs.assets.outputs.docs != 'true'
         run: ctest --preset win-msvc-asan-debug -I "${{ matrix.shard }},,2"

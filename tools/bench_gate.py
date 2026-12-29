@@ -43,11 +43,26 @@ def source_worktree(repo, destination, revision):
     return destination
 
 
-def build(source, build_dir, installed_dir, log):
+def windows_generator(ninja):
+    if ninja is None:
+        return ["--preset", "win-msvc"]
+    # The VS preset also sets -A x64, which Ninja cannot accept. Use the same
+    # toolchain and cache defaults for both commits in an x64 developer shell.
+    presets = Path(__file__).resolve().parents[1] / "CMakePresets.json"
+    config = json.loads(presets.read_text(encoding="utf-8"))
+    base = next(p for p in config["configurePresets"] if p["name"] == "base")
+    toolchain = base["toolchainFile"].replace("$env{VCPKG_ROOT}", Path(os.environ["VCPKG_ROOT"]).as_posix())
+    return ["-G", "Ninja", "-DCMAKE_MAKE_PROGRAM:FILEPATH=" + ninja.as_posix(),
+            "-DCMAKE_CXX_COMPILER=cl.exe", "-DCMAKE_BUILD_TYPE=Release",
+            "-DCMAKE_TOOLCHAIN_FILE:FILEPATH=" + toolchain,
+            *[f"-D{key}={value}" for key, value in base["cacheVariables"].items()]]
+
+
+def build(source, build_dir, installed_dir, log, *, ninja=None):
     # Both builds use the gate's recipe. The headers and generated PCH files stay
     # local to the corresponding revision and never enter the other build.
     hook = Path(__file__).resolve().parents[1] / "cmake" / "SimulationPch.cmake"
-    configure = ["cmake", "--preset", "win-msvc", "-S", str(source), "-B", str(build_dir),
+    configure = ["cmake", *windows_generator(ninja), "-S", str(source), "-B", str(build_dir),
                  "-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH=" + hook.as_posix(),
                  "-DPATRIARCH_BENCH_GATE_PCH=ON",
                  # As in win-msvc-logic, the benchmark does not need the default engine
@@ -57,10 +72,11 @@ def build(source, build_dir, installed_dir, log):
                  "-DPATRIARCH_BUILD_TOOLS=OFF", "-DPATRIARCH_BUILD_BENCHMARKS=ON",
                  "-DPATRIARCH_SANITIZE_ADDRESS=OFF", "-DPATRIARCH_ENABLE_TRACY=OFF",
                  "-DVCPKG_INSTALLED_DIR=" + str(installed_dir)]
-    # Overlap independent MSBuild projects within one revision. Finish each
-    # build before starting the next one or running either measurement.
-    compile_command = ["cmake", "--build", str(build_dir), "--config", "Release",
-                       "--target", "bench", "--parallel", "2", "--", "/nr:false"]
+    # Ninja schedules individual translation units across targets. MSBuild's
+    # project limit and node-reuse switch apply only to the preset generator.
+    compile_command = ["cmake", "--build", str(build_dir), "--config", "Release", "--target", "bench"]
+    if ninja is None:
+        compile_command.extend(["--parallel", "2", "--", "/nr:false"])
     with log.open("w", encoding="utf-8") as output:
         subprocess.run(configure, cwd=source, stdout=output, stderr=subprocess.STDOUT,
                        check=True, timeout=1800)
@@ -117,6 +133,7 @@ def record_summary(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--ninja", type=Path, help="Ninja executable for an MSVC x64 developer shell")
     parser.add_argument("--suite", type=Path, required=True)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--baseline-sha")
@@ -152,7 +169,8 @@ def main():
             source = source_worktree(repo, work / (label + "-source"), revision)
             build_dir = work / (label + "-build")
             print("Building", label, revision, flush=True)
-            build(source, build_dir, work / "vcpkg_installed", reports / (label + "-build.log"))
+            build(source, build_dir, work / "vcpkg_installed", reports / (label + "-build.log"),
+                  ninja=args.ninja)
             sources.append((label, source, build_dir))
         # Keep compilation outside both sampling phases, so one side is not measured directly
         # after a hot compiler while the other is measured after an idle/cached configure.

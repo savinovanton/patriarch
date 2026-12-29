@@ -62,6 +62,33 @@ class BenchmarkBuildTests(unittest.TestCase):
                 self.assertIn("/nr:false", build)
                 run.reset_mock()
 
+    def test_ninja_builds_both_revisions_with_the_same_msvc_release_toolchain(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(gate.subprocess, "run") as run:
+            work = Path(directory)
+            ninja = work / "Visual Studio" / "Ninja" / "ninja.exe"
+            vcpkg = work / "vcpkg"
+            with patch.dict(os.environ, {"VCPKG_ROOT": str(vcpkg)}):
+                for label in ("baseline", "candidate"):
+                    source = work / (label + "-source")
+                    build_dir = work / (label + "-build")
+                    gate.build(source, build_dir, work / "installed", work / (label + ".log"), ninja=ninja)
+                    configure, compile_command = (call.args[0] for call in run.call_args_list)
+                    self.assertEqual(configure[1:3], ["-G", "Ninja"])
+                    self.assertNotIn("--preset", configure)
+                    self.assertNotIn("-A", configure)
+                    self.assertIn("-DCMAKE_MAKE_PROGRAM:FILEPATH=" + ninja.as_posix(), configure)
+                    self.assertIn("-DCMAKE_CXX_COMPILER=cl.exe", configure)
+                    self.assertIn("-DCMAKE_BUILD_TYPE=Release", configure)
+                    self.assertIn("-DCMAKE_TOOLCHAIN_FILE:FILEPATH=" +
+                                  (vcpkg / "scripts/buildsystems/vcpkg.cmake").as_posix(), configure)
+                    for key in ("VCPKG_TARGET_TRIPLET", "VCPKG_HOST_TRIPLET"):
+                        self.assertIn(f"-D{key}=x64-windows-static-md", configure)
+                    self.assertIn("-DPATRIARCH_WARNINGS_AS_ERRORS=ON", configure)
+                    self.assertIn("-DPATRIARCH_BENCH_GATE_PCH=ON", configure)
+                    self.assertEqual(compile_command, ["cmake", "--build", str(build_dir),
+                                                       "--config", "Release", "--target", "bench"])
+                    run.reset_mock()
+
     @unittest.skipUnless(shutil.which("cmake") and shutil.which("ninja"),
                          "CMake and Ninja are required for the configure-only fixture")
     def test_pch_hook_preserves_headers_and_isolates_both_source_trees(self):
@@ -73,6 +100,7 @@ class BenchmarkBuildTests(unittest.TestCase):
                     ("baseline", "MSVC", True, True), ("candidate", "MSVC", True, True),
                     ("windows", "MSVC", False, False),
                     ("clang-cl", "Clang", False, False),
+                    ("linux-clang", "Clang", False, False),
                     ("gate-without-bench", "MSVC", False, True),
                     ("clang-cl-gate", "Clang", True, True)):
                 source = work / (label + "-source")
@@ -98,15 +126,26 @@ class BenchmarkBuildTests(unittest.TestCase):
 set(CMAKE_CXX_COMPILER_ID "${FIXTURE_COMPILER_ID}")
 set(MSVC TRUE)
 project(patriarch LANGUAGES NONE)
+if(FIXTURE_LINUX_CLANG)
+    set(CMAKE_SYSTEM_NAME Linux)
+    set(MSVC FALSE)
+endif()
 # Object-only fixtures let CMake generate the target graph without a compiler or linker.
 if(PATRIARCH_BUILD_BENCHMARKS)
     add_library(bench OBJECT dummy.cpp)
     target_precompile_headers(bench PRIVATE <array>)
+else()
+    foreach(target IN ITEMS patriarch_tests patriarch_ui_tests)
+        add_library(${target} OBJECT dummy.cpp)
+        if(NOT FIXTURE_LINUX_CLANG)
+            target_precompile_headers(${target} PRIVATE <doctest/doctest.h>)
+        endif()
+    endforeach()
 endif()
 add_subdirectory(src/sim)
 function(record_properties)
     get_property(targets DIRECTORY src/sim PROPERTY BUILDSYSTEM_TARGETS)
-    foreach(target IN ITEMS ${targets} bench)
+    foreach(target IN ITEMS ${targets} bench patriarch_tests patriarch_ui_tests)
         if(NOT TARGET ${target})
             continue()
         endif()
@@ -156,6 +195,7 @@ target_sources(${army_owner} PRIVATE army/commands.cpp army/invariants.cpp army/
                 result = subprocess.run(
                     [shutil.which("cmake"), "-G", "Ninja", "-S", str(source), "-B", str(build_dir),
                      "-DFIXTURE_COMPILER_ID=" + compiler_id,
+                     "-DFIXTURE_LINUX_CLANG=" + ("ON" if label == "linux-clang" else "OFF"),
                      "-DSPLIT_MODULES=" + ("OFF" if label == "baseline" else "ON"),
                      "-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH=" + hook,
                      "-DPATRIARCH_BUILD_BENCHMARKS=" + ("ON" if with_bench else "OFF"),
@@ -173,6 +213,13 @@ target_sources(${army_owner} PRIVATE army/commands.cpp army/invariants.cpp army/
                         expected.append((include / "command.hpp").as_posix())
                     self.assertEqual(properties[label][target].split(";"), expected)
                 self.assertEqual(properties[label]["core"], "<string>")
+                for target in ("patriarch_tests", "patriarch_ui_tests"):
+                    if with_bench:
+                        self.assertNotIn(target, properties[label])
+                    else:
+                        self.assertEqual(properties[label][target].split(";"), [
+                            "<doctest/doctest.h>", (include / "world.hpp").as_posix(),
+                            (include / "command.hpp").as_posix()])
                 grouped = {k: v for k, v in properties[label].items() if k.startswith("grouped-")}
                 members = {k[len("batch-"):]: v for k, v in properties[label].items() if k.startswith("batch-")}
                 if require_bench:

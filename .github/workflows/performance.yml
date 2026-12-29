@@ -44,8 +44,20 @@ jobs:
           CANDIDATE_SHA: ${{ github.sha }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.CMake.Project -property installationPath
+          if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'Visual Studio 2022 x64 tools with CMake are required' }
+          $ninja = Join-Path $vs 'Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe'
+          $devShell = Join-Path $vs 'Common7/Tools/Launch-VsDevShell.ps1'
+          $vcpkg = $env:VCPKG_ROOT
+          & $devShell -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:VCPKG_ROOT = $vcpkg
+          if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64' -or !(Get-Command cl.exe -ErrorAction SilentlyContinue) -or !(Test-Path -LiteralPath $ninja -PathType Leaf)) {
+            throw 'MSVC x64 and the Visual Studio copy of Ninja are required'
+          }
           $arguments = @(
             'tools/bench_gate.py',
+            '--ninja', $ninja,
             '--suite', 'bench/baselines/suite.json',
             '--reference', 'bench/baselines/reference.json',
             '--candidate-sha', $env:CANDIDATE_SHA,
