@@ -139,7 +139,7 @@ jobs:
         with:
           args: >-
             --preset win-msvc
-            ${{ matrix.preset == 'relwithdebinfo' && format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) || '' }}
+            ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
         run: cmake --build --preset win-msvc-${{ matrix.preset }}
@@ -351,7 +351,7 @@ jobs:
         with:
           args: >-
             --preset win-clangcl
-            ${{ matrix.preset == 'relwithdebinfo' && format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) || '' }}
+            ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
         # clang-cl has no /MP (cl.exe gets it from cmake/PatriarchCompileOptions.cmake; /m on top of it measured
@@ -426,7 +426,7 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: MSVC AddressSanitizer (shard ${{ matrix.shard }}/2)
     runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
-    timeout-minutes: ${{ matrix.shard == 1 && 95 || 75 }}
+    timeout-minutes: 95
     strategy:
       fail-fast: false
       matrix:

@@ -57,8 +57,10 @@ def build(source, build_dir, installed_dir, log):
                  "-DPATRIARCH_BUILD_TOOLS=OFF", "-DPATRIARCH_BUILD_BENCHMARKS=ON",
                  "-DPATRIARCH_SANITIZE_ADDRESS=OFF", "-DPATRIARCH_ENABLE_TRACY=OFF",
                  "-DVCPKG_INSTALLED_DIR=" + str(installed_dir)]
+    # Overlap independent MSBuild projects within one revision. Finish each
+    # build before starting the next one or running either measurement.
     compile_command = ["cmake", "--build", str(build_dir), "--config", "Release",
-                       "--target", "bench", "--parallel", "1", "--", "/nr:false"]
+                       "--target", "bench", "--parallel", "2", "--", "/nr:false"]
     with log.open("w", encoding="utf-8") as output:
         subprocess.run(configure, cwd=source, stdout=output, stderr=subprocess.STDOUT,
                        check=True, timeout=1800)

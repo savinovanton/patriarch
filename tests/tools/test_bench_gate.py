@@ -58,6 +58,8 @@ class BenchmarkBuildTests(unittest.TestCase):
                 self.assertEqual(build[build.index("--build") + 1], str(build_dir))
                 self.assertEqual(build[build.index("--config") + 1], "Release")
                 self.assertEqual(build[build.index("--target") + 1], "bench")
+                self.assertEqual(build[build.index("--parallel") + 1], "2")
+                self.assertIn("/nr:false", build)
                 run.reset_mock()
 
     @unittest.skipUnless(shutil.which("cmake") and shutil.which("ninja"),
@@ -81,8 +83,17 @@ class BenchmarkBuildTests(unittest.TestCase):
                 for header in ("world.hpp", "command.hpp"):
                     (include / header).write_text("// " + label + "\n", encoding="utf-8")
                 (source / "dummy.cpp").write_text("// No compilation is performed.\n", encoding="utf-8")
-                for name in ("date", "dynasty_standing", "names", "kinship", "world_pregnancy", "foreign"):
-                    (sim / (name + ".cpp")).write_text("// " + label + "\n", encoding="utf-8")
+                groups = {
+                    "date": ("date", "dynasty_standing", "names"),
+                    "ai_commands": ("ai/commands", "ai/text", "ai/invariants"),
+                    "ai_command_io": ("ai/command_io", "ai/framework", "ai/view"),
+                    "army_commands": ("army/commands", "army/invariants", "army/path_finder"),
+                }
+                batches = {name: group for group, names in groups.items() for name in names}
+                for name in (*batches, "kinship", "world_pregnancy", "foreign"):
+                    path = sim / (name + ".cpp")
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("// " + label + "\n", encoding="utf-8")
                 (source / "CMakeLists.txt").write_text('''cmake_minimum_required(VERSION 3.25)
 set(CMAKE_CXX_COMPILER_ID "${FIXTURE_COMPILER_ID}")
 set(MSVC TRUE)
@@ -94,7 +105,8 @@ if(PATRIARCH_BUILD_BENCHMARKS)
 endif()
 add_subdirectory(src/sim)
 function(record_properties)
-    foreach(target IN ITEMS patriarch_sim patriarch_sim_model patriarch_sim_runtime core bench)
+    get_property(targets DIRECTORY src/sim PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN ITEMS ${targets} bench)
         if(NOT TARGET ${target})
             continue()
         endif()
@@ -107,7 +119,9 @@ function(record_properties)
         endif()
         file(APPEND "${CMAKE_BINARY_DIR}/pch.txt" "${target}|${headers}\\n")
     endforeach()
-    foreach(name IN ITEMS date dynasty_standing names kinship world_pregnancy foreign)
+    foreach(name IN ITEMS date dynasty_standing names kinship world_pregnancy foreign
+                          ai/commands ai/text ai/invariants ai/command_io ai/framework ai/view
+                          army/commands army/invariants army/path_finder)
         get_source_file_property(batch "${CMAKE_SOURCE_DIR}/src/sim/${name}.cpp"
                                  TARGET_DIRECTORY patriarch_sim_model UNITY_GROUP)
         if(batch)
@@ -126,10 +140,23 @@ endforeach()
 # One complete group, an incomplete one from an older revision, and a new file.
 target_sources(patriarch_sim_model PRIVATE date.cpp dynasty_standing.cpp names.cpp
                                             kinship.cpp world_pregnancy.cpp foreign.cpp)
+add_library(patriarch_sim_decisions OBJECT ../../dummy.cpp)
+set(ai_owner patriarch_sim_decisions)
+set(army_owner patriarch_sim)
+if(SPLIT_MODULES)
+    set(ai_owner patriarch_sim_ai)
+    set(army_owner patriarch_sim_army)
+    add_library(${ai_owner} OBJECT ../../dummy.cpp)
+    add_library(${army_owner} OBJECT ../../dummy.cpp)
+endif()
+target_sources(${ai_owner} PRIVATE ai/commands.cpp ai/text.cpp ai/invariants.cpp
+                                  ai/command_io.cpp ai/framework.cpp ai/view.cpp)
+target_sources(${army_owner} PRIVATE army/commands.cpp army/invariants.cpp army/path_finder.cpp)
 ''', encoding="utf-8")
                 result = subprocess.run(
                     [shutil.which("cmake"), "-G", "Ninja", "-S", str(source), "-B", str(build_dir),
                      "-DFIXTURE_COMPILER_ID=" + compiler_id,
+                     "-DSPLIT_MODULES=" + ("OFF" if label == "baseline" else "ON"),
                      "-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH=" + hook,
                      "-DPATRIARCH_BUILD_BENCHMARKS=" + ("ON" if with_bench else "OFF"),
                      "-DPATRIARCH_BENCH_GATE_PCH=" + ("ON" if require_bench else "OFF")],
@@ -147,11 +174,12 @@ target_sources(patriarch_sim_model PRIVATE date.cpp dynasty_standing.cpp names.c
                     self.assertEqual(properties[label][target].split(";"), expected)
                 self.assertEqual(properties[label]["core"], "<string>")
                 grouped = {k: v for k, v in properties[label].items() if k.startswith("grouped-")}
-                members = {k: v for k, v in properties[label].items() if k.startswith("batch-")}
+                members = {k[len("batch-"):]: v for k, v in properties[label].items() if k.startswith("batch-")}
                 if require_bench:
-                    self.assertEqual(grouped, {"grouped-patriarch_sim_model": "GROUP"})
-                    self.assertEqual(set(members), {"batch-date", "batch-dynasty_standing", "batch-names"})
-                    self.assertEqual(len(set(members.values())), 1)
+                    owners = ("patriarch_sim_decisions", "patriarch_sim") if label == "baseline" else (
+                        "patriarch_sim_ai", "patriarch_sim_army")
+                    self.assertEqual(grouped, {"grouped-" + t: "GROUP" for t in ("patriarch_sim_model", *owners)})
+                    self.assertEqual(members, batches)
                 else:
                     self.assertFalse(grouped)
                     self.assertFalse(members)
