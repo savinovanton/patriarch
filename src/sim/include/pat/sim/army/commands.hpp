@@ -92,7 +92,8 @@ concept ArmyCommand = std::same_as<T, cmd::RaiseArmy> || std::same_as<T, cmd::Di
                       std::same_as<T, cmd::MergeArmies> || std::same_as<T, cmd::SplitArmy> ||
                       std::same_as<T, cmd::AssignCommander> || std::same_as<T, cmd::OrderMove> ||
                       std::same_as<T, cmd::StepArmy> || std::same_as<T, cmd::ResolveBattle> ||
-                      std::same_as<T, cmd::ApplyArmyAttrition>;
+                      std::same_as<T, cmd::ApplyArmyAttrition> || std::same_as<T, cmd::OrderSiege> ||
+                      std::same_as<T, cmd::AdvanceSiege> || std::same_as<T, cmd::SetFortress>;
 #define PAT_ARMY_COMMAND_API(T)                                                                              \
     [[nodiscard]] core::Result<void, CommandError> validate_command(                                         \
         const World&, DynastyId, const cmd::T&, const CommandContent&);                                      \
@@ -106,5 +107,8 @@ PAT_ARMY_COMMAND_API(OrderMove)
 PAT_ARMY_COMMAND_API(StepArmy)
 PAT_ARMY_COMMAND_API(ResolveBattle)
 PAT_ARMY_COMMAND_API(ApplyArmyAttrition)
+PAT_ARMY_COMMAND_API(OrderSiege)
+PAT_ARMY_COMMAND_API(AdvanceSiege)
+PAT_ARMY_COMMAND_API(SetFortress)
 #undef PAT_ARMY_COMMAND_API
 }  // namespace pat::sim::army

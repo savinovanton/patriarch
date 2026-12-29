@@ -127,22 +127,6 @@ std::int32_t sigmoid(const ArmyRules& rules, std::int32_t x) noexcept {
     return x < 0 ? 1000 - positive : positive;
 }
 
-Composition losses(const ArmyRules& rules, const Composition& comp, std::uint64_t total) noexcept {
-    Composition remaining = comp, result{};
-    // A valid army is <= 40000; splitting also keeps arbitrary full-u32 compositions bounded.
-    while (total > 0) {
-        const auto part = static_cast<std::uint32_t>(
-            std::min<std::uint64_t>(total, std::numeric_limits<std::uint32_t>::max()));
-        const auto allocated = distribute_losses(rules, remaining, part);
-        for (std::size_t k = 0; k < kBranchCount; ++k) {
-            remaining[k] -= allocated[k];
-            result[k] += allocated[k];
-        }
-        total -= army_size(allocated);
-    }
-    return result;
-}
-
 CommanderFate fate(const ArmyRules& rules, bool winner, std::int32_t share, std::uint64_t digit) noexcept {
     const auto exposure = winner ? 1000 - share : share;
     const auto kill = std::clamp<std::int64_t>(
@@ -205,7 +189,7 @@ BattleReport resolve_battle(const ArmyRules& rules,
         const auto fraction = std::clamp<std::int64_t>(
             std::int64_t{base} * exposure / 500, 0, std::clamp(rules.battle_max_loss, 0, 1000));
         const auto total = army_size(side.comp_before) * static_cast<std::uint64_t>(fraction) / 1000;
-        side.losses = losses(rules, side.comp_before, total);
+        side.losses = distribute_total_losses(rules, side.comp_before, total);
         side.morale_after = static_cast<std::int32_t>(std::clamp<std::int64_t>(
             side.morale_before + (won ? std::int64_t{rules.battle_morale_winner} * 100
                                       : -std::int64_t{rules.battle_morale_loser} * share * 100 / 500),
@@ -219,7 +203,7 @@ BattleReport resolve_battle(const ArmyRules& rules,
         Composition remaining{};
         for (std::size_t k = 0; k < kBranchCount; ++k)
             remaining[k] = defeated.comp_before[k] - defeated.losses[k];
-        const auto extra = losses(
+        const auto extra = distribute_total_losses(
             rules,
             remaining,
             army_size(remaining) *

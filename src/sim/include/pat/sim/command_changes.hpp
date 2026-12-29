@@ -97,6 +97,15 @@ struct ArmyArrival {
     ProvinceId from;
 };
 
+/// A siege actually removed at an accepted command boundary, before its participants disappear.
+struct SiegeEndChange {
+    std::size_t command_index = 0;
+    ProvinceId province;
+    DynastyId besieger;
+    DynastyId holder;
+    std::uint8_t end_kind = 0;
+};
+
 /// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
 struct CommandChanges {
     std::size_t begin = 0;
@@ -110,6 +119,7 @@ struct CommandChanges {
     std::vector<InvestigationChange> investigations = {};
     std::vector<AiChange> ai = {};
     std::vector<ArmyArrival> arrivals = {};
+    std::vector<SiegeEndChange> siege_ends = {};
 };
 
 }  // namespace pat::sim

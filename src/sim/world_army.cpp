@@ -681,7 +681,16 @@ bool World::update_siege(const army::Siege& row) {
 }
 
 bool World::remove_siege(army::SiegeId id) {
-    return army_tables_writable() && erase_row(army_.sieges, id, &army::Siege::id);
+    const auto* siege = find_siege(id);
+    if (!army_tables_writable() || !siege)
+        return false;
+    const auto province = siege->province;
+    // A relief battle, dissolution or the expiry of a levy can end an investment before its
+    // weekly slot. Release every participant, including supporting units that did not fight.
+    std::erase_if(army_.orders, [province](const army::Orders& row) {
+        return row.count && row.items[0].kind == army::OrderKind::Siege && row.items[0].target == province;
+    });
+    return erase_row(army_.sieges, id, &army::Siege::id);
 }
 
 const army::Siege* World::find_siege(army::SiegeId id) const {

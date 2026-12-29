@@ -61,8 +61,7 @@ SupplyPool province_supply(const ArmyRules& rules,
     }
     pool.shortage_pm = 1000 - pool.cover_pm;
     const auto deficit_ppm = scale(pool.shortage_pm, rules.supply_attr_max_ppm);
-    const auto month = date.month();
-    const auto winter_pm = month == 12 || month <= 2 ? rules.supply_winter_pm : 1000;
+    const auto winter_pm = is_winter(date) ? rules.supply_winter_pm : 1000;
     pool.attrition_ppm =
         static_cast<std::int32_t>(std::min<std::int64_t>(1'000'000, scale(deficit_ppm, winter_pm)));
 

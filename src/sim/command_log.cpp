@@ -157,6 +157,41 @@ struct Writer {
         out.u32(c.target.value());
         out.u8(c.append);
     }
+    void operator()(const cmd::OrderSiege& c) const {
+        out.u32(c.army);
+        out.u32(c.province.value());
+        out.u8(c.mode);
+    }
+    void operator()(const cmd::SetFortress& c) const {
+        out.u32(c.province.value());
+        out.u8(c.level);
+        out.u8(static_cast<std::uint8_t>(c.holder));
+        out.u32(c.garrison);
+        out.u16(c.stores_days);
+        out.u16(c.wall_pm);
+        out.u8(c.mask);
+    }
+    void operator()(const cmd::AdvanceSiege& c) const {
+        out.u32(c.siege);
+        out.u32(c.province.value());
+        out.u8(static_cast<std::uint8_t>(c.step));
+        out.u16(c.progress_pm);
+        out.u16(c.wall_pm);
+        out.u16(c.stores_days);
+        out.u8(static_cast<std::uint8_t>(c.stage));
+        out.u32(c.garrison_loss);
+        out.u8(static_cast<std::uint8_t>(c.end_kind));
+        if (c.losses.size() > army::kMaxArmies) {
+            out.u16(static_cast<std::uint16_t>(army::kMaxArmies + 1));
+            return;
+        }
+        out.u16(static_cast<std::uint16_t>(c.losses.size()));
+        for (const auto& entry : c.losses) {
+            out.u32(entry.army);
+            for (auto count : entry.loss)
+                out.u32(count);
+        }
+    }
     void operator()(const cmd::StepArmy& c) const {
         out.u32(c.army);
         out.u8(static_cast<std::uint8_t>(c.kind));
@@ -940,6 +975,62 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.target = ProvinceId(in.u32());
             c.append = in.u8();
             out.payload = c;
+            break;
+        }
+        case CommandType::OrderSiege: {
+            cmd::OrderSiege c;
+            c.army = in.u32();
+            c.province = ProvinceId(in.u32());
+            c.mode = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::SetFortress: {
+            cmd::SetFortress c;
+            c.province = ProvinceId(in.u32());
+            c.level = in.u8();
+            const auto holder = in.u8();
+            if (holder > static_cast<std::uint8_t>(army::FortHolder::Rebels))
+                return false;
+            c.holder = static_cast<army::FortHolder>(holder);
+            c.garrison = in.u32();
+            c.stores_days = in.u16();
+            c.wall_pm = in.u16();
+            c.mask = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::AdvanceSiege: {
+            cmd::AdvanceSiege c;
+            c.siege = in.u32();
+            c.province = ProvinceId(in.u32());
+            const auto step = in.u8();
+            if (step < static_cast<std::uint8_t>(cmd::SiegeStep::Start) ||
+                step > static_cast<std::uint8_t>(cmd::SiegeStep::End))
+                return false;
+            c.step = static_cast<cmd::SiegeStep>(step);
+            c.progress_pm = in.u16();
+            c.wall_pm = in.u16();
+            c.stores_days = in.u16();
+            const auto stage = in.u8();
+            if (stage > static_cast<std::uint8_t>(army::SiegeStage::Starving))
+                return false;
+            c.stage = static_cast<army::SiegeStage>(stage);
+            c.garrison_loss = in.u32();
+            const auto end_kind = in.u8();
+            if (end_kind > static_cast<std::uint8_t>(cmd::SiegeEnd::Abandoned))
+                return false;
+            c.end_kind = static_cast<cmd::SiegeEnd>(end_kind);
+            const auto count = in.u16();
+            if (count > army::kMaxArmies)
+                return false;
+            c.losses.resize(count);
+            for (auto& entry : c.losses) {
+                entry.army = in.u32();
+                for (auto& loss : entry.loss)
+                    loss = in.u32();
+            }
+            out.payload = std::move(c);
             break;
         }
         case CommandType::StepArmy: {

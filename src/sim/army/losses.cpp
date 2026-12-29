@@ -3,7 +3,9 @@
 #include "pat/core/assert.hpp"
 #include "pat/core/detail/wide_math.hpp"
 
+#include <algorithm>
 #include <array>
+#include <limits>
 
 namespace pat::sim::army {
 
@@ -67,6 +69,24 @@ Composition distribute_losses(const ArmyRules& rules, const Composition& comp, s
         }
     }
     return losses;
+}
+
+Composition
+distribute_total_losses(const ArmyRules& rules, const Composition& comp, std::uint64_t total) noexcept {
+    Composition remaining = comp, result{};
+    total = std::min(total, army_size(comp));
+    // A valid army is <= 40000; splitting also keeps arbitrary full-u32 compositions bounded.
+    while (total > 0) {
+        const auto part = static_cast<std::uint32_t>(
+            std::min<std::uint64_t>(total, std::numeric_limits<std::uint32_t>::max()));
+        const auto allocated = distribute_losses(rules, remaining, part);
+        for (std::size_t k = 0; k < kBranchCount; ++k) {
+            remaining[k] -= allocated[k];
+            result[k] += allocated[k];
+        }
+        total -= army_size(allocated);
+    }
+    return result;
 }
 
 }  // namespace pat::sim::army

@@ -43,6 +43,11 @@ std::vector<Army> attrition::project_units(const World& world,
                 if (auto* at = find(entry.army); at && at->pos_kind != PosKind::None)
                     *at = attrition::aftermath(rules, *at, entry);
             }
+        } else if (const auto* siege = std::get_if<cmd::AdvanceSiege>(&command.payload)) {
+            for (const auto& loss : siege->losses) {
+                if (auto* at = find(loss.army); at && at->pos_kind != PosKind::None)
+                    *at = attrition::after_losses(rules, *at, loss.loss);
+            }
         } else if (const auto* disband = std::get_if<cmd::DisbandArmy>(&command.payload)) {
             if (auto* at = find(disband->army))
                 at->pos_kind = PosKind::None;

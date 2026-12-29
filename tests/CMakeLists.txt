@@ -230,6 +230,10 @@ add_executable(patriarch_tests
     army_battle_replay_test.cpp
     army_retreat_test.cpp
     army_battle_test.cpp
+    army_siege_math_test.cpp
+    army_siege_wire_test.cpp
+    army_siege_test.cpp
+    army_siege_event_test.cpp
     ai_state_test.cpp
     diplomacy_state_test.cpp
     diplomacy_opinion_test.cpp

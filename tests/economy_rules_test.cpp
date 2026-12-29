@@ -607,6 +607,8 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
             CHECK(key.starts_with("army.supply."));
         } else if (code >= 18200 && code <= 18206) {
             CHECK(key.starts_with("army.march."));
+        } else if (code >= 18300 && code <= 18308) {
+            CHECK(key.starts_with("army.siege."));
         } else if (code >= 18400 && code <= 18406) {
             CHECK(key.starts_with("army.upkeep."));
         } else if ((code >= 19000 && code <= 19008) || (code >= 19100 && code <= 19113) ||
@@ -683,6 +685,17 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     CHECK(term_key(18206) == "army.march.rounding");
     CHECK(term_key(18199).empty());
     CHECK(term_key(18207).empty());
+    CHECK(term_key(18299).empty());
+    CHECK(term_key(18300) == "army.siege.progress");
+    CHECK(term_key(18301) == "army.siege.infantry");
+    CHECK(term_key(18302) == "army.siege.cavalry");
+    CHECK(term_key(18303) == "army.siege.artillery");
+    CHECK(term_key(18304) == "army.siege.irregular");
+    CHECK(term_key(18305) == "army.siege.defence");
+    CHECK(term_key(18306) == "army.siege.walls");
+    CHECK(term_key(18307) == "army.siege.garrison");
+    CHECK(term_key(18308) == "army.siege.progress_limit");
+    CHECK(term_key(18309).empty());
     CHECK(term_key(18399).empty());
     CHECK(term_key(18400) == "army.upkeep.total");
     CHECK(term_key(18401) == "army.upkeep.infantry");
@@ -697,16 +710,17 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     CHECK(term_key(65535).empty());
 }
 
-TEST_CASE("army battle breakdown: every registered term has one RU and EN label") {
-    for (const char* path :
-         {"/data/loc/ru/army_battle.pd", "/apps/spike/teaser-data/loc/en/army_battle.pd"}) {
-        const auto text = read_text(std::string(PATRIARCH_SOURCE_DIR) + path);
+static void
+check_army_labels(const std::string& file, std::uint16_t first, std::uint16_t last, std::size_t count) {
+    for (const char* directory : {"/data/loc/ru/", "/apps/spike/teaser-data/loc/en/"}) {
+        const auto path = std::string(PATRIARCH_SOURCE_DIR) + directory + file;
+        const auto text = read_text(path);
         CAPTURE(path);
         REQUIRE_FALSE(text.empty());
         std::size_t registered = 0;
         for (std::size_t i = 0; i < term_code_count(); ++i) {
             const auto code = term_code_at(i);
-            if (code < 18000 || code > 18036) {
+            if (code < first || code > last) {
                 continue;
             }
             ++registered;
@@ -721,37 +735,22 @@ TEST_CASE("army battle breakdown: every registered term has one RU and EN label"
             CHECK(end > label);
             CHECK(text.find(marker, label) == std::string::npos);
         }
-        CHECK(registered == 25);
+        CHECK(registered == count);
     }
 }
 
-TEST_CASE("army upkeep breakdown: every registered term has one RU and EN label") {
-    for (const char* path :
-         {"/data/loc/ru/army_upkeep.pd", "/apps/spike/teaser-data/loc/en/army_upkeep.pd"}) {
-        const auto text = read_text(std::string(PATRIARCH_SOURCE_DIR) + path);
-        CAPTURE(path);
-        REQUIRE_FALSE(text.empty());
-        std::size_t registered = 0;
-        for (std::size_t i = 0; i < term_code_count(); ++i) {
-            const auto code = term_code_at(i);
-            if (code < 18400 || code > 18406) {
-                continue;
-            }
-            ++registered;
-            const std::string key(term_key(code));
-            CAPTURE(key);
-            const auto marker = "\n" + key + " = \"";
-            const auto start = text.find(marker);
-            REQUIRE(start != std::string::npos);
-            const auto label = start + marker.size();
-            const auto end = text.find('"', label);
-            REQUIRE(end != std::string::npos);
-            CHECK(end > label);
-            CHECK(text.find(marker, label) == std::string::npos);
-        }
-        CHECK(registered == 7);
-    }
+TEST_CASE("army battle breakdown: every registered term has one RU and EN label") {
+    check_army_labels("army_battle.pd", 18000, 18036, 25);
 }
+
+TEST_CASE("army siege breakdown: every registered term has one RU and EN label") {
+    check_army_labels("army_siege.pd", 18300, 18308, 9);
+}
+
+TEST_CASE("army upkeep breakdown: every registered term has one RU and EN label") {
+    check_army_labels("army_upkeep.pd", 18400, 18406, 7);
+}
+
 // ---- rules -------------------------------------------------------------------------------------
 
 TEST_CASE("economy rules: the defaults are valid and stable") {

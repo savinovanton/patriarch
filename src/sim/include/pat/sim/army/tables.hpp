@@ -112,6 +112,12 @@ using Composition = std::array<std::uint32_t, kBranchCount>;
     return total;
 }
 
+/// The same winter months apply to field attrition and weekly siege losses.
+[[nodiscard]] constexpr bool is_winter(Date date) noexcept {
+    const auto month = date.month();
+    return month == 12 || month <= 2;
+}
+
 /// The side of an army or a siege: the crown, a house or the rebels.
 struct Owner {
     OwnerKind kind = OwnerKind::None;

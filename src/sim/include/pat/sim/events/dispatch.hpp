@@ -66,6 +66,7 @@ struct FeudEventChange;
 struct PlotChange;
 struct InvestigationChange;
 struct AiChange;
+struct SiegeEndChange;
 }  // namespace pat::sim
 
 namespace pat::sim::events {
@@ -119,6 +120,7 @@ inline constexpr std::uint16_t kCoupResolved = 116;
 inline constexpr std::uint16_t kDenunciationResolved = 117;
 inline constexpr std::uint16_t kClaimChanged = 118;
 inline constexpr std::uint16_t kSuspicionThreshold = 119;
+inline constexpr std::uint16_t kSiegeEnd = 131;
 inline constexpr std::uint16_t kAiGoalChanged = 146;
 inline constexpr std::uint16_t kAiTierChanged = 147;
 inline constexpr std::uint16_t kAiArchetypeChanged = 148;
@@ -399,7 +401,8 @@ public:
              std::span<const FeudEventChange> feud_changes = {},
              std::span<const PlotChange> plot_changes = {},
              std::span<const InvestigationChange> investigation_changes = {},
-             std::span<const AiChange> ai_changes = {});
+             std::span<const AiChange> ai_changes = {},
+             std::span<const SiegeEndChange> siege_ends = {});
 
     // The stages of run(), public for the benchmark and the tests (call in this order).
     void begin(World& world);        // resets the pass
@@ -412,11 +415,12 @@ public:
                              std::span<const FeudEventChange> feud_changes = {},
                              std::span<const PlotChange> plot_changes = {},
                              std::span<const InvestigationChange> investigation_changes = {},
-                             std::span<const AiChange> ai_changes = {});  // stage 1
-    void collect_candidates(World& world);                                // stage 2 (rolls)
-    void gate(World& world);                                              // stage 3
-    void fire(World& world);                                              // stages 4 and 5
-    void finish(World& world);                                            // cursors, owners
+                             std::span<const AiChange> ai_changes = {},
+                             std::span<const SiegeEndChange> siege_ends = {});  // stage 1
+    void collect_candidates(World& world);                                      // stage 2 (rolls)
+    void gate(World& world);                                                    // stage 3
+    void fire(World& world);                                                    // stages 4 and 5
+    void finish(World& world);                                                  // cursors, owners
     /// Stage -1 (`events.resolve`, before stage 0): the Chosen instances are resolved, in instance order,
     /// after their option is checked again (a refused one waits again with a new mask); the deferred ones
     /// whose day came are back in the queue (under the monthly limit when they were deferred by it).

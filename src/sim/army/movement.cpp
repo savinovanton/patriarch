@@ -358,7 +358,8 @@ void apply_command(World& world, const cmd::StepArmy& step, const CommandContent
             if (std::ranges::binary_search(world.army_index().contested, here)) {
                 // T09 consumes the contested index. Stop an earlier arrival as well as this one.
                 for (const auto id : world.armies_in(here)) {
-                    if (world.find_army_orders(id))
+                    if (const auto* orders = world.find_army_orders(id);
+                        orders && orders->items[0].kind == OrderKind::Move)
                         PAT_VERIFY(world.clear_army_orders(id));
                 }
             } else {

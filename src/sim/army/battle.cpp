@@ -145,7 +145,8 @@ void apply_command(World& world, const cmd::ResolveBattle& command, const Comman
             apply_command(world, cmd::DisbandArmy{id, cmd::ArmyDisbandReason::Defeated}, content);
             continue;
         }
-        if (world.find_army_orders(id))
+        if (const auto* orders = world.find_army_orders(id);
+            orders && (i != report.winner_side || orders->items[0].kind != OrderKind::Siege))
             PAT_VERIFY(world.clear_army_orders(id));
         if (unit.pos_kind == PosKind::OnEdge) {
             unit.arrive_on =

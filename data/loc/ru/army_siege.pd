@@ -1,0 +1,11 @@
+format_version = 1
+
+army.siege.progress = "Недельный прирост осады"
+army.siege.infantry = "Пехота"
+army.siege.cavalry = "Конница"
+army.siege.artillery = "Артиллерия"
+army.siege.irregular = "Иррегулярные войска"
+army.siege.defence = "Уровень крепости"
+army.siege.walls = "Стены"
+army.siege.garrison = "Гарнизон"
+army.siege.progress_limit = "Ограничение прироста до 1000‰"

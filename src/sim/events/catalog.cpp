@@ -348,6 +348,7 @@ constexpr OnSpec kOnActions[] = {
     {117, "on_denunciation_resolved", "denouncer:d accused:d", "", false},
     {118, "on_claim_changed", "claimant:c house:d", "emperor:c", false},
     {119, "on_suspicion_threshold", "dynasty:d", "", false},
+    {131, "on_siege_end", "province:p", "besieger_house:d holder_house:d", false},
     {146, "on_ai_goal_changed", "dynasty:d", "", false},
     {147, "on_ai_tier_changed", "dynasty:d", "", false},
     {148, "on_ai_archetype_changed", "dynasty:d", "head:c", false},
@@ -359,12 +360,11 @@ constexpr OnSpec kOnActions[] = {
 };
 
 // Reserved for later epics (section 8.1): subscribing is an error until the epic switches them on.
-constexpr std::array<std::pair<std::uint16_t, std::string_view>, 8> kReservedOnActions{{
+constexpr std::array<std::pair<std::uint16_t, std::string_view>, 7> kReservedOnActions{{
     {120, "on_scheme_started"},
     {121, "on_scheme_discovered"},
     {122, "on_scheme_completed"},
     {130, "on_battle_resolved"},
-    {131, "on_siege_end"},
     {140, "on_treaty_signed"},
     {141, "on_treaty_broken"},
     {150, "on_faith_changed"},

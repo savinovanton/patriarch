@@ -1,0 +1,117 @@
+#include "pat/core/assert.hpp"
+#include "pat/sim/army/siege.hpp"
+#include "pat/sim/world.hpp"
+
+#include "../sorted_rows.hpp"
+#include "movement.hpp"
+
+namespace pat::sim::army {
+namespace {
+using D = ArmyDenial;
+
+// Scripted edits preserve cooldowns and cannot use a garrison write to bypass a fortress's capacity.
+// A newly created fortress starts with the capacity stated by the scenario.
+D edit_fortress(const World& world, DynastyId actor, const cmd::SetFortress& edit, Fortress& row) {
+    if (actor.valid())
+        return D::NotSystem;
+    if (!world.army_enabled())
+        return D::ArmyOff;
+    if (!world.exists(edit.province))
+        return D::UnknownProvince;
+    if (!edit.mask || (edit.mask & ~cmd::kFortAll) != 0)
+        return D::BadArgument;
+    if (const auto* old = world.find_fortress(edit.province)) {
+        row = *old;
+    } else {
+        if (world.army().fortresses.size() >= kMaxFortresses)
+            return D::TableFull;
+        row.province = edit.province;
+        if (edit.mask & cmd::kFortGarrison)
+            row.garrison_max = edit.garrison;
+    }
+    if (edit.mask & cmd::kFortLevel)
+        row.level = edit.level;
+    if (edit.mask & cmd::kFortHolder)
+        row.holder = edit.holder;
+    if (edit.mask & cmd::kFortGarrison)
+        row.garrison = edit.garrison;
+    if (edit.mask & cmd::kFortStores)
+        row.stores_days = edit.stores_days;
+    if (edit.mask & cmd::kFortWalls)
+        row.wall_pm = edit.wall_pm;
+    if (row.level > kMaxFortressLevel || row.garrison > row.garrison_max || row.wall_pm > kMaxWallPm ||
+        (row.holder != FortHolder::Rebels && row.holder != FortHolder::Owner))
+        return D::BadArgument;
+    if (row.holder != FortHolder::Rebels && world.find_siege_at(row.province))
+        return D::SiegeExists;
+    return D::None;
+}
+}  // namespace
+
+Denials check_siege(const World& world, DynastyId actor, const cmd::OrderSiege& order) {
+    if (order.mode == 2)
+        return {{D::AssaultNotReady}};  // T21 owns artillery and assault.
+    if (order.mode != 1)
+        return {{D::BadArgument}};
+    auto errors = movement::check_actor(world, actor, order.army);
+    if (!errors.empty())
+        return errors;
+    const auto& unit = *world.find_army(order.army);
+    if (unit.owner_kind == OwnerKind::Rebels)
+        return {{D::RebelsNotOrderable}};
+    if (!world.exists(order.province))
+        return {{D::UnknownProvince, order.province.value()}};
+    if (unit.pos_kind != PosKind::InProvince || world.find_army_orders(order.army) ||
+        unit.expired(world.today()))
+        return {{D::NotIdle}};
+    if (unit.province != order.province)
+        return {{D::DifferentProvince}};
+    const auto* fort = world.find_fortress(order.province);
+    if (!fort || fort->holder != FortHolder::Rebels)
+        return {{D::NoHostileFortress}};
+    if (const auto* siege = world.find_siege_at(order.province)) {
+        if (siege->side() != unit.side())
+            return {{D::SiegeExists}};
+    } else if (world.army().sieges.size() >= kMaxSieges ||
+               world.army().meta.next_siege_id == detail::kMaxCounter) {
+        return {{D::TableFull}};
+    }
+    return {};
+}
+
+core::Result<void, CommandError>
+validate_command(const World& world, DynastyId actor, const cmd::OrderSiege& order, const CommandContent&) {
+    return verdict(check_siege(world, actor, order));
+}
+void apply_command(World& world, const cmd::OrderSiege& order, const CommandContent&) {
+    const auto& unit = *world.find_army(order.army);
+    if (!world.find_siege_at(order.province)) {
+        Siege first;
+        first.province = order.province;
+        first.besieger_kind = unit.owner_kind;
+        first.besieger = unit.owner;
+        first.lead_army = unit.id;
+        first.started = world.today();
+        PAT_VERIFY(world.add_siege(first).has_value());
+    }
+    Orders orders;
+    orders.army = unit.id;
+    orders.count = 1;
+    orders.items[0] = {OrderKind::Siege, order.province};
+    PAT_VERIFY(world.set_army_orders(orders));
+}
+
+core::Result<void, CommandError>
+validate_command(const World& world, DynastyId actor, const cmd::SetFortress& edit, const CommandContent&) {
+    Fortress row;
+    const auto denial = edit_fortress(world, actor, edit, row);
+    if (denial != D::None)
+        return verdict({{denial}});
+    return core::Result<void, CommandError>::ok();
+}
+void apply_command(World& world, const cmd::SetFortress& edit, const CommandContent&) {
+    Fortress row;
+    PAT_VERIFY(edit_fortress(world, {}, edit, row) == D::None);
+    PAT_VERIFY(world.set_fortress(row));
+}
+}  // namespace pat::sim::army

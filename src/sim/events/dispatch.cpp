@@ -229,7 +229,8 @@ void Dispatcher::run(World& world,
                      std::span<const FeudEventChange> feud_changes,
                      std::span<const PlotChange> plot_changes,
                      std::span<const InvestigationChange> investigation_changes,
-                     std::span<const AiChange> ai_changes) {
+                     std::span<const AiChange> ai_changes,
+                     std::span<const SiegeEndChange> siege_ends) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
@@ -241,7 +242,8 @@ void Dispatcher::run(World& world,
                         feud_changes,
                         plot_changes,
                         investigation_changes,
-                        ai_changes);
+                        ai_changes,
+                        siege_ends);
     fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
@@ -305,7 +307,8 @@ void Dispatcher::collect_occurrences(World& world,
                                      std::span<const FeudEventChange> feud_changes,
                                      std::span<const PlotChange> plot_changes,
                                      std::span<const InvestigationChange> investigation_changes,
-                                     std::span<const AiChange> ai_changes) {
+                                     std::span<const AiChange> ai_changes,
+                                     std::span<const SiegeEndChange> siege_ends) {
     const auto investigations = investigation_changes;
     const Date today = world.today();
     const State& state = world.event_state();
@@ -650,6 +653,15 @@ void Dispatcher::collect_occurrences(World& world,
         const LoggedCommand& entry = applied[index];
         if (entry.accepted()) {
             std::visit(visitor, entry.command.payload);
+            while (!siege_ends.empty() && siege_ends.front().command_index == index) {
+                const auto& change = siege_ends.front();
+                add_occurrence(occurrences_,
+                               action::kSiegeEnd,
+                               change.end_kind,
+                               {province_scope(change.province)},
+                               {dynasty_scope(change.besieger), dynasty_scope(change.holder)});
+                siege_ends = siege_ends.subspan(1);
+            }
             while (!ai_changes.empty() && ai_changes.front().command_index == index) {
                 const auto& change = ai_changes.front();
                 const auto param = change.current + 256 * change.previous;

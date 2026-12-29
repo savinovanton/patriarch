@@ -312,7 +312,7 @@ check_disband(const World& world, const ArmyRules&, DynastyId actor, const cmd::
     if (actor.valid() && command.reason != cmd::ArmyDisbandReason::Owner)
         add(out, D::NotSystem);
     if (row) {
-        if (leads_siege(world, row->id))
+        if (leads_siege(world, row->id) && command.reason != cmd::ArmyDisbandReason::Expired)
             add(out, D::NotIdle);
         if (command.reason == cmd::ArmyDisbandReason::Expired &&
             (row->tag != ArmyTag::Levy || row->levy_until > world.today()))
@@ -487,6 +487,10 @@ void apply_command(World& world, const cmd::RaiseArmy& command, const CommandCon
 }
 void apply_command(World& world, const cmd::DisbandArmy& c, const CommandContent&) {
     const Army row = *world.find_army(c.army);
+    if (c.reason == cmd::ArmyDisbandReason::Expired) {
+        if (const auto* siege = world.find_siege_at(row.province); siege && siege->lead_army == c.army)
+            PAT_VERIFY(world.remove_siege(siege->id));
+    }
     PAT_VERIFY(world.remove_army(c.army));
     if ((row.tag == ArmyTag::Regular || row.tag == ArmyTag::Guard) &&
         c.reason != cmd::ArmyDisbandReason::Defeated && c.reason != cmd::ArmyDisbandReason::Dissolved)

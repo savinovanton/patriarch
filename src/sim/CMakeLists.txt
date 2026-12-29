@@ -56,6 +56,12 @@ set(sim_sources
     army/battle_internal.hpp
     army/battle.cpp
     army/battle_system.cpp
+    include/pat/sim/army/siege.hpp
+    include/pat/sim/army/siege_math.hpp
+    include/pat/sim/army/siege_terms.hpp
+    army/siege_math.cpp
+    army/siege_orders.cpp
+    army/siege.cpp
     include/pat/sim/house_ai_mode.hpp
     include/pat/sim/ai/tables.hpp
     include/pat/sim/ai/invariants.hpp

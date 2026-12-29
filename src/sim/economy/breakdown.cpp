@@ -3,6 +3,7 @@
 #include "pat/sim/ai/utility.hpp"
 #include "pat/sim/army/battle_terms.hpp"
 #include "pat/sim/army/march_time.hpp"
+#include "pat/sim/army/siege_terms.hpp"
 #include "pat/sim/army/supply_terms.hpp"
 #include "pat/sim/army/upkeep_terms.hpp"
 #include "pat/sim/game/goal_progress.hpp"
@@ -226,6 +227,16 @@ constexpr std::array kTermKeys{
     TermKey{army::march_term::kSeason, "army.march.season"},
     TermKey{army::march_term::kRoad, "army.march.road"},
     TermKey{army::march_term::kRounding, "army.march.rounding"},
+
+    TermKey{army::siege_term::kProgress, "army.siege.progress"},
+    TermKey{army::siege_term::kInfantry, "army.siege.infantry"},
+    TermKey{army::siege_term::kCavalry, "army.siege.cavalry"},
+    TermKey{army::siege_term::kArtillery, "army.siege.artillery"},
+    TermKey{army::siege_term::kIrregular, "army.siege.irregular"},
+    TermKey{army::siege_term::kDefence, "army.siege.defence"},
+    TermKey{army::siege_term::kWalls, "army.siege.walls"},
+    TermKey{army::siege_term::kGarrison, "army.siege.garrison"},
+    TermKey{army::siege_term::kProgressLimit, "army.siege.progress_limit"},
 
     TermKey{army::upkeep_term::kTotal, "army.upkeep.total"},
     TermKey{army::upkeep_term::kInfantry, "army.upkeep.infantry"},

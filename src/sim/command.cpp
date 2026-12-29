@@ -27,6 +27,7 @@
 #include "pat/sim/economy/recruits.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/unrest.hpp"
+#include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/event_set.hpp"
 #include "pat/sim/events/state_effects.hpp"
 #include "pat/sim/game/founding.hpp"
@@ -1207,7 +1208,48 @@ std::array<bool, ai::kLastGoalKind + 1> current_ai_goals(const World& world, Dyn
 }
 
 struct Applier {
-    void operator()(const army::ArmyCommand auto& c) const { army::apply_command(world, c, content); }
+    void operator()(const army::ArmyCommand auto& c) const {
+        using T = std::decay_t<decltype(c)>;
+        std::optional<army::Siege> before;
+        DynastyId holder;
+        std::uint8_t end_kind = 0;
+        if (command_changes && !world.army().sieges.empty()) {
+            ProvinceId province;
+            if constexpr (std::same_as<T, cmd::AdvanceSiege>) {
+                province = c.province;
+                end_kind = static_cast<std::uint8_t>(c.end_kind);
+            } else if constexpr (std::same_as<T, cmd::ResolveBattle>) {
+                if (c.report && c.report->kind == army::BattleKind::Relief) {
+                    province = c.report->province;
+                    end_kind = static_cast<std::uint8_t>(cmd::SiegeEnd::Relief);
+                }
+            } else if constexpr (std::same_as<T, cmd::ApplyArmyAttrition>) {
+                province = c.province;
+                end_kind = static_cast<std::uint8_t>(cmd::SiegeEnd::Abandoned);
+            } else if constexpr (std::same_as<T, cmd::DisbandArmy>) {
+                if (const auto* unit = world.find_army(c.army)) {
+                    province = unit->province;
+                    end_kind = static_cast<std::uint8_t>(cmd::SiegeEnd::Abandoned);
+                }
+            }
+            if (end_kind != 0) {
+                if (const auto* siege = world.find_siege_at(province)) {
+                    before = *siege;
+                    const auto* fort = world.find_fortress(province);
+                    if (fort && fort->holder == army::FortHolder::Owner)
+                        holder = events::recipient_of(
+                            world, events::Scope::make(events::ScopeKind::Province, province.value()));
+                }
+            }
+        }
+        army::apply_command(world, c, content);
+        if (before && !world.find_siege(before->id)) {
+            const auto besieger =
+                before->besieger_kind == army::OwnerKind::Dynasty ? before->besieger : DynastyId{};
+            record(SiegeEndChange{0, before->province, besieger, holder, end_kind},
+                   &CommandChanges::siege_ends);
+        }
+    }
     World& world;
     DynastyId actor;
     const TraitCatalog* traits;
@@ -1821,6 +1863,18 @@ struct CommandTag<cmd::OrderMove> {
     static constexpr CommandType value = CommandType::OrderMove;
 };
 template <>
+struct CommandTag<cmd::OrderSiege> {
+    static constexpr CommandType value = CommandType::OrderSiege;
+};
+template <>
+struct CommandTag<cmd::AdvanceSiege> {
+    static constexpr CommandType value = CommandType::AdvanceSiege;
+};
+template <>
+struct CommandTag<cmd::SetFortress> {
+    static constexpr CommandType value = CommandType::SetFortress;
+};
+template <>
 struct CommandTag<cmd::StepArmy> {
     static constexpr CommandType value = CommandType::StepArmy;
 };
@@ -2323,6 +2377,12 @@ std::string_view to_string(CommandType type) noexcept {
             return "AssignCommander";
         case CommandType::OrderMove:
             return "OrderMove";
+        case CommandType::OrderSiege:
+            return "OrderSiege";
+        case CommandType::AdvanceSiege:
+            return "AdvanceSiege";
+        case CommandType::SetFortress:
+            return "SetFortress";
         case CommandType::StepArmy:
             return "StepArmy";
         case CommandType::ResolveBattle:
@@ -2551,10 +2611,13 @@ Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
     if (((std::holds_alternative<cmd::StepArmy>(command.payload) ||
           std::holds_alternative<cmd::ResolveBattle>(command.payload) ||
+          std::holds_alternative<cmd::AdvanceSiege>(command.payload) ||
+          std::holds_alternative<cmd::SetFortress>(command.payload) ||
           std::holds_alternative<cmd::ApplyArmyAttrition>(command.payload)) &&
          (source != CommandSource::Internal || command.actor.valid())) ||
-        (std::holds_alternative<cmd::OrderMove>(command.payload) && source == CommandSource::External &&
-         !command.actor.valid())) {
+        ((std::holds_alternative<cmd::OrderMove>(command.payload) ||
+          std::holds_alternative<cmd::OrderSiege>(command.payload)) &&
+         source == CommandSource::External && !command.actor.valid())) {
         return army::verdict({{army::ArmyDenial::NotSystem}});
     }
     if (std::holds_alternative<cmd::AdjustServantLoyalty>(command.payload) &&

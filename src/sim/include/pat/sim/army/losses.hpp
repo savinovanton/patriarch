@@ -11,4 +11,8 @@ namespace pat::sim::army {
 [[nodiscard]] Composition
 distribute_losses(const ArmyRules&, const Composition&, std::uint32_t total) noexcept;
 
+/// The same allocation for totals wider than u32, capped to the composition's actual size.
+[[nodiscard]] Composition
+distribute_total_losses(const ArmyRules&, const Composition&, std::uint64_t total) noexcept;
+
 }  // namespace pat::sim::army
