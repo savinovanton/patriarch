@@ -58,6 +58,17 @@ class QueueTests(unittest.TestCase):
         jobs[0]["conclusion"] = "failure"
         self.assertEqual(queue.check_state(jobs, False), "failed")
 
+    def test_debug_split_required_for_integration_and_protection(self):
+        for missing in ("MSVC debug (logic)", "MSVC debug (interface and other checks)"):
+            with self.subTest(missing=missing):
+                names = queue.CI_JOBS - {missing} | {"MSVC debug"}
+                jobs = [dict(name=name, status="completed", conclusion="success")
+                        for name in names]
+                self.assertEqual(queue.check_state(jobs, False), "wait")
+                config = dict(enforce_admins={"enabled": True},
+                              required_status_checks=dict(strict=True, contexts=list(names)))
+                self.assertFalse(queue.strong(config))
+
     def test_status_requires_all_performance_jobs(self):
         runs = [
             dict(id=1, path=".github/workflows/ci.yml", status="completed", conclusion="success"),

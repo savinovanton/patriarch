@@ -79,7 +79,8 @@ def parse_ls_remote(text: str) -> list[str]:
 # A green preview or a partially published check suite is not the full matrix.
 CI_JOBS = frozenset({
     "clang-format", "asset license registry", "contentlint (data/ and localisation)",
-    "MSVC debug", "MSVC relwithdebinfo", "MSVC relwithdebinfo (logic)",
+    "MSVC debug (logic)", "MSVC debug (interface and other checks)",
+    "MSVC relwithdebinfo", "MSVC relwithdebinfo (logic)",
     "clang-cl debug", "clang-cl relwithdebinfo",
     "Linux clang RelWithDebInfo", "Linux gcc Debug", "Linux gcc RelWithDebInfo",
     "Linux gcc Tracy client", "clang-tidy (report only)",
