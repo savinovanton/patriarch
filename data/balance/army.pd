@@ -2,7 +2,7 @@ format_version = 1
 
 # Localization contracts: army.branch.*, army.terrain.*, army.front.*, army.initial.*,
 # army.tag.*, army.siege.*, army.term.*, army.denial.*, ui.army.* (army/text.hpp; consumers T06…T18).
-# E16-T05: proposed balance [предл.], army-model.md §9/§12. Opt-in until E16-T20.
+# E16-T20. Military rules for new M1 campaigns, army-model.md §9/§12.
 army_rules "m1" {
     limits = {
         world = 300

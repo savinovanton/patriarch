@@ -266,6 +266,7 @@ core::Result<M1World> build_m1_world(const M1Definitions& definitions,
     excluded_kinds.push_back(data::kCreditKind);
     excluded_kinds.push_back(data::kScenarioRevenueKind);
     excluded_kinds.push_back(data::kScenarioBranchKind);
+    excluded_kinds.push_back(data::kScenarioWarKind);
     const std::uint64_t content_hash = definitions.registry.content_hash_excluding(excluded_kinds);
     world.set_economy_rules_hash(content_hash);
 

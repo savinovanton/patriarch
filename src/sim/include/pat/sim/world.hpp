@@ -1299,6 +1299,11 @@ public:
     /// Enables the armies (the scenario, once): `capital` is invalid or an existing province.
     bool enable_army(ProvinceId capital);
     [[nodiscard]] bool army_enabled() const noexcept { return army_.meta.enabled != 0; }
+    /// Session metadata for save headers; never saved in the state or included in replay hashes.
+    void set_army_rules_hash(std::uint64_t value) noexcept { army_rules_hash_ = value; }
+    [[nodiscard]] std::uint64_t army_rules_hash() const noexcept {
+        return army_enabled() ? army_rules_hash_ : 0;
+    }
     /// Adds an army; `row.id` is ignored (next_army_id is used and only then raised). Refused when
     /// army::kMaxArmies stand, for an empty or oversized composition, a commander who leads another army
     /// or a bad shape (army_problem).
@@ -1956,9 +1961,10 @@ private:
     crisis::State crisis_;          // E12-T02: Realm and sparse crisis tables
     crisis::Indexes crisis_index_;  // E12-T02: derived, never saved, hashed or compared
     game::State game_;              // E30-T02: GameSetup, goals, key decisions, score snapshots
-    army::State army_;              // E16-T02: ArmyMeta and the sparse army tables
-    army::Indexes army_index_;      // E16-T02: derived, never saved, hashed or compared
-    ai::State ai_;                  // E17-T02: AiMeta and the sparse tables of the agents
+    std::uint64_t army_rules_hash_ = 0;
+    army::State army_;          // E16-T02: ArmyMeta and the sparse army tables
+    army::Indexes army_index_;  // E16-T02: derived, never saved, hashed or compared
+    ai::State ai_;              // E17-T02: AiMeta and the sparse tables of the agents
     religion::State religion_;
     religion::ValidationContext religion_context_;
     std::vector<std::pair<Date, DynastyId>> religion_transitions_;  // Derived from pending rows.

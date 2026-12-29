@@ -178,6 +178,24 @@ void detail::read_scenario_opening(const data::ContentRegistry& registry,
                                    ErrorSink& errors) {
     auto opening = std::make_shared<ScenarioOpening>();
     read_opening_court(registry, domains, definition, opening->court, errors);
+    for (const auto* row : domains) {
+        if (row->object.kind != data::kScenarioWarKind) {
+            continue;
+        }
+        const auto setup = std::ranges::find_if(domains, [&](const auto* candidate) {
+            return candidate->object.kind == data::kMilitarySetupKind &&
+                   candidate->object.id == definition.key;
+        });
+        if (definition.legacy_demo || definition.key != kCampaignKey || row->object.id != definition.key ||
+            setup == domains.end() || opening->war) {
+            errors.fail(*row,
+                        row->object.pos,
+                        ErrorCode::ScenarioOwnership,
+                        "scenario_war requires a single matching M1 military_setup");
+            return;
+        }
+        opening->war = true;
+    }
     if (definition.legacy_demo || !errors.empty()) {
         return;
     }
@@ -251,4 +269,7 @@ const ArmyContent* scenario_army(const ScenarioDefinition& definition) noexcept 
     return opening && opening->army ? &*opening->army : nullptr;
 }
 
+bool scenario_war(const ScenarioDefinition& definition) noexcept {
+    return definition.opening && definition.opening->war;
+}
 }  // namespace pat::content

@@ -1,14 +1,14 @@
 format_version = 1
 
-# E16-T05 synthetic opt-in fixture for the active start region of M1 on the 1703 map (#824).
-# No historical assignment or final E30 army/fortress roster is implied [предл.]: terrain of the 20
-# active provinces, fortresses of Moscow, Kolomna and Serpukhov and two crown armies are examples.
-# Background provinces have a terrain by region only.
-# Commanders resolve from existing office holders in T13/T20; no character is invented here.
+# E16-T20. New M1 campaigns start at war with two Crown regiments and three fortresses.
+# The roster sets gameplay conditions for the 1703 map (#824). Existing office holders
+# supply the commanders. Background provinces have a terrain by region only.
+# Keeping the war switch separate preserves the earlier military setup and civilian campaigns.
+scenario_war "m1" { front = war }
 military_setup "m1" {
     capital = province:ru_moskva
     crown_manpower = 2000
-    # Active start region [предл.]
+    # Active start region
     province { id = province:ru_borovsk terrain = forest }
     province { id = province:ru_dmitrov terrain = swamp }
     province { id = province:ru_iaroslavl terrain = plain }

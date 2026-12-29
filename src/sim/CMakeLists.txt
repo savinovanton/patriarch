@@ -26,6 +26,8 @@ set(sim_sources
     ai/text.cpp
     include/pat/sim/army/text.hpp
     include/pat/sim/army/rules.hpp
+    include/pat/sim/army/systems.hpp
+    army/systems.cpp
     include/pat/sim/army/command_types.hpp
     include/pat/sim/army/commands.hpp
     army/commands.cpp

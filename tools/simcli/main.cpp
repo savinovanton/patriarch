@@ -38,6 +38,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -671,6 +672,16 @@ struct ScenarioStart {
         return make_replay_simulation();
     }
 
+    [[nodiscard]] std::string summary_error(const SaveSummary& summary) const {
+        if (session.has_content && !session.matches_crisis_hash(summary.crisis_hash)) {
+            return "M1 crisis rules hash mismatch";
+        }
+        if (session.has_content && session.army_hash_conflict(summary.content_hash, summary.army_hash)) {
+            return "M1 army rules hash mismatch";
+        }
+        return {};
+    }
+
     [[nodiscard]] pat::core::Result<Simulation> resume(SaveData save, bool advance) const {
         using Result = pat::core::Result<Simulation>;
         if (!session.supports_economy_state() && advance && save.world.economy_present()) {
@@ -685,8 +696,8 @@ struct ScenarioStart {
         } else if (advance && !dynasty_v1 && save.summary.scenario == pat::content::kDynastyScenarioKey) {
             return Result::err({kBadSave, "this save requires --scenario dynasty"});
         }
-        if (content.has_content && !content.matches_crisis_hash(save.summary.crisis_hash)) {
-            return Result::err({kBadSave, "M1 crisis rules hash mismatch"});
+        if (std::string error = summary_error(save.summary); !error.empty()) {
+            return Result::err({kBadSave, std::move(error)});
         }
         if (std::string error = content.save_error(save.world); !error.empty()) {
             return Result::err({kBadSave, std::move(error)});
@@ -992,7 +1003,8 @@ Simulation run_threaded(Simulation sim, int days, const std::string& speed_text,
 int write_outputs(const Options& options,
                   const Simulation& sim,
                   ReplayRecorder* recorder,
-                  const std::string& scenario) {
+                  const std::string& scenario,
+                  std::span<const std::uint8_t> inspected_save) {
     if (options.ai_log) {
         const auto csv = pat::simcli::ai_report(sim.world(), options.ai_filter, true);
         if (options.csv_stdout()) {
@@ -1022,9 +1034,13 @@ int write_outputs(const Options& options,
         }
     }
     if (options.save_path) {
-        auto summary = summary_from_world(sim.world());
-        summary.scenario = scenario;
-        const auto bytes = serialize_save(sim.world(), sim.pending_internal(), summary);
+        std::vector<std::uint8_t> generated;
+        if (inspected_save.empty()) {
+            auto summary = summary_from_world(sim.world());
+            summary.scenario = scenario;
+            generated = serialize_save(sim.world(), sim.pending_internal(), summary);
+        }
+        const auto bytes = inspected_save.empty() ? std::span<const std::uint8_t>(generated) : inspected_save;
         if (const auto r = write_file_atomic(*options.save_path, bytes); !r.has_value()) {
             return fail(kUsageOrIoError,
                         std::format("cannot write {}: {}", *options.save_path, r.error().message));
@@ -1102,7 +1118,7 @@ resume_from_checkpoint(const ScenarioStart& start, const Simulation& checkpoint,
     auto summary = summary_from_world(checkpoint.world());
     summary.scenario = start.save_scenario;
     const auto bytes = serialize_save(checkpoint.world(), checkpoint.pending_internal(), summary);
-    auto loaded = deserialize_save(bytes, start.session.religion_rules.get());
+    auto loaded = deserialize_save(bytes, start.session.religion_rules.get(), start.session.army_routes());
     if (!loaded) {
         return Result::err(loaded.error());
     }
@@ -1240,7 +1256,8 @@ int verify_determinism(const Options& options, const ScenarioStart& start) {
 int run_session(const Options& options,
                 const ScenarioStart& start,
                 Simulation sim,
-                const std::string& save_scenario) {
+                const std::string& save_scenario,
+                std::span<const std::uint8_t> inspected_save = {}) {
     if (options.ai_filter.house && !sim.world().exists(*options.ai_filter.house))
         return fail(kUsageOrIoError, "the requested house is absent from this world");
     if (options.campaign_years) {
@@ -1286,7 +1303,8 @@ int run_session(const Options& options,
     if (options.hash_only) {
         std::printf("%016llx\n", static_cast<unsigned long long>(sim.world().compute_hash().total));
     }
-    if (const int error = write_outputs(options, sim, recorder ? &*recorder : nullptr, save_scenario);
+    if (const int error =
+            write_outputs(options, sim, recorder ? &*recorder : nullptr, save_scenario, inspected_save);
         error != kOk)
         return error;
     return output_telemetry(options, sim);
@@ -1299,6 +1317,7 @@ int run_saved_session(const Options& options) {
                     std::format("cannot read {}: {}", *options.load_path, bytes.error().message));
     }
     std::uint64_t recorded = 0;
+    std::optional<SaveSummary> recorded_summary;
     Options load_options = options;
     if (options.scenario_kind == ScenarioKind::M1) {
         const auto info = read_save_summary(bytes.value());
@@ -1307,6 +1326,7 @@ int run_saved_session(const Options& options) {
         }
         if (const auto& summary = info.value().summary) {
             recorded = summary->content_hash;
+            recorded_summary = *summary;
         } else {
             // Headerless economy saves predate the populated campaign.
             load_options.scenario_kind = ScenarioKind::M1Demo;
@@ -1317,16 +1337,31 @@ int run_saved_session(const Options& options) {
     if (!start) {
         return fail(kUsageOrIoError, start.error().message);
     }
-    auto loaded = deserialize_save(bytes.value(), start.value().session.religion_rules.get());
+    if (recorded_summary) {
+        if (std::string error = start.value().summary_error(*recorded_summary); !error.empty()) {
+            return fail(kBadSave, error);
+        }
+    }
+    auto loaded = deserialize_save(
+        bytes.value(), start.value().session.religion_rules.get(), start.value().session.army_routes());
     if (!loaded) {
         return fail(kBadSave, std::format("invalid save: {}", loaded.error().message));
     }
     const std::string save_scenario = loaded.value().summary.scenario;
+    // A zero-day inspection has no installed military rules. Copy its validated container on save
+    // so the inspection session cannot erase rules metadata from the unchanged world.
+    const bool preserve_inspected_save =
+        options.days == 0 && loaded.value().world.army_enabled() && !start.value().session.army_routes();
     auto resumed = start.value().resume(std::move(loaded).value(), options.days > 0);
     if (!resumed) {
         return fail(resumed.error().code, resumed.error().message);
     }
-    return run_session(options, start.value(), std::move(resumed).value(), save_scenario);
+    return run_session(options,
+                       start.value(),
+                       std::move(resumed).value(),
+                       save_scenario,
+                       preserve_inspected_save ? std::span<const std::uint8_t>(bytes.value())
+                                               : std::span<const std::uint8_t>{});
 }
 
 }  // namespace

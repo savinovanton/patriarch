@@ -121,6 +121,11 @@ void add_scenario_schemas(SchemaSet& schemas) {
     revenue.required("owner_share_permille", Type::integer(0, 1000))
         .describe("Доля для всех типов уездов, включая казённые, в тысячных долях стоимости выпуска.");
     schemas.add(std::move(revenue));
+
+    ObjectSchema war{std::string(kScenarioWarKind)};
+    war.intern_last().describe_kind("Начальная война для полной партии M1 с армиями.");
+    war.required("front", Type::enumeration({"war"}));
+    schemas.add(std::move(war));
 }
 
 }  // namespace pat::data

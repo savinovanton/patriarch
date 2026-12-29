@@ -5,6 +5,7 @@
 
 #include "pat/core/bytes.hpp"
 #include "pat/core/fixed.hpp"
+#include "pat/sim/army/rules.hpp"
 #include "pat/sim/army/tables.hpp"
 #include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
@@ -22,6 +23,7 @@
 #include <filesystem>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <set>
 #include <span>
@@ -367,6 +369,62 @@ TEST_CASE("army save: a world without armies writes nothing and hashes as before
     CHECK(loaded.value().army_index() == Indexes{});
     CHECK(state_bytes(loaded.value()) == bytes);
     CHECK(World::kStateSchema >= 18);
+}
+
+TEST_CASE("army save: installed rules bind the optional header without changing canonical state") {
+    World world = make_plain_world();
+    REQUIRE(world.enable_army(ProvinceId(1)));
+    const auto state = state_bytes(world);
+    const auto hash = world.compute_hash();
+    const auto legacy_bytes = serialize_save(world);
+    SimulationConfig config;
+    config.army_rules = std::make_shared<const ArmyRules>(ArmyRules::defaults());
+    const auto rules_hash = config.army_rules->hash();
+    REQUIRE(rules_hash != 0);
+    Simulation simulation(world, config);
+    CHECK(simulation.world().army_rules_hash() == rules_hash);
+    CHECK(simulation.world().compute_hash() == hash);
+    CHECK(state_bytes(simulation.world()) == state);
+
+    const auto bytes = serialize_save(simulation.world());
+    const auto info = read_save_summary(bytes);
+    REQUIRE(info.has_value());
+    REQUIRE(info.value().summary.has_value());
+    CHECK(info.value().summary->army_hash == rules_hash);
+    auto loaded = deserialize_save(bytes);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded.value().summary.army_hash == rules_hash);
+    CHECK(loaded.value().world.compute_hash() == hash);
+    simulation.restore_state(std::move(loaded.value().world), {});
+    CHECK(simulation.world().army_rules_hash() == rules_hash);
+    CHECK(serialize_save(simulation.world()) == bytes);
+
+    // Older army saves omit key 24 and still load; the session supplies their rules metadata.
+    auto legacy = deserialize_save(legacy_bytes);
+    REQUIRE(legacy.has_value());
+    CHECK(legacy.value().summary.army_hash == 0);
+    simulation.restore_state(std::move(legacy.value().world), {});
+    CHECK(simulation.world().army_rules_hash() == rules_hash);
+
+    // A session without rules clears metadata copied from a previous session, including on restore.
+    Simulation unbound(simulation.world());
+    CHECK(unbound.world().army_rules_hash() == 0);
+    unbound.restore_state(simulation.world(), {});
+    CHECK(unbound.world().army_rules_hash() == 0);
+    CHECK(serialize_save(unbound.world()) == legacy_bytes);
+}
+
+TEST_CASE("army save: disabled armies omit installed rules from the header") {
+    World world = make_plain_world();
+    const auto bytes = serialize_save(world);
+    const auto hash = world.compute_hash();
+    SimulationConfig config;
+    config.army_rules = std::make_shared<const ArmyRules>(ArmyRules::defaults());
+    Simulation simulation(world, config);
+    CHECK(simulation.world().army_rules_hash() == 0);
+    CHECK(summary_from_world(simulation.world()).army_hash == 0);
+    CHECK(simulation.world().compute_hash() == hash);
+    CHECK(serialize_save(simulation.world()) == bytes);
 }
 
 TEST_CASE("army save: enabled armies without any row save only the meta") {

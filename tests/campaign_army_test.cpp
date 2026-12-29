@@ -1,10 +1,10 @@
 #include "pat/content/army_content.hpp"
-#include "pat/content/campaign.hpp"
 #include "pat/content/graph_content.hpp"
 #include "pat/content/load_errors.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/sim/army/invariants.hpp"
 #include "pat/sim/army/routes.hpp"
+#include "pat/sim/simulation.hpp"
 
 #include <doctest/doctest.h>
 
@@ -37,11 +37,12 @@ content::ProvinceGraphContent graph_content() {
 }  // namespace
 
 TEST_CASE("campaign army explicitly binds the real M1 opening world and military content") {
-    auto prepared = content::prepare_campaign(PATRIARCH_DATA_DIR, 1, std::nullopt, nullptr);
-    REQUIRE_MESSAGE(prepared.has_value(), (prepared ? "" : prepared.error().message));
-    auto& candidate = prepared.value();
-    auto& world = candidate.world;
-    const auto& definition = *candidate.definition;
+    auto loaded = content::load_scenario(PATRIARCH_DATA_DIR, "m1");
+    REQUIRE_MESSAGE(loaded.has_value(), (loaded ? "" : content::format_errors(loaded.error())));
+    const auto& definition = loaded.value();
+    auto setup = content::build_scenario_world(definition, 1);
+    REQUIRE_MESSAGE(setup.has_value(), (setup ? "" : content::format_errors(setup.error())));
+    auto& world = setup.value().world;
     const auto* military = content::scenario_army(definition);
     REQUIRE(military);
     REQUIRE_FALSE(world.army_enabled());
@@ -153,10 +154,12 @@ TEST_CASE("campaign army explicitly binds the real M1 opening world and military
 
 TEST_CASE(
     "campaign army rejects invalid candidates before enabling and preserves the requested front state") {
-    auto prepared = content::prepare_campaign(PATRIARCH_DATA_DIR, 2, std::nullopt, nullptr);
-    REQUIRE_MESSAGE(prepared.has_value(), (prepared ? "" : prepared.error().message));
-    auto& world = prepared.value().world;
-    auto definition = *prepared.value().definition;
+    auto loaded = content::load_scenario(PATRIARCH_DATA_DIR, "m1");
+    REQUIRE_MESSAGE(loaded.has_value(), (loaded ? "" : content::format_errors(loaded.error())));
+    auto definition = std::move(loaded).value();
+    auto setup = content::build_scenario_world(definition, 2);
+    REQUIRE_MESSAGE(setup.has_value(), (setup ? "" : content::format_errors(setup.error())));
+    auto& world = setup.value().world;
     auto graph = graph_content();
     const auto before = world.compute_hash();
     const auto bind = [&](const content::ScenarioDefinition& selected,

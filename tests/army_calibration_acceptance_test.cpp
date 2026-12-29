@@ -1,6 +1,6 @@
+#include "pat/content/army_content.hpp"
 #include "pat/content/campaign.hpp"
-#include "pat/content/graph_content.hpp"
-#include "pat/content/load_errors.hpp"
+#include "pat/content/scenario_content.hpp"
 #include "pat/sim/game/query.hpp"
 
 #include <doctest/doctest.h>
@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
-#include <memory>
 #include <string_view>
 #include <utility>
 
@@ -32,11 +31,6 @@ TEST_CASE("army calibration acceptance: one hundred unplayed M1 twenty year war 
         return;
 
     using namespace pat;
-    const data::DirectorySource source(PATRIARCH_DATA_DIR);
-    // Load the immutable graph once. Binding still uses each fresh campaign's own province IDs.
-    const auto graph = content::load_province_graph_content(source, content::kM1GraphId);
-    REQUIRE_MESSAGE(graph.has_value(), (graph ? "" : content::format_errors(graph.error())));
-
     // seed-1 reuses the unchanged first world; the original switch still covers all one hundred.
     for (std::uint64_t seed = 1; seed <= world_count; ++seed) {
         CAPTURE(seed);
@@ -47,16 +41,18 @@ TEST_CASE("army calibration acceptance: one hundred unplayed M1 twenty year war 
         REQUIRE(candidate.commands.empty());
         REQUIRE_FALSE(sim::game::player_dynasty(candidate.world).valid());
         REQUIRE_FALSE(candidate.world.ai_enabled());
-        REQUIRE_FALSE(candidate.world.army_enabled());
-
-        auto bound = content::detail::prepare_campaign_army(
-            candidate.world, *candidate.definition, sim::army::FrontState::War, graph.value());
-        REQUIRE_MESSAGE(bound.has_value(), (bound ? "" : bound.error().message));
-        candidate.session.army =
-            std::make_shared<const content::detail::CampaignArmy>(std::move(bound).value());
+        REQUIRE(candidate.world.army_enabled());
+        REQUIRE(content::scenario_war(*candidate.definition));
+        const auto* declared = content::scenario_army(*candidate.definition);
+        REQUIRE(declared);
         const auto military = candidate.session.army;
+        REQUIRE(military);
         REQUIRE(military->rules);
         REQUIRE(military->routes);
+        REQUIRE(military->rules.get() == &declared->rules);
+        REQUIRE(military->rules_hash == declared->rules_hash);
+        REQUIRE(candidate.world.army().armies.size() == declared->military.armies.size());
+        REQUIRE(military->routes->state_problem(candidate.world) == nullptr);
         auto simulation = content::assemble_session(candidate.session, std::move(candidate.world));
         REQUIRE(simulation.installed_rules().army == military->rules.get());
         REQUIRE(simulation.installed_rules().army_routes == military->routes.get());

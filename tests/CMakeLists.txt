@@ -271,6 +271,8 @@ add_executable(patriarch_tests
     ai_save_test.cpp
     diplomacy_save_test.cpp
     army_save_test.cpp
+    army_campaign_continuation_test.cpp
+    army_campaign_orders_test.cpp
     court_save_test.cpp
     court_eligibility_test.cpp
     court_appointment_test.cpp
@@ -295,6 +297,7 @@ add_executable(patriarch_tests
     dynasty_acceptance_test.cpp
     golden_dynasty_test.cpp
     golden_crisis_test.cpp
+    golden_army_test.cpp
     golden_court_test.cpp
     court_campaign_test.cpp
     golden_start_test.cpp

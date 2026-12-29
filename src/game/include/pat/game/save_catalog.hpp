@@ -30,6 +30,7 @@ enum class SaveClass : std::uint8_t {
     Corrupt,         ///< header or summary is damaged, or the file is not a save at all
     ForeignContent,  ///< readable, but made with another content set than ScanOptions::expected_content_hash
     ForeignCrisisRules,  ///< different compiled throne rules (summary key 23)
+    ForeignArmyRules,    ///< different military profile or rules (summary key 24)
 };
 
 struct SaveEntry {

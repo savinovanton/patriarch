@@ -1,7 +1,6 @@
 #include "pat/content/army_content.hpp"
 #include "pat/content/campaign.hpp"
 #include "pat/content/dynasty_scenario.hpp"
-#include "pat/content/graph_content.hpp"
 #include "pat/sim/ai/army_planner.hpp"
 #include "pat/sim/ai/dynasty_planner.hpp"
 #include "pat/sim/ai/invariants.hpp"
@@ -14,6 +13,7 @@
 #include "pat/sim/army/routes.hpp"
 #include "pat/sim/army/siege.hpp"
 #include "pat/sim/army/supply.hpp"
+#include "pat/sim/army/systems.hpp"
 #include "pat/sim/army/upkeep.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/crisis/agenda.hpp"
@@ -131,14 +131,6 @@ TEST_CASE("ai army acceptance: one no-player M1 twenty year campaign") {
         return ProvinceId(static_cast<std::uint32_t>(found - world.provinces().name.begin()));
     };
 
-    REQUIRE_FALSE(world.army_enabled());
-    const data::DirectorySource source(PATRIARCH_DATA_DIR);
-    const auto graph = content::load_province_graph_content(source, content::kM1GraphId);
-    REQUIRE_MESSAGE(graph.has_value(), (graph ? "" : content::format_errors(graph.error())));
-    auto bound = content::detail::prepare_campaign_army(
-        world, *prepared.value().definition, army::FrontState::War, graph.value());
-    REQUIRE_MESSAGE(bound.has_value(), (bound ? "" : bound.error().message));
-    session.army = std::make_shared<const content::detail::CampaignArmy>(std::move(bound).value());
     REQUIRE(world.army_enabled());
     REQUIRE(session.army);
     const auto rules = session.army->rules;
@@ -229,15 +221,7 @@ TEST_CASE("ai army acceptance: one no-player M1 twenty year campaign") {
     economy::install_economy_systems(simulation, *session.economy_rules, nullptr, std::move(expenses));
     install_court_systems(
         simulation, session.court_rules, session.emperor_source, {}, CourtPetitions::Monthly);
-    army::install_army_commander_system(simulation);
-    army::install_army_muster_system(simulation);
-    army::install_army_rebel_system(simulation);
-    army::install_army_movement_system(simulation);
-    army::install_army_battle_system(simulation);
-    army::install_army_supply_system(simulation);
-    army::install_army_siege_system(simulation);
-    army::install_army_ledger_systems(simulation);
-    army::install_army_front_system(simulation);
+    army::install_army_systems(simulation);
     crisis::install_monthly_system(
         simulation, campaign.crisis, session.economy_rules, campaign.events.succession);
     simulation.add_system(crisis::make_suspicion_system(campaign.portfolios));

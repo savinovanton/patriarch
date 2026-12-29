@@ -4,12 +4,8 @@
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/succession_events.hpp"
 #include "pat/sim/army/advisor.hpp"
-#include "pat/sim/army/battle_system.hpp"
-#include "pat/sim/army/crown_commanders.hpp"
-#include "pat/sim/army/front.hpp"
 #include "pat/sim/army/rebels.hpp"
-#include "pat/sim/army/siege.hpp"
-#include "pat/sim/army/supply.hpp"
+#include "pat/sim/army/systems.hpp"
 #include "pat/sim/army/upkeep.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/servant_market.hpp"
@@ -208,6 +204,20 @@ bool SessionContent::matches_crisis_hash(std::uint64_t saved) const noexcept {
     return saved == 0 || (campaign && campaign->crisis && campaign->crisis->hash() == saved);
 }
 
+bool SessionContent::matches_army_hash(std::uint64_t saved) const noexcept {
+    return army ? saved != 0 && army->rules_hash == saved : saved == 0;
+}
+
+bool SessionContent::army_hash_conflict(std::uint64_t saved_content,
+                                        std::uint64_t saved_army) const noexcept {
+    const bool comparable = saved_content == 0 || saved_content == content_hash || (army && saved_army != 0);
+    return comparable && !matches_army_hash(saved_army);
+}
+
+const sim::army::Routes* SessionContent::army_routes() const noexcept {
+    return army ? army->routes.get() : nullptr;
+}
+
 std::string SessionContent::save_error(const sim::World& world, bool ignore_hash) const {
     const auto& setup = world.game().setup;
     // The full M1 observer has the same crisis and rules hash as the playable
@@ -238,6 +248,9 @@ std::string SessionContent::save_error(const sim::World& world, bool ignore_hash
         return std::format(
             "M1 save content hash mismatch: saved {:016x}, loaded {:016x}", saved_hash, content_hash);
     }
+    if (world.army_enabled() != static_cast<bool>(army)) {
+        return "the save and the M1 military profile disagree";
+    }
     if (traits) {
         for (const sim::CharacterId id : world.living()) {
             if (sim::check_trait_set(*traits, world.characters().traits[id.index()]) !=
@@ -250,20 +263,6 @@ std::string SessionContent::save_error(const sim::World& world, bool ignore_hash
 }
 
 namespace {
-
-// Court appointments and salaries precede military commands/payroll; the front then supplies
-// the war inputs consumed by the crisis monthly review. All installers use production systems.
-void install_campaign_army_systems(sim::Simulation& simulation) {
-    sim::army::install_army_commander_system(simulation);
-    sim::army::install_army_muster_system(simulation);
-    sim::army::install_army_rebel_system(simulation);
-    sim::army::install_army_movement_system(simulation);
-    sim::army::install_army_battle_system(simulation);
-    sim::army::install_army_supply_system(simulation);
-    sim::army::install_army_siege_system(simulation);
-    sim::army::install_army_ledger_systems(simulation);
-    sim::army::install_army_front_system(simulation);
-}
 
 // The throne reacts to the family before settlement. Its projects contribute
 // expenses to that same settlement. The monthly review needs the closed ledger.
@@ -364,7 +363,7 @@ sim::Simulation assemble_session(const SessionContent& content,
     }
     if (content.campaign) {
         if (content.army) {
-            install_campaign_army_systems(simulation);
+            sim::army::install_army_systems(simulation);
         }
         if (content.campaign->crisis) {
             install_crisis_ledger_systems(simulation, content);

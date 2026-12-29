@@ -23,6 +23,7 @@ struct ScenarioOpening {
     data::LoadError economy_location;
     std::vector<AiAgentDefinition> agents;
     std::optional<ArmyContent> army;
+    bool war = false;
     std::optional<ReligionContent> religion;
     data::LoadError religion_location;
     std::uint64_t content_hash = 0;

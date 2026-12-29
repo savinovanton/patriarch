@@ -1102,6 +1102,8 @@ std::string restore_error(const pat::loc::Localizer& loc, pat::game::LoadReason 
             return loc.format("ui.menu.load.newer");
         case LoadReason::DifferentCrisisRules:
             return loc.format("ui.menu.load.crisis_rules");
+        case LoadReason::DifferentArmyRules:
+            return loc.format("ui.menu.load.army_rules");
         case LoadReason::DifferentContent:
             return loc.format("ui.menu.load.foreign");
         case LoadReason::Damaged:

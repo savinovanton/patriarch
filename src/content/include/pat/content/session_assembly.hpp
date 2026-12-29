@@ -69,7 +69,7 @@ struct SessionContent {
     std::uint64_t content_hash = 0;  ///< simulation compatibility hash of the set; 0 = none (demo)
 
     /// Exact M1 profiles in release order, newest to oldest. Each immutable predecessor
-    /// omits only one addition (the collateral households or the campaign revenue rule).
+    /// omits one addition (war, collateral households or the campaign revenue rule).
     std::shared_ptr<const SessionContent> legacy_campaign = {};
     [[nodiscard]] std::shared_ptr<const SessionContent> previous_campaign_for(
         std::uint64_t recorded,
@@ -118,6 +118,13 @@ struct SessionContent {
 
     /// A missing tag predates the separate check. All other content checks still apply.
     [[nodiscard]] bool matches_crisis_hash(std::uint64_t saved) const noexcept;
+    /// Key 24 is required only for the military profile. Civilian saves predate it.
+    [[nodiscard]] bool matches_army_hash(std::uint64_t saved) const noexcept;
+    /// An unknown civilian profile gets the general content error, not a missing military key.
+    [[nodiscard]] bool army_hash_conflict(std::uint64_t saved_content,
+                                          std::uint64_t saved_army) const noexcept;
+    /// The installed graph validates military positions and cached routes before session assembly.
+    [[nodiscard]] const sim::army::Routes* army_routes() const noexcept;
 
     /// Why a loaded world does not belong to this content set, empty if it does.
     /// `ignore_hash` is the `--dev` mode: the content hash is not compared.

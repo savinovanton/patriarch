@@ -1,3 +1,4 @@
+#include "pat/content/army_content.hpp"
 #include "pat/content/load_errors.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/session_assembly.hpp"
@@ -87,6 +88,7 @@ TEST_CASE("scenario: load selected files in manifest order and type people input
     }
     const auto& definition = loaded.value();
     CHECK(definition.key == "fixture");
+    CHECK_FALSE(content::scenario_war(definition));
     CHECK(definition.start_date == sim::Date::from_ymd(1703, 1, 1));
     CHECK(definition.crown == "crown");
     CHECK(definition.emperor == "crown.peter");
@@ -373,6 +375,7 @@ TEST_CASE("scenario: shipped m1_demo represents the legacy map and four houses")
     }
     const auto& demo = loaded.value();
     CHECK(demo.legacy_demo);
+    CHECK_FALSE(content::scenario_war(demo));
     CHECK(demo.houses.size() == 4);
     CHECK(demo.playable.size() == 3);
     CHECK(demo.foundable_provinces.size() == 3);
@@ -548,4 +551,74 @@ house "test" {
     constexpr auto file = "scenarios/fixture/houses.pd";
     CHECK(has_error(errors, data::ErrorCode::ScenarioMarriage, file, "blood_kinship"));
     CHECK(has_error(errors, data::ErrorCode::ScenarioMarriage, file, "groom_too_young"));
+}
+
+TEST_CASE("scenario: M1 opts in to war without changing the shared military setup") {
+    const data::DirectorySource directory(PATRIARCH_DATA_DIR);
+    const auto files = directory.list_files();
+    REQUIRE(files.has_value());
+    data::MemorySource source("M1 war fixture");
+    for (const auto& file : files.value()) {
+        if (!file.ends_with(".pd") ||
+            (file.starts_with(data::kScenarioDirectory) && !file.starts_with("scenarios/m1/"))) {
+            continue;
+        }
+        auto text = directory.read_file(file);
+        REQUIRE(text.has_value());
+        source.add(file, std::move(text).value());
+    }
+    constexpr auto path = "scenarios/m1/military.pd";
+    auto text = source.read_file(path);
+    REQUIRE(text.has_value());
+    const auto military = court_fixture::normalized(std::move(text).value());
+    constexpr std::string_view marker = R"(scenario_war "m1" { front = war })";
+    REQUIRE(military.find(marker) != std::string::npos);
+    REQUIRE(military.find(marker, military.find(marker) + marker.size()) == std::string::npos);
+    const auto loaded = content::load_scenario(source, "m1");
+    if (!loaded) {
+        INFO(content::format_errors(loaded.error()));
+        REQUIRE(loaded.has_value());
+    }
+    CHECK(content::scenario_war(loaded.value()));
+    const auto* army = content::scenario_army(loaded.value());
+    REQUIRE(army != nullptr);
+    CHECK(army->military.front.state == content::MilitaryFrontState::Tension);
+
+    auto without_marker = military;
+    court_fixture::replace_once(without_marker, marker, "");
+    source.add(path, without_marker);
+    const auto previous = content::load_scenario(source, "m1");
+    REQUIRE(previous.has_value());
+    CHECK_FALSE(content::scenario_war(previous.value()));
+    REQUIRE(content::scenario_army(previous.value()) != nullptr);
+    CHECK(content::scenario_army(previous.value())->military.front.state ==
+          content::MilitaryFrontState::Tension);
+
+    for (const auto& invalid : {
+             std::pair{R"(scenario_war "other" { front = war })", data::ErrorCode::ScenarioOwnership},
+             std::pair{R"(scenario_war "m1" { front = peace })", data::ErrorCode::UnknownEnumValue},
+             std::pair{R"(scenario_war "m1" {})", data::ErrorCode::MissingField},
+         }) {
+        CAPTURE(invalid.first);
+        auto changed = military;
+        court_fixture::replace_once(changed, marker, invalid.first);
+        source.add(path, std::move(changed));
+        const auto rejected = content::load_scenario(source, "m1");
+        REQUIRE_FALSE(rejected.has_value());
+        CHECK(has_error(rejected.error(), invalid.second, path, ""));
+    }
+    source.add(path, "format_version = 1\n" + std::string(marker));
+    const auto missing = content::load_scenario(source, "m1");
+    REQUIRE_FALSE(missing.has_value());
+    CHECK(has_error(missing.error(), data::ErrorCode::ScenarioOwnership, path, "military_setup"));
+}
+
+TEST_CASE("scenario: a war marker cannot enable an unrelated roster") {
+    auto source = scenario_source();
+    source.add("scenarios/fixture/houses.pd",
+               std::string(kHouses) + R"(scenario_war "fixture" { front = war })");
+    const auto loaded = content::load_scenario(source, "fixture");
+    REQUIRE_FALSE(loaded.has_value());
+    CHECK(has_error(
+        loaded.error(), data::ErrorCode::ScenarioOwnership, "scenarios/fixture/houses.pd", "scenario_war"));
 }

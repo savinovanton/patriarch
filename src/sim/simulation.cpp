@@ -2,6 +2,7 @@
 
 #include "pat/core/assert.hpp"
 #include "pat/core/profile.hpp"
+#include "pat/sim/army/rules.hpp"
 #include "pat/sim/command_changes.hpp"
 #include "pat/sim/court/appointment.hpp"
 #include "pat/sim/court/commands.hpp"
@@ -31,6 +32,7 @@ namespace {
 void bind_session_rules(World& world, const SimulationConfig& config) {
     world.set_economy_hooks(config.economy_hooks);
     world.set_crisis_rules_hash(config.crisis_rules ? config.crisis_rules->hash() : 0);
+    world.set_army_rules_hash(config.army_rules ? config.army_rules->hash() : 0);
     if (config.relations_rules)
         world.set_cooperation_rules(*config.relations_rules);
     else

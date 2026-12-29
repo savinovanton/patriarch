@@ -1,3 +1,4 @@
+#include "pat/content/campaign.hpp"
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/m1_scenario.hpp"
 #include "pat/content/session_assembly.hpp"
@@ -6,6 +7,7 @@
 #include "pat/game/save_loader.hpp"
 #include "pat/game/save_service.hpp"
 #include "pat/mapdata/map_gen.hpp"
+#include "pat/sim/army/routes.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/kinship.hpp"
 #include "pat/sim/save.hpp"
@@ -104,6 +106,69 @@ TEST_CASE("load_game: a save in the middle continues identically to a straight r
     result.simulation->run_days(50);
     first.run_days(50);
     CHECK(result.simulation->world().compute_hash() == first.world().compute_hash());
+}
+
+TEST_CASE("load_game: military saves validate adjacency and cached routes before assembly") {
+    auto prepared = content::prepare_campaign(PATRIARCH_DATA_DIR, 7, std::nullopt, nullptr);
+    REQUIRE_MESSAGE(prepared.has_value(), (prepared ? "" : prepared.error().message));
+    const auto& session = prepared.value().session;
+    const auto* routes = session.army_routes();
+    REQUIRE(routes);
+    const auto initial = content::assemble_session(session, std::move(prepared.value().world));
+    auto world = initial.world();
+    REQUIRE_FALSE(world.army().armies.empty());
+    const auto unit = world.army().armies.front();
+    sim::ProvinceId remote;
+    for (std::size_t p = 0; p < world.provinces().size(); ++p) {
+        const auto candidate = sim::ProvinceId(static_cast<std::uint32_t>(p));
+        if (candidate != unit.province && !routes->edge(unit.province, candidate)) {
+            remote = candidate;
+            break;
+        }
+    }
+    REQUIRE(remote.valid());
+
+    SUBCASE("a valid province without an edge") {
+        REQUIRE(world.march_army(unit.id, remote, world.today() + 4));
+    }
+    SUBCASE("a nonadjacent cached step") {
+        sim::army::Orders queue;
+        queue.army = unit.id;
+        queue.items[0] = {sim::army::OrderKind::Move, remote};
+        queue.count = 1;
+        queue.path[0] = static_cast<std::uint16_t>(remote.index());
+        queue.path_len = 1;
+        REQUIRE(world.set_army_orders(queue));
+    }
+    SUBCASE("the cached cursor disagrees with the position") {
+        sim::army::Orders queue;
+        queue.army = unit.id;
+        queue.items[0] = {sim::army::OrderKind::Move, remote};
+        queue.count = 1;
+        queue.path[0] = static_cast<std::uint16_t>(remote.index());
+        queue.path_len = queue.path_pos = 1;
+        REQUIRE(world.set_army_orders(queue));
+    }
+    REQUIRE(world.check_invariants().empty());
+    REQUIRE(routes->state_problem(world) != nullptr);
+    const pat::test::TempDir dir("loader_military_routes");
+    const auto path = dir.path() / "invalid.psv";
+    const auto bytes = sim::serialize_save(world);
+    REQUIRE(sim::deserialize_save(bytes).has_value());
+    REQUIRE(sim::write_file_atomic(path, bytes).has_value());
+    const auto invalid = game::load_game(path, session);
+    CHECK(invalid.outcome == LoadOutcome::Corrupt);
+    CHECK(invalid.reason == LoadReason::Damaged);
+    CHECK_FALSE(invalid.simulation.has_value());
+
+    // Rules incompatibility remains the actionable error before reading an invalid route.
+    auto summary = sim::summary_from_world(world);
+    summary.army_hash = summary.army_hash == 1 ? 2 : 1;
+    REQUIRE(sim::write_file_atomic(path, sim::serialize_save(world, {}, summary)).has_value());
+    const auto incompatible = game::load_game(path, session);
+    CHECK(incompatible.outcome == LoadOutcome::Incompatible);
+    CHECK(incompatible.reason == LoadReason::DifferentArmyRules);
+    CHECK_FALSE(incompatible.simulation.has_value());
 }
 
 TEST_CASE("load_game: progress goes through the stages and never goes back") {

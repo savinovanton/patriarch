@@ -1,6 +1,7 @@
 #include "pat/content/army_content.hpp"
 #include "pat/data/army_schemas.hpp"
 #include "pat/data/content_schemas.hpp"
+#include "pat/data/scenario_schemas.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/sim/army/text.hpp"
 
@@ -11,6 +12,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "army_fixture.hpp"
 
@@ -364,7 +366,11 @@ TEST_CASE("army content: optional kinds preserve existing definition ids and com
     const auto loaded = data::load_content(with_army, data::content_schemas());
     REQUIRE(loaded.ok());
     CHECK(loaded.registry.content_hash() != plain.registry.content_hash());
-    CHECK(loaded.registry.content_hash_excluding(data::kArmyKinds) == plain.registry.content_hash());
+    // The scenario also opts into the war in the same file as the military setup.
+    REQUIRE(loaded.registry.find(data::kScenarioWarKind, "m1") != nullptr);
+    std::vector<std::string_view> additions(data::kArmyKinds.begin(), data::kArmyKinds.end());
+    additions.push_back(data::kScenarioWarKind);
+    CHECK(loaded.registry.content_hash_excluding(additions) == plain.registry.content_hash());
     for (const auto* kind : {"province", "dynasty", "skill", "trait"}) {
         const auto* table = plain.registry.table(kind);
         REQUIRE(table != nullptr);

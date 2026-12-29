@@ -385,6 +385,33 @@ TEST_CASE("container v2: a damaged summary is an error and never a crash") {
         REQUIRE_FALSE(inactive.has_value());
         CHECK(inactive.error().code == 29);
     }
+    SUBCASE("the optional army rules key is exactly one non-zero u64") {
+        for (const auto& field :
+             {u32_field(24, 1), u64_field(24, 0), Field{24, std::vector<std::uint8_t>(9, 1)}}) {
+            auto fields = required_fields();
+            fields.push_back(field);
+            const auto bytes = with_summary(good, encode_fields(fields));
+            CHECK(error_code(read_save_summary(bytes)) == 25);
+            CHECK_FALSE(deserialize_save(bytes).has_value());
+        }
+        auto fields = required_fields();
+        fields.push_back(u64_field(24, 0x1122334455667788ULL));
+        const auto bytes = with_summary(good, encode_fields(fields));
+        const std::size_t body = kSaveHeaderSize + encode_fields(fields).size();
+        const auto parsed = read_save_summary(std::span<const std::uint8_t>(bytes).first(body), bytes.size());
+        REQUIRE(parsed.has_value());
+        REQUIRE(parsed.value().summary.has_value());
+        CHECK(parsed.value().summary->army_hash == 0x1122334455667788ULL);
+        // A header can be listed without reading the world, but cannot enable its armies.
+        const auto inactive = deserialize_save(bytes);
+        REQUIRE_FALSE(inactive.has_value());
+        CHECK(inactive.error().code == 29);
+
+        fields.push_back(u64_field(24, 1));
+        const auto repeated = with_summary(good, encode_fields(fields));
+        CHECK(error_code(read_save_summary(repeated)) == 25);
+        CHECK_FALSE(deserialize_save(repeated).has_value());
+    }
     SUBCASE("a wrong summary hash (code 25)") {
         auto bad = good;
         bad[kOffSummaryHash] ^= 1;
