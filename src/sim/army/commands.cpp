@@ -1,6 +1,7 @@
 #include "pat/sim/army/commands.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/army/front.hpp"
 #include "pat/sim/army/text.hpp"
 #include "pat/sim/court/office_effects.hpp"
 #include "pat/sim/court_rules.hpp"
@@ -13,6 +14,7 @@
 #include <limits>
 #include <type_traits>
 
+#include "front_internal.hpp"
 #include "movement.hpp"
 
 namespace pat::sim::army {
@@ -425,6 +427,80 @@ core::Result<void, CommandError> verdict(const Denials& out) {
                                            : denial_key(static_cast<std::uint8_t>(code)).data(),
                    static_cast<std::uint16_t>(code)});
 }
+void front::check_contingent(
+    const World& world, const ArmyRules& rules, const Army& row, Date date, Denials& out) {
+    if (row.owner_kind == OwnerKind::Rebels)
+        add(out, D::RebelsNotOrderable);
+    if (row.pos_kind == PosKind::OnFront)
+        add(out, D::AlreadyOnFront);
+    else {
+        idle(world, row, out);
+        if (row.expired(date) || std::ranges::binary_search(world.army_index().contested, row.province))
+            add(out, D::NotIdle);
+    }
+    if (row.size() < static_cast<std::uint64_t>(rules.front_call_min_size))
+        add(out, D::FrontMinSize, rules.front_call_min_size, static_cast<std::int64_t>(row.size()));
+    if (row.owner_kind == OwnerKind::Dynasty && !world.find_front_contribution(kNorthFront, row.owner) &&
+        world.army().contributions.size() >= kMaxFrontContributions)
+        add(out, D::TableFull);
+}
+
+void front::deploy(Army& row, const cmd::AssignToFront& c) {
+    row.pos_kind = PosKind::OnFront;
+    row.front = c.front;
+}
+
+void front::bring_home(Army& row, const ArmyRules& rules, Date date) {
+    row.pos_kind = PosKind::InProvince;
+    row.province = row.home;
+    row.front = 0;
+    const auto days = rules.front_return_days;
+    if (days) {
+        row.flags |= kArmyResting;
+        row.ready_on = date + days;
+    }
+}
+
+Denials check_front_assignment(const World& world,
+                               const ArmyRules& rules,
+                               DynastyId actor,
+                               const cmd::AssignToFront& order) {
+    Denials out;
+    if (!available(world, out))
+        return out;
+    const auto* front = world.find_front(order.front);
+    if (order.front != kNorthFront || !front || front->state != FrontState::War)
+        add(out, D::FrontNotWar);
+    if (const auto* row = owned(world, actor, order.army, out))
+        front::check_contingent(world, rules, *row, world.today(), out);
+    return sorted(std::move(out));
+}
+
+Denials check_front_recall(const World& world,
+                           const ArmyRules& rules,
+                           DynastyId actor,
+                           const cmd::RecallFromFront& order) {
+    Denials out;
+    if (order.reason == cmd::FrontRecall::Peace && actor.valid())
+        return {{D::NotSystem}};
+    if (!available(world, out))
+        return out;
+    if (order.reason != cmd::FrontRecall::Owner && order.reason != cmd::FrontRecall::Peace)
+        add(out, D::BadArgument);
+    if (const auto* row = owned(world, actor, order.army, out)) {
+        if (row->pos_kind != PosKind::OnFront || row->front != kNorthFront)
+            add(out, D::NotOnFront);
+        else if (order.reason == cmd::FrontRecall::Peace) {
+            const auto* front = world.find_front(row->front);
+            if (!front || front->state == FrontState::War)
+                add(out, D::BadArgument);
+        }
+        if (!is_sane_date(world.today() + rules.front_return_days))
+            add(out, D::BadArgument);
+    }
+    return sorted(std::move(out));
+}
+
 bool requires_internal(const Command& command) {
     return std::visit(
         [&](const auto& payload) {
@@ -446,7 +522,28 @@ PAT_ARMY_VALIDATE(DisbandArmy, check_disband(world, rules_of(content), actor, c)
 PAT_ARMY_VALIDATE(MergeArmies, check_merge(world, rules_of(content), actor, c))
 PAT_ARMY_VALIDATE(SplitArmy, check_split(world, rules_of(content), content.court, actor, c))
 PAT_ARMY_VALIDATE(AssignCommander, check_assign(world, rules_of(content), content.court, actor, c))
+PAT_ARMY_VALIDATE(AssignToFront, check_front_assignment(world, rules_of(content), actor, c))
+PAT_ARMY_VALIDATE(RecallFromFront, check_front_recall(world, rules_of(content), actor, c))
 #undef PAT_ARMY_VALIDATE
+
+void apply_command(World& world, const cmd::AssignToFront& c, const CommandContent&) {
+    auto row = *world.find_army(c.army);
+    front::deploy(row, c);
+    PAT_VERIFY(world.update_army(row));
+    if (row.owner_kind == OwnerKind::Dynasty && !world.find_front_contribution(c.front, row.owner)) {
+        FrontContribution contribution;
+        contribution.front = c.front;
+        contribution.dynasty = row.owner;
+        contribution.since = world.today();
+        PAT_VERIFY(world.set_front_contribution(contribution));
+    }
+}
+
+void apply_command(World& world, const cmd::RecallFromFront& c, const CommandContent& content) {
+    auto row = *world.find_army(c.army);
+    front::bring_home(row, rules_of(content), world.today());
+    PAT_VERIFY(world.update_army(row));
+}
 
 void apply_command(World& world, const cmd::RaiseArmy& command, const CommandContent& content) {
     const auto& rules = rules_of(content);

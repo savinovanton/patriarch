@@ -34,6 +34,7 @@ struct ArmyArrival;
 struct SiegeEndChange;
 struct GuardChange;
 struct RebelEndChange;
+struct FrontStateChange;
 
 /// How often a system runs (ADR-0002 P2). Heavy per-entity work inside a periodic system should
 /// still be spread with the stagger helpers of calendar.hpp.
@@ -89,6 +90,7 @@ struct TickContext {
     std::span<const SiegeEndChange> siege_ends{};
     std::span<const GuardChange> guard_changes{};
     std::span<const RebelEndChange> rebel_ends{};
+    std::span<const FrontStateChange> front_state_changes{};
     /// A due goal must resolve before events.dispatch reads this day, not one tick later.
     std::array<game::GoalState, game::kGoalSlots> goal_results{};
     std::optional<cmd::EndGame> game_end = {};  ///< Daily result, published before event dispatch.

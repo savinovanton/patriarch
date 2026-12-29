@@ -146,6 +146,14 @@ CommanderFate fate(const ArmyRules& rules, bool winner, std::int32_t share, std:
 
 }  // namespace
 
+std::int64_t neutral_battle_power(const ArmyRules& rules, const Army& army, int martial, int supply_x100) {
+    auto supplied = army;
+    supplied.supply_x100 = supply_x100;
+    BattleContext context;
+    context.martial[0] = martial;
+    return strength(rules, supplied, Army{}, context, 0, nullptr).power;
+}
+
 BattleReport estimate_battle(const ArmyRules& rules,
                              const Army& attacker,
                              const Army& defender,

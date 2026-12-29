@@ -1213,6 +1213,13 @@ std::array<bool, ai::kLastGoalKind + 1> current_ai_goals(const World& world, Dyn
 struct Applier {
     void operator()(const army::ArmyCommand auto& c) const {
         using T = std::decay_t<decltype(c)>;
+        if constexpr (std::same_as<T, cmd::SetFrontState>) {
+            if (command_changes && c.kind == cmd::FrontStep::State) {
+                if (const auto* row = world.find_front(c.front); row && c.state != row->state)
+                    record(FrontStateChange{0, static_cast<std::uint8_t>(row->state)},
+                           &CommandChanges::front_state_changes);
+            }
+        }
         // Only accepted operations capable of breaking the garrison need its previous state.
         // A march, a merger or a failed order can never produce a political shock.
         std::optional<army::GuardSummary> guard;
@@ -1921,6 +1928,18 @@ struct CommandTag<cmd::SpawnInsurgents> {
     static constexpr CommandType value = CommandType::SpawnInsurgents;
 };
 template <>
+struct CommandTag<cmd::AssignToFront> {
+    static constexpr CommandType value = CommandType::AssignToFront;
+};
+template <>
+struct CommandTag<cmd::RecallFromFront> {
+    static constexpr CommandType value = CommandType::RecallFromFront;
+};
+template <>
+struct CommandTag<cmd::SetFrontState> {
+    static constexpr CommandType value = CommandType::SetFrontState;
+};
+template <>
 struct CommandTag<cmd::SetFortress> {
     static constexpr CommandType value = CommandType::SetFortress;
 };
@@ -2435,6 +2454,12 @@ std::string_view to_string(CommandType type) noexcept {
             return "SpawnInsurgents";
         case CommandType::SetFortress:
             return "SetFortress";
+        case CommandType::AssignToFront:
+            return "AssignToFront";
+        case CommandType::RecallFromFront:
+            return "RecallFromFront";
+        case CommandType::SetFrontState:
+            return "SetFrontState";
         case CommandType::StepArmy:
             return "StepArmy";
         case CommandType::ResolveBattle:
@@ -2661,14 +2686,18 @@ namespace {
 
 Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
-    if (((std::holds_alternative<cmd::StepArmy>(command.payload) ||
+    const auto* recall = std::get_if<cmd::RecallFromFront>(&command.payload);
+    if (((std::holds_alternative<cmd::SetFrontState>(command.payload) ||
+          (recall && recall->reason == cmd::FrontRecall::Peace) ||
+          std::holds_alternative<cmd::StepArmy>(command.payload) ||
           std::holds_alternative<cmd::ResolveBattle>(command.payload) ||
           std::holds_alternative<cmd::AdvanceSiege>(command.payload) ||
           std::holds_alternative<cmd::SpawnInsurgents>(command.payload) ||
           std::holds_alternative<cmd::SetFortress>(command.payload) ||
           std::holds_alternative<cmd::ApplyArmyAttrition>(command.payload)) &&
          (source != CommandSource::Internal || command.actor.valid())) ||
-        ((std::holds_alternative<cmd::OrderMove>(command.payload) ||
+        ((std::holds_alternative<cmd::AssignToFront>(command.payload) || recall ||
+          std::holds_alternative<cmd::OrderMove>(command.payload) ||
           std::holds_alternative<cmd::OrderSiege>(command.payload)) &&
          source == CommandSource::External && !command.actor.valid())) {
         return army::verdict({{army::ArmyDenial::NotSystem}});

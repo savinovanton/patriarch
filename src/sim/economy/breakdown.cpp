@@ -2,6 +2,7 @@
 
 #include "pat/sim/ai/utility.hpp"
 #include "pat/sim/army/battle_terms.hpp"
+#include "pat/sim/army/front_terms.hpp"
 #include "pat/sim/army/march_time.hpp"
 #include "pat/sim/army/rebel_terms.hpp"
 #include "pat/sim/army/siege_terms.hpp"
@@ -246,6 +247,17 @@ constexpr std::array kTermKeys{
     TermKey{army::upkeep_term::kIrregular, "army.upkeep.irregular"},
     TermKey{army::upkeep_term::kQuality, "army.upkeep.quality"},
     TermKey{army::upkeep_term::kFortresses, "army.upkeep.fortresses"},
+
+    TermKey{army::front_term::kPressure, "army.front.pressure"},
+    TermKey{army::front_term::kAggression, "army.front.aggression"},
+    TermKey{army::front_term::kNoise, "army.front.noise"},
+    TermKey{army::front_term::kDefence, "army.front.defence"},
+    TermKey{army::front_term::kDecay, "army.front.decay"},
+    TermKey{army::front_term::kClamp, "army.front.clamp"},
+    TermKey{army::front_term::kFatigue, "army.front.fatigue"},
+    TermKey{army::front_term::kTarget, "army.front.target"},
+    TermKey{army::front_term::kFatiguePressure, "army.front.fatigue_pressure"},
+    TermKey{army::front_term::kFatigueLosses, "army.front.fatigue_losses"},
 
     TermKey{army::rebel_term::kSize, "army.rebels.size"},
     TermKey{army::rebel_term::kShare, "army.rebels.share"},

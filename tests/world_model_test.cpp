@@ -1031,6 +1031,9 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::AdvanceSiege& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SpawnInsurgents& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetFortress& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::AssignToFront& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::RecallFromFront& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SetFrontState& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::OrderMove& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::StepArmy& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::ResolveBattle& /*c*/) { return false; }

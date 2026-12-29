@@ -231,7 +231,8 @@ void Dispatcher::run(World& world,
                      std::span<const InvestigationChange> investigation_changes,
                      std::span<const AiChange> ai_changes,
                      std::span<const SiegeEndChange> siege_ends,
-                     std::span<const RebelEndChange> rebel_ends) {
+                     std::span<const RebelEndChange> rebel_ends,
+                     std::span<const FrontStateChange> front_state_changes) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
@@ -245,7 +246,8 @@ void Dispatcher::run(World& world,
                         investigation_changes,
                         ai_changes,
                         siege_ends,
-                        rebel_ends);
+                        rebel_ends,
+                        front_state_changes);
     fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
@@ -311,7 +313,8 @@ void Dispatcher::collect_occurrences(World& world,
                                      std::span<const InvestigationChange> investigation_changes,
                                      std::span<const AiChange> ai_changes,
                                      std::span<const SiegeEndChange> siege_ends,
-                                     std::span<const RebelEndChange> rebel_ends) {
+                                     std::span<const RebelEndChange> rebel_ends,
+                                     std::span<const FrontStateChange> front_state_changes) {
     const auto investigations = investigation_changes;
     const Date today = world.today();
     const State& state = world.event_state();
@@ -394,6 +397,10 @@ void Dispatcher::collect_occurrences(World& world,
         }
     };
     const auto visitor = Overloaded{
+        [&](const cmd::SetFrontState& c) {
+            if (c.kind == cmd::FrontStep::Monthly && (c.crossed == -1 || c.crossed == 1))
+                add_occurrence(occurrences_, action::kFrontThreshold, c.crossed, {kRealm});
+        },
         [&](const cmd::SetGoal& c) { emit_goal_change(c); },
         [&](const cmd::ChangeGoal& c) { emit_goal_change(c); },
         [&](const cmd::ResolveGoal& c) {
@@ -654,6 +661,19 @@ void Dispatcher::collect_occurrences(World& world,
         [](const auto&) {}};
     for (; index < applied.size(); ++index) {
         const LoggedCommand& entry = applied[index];
+        while (!front_state_changes.empty() && front_state_changes.front().command_index <= index) {
+            const auto& change = front_state_changes.front();
+            const auto* command = std::get_if<cmd::SetFrontState>(&entry.command.payload);
+            if (change.command_index == index && entry.accepted() && command &&
+                command->kind == cmd::FrontStep::State) {
+                const auto current = static_cast<std::uint8_t>(command->state);
+                if (current >= 1 && current <= 4 && change.previous >= 1 && change.previous <= 4 &&
+                    current != change.previous)
+                    add_occurrence(
+                        occurrences_, action::kFrontStateChanged, current + 256 * change.previous, {kRealm});
+            }
+            front_state_changes = front_state_changes.subspan(1);
+        }
         // Drain rejected and stale boundaries too, so no earlier record hides a later removal.
         while (!rebel_ends.empty() && rebel_ends.front().command_index <= index) {
             const auto& change = rebel_ends.front();

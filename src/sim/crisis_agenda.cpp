@@ -146,7 +146,10 @@ void apply_realm_command(World& world, const cmd::SetEmperorAgenda& command, con
             pressure =
                 static_cast<std::int32_t>(std::clamp<std::int64_t>(pressure + amount, 0, kMaxPointsX100));
         };
-        if (slot.project == ProjectKind::War)
+        // With a live northern front, E16 supplies the actual fatigue once per month.
+        // The separate off-map appropriation and recruit quotas are still E12's responsibility.
+        if (slot.project == ProjectKind::War &&
+            !(world.army_enabled() && world.find_front(army::kNorthFront)))
             accrue(realm.war_fatigue_x100, "war_fatigue_x100");
         else if (slot.project == ProjectKind::Purges)
             accrue(realm.purge_heat_x100, "purge_heat_x100");

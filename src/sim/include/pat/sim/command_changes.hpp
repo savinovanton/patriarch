@@ -121,6 +121,12 @@ struct RebelEndChange {
     bool suppressed = false;
 };
 
+/// Actual transitions only. The new state is part of the accepted command itself.
+struct FrontStateChange {
+    std::size_t command_index = 0;
+    std::uint8_t previous = 0;
+};
+
 /// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
 struct CommandChanges {
     std::size_t begin = 0;
@@ -137,6 +143,7 @@ struct CommandChanges {
     std::vector<SiegeEndChange> siege_ends = {};
     std::vector<GuardChange> guard_changes = {};
     std::vector<RebelEndChange> rebel_ends = {};
+    std::vector<FrontStateChange> front_state_changes = {};
 };
 
 }  // namespace pat::sim

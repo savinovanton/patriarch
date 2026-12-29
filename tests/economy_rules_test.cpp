@@ -611,6 +611,8 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
             CHECK(key.starts_with("army.siege."));
         } else if (code >= 18400 && code <= 18406) {
             CHECK(key.starts_with("army.upkeep."));
+        } else if ((code >= 18450 && code <= 18455) || (code >= 18460 && code <= 18463)) {
+            CHECK(key.starts_with("army.front."));
         } else if (code >= 18470 && code <= 18472) {
             CHECK(key.starts_with("army.rebels."));
         } else if ((code >= 19000 && code <= 19008) || (code >= 19100 && code <= 19113) ||
@@ -755,6 +757,11 @@ TEST_CASE("army siege breakdown: every registered term has one RU and EN label")
 
 TEST_CASE("army upkeep breakdown: every registered term has one RU and EN label") {
     check_army_labels("army_upkeep.pd", 18400, 18406, 7);
+}
+
+TEST_CASE("army front breakdown: every registered term has one RU and EN label") {
+    check_army_labels("army_front.pd", 18450, 18455, 6);
+    check_army_labels("army_front.pd", 18460, 18463, 4);
 }
 
 TEST_CASE("army rebels breakdown: every registered term has one RU and EN label") {

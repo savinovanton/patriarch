@@ -69,6 +69,11 @@ set(sim_sources
     army/rebel_math.cpp
     army/rebel_orders.cpp
     army/rebels.cpp
+    include/pat/sim/army/front.hpp
+    include/pat/sim/army/front_math.hpp
+    include/pat/sim/army/front_terms.hpp
+    army/front_math.cpp
+    army/front.cpp
     include/pat/sim/army/guard_source.hpp
     army/guard_source.cpp
     include/pat/sim/army/crown_commanders.hpp

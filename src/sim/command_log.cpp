@@ -162,6 +162,25 @@ struct Writer {
         out.u32(c.province.value());
         out.u8(c.mode);
     }
+    void operator()(const cmd::AssignToFront& c) const {
+        out.u32(c.army);
+        out.u8(c.front);
+    }
+    void operator()(const cmd::RecallFromFront& c) const {
+        out.u32(c.army);
+        out.u8(static_cast<std::uint8_t>(c.reason));
+    }
+    void operator()(const cmd::SetFrontState& c) const {
+        out.u8(c.front);
+        out.u8(static_cast<std::uint8_t>(c.kind));
+        out.u8(static_cast<std::uint8_t>(c.state));
+        out.u16(static_cast<std::uint16_t>(c.reason));
+        out.i32(c.pressure);
+        out.i32(c.enemy);
+        out.i32(c.fatigue);
+        out.u32(c.losses);
+        out.u8(static_cast<std::uint8_t>(c.crossed));
+    }
     void operator()(const cmd::SpawnInsurgents& c) const {
         out.u32(c.province.value());
         out.u32(c.incident_seq);
@@ -990,6 +1009,53 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.army = in.u32();
             c.province = ProvinceId(in.u32());
             c.mode = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::AssignToFront: {
+            cmd::AssignToFront c;
+            c.army = in.u32();
+            c.front = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::RecallFromFront: {
+            cmd::RecallFromFront c;
+            c.army = in.u32();
+            const auto reason = in.u8();
+            if (reason < static_cast<std::uint8_t>(cmd::FrontRecall::Owner) ||
+                reason > static_cast<std::uint8_t>(cmd::FrontRecall::Peace))
+                return false;
+            c.reason = static_cast<cmd::FrontRecall>(reason);
+            out.payload = c;
+            break;
+        }
+        case CommandType::SetFrontState: {
+            cmd::SetFrontState c;
+            c.front = in.u8();
+            const auto kind = in.u8();
+            if (kind < static_cast<std::uint8_t>(cmd::FrontStep::State) ||
+                kind > static_cast<std::uint8_t>(cmd::FrontStep::Adjust))
+                return false;
+            c.kind = static_cast<cmd::FrontStep>(kind);
+            const auto state = in.u8();
+            if (state < static_cast<std::uint8_t>(army::FrontState::Peace) ||
+                state > static_cast<std::uint8_t>(army::FrontState::Truce))
+                return false;
+            c.state = static_cast<army::FrontState>(state);
+            const auto reason = in.u16();
+            if (reason < static_cast<std::uint16_t>(cmd::FrontReason::Project) ||
+                reason > static_cast<std::uint16_t>(cmd::FrontReason::Threshold))
+                return false;
+            c.reason = static_cast<cmd::FrontReason>(reason);
+            c.pressure = in.i32();
+            c.enemy = in.i32();
+            c.fatigue = in.i32();
+            c.losses = in.u32();
+            const auto crossed = in.u8();
+            if (crossed != 0 && crossed != 1 && crossed != UINT8_MAX)
+                return false;
+            c.crossed = crossed == UINT8_MAX ? -1 : static_cast<std::int8_t>(crossed);
             out.payload = c;
             break;
         }

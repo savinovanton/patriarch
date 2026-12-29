@@ -27,7 +27,8 @@ public:
                          context.investigation_changes,
                          context.ai_changes,
                          context.siege_ends,
-                         context.rebel_ends);
+                         context.rebel_ends,
+                         context.front_state_changes);
         for (const Command& command : dispatcher_->commands()) {
             context.emit(command);  // the effects of `immediate`, applied at the next tick boundary
         }

@@ -349,6 +349,8 @@ constexpr OnSpec kOnActions[] = {
     {118, "on_claim_changed", "claimant:c house:d", "emperor:c", false},
     {119, "on_suspicion_threshold", "dynasty:d", "", false},
     {131, "on_siege_end", "province:p", "besieger_house:d holder_house:d", false},
+    {132, "on_front_state_changed", "realm:r", "", false},
+    {133, "on_front_threshold", "realm:r", "", false},
     {138, "on_rebels_defeated", "province:p", "by_house:d", false},
     {146, "on_ai_goal_changed", "dynasty:d", "", false},
     {147, "on_ai_tier_changed", "dynasty:d", "", false},

@@ -13,6 +13,9 @@ class World;
 
 namespace pat::sim::army::battle {
 
+/// Army command bonuses always use the skills of a living commander.
+[[nodiscard]] int commander_martial(const World&, CharacterId);
+
 /// The resulting rows of all battle participants, sorted by army id.
 [[nodiscard]] std::vector<Army> changes(const World&, const ArmyRules&, std::span<const Command>);
 

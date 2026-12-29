@@ -19,6 +19,10 @@ struct BattleContext {
     std::int64_t sally_power = 0;
 };
 
+/// Shared battle power chain against no enemy counters, terrain or fortifications.
+/// Supply is supplied explicitly so front service uses the same authoritative arithmetic.
+[[nodiscard]] std::int64_t neutral_battle_power(const ArmyRules&, const Army&, int martial, int supply_x100);
+
 /// Pure estimate: no random draw, world access or changes to either army.
 [[nodiscard]] BattleReport estimate_battle(const ArmyRules&,
                                            const Army& attacker,

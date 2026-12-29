@@ -19,6 +19,12 @@
 #include "movement.hpp"
 
 namespace pat::sim::army {
+int battle::commander_martial(const World& world, CharacterId id) {
+    if (!id.valid() || !world.is_alive(id))
+        return 0;
+    return world.characters().skills[id.index()][static_cast<std::size_t>(Skill::Martial)].to_int();
+}
+
 namespace {
 constexpr StandingReason kBattleVictory = 451;
 constexpr StandingReason kBattleDefeat = 452;
@@ -61,12 +67,6 @@ Pair opponents(std::vector<Combatant>& troops, const Siege* siege) {
         return {rebels, besieger, siege};
     // Last arrival attacks. Ties follow the stable order of army IDs in the province.
     return attacks_first(*rebels, *loyal) ? Pair{rebels, loyal, nullptr} : Pair{loyal, rebels, nullptr};
-}
-
-int martial(const World& world, CharacterId id) {
-    if (!id.valid() || !world.is_alive(id))
-        return 0;
-    return world.characters().skills[id.index()][static_cast<std::size_t>(Skill::Martial)].to_int();
 }
 
 void commander_effects(const World& world,
@@ -136,7 +136,8 @@ public:
                 const auto& defender = pair.defender->unit;
                 BattleContext context;
                 context.terrain = routes.terrain(province);
-                context.martial = {martial(world, attacker.commander), martial(world, defender.commander)};
+                context.martial = {battle::commander_martial(world, attacker.commander),
+                                   battle::commander_martial(world, defender.commander)};
                 if (pair.siege) {
                     const auto* fort = world.find_fortress(province);
                     if (fort && fort->holder == FortHolder::Rebels)

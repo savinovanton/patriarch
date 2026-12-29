@@ -252,6 +252,16 @@ std::optional<Date> movement::edge_arrival(
     return today + days;
 }
 
+void movement::complete_preparation(Army& unit, Kind kind, const ArmyRules& rules) {
+    PAT_VERIFY(kind == Kind::Ready || kind == Kind::RestEnd);
+    const auto flag = kind == Kind::Ready ? kArmyTraining : kArmyResting;
+    unit.flags = static_cast<std::uint8_t>(unit.flags & ~flag);
+    if (!(unit.flags & (kArmyTraining | kArmyResting)))
+        unit.ready_on = kNoDate;
+    if (kind == Kind::Ready)
+        unit.quality = static_cast<std::uint8_t>(rules.muster_quality_trained);
+}
+
 ProvinceId movement::arrival_province(const World& world, const Routes& routes, const Army& army) {
     return routes.passage_allowed(world, army, army.to) ? army.to : army.province;
 }
@@ -334,12 +344,7 @@ void apply_command(World& world, const cmd::StepArmy& step, const CommandContent
     switch (step.kind) {
         case Kind::Ready:
         case Kind::RestEnd: {
-            const auto flag = step.kind == Kind::Ready ? kArmyTraining : kArmyResting;
-            unit.flags = static_cast<std::uint8_t>(unit.flags & ~flag);
-            if (!(unit.flags & (kArmyTraining | kArmyResting)))
-                unit.ready_on = kNoDate;
-            if (step.kind == Kind::Ready)
-                unit.quality = static_cast<std::uint8_t>(rules_of(content).muster_quality_trained);
+            movement::complete_preparation(unit, step.kind, rules_of(content));
             PAT_VERIFY(world.update_army(unit));
             break;
         }

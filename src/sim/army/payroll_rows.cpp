@@ -29,9 +29,18 @@ std::vector<Army> attrition::project_units(const World& world,
     // Marching armies do not fight until the next boundary. Units already at the destination
     // may have lost men in more than one battle and had their supply changed afterwards.
     for (const auto& command : orders) {
-        if (const auto* step = std::get_if<cmd::StepArmy>(&command.payload)) {
+        if (const auto* assign = std::get_if<cmd::AssignCommander>(&command.payload)) {
+            if (auto* at = find(assign->army); at && at->pos_kind != PosKind::None)
+                at->commander = assign->character;
+        } else if (const auto* step = std::get_if<cmd::StepArmy>(&command.payload)) {
             auto* at = find(step->army);
-            if (!at || at->pos_kind != PosKind::OnEdge)
+            if (!at || at->pos_kind == PosKind::None)
+                continue;
+            if (step->kind == cmd::ArmyStepKind::Ready || step->kind == cmd::ArmyStepKind::RestEnd) {
+                movement::complete_preparation(*at, step->kind, rules);
+                continue;
+            }
+            if (at->pos_kind != PosKind::OnEdge)
                 continue;
             if (step->kind == cmd::ArmyStepKind::Arrive && routes) {
                 at->province = movement::arrival_province(world, *routes, *at);

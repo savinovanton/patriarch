@@ -49,6 +49,29 @@ struct OrderSiege {
     std::uint8_t mode = 1;
     bool operator==(const OrderSiege&) const = default;
 };
+struct AssignToFront {
+    army::ArmyId army = 0;
+    std::uint8_t front = army::kNorthFront;
+    bool operator==(const AssignToFront&) const = default;
+};
+enum class FrontRecall : std::uint8_t { Owner = 1, Peace = 2 };
+struct RecallFromFront {
+    army::ArmyId army = 0;
+    FrontRecall reason = FrontRecall::Owner;
+    bool operator==(const RecallFromFront&) const = default;
+};
+enum class FrontStep : std::uint8_t { State = 1, Monthly = 2, Adjust = 3 };
+enum class FrontReason : std::uint16_t { Project = 1, Event = 2, Scenario = 3, Threshold = 4 };
+struct SetFrontState {
+    std::uint8_t front = army::kNorthFront;
+    FrontStep kind = FrontStep::State;
+    army::FrontState state = army::FrontState::Peace;
+    FrontReason reason = FrontReason::Project;
+    std::int32_t pressure = 0, enemy = 0, fatigue = 0;
+    std::uint32_t losses = 0;
+    std::int8_t crossed = 0;
+    bool operator==(const SetFrontState&) const = default;
+};
 inline constexpr std::uint8_t kFortLevel = 1, kFortHolder = 2, kFortGarrison = 4, kFortStores = 8,
                               kFortWalls = 16, kFortAll = 31;
 struct SetFortress {
