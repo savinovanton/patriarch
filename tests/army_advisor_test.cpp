@@ -3,6 +3,7 @@
 #include "pat/sim/army/march_forecast.hpp"
 #include "pat/sim/army/siege.hpp"
 
+#include <algorithm>
 #include <array>
 #include <variant>
 #include <vector>
@@ -33,7 +34,7 @@ void validate_advice(const MovementFixture& f, const std::vector<Command>& comma
             CHECK(check_move(f.world, *f.config.army_rules, f.config.army_routes.get(), command.actor, *move)
                       .empty());
         } else if (const auto* siege = std::get_if<cmd::OrderSiege>(&command.payload)) {
-            CHECK(check_siege(f.world, command.actor, *siege).empty());
+            CHECK(check_siege(f.world, command.actor, *siege, f.config.army_rules.get()).empty());
         } else {
             FAIL_CHECK("suppression scene produced an unrelated command");
         }
@@ -49,6 +50,24 @@ void strengthen(MovementFixture& f) {
 
 std::vector<Command> advice(const MovementFixture& f, std::span<const Command> pending = {}) {
     return propose_army_commands(army_snapshot(f.world, f.content(), kHouse, pending), *f.config.army_rules);
+}
+
+SiegeId invested_fortress(MovementFixture& f, std::uint16_t wall = 600, std::uint32_t garrison = 400) {
+    Fortress fort;
+    fort.province = ProvinceId(0);
+    fort.level = 2;
+    fort.holder = FortHolder::Rebels;
+    fort.garrison = fort.garrison_max = garrison;
+    fort.stores_days = 90;
+    fort.wall_pm = wall;
+    REQUIRE(f.world.set_fortress(fort));
+    apply_command(f.world, cmd::OrderSiege{f.id, fort.province, 1}, f.content());
+    auto siege = *f.world.find_siege_at(fort.province);
+    siege.progress_pm = 400;
+    siege.stage =
+        wall <= f.config.army_rules->siege_breach_wall ? SiegeStage::Breached : SiegeStage::Investing;
+    REQUIRE(f.world.update_siege(siege));
+    return siege.id;
 }
 }  // namespace
 
@@ -240,4 +259,128 @@ TEST_CASE("Army advisor orders a legal local siege and shares the weekly forecas
     CHECK(order->province == ProvinceId(0));
     validate_advice(f, commands);
     CHECK(advice(f, commands).empty());
+}
+
+TEST_CASE("Army advisor proposes a breached high-chance assault for both crown and house") {
+    for (const bool crown : {false, true}) {
+        CAPTURE(crown);
+        MovementFixture f;
+        strengthen(f);
+        Owner owner = kHouse;
+        if (crown) {
+            owner = {OwnerKind::Crown, {}};
+            REQUIRE(f.world.set_province_owner_kind(ProvinceId(0), economy::OwnerKind::Crown));
+            auto unit = *f.world.find_army(f.id);
+            unit.owner_kind = owner.kind;
+            unit.owner = owner.dynasty;
+            REQUIRE(f.world.remove_army(f.id));
+            const auto replacement = f.world.create_army(unit);
+            REQUIRE(replacement);
+            f.id = *replacement;
+        }
+        const auto siege = invested_fortress(f);
+        const auto before = f.world.compute_hash();
+        const auto rng = f.world.rng().save();
+        const auto forecast =
+            assault_forecast(f.world, *f.config.army_rules, siege, f.config.army_routes.get());
+        REQUIRE(forecast);
+        REQUIRE(forecast->p_win_pm >= f.config.army_rules->ai_assault_min_pm);
+        const auto facts = army_snapshot(f.world, f.content(), owner);
+        const auto proposals = propose_army_orders(facts, *f.config.army_rules);
+        REQUIRE(proposals.size() == 1);
+        const auto& proposal = proposals.front();
+        const auto* order = std::get_if<cmd::OrderSiege>(&proposal.command.payload);
+        REQUIRE(order);
+        CHECK(order->army == f.id);
+        CHECK(order->province == ProvinceId(0));
+        CHECK(order->mode == 2);
+        CHECK(proposal.command.actor == owner.dynasty);
+        CHECK(proposal.win_pm == forecast->p_win_pm);
+        auto boundary = facts;
+        REQUIRE(boundary.threats.front().assault);
+        boundary.threats.front().assault->win_pm =
+            static_cast<std::uint16_t>(f.config.army_rules->ai_assault_min_pm);
+        CHECK(propose_army_orders(boundary, *f.config.army_rules).size() == 1);
+        --boundary.threats.front().assault->win_pm;
+        CHECK(propose_army_orders(boundary, *f.config.army_rules).empty());
+        const auto commands = propose_army_commands(facts, *f.config.army_rules);
+        validate_advice(f, commands);
+        CHECK(army_snapshot(f.world, f.content(), owner, commands).threats.front().assault == std::nullopt);
+        CHECK(f.world.compute_hash() == before);
+        CHECK(f.world.rng().save() == rng);
+    }
+}
+
+TEST_CASE("Army advisor assault forecast includes investing support instead of only the lead") {
+    MovementFixture f;
+    decisive(f);
+    auto lead = *f.world.find_army(f.id);
+    lead.comp = {500, 0, 0, 0};
+    REQUIRE(f.world.update_army(lead));
+    const auto siege = invested_fortress(f, 600, 2000);
+    const auto unsupported =
+        assault_forecast(f.world, *f.config.army_rules, siege, f.config.army_routes.get());
+    REQUIRE(unsupported);
+    CHECK(unsupported->p_win_pm < f.config.army_rules->ai_assault_min_pm);
+    auto support = lead;
+    support.comp = {12000, 0, 0, 0};
+    const auto support_id = f.world.create_army(support);
+    REQUIRE(support_id);
+    Orders orders;
+    orders.army = *support_id;
+    orders.count = 1;
+    orders.items[0] = {OrderKind::Siege, ProvinceId(0)};
+    REQUIRE(f.world.set_army_orders(orders));
+    const auto supported = assault_forecast(f.world, *f.config.army_rules, siege, f.config.army_routes.get());
+    REQUIRE(supported);
+    REQUIRE(supported->p_win_pm >= f.config.army_rules->ai_assault_min_pm);
+    const auto facts = army_snapshot(f.world, f.content(), kHouse);
+    const auto proposals = propose_army_orders(facts, *f.config.army_rules);
+    REQUIRE(proposals.size() == 1);
+    CHECK(proposals.front().win_pm == supported->p_win_pm);
+    CHECK(std::get<cmd::OrderSiege>(proposals.front().command.payload).army == f.id);
+}
+
+TEST_CASE("Army advisor waits at low assault odds and at intact walls despite enough progress") {
+    for (const bool breached : {false, true}) {
+        CAPTURE(breached);
+        MovementFixture f;
+        decisive(f);
+        auto lead = *f.world.find_army(f.id);
+        lead.comp = {breached ? 500U : 12000U, 0, 0, 0};
+        REQUIRE(f.world.update_army(lead));
+        const auto siege = invested_fortress(f, breached ? 600 : 1000, breached ? 4000 : 400);
+        const auto forecast =
+            assault_forecast(f.world, *f.config.army_rules, siege, f.config.army_routes.get());
+        REQUIRE(forecast);
+        CHECK((forecast->p_win_pm >= f.config.army_rules->ai_assault_min_pm) == !breached);
+        CHECK(advice(f).empty());
+    }
+}
+
+TEST_CASE("Army advisor suppresses duplicate, pending, contested and irrelevant assaults") {
+    MovementFixture f;
+    strengthen(f);
+    const auto siege_id = invested_fortress(f);
+    REQUIRE(advice(f).size() == 1);
+    const std::array<Command, 1> pending{{{DynastyId(0), cmd::OrderSiege{f.id, ProvinceId(0), 2}}}};
+    CHECK(advice(f, pending).empty());
+    const std::array<Command, 1> departing{{{DynastyId(0), cmd::OrderMove{f.id, ProvinceId(1), 0}}}};
+    CHECK(advice(f, departing).empty());
+    cmd::AdvanceSiege advance;
+    advance.siege = siege_id;
+    advance.province = ProvinceId(0);
+    const std::array<Command, 1> weekly{{{{}, advance}}};
+    CHECK(advice(f, weekly).empty());
+    auto siege = *f.world.find_siege(siege_id);
+    siege.assault_ordered = 1;
+    REQUIRE(f.world.update_siege(siege));
+    CHECK(advice(f).empty());
+    siege.assault_ordered = 0;
+    REQUIRE(f.world.update_siege(siege));
+    f.world.set_province_owner(ProvinceId(0), DynastyId(1));
+    CHECK(advice(f).empty());
+    f.world.set_province_owner(ProvinceId(0), DynastyId(0));
+    (void)add_rebels(f, ProvinceId(0), 200);
+    CHECK(advice(f).empty());
 }

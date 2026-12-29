@@ -15,6 +15,10 @@ namespace pat::sim::army {
 /// One decision can only use troops and objectives known to this side. No pointer here
 /// can fetch additional information from the world or consume random numbers.
 struct ArmySnapshot {
+    struct Assault {
+        ArmyId lead_army = 0;
+        std::uint16_t win_pm = 0;
+    };
     struct Unit {
         Army row;
         int martial = 0;
@@ -29,6 +33,8 @@ struct ArmySnapshot {
         std::optional<Fortress> fort;
         bool relevant = false;
         bool covered = false;
+        /// Checked local assault using the complete investing force, captured without world access.
+        std::optional<Assault> assault;
     };
     struct Approach {
         ArmyId army = 0;
@@ -71,7 +77,7 @@ private:
 /// for anyone else's troops. A house may apply further goal and action-budget constraints.
 struct ArmyProposal {
     Command command;
-    /// Present only on a march against field forces. Computed for the first actual defender.
+    /// Present on a march against field forces or an assault of an invested fortress.
     std::optional<std::uint16_t> win_pm{};
 };
 [[nodiscard]] std::vector<ArmyProposal> propose_army_orders(const ArmySnapshot&, const ArmyRules&);

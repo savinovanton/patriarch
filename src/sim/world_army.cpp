@@ -273,7 +273,8 @@ const char* World::siege_problem(const army::Siege& r) const {
          (!is_sane_date(r.last_week) || r.last_week < r.started || r.last_week > today()))) {
         return "A-9: bad siege dates";
     }
-    if (!enum_in(r.stage, 1, army::kLastSiegeStage) || r.assault_ordered > 1) {
+    if (!enum_in(r.stage, 1, army::kLastSiegeStage) || r.assault_ordered > army::Siege::kAssaultRepulsed ||
+        (r.assault_ordered == army::Siege::kAssaultRepulsed && r.last_week == kNoDate)) {
         return "A-9: bad siege stage";
     }
     const army::Fortress* fortress = find_fortress(r.province);

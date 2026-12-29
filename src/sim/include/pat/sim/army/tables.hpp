@@ -233,6 +233,9 @@ struct Fortress {
 // ---- SiegeTable (section 4.5) ----------------------------------------------------------------------------
 
 struct Siege {
+    static constexpr std::uint8_t kAssaultOrdered = 1;
+    static constexpr std::uint8_t kAssaultRepulsed = 2;
+
     SiegeId id = 0;
     ProvinceId province;  ///< at most one siege per province
     OwnerKind besieger_kind = OwnerKind::None;
@@ -242,10 +245,16 @@ struct Siege {
     Date last_week = kNoDate;       ///< the last weekly step; kNoDate before the first
     std::uint16_t progress_pm = 0;  ///< 1000: capitulation
     SiegeStage stage = SiegeStage::Investing;
-    std::uint8_t assault_ordered = 0;
+    std::uint8_t assault_ordered = 0;  ///< 0: idle, 1: queued, 2: repulsed on last_week
     std::uint32_t losses_besieger = 0;
     std::uint32_t losses_garrison = 0;
 
+    [[nodiscard]] Date assault_retry_on() const noexcept {
+        return assault_ordered == kAssaultRepulsed ? last_week + 7 : kNoDate;
+    }
+    [[nodiscard]] bool assault_recovering(Date date) const noexcept {
+        return assault_ordered == kAssaultRepulsed && date < assault_retry_on();
+    }
     [[nodiscard]] Owner side() const noexcept { return {besieger_kind, besieger}; }
     [[nodiscard]] bool operator==(const Siege&) const = default;
 };

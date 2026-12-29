@@ -19,10 +19,27 @@
 #include "movement.hpp"
 
 namespace pat::sim::army {
-int battle::commander_martial(const World& world, CharacterId id) {
+std::optional<int>
+battle::projected_martial(const World& world, CharacterId id, std::span<const Command> earlier) {
     if (!id.valid() || !world.is_alive(id))
-        return 0;
-    return world.characters().skills[id.index()][static_cast<std::size_t>(Skill::Martial)].to_int();
+        return std::nullopt;
+    constexpr auto martial = static_cast<std::uint8_t>(Skill::Martial);
+    auto value = world.characters().skills[id.index()][martial];
+    for (const auto& command : earlier) {
+        if (const auto* death = std::get_if<cmd::Die>(&command.payload); death && death->character == id)
+            return std::nullopt;
+        if (const auto* skill = std::get_if<cmd::AdjustSkill>(&command.payload);
+            skill && skill->character == id && skill->skill == martial)
+            value = clamp_skill(value + skill->delta);
+        if (const auto* adult = std::get_if<cmd::ComeOfAge>(&command.payload);
+            adult && adult->character == id && world.characters().education_focus[id.index()] == martial + 1)
+            value = clamp_skill(value + adult->bonus);
+    }
+    return value.to_int();
+}
+
+int battle::commander_martial(const World& world, CharacterId id) {
+    return projected_martial(world, id, {}).value_or(0);
 }
 
 namespace {
@@ -69,10 +86,12 @@ Pair opponents(std::vector<Combatant>& troops, const Siege* siege) {
     return attacks_first(*rebels, *loyal) ? Pair{rebels, loyal, nullptr} : Pair{loyal, rebels, nullptr};
 }
 
-void commander_effects(const World& world,
-                       TickContext& tick,
-                       const ArmyRules& rules,
-                       const BattleReport& report) {
+}  // namespace
+
+void battle::commander_effects(const World& world,
+                               TickContext& tick,
+                               const ArmyRules& rules,
+                               const BattleReport& report) {
     for (std::size_t i = 0; i < report.sides.size(); ++i) {
         const auto& side = report.sides[i];
         if (!side.commander.valid() || !world.is_alive(side.commander))
@@ -99,6 +118,7 @@ void commander_effects(const World& world,
     }
 }
 
+namespace {
 class BattleSystem final : public System {
 public:
     std::string_view name() const override { return "army.battle"; }
@@ -162,7 +182,7 @@ public:
                     row.defeated = report.winner_side != i;
                 }
                 tick.emit({{}, cmd::ResolveBattle{std::make_shared<const BattleReport>(report)}});
-                commander_effects(world, tick, rules, report);
+                battle::commander_effects(world, tick, rules, report);
             }
         }
     }

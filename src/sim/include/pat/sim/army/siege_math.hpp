@@ -9,6 +9,8 @@
 
 namespace pat::sim::army {
 
+[[nodiscard]] std::uint32_t add_siege_losses(std::uint32_t accumulated, std::uint64_t losses) noexcept;
+
 struct SiegeWeek {
     Siege siege;
     Fortress fortress;
@@ -17,9 +19,10 @@ struct SiegeWeek {
     std::vector<Composition> attacker_losses;
 };
 
-/// Pure weekly calculation using opening troops and defence, then stores and casualties.
+/// Pure weekly calculation using opening troops and defence, then wall damage, stores and casualties.
 /// Hunger uses the remaining stores; winter scales the casualty rate before truncating people.
-/// Does not advance dates or perform retaking effects. Artillery and wall damage belong to T21.
+/// Breach uses the resulting walls; starvation takes precedence. Artillery contributes to both
+/// progress and wall damage. Does not advance dates or perform retaking effects.
 /// The optional tree explains the applied progress gain in permille, capped at 1000 total progress.
 [[nodiscard]] SiegeWeek siege_week(const ArmyRules&,
                                    const Siege&,

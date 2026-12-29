@@ -607,7 +607,7 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
             CHECK(key.starts_with("army.supply."));
         } else if (code >= 18200 && code <= 18206) {
             CHECK(key.starts_with("army.march."));
-        } else if (code >= 18300 && code <= 18308) {
+        } else if ((code >= 18300 && code <= 18308) || (code >= 18320 && code <= 18322)) {
             CHECK(key.starts_with("army.siege."));
         } else if (code >= 18400 && code <= 18406) {
             CHECK(key.starts_with("army.upkeep."));
@@ -700,6 +700,11 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     CHECK(term_key(18307) == "army.siege.garrison");
     CHECK(term_key(18308) == "army.siege.progress_limit");
     CHECK(term_key(18309).empty());
+    CHECK(term_key(18319).empty());
+    CHECK(term_key(18320) == "army.siege.assault");
+    CHECK(term_key(18321) == "army.siege.assault_multiplier");
+    CHECK(term_key(18322) == "army.siege.assault_ready");
+    CHECK(term_key(18323).empty());
     CHECK(term_key(18399).empty());
     CHECK(term_key(18400) == "army.upkeep.total");
     CHECK(term_key(18401) == "army.upkeep.infantry");
@@ -753,6 +758,7 @@ TEST_CASE("army battle breakdown: every registered term has one RU and EN label"
 
 TEST_CASE("army siege breakdown: every registered term has one RU and EN label") {
     check_army_labels("army_siege.pd", 18300, 18308, 9);
+    check_army_labels("army_siege.pd", 18320, 18322, 3);
 }
 
 TEST_CASE("army upkeep breakdown: every registered term has one RU and EN label") {

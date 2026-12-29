@@ -5,6 +5,7 @@
 #include <span>
 
 #include "../sorted_rows.hpp"
+#include "assault_internal.hpp"
 #include "movement.hpp"
 
 namespace pat::sim::army {
@@ -52,12 +53,12 @@ D edit_fortress(const World& world, DynastyId actor, const cmd::SetFortress& edi
 }
 }  // namespace
 
-Denials check_siege(const World& world, DynastyId actor, const cmd::OrderSiege& order) {
-    if (order.mode == 2)
-        return {{D::AssaultNotReady}};  // T21 owns artillery and assault.
-    if (order.mode != 1)
+Denials
+check_siege(const World& world, DynastyId actor, const cmd::OrderSiege& order, const ArmyRules* configured) {
+    const bool is_assault = order.mode == 2;
+    if (order.mode != 1 && !is_assault)
         return {{D::BadArgument}};
-    auto errors = movement::check_actor(world, actor, order.army);
+    auto errors = movement::check_actor(world, actor, order.army, is_assault);
     if (!errors.empty())
         return errors;
     const auto& unit = *world.find_army(order.army);
@@ -65,16 +66,27 @@ Denials check_siege(const World& world, DynastyId actor, const cmd::OrderSiege& 
         return {{D::RebelsNotOrderable}};
     if (!world.exists(order.province))
         return {{D::UnknownProvince, order.province.value()}};
-    if (unit.pos_kind != PosKind::InProvince || world.find_army_orders(order.army) ||
-        unit.expired(world.today()))
+    const auto* orders = world.find_army_orders(order.army);
+    if (unit.pos_kind != PosKind::InProvince || (orders && !is_assault) || unit.expired(world.today()))
         return {{D::NotIdle}};
     if (unit.province != order.province)
         return {{D::DifferentProvince}};
     const auto* fort = world.find_fortress(order.province);
     if (!fort || fort->holder != FortHolder::Rebels)
         return {{D::NoHostileFortress}};
-    if (const auto* siege = world.find_siege_at(order.province)) {
-        if (siege->side() != unit.side())
+    const auto* siege = world.find_siege_at(order.province);
+    if (siege && siege->side() != unit.side())
+        return {{D::SiegeExists}};
+    if (is_assault) {
+        const auto& rules = rules_or_defaults(configured);
+        if (!siege)
+            return {{D::AssaultNotReady, 0, rules.siege_assault_min_progress}};
+        if (!assault::investing(*siege, unit.id, orders))
+            return {{D::NotIdle}};
+        if (!assault::ready(*siege, *fort, rules, world.today()))
+            return {{D::AssaultNotReady, siege->progress_pm, rules.siege_assault_min_progress}};
+    } else if (siege) {
+        if (siege->assault_ordered == assault::kOrdered)
             return {{D::SiegeExists}};
     } else if (world.army().sieges.size() >= kMaxSieges ||
                world.army().meta.next_siege_id == detail::kMaxCounter) {
@@ -83,9 +95,11 @@ Denials check_siege(const World& world, DynastyId actor, const cmd::OrderSiege& 
     return {};
 }
 
-core::Result<void, CommandError>
-validate_command(const World& world, DynastyId actor, const cmd::OrderSiege& order, const CommandContent&) {
-    return verdict(check_siege(world, actor, order));
+core::Result<void, CommandError> validate_command(const World& world,
+                                                  DynastyId actor,
+                                                  const cmd::OrderSiege& order,
+                                                  const CommandContent& content) {
+    return verdict(check_siege(world, actor, order, content.army));
 }
 Siege opening_siege(const Army& lead, ProvinceId province, Date date) {
     Siege first;
@@ -99,6 +113,12 @@ Siege opening_siege(const Army& lead, ProvinceId province, Date date) {
 
 void apply_command(World& world, const cmd::OrderSiege& order, const CommandContent&) {
     const auto& unit = *world.find_army(order.army);
+    if (order.mode == 2) {
+        auto siege = *world.find_siege_at(order.province);
+        siege.assault_ordered = assault::kOrdered;
+        PAT_VERIFY(world.update_siege(siege));
+        return;
+    }
     if (!world.find_siege_at(order.province)) {
         PAT_VERIFY(world.add_siege(opening_siege(unit, order.province, world.today())).has_value());
     }

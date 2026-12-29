@@ -80,6 +80,8 @@ TEST_CASE("army march time: exact five percent threshold and limiting branch") {
     CHECK(march_time(rules, Composition{950, 0, 50, 0}, edge, Terrain::Plain, july).days == 10);
     CHECK(limiting_branch(rules, Composition{951, 0, 49, 0}) == Branch::Infantry);
     CHECK(limiting_branch(rules, Composition{950, 0, 50, 0}) == Branch::Artillery);
+    CHECK(march_time(rules, Composition{9501, 0, 499, 0}, edge, Terrain::Plain, july).days == 6);
+    CHECK(limiting_branch(rules, Composition{9501, 0, 499, 0}) == Branch::Infantry);
     CHECK(limiting_branch(rules, Composition{19, 0, 1, 0}) == Branch::Artillery);
     CHECK(limiting_branch(rules, Composition{20, 0, 1, 0}) == Branch::Infantry);
     CHECK(limiting_branch(rules, Composition{}) == Branch::Infantry);

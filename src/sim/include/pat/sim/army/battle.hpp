@@ -8,7 +8,16 @@
 #include <array>
 #include <cstdint>
 
+namespace pat::sim {
+class World;
+}
+
 namespace pat::sim::army {
+
+namespace battle {
+/// Army command bonuses always use the skills of a living commander.
+[[nodiscard]] int commander_martial(const World&, CharacterId);
+}  // namespace battle
 
 struct BattleContext {
     Terrain terrain = Terrain::Plain;
@@ -17,7 +26,14 @@ struct BattleContext {
     std::array<int, 2> wall_pm{1000, 1000};
     /// Actual power contributed by a relieving rebel garrison, after its sally share.
     std::int64_t sally_power = 0;
+    /// Fortified assault: scale casualties by the defender's walls and do not retreat.
+    bool assault = false;
 };
+
+/// Apply the assault change independently to each attacker.
+[[nodiscard]] std::int32_t assault_morale(const ArmyRules&, std::int32_t before, bool won);
+/// Assault casualty multiplier in permille, using the defender's opening walls.
+[[nodiscard]] int assault_loss_multiplier(const ArmyRules&, int wall_pm);
 
 /// Shared battle power chain against no enemy counters, terrain or fortifications.
 /// Supply is supplied explicitly so front service uses the same authoritative arithmetic.
@@ -33,6 +49,7 @@ struct BattleContext {
                                            economy::Breakdown* probability = nullptr);
 
 /// `roll` is the single army.battle draw; retreats[i] is the route for side i if it loses.
+/// Assaults ignore retreat routes and blocked-retreat penalties.
 /// The caller supplies report metadata and applies losses, experience and commander effects.
 [[nodiscard]] BattleReport resolve_battle(const ArmyRules&,
                                           const Army& attacker,

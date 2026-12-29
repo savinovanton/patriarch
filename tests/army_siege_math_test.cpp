@@ -86,6 +86,68 @@ TEST_CASE("army siege winter: scale rates before truncating casualties") {
     CHECK(scenario.week(true).attacker_losses[0][0] == 1);
 }
 
+TEST_CASE("army siege MIL-A4: full-strength artillery table capitulates in eight weeks") {
+    Investment scenario;
+    scenario.attackers[0].comp[2] = 100;
+    // The worked table holds both compositions fixed, ignoring besieger losses as well as
+    // the garrison losses mentioned in the example's note.
+    scenario.rules.siege_besieger_loss_pm = 0;
+    scenario.rules.siege_garrison_loss_pm = 0;
+    scenario.rules.siege_hunger_loss_pm = 0;
+    constexpr std::array<std::uint16_t, 8> progress{101, 211, 332, 466, 617, 789, 989, 1000};
+    for (std::size_t week = 0; week < progress.size(); ++week) {
+        economy::Breakdown tree;
+        const auto result = scenario.week(false, &tree);
+        CHECK(result.siege.progress_pm == progress[week]);
+        CHECK(result.fortress.wall_pm == 900 - 100 * week);
+        CHECK(result.siege.stage == (week >= 3 ? SiegeStage::Breached : SiegeStage::Investing));
+        CHECK(result.capitulated == (week == 7));
+        CHECK(result.fortress.garrison == 400);
+        CHECK(result.attacker_losses[0] == Composition{});
+        CHECK(tree.is_consistent());
+        const auto artillery = tree.find(siege_term::kArtillery);
+        REQUIRE(artillery != economy::kNoNode);
+        CHECK(tree.node(artillery).value == 40);
+        scenario.siege = result.siege;
+        scenario.fortress = result.fortress;
+    }
+    CHECK(scenario.fortress.stores_days == 34);
+}
+
+TEST_CASE("army siege MIL-A4: evolving artillery and garrison still capitulate in eight weeks") {
+    Investment scenario;
+    scenario.attackers[0].comp[2] = 100;
+    for (int week = 1; week <= 8; ++week) {
+        const auto result = scenario.week();
+        CHECK(result.capitulated == (week == 8));
+        for (std::size_t k = 0; k < kBranchCount; ++k)
+            scenario.attackers[0].comp[k] -= result.attacker_losses[0][k];
+        scenario.siege = result.siege;
+        scenario.fortress = result.fortress;
+    }
+    CHECK(scenario.siege.progress_pm == 1000);
+    CHECK(scenario.siege.losses_besieger > 0);
+    CHECK(scenario.siege.losses_garrison > 0);
+    CHECK(scenario.fortress.stores_days == 34);
+}
+
+TEST_CASE("army siege MIL-A4: full-strength infantry waits thirteen weeks for starvation") {
+    Investment scenario;
+    scenario.rules.siege_besieger_loss_pm = 0;
+    scenario.rules.siege_garrison_loss_pm = 0;
+    scenario.rules.siege_hunger_loss_pm = 0;
+    for (int week = 1; week <= 13; ++week) {
+        const auto result = scenario.week();
+        CHECK(result.capitulated == (week == 13));
+        CHECK(result.siege.progress_pm == 65 * week);
+        CHECK(result.fortress.wall_pm == 1000);
+        scenario.siege = result.siege;
+        scenario.fortress = result.fortress;
+    }
+    CHECK(scenario.siege.progress_pm == 845);
+    CHECK(scenario.fortress.stores_days == 0);
+}
+
 TEST_CASE("army siege hunger: remaining stores cross the strict starvation boundary") {
     Investment scenario;
     scenario.fortress.stores_days = 37;
@@ -126,20 +188,45 @@ TEST_CASE("army siege progress: clamp applied gain and preserve retaking for the
     CHECK(tree.node(limit).value == -55);
 }
 
-TEST_CASE("army siege T11: artillery is excluded and walls do not change") {
+TEST_CASE("army siege artillery: opening defence and resulting walls determine progress and stage") {
     Investment scenario;
     const auto infantry_only = scenario.week();
     scenario.attackers[0].comp[2] = 100;
     const auto with_artillery = scenario.week();
-    CHECK(with_artillery.siege.progress_pm == infantry_only.siege.progress_pm);
-    CHECK(with_artillery.fortress.wall_pm == 1000);
+    CHECK(infantry_only.siege.progress_pm == 65);
+    CHECK(with_artillery.siege.progress_pm == 101);
+    CHECK(with_artillery.fortress.wall_pm == 900);
     scenario.attackers[0].comp[0] = 0;
-    CHECK(scenario.week().siege.progress_pm == 0);
-    scenario.fortress.wall_pm = 600;
+    CHECK(scenario.week().siege.progress_pm == 36);
+    scenario.fortress.wall_pm = 700;
     CHECK(scenario.week().siege.stage == SiegeStage::Breached);
     CHECK(scenario.week().fortress.wall_pm == 600);
     scenario.fortress.stores_days = 30;
     CHECK(scenario.week().siege.stage == SiegeStage::Starving);
+}
+
+TEST_CASE("army siege artillery: rule values control damage and walls cannot underflow") {
+    Investment scenario;
+    scenario.attackers[0].comp = {0, 0, 100, 0};
+    scenario.rules.branches[2].siege_value = 2000;
+    scenario.rules.siege_wall_dmg = 500;
+    const auto custom = scenario.week();
+    CHECK(custom.siege.progress_pm == 18);
+    CHECK(custom.fortress.wall_pm == 900);
+    CHECK(scenario.week(true).fortress.wall_pm == custom.fortress.wall_pm);
+    scenario.rules.siege_wall_dmg = 0;
+    CHECK(scenario.week().fortress.wall_pm == 1000);
+    scenario.rules.siege_wall_dmg = 500;
+    scenario.fortress.wall_pm = 50;
+    const auto destroyed = scenario.week();
+    CHECK(destroyed.fortress.wall_pm == 0);
+    CHECK(destroyed.siege.stage == SiegeStage::Breached);
+    scenario.fortress.wall_pm = 0;
+    CHECK(scenario.week().fortress.wall_pm == 0);
+    scenario.attackers[0].comp[2] = 1;
+    scenario.rules.branches[2].siege_value = 1000;
+    scenario.fortress.wall_pm = 1000;
+    CHECK(scenario.week().fortress.wall_pm == 1000);  // Fractional damage truncates down.
 }
 
 TEST_CASE("army siege multiple attackers: combined power and separate ordered loss allocation") {
@@ -150,7 +237,7 @@ TEST_CASE("army siege multiple attackers: combined power and separate ordered lo
     attackers[1].id = 3;
     attackers[1].comp = {100, 0, 100, 0};
     const auto result = siege_week(scenario.rules, scenario.siege, scenario.fortress, attackers, false);
-    CHECK(result.siege.progress_pm == 48);
+    CHECK(result.siege.progress_pm == 84);
     REQUIRE(result.attacker_losses.size() == 2);
     CHECK(result.attacker_losses[0] == Composition{5, 6, 0, 7});
     CHECK(result.attacker_losses[1] == Composition{1, 0, 0, 0});

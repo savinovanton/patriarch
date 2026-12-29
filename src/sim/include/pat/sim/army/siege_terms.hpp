@@ -14,4 +14,9 @@ inline constexpr std::uint16_t kWalls = 18306;
 inline constexpr std::uint16_t kGarrison = 18307;
 inline constexpr std::uint16_t kProgressLimit = 18308;
 
+// Assault success chance, casualty multiplier and eligibility, all in permille.
+inline constexpr std::uint16_t kAssault = 18320;
+inline constexpr std::uint16_t kAssaultMultiplier = 18321;
+inline constexpr std::uint16_t kAssaultReady = 18322;
+
 }  // namespace pat::sim::army::siege_term

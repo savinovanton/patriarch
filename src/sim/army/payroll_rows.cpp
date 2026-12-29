@@ -6,6 +6,7 @@
 #include <utility>
 #include <variant>
 
+#include "assault_internal.hpp"
 #include "attrition_internal.hpp"
 #include "battle_internal.hpp"
 #include "movement.hpp"
@@ -28,8 +29,13 @@ std::vector<Army> attrition::project_units(const World& world,
     }
     // Marching armies do not fight until the next boundary. Units already at the destination
     // may have lost men in more than one battle and had their supply changed afterwards.
+    const BattleReport* assault_report = nullptr;
     for (const auto& command : orders) {
-        if (const auto* assign = std::get_if<cmd::AssignCommander>(&command.payload)) {
+        if (const auto* battle = std::get_if<cmd::ResolveBattle>(&command.payload)) {
+            assault_report = battle->report && battle->report->kind == BattleKind::Assault
+                                 ? battle->report.get()
+                                 : nullptr;
+        } else if (const auto* assign = std::get_if<cmd::AssignCommander>(&command.payload)) {
             if (auto* at = find(assign->army); at && at->pos_kind != PosKind::None)
                 at->commander = assign->character;
         } else if (const auto* step = std::get_if<cmd::StepArmy>(&command.payload)) {
@@ -55,8 +61,11 @@ std::vector<Army> attrition::project_units(const World& world,
         } else if (const auto* siege = std::get_if<cmd::AdvanceSiege>(&command.payload)) {
             for (const auto& loss : siege->losses) {
                 if (auto* at = find(loss.army); at && at->pos_kind != PosKind::None)
-                    *at = attrition::after_losses(rules, *at, loss.loss);
+                    *at = assault_report && assault_report->siege == siege->siege
+                              ? assault::aftermath(rules, *at, loss.loss, *assault_report)
+                              : attrition::after_losses(rules, *at, loss.loss);
             }
+            assault_report = nullptr;
         } else if (const auto* disband = std::get_if<cmd::DisbandArmy>(&command.payload)) {
             if (auto* at = find(disband->army))
                 at->pos_kind = PosKind::None;

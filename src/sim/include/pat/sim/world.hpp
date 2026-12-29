@@ -80,6 +80,7 @@ inline constexpr std::int32_t kMaxHonor = 10000;
 
 // ---- bounds of the character and dynasty columns (GDD 01 section 2.1) -----------------------------
 inline constexpr core::Fixed32 kSkillMax = core::Fixed32::from_int(20);  // skills: 0..20
+[[nodiscard]] core::Fixed32 clamp_skill(core::Fixed32 value) noexcept;
 inline constexpr core::Fixed32 kScaleMax =
     core::Fixed32::from_int(100);  // fertility, stress, piety, unity: 0..100
 inline constexpr core::Fixed32 kSignedScaleMax =

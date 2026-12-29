@@ -22,6 +22,6 @@ void complete_preparation(Army&, cmd::ArmyStepKind, const ArmyRules&);
 [[nodiscard]] std::vector<Command>
 arrival_departures(const World&, const CommandContent&, std::span<const LoggedCommand>);
 /// Shared with the older muster orders, including their stable denial ids.
-[[nodiscard]] Denials check_actor(const World&, DynastyId, ArmyId);
+[[nodiscard]] Denials check_actor(const World&, DynastyId, ArmyId, bool issuing_assault = false);
 [[nodiscard]] const ArmyRules& rules_of(const CommandContent&);
 }  // namespace pat::sim::army::movement

@@ -122,13 +122,13 @@ const ArmyRules& rules_of(const CommandContent& content) {
     return rules_or_defaults(content.army);
 }
 
-Denials check_actor(const World& world, DynastyId actor, ArmyId id) {
+Denials check_actor(const World& world, DynastyId actor, ArmyId id, bool issuing_assault) {
     Denials out;
     if (!available(world, out))
         return out;
     if (const auto* row = owned(world, actor, id, out)) {
         readiness(world, *row, out);
-        if (row->pos_kind == PosKind::OnFront || leads_siege(world, id) ||
+        if (row->pos_kind == PosKind::OnFront || (!issuing_assault && leads_siege(world, id)) ||
             (row->pos_kind == PosKind::InProvince &&
              std::ranges::binary_search(world.army_index().contested, row->province))) {
             add(out, D::NotIdle);

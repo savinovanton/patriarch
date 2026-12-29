@@ -2,6 +2,7 @@
 #include "pat/sim/army/battle.hpp"
 #include "pat/sim/army/commands.hpp"
 #include "pat/sim/army/losses.hpp"
+#include "pat/sim/army/siege_terms.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -56,10 +57,23 @@ void power_tree(const BattleSide& side,
     PAT_ASSERT(tree.is_consistent(), "battle power breakdown is inconsistent");
 }
 
-void probability_tree(const BattleReport& report, std::int32_t raw, economy::Breakdown& tree) {
+void probability_tree(const BattleReport& report,
+                      std::int32_t raw,
+                      economy::Breakdown& tree,
+                      int assault_multiplier = 0) {
     using economy::kRootNode;
-    tree.begin(battle_term::kProbability, economy::Unit::Permille, report.p_win_pm);
-    tree.add_term(kRootNode, battle_term::kAdvantage, report.x);
+    tree.begin(assault_multiplier ? siege_term::kAssault : battle_term::kProbability,
+               economy::Unit::Permille,
+               report.p_win_pm);
+    const auto advantage = tree.add_term(kRootNode, battle_term::kAdvantage, report.x);
+    if (assault_multiplier) {
+        // Signed shares use the same permille as the root. Assign the rounding
+        // remainder to the defenders so the two shares reproduce the exact advantage.
+        const auto attack = (1000 + report.x) / 2;
+        tree.add_term(advantage, battle_term::kPower, attack);
+        tree.add_term(advantage, battle_term::kPower, report.x - attack);
+        tree.add_term(kRootNode, siege_term::kAssaultMultiplier, 0, assault_multiplier);
+    }
     tree.add_step(kRootNode, battle_term::kSigmoid, report.x, raw);
     tree.add_step(kRootNode, battle_term::kProbabilityClamp, raw, report.p_win_pm);
     PAT_ASSERT(tree.is_consistent(), "battle probability breakdown is inconsistent");
@@ -146,6 +160,18 @@ CommanderFate fate(const ArmyRules& rules, bool winner, std::int32_t share, std:
 
 }  // namespace
 
+std::int32_t assault_morale(const ArmyRules& rules, std::int32_t before, bool won) {
+    return std::clamp(
+        before + 100 * (won ? rules.battle_morale_winner : -rules.siege_failed_morale), 0, kMaxMoraleX100);
+}
+
+int assault_loss_multiplier(const ArmyRules& rules, int wall_pm) {
+    return static_cast<int>(std::clamp<std::int64_t>(std::int64_t{rules.siege_assault_loss_base} +
+                                                         std::clamp(wall_pm, 0, static_cast<int>(kMaxWallPm)),
+                                                     0,
+                                                     std::numeric_limits<int>::max()));
+}
+
 std::int64_t neutral_battle_power(const ArmyRules& rules, const Army& army, int martial, int supply_x100) {
     auto supplied = army;
     supplied.supply_x100 = supply_x100;
@@ -162,6 +188,7 @@ BattleReport estimate_battle(const ArmyRules& rules,
                              economy::Breakdown* defender_power,
                              economy::Breakdown* probability) {
     BattleReport report;
+    report.kind = context.assault ? BattleKind::Assault : BattleKind::Field;
     report.sides[0] = strength(rules, attacker, defender, context, 0, attacker_power);
     report.sides[1] = strength(rules, defender, attacker, context, 1, defender_power);
     const auto a = report.sides[0].power, b = report.sides[1].power;
@@ -171,7 +198,10 @@ BattleReport estimate_battle(const ArmyRules& rules,
     const auto raw = sigmoid(rules, report.x);
     report.p_win_pm = static_cast<std::uint16_t>(std::clamp(raw, rules.battle_p_min, rules.battle_p_max));
     if (probability != nullptr)
-        probability_tree(report, raw, *probability);
+        probability_tree(report,
+                         raw,
+                         *probability,
+                         context.assault ? assault_loss_multiplier(rules, context.wall_pm[1]) : 0);
     return report;
 }
 
@@ -194,8 +224,10 @@ BattleReport resolve_battle(const ArmyRules& rules,
         const bool won = i == winner;
         const auto exposure = won ? 1000 - share : share;
         const auto base = won ? rules.battle_loss_winner : rules.battle_loss_loser;
-        const auto fraction = std::clamp<std::int64_t>(
-            std::int64_t{base} * exposure / 500, 0, std::clamp(rules.battle_max_loss, 0, 1000));
+        auto fraction = std::max<std::int64_t>(0, std::int64_t{base} * exposure / 500);
+        if (context.assault)
+            fraction = scale(fraction, assault_loss_multiplier(rules, context.wall_pm[1]));
+        fraction = std::min<std::int64_t>(fraction, std::clamp(rules.battle_max_loss, 0, 1000));
         const auto total = army_size(side.comp_before) * static_cast<std::uint64_t>(fraction) / 1000;
         side.losses = distribute_total_losses(rules, side.comp_before, total);
         side.morale_after = static_cast<std::int32_t>(std::clamp<std::int64_t>(
@@ -203,9 +235,13 @@ BattleReport resolve_battle(const ArmyRules& rules,
                                       : -std::int64_t{rules.battle_morale_loser} * share * 100 / 500),
             0,
             kMaxMoraleX100));
+        if (context.assault && i == 0)
+            side.morale_after = assault_morale(rules, side.morale_before, won);
         if (side.commander.valid())
             side.fate = fate(rules, won, share, won ? (roll / 1'000'000) % 1000 : (roll / 1000) % 1000);
     }
+    if (context.assault)
+        return report;
     auto& defeated = report.sides[loser];
     if (!retreats[loser].valid()) {
         Composition remaining{};

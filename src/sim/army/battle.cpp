@@ -10,6 +10,7 @@
 #include <variant>
 
 #include "../sorted_rows.hpp"
+#include "assault_internal.hpp"
 #include "battle_internal.hpp"
 #include "movement.hpp"
 
@@ -24,7 +25,7 @@ battle::changes(const World& world, const ArmyRules& rules, std::span<const Comm
         return changed;
     for (const auto& order : orders) {
         const auto* receipt = std::get_if<cmd::ResolveBattle>(&order.payload);
-        if (!receipt || !receipt->report)
+        if (!receipt || !receipt->report || receipt->report->kind == BattleKind::Assault)
             continue;
         const auto& report = *receipt->report;
         for (std::size_t i = 0; i < report.sides.size(); ++i) {
@@ -43,11 +44,14 @@ battle::changes(const World& world, const ArmyRules& rules, std::span<const Comm
 }
 
 Army battle::aftermath(const ArmyRules& rules, Army unit, const BattleReport& report, std::size_t i) {
-    const auto& side = report.sides[i];
+    return aftermath(rules, unit, report.sides[i], report.winner_side == i, report.retreat_to);
+}
+
+Army battle::aftermath(
+    const ArmyRules& rules, Army unit, const BattleSide& side, bool won, ProvinceId retreat) {
     for (std::size_t k = 0; k < kBranchCount; ++k)
         unit.comp[k] -= side.losses[k];
     unit.morale_x100 = side.morale_after;
-    const bool won = report.winner_side == i;
     const auto gain = won ? rules.battle_experience_winner : rules.battle_experience_loser;
     unit.experience = static_cast<std::uint8_t>(std::min<int>(kMaxQuality, unit.experience + gain));
     if (unit.battles < std::numeric_limits<std::uint16_t>::max())
@@ -58,9 +62,9 @@ Army battle::aftermath(const ArmyRules& rules, Army unit, const BattleReport& re
         unit.commander = {};
     if (unit.size() < minimum_army_size(rules, unit.tag) || unit.size() == 0) {
         unit.pos_kind = PosKind::None;
-    } else if (!won && report.retreat_to.valid()) {
+    } else if (!won && retreat.valid()) {
         unit.pos_kind = PosKind::OnEdge;
-        unit.to = report.retreat_to;
+        unit.to = retreat;
     }
     return unit;
 }
@@ -76,7 +80,7 @@ ArmyDenial check_battle(const World& world,
         return D::NotSystem;
     if (!world.army_enabled())
         return D::ArmyOff;
-    if (!command.report || !content.army_routes)
+    if (!command.report || (!content.army_routes && command.report->kind != BattleKind::Assault))
         return D::BadArgument;
     const auto& report = *command.report;
     if (world.army().meta.next_report_seq == detail::kMaxCounter)
@@ -84,8 +88,14 @@ ArmyDenial check_battle(const World& world,
     if (report.seq != world.army().meta.next_report_seq || world.battle_report_problem(report) ||
         report.date < world.today() - 1 || report.x < -1000 || report.x > 1000 ||
         report.winner_side != (report.roll < report.p_win_pm ? 0 : 1) ||
-        (report.kind != BattleKind::Field && report.kind != BattleKind::Relief))
+        (report.kind != BattleKind::Field && report.kind != BattleKind::Relief &&
+         report.kind != BattleKind::Assault))
         return D::BadArgument;
+    if (report.kind == BattleKind::Assault) {
+        return assault::matches(world, movement::rules_of(content), content.army_routes, report)
+                   ? D::None
+                   : D::BadArgument;
+    }
     const auto& attacker = report.sides[0];
     const auto& defender = report.sides[1];
     if (!hostile({attacker.owner_kind, attacker.owner}, {defender.owner_kind, defender.owner}))
@@ -138,6 +148,10 @@ void apply_command(World& world,
     const auto& report = *command.report;
     const auto& rules = movement::rules_of(content);
     PAT_VERIFY(world.append_battle_report(report) == report.seq);
+    // An assault side aggregates the investing units. AdvanceSiege immediately follows
+    // this report and commits the split losses together with the fortress and siege rows.
+    if (report.kind == BattleKind::Assault)
+        return;
     for (std::size_t i = 0; i < report.sides.size(); ++i) {
         const auto id = report.sides[i].army;
         auto unit = battle::aftermath(rules, *world.find_army(id), report, i);

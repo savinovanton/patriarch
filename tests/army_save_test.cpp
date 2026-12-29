@@ -844,7 +844,8 @@ TEST_CASE("army sections: unknown enumerations, references and counters a file m
         u16_at(kFortressesSection, 4 + 16, 1001),
         u32_at(kFortressesSection, 4 + kFortressRow, 0),
         // 100: id 0, an unknown province, a province without a fortress, the besieger a rebel or a stranger,
-        // a lead army of another side or place, started in the future, a stage 0 / 4, an assault of 2
+        // a lead army of another side or place, started in the future, a stage 0 / 4, an invalid assault
+        // state
         u32_at(kSiegesSection, 4, 0),
         u32_at(kSiegesSection, 4 + 4, 999),
         u32_at(kSiegesSection, 4 + 4, 3),
@@ -855,7 +856,7 @@ TEST_CASE("army sections: unknown enumerations, references and counters a file m
         i32_at(kSiegesSection, 4 + 17, today().days() + 1),
         u8_at(kSiegesSection, 4 + 27, 0),
         u8_at(kSiegesSection, 4 + 27, 4),
-        u8_at(kSiegesSection, 4 + 28, 2),
+        u8_at(kSiegesSection, 4 + 28, 3),
         // 101: front 0 / 5, state 0 / 5, a band of 2, pressure above 10000, a start in the future; a
         // contribution to an unknown front, of an unknown house, with negative points, with an unknown flag
         u8_at(kFrontsSection, 4, 0),

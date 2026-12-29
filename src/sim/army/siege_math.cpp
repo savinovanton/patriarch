@@ -8,13 +8,12 @@
 #include <limits>
 
 namespace pat::sim::army {
-namespace {
-
-std::uint32_t add_losses(std::uint32_t accumulated, std::uint64_t losses) noexcept {
+std::uint32_t add_siege_losses(std::uint32_t accumulated, std::uint64_t losses) noexcept {
     return static_cast<std::uint32_t>(std::min<std::uint64_t>(std::numeric_limits<std::uint32_t>::max(),
                                                               std::uint64_t{accumulated} + losses));
 }
 
+namespace {
 std::int64_t progress_for(std::int64_t power, std::int64_t defence) noexcept {
     if (defence == 0)
         return power > 0 ? kPermille : 0;
@@ -51,12 +50,9 @@ SiegeWeek siege_week(const ArmyRules& rules,
     }
     std::int64_t power = 0;
     for (std::size_t k = 0; k < kBranchCount; ++k) {
-        // Artillery's siege contribution and wall damage are introduced together in T21.
-        if (k != static_cast<std::size_t>(Branch::Artillery)) {
-            powers[k] = economy::checked_mul_div(men[k], rules.branches[k].siege_value, kPermille)
-                            .value_or(std::numeric_limits<std::int64_t>::max());
-            power = economy::saturating_add(power, powers[k]);
-        }
+        powers[k] = economy::checked_mul_div(men[k], rules.branches[k].siege_value, kPermille)
+                        .value_or(std::numeric_limits<std::int64_t>::max());
+        power = economy::saturating_add(power, powers[k]);
     }
     const auto level = std::min<std::size_t>(fortress.level, kMaxFortressLevel);
     const auto base = std::max(0, rules.siege_defence[level]);
@@ -66,11 +62,16 @@ SiegeWeek siege_week(const ArmyRules& rules,
     const auto opening = std::min(siege.progress_pm, kPermille);
     const auto gain = std::min<std::int64_t>(kPermille - opening, progress_for(power, defence));
     week.siege.progress_pm = static_cast<std::uint16_t>(opening + gain);
+    const auto wall_damage = economy::checked_mul_div(powers[static_cast<std::size_t>(Branch::Artillery)],
+                                                      rules.siege_wall_dmg,
+                                                      kPermille)
+                                 .value_or(std::numeric_limits<std::int64_t>::max());
+    week.fortress.wall_pm = static_cast<std::uint16_t>(wall - std::min<std::int64_t>(wall, wall_damage));
     week.fortress.stores_days = static_cast<std::uint16_t>(std::max(0, int{fortress.stores_days} - 7));
     const auto starving = week.fortress.stores_days < rules.siege_starving_days;
-    week.siege.stage = starving                          ? SiegeStage::Starving
-                       : wall <= rules.siege_breach_wall ? SiegeStage::Breached
-                                                         : SiegeStage::Investing;
+    week.siege.stage = starving                                           ? SiegeStage::Starving
+                       : week.fortress.wall_pm <= rules.siege_breach_wall ? SiegeStage::Breached
+                                                                          : SiegeStage::Investing;
 
     const auto attacker_rate = loss_rate(rules.siege_besieger_loss_pm, rules, winter);
     week.attacker_losses.reserve(attackers.size());
@@ -78,7 +79,7 @@ SiegeWeek siege_week(const ArmyRules& rules,
         const auto total = army.size() * static_cast<std::uint64_t>(attacker_rate) / kPermille;
         const auto losses = distribute_total_losses(rules, army.comp, total);
         week.attacker_losses.push_back(losses);
-        week.siege.losses_besieger = add_losses(week.siege.losses_besieger, army_size(losses));
+        week.siege.losses_besieger = add_siege_losses(week.siege.losses_besieger, army_size(losses));
     }
     const auto garrison_rate =
         loss_rate(std::int64_t{rules.siege_garrison_loss_pm} + (starving ? rules.siege_hunger_loss_pm : 0),
@@ -87,7 +88,7 @@ SiegeWeek siege_week(const ArmyRules& rules,
     const auto garrison_losses = static_cast<std::uint32_t>(
         std::uint64_t{fortress.garrison} * static_cast<std::uint64_t>(garrison_rate) / kPermille);
     week.fortress.garrison -= garrison_losses;
-    week.siege.losses_garrison = add_losses(week.siege.losses_garrison, garrison_losses);
+    week.siege.losses_garrison = add_siege_losses(week.siege.losses_garrison, garrison_losses);
     week.capitulated = week.siege.progress_pm >= kPermille || week.fortress.stores_days == 0;
 
     if (out != nullptr) {

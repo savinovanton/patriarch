@@ -23,6 +23,7 @@ using Threat = ArmySnapshot::Threat;
 struct Commitments {
     std::vector<ArmyId> busy;
     std::vector<ProvinceId> covered;
+    std::vector<ProvinceId> pending_sites;
     bool deployed = false;
     bool mustering = false;
 };
@@ -47,11 +48,13 @@ Commitments commitments(const World& world, Owner owner, std::span<const Command
             if (owns(move->army)) {
                 result.busy.push_back(move->army);
                 result.covered.push_back(move->target);
+                result.pending_sites.push_back(move->target);
             }
         } else if (const auto* siege = std::get_if<cmd::OrderSiege>(&command.payload)) {
             if (owns(siege->army)) {
                 result.busy.push_back(siege->army);
                 result.covered.push_back(siege->province);
+                result.pending_sites.push_back(siege->province);
             }
         } else if (const auto* front = std::get_if<cmd::AssignToFront>(&command.payload)) {
             if (owns(front->army)) {
@@ -64,6 +67,11 @@ Commitments commitments(const World& world, Owner owner, std::span<const Command
         } else if (const auto* recruit = std::get_if<cmd::RaiseArmy>(&command.payload)) {
             if (recruit->owner_kind == owner.kind && recruit->dynasty == owner.dynasty)
                 result.mustering = true;
+        } else if (const auto* advance = std::get_if<cmd::AdvanceSiege>(&command.payload)) {
+            result.pending_sites.push_back(advance->province);
+        } else if (const auto* battle = std::get_if<cmd::ResolveBattle>(&command.payload)) {
+            if (battle->report)
+                result.pending_sites.push_back(battle->report->province);
         }
     }
     return result;
@@ -101,6 +109,32 @@ void visible_sites(ArmySnapshot& facts, const World& world, const Routes& routes
         facts.threats.push_back(threat);
     }
     std::ranges::stable_sort(facts.threats, {}, &Threat::province);
+}
+
+void available_assaults(ArmySnapshot& facts,
+                        const World& world,
+                        const ArmyRules& rules,
+                        const Routes& routes,
+                        const Commitments& queued) {
+    for (auto& site : facts.threats) {
+        if (!site.relevant || !site.fort || site.rebels || site.fort->wall_pm > rules.siege_breach_wall ||
+            std::ranges::binary_search(world.army_index().contested, site.province) ||
+            std::ranges::find(queued.pending_sites, site.province) != queued.pending_sites.end())
+            continue;
+        const auto* siege = world.find_siege_at(site.province);
+        if (!siege || siege->side() != facts.owner || std::ranges::any_of(queued.busy, [&](ArmyId id) {
+                const auto* unit = world.find_army(id);
+                return unit && unit->side() == facts.owner && unit->pos_kind == PosKind::InProvince &&
+                       unit->province == site.province;
+            }))
+            continue;
+        const cmd::OrderSiege order{siege->lead_army, site.province, 2};
+        if (!check_siege(world, facts.owner.dynasty, order, &rules).empty())
+            continue;
+        const auto forecast = assault_forecast(world, rules, siege->id, &routes);
+        if (forecast)
+            site.assault = ArmySnapshot::Assault{siege->lead_army, forecast->p_win_pm};
+    }
 }
 
 bool requested(const World& world, const ArmyRules& rules, ArmySnapshot& facts) {
@@ -168,7 +202,8 @@ void available_routes(ArmySnapshot& facts, const World& world, const ArmyRules& 
         for (const auto& unit : facts.units) {
             const auto& row = unit.row;
             if (target == row.province &&
-                (!threat.fort || !check_siege(world, facts.owner.dynasty, {row.id, target, 1}).empty()))
+                (!threat.fort ||
+                 !check_siege(world, facts.owner.dynasty, {row.id, target, 1}, &rules).empty()))
                 continue;
             const auto march = march_forecast(world, rules, routes, row, target, facts.departure);
             if (!march || row.expired(facts.departure + march->days))
@@ -249,6 +284,7 @@ ArmySnapshot army_snapshot(const World& world,
     facts.departure = world.today() + 1;
     const auto queued = commitments(world, owner, pending);
     visible_sites(facts, world, *content.army_routes, queued);
+    available_assaults(facts, world, rules, *content.army_routes, queued);
     facts.answer_call = owner.kind == OwnerKind::Crown ? crown_needs_contingent(world, rules, pending)
                                                        : requested(world, rules, facts) && !queued.deployed;
     available_units(facts, world, rules, queued);

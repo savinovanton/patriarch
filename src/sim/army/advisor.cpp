@@ -100,6 +100,14 @@ std::vector<ArmyProposal> propose_army_orders(const ArmySnapshot& facts, const A
         if (!site.relevant)
             continue;
         urgent = true;
+        if (site.assault && site.assault->win_pm >= rules.ai_assault_min_pm && evaluated != site.province &&
+            std::ranges::find(reserved, site.assault->lead_army) == reserved.end()) {
+            result.push_back(
+                {{actor, cmd::OrderSiege{site.assault->lead_army, site.province, 2}}, site.assault->win_pm});
+            reserved.push_back(site.assault->lead_army);
+            evaluated = site.province;
+            continue;
+        }
         if (site.covered || evaluated == site.province)
             continue;
         // Stationary defenders meet arrivals in army-id order. A weaker second force

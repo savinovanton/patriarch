@@ -62,6 +62,10 @@ set(sim_sources
     include/pat/sim/army/siege_math.hpp
     include/pat/sim/army/siege_terms.hpp
     army/siege_math.cpp
+    army/assault_force.hpp
+    army/assault_force.cpp
+    army/assault_internal.hpp
+    army/assault.cpp
     army/siege_orders.cpp
     army/siege.cpp
     include/pat/sim/army/rebel_math.hpp

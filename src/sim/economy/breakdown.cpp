@@ -239,6 +239,9 @@ constexpr std::array kTermKeys{
     TermKey{army::siege_term::kWalls, "army.siege.walls"},
     TermKey{army::siege_term::kGarrison, "army.siege.garrison"},
     TermKey{army::siege_term::kProgressLimit, "army.siege.progress_limit"},
+    TermKey{army::siege_term::kAssault, "army.siege.assault"},
+    TermKey{army::siege_term::kAssaultMultiplier, "army.siege.assault_multiplier"},
+    TermKey{army::siege_term::kAssaultReady, "army.siege.assault_ready"},
 
     TermKey{army::upkeep_term::kTotal, "army.upkeep.total"},
     TermKey{army::upkeep_term::kInfantry, "army.upkeep.infantry"},
