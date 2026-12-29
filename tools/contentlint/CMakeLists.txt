@@ -23,6 +23,11 @@ if(PATRIARCH_BUILD_TESTS)
     add_test(NAME contentlint_good_corpus
         COMMAND contentlint --root "${CL_CORPUS}/good" --no-rules --strict)
     set_tests_properties(contentlint_data_clean contentlint_good_corpus PROPERTIES TIMEOUT 60)
+    if(PATRIARCH_SANITIZE_ADDRESS)
+        # Loading the complete catalog under ASan competes with the campaign archive readers.
+        # Reserve the runner for this one strict validation. Keep its ordinary 60-second timeout.
+        set_tests_properties(contentlint_data_clean PROPERTIES RUN_SERIAL TRUE)
+    endif()
 
     # Match the CLI contract (lint errors = 1, setup/argument errors = 2).
     # The doctest corpus also verifies the diagnostics themselves.
