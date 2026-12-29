@@ -1,6 +1,9 @@
 add_library(patriarch_ui STATIC
     include/pat/ui/action_feedback.hpp
     include/pat/ui/agenda_panel.hpp
+    include/pat/ui/army_map_view.hpp
+    include/pat/ui/army_reports.hpp
+    include/pat/ui/army_views.hpp
     include/pat/ui/army_window.hpp
     include/pat/ui/character_snapshot.hpp
     include/pat/ui/economy_snapshot.hpp

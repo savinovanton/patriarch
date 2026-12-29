@@ -1,0 +1,22 @@
+format_version = 1
+
+ui.army.view.vacant = "No commander assigned"
+ui.army.view.march = "{from} to {to} · arrival {date}"
+ui.army.view.deployed = "In the sovereign’s service"
+ui.army.view.assault_queued = "The regiments are preparing to assault the fortress."
+ui.army.view.assault_retry = "The garrison repelled the assault. You can order another from {date}."
+ui.army.view.target = "March to {place}"
+ui.army.view.idle = "Awaiting orders"
+ui.army.view.training = "Training until {date}"
+ui.army.view.rest = "Resting until {date}"
+ui.army.view.arrears = "Pay is {n} {n:plural(month|months)} overdue."
+ui.army.view.shortage = "Low supplies put troops at risk."
+ui.army.view.levy = "The levy will disband on {date}."
+ui.army.view.branch = "{name} {n:group}"
+ui.army.view.battle = "{place} · {date}"
+ui.army.view.assault_losses = "All attacking regiments lost {n:group} troops in total."
+ui.army.view.losses = "Regimental losses · {n:group} troops"
+
+ui.province_window.view.owner.crown = "The Crown"
+ui.province.name = "Province {id}"
+court.denial.cannot_afford = "Insufficient funds"

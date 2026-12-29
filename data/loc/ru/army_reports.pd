@@ -1,0 +1,16 @@
+format_version = 1
+
+ui.army.report.kind.field = "Полевое сражение"
+ui.army.report.kind.assault = "Штурм"
+ui.army.report.kind.relief = "Снятие осады"
+ui.army.report.fate.unharmed = "Цел"
+ui.army.report.fate.wounded = "Ранен"
+ui.army.report.fate.killed = "Погиб"
+ui.army.front.state.peace = "Мир"
+ui.army.front.state.tension = "Напряжение"
+ui.army.front.state.war = "Война"
+ui.army.front.state.truce = "Перемирие"
+ui.army.front.call.none = "Вызова контингента нет"
+ui.army.front.call.fulfilled = "Контингент отправлен"
+ui.army.front.call.pending = "Ожидается контингент"
+ui.army.front.call.overdue = "Срок отправки контингента истёк"

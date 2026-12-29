@@ -501,6 +501,13 @@ if(PATRIARCH_BUILD_ENGINE)
         save_recovery_test.cpp
         campaign_start_test.cpp
         campaign_menu_test.cpp
+        army_commander_view_test.cpp
+        army_map_view_test.cpp
+        army_move_view_test.cpp
+        army_order_view_test.cpp
+        army_reports_test.cpp
+        army_siege_view_test.cpp
+        army_view_test.cpp
         campaign_views_test.cpp
         crisis_plots_view_test.cpp
         crisis_throne_view_test.cpp

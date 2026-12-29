@@ -1,0 +1,6 @@
+format_version = 1
+ui.army.map.title = "Войска на карте"
+ui.army.map.supply = "Снабжение"
+ui.army.map.fortifications = "Укрепления"
+ui.army.map.unrest = "Беспокойство"
+ui.army.map.supply_scope = "Снабжение видимых войск в уезде"

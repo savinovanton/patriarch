@@ -252,15 +252,49 @@ std::optional<MarchForecast> march_forecast(const World& world,
                                             const Routes& routes,
                                             const Army& army,
                                             ProvinceId target,
-                                            Date departure) {
-    if (army.pos_kind != PosKind::InProvince ||
-        (army.flags & (kArmyTraining | kArmyResting | kArmyUnreliable)) || !is_sane_date(departure) ||
+                                            Date departure_date) {
+    if ((army.pos_kind != PosKind::InProvince && army.pos_kind != PosKind::OnEdge) ||
+        (army.flags & (kArmyTraining | kArmyResting | kArmyUnreliable)) || !is_sane_date(departure_date) ||
         army.supply_x100 < 0 || army.supply_x100 > 10000 || rules.movement_march_drain_x100 < 0 ||
-        army.expired(departure))
+        army.expired(departure_date))
         return std::nullopt;
 
     auto unit = army;
-    auto today = departure;
+    auto today = departure_date;
+    std::optional<std::int32_t> committed;
+    if (unit.pos_kind == PosKind::OnEdge) {
+        if (departure_date != world.today() + 1 || !routes.edge(unit.province, unit.to) ||
+            !is_sane_date(unit.arrive_on))
+            return std::nullopt;
+        // The accepted opening StepArmy precedes the external replacement order.
+        const auto step = marching(unit, rules, departure_date);
+        unit.supply_x100 = step.supply_x100;
+        if (step.kind == Kind::Arrive) {
+            const auto opening = land(world, rules, routes, army, step, departure_date);
+            unit = opening.unit;
+            // Like the remaining route forecast, this projects movement alone;
+            // hidden or future combat must not change a private route preview.
+            if (opening.queue.count) {
+                if (const auto next = departure(routes, rules, unit, opening.queue, departure_date)) {
+                    unit.pos_kind = PosKind::OnEdge;
+                    unit.to = next->to;
+                    unit.arrive_on = next->arrive_on;
+                }
+            }
+        }
+        committed = 0;
+        if (unit.pos_kind == PosKind::OnEdge) {
+            if (unit.arrive_on < departure_date || movement::arrival_province(world, routes, unit) != unit.to)
+                return std::nullopt;
+            committed = unit.arrive_on - departure_date;
+            unit.supply_x100 = march_supply(unit.supply_x100, rules, *committed);
+            today = unit.arrive_on;
+            unit.province = unit.to;
+            unit.pos_kind = PosKind::InProvince;
+            unit.to = {};
+            unit.arrive_on = kNoDate;
+        }
+    }
     // Live orders retain at most one page. Renew at precisely the same boundaries: a
     // shortest suffix can choose another tie after its origin changes.
     do {
@@ -269,7 +303,7 @@ std::optional<MarchForecast> march_forecast(const World& world,
             return std::nullopt;
         const auto& nodes = path.value();
         if (unit.province == target)
-            return MarchForecast{today - departure, unit.supply_x100};
+            return MarchForecast{today - departure_date, unit.supply_x100, committed};
         if (nodes.size() < 2)
             return std::nullopt;
         const auto count = std::min(nodes.size() - 1, std::size_t{kMaxPathSteps});
@@ -285,7 +319,7 @@ std::optional<MarchForecast> march_forecast(const World& world,
             today = *arrival;
         }
     } while (unit.province != target);
-    return MarchForecast{today - departure, unit.supply_x100};
+    return MarchForecast{today - departure_date, unit.supply_x100, committed};
 }
 
 std::optional<Date> movement::edge_arrival(

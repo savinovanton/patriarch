@@ -5,6 +5,10 @@ add_library(patriarch_game STATIC
     include/pat/game/menu_campaign.hpp
     include/pat/game/campaign_labels.hpp
     include/pat/game/campaign_menu.hpp
+    include/pat/game/army_context.hpp
+    include/pat/game/army_map_view.hpp
+    include/pat/game/army_reports.hpp
+    include/pat/game/army_view.hpp
     include/pat/game/campaign_views.hpp
     include/pat/game/crisis_actions.hpp
     include/pat/game/crisis_plots.hpp
@@ -60,6 +64,15 @@ add_library(patriarch_game STATIC
     start_game.cpp
     menu_campaign.cpp
     campaign_menu.cpp
+    army_context.cpp
+    army_commander_view.cpp
+    army_map_view.cpp
+    army_move_view.cpp
+    army_orders.cpp
+    army_orders.hpp
+    army_reports.cpp
+    army_siege_view.cpp
+    army_view.cpp
     campaign_views.cpp
     crisis_actions.cpp
     crisis_plots.cpp
