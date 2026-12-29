@@ -131,6 +131,8 @@ struct AttritionEntry {
     army::ArmyId army = 0;
     army::Composition loss{};
     std::int32_t morale_delta = 0;
+    /// Normal receipts carry closing stock. For Event this is a signed change, so a story
+    /// cannot rewind another system's supply or overwrite pay arrears at settlement.
     std::int32_t supply_x100 = 0;
     std::uint8_t flags_set = 0;
     std::uint8_t flags_clear = 0;

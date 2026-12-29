@@ -758,17 +758,19 @@ pay_term    = −400·min(arrears, 3)
 
 | Код | Имя | Область | Аргументы | Команда |
 |---:|---|---|---|---|
-| 2410 | `spawn_insurgents` | province | `size`, `capture_fortress?` — **только исторические запалы** (Булавин и др.; линт `EL2xx`) | `SpawnInsurgents` (188) |
+| 2410 | `spawn_insurgents` | province | `size`, `capture_fortress?` — **только исторические запалы** (проверка `EL226`) | `SpawnInsurgents` (188) |
 | 2411 | `raise_troops` | dynasty, realm | `province`, `branch`, `count`, `tag` (бесплатно, системный актор) | `RaiseArmy` (176, флаг 0) |
 | 2412 | `disband_troops` | province | фильтр владельца | `DisbandArmy` (177) |
 | 2413 | `adjust_army_morale` | province, dynasty | `delta` | `ApplyArmyAttrition` (190) |
 | 2414 | `adjust_army_supply` | province, dynasty | `delta` | 190 |
 | 2415 | `kill_troops` | province, dynasty | `fraction_pm` (болезнь, засада) | 190 |
-| 2416 | `set_front_state` | realm | `state` | `SetFrontState` (189) |
+| 2416 | `set_front_state` | realm | `state` только для исторического якоря (`EL226`) | `SetFrontState` (189) |
 | 2417 | `adjust_front_pressure` | realm | `delta` | 189 |
 | 2418 | `adjust_front_enemy` | realm | `delta` | 189 |
 | 2419 | `set_fortress` | province | `level`, `holder`, `garrison`, `stores` | `SetFortress` (191) |
 | 2420…2439 | — | | | резерв |
+
+В сценарном восстании `incident_seq = UINT32_MAX` отличает исторический приказ от записи экономики. Обычная последовательность инцидентов начинается с нуля. Система проверяет разрешение исторических якорей, доступное население и гарнизон. Для приказов 190 с причиной `Event` снабжение и мораль задаются приращением в сотых долях пункта. Несколько изменений в одном событии учитывают ранее выпущенные приказы по порядку.
 
 Эффекты допустимы только от системного актора и зажимаются `validate` по полям. Эффект «война/мир» на уровне императора — путь проекта E12 (§11.5), а не событий; `set_front_state` в событиях — исторические якоря (Прут и т. п.). Записи каталога — T16; пакет C11 ([#353](https://github.com/savinovanton/patriarch/issues/353), ≈ 10 событий) — отдельная задача.
 

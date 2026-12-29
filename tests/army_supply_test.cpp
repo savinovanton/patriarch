@@ -248,7 +248,16 @@ TEST_CASE("army supply: a bad later entry rejects the whole batch before the fir
         batch.entries[1].flags_set = kArmyUnreliable;
     }
     SUBCASE("reserved source") {
+        batch.reason = cmd::AttritionReason::Coup;
+    }
+    SUBCASE("story cannot combine supply and morale or clear arrears") {
         batch.reason = cmd::AttritionReason::Event;
+        batch.entries[1].supply_x100 = 100;
+        batch.entries[1].morale_delta = 100;
+    }
+    SUBCASE("story cannot invent a payroll record") {
+        batch.reason = cmd::AttritionReason::Event;
+        batch.entries[1].arrears = 1;
     }
     SUBCASE("morale below zero") {
         batch.entries[1].morale_delta = -8001;

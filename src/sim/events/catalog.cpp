@@ -348,9 +348,18 @@ constexpr OnSpec kOnActions[] = {
     {117, "on_denunciation_resolved", "denouncer:d accused:d", "", false},
     {118, "on_claim_changed", "claimant:c house:d", "emperor:c", false},
     {119, "on_suspicion_threshold", "dynasty:d", "", false},
+    {130,
+     "on_battle_resolved",
+     "province:p",
+     "attacker_house:d defender_house:d winner_commander:c loser_commander:c",
+     false},
     {131, "on_siege_end", "province:p", "besieger_house:d holder_house:d", false},
     {132, "on_front_state_changed", "realm:r", "", false},
     {133, "on_front_threshold", "realm:r", "", false},
+    {134, "on_army_raised", "province:p owner:d", "commander:c", false},
+    {135, "on_army_disbanded", "province:p owner:d", "", false},
+    {136, "on_army_unreliable", "province:p owner:d", "", false},
+    {137, "on_commander_fate", "commander:c house:d", "province:p", false},
     {138, "on_rebels_defeated", "province:p", "by_house:d", false},
     {146, "on_ai_goal_changed", "dynasty:d", "", false},
     {147, "on_ai_tier_changed", "dynasty:d", "", false},
@@ -363,11 +372,10 @@ constexpr OnSpec kOnActions[] = {
 };
 
 // Reserved for later epics (section 8.1): subscribing is an error until the epic switches them on.
-constexpr std::array<std::pair<std::uint16_t, std::string_view>, 7> kReservedOnActions{{
+constexpr std::array<std::pair<std::uint16_t, std::string_view>, 6> kReservedOnActions{{
     {120, "on_scheme_started"},
     {121, "on_scheme_discovered"},
     {122, "on_scheme_completed"},
-    {130, "on_battle_resolved"},
     {140, "on_treaty_signed"},
     {141, "on_treaty_broken"},
     {150, "on_faith_changed"},

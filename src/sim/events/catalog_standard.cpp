@@ -1,4 +1,6 @@
 #include "pat/sim/events/ai.hpp"
+#include "pat/sim/events/army_effects.hpp"
+#include "pat/sim/events/army_triggers.hpp"
 #include "pat/sim/events/catalog.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/events/character_triggers.hpp"
@@ -25,6 +27,8 @@ Catalog Catalog::standard() {
     register_state_effects(c);
     register_court_entries(c);
     register_crisis_entries(c);
+    register_army_triggers(c);
+    register_army_effects(c);
     register_ai_entries(c);
     add_effect(c,
                kEffRecordKeyDecision,

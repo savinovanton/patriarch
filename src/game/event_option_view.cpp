@@ -167,6 +167,9 @@ struct Formatter {
                 return loc.format(key);
             }
         }
+        // A guard regiment and the court bodyguard share the same script token.
+        if (group == "tag" && value == "guard" && loc.resolves("tooltip.event.enum.tag.guard"))
+            return loc.format("tooltip.event.enum.tag.guard");
         const std::string key = "tooltip.event.enum." + std::string(value);
         return loc.resolves(key) ? loc.format(key) : std::string(value);
     }

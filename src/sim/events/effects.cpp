@@ -1,6 +1,8 @@
 #include "pat/sim/events/effects.hpp"
 
+#include "pat/sim/economy/money.hpp"
 #include "pat/sim/events/ai.hpp"
+#include "pat/sim/events/army_effects.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/events/court.hpp"
 #include "pat/sim/events/crisis.hpp"
@@ -45,6 +47,16 @@ std::optional<Scope> effect_scope_arg(std::span<const Word> args, std::size_t at
     return s;
 }
 
+std::optional<std::int32_t> point_delta(std::span<const Word> args, std::size_t at) {
+    if (at >= args.size())
+        return {};
+    const auto value = fixed_from_word(args[at]);
+    constexpr auto max = core::Fixed64::from_int(100);
+    if (value < -max || value > max)
+        return {};
+    return static_cast<std::int32_t>(economy::roubles_to_kopecks(value));
+}
+
 core::Fixed32 effect_delta(Word w) {
     return core::clamp(fixed32_from_word(w), -cmd::kMaxVitalDelta, cmd::kMaxVitalDelta);
 }
@@ -69,6 +81,9 @@ EffectStatus effect_commands(const EffectEnv& env,
         return *s;
     }
     if (const auto status = crisis_effect_commands(env, code, target, args, out)) {
+        return *status;
+    }
+    if (const auto status = army_effect_commands(env, code, target, args, out)) {
         return *status;
     }
     if (const auto status = ai_effect_commands(env, code, target, args, out)) {

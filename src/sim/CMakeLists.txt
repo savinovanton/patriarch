@@ -267,6 +267,9 @@ set(sim_sources
     events/character_triggers.cpp
     events/disasm.cpp
     events/ai.cpp
+    events/army_effects.cpp
+    events/army_front_effects.cpp
+    events/army_triggers.cpp
     events/crisis.cpp
     events/dispatch.cpp
     events/dev_console.cpp
@@ -408,6 +411,8 @@ add_library(patriarch_sim_model STATIC
     economy/rules.cpp
     events/catalog.cpp
     events/catalog_ai.cpp
+    events/catalog_army_effects.cpp
+    events/catalog_army_triggers.cpp
     events/catalog_character.cpp
     events/catalog_character_effects.cpp
     events/catalog_crisis.cpp

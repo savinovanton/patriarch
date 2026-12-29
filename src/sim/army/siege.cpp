@@ -171,7 +171,10 @@ core::Result<void, CommandError> validate_command(const World& world,
     return core::Result<void, CommandError>::ok();
 }
 
-void apply_command(World& world, const cmd::AdvanceSiege& receipt, const CommandContent& content) {
+void apply_command(World& world,
+                   const cmd::AdvanceSiege& receipt,
+                   const CommandContent& content,
+                   UnitJournal journal) {
     const auto& rules = movement::rules_of(content);
     const auto plan =
         plan_week(world, rules, *world.find_siege(receipt.siege), world.today() - 1, world.army().armies);
@@ -194,7 +197,8 @@ void apply_command(World& world, const cmd::AdvanceSiege& receipt, const Command
             continue;
         const auto unit = attrition::after_losses(rules, *world.find_army(loss.army), loss.loss);
         if (unit.pos_kind == PosKind::None) {
-            apply_command(world, cmd::DisbandArmy{unit.id, cmd::ArmyDisbandReason::Dissolved}, content);
+            apply_command(
+                world, cmd::DisbandArmy{unit.id, cmd::ArmyDisbandReason::Dissolved}, content, journal);
         } else {
             PAT_VERIFY(world.update_army(unit));
         }

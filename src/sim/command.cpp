@@ -1283,9 +1283,18 @@ struct Applier {
             army::RebelLosses losses;
             if (command_changes)
                 losses.capture(world, c);
-            army::apply_command(world, c, content);
+            army::apply_command(world, c, content, {command_changes, command_index});
             if (command_changes)
                 losses.publish(world, *command_changes, command_index);
+        } else if constexpr (std::same_as<T, cmd::SetFrontState> || std::same_as<T, cmd::AdvanceSiege>) {
+            army::apply_command(world, c, content, {command_changes, command_index});
+        } else if constexpr (std::same_as<T, cmd::RaiseArmy> || std::same_as<T, cmd::SpawnInsurgents>) {
+            const auto created = world.army().meta.next_army_id;
+            army::apply_command(world, c, content);
+            if (command_changes) {
+                if (const auto* row = world.find_army(created))
+                    army::UnitJournal{command_changes, command_index}.raised(*row);
+            }
         } else {
             army::apply_command(world, c, content);
         }

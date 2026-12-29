@@ -330,7 +330,8 @@ TEST_CASE("character triggers: scopes and argument signatures") {
 // the blocks are listed here.
 TEST_CASE("trigger catalog: every entry has Russian tooltip templates with the right parameters") {
     pat::data::MemorySource source("tooltips");
-    for (const char* file : {"loc/ru/events/tooltip_character.pd",
+    for (const char* file : {"loc/ru/events/tooltip_army.pd",
+                             "loc/ru/events/tooltip_character.pd",
                              "loc/ru/events/tooltip_realm.pd",
                              "loc/ru/events/tooltip_crisis.pd",
                              "loc/ru/events/tooltip_ai.pd"}) {

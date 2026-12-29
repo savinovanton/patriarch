@@ -50,10 +50,17 @@ RevoltForces revolt_forces(const ArmyRules& rules,
                            RevoltPopulation population,
                            std::int32_t unrest,
                            std::uint64_t roll) noexcept {
-    const auto size = static_cast<std::int64_t>(revolt_size(rules, population, unrest));
-    if (!size)
-        return {};
+    return revolt_forces_at_size(rules, population, revolt_size(rules, population, unrest), roll);
+}
+
+RevoltForces revolt_forces_at_size(const ArmyRules& rules,
+                                   RevoltPopulation population,
+                                   std::uint32_t count,
+                                   std::uint64_t roll) noexcept {
+    const auto size = static_cast<std::int64_t>(count);
     const auto people = eligible_people(population);
+    if (!size || size > people || size > rules.limits_max_size)
+        return {};
     const auto d0 = roll % 1000;
     const auto d1 = (roll / 1000) % 1000;
     const auto cavalry_pm =

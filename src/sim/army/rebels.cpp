@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <vector>
@@ -52,7 +53,8 @@ D muster(const World& world,
          std::int32_t unrest,
          std::size_t reserved,
          std::size_t reserved_rows,
-         Muster& result) {
+         Muster& result,
+         std::optional<std::uint32_t> scripted_size = {}) {
     if (!world.exists(province))
         return D::UnknownProvince;
     Denials denials;
@@ -70,7 +72,7 @@ D muster(const World& world,
         }))
         return D::BadArgument;
     result.population = revolt_population(world, province);
-    result.count = revolt_size(rules, result.population, unrest);
+    result.count = scripted_size ? *scripted_size : revolt_size(rules, result.population, unrest);
     if (result.count < minimum_army_size(rules, ArmyTag::Insurgents))
         return D::SizeTooSmall;
     result.garrison = occupation(rules, fort, result.count);
@@ -79,17 +81,16 @@ D muster(const World& world,
 
 // The roll belongs to the issuing system. A saved receipt contains the resulting troop counts,
 // not another random draw. Cavalry is monotone in the second digit, including integer rounding.
-bool possible_forces(const ArmyRules& rules,
-                     const Muster& plan,
-                     std::int32_t unrest,
-                     const cmd::SpawnInsurgents& order) {
+bool possible_forces(const ArmyRules& rules, const Muster& plan, const cmd::SpawnInsurgents& order) {
     if (army_size(order.comp) != plan.count || order.capture_fortress != (plan.garrison != 0) ||
         order.quality < rules.rebels_quality_base ||
         order.quality >= rules.rebels_quality_base + rules.rebels_quality_range)
         return false;
     const auto forces = [&](std::uint32_t digit) {
-        return revolt_forces(
-            rules, plan.population, unrest, 1000ULL * digit + (order.quality - rules.rebels_quality_base));
+        return revolt_forces_at_size(rules,
+                                     plan.population,
+                                     plan.count,
+                                     1000ULL * digit + (order.quality - rules.rebels_quality_base));
     };
     const auto digits = std::views::iota(0U, 1000U);
     const auto it = std::ranges::lower_bound(
@@ -175,6 +176,23 @@ core::Result<void, CommandError> validate_command(const World& world,
         return verdict({{D::NotSystem}});
     if (!world.army_enabled() || !world.economy_present())
         return verdict({{D::ArmyOff}});
+    const auto& rules = rules_or_defaults(content.army);
+    if (order.incident_seq == kHistoricalUprising) {
+        const auto count = army_size(order.comp);
+        if (!world.event_state().meta.anchors_enabled ||
+            count > static_cast<std::uint64_t>(rules.limits_max_size))
+            return verdict({{D::BadArgument}});
+        Muster plan;
+        if (const auto denial =
+                muster(world, rules, order.province, 0, 0, 0, plan, static_cast<std::uint32_t>(count));
+            denial != D::None)
+            return verdict({{denial}});
+        if (!order.capture_fortress)
+            plan.garrison = 0;
+        if (!possible_forces(rules, plan, order))
+            return verdict({{D::BadArgument}});
+        return core::Result<void, CommandError>::ok();
+    }
     const auto& log = world.economy().incidents;
     const auto found = std::ranges::lower_bound(log.seq, order.incident_seq);
     if (found == log.seq.end() || *found != order.incident_seq || *found >= world.army().meta.incident_cursor)
@@ -182,11 +200,10 @@ core::Result<void, CommandError> validate_command(const World& world,
     const auto i = static_cast<std::size_t>(found - log.seq.begin());
     if (log.kind[i] != kUprising || log.province[i] != order.province)
         return verdict({{D::BadArgument}});
-    const auto& rules = rules_or_defaults(content.army);
     Muster plan;
     if (const auto denial = muster(world, rules, order.province, log.param[i], 0, 0, plan); denial != D::None)
         return verdict({{denial}});
-    if (!possible_forces(rules, plan, log.param[i], order))
+    if (!possible_forces(rules, plan, order))
         return verdict({{D::BadArgument}});
     return core::Result<void, CommandError>::ok();
 }

@@ -245,7 +245,9 @@ add_executable(patriarch_tests
     army_rebel_test.cpp
     army_uprising_acceptance_test.cpp
     army_front_wire_test.cpp
+    army_battle_event_test.cpp
     army_front_event_test.cpp
+    army_unit_event_test.cpp
     army_front_math_test.cpp
     army_front_orders_test.cpp
     army_front_test.cpp
@@ -335,6 +337,9 @@ add_executable(patriarch_tests
     ai_event_changes_test.cpp
     event_ai_actions_test.cpp
     event_ai_script_test.cpp
+    event_army_effects_test.cpp
+    event_army_script_test.cpp
+    event_army_triggers_test.cpp
     event_crisis_test.cpp
     event_effects_character_test.cpp
     event_effects_realm_test.cpp

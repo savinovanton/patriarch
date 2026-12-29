@@ -50,7 +50,7 @@ std::vector<Army> attrition::project_units(const World& world,
         } else if (const auto* batch = std::get_if<cmd::ApplyArmyAttrition>(&command.payload)) {
             for (const auto& entry : batch->entries) {
                 if (auto* at = find(entry.army); at && at->pos_kind != PosKind::None)
-                    *at = attrition::aftermath(rules, *at, entry);
+                    *at = attrition::aftermath(rules, *at, entry, batch->reason);
             }
         } else if (const auto* siege = std::get_if<cmd::AdvanceSiege>(&command.payload)) {
             for (const auto& loss : siege->losses) {

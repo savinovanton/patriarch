@@ -27,6 +27,10 @@ struct RevoltForces {
 [[nodiscard]] std::uint32_t
 revolt_size(const ArmyRules&, RevoltPopulation, std::int32_t unrest, economy::Breakdown* = nullptr) noexcept;
 
+/// Same troop mix for a given eligible strength, including an explicit historical uprising.
+[[nodiscard]] RevoltForces
+revolt_forces_at_size(const ArmyRules&, RevoltPopulation, std::uint32_t count, std::uint64_t roll) noexcept;
+
 /// Pure §9.9 muster with validated rules and one supplied roll. The caller checks
 /// minimum size, cooldowns and world limits, and removes the returned people.
 /// Below the unrest threshold (or with no eligible people), returns empty forces.

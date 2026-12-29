@@ -3,6 +3,7 @@
 #include "pat/core/assert.hpp"
 #include "pat/sim/army/front.hpp"
 #include "pat/sim/army/text.hpp"
+#include "pat/sim/command_changes.hpp"
 #include "pat/sim/court/office_effects.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/economy/mood.hpp"
@@ -526,6 +527,28 @@ PAT_ARMY_VALIDATE(AssignToFront, check_front_assignment(world, rules_of(content)
 PAT_ARMY_VALIDATE(RecallFromFront, check_front_recall(world, rules_of(content), actor, c))
 #undef PAT_ARMY_VALIDATE
 
+namespace {
+void record_unit(UnitJournal journal, const Army& row, ArmyChange::Kind kind, std::uint8_t value) {
+    if (!journal.changes)
+        return;
+    const auto owner = row.owner_kind == OwnerKind::Dynasty ? row.owner : DynastyId{};
+    // A formation away on the abstract front has no district there. Its home receives the news.
+    const auto place = row.pos_kind == PosKind::OnFront ? row.home : row.province;
+    journal.changes->army_changes.push_back(
+        {journal.index - journal.changes->begin, kind, place, owner, row.commander, value});
+}
+}  // namespace
+
+void UnitJournal::raised(const Army& row) const {
+    record_unit(*this, row, ArmyChange::Kind::Raised, static_cast<std::uint8_t>(row.tag));
+}
+void UnitJournal::disbanded(const Army& row, cmd::ArmyDisbandReason reason) const {
+    record_unit(*this, row, ArmyChange::Kind::Disbanded, static_cast<std::uint8_t>(reason));
+}
+void UnitJournal::unreliable(const Army& row) const {
+    record_unit(*this, row, ArmyChange::Kind::Unreliable, row.pay_arrears_months);
+}
+
 void apply_command(World& world, const cmd::AssignToFront& c, const CommandContent&) {
     auto row = *world.find_army(c.army);
     front::deploy(row, c);
@@ -586,13 +609,17 @@ void apply_command(World& world, const cmd::RaiseArmy& command, const CommandCon
                                     -plan.equipment_kop) == -plan.equipment_kop);
     }
 }
-void apply_command(World& world, const cmd::DisbandArmy& c, const CommandContent& content) {
+void apply_command(World& world,
+                   const cmd::DisbandArmy& c,
+                   const CommandContent& content,
+                   UnitJournal journal) {
     const Army row = *world.find_army(c.army);
     if (c.reason == cmd::ArmyDisbandReason::Expired) {
         if (const auto* siege = world.find_siege_at(row.province); siege && siege->lead_army == c.army)
             PAT_VERIFY(world.remove_siege(siege->id));
     }
     PAT_VERIFY(world.remove_army(c.army));
+    journal.disbanded(row, c.reason);
     if (row.owner_kind == OwnerKind::Rebels && c.reason == cmd::ArmyDisbandReason::Dissolved &&
         !world.find_siege_at(row.home)) {
         const auto* fort = world.find_fortress(row.home);

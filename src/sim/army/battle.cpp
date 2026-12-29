@@ -131,7 +131,10 @@ core::Result<void, CommandError> validate_command(const World& world,
     return core::Result<void, CommandError>::ok();
 }
 
-void apply_command(World& world, const cmd::ResolveBattle& command, const CommandContent& content) {
+void apply_command(World& world,
+                   const cmd::ResolveBattle& command,
+                   const CommandContent& content,
+                   UnitJournal journal) {
     const auto& report = *command.report;
     const auto& rules = movement::rules_of(content);
     PAT_VERIFY(world.append_battle_report(report) == report.seq);
@@ -142,7 +145,7 @@ void apply_command(World& world, const cmd::ResolveBattle& command, const Comman
         if (siege && siege->lead_army == id && (i != report.winner_side || unit.pos_kind == PosKind::None))
             PAT_VERIFY(world.remove_siege(siege->id));
         if (unit.pos_kind == PosKind::None) {
-            apply_command(world, cmd::DisbandArmy{id, cmd::ArmyDisbandReason::Defeated}, content);
+            apply_command(world, cmd::DisbandArmy{id, cmd::ArmyDisbandReason::Defeated}, content, journal);
             continue;
         }
         if (const auto* orders = world.find_army_orders(id);

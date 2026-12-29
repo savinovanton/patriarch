@@ -286,7 +286,8 @@ Army after_month(const ArmyRules& rules,
 void apply_month(World& world,
                  const Front& front,
                  const cmd::SetFrontState& order,
-                 const CommandContent& content) {
+                 const CommandContent& content,
+                 UnitJournal journal) {
     const auto date = world.today() - 1;
     const auto& rules = movement::rules_of(content);
     if (front.state == FrontState::War) {
@@ -299,7 +300,8 @@ void apply_month(World& world,
                 continue;
             const auto next = after_month(rules, front, unit, order);
             if (next.pos_kind == PosKind::None)
-                apply_command(world, cmd::DisbandArmy{unit.id, cmd::ArmyDisbandReason::Dissolved}, content);
+                apply_command(
+                    world, cmd::DisbandArmy{unit.id, cmd::ArmyDisbandReason::Dissolved}, content, journal);
             else if (next.comp != unit.comp || next.experience != unit.experience)
                 PAT_VERIFY(world.update_army(next));
         }
@@ -420,7 +422,10 @@ core::Result<void, CommandError> validate_command(const World& world,
     return valid ? core::Result<void, CommandError>::ok() : verdict({{D::BadArgument}});
 }
 
-void apply_command(World& world, const cmd::SetFrontState& order, const CommandContent& content) {
+void apply_command(World& world,
+                   const cmd::SetFrontState& order,
+                   const CommandContent& content,
+                   UnitJournal journal) {
     auto front = *world.find_front(order.front);
     if (order.kind == Step::State) {
         // Suspicion already charged in an earlier war must not carry over to a new call.
@@ -431,7 +436,7 @@ void apply_command(World& world, const cmd::SetFrontState& order, const CommandC
             }
         }
     } else if (order.kind == Step::Monthly) {
-        apply_month(world, front, order, content);
+        apply_month(world, front, order, content, journal);
     }
     PAT_VERIFY(
         world.set_front(project_front_order(front, order, movement::rules_of(content), world.today())));

@@ -370,6 +370,27 @@ TEST_CASE("contentlint: historical succession and execution require editorial re
     CHECK(count_code(report, "EL224") == 1);
 }
 
+TEST_CASE("contentlint: uprising and front effects require historical anchors") {
+    const auto source = event_source(R"(
+        event "test.uprising" {
+            scope = province type = hidden category = general review = reviewed on = on_province_owner_changed
+            immediate { spawn_insurgents = { size = 800 capture_fortress = yes } }
+        }
+        event "test.front" {
+            scope = realm type = hidden category = general review = reviewed on = on_game_start
+            immediate { set_front_state = war }
+        }
+        event "test.anchor" {
+            scope = province type = hidden category = general review = reviewed on = on_province_owner_changed
+            window = { from = 1703.01.01 to = 1710.12.31 anchor = yes }
+            once = global
+            immediate { spawn_insurgents = { size = 800 capture_fortress = yes } }
+        }
+    )");
+    const auto report = lint_memory(source, plain_options());
+    CHECK(count_code(report, "EL226") == 2);
+}
+
 TEST_CASE("contentlint: events reuse domain spans and check duplicate keys and empty texts") {
     auto source = event_source(hidden_event("test.balance",
                                             "on = monthly_pulse immediate { "

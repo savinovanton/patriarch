@@ -189,6 +189,9 @@ public:
     [[nodiscard]] const std::shared_ptr<const army::ArmyRules>& army_rules() const noexcept {
         return config_.army_rules;
     }
+    [[nodiscard]] const std::shared_ptr<const army::Routes>& army_routes() const noexcept {
+        return config_.army_routes;
+    }
     [[nodiscard]] const std::shared_ptr<const crisis::CrisisRules>& crisis_rules() const noexcept {
         return config_.crisis_rules;
     }

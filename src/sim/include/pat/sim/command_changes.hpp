@@ -121,6 +121,17 @@ struct RebelEndChange {
     bool suppressed = false;
 };
 
+/// Army identities before inline removal or after the assignment of a real muster site.
+/// Persisted commands reconstruct these transient rows, including casualties inside another order.
+struct ArmyChange {
+    std::size_t command_index = 0;
+    enum class Kind : std::uint8_t { Raised, Disbanded, Unreliable } kind = Kind::Raised;
+    ProvinceId province;
+    DynastyId owner;
+    CharacterId commander;
+    std::uint8_t value = 0;
+};
+
 /// Actual transitions only. The new state is part of the accepted command itself.
 struct FrontStateChange {
     std::size_t command_index = 0;
@@ -144,6 +155,7 @@ struct CommandChanges {
     std::vector<GuardChange> guard_changes = {};
     std::vector<RebelEndChange> rebel_ends = {};
     std::vector<FrontStateChange> front_state_changes = {};
+    std::vector<ArmyChange> army_changes = {};
 };
 
 }  // namespace pat::sim
