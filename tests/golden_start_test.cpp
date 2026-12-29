@@ -1,6 +1,9 @@
 // E30-T19. New games start from the unbound observer and the commands of day one.
 // A checkpoint two calendar years later must resume the same external decisions.
 #include "pat/sim/command_log.hpp"
+#include "pat/sim/economy/construction.hpp"
+#include "pat/sim/economy/loans.hpp"
+#include "pat/sim/economy/settlement.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/save.hpp"
 
@@ -43,10 +46,34 @@ void play_start(std::string_view key) {
     const auto start_day = world.today();
     sim::ReplayRecorder recorder(test::opening::kSeed, setup.session.replay_id, start_day);
     recorder.after_tick(live);
+    // Use this existing no-orders family run to test the first affordable day, not the next
+    // opening of a monthly ledger. Buying the mill would change the continuation and replay.
+    namespace econ = sim::economy;
+    const auto account = econ::AccountRef::of(player);
+    const auto* mill = econ::find_building(setup.session.economy_rules->buildings, 1);
+    const bool founder = start.founder.has_value();
+    if (founder) {
+        REQUIRE(mill != nullptr);
+        CHECK(mill->cost_kop == 4'000 * econ::kKopecksPerRouble);
+        CHECK(world.treasury(account) == 420 * econ::kKopecksPerRouble);
+    }
+    std::optional<sim::Date> affordable;
+    bool borrowed = false;
     const auto anniversary = sim::anniversary_in_year(start_day, start_day.year() + 2);
     for (int day = 0; day < anniversary - start_day; ++day) {
         (void)live.tick();
+        if (founder && !affordable) {
+            borrowed = borrowed || econ::dynasty_debt(world, player) > 0;
+            if (econ::can_afford(world, account, mill->cost_kop))
+                affordable = world.today();
+        }
         recorder.after_tick(live);
+    }
+    if (founder) {
+        REQUIRE(affordable.has_value());
+        CHECK_FALSE(borrowed);
+        CHECK(*affordable >= sim::Date::from_ymd(1703, 5, 1));
+        CHECK(*affordable <= sim::Date::from_ymd(1703, 7, 1));
     }
     REQUIRE(world.today() == sim::Date::from_ymd(1705, 1, 1));
     CHECK(world.check_invariants().empty());

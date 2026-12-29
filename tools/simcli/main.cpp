@@ -800,8 +800,8 @@ pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::u
     return Result::ok(std::move(start));
 }
 
-// Both M1 observers can have no external orders or bound house. Only the recorded
-// content (save) or scenario (replay) identity can safely select the old economics-only world.
+// Select the precise full-campaign profile before trying the old economics-only observer.
+// Only the recorded content (save) or scenario (replay) identity can select either safely.
 pat::core::Result<ScenarioStart>
 prepare_recorded_scenario(const Options& options,
                           std::uint64_t seed,
@@ -811,6 +811,13 @@ prepare_recorded_scenario(const Options& options,
     if (options.scenario_kind != ScenarioKind::M1 ||
         (current && current.value().session.*identity == recorded)) {
         return current;
+    }
+    if (current) {
+        if (auto previous = current.value().session.previous_campaign_for(recorded, identity)) {
+            current.value().session = *previous;
+            current.value().world->set_economy_rules_hash(previous->content_hash);
+            return current;
+        }
     }
     Options legacy = options;
     legacy.scenario_kind = ScenarioKind::M1Demo;

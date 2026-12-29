@@ -2896,7 +2896,14 @@ int main(int argc, char** argv) {
                             }
                             session = std::move(*exact);
                         } else if (campaign) {
-                            session = prepared_session ? std::move(*prepared_session) : preview->session;
+                            if (prepared_session) {
+                                session = std::move(*prepared_session);
+                            } else if (const auto previous_campaign = preview->session.previous_campaign_for(
+                                           loaded.world().economy().meta.rules_hash)) {
+                                session = *previous_campaign;
+                            } else {
+                                session = preview->session;
+                            }
                             prepared_session.reset();
                         }
                         if (marriage) {

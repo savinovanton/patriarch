@@ -4,7 +4,12 @@
 #include "pat/content/scenario_content.hpp"
 
 #include <map>
+#include <memory>
 #include <string_view>
+
+namespace pat::sim::economy {
+struct EconomyRules;
+}
 
 namespace pat::content::detail {
 
@@ -19,6 +24,10 @@ read_scenario(const data::ContentSource& source, std::string_view id, ScenarioPr
 void check_opening_links(const ScenarioDefinition& definition,
                          const ScenarioPeopleSetup& roster,
                          ErrorSink& errors);
+
+/// Unmodified group rates when the selected manifest supplies its own ownership share.
+[[nodiscard]] std::shared_ptr<const sim::economy::EconomyRules>
+previous_campaign_economy(const ScenarioDefinition& definition);
 
 void read_scenario_opening(const data::ContentRegistry& registry,
                            std::span<const data::ContentObject* const> domains,

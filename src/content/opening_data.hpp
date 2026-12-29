@@ -17,6 +17,7 @@ namespace pat::content {
 struct ScenarioOpening {
     detail::OpeningCourt court;
     std::shared_ptr<const sim::economy::EconomyRules> rules;
+    std::shared_ptr<const sim::economy::EconomyRules> previous_rules;
     M1EconomyContent economy;
     std::vector<detail::ProvinceSeed> provinces;
     data::LoadError economy_location;

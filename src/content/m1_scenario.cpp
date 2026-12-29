@@ -26,6 +26,7 @@
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/relations_schemas.hpp"
 #include "pat/data/religion_schemas.hpp"
+#include "pat/data/scenario_schemas.hpp"
 #include "pat/loc/localizer.hpp"
 #include "pat/mapdata/map_validate.hpp"
 
@@ -263,6 +264,7 @@ core::Result<M1World> build_m1_world(const M1Definitions& definitions,
     // Credits are a screen of the menu (UI-213): every new data source of the map would otherwise
     // change the compatibility hash (Geo-7; E5-A7 had to repin simcli_m1 for one attribution).
     excluded_kinds.push_back(data::kCreditKind);
+    excluded_kinds.push_back(data::kScenarioRevenueKind);
     const std::uint64_t content_hash = definitions.registry.content_hash_excluding(excluded_kinds);
     world.set_economy_rules_hash(content_hash);
 

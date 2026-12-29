@@ -12,6 +12,7 @@
 #include "pat/core/hash_stream.hpp"
 #include "pat/core/rng.hpp"
 #include "pat/data/economy_schemas.hpp"
+#include "pat/data/event_schemas.hpp"
 #include "pat/data/scenario_schemas.hpp"
 #include "pat/sim/crisis/emperor.hpp"
 #include "pat/sim/crisis/stability.hpp"
@@ -26,6 +27,7 @@
 #include "campaign_events.hpp"
 #include "campaign_identity.hpp"
 #include "scenario_command.hpp"
+#include "scenario_opening.hpp"
 #include "typed_accessors.hpp"
 
 namespace pat::content {
@@ -204,7 +206,6 @@ core::Result<SessionContent> campaign_session(const ScenarioDefinition& definiti
         return invalid(format_errors(influence.error()));
     auto& events = campaign->events;
     events.traits = content.traits;
-    events.economy = content.economy_rules;
     events.marriage = content.marriage_rules;
     events.court = content.court_rules;
     events.succession = std::make_shared<const sim::SuccessionRules>(content.succession);
@@ -223,14 +224,27 @@ core::Result<SessionContent> campaign_session(const ScenarioDefinition& definiti
 
     // Event content has its own ABI (ADR-0008). Replays bind both the roster and event set.
     content.content_hash = registry.content_hash_excluding(campaign_exclusions());
-    core::HashStream replay;
-    // A founding command now retains the father's name in GameSetup. Old saves still load,
-    // but v1 replays would compute a different setup hash after founding a dynasty.
-    replay.u64(core::fnv1a64("m1.campaign.v2"));
-    replay.u64(content.content_hash);
-    replay.u64(campaign->event_set->hash());
-    content.replay_id = replay.value();
     content.campaign = std::move(campaign);
+    const auto replay_id = [&](std::uint64_t content_hash) {
+        core::HashStream replay;
+        // v2 preserves the founding patronymic. Both versions use this command format.
+        replay.u64(core::fnv1a64("m1.campaign.v2"));
+        replay.u64(content_hash);
+        replay.u64(content.campaign->event_set->hash());
+        return replay.value();
+    };
+    content.replay_id = replay_id(content.content_hash);
+    if (auto original = previous_campaign_economy(definition)) {
+        // Remove only the new scenario object from the old compatibility domain. All unrelated
+        // changes to the roster, prices and other rules must still invalidate the old identity.
+        auto excluded = campaign_exclusions();
+        excluded.push_back(data::kScenarioRevenueKind);
+        auto previous = std::make_shared<SessionContent>(content);
+        previous->economy_rules = std::move(original);
+        previous->content_hash = registry.content_hash_excluding(excluded);
+        previous->replay_id = replay_id(previous->content_hash);
+        content.legacy_campaign = std::move(previous);
+    }
     return Result::ok(std::move(content));
 }
 
@@ -239,9 +253,12 @@ void install_campaign_house_systems(sim::Simulation& simulation, const CampaignR
     sim::install_influence_systems(simulation, *campaign.events.influence, *campaign.events.marriage);
 }
 
-void install_campaign_events(sim::Simulation& simulation, const CampaignRules& campaign) {
+void install_campaign_events(sim::Simulation& simulation, const SessionContent& content) {
+    // The event set is shared, but its costs and predicates follow the selected save or replay.
+    auto events = content.campaign->events;
+    events.economy = content.economy_rules;
     (void)sim::install_event_systems(
-        simulation, campaign.event_set, sim::events::Catalog::standard(), campaign.events);
+        simulation, content.campaign->event_set, sim::events::Catalog::standard(), std::move(events));
 }
 
 }  // namespace pat::content::detail

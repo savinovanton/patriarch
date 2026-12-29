@@ -2,11 +2,13 @@
 
 #include "pat/content/ai_content.hpp"
 #include "pat/content/army_content.hpp"
+#include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/economy_content.hpp"
 #include "pat/content/religion_content.hpp"
 #include "pat/data/army_schemas.hpp"
 #include "pat/data/m1_schemas.hpp"
 #include "pat/data/religion_schemas.hpp"
+#include "pat/data/scenario_schemas.hpp"
 #include "pat/sim/economy/money.hpp"
 #include "pat/sim/influence.hpp"
 
@@ -206,12 +208,35 @@ void detail::read_scenario_opening(const data::ContentRegistry& registry,
                                      {first.object.pos, ErrorCode::ScenarioOwnership, {}}};
     }
     check_standing(definition, errors);
+    // Resolve only the objects selected by this manifest. The same starting balances are also
+    // imported by m1_demo, whose accounts continue to use the original group rates.
+    for (const auto* row : domains) {
+        if (row->object.kind != data::kScenarioRevenueKind)
+            continue;
+        if (!opening->rules || definition.key != kCampaignKey || row->object.id != definition.key ||
+            opening->previous_rules) {
+            errors.fail(*row,
+                        row->object.pos,
+                        ErrorCode::ScenarioOwnership,
+                        "scenario_revenue requires a single matching M1 economy");
+            return;
+        }
+        auto current = std::make_shared<sim::economy::EconomyRules>(*opening->rules);
+        current->production.owner_share_permille.fill(
+            detail::i32_of(row->object.body, "owner_share_permille"));
+        opening->previous_rules = std::exchange(opening->rules, std::move(current));
+    }
     read_treasuries(definition, *opening, errors);
     read_house_domains(registry, domains, definition, *opening, errors);
     if (opening->rules || !opening->provinces.empty() || opening->has_court() || !opening->agents.empty() ||
         opening->army || opening->religion) {
         definition.opening = std::move(opening);
     }
+}
+
+std::shared_ptr<const sim::economy::EconomyRules>
+detail::previous_campaign_economy(const ScenarioDefinition& definition) {
+    return definition.opening ? definition.opening->previous_rules : nullptr;
 }
 
 std::span<const AiAgentDefinition> scenario_agents(const ScenarioDefinition& definition) noexcept {

@@ -109,6 +109,13 @@ void add_scenario_schemas(SchemaSet& schemas) {
     stance.optional("suspicion_x100", Type::integer(0, 10000));
     crisis.optional("stances", Type::list(Type::block(std::move(stance))));
     schemas.add(std::move(crisis));
+
+    ObjectSchema revenue{std::string(kScenarioRevenueKind)};
+    revenue.intern_last().describe_kind(
+        "Доля стоимости выпуска, которую получает владелец уезда в полной партии M1.");
+    revenue.required("owner_share_permille", Type::integer(0, 1000))
+        .describe("Доля для всех типов уездов, включая казённые, в тысячных долях стоимости выпуска.");
+    schemas.add(std::move(revenue));
 }
 
 }  // namespace pat::data

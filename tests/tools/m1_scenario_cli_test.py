@@ -95,6 +95,17 @@ def record_current(root):
     return save, replay
 
 
+def check_profile(root, profile, legacy_data, changed_data, expected):
+    save = root / f"{profile}.psv"
+    replay = root / f"{profile}.prp"
+    run("--seed", seed, "--days", save_days, "--save", save, data_dir=legacy_data)
+    expect_hash(expected, "--seed", seed, "--days", run_days, "--record", replay,
+                "--checkpoint", 1, data_dir=legacy_data)
+    expect_hash(expected, "--load", save, "--days", run_days - save_days)
+    expect_hash(expected, "--replay", replay)
+    expect_stale_content(changed_data, save, replay)
+
+
 def check_archives(root):
     # Existing saves and replays identify the economy-only observer without a new CLI switch.
     old_save = root / "old_m1.psv"
@@ -105,6 +116,23 @@ def check_archives(root):
     expect_hash(old_run_hash, "--seed", seed, "--days", run_days, "--record", old_replay, scenario="m1_demo")
     expect_hash(old_run_hash, "--load", old_save, "--days", run_days - save_days)
     expect_hash(old_run_hash, "--replay", old_replay)
+
+    # Recreate the previous profiles from their actual declarations. Their dormant
+    # planner values can differ from the installed content without altering the match.
+    legacy_data = root / "legacy-data"
+    shutil.copytree(data, legacy_data)
+    original_m1 = legacy_data / "scenarios" / "m1"
+    change_inactive_ai(legacy_data)
+    changed_data = root / "changed-relations"
+    shutil.copytree(data, changed_data)
+    change_relations(changed_data)
+    economy_start = original_m1 / "economy_start.pd"
+    revenue_rule = 'scenario_revenue "m1" { owner_share_permille = 10 }'
+    original_economy_start = economy_start.read_text(encoding="utf-8")
+    assert original_economy_start.count(revenue_rule) == 1
+    economy_start.write_text(original_economy_start.replace(revenue_rule, ""), encoding="utf-8")
+    check_profile(root, "original", legacy_data, changed_data, "3420dc9d9f1c1551")
+    expect_stale_content(legacy_data, *record_current(root))
 
 
 def check_campaign(root):
