@@ -63,6 +63,13 @@ struct SessionContent {
     std::uint64_t replay_id = 0;     ///< the scenario id of replays
     std::uint64_t content_hash = 0;  ///< simulation compatibility hash of the set; 0 = none (demo)
 
+    /// Exact M1 profiles in release order, newest to oldest. Each immutable predecessor
+    /// omits only one addition (the collateral households or the campaign revenue rule).
+    std::shared_ptr<const SessionContent> legacy_campaign = {};
+    [[nodiscard]] std::shared_ptr<const SessionContent> previous_campaign_for(
+        std::uint64_t recorded,
+        std::uint64_t SessionContent::* identity = &SessionContent::content_hash) const noexcept;
+
     [[nodiscard]] const sim::game::FoundingRules* founding_rules() const;
     [[nodiscard]] const sim::PortfolioRules* campaign_portfolios() const;
 

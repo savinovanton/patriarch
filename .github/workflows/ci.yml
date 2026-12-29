@@ -114,16 +114,21 @@ jobs:
     # windows-2022 ships Visual Studio 2022 (the "Visual Studio 17 2022" generator used by the presets).
     # Do not use windows-latest/windows-2025: those labels now point to the Visual Studio 2026 image.
     runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
-    # Keep full optimization in both RelWithDebInfo jobs. The standalone preset
-    # builds only patriarch_tests. The other job owns UI, tools, smoke tests and hashes.
+    # Split Debug and RelWithDebInfo without changing optimization or debug symbols.
+    # The standalone preset builds only patriarch_tests; its companion owns UI,
+    # tools, smoke tests and hashes.
     timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - check: debug
+          - check: debug (interface and other checks)
             preset: debug
             tree: win-msvc
+            timeout_minutes: 60
+          - check: debug (logic)
+            preset: logic-debug
+            tree: win-msvc-logic
             timeout_minutes: 60
           - check: relwithdebinfo
             preset: relwithdebinfo
@@ -148,7 +153,7 @@ jobs:
         with:
           args: >-
             --preset ${{ matrix.tree }}
-            ${{ matrix.preset == 'relwithdebinfo' && '-DPATRIARCH_CI_SEPARATE_LOGIC=ON' || '' }}
+            ${{ matrix.tree == 'win-msvc' && '-DPATRIARCH_CI_SEPARATE_LOGIC=ON' || '' }}
             ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
@@ -182,6 +187,26 @@ jobs:
           path: out/${{ matrix.tree }}/Testing
           retention-days: 7
           if-no-files-found: ignore
+
+  # The protected branch requires the pre-split context. Propagate the matrix
+  # result so neither a failed shard nor a skipped build can approve a merge.
+  windows-msvc-required:
+    name: MSVC debug
+    needs: windows-msvc
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every MSVC build and test shard
+        shell: bash
+        env:
+          MATRIX_RESULT: ${{ needs.windows-msvc.result }}
+        run: |
+          if [[ "$MATRIX_RESULT" != success ]]; then
+            echo "::error::MSVC build matrix finished with result $MATRIX_RESULT"
+            exit 1
+          fi
 
   # Cross-platform determinism (NFR-DET-1, issue #31): the simulation core, tools and tests are built
   # without the engine (no SDL3/RmlUi) with GCC and Clang, and the hashes must equal the golden values
@@ -429,9 +454,8 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  # Two shards: one job needed 53-57 min (Test 25-40 of them, 160 CPU-min over 4 vCPUs) and hit the old
-  # 60 min limit. ctest -I <shard>,,2 takes every second test by number, so the slow neighbouring
-  # menu/ui tests are spread over both shards. Together the shards run exactly the tests of one full run.
+  # Partition at build time as well as test time. Both jobs use MSVC Debug with
+  # AddressSanitizer. Keep the existing check names for branch protection.
   windows-asan:
     needs: assets
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -441,7 +465,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        include:
+          - shard: 1
+            tree: win-msvc-logic
+            preset: win-msvc-logic-debug
+            option: -DPATRIARCH_SANITIZE_ADDRESS=ON
+          - shard: 2
+            tree: win-msvc-asan
+            preset: win-msvc-asan-debug
+            option: -DPATRIARCH_CI_SEPARATE_LOGIC=ON
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
       - name: Confirm documentation-only change
@@ -456,20 +488,20 @@ jobs:
         uses: ./.github/actions/cmake-configure
         with:
           args: >-
-            --preset win-msvc-asan
+            --preset ${{ matrix.tree }} ${{ matrix.option }}
             ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
-        # Bound concurrent ASan compiler memory while building the full test suite.
-        run: cmake --build --preset win-msvc-asan-debug -- /m:1 /p:CL_MPCount=2
+        # Bound concurrent ASan compiler memory in both partitions.
+        run: cmake --build --preset ${{ matrix.preset }} -- /m:1 /p:CL_MPCount=2
       - name: Test
         if: needs.assets.outputs.docs != 'true'
-        run: ctest --preset win-msvc-asan-debug -I "${{ matrix.shard }},,2"
+        run: ctest --preset ${{ matrix.preset }} --no-tests=error
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: test-logs-msvc-asan-${{ matrix.shard }}
-          path: out/win-msvc-asan/Testing
+          path: out/${{ matrix.tree }}/Testing
           retention-days: 7
           if-no-files-found: ignore

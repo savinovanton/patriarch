@@ -87,7 +87,7 @@ class ChecksTest(unittest.TestCase):
             with self.subTest(bucket=bucket):
                 _, code, _ = agent_status.summarize_checks([
                     {"name": "format", "bucket": "pass"},
-                    {"name": "MSVC debug", "bucket": bucket},
+                    {"name": "MSVC debug (logic)", "bucket": bucket},
                 ])
                 self.assertEqual(code, 2)
 
@@ -112,7 +112,7 @@ class ChecksTest(unittest.TestCase):
 
     def test_all_expected_jobs_from_one_run(self):
         rows = self.full_checks()
-        self.assertEqual(len(rows), 15)
+        self.assertEqual(len(rows), 17)
         self.assertEqual(self.pr_status(rows), 0)
         self.assertEqual(self.pr_status(rows, draft=True), 2)
         self.assertEqual(self.pr_status(rows[:-1] + [self.check_row(rows[-1]["name"], 8)]), 2)
@@ -124,6 +124,20 @@ class ChecksTest(unittest.TestCase):
                 remaining = [row for row in self.full_checks() if row["name"] != name]
                 self.assertEqual(self.pr_status(remaining), 2)
                 self.assertEqual(self.pr_status(remaining + [self.check_row(name, 8)]), 2)
+
+    def test_debug_msvc_aggregate_and_shards_are_required_from_one_run(self):
+        for name in ("MSVC debug", "MSVC debug (logic)", "MSVC debug (interface and other checks)"):
+            with self.subTest(name=name):
+                self.assertIn(name, agent_status.CI_JOBS)
+                remaining = [row for row in self.full_checks() if row["name"] != name]
+                self.assertEqual(self.pr_status(remaining), 2)
+                self.assertEqual(self.pr_status(remaining + [self.check_row(name, 8)]), 2)
+                if name != "MSVC debug":
+                    self.assertEqual(self.pr_status(remaining + [self.check_row("MSVC debug")]), 2)
+
+        aggregate_only = [row for row in self.full_checks()
+                          if row["name"] not in ("MSVC debug (logic)", "MSVC debug (interface and other checks)")]
+        self.assertEqual(self.pr_status(aggregate_only), 2)
 
     def test_success_bucket_is_not_proof_of_a_finished_job(self):
         rows = self.full_checks()

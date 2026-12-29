@@ -93,3 +93,98 @@ house "golitsyn" {
         }
     }
 }
+
+scenario_branch "golitsyn" {
+    people {
+        p "svc_petr" {
+            name = name:petr sex = male born = 1661.01.01
+            father_name = name:afanasy
+            spouse = person:sheremetev.svc_elena married = 1685.06.14
+            skills = { stewardship = 8 diplomacy = 7 martial = 14 intrigue = 6 learning = 6 }
+            traits = [ trait:warrior ]
+        }
+
+        p "svc_mikhail" {
+            name = name:mikhail sex = male born = 1664.01.01
+            father_name = name:pavel
+            spouse = person:menshikov.svc_maria married = 1688.04.20
+            skills = { stewardship = 7 diplomacy = 8 martial = 15 intrigue = 5 learning = 7 }
+            traits = [ trait:warrior ]
+        }
+
+        p "svc_fedor" {
+            name = name:fedor sex = male born = 1667.01.01
+            father_name = name:yury
+            spouse = person:naryshkin.svc_irina married = 1690.09.08
+            skills = { stewardship = 9 diplomacy = 6 martial = 14 intrigue = 7 learning = 5 }
+            traits = [ trait:warrior ]
+        }
+
+        p "svc_vasily" {
+            name = name:vasily sex = male born = 1669.01.01
+            father_name = name:leonty
+            spouse = person:tikhorechensky.svc_anna married = 1692.05.17
+            skills = { stewardship = 8 diplomacy = 10 martial = 5 intrigue = 6 learning = 12 }
+            traits = [ trait:devout trait:scholar ]
+        }
+
+        p "svc_dmitry" {
+            name = name:dmitry sex = male born = 1671.01.01
+            father_name = name:timofei
+            spouse = person:klyuchegorsky.svc_maria married = 1694.07.11
+            skills = { stewardship = 12 diplomacy = 9 martial = 7 intrigue = 8 learning = 8 }
+            traits = [ trait:steward ]
+        }
+
+        p "svc_semyon" {
+            name = name:semyon sex = male born = 1663.01.01
+            father_name = name:nikita
+            skills = { stewardship = 9 diplomacy = 12 martial = 6 intrigue = 9 learning = 8 }
+            traits = [ trait:diplomat ]
+        }
+
+        p "svc_nikolai" {
+            name = name:nikolai sex = male born = 1673.01.01
+            father_name = name:artemy
+            skills = { stewardship = 9 diplomacy = 10 martial = 8 intrigue = 10 learning = 7 }
+            traits = [ trait:courtier ]
+        }
+
+        p "svc_aleksandr" {
+            name = name:aleksandr sex = male born = 1676.01.01
+            father_name = name:boris
+            skills = { stewardship = 10 diplomacy = 8 martial = 9 intrigue = 6 learning = 8 }
+            traits = [ trait:steward ]
+        }
+
+        p "svc_stepan" {
+            name = name:stepan sex = male born = 1673.01.01
+            father_name = name:nikita
+            skills = { stewardship = 8 diplomacy = 8 martial = 14 intrigue = 6 learning = 7 }
+            traits = [ trait:warrior ]
+        }
+
+        p "svc_maria" {
+            name = name:maria sex = female born = 1665.01.01
+            father_name = name:grigory
+            spouse = person:sheremetev.svc_ivan married = 1686.08.19
+            skills = { stewardship = 10 diplomacy = 9 martial = 3 intrigue = 7 learning = 8 }
+            traits = [ trait:merciful ]
+        }
+
+        p "svc_praskovya" {
+            name = name:praskovya sex = female born = 1674.01.01
+            father_name = name:vladimir
+            spouse = person:menshikov.svc_ivan married = 1695.06.22
+            skills = { stewardship = 8 diplomacy = 10 martial = 4 intrigue = 6 learning = 9 }
+            traits = [ trait:devout ]
+        }
+
+        p "svc_varvara" {
+            name = name:varvara sex = female born = 1681.01.01
+            father_name = name:stepan
+            skills = { stewardship = 7 diplomacy = 9 martial = 3 intrigue = 8 learning = 10 }
+            traits = [ trait:scholar ]
+        }
+    }
+}

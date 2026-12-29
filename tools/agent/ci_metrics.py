@@ -9,9 +9,12 @@ from datetime import datetime, timedelta, timezone
 
 from agent_status import CI_JOBS
 
-# Keep historical samples from before the optimized MSVC logic job was split out.
+# Keep samples from before the Debug split and the earlier optimized logic split.
 # Metrics sample completed matrices; current merge checks still require all CI_JOBS.
-HISTORICAL_CI_JOBS = CI_JOBS - {"MSVC relwithdebinfo (logic)"}
+DEBUG_SHARD_JOBS = frozenset({"MSVC debug (logic)", "MSVC debug (interface and other checks)"})
+PREVIOUS_CI_JOBS = CI_JOBS - DEBUG_SHARD_JOBS
+HISTORICAL_CI_JOBS = PREVIOUS_CI_JOBS - {"MSVC relwithdebinfo (logic)"}
+METRICS_CI_MATRICES = (CI_JOBS, PREVIOUS_CI_JOBS, HISTORICAL_CI_JOBS)
 
 
 def minutes(start, end):
@@ -65,7 +68,10 @@ def collect():
     jobs = []
     for r in sample:
         entries = pages(f"actions/runs/{r['id']}/jobs?per_page=100")[0]["jobs"]
-        if (HISTORICAL_CI_JOBS <= {j["name"] for j in entries}
+        names = {j["name"] for j in entries}
+        # Split runs must include the aggregate and both shards; older subsets cannot complete them.
+        matrices = (CI_JOBS,) if names & DEBUG_SHARD_JOBS else METRICS_CI_MATRICES[1:]
+        if (any(expected <= names for expected in matrices)
                 and all(j["started_at"] and j["completed_at"] for j in entries)):
             jobs.extend((r, j) for j in entries)
     return {"since": since, "until": until, **report(runs, pulls, jobs)}

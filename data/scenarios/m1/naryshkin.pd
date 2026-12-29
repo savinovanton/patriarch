@@ -87,3 +87,46 @@ house "naryshkin" {
         }
     }
 }
+
+scenario_branch "naryshkin" {
+    people {
+        p "svc_grigory" {
+            name = name:grigory sex = male born = 1669.01.01
+            father_name = name:fedor
+            spouse = person:sheremetev.svc_natalya married = 1694.10.18
+            skills = { stewardship = 8 diplomacy = 13 martial = 6 intrigue = 9 learning = 9 }
+            traits = [ trait:diplomat ]
+        }
+
+        p "svc_stepan" {
+            name = name:stepan sex = male born = 1673.01.01
+            father_name = name:yury
+            spouse = person:klyuchegorsky.svc_elena married = 1698.04.23
+            skills = { stewardship = 8 diplomacy = 7 martial = 12 intrigue = 8 learning = 6 }
+            traits = [ trait:warrior ]
+        }
+
+        p "svc_irina" {
+            name = name:irina sex = female born = 1669.01.01
+            father_name = name:boris
+            spouse = person:golitsyn.svc_fedor married = 1690.09.08
+            skills = { stewardship = 10 diplomacy = 9 martial = 3 intrigue = 8 learning = 10 }
+            traits = [ trait:scholar ]
+        }
+
+        p "svc_elena" {
+            name = name:elena sex = female born = 1672.01.01
+            father_name = name:petr
+            spouse = person:sheremetev.svc_aleksei married = 1693.08.12
+            skills = { stewardship = 8 diplomacy = 11 martial = 4 intrigue = 7 learning = 9 }
+            traits = [ trait:courtier ]
+        }
+
+        p "svc_maria" {
+            name = name:maria sex = female born = 1684.01.01
+            father_name = name:nikolai
+            skills = { stewardship = 7 diplomacy = 9 martial = 3 intrigue = 6 learning = 10 }
+            traits = [ trait:devout ]
+        }
+    }
+}

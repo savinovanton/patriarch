@@ -2,6 +2,7 @@
 #include "pat/game/autosave.hpp"
 #include "pat/game/menu_campaign.hpp"
 #include "pat/game/menu_restore.hpp"
+#include "pat/game/menu_save.hpp"
 #include "pat/game/menu_save_view.hpp"
 #include "pat/game/save_loader.hpp"
 #include "pat/game/start_game.hpp"
@@ -20,6 +21,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include "start_examples.hpp"
 #include "test_files.hpp"
@@ -191,6 +193,142 @@ TEST_CASE("Campaign start selects a named house and resumes its opening autosave
     restored.simulation->run_days(365);
     CHECK(restored.simulation->world().compute_hash() == running.world().compute_hash());
     CHECK(std::ranges::equal(restored.simulation->pending_internal(), running.pending_internal()));
+}
+
+TEST_CASE("Campaign saves restore and list the three published M1 roster and earnings profiles") {
+    const test::TempDir dir("campaign_earnings_profiles");
+    auto started = game::start_new_game(named_start(), kSeed, {.data_root = PATRIARCH_DATA_DIR});
+    REQUIRE_MESSAGE(started.has_value(), (started ? "" : started.error().message));
+    const auto& current = started.value().session;
+    REQUIRE(current.legacy_campaign != nullptr);
+    const auto& middle = *current.legacy_campaign;
+    REQUIRE(middle.legacy_campaign != nullptr);
+    const auto& previous = *middle.legacy_campaign;
+    REQUIRE(current.content_hash != middle.content_hash);
+    REQUIRE(previous.content_hash != middle.content_hash);
+    CHECK(current.previous_campaign_for(middle.replay_id, &content::SessionContent::replay_id).get() ==
+          &middle);
+    CHECK(current.previous_campaign_for(previous.replay_id, &content::SessionContent::replay_id).get() ==
+          &previous);
+    CHECK(current.previous_campaign_for(middle.content_hash).get() == &middle);
+    CHECK(current.previous_campaign_for(0) == nullptr);
+    REQUIRE(current.content_hash != previous.content_hash);
+    REQUIRE(current.replay_id != previous.replay_id);
+    CHECK(previous.legacy_campaign == nullptr);
+    CHECK(current.previous_campaign_for(previous.content_hash).get() == &previous);
+    CHECK(current.previous_campaign_for(current.content_hash) == nullptr);
+
+    const auto write_save =
+        [](const std::filesystem::path& path, const sim::Simulation& simulation, std::int64_t saved_at) {
+            auto summary = sim::summary_from_world(simulation.world());
+            // Mirror the display field that SaveService receives from the game menu.
+            summary.scenario = game::menu_save_summary(simulation.world()).scenario;
+            summary.saved_at = saved_at;
+            REQUIRE(sim::write_file_atomic(
+                        path, sim::serialize_save(simulation.world(), simulation.pending_internal(), summary))
+                        .has_value());
+        };
+    const auto check_profile = [](const game::LoadResult& loaded,
+                                  const content::SessionContent& expected,
+                                  std::int32_t owner_share) {
+        REQUIRE_MESSAGE(loaded.outcome == game::LoadOutcome::Ok, loaded.message);
+        REQUIRE(loaded.summary.has_value());
+        REQUIRE(loaded.simulation.has_value());
+        const auto& simulation = *loaded.simulation;
+        REQUIRE(simulation.installed_rules().economy != nullptr);
+        CHECK(*simulation.installed_rules().economy == *expected.economy_rules);
+        for (const auto share : simulation.installed_rules().economy->production.owner_share_permille) {
+            CHECK(share == owner_share);
+        }
+        CHECK(loaded.summary->content_hash == expected.content_hash);
+        CHECK(simulation.world().economy().meta.rules_hash == expected.content_hash);
+        CHECK(simulation.world().game().setup.scenario_key == content::kCampaignKey);
+    };
+
+    const auto historical_start = [&](const content::SessionContent& expected) {
+        const auto choice = test::opening::choice("golitsyn");
+        auto historic = content::prepare_campaign(PATRIARCH_DATA_DIR,
+                                                  kSeed,
+                                                  std::nullopt,
+                                                  &choice,
+                                                  {},
+                                                  {},
+                                                  {expected.replay_id, &content::SessionContent::replay_id});
+        REQUIRE_MESSAGE(historic.has_value(), (historic ? "" : historic.error().message));
+        auto& start = historic.value();
+        CHECK(start.session.content_hash == expected.content_hash);
+        CHECK(start.world.living().size() == 57);
+        return content::launch_campaign(start.session, std::move(start.world), start.commands);
+    };
+    CHECK(started.value().simulation.world().living().size() == 103);
+    auto old_simulation = historical_start(previous);
+    auto intermediate = historical_start(middle);
+    const auto pending = old_simulation.pending_internal();
+    const auto current_path = dir.path() / "current.psv";
+    const auto previous_path = dir.path() / "previous.psv";
+    const auto middle_path = dir.path() / "regional.psv";
+    write_save(current_path, started.value().simulation, 10);
+    write_save(middle_path, intermediate, 15);
+    write_save(previous_path, old_simulation, 20);
+
+    const auto restored_current = game::load_game(current_path, current);
+    check_profile(restored_current, current, 10);
+    auto restored_middle = game::load_game(middle_path, current);
+    check_profile(restored_middle, middle, 10);
+    CHECK(restored_current.simulation->world().living().size() == 103);
+    CHECK(restored_middle.simulation->world().living().size() == 57);
+    CHECK(restored_middle.simulation->world().compute_hash() == intermediate.world().compute_hash());
+    auto restored_previous = game::load_game(previous_path, current);
+    check_profile(restored_previous, previous, 1000);
+    CHECK(restored_previous.simulation->world().compute_hash() == old_simulation.world().compute_hash());
+    CHECK(std::ranges::equal(restored_previous.simulation->pending_internal(), pending));
+
+    game::MenuRestore catalog(dir.path(), current, started.value().simulation.world().provinces().size());
+    REQUIRE(catalog.entries().size() == 3);
+    for (const auto& entry : catalog.entries()) {
+        CHECK(entry.cls == game::SaveClass::Compatible);
+    }
+    CHECK(game::pick_continue_save(catalog.entries()) == previous_path);
+    check_profile(game::continue_game(dir.path(), current), previous, 1000);
+
+    // Saving a restored old game keeps its old identity and rules on the next restore.
+    write_save(middle_path, *restored_middle.simulation, 25);
+    check_profile(game::load_game(middle_path, current), middle, 10);
+    write_save(previous_path, *restored_previous.simulation, 30);
+    check_profile(game::load_game(previous_path, current), previous, 1000);
+    write_save(current_path, *restored_current.simulation, 40);
+    check_profile(game::continue_game(dir.path(), current), current, 10);
+
+    // An approved header cannot make the other profile's body compatible.
+    auto mismatched_summary = sim::summary_from_world(started.value().simulation.world());
+    mismatched_summary.content_hash = previous.content_hash;
+    const auto mismatch = dir.path() / "mismatched.psv";
+    REQUIRE(sim::write_file_atomic(mismatch,
+                                   sim::serialize_save(started.value().simulation.world(),
+                                                       started.value().simulation.pending_internal(),
+                                                       mismatched_summary))
+                .has_value());
+    const auto rejected_body = game::load_game(mismatch, current);
+    CHECK(rejected_body.outcome == game::LoadOutcome::Incompatible);
+    CHECK(rejected_body.reason == game::LoadReason::DifferentContent);
+
+    const test::TempDir foreign_dir("campaign_unknown_profile");
+    auto foreign_world = old_simulation.world();
+    const auto unknown_hash = current.content_hash ^ previous.content_hash;
+    REQUIRE(unknown_hash != 0);
+    foreign_world.set_economy_rules_hash(unknown_hash);
+    auto foreign_summary = sim::summary_from_world(foreign_world);
+    const auto foreign_path = foreign_dir.path() / "unknown.psv";
+    REQUIRE(sim::write_file_atomic(foreign_path, sim::serialize_save(foreign_world, pending, foreign_summary))
+                .has_value());
+    const auto rejected_unknown = game::load_game(foreign_path, current);
+    CHECK(rejected_unknown.outcome == game::LoadOutcome::Incompatible);
+    CHECK(rejected_unknown.reason == game::LoadReason::DifferentContent);
+    CHECK_FALSE(rejected_unknown.simulation.has_value());
+    const auto unknown_entries = game::scan_session_saves(foreign_dir.path(), current, false);
+    REQUIRE(unknown_entries.size() == 1);
+    CHECK(unknown_entries.front().cls == game::SaveClass::ForeignContent);
+    CHECK(game::continue_game(foreign_dir.path(), current).outcome == game::LoadOutcome::NothingToLoad);
 }
 
 TEST_CASE("Campaign start returns the denial for an invalid house or goal choice") {

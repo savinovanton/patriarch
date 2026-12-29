@@ -42,7 +42,7 @@ TEST_CASE("Campaign menu shows the live opening roster, goals and founding optio
     CHECK(menu.houses[0].name_gen == "Голицыных");
     CHECK(menu.houses[0].head == "Матвей Иванович Голицын");
     CHECK(menu.houses[0].head_age == 55);
-    CHECK(menu.houses[0].members == 11);
+    CHECK(menu.houses[0].members == 23);
     CHECK(menu.houses[0].treasury == game::format_money(loc, 2'000'000));
     CHECK(menu.houses[0].prestige == "90 / 100");
     CHECK(menu.houses[0].heir == "Андрей Матвеевич Голицын");

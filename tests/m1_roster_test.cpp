@@ -5,6 +5,7 @@
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/session_assembly.hpp"
 #include "pat/loc/localizer.hpp"
+#include "pat/sim/court/eligibility.hpp"
 #include "pat/sim/court_rules.hpp"
 #include "pat/sim/names.hpp"
 #include "pat/sim/religion/tables.hpp"
@@ -73,8 +74,8 @@ TEST_CASE("m1: the shipped 1703 roster and opening content") {
     }
     CHECK(setup.dynasties.size() == 7);
     CHECK(world.dynasties().size() == 7);
-    CHECK(setup.people.size() == 57);
-    CHECK(world.living().size() == 57);
+    CHECK(setup.people.size() == 103);
+    CHECK(world.living().size() == 103);
     CHECK(world.provinces().size() == 324);
     CHECK(world.treasury(sim::economy::AccountRef::crown()) == 10'000'000);
 
@@ -145,21 +146,21 @@ TEST_CASE("m1: the shipped 1703 roster and opening content") {
     using sim::SuccessionLaw;
     constexpr House houses[]{
         {"romanov", "romanov.petr", "romanov.aleksei", 2, 0, 0, SuccessionLaw::Majorat},
-        {"golitsyn", "golitsyn.head", "golitsyn.andrei", 11, 4, 2'000'000, SuccessionLaw::Majorat},
-        {"sheremetev", "sheremetev.head", "sheremetev.fedor", 10, 4, 2'500'000, SuccessionLaw::FamilyCouncil},
-        {"menshikov", "menshikov.head", "menshikov.semyon", 8, 4, 3'000'000, SuccessionLaw::Appointment},
-        {"naryshkin", "naryshkin.head", "naryshkin.dmitry", 10, 4, 1'500'000, SuccessionLaw::Majorat},
+        {"golitsyn", "golitsyn.head", "golitsyn.andrei", 23, 4, 2'000'000, SuccessionLaw::Majorat},
+        {"sheremetev", "sheremetev.head", "sheremetev.fedor", 22, 4, 2'500'000, SuccessionLaw::FamilyCouncil},
+        {"menshikov", "menshikov.head", "menshikov.semyon", 13, 4, 3'000'000, SuccessionLaw::Appointment},
+        {"naryshkin", "naryshkin.head", "naryshkin.dmitry", 15, 4, 1'500'000, SuccessionLaw::Majorat},
         {"tikhorechensky",
          "tikhorechensky.head",
          "tikhorechensky.leonty",
-         8,
+         14,
          0,
          100'000,
          SuccessionLaw::Majorat},
         {"klyuchegorsky",
          "klyuchegorsky.head",
          "klyuchegorsky.artemy",
-         8,
+         14,
          0,
          100'000,
          SuccessionLaw::Majorat},
@@ -183,6 +184,168 @@ TEST_CASE("m1: the shipped 1703 roster and opening content") {
             CHECK(family->designated_heir == heir);
             CHECK(result.winner == heir);
         }
+    }
+
+    // Keep the accepted roster's identity and scenario flags keyed independently of numeric IDs.
+    struct OriginalPerson {
+        const char* key;
+        const char* name;
+        bool head;
+        bool heir;
+        bool historical;
+    };
+    constexpr OriginalPerson original_people[]{
+        {"romanov.petr", "petr", true, false, true},
+        {"romanov.aleksei", "aleksei", false, true, true},
+        {"golitsyn.head", "matvei", true, false, false},
+        {"golitsyn.andrei", "andrei", false, true, false},
+        {"golitsyn.lev", "lev", false, false, false},
+        {"golitsyn.darya", "darya", false, false, false},
+        {"golitsyn.ivan", "ivan", false, false, false},
+        {"golitsyn.elena", "elena", false, false, false},
+        {"golitsyn.kirill", "kirill", false, false, false},
+        {"golitsyn.anna", "anna", false, false, false},
+        {"golitsyn.yakov", "yakov", false, false, false},
+        {"golitsyn.evdokia", "evdokia", false, false, false},
+        {"golitsyn.xenia", "xenia", false, false, false},
+        {"sheremetev.head", "grigory", true, false, false},
+        {"sheremetev.fedor", "fedor", false, false, false},
+        {"sheremetev.ilya", "ilya", false, false, false},
+        {"sheremetev.stepan", "stepan", false, false, false},
+        {"sheremetev.ulyana", "ulyana", false, false, false},
+        {"sheremetev.boris", "boris", false, false, false},
+        {"sheremetev.irina", "irina", false, false, false},
+        {"sheremetev.pavel", "pavel", false, false, false},
+        {"sheremetev.maria", "maria", false, false, false},
+        {"sheremetev.anastasia", "anastasia", false, false, false},
+        {"menshikov.head", "nikita", true, false, false},
+        {"menshikov.semyon", "semyon", false, true, false},
+        {"menshikov.agrafena", "agrafena", false, false, false},
+        {"menshikov.timofei", "timofei", false, false, false},
+        {"menshikov.varvara", "varvara", false, false, false},
+        {"menshikov.larion", "larion", false, false, false},
+        {"menshikov.agafya", "agafya", false, false, false},
+        {"menshikov.natalya", "natalya", false, false, false},
+        {"naryshkin.head", "vasily", true, false, false},
+        {"naryshkin.dmitry", "dmitry", false, true, false},
+        {"naryshkin.anna", "anna", false, false, false},
+        {"naryshkin.mikhail", "mikhail", false, false, false},
+        {"naryshkin.aleksei", "aleksei", false, false, false},
+        {"naryshkin.marfa", "marfa", false, false, false},
+        {"naryshkin.matvei", "matvei", false, false, false},
+        {"naryshkin.efrosinya", "efrosinya", false, false, false},
+        {"naryshkin.praskovya", "praskovya", false, false, false},
+        {"naryshkin.feodosia", "feodosia", false, false, false},
+        {"tikhorechensky.head", "yury", true, false, false},
+        {"tikhorechensky.leonty", "leonty", false, false, false},
+        {"tikhorechensky.pelageya", "pelageya", false, false, false},
+        {"tikhorechensky.aksinya", "aksinya", false, false, false},
+        {"tikhorechensky.vladimir", "vladimir", false, false, false},
+        {"tikhorechensky.vera", "vera", false, false, false},
+        {"tikhorechensky.kozma", "kozma", false, false, false},
+        {"tikhorechensky.sofya", "sofya", false, false, false},
+        {"klyuchegorsky.head", "afanasy", true, false, false},
+        {"klyuchegorsky.nadezhda", "nadezhda", false, false, false},
+        {"klyuchegorsky.artemy", "artemy", false, false, false},
+        {"klyuchegorsky.ekaterina", "ekaterina", false, false, false},
+        {"klyuchegorsky.nikita", "nikita", false, false, false},
+        {"klyuchegorsky.alexandra", "alexandra", false, false, false},
+        {"klyuchegorsky.yefim", "yefim", false, false, false},
+        {"klyuchegorsky.tatyana", "tatyana", false, false, false},
+    };
+    struct ServiceHouse {
+        const char* key;
+        int men;
+        int women;
+    };
+    constexpr ServiceHouse service_houses[]{
+        {"golitsyn", 9, 3},
+        {"sheremetev", 9, 3},
+        {"menshikov", 2, 3},
+        {"naryshkin", 2, 3},
+        {"tikhorechensky", 2, 4},
+        {"klyuchegorsky", 2, 4},
+    };
+    std::vector<sim::CharacterId> service_people;
+    int service_men = 0;
+    int service_women = 0;
+    int senior_service_men = 0;
+    int senior_warriors = 0;
+    int senior_scholars = 0;
+    for (const auto& house : scenario.houses) {
+        int men = 0;
+        int women = 0;
+        int senior_men = 0;
+        for (const auto& row : house.people) {
+            const auto key = house.key + "." + row.key;
+            CAPTURE(key);
+            const auto id = person(key);
+            const auto original = std::ranges::find(original_people, key, &OriginalPerson::key);
+            if (original != std::end(original_people)) {
+                CHECK(row.name == original->name);
+                CHECK(row.head == original->head);
+                CHECK(row.heir == original->heir);
+                CHECK(row.historical == original->historical);
+                const auto* name = sim::find_given_name(scenario.people_rules->names, original->name);
+                REQUIRE(name != nullptr);
+                const auto index =
+                    static_cast<std::size_t>(name - scenario.people_rules->names.given_names.data());
+                CHECK(characters.name[id.index()] == scenario.people_rules->name_ids[index]);
+                continue;
+            }
+            CHECK(row.key.starts_with("svc_"));
+            CHECK_FALSE(row.head);
+            CHECK_FALSE(row.heir);
+            CHECK_FALSE(row.historical);
+            service_people.push_back(id);
+            const auto age = sim::age_years(characters.birth_date[id.index()], opening_day);
+            if (row.sex == sim::Sex::Male) {
+                ++men;
+                ++service_men;
+                if (house.key == "golitsyn" || house.key == "sheremetev") {
+                    CHECK(age >= 26);
+                    CHECK(age <= 42);
+                    if (age >= 30) {
+                        ++senior_service_men;
+                        ++senior_men;
+                        const auto& skills = characters.skills[id.index()];
+                        senior_warriors += skills[static_cast<std::size_t>(sim::Skill::Martial)] >=
+                                           core::Fixed32::from_int(14);
+                        senior_scholars += skills[static_cast<std::size_t>(sim::Skill::Learning)] >=
+                                           core::Fixed32::from_int(10);
+                    }
+                } else {
+                    CHECK(age >= 25);
+                    CHECK(age <= ((house.key == "menshikov" || house.key == "naryshkin") ? 39 : 36));
+                }
+            } else {
+                ++women;
+                ++service_women;
+                CHECK(age >= 19);
+                CHECK(age <= 39);
+            }
+        }
+        if (house.key == scenario.crown) {
+            CHECK(men == 0);
+            CHECK(women == 0);
+        } else {
+            const auto expected = std::ranges::find(service_houses, house.key, &ServiceHouse::key);
+            REQUIRE(expected != std::end(service_houses));
+            CHECK(men == expected->men);
+            CHECK(women == expected->women);
+            if (house.key == "golitsyn" || house.key == "sheremetev") {
+                CHECK(senior_men == 8);
+            }
+        }
+    }
+    CHECK(service_people.size() == 46);
+    CHECK(service_men == 26);
+    CHECK(service_women == 20);
+    CHECK(senior_service_men == 16);
+    CHECK(senior_warriors >= 7);
+    CHECK(senior_scholars >= 3);
+    for (const auto& original : original_people) {
+        CHECK(setup.people.contains(original.key));
     }
 
     struct Parents {
@@ -222,7 +385,7 @@ TEST_CASE("m1: the shipped 1703 roster and opening content") {
         {"tikhorechensky.head", "sheremetev.anastasia"},
         {"klyuchegorsky.head", "naryshkin.feodosia"},
     };
-    CHECK(world.family().marriages.size() == std::size(marriages));
+    CHECK(world.family().marriages.size() == std::size(marriages) + 16);
     for (const auto& pair : marriages) {
         CAPTURE(pair.groom);
         CAPTURE(pair.bride);
@@ -236,6 +399,30 @@ TEST_CASE("m1: the shipped 1703 roster and opening content") {
         REQUIRE(marriage != world.family().marriages.end());
         CHECK(marriage->groom_house != marriage->bride_house);
     }
+
+    // Loading/building above checks every dated wedding with the shared marriage rules.
+    // Each additional marriage must join two new adults from different houses.
+    int service_marriages = 0;
+    for (const auto& marriage : world.family().marriages) {
+        const bool new_groom = std::ranges::find(service_people, marriage.groom) != service_people.end();
+        const bool new_bride = std::ranges::find(service_people, marriage.bride) != service_people.end();
+        CHECK(new_groom == new_bride);
+        if (!new_groom || !new_bride) {
+            continue;
+        }
+        ++service_marriages;
+        CHECK(marriage.groom_house != marriage.bride_house);
+        CHECK(characters.sex[marriage.groom.index()] == sim::Sex::Male);
+        CHECK(characters.sex[marriage.bride.index()] == sim::Sex::Female);
+        CHECK(sim::age_years(characters.birth_date[marriage.groom.index()], opening_day) >= 18);
+        CHECK(sim::age_years(characters.birth_date[marriage.bride.index()], opening_day) >= 18);
+        CHECK(characters.spouse[marriage.groom.index()] == marriage.bride);
+        CHECK(characters.spouse[marriage.bride.index()] == marriage.groom);
+    }
+    CHECK(service_marriages == 16);
+    CHECK(std::ranges::count_if(service_people, [&](const auto id) {
+              return characters.sex[id.index()] == sim::Sex::Female && !characters.spouse[id.index()].valid();
+          }) == 4);
 
     const auto session = content::SessionContent::from_roster(scenario, setup);
     REQUIRE(world.religion_enabled());
@@ -311,6 +498,33 @@ TEST_CASE("m1: the shipped 1703 roster and opening content") {
     };
     CHECK(world.court().offices.size() == std::size(appointments));
     const auto& office_types = session.court_rules->offices;
+
+    struct AdditionalWarrior {
+        const char* key;
+        int age;
+    };
+    constexpr AdditionalWarrior additional_warriors[]{
+        {"golitsyn.svc_stepan", 30},
+        {"sheremetev.svc_andrei", 32},
+    };
+    for (const auto& warrior : additional_warriors) {
+        CAPTURE(warrior.key);
+        const auto id = person(warrior.key);
+        CHECK(sim::age_years(characters.birth_date[id.index()], opening_day) == warrior.age);
+        CHECK(characters.sex[id.index()] == sim::Sex::Male);
+        CHECK_FALSE(characters.spouse[id.index()].valid());
+        CHECK(characters.skills[id.index()][static_cast<std::size_t>(sim::Skill::Martial)] ==
+              core::Fixed32::from_int(14));
+        for (const auto* office_id : {"general", "duma_boyar"}) {
+            CAPTURE(office_id);
+            const auto type = std::ranges::find_if(
+                office_types, [&](const auto& office) { return office.id == office_id; });
+            REQUIRE(type != office_types.end());
+            const auto locus = type->id == "duma_boyar" ? 1U : 0U;
+            CHECK(sim::check_office_eligibility(world, *session.court_rules, type->slot, locus, id).empty());
+        }
+    }
+
     for (const auto& assignment : appointments) {
         CAPTURE(assignment.type);
         CAPTURE(assignment.locus);

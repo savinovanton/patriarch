@@ -128,7 +128,8 @@ PreparedResult prepare_campaign(const std::filesystem::path& data_root,
                                 const std::optional<std::filesystem::path>& map_path,
                                 const CampaignChoice* choice,
                                 const StartCallbacks& callbacks,
-                                CampaignMapView loaded_map) {
+                                CampaignMapView loaded_map,
+                                CampaignRecord record) {
     using enum StartStage;
     if (!callbacks.enter(Content, 0))
         return cancelled(Content);
@@ -169,7 +170,7 @@ PreparedResult prepare_campaign(const std::filesystem::path& data_root,
     auto manifest = load_scenario(source, kCampaignKey);
     if (!manifest)
         return error(Scenario, format_errors(manifest.error()));
-    const auto& definition = manifest.value();
+    auto& definition = manifest.value();
     auto bindings = bind_scenario_provinces(*definition.registry, map, keys);
     if (!bindings)
         return error(Map, format_errors(bindings.error()));
@@ -195,6 +196,30 @@ PreparedResult prepare_campaign(const std::filesystem::path& data_root,
     auto session = detail::campaign_session(definition, setup, strings.localizer);
     if (!session)
         return error(Session, session.error().message);
+    if (auto previous = session.value().previous_campaign_for(record.id, record.identity)) {
+        // Old replays address people by their original IDs. Recreate their actual initial
+        // world, court and crisis before applying any orders, including the founding orders.
+        bool trimmed = false;
+        for (auto& house : definition.houses) {
+            if (house.branch_offset) {
+                house.people.resize(*house.branch_offset);
+                trimmed = true;
+            }
+        }
+        if (trimmed) {
+            auto original = build_scenario_world(definition, seed);
+            if (!original)
+                return error(World, format_errors(original.error()));
+            setup = std::move(original).value();
+            auto rebound = detail::campaign_session(definition, setup, strings.localizer);
+            if (!rebound)
+                return error(Session, rebound.error().message);
+            previous = rebound.value().previous_campaign_for(record.id, record.identity);
+            if (!previous)
+                return error(Session, "cannot restore the recorded M1 profile");
+        }
+        session.value() = *previous;
+    }
     setup.world.set_economy_rules_hash(session.value().content_hash);
 
     if (!callbacks.enter(StartStage::Orders, 74))

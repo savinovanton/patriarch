@@ -11,3 +11,6 @@ economy_start "m1" {
         sheremetev = 2500000
     }
 }
+
+# The full campaign pays 1% of gross production to the owner, including the crown.
+scenario_revenue "m1" { owner_share_permille = 10 }

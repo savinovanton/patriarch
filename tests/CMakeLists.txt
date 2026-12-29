@@ -207,6 +207,7 @@ add_executable(patriarch_tests
     game_goal_progress_test.cpp
     game_goal_system_test.cpp
     game_key_decisions_test.cpp
+    game_history_capacity_test.cpp
     game_score_test.cpp
     game_score_content_test.cpp
     game_score_system_test.cpp

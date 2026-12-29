@@ -36,7 +36,7 @@ namespace detail {
 [[nodiscard]] std::optional<sim::game::Goal> campaign_goal(const ScenarioDefinition& definition,
                                                            std::string_view key);
 void install_campaign_house_systems(sim::Simulation& simulation, const CampaignRules& campaign);
-void install_campaign_events(sim::Simulation& simulation, const CampaignRules& campaign);
+void install_campaign_events(sim::Simulation& simulation, const SessionContent& content);
 
 }  // namespace detail
 }  // namespace pat::content

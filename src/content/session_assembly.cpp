@@ -30,6 +30,18 @@
 
 namespace pat::content {
 
+std::shared_ptr<const SessionContent>
+SessionContent::previous_campaign_for(std::uint64_t recorded,
+                                      std::uint64_t SessionContent::* identity) const noexcept {
+    if (identity == nullptr || recorded == 0)
+        return {};
+    for (auto profile = legacy_campaign; profile; profile = profile->legacy_campaign) {
+        if (recorded == (*profile).*identity)
+            return profile;
+    }
+    return {};
+}
+
 const sim::game::FoundingRules* SessionContent::founding_rules() const {
     return campaign ? &campaign->founding : nullptr;
 }
@@ -338,7 +350,7 @@ sim::Simulation assemble_session(const SessionContent& content,
     }
     // E11 consumes the day's facts after the other systems, including on the first day after a load.
     if (content.campaign) {
-        detail::install_campaign_events(simulation, *content.campaign);
+        detail::install_campaign_events(simulation, content);
     } else if (succession_v3) {
         install_succession_events(simulation, content);
     }

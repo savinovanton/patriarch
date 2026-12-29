@@ -135,23 +135,26 @@ LoadResult load_game(const std::filesystem::path& path,
         return fail_from_error(std::move(result), info.error());
     }
     result.summary = info.value().summary;
+    const auto previous_campaign =
+        result.summary ? content.previous_campaign_for(result.summary->content_hash) : nullptr;
+    const auto& selected_content = previous_campaign ? *previous_campaign : content;
     if (result.summary && !options.ignore_content_hash &&
-        !content.matches_crisis_hash(result.summary->crisis_hash)) {
+        !selected_content.matches_crisis_hash(result.summary->crisis_hash)) {
         return fail(std::move(result),
                     LoadOutcome::Incompatible,
                     LoadReason::DifferentCrisisRules,
                     "the save was made with different throne crisis rules");
     }
-    if (const auto& summary = info.value().summary; summary && !options.ignore_content_hash &&
-                                                    content.content_hash != 0 && summary->content_hash != 0 &&
-                                                    summary->content_hash != content.content_hash) {
+    if (const auto& summary = info.value().summary;
+        summary && !options.ignore_content_hash && selected_content.content_hash != 0 &&
+        summary->content_hash != 0 && summary->content_hash != selected_content.content_hash) {
         return fail(std::move(result),
                     LoadOutcome::Incompatible,
                     LoadReason::DifferentContent,
                     "the save was made with another content set");
     }
 
-    auto data = sim::deserialize_save(bytes.value(), content.religion_rules.get());
+    auto data = sim::deserialize_save(bytes.value(), selected_content.religion_rules.get());
     if (!data.has_value()) {
         return fail_from_error(std::move(result), data.error());
     }
@@ -183,7 +186,7 @@ LoadResult load_game(const std::filesystem::path& path,
     if (allows_legacy_succession(content, world_key, options.allow_legacy_succession)) {
         older_session = content::SessionContent::for_succession_scenario(world_key);
     }
-    const auto& session = older_session ? *older_session : content;
+    const auto& session = older_session ? *older_session : selected_content;
     // The demo systems cannot advance an economy world (simcli refuses it the same way).
     std::string error = session.save_error(world, options.ignore_content_hash);
     if (error.empty() && !session.supports_economy_state() && world.economy_present()) {
@@ -230,8 +233,16 @@ std::vector<SaveEntry> scan_session_saves(const std::filesystem::path& dir,
     auto entries = scan_saves(dir, ScanOptions{ignore_content_hash ? 0 : content.content_hash});
     if (!ignore_content_hash) {
         for (auto& entry : entries) {
+            if (!entry.summary) {
+                continue;
+            }
+            const auto previous_campaign = content.previous_campaign_for(entry.summary->content_hash);
+            if (entry.cls == SaveClass::ForeignContent && previous_campaign) {
+                entry.cls = SaveClass::Compatible;
+            }
+            const auto& selected_content = previous_campaign ? *previous_campaign : content;
             if ((entry.cls == SaveClass::Compatible || entry.cls == SaveClass::ForeignContent) &&
-                entry.summary && !content.matches_crisis_hash(entry.summary->crisis_hash)) {
+                !selected_content.matches_crisis_hash(entry.summary->crisis_hash)) {
                 entry.cls = SaveClass::ForeignCrisisRules;
             }
         }

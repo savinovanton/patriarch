@@ -22,7 +22,8 @@ class MatrixMetricsTest(unittest.TestCase):
             return metrics.collect()
 
     def test_current_and_historical_matrices_are_sampled(self):
-        for names, count in ((metrics.CI_JOBS, 15), (metrics.HISTORICAL_CI_JOBS, 14)):
+        for names, count in ((metrics.CI_JOBS, 17), (metrics.PREVIOUS_CI_JOBS, 15),
+                             (metrics.HISTORICAL_CI_JOBS, 14)):
             with self.subTest(count=count):
                 result = self.collect(self.jobs(names))
                 self.assertEqual(result["full_matrix_wait"]["n"], count)
@@ -30,12 +31,27 @@ class MatrixMetricsTest(unittest.TestCase):
                 self.assertEqual(result["pr_ci"], {"success": 1})
                 self.assertEqual(result["successful_pr_ci"]["n"], 1)
 
-    def test_new_job_cannot_replace_any_historical_job(self):
-        for missing in metrics.HISTORICAL_CI_JOBS:
+    def test_current_matrix_requires_every_job(self):
+        for missing in metrics.CI_JOBS:
             with self.subTest(missing=missing):
                 result = self.collect(self.jobs(metrics.CI_JOBS - {missing}))
                 self.assertEqual(result["full_matrix_wait"], {"n": 0})
                 self.assertEqual(result["job_runtime"], {"n": 0})
+
+    def test_historical_matrix_requires_every_original_job(self):
+        for names in (metrics.PREVIOUS_CI_JOBS, metrics.HISTORICAL_CI_JOBS):
+            for missing in metrics.HISTORICAL_CI_JOBS:
+                with self.subTest(count=len(names), missing=missing):
+                    result = self.collect(self.jobs(names - {missing}))
+                    self.assertEqual(result["full_matrix_wait"], {"n": 0})
+                    self.assertEqual(result["job_runtime"], {"n": 0})
+
+    def test_transient_split_matrix_cannot_use_historical_fallback(self):
+        names = metrics.CI_JOBS - {"MSVC debug"}
+        self.assertEqual(len(names), 16)
+        result = self.collect(self.jobs(names))
+        self.assertEqual(result["full_matrix_wait"], {"n": 0})
+        self.assertEqual(result["job_runtime"], {"n": 0})
 
     def test_unrelated_jobs_do_not_complete_the_matrix(self):
         names = metrics.HISTORICAL_CI_JOBS - {"MSVC relwithdebinfo"} | {"unrelated"}

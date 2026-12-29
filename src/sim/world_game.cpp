@@ -40,6 +40,15 @@ std::pair<std::int16_t, DynastyId> score_key(const game::ScoreRow& row) {
     return {row.year, row.dynasty};
 }
 
+/// Grow only for a new history row, without reserving beyond the table's row limit.
+template <class Rows>
+void reserve_history_row(Rows& rows, std::size_t limit) {
+    if (rows.size() == rows.capacity()) {
+        const auto growth = std::max(rows.capacity() / 2, std::size_t{1});
+        rows.reserve(std::min(limit, rows.capacity() + growth));
+    }
+}
+
 /// Valid UTF-8 of at most `max_bytes` without control characters (C0, DEL, C1); empty only if allowed.
 bool text_ok(std::string_view text, std::size_t max_bytes, bool allow_empty) {
     if (text.size() > max_bytes || (!allow_empty && text.empty())) {
@@ -410,6 +419,7 @@ game::DecisionAppend World::store_key_decision(game::KeyDecision row) {
         result.evicted = victim->seq;
         ring.erase(victim);
     }
+    reserve_history_row(ring, game::kMaxKeyDecisions);
     ring.push_back(row);
     ++s.next_decision_seq;
     return result;
@@ -437,8 +447,11 @@ bool World::set_score_snapshot(const game::ScoreRow& row) {
         row.year < game_.setup.start_date.year() || row.year > today().year()) {
         return false;
     }
-    if (find_score_snapshot(row.year, row.dynasty) == nullptr && game_.scores.size() >= game::kMaxScoreRows) {
-        return false;
+    if (find_score_snapshot(row.year, row.dynasty) == nullptr) {
+        if (game_.scores.size() >= game::kMaxScoreRows) {
+            return false;
+        }
+        reserve_history_row(game_.scores, game::kMaxScoreRows);
     }
     replace_row(game_.scores, row, score_key);
     return true;

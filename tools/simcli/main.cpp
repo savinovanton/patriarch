@@ -696,7 +696,8 @@ struct ScenarioStart {
     }
 };
 
-pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::uint64_t seed) {
+pat::core::Result<ScenarioStart>
+prepare_scenario(const Options& options, std::uint64_t seed, pat::content::CampaignRecord record = {}) {
     using Result = pat::core::Result<ScenarioStart>;
     ScenarioStart start;
     start.demo_config = options.scenario;
@@ -755,7 +756,8 @@ pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::u
         if (options.map_path) {
             map.emplace(*options.map_path);
         }
-        auto campaign = pat::content::prepare_campaign(root, seed, map, start_campaign ? &choice : nullptr);
+        auto campaign = pat::content::prepare_campaign(
+            root, seed, map, start_campaign ? &choice : nullptr, {}, {}, record);
         if (!campaign) {
             return Result::err({kUsageOrIoError, campaign.error().message});
         }
@@ -800,14 +802,14 @@ pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::u
     return Result::ok(std::move(start));
 }
 
-// Both M1 observers can have no external orders or bound house. Only the recorded
-// content (save) or scenario (replay) identity can safely select the old economics-only world.
+// Select the precise full-campaign profile before trying the old economics-only observer.
+// Only the recorded content (save) or scenario (replay) identity can select either safely.
 pat::core::Result<ScenarioStart>
 prepare_recorded_scenario(const Options& options,
                           std::uint64_t seed,
                           std::uint64_t recorded,
                           std::uint64_t pat::content::SessionContent::* identity) {
-    auto current = prepare_scenario(options, seed);
+    auto current = prepare_scenario(options, seed, {recorded, identity});
     if (options.scenario_kind != ScenarioKind::M1 ||
         (current && current.value().session.*identity == recorded)) {
         return current;
