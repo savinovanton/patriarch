@@ -1,0 +1,58 @@
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "agent"))
+import ci_metrics as metrics
+sys.path.pop(0)
+
+
+class MatrixMetricsTest(unittest.TestCase):
+    def jobs(self, names):
+        return [dict(name=name, started_at="2026-12-12T00:01:00Z",
+                     completed_at="2026-12-12T00:10:00Z") for name in sorted(names)]
+
+    def collect(self, jobs):
+        run = dict(id=1, name="CI", event="pull_request", conclusion="success", run_attempt=1,
+                   created_at="2026-12-12T00:00:00Z", updated_at="2026-12-12T00:10:00Z")
+        with patch.object(metrics, "pages", side_effect=[
+            [{"workflow_runs": [run]}], [[]], [{"jobs": jobs}],
+        ]):
+            return metrics.collect()
+
+    def test_current_and_historical_matrices_are_sampled(self):
+        for names, count in ((metrics.CI_JOBS, 15), (metrics.HISTORICAL_CI_JOBS, 14)):
+            with self.subTest(count=count):
+                result = self.collect(self.jobs(names))
+                self.assertEqual(result["full_matrix_wait"]["n"], count)
+                self.assertEqual(result["job_runtime"]["n"], count)
+                self.assertEqual(result["pr_ci"], {"success": 1})
+                self.assertEqual(result["successful_pr_ci"]["n"], 1)
+
+    def test_new_job_cannot_replace_any_historical_job(self):
+        for missing in metrics.HISTORICAL_CI_JOBS:
+            with self.subTest(missing=missing):
+                result = self.collect(self.jobs(metrics.CI_JOBS - {missing}))
+                self.assertEqual(result["full_matrix_wait"], {"n": 0})
+                self.assertEqual(result["job_runtime"], {"n": 0})
+
+    def test_unrelated_jobs_do_not_complete_the_matrix(self):
+        names = metrics.HISTORICAL_CI_JOBS - {"MSVC relwithdebinfo"} | {"unrelated"}
+        result = self.collect(self.jobs(names))
+        self.assertEqual(result["full_matrix_wait"], {"n": 0})
+
+    def test_unfinished_job_excludes_runtime_sample_without_rewriting_run_success(self):
+        for field in ("started_at", "completed_at"):
+            with self.subTest(field=field):
+                jobs = self.jobs(metrics.CI_JOBS)
+                jobs[0][field] = None
+                result = self.collect(jobs)
+                self.assertEqual(result["full_matrix_wait"], {"n": 0})
+                self.assertEqual(result["job_runtime"], {"n": 0})
+                self.assertEqual(result["pr_ci"], {"success": 1})
+                self.assertEqual(result["successful_pr_ci"]["n"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

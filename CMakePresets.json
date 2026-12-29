@@ -88,6 +88,7 @@
   ],
   "buildPresets": [
     { "name": "win-msvc-logic-debug", "configurePreset": "win-msvc-logic", "configuration": "Debug", "targets": ["patriarch_tests"] },
+    { "name": "win-msvc-logic-relwithdebinfo", "inherits": "win-msvc-logic-debug", "configuration": "RelWithDebInfo" },
     { "name": "win-msvc-debug", "configurePreset": "win-msvc", "configuration": "Debug" },
     { "name": "win-msvc-release", "configurePreset": "win-msvc", "configuration": "Release" },
     { "name": "win-msvc-relwithdebinfo", "configurePreset": "win-msvc", "configuration": "RelWithDebInfo" },
@@ -112,6 +113,12 @@
       "filter": { "include": { "label": "logic" } },
       "execution": { "noTestsAction": "error" },
       "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "win-msvc-logic-relwithdebinfo",
+      "inherits": "win-msvc-logic-debug",
+      "configuration": "RelWithDebInfo",
+      "filter": { "include": { "label": "^logic$" } }
     },
     {
       "name": "win-msvc-debug",

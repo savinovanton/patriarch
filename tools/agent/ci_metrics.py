@@ -7,6 +7,12 @@ import subprocess
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+from agent_status import CI_JOBS
+
+# Keep historical samples from before the optimized MSVC logic job was split out.
+# Metrics sample completed matrices; current merge checks still require all CI_JOBS.
+HISTORICAL_CI_JOBS = CI_JOBS - {"MSVC relwithdebinfo (logic)"}
+
 
 def minutes(start, end):
     return (datetime.fromisoformat(end.replace("Z", "+00:00")) -
@@ -59,7 +65,8 @@ def collect():
     jobs = []
     for r in sample:
         entries = pages(f"actions/runs/{r['id']}/jobs?per_page=100")[0]["jobs"]
-        if len(entries) >= 14 and all(j["started_at"] and j["completed_at"] for j in entries):
+        if (HISTORICAL_CI_JOBS <= {j["name"] for j in entries}
+                and all(j["started_at"] and j["completed_at"] for j in entries)):
             jobs.extend((r, j) for j in entries)
     return {"since": since, "until": until, **report(runs, pulls, jobs)}
 

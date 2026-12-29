@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -18,6 +19,17 @@ def row(index=0, value=2.5, unit="us"):
 
 
 class BenchmarkCaptureTests(unittest.TestCase):
+    def test_capture_delegates_validated_build_inputs(self):
+        source, build, suite, destination = map(Path, ("source", "build", "suite.json", "result.json"))
+        executable, source_sha, compiler = Path("bench.exe"), "a" * 40, {"id": "MSVC"}
+        expected = {"benchmarks": []}
+        with mock.patch.object(capture, "describe_build", return_value=(
+                executable, source_sha, compiler, {})) as describe, mock.patch.object(
+                capture, "capture_prepared", return_value=expected) as prepared:
+            self.assertIs(capture.capture(source, build, suite, destination), expected)
+        describe.assert_called_once_with(source, build)
+        prepared.assert_called_once_with(executable, source_sha, compiler, suite, destination)
+
     def test_raw_units_are_normalized_and_aggregates_cannot_replace_iterations(self):
         raw = {"benchmarks": [row(), row(1, 0.003, "ms"),
                                {"run_type": "aggregate", "aggregate_name": "median", "real_time": 9999}]}

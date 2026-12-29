@@ -25,24 +25,31 @@ concurrency:
   group: performance-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  CANDIDATE_SHA: ${{ github.sha }}
+  EVENT_NAME: ${{ github.event_name }}
+
 jobs:
-  regression:
+  build:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    name: Performance regression
+    name: Build benchmark (${{ matrix.role }})
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [baseline, candidate]
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-vcpkg
-      - name: Compare committed versions on this runner
+      - name: Build committed version with MSVC Release
         shell: pwsh
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          CANDIDATE_SHA: ${{ github.sha }}
-          EVENT_NAME: ${{ github.event_name }}
+          ROLE: ${{ matrix.role }}
         run: |
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.CMake.Project -property installationPath
@@ -57,6 +64,7 @@ jobs:
           }
           $arguments = @(
             'tools/bench_gate.py',
+            '--build-only', $env:ROLE,
             '--ninja', $ninja,
             '--suite', 'bench/baselines/suite.json',
             '--reference', 'bench/baselines/reference.json',
@@ -68,11 +76,71 @@ jobs:
           }
           python @arguments
           exit $LASTEXITCODE
-      - name: Publish performance report
+      - name: Transfer benchmark input
+        uses: actions/upload-artifact@v7
+        with:
+          name: performance-input-${{ matrix.role }}
+          path: out/performance/package/
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+      - name: Publish build log
         if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: performance-build-${{ matrix.role }}
+          path: out/performance/reports/
+          retention-days: 14
+          if-no-files-found: error
+          overwrite: true
+
+  regression:
+    name: Performance regression
+    needs: build
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - name: Require both builds
+        if: needs.build.result != 'success'
+        shell: pwsh
+        run: throw 'Both benchmark builds must succeed before measurement'
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: performance-input-baseline
+          path: out/inputs/baseline
+      - uses: actions/download-artifact@v6
+        with:
+          name: performance-input-candidate
+          path: out/inputs/candidate
+      - name: Measure both versions on this runner
+        shell: pwsh
+        run: |
+          $arguments = @(
+            'tools/bench_gate.py',
+            '--compare-packages', 'out/inputs',
+            '--suite', 'bench/baselines/suite.json',
+            '--reference', 'bench/baselines/reference.json',
+            '--candidate-sha', $env:CANDIDATE_SHA,
+            '--work-dir', 'out/performance'
+          )
+          if ($env:EVENT_NAME -eq 'pull_request') {
+            $arguments += @('--baseline-sha', $env:BASE_SHA)
+          }
+          python @arguments
+          exit $LASTEXITCODE
+      - name: Publish performance report
+        if: always() && needs.build.result == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: performance-report
           path: out/performance/reports/
           retention-days: 14
           if-no-files-found: error
+          overwrite: true

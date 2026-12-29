@@ -30,6 +30,16 @@ function(patriarch_configure_test_target target suite registration_test)
     patriarch_precompile_msvc_headers(${target} <doctest/doctest.h>)
     set_target_properties(${target} PROPERTIES FOLDER "tests")
 
+    # The companion MSVC job builds and discovers this executable with the same
+    # configuration. Leave it out of both ALL_BUILD and CTest in the UI job only.
+    if(PATRIARCH_CI_SEPARATE_LOGIC AND suite STREQUAL "logic")
+        if(NOT MSVC OR NOT PATRIARCH_BUILD_ENGINE)
+            message(FATAL_ERROR "The MSVC companion job must include the UI suite")
+        endif()
+        set_property(TARGET ${target} PROPERTY EXCLUDE_FROM_ALL TRUE)
+        return()
+    endif()
+
     patriarch_copy_asan_runtime(${target})
     # doctest keys its generated list by target and discovery arguments. The
     # former monolith also used patriarch_tests. Request every logic case

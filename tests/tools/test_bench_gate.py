@@ -1,6 +1,7 @@
 """Build selection and retry policy of the performance gate (no timings, no builds)."""
 
 import importlib.util
+import json
 import os
 from pathlib import Path
 import shutil
@@ -67,7 +68,8 @@ class BenchmarkBuildTests(unittest.TestCase):
             work = Path(directory)
             ninja = work / "Visual Studio" / "Ninja" / "ninja.exe"
             vcpkg = work / "vcpkg"
-            with patch.dict(os.environ, {"VCPKG_ROOT": str(vcpkg)}):
+            # Restoring the process environment on Windows can drop empty Git config values.
+            with patch.object(os, "environ", {**os.environ, "VCPKG_ROOT": str(vcpkg)}):
                 for label in ("baseline", "candidate"):
                     source = work / (label + "-source")
                     build_dir = work / (label + "-build")
@@ -238,6 +240,149 @@ target_sources(${army_owner} PRIVATE army/commands.cpp army/invariants.cpp army/
                                 properties["candidate"]["patriarch_sim"])
 
 
+class BenchmarkPackageTests(unittest.TestCase):
+    revisions = {"baseline": "a" * 40, "candidate": "b" * 40}
+    compiler = {"id": "MSVC", "version": "19.44.35229", "architecture_id": "x64"}
+
+    def packages(self, work):
+        root = work / "packages"
+        cache = {**gate.NINJA_SETTINGS,
+                 "CMAKE_CXX_FLAGS": "/DWIN32 /D_WINDOWS /EHsc",
+                 "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+                 "CMAKE_EXE_LINKER_FLAGS": "/machine:x64",
+                 "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO"}
+        for role, sha in self.revisions.items():
+            source = work / (role + "-source")
+            source.mkdir()
+            executable = source / "bench.exe"
+            executable.write_bytes(b"MZ fixture " + role.encode("ascii"))
+            gate.package_build(root / role, role, self.revisions,
+                               (executable, sha, dict(self.compiler), dict(cache)))
+        return root
+
+    def test_packages_roundtrip_copies_executables_and_reads_json_through_shared_reader(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            root = self.packages(work)
+            with patch.object(gate.bench_compare, "read_json", wraps=gate.bench_compare.read_json) as read:
+                packages = gate.read_packages(root, self.revisions)
+            self.assertEqual(set(packages), set(self.revisions))
+            for role, sha in self.revisions.items():
+                executable = root / role / "bench.exe"
+                self.assertEqual(packages[role], (executable, sha, self.compiler))
+                self.assertEqual(executable.read_bytes(), (work / (role + "-source") / "bench.exe").read_bytes())
+                read.assert_any_call(root / role / "build.json")
+
+    def test_invalid_packages_are_rejected_before_measurement(self):
+        mutations = {
+            "digest": lambda data: data.update(sha256="0" * 64),
+            "role": lambda data: data.update(role="baseline"),
+            "revision_pair": lambda data: data["revisions"].update(baseline="c" * 40),
+            "source_sha": lambda data: data.update(source_sha="a" * 40),
+            "compiler_profile": lambda data: data["compiler"].update(architecture_id="ARM64"),
+            "compiler_version_mismatch": lambda data: data["compiler"].update(version="19.45.35229"),
+            "flags_mismatch": lambda data: data["settings"].update(CMAKE_CXX_FLAGS_RELEASE="/O2 /Ob1 /DNDEBUG"),
+        }
+        for name, mutate in mutations.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = self.packages(Path(directory))
+                manifest = root / "candidate" / "build.json"
+                data = gate.bench_compare.read_json(manifest)
+                mutate(data)
+                manifest.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    gate.read_packages(root, self.revisions)
+        for name in ("missing_candidate", "unexpected_dll"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = self.packages(Path(directory))
+                if name == "missing_candidate":
+                    shutil.rmtree(root / "candidate")
+                else:
+                    (root / "candidate" / "unexpected.dll").write_bytes(b"fixture")
+                with self.assertRaises(ValueError):
+                    gate.read_packages(root, self.revisions)
+
+    def arguments(self, work, *mode):
+        return ["bench_gate.py", "--repo", str(work), "--suite", str(work / "suite.json"),
+                "--work-dir", str(work / "run"), "--baseline-sha", self.revisions["baseline"],
+                "--candidate-sha", self.revisions["candidate"], *map(str, mode)]
+
+    def test_build_only_builds_and_packages_just_the_selected_role_without_measuring(self):
+        for role in self.revisions:
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                ninja = work / "ninja.exe"
+                description = (work / "bench.exe", self.revisions[role], self.compiler, {})
+                with patch.object(sys, "argv", self.arguments(work, "--build-only", role, "--ninja", ninja)), \
+                        patch.object(sys, "platform", "win32"), \
+                        patch.object(gate.bench_compare, "read_json", return_value={}), \
+                        patch.object(gate.bench_compare, "validate_suite", return_value={}), \
+                        patch.object(gate, "exact_revision", side_effect=lambda repo, sha: sha), \
+                        patch.object(gate.subprocess, "run"), \
+                        patch.object(gate, "source_worktree", side_effect=lambda repo, path, sha: path) as source, \
+                        patch.object(gate, "build") as build, \
+                        patch.object(gate.bench_capture, "describe_build", return_value=description) as describe, \
+                        patch.object(gate, "package_build") as package, \
+                        patch.object(gate.bench_capture, "capture_prepared") as measure, \
+                        patch.object(gate.bench_capture, "capture") as local_measure:
+                    self.assertEqual(gate.main(), 0)
+                self.assertEqual(source.call_count, 1)
+                self.assertEqual(source.call_args.args[2], self.revisions[role])
+                build.assert_called_once()
+                self.assertEqual(build.call_args.kwargs["ninja"], ninja)
+                self.assertIsNone(build.call_args.kwargs["timeout"])
+                describe.assert_called_once_with(*build.call_args.args[:2])
+                package.assert_called_once()
+                self.assertEqual(package.call_args.args[1:], (role, self.revisions, description))
+                measure.assert_not_called()
+                local_measure.assert_not_called()
+
+    def test_compare_packages_validates_both_before_sequential_measurement_without_builds(self):
+        for invalid_candidate in (False, True):
+            with self.subTest(invalid_candidate=invalid_candidate), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                root = self.packages(work)
+                (work / "suite.json").write_text("{}", encoding="utf-8")
+                if invalid_candidate:
+                    (root / "candidate" / "bench.exe").write_bytes(b"tampered")
+                events = []
+                read_packages = gate.read_packages
+
+                def validate(*args):
+                    result = read_packages(*args)
+                    events.append("validated")
+                    return result
+
+                def capture(executable, sha, compiler, suite, destination):
+                    events.append(executable.parent.name)
+                    destination.write_text("{}", encoding="utf-8")
+                    return {}
+
+                report = {"schema": 1, "status": "pass", "exit_code": 0, "profile": {}, "benchmarks": []}
+                with patch.object(sys, "argv", self.arguments(work, "--compare-packages", root)), \
+                        patch.object(sys, "platform", "win32"), \
+                        patch.object(gate.bench_compare, "validate_suite", return_value={}), \
+                        patch.object(gate, "exact_revision", side_effect=lambda repo, sha: sha), \
+                        patch.object(gate.subprocess, "run"), \
+                        patch.object(gate, "source_worktree") as source, \
+                        patch.object(gate, "build") as build, \
+                        patch.object(gate, "read_packages", side_effect=validate), \
+                        patch.object(gate.bench_capture, "capture_prepared", side_effect=capture) as measure, \
+                        patch.object(gate.bench_capture, "capture") as local_measure, \
+                        patch.object(gate.bench_compare, "compare_measurements", return_value=report), \
+                        patch.object(gate.bench_compare, "render_html", return_value="report"), \
+                        patch.object(gate, "record_summary"):
+                    self.assertEqual(gate.main(), 2 if invalid_candidate else 0)
+                self.assertEqual(events, [] if invalid_candidate else ["validated", "baseline", "candidate"])
+                self.assertEqual(measure.call_count, 0 if invalid_candidate else 2)
+                if not invalid_candidate:
+                    for call, role in zip(measure.call_args_list, self.revisions):
+                        self.assertEqual(call.args[:3], (root / role / "bench.exe", self.revisions[role], self.compiler))
+                source.assert_not_called()
+                build.assert_not_called()
+                local_measure.assert_not_called()
+
+
 class CompareWithRetryTests(unittest.TestCase):
     def test_pass_is_measured_once(self):
         measure, calls = runner([100] * 3)
@@ -266,7 +411,7 @@ class CompareWithRetryTests(unittest.TestCase):
         report["warnings"].append("Result <changed> & [details](https://example.test)\n\n## Heading")
         with tempfile.TemporaryDirectory() as directory:
             summary = Path(directory) / "summary.md"
-            with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
+            with patch.object(os, "environ", {**os.environ, "GITHUB_STEP_SUMMARY": str(summary)}):
                 gate.record_summary(report)
             output = summary.read_text(encoding="utf-8")
         self.assertIn("## Performance: pass", output)
