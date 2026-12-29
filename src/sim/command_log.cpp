@@ -163,6 +163,25 @@ struct Writer {
         out.i32(c.arrive_on.days());
         out.i32(c.supply_x100);
     }
+    void operator()(const cmd::ApplyArmyAttrition& c) const {
+        out.u32(c.province.value());
+        out.u8(static_cast<std::uint8_t>(c.reason));
+        if (c.entries.size() > cmd::kMaxAttritionEntries) {
+            out.u8(static_cast<std::uint8_t>(cmd::kMaxAttritionEntries + 1));
+            return;
+        }
+        out.u8(static_cast<std::uint8_t>(c.entries.size()));
+        for (const auto& entry : c.entries) {
+            out.u32(entry.army);
+            for (auto count : entry.loss)
+                out.u32(count);
+            out.i32(entry.morale_delta);
+            out.i32(entry.supply_x100);
+            out.u8(entry.flags_set);
+            out.u8(entry.flags_clear);
+            out.u8(entry.arrears);
+        }
+    }
     void operator()(const cmd::SetProvinceOwner& c) const {
         out.u32(c.province.value());
         out.u32(c.new_owner.value());
@@ -924,6 +943,27 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.arrive_on = Date::from_days(in.i32());
             c.supply_x100 = in.i32();
             out.payload = c;
+            break;
+        }
+        case CommandType::ApplyArmyAttrition: {
+            cmd::ApplyArmyAttrition c;
+            c.province = ProvinceId(in.u32());
+            c.reason = static_cast<cmd::AttritionReason>(in.u8());
+            const auto count = in.u8();
+            if (count > cmd::kMaxAttritionEntries)
+                return false;
+            c.entries.resize(count);
+            for (auto& entry : c.entries) {
+                entry.army = in.u32();
+                for (auto& loss : entry.loss)
+                    loss = in.u32();
+                entry.morale_delta = in.i32();
+                entry.supply_x100 = in.i32();
+                entry.flags_set = in.u8();
+                entry.flags_clear = in.u8();
+                entry.arrears = in.u8();
+            }
+            out.payload = std::move(c);
             break;
         }
         case CommandType::SetProvinceOwner: {

@@ -2,6 +2,7 @@
 
 #include "pat/sim/ai/utility.hpp"
 #include "pat/sim/army/march_time.hpp"
+#include "pat/sim/army/supply_terms.hpp"
 #include "pat/sim/game/goal_progress.hpp"
 #include "pat/sim/influence_rules.hpp"
 #include "pat/sim/relations_rules.hpp"
@@ -173,6 +174,22 @@ constexpr std::array kTermKeys{
     TermKey{influence_term::kCapBase, "influence.term.code_15361"},
     TermKey{influence_term::kCapRank, "influence.term.code_15362"},
     TermKey{influence_term::kCapOffices, "influence.term.code_15363"},
+
+    TermKey{army::supply_term::kLimit, "army.supply.limit"},
+    TermKey{army::supply_term::kPeasants, "army.supply.peasants"},
+    TermKey{army::supply_term::kTownsfolk, "army.supply.townsfolk"},
+    TermKey{army::supply_term::kCossacks, "army.supply.cossacks"},
+    TermKey{army::supply_term::kTerrain, "army.supply.terrain"},
+    TermKey{army::supply_term::kSeason, "army.supply.season"},
+    TermKey{army::supply_term::kRelation, "army.supply.relation"},
+    TermKey{army::supply_term::kBuildings, "army.supply.buildings"},
+    TermKey{army::supply_term::kNeed, "army.supply.need"},
+    TermKey{army::supply_term::kCover, "army.supply.cover"},
+    TermKey{army::supply_term::kShortage, "army.supply.shortage"},
+    TermKey{army::supply_term::kAttrition, "army.supply.attrition"},
+    TermKey{army::supply_term::kDeficit, "army.supply.deficit"},
+    TermKey{army::supply_term::kWinter, "army.supply.winter"},
+    TermKey{army::supply_term::kDays, "army.supply.days"},
 
     TermKey{army::march_term::kTotal, "army.march.total"},
     TermKey{army::march_term::kLength, "army.march.length"},

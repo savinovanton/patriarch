@@ -601,6 +601,8 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
                    (code >= relations::kUnity && code <= relations::kUnityCap) ||
                    (code >= relations::kCooperation && code <= relations::kCooperationTruce)) {
             CHECK(key == "relations.term.code_" + std::to_string(code));
+        } else if (code >= 18100 && code <= 18123) {
+            CHECK(key.starts_with("army.supply."));
         } else if (code >= 18200 && code <= 18206) {
             CHECK(key.starts_with("army.march."));
         } else if ((code >= 19000 && code <= 19008) || (code >= 19100 && code <= 19113) ||
@@ -620,6 +622,23 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     }
     CHECK(term_key(term::kTaxBase) == "economy.tax.base");
     CHECK(term_key(term::kUnrestGroupFirst + 3) == "economy.unrest.peasants");
+    CHECK(term_key(18100) == "army.supply.limit");
+    CHECK(term_key(18101) == "army.supply.peasants");
+    CHECK(term_key(18102) == "army.supply.townsfolk");
+    CHECK(term_key(18103) == "army.supply.cossacks");
+    CHECK(term_key(18106) == "army.supply.terrain");
+    CHECK(term_key(18107) == "army.supply.season");
+    CHECK(term_key(18108) == "army.supply.relation");
+    CHECK(term_key(18109) == "army.supply.buildings");
+    CHECK(term_key(18110) == "army.supply.need");
+    CHECK(term_key(18111) == "army.supply.cover");
+    CHECK(term_key(18112) == "army.supply.shortage");
+    CHECK(term_key(18120) == "army.supply.attrition");
+    CHECK(term_key(18121) == "army.supply.deficit");
+    CHECK(term_key(18122) == "army.supply.winter");
+    CHECK(term_key(18123) == "army.supply.days");
+    CHECK(term_key(18104).empty());
+    CHECK(term_key(18124).empty());
     CHECK(term_key(18200) == "army.march.total");
     CHECK(term_key(18201) == "army.march.length");
     CHECK(term_key(18202) == "army.march.speed");

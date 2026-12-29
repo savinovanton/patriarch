@@ -218,6 +218,10 @@ add_executable(patriarch_tests
     army_march_index_test.cpp
     army_routes_test.cpp
     army_movement_test.cpp
+    army_losses_test.cpp
+    army_attrition_log_test.cpp
+    army_supply_math_test.cpp
+    army_supply_test.cpp
     ai_state_test.cpp
     diplomacy_state_test.cpp
     diplomacy_opinion_test.cpp

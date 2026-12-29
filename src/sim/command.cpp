@@ -1814,6 +1814,10 @@ struct CommandTag<cmd::StepArmy> {
     static constexpr CommandType value = CommandType::StepArmy;
 };
 template <>
+struct CommandTag<cmd::ApplyArmyAttrition> {
+    static constexpr CommandType value = CommandType::ApplyArmyAttrition;
+};
+template <>
 struct CommandTag<cmd::ConscriptRecruits> {
     static constexpr CommandType value = CommandType::ConscriptRecruits;
 };
@@ -2306,6 +2310,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "OrderMove";
         case CommandType::StepArmy:
             return "StepArmy";
+        case CommandType::ApplyArmyAttrition:
+            return "ApplyArmyAttrition";
         case CommandType::ConscriptRecruits:
             return "ConscriptRecruits";
         case CommandType::StartConstruction:
@@ -2526,7 +2532,8 @@ namespace {
 
 Result<void, CommandError>
 validate_command_source(const World& world, const Command& command, CommandSource source) {
-    if ((std::holds_alternative<cmd::StepArmy>(command.payload) &&
+    if (((std::holds_alternative<cmd::StepArmy>(command.payload) ||
+          std::holds_alternative<cmd::ApplyArmyAttrition>(command.payload)) &&
          (source != CommandSource::Internal || command.actor.valid())) ||
         (std::holds_alternative<cmd::OrderMove>(command.payload) && source == CommandSource::External &&
          !command.actor.valid())) {

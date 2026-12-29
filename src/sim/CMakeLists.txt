@@ -33,6 +33,13 @@ set(sim_sources
     army/march_time.cpp
     include/pat/sim/army/routes.hpp
     army/routes.cpp
+    include/pat/sim/army/losses.hpp
+    include/pat/sim/army/supply.hpp
+    include/pat/sim/army/supply_terms.hpp
+    army/losses.cpp
+    army/attrition.cpp
+    army/supply_math.cpp
+    army/supply.cpp
     include/pat/sim/house_ai_mode.hpp
     include/pat/sim/ai/tables.hpp
     include/pat/sim/ai/invariants.hpp

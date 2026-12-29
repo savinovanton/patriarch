@@ -101,10 +101,13 @@ void idle(const World& world, const Army& row, Denials& out) {
     if (row.pos_kind != PosKind::InProvince || world.find_army_orders(row.id) || leads_siege(world, row.id))
         add(out, D::NotIdle);
 }
-std::uint64_t minimum(const ArmyRules& rules, ArmyTag tag) {
+}  // namespace
+
+std::uint64_t minimum_army_size(const ArmyRules& rules, ArmyTag tag) {
+    if (tag == ArmyTag::Insurgents)
+        return static_cast<std::uint64_t>(rules.limits_min_rebels);
     return static_cast<std::uint64_t>(tag == ArmyTag::Levy ? rules.levy_min_size : rules.limits_min_size);
 }
-}  // namespace
 
 namespace movement {
 const ArmyRules& rules_of(const CommandContent& content) {
@@ -246,10 +249,10 @@ Denials check_raise(const World& world,
     const auto size = army_size(plan.comp);
     if (size == 0)
         add(out, D::EmptyArmy);
-    if (size < minimum(rules, command.tag))
+    if (size < minimum_army_size(rules, command.tag))
         add(out,
             command.tag == ArmyTag::Levy ? D::LevyNoNobles : D::SizeTooSmall,
-            minimum(rules, command.tag),
+            minimum_army_size(rules, command.tag),
             size);
     if (size > static_cast<std::uint64_t>(rules.limits_max_size))
         add(out, D::SizeTooLarge, rules.limits_max_size);
@@ -364,8 +367,8 @@ Denials check_split(const World& world,
     const auto size = army_size(command.comp);
     if (size == 0)
         add(out, D::EmptyArmy);
-    if (size < minimum(rules, row->tag) || size > row->size() ||
-        row->size() - std::min(size, row->size()) < minimum(rules, row->tag))
+    if (size < minimum_army_size(rules, row->tag) || size > row->size() ||
+        row->size() - std::min(size, row->size()) < minimum_army_size(rules, row->tag))
         add(out, D::SizeTooSmall);
     for (std::size_t k = 0; k < kBranchCount; ++k)
         if (command.comp[k] > row->comp[k])

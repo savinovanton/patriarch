@@ -1,6 +1,8 @@
 #pragma once
 #include "pat/sim/army/tables.hpp"
 
+#include <vector>
+
 namespace pat::sim::cmd {
 inline constexpr std::uint8_t kRaiseArmyFree = 1;
 struct RaiseArmy {
@@ -48,5 +50,23 @@ struct StepArmy {
     Date arrive_on = kNoDate;
     std::int32_t supply_x100 = 0;
     bool operator==(const StepArmy&) const = default;
+};
+inline constexpr std::size_t kMaxAttritionEntries = 8;
+enum class AttritionReason : std::uint8_t { Supply = 1, Pay = 2, Front = 3, Event = 4, Coup = 5 };
+struct AttritionEntry {
+    army::ArmyId army = 0;
+    army::Composition loss{};
+    std::int32_t morale_delta = 0;
+    std::int32_t supply_x100 = 0;
+    std::uint8_t flags_set = 0;
+    std::uint8_t flags_clear = 0;
+    std::uint8_t arrears = 0;
+    bool operator==(const AttritionEntry&) const = default;
+};
+struct ApplyArmyAttrition {
+    ProvinceId province;
+    AttritionReason reason = AttritionReason::Supply;
+    std::vector<AttritionEntry> entries;
+    bool operator==(const ApplyArmyAttrition&) const = default;
 };
 }  // namespace pat::sim::cmd
