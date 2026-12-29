@@ -259,12 +259,18 @@ prepare_match_party(const World& world, CharacterId person, const MatchHouse& ho
 struct EnvoyScores {
     std::int32_t match_value = 0;
     std::optional<bool> would_accept;
+    std::optional<Forecast> forecast{};
 };
 
 /// Scores the quoted terms for a fixed proposing member in one read-only match scan.
 class EnvoyScoreQuery {
 public:
-    EnvoyScoreQuery(const World& world, const MarriageRules& rules, CharacterId member);
+    /// Public estimates use the known house facts, a lower skill band and neutral private health.
+    /// The other side's answer remains unknown, even when both sides are controlled by agents.
+    EnvoyScoreQuery(const World& world,
+                    const MarriageRules& rules,
+                    CharacterId member,
+                    bool public_estimate = false);
     [[nodiscard]] std::optional<EnvoyScores> evaluate(const family::Negotiation& terms,
                                                       bool predict_response);
 
@@ -277,6 +283,7 @@ private:
     const World& world_;
     const MarriageRules& rules_;
     MatchSide side_ = MatchSide::Groom;
+    bool public_estimate_ = false;
     std::optional<MatchParty> proposer_;
     std::vector<HouseFacts> houses_;
     // Reuse the fixed terms of consecutive proposals only for an identical house and dowry.

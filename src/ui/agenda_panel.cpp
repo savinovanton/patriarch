@@ -56,6 +56,7 @@ struct AgendaRow {
     Rml::String detail;
     Rml::String section_name;
     Rml::String icon;
+    Rml::String tip;
     bool attention = false;
 };
 
@@ -132,6 +133,10 @@ struct AgendaPanel::Impl {
             row.section_name = item.chip_key.empty() ? text("ui.nav." + item.section) : text(item.chip_key);
             row.icon = icons_rel + "/" + section_icon(item.section) + "@gold.svg";
             row.attention = item.attention;
+            if (item.explanation && !item.explanation->label.empty() &&
+                item.tooltip_key.starts_with("agenda.marriage.")) {
+                row.tip = item.tooltip_key;
+            }
             rows.push_back(std::move(row));
         }
         shown = static_cast<int>(rows.size());
@@ -200,6 +205,7 @@ core::Result<std::unique_ptr<AgendaPanel>> AgendaPanel::create(engine::UiContext
         item.RegisterMember("detail", &AgendaRow::detail);
         item.RegisterMember("section_name", &AgendaRow::section_name);
         item.RegisterMember("icon", &AgendaRow::icon);
+        item.RegisterMember("tip", &AgendaRow::tip);
         item.RegisterMember("attention", &AgendaRow::attention);
     }
     ctor.RegisterArray<std::vector<AgendaRow>>();
@@ -244,6 +250,19 @@ void AgendaPanel::set_snapshot(const AgendaSnapshot& snapshot) {
 
 const AgendaSnapshot& AgendaPanel::snapshot() const {
     return impl_->snapshot;
+}
+
+const Explanation* AgendaPanel::tooltip(std::string_view key) const {
+    const auto* doc = document();
+    if (!doc || !doc->IsVisible() || !key.starts_with("agenda.marriage."))
+        return nullptr;
+    for (const auto& row : impl_->rows) {
+        if (row.tip == key) {
+            const auto& item = impl_->snapshot.items[static_cast<std::size_t>(row.index)];
+            return item.explanation ? &*item.explanation : nullptr;
+        }
+    }
+    return nullptr;
 }
 
 void AgendaPanel::relocalize() {

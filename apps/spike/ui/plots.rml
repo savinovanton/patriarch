@@ -99,7 +99,8 @@
             <div id="plots-choices" class="plots-scroll">
                 <div class="plots-note" data-if="!has_rows">{{ choice_empty }}</div>
                 <button class="btn plots-choice" data-for="row : rows" data-attr-id="'plots-choice-' + row.key"
-                        data-class-plots-selected="row.selected" data-event-click="act('actor:' + row.key)">
+                        data-class-plots-selected="row.selected" data-event-click="act('actor:' + row.key)"
+                        data-attr-data-tip="row.tip">
                     <span>{{ row.name }}<span class="plots-choice-score" data-if="row.value != ''"> {{ row.value }}</span></span>
                     <span class="plots-note plots-denial" data-if="row.note != ''">{{ row.note }}</span>
                 </button>

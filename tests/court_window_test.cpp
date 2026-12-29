@@ -311,3 +311,66 @@ TEST_CASE("Court history confirms a withdrawal and prevents duplicate requests")
     f.click(f.el("court-withdraw"));
     CHECK(f.submitted.size() == 2);
 }
+
+TEST_CASE("Court outcome tooltips belong to the visible history and expire with its snapshot") {
+    Fixture f;
+    ui::PetitionOutcomeView outcome;
+    outcome.sequence = 4;
+    outcome.petition = 7;
+    outcome.office_name = "Воевода";
+    outcome.decided = "20 мая 1703 г.";
+    outcome.result = "Назначен другой кандидат";
+    outcome.mine.candidate = f.people[1].character;
+    outcome.mine.points = 24;
+    outcome.mine.breakdown = {"Полный расчёт", "24", "", {{"Четвёртое слагаемое", "−5", "", {}}}};
+    outcome.explanation = {
+        "Полезность назначения",
+        "24",
+        "",
+        {{"Поддержка", "+15", "", {}}, {"Честь", "+9", "", {}}, {"Способности", "+5", "", {}}}};
+    outcome.winner = ui::CourtScoreView{
+        {ui::FamilyId(27), "Соперник", "Другой род"}, 99, {"Чужой закрытый мотив", "99", "", {}}};
+    f.view.last_outcomes.push_back(outcome);
+    const std::string first_key = "court.outcome.4.7";
+    CHECK(f.window->tooltip(first_key) == nullptr);
+    f.open();
+    CHECK(f.window->tooltip(first_key) == nullptr);
+    f.click(f.el("court-history"));
+    const auto* tooltip = f.window->tooltip(first_key);
+    REQUIRE(tooltip != nullptr);
+    CHECK(*tooltip == outcome.explanation);
+    auto* entry = f.el("court-outcomes")->QuerySelector(".court-entry");
+    REQUIRE(entry != nullptr);
+    CHECK(entry->GetAttribute<Rml::String>("data-tip", "") == first_key);
+    CHECK(f.window->tooltip("court.outcome.4.8") == nullptr);
+    CHECK(f.window->tooltip("court.outcome.4.7/0") == nullptr);
+    CHECK(f.window->tooltip("court.unknown.4.7") == nullptr);
+
+    f.click(f.el("court-to-offices"));
+    CHECK(f.window->tooltip(first_key) == nullptr);
+    f.click(f.el("court-history"));
+    REQUIRE(f.window->tooltip(first_key) != nullptr);
+    f.view.last_outcomes.front().sequence = 5;
+    f.window->update(f.view);
+    f.settle();
+    CHECK(f.window->tooltip(first_key) == nullptr);
+    REQUIRE(f.window->tooltip("court.outcome.5.7") != nullptr);
+    f.view.last_outcomes.clear();
+    f.window->update(f.view);
+    CHECK(f.window->tooltip("court.outcome.5.7") == nullptr);
+    f.settle();
+    f.view.last_outcomes.push_back(outcome);
+    f.window->update(f.view);
+    f.settle();
+    REQUIRE(f.window->tooltip(first_key) != nullptr);
+    f.window->show(false);
+    CHECK(f.window->tooltip(first_key) == nullptr);
+    f.window->show(true);
+    f.settle();
+    CHECK(f.window->tooltip(first_key) == nullptr);
+    f.click(f.el("court-history"));
+    REQUIRE(f.window->tooltip(first_key) != nullptr);
+    f.view.available = false;
+    f.window->update(f.view);
+    CHECK(f.window->tooltip(first_key) == nullptr);
+}

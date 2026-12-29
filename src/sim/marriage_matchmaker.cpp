@@ -15,12 +15,11 @@
 #include <variant>
 
 namespace pat::sim {
-namespace {
-
 bool reserved_for_envoy(std::span<const family::Negotiation> offers, CharacterId id) {
     return std::ranges::any_of(offers,
                                [id](const auto& offer) { return offer.groom == id || offer.bride == id; });
 }
+namespace {
 
 std::uint64_t scan_cost(const ai::BudgetRules& costs, std::size_t rows) {
     const auto block = static_cast<std::uint64_t>(costs.filter_rows);
@@ -55,7 +54,7 @@ bool visit_scored_matches(const World& world,
     if (!query.ready()) {
         return true;
     }
-    EnvoyScoreQuery scores(world, rules, member);
+    EnvoyScoreQuery scores(world, rules, member, filter.public_estimate);
     std::int32_t left_in_block = 0;
     const auto living = world.living();
     // The living index is sorted by ID. Seeking a boundary skips the checked prefix.
@@ -76,12 +75,18 @@ bool visit_scored_matches(const World& world,
         }
         const auto person = *current;
         if (!query.may_consider(person) || reserved_for_envoy(filter.reserved, person)) {
+            if (filter.scan) {
+                filter.scan->cursor = person;
+            }
             continue;
         }
         if (filter.budget && !filter.budget->try_spend(static_cast<std::uint64_t>(costs.marriage_wu))) {
             return false;
         }
         --remaining;  // A detailed check consumes a slot even if kinship or terms rule out the pair.
+        if (filter.scan) {
+            filter.scan->cursor = person;
+        }
         if (last_checked != nullptr) {
             *last_checked = person;
         }
@@ -91,7 +96,7 @@ bool visit_scored_matches(const World& world,
         }
         const bool predict_response = !game::is_player(world, family::negotiation_responder(*terms));
         if (const auto score = scores.evaluate(*terms, predict_response)) {
-            visit(RankedMatch{person, score->match_value, score->would_accept, *terms});
+            visit(RankedMatch{person, score->match_value, score->would_accept, *terms, score->forecast});
         }
     }
     return true;
@@ -102,11 +107,49 @@ bool visit_scored_matches(const World& world,
 std::vector<RankedMatch>
 rank_matches(const World& world, const MarriageRules& rules, CharacterId member, const MatchFilter& filter) {
     std::vector<RankedMatch> matches;
-    auto remaining = rules.matchmaker.matchmaker_candidate_cap;
-    (void)visit_scored_matches(
-        world, rules, member, filter, remaining, [&](const RankedMatch& row) { matches.push_back(row); });
+    const auto cap = rules.matchmaker.matchmaker_candidate_cap;
+    auto remaining = filter.scan ? std::clamp(filter.scan->remaining, 0, cap) : cap;
+    const auto after = filter.scan ? filter.scan->cursor : CharacterId{};
+    const bool finished = visit_scored_matches(
+        world,
+        rules,
+        member,
+        filter,
+        remaining,
+        [&](const RankedMatch& row) { matches.push_back(row); },
+        after);
+    if (filter.scan) {
+        filter.scan->remaining = remaining;
+        filter.scan->complete = finished || remaining == 0;
+    }
     std::ranges::sort(matches, ranks_before);
     return matches;
+}
+
+void reserve_marriage_envoys(const World& world,
+                             const MarriageRules& rules,
+                             const FaithPolicy* faith,
+                             std::span<const Command> commands,
+                             std::vector<family::Negotiation>& reserved) {
+    // An earlier planner can already have earmarked someone for the next command boundary.
+    for (const auto& command : commands) {
+        if (const auto* offer = std::get_if<cmd::SendMarriageEnvoy>(&command.payload)) {
+            std::optional<family::Negotiation> terms;
+            if (can_send_envoy(world,
+                               rules,
+                               command.actor,
+                               offer->groom,
+                               offer->bride,
+                               offer->dispensation != 0,
+                               faith,
+                               &terms,
+                               reserved)
+                    .empty() &&
+                terms) {
+                reserved.push_back(*terms);
+            }
+        }
+    }
 }
 
 void plan_marriage_envoys(World& world,
@@ -133,25 +176,7 @@ void plan_marriage_envoys(World& world,
         return;
     }
     std::vector<family::Negotiation> reserved;
-    // An earlier planner can already have earmarked someone for the next command boundary.
-    for (const auto& command : tick.emitted) {
-        if (const auto* offer = std::get_if<cmd::SendMarriageEnvoy>(&command.payload)) {
-            std::optional<family::Negotiation> terms;
-            if (can_send_envoy(world,
-                               rules,
-                               command.actor,
-                               offer->groom,
-                               offer->bride,
-                               offer->dispensation != 0,
-                               faith,
-                               &terms,
-                               reserved)
-                    .empty() &&
-                terms) {
-                reserved.push_back(*terms);
-            }
-        }
-    }
+    reserve_marriage_envoys(world, rules, faith, tick.emitted, reserved);
     const auto birth_order = [&](CharacterId id) {
         return std::pair{world.characters().birth_date[id.index()], id.value()};
     };

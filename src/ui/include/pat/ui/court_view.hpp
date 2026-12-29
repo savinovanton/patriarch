@@ -91,6 +91,8 @@ struct PetitionOutcomeView {
     std::string result;
     CourtScoreView mine;
     std::optional<CourtScoreView> winner;
+    /// The viewer's saved contender score, summarized independently of today's court situation.
+    Explanation explanation;
 };
 
 /// The viewer and the displayed prices are rechecked against the current snapshot before submission.

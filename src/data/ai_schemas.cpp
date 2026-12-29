@@ -71,6 +71,7 @@ void add_ai_schemas(SchemaSet& set) {
     goals.required("marriage_per_adult", number());
     goals.required("match_norm", number());
     goals.required("reserve_months", number());
+    goals.required("investment_need_min", number());
     goals.required("payback_norm_months", number());
     goals.required("favor_target", number());
     goals.required("favor_mult", number());
@@ -201,6 +202,7 @@ void add_ai_schemas(SchemaSet& set) {
                                           "keep_order"}));
     signature.required("weight_pm", number());
     rules.required("wealth_bands", Type::list(Type::integer()));
+    rules.optional("event_bonus_cap_pm", Type::integer(0, 3000));
     rules.required("event_goal_signatures", Type::list(Type::block(std::move(signature))));
     rules.required("archetype_follows_head", Type::boolean());
     set.add(std::move(rules));

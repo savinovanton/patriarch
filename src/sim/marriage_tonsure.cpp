@@ -8,6 +8,8 @@
 
 #include <algorithm>
 
+#include "world_helpers.hpp"
+
 namespace pat::sim {
 namespace {
 
@@ -129,14 +131,7 @@ void apply_tonsure(World& world, const MarriageRules& rules, DynastyId actor, co
         }
         treaty_breach_hook(character, spouse, actor);
     }
-    // These choices are revocable; unrelated succession settings and testamentary guardians survive.
-    const auto succession = world.family().succession;
-    for (auto row : succession) {
-        if (row.designated_heir == character) {
-            row.designated_heir = {};
-            PAT_VERIFY(world.set_family_succession(row));
-        }
-    }
+    detail::revoke_heir_designation(world, character);
     world.cancel_family_engagements(character, static_cast<std::uint16_t>(MarriageDenial::Tonsured));
     auto status =
         world.family_status(character) != nullptr ? *world.family_status(character) : family::PersonStatus{};

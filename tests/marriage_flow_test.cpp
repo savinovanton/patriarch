@@ -305,3 +305,37 @@ TEST_CASE("marriage agenda: incoming offers that can be answered take priority")
     CHECK_FALSE(agenda.items[1].attention);
     CHECK(agenda.items[1].chip_key == "ui.marriage.agenda.closed");
 }
+
+TEST_CASE("marriage agenda: only the latest public reply follows current negotiations without an alert") {
+    ui::NegotiationStateView view;
+    view.pending.resize(1);
+    ui::NegotiationOutcomeView unrelated;
+    unrelated.sequence = 13;
+    ui::NegotiationOutcomeView reply;
+    reply.sequence = 12;
+    reply.result = ui::NegotiationResult::Refused;
+    reply.responder.name = "Responding house";
+    reply.answer_explanation = ui::Explanation{};
+    reply.answer_explanation->label = "Stored refusal";
+    reply.answer_explanation->value = "−10";
+    auto older = reply;
+    older.sequence = 11;
+    view.last_outcomes = {unrelated, reply, older};
+
+    const auto agenda = marriage_agenda(view);
+    REQUIRE(agenda.items.size() == 2);
+    CHECK(agenda.items.front().chip_key == "marriage.negotiation.pending");
+    const auto& card = agenda.items.back();
+    CHECK_FALSE(card.attention);
+    CHECK(card.chip_key == "marriage.negotiation.refused");
+    CHECK(card.detail_key == "ui.marriage.agenda.outcome");
+    CHECK(card.house == reply.responder.name);
+    CHECK(card.tooltip_key == "agenda.marriage.12");
+    CHECK(card.explanation == reply.answer_explanation);
+
+    view.pending.resize(ui::kMaxAgendaCards);
+    const auto full = marriage_agenda(view);
+    REQUIRE(full.items.size() == ui::kMaxAgendaCards);
+    for (const auto& pending : full.items)
+        CHECK_FALSE(pending.explanation.has_value());
+}

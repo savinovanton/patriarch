@@ -173,9 +173,36 @@ ui::JoinPlotPreview invitation_view(const CrisisContext& context, const Plot& pl
                                     .plot = plot.id});
     if (context.rules.court) {
         sim::economy::Breakdown explanation;
-        result.score_x100 = sim::crisis::invite_score_x100(
-            context.world, plot, house, *context.rules.crisis, *context.rules.court, &explanation);
+        const bool own = sim::owns_information(context.viewer, house);
+        if (own) {
+            result.score_x100 = sim::crisis::invite_score_x100(
+                context.world, plot, house, *context.rules.crisis, *context.rules.court, &explanation);
+        } else {
+            // Stance and exact loyalty belong to the other house. Reuse the calculation with its
+            // neutral projection; the command still validates against the authoritative state.
+            const sim::cmd::SetStance public_stance{house, sim::crisis::Stance::Opportunist, 0};
+            result.score_x100 = sim::crisis::invite_score_x100(context.world,
+                                                               plot,
+                                                               public_stance,
+                                                               *context.rules.crisis,
+                                                               *context.rules.court,
+                                                               &explanation);
+            sim::economy::Breakdown public_terms;
+            public_terms.begin(explanation.root().code, explanation.root().unit, explanation.total());
+            for (std::size_t i = 1; i < explanation.size(); ++i) {
+                const auto& node = explanation.node(static_cast<sim::economy::NodeIndex>(i));
+                if (node.code != 16301 && node.code != 16302)
+                    (void)public_terms.add_term(sim::economy::kRootNode, node.code, node.value);
+            }
+            explanation = public_terms;
+        }
         result.explanation = crisis_explanation(context.loc, explanation);
+        result.decision = crisis_decision_explanation(context.loc, explanation);
+        if (!own) {
+            const auto note = context.loc.format("ui.plots_window.public_estimate");
+            result.explanation.footer = note;
+            result.decision.footer = note;
+        }
     }
     return result;
 }

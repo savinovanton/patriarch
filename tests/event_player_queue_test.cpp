@@ -3,12 +3,15 @@
 // of windows (EVT-A5), the order of the queue, the notifications, the autopause; a save with a waiting
 // window continues like an uninterrupted run, a replay with ChooseEventOption reproduces it (EVT-A8).
 
+#include "pat/sim/ai/rules.hpp"
+#include "pat/sim/ai/tables.hpp"
 #include "pat/sim/command.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/events/catalog.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/event_set.hpp"
 #include "pat/sim/events/event_systems.hpp"
+#include "pat/sim/save.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/world.hpp"
 
@@ -17,6 +20,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -66,6 +70,13 @@ struct Setup {
         if (with_player) {
             pat::test::start_game(world, kPlayer);  // E30-T03: GameSetup names the player
         }
+    }
+    void enable_agent() {
+        REQUIRE(world.enable_ai(ai::Difficulty::Realistic, 0));
+        ai::Agent agent;
+        agent.dynasty = kAi;
+        agent.due = world.today();
+        REQUIRE(world.set_ai_agent(agent));
     }
     void flag(CharacterId who, std::string_view name) {
         REQUIRE(world.set_event_flag(ch(who), event_key(name)));
@@ -258,8 +269,9 @@ struct Run {
     Simulation sim;
     std::shared_ptr<Dispatcher> dispatcher;
 
-    explicit Run(World world) : sim(std::move(world)) {
-        dispatcher = install_event_systems(sim, compiled_set(), Catalog::standard());
+    explicit Run(World world, std::shared_ptr<const EventSet> events = compiled_set())
+        : sim(std::move(world)) {
+        dispatcher = install_event_systems(sim, std::move(events), Catalog::standard());
     }
     /// Runs until the day before `date`, so that a command submitted now is applied on `date`.
     void run_until(Date date) {
@@ -407,6 +419,112 @@ TEST_CASE("player queue: the AI chooses for its own houses by ai_chance, hidden 
     });
     REQUIRE(fired != w.event_state().history.end());
     CHECK(fired->option == 1);
+}
+
+TEST_CASE("player queue: installed AI rules record event receipts before and after dispatcher installation") {
+    for (const bool rules_first : {false, true}) {
+        for (const bool reload : {false, true}) {
+            INFO("rules_first=" << rules_first << ", reload=" << reload);
+            Setup s(false);
+            const CharacterId agent_actor = s.b[1];     // id 13, monthly slot day 14
+            const CharacterId ordinary_actor = s.a[1];  // id 1, monthly slot day 2
+            for (const auto actor : {agent_actor, ordinary_actor}) {
+                s.flag(actor, "ask");
+                s.flag(actor, "may_refuse");
+            }
+            s.enable_agent();
+            Simulation sim(std::move(s.world));
+            const auto rules = std::make_shared<const ai::AiRules>(ai::AiRules::defaults());
+            if (rules_first)
+                sim.set_ai_rules(rules);
+            const auto dispatcher = install_event_systems(sim, compiled_set(), Catalog::standard());
+            REQUIRE(dispatcher);
+            if (!rules_first)
+                sim.set_ai_rules(rules);
+            std::uint8_t expected_option = 1;
+            if (reload) {
+                sim.set_developer_mode(true);
+                auto replacement = std::make_shared<EventSet>(*compiled_set());
+                const auto event = std::ranges::find(replacement->events, "q.ask", &EventDef::id);
+                REQUIRE(event != replacement->events.end());
+                std::swap(event->options[0], event->options[1]);
+                REQUIRE(sim.reload_events(replacement));
+                expected_option = 0;
+            }
+            sim.run_days(20);
+            const auto& world = sim.world();
+            for (const auto actor : {agent_actor, ordinary_actor}) {
+                CHECK(has(world, actor, "said_no"));
+                CHECK_FALSE(has(world, actor, "said_yes"));
+            }
+            const auto receipts = world.ai_log_of(kAi);
+            REQUIRE(receipts.size() == 1);
+            CHECK(receipts.front().dynasty == kAi);
+            CHECK(receipts.front().date == Date::from_ymd(1703, 1, 14));
+            CHECK(receipts.front().tag == static_cast<std::uint16_t>(CommandType::ChooseEventOption));
+            CHECK(receipts.front().reason == 350 + expected_option);
+            CHECK(receipts.front().object == event_key("q.ask"));
+            CHECK(world.ai_log_of(kPlayer).empty());
+            const auto fired = std::ranges::find_if(world.event_state().history, [&](const HistoryEntry& h) {
+                return h.event_key == event_key("q.ask") && h.scope == ch(agent_actor);
+            });
+            REQUIRE(fired != world.event_state().history.end());
+            CHECK(fired->option == expected_option);
+        }
+    }
+}
+
+TEST_CASE("player queue: an active goal changes weights identically across a save between two AI answers") {
+    Setup s(false);
+    for (const auto actor : {s.b[1], s.b[3]}) {
+        s.flag(actor, "ask");
+        s.flag(actor, "may_refuse");
+    }
+    s.enable_agent();
+    ai::Goal goal;
+    goal.dynasty = kAi;
+    goal.goal = ai::GoalKind::GainOffice;
+    goal.flags = ai::kGoalCurrent;
+    goal.utility = 1000;
+    goal.held_since = s.world.today();
+    REQUIRE(s.world.set_ai_goal(goal));
+    auto rules = std::make_shared<ai::AiRules>(ai::AiRules::defaults());
+    // A signature refers to an emitted gameplay effect, not to an E11 state operation such as set_flag.
+    // Compile the actual option so both the command and its delayed application cross the save boundary.
+    rules->event_goal_signatures = {{"change_stress", goal.goal, 200}};
+    std::string source(kEvents);
+    const auto at = source.find("set_flag = said_no");
+    REQUIRE(at != std::string::npos);
+    source.insert(at, "change_stress = 1 ");
+    auto compiled =
+        pat::event_fixture::compile_event_files({{"events/q.pd", source}}, {}, Catalog::standard());
+    INFO(compiled.all_errors());
+    REQUIRE(compiled.ok());
+    const auto events = std::make_shared<const EventSet>(std::move(*compiled.set));
+    Run first(std::move(s.world), events);
+    first.sim.set_ai_rules(rules);
+    first.run_until(Date::from_ymd(1703, 1, 15));
+    REQUIRE(first.sim.world().ai_log_of(kAi).size() == 1);
+    REQUIRE(std::ranges::any_of(first.sim.pending_internal(), [](const Command& action) {
+        return type_of(action) == CommandType::AdjustStress;
+    }));
+    auto loaded = deserialize_save(serialize_save(first.sim.world(), first.sim.pending_internal()));
+    REQUIRE(loaded.has_value());
+    Run resumed(Setup(false).world, events);
+    resumed.sim.set_ai_rules(rules);
+    resumed.sim.restore_state(std::move(loaded.value().world), std::move(loaded.value().pending_internal));
+    for (auto* run : {&first, &resumed}) {
+        run->sim.run_days(5);
+        const auto entries = run->sim.world().ai_log_of(kAi);
+        REQUIRE(entries.size() == 2);
+        for (const auto& entry : entries) {
+            CHECK(entry.goal == static_cast<std::uint8_t>(goal.goal));
+            CHECK(entry.object == event_key("q.ask"));
+            CHECK(entry.top[1].value == 1200);
+            CHECK(entry.top[2].value == 12 * 256);
+        }
+    }
+    CHECK(first.sim.world().compute_hash() == resumed.sim.world().compute_hash());
 }
 
 TEST_CASE("player queue: EVT-A5, a choice applies once, a stale or foreign choice is refused") {

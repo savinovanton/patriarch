@@ -1,6 +1,7 @@
 #include "pat/sim/events/dispatch.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/ai/event_chooser.hpp"
 #include "pat/sim/calendar.hpp"
 #include "pat/sim/command_changes.hpp"
 #include "pat/sim/crisis/throne.hpp"
@@ -184,9 +185,19 @@ void Dispatcher::replace_set(std::shared_ptr<const EventSet> set) {
     PAT_ASSERT(set != nullptr, "Dispatcher without a set of events");
     set_ = std::move(set);
     index_ = DispatchIndex(*set_, catalog_);
+    set_ai_rules(ai_rules_);
     multi_.assign(set_->events.size(), 0);
     for (std::size_t i = 0; i < set_->events.size(); ++i) {
         multi_[i] = set_->events[i].on.size() > 1 ? 1 : 0;
+    }
+}
+
+void Dispatcher::set_ai_rules(std::shared_ptr<const ai::AiRules> rules) {
+    ai_rules_ = std::move(rules);
+    if (!config_.chooser && ai_rules_) {
+        dynasty_chooser_ = ai::AiEventChooser(*set_, catalog_, *ai_rules_);
+    } else {
+        dynasty_chooser_ = {};
     }
 }
 
@@ -217,7 +228,8 @@ void Dispatcher::run(World& world,
                      std::span<const FavorChange> favor_changes,
                      std::span<const FeudEventChange> feud_changes,
                      std::span<const PlotChange> plot_changes,
-                     std::span<const InvestigationChange> investigation_changes) {
+                     std::span<const InvestigationChange> investigation_changes,
+                     std::span<const AiChange> ai_changes) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
@@ -228,7 +240,8 @@ void Dispatcher::run(World& world,
                         favor_changes,
                         feud_changes,
                         plot_changes,
-                        investigation_changes);
+                        investigation_changes,
+                        ai_changes);
     fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
@@ -291,7 +304,8 @@ void Dispatcher::collect_occurrences(World& world,
                                      std::span<const FavorChange> favor_changes,
                                      std::span<const FeudEventChange> feud_changes,
                                      std::span<const PlotChange> plot_changes,
-                                     std::span<const InvestigationChange> investigation_changes) {
+                                     std::span<const InvestigationChange> investigation_changes,
+                                     std::span<const AiChange> ai_changes) {
     const auto investigations = investigation_changes;
     const Date today = world.today();
     const State& state = world.event_state();
@@ -636,6 +650,23 @@ void Dispatcher::collect_occurrences(World& world,
         const LoggedCommand& entry = applied[index];
         if (entry.accepted()) {
             std::visit(visitor, entry.command.payload);
+            while (!ai_changes.empty() && ai_changes.front().command_index == index) {
+                const auto& change = ai_changes.front();
+                const auto param = change.current + 256 * change.previous;
+                const auto house = dynasty_scope(change.dynasty);
+                if (std::holds_alternative<cmd::AgentDeliberated>(entry.command.payload)) {
+                    add_occurrence(occurrences_, action::kAiGoalChanged, param, {house});
+                } else if (std::holds_alternative<cmd::SetAgentTier>(entry.command.payload)) {
+                    add_occurrence(occurrences_, action::kAiTierChanged, param, {house});
+                } else if (std::holds_alternative<cmd::ConfigureAgent>(entry.command.payload)) {
+                    add_occurrence(occurrences_,
+                                   action::kAiArchetypeChanged,
+                                   param,
+                                   {house},
+                                   {character_scope(change.head)});
+                }
+                ai_changes = ai_changes.subspan(1);
+            }
             if (!investigation_changes.empty() && investigation_changes.front().command_index == index) {
                 const auto& change = investigation_changes.front();
                 if (const auto* report = std::get_if<cmd::ResolveDenunciation>(&entry.command.payload)) {

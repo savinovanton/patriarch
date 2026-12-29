@@ -856,13 +856,15 @@ bool World::destroy_character(CharacterId id) {
 
 void World::set_character_dynasty(CharacterId id, DynastyId dynasty) {
     PAT_ASSERT(is_alive(id), "set_character_dynasty: dead character");
-    PAT_ASSERT(!dynasty.valid() || exists(dynasty), "set_character_dynasty: unknown dynasty");
-    if (!is_alive(id)) {
+    const bool known_destination = !dynasty.valid() || exists(dynasty);
+    PAT_ASSERT(known_destination, "set_character_dynasty: unknown dynasty");
+    if (!is_alive(id) || !known_destination) {
         return;
     }
     DynastyId& current = characters_.dynasty[id.index()];
-    const auto destination = exists(dynasty) ? dynasty : DynastyId();
-    if (current != destination) {
+    const bool changing_house = current != dynasty;
+    if (changing_house) {
+        detail::revoke_heir_designation(*this, id);
         cancel_family_negotiations(id, 83);  // MarriageDenial::HouseChanged (E8-T09).
         erase_feud_pairs_of(id);             // R-3: a feud lives inside one house (E7-T26)
         revoke_family_land_grants(id);
@@ -871,14 +873,14 @@ void World::set_character_dynasty(CharacterId id, DynastyId dynasty) {
         member_remove(current, id);
         // A transfer can empty the old house without a death. Reassigning the same house
         // temporarily removes the last member too, but must preserve its faith and standing.
-        if (current != destination && dynasty_extinct(current)) {
+        if (changing_house && dynasty_extinct(current)) {
             (void)erase_dynasty_faith(current);
         }
         if (dynasties_.head[current.index()] == id) {
             dynasties_.head[current.index()] = CharacterId();
         }
     }
-    current = destination;
+    current = dynasty;
     if (current.valid()) {
         member_add(current, id);
     }

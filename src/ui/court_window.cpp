@@ -20,7 +20,7 @@ using loc::Arg;
 constexpr std::size_t kCards = 3;
 
 struct Record {
-    std::string key, name, note, value, detail, portrait, badge;
+    std::string key, name, note, value, detail, portrait, badge, tip;
     bool selected = false;
     bool denied = false;
     bool mine = false;
@@ -102,6 +102,7 @@ struct CourtWindow::Impl {
     std::size_t first = 0;
     std::string status;
     Rows offices, parties, candidates, terms, rivals, gaps, petitions, results;
+    std::vector<std::pair<std::string, Explanation>> outcome_tips;
     bool available = false, can_open = false, can_influence = false, has_candidates = false,
          several_pages = false;
     bool can_review = false, can_submit = false, can_party = false, party_selected = false;
@@ -139,6 +140,7 @@ struct CourtWindow::Impl {
             r.RegisterMember("detail", &Record::detail);
             r.RegisterMember("portrait", &Record::portrait);
             r.RegisterMember("badge", &Record::badge);
+            r.RegisterMember("tip", &Record::tip);
             r.RegisterMember("selected", &Record::selected);
             r.RegisterMember("denied", &Record::denied);
             r.RegisterMember("mine", &Record::mine);
@@ -533,8 +535,14 @@ struct CourtWindow::Impl {
             petitions.push_back(std::move(row));
         }
         results.clear();
+        outcome_tips.clear();
         for (const auto& outcome : view.last_outcomes) {
             Record row;
+            if (!outcome.explanation.label.empty()) {
+                row.tip = "court.outcome." + std::to_string(outcome.sequence) + "." +
+                          std::to_string(outcome.petition);
+                outcome_tips.emplace_back(row.tip, outcome.explanation);
+            }
             row.name = join(outcome.office_name, outcome.decided);
             row.value = outcome.result;
             row.note = tr("score", {Arg("name", outcome.mine.candidate.name), Arg("n", outcome.mine.points)});
@@ -559,6 +567,7 @@ struct CourtWindow::Impl {
     }
 
     void show_page(std::string page) {
+        outcome_tips.clear();
         sheet.page = std::move(page);
         overview();
         if (sheet.page == "candidates")
@@ -571,6 +580,7 @@ struct CourtWindow::Impl {
     }
 
     void update(const CourtView& next) {
+        outcome_tips.clear();
         view = next;
         if (sheet.page.empty())
             return;
@@ -823,6 +833,7 @@ void CourtWindow::action_finished(bool accepted) {
 }
 void CourtWindow::show(bool show_window) {
     if (!show_window) {
+        impl_->outcome_tips.clear();
         impl_->dialogs->close();
         impl_->sheet.busy = false;
         impl_->pending = {};
@@ -842,6 +853,17 @@ bool CourtWindow::visible() const {
 }
 Rml::ElementDocument* CourtWindow::document() const {
     return impl_->sheet.document();
+}
+const Explanation* CourtWindow::tooltip(std::string_view key) const {
+    const auto* doc = document();
+    if (!key.starts_with("court.outcome.") || !visible() || !doc || !doc->IsVisible() ||
+        impl_->sheet.page != "history" || !impl_->view.available || impl_->sheet.busy ||
+        impl_->dialogs->visible()) {
+        return nullptr;
+    }
+    const auto found = std::ranges::find(
+        impl_->outcome_tips, key, [](const auto& row) { return std::string_view(row.first); });
+    return found == impl_->outcome_tips.end() ? nullptr : &found->second;
 }
 void CourtWindow::set_close_handler(std::function<void()> handler) {
     impl_->leave = std::move(handler);

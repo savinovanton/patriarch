@@ -54,6 +54,12 @@ struct BreakdownTooltip {
                                                     const sim::economy::Breakdown& breakdown,
                                                     const BreakdownTooltip& options = {});
 
+/// A player-facing decision summary. Keep the actual total and at most three public direct
+/// factors in order of magnitude. The caller must omit any private inputs from the tree.
+[[nodiscard]] ui::Explanation decision_explanation(const loc::Localizer& loc,
+                                                   const sim::economy::Breakdown& breakdown,
+                                                   const BreakdownTooltip& options = {});
+
 /// Locate an original node in the corresponding tooltip, ignoring appended rounding rows.
 /// Returns null for a missing node or a truncated calculation.
 [[nodiscard]] ui::Explanation* explanation_term(ui::Explanation& tooltip,

@@ -78,6 +78,24 @@ struct StartConstructionCheck {
     [[nodiscard]] bool ok() const noexcept { return refusal == ConstructionRefusal::None; }
 };
 
+/// A snapshot estimate of the owner's monthly income change after a building is finished, net of
+/// its upkeep. `months` is 0 for a non-positive gain, otherwise the construction time (30 days per
+/// month, rounded up) plus the cost recovery time (rounded up), at least 1 and at most INT32_MAX.
+struct ConstructionPayback {
+    Kopecks monthly_gain_kop = 0;
+    std::int32_t months = 0;
+};
+
+/// Pure estimate using the current population, control and corruption, the rules' static prices and
+/// the same production, consumption and income calculations as a monthly slot. Future changes of
+/// those inputs and treasury saturation are not projected. Unknown inputs or no income recipient
+/// give an empty result. Does not check eligibility, available slots or money: use
+/// check_start_construction for those checks. Does not alter the world or its modifier cache.
+[[nodiscard]] ConstructionPayback construction_payback(const World& world,
+                                                       const EconomyRules& rules,
+                                                       ProvinceId province,
+                                                       std::uint8_t building);
+
 /// Everything StartConstruction demands, in this order: an economy; a known province and building;
 /// who may build there (NotOwner/NotHeld, see the top of the file); the requirements of the type (kind,
 /// development, number per province); a free slot; the money. `actor` is the dynasty that issues the

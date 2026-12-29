@@ -45,6 +45,8 @@ succession_card(const loc::Localizer& loc, const sim::World& world, SuccessionBe
                                                                      const sim::World& world,
                                                                      const sim::events::EventSet* set,
                                                                      const content::ScenarioDefinition* campaign = nullptr,
-                                                                     std::optional<std::uint32_t> requested = {});
+                                                                     std::optional<std::uint32_t> requested = {},
+                                                                     const sim::MarriageRules* marriage = nullptr,
+                                                                     bool developer_mode = false);
 
 }  // namespace pat::spike

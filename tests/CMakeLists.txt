@@ -30,6 +30,16 @@ function(patriarch_configure_test_target target suite registration_test)
     patriarch_precompile_msvc_headers(${target} <doctest/doctest.h>)
     set_target_properties(${target} PROPERTIES FOLDER "tests")
 
+    # The companion MSVC job builds and discovers this executable with the same
+    # configuration. Leave it out of both ALL_BUILD and CTest in the UI job only.
+    if(PATRIARCH_CI_SEPARATE_LOGIC AND suite STREQUAL "logic")
+        if(NOT MSVC OR NOT PATRIARCH_BUILD_ENGINE)
+            message(FATAL_ERROR "The MSVC companion job must include the UI suite")
+        endif()
+        set_property(TARGET ${target} PROPERTY EXCLUDE_FROM_ALL TRUE)
+        return()
+    endif()
+
     patriarch_copy_asan_runtime(${target})
     # doctest keys its generated list by target and discovery arguments. The
     # former monolith also used patriarch_tests. Request every logic case
@@ -56,6 +66,23 @@ set_source_files_properties(main.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 add_executable(patriarch_tests
     ai_framework_test.cpp
+    ai_schedule_test.cpp
+    ai_schedule_acceptance_test.cpp
+    ai_dynasty_planner_test.cpp
+    ai_dynasty_acceptance_test.cpp
+    ai_court_planner_test.cpp
+    ai_court_acceptance_test.cpp
+    ai_economy_planner_test.cpp
+    ai_estate_administration_test.cpp
+    ai_estate_policy_test.cpp
+    ai_political_planner_test.cpp
+    ai_event_choice_test.cpp
+    ai_report_test.cpp
+    ai_privacy_test.cpp
+    ai_statistics_test.cpp
+    ${CMAKE_SOURCE_DIR}/tools/simcli/ai_statistics.cpp
+    ${CMAKE_SOURCE_DIR}/tools/simcli/ai_report.cpp
+    ai_utility_test.cpp
     ai_content_test.cpp
     army_content_test.cpp
     diplomacy_content_test.cpp
@@ -261,6 +288,9 @@ add_executable(patriarch_tests
     conception_test.cpp
     education_test.cpp
     event_compiler_test.cpp
+    ai_event_changes_test.cpp
+    event_ai_actions_test.cpp
+    event_ai_script_test.cpp
     event_crisis_test.cpp
     event_effects_character_test.cpp
     event_effects_realm_test.cpp
@@ -324,6 +354,7 @@ if(PATRIARCH_BUILD_TOOLS)
 endif()
 
 target_sources(patriarch_tests PRIVATE telemetry_test.cpp)
+target_include_directories(patriarch_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools/simcli)
 patriarch_configure_test_target(patriarch_tests logic patriarch_ctest_registration)
 
 if(PATRIARCH_BUILD_ENGINE)
@@ -346,6 +377,7 @@ if(PATRIARCH_BUILD_ENGINE)
         character_window_test.cpp
         character_relations_test.cpp
         court_dialogs_test.cpp
+        ai_window_test.cpp
         court_window_test.cpp
         servants_window_test.cpp
         credits_window_test.cpp
@@ -421,6 +453,7 @@ if(PATRIARCH_BUILD_ENGINE)
         crisis_plots_view_test.cpp
         crisis_throne_view_test.cpp
         crisis_view_test.cpp
+        ai_view_test.cpp
         court_view_test.cpp
         court_gift_test.cpp
         court_favor_view_test.cpp
@@ -437,6 +470,7 @@ if(PATRIARCH_BUILD_ENGINE)
         sky_test.cpp
         ui_images_test.cpp
         ui_theme_test.cpp
+        agenda_panel_test.cpp
         ui_tooltips_test.cpp
         tooltip_manager_test.cpp
         tooltip_state_test.cpp

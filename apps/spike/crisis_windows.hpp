@@ -50,6 +50,7 @@ public:
     void reset();
     [[nodiscard]] bool visible() const { return page_ != Page::Closed; }
     [[nodiscard]] Page page() const { return page_; }
+    [[nodiscard]] const ui::Explanation* tooltip(std::string_view key) const;
     [[nodiscard]] std::string_view active_nav() const {
         if (!visible())
             return {};

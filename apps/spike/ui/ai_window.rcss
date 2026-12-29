@@ -1,0 +1,50 @@
+/* Developer view: bounded pages keep live snapshot updates out of a large DOM. */
+#ai-shield { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: auto; }
+#ai-sheet {
+    position: absolute; left: 50%; top: 50%; margin-left: -820dp; margin-top: -450dp;
+    width: 1640dp; height: 900dp; box-sizing: border-box; padding: 28dp;
+    background-color: $paper; color: $text; border-top: 4dp $gold;
+    font-family: $sans; font-size: $type_16; line-height: $line_height; pointer-events: auto;
+}
+#ai-title { font-family: $serif; font-size: $type_32; color: $green; }
+#ai-subtitle { margin-top: 6dp; color: $muted; }
+#ai-close { position: absolute; top: 24dp; right: 28dp; width: 44dp; height: 44dp; }
+#ai-content { position: absolute; left: 28dp; right: 28dp; top: 104dp; bottom: 52dp; }
+#ai-left { position: absolute; left: 0; top: 0; width: 380dp; bottom: 118dp; }
+#ai-right {
+    position: absolute; left: 408dp; right: 0; top: 0; bottom: 118dp;
+    border: $stroke_hairline $line; padding: 18dp; box-sizing: border-box;
+}
+.ai-scroll { overflow-y: auto; overflow-x: hidden; }
+#ai-house-list { position: absolute; top: 32dp; bottom: 52dp; left: 0; right: 0; }
+.ai-house {
+    width: 100%; height: auto; min-height: 132dp; margin-bottom: 8dp; padding: 12dp;
+    display: block; text-align: left; font-weight: normal; white-space: normal; word-break: break-word;
+}
+.ai-house > span { display: block; margin-top: 4dp; }
+.ai-house-name { font-family: $serif; font-size: $type_20; color: $green; }
+.ai-selected { border-color: $green; background-color: $paper2; }
+#ai-left > .ai-pager { position: absolute; left: 0; right: 0; bottom: 0; }
+.ai-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12dp; }
+.ai-pager .btn { min-width: 90dp; height: 36dp; font-size: $type_14; }
+#ai-name { font-family: $serif; font-size: $type_28; color: $green; word-break: break-word; }
+#ai-mode { margin: 4dp 0 12dp; }
+.ai-muted { color: $muted; font-size: $type_14; }
+.ai-fact { display: flex; justify-content: space-between; column-gap: 20dp; margin-top: 8dp; }
+.ai-fact > span { max-width: 65%; white-space: normal; word-break: break-word; }
+.ai-controls { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8dp; row-gap: 8dp; margin-top: 14dp; }
+.ai-controls .btn { height: 36dp; font-size: $type_14; }
+.ai-section { margin: 22dp 0 8dp; padding-top: 12dp; border-top: $stroke_hairline $line; }
+.ai-lines { white-space: pre-wrap; word-break: break-word; }
+.ai-log-row { padding: 12dp 0; border-bottom: $stroke_hairline $line; }
+.ai-log-decision { margin-top: 6dp; font-weight: bold; word-break: break-word; }
+.ai-log-reason { margin: 4dp 0; word-break: break-word; }
+#ai-budget {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 94dp;
+    border-top: $stroke_hairline $line; padding-top: 12dp;
+}
+.ai-budget-item { display: inline-block; vertical-align: top; width: 24%; padding-right: 12dp; box-sizing: border-box; }
+.ai-budget-item > span { display: block; font-size: $type_14; color: $muted; }
+.ai-budget-item > strong { display: block; margin-top: 5dp; }
+#ai-status { position: absolute; bottom: 16dp; left: 28dp; right: 28dp; color: $green; font-size: $type_14; }
+#ai-disabled { position: absolute; left: 28dp; top: 128dp; right: 28dp; }

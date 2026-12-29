@@ -2,6 +2,7 @@
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
 #include "pat/sim/marriage_score.hpp"
+#include "pat/sim/marriage_text.hpp"
 
 #include <string>
 
@@ -145,6 +146,7 @@ TEST_CASE("negotiation view follows the saved proposal and both houses through a
     CHECK(outcome.result == (accepting ? ui::NegotiationResult::Accepted : ui::NegotiationResult::Refused));
     CHECK(outcome.terms.empty());
     CHECK_FALSE(outcome.score.has_value());
+    CHECK_FALSE(outcome.answer_explanation.has_value());
     CHECK(outcome.reason.empty());
     CHECK(scene.world.family().betrothals.size() == (accepting ? 1U : 0U));
     CHECK_FALSE(
@@ -199,6 +201,7 @@ TEST_CASE("marriage inbox rejects requests for different terms, offers, or days"
 TEST_CASE("negotiation view exposes the stored NPC refusal explanation") {
     const auto& loc = test::ui_localizer();
     Scene scene;
+    scene.player(scene.groom_house);
     scene.rules.score.accept_threshold = 1000;
     const auto proposal = scene.send(scene.groom_house);
     scene.advance_to(proposal.answer_due);
@@ -215,12 +218,96 @@ TEST_CASE("negotiation view exposes the stored NPC refusal explanation") {
     CHECK(outcome.reason == loc.format(marriage_term_key(response->reason)));
     CHECK(outcome.score == response->score);
     CHECK(outcome.threshold == response->threshold);
+    REQUIRE(outcome.answer_explanation.has_value());
+    CHECK(outcome.answer_explanation->label == outcome.label);
+    CHECK(outcome.answer_explanation->value ==
+          bridge::format_breakdown_value(loc,
+                                         economy::Unit::Points,
+                                         static_cast<std::int64_t>(response->score) * core::Fixed32::one_raw,
+                                         false));
     REQUIRE(outcome.terms.size() == response->terms.size());
     for (std::size_t i = 0; i < outcome.terms.size(); ++i) {
         CHECK(outcome.terms[i].points == response->terms[i]);
         CHECK(outcome.terms[i].label == loc.format(marriage_term_key(outcome.terms[i].code)));
     }
     CHECK(scene.world.compute_hash() == saved);
+}
+
+TEST_CASE("negotiation reply summary uses saved public factors and keeps the actual total") {
+    const auto& loc = test::ui_localizer();
+    for (const auto result : {family::NegotiationResult::Accepted, family::NegotiationResult::Refused}) {
+        Scene scene;
+        scene.player(scene.groom_house);
+        const auto proposal = scene.send(scene.groom_house);
+        CHECK(bridge::negotiation_state_view(loc, scene.world, scene.rules, scene.groom_house)
+                  .last_outcomes.empty());
+        REQUIRE(scene.world.close_family_negotiation(proposal.id));
+        family::NegotiationOutcome row;
+        row.negotiation = proposal.id;
+        row.initiator = scene.groom_house;
+        row.responder = scene.bride_house;
+        row.groom = scene.groom;
+        row.bride = scene.bride;
+        row.sent = proposal.sent;
+        row.answered = scene.world.today();
+        row.result = result;
+        row.reason = result == family::NegotiationResult::Refused ? marriage_term::kRankGap : 0;
+        row.terms = {40, -30, 20, 10, 80, -60, -5, 7};
+        row.score = 62;
+        row.threshold = result == family::NegotiationResult::Refused ? 100 : 0;
+        REQUIRE(scene.world.append_family_outcome(row).has_value());
+        const auto original = scene.world.compute_hash();
+        const auto view = bridge::negotiation_state_view(loc, scene.world, scene.rules, scene.groom_house);
+        REQUIRE(view.last_outcomes.size() == 1);
+        const auto& shown = view.last_outcomes.front();
+        REQUIRE(shown.answer_explanation.has_value());
+        const auto& summary = *shown.answer_explanation;
+        CHECK(summary.label == loc.format(marriage_negotiation_result_key(result)));
+        CHECK(summary.value == "62,0");
+        REQUIRE(summary.terms.size() == 3);
+        CHECK(summary.terms[0].label == loc.format(marriage_term_key(marriage_term::kHonorGap)));
+        CHECK(summary.terms[0].value == "+40,0");
+        CHECK(summary.terms[1].label == loc.format(marriage_term_key(marriage_term::kRankGap)));
+        CHECK(summary.terms[1].value == "−30,0");
+        CHECK(summary.terms[2].label == loc.format(marriage_term_key(marriage_term::kDowry)));
+        CHECK(summary.terms[2].value == "+20,0");
+        for (const auto& factor : summary.terms)
+            CHECK(factor.terms.empty());
+        REQUIRE(shown.terms.size() == kScoreTermCount);  // Existing full details are kept separately.
+        CHECK(shown.terms[4].points == 80);
+        CHECK(shown.terms[5].points == -60);
+        CHECK(scene.world.compute_hash() == original);
+        const auto other_view =
+            bridge::negotiation_state_view(loc, scene.world, scene.rules, scene.bride_house);
+        REQUIRE(other_view.last_outcomes.size() == 1);
+        CHECK_FALSE(other_view.last_outcomes.front().answer_explanation.has_value());
+    }
+}
+
+TEST_CASE("negotiation reply summary never invents factors for an unscored refusal") {
+    const auto& loc = test::ui_localizer();
+    Scene scene;
+    scene.player(scene.groom_house);
+    const auto proposal = scene.send(scene.groom_house);
+    REQUIRE(scene.world.close_family_negotiation(proposal.id));
+    family::NegotiationOutcome row;
+    row.negotiation = proposal.id;
+    row.initiator = scene.groom_house;
+    row.responder = scene.bride_house;
+    row.groom = scene.groom;
+    row.bride = scene.bride;
+    row.sent = proposal.sent;
+    row.answered = scene.world.today();
+    row.result = family::NegotiationResult::Refused;
+    REQUIRE(scene.world.append_family_outcome(row).has_value());
+    const auto view = bridge::negotiation_state_view(loc, scene.world, scene.rules, scene.groom_house);
+    REQUIRE(view.last_outcomes.size() == 1);
+    REQUIRE(view.last_outcomes.front().answer_explanation.has_value());
+    const auto& summary = *view.last_outcomes.front().answer_explanation;
+    CHECK(summary.label == loc.format("marriage.negotiation.refused"));
+    CHECK(summary.value.empty());
+    CHECK(summary.terms.empty());
+    CHECK(summary.lines.empty());
 }
 
 TEST_CASE("marriage replies use the English teaser strings when selected") {

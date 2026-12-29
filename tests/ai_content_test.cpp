@@ -42,6 +42,8 @@ TEST_CASE("ai rules: defaults match all shipped values and stable M1 table sizes
     CHECK(loaded.value().rules == defaults);
     CHECK(loaded.value().rules.hash() == defaults.hash());
     CHECK(loaded.value().agents.empty());  // E30-T08 owns the final roster.
+    CHECK(defaults.event_bonus_cap_pm == 200);
+    CHECK(defaults.event_goal_signatures.size() == 5);
     CHECK(defaults.archetypes.size() == 8);
     CHECK(defaults.archetypes.front().weights.size() == 7);
     CHECK(defaults.difficulty.size() == 3);
@@ -182,6 +184,10 @@ TEST_CASE("ai rules: every scalar participates in validation and the canonical h
     rules = defaults;
     rules.archetype_follows_head = false;
     CHECK(rules.hash() != defaults.hash());
+    rules = defaults;
+    rules.event_bonus_cap_pm = 3001;
+    CHECK_FALSE(sim::ai::validate(rules).has_value());
+    CHECK(rules.hash() != defaults.hash());
 }
 TEST_CASE("ai content: an edited balance number reaches callers and changes the AI hash") {
     auto text = court_fixture::shipped_text(kBalance);
@@ -230,10 +236,14 @@ TEST_CASE("ai content: diagnostics identify bad values and cross-field bounds") 
 }
 TEST_CASE("ai content: effect signatures use the supplied E11 catalog and reject unknown identifiers") {
     auto text = court_fixture::shipped_text(kBalance);
-    court_fixture::replace_once(
-        text,
-        "event_goal_signatures = []",
-        R"(event_goal_signatures = [ { effect = test_honor goal = gain_office weight_pm = 200 } ])");
+    const auto at = text.find("event_goal_signatures = [");
+    REQUIRE(at != std::string::npos);
+    const auto end = text.find(']', at);
+    REQUIRE(end != std::string::npos);
+    text.replace(at,
+                 end - at + 1,
+                 "event_goal_signatures = [ { effect = test_honor goal = gain_office weight_pm = 200 } ]");
+    court_fixture::replace_once(text, "event_bonus_cap_pm = 200", "");
     sim::events::Catalog catalog = sim::events::Catalog::engine();
     sim::events::CatalogEntry effect;
     effect.space = sim::events::NameSpace::Effect;
@@ -243,6 +253,7 @@ TEST_CASE("ai content: effect signatures use the supplied E11 catalog and reject
     const auto source = ai_source(text);
     const auto loaded = content::load_ai_content(source, {}, &catalog);
     REQUIRE(loaded.has_value());
+    CHECK(loaded.value().rules.event_bonus_cap_pm == 0);
     REQUIRE(loaded.value().rules.event_goal_signatures.size() == 1);
     CHECK(loaded.value().rules.event_goal_signatures.front().goal == sim::ai::GoalKind::GainOffice);
     CHECK(loaded.value().rules.hash() != sim::ai::AiRules::defaults().hash());
@@ -322,4 +333,6 @@ TEST_CASE("ai localisation: all seven goals eight archetypes three levels and co
     CHECK(sim::ai::difficulty_key(static_cast<sim::ai::Difficulty>(0)).empty());
     CHECK(sim::ai::reason_key(0).empty());
     CHECK(sim::ai::reason_key(17).empty());
+    for (std::uint16_t code = 350; code <= 353; ++code)
+        CHECK(loaded.localizer.contains("ru", sim::ai::reason_key(code)));
 }

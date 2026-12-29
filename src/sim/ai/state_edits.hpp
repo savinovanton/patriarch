@@ -1,10 +1,42 @@
 #pragma once
 
 #include "pat/sim/ai/tables.hpp"
+#include "pat/sim/world.hpp"
 
 #include "../sorted_rows.hpp"
 
 namespace pat::sim::ai::detail {
+/// A goal of M1 as the raw number the tables store.
+inline bool goal_number_ok(std::uint8_t goal) {
+    return goal >= 1 && goal <= kLastGoalKind;
+}
+
+inline bool utility_ok(std::int32_t value) {
+    return value >= -kMaxUtility && value <= kMaxUtility;
+}
+
+inline bool commitment_values_ok(const Agent& agent, Date today) {
+    return goal_number_ok(agent.commit_goal) && is_sane_date(agent.commit_since) &&
+           agent.commit_since <= today && utility_ok(agent.commit_utility);
+}
+
+inline bool cooldown_values_ok(const Cooldown& cooldown, Date today) {
+    return is_sane_date(cooldown.until) && cooldown.until >= today - 1;
+}
+
+inline void clear_commitment(Agent& agent) {
+    agent.commit_goal = 0;
+    agent.commit_object = 0;
+    agent.commit_since = kNoDate;
+    agent.commit_utility = 0;
+}
+
+inline void clear_candidate(Frame& frame) {
+    frame.best_key = 0;
+    frame.best_score = 0;
+    frame.best_tag = 0;
+}
+
 inline bool store_cooldown(State& state, const Cooldown& row) {
     using namespace pat::sim::detail;
     if (!find_row(state.cooldowns, row.key(), &Cooldown::key)) {

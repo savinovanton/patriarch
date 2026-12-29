@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string_view>
 
 namespace Rml {
 class ElementDocument;
@@ -48,6 +49,7 @@ public:
     void show(bool visible);
     [[nodiscard]] bool visible() const;
     [[nodiscard]] Rml::ElementDocument* document() const;
+    [[nodiscard]] const Explanation* tooltip(std::string_view key) const;
     void set_close_handler(std::function<void()> handler);
     void set_realm_handler(std::function<void()> handler);
     void set_throne_handler(std::function<void()> handler);

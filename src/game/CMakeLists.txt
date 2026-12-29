@@ -15,6 +15,7 @@ add_library(patriarch_game STATIC
     include/pat/game/court_spending_view.hpp
     include/pat/game/court_context.hpp
     include/pat/game/court_gift.hpp
+    include/pat/game/ai_view.hpp
     include/pat/game/court_view.hpp
     include/pat/game/court_favor_view.hpp
     include/pat/game/servants_view.hpp
@@ -70,6 +71,7 @@ add_library(patriarch_game STATIC
     court_context.cpp
     court_gift.cpp
     court_detail.hpp
+    ai_view.cpp
     court_view.cpp
     court_candidates.cpp
     court_favor_view.cpp

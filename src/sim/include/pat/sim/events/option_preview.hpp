@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pat/core/fixed.hpp"
 #include "pat/sim/events/event_set.hpp"
 #include "pat/sim/events/state_effects.hpp"
 #include "pat/sim/events/world_host.hpp"
@@ -63,7 +64,10 @@ struct OptionPreview {
 [[nodiscard]] std::uint32_t chance_ppm(core::Fixed64 percent) noexcept;
 
 inline constexpr std::uint32_t kDefaultOptionWeight = 10U << 8;
-[[nodiscard]] std::uint32_t option_weight(core::Fixed64 value) noexcept;
+[[nodiscard]] inline std::uint32_t option_weight(core::Fixed64 value) noexcept {
+    const std::int64_t raw = value.raw() >> (core::Fixed64::frac_bits - 8);
+    return static_cast<std::uint32_t>(std::clamp<std::int64_t>(raw, 0, 1 << 22));
+}
 [[nodiscard]] std::uint32_t pool_weight(core::Fixed64 value) noexcept;
 
 /// The exact probability used by the dispatcher and, optionally, its additive breakdown.

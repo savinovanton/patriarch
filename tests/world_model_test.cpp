@@ -964,6 +964,7 @@ private:
     bool apply(DynastyId, const cmd::RecordKeyDecision&) { return false; }
     bool apply(DynastyId, const cmd::ResolveGoal&) { return false; }
     bool apply(DynastyId, const cmd::SetAiOptions&) { return false; }
+    bool apply(DynastyId, const cmd::AdjustAgentGoal&) { return false; }
     bool apply(DynastyId, const cmd::SetFaithStance&) { return false; }
     bool apply(DynastyId, const cmd::DonateToChurch&) { return false; }
     bool apply(DynastyId, const cmd::AdjustChurchFavor&) { return false; }

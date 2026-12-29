@@ -138,6 +138,8 @@ ui.explain.mentor = "Mentor"
 ui.explain.mentor_skill = "Mentor's skill"
 ui.explain.pupil_effort = "Pupil's diligence"
 ui.explain.total = "Total"
+ui.explain.main_factors = "Main factors in this decision"
+ui.plots_window.public_estimate = "This estimate uses only what you know. The house may decide differently."
 ui.explain.trait_named = "Trait: {name}"
 ui.explain.traits = "Traits"
 

@@ -18,6 +18,10 @@ bool unreliable_servant(const CourtRules& rules, const Servant& servant) noexcep
     return servant.loyalty < rules.balance.unreliable_below;
 }
 
+bool servant_retired(const CourtRules& rules, int birth_year, int year) noexcept {
+    return year - birth_year > rules.balance.retire_age;
+}
+
 std::int32_t betrayal_permille(const CourtRules& rules,
                                const Servant& servant,
                                economy::Kopecks bribe,

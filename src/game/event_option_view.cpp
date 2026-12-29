@@ -4,7 +4,9 @@
 #include "pat/data/content_registry.hpp"
 #include "pat/game/tooltip_view.hpp"
 #include "pat/game/world_view.hpp"
+#include "pat/sim/ai/text.hpp"
 #include "pat/sim/court_rules.hpp"
+#include "pat/sim/events/ai.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/events/crisis.hpp"
 #include "pat/sim/events/realm_effects.hpp"
@@ -68,6 +70,22 @@ std::string_view compare_suffix(ev::Op op, bool negate) {
     }
 }
 
+bool private_ai_entry(ev::NameSpace space, std::uint16_t code) {
+    if (space == ev::NameSpace::Effect) {
+        return code == ev::kEffSetAiTier || code == ev::kEffAddAiGoalBias;
+    }
+    return (space == ev::NameSpace::Predicate || space == ev::NameSpace::Value) &&
+           ((code >= ev::kTrigHasAiGoal && code <= ev::kValAiAttention) || code == ev::kTrigAiCommittedTo);
+}
+
+bool reads_private_ai(const ev::Program& program) {
+    return std::ranges::any_of(program.code, [](const ev::Instr& instruction) {
+        const auto op = static_cast<ev::Op>(instruction.op);
+        return (op == ev::Op::kPred && private_ai_entry(ev::NameSpace::Predicate, instruction.a)) ||
+               (op == ev::Op::kLoad && private_ai_entry(ev::NameSpace::Value, instruction.a));
+    });
+}
+
 struct Formatter {
     const loc::Localizer& loc;
     const ev::TriggerEnv& env;
@@ -125,6 +143,24 @@ struct Formatter {
     }
 
     std::string enumeration(std::string_view group, std::string_view value) const {
+        if (group == "goal" || group == "archetype") {
+            const auto label = [&]<typename Keys, typename Name>(const Keys& keys, Name name) {
+                const auto found = std::find(keys.begin(), keys.end(), value);
+                const auto key = found == keys.end()
+                                     ? std::string_view{}
+                                     : name(static_cast<std::uint8_t>(found - keys.begin() + 1));
+                return !key.empty() && loc.resolves(key) ? loc.format(key)
+                                                         : loc.format("tooltip.event.no_target");
+            };
+            if (group == "goal") {
+                return label(sim::ai::kGoalKeys, [](std::uint8_t index) {
+                    return sim::ai::goal_key(static_cast<sim::ai::GoalKind>(index));
+                });
+            }
+            return label(sim::ai::kArchetypeKeys, [](std::uint8_t index) {
+                return sim::ai::archetype_key(static_cast<sim::ai::Archetype>(index));
+            });
+        }
         if (group == "skill" || group == "focus" || group == "kind") {
             const std::string key = "ui.skill." + std::string(value);
             if (loc.resolves(key)) {
@@ -165,8 +201,10 @@ struct Formatter {
         if (!entry.suffixes.empty() && !values.empty()) {
             const auto index = static_cast<std::size_t>(ev::int_from_word(values.front()));
             if (index < entry.suffixes.size()) {
-                args["kind"] = enumeration(entry.code == ev::kValStabilityComponent ? "component" : "kind",
-                                           entry.suffixes[index]);
+                const auto group = entry.code == ev::kValAiGoalUtility        ? "goal"
+                                   : entry.code == ev::kValStabilityComponent ? "component"
+                                                                              : "kind";
+                args["kind"] = enumeration(group, entry.suffixes[index]);
             }
             values = values.subspan(1);
         }
@@ -191,7 +229,7 @@ struct Formatter {
                               ? (leaf.code != 0 ? ev::kValGlobalVariable : ev::kValVariable)
                               : leaf.code;
         const auto* entry = catalog.find_code(space, code);
-        if (entry == nullptr) {
+        if (entry == nullptr || (!names.developer_mode && private_ai_entry(space, code))) {
             return loc.format("tooltip.event.unavailable");
         }
         Arguments args = arguments(*entry, std::span(leaf.args).first(leaf.argc));
@@ -208,8 +246,19 @@ struct Formatter {
                 if (entry->code == ev::kValDate) {
                     return format_date(loc, sim::Date::from_days(ev::int_from_word(value)));
                 }
+                if (entry->code == ev::kValAiDifficulty) {
+                    const auto difficulty = ev::whole_argument(value, 1, sim::ai::kLastDifficulty);
+                    const auto key =
+                        difficulty ? sim::ai::difficulty_key(static_cast<sim::ai::Difficulty>(*difficulty))
+                                   : std::string_view{};
+                    return !key.empty() && loc.resolves(key) ? loc.format(key) : number(loc, value);
+                }
                 return number(loc, value);
             };
+            if (entry->code == ev::kValAiDifficulty &&
+                !ev::whole_argument(leaf.v0, 1, sim::ai::kLastDifficulty)) {
+                return loc.format("tooltip.event.unavailable");
+            }
             args["need"] = loc.format(std::string(ev::kTooltipComparePrefix) + std::string(suffix),
                                       {Arg("value", value_text(leaf.v1))});
             args["have"] = value_text(leaf.v0);
@@ -224,10 +273,17 @@ struct Formatter {
         const auto space =
             line.line_kind == ev::PreviewLineKind::State ? ev::NameSpace::StateOp : ev::NameSpace::Effect;
         const auto* entry = catalog.find_code(space, line.code);
-        if (entry == nullptr) {
+        if (entry == nullptr || (!names.developer_mode && private_ai_entry(space, line.code))) {
             return {};
         }
         Arguments args = arguments(*entry, line.args);
+        if (line.code == ev::kEffSetAiTier || line.code == ev::kEffAddAiGoalBias) {
+            const std::size_t duration_arg = line.code == ev::kEffSetAiTier ? 1 : 2;
+            args["days"] = days(ev::int_from_word(ev::effect_arg(line.args, duration_arg)));
+            if (line.code == ev::kEffAddAiGoalBias) {
+                args["value"] = number(loc, ev::effect_arg(line.args, 1), true);
+            }
+        }
         const auto key = ev::tooltip_key(*entry);
         if (space == ev::NameSpace::StateOp) {
             if (line.code == ev::kStTriggerEvent) {
@@ -463,14 +519,17 @@ std::optional<ui::EventOptionView> explain_option(const loc::Localizer& loc,
     if (preview.effects.has_uncertain_scope()) {
         view.consequences.lines.push_back(loc.format("tooltip.event.uncertain_scope"));
     }
-    if (!preview.ai_weight.empty()) {
+    const auto can_disclose = [&](const std::optional<ev::Program>& program) {
+        return names.developer_mode || !program || !reads_private_ai(*program);
+    };
+    if (!preview.ai_weight.empty() && can_disclose(option.ai_chance)) {
         view.consequences.terms.push_back(formatter.breakdown(preview.ai_weight, "tooltip.event.ai_weight"));
     }
-    if (!preview.pool_weight.empty()) {
+    if (!preview.pool_weight.empty() && can_disclose(def.weight)) {
         view.consequences.terms.push_back(
             formatter.breakdown(preview.pool_weight, "tooltip.event.pool_weight"));
     }
-    if (!preview.chance.empty()) {
+    if (!preview.chance.empty() && can_disclose(def.chance)) {
         view.consequences.terms.push_back(formatter.breakdown(preview.chance, "tooltip.event.firing_chance"));
     }
     constexpr std::array<std::string_view, ev::kPulseKindCount> pulse_label{"",
@@ -478,10 +537,14 @@ std::optional<ui::EventOptionView> explain_option(const loc::Localizer& loc,
                                                                             "tooltip.event.pulse.monthly",
                                                                             "tooltip.event.pulse.quarterly",
                                                                             "tooltip.event.pulse.yearly"};
-    for (const auto& mtth : preview.mtth) {
-        auto term = formatter.breakdown(mtth.chance, pulse_label[static_cast<std::size_t>(mtth.pulse)]);
-        term.note = loc.format("tooltip.event.mtth", {Arg("duration", formatter.days(def.mtth_days))});
-        view.consequences.terms.push_back(std::move(term));
+    if (names.developer_mode || std::ranges::none_of(def.mtth_modifiers, [](const auto& modifier) {
+            return reads_private_ai(modifier.trigger);
+        })) {
+        for (const auto& mtth : preview.mtth) {
+            auto term = formatter.breakdown(mtth.chance, pulse_label[static_cast<std::size_t>(mtth.pulse)]);
+            term.note = loc.format("tooltip.event.mtth", {Arg("duration", formatter.days(def.mtth_days))});
+            view.consequences.terms.push_back(std::move(term));
+        }
     }
     if (!view.consequences.lines.empty() || !view.consequences.terms.empty()) {
         view.consequences.label = loc.format("tooltip.event.consequences");

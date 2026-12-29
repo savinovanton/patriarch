@@ -9,6 +9,7 @@
 #include "pat/sim/court/payroll.hpp"
 #include "pat/sim/court/petition.hpp"
 #include "pat/sim/court/servant_market.hpp"
+#include "pat/sim/court/servants.hpp"
 #include "pat/sim/court_text.hpp"
 #include "pat/sim/economy/settlement.hpp"
 #include "pat/sim/influence_rules.hpp"
@@ -1036,7 +1037,7 @@ std::vector<Command> due_servant_releases(const World& world, const CourtRules& 
     for (std::size_t row = 0; row < servants.size(); ++row) {
         if (world.dynasty_extinct(servants.dynasty[row])) {
             commands.push_back({{}, cmd::FireServant{servants.id[row], ServantFireReason::DynastyExtinct}});
-        } else if (year - servants.birth_year[row] > rules.balance.retire_age) {
+        } else if (court::servant_retired(rules, servants.birth_year[row], year)) {
             commands.push_back({{}, cmd::FireServant{servants.id[row], ServantFireReason::Retired}});
         }
     }

@@ -84,6 +84,22 @@ std::optional<core::Fixed64> fixed_from(std::string_view text) {
 }
 }  // namespace
 
+std::optional<Date> console_date(std::string_view text) {
+    if (text.size() != 10 || text[4] != '-' || text[7] != '-')
+        return std::nullopt;
+    const auto year = number<unsigned>(text.substr(0, 4));
+    const auto month = number<unsigned>(text.substr(5, 2));
+    const auto day = number<unsigned>(text.substr(8, 2));
+    if (!year || !month || !day)
+        return std::nullopt;
+    const auto y = static_cast<int>(*year);
+    const auto m = static_cast<int>(*month);
+    const auto d = static_cast<int>(*day);
+    if (!Date::is_valid_ymd(y, m, d))
+        return std::nullopt;
+    return Date::from_ymd(y, m, d);
+}
+
 ConsoleRequest
 console_request(std::string_view text, const World& world, const EventSet& set, bool developer_mode) {
     ConsoleRequest result;
@@ -144,20 +160,13 @@ console_request(std::string_view text, const World& world, const EventSet& set, 
         else
             command(cmd::GrantTrait{CharacterId(*id), *trait});
     } else if (args[0] == "jump_to_date" && args.size() == 2) {
-        const auto date = args[1];
-        const auto year = date.size() == 10 ? number<int>(date.substr(0, 4)) : std::nullopt;
-        const auto month = date.size() == 10 ? number<int>(date.substr(5, 2)) : std::nullopt;
-        const auto day = date.size() == 10 ? number<int>(date.substr(8, 2)) : std::nullopt;
-        if (!year || !month || !day || date[4] != '-' || date[7] != '-' ||
-            !Date::is_valid_ymd(*year, *month, *day))
+        const auto target = console_date(args[1]);
+        if (!target)
             bad("Usage: jump_to_date YYYY-MM-DD (Julian)");
-        else {
-            const auto target = Date::from_ymd(*year, *month, *day);
-            if (target < world.calendar().today())
-                bad("Cannot jump backwards");
-            else
-                result.ticks = target - world.calendar().today();
-        }
+        else if (*target < world.calendar().today())
+            bad("Cannot jump backwards");
+        else
+            result.ticks = *target - world.calendar().today();
     } else if (args[0] == "reload_events" && args.size() == 1) {
         result.reload = true;
     } else if (args[0] == "dump_queue" && args.size() == 1) {

@@ -17,8 +17,11 @@ using Band = std::uint8_t;
     return viewer.valid() && viewer == owner;
 }
 [[nodiscard]] Band wealth_band(std::int64_t kopecks, const ai::AiRules& rules) noexcept;
+inline constexpr int kSkillBandWidth = 5;
 [[nodiscard]] Band skill_band(core::Fixed32 skill) noexcept;
 inline constexpr std::int32_t kRumourVisibleX100 = 3000;
+/// Only participants know which part of the total comes from the guard.
+[[nodiscard]] bool plot_insider(const World& world, DynastyId viewer, std::uint32_t plot) noexcept;
 [[nodiscard]] bool plot_visible(const World& world, DynastyId viewer, std::uint32_t plot) noexcept;
 [[nodiscard]] bool army_visible(const World& world,
                                 DynastyId viewer,

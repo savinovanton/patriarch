@@ -111,6 +111,7 @@
 | `archetypes` | `block` (см. `ai_rules.archetypes`) | обязательное | — | — | — |
 | `difficulty` | `block` (см. `ai_rules.difficulty`) | обязательное | — | — | — |
 | `wealth_bands` | `list of int` | обязательное | — | — | — |
+| `event_bonus_cap_pm` | `int` | необязательное | — | диапазон 0..3000 | — |
 | `event_goal_signatures` | `list of block` (см. `ai_rules.event_goal_signatures`) | обязательное | — | — | — |
 | `archetype_follows_head` | `bool` | обязательное | — | — | — |
 
@@ -191,6 +192,7 @@
 | `marriage_per_adult` | `int` | обязательное | — | диапазон -2147483648..2147483647 | — |
 | `match_norm` | `int` | обязательное | — | диапазон -2147483648..2147483647 | — |
 | `reserve_months` | `int` | обязательное | — | диапазон -2147483648..2147483647 | — |
+| `investment_need_min` | `int` | обязательное | — | диапазон -2147483648..2147483647 | — |
 | `payback_norm_months` | `int` | обязательное | — | диапазон -2147483648..2147483647 | — |
 | `favor_target` | `int` | обязательное | — | диапазон -2147483648..2147483647 | — |
 | `favor_mult` | `int` | обязательное | — | диапазон -2147483648..2147483647 | — |

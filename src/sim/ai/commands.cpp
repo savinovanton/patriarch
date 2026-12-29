@@ -1,9 +1,11 @@
 #include "pat/sim/ai/commands.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/ai/budget.hpp"
 #include "pat/sim/ai/invariants.hpp"
 #include "pat/sim/ai/tier_period.hpp"
 #include "pat/sim/game/query.hpp"
+#include "pat/sim/house_ai_mode.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -175,10 +177,7 @@ Verdict transition(Editor& world, const cmd::ConfigureAgent& c, const CommandCon
             (void)world.remove_ai_goal(c.dynasty, goal.goal);
         }
         (void)world.clear_ai_frame(c.dynasty);
-        row.commit_goal = 0;
-        row.commit_object = 0;
-        row.commit_since = kNoDate;
-        row.commit_utility = 0;
+        detail::clear_commitment(row);
     }
     return world.set_ai_agent(row) ? ok() : fail(Denial::NoSuchDynasty);
 }
@@ -212,9 +211,7 @@ Verdict transition(Editor& world, const cmd::AgentDeliberated& c, const CommandC
         return fail(Denial::BadDue);
     }
     const auto& rules = rules_of(content);
-    const auto cap = static_cast<std::int64_t>(rules.attention.cap_mult) * rules.attention.max_refill *
-                     rules.difficulty[static_cast<std::size_t>(world.ai().meta.difficulty) - 1].ap_mult_pm /
-                     1000;
+    const auto cap = attention_cap(rules, world.ai().meta.difficulty);
     if (c.ap > cap) {
         return fail(Denial::ApOverCap);
     }
@@ -230,6 +227,22 @@ Verdict transition(Editor& world, const cmd::AgentDeliberated& c, const CommandC
     row.commit_object = c.commit_object;
     row.commit_since = c.commit_since;
     row.commit_utility = c.commit_utility;
+    // A death between the read-only pass and this boundary has already removed references
+    // from the live tables. Do not put them back from the queued receipt. Historical log
+    // entries keep their target; unknown keys and earlier deaths still fail validation.
+    const auto died_during_pass = [&](std::uint64_t key) {
+        if (object_kind(key) != ObjKind::Person || !object_key_well_formed(key))
+            return false;
+        const CharacterId person(object_id(key));
+        if (!world.source.is_archived(person))
+            return false;
+        const auto death = world.source.characters().death_date[person.index()];
+        return pass_date <= death && death <= world.today();
+    };
+    const bool lost_commitment =
+        died_during_pass(row.commit_object) && detail::commitment_values_ok(row, pass_date);
+    if (lost_commitment)
+        detail::clear_commitment(row);
     if (!world.set_ai_agent(row)) {
         return fail(Denial::BadEnum);
     }
@@ -251,6 +264,8 @@ Verdict transition(Editor& world, const cmd::AgentDeliberated& c, const CommandC
     }
     for (Goal goal : c.goals) {
         goal.dynasty = c.dynasty;
+        if (lost_commitment && static_cast<std::uint8_t>(goal.goal) == c.commit_goal)
+            goal.flags &= static_cast<std::uint8_t>(~kGoalCommitted);
         const Goal* old = world.find_ai_goal(c.dynasty, goal.goal);
         goal.bias_pm = old ? old->bias_pm : 0;
         goal.bias_until = old ? old->bias_until : kNoDate;
@@ -261,6 +276,8 @@ Verdict transition(Editor& world, const cmd::AgentDeliberated& c, const CommandC
     if (c.outcome == cmd::AgentPassOutcome::Partial) {
         Frame frame = c.frame;
         frame.dynasty = c.dynasty;
+        if (died_during_pass(frame.best_key) && detail::utility_ok(frame.best_score))
+            detail::clear_candidate(frame);
         if (!world.set_ai_frame(frame)) {
             return fail(Denial::FrameMismatch);
         }
@@ -269,6 +286,9 @@ Verdict transition(Editor& world, const cmd::AgentDeliberated& c, const CommandC
     }
     for (Cooldown cd : c.cooldowns) {
         cd.dynasty = c.dynasty;
+        if (died_during_pass(cd.object) && detail::goal_number_ok(static_cast<std::uint8_t>(cd.goal)) &&
+            detail::cooldown_values_ok(cd, world.today()))
+            continue;
         if (!world.set_ai_cooldown(cd)) {
             return fail(Denial::BadEnum);
         }
@@ -338,6 +358,28 @@ Verdict transition(Editor& world, const cmd::AgentCommandRejected& c, const Comm
     return ok();
 }
 
+Verdict transition(Editor& world, const cmd::AdjustAgentGoal& c, const CommandContent&) {
+    if (!world.find_ai_agent(c.dynasty))
+        return fail(Denial::NoAgent);
+    if (game::is_player(world.source, c.dynasty) || !is_ai_managed(world.source, c.dynasty))
+        return fail(Denial::PlayerHouseNotAllowed);
+    if (c.goal == 0 || c.goal > kLastGoalKind)
+        return fail(Denial::BadEnum);
+    if (c.bias_pm < -kMaxBiasPm || c.bias_pm > kMaxBiasPm)
+        return fail(Denial::BiasOutOfRange);
+    if (c.until <= world.today())
+        return fail(Denial::BadDue);
+
+    const auto kind = static_cast<GoalKind>(c.goal);
+    const auto* previous = world.find_ai_goal(c.dynasty, kind);
+    Goal row = previous ? *previous : Goal{};
+    row.dynasty = c.dynasty;
+    row.goal = kind;
+    row.bias_pm = c.bias_pm;
+    row.bias_until = c.bias_pm != 0 ? c.until : kNoDate;
+    return world.set_ai_goal(row) ? ok() : fail(Denial::TableFull);
+}
+
 Verdict transition(Editor& world, const cmd::SetAgentTier& c, const CommandContent&) {
     const Agent* existing = world.find_ai_agent(c.dynasty);
     if (!existing) {
@@ -351,7 +393,11 @@ Verdict transition(Editor& world, const cmd::SetAgentTier& c, const CommandConte
     Agent row = *existing;
     row.tier = c.tier;
     row.tier_until = c.until;
-    row.due = world.today() + 1;
+    // A scheduled promotion is applied one day after the event. An interrupted or unserved
+    // house must already be eligible at that boundary. Restoration keeps its earned due date.
+    if (c.reason != 16) {
+        row.due = c.reason == 15 ? world.today() : world.today() + 1;
+    }
     return world.set_ai_agent(row) ? ok() : fail(Denial::TierOutOfRange);
 }
 }  // namespace
@@ -393,5 +439,6 @@ PAT_AI_INSTANTIATE(AgentDeliberated)
 PAT_AI_INSTANTIATE(AgentCommandRejected)
 PAT_AI_INSTANTIATE(SetAgentTier)
 PAT_AI_INSTANTIATE(SetAiOptions)
+PAT_AI_INSTANTIATE(AdjustAgentGoal)
 #undef PAT_AI_INSTANTIATE
 }  // namespace pat::sim::ai

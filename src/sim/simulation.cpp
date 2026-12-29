@@ -175,12 +175,20 @@ void Simulation::set_executor(std::unique_ptr<TaskExecutor> executor) {
     executor_ = std::move(executor);
 }
 
+void Simulation::set_ai_rules(std::shared_ptr<const ai::AiRules> rules) {
+    config_.ai_rules = std::move(rules);
+    if (event_dispatcher_)
+        event_dispatcher_->set_ai_rules(config_.ai_rules);
+}
+
 void Simulation::set_event_dispatcher(std::shared_ptr<const events::EventSet> set,
                                       std::shared_ptr<events::Dispatcher> dispatcher) {
     PAT_ASSERT(tick_count() == 0, "install the event dispatcher before the first tick");
     config_.event_settings = std::shared_ptr<const events::EventSettings>(set, &set->settings);
     event_set_ = std::move(set);
     event_dispatcher_ = std::move(dispatcher);
+    if (event_dispatcher_)
+        event_dispatcher_->set_ai_rules(config_.ai_rules);
 }
 
 bool Simulation::reload_events(std::shared_ptr<const events::EventSet> set) {
@@ -424,7 +432,9 @@ const TickReport& Simulation::tick() {
                         command_changes.mixed_marriages,
                         command_changes.feuds,
                         command_changes.plots,
-                        command_changes.investigations};
+                        command_changes.investigations,
+                        command_changes.ai,
+                        departed_heads};
     std::size_t system_index = 0;
     for (const auto& system : systems_) {
         SystemRun run;

@@ -1,5 +1,6 @@
 #include "pat/sim/events/effects.hpp"
 
+#include "pat/sim/events/ai.hpp"
 #include "pat/sim/events/character_effects.hpp"
 #include "pat/sim/events/court.hpp"
 #include "pat/sim/events/crisis.hpp"
@@ -68,6 +69,9 @@ EffectStatus effect_commands(const EffectEnv& env,
         return *s;
     }
     if (const auto status = crisis_effect_commands(env, code, target, args, out)) {
+        return *status;
+    }
+    if (const auto status = ai_effect_commands(env, code, target, args, out)) {
         return *status;
     }
     if (code == kEffAdjustFavor) {

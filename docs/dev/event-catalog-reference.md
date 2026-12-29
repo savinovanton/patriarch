@@ -6,7 +6,7 @@
 
 Столбцы: **Код** — стабильный числовой код записи (не меняется и не переиспользуется); **Области** — где запись допустима без перехода; **Аргументы** — подписи аргументов в блоке `имя = { аргумент = … }` (главный аргумент можно писать как `имя = значение`); **Ключи тултипа** — шаблоны на русском в `data/loc/ru/events/` (`.not` — предикат с `= no`, `.fail` — причина недоступности варианта); **Пример** — запись в файле события. Запись с пометкой «заглушка» уже допустима в файлах событий, но система за ней ещё не создана: вычислитель отвечает «нет данных» (значение 0).
 
-## Предикаты (триггеры) (36)
+## Предикаты (триггеры) (41)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -46,8 +46,13 @@
 | 1278 | `has_claim` | character | — | `tooltip.trigger.has_claim`, `tooltip.trigger.has_claim.not`, `tooltip.trigger.has_claim.fail` | `has_claim = yes` | — |
 | 1280 | `in_plot` | character, dynasty | — | `tooltip.trigger.in_plot`, `tooltip.trigger.in_plot.not`, `tooltip.trigger.in_plot.fail` | `in_plot = yes` | — |
 | 1282 | `plot_known` | dynasty | — | `tooltip.trigger.plot_known`, `tooltip.trigger.plot_known.not`, `tooltip.trigger.plot_known.fail` | `plot_known = yes` | — |
+| 1350 | `has_ai_archetype` | dynasty | `archetype`: ambitious \| loyalist \| steward \| schemer \| acquisitive \| pious \| warrior \| reformer | `tooltip.trigger.has_ai_archetype`, `tooltip.trigger.has_ai_archetype.not`, `tooltip.trigger.has_ai_archetype.fail` | `has_ai_archetype = ambitious` | — |
+| 1351 | `has_ai_goal` | dynasty | `goal`: gain_office \| secure_line \| grow_wealth \| gain_favor \| protect_self \| prepare_plot \| keep_order | `tooltip.trigger.has_ai_goal`, `tooltip.trigger.has_ai_goal.not`, `tooltip.trigger.has_ai_goal.fail` | `has_ai_goal = gain_office` | — |
+| 1354 | `is_ai_agent` | dynasty | — | `tooltip.trigger.is_ai_agent`, `tooltip.trigger.is_ai_agent.not`, `tooltip.trigger.is_ai_agent.fail` | `is_ai_agent = yes` | — |
+| 1357 | `ai_committed_to` | dynasty | `goal`: gain_office \| secure_line \| grow_wealth \| gain_favor \| protect_self \| prepare_plot \| keep_order | `tooltip.trigger.ai_committed_to`, `tooltip.trigger.ai_committed_to.not`, `tooltip.trigger.ai_committed_to.fail` | `ai_committed_to = secure_line` | — |
+| 1358 | `ai_may_propose_to_player` | realm | — | `tooltip.trigger.ai_may_propose_to_player`, `tooltip.trigger.ai_may_propose_to_player.not`, `tooltip.trigger.ai_may_propose_to_player.fail` | `ai_may_propose_to_player = yes` | — |
 
-## Значения (49)
+## Значения (53)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -100,8 +105,12 @@
 | 1284 | `emperor_authority` | realm | — | `tooltip.trigger.emperor_authority`, `tooltip.trigger.emperor_authority.fail` | `emperor_authority < 40` | — |
 | 1285 | `stance` | dynasty | — | `tooltip.trigger.stance`, `tooltip.trigger.stance.fail` | `stance = 3` | — |
 | 1286 | `interregnum_days_left` | realm | — | `tooltip.trigger.interregnum_days_left`, `tooltip.trigger.interregnum_days_left.fail` | `interregnum_days_left <= 10` | — |
+| 1352 | `ai_goal_utility` | dynasty | вид: gain_office \| secure_line \| grow_wealth \| gain_favor \| protect_self \| prepare_plot \| keep_order | `tooltip.trigger.ai_goal_utility`, `tooltip.trigger.ai_goal_utility.fail` | `ai_goal_utility.gain_office >= 200` | — |
+| 1353 | `ai_tier` | dynasty | — | `tooltip.trigger.ai_tier`, `tooltip.trigger.ai_tier.fail` | `ai_tier = 1` | — |
+| 1355 | `ai_attention` | dynasty | — | `tooltip.trigger.ai_attention`, `tooltip.trigger.ai_attention.fail` | `ai_attention >= 3` | — |
+| 1356 | `ai_difficulty` | realm | — | `tooltip.trigger.ai_difficulty`, `tooltip.trigger.ai_difficulty.fail` | `ai_difficulty = 2` | — |
 
-## Эффекты (48)
+## Эффекты (51)
 
 | Код | Имя | Области | Аргументы | Ключи тултипа | Пример | Примечание |
 |---:|---|---|---|---|---|---|
@@ -152,6 +161,9 @@
 | 2366 | `press_claim` | character | `basis`: blood \| appointed \| marriage \| force | `tooltip.effect.press_claim` | `press_claim = blood` | — |
 | 2367 | `transfer_throne` | character | `to`: область character | `tooltip.effect.transfer_throne` | `transfer_throne = scope:candidate` | — |
 | 2368 | `designate_heir` | dynasty | `heir`: область character | `tooltip.effect.designate_heir` | `designate_heir = scope:son` | — |
+| 2440 | `set_ai_tier` | dynasty | `tier`: число; `days`: число | `tooltip.effect.set_ai_tier` | `set_ai_tier = { tier = 1 days = 90 }` | — |
+| 2441 | `add_ai_goal_bias` | dynasty | `goal`: gain_office \| secure_line \| grow_wealth \| gain_favor \| protect_self \| prepare_plot \| keep_order; `value`: число; `days`: число | `tooltip.effect.add_ai_goal_bias` | `add_ai_goal_bias = { goal = gain_office value = 200 days = 180 }` | — |
+| 2442 | `set_ai_archetype` | dynasty | `archetype`: ambitious \| loyalist \| steward \| schemer \| acquisitive \| pious \| warrior \| reformer | `tooltip.effect.set_ai_archetype` | `set_ai_archetype = ambitious` | — |
 | 2520 | `record_key_decision` | любая | `weight`: число | `tooltip.effect.record_key_decision` | `record_key_decision = { weight = 5 }` | — |
 
 ## Операции состояния (13)

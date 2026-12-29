@@ -115,14 +115,15 @@ bool active_claim(const World& world, const Claim& claim) {
            world.characters().dynasty[claim.claimant.index()] == claim.house;
 }
 
-CharacterId leading_claimant(const World& world, const CommandContent& content) {
+CharacterId leading_claimant(const World& world, const CommandContent& content, DynastyId viewer) {
     const auto predecessor = throne_predecessor(world);
     CharacterId best;
     std::tuple<std::int32_t, std::uint32_t, CharacterId> key{};
     for (const auto& claim : world.crisis().claims) {
         if (!active_claim(world, claim))
             continue;
-        const auto value = claim_strength(world, claim.claimant, predecessor, content);
+        const auto value =
+            claim_strength(world, claim.claimant, predecessor, content, nullptr, nullptr, viewer);
         const auto rank = value.rank == 0 ? (std::numeric_limits<std::uint32_t>::max)() : value.rank;
         const auto candidate = std::tuple{-value.strength_x100, rank, claim.claimant};
         if (!best.valid() || candidate < key) {

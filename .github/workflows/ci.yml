@@ -110,19 +110,28 @@ jobs:
   windows-msvc:
     needs: assets
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    name: MSVC ${{ matrix.preset }}
+    name: MSVC ${{ matrix.check }}
     # windows-2022 ships Visual Studio 2022 (the "Visual Studio 17 2022" generator used by the presets).
     # Do not use windows-latest/windows-2025: those labels now point to the Visual Studio 2026 image.
     runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
-    # RelWithDebInfo compilation alone can exceed 50 minutes on a cold runner. Allow time for CTest and golden hashes.
+    # Keep full optimization in both RelWithDebInfo jobs. The standalone preset
+    # builds only patriarch_tests. The other job owns UI, tools, smoke tests and hashes.
     timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - preset: debug
+          - check: debug
+            preset: debug
+            tree: win-msvc
             timeout_minutes: 60
-          - preset: relwithdebinfo
+          - check: relwithdebinfo
+            preset: relwithdebinfo
+            tree: win-msvc
+            timeout_minutes: 120
+          - check: relwithdebinfo (logic)
+            preset: logic-relwithdebinfo
+            tree: win-msvc-logic
             timeout_minutes: 120
     # Keep matrix names available to branch protection even when no build is needed.
     steps:
@@ -138,17 +147,18 @@ jobs:
         uses: ./.github/actions/cmake-configure
         with:
           args: >-
-            --preset win-msvc
-            ${{ matrix.preset == 'relwithdebinfo' && format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) || '' }}
+            --preset ${{ matrix.tree }}
+            ${{ matrix.preset == 'relwithdebinfo' && '-DPATRIARCH_CI_SEPARATE_LOGIC=ON' || '' }}
+            ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
         run: cmake --build --preset win-msvc-${{ matrix.preset }}
       - name: Test
         if: needs.assets.outputs.docs != 'true'
-        run: ctest --preset win-msvc-${{ matrix.preset }}
+        run: ctest --preset win-msvc-${{ matrix.preset }} --no-tests=error
       # Same check as the Linux job, so the hashes of both platforms appear in the logs.
       - name: Compare hashes with the golden values
-        if: needs.assets.outputs.docs != 'true'
+        if: needs.assets.outputs.docs != 'true' && matrix.tree == 'win-msvc'
         shell: pwsh
         run: |
           $simcli = (Get-ChildItem out/win-msvc/tools -Recurse -Filter simcli.exe | Select-Object -First 1).FullName
@@ -157,7 +167,7 @@ jobs:
         if: needs.assets.outputs.docs != 'true' && matrix.preset == 'debug'
         run: out/win-msvc/tools/schemadoc/Debug/schemadoc.exe --check docs/dev/data-reference.md
       - name: Upload benchmark smoke results
-        if: needs.assets.outputs.docs != 'true'
+        if: needs.assets.outputs.docs != 'true' && matrix.tree == 'win-msvc'
         uses: actions/upload-artifact@v7
         with:
           name: bench-smoke-msvc-${{ matrix.preset }}
@@ -169,7 +179,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-logs-msvc-${{ matrix.preset }}
-          path: out/win-msvc/Testing
+          path: out/${{ matrix.tree }}/Testing
           retention-days: 7
           if-no-files-found: ignore
 
@@ -250,6 +260,7 @@ jobs:
         with:
           args: >-
             --preset linux-${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+            ${{ matrix.compiler == 'clang' && format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) || '' }}
             ${{ matrix.compiler == 'gcc' && env.GCC_LINK_CMAKE_OPTIONS || '' }}
             ${{ matrix.compiler == 'gcc' && matrix.build_type == 'Debug' && env.GCC_DEBUG_CMAKE_OPTIONS || '' }}
             ${{ matrix.compiler == 'gcc' && matrix.build_type == 'RelWithDebInfo' && format('-DCMAKE_PROJECT_patriarch_INCLUDE={0}/.github/actions/cmake-configure/gcc-relwithdebinfo.cmake', github.workspace) || '' }}
@@ -320,7 +331,7 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: clang-cl ${{ matrix.preset }}
     runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
-    timeout-minutes: 45
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -351,7 +362,7 @@ jobs:
         with:
           args: >-
             --preset win-clangcl
-            ${{ matrix.preset == 'relwithdebinfo' && format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) || '' }}
+            ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
         # clang-cl has no /MP (cl.exe gets it from cmake/PatriarchCompileOptions.cmake; /m on top of it measured
@@ -426,7 +437,7 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: MSVC AddressSanitizer (shard ${{ matrix.shard }}/2)
     runs-on: ${{ needs.assets.outputs.docs == 'true' && 'ubuntu-latest' || 'windows-2022' }}
-    timeout-minutes: ${{ matrix.shard == 1 && 95 || 75 }}
+    timeout-minutes: 95
     strategy:
       fail-fast: false
       matrix:
@@ -449,7 +460,8 @@ jobs:
             ${{ format('-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH={0}/cmake/SimulationPch.cmake', github.workspace) }}
       - name: Build
         if: needs.assets.outputs.docs != 'true'
-        run: cmake --build --preset win-msvc-asan-debug
+        # Bound concurrent ASan compiler memory while building the full test suite.
+        run: cmake --build --preset win-msvc-asan-debug -- /m:1 /p:CL_MPCount=2
       - name: Test
         if: needs.assets.outputs.docs != 'true'
         run: ctest --preset win-msvc-asan-debug -I "${{ matrix.shard }},,2"

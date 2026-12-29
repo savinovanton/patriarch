@@ -306,10 +306,14 @@ std::uint8_t Dispatcher::ai_choose(
     }
     ++stats_.ai_choices;
     core::Pcg32& rng = world.rng().stream("events.ai", def.key);
-    if (config_.chooser) {
-        const std::uint8_t picked = config_.chooser(world, def, scope, recipient, choice, rng);
-        if (picked < choice.count && (choice.avail_mask & (1U << picked)) != 0) {
-            return picked;
+    const auto& chooser = config_.chooser ? config_.chooser : dynasty_chooser_;
+    if (chooser) {
+        const auto picked = chooser(world, def, scope, recipient, choice, rng);
+        if (picked.option < choice.count && (choice.avail_mask & (1U << picked.option)) != 0) {
+            if (picked.log) {
+                (void)world.append_ai_log(*picked.log);
+            }
+            return picked.option;
         }
     }
     return choose_by_ai_chance(choice, rng);

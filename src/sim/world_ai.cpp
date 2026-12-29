@@ -7,6 +7,7 @@
 // A cooldown that ended may stand for one day (the command that cleans them is applied at the start of the
 // next tick, ai-model.md section 7), like the one-day tolerance of a dead commander of an army.
 
+#include "pat/sim/ai/event_chooser.hpp"
 #include "pat/sim/ai/tables.hpp"
 #include "pat/sim/game/query.hpp"
 #include "pat/sim/house_ai_mode.hpp"
@@ -34,14 +35,8 @@ using detail::kMaxCounter;
 using detail::ordered_unique;
 using detail::replace_row;
 
-/// A goal of M1 as the raw number the tables store.
-bool goal_number_ok(std::uint8_t goal) {
-    return goal >= 1 && goal <= ai::kLastGoalKind;
-}
-
-bool utility_ok(std::int32_t value) {
-    return value >= -ai::kMaxUtility && value <= ai::kMaxUtility;
-}
+using ai::detail::goal_number_ok;
+using ai::detail::utility_ok;
 
 using detail::erase_rows_of;
 using detail::rows_of;
@@ -137,8 +132,7 @@ const char* World::ai_agent_problem(const ai::Agent& r, const ai::State* state) 
         return "I-8: a commitment without a goal or an object";
     }
     if (r.commit_goal != 0) {
-        if (!goal_number_ok(r.commit_goal) || !ai_object_ok(r.commit_object) ||
-            !is_sane_date(r.commit_since) || r.commit_since > today() || !utility_ok(r.commit_utility)) {
+        if (!ai::detail::commitment_values_ok(r, today()) || !ai_object_ok(r.commit_object)) {
             return "I-8: bad commitment";
         }
     } else if (r.commit_since != kNoDate || r.commit_utility != 0) {
@@ -202,7 +196,7 @@ const char* World::ai_cooldown_problem(const ai::Cooldown& r, const ai::State* s
     if (!goal_number_ok(static_cast<std::uint8_t>(r.goal)) || !ai_object_ok(r.object)) {
         return "I-7: bad goal or object of a cooldown";
     }
-    if (!is_sane_date(r.until) || r.until < today() - 1) {
+    if (!ai::detail::cooldown_values_ok(r, today())) {
         return "I-7: a cooldown that ended long ago";
     }
     return nullptr;
@@ -218,7 +212,8 @@ const char* World::ai_log_problem(const ai::LogEntry& r, const ai::State* state)
     }
     if (!is_sane_date(r.date) || r.date > today() || r.goal > ai::kLastGoalKind ||
         !enum_in(r.outcome, 1, ai::kLastOutcome) ||
-        (r.object != 0 && !ai::object_key_well_formed(r.object)) || !utility_ok(r.utility)) {
+        (r.object != 0 && !ai::object_key_well_formed(r.object) && !ai::is_event_answer(r)) ||
+        !utility_ok(r.utility)) {
         return "I-6: bad record";
     }
     return nullptr;
@@ -426,10 +421,7 @@ void World::ai_on_death(CharacterId person) {
             continue;
         }
         const auto committed = std::pair{agent.dynasty, agent.commit_goal};
-        agent.commit_goal = 0;
-        agent.commit_object = 0;
-        agent.commit_since = kNoDate;
-        agent.commit_utility = 0;
+        ai::detail::clear_commitment(agent);
         if (const ai::Goal* goal = find_row(ai_.goals, committed, &ai::Goal::key)) {
             ai::Goal changed = *goal;
             changed.flags &= static_cast<std::uint8_t>(~ai::kGoalCommitted);
@@ -438,9 +430,7 @@ void World::ai_on_death(CharacterId person) {
     }
     for (ai::Frame& frame : ai_.frames) {
         if (frame.best_key == key) {
-            frame.best_key = 0;
-            frame.best_score = 0;
-            frame.best_tag = 0;
+            ai::detail::clear_candidate(frame);
         }
     }
     std::erase_if(ai_.cooldowns, [key](const ai::Cooldown& c) { return c.object == key; });

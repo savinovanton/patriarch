@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <string_view>
 
 namespace Rml {
 class ElementDocument;
@@ -37,6 +38,7 @@ public:
     void action_finished(bool accepted);
     void show(bool visible);
     [[nodiscard]] bool visible() const;
+    [[nodiscard]] const Explanation* tooltip(std::string_view key) const;
     [[nodiscard]] Rml::ElementDocument* document() const;
     void set_action_handler(Submit handler);
     void set_quote_handler(Quote handler);

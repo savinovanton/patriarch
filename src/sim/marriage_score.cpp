@@ -3,6 +3,7 @@
 #include "pat/sim/dynasty_relation.hpp"
 #include "pat/sim/marriage_envoy.hpp"
 #include "pat/sim/religion/faith_policy.hpp"
+#include "pat/sim/visibility.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -381,8 +382,11 @@ std::optional<AcceptScore> evaluate_envoy_side(const World& world,
                          side);
 }
 
-EnvoyScoreQuery::EnvoyScoreQuery(const World& world, const MarriageRules& rules, CharacterId member)
-    : world_(world), rules_(rules) {
+EnvoyScoreQuery::EnvoyScoreQuery(const World& world,
+                                 const MarriageRules& rules,
+                                 CharacterId member,
+                                 bool public_estimate)
+    : world_(world), rules_(rules), public_estimate_(public_estimate) {
     if (world_.is_alive(member)) {
         const auto& people = world_.characters();
         side_ = people.sex[member.index()] == Sex::Male ? MatchSide::Groom : MatchSide::Bride;
@@ -419,9 +423,20 @@ std::optional<EnvoyScores> EnvoyScoreQuery::evaluate(const family::Negotiation& 
         found = houses_.end() - 1;
     }
     const auto age = age_years(people.birth_date[candidate.index()], world_.today());
-    const auto party = prepare_match_party(world_, candidate, found->candidate, age);
+    auto party = prepare_match_party(world_, candidate, found->candidate, age);
     if (!party) {
         return std::nullopt;
+    }
+    if (public_estimate_) {
+        // The domain still decides eligibility and quotes the actual dowry. Its prediction cannot
+        // disclose another family's private opinion, exact skills, fertility or health.
+        party->opinion_of_proposer = 0;
+        party->health = rules_.score.health_neutral;
+        party->fertility = rules_.score.fertility_neutral;
+        party->skills = 0;
+        for (auto value : people.skills[candidate.index()]) {
+            party->skills += skill_band(value) * kSkillBandWidth;
+        }
     }
     const auto& groom = proposes_groom ? *proposer_ : *party;
     const auto& bride = proposes_groom ? *party : *proposer_;
@@ -440,9 +455,14 @@ std::optional<EnvoyScores> EnvoyScoreQuery::evaluate(const family::Negotiation& 
     };
     EnvoyScores scores;
     scores.match_value = score(side_, proposer_score_).score;
-    if (predict_response) {
+    if (public_estimate_ || predict_response) {
         const auto responder = proposes_groom ? MatchSide::Bride : MatchSide::Groom;
-        scores.would_accept = score(responder, responder_score_).accepted;
+        const auto response = score(responder, responder_score_);
+        if (public_estimate_) {
+            scores.forecast = forecast_of(rules_, response);
+        } else {
+            scores.would_accept = response.accepted;
+        }
     }
     return scores;
 }

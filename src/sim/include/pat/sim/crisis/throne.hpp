@@ -16,7 +16,8 @@ inline constexpr std::uint8_t kAnchorTransfer = 4;
 [[nodiscard]] std::int32_t
 rival_count(const World&, CharacterId heir, const CommandContent&, std::int32_t margin);
 /// Strongest active claim by strength, succession rank and id. No fallback nomination.
-[[nodiscard]] CharacterId leading_claimant(const World& world, const CommandContent& content);
+[[nodiscard]] CharacterId
+leading_claimant(const World& world, const CommandContent& content, DynastyId viewer = {});
 [[nodiscard]] ClaimBasis automatic_basis(const World& world, CharacterId claimant);
 [[nodiscard]] std::vector<Command>
 throne_followups(const World&, const cmd::TransferThrone&, const CommandContent&);

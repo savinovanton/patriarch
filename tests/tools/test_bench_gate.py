@@ -1,6 +1,7 @@
 """Build selection and retry policy of the performance gate (no timings, no builds)."""
 
 import importlib.util
+import json
 import os
 from pathlib import Path
 import shutil
@@ -58,7 +59,37 @@ class BenchmarkBuildTests(unittest.TestCase):
                 self.assertEqual(build[build.index("--build") + 1], str(build_dir))
                 self.assertEqual(build[build.index("--config") + 1], "Release")
                 self.assertEqual(build[build.index("--target") + 1], "bench")
+                self.assertEqual(build[build.index("--parallel") + 1], "2")
+                self.assertIn("/nr:false", build)
                 run.reset_mock()
+
+    def test_ninja_builds_both_revisions_with_the_same_msvc_release_toolchain(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(gate.subprocess, "run") as run:
+            work = Path(directory)
+            ninja = work / "Visual Studio" / "Ninja" / "ninja.exe"
+            vcpkg = work / "vcpkg"
+            # Restoring the process environment on Windows can drop empty Git config values.
+            with patch.object(os, "environ", {**os.environ, "VCPKG_ROOT": str(vcpkg)}):
+                for label in ("baseline", "candidate"):
+                    source = work / (label + "-source")
+                    build_dir = work / (label + "-build")
+                    gate.build(source, build_dir, work / "installed", work / (label + ".log"), ninja=ninja)
+                    configure, compile_command = (call.args[0] for call in run.call_args_list)
+                    self.assertEqual(configure[1:3], ["-G", "Ninja"])
+                    self.assertNotIn("--preset", configure)
+                    self.assertNotIn("-A", configure)
+                    self.assertIn("-DCMAKE_MAKE_PROGRAM:FILEPATH=" + ninja.as_posix(), configure)
+                    self.assertIn("-DCMAKE_CXX_COMPILER=cl.exe", configure)
+                    self.assertIn("-DCMAKE_BUILD_TYPE=Release", configure)
+                    self.assertIn("-DCMAKE_TOOLCHAIN_FILE:FILEPATH=" +
+                                  (vcpkg / "scripts/buildsystems/vcpkg.cmake").as_posix(), configure)
+                    for key in ("VCPKG_TARGET_TRIPLET", "VCPKG_HOST_TRIPLET"):
+                        self.assertIn(f"-D{key}=x64-windows-static-md", configure)
+                    self.assertIn("-DPATRIARCH_WARNINGS_AS_ERRORS=ON", configure)
+                    self.assertIn("-DPATRIARCH_BENCH_GATE_PCH=ON", configure)
+                    self.assertEqual(compile_command, ["cmake", "--build", str(build_dir),
+                                                       "--config", "Release", "--target", "bench"])
+                    run.reset_mock()
 
     @unittest.skipUnless(shutil.which("cmake") and shutil.which("ninja"),
                          "CMake and Ninja are required for the configure-only fixture")
@@ -71,6 +102,7 @@ class BenchmarkBuildTests(unittest.TestCase):
                     ("baseline", "MSVC", True, True), ("candidate", "MSVC", True, True),
                     ("windows", "MSVC", False, False),
                     ("clang-cl", "Clang", False, False),
+                    ("linux-clang", "Clang", False, False),
                     ("gate-without-bench", "MSVC", False, True),
                     ("clang-cl-gate", "Clang", True, True)):
                 source = work / (label + "-source")
@@ -81,20 +113,41 @@ class BenchmarkBuildTests(unittest.TestCase):
                 for header in ("world.hpp", "command.hpp"):
                     (include / header).write_text("// " + label + "\n", encoding="utf-8")
                 (source / "dummy.cpp").write_text("// No compilation is performed.\n", encoding="utf-8")
-                for name in ("date", "dynasty_standing", "names", "kinship", "world_pregnancy", "foreign"):
-                    (sim / (name + ".cpp")).write_text("// " + label + "\n", encoding="utf-8")
+                groups = {
+                    "date": ("date", "dynasty_standing", "names"),
+                    "ai_commands": ("ai/commands", "ai/text", "ai/invariants"),
+                    "ai_command_io": ("ai/command_io", "ai/framework", "ai/view"),
+                    "army_commands": ("army/commands", "army/invariants", "army/path_finder"),
+                }
+                batches = {name: group for group, names in groups.items() for name in names}
+                for name in (*batches, "kinship", "world_pregnancy", "foreign"):
+                    path = sim / (name + ".cpp")
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("// " + label + "\n", encoding="utf-8")
                 (source / "CMakeLists.txt").write_text('''cmake_minimum_required(VERSION 3.25)
 set(CMAKE_CXX_COMPILER_ID "${FIXTURE_COMPILER_ID}")
 set(MSVC TRUE)
 project(patriarch LANGUAGES NONE)
+if(FIXTURE_LINUX_CLANG)
+    set(CMAKE_SYSTEM_NAME Linux)
+    set(MSVC FALSE)
+endif()
 # Object-only fixtures let CMake generate the target graph without a compiler or linker.
 if(PATRIARCH_BUILD_BENCHMARKS)
     add_library(bench OBJECT dummy.cpp)
     target_precompile_headers(bench PRIVATE <array>)
+else()
+    foreach(target IN ITEMS patriarch_tests patriarch_ui_tests)
+        add_library(${target} OBJECT dummy.cpp)
+        if(NOT FIXTURE_LINUX_CLANG)
+            target_precompile_headers(${target} PRIVATE <doctest/doctest.h>)
+        endif()
+    endforeach()
 endif()
 add_subdirectory(src/sim)
 function(record_properties)
-    foreach(target IN ITEMS patriarch_sim patriarch_sim_model patriarch_sim_runtime core bench)
+    get_property(targets DIRECTORY src/sim PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN ITEMS ${targets} bench patriarch_tests patriarch_ui_tests)
         if(NOT TARGET ${target})
             continue()
         endif()
@@ -107,7 +160,9 @@ function(record_properties)
         endif()
         file(APPEND "${CMAKE_BINARY_DIR}/pch.txt" "${target}|${headers}\\n")
     endforeach()
-    foreach(name IN ITEMS date dynasty_standing names kinship world_pregnancy foreign)
+    foreach(name IN ITEMS date dynasty_standing names kinship world_pregnancy foreign
+                          ai/commands ai/text ai/invariants ai/command_io ai/framework ai/view
+                          army/commands army/invariants army/path_finder)
         get_source_file_property(batch "${CMAKE_SOURCE_DIR}/src/sim/${name}.cpp"
                                  TARGET_DIRECTORY patriarch_sim_model UNITY_GROUP)
         if(batch)
@@ -126,10 +181,24 @@ endforeach()
 # One complete group, an incomplete one from an older revision, and a new file.
 target_sources(patriarch_sim_model PRIVATE date.cpp dynasty_standing.cpp names.cpp
                                             kinship.cpp world_pregnancy.cpp foreign.cpp)
+add_library(patriarch_sim_decisions OBJECT ../../dummy.cpp)
+set(ai_owner patriarch_sim_decisions)
+set(army_owner patriarch_sim)
+if(SPLIT_MODULES)
+    set(ai_owner patriarch_sim_ai)
+    set(army_owner patriarch_sim_army)
+    add_library(${ai_owner} OBJECT ../../dummy.cpp)
+    add_library(${army_owner} OBJECT ../../dummy.cpp)
+endif()
+target_sources(${ai_owner} PRIVATE ai/commands.cpp ai/text.cpp ai/invariants.cpp
+                                  ai/command_io.cpp ai/framework.cpp ai/view.cpp)
+target_sources(${army_owner} PRIVATE army/commands.cpp army/invariants.cpp army/path_finder.cpp)
 ''', encoding="utf-8")
                 result = subprocess.run(
                     [shutil.which("cmake"), "-G", "Ninja", "-S", str(source), "-B", str(build_dir),
                      "-DFIXTURE_COMPILER_ID=" + compiler_id,
+                     "-DFIXTURE_LINUX_CLANG=" + ("ON" if label == "linux-clang" else "OFF"),
+                     "-DSPLIT_MODULES=" + ("OFF" if label == "baseline" else "ON"),
                      "-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH=" + hook,
                      "-DPATRIARCH_BUILD_BENCHMARKS=" + ("ON" if with_bench else "OFF"),
                      "-DPATRIARCH_BENCH_GATE_PCH=" + ("ON" if require_bench else "OFF")],
@@ -146,12 +215,20 @@ target_sources(patriarch_sim_model PRIVATE date.cpp dynasty_standing.cpp names.c
                         expected.append((include / "command.hpp").as_posix())
                     self.assertEqual(properties[label][target].split(";"), expected)
                 self.assertEqual(properties[label]["core"], "<string>")
+                for target in ("patriarch_tests", "patriarch_ui_tests"):
+                    if with_bench:
+                        self.assertNotIn(target, properties[label])
+                    else:
+                        self.assertEqual(properties[label][target].split(";"), [
+                            "<doctest/doctest.h>", (include / "world.hpp").as_posix(),
+                            (include / "command.hpp").as_posix()])
                 grouped = {k: v for k, v in properties[label].items() if k.startswith("grouped-")}
-                members = {k: v for k, v in properties[label].items() if k.startswith("batch-")}
+                members = {k[len("batch-"):]: v for k, v in properties[label].items() if k.startswith("batch-")}
                 if require_bench:
-                    self.assertEqual(grouped, {"grouped-patriarch_sim_model": "GROUP"})
-                    self.assertEqual(set(members), {"batch-date", "batch-dynasty_standing", "batch-names"})
-                    self.assertEqual(len(set(members.values())), 1)
+                    owners = ("patriarch_sim_decisions", "patriarch_sim") if label == "baseline" else (
+                        "patriarch_sim_ai", "patriarch_sim_army")
+                    self.assertEqual(grouped, {"grouped-" + t: "GROUP" for t in ("patriarch_sim_model", *owners)})
+                    self.assertEqual(members, batches)
                 else:
                     self.assertFalse(grouped)
                     self.assertFalse(members)
@@ -161,6 +238,149 @@ target_sources(patriarch_sim_model PRIVATE date.cpp dynasty_standing.cpp names.c
                     self.assertNotIn("bench", properties[label])
             self.assertNotEqual(properties["baseline"]["patriarch_sim"],
                                 properties["candidate"]["patriarch_sim"])
+
+
+class BenchmarkPackageTests(unittest.TestCase):
+    revisions = {"baseline": "a" * 40, "candidate": "b" * 40}
+    compiler = {"id": "MSVC", "version": "19.44.35229", "architecture_id": "x64"}
+
+    def packages(self, work):
+        root = work / "packages"
+        cache = {**gate.NINJA_SETTINGS,
+                 "CMAKE_CXX_FLAGS": "/DWIN32 /D_WINDOWS /EHsc",
+                 "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+                 "CMAKE_EXE_LINKER_FLAGS": "/machine:x64",
+                 "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO"}
+        for role, sha in self.revisions.items():
+            source = work / (role + "-source")
+            source.mkdir()
+            executable = source / "bench.exe"
+            executable.write_bytes(b"MZ fixture " + role.encode("ascii"))
+            gate.package_build(root / role, role, self.revisions,
+                               (executable, sha, dict(self.compiler), dict(cache)))
+        return root
+
+    def test_packages_roundtrip_copies_executables_and_reads_json_through_shared_reader(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            root = self.packages(work)
+            with patch.object(gate.bench_compare, "read_json", wraps=gate.bench_compare.read_json) as read:
+                packages = gate.read_packages(root, self.revisions)
+            self.assertEqual(set(packages), set(self.revisions))
+            for role, sha in self.revisions.items():
+                executable = root / role / "bench.exe"
+                self.assertEqual(packages[role], (executable, sha, self.compiler))
+                self.assertEqual(executable.read_bytes(), (work / (role + "-source") / "bench.exe").read_bytes())
+                read.assert_any_call(root / role / "build.json")
+
+    def test_invalid_packages_are_rejected_before_measurement(self):
+        mutations = {
+            "digest": lambda data: data.update(sha256="0" * 64),
+            "role": lambda data: data.update(role="baseline"),
+            "revision_pair": lambda data: data["revisions"].update(baseline="c" * 40),
+            "source_sha": lambda data: data.update(source_sha="a" * 40),
+            "compiler_profile": lambda data: data["compiler"].update(architecture_id="ARM64"),
+            "compiler_version_mismatch": lambda data: data["compiler"].update(version="19.45.35229"),
+            "flags_mismatch": lambda data: data["settings"].update(CMAKE_CXX_FLAGS_RELEASE="/O2 /Ob1 /DNDEBUG"),
+        }
+        for name, mutate in mutations.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = self.packages(Path(directory))
+                manifest = root / "candidate" / "build.json"
+                data = gate.bench_compare.read_json(manifest)
+                mutate(data)
+                manifest.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    gate.read_packages(root, self.revisions)
+        for name in ("missing_candidate", "unexpected_dll"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = self.packages(Path(directory))
+                if name == "missing_candidate":
+                    shutil.rmtree(root / "candidate")
+                else:
+                    (root / "candidate" / "unexpected.dll").write_bytes(b"fixture")
+                with self.assertRaises(ValueError):
+                    gate.read_packages(root, self.revisions)
+
+    def arguments(self, work, *mode):
+        return ["bench_gate.py", "--repo", str(work), "--suite", str(work / "suite.json"),
+                "--work-dir", str(work / "run"), "--baseline-sha", self.revisions["baseline"],
+                "--candidate-sha", self.revisions["candidate"], *map(str, mode)]
+
+    def test_build_only_builds_and_packages_just_the_selected_role_without_measuring(self):
+        for role in self.revisions:
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                ninja = work / "ninja.exe"
+                description = (work / "bench.exe", self.revisions[role], self.compiler, {})
+                with patch.object(sys, "argv", self.arguments(work, "--build-only", role, "--ninja", ninja)), \
+                        patch.object(sys, "platform", "win32"), \
+                        patch.object(gate.bench_compare, "read_json", return_value={}), \
+                        patch.object(gate.bench_compare, "validate_suite", return_value={}), \
+                        patch.object(gate, "exact_revision", side_effect=lambda repo, sha: sha), \
+                        patch.object(gate.subprocess, "run"), \
+                        patch.object(gate, "source_worktree", side_effect=lambda repo, path, sha: path) as source, \
+                        patch.object(gate, "build") as build, \
+                        patch.object(gate.bench_capture, "describe_build", return_value=description) as describe, \
+                        patch.object(gate, "package_build") as package, \
+                        patch.object(gate.bench_capture, "capture_prepared") as measure, \
+                        patch.object(gate.bench_capture, "capture") as local_measure:
+                    self.assertEqual(gate.main(), 0)
+                self.assertEqual(source.call_count, 1)
+                self.assertEqual(source.call_args.args[2], self.revisions[role])
+                build.assert_called_once()
+                self.assertEqual(build.call_args.kwargs["ninja"], ninja)
+                self.assertIsNone(build.call_args.kwargs["timeout"])
+                describe.assert_called_once_with(*build.call_args.args[:2])
+                package.assert_called_once()
+                self.assertEqual(package.call_args.args[1:], (role, self.revisions, description))
+                measure.assert_not_called()
+                local_measure.assert_not_called()
+
+    def test_compare_packages_validates_both_before_sequential_measurement_without_builds(self):
+        for invalid_candidate in (False, True):
+            with self.subTest(invalid_candidate=invalid_candidate), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                root = self.packages(work)
+                (work / "suite.json").write_text("{}", encoding="utf-8")
+                if invalid_candidate:
+                    (root / "candidate" / "bench.exe").write_bytes(b"tampered")
+                events = []
+                read_packages = gate.read_packages
+
+                def validate(*args):
+                    result = read_packages(*args)
+                    events.append("validated")
+                    return result
+
+                def capture(executable, sha, compiler, suite, destination):
+                    events.append(executable.parent.name)
+                    destination.write_text("{}", encoding="utf-8")
+                    return {}
+
+                report = {"schema": 1, "status": "pass", "exit_code": 0, "profile": {}, "benchmarks": []}
+                with patch.object(sys, "argv", self.arguments(work, "--compare-packages", root)), \
+                        patch.object(sys, "platform", "win32"), \
+                        patch.object(gate.bench_compare, "validate_suite", return_value={}), \
+                        patch.object(gate, "exact_revision", side_effect=lambda repo, sha: sha), \
+                        patch.object(gate.subprocess, "run"), \
+                        patch.object(gate, "source_worktree") as source, \
+                        patch.object(gate, "build") as build, \
+                        patch.object(gate, "read_packages", side_effect=validate), \
+                        patch.object(gate.bench_capture, "capture_prepared", side_effect=capture) as measure, \
+                        patch.object(gate.bench_capture, "capture") as local_measure, \
+                        patch.object(gate.bench_compare, "compare_measurements", return_value=report), \
+                        patch.object(gate.bench_compare, "render_html", return_value="report"), \
+                        patch.object(gate, "record_summary"):
+                    self.assertEqual(gate.main(), 2 if invalid_candidate else 0)
+                self.assertEqual(events, [] if invalid_candidate else ["validated", "baseline", "candidate"])
+                self.assertEqual(measure.call_count, 0 if invalid_candidate else 2)
+                if not invalid_candidate:
+                    for call, role in zip(measure.call_args_list, self.revisions):
+                        self.assertEqual(call.args[:3], (root / role / "bench.exe", self.revisions[role], self.compiler))
+                source.assert_not_called()
+                build.assert_not_called()
+                local_measure.assert_not_called()
 
 
 class CompareWithRetryTests(unittest.TestCase):
@@ -191,7 +411,7 @@ class CompareWithRetryTests(unittest.TestCase):
         report["warnings"].append("Result <changed> & [details](https://example.test)\n\n## Heading")
         with tempfile.TemporaryDirectory() as directory:
             summary = Path(directory) / "summary.md"
-            with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
+            with patch.object(os, "environ", {**os.environ, "GITHUB_STEP_SUMMARY": str(summary)}):
                 gate.record_summary(report)
             output = summary.read_text(encoding="utf-8")
         self.assertIn("## Performance: pass", output)

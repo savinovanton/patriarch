@@ -173,6 +173,7 @@ enum class CommandType : std::uint16_t {
     ResolveGoal = 174,        // E30-T11
     RecordKeyDecision = 173,  // E30-T14
     SetAiOptions = 196,
+    AdjustAgentGoal = 197,    // E17-T16
     AdjustRelation = 209,     // E15-T05
     SetFaithStance = 216,     // E31
     DonateToChurch = 217,     // E31
@@ -310,6 +311,15 @@ struct AgentCommandRejected {
     std::uint64_t object = 0;
     std::uint8_t goal = 0;
     bool operator==(const AgentCommandRejected&) const = default;
+};
+
+/// Temporary bias supplied by an E11 event. It does not by itself select the goal.
+struct AdjustAgentGoal {
+    DynastyId dynasty;
+    std::uint8_t goal = 0;
+    std::int32_t bias_pm = 0;
+    Date until = kNoDate;
+    bool operator==(const AdjustAgentGoal&) const = default;
 };
 
 struct SetAgentTier {
@@ -1465,6 +1475,7 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::ResolveGoal,
                                     cmd::RecordKeyDecision,
                                     cmd::SetAiOptions,
+                                    cmd::AdjustAgentGoal,
                                     cmd::SetStance,
                                     cmd::StartPlot,
                                     cmd::JoinPlot,

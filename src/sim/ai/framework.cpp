@@ -1,6 +1,7 @@
 #include "pat/core/assert.hpp"
+#include "pat/sim/ai/budget.hpp"
 #include "pat/sim/ai/command_sink.hpp"
-#include "pat/sim/ai/tier_period.hpp"
+#include "pat/sim/economy/settlement.hpp"
 #include "pat/sim/house_ai_mode.hpp"
 
 #include <algorithm>
@@ -26,17 +27,40 @@ Agent* AgentRegistry::find(AgentKind kind) const {
 EmitResult CommandSink::emit(CommandPayload payload,
                              std::uint8_t goal,
                              std::uint64_t object,
-                             std::span<const Reservation> extra) {
+                             std::span<const Reservation> extra,
+                             bool resumed,
+                             bool has_detail,
+                             economy::Kopecks payment,
+                             economy::Kopecks reserve) {
     Command command{actor_, std::move(payload)};
     LogEntry entry;
     entry.dynasty = actor_;
     entry.date = world_.today();
     entry.goal = goal;
     entry.object = object;
-    entry.tag = static_cast<std::uint16_t>(type_of(command));
+    const auto tag = type_of(command);
+    entry.tag = static_cast<std::uint16_t>(tag);
+    const auto& rules = rules_or_default(content_.ai);
+    if (!log_.begin_emit(static_cast<std::uint32_t>(rules.budget.emit_wu), has_detail)) {
+        return EmitResult::NeedMoreBudget;
+    }
+    const auto cost = attention_cost(rules.command_costs, tag);
+    if (cost > available()) {
+        entry.outcome = Outcome::Skipped;
+        entry.reason = 2;
+        (void)log_.append(entry);
+        return EmitResult::NoAp;
+    }
     const auto verdict = validate(world_, command, content_, CommandSource::Internal);
     const bool allowed = is_ai_managed(world_, actor_) && verdict.has_value() &&
                          issued_ != std::numeric_limits<std::uint8_t>::max();
+    // The domain can have changed between the saved evaluation and today's validation.
+    if (!verdict && resumed) {
+        entry.outcome = Outcome::Skipped;
+        entry.reason = 3;
+        (void)log_.append(entry);
+        return EmitResult::Stale;
+    }
     if (!allowed) {
         ++rejected_;
         entry.outcome = Outcome::Rejected;
@@ -44,6 +68,17 @@ EmitResult CommandSink::emit(CommandPayload payload,
         (void)log_.append(entry);
         PAT_ASSERT(allowed, "AI emitted a command rejected by shared validation");
         return EmitResult::Rejected;
+    }
+    // Both goals quote the same treasury before any of the day's orders have reached the ledger.
+    const auto floor = std::max(reserve_kop_, reserve);
+    const auto left = std::numeric_limits<economy::Kopecks>::max() - committed_kop_;
+    if (payment < 0 || reserve < 0 || payment > left || floor > left - payment ||
+        ((payment > 0 || reserve > 0) &&
+         !economy::can_afford(world_, economy::AccountRef::of(actor_), committed_kop_ + payment + floor))) {
+        entry.outcome = Outcome::Skipped;
+        entry.reason = 4;
+        (void)log_.append(entry);
+        return EmitResult::Reserved;
     }
     std::vector<Reservation> needed(extra.begin(), extra.end());
     std::visit(
@@ -64,8 +99,18 @@ EmitResult CommandSink::emit(CommandPayload payload,
                 needed.push_back({ObjKind::Person, c.groom.value()});
                 needed.push_back({ObjKind::Person, c.bride.value()});
             }
+            if constexpr (std::same_as<C, cmd::StartPlot>) {
+                needed.push_back({ObjKind::Person, c.organizer_char.value()});
+            }
+            if constexpr (std::same_as<C, cmd::JoinPlot>) {
+                needed.push_back({ObjKind::Plot, c.plot});
+            }
             if constexpr (std::same_as<C, cmd::SetHeir>) {
                 needed.push_back({ObjKind::Person, c.heir.value()});
+            }
+            if constexpr (std::same_as<C, cmd::PetitionForOffice>) {
+                needed.push_back({ObjKind::Person, c.candidate.value()});
+                needed.push_back({ObjKind::Vacancy, c.vacancy});
             }
             if constexpr (std::same_as<C, cmd::AssignOffice>) {
                 needed.push_back({ObjKind::Vacancy, (static_cast<std::uint64_t>(c.type) << 32) | c.locus});
@@ -83,84 +128,14 @@ EmitResult CommandSink::emit(CommandPayload payload,
     reservations_.resources.insert(reservations_.resources.end(), needed.begin(), needed.end());
     commands_.push_back(std::move(command));
     ++issued_;
+    spent_ += cost;
+    committed_kop_ += payment;
+    reserve_kop_ = floor;
+    entry.ap = static_cast<std::uint8_t>(cost);
     entry.outcome = Outcome::Issued;
     entry.reason = 1;
     (void)log_.append(entry);
     return EmitResult::Issued;
-}
-
-void run_passes(const World& snapshot,
-                std::span<const DynastyId> selected,
-                AgentRegistry& registry,
-                const AiRules& rules,
-                const CommandContent& content,
-                TickContext& tick) {
-    if (!snapshot.ai_enabled()) {
-        return;
-    }
-    queue_command_rejections(snapshot, tick);
-    std::vector<ai::Agent> ordered;
-    for (auto house : selected) {
-        if (is_ai_managed(snapshot, house)) {
-            if (const auto* row = snapshot.find_ai_agent(house)) {
-                ordered.push_back(*row);
-            }
-        }
-    }
-    std::ranges::sort(ordered, [](const auto& a, const auto& b) {
-        return std::tuple(a.tier, a.due, a.dynasty) < std::tuple(b.tier, b.due, b.dynasty);
-    });
-    ordered.erase(std::unique(ordered.begin(),
-                              ordered.end(),
-                              [](const auto& a, const auto& b) { return a.dynasty == b.dynasty; }),
-                  ordered.end());
-    TickReservations reservations;
-    CommandContent ai_content = content;
-    ai_content.ai = &rules;
-    WorkBudget wu;
-    wu.reset(static_cast<std::uint64_t>(rules.budget.quota_wu));
-    for (const auto& row : ordered) {
-        Agent* agent = registry.find(row.kind);
-        if (!agent) {
-            continue;
-        }
-        AiView view(snapshot, row.dynasty, rules, content.marriage);
-        DecisionLogWriter log;
-        CommandSink sink(snapshot, row.dynasty, ai_content, reservations, tick.emitted, log);
-        PassContext context{view, rules, wu, sink, log, 0};
-        Knowledge knowledge;
-        GoalSet goals;
-        Frame frame;
-        frame.dynasty = row.dynasty;
-        frame.started = snapshot.today();
-        agent->perceive(context, knowledge);
-        agent->deliberate(context, knowledge, goals);
-        const auto result = agent->act(context, goals, frame);
-        agent->explain(context, frame);
-        cmd::AgentDeliberated completion;
-        completion.dynasty = row.dynasty;
-        completion.next_due = snapshot.today() + tier_period_days(rules, row.tier);
-        completion.ap = row.ap;
-        completion.ap_month = row.ap_month;
-        completion.issued = sink.issued();
-        completion.goals = std::move(goals);
-        completion.log.assign(log.entries().begin(), log.entries().end());
-        for (auto& entry : completion.log) {
-            if (entry.date == kNoDate) {
-                entry.date = snapshot.today();
-            }
-        }
-        completion.commit_goal = row.commit_goal;
-        completion.commit_object = row.commit_object;
-        completion.commit_since = row.commit_since;
-        completion.commit_utility = row.commit_utility;
-        if (result == StepResult::NeedMoreBudget) {
-            completion.outcome = cmd::AgentPassOutcome::Partial;
-            completion.frame = frame;
-            completion.next_due = snapshot.today() + 1;
-        }
-        tick.emit({DynastyId{}, std::move(completion)});
-    }
 }
 
 void queue_command_rejections(const World& world, TickContext& tick) {

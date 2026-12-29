@@ -1,3 +1,4 @@
+#include "pat/core/assert.hpp"
 #include "pat/core/fixed.hpp"
 #include "pat/sim/demo_scenario.hpp"
 #include "pat/sim/family/tables.hpp"
@@ -507,6 +508,96 @@ TEST_CASE("family state: succession references accept archives and reject unknow
     REQUIRE(world.clear_family_succession(house));
     REQUIRE(world.set_family_status(status));
     reject_atomically(world, [&] { return world.set_family_succession(row); });
+    require_valid(world);
+}
+
+TEST_CASE("family state: transferring a designated heir clears only the old designation") {
+    World world = make_family_world();
+    const DynastyId original(0);
+    const DynastyId receiving(1);
+    const CharacterId heir = person(world, original);
+    const CharacterId receiving_heir = person(world, receiving);
+    const CharacterId guardian = person(world, DynastyId(2));
+    REQUIRE(world.die(guardian, CauseOfDeath::Illness));
+    family::SuccessionState receiver;
+    receiver.dynasty = receiving;
+    receiver.designated_heir = receiving_heir;
+    REQUIRE(world.set_family_succession(receiver));
+    family::SuccessionState row;
+    row.dynasty = original;
+    row.designated_heir = heir;
+    DynastyId destination = receiving;
+    SUBCASE("a designation-only row is removed") {}
+    SUBCASE("an archived guardian is retained") {
+        row.guardian = guardian;
+    }
+    SUBCASE("the lawful reform date is retained") {
+        row.law_changed_on = today();
+    }
+    SUBCASE("guardian and reform date are retained together") {
+        row.guardian = guardian;
+        row.law_changed_on = today();
+    }
+    SUBCASE("leaving all houses removes the empty succession row") {
+        destination = DynastyId{};
+    }
+    REQUIRE(world.set_family_succession(row));
+    require_valid(world);
+
+    world.set_character_dynasty(heir, destination);
+    CHECK(world.characters().dynasty[heir.index()] == destination);
+    row.designated_heir = CharacterId{};
+    if (row.guardian.valid() || row.law_changed_on != kNoDate) {
+        REQUIRE(world.family_succession(original) != nullptr);
+        CHECK(*world.family_succession(original) == row);
+        CHECK(world.family().succession.size() == 2);
+    } else {
+        CHECK(world.family_succession(original) == nullptr);
+        CHECK(world.family().succession.size() == 1);
+    }
+    REQUIRE(world.family_succession(receiving) != nullptr);
+    CHECK(*world.family_succession(receiving) == receiver);
+    require_valid(world);
+}
+
+TEST_CASE("family state: unrelated and rejected house assignments preserve the designated heir") {
+    World world = make_family_world();
+    const DynastyId original(0);
+    const DynastyId receiving(1);
+    const CharacterId heir = person(world, original);
+    const CharacterId other = person(world, original);
+    family::SuccessionState row;
+    row.dynasty = original;
+    row.designated_heir = heir;
+    row.guardian = person(world, DynastyId(2));
+    row.law_changed_on = today();
+    REQUIRE(world.set_family_succession(row));
+    family::SuccessionState receiver;
+    receiver.dynasty = receiving;
+    receiver.designated_heir = person(world, receiving);
+    REQUIRE(world.set_family_succession(receiver));
+    const family::State before = world.family();
+
+    world.set_character_dynasty(heir, original);
+    CHECK(world.family() == before);
+    {
+        pat::core::ScopedAssertHandler handler{[](const pat::core::AssertInfo&) {}};
+        const auto hash = world.compute_hash();
+        world.set_character_dynasty(heir, DynastyId(999'999));
+        CHECK(world.compute_hash() == hash);
+        CHECK(world.family() == before);
+        world.set_character_dynasty(CharacterId(999'999), receiving);
+        CHECK(world.compute_hash() == hash);
+        CHECK(world.family() == before);
+    }
+    world.set_character_dynasty(other, receiving);
+    CHECK(world.characters().dynasty[other.index()] == receiving);
+    CHECK(world.characters().dynasty[heir.index()] == original);
+    CHECK(world.family() == before);
+    REQUIRE(world.family_succession(original) != nullptr);
+    CHECK(*world.family_succession(original) == row);
+    REQUIRE(world.family_succession(receiving) != nullptr);
+    CHECK(*world.family_succession(receiving) == receiver);
     require_valid(world);
 }
 

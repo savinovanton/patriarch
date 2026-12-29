@@ -17,34 +17,13 @@
 #include <utility>
 #include <vector>
 
-#include "marriage_test_fixture.hpp"
+#include "marriage_matchmaker_fixture.hpp"
 
 namespace {
 
 using namespace pat::sim;
 
-struct Scene : pat::test::marriage::Scene {
-    MarriageRules rules = MarriageRules::defaults();
-
-    explicit Scene(Date today = Date::from_ymd(1703, 4, 30)) : pat::test::marriage::Scene(today) {
-        REQUIRE(world.set_dynasty_head(groom_house, groom));
-        REQUIRE(world.set_dynasty_head(bride_house, bride));
-        rules.score = {.honor_weight_permille = 1000, .honor_gap_limit = 100, .accept_threshold = -100};
-    }
-
-    void set_player(DynastyId house) {
-        game::Setup setup;
-        setup.scenario_key = "m1";
-        setup.start_date = world.today();
-        setup.player = house;
-        REQUIRE(world.create_game(setup, game::Goal::Survive));
-        rules.matchmaker.ai_may_propose_to_player = true;
-    }
-
-    [[nodiscard]] SimulationConfig config() const {
-        return {.marriage_rules = std::make_shared<MarriageRules>(rules)};
-    }
-};
+using Scene = pat::test::marriage::MatchmakerScene;
 
 void add_matchmaker(Simulation& sim, const SimulationConfig& config) {
     auto system = make_marriage_matchmaker_system(config.marriage_rules);
@@ -541,6 +520,56 @@ TEST_CASE("marriage matchmaker: player decisions and queued inbox capacity are n
     REQUIRE(second.size() == 1);
     CHECK(second.front().person != first.front().person);
     CHECK_FALSE(second.front().would_accept.has_value());
+}
+
+TEST_CASE("marriage matchmaker: a public search hides private traits and preserves a real forecast") {
+    Scene scene;
+    using pat::core::Fixed32;
+    scene.rules.score = MarriageRules::defaults().score;
+    scene.world.set_character_skill(scene.bride, Skill::Diplomacy, Fixed32::from_int(6));
+    scene.world.set_character_health(scene.bride, Fixed32::from_int(90));
+    scene.world.set_character_fertility(scene.bride, Fixed32::from_int(85));
+    const auto visible = [&] {
+        return rank_matches(scene.world, scene.rules, scene.groom, {.public_estimate = true});
+    };
+    const auto first = visible();
+    REQUIRE(first.size() == 1);
+    CHECK_FALSE(first.front().would_accept.has_value());
+    CHECK(first.front().forecast.has_value());
+    const auto exact = rank_matches(scene.world, scene.rules, scene.groom);
+    REQUIRE(exact.size() == 1);
+    scene.world.set_character_skill(scene.bride, Skill::Diplomacy, Fixed32::from_int(9));
+    scene.world.set_character_health(scene.bride, Fixed32::from_int(60));
+    scene.world.set_character_fertility(scene.bride, Fixed32::from_int(30));
+    CHECK(visible() == first);
+    const auto fresh = rank_matches(scene.world, scene.rules, scene.groom);
+    REQUIRE(fresh.size() == 1);
+    CHECK(fresh.front().match_value != exact.front().match_value);
+}
+
+TEST_CASE("marriage matchmaker: a bounded public search resumes after the last paid evaluation") {
+    Scene scene;
+    const auto second = scene.person(scene.bride_house, Sex::Female);
+    const auto rules = ai::AiRules::defaults();
+    const auto quota = static_cast<std::uint64_t>(rules.budget.filter_wu + rules.budget.marriage_wu);
+    WorkBudget budget;
+    budget.reset(quota);
+    MatchScan scan{{}, 2, false};
+    const MatchFilter filter{nullptr, {}, &budget, &rules, &scan, true};
+    const auto first = rank_matches(scene.world, scene.rules, scene.groom, filter);
+    REQUIRE(first.size() == 1);
+    CHECK(first.front().person == scene.bride);
+    CHECK_FALSE(scan.complete);
+    CHECK(scan.cursor == scene.bride);
+    CHECK(scan.remaining == 1);
+    CHECK(budget.used() == quota);
+    budget.reset(quota);
+    const auto next = rank_matches(scene.world, scene.rules, scene.groom, filter);
+    REQUIRE(next.size() == 1);
+    CHECK(next.front().person == second);
+    CHECK(scan.complete);
+    CHECK(scan.remaining == 0);
+    CHECK(budget.used() == quota);
 }
 
 TEST_CASE("marriage matchmaker: opt-in reaches a wedding through ordinary answers and betrothal") {

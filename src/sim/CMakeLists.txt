@@ -1,8 +1,23 @@
 set(sim_sources
     world_checks.cpp
+    ai/budget.cpp
     ai/commands.cpp
     ai/command_io.cpp
     ai/framework.cpp
+    ai/schedule.cpp
+    ai/event_chooser.cpp
+    ai/dynasty_agent.cpp
+    ai/court_view.cpp
+    ai/economy_view.cpp
+    ai/estate_administration.cpp
+    ai/estate_policy.cpp
+    ai/political_view.cpp
+    ai/family_view.cpp
+    ai/planners/court.cpp
+    ai/planners/economy.cpp
+    ai/planners/political.cpp
+    ai/planners/dynasty.cpp
+    ai/utility.cpp
     ai/view.cpp
     include/pat/sim/ai/rules.hpp
     include/pat/sim/ai/text.hpp
@@ -192,6 +207,7 @@ set(sim_sources
     events/character_effects.cpp
     events/character_triggers.cpp
     events/disasm.cpp
+    events/ai.cpp
     events/crisis.cpp
     events/dispatch.cpp
     events/dev_console.cpp
@@ -203,7 +219,6 @@ set(sim_sources
     events/realm_triggers.cpp
     events/reconcile.cpp
     events/state_effects.cpp
-    events/vm.cpp
     events/world_host.cpp
     health.cpp
     court_portfolio_pressure.cpp
@@ -333,6 +348,7 @@ add_library(patriarch_sim_model STATIC
     economy/model.cpp
     economy/rules.cpp
     events/catalog.cpp
+    events/catalog_ai.cpp
     events/catalog_character.cpp
     events/catalog_character_effects.cpp
     events/catalog_crisis.cpp
@@ -343,6 +359,7 @@ add_library(patriarch_sim_model STATIC
     events/court.cpp
     events/event_set.cpp
     events/program.cpp
+    events/vm.cpp
     game_query.cpp
     influence_rules.cpp
     kinship.cpp
@@ -382,10 +399,18 @@ if(MSVC)
     list(FILTER sim_runtime INCLUDE REGEX "^(command|command_log|replay|save|simulation)[.]cpp$")
     set(sim_events ${sim_sources})
     list(FILTER sim_events INCLUDE REGEX "^events/.*[.]cpp$")
+    # Visual Studio also materializes the object targets as temporary COFF archives.
+    # House planners and court/crisis decisions together exceed 4 GiB in Debug.
+    set(sim_ai ${sim_sources})
+    list(FILTER sim_ai INCLUDE REGEX "^ai/.*[.]cpp$")
     set(sim_decisions ${sim_sources})
-    list(FILTER sim_decisions INCLUDE REGEX "^(ai/|court_|crisis_).*[.]cpp$")
+    list(FILTER sim_decisions INCLUDE REGEX "^(court_|crisis_).*[.]cpp$")
 
-    set(sim_object_modules runtime events decisions)
+    # The full M1 army also pushes the remaining Debug archive over the COFF limit.
+    set(sim_army ${sim_sources})
+    list(FILTER sim_army INCLUDE REGEX "^army/.*[.]cpp$")
+
+    set(sim_object_modules runtime events ai decisions army)
     foreach(module IN LISTS sim_object_modules)
         list(REMOVE_ITEM sim_sources ${sim_${module}})
         add_library(patriarch_sim_${module} OBJECT ${sim_${module}})

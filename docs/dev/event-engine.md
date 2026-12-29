@@ -598,9 +598,9 @@ struct VmHost {
 | 143 | `on_offer_answered` | `from`, `to → dynasty` | — | ответ 1…4 (4 — без ответа) + 256·вид | журнал дипломатии: `Accepted`/`Refused`/`Countered`/`NoAnswer` | E15-T13 | после T13 |
 | 144 | `on_treaty_ended` | `party_a`, `party_b → dynasty` | — | вид + 256·причина конца | журнал дипломатии: `Ended` | E15-T13 | после T13 |
 | 145 | `on_relation_threshold` | `holder → dynasty` | `target` | +1 вражда началась / −1 кончилась | журнал дипломатии: `FeudOn`/`FeudOff` | E15-T13 | после T13 |
-| 146 | `on_ai_goal_changed` | `dynasty` | — | `new + 256·old` (`GoalKind`) | журнал: `AgentDeliberated` (`GoalChanged`) | E17-T16 | после T16 |
-| 147 | `on_ai_tier_changed` | `dynasty` | — | `tier + 256·old` | журнал: `SetAgentTier` | E17-T16 | после T16 |
-| 148 | `on_ai_archetype_changed` | `dynasty` | `head → character` | `new + 256·old` (`Archetype`) | журнал: `ConfigureAgent{archetype}` | E17-T16 | после T16 |
+| 146 | `on_ai_goal_changed` | `dynasty` | — | `new + 256·old` (`GoalKind`) | журнал: принятый `AgentDeliberated`, добавление текущей цели | E17-T16 | да |
+| 147 | `on_ai_tier_changed` | `dynasty` | — | `tier + 256·old` | журнал: `SetAgentTier` | E17-T16 | да |
+| 148 | `on_ai_archetype_changed` | `dynasty` | `head → character` | `new + 256·old` (`Archetype`) | журнал: `ConfigureAgent{archetype}` | E17-T16 | да |
 | 149 | — | зарезервировано | | | | E17 | резерв (M2: `on_ai_commitment_broken`) |
 | 150 | `on_faith_changed` | `dynasty` | `head → character` | `new + 256·old` (`FaithStance`) | журнал религии: `StanceApplied` | E31-T13 | после T13 |
 | 151 | `on_faith_share_threshold` | `province` | `owner → dynasty` | вера + 256·полоса (0 малая, 1 меньшинство, 2 господство) | журнал религии: `ShareBand` | E31-T13 | после T13 |

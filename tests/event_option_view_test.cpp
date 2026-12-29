@@ -2,10 +2,12 @@
 #include "pat/game/event_option_view.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/economy/ledger.hpp"
+#include "pat/sim/events/ai.hpp"
 #include "pat/sim/events/dispatch.hpp"
 #include "pat/sim/events/effects.hpp"
 #include "pat/sim/events/event_systems.hpp"
 #include "pat/sim/events/realm_effects.hpp"
+#include "pat/sim/marriage_rules.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/world.hpp"
 
@@ -78,6 +80,240 @@ ev::EventSet compile(const ev::Catalog& catalog, std::string_view options, std::
 }
 
 }  // namespace
+
+TEST_CASE("event option tooltip: private AI requirements are generic outside developer mode") {
+    Scenario fixture;
+    REQUIRE(fixture.world.enable_ai(ai::Difficulty::Realistic, 0));
+    ai::Agent agent;
+    agent.dynasty = fixture.house;
+    agent.due = kStart;
+    REQUIRE(fixture.world.set_ai_agent(agent));
+    ai::Goal goal;
+    goal.dynasty = fixture.house;
+    goal.goal = ai::GoalKind::GainOffice;
+    goal.flags = ai::kGoalCurrent;
+    goal.utility = 271;
+    goal.held_since = kStart;
+    REQUIRE(fixture.world.set_ai_goal(goal));
+    const auto set = compile(fixture.catalog, R"(
+        option "goal" { trigger { dynasty = { has_ai_goal = prepare_plot } } }
+        option "utility" { trigger { dynasty = { ai_goal_utility.gain_office >= 913 } } }
+        option "tier" { trigger { dynasty = { ai_tier = 1 } } }
+        option "agent" { trigger { dynasty = { is_ai_agent = no } } }
+    )");
+    // Authored events have at most four options. Exercise all seven private conditions.
+    const auto more = compile(fixture.catalog, R"(
+        option "attention" { trigger { dynasty = { ai_attention >= 99 } } }
+        option "commitment" { trigger { dynasty = { ai_committed_to = prepare_plot } } }
+        option "negated" { trigger { dynasty = { not = { has_ai_goal = gain_office } } } }
+    )");
+    const auto row = fixture.instance("t.ev");
+    const auto env = ev::DispatchConfig{}.trigger_env(fixture.world);
+    const auto& loc = pat::test::ui_localizer();
+    for (std::size_t i = 0; i < 7; ++i) {
+        CAPTURE(i);
+        const auto ordinary =
+            pat::game::explain_option(loc, env, fixture.catalog, i < 4 ? set : more, row, i % 4);
+        REQUIRE(ordinary);
+        CHECK_FALSE(ordinary->available);
+        CHECK(ordinary->unavailable_reason == loc.format("tooltip.event.unavailable"));
+        REQUIRE(ordinary->consequences.lines.size() == 1);
+        CHECK(ordinary->consequences.lines.front() == ordinary->unavailable_reason);
+        CHECK(ordinary->consequences.terms.empty());
+    }
+    pat::game::EventOptionNames developer;
+    developer.developer_mode = true;
+    const auto dev_goal = pat::game::explain_option(loc, env, fixture.catalog, set, row, 0, developer);
+    const auto dev_utility = pat::game::explain_option(loc, env, fixture.catalog, set, row, 1, developer);
+    REQUIRE(dev_goal);
+    REQUIRE(dev_utility);
+    CHECK(dev_goal->unavailable_reason == "Требуется: цель ИИ рода «Подготовить заговор»");
+    CHECK(dev_utility->unavailable_reason ==
+          "Требуется: полезность цели ИИ «Получить должность» не менее 913 (сейчас 271)");
+}
+
+TEST_CASE("event option tooltip: public AI labels are localized and internal effects require dev") {
+    Scenario fixture;
+    REQUIRE(fixture.world.enable_ai(ai::Difficulty::Realistic, 0));
+    ai::Agent agent;
+    agent.dynasty = fixture.house;
+    agent.due = kStart;
+    REQUIRE(fixture.world.set_ai_agent(agent));
+    const auto body = pat::event_fixture::character_event({}, R"(
+        option "archetype" { trigger { dynasty = { has_ai_archetype = loyalist } } }
+        option "effects" { effect { dynasty = {
+            set_ai_tier = { tier = 1 days = 90 }
+            add_ai_goal_bias = { goal = prepare_plot value = 200 days = 180 }
+            set_ai_archetype = loyalist
+        } } }
+    )") + R"(
+        event "t.realm" {
+            scope = realm type = imperial category = general on = monthly_pulse
+            option "difficulty" { trigger { ai_difficulty >= 3 } }
+            option "proposals" { trigger { ai_may_propose_to_player = yes } }
+        }
+    )";
+    const auto compiled =
+        pat::event_fixture::compile_event_files({{"events/ai_tooltip.pd", body}}, {}, fixture.catalog);
+    INFO(compiled.all_errors());
+    REQUIRE(compiled.ok());
+    const auto& set = *compiled.set;
+    MarriageRules marriage;
+    marriage.matchmaker.ai_may_propose_to_player = false;
+    auto env = ev::DispatchConfig{}.trigger_env(fixture.world);
+    env.marriage = &marriage;
+    const auto row = fixture.instance("t.ev");
+    auto realm = fixture.instance("t.realm");
+    realm.scope = ev::Scope::make(ev::ScopeKind::Realm, 0);
+    auto loc = pat::test::load_alpha_localizer();
+    pat::game::EventOptionNames developer;
+    developer.developer_mode = true;
+    for (const auto* language : {"ru", "en"}) {
+        CAPTURE(language);
+        const std::string_view languages[]{language, "ru"};
+        loc.set_chain(languages);
+        const auto archetype = pat::game::explain_option(loc, env, fixture.catalog, set, row, 0);
+        const auto difficulty = pat::game::explain_option(loc, env, fixture.catalog, set, realm, 0);
+        const auto proposals = pat::game::explain_option(loc, env, fixture.catalog, set, realm, 1);
+        const auto ordinary = pat::game::explain_option(loc, env, fixture.catalog, set, row, 1);
+        const auto dev = pat::game::explain_option(loc, env, fixture.catalog, set, row, 1, developer);
+        REQUIRE(archetype);
+        REQUIRE(difficulty);
+        REQUIRE(proposals);
+        REQUIRE(ordinary);
+        REQUIRE(dev);
+        CHECK(archetype->unavailable_reason ==
+              loc.format("tooltip.trigger.has_ai_archetype.fail",
+                         {pat::loc::Arg("archetype", loc.format("ai.archetype.loyalist"))}));
+        CHECK(difficulty->unavailable_reason ==
+              loc.format(
+                  "tooltip.trigger.ai_difficulty.fail",
+                  {pat::loc::Arg("need",
+                                 loc.format("tooltip.cmp.ge",
+                                            {pat::loc::Arg("value", loc.format("ai.difficulty.ruthless"))})),
+                   pat::loc::Arg("have", loc.format("ai.difficulty.realistic"))}));
+        CHECK(proposals->unavailable_reason == loc.format("tooltip.trigger.ai_may_propose_to_player.fail"));
+        REQUIRE(ordinary->consequences.terms.size() == 1);
+        CHECK(ordinary->consequences.terms[0].label ==
+              loc.format("tooltip.effect.set_ai_archetype",
+                         {pat::loc::Arg("archetype", loc.format("ai.archetype.loyalist"))}));
+        REQUIRE(dev->consequences.terms.size() == 3);
+        CHECK(dev->consequences.terms[1].label.find(loc.format("ai.goal.prepare_plot")) != std::string::npos);
+        CHECK(dev->consequences.terms[1].label.find("prepare_plot") == std::string::npos);
+        CHECK(dev->consequences.terms[1].label.find("[[") == std::string::npos);
+    }
+}
+
+TEST_CASE("event option tooltip: AI weights with private inputs require developer mode") {
+    Scenario fixture;
+    const auto set = compile(fixture.catalog, R"(
+        option "public" { ai_chance = 13 }
+        option "private_predicate" { ai_chance = {
+            base = 10
+            if = { limit = { dynasty = { is_ai_agent = yes } } add = 5 }
+        } }
+        option "private_value" { ai_chance = { base = 10 add = dynasty.ai_attention } }
+    )");
+    const auto row = fixture.instance("t.ev");
+    const auto env = ev::DispatchConfig{}.trigger_env(fixture.world);
+    const auto& loc = pat::test::ui_localizer();
+    pat::game::EventOptionNames developer;
+    developer.developer_mode = true;
+    for (std::size_t i = 0; i < 3; ++i) {
+        CAPTURE(i);
+        const auto ordinary = pat::game::explain_option(loc, env, fixture.catalog, set, row, i);
+        const auto dev = pat::game::explain_option(loc, env, fixture.catalog, set, row, i, developer);
+        REQUIRE(ordinary);
+        REQUIRE(dev);
+        REQUIRE(dev->consequences.terms.size() == 1);
+        CHECK(dev->consequences.terms[0].label == loc.format("tooltip.event.ai_weight"));
+        if (i == 0) {
+            REQUIRE(ordinary->consequences.terms.size() == 1);
+            CHECK(ordinary->consequences.terms[0].value == dev->consequences.terms[0].value);
+        } else {
+            CHECK(ordinary->consequences.terms.empty());
+        }
+    }
+}
+
+TEST_CASE("event option tooltip: event-level formulas hide private AI inputs outside developer mode") {
+    Scenario fixture;
+    REQUIRE(fixture.world.enable_ai(ai::Difficulty::Realistic, 0));
+    ai::Agent agent;
+    agent.dynasty = fixture.house;
+    agent.due = kStart;
+    agent.ap = 37;
+    REQUIRE(fixture.world.set_ai_agent(agent));
+    struct Formula {
+        std::string_view id, fields, label;
+        bool private_input;
+    };
+    const Formula formulas[]{
+        {"t.public_weight",
+         R"(weight = { base = 10 if = { limit = { age > 30 } add = 5 } })",
+         "tooltip.event.pool_weight",
+         false},
+        {"t.private_weight_value",
+         R"(weight = { base = 10 add = dynasty.ai_attention })",
+         "tooltip.event.pool_weight",
+         true},
+        {"t.private_weight_predicate",
+         R"(weight = { base = 10 if = { limit = { dynasty = { is_ai_agent = yes } } add = 5 } })",
+         "tooltip.event.pool_weight",
+         true},
+        {"t.public_chance",
+         R"(chance = { base = 10 if = { limit = { age > 30 } add = 5 } })",
+         "tooltip.event.firing_chance",
+         false},
+        {"t.private_chance_value",
+         R"(chance = { base = 10 add = dynasty.ai_attention })",
+         "tooltip.event.firing_chance",
+         true},
+        {"t.private_chance_predicate",
+         R"(chance = { base = 10 if = { limit = { dynasty = { is_ai_agent = yes } } add = 5 } })",
+         "tooltip.event.firing_chance",
+         true},
+        {"t.public_mtth",
+         R"(mean_time_to_happen = { months = 6 modifier = { factor = 0.5 trigger = { age > 30 } } })",
+         "tooltip.event.pulse.monthly",
+         false},
+        {"t.private_mtth",
+         R"(mean_time_to_happen = { months = 6 modifier = { factor = 0.5 trigger = { dynasty = { has_ai_goal = gain_office } } } })",
+         "tooltip.event.pulse.monthly",
+         true},
+    };
+    std::string body;
+    for (const auto& formula : formulas)
+        body += pat::event_fixture::character_event(formula.fields, R"(option "ok" { })", formula.id);
+    const auto compiled = pat::event_fixture::compile_event_files(
+        {{"events/private_formula_tooltip.pd", body}}, {}, fixture.catalog);
+    INFO(compiled.all_errors());
+    REQUIRE(compiled.ok());
+    const auto env = ev::DispatchConfig{}.trigger_env(fixture.world);
+    const auto& loc = pat::test::ui_localizer();
+    pat::game::EventOptionNames developer;
+    developer.developer_mode = true;
+    for (const auto& formula : formulas) {
+        CAPTURE(formula.id);
+        const auto row = fixture.instance(formula.id);
+        const auto ordinary = pat::game::explain_option(loc, env, fixture.catalog, *compiled.set, row, 0);
+        const auto dev =
+            pat::game::explain_option(loc, env, fixture.catalog, *compiled.set, row, 0, developer);
+        REQUIRE(ordinary);
+        REQUIRE(dev);
+        REQUIRE(dev->consequences.terms.size() == 1);
+        CHECK(dev->consequences.terms.front().label == loc.format(formula.label));
+        if (formula.private_input) {
+            CHECK(ordinary->consequences.terms.empty());
+        } else {
+            REQUIRE(ordinary->consequences.terms.size() == 1);
+            CHECK(ordinary->consequences.terms.front().label == dev->consequences.terms.front().label);
+            CHECK(ordinary->consequences.terms.front().value == dev->consequences.terms.front().value);
+            CHECK(ordinary->consequences.terms.front().terms.size() ==
+                  dev->consequences.terms.front().terms.size());
+        }
+    }
+}
 
 TEST_CASE("event option tooltip: a required court office is named only for a specific type") {
     Scenario fixture;
@@ -345,21 +581,30 @@ TEST_CASE("event option tooltip: payment checks use the crown's resolved account
     CHECK(ev::payment_shortfall(fixture.world, fixture.house, unfunded) == 3'000);
 }
 
-TEST_CASE("event option tooltip: the Russian templates cover every registered trigger and effect") {
-    const auto& loc = pat::test::ui_localizer();
+TEST_CASE("event option tooltip: Russian catalog templates and English AI templates are complete") {
+    const auto loc = pat::test::load_alpha_localizer();
     const auto catalog = ev::Catalog::standard();
     for (const auto& entry : catalog.entries()) {
         CAPTURE(entry.name);
+        const bool ai_entry =
+            (entry.code >= ev::kTrigHasAiArchetype && entry.code <= ev::kTrigAiMayProposeToPlayer) ||
+            (entry.code >= ev::kEffSetAiTier && entry.code <= ev::kEffSetAiArchetype);
         switch (entry.space) {
             case ev::NameSpace::Predicate:
                 CHECK(loc.contains("ru", ev::tooltip_not_key(entry)));
+                if (ai_entry)
+                    CHECK(loc.contains("en", ev::tooltip_not_key(entry)));
                 [[fallthrough]];
             case ev::NameSpace::Value:
                 CHECK(loc.contains("ru", ev::tooltip_fail_key(entry)));
+                if (ai_entry)
+                    CHECK(loc.contains("en", ev::tooltip_fail_key(entry)));
                 [[fallthrough]];
             case ev::NameSpace::Effect:
             case ev::NameSpace::StateOp:
                 CHECK(loc.contains("ru", ev::tooltip_key(entry)));
+                if (ai_entry)
+                    CHECK(loc.contains("en", ev::tooltip_key(entry)));
                 break;
             default:
                 break;

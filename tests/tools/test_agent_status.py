@@ -112,10 +112,18 @@ class ChecksTest(unittest.TestCase):
 
     def test_all_expected_jobs_from_one_run(self):
         rows = self.full_checks()
-        self.assertEqual(len(rows), 14)
+        self.assertEqual(len(rows), 15)
         self.assertEqual(self.pr_status(rows), 0)
         self.assertEqual(self.pr_status(rows, draft=True), 2)
         self.assertEqual(self.pr_status(rows[:-1] + [self.check_row(rows[-1]["name"], 8)]), 2)
+
+    def test_both_optimized_msvc_jobs_are_required_from_one_run(self):
+        for name in ("MSVC relwithdebinfo", "MSVC relwithdebinfo (logic)"):
+            with self.subTest(name=name):
+                self.assertIn(name, agent_status.CI_JOBS)
+                remaining = [row for row in self.full_checks() if row["name"] != name]
+                self.assertEqual(self.pr_status(remaining), 2)
+                self.assertEqual(self.pr_status(remaining + [self.check_row(name, 8)]), 2)
 
     def test_success_bucket_is_not_proof_of_a_finished_job(self):
         rows = self.full_checks()

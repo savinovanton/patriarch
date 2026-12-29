@@ -1,5 +1,6 @@
 #include "pat/sim/economy/breakdown.hpp"
 
+#include "pat/sim/ai/utility.hpp"
 #include "pat/sim/game/goal_progress.hpp"
 #include "pat/sim/influence_rules.hpp"
 #include "pat/sim/relations_rules.hpp"
@@ -171,6 +172,33 @@ constexpr std::array kTermKeys{
     TermKey{influence_term::kCapBase, "influence.term.code_15361"},
     TermKey{influence_term::kCapRank, "influence.term.code_15362"},
     TermKey{influence_term::kCapOffices, "influence.term.code_15363"},
+
+    TermKey{ai::term::kUtility, "ai.term.code_19000"},
+    TermKey{ai::term::kBase, "ai.term.code_19001"},
+    TermKey{ai::term::kArchetype, "ai.term.code_19002"},
+    TermKey{ai::term::kDifficulty, "ai.term.code_19003"},
+    TermKey{ai::term::kBias, "ai.term.code_19004"},
+    TermKey{ai::term::kAttention, "ai.term.code_19005"},
+    TermKey{ai::term::kLoss, "ai.term.code_19006"},
+    TermKey{ai::term::kHold, "ai.term.code_19007"},
+    TermKey{ai::term::kNoise, "ai.term.code_19008"},
+    TermKey{ai::term::kCandidate, "ai.term.code_19100"},
+    TermKey{ai::term::kDomain, "ai.term.code_19101"},
+    TermKey{ai::term::kGoal, "ai.term.code_19102"},
+    TermKey{ai::term::kRisk, "ai.term.code_19103"},
+    TermKey{ai::term::kPlayer, "ai.term.code_19104"},
+    TermKey{ai::term::kCandidateAp, "ai.term.code_19105"},
+    TermKey{ai::term::kCandidateLoss, "ai.term.code_19106"},
+    TermKey{ai::term::kCandidateNoise, "ai.term.code_19107"},
+    TermKey{ai::term::kPetitionGap, "ai.term.code_19108"},
+    TermKey{ai::term::kPetitionGift, "ai.term.code_19109"},
+    TermKey{ai::term::kPetitionInfluence, "ai.term.code_19110"},
+    TermKey{ai::term::kBuildCost, "ai.term.code_19111"},
+    TermKey{ai::term::kBuildIncome, "ai.term.code_19112"},
+    TermKey{ai::term::kBuildMonths, "ai.term.code_19113"},
+    TermKey{ai::term::kEventWeight, "ai.term.code_19500"},
+    TermKey{ai::term::kEventChance, "ai.term.code_19501"},
+    TermKey{ai::term::kEventMultiplier, "ai.term.code_19502"},
 
     TermKey{game::term::kScore, "game.score.total"},
     TermKey{game::term::kWealth, "game.score.wealth"},

@@ -1,19 +1,40 @@
-"""Build and measure two committed revisions on this Windows runner, then compare them.
+"""Build committed benchmark inputs and compare both sequentially on one Windows runner.
 
 The stored reference supplies a source revision, never timings from another machine.
-Each capture runs once. Inconclusive/noisy results are reported without automatic retries.
+Only a regression verdict triggers a second paired measurement.
 """
 import argparse
+import hashlib
 import html
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
 import bench_capture
 import bench_compare
+
+
+ROOT = Path(__file__).resolve().parents[1]
+_PRESETS = json.loads((ROOT / "CMakePresets.json").read_text(encoding="utf-8"))
+BASE = next(p for p in _PRESETS["configurePresets"] if p["name"] == "base")
+ROLES = ("baseline", "candidate")
+LOCAL_BUILD_TIMEOUT = 1800
+
+# Both checkouts use the same recipe, including older references without these defaults.
+BENCH_OPTIONS = {
+    "PATRIARCH_BENCH_GATE_PCH": "ON", "VCPKG_MANIFEST_NO_DEFAULT_FEATURES": "ON",
+    "PATRIARCH_BUILD_ENGINE": "OFF", "PATRIARCH_BUILD_TESTS": "OFF",
+    "PATRIARCH_BUILD_TOOLS": "OFF", "PATRIARCH_BUILD_BENCHMARKS": "ON",
+    "PATRIARCH_SANITIZE_ADDRESS": "OFF", "PATRIARCH_ENABLE_TRACY": "OFF",
+}
+NINJA_SETTINGS = {"CMAKE_GENERATOR": "Ninja", "CMAKE_BUILD_TYPE": "Release",
+                  **BASE["cacheVariables"], **BENCH_OPTIONS}
+FLAG_KEYS = ("CMAKE_CXX_FLAGS", "CMAKE_CXX_FLAGS_RELEASE",
+             "CMAKE_EXE_LINKER_FLAGS", "CMAKE_EXE_LINKER_FLAGS_RELEASE")
 
 
 def git(repo, *args):
@@ -43,27 +64,101 @@ def source_worktree(repo, destination, revision):
     return destination
 
 
-def build(source, build_dir, installed_dir, log):
+def windows_generator(ninja):
+    if ninja is None:
+        return ["--preset", "win-msvc"]
+    # The VS preset also sets -A x64, which Ninja cannot accept. Use the same
+    # toolchain and cache defaults for both commits in an x64 developer shell.
+    toolchain = BASE["toolchainFile"].replace("$env{VCPKG_ROOT}", Path(os.environ["VCPKG_ROOT"]).as_posix())
+    return ["-G", "Ninja", "-DCMAKE_MAKE_PROGRAM:FILEPATH=" + ninja.as_posix(),
+            "-DCMAKE_CXX_COMPILER=cl.exe", "-DCMAKE_BUILD_TYPE=Release",
+            "-DCMAKE_TOOLCHAIN_FILE:FILEPATH=" + toolchain,
+            *[f"-D{key}={value}" for key, value in BASE["cacheVariables"].items()]]
+
+
+def build(source, build_dir, installed_dir, log, *, ninja=None, timeout=LOCAL_BUILD_TIMEOUT):
     # Both builds use the gate's recipe. The headers and generated PCH files stay
     # local to the corresponding revision and never enter the other build.
-    hook = Path(__file__).resolve().parents[1] / "cmake" / "SimulationPch.cmake"
-    configure = ["cmake", "--preset", "win-msvc", "-S", str(source), "-B", str(build_dir),
+    hook = ROOT / "cmake" / "SimulationPch.cmake"
+    configure = ["cmake", *windows_generator(ninja), "-S", str(source), "-B", str(build_dir),
                  "-DCMAKE_PROJECT_patriarch_INCLUDE:FILEPATH=" + hook.as_posix(),
-                 "-DPATRIARCH_BENCH_GATE_PCH=ON",
-                 # As in win-msvc-logic, the benchmark does not need the default engine
-                 # dependencies. Apply the same manifest selection to both source trees.
-                 "-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON",
-                 "-DPATRIARCH_BUILD_ENGINE=OFF", "-DPATRIARCH_BUILD_TESTS=OFF",
-                 "-DPATRIARCH_BUILD_TOOLS=OFF", "-DPATRIARCH_BUILD_BENCHMARKS=ON",
-                 "-DPATRIARCH_SANITIZE_ADDRESS=OFF", "-DPATRIARCH_ENABLE_TRACY=OFF",
+                 *[f"-D{key}={value}" for key, value in BENCH_OPTIONS.items()],
                  "-DVCPKG_INSTALLED_DIR=" + str(installed_dir)]
-    compile_command = ["cmake", "--build", str(build_dir), "--config", "Release",
-                       "--target", "bench", "--parallel", "1", "--", "/nr:false"]
+    # Ninja schedules individual translation units across targets. MSBuild's
+    # project limit and node-reuse switch apply only to the preset generator.
+    compile_command = ["cmake", "--build", str(build_dir), "--config", "Release", "--target", "bench"]
+    if ninja is None:
+        compile_command.extend(["--parallel", "2", "--", "/nr:false"])
     with log.open("w", encoding="utf-8") as output:
         subprocess.run(configure, cwd=source, stdout=output, stderr=subprocess.STDOUT,
-                       check=True, timeout=1800)
+                       check=True, timeout=timeout)
         subprocess.run(compile_command, cwd=source, stdout=output, stderr=subprocess.STDOUT,
-                       check=True, timeout=1800)
+                       check=True, timeout=timeout)
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def validate_profile(compiler, settings):
+    if (not isinstance(compiler, dict) or compiler.get("id") != "MSVC"
+            or compiler.get("architecture_id") != "x64"
+            or not isinstance(compiler.get("version"), str)
+            or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", compiler["version"])):
+        raise ValueError("Expected an MSVC x64 compiler with a version")
+    if (not isinstance(settings, dict)
+            or any(settings.get(k) != v for k, v in NINJA_SETTINGS.items())
+            or any(not isinstance(settings.get(k), str) for k in FLAG_KEYS)):
+        raise ValueError("Unexpected benchmark build settings")
+    flags = settings["CMAKE_CXX_FLAGS_RELEASE"].split()
+    if not {"/O2", "/DNDEBUG"}.issubset(flags) or any("sanitize" in settings[k].lower() for k in FLAG_KEYS):
+        raise ValueError("Expected an optimized Release benchmark without sanitizers")
+
+
+def package_build(directory, role, revisions, description):
+    """Export only the executable and path-independent metadata from a clean build."""
+    executable, source_sha, compiler, cache = description
+    if role not in ROLES or source_sha != revisions[role]:
+        raise ValueError("Build source does not match the requested revision")
+    settings = {key: cache.get(key) for key in (*NINJA_SETTINGS, *FLAG_KEYS)}
+    validate_profile(compiler, settings)
+    directory.mkdir(parents=True, exist_ok=False)
+    output = directory / "bench.exe"
+    shutil.copyfile(executable, output)
+    bench_compare.write_json_atomic(directory / "build.json", {
+        "schema": 1, "role": role, "revisions": revisions, "source_sha": source_sha,
+        "compiler": compiler, "settings": settings, "sha256": file_sha256(output),
+    })
+
+
+def read_packages(root, revisions):
+    """Validate both artifacts against the checked-out event before starting either binary."""
+    prepared = {}
+    profile = None
+    for role in ROLES:
+        directory = root / role
+        if (not directory.is_dir() or directory.is_symlink()
+                or {p.name for p in directory.iterdir()} != {"build.json", "bench.exe"}
+                or any(p.is_symlink() or not p.is_file() for p in directory.iterdir())):
+            raise ValueError("Expected only a build manifest and executable for " + role)
+        manifest = bench_compare.read_json(directory / "build.json")
+        executable = directory / "bench.exe"
+        if (not isinstance(manifest, dict) or manifest.get("schema") != 1
+                or manifest.get("role") != role or manifest.get("revisions") != revisions
+                or manifest.get("source_sha") != revisions[role]
+                or manifest.get("sha256") != file_sha256(executable)):
+            raise ValueError("Incorrect revision, role or executable digest for " + role)
+        compiler, settings = manifest.get("compiler"), manifest.get("settings")
+        validate_profile(compiler, settings)
+        if profile is not None and profile != (compiler, settings):
+            raise ValueError("Compiler versions or build settings differ between benchmarks")
+        profile = compiler, settings
+        prepared[role] = executable, revisions[role], compiler
+    return prepared
 
 
 def compare_with_retry(measure_and_compare):
@@ -115,6 +210,10 @@ def record_summary(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--ninja", type=Path, help="Ninja executable for an MSVC x64 developer shell")
+    phase = parser.add_mutually_exclusive_group()
+    phase.add_argument("--build-only", choices=ROLES, help="Build one input for the paired CI comparison")
+    phase.add_argument("--compare-packages", type=Path, help="Directory holding the two CI build artifacts")
     parser.add_argument("--suite", type=Path, required=True)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--baseline-sha")
@@ -145,20 +244,32 @@ def main():
                 raise ValueError("Provide --baseline-sha or the reviewed --reference file")
             baseline = reference_sha
         subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", baseline, candidate], check=True)
-        sources = []
-        for label, revision in (("baseline", baseline), ("candidate", candidate)):
-            source = source_worktree(repo, work / (label + "-source"), revision)
-            build_dir = work / (label + "-build")
-            print("Building", label, revision, flush=True)
-            build(source, build_dir, work / "vcpkg_installed", reports / (label + "-build.log"))
-            sources.append((label, source, build_dir))
-        # Keep compilation outside both sampling phases, so one side is not measured directly
-        # after a hot compiler while the other is measured after an idle/cached configure.
+        revisions = {"baseline": baseline, "candidate": candidate}
+        if args.compare_packages:
+            prepared = read_packages(args.compare_packages.resolve(), revisions)
+        else:
+            if args.build_only and args.ninja is None:
+                raise ValueError("--build-only requires the MSVC Ninja toolchain")
+            prepared = {}
+            for label in ((args.build_only,) if args.build_only else ROLES):
+                revision = revisions[label]
+                source = source_worktree(repo, work / (label + "-source"), revision)
+                build_dir = work / (label + "-build")
+                print("Building", label, revision, flush=True)
+                # Split workers use their job's 55 minute deadline, including setup and upload.
+                build(source, build_dir, work / "vcpkg_installed", reports / (label + "-build.log"),
+                      ninja=args.ninja, timeout=None if args.build_only else LOCAL_BUILD_TIMEOUT)
+                description = bench_capture.describe_build(source, build_dir)
+                if args.build_only:
+                    package_build(work / "package", label, revisions, description)
+                    return 0
+                prepared[label] = description[:3]
+
         def measure_and_compare(attempt):
             suffix = "" if attempt == 0 else ".retry"
-            for label, source, build_dir in sources:
+            for label in ROLES:
                 print("Measuring", label + (" (retry)" if attempt else ""), flush=True)
-                bench_capture.capture(source, build_dir, suite_path, reports / (label + suffix + ".json"))
+                bench_capture.capture_prepared(*prepared[label], suite_path, reports / (label + suffix + ".json"))
             return bench_compare.compare_measurements(
                 bench_compare.read_json(reports / ("baseline" + suffix + ".json")),
                 bench_compare.read_json(reports / ("candidate" + suffix + ".json")), suite)

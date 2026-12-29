@@ -19,15 +19,27 @@ bool court_available(const CourtContext& ctx) {
     return !player.valid() || ctx.viewer == player;
 }
 
-ui::Explanation court_explanation(const loc::Localizer& loc, const sim::economy::Breakdown& tree) {
-    if (tree.empty())
-        return {};
+namespace {
+BreakdownTooltip court_tooltip(const loc::Localizer& loc) {
     BreakdownTooltip options;
     options.label = [&](const sim::economy::BreakdownNode& node) {
         const auto key = sim::court_term_key(node.code);
         return loc.format(key.empty() ? std::string_view{"ui.explain.unknown_term"} : key);
     };
-    return breakdown_explanation(loc, tree, options);
+    return options;
+}
+}  // namespace
+
+ui::Explanation court_explanation(const loc::Localizer& loc, const sim::economy::Breakdown& tree) {
+    if (tree.empty())
+        return {};
+    return breakdown_explanation(loc, tree, court_tooltip(loc));
+}
+
+ui::Explanation court_decision_explanation(const loc::Localizer& loc, const sim::economy::Breakdown& tree) {
+    if (tree.empty())
+        return {};
+    return decision_explanation(loc, tree, court_tooltip(loc));
 }
 
 std::string court_refusal(const loc::Localizer& loc, const sim::CommandError& error) {

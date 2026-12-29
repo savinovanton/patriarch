@@ -42,10 +42,48 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(queue.check_state(jobs, False), "green")
         self.assertEqual(queue.check_state(jobs, True), "wait")
         self.assertEqual(queue.check_state(jobs[:-1], False), "wait")
+        performance = [dict(name=name, status="completed", conclusion="success")
+                       for name in queue.PERFORMANCE_JOBS]
+        jobs.extend(performance)
+        self.assertEqual(queue.check_state(jobs, True), "green")
+        for missing in queue.PERFORMANCE_JOBS:
+            without_one = [job for job in jobs if job["name"] != missing]
+            self.assertEqual(queue.check_state(without_one, True), "wait")
+        self.assertEqual(queue.check_state(jobs[:len(queue.CI_JOBS)], False), "green")
+        failed_performance = [dict(job) for job in jobs]
+        failed_performance[-1]["conclusion"] = "failure"
+        self.assertEqual(queue.check_state(failed_performance, True), "failed")
         jobs[0]["conclusion"] = "skipped"
         self.assertEqual(queue.check_state(jobs, False), "blocked")
         jobs[0]["conclusion"] = "failure"
         self.assertEqual(queue.check_state(jobs, False), "failed")
+
+    def test_status_requires_all_performance_jobs(self):
+        runs = [
+            dict(id=1, path=".github/workflows/ci.yml", status="completed", conclusion="success"),
+            dict(id=2, path=".github/workflows/performance.yml", status="completed",
+                 conclusion="success"),
+        ]
+        ci_jobs = [dict(name=name, status="completed", conclusion="success")
+                   for name in queue.CI_JOBS]
+        performance_jobs = [dict(name=name, status="completed", conclusion="success")
+                            for name in queue.PERFORMANCE_JOBS]
+
+        def api_response(path):
+            if path.startswith("actions/runs?"):
+                return {"total_count": len(runs), "workflow_runs": runs}
+            if path == "actions/runs/1/jobs?per_page=100":
+                return {"total_count": len(ci_jobs), "jobs": ci_jobs}
+            if path == "actions/runs/2/jobs?per_page=100":
+                return {"total_count": len(performance_jobs), "jobs": performance_jobs}
+            raise AssertionError(path)
+
+        with patch.object(queue, "api", side_effect=api_response):
+            self.assertEqual(queue.status("sha", ["src/core/model.cpp"]), "green")
+
+        performance_jobs.pop()
+        with patch.object(queue, "api", side_effect=api_response):
+            self.assertEqual(queue.status("sha", ["src/core/model.cpp"]), "blocked")
 
     def test_bisection(self):
         items = [queue.Entry(n, "", set(), set()) for n in range(6)]

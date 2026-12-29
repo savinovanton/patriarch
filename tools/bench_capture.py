@@ -101,13 +101,9 @@ def normalize(raw, names, source_sha, profile, repetitions=None):
             "benchmarks": list(groups.values())}
 
 
-def capture(source, build, suite_path, destination):
-    source, build, destination = source.resolve(), build.resolve(), destination.resolve()
-    suite = bench_compare.validate_suite(bench_compare.read_json(suite_path))
-    names = suite["benchmarks"]
-    settings = suite["capture"]
-    if settings["repetitions"] < suite["min_samples"]:
-        raise ValueError("Capture repetitions are below the gate's minimum")
+def describe_build(source, build):
+    """Validate local build inputs and return executable, source SHA, compiler, cache."""
+    source, build = source.resolve(), build.resolve()
     cache = read_cache(build)
     if not cache.get("CMAKE_HOME_DIRECTORY") or Path(cache["CMAKE_HOME_DIRECTORY"]).resolve() != source:
         raise ValueError("Build directory belongs to a different source tree")
@@ -133,6 +129,17 @@ def capture(source, build, suite_path, destination):
         "src/core", "src/sim", "cmake", "CMakeLists.txt", "CMakePresets.json", "vcpkg.json"], text=True)
     if changed:
         raise ValueError("Benchmark inputs have tracked uncommitted changes; use a clean source worktree")
+    return executable, source_sha, compiler_profile(build, cache), cache
+
+
+def capture_prepared(executable, source_sha, compiler, suite_path, destination):
+    """Capture validated build inputs using this runner's CPU and runtime profile."""
+    executable, destination = executable.resolve(), destination.resolve()
+    suite = bench_compare.validate_suite(bench_compare.read_json(suite_path))
+    names = suite["benchmarks"]
+    settings = suite["capture"]
+    if settings["repetitions"] < suite["min_samples"]:
+        raise ValueError("Capture repetitions are below the gate's minimum")
     destination.parent.mkdir(parents=True, exist_ok=True)
     raw_path = destination.with_name(destination.stem + ".raw.json")
     raw_path.unlink(missing_ok=True)
@@ -167,7 +174,7 @@ def capture(source, build, suite_path, destination):
                "architecture": platform.machine(), "cpu_model": platform.processor(),
                "cpu_count": os.cpu_count(), "cpu_affinity": affinity,
                "priority_class": priority,
-               "caches": context.get("caches", []), "compiler": compiler_profile(build, cache),
+               "caches": context.get("caches", []), "compiler": compiler,
                "configuration": "Release", "benchmark_version": context.get("library_version"),
                "benchmark_library_build_type": context["library_build_type"].lower()}
     result = normalize(raw, names, source_sha, profile, settings["repetitions"])
@@ -180,6 +187,11 @@ def capture(source, build, suite_path, destination):
     temporary.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     temporary.replace(destination)
     return result
+
+
+def capture(source, build, suite_path, destination):
+    executable, source_sha, compiler, _ = describe_build(source, build)
+    return capture_prepared(executable, source_sha, compiler, suite_path, destination)
 
 
 def main():

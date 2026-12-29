@@ -601,6 +601,9 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
                    (code >= relations::kUnity && code <= relations::kUnityCap) ||
                    (code >= relations::kCooperation && code <= relations::kCooperationTruce)) {
             CHECK(key == "relations.term.code_" + std::to_string(code));
+        } else if ((code >= 19000 && code <= 19008) || (code >= 19100 && code <= 19113) ||
+                   (code >= 19500 && code <= 19502)) {
+            CHECK(key == "ai.term.code_" + std::to_string(code));
         } else if (code >= score::kScore && code <= score::kClamp) {
             CHECK(key.starts_with("game.score."));
         } else if (code >= goal::kSurvive && code <= goal::kSandbox + goal::kRecordedOffset) {

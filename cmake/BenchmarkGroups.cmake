@@ -59,10 +59,14 @@ patriarch_benchmark_group(patriarch_sim_model influence_rules
 patriarch_benchmark_group(patriarch_sim_model succession
     succession succession_commands traits)
 
-patriarch_benchmark_group(patriarch_sim_decisions ai_commands
-    ai/commands ai/text ai/invariants)
-patriarch_benchmark_group(patriarch_sim_decisions ai_command_io
-    ai/command_io ai/framework ai/view)
+# Older revisions keep the AI and army sources in the original libraries.
+# Only the target that owns the complete group can opt its sources into unity.
+foreach(ai_target IN ITEMS patriarch_sim_ai patriarch_sim_decisions)
+    patriarch_benchmark_group(${ai_target} ai_commands
+        ai/commands ai/text ai/invariants)
+    patriarch_benchmark_group(${ai_target} ai_command_io
+        ai/command_io ai/framework ai/view)
+endforeach()
 patriarch_benchmark_group(patriarch_sim_decisions court_text
     court_text court_invariants crisis_invariants)
 patriarch_benchmark_group(patriarch_sim_decisions court_portfolio_pressure
@@ -95,8 +99,10 @@ patriarch_benchmark_group(patriarch_sim_events events_realm_triggers
 patriarch_benchmark_group(patriarch_sim_events events_crisis
     events/crisis events/state_effects events/effects)
 
-patriarch_benchmark_group(patriarch_sim army_commands
-    army/commands army/invariants army/path_finder)
+foreach(army_target IN ITEMS patriarch_sim_army patriarch_sim)
+    patriarch_benchmark_group(${army_target} army_commands
+        army/commands army/invariants army/path_finder)
+endforeach()
 patriarch_benchmark_group(patriarch_sim diplomacy_opinion
     diplomacy/opinion diplomacy/relations relations_causes)
 patriarch_benchmark_group(patriarch_sim religion_church

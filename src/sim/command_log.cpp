@@ -1506,6 +1506,7 @@ bool read_command(core::ByteReader& in, Command& out) {
         case CommandType::AgentDeliberated:
         case CommandType::AgentCommandRejected:
         case CommandType::SetAgentTier:
+        case CommandType::AdjustAgentGoal:
         case CommandType::SetAiOptions:
             return ai::read_command(in, static_cast<CommandType>(tag), out.payload);
         case CommandType::SetRealmState: {

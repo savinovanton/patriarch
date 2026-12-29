@@ -176,7 +176,7 @@
         <div id="court-outcomes" class="court-box">
             <div class="label">{{ past_decisions }}</div>
             <div class="court-sub court-note" data-if="!has_outcomes">{{ no_outcomes }}</div>
-            <div class="court-entry" data-for="item : results">
+            <div class="court-entry" data-for="item : results" data-attr-data-tip="item.tip">
                 <div class="court-large">{{ item.name }}</div>
                 <div>{{ item.value }}</div>
                 <div class="court-note">{{ item.note }}</div>

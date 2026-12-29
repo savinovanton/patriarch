@@ -26,7 +26,7 @@ struct AiContent {
 };
 using AiContentResult = core::Result<AiContent, std::vector<data::LoadError>>;
 // Registry must have passed schema/reference validation. Domain effects are resolved through the
-// actual E11 catalog; with nullptr only an empty signature table is accepted (T16 adds catalogs).
+// provided E11 catalog. Passing nullptr selects the standard gameplay catalog.
 [[nodiscard]] AiRulesResult build_ai_rules(const data::ContentRegistry& registry,
                                            const sim::events::Catalog* catalog = nullptr);
 // player_dynasties comes from the scenario/menu, never from a second player flag in ai_agents.pd.

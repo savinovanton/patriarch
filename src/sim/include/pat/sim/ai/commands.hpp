@@ -10,7 +10,7 @@ namespace pat::sim::ai {
 template <class C>
 concept FrameworkCommand = std::same_as<C, cmd::ConfigureAgent> || std::same_as<C, cmd::AgentDeliberated> ||
                            std::same_as<C, cmd::AgentCommandRejected> || std::same_as<C, cmd::SetAgentTier> ||
-                           std::same_as<C, cmd::SetAiOptions>;
+                           std::same_as<C, cmd::SetAiOptions> || std::same_as<C, cmd::AdjustAgentGoal>;
 
 enum class Denial : std::uint16_t {
     NotSystem = 1,

@@ -13,6 +13,11 @@ from agent_status import CI_JOBS
 
 REPO = "savinovanton/patriarch"
 REMOTE = f"https://github.com/{REPO}.git"
+PERFORMANCE_JOBS = frozenset({
+    "Performance regression",
+    "Build benchmark (baseline)",
+    "Build benchmark (candidate)",
+})
 PERF = re.compile(r"^(src/(core|sim)/|bench/|cmake/|CMakeLists\.txt$|CMakePresets\.json$|"
                   r"vcpkg\.json$|tools/bench_[^/]*\.py$|\.github/workflows/performance\.yml$|"
                   r"\.github/actions/setup-vcpkg/)")
@@ -141,7 +146,7 @@ def select(base, entries, limit):
 
 
 def check_state(jobs, perf):
-    expected = CI_JOBS | ({"Performance regression"} if perf else set())
+    expected = CI_JOBS | (PERFORMANCE_JOBS if perf else set())
     if any(j["status"] != "completed" for j in jobs):
         return "wait"
     if any(j["conclusion"] == "failure" for j in jobs):
@@ -172,7 +177,7 @@ def status(sha, paths):
             return "blocked"
         data = api(f"actions/runs/{run['id']}/jobs?per_page=100")
         require(data["total_count"] == len(data["jobs"]), "Incomplete job list")
-        expected = CI_JOBS if path.endswith("/ci.yml") else {"Performance regression"}
+        expected = CI_JOBS if path.endswith("/ci.yml") else PERFORMANCE_JOBS
         if not expected <= {j["name"] for j in data["jobs"]}:
             return "blocked"
         jobs.extend(data["jobs"])

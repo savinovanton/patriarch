@@ -1,10 +1,14 @@
 #include "pat/sim/economy/construction.hpp"
 
+#include "pat/sim/economy/modifiers.hpp"
+#include "pat/sim/economy/production.hpp"
 #include "pat/sim/economy/settlement.hpp"
 #include "pat/sim/economy/tables.hpp"
+#include "pat/sim/economy/taxes.hpp"
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
+#include <limits>
 
 namespace pat::sim::economy {
 
@@ -98,6 +102,48 @@ std::int32_t building_count(const World& world, ProvinceId province, std::uint8_
         count += e.construction.province[i] == province && e.construction.building[i] == building ? 1 : 0;
     }
     return count;
+}
+
+ConstructionPayback construction_payback(const World& world,
+                                         const EconomyRules& rules,
+                                         ProvinceId province,
+                                         std::uint8_t building) {
+    if (!world.economy_present() || !world.exists(province)) {
+        return {};
+    }
+    const BuildingDef* def = find_building(rules.buildings, building);
+    const auto recipient = income_recipient(world, province);
+    if (def == nullptr || !recipient || !world.resolve_account(*recipient)) {
+        return {};
+    }
+
+    const StaticPriceSource prices(rules.production);
+    const ProvinceModifiers before = compute_province_modifiers(world, rules, nullptr, province);
+    const ProvinceModifiers after = compute_province_modifiers(world, rules, nullptr, province, def);
+    TaxInput taxes = tax_input(world, rules, province);
+    taxes.tax_level = before.tax_level;
+    const auto monthly_income = [&](const ProvinceModifiers& modifiers) {
+        const ProvinceProduction production =
+            compute_province_production(rules, production_input(world, prices, province, &modifiers));
+        // The real slot applies consumption before collecting taxes: those taxes see the new wealth.
+        TaxInput input = taxes;
+        input.wealth = production.new_wealth;
+        return compute_province_income(rules, input, production.holding_income_kop).owner_total();
+    };
+    ConstructionPayback out;
+    const Kopecks income_gain = saturating_sub(monthly_income(after), monthly_income(before));
+    out.monthly_gain_kop = saturating_sub(income_gain, make_upkeep_table(rules.buildings)[building]);
+    if (out.monthly_gain_kop <= 0) {
+        return out;
+    }
+
+    const Kopecks cost = std::max<Kopecks>(0, def->cost_kop);
+    const Kopecks recovery = cost / out.monthly_gain_kop + (cost % out.monthly_gain_kop != 0 ? 1 : 0);
+    const Kopecks days = std::max<std::int32_t>(0, def->build_days);
+    const Kopecks construction = days / 30 + (days % 30 != 0 ? 1 : 0);
+    out.months = static_cast<std::int32_t>(std::clamp<Kopecks>(
+        saturating_add(construction, recovery), 1, std::numeric_limits<std::int32_t>::max()));
+    return out;
 }
 
 StartConstructionCheck check_start_construction(const World& world,

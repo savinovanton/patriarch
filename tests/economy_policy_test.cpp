@@ -4,11 +4,14 @@
 #include "pat/sim/command.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/economy/invariants.hpp"
+#include "pat/sim/economy/modifiers.hpp"
+#include "pat/sim/economy/mood.hpp"
 #include "pat/sim/economy/policy.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/economy/systems.hpp"
 #include "pat/sim/economy/tables.hpp"
 #include "pat/sim/economy/taxes.hpp"
+#include "pat/sim/economy/unrest.hpp"
 #include "pat/sim/replay.hpp"
 #include "pat/sim/simulation.hpp"
 #include "pat/sim/world.hpp"
@@ -18,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <utility>
@@ -311,6 +315,118 @@ TEST_CASE("a province that never had a command is taxed at the default level, no
     CHECK(nothing_chosen == first_month_income(true, static_cast<std::uint8_t>(rules().tax.default_level)));
     CHECK(nothing_chosen > first_month_income(true, 0));
     CHECK(nothing_chosen < first_month_income(true, 3));
+}
+
+TEST_CASE("policy forecast matches a policy change on the same current province snapshot") {
+    ProvinceReligionEffects faith;
+    faith.tax_pm[index_of(Group::Peasants)] = 730;
+    faith.conflict[index_of(Group::Peasants)] = Fixed32::from_int(17);
+    for (std::uint8_t tax_level = 0; tax_level < rules().tax.level_count; ++tax_level) {
+        for (std::uint8_t recruit_level = 0; recruit_level < rules().recruit.level_count; ++recruit_level) {
+            // A city exercises the crown split; low control and anarchy use the ordinary tax gates.
+            for (const int scenario : {0, 1, 2, 3}) {
+                CAPTURE(tax_level);
+                CAPTURE(recruit_level);
+                CAPTURE(scenario);
+                World world = make_world(1);
+                REQUIRE(world.set_dynasty_tax_policy(DynastyId(0), 3));
+                REQUIRE(world.set_dynasty_recruit_policy(DynastyId(0), 2));
+                auto columns = world.economy_columns_mut();
+                columns.kind[0] = static_cast<std::uint8_t>(ProvinceKind::City);
+                columns.control[0] = Fixed32::from_int(scenario == 1 ? 20 : scenario == 2 ? 0 : 65);
+                columns.corruption[0] = Fixed32::from_raw(Fixed32::one_raw / 5);
+                columns.unrest[0] = Fixed32::from_int(32);
+                columns.income_last_month[0] = 98765;  // the forecast does not reuse last month's income
+                for (std::size_t g = 0; g < kGroupCount; ++g) {
+                    columns.mood[g] = Fixed32::from_int(-30);
+                    columns.wealth[g] = Fixed32::from_int(80 + static_cast<std::int32_t>(g) * 5);
+                }
+                if (scenario == 1 || scenario == 3) {
+                    columns.tax_policy[0] = 0;
+                }
+                if (scenario == 2 || scenario == 3) {
+                    columns.recruit_policy[0] = 0;
+                }
+                (void)refresh_modifier_cache(world, rules(), nullptr);
+                const WorldHash before = world.compute_hash();
+                const auto* effects = scenario % 2 == 0 ? &faith : nullptr;
+                const PolicyForecast forecast =
+                    forecast_policy(world, rules(), ProvinceId(0), tax_level, recruit_level, effects);
+                CHECK(world.compute_hash() == before);
+                REQUIRE(forecast.applies);
+                CHECK(world.modifier_cache().clean(0));
+
+                REQUIRE(world.set_dynasty_tax_policy(DynastyId(0), tax_level));
+                REQUIRE(world.set_dynasty_recruit_policy(DynastyId(0), recruit_level));
+                CHECK(forecast.tax == effective_tax_level(world, rules(), ProvinceId(0)));
+                CHECK(forecast.recruit == effective_recruit_level(world, rules(), ProvinceId(0)));
+                const ProvinceIncome income =
+                    step_province_taxes(world, rules(), ProvinceId(0), 0, 0, effects);
+                (void)step_province_mood(world, rules(), ProvinceId(0), effects);
+                const UnrestResult unrest = step_province_unrest(world, rules(), ProvinceId(0));
+                CHECK(forecast.owner_tax_kop == income.owner_total());
+                CHECK(forecast.unrest == unrest.unrest);
+                CHECK(forecast.target == unrest.target);
+            }
+        }
+    }
+}
+
+TEST_CASE("policy forecast is empty without a dynasty province or valid proposed levels") {
+    const auto empty = [](const PolicyForecast& forecast) {
+        CHECK_FALSE(forecast.applies);
+        CHECK(forecast.tax == 0);
+        CHECK(forecast.recruit == 0);
+        CHECK(forecast.owner_tax_kop == 0);
+        CHECK(forecast.unrest == Fixed32::zero());
+        CHECK(forecast.target == Fixed32::zero());
+    };
+    const World none(Date::from_ymd(1703, 1, 1), 5);
+    empty(forecast_policy(none, rules(), ProvinceId(0), 1, 1));
+    World world = make_world(1);
+    const WorldHash before = world.compute_hash();
+    empty(forecast_policy(world, rules(), ProvinceId(), 1, 1));
+    empty(forecast_policy(world, rules(), ProvinceId(99), 1, 1));
+    empty(forecast_policy(world, rules(), ProvinceId(0), 4, 1));
+    empty(forecast_policy(world, rules(), ProvinceId(0), 1, 3));
+    empty(forecast_policy(world, rules(), ProvinceId(0), kPolicyDefault, 1));
+    empty(forecast_policy(world, rules(), ProvinceId(0), 1, kPolicyDefault));
+    CHECK(world.compute_hash() == before);
+    for (const auto kind : {OwnerKind::Crown, OwnerKind::Church, OwnerKind::Unowned, OwnerKind::Free}) {
+        REQUIRE(world.set_province_owner_kind(ProvinceId(0), kind));
+        const WorldHash owned_before = world.compute_hash();
+        empty(forecast_policy(world, rules(), ProvinceId(0), 1, 1));
+        CHECK(world.compute_hash() == owned_before);
+    }
+}
+
+TEST_CASE("policy forecast shares the world's religious effects with the ordinary slot") {
+    struct Faith final : ReligionEffectSource {
+        ProvinceReligionEffects value;
+        void province_effects(const World&,
+                              ProvinceId,
+                              ProvinceReligionEffects& out,
+                              ReligionBreakdowns*) const override {
+            out = value;
+        }
+    };
+    World world = make_world(1);
+    auto faith = std::make_shared<Faith>();
+    faith->value.tax_pm[index_of(Group::Peasants)] = 500;
+    faith->value.conflict[index_of(Group::Peasants)] = Fixed32::from_int(60);
+    world.set_economy_hooks(EconomyHooks{faith});
+    const WorldHash before = world.compute_hash();
+    const PolicyForecast forecast = forecast_policy(world, rules(), ProvinceId(0), 2, 2);
+    CHECK(world.compute_hash() == before);
+    REQUIRE(forecast.applies);
+    REQUIRE(world.set_dynasty_tax_policy(DynastyId(0), 2));
+    REQUIRE(world.set_dynasty_recruit_policy(DynastyId(0), 2));
+    const ProvinceIncome income = step_province_taxes(world, rules(), ProvinceId(0), 0);
+    (void)step_province_mood(world, rules(), ProvinceId(0));
+    const UnrestResult unrest = step_province_unrest(world, rules(), ProvinceId(0));
+    CHECK(forecast.owner_tax_kop == income.owner_total());
+    CHECK(forecast.unrest == unrest.unrest);
+    CHECK(forecast.target == unrest.target);
 }
 
 // ---- the effect in the monthly pass -----------------------------------------------------------------

@@ -107,6 +107,66 @@ relative_layer(const char* board, const char* name, const char* frame_name = "Wi
 
 }  // namespace
 
+TEST_CASE("Plots invite tooltip is a public forecast tied to a visible current recipient") {
+    Fixture f("plots.rml", kIcons);
+    auto view = scenario();
+    auto& invite = view.plots.front().invitations.front();
+    invite.decision.label = "Оценка приглашения";
+    invite.decision.value = "60";
+    invite.decision.terms = {{"Обстоятельство", "+60", {}, {}}};
+    invite.decision.footer = "Ответ рода может отличаться.";
+    f.window->set_action_handler([](const ui::CrisisRequest&) { return true; });
+    f.window->update(view);
+    f.window->show(true);
+    f.settle();
+    const std::string key = "plots.invite.7.3";
+    CHECK(f.window->tooltip(key) == nullptr);
+    f.click(f.el("plots-invite"));
+    REQUIRE(f.window->tooltip(key) != nullptr);
+    CHECK(*f.window->tooltip(key) == invite.decision);
+    CHECK(f.el("plots-choice-3")->GetAttribute<Rml::String>("data-tip", "") == key);
+    CHECK(f.text("plots-choice-factors").find("Связь с организатором") != std::string::npos);
+    CHECK(f.window->tooltip("plots.invite.8.3") == nullptr);
+    CHECK(f.window->tooltip("plots.invite.7.999") == nullptr);
+    CHECK(f.window->tooltip("plots.report.7.3") == nullptr);
+
+    f.click(f.el("plots-prepare"));
+    CHECK(f.window->tooltip(key) == nullptr);
+    f.click(f.el("plots-cancel"));
+    REQUIRE(f.window->tooltip(key) != nullptr);
+
+    auto changed = view;
+    changed.plots.front().invitations.front().invite.request.house = kYuri.house;
+    f.window->update(changed);
+    CHECK(f.window->tooltip(key) == nullptr);
+    f.window->update(view);
+    REQUIRE(f.window->tooltip(key) != nullptr);
+
+    changed = view;
+    changed.plots.front().invitations.clear();
+    f.window->update(changed);
+    CHECK(f.window->tooltip(key) == nullptr);
+    f.window->update(view);
+    REQUIRE(f.window->tooltip(key) != nullptr);
+
+    changed = view;
+    changed.plots.front().access = ui::PlotAccess::Known;
+    f.window->update(changed);
+    CHECK(f.window->tooltip(key) == nullptr);
+    f.window->update(view);
+    REQUIRE(f.window->tooltip(key) != nullptr);
+
+    f.window->show(false);
+    CHECK(f.window->tooltip(key) == nullptr);
+    f.window->show(true);
+    f.settle();
+    f.click(f.el("plots-invite"));
+    REQUIRE(f.window->tooltip(key) != nullptr);
+    changed.available = false;
+    f.window->update(changed);
+    CHECK(f.window->tooltip(key) == nullptr);
+}
+
 TEST_CASE("Plots follows Penpot and switches from a known plot to a coup review without sending an order") {
     Fixture f("plots.rml", kIcons);
     auto view = scenario();

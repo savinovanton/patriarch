@@ -21,7 +21,7 @@ constexpr std::int64_t kOne = core::Fixed32::one_raw;
 
 /// The ready buildings of a province, in slot order: pointers into the rules (null slots are left out).
 struct ReadyBuildings {
-    std::array<const BuildingDef*, kMaxSlots> defs{};
+    std::array<const BuildingDef*, kMaxSlots + 1> defs{};
     std::size_t count = 0;
 };
 
@@ -115,7 +115,8 @@ std::uint64_t modifier_rules_stamp(const EconomyRules& rules) noexcept {
 ProvinceModifiers compute_province_modifiers(const World& world,
                                              const EconomyRules& rules,
                                              const AdministratorSource* administrators,
-                                             ProvinceId province) {
+                                             ProvinceId province,
+                                             const BuildingDef* additional_building) {
     ProvinceModifiers out;
     out.tax_level = effective_tax_level(world, rules, province);
     out.recruit_level = effective_recruit_level(world, rules, province);
@@ -123,7 +124,11 @@ ProvinceModifiers compute_province_modifiers(const World& world,
         return out;
     }
 
-    const RawSums sums = sum_effects(ready_buildings(world, rules, province));
+    ReadyBuildings ready = ready_buildings(world, rules, province);
+    if (additional_building != nullptr) {
+        ready.defs[ready.count++] = additional_building;
+    }
+    const RawSums sums = sum_effects(ready);
     for (std::size_t g = 0; g < kMaxGoods; ++g) {
         out.output_permille[g] = clamped16(kPermilleOne + sums.output[g], 0, kMaxMultiplierPermille);
     }

@@ -180,6 +180,40 @@ TEST_CASE("contentlint: house conflict producers supply their typed scopes") {
     CHECK(count_code(report, "EL201") == 0);
 }
 
+TEST_CASE("contentlint: AI hooks bind the house and head and reject unknown goals") {
+    const auto source = event_source(R"(
+        event "test.new_goal" {
+            scope = dynasty type = hidden category = general review = reviewed
+            on = on_ai_goal_changed.dynasty
+            trigger { is_ai_agent = yes has_ai_goal = gain_office }
+            immediate { add_ai_goal_bias = { goal = gain_office value = 200 days = 180 } }
+        }
+        event "test.new_tier" {
+            scope = dynasty type = hidden category = general review = reviewed
+            on = on_ai_tier_changed.dynasty
+            trigger { ai_tier = 1 }
+        }
+        event "test.new_archetype" {
+            scope = dynasty type = hidden category = general review = reviewed
+            on = on_ai_archetype_changed.dynasty
+            trigger { scope.head = { is_alive = yes } has_ai_archetype = steward }
+        })");
+    const auto report = lint_memory(source, plain_options());
+    for (const auto& finding : report.findings) {
+        INFO(finding.code << " " << finding.message);
+        CHECK(finding.severity != Severity::Error);
+    }
+    CHECK(count_code(report, "EL201") == 0);
+    const auto bad = lint_memory(event_source(R"(
+        event "test.bad_goal" {
+            scope = dynasty type = hidden category = general review = reviewed
+            on = on_ai_goal_changed.dynasty
+            trigger { has_ai_goal = invented_goal }
+        })"),
+                                 plain_options());
+    CHECK(std::ranges::any_of(bad.findings, [](const Finding& f) { return f.severity == Severity::Error; }));
+}
+
 TEST_CASE("contentlint: events need a producer reachable from an on-action") {
     const auto source = event_source(
         hidden_event("test.root", "on = monthly_pulse immediate { trigger_event = test.child }") +
@@ -277,6 +311,54 @@ TEST_CASE("contentlint: events enforce modal choices and explicit neutral option
         strict.strict = true;
         CHECK(lint_memory(source, strict).exit_code() == 1);
     }
+}
+
+TEST_CASE("contentlint: AI options warn only for provably zero chances") {
+    const auto lint = [](std::string fields, std::string chances) {
+        return lint_memory(event_source(modal_event(fields, chances), std::string(kEventTexts)),
+                           plain_options());
+    };
+    const std::string zeros = R"(
+        option "a" { neutral = yes ai_chance = 0 }
+        option "b" { neutral = yes ai_chance = { base = 5 subtract = 5 } }
+    )";
+    const auto report = lint("", zeros);
+    CHECK(count_code(report, "EL225") == 1);
+    CHECK(report.exit_code() == 0);
+    for (const auto& finding : report.findings)
+        if (finding.code == "EL225") {
+            CHECK(finding.severity == Severity::Warning);
+            CHECK(finding.file == "events/events/test.pd");
+            CHECK(finding.line > 0);
+            CHECK(finding.column > 0);
+        }
+    for (const auto& chance :
+         {"", "ai_chance = 10", "ai_chance = { base = 0 if = { limit = { is_alive = yes } add = 10 } }"}) {
+        INFO(chance);
+        CHECK_FALSE(has_code(lint("",
+                                  std::string(R"(option "a" { neutral = yes ai_chance = 0 }
+            option "b" { neutral = yes )") +
+                                      chance + " }"),
+                             "EL225"));
+    }
+    for (const auto& trigger : {"trigger { is_player_controlled = yes }",
+                                "trigger { not = { is_player_controlled = no } }",
+                                "trigger { root.is_player_controlled = yes }"}) {
+        INFO(trigger);
+        const auto player = lint(trigger, zeros);
+        CHECK(player.exit_code() == 0);
+        CHECK_FALSE(has_code(player, "EL225"));
+    }
+    CHECK(has_code(lint("trigger { is_player_controlled = no }", zeros), "EL225"));
+    const auto hidden =
+        lint_memory(event_source(hidden_event("test.hidden", "on = monthly_pulse")), plain_options());
+    CHECK(hidden.exit_code() == 0);
+    CHECK_FALSE(has_code(hidden, "EL225"));
+    CHECK_FALSE(has_code(lint("display = silent", ""), "EL225"));
+    auto strict = plain_options();
+    strict.strict = true;
+    CHECK(lint_memory(event_source(modal_event("", zeros), std::string(kEventTexts)), strict).exit_code() ==
+          1);
 }
 
 TEST_CASE("contentlint: historical succession and execution require editorial review") {

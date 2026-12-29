@@ -317,6 +317,14 @@ void CrisisWindows::completed(const sim::RunnerDecision& result) {
         bulletin_->resume_rejected();
 }
 
+const ui::Explanation* CrisisWindows::tooltip(std::string_view key) const {
+    if (page_ == Page::Court && court_)
+        return court_->tooltip(key);
+    if (page_ == Page::Plots && plots_)
+        return plots_->tooltip(key);
+    return nullptr;
+}
+
 void CrisisWindows::hide() {
     throne_->show(false);
     realm_->show(false);

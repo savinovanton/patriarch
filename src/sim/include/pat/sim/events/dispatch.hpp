@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pat/core/rng.hpp"
+#include "pat/sim/ai/tables.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/economy/rules.hpp"
 #include "pat/sim/events/catalog.hpp"
@@ -64,6 +65,7 @@ struct FavorChange;
 struct FeudEventChange;
 struct PlotChange;
 struct InvestigationChange;
+struct AiChange;
 }  // namespace pat::sim
 
 namespace pat::sim::events {
@@ -117,6 +119,9 @@ inline constexpr std::uint16_t kCoupResolved = 116;
 inline constexpr std::uint16_t kDenunciationResolved = 117;
 inline constexpr std::uint16_t kClaimChanged = 118;
 inline constexpr std::uint16_t kSuspicionThreshold = 119;
+inline constexpr std::uint16_t kAiGoalChanged = 146;
+inline constexpr std::uint16_t kAiTierChanged = 147;
+inline constexpr std::uint16_t kAiArchetypeChanged = 148;
 inline constexpr std::uint16_t kGoalResolved = 160;
 inline constexpr std::uint16_t kGoalChanged = 161;
 inline constexpr std::uint16_t kGameEnd = 162;
@@ -270,15 +275,24 @@ struct OptionChoice {
 /// no option is available (no draw then).
 [[nodiscard]] std::uint8_t choose_by_ai_chance(const OptionChoice& choice, core::Pcg32& rng);
 
+/// E11 validates the chosen index before persisting a receipt. Simpler choosers may return just an index.
+struct OptionSelection {
+    std::uint8_t option = kNoOption;
+    std::optional<ai::LogEntry> log{};
+    OptionSelection() = default;
+    OptionSelection(std::uint8_t picked, std::optional<ai::LogEntry> receipt = {})
+        : option(picked), log(receipt) {}
+};
+
 /// The point where the utility AI of E17 replaces the choice: it returns an available option of `choice`
 /// (anything else falls back to choose_by_ai_chance). It must be deterministic and draw only from `rng`
 /// (the stream `events.ai` of the event).
-using EventChooser = std::function<std::uint8_t(const World& world,
-                                                const EventDef& event,
-                                                Scope scope,
-                                                DynastyId recipient,
-                                                const OptionChoice& choice,
-                                                core::Pcg32& rng)>;
+using EventChooser = std::function<OptionSelection(const World& world,
+                                                   const EventDef& event,
+                                                   Scope scope,
+                                                   DynastyId recipient,
+                                                   const OptionChoice& choice,
+                                                   core::Pcg32& rng)>;
 
 /// The Pending instances of a house in the order of the queue (section 10.2): urgency (critical first),
 /// priority descending, instance ascending. The window shows the first.
@@ -371,6 +385,8 @@ public:
 
     /// Rebuilds the content indices between ticks. The caller reconciles World state with the new set.
     void replace_set(std::shared_ptr<const EventSet> set);
+    /// The caller's explicit chooser takes precedence, including after a rules or content reload.
+    void set_ai_rules(std::shared_ptr<const ai::AiRules> rules);
 
     /// One whole pass over the tick that has just finished its commands: `applied` are the commands the tick
     /// processed (CommandLog entries of this tick).
@@ -382,7 +398,8 @@ public:
              std::span<const FavorChange> favor_changes = {},
              std::span<const FeudEventChange> feud_changes = {},
              std::span<const PlotChange> plot_changes = {},
-             std::span<const InvestigationChange> investigation_changes = {});
+             std::span<const InvestigationChange> investigation_changes = {},
+             std::span<const AiChange> ai_changes = {});
 
     // The stages of run(), public for the benchmark and the tests (call in this order).
     void begin(World& world);        // resets the pass
@@ -394,11 +411,12 @@ public:
                              std::span<const FavorChange> favor_changes = {},
                              std::span<const FeudEventChange> feud_changes = {},
                              std::span<const PlotChange> plot_changes = {},
-                             std::span<const InvestigationChange> investigation_changes = {});  // stage 1
-    void collect_candidates(World& world);  // stage 2 (rolls)
-    void gate(World& world);                // stage 3
-    void fire(World& world);                // stages 4 and 5
-    void finish(World& world);              // cursors, owners
+                             std::span<const InvestigationChange> investigation_changes = {},
+                             std::span<const AiChange> ai_changes = {});  // stage 1
+    void collect_candidates(World& world);                                // stage 2 (rolls)
+    void gate(World& world);                                              // stage 3
+    void fire(World& world);                                              // stages 4 and 5
+    void finish(World& world);                                            // cursors, owners
     /// Stage -1 (`events.resolve`, before stage 0): the Chosen instances are resolved, in instance order,
     /// after their option is checked again (a refused one waits again with a new mask); the deferred ones
     /// whose day came are back in the queue (under the monthly limit when they were deferred by it).
@@ -514,6 +532,8 @@ private:
     std::shared_ptr<const EventSet> set_;
     Catalog catalog_;
     DispatchConfig config_;
+    std::shared_ptr<const ai::AiRules> ai_rules_;
+    EventChooser dynasty_chooser_;
     DispatchIndex index_;
     DispatchMode mode_ = DispatchMode::Indexed;
     std::array<const OnActionEntry*, kActionCodes> actions_{};

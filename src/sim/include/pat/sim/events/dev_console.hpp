@@ -19,6 +19,9 @@ struct ConsoleRequest {
     std::string error;
 };
 
+/// Strict Julian YYYY-MM-DD accepted by the developer console and headless report filters.
+[[nodiscard]] std::optional<Date> console_date(std::string_view text);
+
 /// Shared console grammar for the graphical developer console and headless tools.
 /// Scopes are character:N, dynasty:N, province:N or realm:0. Fire defaults to id 0 of its event's kind.
 [[nodiscard]] ConsoleRequest
