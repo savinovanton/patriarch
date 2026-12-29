@@ -696,7 +696,8 @@ struct ScenarioStart {
     }
 };
 
-pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::uint64_t seed) {
+pat::core::Result<ScenarioStart>
+prepare_scenario(const Options& options, std::uint64_t seed, pat::content::CampaignRecord record = {}) {
     using Result = pat::core::Result<ScenarioStart>;
     ScenarioStart start;
     start.demo_config = options.scenario;
@@ -755,7 +756,8 @@ pat::core::Result<ScenarioStart> prepare_scenario(const Options& options, std::u
         if (options.map_path) {
             map.emplace(*options.map_path);
         }
-        auto campaign = pat::content::prepare_campaign(root, seed, map, start_campaign ? &choice : nullptr);
+        auto campaign = pat::content::prepare_campaign(
+            root, seed, map, start_campaign ? &choice : nullptr, {}, {}, record);
         if (!campaign) {
             return Result::err({kUsageOrIoError, campaign.error().message});
         }
@@ -807,17 +809,10 @@ prepare_recorded_scenario(const Options& options,
                           std::uint64_t seed,
                           std::uint64_t recorded,
                           std::uint64_t pat::content::SessionContent::* identity) {
-    auto current = prepare_scenario(options, seed);
+    auto current = prepare_scenario(options, seed, {recorded, identity});
     if (options.scenario_kind != ScenarioKind::M1 ||
         (current && current.value().session.*identity == recorded)) {
         return current;
-    }
-    if (current) {
-        if (auto previous = current.value().session.previous_campaign_for(recorded, identity)) {
-            current.value().session = *previous;
-            current.value().world->set_economy_rules_hash(previous->content_hash);
-            return current;
-        }
     }
     Options legacy = options;
     legacy.scenario_kind = ScenarioKind::M1Demo;

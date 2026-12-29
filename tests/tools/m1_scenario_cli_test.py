@@ -126,6 +126,13 @@ def check_archives(root):
     changed_data = root / "changed-relations"
     shutil.copytree(data, changed_data)
     change_relations(changed_data)
+    for house in ("golitsyn", "sheremetev", "menshikov", "naryshkin", "tikhorechensky", "klyuchegorsky"):
+        family = original_m1 / f"{house}.pd"
+        baseline, marker, _ = family.read_text(encoding="utf-8").partition(f'scenario_branch "{house}"')
+        assert marker
+        family.write_text(baseline, encoding="utf-8")
+    check_profile(root, "regional", legacy_data, changed_data, "26666c3a28439420")
+
     economy_start = original_m1 / "economy_start.pd"
     revenue_rule = 'scenario_revenue "m1" { owner_share_permille = 10 }'
     original_economy_start = economy_start.read_text(encoding="utf-8")

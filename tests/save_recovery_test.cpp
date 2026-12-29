@@ -50,7 +50,7 @@ struct RecoverySession {
           simulation(content::launch_campaign(session, std::move(scenario.world), scenario.commands)),
           service(save_options(wall)) {
         REQUIRE(simulation.world().provinces().size() == content::kM1ProvinceCount);
-        REQUIRE(simulation.world().living().size() == 57);
+        REQUIRE(simulation.world().living().size() == 103);
         REQUIRE(simulation.world().game().setup.present);
         REQUIRE(simulation.world().crisis().realm.enabled == 1);
         REQUIRE(simulation.world().economy_present());

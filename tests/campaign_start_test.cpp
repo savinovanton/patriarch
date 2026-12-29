@@ -195,13 +195,23 @@ TEST_CASE("Campaign start selects a named house and resumes its opening autosave
     CHECK(std::ranges::equal(restored.simulation->pending_internal(), running.pending_internal()));
 }
 
-TEST_CASE("Campaign saves restore and list only the exact current or previous M1 earnings profile") {
+TEST_CASE("Campaign saves restore and list the three published M1 roster and earnings profiles") {
     const test::TempDir dir("campaign_earnings_profiles");
     auto started = game::start_new_game(named_start(), kSeed, {.data_root = PATRIARCH_DATA_DIR});
     REQUIRE_MESSAGE(started.has_value(), (started ? "" : started.error().message));
     const auto& current = started.value().session;
     REQUIRE(current.legacy_campaign != nullptr);
-    const auto& previous = *current.legacy_campaign;
+    const auto& middle = *current.legacy_campaign;
+    REQUIRE(middle.legacy_campaign != nullptr);
+    const auto& previous = *middle.legacy_campaign;
+    REQUIRE(current.content_hash != middle.content_hash);
+    REQUIRE(previous.content_hash != middle.content_hash);
+    CHECK(current.previous_campaign_for(middle.replay_id, &content::SessionContent::replay_id).get() ==
+          &middle);
+    CHECK(current.previous_campaign_for(previous.replay_id, &content::SessionContent::replay_id).get() ==
+          &previous);
+    CHECK(current.previous_campaign_for(middle.content_hash).get() == &middle);
+    CHECK(current.previous_campaign_for(0) == nullptr);
     REQUIRE(current.content_hash != previous.content_hash);
     REQUIRE(current.replay_id != previous.replay_id);
     CHECK(previous.legacy_campaign == nullptr);
@@ -235,25 +245,46 @@ TEST_CASE("Campaign saves restore and list only the exact current or previous M1
         CHECK(simulation.world().game().setup.scenario_key == content::kCampaignKey);
     };
 
-    auto old_world = started.value().simulation.world();
-    old_world.set_economy_rules_hash(previous.content_hash);
-    const auto pending = started.value().simulation.pending_internal();
-    auto old_simulation =
-        content::assemble_session(previous, std::move(old_world), {pending.begin(), pending.end()});
+    const auto historical_start = [&](const content::SessionContent& expected) {
+        const auto choice = test::opening::choice("golitsyn");
+        auto historic = content::prepare_campaign(PATRIARCH_DATA_DIR,
+                                                  kSeed,
+                                                  std::nullopt,
+                                                  &choice,
+                                                  {},
+                                                  {},
+                                                  {expected.replay_id, &content::SessionContent::replay_id});
+        REQUIRE_MESSAGE(historic.has_value(), (historic ? "" : historic.error().message));
+        auto& start = historic.value();
+        CHECK(start.session.content_hash == expected.content_hash);
+        CHECK(start.world.living().size() == 57);
+        return content::launch_campaign(start.session, std::move(start.world), start.commands);
+    };
+    CHECK(started.value().simulation.world().living().size() == 103);
+    auto old_simulation = historical_start(previous);
+    auto intermediate = historical_start(middle);
+    const auto pending = old_simulation.pending_internal();
     const auto current_path = dir.path() / "current.psv";
     const auto previous_path = dir.path() / "previous.psv";
+    const auto middle_path = dir.path() / "regional.psv";
     write_save(current_path, started.value().simulation, 10);
+    write_save(middle_path, intermediate, 15);
     write_save(previous_path, old_simulation, 20);
 
     const auto restored_current = game::load_game(current_path, current);
     check_profile(restored_current, current, 10);
+    auto restored_middle = game::load_game(middle_path, current);
+    check_profile(restored_middle, middle, 10);
+    CHECK(restored_current.simulation->world().living().size() == 103);
+    CHECK(restored_middle.simulation->world().living().size() == 57);
+    CHECK(restored_middle.simulation->world().compute_hash() == intermediate.world().compute_hash());
     auto restored_previous = game::load_game(previous_path, current);
     check_profile(restored_previous, previous, 1000);
     CHECK(restored_previous.simulation->world().compute_hash() == old_simulation.world().compute_hash());
     CHECK(std::ranges::equal(restored_previous.simulation->pending_internal(), pending));
 
     game::MenuRestore catalog(dir.path(), current, started.value().simulation.world().provinces().size());
-    REQUIRE(catalog.entries().size() == 2);
+    REQUIRE(catalog.entries().size() == 3);
     for (const auto& entry : catalog.entries()) {
         CHECK(entry.cls == game::SaveClass::Compatible);
     }
@@ -261,6 +292,8 @@ TEST_CASE("Campaign saves restore and list only the exact current or previous M1
     check_profile(game::continue_game(dir.path(), current), previous, 1000);
 
     // Saving a restored old game keeps its old identity and rules on the next restore.
+    write_save(middle_path, *restored_middle.simulation, 25);
+    check_profile(game::load_game(middle_path, current), middle, 10);
     write_save(previous_path, *restored_previous.simulation, 30);
     check_profile(game::load_game(previous_path, current), previous, 1000);
     write_save(current_path, *restored_current.simulation, 40);
@@ -270,10 +303,11 @@ TEST_CASE("Campaign saves restore and list only the exact current or previous M1
     auto mismatched_summary = sim::summary_from_world(started.value().simulation.world());
     mismatched_summary.content_hash = previous.content_hash;
     const auto mismatch = dir.path() / "mismatched.psv";
-    REQUIRE(
-        sim::write_file_atomic(
-            mismatch, sim::serialize_save(started.value().simulation.world(), pending, mismatched_summary))
-            .has_value());
+    REQUIRE(sim::write_file_atomic(mismatch,
+                                   sim::serialize_save(started.value().simulation.world(),
+                                                       started.value().simulation.pending_internal(),
+                                                       mismatched_summary))
+                .has_value());
     const auto rejected_body = game::load_game(mismatch, current);
     CHECK(rejected_body.outcome == game::LoadOutcome::Incompatible);
     CHECK(rejected_body.reason == game::LoadReason::DifferentContent);

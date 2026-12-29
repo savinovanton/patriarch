@@ -107,6 +107,142 @@ TEST_CASE("scenario: load selected files in manifest order and type people input
     CHECK(definition.domain_objects[0].object.kind == data::kTradeNodeKind);
 }
 
+TEST_CASE("scenario branches: append ordered people and retain baseline house metadata") {
+    auto source = scenario_source();
+    const auto baseline = content::load_scenario(source, "fixture");
+    REQUIRE(baseline.has_value());
+    CHECK_FALSE(baseline.value().houses[1].branch_offset.has_value());
+    source.add("scenarios/fixture/unlisted.pd", "format_version = 1\nscenario_branch \"absent\" {}");
+    source.add("scenarios/fixture/houses.pd", std::string(kHouses) + R"PD(
+scenario_branch "test" {
+    people {
+        p "brother" { born = 1670 father_name = name:male spouse = crown.wife married = 1690 }
+        p "child" { born = 1695 father = brother mother = crown.wife }
+    }
+}
+scenario_branch "crown" {
+    people {
+        p "wife" { born = 1670 sex = female father_name = name:male spouse = test.brother married = 1690 }
+    }
+}
+)PD");
+    const auto loaded = content::load_scenario(source, "fixture");
+    if (!loaded) {
+        INFO(content::format_errors(loaded.error()));
+        REQUIRE(loaded.has_value());
+    }
+    const auto& house = loaded.value().houses[1];
+    REQUIRE(house.branch_offset == 2);
+    REQUIRE(house.people.size() == 4);
+    CHECK(house.people[0].key == "head");
+    CHECK(house.people[1].key == "heir");
+    CHECK(house.people[2].key == "brother");
+    CHECK(house.people[3].key == "child");
+    const auto& crown = loaded.value().houses[0];
+    REQUIRE(crown.branch_offset == 1);
+    REQUIRE(crown.people.size() == 2);
+    CHECK(crown.people[1].key == "wife");
+    REQUIRE(house.people[2].spouse.has_value());
+    REQUIRE(crown.people[1].spouse.has_value());
+    CHECK(house.people[2].spouse->key == "crown.wife");
+    CHECK(crown.people[1].spouse->key == "test.brother");
+    CHECK(house.party == baseline.value().houses[1].party);
+    CHECK(house.succession_law == baseline.value().houses[1].succession_law);
+    CHECK(loaded.value().domain_objects.size() == baseline.value().domain_objects.size());
+    const auto built = content::build_people(loaded.value(), 395);
+    REQUIRE(built.has_value());
+    CHECK(built.value().people.contains("test.child"));
+}
+
+TEST_CASE("scenario branches: reject orphaned, empty, duplicate and leadership additions") {
+    struct InvalidBranch {
+        const char* text;
+        data::ErrorCode code;
+        const char* message;
+    };
+    for (
+        const auto& invalid :
+        {InvalidBranch{
+             R"PD(scenario_branch "absent" { people { p "person" { born = 1670 father_name = name:male } } })PD",
+             data::ErrorCode::ScenarioReference,
+             "must match a house in the same file"},
+         InvalidBranch{R"PD(scenario_branch "test" { people {} })PD",
+                       data::ErrorCode::ScenarioHead,
+                       "at least one living member"},
+         InvalidBranch{
+             R"PD(scenario_branch "test" { people { p "head" { born = 1670 father_name = name:male } } })PD",
+             data::ErrorCode::ScenarioReference,
+             "duplicate person 'test.head'"},
+         InvalidBranch{
+             R"PD(scenario_branch "test" { people { p "extra" { born = 1670 head = yes father_name = name:male } } })PD",
+             data::ErrorCode::ScenarioHead,
+             "cannot introduce a head or heir"},
+         InvalidBranch{
+             R"PD(scenario_branch "test" { people { p "extra" { born = 1670 heir = yes father_name = name:male } } })PD",
+             data::ErrorCode::ScenarioHead,
+             "cannot introduce a head or heir"},
+         InvalidBranch{
+             R"PD(scenario_branch "test" { people { p "extra" { born = 1670 father = missing } } })PD",
+             data::ErrorCode::ScenarioReference,
+             "unknown person 'test.missing'"},
+         InvalidBranch{
+             R"PD(scenario_branch "test" { people { p "extra" { born = 1704 father_name = name:male } } })PD",
+             data::ErrorCode::ScenarioDate,
+             "born must be"},
+         InvalidBranch{
+             R"PD(scenario_branch "test" { people { p "extra" { born = 1670 father_name = name:male } } }
+scenario_branch "test" { people { p "other" { born = 1670 father_name = name:male } } })PD",
+             data::ErrorCode::DuplicateObject,
+             "duplicate scenario_branch 'test'"}}) {
+        CAPTURE(invalid.text);
+        auto source = scenario_source();
+        source.add("scenarios/fixture/houses.pd", std::string(kHouses) + invalid.text);
+        const auto loaded = content::load_scenario(source, "fixture");
+        REQUIRE_FALSE(loaded.has_value());
+        CHECK(has_error(loaded.error(), invalid.code, "scenarios/fixture/houses.pd", invalid.message));
+    }
+}
+
+TEST_CASE("scenario branches: a matching house in another included file is insufficient") {
+    auto source = scenario_source();
+    // Keep the fixture goals while placing the branch in a distinct included file.
+    source.add("scenarios/fixture/goals.pd", R"PD(format_version = 1
+ goal "survive" { type = survive name_key = "goal.name" desc_key = "goal.desc" }
+ scenario_branch "test" { people { p "extra" { born = 1670 father_name = name:male } } }
+)PD");
+    const auto loaded = content::load_scenario(source, "fixture");
+    REQUIRE_FALSE(loaded.has_value());
+    CHECK(has_error(loaded.error(),
+                    data::ErrorCode::ScenarioReference,
+                    "scenarios/fixture/goals.pd",
+                    "must match a house in the same file"));
+}
+
+TEST_CASE("scenario branches: legacy demo rejects branch people") {
+    auto source = scenario_source();
+    auto manifest = std::string(kManifest);
+    court_fixture::replace_once(
+        manifest, "scenario \"fixture\" {", "scenario \"m1_demo\" { legacy_demo = yes");
+    court_fixture::replace_once(manifest, "custom_house = yes", "custom_house = no");
+    source.add("scenarios/m1_demo/scenario.pd", std::move(manifest));
+    for (const auto* file : {"goals.pd", "holdings.pd"}) {
+        const auto text = source.read_file(std::string("scenarios/fixture/") + file);
+        REQUIRE(text.has_value());
+        source.add(std::string("scenarios/m1_demo/") + file, text.value());
+    }
+    source.add("scenarios/m1_demo/houses.pd", R"PD(format_version = 1
+house "crown" { dynasty = dynasty:crown }
+house "test" { dynasty = dynasty:house }
+scenario_branch "test" { people { p "extra" { born = 1670 father_name = name:male } } }
+)PD");
+    const auto loaded = content::load_scenario(source, "m1_demo");
+    REQUIRE_FALSE(loaded.has_value());
+    CHECK(has_error(loaded.error(),
+                    data::ErrorCode::ScenarioHead,
+                    "scenarios/m1_demo/houses.pd",
+                    "legacy demo must have no scenario branches"));
+}
+
 TEST_CASE("scenario: resolve court party membership and apply it to the starting world") {
     auto source = scenario_source();
     const auto baseline = content::load_scenario(source, "fixture");

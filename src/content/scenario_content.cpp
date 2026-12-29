@@ -219,7 +219,7 @@ public:
         if (preflight != nullptr) {
             check_selection();
             const auto owners = check_provinces();
-            detail::read_scenario_people(registry_, manifest_, houses_, out_, errors_);
+            detail::read_scenario_people(registry_, manifest_, houses_, branches_, out_, errors_);
             if (errors_.empty()) {
                 detail::read_scenario_opening(registry_, domains_, owners, out_, errors_);
             }
@@ -344,6 +344,8 @@ private:
                                    sim::SuccessionLaw::Majorat,
                                    read_party(object),
                                    {}});
+        } else if (entry.kind == data::kScenarioBranchKind) {
+            branches_.push_back(&object);
         } else if (entry.kind == data::kScenarioGoalPresetKind) {
             goals_.insert(entry.id);
         } else if (entry.kind == data::kScenarioKind) {
@@ -508,6 +510,7 @@ private:
     ErrorSink errors_;
     ScenarioDefinition out_;
     std::vector<const ContentObject*> houses_;
+    std::vector<const ContentObject*> branches_;
     std::vector<const ContentObject*> domains_;
     std::set<std::string_view> house_dynasties_;
     std::set<std::string_view> goals_;

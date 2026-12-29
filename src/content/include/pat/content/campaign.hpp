@@ -79,6 +79,12 @@ struct CampaignMapView {
 
 using PreparedResult = core::Result<PreparedCampaign, StartError>;
 
+/// Only a recorded save/replay identity may select an older campaign start.
+struct CampaignRecord {
+    std::uint64_t id = 0;
+    std::uint64_t SessionContent::* identity = &SessionContent::content_hash;
+};
+
 /// No choice means a pre-tick world for loading or replay, never an implicit player.
 /// The preview uses the same validators as the live simulation and consumes no live RNG.
 [[nodiscard]] PreparedResult prepare_campaign(const std::filesystem::path& data_root,
@@ -86,7 +92,8 @@ using PreparedResult = core::Result<PreparedCampaign, StartError>;
                                               const std::optional<std::filesystem::path>& map,
                                               const CampaignChoice* choice,
                                               const StartCallbacks& callbacks = {},
-                                              CampaignMapView loaded_map = {});
+                                              CampaignMapView loaded_map = {},
+                                              CampaignRecord record = {});
 
 /// Apply exactly the validated external orders of a prepared campaign on its opening date.
 /// A save restores world and pending commands via assemble_session instead.

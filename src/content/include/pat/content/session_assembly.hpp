@@ -63,8 +63,8 @@ struct SessionContent {
     std::uint64_t replay_id = 0;     ///< the scenario id of replays
     std::uint64_t content_hash = 0;  ///< simulation compatibility hash of the set; 0 = none (demo)
 
-    /// Populated M1 sessions retain exactly the same data set without the per-campaign revenue rule.
-    /// The earlier version is immutable and never holds a link back to its successor.
+    /// Exact M1 profiles in release order, newest to oldest. Each immutable predecessor
+    /// omits only one addition (the collateral households or the campaign revenue rule).
     std::shared_ptr<const SessionContent> legacy_campaign = {};
     [[nodiscard]] std::shared_ptr<const SessionContent> previous_campaign_for(
         std::uint64_t recorded,

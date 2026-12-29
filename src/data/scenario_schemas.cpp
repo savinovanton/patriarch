@@ -55,6 +55,11 @@ void add_scenario_schemas(SchemaSet& schemas) {
                   "в docs/dev/game-start-model.md §4.3.");
     schemas.add(std::move(house));
 
+    ObjectSchema branch{std::string(kScenarioBranchKind)};
+    branch.intern_last();
+    branch.required("people", Type::rules());
+    schemas.add(std::move(branch));
+
     ObjectSchema assignment{std::string(kOfficeAssignKind)};
     assignment.intern_last().describe_kind("Стартовое назначение на должность в приложенном файле сценария.");
     assignment.required("type", Type::reference(std::string(kOfficeKind)));

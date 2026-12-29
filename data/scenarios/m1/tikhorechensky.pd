@@ -83,3 +83,54 @@ house "tikhorechensky" {
         }
     }
 }
+
+scenario_branch "tikhorechensky" {
+    people {
+        p "svc_andrei" {
+            name = name:andrei sex = male born = 1674.01.01
+            father_name = name:matvei
+            spouse = person:klyuchegorsky.svc_irina married = 1700.05.25
+            skills = { stewardship = 9 diplomacy = 7 martial = 6 intrigue = 6 learning = 7 }
+            traits = [ trait:steward ]
+        }
+
+        p "svc_petr" {
+            name = name:petr sex = male born = 1668.01.01
+            father_name = name:fedor
+            skills = { stewardship = 6 diplomacy = 7 martial = 10 intrigue = 7 learning = 5 }
+            traits = [ trait:warrior ]
+        }
+
+        p "svc_anna" {
+            name = name:anna sex = female born = 1671.01.01
+            father_name = name:nikita
+            spouse = person:golitsyn.svc_vasily married = 1692.05.17
+            skills = { stewardship = 8 diplomacy = 9 martial = 3 intrigue = 6 learning = 10 }
+            traits = [ trait:devout ]
+        }
+
+        p "svc_irina" {
+            name = name:irina sex = female born = 1674.01.01
+            father_name = name:pavel
+            spouse = person:sheremetev.svc_nikita married = 1696.06.09
+            skills = { stewardship = 9 diplomacy = 8 martial = 4 intrigue = 7 learning = 8 }
+            traits = [ trait:merciful ]
+        }
+
+        p "svc_maria" {
+            name = name:maria sex = female born = 1670.01.01
+            father_name = name:ivan
+            spouse = person:menshikov.svc_pavel married = 1692.08.27
+            skills = { stewardship = 10 diplomacy = 9 martial = 3 intrigue = 7 learning = 8 }
+            traits = [ trait:steward ]
+        }
+
+        p "svc_natalya" {
+            name = name:natalya sex = female born = 1675.01.01
+            father_name = name:stepan
+            spouse = person:klyuchegorsky.svc_semyon married = 1699.07.14
+            skills = { stewardship = 8 diplomacy = 10 martial = 3 intrigue = 6 learning = 9 }
+            traits = [ trait:diplomat ]
+        }
+    }
+}

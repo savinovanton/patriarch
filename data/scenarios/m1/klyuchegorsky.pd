@@ -82,3 +82,54 @@ house "klyuchegorsky" {
         }
     }
 }
+
+scenario_branch "klyuchegorsky" {
+    people {
+        p "svc_semyon" {
+            name = name:semyon sex = male born = 1671.01.01
+            father_name = name:mikhail
+            spouse = person:tikhorechensky.svc_natalya married = 1699.07.14
+            skills = { stewardship = 10 diplomacy = 7 martial = 6 intrigue = 7 learning = 8 }
+            traits = [ trait:steward ]
+        }
+
+        p "svc_ivan" {
+            name = name:ivan sex = male born = 1676.01.01
+            father_name = name:yury
+            skills = { stewardship = 7 diplomacy = 6 martial = 9 intrigue = 6 learning = 7 }
+            traits = [ trait:warrior ]
+        }
+
+        p "svc_maria" {
+            name = name:maria sex = female born = 1673.01.01
+            father_name = name:pavel
+            spouse = person:golitsyn.svc_dmitry married = 1694.07.11
+            skills = { stewardship = 9 diplomacy = 10 martial = 3 intrigue = 7 learning = 8 }
+            traits = [ trait:courtier ]
+        }
+
+        p "svc_anna" {
+            name = name:anna sex = female born = 1675.01.01
+            father_name = name:grigory
+            spouse = person:sheremetev.svc_yury married = 1697.09.16
+            skills = { stewardship = 8 diplomacy = 9 martial = 4 intrigue = 6 learning = 10 }
+            traits = [ trait:scholar ]
+        }
+
+        p "svc_elena" {
+            name = name:elena sex = female born = 1676.01.01
+            father_name = name:fedor
+            spouse = person:naryshkin.svc_stepan married = 1698.04.23
+            skills = { stewardship = 9 diplomacy = 8 martial = 3 intrigue = 7 learning = 9 }
+            traits = [ trait:devout ]
+        }
+
+        p "svc_irina" {
+            name = name:irina sex = female born = 1677.01.01
+            father_name = name:nikolai
+            spouse = person:tikhorechensky.svc_andrei married = 1700.05.25
+            skills = { stewardship = 8 diplomacy = 10 martial = 3 intrigue = 6 learning = 8 }
+            traits = [ trait:merciful ]
+        }
+    }
+}

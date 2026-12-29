@@ -234,17 +234,28 @@ core::Result<SessionContent> campaign_session(const ScenarioDefinition& definiti
         return replay.value();
     };
     content.replay_id = replay_id(content.content_hash);
-    if (auto original = previous_campaign_economy(definition)) {
-        // Remove only the new scenario object from the old compatibility domain. All unrelated
-        // changes to the roster, prices and other rules must still invalidate the old identity.
-        auto excluded = campaign_exclusions();
-        excluded.push_back(data::kScenarioRevenueKind);
-        auto previous = std::make_shared<SessionContent>(content);
-        previous->economy_rules = std::move(original);
-        previous->content_hash = registry.content_hash_excluding(excluded);
-        previous->replay_id = replay_id(previous->content_hash);
-        content.legacy_campaign = std::move(previous);
+    // Respect the actual release order. Never accept an expanded roster with pre-revenue
+    // prices as a predecessor. All unrelated content remains part of each identity.
+    auto excluded = campaign_exclusions();
+    const auto predecessor = [&](std::string_view addition) {
+        excluded.push_back(addition);
+        auto profile = std::make_shared<SessionContent>(content);
+        profile->content_hash = registry.content_hash_excluding(excluded);
+        profile->replay_id = replay_id(profile->content_hash);
+        return profile;
+    };
+    std::shared_ptr<SessionContent> original_roster;
+    if (std::ranges::any_of(definition.houses,
+                            [](const auto& house) { return house.branch_offset.has_value(); })) {
+        original_roster = predecessor(data::kScenarioBranchKind);
     }
+    if (auto original = previous_campaign_economy(definition)) {
+        auto previous = predecessor(data::kScenarioRevenueKind);
+        previous->economy_rules = std::move(original);
+        (original_roster ? *original_roster : content).legacy_campaign = std::move(previous);
+    }
+    if (original_roster)
+        content.legacy_campaign = std::move(original_roster);
     return Result::ok(std::move(content));
 }
 

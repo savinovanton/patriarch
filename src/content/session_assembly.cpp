@@ -33,8 +33,11 @@ namespace pat::content {
 std::shared_ptr<const SessionContent>
 SessionContent::previous_campaign_for(std::uint64_t recorded,
                                       std::uint64_t SessionContent::* identity) const noexcept {
-    if (legacy_campaign && identity != nullptr && recorded != 0 && recorded == (*legacy_campaign).*identity) {
-        return legacy_campaign;
+    if (identity == nullptr || recorded == 0)
+        return {};
+    for (auto profile = legacy_campaign; profile; profile = profile->legacy_campaign) {
+        if (recorded == (*profile).*identity)
+            return profile;
     }
     return {};
 }

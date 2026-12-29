@@ -70,3 +70,46 @@ house "menshikov" {
         }
     }
 }
+
+scenario_branch "menshikov" {
+    people {
+        p "svc_ivan" {
+            name = name:ivan sex = male born = 1671.01.01
+            father_name = name:yury
+            spouse = person:golitsyn.svc_praskovya married = 1695.06.22
+            skills = { stewardship = 7 diplomacy = 8 martial = 13 intrigue = 7 learning = 6 }
+            traits = [ trait:warrior ]
+        }
+
+        p "svc_pavel" {
+            name = name:pavel sex = male born = 1668.01.01
+            father_name = name:aleksei
+            spouse = person:tikhorechensky.svc_maria married = 1692.08.27
+            skills = { stewardship = 13 diplomacy = 9 martial = 6 intrigue = 8 learning = 8 }
+            traits = [ trait:steward ]
+        }
+
+        p "svc_maria" {
+            name = name:maria sex = female born = 1667.01.01
+            father_name = name:nikolai
+            spouse = person:golitsyn.svc_mikhail married = 1688.04.20
+            skills = { stewardship = 9 diplomacy = 10 martial = 3 intrigue = 8 learning = 9 }
+            traits = [ trait:diplomat ]
+        }
+
+        p "svc_tatyana" {
+            name = name:tatyana sex = female born = 1670.01.01
+            father_name = name:grigory
+            spouse = person:sheremetev.svc_mikhail married = 1691.03.24
+            skills = { stewardship = 10 diplomacy = 8 martial = 4 intrigue = 6 learning = 8 }
+            traits = [ trait:steward ]
+        }
+
+        p "svc_irina" {
+            name = name:irina sex = female born = 1682.01.01
+            father_name = name:stepan
+            skills = { stewardship = 8 diplomacy = 10 martial = 3 intrigue = 7 learning = 9 }
+            traits = [ trait:devout ]
+        }
+    }
+}

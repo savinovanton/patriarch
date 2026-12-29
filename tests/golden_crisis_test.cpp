@@ -32,7 +32,7 @@ TEST_CASE("golden crisis: the M1 observer and recorded orders reproduce the seve
     REQUIRE(start.session.campaign != nullptr);
     const auto& world = start.world;
     CHECK_FALSE(world.game().setup.present);
-    CHECK(world.living().size() == 57);
+    CHECK(world.living().size() == 103);
     CHECK(world.dynasties().size() == 7);
     CHECK(world.provinces().size() == 324);
     CHECK(world.crisis().realm.enabled == 1);

@@ -12,6 +12,7 @@
 #include "pat/sim/traits.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -71,6 +72,7 @@ struct ScenarioHouse {
     sim::court::Party party = sim::court::Party::None;
     std::vector<ScenarioPerson> people;
     std::optional<ScenarioHouseCard> card = std::nullopt;
+    std::optional<std::size_t> branch_offset = std::nullopt;  // First appended branch member.
 };
 
 struct ScenarioPeopleRules {

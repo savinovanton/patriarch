@@ -12,6 +12,7 @@ inline constexpr int kFirstScenarioYear = 1600;
 void read_scenario_people(const data::ContentRegistry& registry,
                           const data::ContentObject& manifest,
                           std::span<const data::ContentObject* const> houses,
+                          std::span<const data::ContentObject* const> branches,
                           ScenarioDefinition& definition,
                           ErrorSink& errors);
 

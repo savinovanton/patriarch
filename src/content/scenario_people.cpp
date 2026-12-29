@@ -110,14 +110,18 @@ public:
     RosterParser(const data::ContentRegistry& registry,
                  const ContentObject& manifest,
                  std::span<const ContentObject* const> houses,
+                 std::span<const ContentObject* const> branches,
                  ScenarioDefinition& definition,
                  ErrorSink& errors)
-        : registry_(registry), manifest_(manifest), houses_(houses), definition_(definition),
-          errors_(errors) {}
+        : registry_(registry), manifest_(manifest), houses_(houses), branches_(branches),
+          definition_(definition), errors_(errors) {}
 
     void read() {
         for (std::size_t i = 0; i < houses_.size(); ++i) {
             read_house(*houses_[i], definition_.houses[i]);
+        }
+        for (const auto* branch : branches_) {
+            read_branch(*branch);
         }
         if (definition_.legacy_demo) {
             return;
@@ -247,10 +251,55 @@ private:
             return;
         }
 
-        std::set<std::string_view> keys;
+        read_people(object, house, *people, false);
+    }
+
+    void read_branch(const ContentObject& object) {
+        if (definition_.legacy_demo) {
+            errors_.fail(object,
+                         object.object.pos,
+                         ErrorCode::ScenarioHead,
+                         "the legacy demo must have no scenario branches");
+            return;
+        }
+        const auto house = std::ranges::find_if(definition_.houses, [&](const ScenarioHouse& candidate) {
+            return candidate.key == object.object.id && candidate.file == object.file &&
+                   candidate.root == object.root;
+        });
+        if (house == definition_.houses.end()) {
+            errors_.fail(object,
+                         object.object.pos,
+                         ErrorCode::ScenarioReference,
+                         "scenario branch must match a house in the same file");
+            return;
+        }
+        if (house->branch_offset) {
+            errors_.fail(object,
+                         object.object.pos,
+                         ErrorCode::ScenarioReference,
+                         "house must have at most one scenario branch");
+            return;
+        }
+        const auto* people = raw_of(object.object.body, "people");
+        if (people == nullptr || people->kind != ValueKind::Block || people->entries.empty()) {
+            errors_.fail(object,
+                         detail::field_pos(object, "people"),
+                         ErrorCode::ScenarioHead,
+                         "scenario branch must have at least one living member");
+            return;
+        }
+        house->branch_offset = house->people.size();
+        read_people(object, *house, *people, true);
+    }
+
+    void read_people(const ContentObject& object, ScenarioHouse& house, const Value& people, bool branch) {
+        std::set<std::string> keys;
+        for (const auto& person : house.people) {
+            keys.insert(person.key);
+        }
         int heads = 0;
         int heirs = 0;
-        for (const auto& entry : people->entries) {
+        for (const auto& entry : people.entries) {
             if (entry.key_kind != ValueKind::Ident || entry.key != "p" || !entry.label ||
                 entry.label->empty() || entry.label->find('.') != std::string::npos ||
                 entry.op != data::Op::Eq || entry.value.kind != ValueKind::Block) {
@@ -266,6 +315,12 @@ private:
             }
             auto& person = house.people.emplace_back();
             read_person(object, house, entry, person);
+            if (branch && (person.head || person.heir)) {
+                errors_.fail(object,
+                             person.pos,
+                             ErrorCode::ScenarioHead,
+                             "scenario branch cannot introduce a head or heir");
+            }
             if (person.head) {
                 ++heads;
             }
@@ -277,9 +332,9 @@ private:
                                          : "house has more than one heir");
             }
         }
-        if (heads != 1) {
+        if (!branch && heads != 1) {
             errors_.fail(
-                object, people->pos, ErrorCode::ScenarioHead, "house must have exactly one head = yes");
+                object, people.pos, ErrorCode::ScenarioHead, "house must have exactly one head = yes");
         }
     }
 
@@ -600,6 +655,7 @@ private:
     const data::ContentRegistry& registry_;
     const ContentObject& manifest_;
     std::span<const ContentObject* const> houses_;
+    std::span<const ContentObject* const> branches_;
     ScenarioDefinition& definition_;
     ErrorSink& errors_;
     const data::ObjectSchema schema_ = person_schema();
@@ -950,9 +1006,10 @@ private:
 void detail::read_scenario_people(const data::ContentRegistry& registry,
                                   const ContentObject& manifest,
                                   std::span<const ContentObject* const> houses,
+                                  std::span<const ContentObject* const> branches,
                                   ScenarioDefinition& definition,
                                   ErrorSink& errors) {
-    RosterParser parser(registry, manifest, houses, definition, errors);
+    RosterParser parser(registry, manifest, houses, branches, definition, errors);
     parser.read();
     if (!definition.legacy_demo && errors.empty()) {
         parser.read_rules();
