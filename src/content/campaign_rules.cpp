@@ -24,6 +24,7 @@
 #include <format>
 #include <utility>
 
+#include "campaign_army.hpp"
 #include "campaign_events.hpp"
 #include "campaign_identity.hpp"
 #include "scenario_command.hpp"
@@ -268,6 +269,10 @@ void install_campaign_events(sim::Simulation& simulation, const SessionContent& 
     // The event set is shared, but its costs and predicates follow the selected save or replay.
     auto events = content.campaign->events;
     events.economy = content.economy_rules;
+    if (content.army) {
+        events.army = content.army->rules;
+        events.army_routes = content.army->routes;
+    }
     (void)sim::install_event_systems(
         simulation, content.campaign->event_set, sim::events::Catalog::standard(), std::move(events));
 }

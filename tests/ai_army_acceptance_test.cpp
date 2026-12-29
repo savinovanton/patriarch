@@ -43,10 +43,10 @@
 #include <variant>
 #include <vector>
 
+#include "../src/content/campaign_army.hpp"
+#include "../src/content/campaign_rules.hpp"
 #include "ai_campaign_roster.hpp"
 #include "army_command_target.hpp"
-// T20 has not yet connected E16 to assemble_session. Reuse its ordinary M1 installers below.
-#include "../src/content/campaign_rules.hpp"
 
 namespace {
 using namespace pat;
@@ -131,55 +131,25 @@ TEST_CASE("ai army acceptance: one no-player M1 twenty year campaign") {
         return ProvinceId(static_cast<std::uint32_t>(found - world.provinces().name.begin()));
     };
 
+    REQUIRE_FALSE(world.army_enabled());
     const data::DirectorySource source(PATRIARCH_DATA_DIR);
-    auto military = content::load_army_content(source);
-    REQUIRE_MESSAGE(military.has_value(), (military ? "" : content::format_errors(military.error())));
-    const auto rules = std::make_shared<const army::ArmyRules>(military.value().rules);
-    auto graph_content = content::load_province_graph_content(source, content::kM1GraphId);
-    REQUIRE(graph_content.has_value());
-    auto nodes = std::vector<army::GraphNode>(graph_content.value().graph.nodes().begin(),
-                                              graph_content.value().graph.nodes().end());
-    // Rebind symbolic graph keys into the prepared campaign's own interned ID space.
-    for (std::size_t n = 0; n < nodes.size(); ++n)
-        nodes[n].definition = world.provinces().name[province(graph_content.value().keys[n]).index()];
-    auto graph =
-        army::ProvinceGraph::build(std::move(nodes),
-                                   std::vector<army::GraphEdge>(graph_content.value().graph.edges().begin(),
-                                                                graph_content.value().graph.edges().end()));
-    REQUIRE(graph.has_value());
-    std::vector<army::Terrain> terrain(world.provinces().size(), army::Terrain::Plain);
-    for (const auto& row : military.value().military.provinces)
-        terrain[province(row.province).index()] = row.terrain;
-    REQUIRE(world.enable_army(province(military.value().military.capital)));
-    REQUIRE(world.add_manpower({army::OwnerKind::Crown, {}}, military.value().military.crown_manpower) ==
-            military.value().military.crown_manpower);
-    for (const auto& row : military.value().military.provinces) {
-        if (!row.has_fortress)
-            continue;
-        army::Fortress fort;
-        fort.province = province(row.province);
-        fort.level = static_cast<std::uint8_t>(row.fortress.level);
-        fort.garrison = static_cast<std::uint32_t>(row.fortress.garrison);
-        fort.garrison_max = fort.garrison;
-        fort.stores_days = static_cast<std::uint16_t>(row.fortress.stores_days);
-        fort.wall_pm = static_cast<std::uint16_t>(row.fortress.wall_pm);
-        REQUIRE(world.set_fortress(fort));
-    }
-    for (const auto& row : military.value().military.armies) {
-        army::Army unit;
-        unit.owner_kind = army::OwnerKind::Crown;
-        unit.tag = static_cast<army::ArmyTag>(row.tag);
-        unit.pos_kind = army::PosKind::InProvince;
-        unit.home = unit.province = province(row.province);
-        for (std::size_t k = 0; k < unit.comp.size(); ++k)
-            unit.comp[k] = static_cast<std::uint32_t>(row.comp[k]);
-        unit.quality = static_cast<std::uint8_t>(row.quality);
-        unit.experience = static_cast<std::uint8_t>(row.experience);
-        unit.morale_x100 = row.morale_x100;
-        unit.supply_x100 = row.supply_x100;
-        unit.raised_on = world.today();
-        REQUIRE(world.create_army(unit));
-    }
+    const auto graph = content::load_province_graph_content(source, content::kM1GraphId);
+    REQUIRE_MESSAGE(graph.has_value(), (graph ? "" : content::format_errors(graph.error())));
+    auto bound = content::detail::prepare_campaign_army(
+        world, *prepared.value().definition, army::FrontState::War, graph.value());
+    REQUIRE_MESSAGE(bound.has_value(), (bound ? "" : bound.error().message));
+    session.army = std::make_shared<const content::detail::CampaignArmy>(std::move(bound).value());
+    REQUIRE(world.army_enabled());
+    REQUIRE(session.army);
+    const auto rules = session.army->rules;
+    const auto routes = session.army->routes;
+    REQUIRE(rules);
+    REQUIRE(routes);
+    REQUIRE(routes->state_problem(world) == nullptr);
+    const auto* military = content::scenario_army(*prepared.value().definition);
+    REQUIRE(military);
+    REQUIRE(rules.get() == &military->rules);
+    REQUIRE(world.army().armies.size() == military->military.armies.size());
     const auto ai_rules = std::make_shared<const ai::AiRules>(ai::AiRules::defaults());
     REQUIRE(world.enable_ai(ai::Difficulty::Realistic, 0));
     const auto roster = tools::campaign_agents(world, *prepared.value().definition, *ai_rules);
@@ -211,11 +181,10 @@ TEST_CASE("ai army acceptance: one no-player M1 twenty year campaign") {
     REQUIRE(world.provinces().owner[contingent.home.index()] == house);
     REQUIRE(world.create_army(contingent));
 
-    army::Front north;
-    north.front = army::kNorthFront;
-    north.state = army::FrontState::War;
-    north.state_since = north.call_since = world.today();
-    north.pressure_x100 = 5000;
+    REQUIRE(world.find_front(army::kNorthFront));
+    auto north = *world.find_front(army::kNorthFront);
+    REQUIRE(north.state == army::FrontState::War);
+    REQUIRE(north.pressure_x100 == 5000);
     north.enemy_x100 = 6000;
     REQUIRE(world.set_front(north));
     // Two one-off MIL-A8 starts. Economy, not the fixture, controls all later unrest/incidents.
@@ -231,18 +200,17 @@ TEST_CASE("ai army acceptance: one no-player M1 twenty year campaign") {
               << " crown_upkeep_kop=" << army::account_upkeep(world, *rules, economy::AccountRef::crown())
               << " house_upkeep_kop=" << army::account_upkeep(world, *rules, economy::AccountRef::of(house))
               << " pressure_x100=" << north.pressure_x100 << " scripted_uprisings=2\n";
-    auto routes = army::Routes::build(
-        world, std::make_shared<const army::ProvinceGraph>(std::move(graph).value()), terrain, *rules);
-    REQUIRE(routes.has_value());
     SimulationConfig config;
     config.process_start_date = true;
     config.traits = session.traits;
     config.army_rules = rules;
-    config.army_routes = std::make_shared<const army::Routes>(std::move(routes).value());
+    config.army_routes = routes;
     config.court_region = campaign.court_region;
     config.influence_rules = campaign.events.influence;
     config.founding_rules = std::shared_ptr<const game::FoundingRules>(session.campaign, &campaign.founding);
     Simulation simulation(std::move(world), std::move(config));
+    REQUIRE(simulation.installed_rules().army == rules.get());
+    REQUIRE(simulation.installed_rules().army_routes == routes.get());
     // Ordinary M1 family, court, economy, religion, throne/agenda and events, plus all E16 passes.
     // Goal/scoring/UI systems are omitted; no player is installed and E12 decisions stay autonomous.
     simulation.add_system(make_mortality_system(session.demography, session.traits));
@@ -284,7 +252,7 @@ TEST_CASE("ai army acceptance: one no-player M1 twenty year campaign") {
     runtime::AgentRegistry agents;
     REQUIRE(agents.add(std::make_unique<runtime::DynastyAgent>(std::move(planners))));
     ai::install_ai_systems(simulation, ai_rules, std::move(agents));
-    content::detail::install_campaign_events(simulation, campaign);
+    content::detail::install_campaign_events(simulation, session);
     simulation.restore_state(simulation.world(), campaign.start_events);
 
     const auto start = simulation.world().today();

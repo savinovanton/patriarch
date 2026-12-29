@@ -34,6 +34,9 @@ struct ScenarioDefinition;
 struct ScenarioPeopleSetup;
 struct CampaignRules;
 struct ScenarioGoalPreset;
+namespace detail {
+struct CampaignArmy;
+}
 
 /// A preset key can differ from its type. Both the offer list and the selected goals use the same mapping.
 [[nodiscard]] std::optional<sim::game::Goal> resolve_goal_preset(const ScenarioGoalPreset& preset);
@@ -57,6 +60,8 @@ struct SessionContent {
     std::shared_ptr<const sim::EmperorSource> emperor_source = {};
     std::shared_ptr<const sim::MarriageRules> marriage_rules;
     std::shared_ptr<const CampaignRules> campaign = {};
+    /// Explicitly bound military content for an opt-in campaign; older profiles keep this empty.
+    std::shared_ptr<const detail::CampaignArmy> army = {};
     sim::game::GameRules game_rules = {};
     std::vector<sim::DynastyId> scored = {};
     sim::SuccessionRules succession = sim::SuccessionRules::defaults();

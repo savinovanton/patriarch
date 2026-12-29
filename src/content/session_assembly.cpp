@@ -3,6 +3,14 @@
 #include "pat/content/dynasty_scenario.hpp"
 #include "pat/content/scenario_content.hpp"
 #include "pat/content/succession_events.hpp"
+#include "pat/sim/army/advisor.hpp"
+#include "pat/sim/army/battle_system.hpp"
+#include "pat/sim/army/crown_commanders.hpp"
+#include "pat/sim/army/front.hpp"
+#include "pat/sim/army/rebels.hpp"
+#include "pat/sim/army/siege.hpp"
+#include "pat/sim/army/supply.hpp"
+#include "pat/sim/army/upkeep.hpp"
 #include "pat/sim/court/commands.hpp"
 #include "pat/sim/court/servant_market.hpp"
 #include "pat/sim/crisis/agenda.hpp"
@@ -26,6 +34,7 @@
 #include <format>
 #include <utility>
 
+#include "campaign_army.hpp"
 #include "campaign_rules.hpp"
 
 namespace pat::content {
@@ -242,6 +251,20 @@ std::string SessionContent::save_error(const sim::World& world, bool ignore_hash
 
 namespace {
 
+// Court appointments and salaries precede military commands/payroll; the front then supplies
+// the war inputs consumed by the crisis monthly review. All installers use production systems.
+void install_campaign_army_systems(sim::Simulation& simulation) {
+    sim::army::install_army_commander_system(simulation);
+    sim::army::install_army_muster_system(simulation);
+    sim::army::install_army_rebel_system(simulation);
+    sim::army::install_army_movement_system(simulation);
+    sim::army::install_army_battle_system(simulation);
+    sim::army::install_army_supply_system(simulation);
+    sim::army::install_army_siege_system(simulation);
+    sim::army::install_army_ledger_systems(simulation);
+    sim::army::install_army_front_system(simulation);
+}
+
 // The throne reacts to the family before settlement. Its projects contribute
 // expenses to that same settlement. The monthly review needs the closed ledger.
 void install_crisis_systems(sim::Simulation& simulation,
@@ -272,6 +295,10 @@ sim::Simulation assemble_session(const SessionContent& content,
     config.traits = content.traits;
     if (content.campaign) {
         config.process_start_date = true;
+        if (content.army) {
+            config.army_rules = content.army->rules;
+            config.army_routes = content.army->routes;
+        }
         config.founding_rules =
             std::shared_ptr<const sim::game::FoundingRules>(content.campaign, &content.campaign->founding);
         config.influence_rules = content.campaign->events.influence;
@@ -316,6 +343,9 @@ sim::Simulation assemble_session(const SessionContent& content,
     if (content.campaign && content.campaign->crisis) {
         install_crisis_systems(simulation, *content.campaign, expenses);
     }
+    if (content.campaign && content.army) {
+        expenses.push_back(sim::army::make_army_expense_source(content.army->rules));
+    }
     if (content.has_content) {
         sim::economy::install_economy_systems(
             simulation, *content.economy_rules, nullptr, std::move(expenses));
@@ -333,6 +363,9 @@ sim::Simulation assemble_session(const SessionContent& content,
             simulation, content.court_rules, content.emperor_source, std::move(names), petitions);
     }
     if (content.campaign) {
+        if (content.army) {
+            install_campaign_army_systems(simulation);
+        }
         if (content.campaign->crisis) {
             install_crisis_ledger_systems(simulation, content);
         }
@@ -340,6 +373,10 @@ sim::Simulation assemble_session(const SessionContent& content,
     }
     if (content.religion_rules) {
         sim::install_religion_systems(simulation, content.religion_rules);
+    }
+    if (content.campaign && content.army) {
+        sim::army::install_army_rebel_orders(simulation);
+        sim::army::install_army_ai_system(simulation);
     }
     if (content.has_content || content.dynasty_systems)
         simulation.add_system(

@@ -12,6 +12,7 @@ add_library(patriarch_content STATIC
     campaign_events.cpp
     campaign_rules.hpp
     campaign_rules.cpp
+    campaign_army.cpp
     include/pat/content/ai_content.hpp
     include/pat/content/army_content.hpp
     include/pat/content/diplomacy_content.hpp
