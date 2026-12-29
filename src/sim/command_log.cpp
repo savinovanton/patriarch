@@ -151,6 +151,18 @@ struct Writer {
         out.u32(c.army);
         out.u32(c.character.value());
     }
+    void operator()(const cmd::OrderMove& c) const {
+        out.u32(c.army);
+        out.u32(c.target.value());
+        out.u8(c.append);
+    }
+    void operator()(const cmd::StepArmy& c) const {
+        out.u32(c.army);
+        out.u8(static_cast<std::uint8_t>(c.kind));
+        out.u32(c.to.value());
+        out.i32(c.arrive_on.days());
+        out.i32(c.supply_x100);
+    }
     void operator()(const cmd::SetProvinceOwner& c) const {
         out.u32(c.province.value());
         out.u32(c.new_owner.value());
@@ -894,6 +906,24 @@ bool read_command(core::ByteReader& in, Command& out) {
             const auto id = in.u32();
             const auto character = CharacterId(in.u32());
             out.payload = cmd::AssignCommander{id, character};
+            break;
+        }
+        case CommandType::OrderMove: {
+            cmd::OrderMove c;
+            c.army = in.u32();
+            c.target = ProvinceId(in.u32());
+            c.append = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::StepArmy: {
+            cmd::StepArmy c;
+            c.army = in.u32();
+            c.kind = static_cast<cmd::ArmyStepKind>(in.u8());
+            c.to = ProvinceId(in.u32());
+            c.arrive_on = Date::from_days(in.i32());
+            c.supply_x100 = in.i32();
+            out.payload = c;
             break;
         }
         case CommandType::SetProvinceOwner: {

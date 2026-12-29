@@ -54,6 +54,7 @@ struct SimulationConfig {
     std::shared_ptr<const ServantNames> servant_names = {};
     std::shared_ptr<const RelationsRules> relations_rules = {};
     std::shared_ptr<const army::ArmyRules> army_rules = {};
+    std::shared_ptr<const army::Routes> army_routes = {};
     std::shared_ptr<const crisis::CrisisRules> crisis_rules = {};
     std::shared_ptr<const ai::AiRules> ai_rules = {};
     std::shared_ptr<const InfluenceRules> influence_rules = {};

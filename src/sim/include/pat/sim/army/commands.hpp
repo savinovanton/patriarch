@@ -77,15 +77,20 @@ check_split(const World&, const ArmyRules&, const CourtRules*, DynastyId, const 
 [[nodiscard]] Denials
 check_assign(const World&, const ArmyRules&, const CourtRules*, DynastyId, const cmd::AssignCommander&);
 [[nodiscard]] core::Result<void, CommandError> verdict(const Denials&);
-/// Opt-in daily expiry producer. Ready transitions are T07; M1 installation remains T20.
+/// Validate the same route, ownership and queue limit used by execution.
+[[nodiscard]] Denials
+check_move(const World&, const ArmyRules&, const Routes*, DynastyId, const cmd::OrderMove&);
+/// Daily expiry and training/rest transitions. Both systems remain opt-in until T20.
 void install_army_muster_system(Simulation&);
+void install_army_movement_system(Simulation&);
 // System actors require an internal source even for commands also issued by houses.
 [[nodiscard]] bool requires_internal(const Command&);
 
 template <class T>
 concept ArmyCommand = std::same_as<T, cmd::RaiseArmy> || std::same_as<T, cmd::DisbandArmy> ||
                       std::same_as<T, cmd::MergeArmies> || std::same_as<T, cmd::SplitArmy> ||
-                      std::same_as<T, cmd::AssignCommander>;
+                      std::same_as<T, cmd::AssignCommander> || std::same_as<T, cmd::OrderMove> ||
+                      std::same_as<T, cmd::StepArmy>;
 #define PAT_ARMY_COMMAND_API(T)                                                                              \
     [[nodiscard]] core::Result<void, CommandError> validate_command(                                         \
         const World&, DynastyId, const cmd::T&, const CommandContent&);                                      \
@@ -95,5 +100,7 @@ PAT_ARMY_COMMAND_API(DisbandArmy)
 PAT_ARMY_COMMAND_API(MergeArmies)
 PAT_ARMY_COMMAND_API(SplitArmy)
 PAT_ARMY_COMMAND_API(AssignCommander)
+PAT_ARMY_COMMAND_API(OrderMove)
+PAT_ARMY_COMMAND_API(StepArmy)
 #undef PAT_ARMY_COMMAND_API
 }  // namespace pat::sim::army

@@ -22,6 +22,7 @@
 #include <string>
 #include <utility>
 
+#include "army/movement.hpp"
 #include "permille_bucket.hpp"
 
 namespace pat::sim {
@@ -72,7 +73,13 @@ struct InternalCommands {
             apply(due_disgrace_releases(world));
         // A ward comes of age on this date, before the queued commands can use a regent's authority.
         end_due_regencies();
+        const auto opening = log.size();
         apply(pending, departures);
+        if (content.army_routes && world.army_enabled() && log.size() > opening) {
+            // Derive the next leg from the orders actually in force after all simultaneous
+            // arrivals. This boundary is shared by order_snapshot and the live simulation.
+            apply(army::movement::arrival_departures(world, content, log.entries().subspan(opening)));
+        }
         if (!content.crisis || !world.crisis().realm.enabled || world.crisis().denunciations.empty())
             return;
         // Resolution erases the row and can expose a plot. Resolve in filing order against the
@@ -237,6 +244,7 @@ CommandContent Simulation::installed_rules() const noexcept {
             .servant_names = config_.servant_names.get(),
             .relations = config_.relations_rules.get(),
             .army = config_.army_rules.get(),
+            .army_routes = config_.army_routes.get(),
             .crisis = config_.crisis_rules.get(),
             .ai = config_.ai_rules.get(),
             .influence = config_.influence_rules.get(),

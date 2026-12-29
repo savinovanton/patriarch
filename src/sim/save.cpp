@@ -6,6 +6,7 @@
 #include "pat/core/file_io.hpp"
 #include "pat/core/hash_stream.hpp"
 #include "pat/core/utf8.hpp"
+#include "pat/sim/army/routes.hpp"
 #include "pat/sim/command_log.hpp"
 #include "pat/sim/game/query.hpp"
 
@@ -630,7 +631,8 @@ core::Result<SaveInfo, Error> read_save_summary(const std::filesystem::path& pat
 }
 
 core::Result<SaveData, Error> deserialize_save(std::span<const std::uint8_t> bytes,
-                                               const religion::ReligionRules* rules) {
+                                               const religion::ReligionRules* rules,
+                                               const army::Routes* routes) {
     using R = core::Result<SaveData, Error>;
     auto container = parse_container(bytes, 0);
     if (!container.has_value()) {
@@ -665,6 +667,10 @@ core::Result<SaveData, Error> deserialize_save(std::span<const std::uint8_t> byt
         return R::err(world.error());
     }
 
+    if (routes) {
+        if (const auto* problem = routes->state_problem(world.value()))
+            return R::err(save_error(kErrFormat, problem));
+    }
     const std::uint32_t pending_count = in.u32();
     if (!in.can_hold(pending_count, 6)) {
         return R::err(save_error(kErrPending, "invalid pending command list"));

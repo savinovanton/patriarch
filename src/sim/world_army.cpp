@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <string>
@@ -29,7 +30,9 @@ namespace {
 using detail::append_ring;
 using detail::enum_in;
 using detail::erase_row;
+using detail::erase_sorted;
 using detail::find_row;
+using detail::insert_sorted;
 using detail::kMaxCounter;
 using detail::ordered_unique;
 using detail::replace_row;
@@ -60,6 +63,27 @@ const army::Siege* siege_led_by(const army::State& s, army::ArmyId id) {
 /// Same place and same side: the derived indexes do not change.
 bool same_place(const army::Army& a, const army::Army& b) {
     return a.pos_kind == b.pos_kind && a.province == b.province && a.side() == b.side();
+}
+
+/// Refresh only the changed province after its membership and the army row have been updated.
+void refresh_contested(army::Indexes& index, const army::State& state, ProvinceId province) {
+    auto it = std::ranges::lower_bound(index.by_province, std::pair{province, army::ArmyId{0}});
+    bool contested = false;
+    if (it != index.by_province.end() && it->first == province) {
+        const auto side = find_row(state.armies, it->second, &army::Army::id)->side();
+        for (++it; it != index.by_province.end() && it->first == province; ++it) {
+            if (army::hostile(side, find_row(state.armies, it->second, &army::Army::id)->side())) {
+                contested = true;
+                break;
+            }
+        }
+    }
+    // Replace rather than append so a province with several arrivals is never duplicated.
+    if (contested) {
+        replace_row(index.contested, province, std::identity{});
+    } else {
+        erase_sorted(index.contested, province);
+    }
 }
 
 army::Indexes build_indexes(const army::State& s) {
@@ -424,10 +448,30 @@ const army::Army* World::find_army(army::ArmyId id) const {
 
 void World::store_army(const army::Army& row) {
     const army::Army* old = find_army(row.id);
-    const bool reindex = old == nullptr || !same_place(*old, row);
+    if (old != nullptr && same_place(*old, row)) {
+        replace_row(army_.armies, row, &army::Army::id);
+        return;
+    }
+    ProvinceId departed;
+    if (old != nullptr) {
+        if (old->pos_kind == army::PosKind::InProvince) {
+            departed = old->province;
+            erase_sorted(army_index_.by_province, std::pair{old->province, old->id});
+        } else if (old->pos_kind == army::PosKind::OnEdge) {
+            erase_sorted(army_index_.moving, old->id);
+        }
+    }
     replace_row(army_.armies, row, &army::Army::id);
-    if (reindex) {
-        rebuild_army_indexes();
+    if (row.pos_kind == army::PosKind::InProvince) {
+        insert_sorted(army_index_.by_province, std::pair{row.province, row.id});
+    } else if (row.pos_kind == army::PosKind::OnEdge) {
+        insert_sorted(army_index_.moving, row.id);
+    }
+    if (departed.valid()) {
+        refresh_contested(army_index_, army_, departed);
+    }
+    if (row.pos_kind == army::PosKind::InProvince && row.province != departed) {
+        refresh_contested(army_index_, army_, row.province);
     }
 }
 

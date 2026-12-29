@@ -2,6 +2,7 @@
 
 #include "pat/sim/army/invariants.hpp"
 
+#include "pat/sim/army/routes.hpp"
 #include "pat/sim/army/tables.hpp"
 
 #include <cstddef>
@@ -14,12 +15,18 @@
 
 namespace pat::sim::army {
 
-std::vector<std::string> check_army_invariants(const World& world, const ArmyRules& rules) {
+std::vector<std::string>
+check_army_invariants(const World& world, const ArmyRules& rules, const Routes* routes) {
     std::vector<std::string> bad;
     const auto fail = [&bad](std::string message) { bad.push_back(std::move(message)); };
     const State& s = world.army();
     if (s.meta.enabled == 0) {
         return bad;  // the structural check keeps the tables empty
+    }
+
+    if (routes) {
+        if (const auto* problem = routes->state_problem(world))
+            fail(problem);
     }
 
     // A-6: the limits per side (ascending dynasty id: deterministic messages).

@@ -12,6 +12,8 @@
 #include <limits>
 #include <type_traits>
 
+#include "movement.hpp"
+
 namespace pat::sim::army {
 namespace {
 using D = ArmyDenial;
@@ -22,10 +24,20 @@ public:
     void run(World& world, TickContext& context) override {
         if (!world.army_enabled())
             return;
-        // StepArmy::Ready is owned by T07. T06 only expires levies through its own command.
         for (const auto& row : world.army().armies) {
-            if (row.tag == ArmyTag::Levy && row.levy_until <= world.today())
+            if (row.tag == ArmyTag::Levy && row.levy_until <= world.today()) {
                 context.emit({{}, cmd::DisbandArmy{row.id, cmd::ArmyDisbandReason::Expired}});
+                continue;
+            }
+            if (row.ready_on == kNoDate || row.ready_on > world.today())
+                continue;
+            const auto finish = [&](cmd::ArmyStepKind kind) {
+                context.emit({{}, cmd::StepArmy{row.id, kind, {}, kNoDate, row.supply_x100}});
+            };
+            if (row.flags & kArmyTraining)
+                finish(cmd::ArmyStepKind::Ready);
+            if (row.flags & kArmyResting)
+                finish(cmd::ArmyStepKind::RestEnd);
         }
     }
 };
@@ -76,24 +88,46 @@ const Army* owned(const World& world, DynastyId actor, ArmyId id, Denials& out) 
 bool leads_siege(const World& world, ArmyId id) {
     return std::ranges::any_of(world.army().sieges, [id](const Siege& s) { return s.lead_army == id; });
 }
-void idle(const World& world, const Army& row, Denials& out) {
+void readiness(const World& world, const Army& row, Denials& out) {
     if (row.flags & kArmyTraining)
         add(out, D::Training, std::max(0, row.ready_on - world.today()));
     if (row.flags & kArmyResting)
         add(out, D::Resting, std::max(0, row.ready_on - world.today()));
     if (row.flags & kArmyUnreliable)
         add(out, D::Unreliable);
+}
+void idle(const World& world, const Army& row, Denials& out) {
+    readiness(world, row, out);
     if (row.pos_kind != PosKind::InProvince || world.find_army_orders(row.id) || leads_siege(world, row.id))
         add(out, D::NotIdle);
 }
 std::uint64_t minimum(const ArmyRules& rules, ArmyTag tag) {
     return static_cast<std::uint64_t>(tag == ArmyTag::Levy ? rules.levy_min_size : rules.limits_min_size);
 }
+}  // namespace
+
+namespace movement {
 const ArmyRules& rules_of(const CommandContent& content) {
     static const ArmyRules defaults = ArmyRules::defaults();
     return content.army ? *content.army : defaults;
 }
-}  // namespace
+
+Denials check_actor(const World& world, DynastyId actor, ArmyId id) {
+    Denials out;
+    if (!available(world, out))
+        return out;
+    if (const auto* row = owned(world, actor, id, out)) {
+        readiness(world, *row, out);
+        if (row->pos_kind == PosKind::OnFront || leads_siege(world, id) ||
+            (row->pos_kind == PosKind::InProvince &&
+             std::ranges::binary_search(world.army_index().contested, row->province))) {
+            add(out, D::NotIdle);
+        }
+    }
+    return sorted(std::move(out));
+}
+}  // namespace movement
+using movement::rules_of;
 
 RaisePlan plan_raise(const World& world, const ArmyRules& rules, const cmd::RaiseArmy& command) {
     RaisePlan plan;

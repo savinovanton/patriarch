@@ -1,0 +1,9 @@
+format_version = 1
+
+army.march.total = "Days to cross"
+army.march.length = "Route length: time at 1 km per day"
+army.march.speed = "Limiting troop branch speed"
+army.march.terrain = "Destination terrain"
+army.march.season = "Season at departure"
+army.march.road = "Road"
+army.march.rounding = "Round up to whole days (at least one)"

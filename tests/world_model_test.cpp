@@ -1027,6 +1027,8 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::MergeArmies& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SplitArmy& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::AssignCommander& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::OrderMove& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::StepArmy& /*c*/) { return false; }
     bool apply(DynastyId actor, const cmd::ConscriptRecruits& c) {
         if (!economy_ || !known(c.province)) {
             return false;

@@ -34,4 +34,19 @@ struct AssignCommander {
     CharacterId character;
     bool operator==(const AssignCommander&) const = default;
 };
+struct OrderMove {
+    army::ArmyId army = 0;
+    ProvinceId target;
+    std::uint8_t append = 0;
+    bool operator==(const OrderMove&) const = default;
+};
+enum class ArmyStepKind : std::uint8_t { Depart = 1, Arrive = 2, Ready = 3, RestEnd = 4 };
+struct StepArmy {
+    army::ArmyId army = 0;
+    ArmyStepKind kind = ArmyStepKind::Depart;
+    ProvinceId to;
+    Date arrive_on = kNoDate;
+    std::int32_t supply_x100 = 0;
+    bool operator==(const StepArmy&) const = default;
+};
 }  // namespace pat::sim::cmd

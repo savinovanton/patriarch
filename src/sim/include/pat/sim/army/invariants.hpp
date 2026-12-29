@@ -12,8 +12,10 @@
 // invariant here: an army below the minimum is disbanded by the tick that made it so (A-1).
 
 namespace pat::sim::army {
+class Routes;
 
 /// Empty when every rule-dependent army invariant holds; otherwise human-readable violations.
-[[nodiscard]] std::vector<std::string> check_army_invariants(const World& world, const ArmyRules& rules);
+[[nodiscard]] std::vector<std::string>
+check_army_invariants(const World& world, const ArmyRules& rules, const Routes* routes = nullptr);
 
 }  // namespace pat::sim::army

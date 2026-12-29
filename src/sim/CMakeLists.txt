@@ -27,6 +27,12 @@ set(sim_sources
     include/pat/sim/army/command_types.hpp
     include/pat/sim/army/commands.hpp
     army/commands.cpp
+    army/movement.hpp
+    army/movement.cpp
+    include/pat/sim/army/march_time.hpp
+    army/march_time.cpp
+    include/pat/sim/army/routes.hpp
+    army/routes.cpp
     include/pat/sim/house_ai_mode.hpp
     include/pat/sim/ai/tables.hpp
     include/pat/sim/ai/invariants.hpp

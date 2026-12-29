@@ -601,6 +601,8 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
                    (code >= relations::kUnity && code <= relations::kUnityCap) ||
                    (code >= relations::kCooperation && code <= relations::kCooperationTruce)) {
             CHECK(key == "relations.term.code_" + std::to_string(code));
+        } else if (code >= 18200 && code <= 18206) {
+            CHECK(key.starts_with("army.march."));
         } else if ((code >= 19000 && code <= 19008) || (code >= 19100 && code <= 19113) ||
                    (code >= 19500 && code <= 19502)) {
             CHECK(key == "ai.term.code_" + std::to_string(code));
@@ -618,6 +620,15 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     }
     CHECK(term_key(term::kTaxBase) == "economy.tax.base");
     CHECK(term_key(term::kUnrestGroupFirst + 3) == "economy.unrest.peasants");
+    CHECK(term_key(18200) == "army.march.total");
+    CHECK(term_key(18201) == "army.march.length");
+    CHECK(term_key(18202) == "army.march.speed");
+    CHECK(term_key(18203) == "army.march.terrain");
+    CHECK(term_key(18204) == "army.march.season");
+    CHECK(term_key(18205) == "army.march.road");
+    CHECK(term_key(18206) == "army.march.rounding");
+    CHECK(term_key(18199).empty());
+    CHECK(term_key(18207).empty());
     CHECK(term_key(0).empty());
     CHECK(term_key(1000).empty());
     CHECK(term_key(65535).empty());

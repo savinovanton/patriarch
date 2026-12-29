@@ -140,8 +140,11 @@ serialize_save(const World& world, std::span<const Command> pending_internal, co
 /// Parses a save (version 1 or 2). Detects truncation, bit flips, unknown versions and inconsistent
 /// worlds. Error codes: docs/dev/save-format.md section 2.5.
 /// Custom religion rules must match the installed set. Null selects the built-in set when needed.
+/// A movement-enabled scenario also supplies its bound graph for the A-3 and A-8 route checks.
 [[nodiscard]] core::Result<SaveData, core::Error>
-deserialize_save(std::span<const std::uint8_t> bytes, const religion::ReligionRules* rules = nullptr);
+deserialize_save(std::span<const std::uint8_t> bytes,
+                 const religion::ReligionRules* rules = nullptr,
+                 const army::Routes* routes = nullptr);
 
 /// Reads the header and the summary and nothing else: zstd is never touched. `bytes` may be a prefix of
 /// the file (the first 44 + summary_size bytes are enough); `file_size` is the size of the whole file,

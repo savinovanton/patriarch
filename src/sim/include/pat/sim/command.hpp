@@ -29,6 +29,9 @@ class FaithPolicy;
 class EmperorSource;
 struct CommandChanges;
 struct ServantNames;
+namespace army {
+class Routes;
+}
 namespace game {
 struct FoundingRules;
 struct GameRules;
@@ -161,6 +164,8 @@ enum class CommandType : std::uint16_t {
     MergeArmies = 178,
     SplitArmy = 179,
     AssignCommander = 180,
+    OrderMove = 181,
+    StepArmy = 185,
     ConfigureAgent = 192,
     AgentDeliberated = 193,
     AgentCommandRejected = 194,
@@ -1463,6 +1468,8 @@ using CommandPayload = std::variant<cmd::SetProvinceOwner,
                                     cmd::MergeArmies,
                                     cmd::SplitArmy,
                                     cmd::AssignCommander,
+                                    cmd::OrderMove,
+                                    cmd::StepArmy,
                                     cmd::ConfigureAgent,
                                     cmd::AgentDeliberated,
                                     cmd::AgentCommandRejected,
@@ -1555,6 +1562,7 @@ struct CommandContent {
     /// Null uses the default diplomacy balance.
     const diplomacy::DiplomacyRules* diplomacy = nullptr;
     const army::ArmyRules* army = nullptr;
+    const army::Routes* army_routes = nullptr;
     const crisis::CrisisRules* crisis = nullptr;
     const ai::AiRules* ai = nullptr;
     /// Prices of influence payments; null uses InfluenceRules::defaults().

@@ -1,6 +1,7 @@
 #include "pat/sim/economy/breakdown.hpp"
 
 #include "pat/sim/ai/utility.hpp"
+#include "pat/sim/army/march_time.hpp"
 #include "pat/sim/game/goal_progress.hpp"
 #include "pat/sim/influence_rules.hpp"
 #include "pat/sim/relations_rules.hpp"
@@ -172,6 +173,14 @@ constexpr std::array kTermKeys{
     TermKey{influence_term::kCapBase, "influence.term.code_15361"},
     TermKey{influence_term::kCapRank, "influence.term.code_15362"},
     TermKey{influence_term::kCapOffices, "influence.term.code_15363"},
+
+    TermKey{army::march_term::kTotal, "army.march.total"},
+    TermKey{army::march_term::kLength, "army.march.length"},
+    TermKey{army::march_term::kSpeed, "army.march.speed"},
+    TermKey{army::march_term::kTerrain, "army.march.terrain"},
+    TermKey{army::march_term::kSeason, "army.march.season"},
+    TermKey{army::march_term::kRoad, "army.march.road"},
+    TermKey{army::march_term::kRounding, "army.march.rounding"},
 
     TermKey{ai::term::kUtility, "ai.term.code_19000"},
     TermKey{ai::term::kBase, "ai.term.code_19001"},
