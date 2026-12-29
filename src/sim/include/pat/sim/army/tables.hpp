@@ -141,7 +141,7 @@ struct Meta {
     ArmyId next_army_id = 1;
     SiegeId next_siege_id = 1;
     ReportSeq next_report_seq = 1;
-    std::uint32_t incident_cursor = 0;  ///< economy IncidentLog seqs consumed (rebels)
+    std::uint32_t incident_cursor = 0;  ///< next unconsumed economy IncidentLog seq (zero-based)
     std::uint32_t quota_cursor = 0;     ///< next unconsumed economy QuotaOutcomeRing seq (zero-based)
     Date last_upkeep = kNoDate;
     Date last_front = kNoDate;
@@ -218,6 +218,14 @@ struct Fortress {
     std::uint16_t wall_pm = kMaxWallPm;
     Date rebel_cooldown_until = kNoDate;
     Date levy_cooldown_until = kNoDate;
+
+    /// A levy or suppression date can occupy a row even if no fort was ever built.
+    /// A level-zero ostrog with a garrison capacity remains a real fortress.
+    [[nodiscard]] bool cooldown_only() const noexcept {
+        return (rebel_cooldown_until != kNoDate || levy_cooldown_until != kNoDate) &&
+               holder == FortHolder::Owner && level == 0 && garrison_max == 0 && stores_days == 0 &&
+               wall_pm == kMaxWallPm;
+    }
 
     [[nodiscard]] bool operator==(const Fortress&) const = default;
 };

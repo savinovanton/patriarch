@@ -13,11 +13,13 @@
 #include "pat/sim/world.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -480,6 +482,8 @@ std::optional<army::ArmyId> World::create_army(army::Army row) {
         army_.meta.next_army_id == kMaxCounter) {
         return std::nullopt;
     }
+    if (row.owner_kind == army::OwnerKind::Rebels && !can_reserve_fortresses(std::span(&row.home, 1)))
+        return std::nullopt;
     row.id = army_.meta.next_army_id;
     if ((row.commander.valid() && !is_alive(row.commander)) || army_problem(row) != nullptr ||
         army_led_by(army_, row.commander, row.id) != nullptr) {
@@ -633,11 +637,35 @@ const army::Orders* World::find_army_orders(army::ArmyId id) const {
 
 // ---- fortresses and sieges -------------------------------------------------------------------------------
 
+bool World::can_reserve_fortresses(std::span<const ProvinceId> provinces, std::size_t pending) const {
+    // The obvious upper bound avoids any scan in a small world.
+    if (pending > army::kMaxFortresses || army_.fortresses.size() > army::kMaxFortresses - pending)
+        return false;
+    const auto remaining = army::kMaxFortresses - pending - army_.fortresses.size();
+    if (army_.armies.size() + provinces.size() <= remaining)
+        return true;
+    std::array<ProvinceId, army::kMaxFortresses> missing{};
+    std::size_t count = 0;
+    const auto reserve = [&](ProvinceId province) {
+        const auto used = std::span(missing).first(count);
+        if (find_fortress(province) || std::ranges::find(used, province) != used.end())
+            return true;
+        if (count == remaining)
+            return false;
+        missing[count++] = province;
+        return true;
+    };
+    for (const auto& unit : army_.armies)
+        if (unit.owner_kind == army::OwnerKind::Rebels && !reserve(unit.home))
+            return false;
+    return std::ranges::all_of(provinces, reserve);
+}
+
 bool World::set_fortress(const army::Fortress& row) {
     if (!army_tables_writable() || fortress_problem(row) != nullptr) {
         return false;
     }
-    if (find_fortress(row.province) == nullptr && army_.fortresses.size() >= army::kMaxFortresses) {
+    if (!find_fortress(row.province) && !can_reserve_fortresses(std::span(&row.province, 1))) {
         return false;
     }
     if (find_siege_at(row.province) != nullptr && row.holder != army::FortHolder::Rebels) {

@@ -58,6 +58,8 @@
 #include <limits>
 #include <optional>
 
+#include "army/rebel_changes.hpp"
+
 namespace pat::sim {
 
 namespace {
@@ -1269,7 +1271,17 @@ struct Applier {
                 }
             }
         }
-        army::apply_command(world, c, content);
+        if constexpr (std::same_as<T, cmd::ResolveBattle> || std::same_as<T, cmd::ApplyArmyAttrition> ||
+                      std::same_as<T, cmd::DisbandArmy>) {
+            army::RebelLosses losses;
+            if (command_changes)
+                losses.capture(world, c);
+            army::apply_command(world, c, content);
+            if (command_changes)
+                losses.publish(world, *command_changes, command_index);
+        } else {
+            army::apply_command(world, c, content);
+        }
         if (guard && guard->present) {
             const auto after = army::summarize_guard(world);
             if (lost_battle || !after.present)
@@ -1905,6 +1917,10 @@ struct CommandTag<cmd::AdvanceSiege> {
     static constexpr CommandType value = CommandType::AdvanceSiege;
 };
 template <>
+struct CommandTag<cmd::SpawnInsurgents> {
+    static constexpr CommandType value = CommandType::SpawnInsurgents;
+};
+template <>
 struct CommandTag<cmd::SetFortress> {
     static constexpr CommandType value = CommandType::SetFortress;
 };
@@ -2415,6 +2431,8 @@ std::string_view to_string(CommandType type) noexcept {
             return "OrderSiege";
         case CommandType::AdvanceSiege:
             return "AdvanceSiege";
+        case CommandType::SpawnInsurgents:
+            return "SpawnInsurgents";
         case CommandType::SetFortress:
             return "SetFortress";
         case CommandType::StepArmy:
@@ -2646,6 +2664,7 @@ validate_command_source(const World& world, const Command& command, CommandSourc
     if (((std::holds_alternative<cmd::StepArmy>(command.payload) ||
           std::holds_alternative<cmd::ResolveBattle>(command.payload) ||
           std::holds_alternative<cmd::AdvanceSiege>(command.payload) ||
+          std::holds_alternative<cmd::SpawnInsurgents>(command.payload) ||
           std::holds_alternative<cmd::SetFortress>(command.payload) ||
           std::holds_alternative<cmd::ApplyArmyAttrition>(command.payload)) &&
          (source != CommandSource::Internal || command.actor.valid())) ||

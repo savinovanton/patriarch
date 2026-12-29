@@ -78,6 +78,15 @@ struct AdvanceSiege {
     std::vector<SiegeLoss> losses;
     bool operator==(const AdvanceSiege&) const = default;
 };
+struct SpawnInsurgents {
+    ProvinceId province;
+    std::uint32_t incident_seq = 0;
+    army::Composition comp{};
+    std::uint8_t quality = 0;
+    std::uint8_t capture_fortress = 0;
+    bool operator==(const SpawnInsurgents&) const = default;
+};
+
 enum class ArmyStepKind : std::uint8_t { Depart = 1, Arrive = 2, Ready = 3, RestEnd = 4 };
 struct StepArmy {
     army::ArmyId army = 0;

@@ -112,6 +112,15 @@ struct GuardChange {
     enum class Kind : std::uint8_t { Unreliable, Defeated } kind = Kind::Unreliable;
 };
 
+/// Home and victor are captured before an accepted order removes the last row of an insurgent force.
+struct RebelEndChange {
+    std::size_t command_index = 0;
+    ProvinceId province;
+    DynastyId by_house;
+    std::uint16_t lost_pm = 0;
+    bool suppressed = false;
+};
+
 /// Sparse scratch data for the current tick. Reconstructed on replay along with the command journal.
 struct CommandChanges {
     std::size_t begin = 0;
@@ -127,6 +136,7 @@ struct CommandChanges {
     std::vector<ArmyArrival> arrivals = {};
     std::vector<SiegeEndChange> siege_ends = {};
     std::vector<GuardChange> guard_changes = {};
+    std::vector<RebelEndChange> rebel_ends = {};
 };
 
 }  // namespace pat::sim

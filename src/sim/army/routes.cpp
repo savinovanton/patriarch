@@ -121,7 +121,10 @@ Terrain Routes::terrain(ProvinceId province) const noexcept {
     return node(province) != kNoNode ? terrain_[province.index()] : Terrain{};
 }
 
-std::vector<std::uint8_t> Routes::passage_mask(const World& world, const Army& army) const {
+std::vector<std::uint8_t>
+Routes::passage_mask(const World& world, const Army& army, std::int32_t rebel_range_edges) const {
+    if (rebel_range_edges < 0)
+        rebel_range_edges = rebel_range_edges_;
     const auto count = graph_->node_count();
     std::vector<std::uint8_t> allowed(count, 0);
     if (army.owner_kind == OwnerKind::Rebels) {
@@ -138,7 +141,7 @@ std::vector<std::uint8_t> Routes::passage_mask(const World& world, const Army& a
         for (std::size_t next = 0; next < queue.size(); ++next) {
             const auto at = queue[next];
             allowed[at] = static_cast<std::uint8_t>(bound(world, node_to_province_[at]));
-            if (distance[at] >= rebel_range_edges_) {
+            if (distance[at] >= rebel_range_edges) {
                 continue;
             }
             for (const auto& neighbor : graph_->neighbors(at)) {
@@ -186,6 +189,28 @@ bool Routes::passage_allowed(const World& world, const Army& army, ProvinceId pr
             return false;  // Reserved for a future passage rule.
     }
     return false;
+}
+
+ProvinceId Routes::rebel_destination(const World& world, const ArmyRules& rules, const Army& unit) const {
+    if (!world.economy_present() || unit.owner_kind != OwnerKind::Rebels || unit.tag != ArmyTag::Insurgents ||
+        unit.pos_kind != PosKind::InProvince || !bound(world, unit.province))
+        return {};
+    const auto allowed = passage_mask(world, unit, rules.rebels_range_edges);
+    const auto threshold = core::Fixed32::from_int(rules.rebels_spread_unrest);
+    ProvinceId best;
+    core::Fixed32 best_unrest;
+    for (const auto& neighbor : graph_->neighbors(node(unit.province))) {
+        if (!allowed[neighbor.node])
+            continue;
+        const auto candidate = node_to_province_[neighbor.node];
+        const auto unrest = world.economy().provinces.unrest[candidate.index()];
+        if (unrest >= threshold &&
+            (!best.valid() || unrest > best_unrest || (unrest == best_unrest && candidate < best))) {
+            best = candidate;
+            best_unrest = unrest;
+        }
+    }
+    return best;
 }
 
 ProvinceId

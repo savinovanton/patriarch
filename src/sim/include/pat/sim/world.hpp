@@ -792,6 +792,10 @@ public:
     /// False (nothing changed) for an unknown dynasty, a level out of range or without economy.
     bool set_dynasty_tax_policy(DynastyId dynasty, std::uint8_t level);
     bool set_dynasty_recruit_policy(DynastyId dynasty, std::uint8_t level);
+    /// Removes up to `count` peasants, townsfolk and cossacks using economy::split_conscription.
+    /// Returns the number removed; 0 without economy or for an unknown province. Does not require
+    /// an owner or a manpower reserve, consume the recruit pool, or award manpower.
+    std::uint32_t take_population(ProvinceId province, std::uint32_t count);
     /// Conscription (E9-T13, the effect of ConscriptRecruits): takes `count` people out of the recruit
     /// pool of a province, out of the peasants, cossacks and townsfolk (economy::split_conscription),
     /// and adds the same number to the manpower reserve of the owner dynasty (or the explicitly
@@ -1344,6 +1348,10 @@ public:
     bool clear_army_orders(army::ArmyId id);
     [[nodiscard]] const army::Orders* find_army_orders(army::ArmyId id) const;
 
+    /// Active rebels need a cooldown slot at home even if there is no fort. Count each
+    /// province once and leave room for earlier, distinct uprisings in the pending batch.
+    [[nodiscard]] bool can_reserve_fortresses(std::span<const ProvinceId> provinces,
+                                              std::size_t pending = 0) const;
     /// Inserts or replaces the fortress of a province; a new row is refused when army::kMaxFortresses
     /// are stored. A besieged fortress keeps its holder.
     bool set_fortress(const army::Fortress& row);

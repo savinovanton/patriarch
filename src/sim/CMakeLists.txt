@@ -62,6 +62,13 @@ set(sim_sources
     army/siege_math.cpp
     army/siege_orders.cpp
     army/siege.cpp
+    include/pat/sim/army/rebel_math.hpp
+    include/pat/sim/army/rebel_terms.hpp
+    include/pat/sim/army/rebels.hpp
+    army/rebel_changes.hpp
+    army/rebel_math.cpp
+    army/rebel_orders.cpp
+    army/rebels.cpp
     include/pat/sim/army/guard_source.hpp
     army/guard_source.cpp
     include/pat/sim/army/crown_commanders.hpp

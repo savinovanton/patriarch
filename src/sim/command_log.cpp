@@ -162,6 +162,14 @@ struct Writer {
         out.u32(c.province.value());
         out.u8(c.mode);
     }
+    void operator()(const cmd::SpawnInsurgents& c) const {
+        out.u32(c.province.value());
+        out.u32(c.incident_seq);
+        for (auto count : c.comp)
+            out.u32(count);
+        out.u8(c.quality);
+        out.u8(c.capture_fortress);
+    }
     void operator()(const cmd::SetFortress& c) const {
         out.u32(c.province.value());
         out.u8(c.level);
@@ -982,6 +990,19 @@ bool read_command(core::ByteReader& in, Command& out) {
             c.army = in.u32();
             c.province = ProvinceId(in.u32());
             c.mode = in.u8();
+            out.payload = c;
+            break;
+        }
+        case CommandType::SpawnInsurgents: {
+            cmd::SpawnInsurgents c;
+            c.province = ProvinceId(in.u32());
+            c.incident_seq = in.u32();
+            for (auto& count : c.comp)
+                count = in.u32();
+            c.quality = in.u8();
+            c.capture_fortress = in.u8();
+            if (c.capture_fortress > 1)
+                return false;
             out.payload = c;
             break;
         }

@@ -234,6 +234,13 @@ add_executable(patriarch_tests
     army_siege_wire_test.cpp
     army_siege_test.cpp
     army_siege_event_test.cpp
+    army_insurgents_wire_test.cpp
+    army_rebel_math_test.cpp
+    army_rebel_routes_test.cpp
+    army_rebel_event_test.cpp
+    army_rebel_orders_test.cpp
+    army_rebel_test.cpp
+    army_uprising_acceptance_test.cpp
     army_guard_source_test.cpp
     army_commander_test.cpp
     army_crown_commanders_test.cpp

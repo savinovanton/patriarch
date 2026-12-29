@@ -611,6 +611,8 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
             CHECK(key.starts_with("army.siege."));
         } else if (code >= 18400 && code <= 18406) {
             CHECK(key.starts_with("army.upkeep."));
+        } else if (code >= 18470 && code <= 18472) {
+            CHECK(key.starts_with("army.rebels."));
         } else if ((code >= 19000 && code <= 19008) || (code >= 19100 && code <= 19113) ||
                    (code >= 19500 && code <= 19502)) {
             CHECK(key == "ai.term.code_" + std::to_string(code));
@@ -705,6 +707,10 @@ TEST_CASE("economy breakdown: term codes have unique, ascending, non-empty local
     CHECK(term_key(18405) == "army.upkeep.quality");
     CHECK(term_key(18406) == "army.upkeep.fortresses");
     CHECK(term_key(18407).empty());
+    CHECK(term_key(18470) == "army.rebels.size");
+    CHECK(term_key(18471) == "army.rebels.share");
+    CHECK(term_key(18472) == "army.rebels.population");
+    CHECK(term_key(18473).empty());
     CHECK(term_key(0).empty());
     CHECK(term_key(1000).empty());
     CHECK(term_key(65535).empty());
@@ -749,6 +755,10 @@ TEST_CASE("army siege breakdown: every registered term has one RU and EN label")
 
 TEST_CASE("army upkeep breakdown: every registered term has one RU and EN label") {
     check_army_labels("army_upkeep.pd", 18400, 18406, 7);
+}
+
+TEST_CASE("army rebels breakdown: every registered term has one RU and EN label") {
+    check_army_labels("army_rebels.pd", 18470, 18472, 3);
 }
 
 // ---- rules -------------------------------------------------------------------------------------

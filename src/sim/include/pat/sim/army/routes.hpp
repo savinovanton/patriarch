@@ -32,6 +32,8 @@ public:
     /// Adjacent safe passage: origin first, then arrival supply limit, then province id.
     [[nodiscard]] ProvinceId
     retreat_to(const World&, const ArmyRules&, const Army& unit, ProvinceId origin = {}) const;
+    /// Adjacent rebel spread within home range: greatest current unrest, then lowest world id.
+    [[nodiscard]] ProvinceId rebel_destination(const World&, const ArmyRules&, const Army&) const;
     /// Includes both endpoints; the start can always be left, as in find_path().
     /// PathError::node is a graph node, or kNoNode when the id has no binding.
     [[nodiscard]] core::Result<std::vector<ProvinceId>, PathError>
@@ -41,7 +43,8 @@ private:
     Routes() = default;
     [[nodiscard]] NodeIndex node(ProvinceId province) const noexcept;
     [[nodiscard]] bool bound(const World& world, ProvinceId province) const noexcept;
-    [[nodiscard]] std::vector<std::uint8_t> passage_mask(const World& world, const Army& army) const;
+    [[nodiscard]] std::vector<std::uint8_t>
+    passage_mask(const World& world, const Army& army, std::int32_t rebel_range_edges = -1) const;
 
     std::shared_ptr<const ProvinceGraph> graph_;
     PathNetwork network_;

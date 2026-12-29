@@ -2,6 +2,8 @@
 #include "pat/sim/army/siege.hpp"
 #include "pat/sim/world.hpp"
 
+#include <span>
+
 #include "../sorted_rows.hpp"
 #include "movement.hpp"
 
@@ -22,8 +24,10 @@ D edit_fortress(const World& world, DynastyId actor, const cmd::SetFortress& edi
         return D::BadArgument;
     if (const auto* old = world.find_fortress(edit.province)) {
         row = *old;
+        if (old->cooldown_only() && (edit.mask & cmd::kFortGarrison))
+            row.garrison_max = edit.garrison;
     } else {
-        if (world.army().fortresses.size() >= kMaxFortresses)
+        if (!world.can_reserve_fortresses(std::span(&edit.province, 1)))
             return D::TableFull;
         row.province = edit.province;
         if (edit.mask & cmd::kFortGarrison)

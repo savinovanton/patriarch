@@ -2,6 +2,7 @@
 #include "pat/sim/command.hpp"
 
 #include <concepts>
+#include <cstddef>
 
 namespace pat::sim {
 class Simulation;
@@ -57,6 +58,8 @@ struct Denial {
     bool operator==(const Denial&) const = default;
 };
 using Denials = std::vector<Denial>;
+/// Include successful musters of this owner already queued for the same boundary.
+void check_capacity(const World&, const ArmyRules&, Owner, Denials&, std::size_t reserved = 0);
 [[nodiscard]] std::uint64_t minimum_army_size(const ArmyRules&, ArmyTag);
 struct RaisePlan {
     Composition comp{};
@@ -98,7 +101,8 @@ concept ArmyCommand = std::same_as<T, cmd::RaiseArmy> || std::same_as<T, cmd::Di
                       std::same_as<T, cmd::AssignCommander> || std::same_as<T, cmd::OrderMove> ||
                       std::same_as<T, cmd::StepArmy> || std::same_as<T, cmd::ResolveBattle> ||
                       std::same_as<T, cmd::ApplyArmyAttrition> || std::same_as<T, cmd::OrderSiege> ||
-                      std::same_as<T, cmd::AdvanceSiege> || std::same_as<T, cmd::SetFortress>;
+                      std::same_as<T, cmd::AdvanceSiege> || std::same_as<T, cmd::SpawnInsurgents> ||
+                      std::same_as<T, cmd::SetFortress>;
 #define PAT_ARMY_COMMAND_API(T)                                                                              \
     [[nodiscard]] core::Result<void, CommandError> validate_command(                                         \
         const World&, DynastyId, const cmd::T&, const CommandContent&);                                      \
@@ -114,6 +118,7 @@ PAT_ARMY_COMMAND_API(ResolveBattle)
 PAT_ARMY_COMMAND_API(ApplyArmyAttrition)
 PAT_ARMY_COMMAND_API(OrderSiege)
 PAT_ARMY_COMMAND_API(AdvanceSiege)
+PAT_ARMY_COMMAND_API(SpawnInsurgents)
 PAT_ARMY_COMMAND_API(SetFortress)
 #undef PAT_ARMY_COMMAND_API
 }  // namespace pat::sim::army

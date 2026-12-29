@@ -1029,6 +1029,7 @@ private:
     bool apply(DynastyId /*actor*/, const cmd::AssignCommander& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::OrderSiege& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::AdvanceSiege& /*c*/) { return false; }
+    bool apply(DynastyId /*actor*/, const cmd::SpawnInsurgents& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::SetFortress& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::OrderMove& /*c*/) { return false; }
     bool apply(DynastyId /*actor*/, const cmd::StepArmy& /*c*/) { return false; }

@@ -65,15 +65,6 @@ bool available(const World& world, Denials& out) {
     }
     return true;
 }
-void capacity(const World& world, const ArmyRules& rules, Owner owner, Denials& out) {
-    if (world.army().armies.size() >= static_cast<std::size_t>(rules.limits_world))
-        add(out, D::WorldArmyLimit, rules.limits_world);
-    const auto limit = owner.kind == OwnerKind::Crown ? rules.limits_crown : rules.limits_dynasty;
-    if (world.army_count(owner) >= static_cast<std::size_t>(limit))
-        add(out, D::OwnerArmyLimit, limit);
-    if (world.army().meta.next_army_id == std::numeric_limits<ArmyId>::max())
-        add(out, D::TableFull);
-}
 const Army* owned(const World& world, DynastyId actor, ArmyId id, Denials& out) {
     const Army* row = world.find_army(id);
     if (!row) {
@@ -103,6 +94,19 @@ void idle(const World& world, const Army& row, Denials& out) {
         add(out, D::NotIdle);
 }
 }  // namespace
+
+void check_capacity(
+    const World& world, const ArmyRules& rules, Owner owner, Denials& out, std::size_t reserved) {
+    if (world.army().armies.size() + reserved >= static_cast<std::size_t>(rules.limits_world))
+        add(out, D::WorldArmyLimit, rules.limits_world);
+    const auto limit = owner.kind == OwnerKind::Crown    ? rules.limits_crown
+                       : owner.kind == OwnerKind::Rebels ? rules.limits_rebels
+                                                         : rules.limits_dynasty;
+    if (world.army_count(owner) + reserved >= static_cast<std::size_t>(limit))
+        add(out, owner.kind == OwnerKind::Rebels ? D::InsurgentLimit : D::OwnerArmyLimit, limit);
+    if (reserved >= std::numeric_limits<ArmyId>::max() - world.army().meta.next_army_id)
+        add(out, D::TableFull);
+}
 
 std::uint64_t minimum_army_size(const ArmyRules& rules, ArmyTag tag) {
     if (tag == ArmyTag::Insurgents)
@@ -248,7 +252,7 @@ Denials check_raise(const World& world,
         (command.tag == ArmyTag::Levy && !dynasty) ||
         (command.tag == ArmyTag::Guard && (!crown || actor.valid())))
         add(out, D::TagNotAllowed);
-    capacity(world, rules, owner, out);
+    check_capacity(world, rules, owner, out);
     const auto plan = plan_raise(world, rules, command);
     const auto size = army_size(plan.comp);
     if (size == 0)
@@ -261,11 +265,7 @@ Denials check_raise(const World& world,
     if (size > static_cast<std::uint64_t>(rules.limits_max_size))
         add(out, D::SizeTooLarge, rules.limits_max_size);
     if (command.tag == ArmyTag::Levy) {
-        std::size_t new_rows = 0;
-        for (auto p : plan.levy_sources)
-            if (!world.find_fortress(p))
-                ++new_rows;
-        if (new_rows + world.army().fortresses.size() > kMaxFortresses)
+        if (!world.can_reserve_fortresses(plan.levy_sources))
             add(out, D::TableFull);
         if (plan.levy_sources.empty() && dynasty) {
             for (auto p : world.provinces_of(owner.dynasty)) {
@@ -367,7 +367,7 @@ Denials check_split(const World& world,
     if (!row)
         return sorted(std::move(out));
     idle(world, *row, out);
-    capacity(world, rules, row->side(), out);
+    check_capacity(world, rules, row->side(), out);
     const auto size = army_size(command.comp);
     if (size == 0)
         add(out, D::EmptyArmy);
@@ -489,13 +489,36 @@ void apply_command(World& world, const cmd::RaiseArmy& command, const CommandCon
                                     -plan.equipment_kop) == -plan.equipment_kop);
     }
 }
-void apply_command(World& world, const cmd::DisbandArmy& c, const CommandContent&) {
+void apply_command(World& world, const cmd::DisbandArmy& c, const CommandContent& content) {
     const Army row = *world.find_army(c.army);
     if (c.reason == cmd::ArmyDisbandReason::Expired) {
         if (const auto* siege = world.find_siege_at(row.province); siege && siege->lead_army == c.army)
             PAT_VERIFY(world.remove_siege(siege->id));
     }
     PAT_VERIFY(world.remove_army(c.army));
+    if (row.owner_kind == OwnerKind::Rebels && c.reason == cmd::ArmyDisbandReason::Dissolved &&
+        !world.find_siege_at(row.home)) {
+        const auto* fort = world.find_fortress(row.home);
+        if (fort && fort->holder == FortHolder::Rebels &&
+            std::ranges::none_of(world.army().armies, [&](const Army& other) {
+                return other.owner_kind == OwnerKind::Rebels && other.home == row.home;
+            })) {
+            auto returned = *fort;
+            returned.holder = FortHolder::Owner;
+            PAT_VERIFY(world.set_fortress(returned));
+        }
+    }
+    if (row.owner_kind == OwnerKind::Rebels && c.reason == cmd::ArmyDisbandReason::Defeated) {
+        Fortress cooldown;
+        if (const auto* old = world.find_fortress(row.home))
+            cooldown = *old;
+        cooldown.province = row.home;
+        const auto until = world.today() + rules_of(content).rebels_cooldown_days;
+        if (is_sane_date(until)) {
+            cooldown.rebel_cooldown_until = until;
+            PAT_VERIFY(world.set_fortress(cooldown));
+        }
+    }
     if ((row.tag == ArmyTag::Regular || row.tag == ArmyTag::Guard) &&
         c.reason != cmd::ArmyDisbandReason::Defeated && c.reason != cmd::ArmyDisbandReason::Dissolved)
         PAT_VERIFY(world.add_manpower(row.side(), static_cast<std::uint32_t>(row.size())) == row.size());

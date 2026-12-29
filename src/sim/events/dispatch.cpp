@@ -230,7 +230,8 @@ void Dispatcher::run(World& world,
                      std::span<const PlotChange> plot_changes,
                      std::span<const InvestigationChange> investigation_changes,
                      std::span<const AiChange> ai_changes,
-                     std::span<const SiegeEndChange> siege_ends) {
+                     std::span<const SiegeEndChange> siege_ends,
+                     std::span<const RebelEndChange> rebel_ends) {
     begin(world);
     resolve_chosen(world);
     fire_timers(world);
@@ -243,7 +244,8 @@ void Dispatcher::run(World& world,
                         plot_changes,
                         investigation_changes,
                         ai_changes,
-                        siege_ends);
+                        siege_ends,
+                        rebel_ends);
     fire_requested(world, applied);
     collect_candidates(world);
     gate(world);
@@ -308,7 +310,8 @@ void Dispatcher::collect_occurrences(World& world,
                                      std::span<const PlotChange> plot_changes,
                                      std::span<const InvestigationChange> investigation_changes,
                                      std::span<const AiChange> ai_changes,
-                                     std::span<const SiegeEndChange> siege_ends) {
+                                     std::span<const SiegeEndChange> siege_ends,
+                                     std::span<const RebelEndChange> rebel_ends) {
     const auto investigations = investigation_changes;
     const Date today = world.today();
     const State& state = world.event_state();
@@ -651,6 +654,28 @@ void Dispatcher::collect_occurrences(World& world,
         [](const auto&) {}};
     for (; index < applied.size(); ++index) {
         const LoggedCommand& entry = applied[index];
+        // Drain rejected and stale boundaries too, so no earlier record hides a later removal.
+        while (!rebel_ends.empty() && rebel_ends.front().command_index <= index) {
+            const auto& change = rebel_ends.front();
+            bool supported = false;
+            if (const auto* battle = std::get_if<cmd::ResolveBattle>(&entry.command.payload))
+                supported = battle->report != nullptr;
+            else if (const auto* disband = std::get_if<cmd::DisbandArmy>(&entry.command.payload))
+                supported = disband->reason == cmd::ArmyDisbandReason::Defeated ||
+                            disband->reason == cmd::ArmyDisbandReason::Dissolved;
+            else if (const auto* attrition = std::get_if<cmd::ApplyArmyAttrition>(&entry.command.payload))
+                supported = attrition->reason == cmd::AttritionReason::Supply;
+            if (change.command_index == index && entry.accepted() && supported &&
+                world.exists(change.province) && change.lost_pm <= 1000 &&
+                (!change.by_house.valid() || world.exists(change.by_house))) {
+                add_occurrence(occurrences_,
+                               action::kRebelsDefeated,
+                               change.lost_pm,
+                               {province_scope(change.province)},
+                               {dynasty_scope(change.by_house)});
+            }
+            rebel_ends = rebel_ends.subspan(1);
+        }
         if (entry.accepted()) {
             std::visit(visitor, entry.command.payload);
             while (!siege_ends.empty() && siege_ends.front().command_index == index) {

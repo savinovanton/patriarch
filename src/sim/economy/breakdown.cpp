@@ -3,6 +3,7 @@
 #include "pat/sim/ai/utility.hpp"
 #include "pat/sim/army/battle_terms.hpp"
 #include "pat/sim/army/march_time.hpp"
+#include "pat/sim/army/rebel_terms.hpp"
 #include "pat/sim/army/siege_terms.hpp"
 #include "pat/sim/army/supply_terms.hpp"
 #include "pat/sim/army/upkeep_terms.hpp"
@@ -245,6 +246,10 @@ constexpr std::array kTermKeys{
     TermKey{army::upkeep_term::kIrregular, "army.upkeep.irregular"},
     TermKey{army::upkeep_term::kQuality, "army.upkeep.quality"},
     TermKey{army::upkeep_term::kFortresses, "army.upkeep.fortresses"},
+
+    TermKey{army::rebel_term::kSize, "army.rebels.size"},
+    TermKey{army::rebel_term::kShare, "army.rebels.share"},
+    TermKey{army::rebel_term::kPopulation, "army.rebels.population"},
 
     TermKey{ai::term::kUtility, "ai.term.code_19000"},
     TermKey{ai::term::kBase, "ai.term.code_19001"},
