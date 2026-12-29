@@ -38,6 +38,11 @@ inline ArmyId add_rebels(MovementFixture& fixture, ProvinceId province, std::uin
     row.owner = {};
     row.tag = ArmyTag::Insurgents;
     row.commander = {};
+    // The source regiment may be marching or deployed on the northern front.
+    row.pos_kind = PosKind::InProvince;
+    row.to = {};
+    row.arrive_on = kNoDate;
+    row.front = 0;
     row.home = row.province = province;
     row.comp = {size, 0, 0, 0};
     const auto created = fixture.world.create_army(row);

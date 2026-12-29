@@ -75,6 +75,16 @@ struct SupplyStep {
                                         economy::Breakdown* limit = nullptr,
                                         economy::Breakdown* attrition = nullptr);
 
+/// Same provincial allocation at a forecast date; population and stationed troops stay fixed.
+[[nodiscard]] SupplyPool arrival_supply(const World&,
+                                        const ArmyRules&,
+                                        const Routes&,
+                                        const Army&,
+                                        ProvinceId,
+                                        Date,
+                                        economy::Breakdown* limit = nullptr,
+                                        economy::Breakdown* attrition = nullptr);
+
 struct SupplyForecast {
     SupplyPool pool;
     SupplyStep next;

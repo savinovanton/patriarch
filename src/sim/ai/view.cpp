@@ -35,41 +35,79 @@ bool plot_visible(const World& world, DynastyId viewer, std::uint32_t id) noexce
            (plot->exposure_x100 >= kRumourVisibleX100 || (plot->known & crisis::kPlotKnown) != 0 ||
             plot_insider(world, viewer, id));
 }
-bool army_visible(const World& world,
-                  DynastyId viewer,
-                  const army::Army& row,
-                  const army::ProvinceGraph* graph) noexcept {
-    if (!world.exists(viewer)) {
+namespace {
+bool valid_army_viewer(const World& world, army::Owner viewer) noexcept {
+    return (viewer.kind == army::OwnerKind::Dynasty && world.exists(viewer.dynasty)) ||
+           (viewer.kind == army::OwnerKind::Crown && !viewer.dynasty.valid());
+}
+}  // namespace
+bool owns_army_province(const World& world, army::Owner viewer, ProvinceId province) noexcept {
+    if (!valid_army_viewer(world, viewer) || !world.exists(province)) {
         return false;
     }
-    if (row.owner_kind == army::OwnerKind::Dynasty && row.owner == viewer) {
-        return true;
+    const auto p = province.value();
+    if (viewer.kind == army::OwnerKind::Dynasty) {
+        return world.provinces().owner[p] == viewer.dynasty;
     }
-    if (row.pos_kind == army::PosKind::OnFront || !world.exists(row.province)) {
+    return world.economy_present() &&
+           world.economy().provinces.owner_kind[p] == static_cast<std::uint8_t>(economy::OwnerKind::Crown);
+}
+bool army_province_visible(const World& world,
+                           army::Owner viewer,
+                           ProvinceId province,
+                           const army::ProvinceGraph* graph) noexcept {
+    if (!valid_army_viewer(world, viewer) || !world.exists(province)) {
         return false;
     }
-    const auto& provinces = world.provinces();
-    const bool own_territory = provinces.owner[row.province.value()] == viewer;
-    if (row.owner_kind == army::OwnerKind::Rebels && own_territory) {
+    if (owns_army_province(world, viewer, province)) {
         return true;
     }
     if (!graph) {
         return false;
     }
-    if (own_territory) {
-        return true;
-    }
-    const auto at = graph->find_node(provinces.name[row.province.value()]);
+    const auto& provinces = world.provinces();
+    const auto at = graph->find_node(provinces.name[province.value()]);
     if (at == army::kNoNode) {
         return false;
     }
-    for (const ProvinceId own : world.provinces_of(viewer)) {
-        const auto node = graph->find_node(provinces.name[own.value()]);
-        if (node != army::kNoNode && graph->find_edge(at, node)) {
+    const auto adjacent = [&](ProvinceId own) {
+        const auto definition = provinces.name[own.index()];
+        return std::ranges::any_of(graph->neighbors(at), [&](const auto& neighbor) {
+            return graph->node(neighbor.node).definition == definition;
+        });
+    };
+    if (viewer.kind == army::OwnerKind::Dynasty)
+        return std::ranges::any_of(world.provinces_of(viewer.dynasty), adjacent);
+    for (std::uint32_t p = 0; p < provinces.size(); ++p) {
+        const ProvinceId own(p);
+        if (owns_army_province(world, viewer, own) && adjacent(own))
             return true;
-        }
     }
     return false;
+}
+bool army_visible(const World& world,
+                  army::Owner viewer,
+                  const army::Army& row,
+                  const army::ProvinceGraph* graph) noexcept {
+    if (!valid_army_viewer(world, viewer)) {
+        return false;
+    }
+    if (row.side() == viewer) {
+        return true;
+    }
+    if (row.pos_kind == army::PosKind::OnFront || !world.exists(row.province)) {
+        return false;
+    }
+    if (row.owner_kind == army::OwnerKind::Rebels && owns_army_province(world, viewer, row.province)) {
+        return true;
+    }
+    return graph && army_province_visible(world, viewer, row.province, graph);
+}
+bool army_visible(const World& world,
+                  DynastyId viewer,
+                  const army::Army& row,
+                  const army::ProvinceGraph* graph) noexcept {
+    return army_visible(world, army::Owner{army::OwnerKind::Dynasty, viewer}, row, graph);
 }
 }  // namespace pat::sim
 

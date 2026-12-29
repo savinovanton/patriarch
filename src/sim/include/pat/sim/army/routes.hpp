@@ -23,6 +23,8 @@ public:
                                                     std::span<const Terrain> terrain_by_province,
                                                     const ArmyRules& rules);
 
+    /// Visibility uses the same keyed graph as movement, including maps with permuted node indices.
+    [[nodiscard]] const ProvinceGraph& graph() const noexcept { return *graph_; }
     /// A-3/A-8 for a structurally valid world. Ownership may change in transit and is checked live.
     [[nodiscard]] const char* state_problem(const World& world) const noexcept;
     [[nodiscard]] const GraphEdge* edge(ProvinceId from, ProvinceId to) const noexcept;

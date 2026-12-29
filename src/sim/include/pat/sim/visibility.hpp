@@ -11,6 +11,7 @@ class World;
 namespace army {
 class ProvinceGraph;
 struct Army;
+struct Owner;
 }  // namespace army
 using Band = std::uint8_t;
 [[nodiscard]] constexpr bool owns_information(DynastyId viewer, DynastyId owner) noexcept {
@@ -23,6 +24,16 @@ inline constexpr std::int32_t kRumourVisibleX100 = 3000;
 /// Only participants know which part of the total comes from the guard.
 [[nodiscard]] bool plot_insider(const World& world, DynastyId viewer, std::uint32_t plot) noexcept;
 [[nodiscard]] bool plot_visible(const World& world, DynastyId viewer, std::uint32_t plot) noexcept;
+[[nodiscard]] bool owns_army_province(const World& world, army::Owner viewer, ProvinceId province) noexcept;
+/// Owned territory is visible without a graph; adjacency requires the content graph.
+[[nodiscard]] bool army_province_visible(const World& world,
+                                         army::Owner viewer,
+                                         ProvinceId province,
+                                         const army::ProvinceGraph* graph = nullptr) noexcept;
+[[nodiscard]] bool army_visible(const World& world,
+                                army::Owner viewer,
+                                const army::Army& army,
+                                const army::ProvinceGraph* graph = nullptr) noexcept;
 [[nodiscard]] bool army_visible(const World& world,
                                 DynastyId viewer,
                                 const army::Army& army,

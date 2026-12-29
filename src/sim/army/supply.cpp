@@ -51,6 +51,7 @@ SupplyPool allocation(const World& world,
                       const Routes& routes,
                       ProvinceId province,
                       std::span<const Position> positions,
+                      Date date,
                       economy::Breakdown* limit,
                       economy::Breakdown* attrition,
                       const Army* incoming = nullptr,
@@ -85,7 +86,7 @@ SupplyPool allocation(const World& world,
                               routes.terrain(province),
                               relation_pm,
                               0};
-    return province_supply(rules, source, world.today(), need, limit, attrition);
+    return province_supply(rules, source, date, need, limit, attrition);
 }
 
 class SupplySystem final : public System {
@@ -115,8 +116,8 @@ queue_supply(const World& world, const ArmyRules& rules, const Routes& routes, s
         ++visited;
         const auto positions = remaining.first(count);
         remaining = remaining.subspan(count);
-        const auto pool =
-            allocation(world, rules, routes, province, positions, nullptr, nullptr, nullptr, changed);
+        const auto pool = allocation(
+            world, rules, routes, province, positions, world.today(), nullptr, nullptr, nullptr, changed);
         if (!pool.need)
             continue;
         // Allocate once, even if the province holds more than one wire batch.
@@ -155,7 +156,8 @@ SupplyPool province_supply(const World& world,
                            ProvinceId province,
                            economy::Breakdown* limit,
                            economy::Breakdown* attrition) {
-    return allocation(world, rules, routes, province, stationed_at(world, province), limit, attrition);
+    return allocation(
+        world, rules, routes, province, stationed_at(world, province), world.today(), limit, attrition);
 }
 
 SupplyPool arrival_supply(const World& world,
@@ -165,7 +167,19 @@ SupplyPool arrival_supply(const World& world,
                           ProvinceId province,
                           economy::Breakdown* limit,
                           economy::Breakdown* attrition) {
-    return allocation(world, rules, routes, province, stationed_at(world, province), limit, attrition, &unit);
+    return arrival_supply(world, rules, routes, unit, province, world.today(), limit, attrition);
+}
+
+SupplyPool arrival_supply(const World& world,
+                          const ArmyRules& rules,
+                          const Routes& routes,
+                          const Army& unit,
+                          ProvinceId province,
+                          Date date,
+                          economy::Breakdown* limit,
+                          economy::Breakdown* attrition) {
+    return allocation(
+        world, rules, routes, province, stationed_at(world, province), date, limit, attrition, &unit);
 }
 
 std::optional<SupplyForecast> supply_forecast(const World& world,

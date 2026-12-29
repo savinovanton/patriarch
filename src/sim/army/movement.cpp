@@ -3,6 +3,7 @@
 #include "movement.hpp"
 
 #include "pat/core/assert.hpp"
+#include "pat/sim/army/march_forecast.hpp"
 #include "pat/sim/army/march_time.hpp"
 #include "pat/sim/army/routes.hpp"
 #include "pat/sim/simulation.hpp"
@@ -131,8 +132,13 @@ void leave(World& world, Orders queue, const cmd::StepArmy& step) {
     PAT_VERIFY(world.march_army(step.army, step.to, step.arrive_on));
 }
 
+std::int32_t march_supply(std::int32_t supply, const ArmyRules& rules, std::int32_t days) {
+    return static_cast<std::int32_t>(
+        std::max<std::int64_t>(0, supply - std::int64_t{rules.movement_march_drain_x100} * days));
+}
+
 cmd::StepArmy marching(const Army& army, const ArmyRules& rules, Date boundary) {
-    const auto remaining = std::max(0, army.supply_x100 - rules.movement_march_drain_x100);
+    const auto remaining = march_supply(army.supply_x100, rules, 1);
     return {army.id,
             army.arrive_on <= boundary ? Kind::Arrive : Kind::Depart,
             army.to,
@@ -240,6 +246,47 @@ bool valid_step(const World& world,
 }
 
 }  // namespace
+
+std::optional<MarchForecast> march_forecast(const World& world,
+                                            const ArmyRules& rules,
+                                            const Routes& routes,
+                                            const Army& army,
+                                            ProvinceId target,
+                                            Date departure) {
+    if (army.pos_kind != PosKind::InProvince ||
+        (army.flags & (kArmyTraining | kArmyResting | kArmyUnreliable)) || !is_sane_date(departure) ||
+        army.supply_x100 < 0 || army.supply_x100 > 10000 || rules.movement_march_drain_x100 < 0 ||
+        army.expired(departure))
+        return std::nullopt;
+
+    auto unit = army;
+    auto today = departure;
+    // Live orders retain at most one page. Renew at precisely the same boundaries: a
+    // shortest suffix can choose another tie after its origin changes.
+    do {
+        const auto path = routes.find(world, unit, unit.province, target);
+        if (!path || path.value().empty())
+            return std::nullopt;
+        const auto& nodes = path.value();
+        if (unit.province == target)
+            return MarchForecast{today - departure, unit.supply_x100};
+        if (nodes.size() < 2)
+            return std::nullopt;
+        const auto count = std::min(nodes.size() - 1, std::size_t{kMaxPathSteps});
+        for (std::size_t i = 1; i <= count; ++i) {
+            // Stored live orders use 16-bit province indices.
+            if (nodes[i].index() > std::numeric_limits<std::uint16_t>::max())
+                return std::nullopt;
+            const auto arrival = movement::edge_arrival(routes, rules, unit, nodes[i], today);
+            if (!arrival || *arrival <= today)
+                return std::nullopt;
+            unit.supply_x100 = march_supply(unit.supply_x100, rules, *arrival - today);
+            unit.province = nodes[i];
+            today = *arrival;
+        }
+    } while (unit.province != target);
+    return MarchForecast{today - departure, unit.supply_x100};
+}
 
 std::optional<Date> movement::edge_arrival(
     const Routes& routes, const ArmyRules& rules, const Army& army, ProvinceId to, Date today) {

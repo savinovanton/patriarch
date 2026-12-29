@@ -70,17 +70,6 @@ bool deployed(const Army& unit, const Front& front) {
     return unit.pos_kind == PosKind::OnFront && unit.front == front.front;
 }
 
-std::vector<FrontForce> contingent(const World& world, const Front& front, std::span<const Army> units) {
-    std::vector<FrontForce> result;
-    if (front.state == FrontState::War) {
-        for (const auto& unit : units) {
-            if (deployed(unit, front))
-                result.push_back({&unit, battle::commander_martial(world, unit.commander)});
-        }
-    }
-    return result;
-}
-
 struct Service {
     FrontContribution row;
     std::uint32_t deployed_size = 0;
@@ -189,29 +178,6 @@ void emit_service(const World& world,
     }
 }
 
-// A receipt is applied one day later. Include earlier pay, attrition and movement receipts
-// once, and account for any contingent orders already in this same command queue.
-std::vector<Army> projected_forces(const World& world, const ArmyRules& rules, const TickContext& tick) {
-    auto units = attrition::project_units(world, rules, tick.content->army_routes, tick.emitted);
-    const auto find = [&](ArmyId id) -> Army* {
-        auto at = std::ranges::lower_bound(units, id, {}, &Army::id);
-        return at != units.end() && at->id == id && at->pos_kind != PosKind::None ? &*at : nullptr;
-    };
-    for (const auto& order : tick.emitted) {
-        if (const auto* send = std::get_if<cmd::AssignToFront>(&order.payload)) {
-            if (auto* unit = find(send->army);
-                unit && check_front_assignment(world, rules, order.actor, *send).empty()) {
-                front::deploy(*unit, *send);
-            }
-        } else if (const auto* recall = std::get_if<cmd::RecallFromFront>(&order.payload)) {
-            if (auto* unit = find(recall->army); unit && unit->pos_kind == PosKind::OnFront) {
-                front::bring_home(*unit, rules, tick.date + 1);
-            }
-        }
-    }
-    return units;
-}
-
 void recall_all(TickContext& tick, const Front& front, std::span<const Army> units) {
     for (const auto& unit : units) {
         if (deployed(unit, front))
@@ -231,7 +197,14 @@ public:
         const auto* front = world.find_front(kNorthFront);
         if (!front || front->state == FrontState::War)
             return;
-        recall_all(tick, *front, projected_forces(world, movement::rules_of(*tick.content), tick));
+        recall_all(tick,
+                   *front,
+                   front::projected_forces(world,
+                                           movement::rules_of(*tick.content),
+                                           tick.content->army_routes,
+                                           tick.emitted,
+                                           tick.date + 1)
+                       .units);
     }
 };
 
@@ -246,14 +219,16 @@ public:
         if (!before)
             return;
         const auto& rules = movement::rules_of(*tick.content);
-        const auto units = projected_forces(world, rules, tick);
+        const auto projection =
+            front::projected_forces(world, rules, tick.content->army_routes, tick.emitted, tick.date + 1);
+        const auto& units = projection.units;
         const auto state = next_state(world, *before, rules, tick);
         const auto front = transition(*before, state, tick.date + 1);
         if (before->state != state)
             tick.emit({{}, cmd::SetFrontState{kNorthFront, Step::State, state, Reason::Project}});
         if (state != FrontState::War)
             recall_all(tick, front, units);
-        const auto forces = contingent(world, front, units);
+        const auto forces = front::contingent(world, front, units);
         const auto roll = active_front(front) ? world.rng().stream("army.front").next_u64() : 0;
         const auto outcome = front_month(rules, front, forces, roll);
         const auto& month = outcome.next;
@@ -287,13 +262,25 @@ bool valid_month(const World& world,
         (world.army().meta.last_front != kNoDate && date <= world.army().meta.last_front) ||
         front.state != order.state || order.reason != Reason::Threshold)
         return false;
-    const auto forces = contingent(world, front, world.army().armies);
+    const auto forces = front::contingent(world, front, world.army().armies);
     const auto expected = front_month(rules, front, forces, 0);
     const auto band = front_band(rules, front, order.pressure);
     return order.enemy == expected.next.enemy_x100 && order.losses == expected.next.losses_month &&
            order.fatigue == expected.next.fatigue_x100 &&
            possible_front_pressure(rules, front, expected, order.pressure) &&
            order.crossed == (band != front.band ? band : 0);
+}
+
+Army after_month(const ArmyRules& rules,
+                 const Front& before,
+                 const Army& unit,
+                 const cmd::SetFrontState& receipt) {
+    if (before.state != FrontState::War || !deployed(unit, before))
+        return unit;
+    auto next = attrition::after_losses(rules, unit, front_loss(rules, before, unit));
+    if (receipt.pressure < before.pressure_x100)
+        next.experience = static_cast<std::uint8_t>(std::min<int>(kMaxQuality, next.experience + 1));
+    return next;
 }
 
 void apply_month(World& world,
@@ -310,9 +297,7 @@ void apply_month(World& world,
         for (const auto& unit : units) {
             if (!deployed(unit, front))
                 continue;
-            auto next = attrition::after_losses(rules, unit, front_loss(rules, front, unit));
-            if (order.pressure < front.pressure_x100)
-                next.experience = static_cast<std::uint8_t>(std::min<int>(kMaxQuality, next.experience + 1));
+            const auto next = after_month(rules, front, unit, order);
             if (next.pos_kind == PosKind::None)
                 apply_command(world, cmd::DisbandArmy{unit.id, cmd::ArmyDisbandReason::Dissolved}, content);
             else if (next.comp != unit.comp || next.experience != unit.experience)
@@ -323,6 +308,85 @@ void apply_month(World& world,
 }
 
 }  // namespace
+
+Front project_front_order(Front front, const cmd::SetFrontState& order, const ArmyRules& rules, Date date) {
+    if (order.kind == Step::State)
+        return transition(front, order.state, date);
+    if (order.kind == Step::Monthly)
+        front.losses_month = order.losses;
+    front.band = front_band(rules, front, order.pressure);
+    front.pressure_x100 = order.pressure;
+    front.enemy_x100 = order.enemy;
+    front.fatigue_x100 = order.fatigue;
+    return front;
+}
+
+std::vector<FrontForce>
+front::contingent(const World& world, const Front& front, std::span<const Army> units) {
+    std::vector<FrontForce> result;
+    if (front.state == FrontState::War) {
+        for (const auto& unit : units) {
+            if (deployed(unit, front))
+                result.push_back({&unit, battle::commander_martial(world, unit.commander)});
+        }
+    }
+    return result;
+}
+
+front::Projection front::projected_forces(const World& world,
+                                          const ArmyRules& rules,
+                                          const Routes* routes,
+                                          std::span<const Command> pending,
+                                          Date date) {
+    const auto* opening = world.find_front(kNorthFront);
+    if (!opening)
+        return {};
+    // Daily receipts precede army.front. Stop their projection at the first issued
+    // monthly receipt so later contingent orders cannot change its casualty cohort.
+    std::size_t prefix_size = 0;
+    for (const auto& command : pending) {
+        const auto* receipt = std::get_if<cmd::SetFrontState>(&command.payload);
+        if (receipt && receipt->front == kNorthFront && receipt->kind == Step::Monthly)
+            break;
+        ++prefix_size;
+    }
+    const auto prefix = pending.first(prefix_size);
+    Projection result{*opening, attrition::project_units(world, rules, routes, prefix)};
+    const auto find = [&](ArmyId id) -> Army* {
+        auto at = std::ranges::lower_bound(result.units, id, {}, &Army::id);
+        return at != result.units.end() && at->id == id && at->pos_kind != PosKind::None ? &*at : nullptr;
+    };
+    bool after_monthly = false;
+    for (const auto& command : pending) {
+        if (const auto* send = std::get_if<cmd::AssignToFront>(&command.payload)) {
+            if (auto* unit = find(send->army);
+                unit && check_front_assignment(world, rules, command.actor, *send).empty())
+                deploy(*unit, *send);
+        } else if (const auto* recall = std::get_if<cmd::RecallFromFront>(&command.payload)) {
+            if (auto* unit = find(recall->army); unit && unit->pos_kind == PosKind::OnFront)
+                bring_home(*unit, rules, date);
+        } else if (const auto* receipt = std::get_if<cmd::SetFrontState>(&command.payload)) {
+            if (receipt->front != result.row.front)
+                continue;
+            if (receipt->kind == Step::Monthly) {
+                for (auto& unit : result.units)
+                    unit = after_month(rules, result.row, unit, *receipt);
+                after_monthly = true;
+            }
+            result.row = project_front_order(result.row, *receipt, rules, date);
+        } else if (after_monthly) {
+            if (const auto* disband = std::get_if<cmd::DisbandArmy>(&command.payload)) {
+                if (auto* unit = find(disband->army))
+                    unit->pos_kind = PosKind::None;
+            } else if (const auto* batch = std::get_if<cmd::ApplyArmyAttrition>(&command.payload)) {
+                for (const auto& entry : batch->entries)
+                    if (auto* unit = find(entry.army))
+                        *unit = attrition::aftermath(rules, *unit, entry);
+            }
+        }
+    }
+    return result;
+}
 
 core::Result<void, CommandError> validate_command(const World& world,
                                                   DynastyId actor,
@@ -359,7 +423,6 @@ core::Result<void, CommandError> validate_command(const World& world,
 void apply_command(World& world, const cmd::SetFrontState& order, const CommandContent& content) {
     auto front = *world.find_front(order.front);
     if (order.kind == Step::State) {
-        front = transition(front, order.state, world.today());
         // Suspicion already charged in an earlier war must not carry over to a new call.
         for (auto row : world.army().contributions) {
             if (row.front == order.front && row.call_flags) {
@@ -367,17 +430,11 @@ void apply_command(World& world, const cmd::SetFrontState& order, const CommandC
                 PAT_VERIFY(world.set_front_contribution(row));
             }
         }
-    } else {
-        if (order.kind == Step::Monthly) {
-            apply_month(world, front, order, content);
-            front.losses_month = order.losses;
-        }
-        front.band = front_band(movement::rules_of(content), front, order.pressure);
-        front.pressure_x100 = order.pressure;
-        front.enemy_x100 = order.enemy;
-        front.fatigue_x100 = order.fatigue;
+    } else if (order.kind == Step::Monthly) {
+        apply_month(world, front, order, content);
     }
-    PAT_VERIFY(world.set_front(front));
+    PAT_VERIFY(
+        world.set_front(project_front_order(front, order, movement::rules_of(content), world.today())));
 }
 
 void install_army_front_system(Simulation& simulation) {

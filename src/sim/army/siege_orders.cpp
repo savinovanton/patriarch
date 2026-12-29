@@ -87,16 +87,20 @@ core::Result<void, CommandError>
 validate_command(const World& world, DynastyId actor, const cmd::OrderSiege& order, const CommandContent&) {
     return verdict(check_siege(world, actor, order));
 }
+Siege opening_siege(const Army& lead, ProvinceId province, Date date) {
+    Siege first;
+    first.province = province;
+    first.besieger_kind = lead.owner_kind;
+    first.besieger = lead.owner;
+    first.lead_army = lead.id;
+    first.started = date;
+    return first;
+}
+
 void apply_command(World& world, const cmd::OrderSiege& order, const CommandContent&) {
     const auto& unit = *world.find_army(order.army);
     if (!world.find_siege_at(order.province)) {
-        Siege first;
-        first.province = order.province;
-        first.besieger_kind = unit.owner_kind;
-        first.besieger = unit.owner;
-        first.lead_army = unit.id;
-        first.started = world.today();
-        PAT_VERIFY(world.add_siege(first).has_value());
+        PAT_VERIFY(world.add_siege(opening_siege(unit, order.province, world.today())).has_value());
     }
     Orders orders;
     orders.army = unit.id;
