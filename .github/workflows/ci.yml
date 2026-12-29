@@ -188,6 +188,26 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The protected branch requires the pre-split context. Propagate the matrix
+  # result so neither a failed shard nor a skipped build can approve a merge.
+  windows-msvc-required:
+    name: MSVC debug
+    needs: windows-msvc
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every MSVC build and test shard
+        shell: bash
+        env:
+          MATRIX_RESULT: ${{ needs.windows-msvc.result }}
+        run: |
+          if [[ "$MATRIX_RESULT" != success ]]; then
+            echo "::error::MSVC build matrix finished with result $MATRIX_RESULT"
+            exit 1
+          fi
+
   # Cross-platform determinism (NFR-DET-1, issue #31): the simulation core, tools and tests are built
   # without the engine (no SDL3/RmlUi) with GCC and Clang, and the hashes must equal the golden values
   # that were pinned on MSVC.
